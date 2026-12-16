@@ -1,5 +1,5 @@
 import { Fragment, memo, useContext, useState } from 'react'
-import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
+import { NativeChatFoldedMailBody } from './NativeChatFoldedMailBody'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -396,17 +396,7 @@ function FoldedMailMessageRow({
         ) : null}
       </div>
       {hasBody ? (
-        <NativeChatExpandable open={bodyShown}>
-          <div className="mt-0.5 mb-1 ml-6 rounded-md bg-foreground/[0.035] px-2 py-1.5 text-sm dark:bg-foreground/[0.045]">
-            <NativeChatMarkdown
-              rowKey={`${item.messageId}:body`}
-              content={item.body}
-              variant="document"
-              className="text-sm"
-              renderCodeBlock={NativeChatCodeBlock}
-            />
-          </div>
-        </NativeChatExpandable>
+        <NativeChatFoldedMailBody messageId={item.messageId} body={item.body} open={bodyShown} />
       ) : null}
     </div>
   )

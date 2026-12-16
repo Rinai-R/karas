@@ -11,13 +11,12 @@ import {
   type NativeChatAppearanceSettings
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
-import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
+import { resolveTerminalChatPalette } from './native-chat-appearance-terminal'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typography'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
-import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
 import {
@@ -289,29 +288,10 @@ export function nativeChatAppearanceStyle(
     (light ? settings?.pluginAppThemeLight : settings?.pluginAppThemeDark) ===
     MATCH_TERMINAL_APP_THEME
   if (matching || appMatchesTerminal) {
-    const colors = resolveConfiguredTerminalColors(
-      {
-        theme: settings?.theme ?? 'dark',
-        terminalThemeDark: settings?.terminalThemeDark ?? '',
-        terminalThemeLight: settings?.terminalThemeLight ?? '',
-        terminalUseSeparateLightTheme: settings?.terminalUseSeparateLightTheme ?? false,
-        terminalCustomThemes: settings?.terminalCustomThemes,
-        terminalPluginPalettes: settings?.terminalPluginPalettes,
-        pluginSystemEnabled: settings?.pluginSystemEnabled,
-        disabledPlugins: settings?.disabledPlugins,
-        terminalColorOverrides: settings?.terminalColorOverrides,
-        terminalColorOverridesLight: settings?.terminalColorOverridesLight
-      },
-      systemPrefersDark
-    )
-    const readable = Boolean(colors.background && colors.foreground)
-    const background = readable ? colors.background! : '#000000'
-    const foreground = readable ? colors.foreground! : '#fafafa'
-    // Why also for the app theme: Match Terminal can paint the mode the setting doesn't ask for;
-    // an unreadable palette keeps the requested mode, as the app does.
-    light = readable || matching ? isTerminalBackgroundLight(background) : light
+    const palette = resolveTerminalChatPalette(settings, systemPrefersDark, matching, light)
+    light = palette.light
     if (matching) {
-      applyTerminalChatColors(style, { background, foreground, light, font, appMatchesTerminal })
+      applyTerminalChatColors(style, { ...palette, font, appMatchesTerminal })
     }
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)

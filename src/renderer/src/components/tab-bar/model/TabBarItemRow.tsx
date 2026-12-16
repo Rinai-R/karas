@@ -51,7 +51,6 @@ import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
-import { useIsMinimizedSideChatTab } from '../../native-chat/messages/actions/native-chat-side-chat-registry'
 
 // Why only values and `actions`: anything a tab draws must be a compared prop, or a skipped render shows it stale.
 type TabBarItemRowProps = {
@@ -105,7 +104,6 @@ function TabBarItemRow({
   gitStatus
 }: TabBarItemRowProps): React.JSX.Element | null {
   const t = useTranslate()
-  const isMinimizedSideChat = useIsMinimizedSideChatTab(item.unifiedTabId)
   const liveTerminalTitle = useLiveTerminalTabTitle(
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
@@ -237,9 +235,6 @@ function TabBarItemRow({
         onToggleExpand={actions.togglePaneExpand}
       />
     )
-  }
-  if (effectiveItem.type === 'agent-session' && isMinimizedSideChat && !isActive) {
-    return null
   }
   if (effectiveItem.type === 'agent-session') {
     const chatTab = effectiveItem.data

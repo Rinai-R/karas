@@ -196,6 +196,10 @@ export function isMinimizedSideChatTab(tabId: string): boolean {
   return entry?.minimized === true
 }
 
+export function useNativeChatSideChatVersion(): number {
+  return useSyncExternalStore(subscribe, getVersion, getVersion)
+}
+
 export function useNativeChatSideChatEntry(sideTabId: string): NativeChatSideChatLink | undefined {
   useSyncExternalStore(subscribe, getVersion, getVersion)
   const alive = useAppStoreKey(
