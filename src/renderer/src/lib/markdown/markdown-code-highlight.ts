@@ -1,5 +1,5 @@
 import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
-import darkPlus from '@pierre/highlights/themes/dark-plus'
+import dracula from '@pierre/highlights/themes/dracula'
 import lightPlus from '@pierre/highlights/themes/light-plus'
 import type { Element, ElementContent, Root } from 'hast'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
@@ -22,7 +22,7 @@ const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
   maxEntries: CACHE_MAX_ENTRIES
 })
 
-const DUAL_THEMES = { light: lightPlus, dark: darkPlus } as const
+const DUAL_THEMES = { light: lightPlus, dark: dracula } as const
 
 function buildTokenStyle(
   htmlStyle: Record<string, string> | undefined,

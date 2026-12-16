@@ -15,7 +15,7 @@ import {
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 
 const LIGHT_THEME = 'orca-chat-light-plus'
-const DARK_THEME = 'orca-chat-dark-plus'
+const DARK_THEME = 'orca-chat-dracula'
 
 /** Shared by the in-page renderer and the pool. */
 export const NATIVE_CHAT_DIFF_RENDER_OPTIONS = {
@@ -48,7 +48,7 @@ function withChatForeground(theme: Theme): Theme {
 
 for (const [name, load] of [
   [LIGHT_THEME, () => import('@pierre/highlights/themes/light-plus')],
-  [DARK_THEME, () => import('@pierre/highlights/themes/dark-plus')]
+  [DARK_THEME, () => import('@pierre/highlights/themes/dracula')]
 ] as const) {
   registerCustomTheme(name, async () => withChatForeground((await load()).default), 'zed')
 }

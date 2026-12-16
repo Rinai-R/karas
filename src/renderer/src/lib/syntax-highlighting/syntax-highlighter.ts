@@ -128,7 +128,7 @@ function loadRuntime(): Promise<HighlightsRuntime> {
     import('@pierre/highlights/core'),
     ensurePierreHighlightsLoaded(),
     import('@pierre/highlights/themes/light-plus'),
-    import('@pierre/highlights/themes/dark-plus')
+    import('@pierre/highlights/themes/dracula')
   ])
     .then(([highlights, , lightModule, darkModule]) => {
       const light = lightModule.default
