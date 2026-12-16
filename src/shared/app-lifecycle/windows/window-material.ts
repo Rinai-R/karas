@@ -1,15 +1,63 @@
 /** What sits behind the main window's translucent surfaces: nothing, the desktop, or the blurred desktop. */
 export type WindowMaterial = 'off' | 'translucent' | 'blur'
 
+/** macOS NSVisualEffectMaterial presets switchable live via BrowserWindow.setVibrancy. */
+export type WindowBlurVibrancy = 'under-window' | 'sidebar' | 'hud' | 'popover' | 'fullscreen-ui'
+
+export const DEFAULT_WINDOW_BLUR_VIBRANCY: WindowBlurVibrancy = 'under-window'
+
+export const WINDOW_BLUR_VIBRANCIES: readonly WindowBlurVibrancy[] = [
+  'under-window',
+  'sidebar',
+  'hud',
+  'popover',
+  'fullscreen-ui'
+]
+
+export const MIN_WINDOW_CHROME_OPACITY = 0.3
+export const MAX_WINDOW_CHROME_OPACITY = 1
+
 const WINDOW_MATERIAL_ARGUMENT_PREFIX = '--orca-window-material='
 
 export type WindowMaterialSettings = {
   /** Main-window backdrop shown through translucent terminals; creation-time, so changes need a restart. */
   windowMaterial?: WindowMaterial
+  /** macOS vibrancy material preset when windowMaterial is 'blur'; updates live without restart. */
+  windowBlurVibrancy?: WindowBlurVibrancy
+  /** Whether sidebars, titlebar, and tab strips also show through the window material; absent = true. */
+  windowChromeTranslucent?: boolean
+  /** Independent sidebar/chrome surface opacity (0.3–1); absent = follows terminalBackgroundOpacity. */
+  windowChromeOpacity?: number
   /** Legacy switch, read only when `windowMaterial` is unset (see windowMaterialPreference). */
   windowBackgroundBlur?: boolean
   /** Drops modal/backdrop blur and the window material for remote or GPU-less sessions (#20936). */
   reduceVisualEffects?: boolean
+}
+
+export function isWindowBlurVibrancy(value: unknown): value is WindowBlurVibrancy {
+  return (
+    value === 'under-window' ||
+    value === 'sidebar' ||
+    value === 'hud' ||
+    value === 'popover' ||
+    value === 'fullscreen-ui'
+  )
+}
+
+export function resolveWindowBlurVibrancy(
+  settings: Pick<WindowMaterialSettings, 'windowBlurVibrancy'> | null | undefined
+): WindowBlurVibrancy {
+  return isWindowBlurVibrancy(settings?.windowBlurVibrancy)
+    ? settings.windowBlurVibrancy
+    : DEFAULT_WINDOW_BLUR_VIBRANCY
+}
+
+export function normalizeWindowChromeOpacity(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return undefined
+  }
+  const rounded = Math.round(value * 100) / 100
+  return Math.min(MAX_WINDOW_CHROME_OPACITY, Math.max(MIN_WINDOW_CHROME_OPACITY, rounded))
 }
 
 type WindowMaterialInputs = WindowMaterialSettings & { terminalBackgroundOpacity?: number }

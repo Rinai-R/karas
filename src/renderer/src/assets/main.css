@@ -2151,6 +2151,108 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* Optional translucent sidebar, titlebar, and tab chrome over macOS vibrancy / window material. */
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background]) {
+  --orca-chrome-fill: color-mix(
+    in srgb,
+    var(--shell-frame)
+      calc(var(--orca-window-chrome-opacity, var(--orca-window-surface-opacity, 0.85)) * 100%),
+    transparent
+  );
+  --orca-sidebar-fill: color-mix(
+    in srgb,
+    var(--worktree-sidebar)
+      calc(var(--orca-window-chrome-opacity, var(--orca-window-surface-opacity, 0.85)) * 100%),
+    transparent
+  );
+  --orca-tab-strip-fill: color-mix(
+    in srgb,
+    var(--tab-active-base)
+      calc(var(--orca-window-chrome-opacity, var(--orca-window-surface-opacity, 0.85)) * 100%),
+    transparent
+  );
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  .app-shell-frame[data-shell-card] {
+  --shell-card-radius: 0px;
+  --shell-card-inset: 0px;
+  box-shadow: none;
+}
+
+/* Flush 90-degree translucent hairlines: no curved corner cutouts bleeding raw wallpaper at sidebar/status-bar junctions. */
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content],
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::after {
+  border-radius: 0;
+  border-bottom: none;
+  border-color: color-mix(in srgb, var(--sidebar-border) 70%, transparent);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is([data-tab-group-body-id], [data-retained-pane-host], [data-bot-paused-banner]) {
+  border-radius: 0;
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-orca-status-bar] {
+  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 70%, transparent);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-sidebar-bots-split] {
+  border-bottom-color: color-mix(in srgb, var(--sidebar-border) 55%, transparent);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  :is(
+    [data-sidebar-content-shell],
+    [data-app-left-column] :not([data-app-rail-auto-hide]) > nav,
+    [data-app-left-column] .titlebar-left:not(.titlebar-left-floating),
+    [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar])
+  ) {
+  background-color: var(--orca-sidebar-fill);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  :is([data-settings-sidebar], [data-right-sidebar-panel-card]) {
+  background-color: transparent;
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  :is(
+    [data-orca-status-bar],
+    [data-shell-card] .titlebar,
+    [data-shell-card] .titlebar-left-floating,
+    [data-shell-card] [data-right-sidebar-panel-column],
+    [data-shell-card] .side-activity-bar-windows-inset
+  ) {
+  background-color: var(--orca-chrome-fill);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-tab-group-strip-id] {
+  background-color: var(--orca-tab-strip-fill);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is(
+    [data-tab-group-strip-id][data-shell-top-strip],
+    [data-creation-tab-strip],
+    [data-teammate-viewing-row]
+  ) {
+  background-color: var(--orca-chrome-fill);
+}
+
 /* A short divider sits between two unselected, unhovered tabs only. It is the left tab's ::after, because the active slot's
    ::before is the docked tab's backing; [data-active-tab-dock] marks the selected slot. */
 :where([data-shell-card] [data-tab-group-strip-id]) [data-tab-strip-slot] {

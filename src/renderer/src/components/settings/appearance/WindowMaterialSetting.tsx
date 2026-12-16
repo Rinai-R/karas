@@ -3,15 +3,22 @@ import { RotateCw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   hostWindowMaterial,
+  MAX_WINDOW_CHROME_OPACITY,
+  MIN_WINDOW_CHROME_OPACITY,
+  normalizeWindowChromeOpacity,
+  resolveWindowBlurVibrancy,
   resolveWindowMaterial,
   selectableWindowMaterials,
+  WINDOW_BLUR_VIBRANCIES,
   windowMaterialPreference,
+  type WindowBlurVibrancy,
   type WindowMaterial,
   type WindowMaterialHost
 } from '../../../../../shared/app-lifecycle/windows/window-material'
 import { Button } from '../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
-import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { Slider } from '../../ui/slider'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { readPrefersReducedTransparency } from '@/hooks/theme/use-reduce-visual-effects'
 import {
@@ -24,6 +31,21 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 type WindowMaterialSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+}
+
+function blurVibrancyLabel(vibrancy: WindowBlurVibrancy, t: Translate = translate): string {
+  switch (vibrancy) {
+    case 'sidebar':
+      return t('settings.windowMaterial.vibrancy.sidebar', 'Sidebar (light frost)')
+    case 'hud':
+      return t('settings.windowMaterial.vibrancy.hud', 'HUD (deep frost)')
+    case 'popover':
+      return t('settings.windowMaterial.vibrancy.popover', 'Popover (crisp frost)')
+    case 'fullscreen-ui':
+      return t('settings.windowMaterial.vibrancy.fullscreenUi', 'Fullscreen UI (heavy frost)')
+    default:
+      return t('settings.windowMaterial.vibrancy.underWindow', 'Under window (standard)')
+  }
 }
 
 function windowMaterialLabel(
@@ -49,7 +71,7 @@ function windowMaterialHint(
 ): string {
   const description = t(
     'settings.windowMaterial.description',
-    'What shows behind translucent terminals. Requires restart.'
+    'What shows behind translucent windows (chat, sidebars, and terminals). Requires restart.'
   )
   if (selectableWindowMaterials(host).length === 1) {
     return t(
@@ -69,7 +91,7 @@ function windowMaterialHint(
   if ((settings.terminalBackgroundOpacity ?? 1) >= 1) {
     return t(
       'settings.windowMaterial.needsOpacity',
-      'Lower Background Opacity below 1 to see the desktop through terminals.'
+      'Lower Window Background Opacity below 100% to see through the window.'
     )
   }
   return host.platform === 'linux'
@@ -138,9 +160,19 @@ export function WindowMaterialSetting({
   const selectable = selectableWindowMaterials(host)
   const label = t('settings.windowMaterial.fc2ba9b528', 'Window material')
   // Why compare resolved values: opacity and Reduce Visual Effects also decide the material.
+  const selectedMaterial = hostWindowMaterial(
+    windowMaterialPreference(settings, host.platform),
+    host
+  )
   const restartPending =
     resolveWindowMaterial(settings, host, readPrefersReducedTransparency()) !==
     activeWindowMaterial()
+  const blurVibrancy = resolveWindowBlurVibrancy(settings)
+  const chromeTranslucent = settings.windowChromeTranslucent !== false
+  const effectiveChromeOpacity =
+    normalizeWindowChromeOpacity(settings.windowChromeOpacity) ??
+    settings.terminalBackgroundOpacity ??
+    0.85
 
   return (
     <>
@@ -149,7 +181,7 @@ export function WindowMaterialSetting({
         description={windowMaterialHint(settings, host, t)}
         control={
           <Select
-            value={hostWindowMaterial(windowMaterialPreference(settings, host.platform), host)}
+            value={selectedMaterial}
             disabled={selectable.length === 1}
             onValueChange={(value) => {
               const material = selectable.find((option) => option === value)
@@ -171,6 +203,82 @@ export function WindowMaterialSetting({
           </Select>
         }
       />
+      {host.platform === 'darwin' && selectedMaterial === 'blur' ? (
+        <SettingsRow
+          label={t('settings.windowMaterial.blurStyle', 'Blur style')}
+          description={t(
+            'settings.windowMaterial.blurStyleDescription',
+            'macOS vibrancy material preset. Applies live without restarting.'
+          )}
+          control={
+            <Select
+              value={blurVibrancy}
+              onValueChange={(value) => {
+                const next = WINDOW_BLUR_VIBRANCIES.find((option) => option === value)
+                if (next) {
+                  updateSettings({ windowBlurVibrancy: next })
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="min-w-[160px]"
+                aria-label={t('settings.windowMaterial.blurStyle', 'Blur style')}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {WINDOW_BLUR_VIBRANCIES.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {blurVibrancyLabel(option, t)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
+        />
+      ) : null}
+      {selectedMaterial !== 'off' ? (
+        <>
+          <SettingsSwitchRow
+            label={t('settings.windowMaterial.chromeTranslucent', 'Translucent sidebars & chrome')}
+            description={t(
+              'settings.windowMaterial.chromeTranslucentDescription',
+              'Let the window material show through sidebars, titlebar, and tab strips.'
+            )}
+            checked={chromeTranslucent}
+            onChange={(checked) => updateSettings({ windowChromeTranslucent: checked })}
+          />
+          {chromeTranslucent ? (
+            <SettingsRow
+              label={t('settings.windowMaterial.chromeOpacity', 'Sidebar opacity')}
+              description={t(
+                'settings.windowMaterial.chromeOpacityDescription',
+                'Adjust how much the desktop blurs through sidebars and titlebar.'
+              )}
+              control={
+                <div className="flex items-center gap-3">
+                  <Slider
+                    className="w-32"
+                    min={MIN_WINDOW_CHROME_OPACITY}
+                    max={MAX_WINDOW_CHROME_OPACITY}
+                    step={0.02}
+                    value={[effectiveChromeOpacity]}
+                    onValueChange={([value]) => {
+                      if (value !== undefined) {
+                        updateSettings({ windowChromeOpacity: value })
+                      }
+                    }}
+                  />
+                  <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                    {Math.round(effectiveChromeOpacity * 100)}%
+                  </span>
+                </div>
+              }
+            />
+          ) : null}
+        </>
+      ) : null}
       {restartPending ? <RestartBanner /> : null}
     </>
   )

@@ -20,7 +20,10 @@ import {
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
-import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import {
+  resolveWindowBlurVibrancy,
+  resolveWindowMaterial
+} from '../../shared/app-lifecycle/windows/window-material'
 import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   formatWindowKeyArgument,
@@ -127,6 +130,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
         { platform: process.platform, osRelease: release() },
         nativeTheme.prefersReducedTransparency
       )
+  const blurVibrancy = resolveWindowBlurVibrancy(settings)
   const pumpHiddenFrames = !companion && shouldPumpHiddenWindowFrames(process.env, process.platform)
   const hasNativeTitleBarOverlay =
     !companion && usesNativeTitleBarOverlay(process.platform, linuxTilingWindowMode)
@@ -147,7 +151,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
           windowMaterial,
           fallbackBg,
           nativeTheme.shouldUseDarkColors,
-          linuxTilingWindowMode
+          linuxTilingWindowMode,
+          blurVibrancy
         )),
     webPreferences: {
       preload: desktopPreloadPath(),
@@ -175,7 +180,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
 
   if (!companion) {
     ensureAppWindowChromeIpcInstalled()
-    rememberWindowMaterial(window, windowMaterial)
+    rememberWindowMaterial(window, windowMaterial, blurVibrancy)
     if (hasNativeTitleBarOverlay) {
       installTitleBarOverlaySync(window)
     }
