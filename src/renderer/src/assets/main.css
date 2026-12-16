@@ -4372,14 +4372,15 @@ html.native-shell .app-layout {
 
 .collapsible-height-content {
   overflow: hidden;
+  --collapsible-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .collapsible-height-content[data-state='open'] {
-  animation: collapsible-down 200ms ease-out;
+  animation: collapsible-down 190ms var(--collapsible-ease-out);
 }
 
 .collapsible-height-content[data-state='closed'] {
-  animation: collapsible-up 180ms ease-out;
+  animation: collapsible-up 140ms var(--collapsible-ease-out);
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
@@ -4498,11 +4499,13 @@ details[open]::details-content {
   from {
     height: 0;
     opacity: 0;
+    transform: translateY(-2px);
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -4510,11 +4513,13 @@ details[open]::details-content {
   from {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    transform: translateY(0);
   }
 
   to {
     height: 0;
     opacity: 0;
+    transform: translateY(-2px);
   }
 }
 
