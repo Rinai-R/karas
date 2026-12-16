@@ -41,7 +41,7 @@ export function NativeChatReasoningRow({
   markdown,
   turnIsWorking = false,
   flowMode,
-  initialOpen = false
+  initialOpen = true
 }: {
   message: Pick<
     NativeChatMessage,
@@ -57,7 +57,7 @@ export function NativeChatReasoningRow({
   const inFlow = isExpandedToolFlowMode(flowMode)
   const baseDisclosureKey = nativeChatReasoningDisclosureKey(message.id)
   const disclosureKey = inFlow ? `${baseDisclosureKey}:${flowMode}` : baseDisclosureKey
-  const disclosure = useNativeChatDisclosure(disclosureKey, inFlow ? initialOpen : false)
+  const disclosure = useNativeChatDisclosure(disclosureKey, initialOpen)
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
   const heldReveals = useNativeChatHeldReveals(baseDisclosureKey)
   if (!markdown.trim()) {
@@ -87,7 +87,7 @@ export function NativeChatReasoningRow({
         </CollapsibleTrigger>
         <CollapsibleContent animation="height">
           <NativeChatReplyRevealsContext.Provider value={heldReveals}>
-            <div className={inFlow ? 'ml-1.5 border-l border-chat-code-border' : undefined}>
+            <div className="ml-1.5 border-l border-chat-code-border">
               <NativeChatReasoningBody
                 rowKey={baseDisclosureKey}
                 markdown={markdown}
