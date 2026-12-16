@@ -48,6 +48,8 @@ export type NativeChatSurfaceMenu = Omit<
 
 export type NativeChatSurfaceArgs = {
   tabId: string
+  /** Optional externally owned root ref so sibling hooks can inspect the surface root. */
+  rootRef?: RefObject<HTMLDivElement | null>
   /** Scopes the link popover: it closes when the conversation changes. */
   sessionId: string | null
   isVisible: boolean
@@ -89,9 +91,11 @@ export function useNativeChatSurface({
   onSplit,
   onPointerDownCapture: screenPointerDownCapture,
   onKeyDown,
-  sessionHistory = 'conversation'
+  sessionHistory = 'conversation',
+  rootRef: externalRootRef
 }: NativeChatSurfaceArgs) {
-  const rootRef = useRef<HTMLDivElement>(null)
+  const internalRootRef = useRef<HTMLDivElement>(null)
+  const rootRef = externalRootRef ?? internalRootRef
   const noAnswerInputRef = useRef<HTMLInputElement>(null)
   const questionAnswerInputRef = answerInputRef ?? noAnswerInputRef
   const active = isVisible && isFocusedGroup

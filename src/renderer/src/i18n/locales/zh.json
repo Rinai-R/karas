@@ -46,6 +46,8 @@
       "permissionsAgentList": "新聊天的权限（按智能体）",
       "permissionsDescription": "仅适用于新聊天。各智能体的默认设置位于设置 → 智能体",
       "description": "选择聊天的外观和行为方式",
+      "launchTitle": "启动方式",
+      "moreBehaviorDescription": "重启恢复、空闲处理、输入框选项、链接预览与 Shell 环境",
       "names": {
         "title": "聊天名称",
         "description": "新聊天会使用首条消息作为标题。如需自动生成名称，请为 Antigravity 聊天开启“用 Antigravity 生成聊天标题”，或在“高级”中设置自定义命名方案。",
@@ -88,6 +90,8 @@
       }
     },
     "terminal": {
+      "canvasTitle": "内边距与配色",
+      "canvasDescription": "终端网格边距、输入时隐藏光标以及自定义终端调色板",
       "optionLayoutAlt": "ABC 或 U.S. — Option 键发送 Alt/Esc 序列",
       "optionLayoutCompose": "此布局使用 Option 键输入 @、€、[、] 等字符",
       "optionLayoutUnknown": "未知布局 — Option 键输入字符（安全的默认设置）",
@@ -262,6 +266,9 @@
           "syntax": "语法"
         }
       },
+      "sidebarStatusBarTitle": "侧边栏与状态栏",
+      "moreInterfaceDescription": "另一模式配色、标题栏、菜单栏图标与应用图标",
+      "moreSidebarStatusDescription": "状态栏指示器、侧边栏按钮显隐与文件浏览器",
       "tilingWindowMode": {
         "title": "平铺式窗口管理器模式",
         "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小",
@@ -1191,21 +1198,40 @@
         "antigravityIde": "Antigravity IDE"
       }
     },
+    "windowGlass": {
+      "title": "窗口与毛玻璃",
+      "description": "全局窗口毛玻璃、半透明不透明度与视觉效果（统一作用于对话区、侧边栏和终端）",
+      "backgroundOpacity": "窗口背景不透明度",
+      "backgroundOpacityDescription": "控制对话区、终端与窗口背景的透明度，调低即可透出桌面与毛玻璃"
+    },
     "windowMaterial": {
-      "description": "半透明终端背后显示的内容，需要重启",
+      "description": "全局窗口背后透出的桌面或毛玻璃效果（作用于对话区、侧边栏和终端），切换材质需重启",
       "off": "不透明",
       "translucent": "半透明",
       "acrylic": "亚克力模糊",
       "blur": "模糊",
       "reducedEffects": "开启“减少视觉效果”或系统“降低透明度”设置时不生效",
-      "needsOpacity": "将背景不透明度调到 1 以下，即可透过终端看到桌面",
+      "needsOpacity": "将窗口背景不透明度调到 100% 以下，即可透出桌面与毛玻璃",
       "linuxCompositor": "是否模糊由你的合成器决定，需要重启",
       "restartDescription": "重启 Orca 以应用窗口材质更改",
       "keywords": {
         "acrylic": "亚克力"
       },
       "windowsUnsupported": "需要 Windows 11 22H2 或更高版本",
-      "fc2ba9b528": "窗口材质"
+      "fc2ba9b528": "窗口材质",
+      "blurStyle": "模糊质感",
+      "blurStyleDescription": "macOS 原生毛玻璃材质档位，无需重启实时生效",
+      "chromeTranslucent": "侧边栏与顶栏毛玻璃透色",
+      "chromeTranslucentDescription": "让左侧栏、右侧栏、顶栏和标签条同步透出窗口毛玻璃",
+      "chromeOpacity": "侧边栏不透明度",
+      "chromeOpacityDescription": "调节侧边栏与顶栏透出桌面的强弱（实时生效）",
+      "vibrancy": {
+        "underWindow": "标准磨砂（Under window）",
+        "sidebar": "轻透侧栏（Sidebar）",
+        "hud": "深色浓磨砂（HUD）",
+        "popover": "高对比弹层（Popover）",
+        "fullscreenUi": "全屏强磨砂（Fullscreen UI）"
+      }
     },
     "updateDelay": {
       "description": "新版本发布后，Orca 会等待所选天数再提供更新",
@@ -23589,7 +23615,17 @@
         "questionNotSent": "{{agent}} 未收到你的问题",
         "questionNotSentDetail": "你的问题仍在此聊天中，请再次发送 /btw 重试",
         "questionUnconfirmed": "{{agent}} 无法确认支线聊天是否已收到你的问题",
-        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中"
+        "questionUnconfirmedDetail": "请先查看支线聊天再重新提问，你的问题仍在此聊天中",
+        "start": "开启支线聊天",
+        "focus": "聚焦支线聊天",
+        "minimize": "最小化支线聊天",
+        "restore": "恢复支线聊天",
+        "keepAsTab": "保留为独立标签页",
+        "close": "关闭支线聊天",
+        "bannerTitle": "支线聊天",
+        "bannerHint": "回复不会写入主对话",
+        "workingPill": "支线聊天 · 回复中…",
+        "askSelection": "支线提问"
       },
       "urlRequest": {
         "title": "请求登录",
@@ -24645,6 +24681,8 @@
         "displayFolderAndBranchDetailsTitle": "显示文件夹和分支详情",
         "composerDetailsSearchComposer": "输入框",
         "composerDetailsSearchRow": "底部行",
+        "continueInTerminalButtonTitle": "显示「在终端继续」按钮",
+        "continueInTerminalButtonSearchCli": "CLI",
         "composerDetailsSearchBranch": "分支",
         "composerDetailsSearchFolder": "文件夹",
         "composerMarkdownTitle": "输入时格式化 Markdown",
@@ -29223,6 +29261,7 @@
       "terminalEqualizePaneSizes": "均分窗格大小",
       "terminalExpandPane": "展开/折叠窗格",
       "chatFind": "在聊天中查找",
+      "chatSideChat": "开启或切换支线聊天",
       "terminalToggleNativeChat": "在聊天界面和终端之间切换",
       "terminalClosePane": "关闭当前窗格",
       "terminalCopySessionId": "复制会话 ID",

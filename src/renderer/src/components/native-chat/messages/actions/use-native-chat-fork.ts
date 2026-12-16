@@ -123,7 +123,19 @@ export function useNativeChatFork(input: {
       inFlight.current = true
       setPendingItemId(throughItemId)
       const placement = side ? beginNativeChatSideChatPlacement(worktreeId, tabId) : undefined
+      let placedEarly = false
       let outcome: NativeChatForkOutcome = {}
+      // A side chat is placed beside its source the moment its id exists, not after the host's create.
+      const sideRequest: NativeChatSideChatRequest | undefined = side
+        ? {
+            ...side,
+            onOpened: (chat) => {
+              placedEarly = true
+              placement?.settle(chat)
+              side.onOpened?.(chat)
+            }
+          }
+        : undefined
       return launchNativeChatFork({
         agent,
         worktreeId,
@@ -142,12 +154,14 @@ export function useNativeChatFork(input: {
               )
             : undefined,
         surfaceAddress: nativeChatForkSurfaceAddress(worktreeId, tabId),
-        ...(side ? { side } : {})
+        ...(sideRequest ? { side: sideRequest } : {})
       })
         .then((launched) => (outcome = launched))
         .finally(() => {
           // A question that never went out leaves its fork in the background.
-          placement?.settle(outcome.question === 'failed' ? undefined : outcome.chat)
+          if (!placedEarly || !outcome.chat || outcome.question === 'failed') {
+            placement?.settle(outcome.question === 'failed' ? undefined : outcome.chat)
+          }
           inFlight.current = false
           setPendingItemId(null)
         })

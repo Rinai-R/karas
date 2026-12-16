@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -46,6 +47,7 @@ import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowAc
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import { useNativeChatSideChatDesktop } from './messages/actions/use-native-chat-side-chat-desktop'
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -169,7 +171,17 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hidePendingSwitchNotice: hidePreWorkSwitchUi
   })
   const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
+  const surfaceRootRef = useRef<HTMLDivElement>(null)
+  const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
+  const sideChatDesktop = useNativeChatSideChatDesktop(
+    activeProps,
+    ownerWorktreeId,
+    controller.isWorking,
+    surfaceRootRef,
+    forks.sideChat
+  )
   const surface = useNativeChatSurface({
+    rootRef: surfaceRootRef,
     tabId: props.tabId,
     sessionId: props.sessionId,
     isVisible: props.isVisible,
@@ -181,7 +193,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && install.slot.kind !== 'install',
     surfaceReady: !composerShown || install.slot.kind === 'install',
     conversationShown: viewState.kind === 'ready',
-    ...paneCommands
+    ...paneCommands,
+    menu: { ...paneCommands.menu, onQuoteToSideChat: sideChatDesktop.onQuoteToSideChat }
   })
   const hostFind = useStructuredNativeChatHostFind(
     props.target,
@@ -189,7 +202,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     controller,
     surface.find.isOpen
   )
-  const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
     controller,
@@ -261,8 +273,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
               activeProps,
               ownerWorktreeId,
               surface.appearance.colorScheme,
-              handOff
+              handOff,
+              sideChatDesktop.headerSideChat
             )}
+            {sideChatDesktop.banner}
             <NativeChatWorkerAutoCloseBanner pane={activeProps} />
             <NativeChatDockTranscript>
               <NativeChatWorkerChipHost chip={subagents.chip}>
@@ -368,6 +382,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 transport,
                 submits
               )}
+              {sideChatDesktop.minimizedPill}
               <NativeChatStructuredComposerTrayStack
                 hideTabStrips={prompt !== null}
                 runtimeContext={imageRuntimeContext}

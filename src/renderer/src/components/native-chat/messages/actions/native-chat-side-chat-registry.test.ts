@@ -1,0 +1,139 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import {
+  closeNativeChatSideChat,
+  getNativeChatSideChatEntry,
+  getNativeChatSideChatForSource,
+  minimizeNativeChatSideChat,
+  promoteNativeChatSideChat,
+  registerNativeChatSideChat,
+  resetNativeChatSideChatRegistryForTests,
+  restoreNativeChatSideChat,
+  setNativeChatSideChatWorking
+} from './native-chat-side-chat-registry'
+
+const moveTabToGroup = vi.fn((..._args: unknown[]) => 'moved' as const)
+const moveTabToNewPaneColumn = vi.fn((..._args: unknown[]) => 'moved' as const)
+
+vi.mock('../../../tab-bar/pane-actions/tab-move-to-pane-column', () => ({
+  moveTabToGroup: (...args: unknown[]) => moveTabToGroup(...args),
+  moveTabToNewPaneColumn: (...args: unknown[]) => moveTabToNewPaneColumn(...args)
+}))
+
+const WT = 'wt-1'
+const SOURCE_TAB = 'tab-main'
+const SIDE_TAB = 'tab-side'
+
+describe('native-chat-side-chat-registry', () => {
+  const activateTab = vi.fn()
+
+  beforeEach(() => {
+    resetNativeChatSideChatRegistryForTests()
+    moveTabToGroup.mockClear()
+    moveTabToNewPaneColumn.mockClear()
+    activateTab.mockClear()
+    useAppStore.setState({
+      activateTab: activateTab as never,
+      unifiedTabsByWorktree: {
+        [WT]: [
+          { id: SOURCE_TAB, groupId: 'g-left', entityId: 'sess-main' } as never,
+          { id: SIDE_TAB, groupId: 'g-right', entityId: 'sess-side' } as never
+        ]
+      },
+      layoutByWorktree: {
+        [WT]: { type: 'leaf', groupId: 'g-left' }
+      }
+    })
+  })
+
+  afterEach(() => {
+    resetNativeChatSideChatRegistryForTests()
+  })
+
+  it('registers, tracks working state, minimizes back to source group, and restores to right split', () => {
+    registerNativeChatSideChat({
+      sourceTabId: SOURCE_TAB,
+      worktreeId: WT,
+      sideTabId: SIDE_TAB,
+      sessionId: 'sess-side'
+    })
+    expect(getNativeChatSideChatForSource(SOURCE_TAB)?.sideTabId).toBe(SIDE_TAB)
+    expect(getNativeChatSideChatEntry(SIDE_TAB)?.minimized).toBe(false)
+
+    setNativeChatSideChatWorking(SIDE_TAB, true)
+    expect(getNativeChatSideChatForSource(SOURCE_TAB)?.working).toBe(true)
+
+    expect(minimizeNativeChatSideChat(SIDE_TAB)).toBe(true)
+    expect(getNativeChatSideChatEntry(SIDE_TAB)?.minimized).toBe(true)
+    expect(moveTabToGroup).toHaveBeenCalledWith(
+      { worktreeId: WT, unifiedTabId: SIDE_TAB, groupId: 'g-left' },
+      undefined,
+      expect.any(Object)
+    )
+    expect(activateTab).toHaveBeenCalledWith(SOURCE_TAB, { worktreeId: WT })
+
+    // Simulate the moved tab now sitting inside g-left
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        [WT]: [
+          { id: SOURCE_TAB, groupId: 'g-left', entityId: 'sess-main' } as never,
+          { id: SIDE_TAB, groupId: 'g-left', entityId: 'sess-side' } as never
+        ]
+      }
+    })
+    activateTab.mockClear()
+
+    expect(restoreNativeChatSideChat(SOURCE_TAB)).toBe(true)
+    expect(getNativeChatSideChatEntry(SIDE_TAB)?.minimized).toBe(false)
+    expect(moveTabToNewPaneColumn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        worktreeId: WT,
+        unifiedTabId: SIDE_TAB,
+        groupId: 'g-left',
+        direction: 'right'
+      })
+    )
+    expect(activateTab).toHaveBeenCalledWith(SIDE_TAB, { worktreeId: WT })
+  })
+
+  it('promotes to regular tab or closes and refocuses the main chat', () => {
+    registerNativeChatSideChat({
+      sourceTabId: SOURCE_TAB,
+      worktreeId: WT,
+      sideTabId: SIDE_TAB,
+      sessionId: 'sess-side'
+    })
+    promoteNativeChatSideChat(SIDE_TAB)
+    expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
+    expect(getNativeChatSideChatForSource(SOURCE_TAB)).toBeUndefined()
+
+    registerNativeChatSideChat({
+      sourceTabId: SOURCE_TAB,
+      worktreeId: WT,
+      sideTabId: SIDE_TAB,
+      sessionId: 'sess-side'
+    })
+    const closeTab = vi.fn()
+    closeNativeChatSideChat(SIDE_TAB, closeTab)
+    expect(closeTab).toHaveBeenCalledWith(SIDE_TAB)
+    expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
+    expect(activateTab).toHaveBeenCalledWith(SOURCE_TAB, { worktreeId: WT })
+  })
+
+  it('auto-prunes when the side chat tab is closed externally', () => {
+    registerNativeChatSideChat({
+      sourceTabId: SOURCE_TAB,
+      worktreeId: WT,
+      sideTabId: SIDE_TAB,
+      sessionId: 'sess-side'
+    })
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        [WT]: [{ id: SOURCE_TAB, groupId: 'g-left', entityId: 'sess-main' } as never]
+      }
+    })
+    expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
+    expect(getNativeChatSideChatForSource(SOURCE_TAB)).toBeUndefined()
+  })
+})

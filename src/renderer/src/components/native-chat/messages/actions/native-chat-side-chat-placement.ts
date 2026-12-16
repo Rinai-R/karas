@@ -10,6 +10,7 @@ import {
 } from '../../../tab-bar/pane-actions/tab-move-to-pane-column'
 import type { TabDropCompletion } from '../../../../runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { registerNativeChatSideChat } from './native-chat-side-chat-registry'
 
 // Moving a late tab would yank a pane the user may already be reading.
 const SIDE_CHAT_MOVE_MS = 5_000
@@ -82,6 +83,14 @@ export function beginNativeChatSideChatPlacement(
       return
     }
     forkTabId = tabId
+    if (chat) {
+      registerNativeChatSideChat({
+        sourceTabId,
+        worktreeId,
+        sideTabId: tabId,
+        sessionId: chat.sessionId
+      })
+    }
     const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
     const fork = tabs.find((tab) => tab.id === tabId)
     const sourceGroupId = tabs.find((tab) => tab.id === sourceTabId)?.groupId

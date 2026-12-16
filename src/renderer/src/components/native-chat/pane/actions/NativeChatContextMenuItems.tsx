@@ -4,6 +4,7 @@ import {
   FileText,
   Globe,
   History,
+  MessagesSquare,
   Quote,
   Reply,
   Search,
@@ -32,10 +33,12 @@ function copyText(text: string): void {
 export function NativeChatContextMenuTargetItems({
   target,
   onQuote,
+  onQuoteToSideChat,
   rewind
 }: {
   target: NativeChatContextMenuTarget
   onQuote: (text: string) => void
+  onQuoteToSideChat?: (text: string) => void
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
@@ -45,6 +48,12 @@ export function NativeChatContextMenuTargetItems({
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
   return (
     <>
+      {quoteText && onQuoteToSideChat ? (
+        <DropdownMenuItem onSelect={() => onQuoteToSideChat(quoteText)}>
+          <MessagesSquare />
+          {t('components.native-chat.sideChat.askSelection', 'Start side chat')}
+        </DropdownMenuItem>
+      ) : null}
       {quoteText ? (
         <DropdownMenuItem onSelect={() => onQuote(quoteText)}>
           <Quote />

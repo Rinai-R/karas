@@ -1107,6 +1107,8 @@
       "permissionsAgentList": "Permissions for new chats, by agent",
       "permissionsDescription": "New chats only. Agent-specific defaults are in Settings → Agents.",
       "description": "Choose how chats look and behave.",
+      "launchTitle": "Launch mode",
+      "moreBehaviorDescription": "Auto-resume, idle handling, composer options, link previews, and shell environment",
       "names": {
         "title": "Chat names",
         "description": "New chats use their first message as a title. To generate names automatically, turn on “Generate chat titles with Antigravity” for Antigravity chats, or set a custom naming recipe in Advanced.",
@@ -1149,6 +1151,8 @@
       }
     },
     "terminal": {
+      "canvasTitle": "Padding & colors",
+      "canvasDescription": "Terminal grid spacing, cursor hiding, and color overrides.",
       "optionLayoutAlt": "ABC or U.S. — Option sends Alt/Esc sequences",
       "optionLayoutCompose": "layout uses Option to compose characters like @, €, [, ]",
       "optionLayoutUnknown": "unknown layout — Option composes characters (safe default)",
@@ -1323,6 +1327,9 @@
           "syntax": "syntax"
         }
       },
+      "sidebarStatusBarTitle": "Sidebar & status bar",
+      "moreInterfaceDescription": "Inactive mode theme, titlebar, menu bar, and app icon",
+      "moreSidebarStatusDescription": "Status bar indicators, sidebar buttons, and file explorer",
       "tilingWindowMode": {
         "title": "Tiling window manager mode",
         "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager.",
@@ -2410,21 +2417,40 @@
       "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected."
     },
+    "windowGlass": {
+      "title": "Window & glass",
+      "description": "Global window blur, translucency, and visual effects across chat, sidebars, and terminals.",
+      "backgroundOpacity": "Window background opacity",
+      "backgroundOpacityDescription": "Controls translucency for chat, terminals, and the window canvas. Lower values reveal the desktop or blur behind Orca."
+    },
     "windowMaterial": {
-      "description": "What shows behind translucent terminals. Requires restart.",
+      "description": "What shows behind translucent windows (chat, sidebars, and terminals). Requires restart.",
       "off": "Opaque",
       "translucent": "Translucent",
       "acrylic": "Acrylic blur",
       "blur": "Blurred",
       "reducedEffects": "Off while Reduce Visual Effects or the system Reduce Transparency setting is on.",
-      "needsOpacity": "Lower Background Opacity below 1 to see the desktop through terminals.",
+      "needsOpacity": "Lower Window Background Opacity below 100% to see through the window.",
       "linuxCompositor": "Your compositor decides whether to blur it. Requires restart.",
       "restartDescription": "Restart Orca to apply the window material change.",
       "keywords": {
         "acrylic": "acrylic"
       },
       "windowsUnsupported": "Requires Windows 11 version 22H2 or later.",
-      "fc2ba9b528": "Window material"
+      "fc2ba9b528": "Window material",
+      "blurStyle": "Blur style",
+      "blurStyleDescription": "macOS vibrancy material preset. Applies live without restarting.",
+      "chromeTranslucent": "Translucent sidebars & chrome",
+      "chromeTranslucentDescription": "Let the window material show through sidebars, titlebar, and tab strips.",
+      "chromeOpacity": "Sidebar opacity",
+      "chromeOpacityDescription": "Adjust how much the desktop blurs through sidebars and titlebar.",
+      "vibrancy": {
+        "underWindow": "Under window (standard)",
+        "sidebar": "Sidebar (light frost)",
+        "hud": "HUD (deep frost)",
+        "popover": "Popover (crisp frost)",
+        "fullscreenUi": "Fullscreen UI (heavy frost)"
+      }
     },
     "updateDelay": {
       "description": "Wait this many days after a release is published before Orca offers it.",
@@ -24743,7 +24769,17 @@
         "questionNotSent": "{{agent}} didn't get your question",
         "questionNotSentDetail": "Your question is still in this chat. Send /btw again to retry.",
         "questionUnconfirmed": "{{agent}} couldn't confirm the side chat got your question",
-        "questionUnconfirmedDetail": "Check the side chat before asking again. Your question is still in this chat."
+        "questionUnconfirmedDetail": "Check the side chat before asking again. Your question is still in this chat.",
+        "start": "Start a side chat",
+        "focus": "Focus side chat",
+        "minimize": "Minimize side chat",
+        "restore": "Restore side chat",
+        "keepAsTab": "Keep as regular tab",
+        "close": "Close side chat",
+        "bannerTitle": "Side chat",
+        "bannerHint": "Replies stay out of the main thread",
+        "workingPill": "Side chat · Replying…",
+        "askSelection": "Start side chat"
       },
       "urlRequest": {
         "title": "Sign-in requested",
@@ -29550,6 +29586,7 @@
       "terminalEqualizePaneSizes": "Equalize pane sizes",
       "terminalExpandPane": "Expand / collapse pane",
       "chatFind": "Find in chat",
+      "chatSideChat": "Start or toggle side chat",
       "terminalToggleNativeChat": "Switch between Chat UI and terminal",
       "terminalClosePane": "Close active pane",
       "terminalCopySessionId": "Copy Session ID",
