@@ -90,6 +90,11 @@ export type Tab = {
   viewMode?: 'terminal' | 'chat'
   /** Timestamp when the tab was last focused / activated by the user. */
   lastFocusedAt?: number
+  /** Ephemeral side chat link anchored to a source chat tab; survives reload. */
+  sideChat?: {
+    sourceTabId: string
+    minimized?: boolean
+  }
 }
 
 export type TabGroup = {

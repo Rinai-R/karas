@@ -2180,9 +2180,11 @@ body[data-modal-overlay-open]
   box-shadow: none;
 }
 
-/* Flush 90-degree translucent hairlines: opaque subtle seam (never transparent over desktop wallpaper). */
+/* Tokenized translucent glass seams: opaque subtle hairline so desktop wallpaper never bleeds through 1px borders. */
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background]) {
   --orca-glass-hairline: color-mix(in srgb, var(--foreground) 10%, var(--shell-frame));
+  --sidebar-border: var(--orca-glass-hairline);
+  --worktree-sidebar-section-divider: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
@@ -2199,7 +2201,6 @@ body[data-modal-overlay-open]
   border-radius: 0;
   border-left: none;
   border-bottom: none;
-  border-color: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
@@ -2217,24 +2218,22 @@ body[data-modal-overlay-open]
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-shell-card]
-  :is([data-tab-group-strip-id], [data-right-sidebar-panel-column] > div:first-child) {
-  border-bottom-color: var(--orca-glass-hairline);
+  [data-right-sidebar-panel-column] {
+  /* Inner right-sidebar surfaces (panel cards, sticky bot headers using bg-sidebar) inherit transparent over the column's single glass layer. */
+  --sidebar: transparent;
+  border-left-color: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-shell-card]
-  [data-right-sidebar-panel-column] {
-  border-left-color: var(--orca-glass-hairline);
+  [data-right-sidebar-panel-column]
+  .border-b {
+  border-bottom-color: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-orca-status-bar] {
   border-top: 1px solid var(--orca-glass-hairline);
-}
-
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
-  [data-sidebar-bots-split] {
-  border-bottom-color: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
@@ -2249,7 +2248,7 @@ body[data-modal-overlay-open]
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-shell-card]
-  :is([data-settings-sidebar], [data-right-sidebar-panel-card]) {
+  [data-settings-sidebar] {
   background-color: transparent;
 }
 

@@ -73,13 +73,11 @@ describe('native-chat-side-chat-registry', () => {
     )
     expect(activateTab).toHaveBeenCalledWith(SOURCE_TAB, { worktreeId: WT })
 
-    // Simulate the moved tab now sitting inside g-left
+    // Simulate the moved tab now sitting inside g-left (preserving Tab.sideChat metadata)
+    const currentTabs = useAppStore.getState().unifiedTabsByWorktree[WT] ?? []
     useAppStore.setState({
       unifiedTabsByWorktree: {
-        [WT]: [
-          { id: SOURCE_TAB, groupId: 'g-left', entityId: 'sess-main' } as never,
-          { id: SIDE_TAB, groupId: 'g-left', entityId: 'sess-side' } as never
-        ]
+        [WT]: currentTabs.map((tab) => (tab.id === SIDE_TAB ? { ...tab, groupId: 'g-left' } : tab))
       }
     })
     activateTab.mockClear()
