@@ -153,7 +153,11 @@ export function NativeChatToolFlowCard({
   const trimmedCommand = fullCommand?.trim() ?? ''
   const firstCommandLine = trimmedCommand.split('\n')[0] ?? ''
   const hasMultilineCommand = isCommand && trimmedCommand.includes('\n')
-  const multilineCommand = hasMultilineCommand ? trimmedCommand : (label?.commandDetail ?? null)
+  const multilineCommand = hasMultilineCommand
+    ? trimmedCommand
+    : isCommand
+      ? null
+      : (label?.commandDetail ?? null)
   const workdir = isCall && isCommand ? nativeChatToolWorkdir(block.input) : null
   const readRange = isCall && category === 'read' ? nativeChatToolReadRange(block.input) : null
   const readStartLine = isCall ? nativeChatToolReadStartLine(block.input) : 1
@@ -191,31 +195,25 @@ export function NativeChatToolFlowCard({
       ? 'text-chat-warning'
       : 'text-chat-foreground-faint'
 
+  const railBorderClass = failed
+    ? 'border-destructive/60'
+    : isRunning
+      ? 'border-chat-warning/50'
+      : 'border-chat-code-border'
+
   return (
     <div
       data-native-chat-tool-flow-card
       data-native-chat-tool-state={failed ? 'failed' : isRunning ? 'running' : 'settled'}
-      className={cn(
-        'group/tool-card min-w-0 overflow-hidden rounded-md border bg-chat-code-surface',
-        failed
-          ? 'border-destructive/40'
-          : isRunning
-            ? 'border-chat-warning/40'
-            : 'border-chat-code-border'
-      )}
+      className="group/tool-card min-w-0 bg-transparent"
     >
-      <div
-        className={cn(
-          'flex min-h-7 items-center gap-1 pr-1.5',
-          expanded && hasBodyContent && 'border-b border-chat-code-border'
-        )}
-      >
+      <div className="flex min-h-6 items-center gap-1 rounded-md pr-1 hover:bg-accent/20">
         <button
           type="button"
           onClick={() => hasBodyContent && onToggle()}
           aria-expanded={hasBodyContent ? expanded : undefined}
           className={cn(
-            'flex min-h-7 min-w-0 flex-1 items-center gap-1.5 px-2.5 py-1 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            'flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             hasBodyContent ? 'cursor-pointer' : 'cursor-default'
           )}
         >
@@ -230,12 +228,18 @@ export function NativeChatToolFlowCard({
             <span aria-hidden className="size-3.5 shrink-0" />
           )}
           {isCommand ? (
-            <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="flex min-w-0 items-baseline gap-1.5">
               {label.verb ? <span className="sr-only">{label.verb} </span> : null}
               <span aria-hidden="true" className="shrink-0 select-none text-chat-foreground-faint">
                 $
               </span>
-              <span className="min-w-0 truncate text-chat-foreground-strong" title={trimmedCommand}>
+              <span
+                className={cn(
+                  'min-w-0 text-chat-foreground-strong',
+                  hasMultilineCommand ? 'truncate' : 'whitespace-pre-wrap [overflow-wrap:anywhere]'
+                )}
+                title={trimmedCommand}
+              >
                 <NativeChatHighlightedCode
                   code={hasMultilineCommand ? `${firstCommandLine} …` : firstCommandLine}
                   language={label.commandLanguage ?? 'shellscript'}
@@ -243,7 +247,7 @@ export function NativeChatToolFlowCard({
               </span>
             </span>
           ) : (
-            <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+            <span className="flex min-w-0 items-baseline gap-1.5">
               {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
               <span
                 className={cn(
@@ -279,7 +283,7 @@ export function NativeChatToolFlowCard({
               ) : null}
             </span>
           )}
-          <span className="ml-auto flex shrink-0 items-center gap-2 pl-2 font-mono text-2xs tabular-nums text-chat-foreground-faint">
+          <span className="flex shrink-0 items-center gap-2 pl-1.5 font-mono text-2xs tabular-nums text-chat-foreground-faint">
             {workdir ? (
               <span className="hidden max-w-36 truncate sm:inline" title={workdir}>
                 {workdir}
@@ -302,16 +306,16 @@ export function NativeChatToolFlowCard({
               </span>
             ) : null}
             {duration ? <span>{duration}</span> : null}
-            {hasBodyContent ? (
-              <ChevronRight
-                aria-hidden="true"
-                className={cn(
-                  'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-                  expanded && 'rotate-90'
-                )}
-              />
-            ) : null}
           </span>
+          {hasBodyContent ? (
+            <ChevronRight
+              aria-hidden="true"
+              className={cn(
+                'ml-auto size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
+                expanded && 'rotate-90'
+              )}
+            />
+          ) : null}
         </button>
         {copyText ? (
           <NativeChatCopyButton
@@ -323,16 +327,18 @@ export function NativeChatToolFlowCard({
       </div>
       {hasBodyContent ? (
         <NativeChatExpandable open={expanded}>
-          <FlowCardBody
-            block={block}
-            body={body}
-            label={label}
-            results={results}
-            multilineCommand={multilineCommand}
-            inputPreview={inputPreview}
-            showLineNumbers={showLineNumbers}
-            readStartLine={readStartLine}
-          />
+          <div className={cn('ml-2 mt-1 border-l pl-2', railBorderClass)}>
+            <FlowCardBody
+              block={block}
+              body={body}
+              label={label}
+              results={results}
+              multilineCommand={multilineCommand}
+              inputPreview={inputPreview}
+              showLineNumbers={showLineNumbers}
+              readStartLine={readStartLine}
+            />
+          </div>
         </NativeChatExpandable>
       ) : null}
     </div>

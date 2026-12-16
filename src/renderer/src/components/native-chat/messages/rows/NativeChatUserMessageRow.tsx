@@ -1,7 +1,6 @@
 import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
-import { NativeChatUserBubble } from './NativeChatUserBubble'
 import { Clock, Goal, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -184,14 +183,13 @@ export function NativeChatUserMessageRow({
       data-native-chat-rewind-item={rewind && !sending ? message.id : undefined}
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
       className={cn(
-        'group relative flex flex-col gap-0.5',
-        NATIVE_CHAT_ROW_LANDING_RING,
-        from ? 'items-start' : 'items-end'
+        'group relative flex flex-col items-start gap-0.5',
+        NATIVE_CHAT_ROW_LANDING_RING
       )}
     >
       {!from && message.asker ? <NativeChatConnectorAskerTag asker={message.asker} /> : null}
       {!from && !message.asker && (message.itemOwner || typist || slackPost?.state === 'posted') ? (
-        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center justify-start gap-1.5">
           {message.itemOwner ? (
             <NativeChatAgentMessageSenders
               itemOwner={message.itemOwner}
@@ -218,44 +216,52 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble className="select-text">
-          {temporary ? (
-            <PendingUserBubbleContent
-              messageId={message.id}
-              prose={prose}
-              markdown={markdown}
-              shownMarkdown={shownMarkdown}
-              drawn={drawn}
-              replyQuote={replyQuote}
-              structuredAttachments={structuredAttachments}
-              runtimeContext={runtimeContext}
-              onRefolded={onRefolded}
-            />
-          ) : markdown ? (
-            <>
+        <div className="flex w-full min-w-0 items-baseline gap-2.5 border-t border-chat-code-border/70 pt-3 text-sm font-medium text-chat-foreground-strong select-text">
+          <span
+            aria-hidden="true"
+            className="shrink-0 select-none font-mono text-chat-foreground-faint"
+          >
+            ›
+          </span>
+          <div className="min-w-0 flex-1">
+            {temporary ? (
+              <PendingUserBubbleContent
+                messageId={message.id}
+                prose={prose}
+                markdown={markdown}
+                shownMarkdown={shownMarkdown}
+                drawn={drawn}
+                replyQuote={replyQuote}
+                structuredAttachments={structuredAttachments}
+                runtimeContext={runtimeContext}
+                onRefolded={onRefolded}
+              />
+            ) : markdown ? (
+              <>
+                <NativeChatImageAttachments
+                  blocks={prose}
+                  runtimeContext={runtimeContext}
+                  enablePreview={runtimeContext !== undefined}
+                />
+                {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+                <NativeChatUserMessageBody
+                  messageId={message.id}
+                  markdown={shownMarkdown}
+                  drawnMarkdown={drawn}
+                  structuredAttachments={structuredAttachments}
+                  runtimeContext={runtimeContext}
+                  onRefolded={onRefolded}
+                />
+              </>
+            ) : (
               <NativeChatImageAttachments
                 blocks={prose}
                 runtimeContext={runtimeContext}
                 enablePreview={runtimeContext !== undefined}
               />
-              {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
-              <NativeChatUserMessageBody
-                messageId={message.id}
-                markdown={shownMarkdown}
-                drawnMarkdown={drawn}
-                structuredAttachments={structuredAttachments}
-                runtimeContext={runtimeContext}
-                onRefolded={onRefolded}
-              />
-            </>
-          ) : (
-            <NativeChatImageAttachments
-              blocks={prose}
-              runtimeContext={runtimeContext}
-              enablePreview={runtimeContext !== undefined}
-            />
-          )}
-        </NativeChatUserBubble>
+            )}
+          </div>
+        </div>
       )}
       {message.sentAs === 'goal' ? (
         <div className="flex items-center gap-1 text-xs text-chat-foreground-faint">

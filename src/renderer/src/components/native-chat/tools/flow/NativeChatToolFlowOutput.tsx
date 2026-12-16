@@ -30,8 +30,7 @@ function CodeSegment({
     return (
       <div
         className={cn(
-          scrollable ? 'max-h-96 overflow-auto scrollbar-sleek' : 'overflow-x-auto scrollbar-sleek',
-          isError && 'bg-destructive/5'
+          scrollable ? 'max-h-96 overflow-auto scrollbar-sleek' : 'overflow-x-auto scrollbar-sleek'
         )}
       >
         <div className="flex min-w-full w-max items-stretch">
@@ -58,9 +57,9 @@ function CodeSegment({
     <pre
       data-native-chat-code-content
       className={cn(
-        'px-3 py-2 font-mono text-chat-code leading-relaxed whitespace-pre',
-        scrollable ? 'max-h-96 overflow-auto scrollbar-sleek' : 'overflow-x-auto scrollbar-sleek',
-        isError ? 'bg-destructive/5 text-destructive' : 'text-chat-foreground'
+        'px-2 py-1.5 font-mono text-chat-code leading-relaxed whitespace-pre-wrap break-words',
+        scrollable ? 'max-h-96 overflow-y-auto scrollbar-sleek' : undefined,
+        isError ? 'text-destructive' : 'text-chat-foreground'
       )}
     >
       {content}
