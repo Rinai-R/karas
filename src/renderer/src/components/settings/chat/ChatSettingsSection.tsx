@@ -66,8 +66,23 @@ export function ChatSettingsSection({
     >
       {isMounted ? (
         <>
-          {showDesktopOnlySettings ? (
-            <>
+          {matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
+            <SettingsGroup id="chat-appearance" title={appearanceTitle}>
+              <AppearanceChatSection
+                settings={settings}
+                updateSettings={updateSettings}
+                fontSuggestions={fontSuggestions}
+                onRequestFontSuggestions={onRequestFontSuggestions}
+                forceVisiblePrimary={matchesSettingsSearch(query, [
+                  { title },
+                  { title: appearanceTitle }
+                ])}
+              />
+            </SettingsGroup>
+          ) : null}
+          {showDesktopOnlySettings &&
+          matchesSettingsSearch(query, [{ title }, launchEntries.default, launchEntries.agents]) ? (
+            <SettingsGroup id="chat-launch" title={t('settings.chat.launchTitle', 'Launch mode')}>
               <SearchableSetting
                 {...launchEntries.default}
                 id={launchEntries.default.targetSectionId}
@@ -84,22 +99,14 @@ export function ChatSettingsSection({
               >
                 <ChatAgentLaunchSettings settings={settings} updateSettings={updateSettings} />
               </SearchableSetting>
-            </>
-          ) : null}
-          {matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
-            <SettingsGroup id="chat-appearance" title={appearanceTitle}>
-              <AppearanceChatSection
-                settings={settings}
-                updateSettings={updateSettings}
-                fontSuggestions={fontSuggestions}
-                onRequestFontSuggestions={onRequestFontSuggestions}
-                forceVisiblePrimary={matchesSettingsSearch(query, [
-                  { title },
-                  { title: appearanceTitle }
-                ])}
-              />
             </SettingsGroup>
           ) : null}
+          <ChatBehaviorSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            hostScope={hostScope}
+            forceVisible={showAllBehavior}
+          />
           <ChatTurnActivitySetting
             settings={settings}
             updateSettings={updateSettings}
@@ -115,12 +122,6 @@ export function ChatSettingsSection({
               forceVisible={matchesSettingsSearch(query, [{ title }])}
             />
           ) : null}
-          <ChatBehaviorSetting
-            settings={settings}
-            updateSettings={updateSettings}
-            hostScope={hostScope}
-            forceVisible={showAllBehavior}
-          />
           {showDesktopOnlySettings ? (
             <ChatNamingSetting
               key={chatPromptDiscardSignal}

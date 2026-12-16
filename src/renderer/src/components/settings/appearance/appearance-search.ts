@@ -18,6 +18,7 @@ import {
   getThemeEntries,
   getThemeSlotSearchEntries
 } from './appearance-theme-slot-search'
+import { getWindowGlassEntries } from './appearance-window-glass-search'
 
 export { getThemeEntries }
 
@@ -259,14 +260,21 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
     title: translate('auto.components.settings.AppearancePane.interfaceTitle', 'Interface')
   },
   {
-    title: translate('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
+    title: translate('settings.windowGlass.title', 'Window & glass'),
+    description: translate(
+      'settings.windowGlass.description',
+      'Global window blur, translucency, and visual effects across chat, sidebars, and terminals.'
+    )
   },
   {
-    title: translate('auto.components.settings.AppearancePane.e90c5d745a', 'Window & sidebar'),
+    title: translate('settings.appearance.sidebarStatusBarTitle', 'Sidebar & status bar'),
     description: translate(
       'auto.components.settings.AppearancePane.windowSidebarSummary',
       'Sidebar, status bar, and file explorer'
     )
+  },
+  {
+    title: translate('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
   }
 ])
 
@@ -291,6 +299,7 @@ export function getAppearancePaneSearchEntries(
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),
     ...getZoomEntries(),
+    ...getWindowGlassEntries(),
     ...getTerminalAppearanceSearchEntries(options),
     ...getLayoutEntries(),
     ...getTitlebarEntries(),

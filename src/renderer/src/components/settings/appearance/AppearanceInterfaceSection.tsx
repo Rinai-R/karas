@@ -1,10 +1,11 @@
 import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { normalizeAppIconId } from '../../../../../shared/app-lifecycle/identity/app-icon'
 import { UIZoomControl } from './UIZoomControl'
+import { AppIconSelector } from './AppIconSelector'
+import { getAppIconEntries } from './appearance-app-icon-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
-import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -43,6 +44,7 @@ type AppearanceInterfaceSectionProps = {
   fontSuggestions: string[]
   isDesktopMac: boolean
   supportsSystemTray: boolean
+  systemPrefersDark?: boolean
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -54,6 +56,7 @@ export function AppearanceInterfaceSection({
   fontSuggestions,
   isDesktopMac,
   supportsSystemTray,
+  systemPrefersDark = false,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
@@ -106,14 +109,78 @@ export function AppearanceInterfaceSection({
   const titlebarEntry = getTitlebarEntries()[0]
   const typographyEntry = getTypographyEntries()[0]
   const zoomEntry = getZoomEntries()[0]
-  const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
+  const activeBase: 'dark' | 'light' =
+    settings.theme === 'dark' || (settings.theme === 'system' && systemPrefersDark)
+      ? 'dark'
+      : 'light'
+  const inactiveBase: 'dark' | 'light' = activeBase === 'dark' ? 'light' : 'dark'
+  const activeThemeSlot = themeSlots.find((slot) => slot.base === activeBase) ?? themeSlots[0]
+  const inactiveThemeSlot = themeSlots.find((slot) => slot.base === inactiveBase) ?? themeSlots[1]
+  const activeEditorSlot =
+    editorThemeSlots.find((slot) => slot.base === activeBase) ?? editorThemeSlots[0]
+  const inactiveEditorSlot =
+    editorThemeSlots.find((slot) => slot.base === inactiveBase) ?? editorThemeSlots[1]
+  const appIconEntries = getAppIconEntries()
   const advancedEntries = [
+    themeSlotEntries[inactiveBase],
+    ...(editorThemeEntry ? [editorThemeEntry] : []),
     ...getTitlebarEntries(),
-    ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
+    ...appIconEntries
   ]
-  const showAdvanced = !isSearching || matchesSettingsSearch(searchQuery, advancedEntries)
+  const advancedMatches = matchesSettingsSearch(searchQuery, advancedEntries)
+  const showAdvanced = !isSearching || advancedMatches
+  const themeSlotDescription = t(
+    'auto.components.settings.AppearanceInterfaceSection.themeSlot.description',
+    'App colors for this mode.'
+  )
+  const renderThemePair = (
+    themeSlot: (typeof themeSlots)[number],
+    editorSlot: (typeof editorThemeSlots)[number],
+    primary: boolean
+  ): React.JSX.Element => (
+    <>
+      <SearchableSetting
+        title={themeSlot.title}
+        description={themeSlotDescription}
+        keywords={themeSlotEntries[themeSlot.base].keywords}
+        forceVisible={primary ? forceVisiblePrimary : undefined}
+      >
+        <SettingsRow
+          label={themeSlot.title}
+          control={
+            <AppearanceThemeSlotSelect
+              base={themeSlot.base}
+              label={themeSlot.title}
+              settings={settings}
+              updateSettings={updateSettings}
+            />
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        id={primary ? APPEARANCE_EDITOR_THEME_SETTING_ID : undefined}
+        title={editorSlot.title}
+        description={editorThemeEntry?.description}
+        keywords={editorThemeEntry?.keywords ?? []}
+        forceVisible={primary ? forceVisiblePrimary : undefined}
+      >
+        <SettingsRow
+          label={editorSlot.title}
+          description={editorSlot.description}
+          control={
+            <CodeEditorThemeSelect
+              base={editorSlot.base}
+              label={editorSlot.title}
+              settings={settings}
+              updateSettings={updateSettings}
+            />
+          }
+        />
+      </SearchableSetting>
+    </>
+  )
 
   return (
     <>
@@ -136,55 +203,7 @@ export function AppearanceInterfaceSection({
         />
       </SearchableSetting>
 
-      {themeSlots.map((slot) => (
-        <SearchableSetting
-          key={slot.base}
-          title={slot.title}
-          description={t(
-            'auto.components.settings.AppearanceInterfaceSection.themeSlot.description',
-            'App colors for this mode.'
-          )}
-          keywords={themeSlotEntries[slot.base].keywords}
-          forceVisible={forceVisiblePrimary}
-        >
-          <SettingsRow
-            label={slot.title}
-            control={
-              <AppearanceThemeSlotSelect
-                base={slot.base}
-                label={slot.title}
-                settings={settings}
-                updateSettings={updateSettings}
-              />
-            }
-          />
-        </SearchableSetting>
-      ))}
-
-      {editorThemeSlots.map((slot) => (
-        <SearchableSetting
-          key={slot.base}
-          // The light row comes first, so it stands for both editor theme rows.
-          id={slot.base === 'light' ? APPEARANCE_EDITOR_THEME_SETTING_ID : undefined}
-          title={slot.title}
-          description={editorThemeEntry?.description}
-          keywords={editorThemeEntry?.keywords ?? []}
-          forceVisible={forceVisiblePrimary}
-        >
-          <SettingsRow
-            label={slot.title}
-            description={slot.description}
-            control={
-              <CodeEditorThemeSelect
-                base={slot.base}
-                label={slot.title}
-                settings={settings}
-                updateSettings={updateSettings}
-              />
-            }
-          />
-        </SearchableSetting>
-      ))}
+      {renderThemePair(activeThemeSlot, activeEditorSlot, true)}
 
       {pluginIconThemes.length > 0 ? (
         <SearchableSetting
@@ -286,7 +305,15 @@ export function AppearanceInterfaceSection({
       </SearchableSetting>
 
       {showAdvanced ? (
-        <SettingsGroupDisclosure>
+        <SettingsGroupDisclosure
+          description={t(
+            'settings.appearance.moreInterfaceDescription',
+            'Inactive mode theme, titlebar, menu bar, and app icon'
+          )}
+          forceOpen={isSearching && advancedMatches}
+        >
+          {renderThemePair(inactiveThemeSlot, inactiveEditorSlot, false)}
+
           <SearchableSetting
             title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'Titlebar app name')}
             description={titlebarEntry?.description}
@@ -300,12 +327,6 @@ export function AppearanceInterfaceSection({
               }
             />
           </SearchableSetting>
-
-          <ReduceVisualEffectsSetting
-            entry={reduceVisualEffectsEntry}
-            enabled={settings.reduceVisualEffects === true}
-            updateSettings={updateSettings}
-          />
 
           {supportsSystemTray ? (
             <SearchableSetting
@@ -354,6 +375,25 @@ export function AppearanceInterfaceSection({
               />
             </SearchableSetting>
           ) : null}
+
+          <SearchableSetting
+            title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
+            description={t(
+              'auto.components.settings.AppearancePane.0cd9b8228f',
+              'Choose the app icon shown in the Dock and window switcher.'
+            )}
+            keywords={appIconEntries.flatMap((entry) => [
+              entry.title,
+              entry.description ?? '',
+              ...(entry.keywords ?? [])
+            ])}
+            className="py-3"
+          >
+            <AppIconSelector
+              value={normalizeAppIconId(settings.appIcon)}
+              onChange={(appIcon) => updateSettings({ appIcon })}
+            />
+          </SearchableSetting>
         </SettingsGroupDisclosure>
       ) : null}
     </>

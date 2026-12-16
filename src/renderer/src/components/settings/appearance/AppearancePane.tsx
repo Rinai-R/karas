@@ -1,11 +1,11 @@
 import type React from 'react'
-import { useLayoutEffect } from 'react'
+import { useLayoutEffect, useState } from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
+import { AppearanceWindowGlassSection } from './AppearanceWindowGlassSection'
 import { AppearanceWindowSidebarSection } from './AppearanceWindowSidebarSection'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { useAppStore } from '../../../store/index'
@@ -35,6 +35,7 @@ import {
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import { getWindowGlassEntries } from './appearance-window-glass-search'
 import {
   getPluginIconThemeSearchEntry,
   getThemeSlotSearchEntries
@@ -43,8 +44,6 @@ import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
 import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
 import type { UseWarpThemeImportReturn } from '../terminal/themes/useWarpThemeImport'
-import { AppIconSelector } from './AppIconSelector'
-import { normalizeAppIconId } from '../../../../../shared/app-lifecycle/identity/app-icon'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
@@ -98,11 +97,13 @@ export function AppearancePane({
     ? getWorktreeCardStyleEntry()
     : undefined
   const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
+  const [revealStatusBar, setRevealStatusBar] = useState(false)
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
       return
     }
+    setRevealStatusBar(true)
     clearAppearanceAccordionDeepLink()
     const frameId = requestAnimationFrame(() => {
       document
@@ -114,15 +115,20 @@ export function AppearancePane({
     }
   }, [appearanceAccordionDeepLink, clearAppearanceAccordionDeepLink])
   const interfaceTitle = t('auto.components.settings.AppearancePane.interfaceTitle', 'Interface')
-  const terminalTitle = t('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
-  const windowSidebarTitle = t(
-    'auto.components.settings.AppearancePane.e90c5d745a',
-    'Window & sidebar'
+  const windowGlassTitle = t('settings.windowGlass.title', 'Window & glass')
+  const windowGlassDescription = t(
+    'settings.windowGlass.description',
+    'Global window blur, translucency, and visual effects across chat, sidebars, and terminals.'
+  )
+  const sidebarStatusBarTitle = t(
+    'settings.appearance.sidebarStatusBarTitle',
+    'Sidebar & status bar'
   )
   const windowSidebarSummary = t(
     'auto.components.settings.AppearancePane.windowSidebarSummary',
     'Sidebar, status bar, and file explorer'
   )
+  const terminalTitle = t('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
 
   const interfaceSearchEntries = [
     { title: interfaceTitle },
@@ -134,9 +140,24 @@ export function AppearancePane({
     ...getTypographyEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
-    ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
+    ...getAppIconEntries()
+  ]
+  const windowGlassSearchEntries = [
+    { title: windowGlassTitle, description: windowGlassDescription },
+    ...getWindowGlassEntries(),
+    ...getReduceVisualEffectsEntries(),
+    ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : [])
+  ]
+  const sidebarSearchEntries = [
+    { title: sidebarStatusBarTitle, description: windowSidebarSummary },
+    ...getStatusBarEntries(),
+    ...getSidebarEntries(),
+    ...getLayoutEntries(),
+    getLeftSidebarAppearanceEntry(),
+    ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
+    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
   ]
   const terminalSearchEntries = [
     { title: terminalTitle },
@@ -144,30 +165,21 @@ export function AppearancePane({
       showDesktopThemeImports: !isWebClient
     })
   ]
-  const windowSearchEntries = [
-    {
-      title: windowSidebarTitle,
-      description: windowSidebarSummary
-    },
-    ...getStatusBarEntries(),
-    ...getSidebarEntries(),
-    ...getLayoutEntries(),
-    ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : []),
-    getLeftSidebarAppearanceEntry(),
-    ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
-    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
-  ]
 
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
+  const windowGlassMatches = matchesSettingsSearch(searchQuery, windowGlassSearchEntries)
+  const sidebarMatches = matchesSettingsSearch(searchQuery, sidebarSearchEntries)
   const terminalMatches = matchesSettingsSearch(searchQuery, terminalSearchEntries)
-  const windowMatches = matchesSettingsSearch(searchQuery, windowSearchEntries)
   const interfaceLabelMatches = matchesSettingsSearch(searchQuery, { title: interfaceTitle })
-  const terminalLabelMatches = matchesSettingsSearch(searchQuery, { title: terminalTitle })
-  const windowLabelMatches = matchesSettingsSearch(searchQuery, {
-    title: windowSidebarTitle,
+  const windowGlassLabelMatches = matchesSettingsSearch(searchQuery, {
+    title: windowGlassTitle,
+    description: windowGlassDescription
+  })
+  const sidebarLabelMatches = matchesSettingsSearch(searchQuery, {
+    title: sidebarStatusBarTitle,
     description: windowSidebarSummary
   })
-  const appIconMatches = matchesSettingsSearch(searchQuery, getAppIconEntries())
+  const terminalLabelMatches = matchesSettingsSearch(searchQuery, { title: terminalTitle })
 
   return (
     <>
@@ -181,7 +193,32 @@ export function AppearancePane({
             onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
             supportsSystemTray={supportsSystemTray}
+            systemPrefersDark={systemPrefersDark}
             forceVisiblePrimary={interfaceLabelMatches}
+          />
+        </SettingsGroup>
+      ) : null}
+
+      {windowGlassMatches ? (
+        <SettingsGroup title={windowGlassTitle} description={windowGlassDescription}>
+          <AppearanceWindowGlassSection
+            settings={settings}
+            updateSettings={updateSettings}
+            tilingWindowModeEntry={tilingWindowModeEntry}
+            forceVisiblePrimary={windowGlassLabelMatches}
+          />
+        </SettingsGroup>
+      ) : null}
+
+      {sidebarMatches ? (
+        <SettingsGroup title={sidebarStatusBarTitle}>
+          <AppearanceWindowSidebarSection
+            settings={settings}
+            updateSettings={updateSettings}
+            worktreeCardStyleEntry={worktreeCardStyleEntry}
+            workspaceCardLayoutEntry={workspaceCardLayoutEntry}
+            forceOpenDetails={revealStatusBar}
+            forceVisiblePrimary={sidebarLabelMatches}
           />
         </SettingsGroup>
       ) : null}
@@ -199,43 +236,6 @@ export function AppearancePane({
             forceVisiblePrimary={terminalLabelMatches}
             hostScope={hostScope}
           />
-        </SettingsGroup>
-      ) : null}
-
-      {windowMatches ? (
-        <SettingsGroup title={windowSidebarTitle}>
-          <AppearanceWindowSidebarSection
-            settings={settings}
-            updateSettings={updateSettings}
-            tilingWindowModeEntry={tilingWindowModeEntry}
-            worktreeCardStyleEntry={worktreeCardStyleEntry}
-            workspaceCardLayoutEntry={workspaceCardLayoutEntry}
-            forceVisiblePrimary={windowLabelMatches}
-          />
-        </SettingsGroup>
-      ) : null}
-
-      {/* Keep the App Icon easter egg at the bottom instead of inside Interface advanced. */}
-      {appIconMatches ? (
-        <SettingsGroup>
-          <SearchableSetting
-            title={t('auto.components.settings.AppearancePane.907888cd09', 'App icon')}
-            description={t(
-              'auto.components.settings.AppearancePane.0cd9b8228f',
-              'Choose the app icon shown in the Dock and window switcher.'
-            )}
-            keywords={getAppIconEntries().flatMap((entry) => [
-              entry.title,
-              entry.description ?? '',
-              ...(entry.keywords ?? [])
-            ])}
-            className="py-4"
-          >
-            <AppIconSelector
-              value={normalizeAppIconId(settings.appIcon)}
-              onChange={(appIcon) => updateSettings({ appIcon })}
-            />
-          </SearchableSetting>
         </SettingsGroup>
       ) : null}
     </>
