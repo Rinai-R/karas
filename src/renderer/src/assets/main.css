@@ -2211,8 +2211,20 @@ body[data-modal-overlay-open]
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-shell-card]
-  [data-tab-group-strip-id] {
+  [data-pane-card] {
+  border: none;
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  :is([data-tab-group-strip-id], [data-right-sidebar-panel-column] > div:first-child) {
   border-bottom-color: var(--orca-glass-hairline);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-right-sidebar-panel-column] {
+  border-left-color: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
