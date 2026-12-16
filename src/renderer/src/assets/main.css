@@ -2180,7 +2180,16 @@ body[data-modal-overlay-open]
   box-shadow: none;
 }
 
-/* Flush 90-degree translucent hairlines: no curved corner cutouts bleeding raw wallpaper at sidebar/status-bar junctions. */
+/* Flush 90-degree translucent hairlines: opaque subtle seam (never transparent over desktop wallpaper). */
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background]) {
+  --orca-glass-hairline: color-mix(in srgb, var(--foreground) 10%, var(--shell-frame));
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-app-left-column] {
+  border-right: 1px solid var(--orca-glass-hairline);
+}
+
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-shell-card]
   [data-workspace-shell-content],
@@ -2188,8 +2197,9 @@ body[data-modal-overlay-open]
   [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]::after {
   border-radius: 0;
+  border-left: none;
   border-bottom: none;
-  border-color: color-mix(in srgb, var(--sidebar-border) 70%, transparent);
+  border-color: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
@@ -2200,13 +2210,19 @@ body[data-modal-overlay-open]
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-tab-group-strip-id] {
+  border-bottom-color: var(--orca-glass-hairline);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-orca-status-bar] {
-  border-top: 1px solid color-mix(in srgb, var(--sidebar-border) 70%, transparent);
+  border-top: 1px solid var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
   [data-sidebar-bots-split] {
-  border-bottom-color: color-mix(in srgb, var(--sidebar-border) 55%, transparent);
+  border-bottom-color: var(--orca-glass-hairline);
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
