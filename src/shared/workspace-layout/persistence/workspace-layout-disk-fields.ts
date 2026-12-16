@@ -148,8 +148,7 @@ const ENTRY_FIELDS = {
   sortOrder: TAB_ORDER,
   isPreview: tab('isPreview'),
   agentSessionAgent: tab('agentSessionAgent'),
-  lastFocusedAt: own('view', 'lastFocusedAt'),
-  sideChat: 'unwritten'
+  lastFocusedAt: own('view', 'lastFocusedAt')
 } as const
 
 const TERMINAL_ENTRY = {

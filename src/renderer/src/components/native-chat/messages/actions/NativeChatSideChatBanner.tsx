@@ -7,9 +7,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import {
   closeNativeChatSideChat,
-  minimizeNativeChatSideChat,
-  promoteNativeChatSideChat
-} from './native-chat-side-chat-registry'
+  minimizeNativeChatSideChat
+} from './native-chat-side-chat-actions'
+import { promoteNativeChatSideChat } from './native-chat-side-chat-registry'
 
 type NativeChatSideChatBannerProps = {
   sideTabId: string

@@ -238,10 +238,10 @@ function TabBarItemRow({
       />
     )
   }
+  if (effectiveItem.type === 'agent-session' && isMinimizedSideChat && !isActive) {
+    return null
+  }
   if (effectiveItem.type === 'agent-session') {
-    if (isMinimizedSideChat && !isActive) {
-      return null
-    }
     const chatTab = effectiveItem.data
     const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
     const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }

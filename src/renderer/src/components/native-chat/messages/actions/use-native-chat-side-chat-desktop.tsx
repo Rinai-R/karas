@@ -13,7 +13,9 @@ import { NativeChatSideChatBanner } from './NativeChatSideChatBanner'
 import { NativeChatMinimizedSideChatPill } from './NativeChatMinimizedSideChatPill'
 import {
   minimizeNativeChatSideChat,
-  restoreNativeChatSideChat,
+  restoreNativeChatSideChat
+} from './native-chat-side-chat-actions'
+import {
   setNativeChatSideChatWorking,
   useNativeChatSideChatEntry,
   useNativeChatSideChatForSource

@@ -1,5 +1,6 @@
 import { useAppStore } from '../../../store/index'
 import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
+import { isMinimizedSideChatTab } from '@/components/native-chat/messages/actions/native-chat-side-chat-registry'
 import {
   getActiveEntityIdForTabType,
   getNextTerminalCycleTab,
@@ -31,12 +32,8 @@ function resolveCycleContext(): CycleContext | null {
   }
   // Cycle the visible group’s drawn order so keyboard navigation follows dragged tabs and a pinned Home,
   // skipping minimized side chats that live in the floating pill rather than the tab strip.
-  const worktreeTabs = store.unifiedTabsByWorktree?.[worktreeId] ?? []
-  const hiddenSideChatTabIds = new Set(
-    worktreeTabs.filter((tab) => tab.sideChat?.minimized === true).map((tab) => tab.id)
-  )
   const allTabIds = displayedTabNavOrder(store, worktreeId).refs.filter(
-    (entry) => !entry.tabId || !hiddenSideChatTabIds.has(entry.tabId)
+    (entry) => !entry.tabId || !isMinimizedSideChatTab(entry.tabId)
   )
   if (allTabIds.length <= 1) {
     return null

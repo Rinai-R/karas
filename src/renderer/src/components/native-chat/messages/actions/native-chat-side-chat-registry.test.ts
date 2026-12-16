@@ -3,13 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import {
   closeNativeChatSideChat,
+  minimizeNativeChatSideChat,
+  restoreNativeChatSideChat
+} from './native-chat-side-chat-actions'
+import {
   getNativeChatSideChatEntry,
   getNativeChatSideChatForSource,
-  minimizeNativeChatSideChat,
   promoteNativeChatSideChat,
   registerNativeChatSideChat,
   resetNativeChatSideChatRegistryForTests,
-  restoreNativeChatSideChat,
   setNativeChatSideChatWorking
 } from './native-chat-side-chat-registry'
 

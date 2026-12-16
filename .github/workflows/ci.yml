@@ -26,5 +26,10 @@ jobs:
         run: pnpm run tc:node
       - name: Verify localization catalog
         run: pnpm run verify:localization-catalog
-      - name: Lint
-        run: pnpm run lint
+      - name: Oxlint & code quality checks
+        run: |
+          pnpm exec oxlint
+          pnpm run audit:code-quality:type-aware
+          pnpm run audit:code-quality:native
+          pnpm run check:layout-writer-ratchets
+          pnpm run check:whole-hot-map-selector-ratchet

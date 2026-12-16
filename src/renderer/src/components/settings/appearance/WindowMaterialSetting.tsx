@@ -43,7 +43,7 @@ function blurVibrancyLabel(vibrancy: WindowBlurVibrancy, t: Translate = translat
       return t('settings.windowMaterial.vibrancy.popover', 'Popover (crisp frost)')
     case 'fullscreen-ui':
       return t('settings.windowMaterial.vibrancy.fullscreenUi', 'Fullscreen UI (heavy frost)')
-    default:
+    case 'under-window':
       return t('settings.windowMaterial.vibrancy.underWindow', 'Under window (standard)')
   }
 }

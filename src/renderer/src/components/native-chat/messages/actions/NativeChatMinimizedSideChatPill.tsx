@@ -4,11 +4,8 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
-import {
-  closeNativeChatSideChat,
-  restoreNativeChatSideChat,
-  type NativeChatSideChatLink
-} from './native-chat-side-chat-registry'
+import { closeNativeChatSideChat, restoreNativeChatSideChat } from './native-chat-side-chat-actions'
+import type { NativeChatSideChatLink } from './native-chat-side-chat-registry'
 
 type NativeChatMinimizedSideChatPillProps = {
   link: NativeChatSideChatLink
