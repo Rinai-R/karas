@@ -141,6 +141,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
     nativeChatShowsPromptSuggestions(settings)
   )
+  const currentTps = controller.tps.current
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
     const mcpPanel = managesMcp
@@ -248,6 +249,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       commandsChecking: controller.commandsChecking,
       acceptsImages,
       contextUsage: controller.contextUsage,
+      tps: currentTps,
       promptSuggestion: showsPromptSuggestions ? controller.promptSuggestion : null,
       worktreeId,
       onError,
@@ -267,6 +269,7 @@ export function useNativeChatStructuredComposerTransport(args: {
   }, [
     acceptsImages,
     controller,
+    currentTps,
     managesMcp,
     mcpTray,
     fork,

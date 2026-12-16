@@ -24078,6 +24078,24 @@
         "hoursMinutesSeconds": "{{hours}} 小时 {{minutes}} 分 {{seconds}} 秒",
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
+      },
+      "toolFlow": {
+        "optionExpanded": "全部展开",
+        "optionRecent": "只看最近 (2 条)",
+        "optionCompact": "紧凑折叠",
+        "label": "工具流",
+        "copyCommand": "复制命令",
+        "copyOutput": "复制输出",
+        "running": "运行中",
+        "omittedLines_one": "⋯ 已省略 {{count}} 行",
+        "omittedLines_other": "⋯ 已省略 {{count}} 行",
+        "expandAll": "展开全部",
+        "totalLines_one": "共 {{count}} 行",
+        "totalLines_other": "共 {{count}} 行",
+        "collapseMiddle": "收起中间",
+        "modeExpanded": "工具流：全部展开",
+        "modeRecent": "工具流：只看最近 (2 条)",
+        "modeCompact": "工具流：紧凑折叠"
       }
     },
     "tab": {

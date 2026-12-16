@@ -15,12 +15,21 @@ import {
   nativeChatToolOutputPartialSizes
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
 import { useNativeChatVisualOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
+import { NativeChatToolFlowOutput } from '../flow/NativeChatToolFlowOutput'
 
 /** Read full output from its owning host on request; keep expansion state independent of live revisions. */
 export function NativeChatToolOutput({
-  body
+  body,
+  embedded = false,
+  filePath,
+  startLine = 1,
+  showLineNumbers = false
 }: {
   body: NativeChatToolResultBlock
+  embedded?: boolean
+  filePath?: string | null
+  startLine?: number
+  showLineNumbers?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
@@ -73,6 +82,24 @@ export function NativeChatToolOutput({
     } catch {
       finish({ failed: true })
     }
+  }
+
+  if (embedded) {
+    const embeddedClipped = !full && body.fullOutputItemId !== undefined
+    return (
+      <NativeChatToolFlowOutput
+        text={full ? full.head : body.output}
+        isError={body.isError === true}
+        filePath={filePath}
+        startLine={startLine}
+        showLineNumbers={showLineNumbers}
+        partial={partial}
+        clipped={embeddedClipped}
+        loading={loading}
+        failed={failed}
+        onShowFull={() => void showFull()}
+      />
+    )
   }
 
   return (

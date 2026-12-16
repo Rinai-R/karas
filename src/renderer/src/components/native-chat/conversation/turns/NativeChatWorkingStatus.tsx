@@ -11,6 +11,7 @@ import {
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { AgentTurnOutcome } from '../../../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
+import { formatNativeChatTps, type NativeChatTpsReading } from '../../usage/native-chat-tps'
 
 // Literal keys with literal fallbacks: a dynamic key registers no catalog reference.
 function turnStatusLabel(
@@ -51,6 +52,7 @@ export function NativeChatWorkingStatus({
   startedAt,
   workedSeconds,
   verdict,
+  tps,
   expanded = false,
   onToggleExpanded,
   actions,
@@ -61,6 +63,7 @@ export function NativeChatWorkingStatus({
   startedAt: number | null
   workedSeconds?: number | null
   verdict?: AgentTurnOutcome
+  tps?: NativeChatTpsReading | null
   expanded?: boolean
   onToggleExpanded?: () => void
   /** Controls at the line's end. */
@@ -116,6 +119,11 @@ export function NativeChatWorkingStatus({
       {identity}
       {bot?.showName ? <span className="mr-1 text-chat-foreground">{bot.name}</span> : null}
       <span>{label}</span>
+      {tps ? (
+        <span className="font-mono text-2xs tabular-nums text-chat-foreground-faint">
+          · {formatNativeChatTps(tps)}
+        </span>
+      ) : null}
       {caret}
     </>
   )

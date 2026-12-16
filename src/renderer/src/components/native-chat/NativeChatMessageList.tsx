@@ -61,32 +61,28 @@ import { NativeChatBotHomeScope } from './NativeChatBotHomeScope'
 
 const NO_SLOTS: readonly NativeChatTranscriptSlot[] = []
 
-export function NativeChatMessageList({
-  ref,
-  session,
-  journalItems,
-  journalSubmissions,
-  journalLatestTurn: latestTurn,
-  journalHostWork: hostWork,
-  subagentRoster,
-  subagentView,
-  railOutline = null,
-  isVisible = true,
-  isWorking,
-  expandSignal,
-  workingStartedAt,
-  settledTurns: journalSettledTurns,
-  deliveryNotices,
-  timedRows,
-  awaitingInput = null,
-  turnActivity,
-  stopping = false,
-  runtimeContext,
-  botHome,
-  turnBot,
-  structuredAttachments = false,
-  workerChip
-}: NativeChatMessageListProps): React.JSX.Element {
+export function NativeChatMessageList(props: NativeChatMessageListProps): React.JSX.Element {
+  const {
+    ref,
+    session,
+    journalItems,
+    journalSubmissions,
+    journalLatestTurn: latestTurn,
+    journalHostWork: hostWork,
+    subagentRoster,
+    subagentView,
+    railOutline = null,
+    isVisible = true,
+    isWorking,
+    expandSignal,
+    workingStartedAt,
+    settledTurns: journalSettledTurns,
+    deliveryNotices,
+    timedRows,
+    awaitingInput = null,
+    turnActivity,
+    stopping = false
+  } = props
   const receipts = useNativeChatQuestionReceipts(journalItems)
   const settledTurns = useNativeChatHeldSettledTurns(
     journalSettledTurns,
@@ -138,7 +134,10 @@ export function NativeChatMessageList({
     nativeChatShowsTurnDiffSummary(settings)
   )
   const turns = scope.conversationTurns
-  const turnDiffs = useNativeChatTurnDiffs(showTurnDiffs && !turnBot ? turns : null, rowsInOrder)
+  const turnDiffs = useNativeChatTurnDiffs(
+    showTurnDiffs && !props.turnBot ? turns : null,
+    rowsInOrder
+  )
   const openedPullRequests = useNativeChatTurnOpenedPullRequests(turns, rowsInOrder)
   // The clock starts once the host has the opening message.
   const turnWorking =
@@ -319,16 +318,17 @@ export function NativeChatMessageList({
 
   const rowContext = useNativeChatTranscriptRowContext({
     session,
-    turnBot,
+    turnBot: props.turnBot,
     hostWork,
-    structuredAttachments,
+    structuredAttachments: props.structuredAttachments ?? false,
     expandSignal,
     revealedDiff: navigationRequest.revealedDiff,
     taskListPredecessors,
     expandedTurnIds,
     latestTurnKey,
     deliveryNotices,
-    runtimeContext,
+    runtimeContext: props.runtimeContext,
+    tps: props.tps,
     onToggleExpandedTurn: toggleExpandedTurn,
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
@@ -336,7 +336,7 @@ export function NativeChatMessageList({
   })
 
   return (
-    <NativeChatBotHomeScope kickoff={botHome} isVisible={isVisible}>
+    <NativeChatBotHomeScope kickoff={props.botHome} isVisible={isVisible}>
       <NativeChatPullRequestChangeContext.Provider value={openedPullRequests.latestChangeKey}>
         <div className="relative flex min-h-0 flex-1 flex-col bg-chat-pane">
           {scope.header}
@@ -401,7 +401,7 @@ export function NativeChatMessageList({
               </NativeChatTranscriptColumn>
             </div>
           </NativeChatTranscriptViewport>
-          {workerChip}
+          {props.workerChip}
           <NativeChatDockedTaskList
             key={session.sessionId}
             messages={turnRows.structureMessages ?? turnRows.messages}

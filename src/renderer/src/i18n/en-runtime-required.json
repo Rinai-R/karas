@@ -2984,6 +2984,12 @@
         "remove": "Remove",
         "removed": "Removed"
       },
+      "toolFlow": {
+        "omittedLines_one": "⋯ {{count}} line omitted",
+        "omittedLines_other": "⋯ {{count}} lines omitted",
+        "totalLines_one": "{{count}} line",
+        "totalLines_other": "{{count}} lines"
+      },
       "turnDiff": {
         "changedFiles_one": "{{count}} changed file",
         "changedFiles_other": "{{count}} changed files"

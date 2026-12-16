@@ -30,6 +30,10 @@ import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAt
 import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import {
+  isExpandedToolFlowMode,
+  type NativeChatToolFlowMode
+} from '../flow/native-chat-tool-flow-mode'
 
 /** Insert keyed asides before their block or after the final block. */
 export type NativeChatToolRunAsides = {
@@ -59,7 +63,9 @@ export function NativeChatToolRun({
   trailing,
   disclosureId,
   asides,
-  runtimeContext
+  runtimeContext,
+  flowMode,
+  defaultCardsOpen = false
 }: {
   blocks: NativeChatBlock[]
   previousTodoWrite?: NativeChatToolCallBlock
@@ -84,6 +90,8 @@ export function NativeChatToolRun({
   disclosureId?: string
   asides?: NativeChatToolRunAsides
   runtimeContext?: RuntimeFileOperationArgs | null
+  flowMode?: NativeChatToolFlowMode
+  defaultCardsOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const spacing = followsProse ? 'mt-2' : undefined
@@ -146,6 +154,45 @@ export function NativeChatToolRun({
     return standaloneRows.length > 0 ? (
       <div className={cn(spacing, WORK_ROWS_CLASS)}>{standaloneRows}</div>
     ) : null
+  }
+
+  if (isExpandedToolFlowMode(flowMode)) {
+    return (
+      <div className={spacing}>
+        {standaloneRows.length > 0 ? (
+          <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
+        ) : null}
+        {hasAskCall ? (
+          <NativeChatAwaitingInputRow
+            subject={askSubject}
+            pending={askIsActive}
+            disclosureKey={disclosureId === undefined ? undefined : `ask:${disclosureId}`}
+            listsQuestions={false}
+          />
+        ) : null}
+        <NativeChatImageAttachments
+          blocks={viewedImages}
+          runtimeContext={runtimeContext}
+          className="mb-1 mt-1"
+        />
+        <NativeChatMcpApps blocks={headerBlocks} />
+        {showsHeader ? (
+          <NativeChatToolRunMemberList
+            blocks={blocks}
+            headerBlocks={headerBlocks}
+            asides={asides}
+            previousTodoWrite={previousTodoWrite}
+            previousUpdatePlan={previousUpdatePlan}
+            revealedDiff={revealedDiff}
+            onRevealDiff={onRevealDiff}
+            disclosureId={disclosureId}
+            flowMode={flowMode}
+            defaultCardsOpen={defaultCardsOpen}
+            bare
+          />
+        ) : null}
+      </div>
+    )
   }
 
   return (

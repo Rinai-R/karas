@@ -25291,6 +25291,24 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "toolFlow": {
+        "optionExpanded": "Expanded (All)",
+        "optionRecent": "Recent (Last 2)",
+        "optionCompact": "Compact",
+        "label": "Tool flow",
+        "copyCommand": "Copy command",
+        "copyOutput": "Copy output",
+        "running": "running",
+        "omittedLines_one": "⋯ {{count}} line omitted",
+        "omittedLines_other": "⋯ {{count}} lines omitted",
+        "expandAll": "Expand all",
+        "totalLines_one": "{{count}} line",
+        "totalLines_other": "{{count}} lines",
+        "collapseMiddle": "Collapse middle",
+        "modeExpanded": "Tool flow: Expanded (all)",
+        "modeRecent": "Tool flow: Recent (last 2)",
+        "modeCompact": "Tool flow: Compact"
       }
     },
     "tab": {

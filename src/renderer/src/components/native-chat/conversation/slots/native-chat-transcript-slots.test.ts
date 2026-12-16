@@ -239,3 +239,61 @@ it('reports hasLiveTurnStatus only when the active turn draws a running status b
     }).hasLiveTurnStatus
   ).toBe(false)
 })
+
+it('unfolds settled turns and ungroups tool runs in expanded and recent tool flow modes', () => {
+  const rows = [
+    say('ask-flow', 'user', 'Check the build and inspect the failing test.'),
+    run('cmd-1', 'pnpm tc:web'),
+    run('cmd-2', 'pnpm test src/foo.test.ts'),
+    run('cmd-3', 'git status -s'),
+    say('reply-flow', 'assistant', 'All checks are green.')
+  ]
+  const baseInput = {
+    messages: rows,
+    turnKeys: rows.map(() => 'ask-flow'),
+    liveTurnKey: undefined,
+    receipts: new Map(),
+    turnStatuses: {
+      active: null,
+      completedByTurn: { 'ask-flow': { startedAt: 0, thinking: false, workedSeconds: 12 } }
+    },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set<string>(),
+    isWorking: false,
+    lifecycleWorking: false
+  }
+
+  const compactSlots = buildNativeChatTranscriptSlots({ ...baseInput, toolFlowMode: 'compact' })
+  expect(
+    compactSlots.filter(
+      (slot) => slot.kind === 'message' && slot.drawsMessage && slot.message.id.startsWith('cmd-')
+    )
+  ).toEqual([])
+
+  const expandedSlots = buildNativeChatTranscriptSlots({ ...baseInput, toolFlowMode: 'expanded' })
+  const expandedCmds = expandedSlots.filter(
+    (slot) => slot.kind === 'message' && slot.drawsMessage && slot.message.id.startsWith('cmd-')
+  )
+  expect(expandedCmds.map((slot) => (slot.kind === 'message' ? slot.message.id : ''))).toEqual([
+    'cmd-1',
+    'cmd-2',
+    'cmd-3'
+  ])
+  expect(
+    expandedCmds.every(
+      (slot) =>
+        slot.kind === 'message' &&
+        slot.workRun === undefined &&
+        slot.toolFlowMode === 'expanded' &&
+        slot.toolFlowDefaultOpen === true
+    )
+  ).toBe(true)
+
+  const recentSlots = buildNativeChatTranscriptSlots({ ...baseInput, toolFlowMode: 'recent' })
+  const recentCmds = recentSlots.filter(
+    (slot) => slot.kind === 'message' && slot.drawsMessage && slot.message.id.startsWith('cmd-')
+  )
+  expect(
+    recentCmds.map((slot) => (slot.kind === 'message' ? slot.toolFlowDefaultOpen : undefined))
+  ).toEqual([false, true, true])
+})

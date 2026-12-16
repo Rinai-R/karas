@@ -21,6 +21,7 @@ import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
+import { NativeChatToolFlowToggleButton } from '../../tools/flow/NativeChatToolFlowToggleButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
 
@@ -173,6 +174,7 @@ export function NativeChatPaneHeader({
             </span>
           </TooltipContent>
         </Tooltip>
+        <NativeChatToolFlowToggleButton />
         <NativeChatSettingsButton />
       </div>
     </div>

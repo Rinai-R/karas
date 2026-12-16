@@ -9,6 +9,7 @@ import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagen
 
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import type { NativeChatMarkdownImageSources } from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image-answers'
+import type { NativeChatToolFlowMode } from '../../tools/flow/native-chat-tool-flow-mode'
 
 export type NativeChatTranscriptSlotsInput = {
   imageSources?: NativeChatMarkdownImageSources
@@ -54,4 +55,5 @@ export type NativeChatTranscriptSlotsInput = {
   /** Ask messages whose live items no longer wait on that ask, so they fold with updates. */
   resolvedAskMessageIds?: ReadonlySet<string>
   timedRows?: readonly { key: string; at: number }[]
+  toolFlowMode?: NativeChatToolFlowMode
 }

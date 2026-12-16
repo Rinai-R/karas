@@ -179,6 +179,8 @@ function toolRunProps(
     trailing: props.trailingRun,
     disclosureId: props.message.id,
     asides: run?.asides,
-    runtimeContext: props.runtimeContext
+    runtimeContext: props.runtimeContext,
+    flowMode: props.toolFlowMode,
+    defaultCardsOpen: props.toolFlowDefaultOpen
   }
 }

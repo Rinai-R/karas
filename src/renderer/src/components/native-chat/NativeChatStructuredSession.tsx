@@ -319,7 +319,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   structuredAttachments
                                   runtimeContext={imageRuntimeContext}
                                   deliveryNotices={deliveryNotices}
-                                  {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                  {...{
+                                    turnBot,
+                                    botHome: bot.kickoff,
+                                    timedRows,
+                                    transport,
+                                    tps: controller.tps
+                                  }}
                                   workerChip={<NativeChatWorkerChipSlot />}
                                 />
                               )}

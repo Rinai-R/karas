@@ -37,6 +37,7 @@ export type NativeChatRowChromeMetrics = {
   folded?: boolean
   /** Clamped single-line Needs you cards drawn in place of the message body. */
   needsYouCount?: number
+  expandedTools?: boolean
 }
 
 export type NativeChatRowTypography = {
@@ -59,6 +60,7 @@ const USER_FOLD_TOGGLE_PX = 24
 const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
+const EXPANDED_TOOL_CARD_PX = 148
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
 const COLLAPSED_REASONING_PX = 24
 /** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */
@@ -231,7 +233,10 @@ export function estimateNativeChatRowHeight(
     height =
       content.role === 'reasoning'
         ? content.textLines > 0
-          ? COLLAPSED_REASONING_PX * scale
+          ? chrome.expandedTools
+            ? COLLAPSED_REASONING_PX * scale +
+              Math.min(content.textLines, 6) * typography.lineHeightPx
+            : COLLAPSED_REASONING_PX * scale
           : 0
         : content.userFolds
           ? (NATIVE_CHAT_USER_MESSAGE_FOLDED_PX + USER_FOLD_TOGGLE_PX) * scale
@@ -244,7 +249,9 @@ export function estimateNativeChatRowHeight(
     }
     if (content.toolCount > 0) {
       // A run is one collapsed header by default; its members only exist while open.
-      height += TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
+      height += chrome.expandedTools
+        ? content.toolCount * EXPANDED_TOOL_CARD_PX * scale
+        : TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
     }
     height += (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0

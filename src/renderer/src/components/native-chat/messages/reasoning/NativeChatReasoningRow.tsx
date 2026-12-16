@@ -17,6 +17,10 @@ import {
   NativeChatReplyRevealsContext,
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
+import {
+  isExpandedToolFlowMode,
+  type NativeChatToolFlowMode
+} from '../../tools/flow/native-chat-tool-flow-mode'
 
 function translatedHeadline(
   headline: NativeChatReasoningHeadline,
@@ -35,7 +39,9 @@ function translatedHeadline(
 export function NativeChatReasoningRow({
   message,
   markdown,
-  turnIsWorking = false
+  turnIsWorking = false,
+  flowMode,
+  initialOpen = false
 }: {
   message: Pick<
     NativeChatMessage,
@@ -44,13 +50,16 @@ export function NativeChatReasoningRow({
   markdown: string
   /** The row's own turn (or subagent) is still running; an open row there has not ended. */
   turnIsWorking?: boolean
+  flowMode?: NativeChatToolFlowMode
+  initialOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  // Keyed like the live line, so a block opened while it streamed lands open, and windowing keeps it.
-  const disclosureKey = nativeChatReasoningDisclosureKey(message.id)
-  const disclosure = useNativeChatDisclosure(disclosureKey, false)
+  const inFlow = isExpandedToolFlowMode(flowMode)
+  const baseDisclosureKey = nativeChatReasoningDisclosureKey(message.id)
+  const disclosureKey = inFlow ? `${baseDisclosureKey}:${flowMode}` : baseDisclosureKey
+  const disclosure = useNativeChatDisclosure(disclosureKey, inFlow ? initialOpen : false)
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
-  const heldReveals = useNativeChatHeldReveals(disclosureKey)
+  const heldReveals = useNativeChatHeldReveals(baseDisclosureKey)
   if (!markdown.trim()) {
     return null
   }
@@ -78,12 +87,14 @@ export function NativeChatReasoningRow({
         </CollapsibleTrigger>
         <CollapsibleContent animation="height">
           <NativeChatReplyRevealsContext.Provider value={heldReveals}>
-            <NativeChatReasoningBody
-              rowKey={disclosureKey}
-              markdown={markdown}
-              streaming={turnIsWorking && message.state !== 'completed'}
-              savedRevision={message.journalRevision}
-            />
+            <div className={inFlow ? 'ml-1.5 border-l border-chat-code-border' : undefined}>
+              <NativeChatReasoningBody
+                rowKey={baseDisclosureKey}
+                markdown={markdown}
+                streaming={turnIsWorking && message.state !== 'completed'}
+                savedRevision={message.journalRevision}
+              />
+            </div>
           </NativeChatReplyRevealsContext.Provider>
         </CollapsibleContent>
       </Collapsible>
