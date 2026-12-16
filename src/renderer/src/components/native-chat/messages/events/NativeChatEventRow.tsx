@@ -11,6 +11,7 @@ import {
   useNativeChatMessageTimeLabel
 } from '../rows/NativeChatMessageTimestamp'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
@@ -318,7 +319,7 @@ export function NativeChatEventRow({
           <ChevronRight
             aria-hidden
             className={cn(
-              'pointer-events-none relative -ml-0.5 size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+              'pointer-events-none relative -ml-0.5 size-3.5 shrink-0 transition-transform duration-[190ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
               shown && 'rotate-90'
             )}
           />
@@ -371,15 +372,17 @@ export function NativeChatEventRow({
           />
         ) : null}
       </div>
-      {toggles && shown ? (
-        <NativeChatEventDetails
-          id={detailsId}
-          clamp={clampDetails}
-          findActive={findActive}
-          rows={detailsAreRows}
-        >
-          {details}
-        </NativeChatEventDetails>
+      {toggles ? (
+        <NativeChatExpandable open={shown}>
+          <NativeChatEventDetails
+            id={detailsId}
+            clamp={clampDetails}
+            findActive={findActive}
+            rows={detailsAreRows}
+          >
+            {details}
+          </NativeChatEventDetails>
+        </NativeChatExpandable>
       ) : null}
     </div>
   )

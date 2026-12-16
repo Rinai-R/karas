@@ -198,7 +198,7 @@ export function NativeChatTurnActivityLine({
         ) : null}
       </div>
       {reasoning ? (
-        <CollapsibleContent>
+        <CollapsibleContent animation="height">
           <NativeChatReplyRevealsContext.Provider value={heldReveals}>
             <NativeChatHeldTextSessionContext.Provider value={context?.heldTextSession}>
               <NativeChatSaveFallbackContext.Provider value={context?.savesAsRepliesGrow ?? false}>

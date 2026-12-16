@@ -13,6 +13,7 @@ import {
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { NativeChatExpandable } from '../messages/disclosure/NativeChatExpandable'
 import { NativeChatMessageTimestamp } from '../messages/rows/NativeChatMessageTimestamp'
 import type {
   NativeChatApprovalRecordLine,
@@ -102,7 +103,10 @@ export function NativeChatApprovalRecord({
           >
             <ChevronRight
               aria-hidden
-              className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+              className={cn(
+                'size-3.5 transition-transform duration-[190ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+                open && 'rotate-90'
+              )}
             />
           </button>
         ) : null}
@@ -115,23 +119,25 @@ export function NativeChatApprovalRecord({
           {line.said}
         </p>
       ) : null}
-      {open ? (
-        <div className="flex flex-col gap-0.5 pl-5 text-xs text-chat-foreground-faint">
-          {line.reason ? (
-            <p className="whitespace-pre-wrap break-words">
-              <span className="font-medium">{line.reason.label}: </span>
-              {line.reason.text}
-            </p>
-          ) : null}
-          {line.detail ? (
-            <p
-              data-native-chat-code-content
-              className="scrollbar-sleek max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-chat-code"
-            >
-              {line.detail}
-            </p>
-          ) : null}
-        </div>
+      {opens ? (
+        <NativeChatExpandable open={open}>
+          <div className="flex flex-col gap-0.5 pl-5 text-xs text-chat-foreground-faint">
+            {line.reason ? (
+              <p className="whitespace-pre-wrap break-words">
+                <span className="font-medium">{line.reason.label}: </span>
+                {line.reason.text}
+              </p>
+            ) : null}
+            {line.detail ? (
+              <p
+                data-native-chat-code-content
+                className="scrollbar-sleek max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono text-chat-code"
+              >
+                {line.detail}
+              </p>
+            ) : null}
+          </div>
+        </NativeChatExpandable>
       ) : null}
     </div>
   )

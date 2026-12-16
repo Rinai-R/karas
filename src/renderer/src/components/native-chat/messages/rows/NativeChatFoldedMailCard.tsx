@@ -1,4 +1,5 @@
 import { Fragment, memo, useContext, useState } from 'react'
+import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -388,22 +389,24 @@ function FoldedMailMessageRow({
           <ChevronRight
             aria-hidden
             className={cn(
-              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform dark:opacity-70',
+              'relative ml-auto pointer-events-none size-3 shrink-0 text-chat-foreground-faint transition-transform duration-[190ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none dark:opacity-70',
               bodyShown && 'rotate-90'
             )}
           />
         ) : null}
       </div>
-      {bodyShown ? (
-        <div className="mt-0.5 mb-1 ml-6 rounded-md bg-foreground/[0.035] px-2 py-1.5 text-sm dark:bg-foreground/[0.045]">
-          <NativeChatMarkdown
-            rowKey={`${item.messageId}:body`}
-            content={item.body}
-            variant="document"
-            className="text-sm"
-            renderCodeBlock={NativeChatCodeBlock}
-          />
-        </div>
+      {hasBody ? (
+        <NativeChatExpandable open={bodyShown}>
+          <div className="mt-0.5 mb-1 ml-6 rounded-md bg-foreground/[0.035] px-2 py-1.5 text-sm dark:bg-foreground/[0.045]">
+            <NativeChatMarkdown
+              rowKey={`${item.messageId}:body`}
+              content={item.body}
+              variant="document"
+              className="text-sm"
+              renderCodeBlock={NativeChatCodeBlock}
+            />
+          </div>
+        </NativeChatExpandable>
       ) : null}
     </div>
   )

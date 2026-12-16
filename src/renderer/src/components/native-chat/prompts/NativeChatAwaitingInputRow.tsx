@@ -7,6 +7,7 @@ import {
   type NativeChatAskRowSubject
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatExpandable } from '../messages/disclosure/NativeChatExpandable'
 import { NativeChatToolRunIcon } from '../tools/lines/NativeChatToolIcon'
 
 const ROW_CLASS_NAME =
@@ -104,22 +105,26 @@ export function NativeChatAwaitingInputRow({
       ) : (
         <div className={ROW_CLASS_NAME}>{header}</div>
       )}
-      {toggles && open && question !== null ? (
-        // Indented to the label, past the icon slot and its gap.
-        <NativeChatQuestionText
-          content={question}
-          className="break-words pl-5.5 text-sm leading-relaxed text-chat-foreground"
-        />
+      {toggles && question !== null ? (
+        <NativeChatExpandable open={open}>
+          {/* Indented to the label, past the icon slot and its gap. */}
+          <NativeChatQuestionText
+            content={question}
+            className="break-words pl-5.5 text-sm leading-relaxed text-chat-foreground"
+          />
+        </NativeChatExpandable>
       ) : null}
-      {open && questions !== null ? (
-        // Numbers hang in the icon slot so each question starts under the label.
-        <ol className="list-decimal space-y-1 pl-5.5 text-sm leading-relaxed text-chat-foreground marker:text-chat-foreground-faint">
-          {questions.map((entry) => (
-            <li key={entry} className="break-words">
-              <NativeChatQuestionText content={entry} />
-            </li>
-          ))}
-        </ol>
+      {questions !== null ? (
+        <NativeChatExpandable open={open}>
+          {/* Numbers hang in the icon slot so each question starts under the label. */}
+          <ol className="list-decimal space-y-1 pl-5.5 text-sm leading-relaxed text-chat-foreground marker:text-chat-foreground-faint">
+            {questions.map((entry) => (
+              <li key={entry} className="break-words">
+                <NativeChatQuestionText content={entry} />
+              </li>
+            ))}
+          </ol>
+        </NativeChatExpandable>
       ) : null}
     </div>
   )
