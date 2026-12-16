@@ -17,6 +17,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
+import { ChatCodeFontFamilySetting } from './ChatCodeFontFamilySetting'
 import { ChatFontFamilySetting } from './ChatFontFamilySetting'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
@@ -72,6 +73,13 @@ export function AppearanceChatSection({
       <ChatFontFamilySetting
         settings={settings}
         onChange={(fontFamily) => update({ fontFamily })}
+        fontSuggestions={fontSuggestions}
+        onRequestFontSuggestions={onRequestFontSuggestions}
+        forceVisible={forceVisiblePrimary}
+      />
+      <ChatCodeFontFamilySetting
+        settings={settings}
+        onChange={(codeFontFamily) => update({ codeFontFamily })}
         fontSuggestions={fontSuggestions}
         onRequestFontSuggestions={onRequestFontSuggestions}
         forceVisible={forceVisiblePrimary}
@@ -142,7 +150,7 @@ export function AppearanceChatSection({
           control={
             <SettingsSegmentedControl
               value={appearance.width}
-              onChange={(width) => update({ width })}
+              onChange={(width) => update({ width, contentMaxWidthPx: undefined })}
               options={getChatWidthOptions(t)}
               ariaLabel={entries.width.title}
             />

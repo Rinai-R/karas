@@ -39,6 +39,9 @@
 
 .native-chat-appearance :is(.font-mono, code, pre) {
   font-family: var(--chat-code-font-family, var(--font-mono));
+  font-feature-settings:
+    'calt' 1,
+    'liga' 1;
 }
 
 /* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,

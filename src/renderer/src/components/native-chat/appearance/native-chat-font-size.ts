@@ -14,9 +14,14 @@ export function chatFontSizeForAction(
     return appearance
   }
   const { fontSize } = resolveNativeChatAppearanceSettings(appearance)
+  const delta = action === 'increase' ? 1 : -1
+  const explicitCodeSize = appearance?.codeFontSize
   return normalizeNativeChatAppearanceSettings({
     ...appearance,
-    fontSize: action === 'reset' ? undefined : fontSize + (action === 'increase' ? 1 : -1)
+    fontSize: action === 'reset' ? undefined : fontSize + delta,
+    ...(explicitCodeSize !== undefined
+      ? { codeFontSize: action === 'reset' ? undefined : explicitCodeSize + delta }
+      : {})
   })
 }
 

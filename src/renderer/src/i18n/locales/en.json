@@ -1268,6 +1268,10 @@
       "chat": {
         "fontFamily": "Font family",
         "fontFamilyDescription": "Font used for messages, activity, and the message box.",
+        "codeFontFamily": "Code font family",
+        "codeFontFamilyDescription": "Monospace font for code blocks, diffs, commands, and tool output (e.g. Maple Mono).",
+        "inheritCodeFont": "Same as editor font",
+        "codeFontPreviewLabel": "Chat code font preview",
         "fontKeywordTypeface": "typeface",
         "fontKeywordTypography": "typography",
         "inheritFont": "Same as IDE font",
@@ -22990,6 +22994,7 @@
         "openAgentSettings": "Open Settings",
         "cliRecheckFailed": "Could not check installed agents on this host. Try again."
       },
+      "dragWidthHint": "Drag to resize chat width · Double-click to reset",
       "reasoning": "Reasoning",
       "failureWords": {
         "forkOriginalMissing": "{{agent}} could not find this response in the original chat. Open it and fork from there.",
