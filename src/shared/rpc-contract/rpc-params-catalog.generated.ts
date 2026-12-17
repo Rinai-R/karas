@@ -1275,6 +1275,14 @@ import {
   SkillUploadChunkRequestSchema,
   SkillUploadCommitRequestSchema
 } from '../skills/sharing/skill-upload-session-contract'
+import {
+  TopicArchiveParams,
+  TopicCreateParams,
+  TopicListParams,
+  TopicMemberAddParams,
+  TopicPostParams,
+  TopicReadParams
+} from '../topics/topic-schema'
 import { NetworkPortForwardAttachParams } from '../workspace/ports/port-forward-loopback-host'
 
 // Why: the host parses params with these schemas, so a client that matches this map
@@ -2555,6 +2563,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.restartSevered': TerminalDaemonRestartSeveredParams,
   'terminalDaemon.setLimit': TerminalLimitUpdateParams,
   'terminalDaemon.severedStatus': null,
+  'topic.archive': TopicArchiveParams,
+  'topic.create': TopicCreateParams,
+  'topic.list': TopicListParams,
+  'topic.members.add': TopicMemberAddParams,
+  'topic.post': TopicPostParams,
+  'topic.read': TopicReadParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

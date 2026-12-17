@@ -1,5 +1,6 @@
 import { registerAgentCliConsent } from '../../runtime/host-runtime-capabilities'
 import { disposeAgentCliAutoUpdate } from '../../runtime/construction/runtime-agent-cli-auto-update'
+import { closeRuntimePluginTriggerService } from '../../runtime/construction/runtime-plugin-trigger-service'
 import type { AutomationService } from '../../automations/automation-service'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -24,6 +25,7 @@ export function startOrcadSchedulers(
   })
   runtime.agentCliAutoUpdate().activate()
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
+  registerCleanup(() => closeRuntimePluginTriggerService(runtime))
   return { automations }
 }
 

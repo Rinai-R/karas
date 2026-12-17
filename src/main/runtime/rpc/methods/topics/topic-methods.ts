@@ -19,6 +19,7 @@ import {
 import { planTopicDelivery, type TopicWakePayload } from '../../../../topics/topic-delivery'
 import { TopicStore, type TopicArchiveResult } from '../../../../topics/topic-store'
 import type { OrchestrationDb } from '../../../orchestration/db/orchestration-db'
+import { defineMethod, notShared } from '../../core'
 
 export type TopicPostResult = {
   event: TopicEventRecord
@@ -72,3 +73,52 @@ export function createTopicRpcHandlers(getDb: () => OrchestrationDb): TopicRpcHa
     }
   }
 }
+
+export const TOPIC_RPC_METHODS = [
+  defineMethod({
+    name: 'topic.create',
+    ...notShared('workspace'),
+    params: TopicCreateParams,
+    handler: (params, { runtime }): TopicRecord =>
+      new TopicStore(runtime.getOrchestrationDb().db).createTopic(params)
+  }),
+  defineMethod({
+    name: 'topic.members.add',
+    ...notShared('workspace'),
+    params: TopicMemberAddParams,
+    handler: (params, { runtime }): TopicMemberRecord =>
+      new TopicStore(runtime.getOrchestrationDb().db).addMember(params)
+  }),
+  defineMethod({
+    name: 'topic.post',
+    ...notShared('workspace'),
+    params: TopicPostParams,
+    handler: (params, { runtime }): TopicPostResult => {
+      const store = new TopicStore(runtime.getOrchestrationDb().db)
+      const event = store.postEvent(params)
+      const deliveryPlan = planTopicDelivery(store, event)
+      return { event, deliveryPlan }
+    }
+  }),
+  defineMethod({
+    name: 'topic.read',
+    ...notShared('workspace'),
+    params: TopicReadParams,
+    handler: (params, { runtime }): TopicEventRecord[] =>
+      new TopicStore(runtime.getOrchestrationDb().db).readEvents(params)
+  }),
+  defineMethod({
+    name: 'topic.list',
+    ...notShared('workspace'),
+    params: TopicListParams,
+    handler: (params, { runtime }): TopicSummary[] =>
+      new TopicStore(runtime.getOrchestrationDb().db).listTopics(params)
+  }),
+  defineMethod({
+    name: 'topic.archive',
+    ...notShared('workspace'),
+    params: TopicArchiveParams,
+    handler: (params, { runtime }): TopicArchiveResult =>
+      new TopicStore(runtime.getOrchestrationDb().db).archiveTopic(params)
+  })
+] as const

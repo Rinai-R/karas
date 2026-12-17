@@ -1,4 +1,5 @@
 import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
+import { closeRuntimePluginTriggerService } from '../runtime/construction/runtime-plugin-trigger-service'
 import type { DesktopCore } from './desktop-core'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
@@ -59,6 +60,7 @@ function stopPluginsAndSessions(
   core.stopTeamPluginPolicy = null
   if (core.runtime) {
     disposeAgentCliAutoUpdate(core.runtime)
+    closeRuntimePluginTriggerService(core.runtime)
     getWorkspaceCleanupRunner(core.runtime)?.stop()
   }
   // Plugin hosts are forked children; dispose escalates to SIGKILL, and the teardown join keeps Electron from exiting first and orphaning them.
