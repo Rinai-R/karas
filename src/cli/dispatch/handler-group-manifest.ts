@@ -224,6 +224,19 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   ...AGENT_HANDLER_GROUPS,
   ...BOT_HANDLER_GROUPS,
   {
+    name: 'topic',
+    keys: [
+      'topic create',
+      'topic list',
+      'topic get',
+      'topic add-member',
+      'topic post',
+      'topic read',
+      'topic archive'
+    ],
+    load: async () => (await import('../topics/topic-cli.js')).TOPIC_HANDLERS
+  },
+  {
     name: 'profile-state',
     keys: ['profile state exports', 'profile state rollback'],
     load: async () => (await import('../profiles/profile-state.js')).PROFILE_STATE_HANDLERS
