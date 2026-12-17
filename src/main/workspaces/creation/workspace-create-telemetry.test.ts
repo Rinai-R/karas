@@ -50,10 +50,6 @@ class FakePostHog {
   }
 }
 
-vi.mock('posthog-node', () => ({
-  PostHog: FakePostHog
-}))
-
 vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0', isPackaged: () => false }),
   hasAppEnvironment: () => true
