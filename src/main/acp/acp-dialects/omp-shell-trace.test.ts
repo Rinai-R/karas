@@ -199,8 +199,44 @@ describe('extractOmpShellCommandSteps', () => {
     ])
   })
 
+  it('maps numeric live: 1 and live: 0 directly in mapTraceState for standalone pipelines and simple-only units', () => {
+    const standaloneScript = 'sleep 5 && echo done'
+    const standaloneSteps = extractOmpShellCommandSteps({
+      script: standaloneScript,
+      t_ns: 650_000_000,
+      units: [
+        {
+          at: 0,
+          nodes: [
+            { k: 'and_or', lo: 0, hi: standaloneScript.length, state: 'pending' },
+            { k: 'pipeline', lo: 0, hi: 7, p: 0, state: 'pending', live: 1, at: 50_000_000 },
+            { k: 'pipeline', lo: 11, hi: 20, p: 0, state: 'pending', live: 0 }
+          ]
+        }
+      ]
+    })
+    expect(standaloneSteps).toEqual([
+      { command: 'sleep 5', state: 'running', durationMs: 600 },
+      { command: 'echo done', state: 'pending' }
+    ])
+
+    const simpleOnlyScript = 'sleep 3'
+    const simpleOnlySteps = extractOmpShellCommandSteps({
+      script: simpleOnlyScript,
+      t_ns: 350_000_000,
+      units: [
+        {
+          at: 0,
+          nodes: [{ k: 'simple', lo: 0, hi: 7, state: 'pending', live: 1, at: 50_000_000 }]
+        }
+      ]
+    })
+    expect(simpleOnlySteps).toEqual([{ command: 'sleep 3', state: 'running', durationMs: 300 }])
+  })
+
   it('accepts byte-array unit.source and truncates emoji without splitting UTF-16 surrogate pairs', () => {
-    const longEmojiCmd = `echo ${'😀'.repeat(250)}`
+    // Even-length ASCII prefix (8 code units) so raw .slice(0, 399) lands mid-surrogate (399 - 8 = 391).
+    const longEmojiCmd = `echo ab ${'😀'.repeat(250)}`
     const sourceBytes = Array.from(Buffer.from(longEmojiCmd, 'utf8'))
     const steps = extractOmpShellCommandSteps({
       script: '',

@@ -46,13 +46,66 @@ export function beginNativeChatSideChatPlacement(
   let movingFrom: string | undefined
   let retired = false
 
+  let registered = false
+  let registrationWatching = false
+  let unsubscribeRegistration: () => void = () => {}
+  let expiry: ReturnType<typeof setTimeout> | undefined
+  let registrationExpiry: ReturnType<typeof setTimeout> | undefined
+
+  const stopRegistrationWatch = (): void => {
+    if (!registrationWatching) {
+      return
+    }
+    registrationWatching = false
+    unsubscribeRegistration()
+    unsubscribeRegistration = () => {}
+    clearTimeout(registrationExpiry)
+    registrationExpiry = undefined
+  }
+  const registerPlacedSideChat = (tabId: string): void => {
+    if (chat) {
+      registerNativeChatSideChat({
+        sourceTabId,
+        worktreeId,
+        sideTabId: tabId,
+        sessionId: chat.sessionId
+      })
+    }
+  }
+  const tryRegisterOnly = (): void => {
+    if (registered || !chat) {
+      return
+    }
+    const tab = findStructuredLaunchTab({ worktreeId, ...chat })
+    if (tab) {
+      registered = true
+      registerPlacedSideChat(tab.id)
+      stopRegistrationWatch()
+    }
+  }
+  const startRegistrationWatch = (): void => {
+    if (registered || !chat || registrationWatching) {
+      return
+    }
+    registrationWatching = true
+    unsubscribeRegistration = subscribeAppStoreKeys(SEAM_SIDE_CHAT_TAB_FIELDS, () => {
+      tryRegisterOnly()
+    })
+    registrationExpiry = setTimeout(() => {
+      stopRegistrationWatch()
+    }, SIDE_CHAT_WATCH_MS)
+    tryRegisterOnly()
+  }
   const moving = (): Moving | undefined =>
     forkTabId && movingFrom ? { forkTabId, from: movingFrom } : undefined
-  const retire = (): void => {
+  const retire = (watchRegistration = true): void => {
     if (!retired) {
       retired = true
       unsubscribe()
       clearTimeout(expiry)
+      if (watchRegistration && chat && !registered) {
+        startRegistrationWatch()
+      }
     }
   }
   /** Select and focus the side chat where it is now, if the claim and the tab still exist. */
@@ -78,16 +131,6 @@ export function beginNativeChatSideChatPlacement(
         move()
         finish()
       }
-    }
-  }
-  const registerPlacedSideChat = (tabId: string): void => {
-    if (chat) {
-      registerNativeChatSideChat({
-        sourceTabId,
-        worktreeId,
-        sideTabId: tabId,
-        sessionId: chat.sessionId
-      })
     }
   }
   const place = (tabId: string): void => {
@@ -129,28 +172,14 @@ export function beginNativeChatSideChatPlacement(
           completion
         })
   }
-  let registered = false
-  const tryRegisterOnly = (): void => {
-    if (registered || !chat) {
-      return
-    }
-    const tab = findStructuredLaunchTab({ worktreeId, ...chat })
-    if (tab) {
-      registered = true
-      registerPlacedSideChat(tab.id)
-      unsubscribeRegistration()
-      clearTimeout(registrationExpiry)
-    }
-  }
   const lookUp = (): void => {
     const tab = chat && findStructuredLaunchTab({ worktreeId, ...chat })
     if (tab) {
       lookingUp = false
       registered = true
-      unsubscribeRegistration()
-      clearTimeout(registrationExpiry)
+      stopRegistrationWatch()
       // Main may still be drawing it; place the tab its frame shows.
-      afterPendingTab(tab.id, (drawn) => (drawn ? place(drawn) : retire()))
+      afterPendingTab(tab.id, (drawn) => (drawn ? place(drawn) : retire(false)))
     }
   }
   const onChange = (state: AppState, previous: AppState): void => {
@@ -179,31 +208,22 @@ export function beginNativeChatSideChatPlacement(
     }
   }
   const unsubscribe = useAppStore.subscribe(onChange)
-  let unsubscribeRegistration: () => void = () => {}
-  let expiry: ReturnType<typeof setTimeout> | undefined
-  let registrationExpiry: ReturnType<typeof setTimeout> | undefined
   return {
     settle: (next) => {
       if (chat || !next) {
-        retire()
+        retire(false)
         return
       }
       chat = next
       if (retired) {
         // Even when focus moved away before the fork settled, still link the side tab once drawn.
-        unsubscribeRegistration = subscribeAppStoreKeys(SEAM_SIDE_CHAT_TAB_FIELDS, () => {
-          tryRegisterOnly()
-        })
-        registrationExpiry = setTimeout(() => {
-          unsubscribeRegistration()
-        }, SIDE_CHAT_WATCH_MS)
-        tryRegisterOnly()
+        startRegistrationWatch()
         return
       }
       settledAt = Date.now()
       // However long the fork took to open, its tab gets the same time to be drawn and moved.
       // Main never drew or answered its move: select it where Fork put it.
-      expiry = setTimeout(() => (movingFrom ? finish() : retire()), SIDE_CHAT_WATCH_MS)
+      expiry = setTimeout(() => (movingFrom ? finish() : retire(false)), SIDE_CHAT_WATCH_MS)
       lookingUp = true
       lookUp()
     }

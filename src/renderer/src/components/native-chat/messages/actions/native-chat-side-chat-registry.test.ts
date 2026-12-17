@@ -30,11 +30,11 @@ const WT = 'wt-1'
 const SOURCE_TAB = 'tab-main'
 const SIDE_TAB = 'tab-side'
 
-function makeChatTab(id: string, groupId: string, entityId: string): Tab {
+function makeChatTab(id: string, groupId: string, entityId: string, worktreeId = WT): Tab {
   return {
     id,
     entityId,
-    worktreeId: WT,
+    worktreeId,
     contentType: 'agent-session',
     label: id,
     customLabel: null,
@@ -176,5 +176,53 @@ describe('native-chat-side-chat-registry', () => {
     // Verify dead entries are pruned from sessionStorage so reloads do not resurrect them.
     const persisted = window.sessionStorage.getItem('orca.native-chat.side-chat.links.v1')
     expect(persisted).toBe('[]')
+  })
+
+  it('preserves entries for unhydrated worktrees while workspaceSessionReady is false, then prunes dead entries once ready', () => {
+    registerNativeChatSideChat({
+      sourceTabId: SOURCE_TAB,
+      worktreeId: WT,
+      sideTabId: SIDE_TAB,
+      sessionId: 'sess-side'
+    })
+
+    // Simulate reload: workspaceSessionReady is false and wt-2 hydrates before wt-1 arrives.
+    useAppStore.setState({
+      workspaceSessionReady: false,
+      unifiedTabsByWorktree: {
+        'wt-2': [makeChatTab('tab-other', 'g-other', 'sess-other', 'wt-2')]
+      }
+    })
+
+    const persistedDuringHydration = window.sessionStorage.getItem(
+      'orca.native-chat.side-chat.links.v1'
+    )
+    expect(persistedDuringHydration).toContain(SIDE_TAB)
+
+    // Once wt-1 hydrates with both tabs, the side-chat link must still be intact.
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        'wt-2': [makeChatTab('tab-other', 'g-other', 'sess-other', 'wt-2')],
+        [WT]: [
+          makeChatTab(SOURCE_TAB, 'g-left', 'sess-main'),
+          makeChatTab(SIDE_TAB, 'g-right', 'sess-side')
+        ]
+      }
+    })
+    expect(getNativeChatSideChatEntry(SIDE_TAB)?.sideTabId).toBe(SIDE_TAB)
+    expect(getNativeChatSideChatForSource(SOURCE_TAB)?.sideTabId).toBe(SIDE_TAB)
+
+    // If wt-1 never appears and workspaceSessionReady becomes true, the stale entry must be pruned.
+    useAppStore.setState({
+      workspaceSessionReady: false,
+      unifiedTabsByWorktree: {
+        'wt-2': [makeChatTab('tab-other', 'g-other', 'sess-other', 'wt-2')]
+      }
+    })
+    expect(window.sessionStorage.getItem('orca.native-chat.side-chat.links.v1')).toContain(SIDE_TAB)
+
+    useAppStore.setState({ workspaceSessionReady: true })
+    expect(window.sessionStorage.getItem('orca.native-chat.side-chat.links.v1')).toBe('[]')
+    expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
   })
 })

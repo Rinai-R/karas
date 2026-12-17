@@ -44,6 +44,7 @@ jobs:
             src/main/acp/timeline/acp-tool-timeline.test.ts \
             src/shared/app-lifecycle/windows/window-material.test.ts \
             src/renderer/src/components/native-chat/messages/actions/native-chat-side-chat-registry.test.ts \
+            src/renderer/src/components/native-chat/messages/actions/native-chat-side-chat-placement.test.ts \
             src/renderer/src/components/native-chat/motion/native-chat-smooth-glide.test.ts \
             src/renderer/src/components/native-chat/selection-quotes/SelectionAddToChatPopover.test.tsx \
             src/renderer/src/components/native-chat/viewport/scroll/use-native-chat-transcript-scroll.test.tsx

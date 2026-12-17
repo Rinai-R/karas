@@ -22,7 +22,7 @@ type PersistedSideChatEntry = {
 }
 
 const STORAGE_KEY = 'orca.native-chat.side-chat.links.v1'
-const SEAM_SIDE_CHAT_TAB_FIELDS = ['unifiedTabsByWorktree'] as const
+const SEAM_SIDE_CHAT_TAB_FIELDS = ['unifiedTabsByWorktree', 'workspaceSessionReady'] as const
 
 const entriesBySideTabId = new Map<string, PersistedSideChatEntry>()
 const workingBySideTabId = new Set<string>()
@@ -123,12 +123,15 @@ function liveEntry(
   return entry
 }
 
-function pruneDeadEntries(byWorktree: Record<string, Tab[]>): void {
+function pruneDeadEntries(byWorktree: Record<string, Tab[]>, workspaceSessionReady: boolean): void {
   if (entriesBySideTabId.size === 0) {
     return
   }
   let removed = false
   for (const [sideTabId, entry] of entriesBySideTabId) {
+    if (!(entry.worktreeId in byWorktree) && !workspaceSessionReady) {
+      continue
+    }
     if (!liveEntry(byWorktree, entry)) {
       entriesBySideTabId.delete(sideTabId)
       workingBySideTabId.delete(sideTabId)
@@ -142,7 +145,8 @@ function pruneDeadEntries(byWorktree: Record<string, Tab[]>): void {
 }
 
 subscribeAppStoreKeys(SEAM_SIDE_CHAT_TAB_FIELDS, () => {
-  pruneDeadEntries(useAppStore.getState().unifiedTabsByWorktree)
+  const { unifiedTabsByWorktree, workspaceSessionReady } = useAppStore.getState()
+  pruneDeadEntries(unifiedTabsByWorktree, workspaceSessionReady)
 })
 
 export function registerNativeChatSideChat(link: {

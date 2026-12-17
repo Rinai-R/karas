@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
@@ -181,14 +181,33 @@ export function WindowMaterialSetting({
   if (chromeOpacityDraft.saved !== effectiveChromeOpacity) {
     setChromeOpacityDraft({ saved: effectiveChromeOpacity, current: effectiveChromeOpacity })
   }
+  const chromePreviewDirtyRef = useRef(false)
+  const savedChromeOpacityRef = useRef(effectiveChromeOpacity)
+  useEffect(() => {
+    savedChromeOpacityRef.current = effectiveChromeOpacity
+  }, [effectiveChromeOpacity])
   useEffect(() => {
     return () => {
-      document.documentElement.style.setProperty(
-        '--orca-window-chrome-opacity',
-        String(effectiveChromeOpacity)
-      )
+      if (chromePreviewDirtyRef.current) {
+        chromePreviewDirtyRef.current = false
+        document.documentElement.style.setProperty(
+          '--orca-window-chrome-opacity',
+          String(savedChromeOpacityRef.current)
+        )
+      }
     }
-  }, [effectiveChromeOpacity])
+  }, [])
+  const rollbackChromePreview = (): void => {
+    if (!chromePreviewDirtyRef.current) {
+      return
+    }
+    chromePreviewDirtyRef.current = false
+    setChromeOpacityDraft({ saved: effectiveChromeOpacity, current: effectiveChromeOpacity })
+    document.documentElement.style.setProperty(
+      '--orca-window-chrome-opacity',
+      String(effectiveChromeOpacity)
+    )
+  }
 
   return (
     <>
@@ -282,6 +301,7 @@ export function WindowMaterialSetting({
                     value={[chromeOpacityDraft.current]}
                     onValueChange={([value]) => {
                       if (typeof value === 'number') {
+                        chromePreviewDirtyRef.current = true
                         setChromeOpacityDraft({ saved: effectiveChromeOpacity, current: value })
                         document.documentElement.style.setProperty(
                           '--orca-window-chrome-opacity',
@@ -291,21 +311,14 @@ export function WindowMaterialSetting({
                     }}
                     onValueCommit={([value]) => {
                       if (typeof value === 'number') {
+                        chromePreviewDirtyRef.current = false
                         const normalized = normalizeWindowChromeOpacity(value) ?? value
                         setChromeOpacityDraft({ saved: normalized, current: normalized })
                         updateSettings({ windowChromeOpacity: normalized })
                       }
                     }}
-                    onPointerCancel={() => {
-                      setChromeOpacityDraft({
-                        saved: effectiveChromeOpacity,
-                        current: effectiveChromeOpacity
-                      })
-                      document.documentElement.style.setProperty(
-                        '--orca-window-chrome-opacity',
-                        String(effectiveChromeOpacity)
-                      )
-                    }}
+                    onPointerCancel={rollbackChromePreview}
+                    onBlur={rollbackChromePreview}
                   />
                   <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
                     {Math.round(chromeOpacityDraft.current * 100)}%
