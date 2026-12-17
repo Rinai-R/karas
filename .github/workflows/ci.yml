@@ -39,6 +39,10 @@ jobs:
       - name: Unit tests (targeted core suites)
         run: |
           pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/telemetry/local-first-debloat.test.ts \
+            src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.test.ts \
+            src/main/orca-profiles/managed-policy/managed-policy-state.test.ts \
+            src/main/runtime/rpc/dispatch/managed-auth-rpc-fence.test.ts \
             src/main/acp/acp-dialects/omp-shell-trace.test.ts \
             src/main/acp/timeline/acp-tool-raw-output.test.ts \
             src/main/acp/timeline/acp-tool-timeline.test.ts \

@@ -809,6 +809,18 @@
           "noInstalledResultsTitle": "No matching plugins",
           "systemLabel": "Plugin system"
         },
+        "PrivacyDiagnosticBundleControls": {
+          "aca2c8a367": "Send to support",
+          "d8be621237": "Open the review file first."
+        },
+        "PrivacyPane": {
+          "36e0e2e63b": "environment variable. Unset it and restart to re-enable.",
+          "77410e0566": "Privacy policy",
+          "79a0f3c16c": "Telemetry is disabled by the",
+          "8bfdd23a88": "Help us figure out what to build next. Orca sends anonymous counts of which features you use and where things break.",
+          "e3970bbbf5": "Telemetry is disabled because a CI environment variable is set. Unset it and restart.",
+          "fe904ac984": "Share anonymous usage data"
+        },
         "ProjectWindowsRuntimeSetting": {
           "activeTaskPlural": "{{count}} active tasks",
           "activeTaskSingular": "{{count}} active task",
@@ -892,6 +904,10 @@
             "66395fb7ff": "Editor font family",
             "editorFontFamilyDesc": "Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font."
           }
+        },
+        "orcaAccount": {
+          "description": "Share work instantly and reach your desktop from Orca Mobile wherever you are.",
+          "title": "Orca Account"
         },
         "restartServer": {
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
@@ -1034,6 +1050,9 @@
         "SidebarRepositoryFilterSection": {
           "selectedProjects_one": "{{count}} project",
           "selectedProjects_other": "{{count}} projects"
+        },
+        "SidebarSettingsHelpMenu": {
+          "4cf5b868d7": "Send Feedback"
         },
         "SidebarWorkspaceOptionsMenu": {
           "optionsActiveFilters_one": "Workspace options ({{count}} filter active)",
@@ -3164,6 +3183,11 @@
       }
     },
     "settings": {
+      "orcaAccount": {
+        "server": {
+          "sectionDescription": "The Orca account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks."
+        }
+      },
       "workspaceCleanup": {
         "activity": {
           "chatsDeletedCount_one": "1 chat deleted",

@@ -1,4 +1,4 @@
-import { Check, Clipboard, Eye, FileText, Loader2, Trash2, UploadCloud, X } from 'lucide-react'
+import { Check, Clipboard, Eye, FileText, Loader2, Trash2, X } from 'lucide-react'
 import type {
   DiagnosticsBundlePayload,
   DiagnosticsStatusPayload
@@ -10,17 +10,17 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 export function PrivacyDiagnosticBundleControls({
   status,
   bundle,
-  previewOpened,
+  previewOpened: _previewOpened,
   ticketId,
   collecting,
   openingPreview,
-  uploading,
+  uploading: _uploading,
   discarding,
   copyingTicket,
   deletingTicket,
   onCollect,
   onOpenPreview,
-  onUpload,
+  onUpload: _onUpload,
   onDiscard,
   onCopyTicket,
   onDeleteUploadedBundle,
@@ -93,25 +93,6 @@ export function PrivacyDiagnosticBundleControls({
           {t(
             'auto.components.settings.PrivacyDiagnosticBundleControls.798b6f0be5',
             'Open review file'
-          )}
-        </Button>
-        <Button
-          size="sm"
-          title={
-            previewOpened
-              ? undefined
-              : t(
-                  'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
-                  'Open the review file first.'
-                )
-          }
-          disabled={!previewOpened || uploading}
-          onClick={() => void onUpload()}
-        >
-          <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
-          {t(
-            'auto.components.settings.PrivacyDiagnosticBundleControls.aca2c8a367',
-            'Send to support'
           )}
         </Button>
         <Button variant="ghost" size="sm" disabled={discarding} onClick={() => void onDiscard()}>
