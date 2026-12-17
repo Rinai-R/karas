@@ -4,6 +4,16 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export type NativeChatWebSearchResult = { title: string; url: string }
 
+export type NativeChatCommandStepState = 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
+
+/** Engine-agnostic per-statement execution snapshot for shell/command tool calls. */
+export type NativeChatCommandStep = {
+  command: string
+  state: NativeChatCommandStepState
+  durationMs?: number
+  exitCode?: number
+}
+
 export type NativeChatMcpIdentity = { server: string; tool: string }
 
 export type NativeChatToolMetadata = {
@@ -11,6 +21,8 @@ export type NativeChatToolMetadata = {
   exitCode?: number
   durationMs?: number
   webSearchResults?: NativeChatWebSearchResult[]
+  /** Per-statement progress/timing/exit status when the agent runtime reports structured shell execution. */
+  commandSteps?: NativeChatCommandStep[]
   /** Host attachment-store paths of images the tool returned; the bytes never ride the journal. */
   outputImagePaths?: string[]
 }

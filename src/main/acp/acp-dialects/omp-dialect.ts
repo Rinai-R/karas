@@ -6,6 +6,7 @@ import type { AcpCompactionReply, AcpDialect } from './acp-dialect'
 import type { AcpModelCommandReply } from './acp-model-command-dialect'
 import { ompAsyncInputSchema, ompToolBackgroundState, ompToolIdleWork } from './omp-idle-work'
 import { ompFailureNotification, ompPromptFailure } from './omp-rate-limit'
+import { extractOmpShellCommandSteps } from './omp-shell-trace'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 
 // Read raw result text instead of the repeated command echo in content.
@@ -25,6 +26,7 @@ const toolResultSchema = lazyZodSchema(() =>
       .looseObject({
         exitCode: z.number().int().safe().optional(),
         wallTimeMs: z.number().nonnegative().optional(),
+        trace: z.unknown().optional(),
         timedOut: z.unknown().optional(),
         signal: z.unknown().optional(),
         async: z.unknown().optional(),
@@ -52,11 +54,25 @@ function commandOutput(text: string, exitCode: number | undefined, timed: boolea
 }
 
 function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
+  const parsed = toolResultSchema.safeParse(update.rawOutput)
+  const details = parsed.success ? parsed.data.details : undefined
+  const commandSteps = extractOmpShellCommandSteps(details?.trace)
+  const durationMs = details?.wallTimeMs !== undefined ? Math.round(details.wallTimeMs) : undefined
+  const stepMetadata = {
+    ...(commandSteps !== undefined ? { commandSteps } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {})
+  }
+
   const echo = contentText(update.content?.[0])
   if (!echo?.startsWith('$ ')) {
+    if (parsed.success && (commandSteps !== undefined || durationMs !== undefined)) {
+      return {
+        ...update,
+        rawOutput: { ...parsed.data, ...stepMetadata }
+      }
+    }
     return update
   }
-  const parsed = toolResultSchema.safeParse(update.rawOutput)
   if (
     parsed.success &&
     (['exitCode', 'exit_code', 'stdout', 'stderr', 'output_for_prompt'].some(
@@ -65,6 +81,12 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
       parsed.data.signal != null ||
       parsed.data.timed_out === true)
   ) {
+    if (commandSteps !== undefined || durationMs !== undefined) {
+      return {
+        ...update,
+        rawOutput: { ...parsed.data, ...stepMetadata }
+      }
+    }
     return update
   }
   const texts = parsed.success
@@ -81,7 +103,6 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   if (!parsed.success) {
     return { ...update, content }
   }
-  const details = parsed.data.details
   const stdout = commandOutput(
     texts.join('\n'),
     details?.exitCode,
@@ -101,7 +122,12 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   return {
     ...update,
     content,
-    rawOutput: { ...parsed.data, stdout, ...(exitCode === undefined ? {} : { exitCode }) }
+    rawOutput: {
+      ...parsed.data,
+      stdout,
+      ...(exitCode === undefined ? {} : { exitCode }),
+      ...stepMetadata
+    }
   }
 }
 

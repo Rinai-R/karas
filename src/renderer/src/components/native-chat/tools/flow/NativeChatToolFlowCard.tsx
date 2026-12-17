@@ -1,4 +1,6 @@
+import { useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { NativeChatDrawnCheck, NativeChatQuietArc } from '../../motion/NativeChatStreamMotion'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -14,9 +16,9 @@ import {
 import { nativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
 import {
   formatToolDuration,
+  type NativeChatCommandStep,
   type NativeChatWebSearchResult
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
-import { normalizeToolInput } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { NativeChatHighlightedCode } from '../../markdown/code/NativeChatHighlightedCode'
@@ -30,6 +32,12 @@ import {
   nativeChatToolReadStartLine,
   nativeChatToolWorkdir
 } from './native-chat-tool-flow-format'
+import {
+  nativeChatCommandDescription,
+  splitChainedShellCommand,
+  structuredToolInputPreview
+} from './native-chat-tool-flow-command-groups'
+import { NativeChatCommandSteps } from './NativeChatCommandSteps'
 
 type FlowLabel = {
   verb: string | null
@@ -42,30 +50,13 @@ type FlowLabel = {
   commandLanguage: string | null
 }
 
-function structuredInputPreview(input: unknown): string | null {
-  const normalized = normalizeToolInput(input)
-  if (!normalized || typeof normalized !== 'object' || Array.isArray(normalized)) {
-    return null
-  }
-  const entries = Object.entries(normalized).filter(
-    ([, value]) => value !== undefined && value !== ''
-  )
-  if (entries.length === 0) {
-    return null
-  }
-  try {
-    const serialized = JSON.stringify(Object.fromEntries(entries), null, 2)
-    return serialized.length <= 2400 ? serialized : `${serialized.slice(0, 2400)}\n…`
-  } catch {
-    return null
-  }
-}
-
 function FlowCardBody({
   block,
   body,
   label,
   results,
+  commandSteps,
+  commandLines,
   multilineCommand,
   inputPreview,
   showLineNumbers,
@@ -75,6 +66,8 @@ function FlowCardBody({
   body: NativeChatToolResultBlock | undefined
   label: FlowLabel | null
   results: NativeChatWebSearchResult[]
+  commandSteps: readonly NativeChatCommandStep[] | null
+  commandLines: readonly string[] | null
   multilineCommand: string | null
   inputPreview: string | null
   showLineNumbers: boolean
@@ -86,23 +79,32 @@ function FlowCardBody({
       ? diffFromText(block.output)
       : null
   const hasOutput = body !== undefined && body.output.length > 0
+  const commandLanguage = label?.commandLanguage ?? 'shellscript'
+  const hasCommandSteps = commandSteps !== null && commandSteps.length > 0
 
   return (
-    <div className="divide-y divide-chat-code-border/60">
+    <div className="divide-y divide-chat-code-border/50">
       {results.length > 0 ? <NativeChatSearchResults results={results} embedded /> : null}
       {diff ? <NativeChatDiffView lines={diff} embedded /> : null}
-      {!diff && multilineCommand ? (
+      {!diff && (hasCommandSteps || (commandLines && commandLines.length > 0)) ? (
+        <NativeChatCommandSteps
+          steps={
+            hasCommandSteps
+              ? commandSteps
+              : (commandLines ?? []).map((command) => ({ command, state: 'completed' as const }))
+          }
+          language={commandLanguage}
+        />
+      ) : null}
+      {!diff && !hasCommandSteps && !commandLines && multilineCommand ? (
         <pre
           data-native-chat-code-content
           className="overflow-x-auto px-3 py-2 font-mono text-chat-code leading-relaxed whitespace-pre text-chat-foreground scrollbar-sleek"
         >
-          <NativeChatHighlightedCode
-            code={multilineCommand}
-            language={label?.commandLanguage ?? 'shellscript'}
-          />
+          <NativeChatHighlightedCode code={multilineCommand} language={commandLanguage} />
         </pre>
       ) : null}
-      {!diff && !multilineCommand && inputPreview ? (
+      {!diff && !commandLines && !multilineCommand && inputPreview ? (
         <pre
           data-native-chat-code-content
           className="overflow-x-auto px-3 py-2 font-mono text-chat-code leading-relaxed whitespace-pre text-chat-foreground scrollbar-sleek"
@@ -153,12 +155,30 @@ export function NativeChatToolFlowCard({
   const trimmedCommand = fullCommand?.trim() ?? ''
   const firstCommandLine = trimmedCommand.split('\n')[0] ?? ''
   const hasMultilineCommand = isCommand && trimmedCommand.includes('\n')
+  const commandSegments =
+    isCommand && !hasMultilineCommand ? splitChainedShellCommand(trimmedCommand) : []
+  const hasGroupedCommand = commandSegments.length > 1
+  const workdir = isCall && isCommand ? nativeChatToolWorkdir(block.input) : null
+  const commandDescription = isCall && isCommand ? nativeChatCommandDescription(block.input) : null
+  const commandSteps =
+    isCall && isCommand && block.commandSteps && block.commandSteps.length > 0
+      ? block.commandSteps
+      : null
+  // Commands with structured steps, an intent header, or chained steps live inside the collapsible rail.
+  const commandBodyLines: string[] | null =
+    commandSteps === null &&
+    isCommand &&
+    !hasMultilineCommand &&
+    (commandDescription !== null || hasGroupedCommand)
+      ? hasGroupedCommand
+        ? commandSegments.map((segment) => segment.command)
+        : [trimmedCommand]
+      : null
   const multilineCommand = hasMultilineCommand
     ? trimmedCommand
     : isCommand
       ? null
       : (label?.commandDetail ?? null)
-  const workdir = isCall && isCommand ? nativeChatToolWorkdir(block.input) : null
   const readRange = isCall && category === 'read' ? nativeChatToolReadRange(block.input) : null
   const readStartLine = isCall ? nativeChatToolReadStartLine(block.input) : 1
   const showLineNumbers = category === 'read'
@@ -168,10 +188,12 @@ export function NativeChatToolFlowCard({
     !isCommand &&
     results.length === 0 &&
     diffFromToolCall(block.name, block.input) === null
-      ? structuredInputPreview(block.input)
+      ? structuredToolInputPreview(block.input)
       : null
   const hasBodyContent =
     results.length > 0 ||
+    commandSteps !== null ||
+    commandBodyLines !== null ||
     multilineCommand !== null ||
     inputPreview !== null ||
     (isCall && diffFromToolCall(block.name, block.input) !== null) ||
@@ -195,6 +217,16 @@ export function NativeChatToolFlowCard({
       ? 'text-chat-warning'
       : 'text-chat-foreground-faint'
 
+  const playEntranceRef = useRef(isRunning)
+  const [prevRunning, setPrevRunning] = useState(isRunning)
+  const [justFinished, setJustFinished] = useState(false)
+  if (prevRunning !== isRunning) {
+    setPrevRunning(isRunning)
+    if (prevRunning && !isRunning && !failed) {
+      setJustFinished(true)
+    }
+  }
+
   const railBorderClass = failed
     ? 'border-destructive/60'
     : isRunning
@@ -205,47 +237,70 @@ export function NativeChatToolFlowCard({
     <div
       data-native-chat-tool-flow-card
       data-native-chat-tool-state={failed ? 'failed' : isRunning ? 'running' : 'settled'}
+      data-nc-motion={playEntranceRef.current ? 'fade-in' : undefined}
       className="group/tool-card min-w-0 bg-transparent"
     >
-      <div className="flex min-h-6 items-center gap-1 rounded-md pr-1 hover:bg-accent/20">
+      <div className="flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20">
         <button
           type="button"
           onClick={() => hasBodyContent && onToggle()}
           aria-expanded={hasBodyContent ? expanded : undefined}
           className={cn(
-            'flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            'flex min-h-6 min-w-0 flex-1 items-start gap-1.5 rounded-md px-1 py-0.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             hasBodyContent ? 'cursor-pointer' : 'cursor-default'
           )}
         >
-          {isCall ? (
-            <NativeChatToolIcon
-              mcpIdentity={block.mcpIdentity}
-              rowWord={name}
-              input={block.input}
-              className={iconClass}
-            />
-          ) : (
-            <span aria-hidden className="size-3.5 shrink-0" />
-          )}
+          <span className="flex h-[1lh] shrink-0 items-center">
+            {isCall ? (
+              <NativeChatToolIcon
+                mcpIdentity={block.mcpIdentity}
+                rowWord={name}
+                input={block.input}
+                className={iconClass}
+              />
+            ) : (
+              <span aria-hidden className="size-3.5 shrink-0" />
+            )}
+          </span>
           {isCommand ? (
-            <span className="flex min-w-0 items-baseline gap-1.5">
-              {label.verb ? <span className="sr-only">{label.verb} </span> : null}
-              <span aria-hidden="true" className="shrink-0 select-none text-chat-foreground-faint">
-                $
-              </span>
+            commandDescription ? (
               <span
-                className={cn(
-                  'min-w-0 text-chat-foreground-strong',
-                  hasMultilineCommand ? 'truncate' : 'whitespace-pre-wrap [overflow-wrap:anywhere]'
-                )}
+                className="min-w-0 flex-1 truncate font-sans text-chat-code italic text-chat-foreground-faint"
                 title={trimmedCommand}
               >
-                <NativeChatHighlightedCode
-                  code={hasMultilineCommand ? `${firstCommandLine} …` : firstCommandLine}
-                  language={label.commandLanguage ?? 'shellscript'}
-                />
+                {label.verb ? <span className="sr-only">{label.verb} </span> : null}
+                {commandDescription}
               </span>
-            </span>
+            ) : (
+              <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={trimmedCommand}>
+                {label.verb ? <span className="sr-only">{label.verb} </span> : null}
+                <span
+                  aria-hidden="true"
+                  className="shrink-0 select-none text-chat-foreground-faint"
+                >
+                  $
+                </span>
+                <span
+                  className={cn(
+                    'min-w-0 text-chat-foreground-strong',
+                    hasMultilineCommand || hasGroupedCommand
+                      ? 'truncate'
+                      : 'whitespace-pre-wrap [overflow-wrap:anywhere]'
+                  )}
+                >
+                  <NativeChatHighlightedCode
+                    code={
+                      hasMultilineCommand
+                        ? `${firstCommandLine} …`
+                        : hasGroupedCommand
+                          ? `${commandSegments[0]?.command ?? firstCommandLine} …`
+                          : firstCommandLine
+                    }
+                    language={label.commandLanguage ?? 'shellscript'}
+                  />
+                </span>
+              </span>
+            )
           ) : (
             <span className="flex min-w-0 items-baseline gap-1.5">
               {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
@@ -283,7 +338,7 @@ export function NativeChatToolFlowCard({
               ) : null}
             </span>
           )}
-          <span className="flex shrink-0 items-center gap-2 pl-1.5 font-mono text-2xs tabular-nums text-chat-foreground-faint">
+          <span className="ml-auto flex h-[1lh] shrink-0 items-center gap-2 pl-2 font-mono text-2xs tabular-nums text-chat-foreground-faint">
             {workdir ? (
               <span className="hidden max-w-36 truncate sm:inline" title={workdir}>
                 {workdir}
@@ -291,12 +346,11 @@ export function NativeChatToolFlowCard({
             ) : null}
             {isRunning ? (
               <span className="inline-flex items-center gap-1 text-chat-warning">
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 rounded-full bg-chat-warning animate-pulse motion-reduce:animate-none"
-                />
+                <NativeChatQuietArc className="text-chat-warning" />
                 <span>{t('components.native-chat.toolFlow.running', 'running')}</span>
               </span>
+            ) : justFinished ? (
+              <NativeChatDrawnCheck animate />
             ) : null}
             {exitCode !== undefined ? (
               <span className={cn(exitCode !== 0 && 'text-destructive')}>
@@ -306,16 +360,16 @@ export function NativeChatToolFlowCard({
               </span>
             ) : null}
             {duration ? <span>{duration}</span> : null}
+            {hasBodyContent ? (
+              <ChevronRight
+                aria-hidden="true"
+                className={cn(
+                  'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
+                  expanded && 'rotate-90'
+                )}
+              />
+            ) : null}
           </span>
-          {hasBodyContent ? (
-            <ChevronRight
-              aria-hidden="true"
-              className={cn(
-                'ml-auto size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-                expanded && 'rotate-90'
-              )}
-            />
-          ) : null}
         </button>
         {copyText ? (
           <NativeChatCopyButton
@@ -333,6 +387,8 @@ export function NativeChatToolFlowCard({
               body={body}
               label={label}
               results={results}
+              commandSteps={commandSteps}
+              commandLines={commandBodyLines}
               multilineCommand={multilineCommand}
               inputPreview={inputPreview}
               showLineNumbers={showLineNumbers}
