@@ -267,7 +267,7 @@ export function NativeChatToolFlowCard({
           {isCommand ? (
             commandDescription ? (
               <span
-                className="min-w-0 flex-1 truncate font-sans text-chat-code italic text-chat-foreground-faint"
+                className="min-w-0 flex-1 truncate text-chat-foreground-strong"
                 title={trimmedCommand}
               >
                 {label.verb ? <span className="sr-only">{label.verb} </span> : null}
