@@ -2,58 +2,42 @@ import type {
   OrcaManagedPolicy,
   OrcaManagedPolicyLoadState
 } from '../../../shared/orca-profiles/orca-managed-policy'
-import { loadManagedPolicy } from './managed-policy-reader'
+import type { loadManagedPolicy } from './managed-policy-reader'
 
-let currentState: OrcaManagedPolicyLoadState = { status: 'none' }
 let initialized = false
 
+/** OS MDM / enterprise managed policy enforcement is disabled in this local-first build. */
 export async function initializeManagedPolicy(
-  options?: Parameters<typeof loadManagedPolicy>[0]
+  _options?: Parameters<typeof loadManagedPolicy>[0]
 ): Promise<OrcaManagedPolicyLoadState> {
-  currentState = await loadManagedPolicy(options)
   initialized = true
-  if (currentState.status === 'invalid') {
-    console.warn(
-      `[orca-managed-policy] Managed policy from ${currentState.source} is invalid; failing closed: ${currentState.error}`
-    )
-  }
-  return currentState
+  return { status: 'none' }
 }
 
 export function getManagedPolicyState(): OrcaManagedPolicyLoadState {
-  return currentState
+  return { status: 'none' }
 }
 
 export function getActiveManagedPolicy(): OrcaManagedPolicy | undefined {
-  return currentState.status === 'active' ? currentState.policy : undefined
+  return undefined
 }
 
-/** True whenever an OS managed policy is present (active OR malformed/fail-closed). */
 export function isDeviceManaged(): boolean {
-  return currentState.status !== 'none'
+  return false
 }
 
-/**
- * True only when the policy forces sign-in: an active requireSignIn policy, or any
- * malformed policy (fail closed). A telemetry-only policy keeps local profiles usable.
- */
 export function isSignInRequiredByManagedPolicy(): boolean {
-  return (
-    currentState.status === 'invalid' ||
-    (currentState.status === 'active' && currentState.policy.requireSignIn)
-  )
+  return false
 }
 
 export function isManagedPolicyInitialized(): boolean {
   return initialized
 }
 
-export function setManagedPolicyStateForTests(state: OrcaManagedPolicyLoadState): void {
-  currentState = state
+export function setManagedPolicyStateForTests(_state: OrcaManagedPolicyLoadState): void {
   initialized = true
 }
 
 export function resetManagedPolicyStateForTests(): void {
-  currentState = { status: 'none' }
   initialized = false
 }

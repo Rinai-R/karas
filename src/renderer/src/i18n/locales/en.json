@@ -11514,7 +11514,9 @@
           "e3970bbbf5": "Telemetry is disabled because a CI environment variable is set. Unset it and restart.",
           "fe904ac984": "Share anonymous usage data",
           "77410e0566": "Privacy policy",
-          "8bfdd23a88": "Help us figure out what to build next. Orca sends anonymous counts of which features you use and where things break."
+          "8bfdd23a88": "Help us figure out what to build next. Orca sends anonymous counts of which features you use and where things break.",
+          "localOnlyTitle": "Telemetry disabled",
+          "localOnlyDescription": "Usage telemetry, Orca Cloud sign-in, and remote crash/feedback uploads are permanently disabled in this local-first build."
         },
         "QuickCommandsList": {
           "noSearchMatches": "No commands match this search."

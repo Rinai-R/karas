@@ -216,19 +216,7 @@ export async function initializeMainProcessPlugins(
           requestBundledPluginBootstrap()
           requestOfficialMarketplaceSeed()
         }
-        if (app.isPackaged && updates.pluginSystemEnabled === true) {
-          void killListService
-            .refresh()
-            .catch((error) =>
-              console.warn(
-                '[plugins] failed to refresh plugin safety list; using cached state:',
-                error
-              )
-            )
-        }
-        if (app.isPackaged && updates.pluginSystemEnabled !== undefined) {
-          killListService.syncPeriodicRefresh(updates.pluginSystemEnabled === true)
-        }
+        // Never dial official orca.dev/plugins/kill-list.json in background.
         if (updates.pluginSystemEnabled !== undefined || updates.pluginUpdatePolicy !== undefined) {
           syncPluginAutoUpdate(true)
         }

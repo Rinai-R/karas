@@ -45,10 +45,11 @@ export function getDesktopReportingOrgIds(
 }
 
 export function isOrcaCloudTeamFeatureBlocked(
-  auth: OrcaProfileAuthStatus | null,
-  flag: OrcaCloudTeamFeatureFlag
+  _auth: OrcaProfileAuthStatus | null,
+  _flag: OrcaCloudTeamFeatureFlag
 ): boolean {
-  return getOrcaCloudTeamCapabilities(auth)?.flags[flag] === false
+  // Cloud team policy gates are disabled in this local-first build.
+  return false
 }
 
 export function getOrcaCloudTeamCapabilities(

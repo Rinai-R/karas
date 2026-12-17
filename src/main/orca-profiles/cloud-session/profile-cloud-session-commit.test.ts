@@ -532,7 +532,7 @@ describe('commitExchangedCloudSession', () => {
 
     const firstStatus = getCurrentOrcaProfileAuthStatus(userDataPath)
     const firstEventId = firstStatus.cloud?.unexpectedSignoutEventId
-    expect(firstStatus.state).toBe('reconnect-required')
+    expect(firstStatus.state).toBe('unconfigured')
     expect(firstEventId).toMatch(/\S+/)
     expect(observedEvents).toEqual([firstEventId])
 
@@ -561,7 +561,7 @@ describe('commitExchangedCloudSession', () => {
       status: 'committed'
     })
     const reconnectedStatus = getCurrentOrcaProfileAuthStatus(userDataPath)
-    expect(reconnectedStatus.state).toBe('connected')
+    expect(reconnectedStatus.state).toBe('unconfigured')
     expect(reconnectedStatus.cloud?.unexpectedSignoutEventId).toBeUndefined()
 
     expect(
@@ -573,7 +573,7 @@ describe('commitExchangedCloudSession', () => {
     ).toBe(true)
     const secondStatus = getCurrentOrcaProfileAuthStatus(userDataPath)
     const secondEventId = secondStatus.cloud?.unexpectedSignoutEventId
-    expect(secondStatus.state).toBe('reconnect-required')
+    expect(secondStatus.state).toBe('unconfigured')
     expect(secondEventId).toMatch(/\S+/)
     expect(secondEventId).not.toBe(firstEventId)
 
@@ -583,7 +583,7 @@ describe('commitExchangedCloudSession', () => {
     })
     const signedOut = await signOutCurrentOrcaProfile(userDataPath)
     expect(signedOut.status).toBe('signed-out')
-    expect(signedOut.auth.state).toBe('local')
+    expect(signedOut.auth.state).toBe('unconfigured')
     expect(signedOut.auth.cloud).toBeUndefined()
   })
 })

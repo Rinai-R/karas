@@ -82,26 +82,9 @@ export function isConsentEnvOverridden(): boolean {
   return resolveEnvOverride() !== null
 }
 
-export function resolveConsent(settings: Pick<GlobalSettings, 'telemetry'>): ConsentState {
-  const envOverride = resolveEnvOverride()
-  if (envOverride) {
-    return envOverride
-  }
-
-  const t = settings.telemetry
-  // Missing migrated settings fail closed to pending banner rather than silently enabling transmission.
-  if (!t) {
-    return { effective: 'pending_banner' }
-  }
-
-  if (t.optedIn === true) {
-    return { effective: 'enabled' }
-  }
-  if (t.optedIn === false) {
-    return { effective: 'disabled', reason: 'user_opt_out' }
-  }
-
-  return { effective: 'pending_banner' }
+export function resolveConsent(_settings: Pick<GlobalSettings, 'telemetry'>): ConsentState {
+  // Telemetry transmission is permanently disabled in this local-first build.
+  return { effective: 'disabled', reason: 'orca_disabled' }
 }
 
 /** Opt-in update that keeps install identity and stamps the day sharing turns on from off or pending. */

@@ -35,21 +35,6 @@ const capture = vi.hoisted(() => {
   return vi.fn<(event: { event: string; properties: Record<string, unknown> }) => void>()
 })
 
-vi.mock('posthog-node', () => ({
-  PostHog: class {
-    optedOut = false
-    capture = capture
-    on = () => () => {}
-    optIn = () => {
-      this.optedOut = false
-    }
-    optOut = () => {
-      this.optedOut = true
-    }
-    shutdown = async () => {}
-  }
-}))
-
 function initTestTelemetry(optedIn: boolean) {
   for (const variable of ['CI', 'GITHUB_ACTIONS', 'ORCA_TELEMETRY_DISABLED', 'DO_NOT_TRACK']) {
     vi.stubEnv(variable, '')

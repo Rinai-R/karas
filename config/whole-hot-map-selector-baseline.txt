@@ -2,7 +2,7 @@
 # :wildcard counts subscriptions to every app store write, including indirect selectors.
 # This is a RATCHET: counts may only go DOWN. Select a stable derived answer instead.
 # Prune after a fix: pnpm check:whole-hot-map-selector-ratchet --prune
-3 src/renderer/src/app-shell/AppRootSurfaces.tsx:wildcard
+2 src/renderer/src/app-shell/AppRootSurfaces.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/HistorySwipeIndicator.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/RightSidebarToggle.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/TitleBarOverlaySync.tsx:wildcard

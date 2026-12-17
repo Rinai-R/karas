@@ -7,56 +7,21 @@ import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { GeneralPane } from '../general/GeneralPane'
 import { IntegrationsHostBadge, IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
-import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
-import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
-import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { SettingsSetupGuidePane } from '../setup-guide/SettingsSetupGuidePane'
 import { ShareSkillsSettingsPane } from '../skills/sharing/ShareSkillsSettingsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
 export function renderOrcaAccountSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
+  _context: SettingsRenderContext,
+  _t: Translate = translate
 ): React.JSX.Element | null {
-  const { model, navigation, view } = context
-  const serverName = getSettingsHostServerName(model, t)
-  return model.showDesktopOnlySettings ? (
-    <SettingsSection
-      id="orca-account"
-      title={t('auto.components.settings.orcaAccount.title', 'Orca Account')}
-      description={
-        serverName === null
-          ? t(
-              'auto.components.settings.orcaAccount.description',
-              'Share work instantly and reach your desktop from Orca Mobile wherever you are.'
-            )
-          : t(
-              'components.settings.orcaAccount.server.sectionDescription',
-              'The Orca account {{host}} runs as, for its bots’ Slack, GitHub, Linear and webhooks.',
-              { host: serverName }
-            )
-      }
-      searchEntries={navigation.getSectionSearchEntries('orca-account')}
-    >
-      {!view.isSectionMounted('orca-account') ? null : !model.settingsHostScope.available ? (
-        <SettingsHostScopeUnavailableNotice />
-      ) : (
-        <SettingsGroup bodyClassName="py-4">
-          {model.settingsHostScope.target.kind === 'environment' ? (
-            <ServerOrcaAccountPane environmentId={model.settingsHostScope.target.environmentId} />
-          ) : (
-            <OrcaAccountSettingsPane />
-          )}
-        </SettingsGroup>
-      )}
-    </SettingsSection>
-  ) : null
+  // Orca Cloud account management is removed in this local-first build.
+  return null
 }
 
 export function renderSetupGuideSettingsSection(
