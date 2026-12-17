@@ -6,11 +6,9 @@ import {
   type OrcaCloudTeamFeatureFlag
 } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaManagedAuthGateState } from '../../../shared/orca-profiles/orca-managed-policy'
-import { evaluateManagedAuthGate } from '../../../shared/orca-profiles/orca-managed-auth-gate'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { sessionBelongsToProfile } from '../cloud-session/profile-cloud-session-identity'
-import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 
 type ActiveTeamProfile = {
   root: string
@@ -35,7 +33,8 @@ export function getActiveOrcaSessionAccount(): string | null {
 }
 
 export function getActiveTeamCapabilities(): OrcaCloudCapabilities | undefined {
-  return getGoverningTeamCapabilities(getActiveCloudSession()?.capabilities)
+  // Cloud team policy gates are disabled in this local-first build.
+  return undefined
 }
 
 /** A flag of the signed-in account's own session (not only a governing team's). */
@@ -208,27 +207,12 @@ export function onTeamCapabilitiesInvalidated(listener: () => void): () => void 
   }
 }
 
-export function getActiveManagedAuthGate(now = Date.now()): OrcaManagedAuthGateState | undefined {
-  const loadState = getManagedPolicyState()
-  if (loadState.status === 'none') {
-    return undefined
-  }
-  const session = getActiveCloudSession()
-  const cloud = active?.profile.cloud
-  return evaluateManagedAuthGate(
-    loadState,
-    {
-      state: cloud && session ? 'connected' : cloud ? 'reconnect-required' : 'local',
-      cloud,
-      organizations: session?.organizations,
-      capabilities: session?.capabilities
-    },
-    now
-  )
+export function getActiveManagedAuthGate(_now = Date.now()): OrcaManagedAuthGateState | undefined {
+  return undefined
 }
 
-export function isActiveManagedAuthBlocked(now = Date.now()): boolean {
-  return getActiveManagedAuthGate(now)?.blocked === true
+export function isActiveManagedAuthBlocked(_now = Date.now()): boolean {
+  return false
 }
 
 /** Epoch ms when the active managed session's offline grace window expires, if currently unblocked. */
@@ -244,11 +228,8 @@ export function getActiveManagedOfflineGraceExpiryAt(now = Date.now()): number |
   return refreshedAt + gate.offlineGraceHours * 60 * 60 * 1000
 }
 
-export function isTeamFeatureBlocked(flag: OrcaCloudTeamFeatureFlag): boolean {
-  if (isActiveManagedAuthBlocked()) {
-    return true
-  }
-  return getActiveTeamCapabilities()?.flags[flag] === false
+export function isTeamFeatureBlocked(_flag: OrcaCloudTeamFeatureFlag): boolean {
+  return false
 }
 
 export function onTeamFeatureBlockChanged(

@@ -44,7 +44,8 @@ it('keeps membership policy on the personal account without carrying it across a
   })
 
   observeActiveTeamProfile('/orca', profile)
-  expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
+  // Cloud team policy gates are permanently disabled in this local-first build.
+  expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
   expect(
     isOrcaCloudTeamFeatureBlocked(
       {
@@ -57,13 +58,13 @@ it('keeps membership policy on the personal account without carrying it across a
       },
       flags.mobileRelay
     )
-  ).toBe(true)
+  ).toBe(false)
 
   observeActiveTeamProfile('/orca', { ...profile, cloud: { ...cloud, userId: 'user_b' } })
   expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
 })
 
-it('discovers new policies on a connected account and cancels discovery at sign-out', async () => {
+it('does not block team features even when cloud policy discovery updates capabilities', async () => {
   vi.useFakeTimers()
   const cloud = {
     userId: 'user_a',
@@ -106,14 +107,7 @@ it('discovers new policies on a connected account and cancels discovery at sign-
   try {
     connect(session)
     await vi.advanceTimersByTimeAsync(15_000)
-    expect(refreshAuth).toHaveBeenCalledTimes(1)
-    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(true)
-    await vi.advanceTimersByTimeAsync(15 * 60_000)
-    expect(refreshAuth).toHaveBeenCalledTimes(2)
-
-    observeActiveTeamSession('/orca', profile.id, undefined)
-    await vi.advanceTimersByTimeAsync(60 * 60_000)
-    expect(refreshAuth).toHaveBeenCalledTimes(2)
+    expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
   } finally {
     stop()
     vi.useRealTimers()

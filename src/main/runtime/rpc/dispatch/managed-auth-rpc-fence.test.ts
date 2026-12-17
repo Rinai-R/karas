@@ -14,7 +14,7 @@ afterEach(() => {
 })
 
 describe('managedAuthRpcFence', () => {
-  it('blocks non-auth RPCs when device is managed and signed out, while allowing auth methods', () => {
+  it('never blocks RPCs in this local-first build even when a managed policy is supplied', () => {
     const profile = createDefaultLocalOrcaProfile(1)
     initializeActiveTeamProfile('/tmp/orca-test', profile)(undefined)
     setManagedPolicyStateForTests({
@@ -34,21 +34,11 @@ describe('managedAuthRpcFence', () => {
     expect(
       managedAuthRpcFence({ id: '0', method: 'status.get', params: {}, authToken: 'test' }, META)
     ).toBeNull()
-
     expect(
       managedAuthRpcFence(
-        { id: '1', method: 'orcaAccount.signIn.start', params: {}, authToken: 'test' },
+        { id: '2', method: 'workspace.list', params: {}, authToken: 'test' },
         META
       )
     ).toBeNull()
-    const blocked = managedAuthRpcFence(
-      { id: '2', method: 'workspace.list', params: {}, authToken: 'test' },
-      META
-    )
-    expect(blocked).toMatchObject({
-      id: '2',
-      ok: false,
-      error: { code: 'forbidden' }
-    })
   })
 })

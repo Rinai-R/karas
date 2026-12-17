@@ -1,7 +1,5 @@
 import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
-import { getActiveManagedAuthGate } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RpcEnvelopeMeta, RpcRequest, RpcResponse } from '../core'
-import { errorResponse } from '../responses/rpc-response'
 
 const MANAGED_GATE_ALLOWED_PREFIXES = ['orcaAccount.']
 // `status.get` is called first by `orca auth login` before `orcaAccount.signIn.start`.
@@ -31,15 +29,8 @@ export function managedAuthGateErrorMessage(gate: OrcaManagedAuthGateState): str
 }
 
 export function managedAuthRpcFence(
-  request: RpcRequest,
-  meta: RpcEnvelopeMeta
+  _request: RpcRequest,
+  _meta: RpcEnvelopeMeta
 ): RpcResponse | null {
-  if (isRpcMethodAllowedUnderManagedGate(request.method)) {
-    return null
-  }
-  const gate = getActiveManagedAuthGate()
-  if (!gate?.blocked) {
-    return null
-  }
-  return errorResponse(request.id, meta, 'forbidden', managedAuthGateErrorMessage(gate))
+  return null
 }
