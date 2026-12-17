@@ -1,0 +1,98 @@
+import type {
+  TopicEventKind,
+  TopicEventRecord,
+  TopicMemberRecord,
+  TopicParticipantKind,
+  TopicRecord,
+  TopicStatus
+} from '../../shared/topics/topic-schema'
+
+export type TopicRow = {
+  id: string
+  owner_bot_id: string
+  title: string
+  item_uid: string | null
+  status: TopicStatus
+  created_at: string
+  updated_at: string
+}
+
+export type TopicMemberRow = {
+  topic_id: string
+  participant_kind: TopicParticipantKind
+  host_id: string
+  participant_id: string
+  role_label: string | null
+  wakeable: number
+  last_read_seq: number
+  last_notified_seq: number
+  joined_at: string
+}
+
+export type TopicEventRow = {
+  id: string
+  topic_id: string
+  seq: number
+  author_kind: TopicParticipantKind
+  author_id: string
+  kind: TopicEventKind
+  digest: string
+  body: string
+  mentions_json: string
+  artifacts_json: string
+  client_message_id: string | null
+  created_at: string
+}
+
+export type TopicSummaryRow = {
+  latest_seq: number
+  unread_count: number
+} & TopicRow
+
+export function mapTopicRow(row: TopicRow): TopicRecord {
+  return {
+    id: row.id,
+    ownerBotId: row.owner_bot_id,
+    title: row.title,
+    ...(row.item_uid !== null ? { itemUid: row.item_uid } : {}),
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  }
+}
+
+export function mapMemberRow(row: TopicMemberRow): TopicMemberRecord {
+  return {
+    topicId: row.topic_id,
+    participantKind: row.participant_kind,
+    hostId: row.host_id,
+    participantId: row.participant_id,
+    ...(row.role_label !== null ? { roleLabel: row.role_label } : {}),
+    wakeable: row.wakeable !== 0,
+    lastReadSeq: row.last_read_seq,
+    lastNotifiedSeq: row.last_notified_seq,
+    joinedAt: row.joined_at
+  }
+}
+
+function parseStringArray(raw: string): string[] {
+  const parsed: unknown = JSON.parse(raw)
+  return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
+}
+
+export function mapEventRow(row: TopicEventRow): TopicEventRecord {
+  return {
+    id: row.id,
+    topicId: row.topic_id,
+    seq: row.seq,
+    authorKind: row.author_kind,
+    authorId: row.author_id,
+    kind: row.kind,
+    digest: row.digest,
+    body: row.body,
+    mentions: parseStringArray(row.mentions_json),
+    artifacts: parseStringArray(row.artifacts_json),
+    ...(row.client_message_id !== null ? { clientMessageId: row.client_message_id } : {}),
+    createdAt: row.created_at
+  }
+}

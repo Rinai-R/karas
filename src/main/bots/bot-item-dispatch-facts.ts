@@ -1,6 +1,7 @@
 // What orchestration's own records say about workers started for items: the item a Dispatch was
 // started for (`worker-start --item`), the chat that started it, and a Dispatch's lineage.
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { getRemoteDispatch } from '../runtime/orchestration/db/remote-owned/remote-dispatch-records'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotItemLinkInput } from './bot-items-input'
@@ -15,7 +16,10 @@ const ORIGIN_PREFIX = 'bot-item:'
 
 /** The item a Dispatch was started for (a retry or follow-up keeps its earlier start's). */
 export function dispatchItemUid(db: OrchestrationDb, dispatchId: string): string | null {
-  const ref = db.getDispatchContextById(dispatchId)?.origin_ref ?? null
+  const ref =
+    db.getDispatchContextById(dispatchId)?.origin_ref ??
+    getRemoteDispatch(db, dispatchId)?.origin_ref ??
+    null
   return ref?.startsWith(ORIGIN_PREFIX) ? ref.slice(ORIGIN_PREFIX.length) : null
 }
 
@@ -65,7 +69,9 @@ export function dispatchStarter(
   dispatchId: string,
   chatRoot: (sessionId: string) => string
 ): { sessionId: string; chatId: string } | null {
-  const creator = db.getDispatchContextById(dispatchId)?.creator_orca_session_id
+  const creator =
+    db.getDispatchContextById(dispatchId)?.creator_orca_session_id ??
+    getRemoteDispatch(db, dispatchId)?.creator_orca_session_id
   const records = creator ? readAgentSessionRecordStore() : null
   const live = creator && records ? lineageLiveSession(records, creator) : null
   return creator && live ? { sessionId: live.sessionId, chatId: chatRoot(creator) } : null
@@ -78,7 +84,9 @@ export function dispatchStarterBotId(
   bots: readonly Bot[],
   records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): string | null {
-  const creator = db.getDispatchContextById(dispatchId)?.creator_orca_session_id
+  const creator =
+    db.getDispatchContextById(dispatchId)?.creator_orca_session_id ??
+    getRemoteDispatch(db, dispatchId)?.creator_orca_session_id
   const record = creator ? records?.getRecord(creator) : null
   return record && records && isBotOwnChat(record, db, records)
     ? (botOfHomeWorkspace(bots, record.location.workspaceId)?.id ?? null)

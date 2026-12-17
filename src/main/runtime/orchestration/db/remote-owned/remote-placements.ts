@@ -56,6 +56,8 @@ export function reserveRemotePlacement(
     retriesAttemptHere?: boolean
     /** Who is starting it, recorded as a local start records its Dispatch's creator. */
     creator: DispatchCreator
+    /** What its creator started it for, opaque here (bot items: `bot-item:<uid>`). */
+    originRef?: string
   }
 ): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
   const transaction = beginLifecycleWriteTransaction(db.db, 'reserve_remote_placement')
@@ -106,8 +108,8 @@ export function reserveRemotePlacement(
         `INSERT INTO remote_placements (
            task_id, run_id, environment_id, conversation_id, state, request_key, prior_task_status,
            dispatch_id, send_attempt, creator_orca_session_id, creator_pane_key, creator_handle,
-           creator_turn_source
-         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?)
+           creator_turn_source, origin_ref
+         ) VALUES (?, ?, ?, ?, 'reserved', ?, ?, ?, 1, ?, ?, ?, ?, ?)
          ON CONFLICT(task_id) DO UPDATE SET
            run_id = excluded.run_id, environment_id = excluded.environment_id,
            conversation_id = excluded.conversation_id, state = 'reserved',
@@ -115,7 +117,8 @@ export function reserveRemotePlacement(
            dispatch_id = excluded.dispatch_id, never_sent_at = NULL, send_attempt = 1,
            creator_orca_session_id = excluded.creator_orca_session_id,
            creator_pane_key = excluded.creator_pane_key, creator_handle = excluded.creator_handle,
-           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0`
+           creator_turn_source = excluded.creator_turn_source, asker_unproven = 0,
+           origin_ref = COALESCE(excluded.origin_ref, remote_placements.origin_ref)`
       )
       .run(
         task.id,
@@ -129,7 +132,8 @@ export function reserveRemotePlacement(
         creator.creatorOrcaSessionId,
         creator.creatorPaneKey,
         creator.creatorHandle,
-        creator.creatorTurnSource
+        creator.creatorTurnSource,
+        params.originRef ?? null
       )
     transitionLifecycleWithDb(db.db, {
       entity: 'task',

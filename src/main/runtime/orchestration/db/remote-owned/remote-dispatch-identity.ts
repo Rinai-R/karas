@@ -59,19 +59,29 @@ export function ensureRemoteDispatchRecord(
          ORDER BY rank LIMIT 1
        ),
        asker AS (
-         SELECT creator_handle AS handle, creator_turn_source AS turn
+         SELECT creator_handle AS handle, creator_turn_source AS turn, origin_ref AS origin
          FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2
+       ),
+       origin_pick AS (
+         SELECT origin_ref AS origin, 1 AS rank
+         FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2 AND origin_ref IS NOT NULL
+         UNION ALL
+         SELECT origin_ref, 2
+         FROM remote_dispatches WHERE dispatch_id = ?8 AND conversation_id = ?2 AND origin_ref IS NOT NULL
        )
        INSERT INTO remote_dispatches (
          dispatch_id, conversation_id, run_id, environment_id, task_id, agent,
-         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id
+         creator_orca_session_id, creator_pane_key, creator_handle, creator_turn_source, worktree_id,
+         origin_ref
        )
        SELECT ?1, ?2, ?3, ?4, ?5, ?6, (SELECT session FROM chosen), (SELECT pane FROM chosen),
-         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7
+         (SELECT handle FROM asker), (SELECT turn FROM asker), ?7,
+         (SELECT origin FROM origin_pick ORDER BY rank LIMIT 1)
        WHERE true
        ON CONFLICT(dispatch_id) DO UPDATE SET
          agent = COALESCE(remote_dispatches.agent, excluded.agent),
          worktree_id = COALESCE(remote_dispatches.worktree_id, excluded.worktree_id),
+         origin_ref = COALESCE(remote_dispatches.origin_ref, excluded.origin_ref),
          creator_orca_session_id = CASE
            WHEN remote_dispatches.creator_orca_session_id IS NULL
              AND remote_dispatches.creator_pane_key IS NULL

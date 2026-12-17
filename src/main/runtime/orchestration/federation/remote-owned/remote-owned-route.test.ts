@@ -30,7 +30,15 @@ describe('worker-start --item --on', () => {
   })
   afterEach(() => db.close())
 
-  it('stays local without asking the paired server', async () => {
+  it('falls back to local refusal when the paired server does not own its workers', async () => {
+    resolveServer.mockResolvedValue({
+      environmentId: 'env-win',
+      name: 'Windows',
+      peerFingerprint: 'fp-win',
+      pairingRevision: 1
+    })
+    callServer.mockResolvedValue({ capabilities: [] })
+
     const routed = await routeRemoteOwnedCall(
       runtime,
       eraseRpcMethods(ORCHESTRATION_WORKER_START_METHODS)[0]!,
@@ -40,11 +48,10 @@ describe('worker-start --item --on', () => {
     )
 
     expect(routed).toEqual({ handled: false })
-    expect(resolveServer).not.toHaveBeenCalled()
-    expect(callServer).not.toHaveBeenCalled()
+    expect(resolveServer).toHaveBeenCalledWith('Windows')
   })
 
-  it('is refused by the ordinary start', async () => {
+  it('is refused by the legacy local start path', async () => {
     await expect(startWorker(WorkerStartParams.parse(params), ctx)).rejects.toMatchObject({
       code: 'invalid_argument',
       message: expect.stringContaining("--item can't be combined with --on")

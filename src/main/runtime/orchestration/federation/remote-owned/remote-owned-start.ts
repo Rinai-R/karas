@@ -42,6 +42,7 @@ import { callRemoteOwnedServer } from './remote-owned-calls'
 import { resolveRemoteOwnedWorktreeLinkage } from '../cross-machine-child-parent'
 import { remoteForwardKey } from './remote-forward-caller'
 import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/dispatch-creator'
+import { checkedWorkerOrigin } from '../../../rpc/methods/bots-items-worker-origin'
 import {
   answeredWorktreeId,
   errorData,
@@ -115,6 +116,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    origin: _origin,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     ...options
@@ -146,9 +148,16 @@ export async function startRemoteOwnedWorker(
     )
   }
   const db = runtime.getOrchestrationDb()
+  const checked =
+    startParams.origin !== undefined
+      ? await checkedWorkerOrigin(startParams.origin, ctx)
+      : undefined
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    await prepareWorkerStart(startParams, ctx)
+    await prepareWorkerStart(
+      checked ? { ...startParams, origin: checked.origin } : startParams,
+      ctx
+    )
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
@@ -178,6 +187,7 @@ export async function startRemoteOwnedWorker(
     retryOf: params.retryOf,
     retriesAttemptHere: attemptHere !== undefined,
     creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+    originRef: checked?.origin,
     create: existingTask
       ? undefined
       : {
@@ -292,6 +302,7 @@ export async function startRemoteOwnedWorker(
           runId: run.id,
           runCreated: bindRun().created,
           keepOpenByDefault,
+          ...(checked ? { linkedItem: checked.linkedItem } : {}),
           ...(started.data?.run ? { serverRunId: started.data.run.id } : {})
         }
       : answer

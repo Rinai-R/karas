@@ -19,6 +19,7 @@ import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
+import { isScratchWorktreeSelector } from './placement/scratch-worker-workspace'
 import { resolveWorkerWorktreeCreationTarget } from './placement/worker-worktree-creation'
 import type { WorkerStartInput } from './worker-start-input'
 import type { CoordinatorChatPermission } from './worker-chat-permission'
@@ -88,6 +89,7 @@ export async function startLocalWorker(args: {
     { flag: '--from', value: params.from },
     () => resolveDispatchCallerWorktreeId(runtime, params.from, callerSession)
   )
+  const isScratch = isScratchWorktreeSelector(requestedWorktree)
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
@@ -101,7 +103,9 @@ export async function startLocalWorker(args: {
     resolveTarget: async () =>
       createsWorktree
         ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
-        : { worktree: existingWorktree }
+        : isScratch
+          ? { worktree: `id:${coordinatorWorktreeId}` }
+          : { worktree: existingWorktree }
   })
   const { agent } = resolvedLaunch
   const creationTarget = createsWorktree
