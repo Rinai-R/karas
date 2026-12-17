@@ -131,7 +131,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.peerMailRelay?.stop()
   }
 
-  /** Started on first use; host shutdown closes it via `closeRuntimePluginTriggerService`. */
   readonly getPluginTriggerService = runtimePluginTriggerService
 
   /** Sidebar facts are absent unless ORCA_SIDEBAR_INPUTS=main. */

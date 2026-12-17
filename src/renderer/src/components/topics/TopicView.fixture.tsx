@@ -316,101 +316,50 @@ const WORST_CASE_TOPIC: TopicRecord = {
 }
 
 const WORST_CASE_MEMBERS: TopicMemberRecord[] = [
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'bot',
-    hostId: 'local',
-    participantId: 'bot_mac_studio_orchestrator_unbreakable_01',
-    roleLabel: 'MacStudioPrimaryReleaseCoordinatorWithAnExtremelyLongRoleLabel',
-    wakeable: true
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
+  {
+    topicId: 'topic-worst',
     participantKind: 'human',
     hostId: 'local',
-    participantId: 'human_principal_engineer_unbreakable_identifier',
-    roleLabel: 'AlexandriaMaximilianVonStressTest@corp-internal.example.com',
-    wakeable: false
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'worker',
-    hostId: 'mac-mini-m4-signing-cluster-us-west-01.internal',
-    participantId: 'worker_mac_notarize_01',
-    roleLabel: 'macOSNotarizationAndStaplingPipelineWorker',
-    wakeable: true
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
+    participantId: 'human:extremely-long-owner-identifier-for-overflow-check',
+    roleLabel: 'Principal Architecture & Release Owner With A Very Long Role Label',
+    wakeable: true,
+    lastReadSeq: 248,
+    lastNotifiedSeq: 248,
+    joinedAt: '2026-12-17T06:00:00Z'
+  },
+  {
+    topicId: 'topic-worst',
     participantKind: 'bot',
-    hostId: 'macbook-pro-16-field-qa',
-    participantId: 'bot_mac_ui_audit',
-    roleLabel: 'Mac UI Audit',
-    wakeable: true
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
+    hostId: 'local',
+    participantId: 'bot:superagent-coordinator-primary',
+    roleLabel: 'Coordinator Bot',
+    wakeable: true,
+    lastReadSeq: 248,
+    lastNotifiedSeq: 248,
+    joinedAt: '2026-12-17T06:00:01Z'
+  },
+  {
+    topicId: 'topic-worst',
     participantKind: 'worker',
-    hostId: 'linux-ubuntu-2404-arm64-runner-01.ci.internal',
-    participantId: 'worker_linux_arm64_01',
-    roleLabel: 'LinuxARM64ContainerBuildAndPackagingWorker',
-    wakeable: true
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'worker',
-    hostId: 'linux-debian-bookworm-x64-02',
-    participantId: 'worker_linux_x64_02',
-    roleLabel: 'Linux x64 Smoke',
-    wakeable: true
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
+    hostId: 'linux-gpu-cluster-node-01.tailnet.ts.net',
+    participantId: 'worker:rust-compiler-and-benchmark-runner-01',
+    roleLabel: 'Linux GPU Rust Release Builder',
+    wakeable: true,
+    lastReadSeq: 120,
+    lastNotifiedSeq: 120,
+    joinedAt: '2026-12-17T06:01:00Z'
+  },
+  {
+    topicId: 'topic-worst',
     participantKind: 'bot',
-    hostId: 'linux-fedora-gpu-node-03',
-    participantId: 'bot_linux_perf_observer',
-    roleLabel: 'Linux Perf Observer',
-    wakeable: false
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'worker',
-    hostId: 'linux-alpine-musl-04',
-    participantId: 'worker_linux_musl_04',
-    wakeable: false
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'bot',
-    hostId: 'win11-enterprise-24h2-x64-qa-01.corp.local',
-    participantId: 'bot_windows_wsl_bridge',
-    roleLabel: 'Windows11WSL2BridgeVerificationBotWithNoSpacesInItsDisplayName',
-    wakeable: true
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'worker',
-    hostId: 'win11-arm64-surface-lab-02',
-    participantId: 'worker_windows_arm64_02',
-    roleLabel: 'Windows ARM64',
-    wakeable: true
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'worker',
-    hostId: 'win-server-2025-signing-03',
-    participantId: 'worker_windows_authenticode_03',
-    roleLabel: 'Authenticode Signer',
-    wakeable: false
-  }),
-  makeMember({
-    topicId: WORST_CASE_TOPIC.id,
-    participantKind: 'human',
-    hostId: 'win11-devbox-04',
-    participantId: 'human_release_auditor_readonly',
-    roleLabel: 'ReadOnlyReleaseAuditorOnWindowsDevBox',
-    wakeable: false
-  })
+    hostId: 'company-corp-macbook-pro-m4-max',
+    participantId: 'bot:corp-readonly-context-bot',
+    roleLabel: 'Corp Context Bot (Read-only)',
+    wakeable: false,
+    lastReadSeq: 12,
+    lastNotifiedSeq: 0,
+    joinedAt: '2026-12-17T06:02:00Z'
+  }
 ]
 
 const WORST_CASE_EVENTS: TopicEventRecord[] = [

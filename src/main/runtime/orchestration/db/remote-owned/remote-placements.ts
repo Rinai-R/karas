@@ -2,12 +2,7 @@ import type { TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
 import { taskNotFoundError } from '../../coordinator/dispatch/task-dispatch-refusal'
-import {
-  beginLifecycleWriteTransaction,
-  commitLifecycleWriteTransaction,
-  rollbackLifecycleWriteTransaction,
-  transitionLifecycleWithDb
-} from '../lifecycle-transition'
+import * as lifecycle from '../lifecycle-transition'
 import {
   getActiveDispatchForTask,
   reconcileTaskAfterDispatchInterruption
@@ -60,7 +55,7 @@ export function reserveRemotePlacement(
     originRef?: string
   }
 ): { placement: RemotePlacementRow; task: TaskRow; nothingSent: boolean; sendAttempt: number } {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'reserve_remote_placement')
+  const transaction = lifecycle.beginLifecycleWriteTransaction(db.db, 'reserve_remote_placement')
   try {
     const link = getOpenRemoteRunLink(db, params.link.conversation_id)
     if (!link) {
@@ -81,7 +76,7 @@ export function reserveRemotePlacement(
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
         .run(sendAttempt, params.taskId)
-      commitLifecycleWriteTransaction(db.db, transaction)
+      lifecycle.commitLifecycleWriteTransaction(db.db, transaction)
       return {
         placement: { ...existing, never_sent_at: null, send_attempt: sendAttempt },
         task: writtenRow(db.getTask(params.taskId), `Task ${params.taskId}`),
@@ -135,14 +130,14 @@ export function reserveRemotePlacement(
         creator.creatorTurnSource,
         params.originRef ?? null
       )
-    transitionLifecycleWithDb(db.db, {
+    lifecycle.transitionLifecycleWithDb(db.db, {
       entity: 'task',
       id: task.id,
       from: task.status,
       to: 'dispatched',
       projection: { result: null, completed_at: null }
     })
-    commitLifecycleWriteTransaction(db.db, transaction)
+    lifecycle.commitLifecycleWriteTransaction(db.db, transaction)
     return {
       placement: writtenRow(getRemotePlacement(db, task.id), `Placement of ${task.id}`),
       task: writtenRow(db.getTask(task.id), `Task ${task.id}`),
@@ -150,7 +145,7 @@ export function reserveRemotePlacement(
       sendAttempt: 1
     }
   } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
+    lifecycle.rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error
   }
 }
@@ -166,7 +161,7 @@ export function releaseRemotePlacement(
   requestKey: string,
   { createdByStart = false }: { createdByStart?: boolean } = {}
 ): void {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'release_remote_placement')
+  const transaction = lifecycle.beginLifecycleWriteTransaction(db.db, 'release_remote_placement')
   try {
     const placement = getRemotePlacement(db, taskId)
     if (placement?.state === 'reserved' && placement.request_key === requestKey) {
@@ -181,7 +176,7 @@ export function releaseRemotePlacement(
       const task = db.getTask(taskId)
       if (task?.status === 'dispatched') {
         const failed = createdByStart
-        transitionLifecycleWithDb(db.db, {
+        lifecycle.transitionLifecycleWithDb(db.db, {
           entity: 'task',
           id: taskId,
           from: 'dispatched',
@@ -190,9 +185,9 @@ export function releaseRemotePlacement(
         })
       }
     }
-    commitLifecycleWriteTransaction(db.db, transaction)
+    lifecycle.commitLifecycleWriteTransaction(db.db, transaction)
   } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
+    lifecycle.rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error
   }
 }
@@ -213,7 +208,7 @@ export function recordRemoteStart(
     worktreeId?: string | null
   }
 ): RemoteDispatchRow | undefined {
-  const transaction = beginLifecycleWriteTransaction(db.db, 'record_remote_start')
+  const transaction = lifecycle.beginLifecycleWriteTransaction(db.db, 'record_remote_start')
   try {
     const link = getOpenRemoteRunLink(db, params.conversationId)
     const placement = getRemotePlacement(db, params.taskId)
@@ -229,13 +224,13 @@ export function recordRemoteStart(
     if (record && params.peerRunId) {
       noteRemoteRunLinkPeerRun(db, params.conversationId, params.peerRunId)
     }
-    commitLifecycleWriteTransaction(db.db, transaction)
+    lifecycle.commitLifecycleWriteTransaction(db.db, transaction)
     if (record) {
       db.crewChanges.notify()
     }
     return record
   } catch (error) {
-    rollbackLifecycleWriteTransaction(db.db, transaction)
+    lifecycle.rollbackLifecycleWriteTransaction(db.db, transaction)
     throw error
   }
 }
@@ -268,7 +263,7 @@ export function adoptRemoteAttempt(
   const task = db.getTask(attempt.taskId)
   // A retry the server started reopens the Task here, as a local retry's claim does.
   if (task && task.status !== 'dispatched' && isRemoteDispatchActive(record)) {
-    transitionLifecycleWithDb(db.db, {
+    lifecycle.transitionLifecycleWithDb(db.db, {
       entity: 'task',
       id: task.id,
       from: task.status,
