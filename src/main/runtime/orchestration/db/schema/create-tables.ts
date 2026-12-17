@@ -14,8 +14,7 @@ import { PEER_RUN_SCHEMA_SQL } from '../peer-runs/peer-run-queue-sql'
 import { WORKER_PRESENCE_SCHEMA_SQL } from '../worker-presence/worker-presence-store'
 import { PAIRED_SERVER_ASKS_SCHEMA_SQL } from '../federation/paired-server-asks-store'
 import { WORKER_BOUND_TERMINAL_SCHEMA_SQL } from '../worker-terminal/worker-bound-terminals'
-import { CREATE_TOPIC_TABLES_SQL } from './create-topic-tables-sql'
-import { TOPIC_OWNER_PARTICIPANT_ID } from '../../../../../shared/topics/topic-schema'
+import { createTopicTables } from './create-topic-tables-sql'
 
 export function createTables(this: OrchestrationDb): void {
   this.db.exec(
@@ -90,17 +89,7 @@ export function createTables(this: OrchestrationDb): void {
   `)
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
-  this.db.exec(CREATE_TOPIC_TABLES_SQL)
-  // Unreleased Topic builds had no wake budget and left the person out of the roster.
-  for (const column of ['wakes_spent', 'wakes_paused']) {
-    if (!this.hasColumn('topics', column)) {
-      this.db.exec(`ALTER TABLE topics ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
-    }
-  }
-  this.db.exec(`
-    INSERT OR IGNORE INTO topic_members (topic_id, participant_kind, host_id, participant_id, wakeable)
-    SELECT id, 'human', 'local', '${TOPIC_OWNER_PARTICIPANT_ID}', 0 FROM topics
-  `)
+  createTopicTables(this.db)
 }
 
 export type CreateTablesMethods = {

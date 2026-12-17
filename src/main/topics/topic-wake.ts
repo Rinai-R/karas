@@ -64,7 +64,8 @@ export async function wakeTopicMembers(
   let paused = false
   for (const participantId of event.mentions) {
     const member = store.getMember(event.topicId, participantId)
-    if (!member || participantId === event.authorId) {
+    // Never wake the author, or anyone this post already woke.
+    if (!member || participantId === event.authorId || member.lastNotifiedSeq >= event.seq) {
       continue
     }
     if (!member.wakeable) {

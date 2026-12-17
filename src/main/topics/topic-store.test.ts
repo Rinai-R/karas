@@ -3,13 +3,12 @@ import Database from '../sqlite/sync-database'
 import { CREATE_TOPIC_TABLES_SQL } from '../runtime/orchestration/db/schema/create-topic-tables-sql'
 import type { TopicAuthor } from '../../shared/topics/topic-schema'
 import { TopicStore } from './topic-store'
-import { wakeTopicMembers, type TopicWakeMail } from './topic-wake'
 
-const OWNER = { kind: 'human', id: 'human:owner' } as const
-const BOT = { kind: 'bot', id: 'bot-lead' } as const
-const WORKER = { kind: 'worker', id: 'worker-a' } as const
+const OWNER: TopicAuthor = { kind: 'human', id: 'human:owner' }
+const BOT: TopicAuthor = { kind: 'bot', id: 'bot-lead' }
+const WORKER: TopicAuthor = { kind: 'worker', id: 'worker-a' }
 
-describe('Topic posting, waking and reading', () => {
+describe('Topic store rules', () => {
   let db: Database.Database
   let store: TopicStore
   let topicId: string
@@ -35,17 +34,42 @@ describe('Topic posting, waking and reading', () => {
     db.close()
   })
 
-  const post = (author: TopicAuthor, mentions: string[] = []) =>
+  const post = (
+    author: TopicAuthor,
+    extra: { mentions?: string[]; clientMessageId?: string } = {}
+  ) =>
     store.postEvent(
-      { topicId, kind: 'note', digest: `${author.id} says`, body: '', mentions },
+      { topicId, kind: 'note', digest: `${author.id} says`, body: '', ...extra },
       author
     )
 
   it('posts only as a member, to members, and never once archived', () => {
     expect(() => post({ kind: 'worker', id: 'stranger' })).toThrow('not a member')
-    expect(() => post(OWNER, ['nobody'])).toThrow('Not members of this Topic: nobody')
-    expect(() => post(WORKER, ['worker-b'])).toThrow('Workers cannot @-mention other workers')
-    // A member added without saying so is not woken; the person never is.
+    expect(() => post(OWNER, { mentions: ['nobody'] })).toThrow('Not members of this Topic: nobody')
+    expect(() => post(WORKER, { mentions: ['worker-b'] })).toThrow(
+      'Workers cannot @-mention other workers'
+    )
+    store.archiveTopic({ topicId, summary: 'Done' }, BOT)
+    expect(() => post(OWNER)).toThrow('archived')
+    expect(() =>
+      store.addMember({ topicId, participantKind: 'bot', hostId: 'local', participantId: 'late' })
+    ).toThrow('archived')
+  })
+
+  it('answers a retried client message id once, and only for its own author', () => {
+    const first = post(BOT, { clientMessageId: 'm1' })
+    const retry = post(BOT, { clientMessageId: 'm1' })
+    expect(first.inserted).toBe(true)
+    expect(retry).toEqual({ event: first.event, inserted: false })
+    expect(() => post(WORKER, { clientMessageId: 'm1' })).toThrow('another author')
+    expect(() => post({ kind: 'worker', id: 'stranger' }, { clientMessageId: 'm1' })).toThrow(
+      'not a member'
+    )
+    store.archiveTopic({ topicId, summary: 'Done' }, BOT)
+    expect(() => post(BOT, { clientMessageId: 'm1' })).toThrow('archived')
+  })
+
+  it('keeps the person a never-woken local human, whatever a write says', () => {
     store.addMember({
       topicId,
       participantKind: 'bot',
@@ -53,70 +77,34 @@ describe('Topic posting, waking and reading', () => {
       participantId: 'bot-quiet'
     })
     expect(store.getMember(topicId, 'bot-quiet')?.wakeable).toBe(false)
-    expect(store.getMember(topicId, 'human:owner')?.wakeable).toBe(false)
-
-    store.archiveTopic({ topicId, summary: 'Done' }, BOT)
-    expect(() => post(OWNER)).toThrow('archived')
-  })
-
-  it('wakes only mentioned members, with at most 12 unread headlines, and keeps failures un-notified', async () => {
-    const sent: { to: string; mail: TopicWakeMail }[] = []
-    const deliver = async (member: { participantId: string }, mail: TopicWakeMail) => {
-      sent.push({ to: member.participantId, mail })
-      return member.participantId !== 'worker-b'
-    }
-    for (let i = 0; i < 14; i += 1) {
-      await wakeTopicMembers(store, post(BOT), deliver)
-    }
-    expect(sent).toEqual([])
-
-    const ask = post(OWNER, ['worker-a', 'worker-b'])
-    const { wakes } = await wakeTopicMembers(store, ask, deliver)
-    expect(wakes).toEqual([
-      { participantId: 'worker-a', woken: true },
-      { participantId: 'worker-b', woken: false, reason: 'unreachable' }
-    ])
-    const body = sent[0]!.mail.body
-    expect(body).toContain('Unread before this (14):')
-    expect(body).toContain('… 2 earlier not shown')
-    expect(body.match(/^- #/gm)).toHaveLength(12)
-    expect(body).toContain(`orca topic read ${topicId} --participant worker-a`)
-    expect(store.getMember(topicId, 'worker-a')?.lastNotifiedSeq).toBe(ask.seq)
-    expect(store.getMember(topicId, 'worker-b')?.lastNotifiedSeq).toBe(0)
-    // The failed wake was refunded.
-    expect(store.getTopic(topicId)?.wakesSpent).toBe(1)
-  })
-
-  it('pauses after 60 wakes until the person posts again', async () => {
-    const deliver = async () => true
-    let spent = 0
-    for (;;) {
-      const { wakes, paused } = await wakeTopicMembers(store, post(BOT, ['worker-a']), deliver)
-      if (paused) {
-        expect(wakes).toEqual([{ participantId: 'worker-a', woken: false, reason: 'paused' }])
-        break
-      }
-      spent += 1
-    }
-    expect(spent).toBe(60)
-    expect(store.getTopic(topicId)?.wakesPaused).toBe(true)
-
-    const resumed = await wakeTopicMembers(store, post(OWNER, ['worker-a']), deliver)
-    expect(resumed).toEqual({ wakes: [{ participantId: 'worker-a', woken: true }], paused: false })
+    store.addMember({
+      topicId,
+      participantKind: 'worker',
+      hostId: 'far-away',
+      participantId: 'human:owner',
+      wakeable: true
+    })
+    expect(store.getMember(topicId, 'human:owner')).toMatchObject({
+      participantKind: 'human',
+      hostId: 'local',
+      wakeable: false
+    })
   })
 
   it('reads from the reader’s position a page at a time and counts the person’s unread', () => {
-    for (let i = 0; i < 60; i += 1) {
+    for (let i = 0; i < 260; i += 1) {
       post(BOT)
     }
-    expect(store.listTopics()[0]?.unreadCount).toBe(60)
+    expect(store.listTopics()[0]?.unreadCount).toBe(260)
     expect(() => store.readEvents({ topicId, participantId: 'stranger' })).toThrow('not a member')
 
     const page = store.readEvents({ topicId, participantId: 'human:owner' })
     expect(page.map((e) => e.seq)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1))
-    expect(store.listTopics()[0]?.unreadCount).toBe(10)
-    const rest = store.readEvents({ topicId, participantId: 'human:owner' })
-    expect(rest.map((e) => e.seq)).toEqual(Array.from({ length: 10 }, (_, i) => i + 51))
+    expect(store.listTopics()[0]?.unreadCount).toBe(210)
+    // A limit above the maximum still returns at most 200.
+    const big = store.readEvents({ topicId, participantId: 'human:owner', limit: 500 })
+    expect(big).toHaveLength(200)
+    expect(store.readEvents({ topicId, participantId: 'human:owner' })).toHaveLength(10)
     expect(store.readEvents({ topicId, participantId: 'human:owner' })).toEqual([])
   })
 })

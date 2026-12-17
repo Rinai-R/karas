@@ -25,13 +25,29 @@ import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineMethod, notShared, type RpcContext } from '../../core'
 import { deliverTopicWake } from './topic-wake-delivery'
 
-/** Who is writing: a bot from its own chat, a worker as its session, or the person from a window or
- *  phone. Nothing in the request can claim another author. */
-export function topicAuthorOf(ctx: RpcContext): TopicAuthor {
+export type TopicAuthorContext = Pick<
+  RpcContext,
+  'orchestrationCaller' | 'orchestrationCompatibilityEvidence' | 'caller' | 'plugin'
+> & {
+  runtime: Pick<RpcContext['runtime'], 'verifyOrchestrationCompatibilityCaller'> & {
+    bots: Parameters<typeof botOfSession>[0]
+  }
+}
+
+/** Who is writing: a bot from its own chat, a worker as its session or the terminal it runs in (as
+ *  that terminal's launch token proves), or the person from a window or phone. Nothing in the
+ *  request can claim another author. */
+export function topicAuthorOf(ctx: TopicAuthorContext): TopicAuthor {
   const session = sessionCallerOf(ctx.orchestrationCaller)
   if (session) {
     const bot = botOfSession(ctx.runtime.bots, session.sessionId)
     return bot ? { kind: 'bot', id: bot.id } : { kind: 'worker', id: session.address }
+  }
+  const terminal = ctx.runtime.verifyOrchestrationCompatibilityCaller(
+    ctx.orchestrationCompatibilityEvidence
+  )
+  if (terminal) {
+    return { kind: 'worker', id: terminal.terminalHandle }
   }
   if (isPersonRpcCaller(ctx)) {
     return { kind: 'human', id: TOPIC_OWNER_PARTICIPANT_ID }
@@ -76,7 +92,11 @@ export const TOPIC_RPC_METHODS = [
     params: TopicPostParams,
     handler: async (params, ctx): Promise<TopicPostResult> => {
       const topics = store(ctx)
-      const event = topics.postEvent(params, topicAuthorOf(ctx))
+      const { event, inserted } = topics.postEvent(params, topicAuthorOf(ctx))
+      // A retry of a stored post woke its members the first time; it wakes nobody again.
+      if (!inserted) {
+        return { event, wakes: [], paused: topics.getTopic(event.topicId)?.wakesPaused === true }
+      }
       const { wakes, paused } = await wakeTopicMembers(topics, event, (member, mail) =>
         deliverTopicWake(ctx.runtime, event, member, mail)
       )

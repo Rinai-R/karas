@@ -83,19 +83,16 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
   if (result.hasRpc) {
     expect(result.created?.ok).toBe(true)
     expect(result.posted?.ok).toBe(true)
-    const posted = result.posted?.result as {
-      event: { authorKind: string; authorId: string }
-      wakes: { participantId: string; woken: boolean; reason?: string }[]
-    }
-    expect(posted.event).toMatchObject({ authorKind: 'human', authorId: 'human:owner' })
-    // The worker is on another host, so it is reported, not silently dropped.
-    expect(posted.wakes).toEqual([
-      { participantId: 'worker:e2e-linux', woken: false, reason: 'remote-host' }
-    ])
+    // The window posts as the person; the worker is on another host, so it is reported, not dropped.
+    expect(result.posted?.result).toMatchObject({
+      event: { authorKind: 'human', authorId: 'human:owner' },
+      wakes: [{ participantId: 'worker:e2e-linux', woken: false, reason: 'remote-host' }]
+    })
     expect(result.events?.ok).toBe(true)
     // The person posted it, so it is not unread for them.
-    const listed = result.listed?.result as { id: string; unreadCount: number }[]
-    expect(listed.find((t) => t.id === result.topicId)?.unreadCount).toBe(0)
+    expect(result.listed?.result).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: result.topicId, unreadCount: 0 })])
+    )
     expect(result.archived?.ok).toBe(true)
     expect(result.afterArchive?.ok).toBe(false)
   }
