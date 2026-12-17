@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RotateCw } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
+  hasTranslucentWindowSurface,
   hostWindowMaterial,
   MAX_WINDOW_CHROME_OPACITY,
   MIN_WINDOW_CHROME_OPACITY,
@@ -88,7 +89,7 @@ function windowMaterialHint(
       'Off while Reduce Visual Effects or the system Reduce Transparency setting is on.'
     )
   }
-  if ((settings.terminalBackgroundOpacity ?? 1) >= 1) {
+  if (!hasTranslucentWindowSurface(settings)) {
     return t(
       'settings.windowMaterial.needsOpacity',
       'Lower Window Background Opacity below 100% to see through the window.'
@@ -173,6 +174,21 @@ export function WindowMaterialSetting({
     normalizeWindowChromeOpacity(settings.windowChromeOpacity) ??
     settings.terminalBackgroundOpacity ??
     0.85
+  const [chromeOpacityDraft, setChromeOpacityDraft] = useState({
+    saved: effectiveChromeOpacity,
+    current: effectiveChromeOpacity
+  })
+  if (chromeOpacityDraft.saved !== effectiveChromeOpacity) {
+    setChromeOpacityDraft({ saved: effectiveChromeOpacity, current: effectiveChromeOpacity })
+  }
+  useEffect(() => {
+    return () => {
+      document.documentElement.style.setProperty(
+        '--orca-window-chrome-opacity',
+        String(effectiveChromeOpacity)
+      )
+    }
+  }, [effectiveChromeOpacity])
 
   return (
     <>
@@ -263,15 +279,36 @@ export function WindowMaterialSetting({
                     min={MIN_WINDOW_CHROME_OPACITY}
                     max={MAX_WINDOW_CHROME_OPACITY}
                     step={0.02}
-                    value={[effectiveChromeOpacity]}
+                    value={[chromeOpacityDraft.current]}
                     onValueChange={([value]) => {
-                      if (value !== undefined) {
-                        updateSettings({ windowChromeOpacity: value })
+                      if (typeof value === 'number') {
+                        setChromeOpacityDraft({ saved: effectiveChromeOpacity, current: value })
+                        document.documentElement.style.setProperty(
+                          '--orca-window-chrome-opacity',
+                          String(value)
+                        )
                       }
+                    }}
+                    onValueCommit={([value]) => {
+                      if (typeof value === 'number') {
+                        const normalized = normalizeWindowChromeOpacity(value) ?? value
+                        setChromeOpacityDraft({ saved: normalized, current: normalized })
+                        updateSettings({ windowChromeOpacity: normalized })
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      setChromeOpacityDraft({
+                        saved: effectiveChromeOpacity,
+                        current: effectiveChromeOpacity
+                      })
+                      document.documentElement.style.setProperty(
+                        '--orca-window-chrome-opacity',
+                        String(effectiveChromeOpacity)
+                      )
                     }}
                   />
                   <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
-                    {Math.round(effectiveChromeOpacity * 100)}%
+                    {Math.round(chromeOpacityDraft.current * 100)}%
                   </span>
                 </div>
               }
