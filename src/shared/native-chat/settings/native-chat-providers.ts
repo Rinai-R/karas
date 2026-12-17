@@ -44,13 +44,14 @@ export function buildNativeChatProviderUpdate(
   return { nativeChatProviders: choices }
 }
 
-/** Carry effective legacy intent without pinning an agent inventory to the old switch. */
+/** Carry effective legacy intent without pinning an agent inventory to the old switch. The old
+ *  switch being off was its default, not a Terminal choice, so both land on the Chat default. */
 export function carriedChatUiLaunchSettings(
   savedChoices: unknown,
   chatUiOn: boolean
 ): NativeChatProviderSettings {
   return {
-    agentDefaultSurface: chatUiOn ? 'chat' : 'terminal',
+    agentDefaultSurface: 'chat',
     nativeChatProviders: chatUiOn
       ? Object.fromEntries(
           Object.entries(normalizeNativeChatProviderChoices(savedChoices)).filter(([, on]) => !on)

@@ -14,6 +14,13 @@ export const NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS = 'hover:bg-accent/20'
 export const NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS =
   'flex size-4 shrink-0 items-center justify-center'
 
+/** Tool and diff flow-card rows: the -ml-1.5/pl-1.5 pair puts their icon in the timeline icon column. */
+export const NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS =
+  '-ml-1.5 flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20'
+
+export const NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS =
+  'flex min-h-6 min-w-0 flex-1 gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+
 /** Fixed 20px right affordance slot pinned to the row edge; always keeps its width so nothing shifts. */
 export const NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS =
   'pointer-events-none relative ms-auto flex size-5 shrink-0 items-center justify-center text-chat-foreground-faint group-hover/timeline-row:text-chat-foreground'

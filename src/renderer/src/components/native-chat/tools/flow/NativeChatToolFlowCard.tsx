@@ -21,6 +21,10 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
+import {
+  NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
+  NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS
+} from '../../messages/events/native-chat-timeline-row'
 import { NativeChatHighlightedCode } from '../../markdown/code/NativeChatHighlightedCode'
 import { NativeChatDiffView } from '../diffs/NativeChatDiffView'
 import { NativeChatSearchResults, NativeChatToolName } from '../lines/NativeChatToolAnnotations'
@@ -242,14 +246,14 @@ export function NativeChatToolFlowCard({
       data-nc-motion={playEntrance ? 'fade-in' : undefined}
       className="group/tool-card min-w-0 bg-transparent"
     >
-      {/* Why -ml-1.5/pl-1.5: the icon sits in the same 16px column as timeline and reasoning rows. */}
-      <div className="-ml-1.5 flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20">
+      <div className={NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS}>
         <button
           type="button"
           onClick={() => hasBodyContent && onToggle()}
           aria-expanded={hasBodyContent ? expanded : undefined}
           className={cn(
-            'flex min-h-6 min-w-0 flex-1 items-start gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+            NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
+            'items-start',
             hasBodyContent ? 'cursor-pointer' : 'cursor-default'
           )}
         >

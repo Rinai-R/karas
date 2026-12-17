@@ -6,6 +6,11 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
+import {
+  NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
+  NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS,
+  NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS
+} from '../../messages/events/native-chat-timeline-row'
 import { NativeChatToolFileTarget } from '../lines/NativeChatToolFileTarget'
 import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
 import { nativeChatEditFilePatchText } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
@@ -79,19 +84,20 @@ export function NativeChatDiffCard({
         data-native-chat-diff-flow-card
         className="group/diff-card min-w-0 bg-transparent"
       >
-        <div className="-ml-1.5 flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20">
+        <div className={NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS}>
           <button
             type="button"
             onClick={() => hasBody && setExpanded(!expanded)}
             onPointerEnter={warm}
             onFocus={warm}
             className={cn(
-              'flex min-h-6 min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
+              'items-center',
               hasBody ? 'cursor-pointer' : 'cursor-default'
             )}
             aria-expanded={hasBody ? expanded : undefined}
           >
-            <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
+            <span aria-hidden className={NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS}>
               <VerbIcon kind={file.changeKind} />
             </span>
             <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
