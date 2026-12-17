@@ -23,6 +23,7 @@ import {
 } from './bot-sidebar-entry-keys'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
+import { openTopicRoomTab, SidebarTopicsSection } from '@/components/topics/SidebarTopicsSection'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
@@ -317,8 +318,19 @@ export function SidebarBotsSection({
               collapsed && 'hidden'
             )}
           >
-            {/* Shares offered to this account sit first, where each agent will join the list. */}
-            {collapsed || windowScoped ? null : <SharedBotRequestRows />}
+            {collapsed || windowScoped ? null : (
+              <>
+                <SharedBotRequestRows />
+                <SidebarTopicsSection
+                  ownerBotId={bots[0]?.id}
+                  activeEntityId={activeRoomId}
+                  onOpenTopic={(id) => {
+                    openTopicRoomTab(id, bots[0]?.folderWorkspaceId)
+                    onOpenBot()
+                  }}
+                />
+              </>
+            )}
             {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
             {collapsed ? null : savedEntries.length > 0 && entries.length === 0 ? (
               <div className="px-4 text-xs text-muted-foreground">
