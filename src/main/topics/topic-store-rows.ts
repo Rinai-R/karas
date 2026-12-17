@@ -13,6 +13,8 @@ export type TopicRow = {
   title: string
   item_uid: string | null
   status: TopicStatus
+  wakes_spent: number
+  wakes_paused: number
   created_at: string
   updated_at: string
 }
@@ -49,6 +51,28 @@ export type TopicSummaryRow = {
   unread_count: number
 } & TopicRow
 
+/** A row read with `SELECT *` from the table its type names. */
+type TableRow = TopicRow | TopicMemberRow | TopicEventRow | TopicSummaryRow
+
+export function tableRow<T extends TableRow>(row: unknown): T | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers select every column of the table T names (or TopicSummaryRow's projection), so the row has exactly T's shape.
+  return row as T | undefined
+}
+
+export function tableRows<T extends TableRow>(rows: unknown[]): T[] {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as tableRow, for each row of the result.
+  return rows as T[]
+}
+
+/** One integer column of a row, or 0 when the row or column is absent. */
+export function integerColumn(row: unknown, column: string): number {
+  if (row === null || typeof row !== 'object' || !(column in row)) {
+    return 0
+  }
+  const value: unknown = Reflect.get(row, column)
+  return typeof value === 'number' ? value : typeof value === 'bigint' ? Number(value) : 0
+}
+
 export function mapTopicRow(row: TopicRow): TopicRecord {
   return {
     id: row.id,
@@ -56,6 +80,8 @@ export function mapTopicRow(row: TopicRow): TopicRecord {
     title: row.title,
     ...(row.item_uid !== null ? { itemUid: row.item_uid } : {}),
     status: row.status,
+    wakesSpent: row.wakes_spent,
+    wakesPaused: row.wakes_paused !== 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }

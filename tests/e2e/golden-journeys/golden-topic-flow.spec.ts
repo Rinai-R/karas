@@ -39,12 +39,11 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
         wakeable: true
       }
     })
+    // The window posts as the person; the request names no author.
     const posted = await call({
       method: 'topic.post',
       params: {
         topicId,
-        authorKind: 'human',
-        authorId: 'human:owner',
         kind: 'note',
         digest: 'Kick off live E2E check',
         body: 'Verifying real Electron + orcad Topic round-trip.',
@@ -55,11 +54,25 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
       method: 'topic.read',
       params: { topicId, participantId: 'worker:e2e-linux', sinceSeq: 0 }
     })
+    const listed = await call({ method: 'topic.list', params: {} })
     const archived = await call({
       method: 'topic.archive',
-      params: { topicId, summary: 'Live E2E passed.', authorId: 'human:owner' }
+      params: { topicId, summary: 'Live E2E passed.' }
     })
-    return { hasRpc: true as const, topicId, created, posted, events, archived }
+    const afterArchive = await call({
+      method: 'topic.post',
+      params: { topicId, kind: 'note', digest: 'Too late', body: '' }
+    })
+    return {
+      hasRpc: true as const,
+      topicId,
+      created,
+      posted,
+      events,
+      listed,
+      archived,
+      afterArchive
+    }
   })
 
   await orcaPage.screenshot({
@@ -70,8 +83,18 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
   if (result.hasRpc) {
     expect(result.created?.ok).toBe(true)
     expect(result.posted?.ok).toBe(true)
+    // The window posts as the person; the worker is on another host, so it is reported, not dropped.
+    expect(result.posted?.result).toMatchObject({
+      event: { authorKind: 'human', authorId: 'human:owner' },
+      wakes: [{ participantId: 'worker:e2e-linux', woken: false, reason: 'remote-host' }]
+    })
     expect(result.events?.ok).toBe(true)
+    // The person posted it, so it is not unread for them.
+    expect(result.listed?.result).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: result.topicId, unreadCount: 0 })])
+    )
     expect(result.archived?.ok).toBe(true)
+    expect(result.afterArchive?.ok).toBe(false)
   }
 
   // Regression: window-material with 100% opaque chrome (no data-window-chrome-translucent)

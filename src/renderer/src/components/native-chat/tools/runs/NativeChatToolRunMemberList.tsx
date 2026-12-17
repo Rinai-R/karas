@@ -120,7 +120,7 @@ export function NativeChatToolRunMemberList({
             />
           ))
           return inFlow && row.files.length > 1 ? (
-            <div className="flex flex-col gap-2">{cards}</div>
+            <div className="flex flex-col gap-0.5">{cards}</div>
           ) : (
             cards
           )

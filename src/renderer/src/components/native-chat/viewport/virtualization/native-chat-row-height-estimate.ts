@@ -68,8 +68,8 @@ const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
 const EXPANDED_TOOL_CARD_PX = 148
-/** A closed flow card's one-line header (`min-h-6`) and the `gap-2` under it. */
-const CLOSED_TOOL_FLOW_CARD_PX = 32
+/** A closed flow card's one-line header (`min-h-6`) and the `gap-0.5` under it. */
+const CLOSED_TOOL_FLOW_CARD_PX = 26
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
 const COLLAPSED_REASONING_PX = 24
 /** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */

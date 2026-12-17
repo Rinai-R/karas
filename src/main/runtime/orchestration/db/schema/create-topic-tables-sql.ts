@@ -1,3 +1,31 @@
+import type Database from '../../../../sqlite/sync-database'
+import { TOPIC_OWNER_PARTICIPANT_ID } from '../../../../../shared/topics/topic-schema'
+
+/** Creates the Topic tables, then brings tables an earlier build made up to date: the wake budget
+ *  columns, and the person and the owning bot as members of every Topic, which posting requires. */
+export function createTopicTables(db: Database.Database): void {
+  db.exec(CREATE_TOPIC_TABLES_SQL)
+  const columns = new Set(
+    db
+      .prepare('SELECT name FROM pragma_table_info(?)')
+      .all('topics')
+      .map((row) => String(Reflect.get(row ?? {}, 'name')))
+  )
+  for (const column of ['wakes_spent', 'wakes_paused']) {
+    if (!columns.has(column)) {
+      db.exec(`ALTER TABLE topics ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
+    }
+  }
+  db.prepare(
+    `INSERT OR IGNORE INTO topic_members (topic_id, participant_kind, host_id, participant_id, wakeable)
+     SELECT id, 'human', 'local', ?, 0 FROM topics`
+  ).run(TOPIC_OWNER_PARTICIPANT_ID)
+  db.exec(`
+    INSERT OR IGNORE INTO topic_members (topic_id, participant_kind, host_id, participant_id, wakeable)
+    SELECT id, 'bot', 'local', owner_bot_id, 1 FROM topics WHERE owner_bot_id != ''
+  `)
+}
+
 export const CREATE_TOPIC_TABLES_SQL = `
 CREATE TABLE IF NOT EXISTS topics (
   id                     TEXT PRIMARY KEY,
@@ -5,6 +33,8 @@ CREATE TABLE IF NOT EXISTS topics (
   title                  TEXT NOT NULL,
   item_uid               TEXT,
   status                 TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'archived')),
+  wakes_spent            INTEGER NOT NULL DEFAULT 0,
+  wakes_paused           INTEGER NOT NULL DEFAULT 0,
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );

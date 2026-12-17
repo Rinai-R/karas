@@ -14,7 +14,7 @@ import { PEER_RUN_SCHEMA_SQL } from '../peer-runs/peer-run-queue-sql'
 import { WORKER_PRESENCE_SCHEMA_SQL } from '../worker-presence/worker-presence-store'
 import { PAIRED_SERVER_ASKS_SCHEMA_SQL } from '../federation/paired-server-asks-store'
 import { WORKER_BOUND_TERMINAL_SCHEMA_SQL } from '../worker-terminal/worker-bound-terminals'
-import { CREATE_TOPIC_TABLES_SQL } from './create-topic-tables-sql'
+import { createTopicTables } from './create-topic-tables-sql'
 
 export function createTables(this: OrchestrationDb): void {
   this.db.exec(
@@ -89,7 +89,7 @@ export function createTables(this: OrchestrationDb): void {
   `)
   this.createMailboxDeliveryIndexesIfPossible()
   this.db.exec(DERIVED_DELIVERY_SCHEMA_SQL)
-  this.db.exec(CREATE_TOPIC_TABLES_SQL)
+  createTopicTables(this.db)
 }
 
 export type CreateTablesMethods = {
