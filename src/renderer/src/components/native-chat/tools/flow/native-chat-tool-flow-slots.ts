@@ -32,7 +32,8 @@ export function applyNativeChatToolFlowSlots(
   if (!drawsNativeChatToolFlowCards(toolFlowMode)) {
     return slots
   }
-  // Recent counts calls from the transcript's end, so a long message can open only its last few.
+  // Recent opens the live turn's last N calls, so a long message can open only its last few;
+  // once the turn settles nothing stays open, one step looser than running-only.
   let recentLeft = recentCount
   for (let index = slots.length - 1; index >= 0; index -= 1) {
     const slot = slots[index]!
@@ -50,7 +51,7 @@ export function applyNativeChatToolFlowSlots(
             ? metrics.runningToolCallCount
             : metrics.toolCallCount
     if (toolFlowMode === 'recent') {
-      open = Math.min(open, recentLeft)
+      open = slot.activeTurnIsWorking ? Math.min(open, recentLeft) : 0
       recentLeft -= open
     }
     slot.toolFlowMode = toolFlowMode

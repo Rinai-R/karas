@@ -13,6 +13,7 @@ import {
 } from './NativeChatReasoningDisclosure'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS } from '../events/native-chat-timeline-row'
 import {
   NativeChatReplyRevealsContext,
   useNativeChatHeldReveals
@@ -75,10 +76,12 @@ export function NativeChatReasoningRow({
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="group/reasoning flex min-h-6 w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className="group/reasoning -mx-1.5 flex min-h-6 w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 rounded-md px-1.5 py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           >
             {headline === label ? null : <span className="sr-only">{label}: </span>}
-            <NativeChatToolRunIcon iconName="brain" className="text-chat-foreground-faint" />
+            <span className={NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS}>
+              <NativeChatToolRunIcon iconName="brain" className="text-chat-foreground-faint" />
+            </span>
             <span className="min-w-0 truncate text-sm leading-relaxed text-chat-foreground-faint transition-colors group-hover/reasoning:text-chat-foreground">
               {headline}
             </span>
@@ -87,7 +90,7 @@ export function NativeChatReasoningRow({
         </CollapsibleTrigger>
         <CollapsibleContent animation="height">
           <NativeChatReplyRevealsContext.Provider value={heldReveals}>
-            <div className="ml-1.5 border-l border-chat-code-border">
+            <div className="ml-2 border-l border-chat-code-border">
               <NativeChatReasoningBody
                 rowKey={baseDisclosureKey}
                 markdown={markdown}

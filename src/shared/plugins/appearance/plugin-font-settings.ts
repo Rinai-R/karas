@@ -1,5 +1,4 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
-import { DEFAULT_APP_FONT_FAMILY } from '../../app-lifecycle/appearance/app-font-family'
 import { isPluginFontFamilyOf } from '../contributions/plugin-font-contribution'
 import { defaultTerminalFontFamily } from '../../terminal/appearance/terminal-platform-defaults'
 
@@ -20,7 +19,7 @@ export function pluginFontSettingsAfterRemoval(
     update.globalFontFamily = ''
   }
   if (isPluginFontFamilyOf(settings.appFontFamily, pluginKey)) {
-    update.appFontFamily = DEFAULT_APP_FONT_FAMILY
+    update.appFontFamily = ''
   }
   if (isPluginFontFamilyOf(settings.terminalFontFamily, pluginKey)) {
     update.terminalFontFamily = defaultTerminalFontFamily()

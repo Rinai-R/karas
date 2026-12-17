@@ -64,7 +64,6 @@ type AppearancePaneProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
   fontSuggestions: string[]
-  terminalFontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   systemPrefersDark: boolean
   terminalConfigImport: UseTerminalConfigImportReturn
@@ -77,7 +76,6 @@ export function AppearancePane({
   updateSettings,
   applyTheme,
   fontSuggestions,
-  terminalFontSuggestions,
   onRequestFontSuggestions,
   systemPrefersDark,
   terminalConfigImport,
@@ -196,7 +194,6 @@ export function AppearancePane({
             settings={settings}
             updateSettings={updateSettings}
             fontSuggestions={fontSuggestions}
-            terminalFontSuggestions={terminalFontSuggestions}
             onRequestFontSuggestions={onRequestFontSuggestions}
             forceVisiblePrimary={fontsLabelMatches}
           />

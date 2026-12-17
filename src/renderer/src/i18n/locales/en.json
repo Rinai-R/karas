@@ -1273,7 +1273,7 @@
         "toolFlow": "Tool calls",
         "toolFlowDescription": "Which tool call cards start open in the transcript.",
         "toolFlowRecentCount": "Open recent calls",
-        "toolFlowRecentCountDescription": "How many of the latest tool calls stay open.",
+        "toolFlowRecentCountDescription": "How many of the latest tool calls stay open while a reply runs. They fold when it finishes.",
         "fontFamilyDescription": "Font used for messages, activity, and the message box.",
         "inheritCodeFont": "Same as chat font",
         "inheritFont": "Same as IDE font",

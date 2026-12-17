@@ -1,4 +1,3 @@
-import { DEFAULT_APP_FONT_FAMILY } from '../app-lifecycle/appearance/app-font-family'
 import { DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS } from '../editor/saving/editor-auto-save-delay'
 import { DEFAULT_TERMINAL_INACTIVE_PANE_OPACITY } from '../terminal/appearance/terminal-pane-opacity'
 import {
@@ -50,7 +49,7 @@ export function getDefaultWorkspaceDir(homeDir: string): string {
 export function getDefaultSettings(homedir: string): GlobalSettings {
   return buildDefaultSettings({
     workspaceDir: getDefaultWorkspaceDir(homedir),
-    appFontFamily: DEFAULT_APP_FONT_FAMILY,
+    appFontFamily: '',
     editorAutoSaveDelayMs: DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS,
     primarySelectionMiddleClickPaste: getDefaultPrimarySelectionMiddleClickPaste(),
     primarySelectionDefaultedForLinux:

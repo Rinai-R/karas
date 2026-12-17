@@ -69,7 +69,7 @@ export function NativeChatToolFlowSettingRow({
           label={t('settings.appearance.chat.toolFlowRecentCount', 'Open recent calls')}
           description={t(
             'settings.appearance.chat.toolFlowRecentCountDescription',
-            'How many of the latest tool calls stay open.'
+            'How many of the latest tool calls stay open while a reply runs. They fold when it finishes.'
           )}
           value={toolFlowRecentCount}
           defaultValue={DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT}

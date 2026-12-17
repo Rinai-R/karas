@@ -212,7 +212,7 @@
         "toolFlow": "工具调用",
         "toolFlowDescription": "对话中哪些工具调用卡片默认展开。",
         "toolFlowRecentCount": "展开最近调用数",
-        "toolFlowRecentCountDescription": "保持展开的最新工具调用数量。",
+        "toolFlowRecentCountDescription": "回复进行中保持展开的最新工具调用数量，回复结束后全部折叠。",
         "fontFamilyDescription": "用于消息、活动和消息输入框的字体",
         "inheritCodeFont": "与对话流字体相同",
         "inheritFont": "与 IDE 字体相同",

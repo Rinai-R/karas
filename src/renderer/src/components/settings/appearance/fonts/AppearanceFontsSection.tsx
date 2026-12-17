@@ -9,7 +9,6 @@ import {
   explicitAppFontFamily,
   resolveGlobalFontFamily
 } from '../../../../../../shared/app-lifecycle/appearance/font-inheritance'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
@@ -31,7 +30,6 @@ type AppearanceFontsSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   fontSuggestions: string[]
-  terminalFontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
@@ -40,7 +38,6 @@ export function AppearanceFontsSection({
   settings,
   updateSettings,
   fontSuggestions,
-  terminalFontSuggestions,
   onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceFontsSectionProps): React.JSX.Element {
@@ -115,7 +112,9 @@ export function AppearanceFontsSection({
               value={explicitAppFontFamily(settings)}
               ariaLabel={entries.interface.title}
               suggestions={fontSuggestions}
-              placeholder={interfaceDefault ?? DEFAULT_APP_FONT_FAMILY}
+              placeholder={
+                interfaceDefault ?? t('settings.appearance.chat.systemFont', 'System font')
+              }
               defaultOptionLabel={interfaceDefault}
               commitMode="blur"
               onRequestSuggestions={onRequestFontSuggestions}
@@ -165,7 +164,7 @@ export function AppearanceFontsSection({
               <FontAutocomplete
                 value={appearance.codeFontFamily ?? ''}
                 ariaLabel={entries.code.title}
-                suggestions={terminalFontSuggestions}
+                suggestions={fontSuggestions}
                 placeholder={codeDefault}
                 defaultOptionLabel={codeDefault}
                 disabled={matching}
@@ -191,7 +190,7 @@ export function AppearanceFontsSection({
             <FontAutocomplete
               value={settings.terminalFontFamily}
               ariaLabel={entries.terminal.title}
-              suggestions={terminalFontSuggestions}
+              suggestions={fontSuggestions}
               onRequestSuggestions={onRequestFontSuggestions}
               onChange={(terminalFontFamily) => updateSettings({ terminalFontFamily })}
             />
@@ -211,7 +210,7 @@ export function AppearanceFontsSection({
             <FontAutocomplete
               value={settings.editorFontFamily ?? ''}
               ariaLabel={entries.editor.title}
-              suggestions={terminalFontSuggestions}
+              suggestions={fontSuggestions}
               placeholder={t(
                 'auto.components.settings.EditorFontFamilySetting.placeholder',
                 'Same as terminal font'

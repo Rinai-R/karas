@@ -298,9 +298,10 @@ it('unfolds settled turns and ungroups tool runs in expanded and recent tool flo
   const recentCmds = recentSlots.filter(
     (slot) => slot.kind === 'message' && slot.drawsMessage && slot.message.id.startsWith('cmd-')
   )
+  // A settled turn keeps nothing open in recent mode; the window only follows a live turn.
   expect(
     recentCmds.map((slot) => (slot.kind === 'message' ? slot.toolFlowOpenCalls : undefined))
-  ).toEqual([0, 1, 1])
+  ).toEqual([0, 0, 0])
 })
 
 it('counts recent tool flow by calls, so a many-call message opens only its last ones', () => {

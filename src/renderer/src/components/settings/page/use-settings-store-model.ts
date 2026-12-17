@@ -7,7 +7,6 @@ import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettin
 import { useCallback, useMemo, useState } from 'react'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
@@ -156,14 +155,9 @@ export function useSettingsStoreModel() {
     mergeFontSuggestions([], getFallbackTerminalFonts())
   )
   const pluginFontFamilies = usePluginFontFamilies()
-  // Why after the default: plugin fonts are few and would otherwise sink into the installed list.
   const fontSuggestions = useMemo(
     () => withPluginFontSuggestions(installedFontSuggestions, pluginFontFamilies),
     [installedFontSuggestions, pluginFontFamilies]
-  )
-  const terminalFontSuggestions = useMemo(
-    () => fontSuggestions.filter((font) => font !== DEFAULT_APP_FONT_FAMILY),
-    [fontSuggestions]
   )
   const [activeSectionId, setActiveSectionId] = useState('general')
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
@@ -274,7 +268,6 @@ export function useSettingsStoreModel() {
     warpThemes,
     fontSuggestions,
     setFontSuggestions: setInstalledFontSuggestions,
-    terminalFontSuggestions,
     activeSectionId,
     setActiveSectionId,
     mountedSectionIds,
