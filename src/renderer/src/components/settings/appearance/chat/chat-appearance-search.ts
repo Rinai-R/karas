@@ -62,20 +62,6 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...translateSearchKeyword('settings.appearance.chat.fontKeywordTypography', 'typography')
         ]
       },
-      codeFontFamily: {
-        targetSectionId: 'chat-code-font-family',
-        title: translate('settings.appearance.chat.codeFontFamily', 'Code font family'),
-        description: translate(
-          'settings.appearance.chat.codeFontFamilyDescription',
-          'Monospace font for code blocks, diffs, commands, and tool output (e.g. Maple Mono).'
-        ),
-        keywords: [
-          ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
-          ...translateSearchKeyword('settings.appearance.chat.codeFontFamily', 'Code font family'),
-          ...translateSearchKeyword('settings.appearance.chat.fontKeywordTypeface', 'typeface'),
-          ...translateSearchKeyword('settings.appearance.chat.fontKeywordTypography', 'typography')
-        ]
-      },
       textSize: {
         targetSectionId: 'chat-text-size',
         title: translate('settings.appearance.chat.textSize', 'Text size'),

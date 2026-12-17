@@ -48,7 +48,7 @@
 }
 
 .native-chat-appearance :is(.font-mono, code, pre) {
-  font-family: var(--chat-code-font-family, var(--font-mono));
+  font-family: var(--chat-code-font-family, var(--chat-font-family, var(--font-sans)));
   font-feature-settings:
     'calt' 1,
     'liga' 1;

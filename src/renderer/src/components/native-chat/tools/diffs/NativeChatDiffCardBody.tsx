@@ -30,7 +30,7 @@ const DIFF_OPTIONS = {
 /** Chat tokens for the diff's shadow root; custom properties and color-scheme inherit across it. */
 const DIFF_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   colorScheme: 'inherit',
-  '--diffs-font-family': 'var(--chat-code-font-family, var(--font-mono))',
+  '--diffs-font-family': 'var(--chat-code-font-family, var(--chat-font-family, var(--font-sans)))',
   '--diffs-header-font-family': 'inherit',
   '--diffs-font-size': 'var(--text-chat-code)',
   '--diffs-line-height': 'calc(var(--text-chat-code) * 1.625)',

@@ -15,7 +15,6 @@ import { resolveTerminalChatPalette } from './native-chat-appearance-terminal'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
-import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typography'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
@@ -26,26 +25,6 @@ import {
   terminalChatHintMix
 } from '@/app-shell/appearance/chat-hint-mix'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-
-function appendWindowsCodeFallbacksBeforeMonospace(stack: string): string {
-  const lower = stack.toLowerCase()
-  const extra = [
-    !/cascadia mono|cascadia code|consolas/.test(lower) &&
-      '"Cascadia Mono", "Cascadia Code", Consolas',
-    !/microsoft yahei|meiryo|malgun gothic/.test(lower) &&
-      '"Microsoft YaHei", "Meiryo", "Malgun Gothic"'
-  ]
-    .filter(Boolean)
-    .join(', ')
-  return !extra
-    ? stack
-    : /(?:^|,\s*)monospace\s*$/i.test(stack)
-      ? stack.replace(
-          /(,\s*)?monospace\s*$/i,
-          (_, sep?: string) => `${sep ?? ''}${extra}, monospace`
-        )
-      : `${stack}, ${extra}, monospace`
-}
 
 export const NATIVE_CHAT_APPEARANCE_ROOT_CLASS = 'native-chat-appearance bg-chat-canvas'
 // One fixed 32px bottom gap under the last row; rail padding covers its 34px macOS overlay.
@@ -132,9 +111,6 @@ export function selectNativeChatAppearanceSettings(
     pluginAppThemeDark: settings?.pluginAppThemeDark,
     pluginAppThemeLight: settings?.pluginAppThemeLight,
     appFontFamily: settings?.appFontFamily,
-    editorFontFamily: settings?.nativeChatAppearance?.matchTerminalInterface
-      ? undefined
-      : settings?.editorFontFamily,
     terminalFontFamily: settings?.terminalFontFamily,
     terminalFontSize: settings?.nativeChatAppearance?.matchTerminalInterface
       ? settings.terminalFontSize
@@ -255,12 +231,6 @@ export function nativeChatAppearanceStyle(
       ? lineHeightPx
       : Math.round(fontSize * appearance.lineHeight)
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
-  const rawCodeFont = matching
-    ? font
-    : appearance.codeFontFamily
-      ? buildFontFamily(appearance.codeFontFamily)
-      : resolveEditorFontStack(settings)
-  const codeFont = appendWindowsCodeFallbacksBeforeMonospace(rawCodeFont)
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
@@ -276,7 +246,8 @@ export function nativeChatAppearanceStyle(
       Math.floor((((96 * columnWidthPx) / 736) * 14) / fontSize)
     ),
     '--chat-estimated-spacing-scale': uiFontSize / 14,
-    '--chat-code-font-family': codeFont,
+    // One chat font: code, diffs and tool rows use the same face as prose.
+    '--chat-code-font-family': 'var(--chat-font-family, var(--font-sans))',
     ...(appearance.fontFamily
       ? { '--chat-font-family': buildAppFontFamily(appearance.fontFamily) }
       : usesNativeChatSystemFont(settings)

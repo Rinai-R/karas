@@ -3,8 +3,6 @@ import type { NativeChatProviderChoices } from './native-chat-providers'
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
   fontFamily?: string
-  /** Absent: follows editor monospace font (or terminal font when Match terminal interface is on). */
-  codeFontFamily?: string
   /** Chat text size in px, 12–28; absent = 13. Explicit 14 was stored as absent before 13. */
   fontSize?: number
   /** Code text size in px, 10–24; absent = 12. */
@@ -97,6 +95,7 @@ export const MIN_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX = 520
 export const MAX_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX = 2400
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
 
+// Retired 'codeFontFamily' stays listed so stored values are dropped, not carried as unknown keys.
 const APPEARANCE_SETTING_KEYS = new Set([
   'fontFamily',
   'codeFontFamily',
@@ -138,10 +137,6 @@ export function normalizeNativeChatAppearanceSettings(
   }
   const fontFamily =
     'fontFamily' in value && typeof value.fontFamily === 'string' ? value.fontFamily.trim() : ''
-  const codeFontFamily =
-    'codeFontFamily' in value && typeof value.codeFontFamily === 'string'
-      ? value.codeFontFamily.trim()
-      : ''
   const fontSize = normalizeSize(
     'fontSize' in value ? value.fontSize : undefined,
     MIN_NATIVE_CHAT_FONT_SIZE,
@@ -173,7 +168,6 @@ export function normalizeNativeChatAppearanceSettings(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
     ),
     ...(fontFamily ? { fontFamily } : {}),
-    ...(codeFontFamily ? { codeFontFamily } : {}),
     ...(fontSize !== DEFAULT_NATIVE_CHAT_FONT_SIZE ? { fontSize } : {}),
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
@@ -198,7 +192,6 @@ export function resolveNativeChatAppearanceSettings(
   const normalized = normalizeNativeChatAppearanceSettings(value)
   return {
     fontFamily: normalized?.fontFamily ?? '',
-    codeFontFamily: normalized?.codeFontFamily ?? '',
     fontSize: normalized?.fontSize ?? DEFAULT_NATIVE_CHAT_FONT_SIZE,
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,

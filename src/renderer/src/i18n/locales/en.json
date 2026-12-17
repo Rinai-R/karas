@@ -1272,10 +1272,6 @@
       "chat": {
         "fontFamily": "Font family",
         "fontFamilyDescription": "Font used for messages, activity, and the message box.",
-        "codeFontFamily": "Code font family",
-        "codeFontFamilyDescription": "Monospace font for code blocks, diffs, commands, and tool output (e.g. Maple Mono).",
-        "inheritCodeFont": "Same as editor font",
-        "codeFontPreviewLabel": "Chat code font preview",
         "fontKeywordTypeface": "typeface",
         "fontKeywordTypography": "typography",
         "inheritFont": "Same as IDE font",

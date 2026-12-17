@@ -42,20 +42,6 @@ describe('native chat appearance lineHeight persistence', () => {
     })
   })
 
-  it('normalizes, resolves, and resets codeFontFamily', () => {
-    expect(resolveNativeChatAppearanceSettings(undefined).codeFontFamily).toBe('')
-    expect(normalizeNativeChatAppearanceSettings({ codeFontFamily: '   ' })).toBeUndefined()
-    expect(normalizeNativeChatAppearanceSettings({ codeFontFamily: ' Maple Mono ' })).toEqual({
-      codeFontFamily: 'Maple Mono'
-    })
-    expect(
-      resolveNativeChatAppearanceSettings({ codeFontFamily: 'Maple Mono' }).codeFontFamily
-    ).toBe('Maple Mono')
-    expect(
-      resetNativeChatAppearanceSettings({ codeFontFamily: 'Maple Mono', fontSize: 15 })
-    ).toBeUndefined()
-  })
-
   it('normalizes, clamps, resolves, and resets contentMaxWidthPx', () => {
     expect(resolveNativeChatAppearanceSettings(undefined).contentMaxWidthPx).toBeUndefined()
     expect(normalizeNativeChatAppearanceSettings({ contentMaxWidthPx: 1080.4 })).toEqual({

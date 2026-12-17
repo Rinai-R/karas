@@ -211,10 +211,6 @@
       "chat": {
         "fontFamily": "字体",
         "fontFamilyDescription": "用于消息、活动和消息输入框的字体",
-        "codeFontFamily": "代码字体",
-        "codeFontFamilyDescription": "用于代码块、diff、命令和工具输出的等宽字体（如 Maple Mono）",
-        "inheritCodeFont": "与编辑器字体相同",
-        "codeFontPreviewLabel": "聊天代码字体预览",
         "fontKeywordTypeface": "字体",
         "fontKeywordTypography": "排版",
         "inheritFont": "与 IDE 字体相同",
