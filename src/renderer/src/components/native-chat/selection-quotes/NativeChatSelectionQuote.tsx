@@ -48,11 +48,14 @@ export function NativeChatSelectionQuote({
     <SelectionAddToChatPopover
       rootRef={rootRef}
       enabled={enabled}
-      readQuotable={(root) =>
-        composerRef.current?.acceptsText() || onQuoteToSideChat
-          ? readNativeChatQuotableSelection(root)
-          : null
-      }
+      readQuotable={(root) => {
+        const canAdd = composerRef.current?.acceptsText() === true
+        if (!canAdd && !onQuoteToSideChat) {
+          return null
+        }
+        const quotable = readNativeChatQuotableSelection(root)
+        return quotable ? { ...quotable, canAdd } : null
+      }}
       onSelectionSettled={copyTranscriptSelectionOnSelect}
       onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
       onSideChat={onQuoteToSideChat}

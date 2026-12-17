@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { mergeSavedToolCallFields } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
@@ -265,22 +266,7 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   if (!resolution.keepsSavedCall || saved?.kind !== 'tool-call' || body.kind !== 'tool-call') {
     return resolution
   }
-  const output = body.output ?? saved.output
-  // Its name is a fallback, but a given input stands.
-  const input = body.input ?? saved.input
-  const images = body.outputImagePaths ?? saved.outputImagePaths
-  const commandSteps = body.commandSteps ?? saved.commandSteps
-  const mcpApp = body.mcpApp ?? saved.mcpApp
-  const merged = {
-    ...body,
-    name: saved.name,
-    input,
-    ...(output ? { output } : {}),
-    ...(commandSteps ? { commandSteps } : {}),
-    ...(images ? { outputImagePaths: images } : {}),
-    ...(mcpApp ? { mcpApp } : {})
-  }
-  return { ...resolution, body: merged }
+  return { ...resolution, body: mergeSavedToolCallFields(body, saved) }
 }
 
 export function resolveJournalGuardedItem(

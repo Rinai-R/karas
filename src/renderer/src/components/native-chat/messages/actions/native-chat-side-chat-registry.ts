@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import { recomputeOn } from '@/lib/recompute-on'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export type NativeChatSideChatLink = {
@@ -21,6 +22,7 @@ type PersistedSideChatEntry = {
 }
 
 const STORAGE_KEY = 'orca.native-chat.side-chat.links.v1'
+const SEAM_SIDE_CHAT_TAB_FIELDS = ['unifiedTabsByWorktree', 'workspaceSessionReady'] as const
 
 const entriesBySideTabId = new Map<string, PersistedSideChatEntry>()
 const workingBySideTabId = new Set<string>()
@@ -36,7 +38,7 @@ function loadFromStorage(): void {
     if (!raw) {
       return
     }
-    const parsed = JSON.parse(raw) as unknown
+    const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) {
       return
     }
@@ -121,6 +123,32 @@ function liveEntry(
   return entry
 }
 
+function pruneDeadEntries(byWorktree: Record<string, Tab[]>, workspaceSessionReady: boolean): void {
+  if (entriesBySideTabId.size === 0) {
+    return
+  }
+  let removed = false
+  for (const [sideTabId, entry] of entriesBySideTabId) {
+    if (!(entry.worktreeId in byWorktree) && !workspaceSessionReady) {
+      continue
+    }
+    if (!liveEntry(byWorktree, entry)) {
+      entriesBySideTabId.delete(sideTabId)
+      workingBySideTabId.delete(sideTabId)
+      removed = true
+    }
+  }
+  if (removed) {
+    saveToStorage()
+    emit()
+  }
+}
+
+subscribeAppStoreKeys(SEAM_SIDE_CHAT_TAB_FIELDS, () => {
+  const { unifiedTabsByWorktree, workspaceSessionReady } = useAppStore.getState()
+  pruneDeadEntries(unifiedTabsByWorktree, workspaceSessionReady)
+})
+
 export function registerNativeChatSideChat(link: {
   sourceTabId: string
   worktreeId: string
@@ -192,7 +220,10 @@ export function getNativeChatSideChatForSource(
 }
 
 export function isMinimizedSideChatTab(tabId: string): boolean {
-  const entry = entriesBySideTabId.get(tabId)
+  const entry = liveEntry(
+    useAppStore.getState().unifiedTabsByWorktree,
+    entriesBySideTabId.get(tabId)
+  )
   return entry?.minimized === true
 }
 
@@ -201,43 +232,53 @@ export function useNativeChatSideChatVersion(): number {
 }
 
 export function useNativeChatSideChatEntry(sideTabId: string): NativeChatSideChatLink | undefined {
-  useSyncExternalStore(subscribe, getVersion, getVersion)
-  const alive = useAppStoreKey(
-    'unifiedTabsByWorktree',
-    (byWorktree) => liveEntry(byWorktree, entriesBySideTabId.get(sideTabId)) !== undefined
+  const snapshotVersion = useSyncExternalStore(subscribe, getVersion, getVersion)
+  const alive = useAppStoreKey('unifiedTabsByWorktree', (byWorktree) =>
+    recomputeOn(
+      [snapshotVersion, sideTabId],
+      () => liveEntry(byWorktree, entriesBySideTabId.get(sideTabId)) !== undefined
+    )
   )
-  if (!alive) {
-    return undefined
-  }
-  const entry = entriesBySideTabId.get(sideTabId)
-  return entry ? toLink(entry) : undefined
+  return recomputeOn([snapshotVersion, sideTabId, alive], () => {
+    if (!alive) {
+      return undefined
+    }
+    const entry = entriesBySideTabId.get(sideTabId)
+    return entry ? toLink(entry) : undefined
+  })
 }
 
 export function useNativeChatSideChatForSource(
   sourceTabId: string
 ): NativeChatSideChatLink | undefined {
-  useSyncExternalStore(subscribe, getVersion, getVersion)
-  const sideTabId = useAppStoreKey('unifiedTabsByWorktree', (byWorktree) => {
-    for (const entry of entriesBySideTabId.values()) {
-      if (entry.sourceTabId === sourceTabId && liveEntry(byWorktree, entry)) {
-        return entry.sideTabId
+  const snapshotVersion = useSyncExternalStore(subscribe, getVersion, getVersion)
+  const sideTabId = useAppStoreKey('unifiedTabsByWorktree', (byWorktree) =>
+    recomputeOn([snapshotVersion, sourceTabId], () => {
+      for (const entry of entriesBySideTabId.values()) {
+        if (entry.sourceTabId === sourceTabId && liveEntry(byWorktree, entry)) {
+          return entry.sideTabId
+        }
       }
+      return undefined
+    })
+  )
+  return recomputeOn([snapshotVersion, sideTabId], () => {
+    if (!sideTabId) {
+      return undefined
     }
-    return undefined
+    const entry = entriesBySideTabId.get(sideTabId)
+    return entry ? toLink(entry) : undefined
   })
-  if (!sideTabId) {
-    return undefined
-  }
-  const entry = entriesBySideTabId.get(sideTabId)
-  return entry ? toLink(entry) : undefined
 }
 
 export function useIsMinimizedSideChatTab(tabId: string): boolean {
-  useSyncExternalStore(subscribe, getVersion, getVersion)
-  return useAppStoreKey('unifiedTabsByWorktree', (byWorktree) => {
-    const entry = liveEntry(byWorktree, entriesBySideTabId.get(tabId))
-    return entry?.minimized === true
-  })
+  const snapshotVersion = useSyncExternalStore(subscribe, getVersion, getVersion)
+  return useAppStoreKey('unifiedTabsByWorktree', (byWorktree) =>
+    recomputeOn([snapshotVersion, tabId], () => {
+      const entry = liveEntry(byWorktree, entriesBySideTabId.get(tabId))
+      return entry?.minimized === true
+    })
+  )
 }
 
 /** Test-only reset helper. */

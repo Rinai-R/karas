@@ -166,6 +166,7 @@ export function useNativeChatTranscriptScroll({
         settling
       })
       if (wasFollowing && !followingRef.current) {
+        smoothGlide.cancel()
         clearForwardedScroll()
         onLeaveEnd?.()
       }
@@ -196,6 +197,7 @@ export function useNativeChatTranscriptScroll({
       reconcileReaderScroll,
       scrollRef,
       scrollToEndWhenMeasurable,
+      smoothGlide,
       syncScrollState,
       takePendingApplicationGeometry
     ]
@@ -217,15 +219,17 @@ export function useNativeChatTranscriptScroll({
 
   const scrollMessageToTop = useCallback(
     (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => {
+      smoothGlide.cancel()
       clearForwardedScroll()
       followingRef.current = false
       onLeaveEnd?.()
       alignToViewportTop(element, edge, inset)
     },
-    [alignToViewportTop, clearForwardedScroll, onLeaveEnd]
+    [alignToViewportTop, clearForwardedScroll, onLeaveEnd, smoothGlide]
   )
 
   useNativeChatViewDisconnect(() => {
+    smoothGlide.cancel()
     previousIsVisibleRef.current = isVisibleRef.current = false
     observeVisibility(false, false)
     takePendingApplicationGeometry?.()
@@ -236,6 +240,7 @@ export function useNativeChatTranscriptScroll({
     const swapped = committedTranscriptKeyRef.current !== transcriptKey
     committedTranscriptKeyRef.current = transcriptKey
     if (swapped) {
+      smoothGlide.cancel()
       followingRef.current = true
       detachedScrollTopRef.current = null
       previousGeometryRef.current = null
@@ -245,6 +250,7 @@ export function useNativeChatTranscriptScroll({
     if (isVisible !== previousIsVisibleRef.current || swapped) {
       clearForwardedScroll()
       if (!isVisible) {
+        smoothGlide.cancel()
         takePendingApplicationGeometry?.()
       }
     }
@@ -278,6 +284,7 @@ export function useNativeChatTranscriptScroll({
     restoreScrollOffset,
     showsTailRow,
     scrollToEndWhenMeasurable,
+    smoothGlide,
     syncScrollState,
     takePendingApplicationGeometry,
     transcriptKey

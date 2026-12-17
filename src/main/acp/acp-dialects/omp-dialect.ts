@@ -93,6 +93,12 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
     ? parsed.data.content.flatMap((block) => textBlockSchema.safeParse(block).data?.text ?? [])
     : []
   if (texts.includes(echo)) {
+    if (parsed.success && (commandSteps !== undefined || durationMs !== undefined)) {
+      return {
+        ...update,
+        rawOutput: { ...parsed.data, ...stepMetadata }
+      }
+    }
     return update
   }
   // Retain non-output content while moving the raw result text to stdout.

@@ -14,6 +14,7 @@ import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import { normalizeCommandStepsForToolState } from '../../../shared/native-chat/tools/native-chat-tool-identity'
 import { nativeChatToolImageReadPath } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
 import {
@@ -148,7 +149,6 @@ export class AcpToolTimeline {
     const rawMeta = extractAcpToolExecutionMeta(update.rawOutput)
     const exitCode = rawMeta?.exitCode
     const durationMs = rawMeta?.durationMs ?? previous?.body.durationMs
-    const commandSteps = rawMeta?.commandSteps ?? previous?.body.commandSteps
     const state =
       update.status === 'completed'
         ? 'completed'
@@ -157,6 +157,8 @@ export class AcpToolTimeline {
           : update.status === 'pending' || update.status === 'in_progress'
             ? 'running'
             : (previous?.body.state ?? 'running')
+    const rawCommandSteps = rawMeta?.commandSteps ?? previous?.body.commandSteps
+    const commandSteps = normalizeCommandStepsForToolState(rawCommandSteps, state)
     if (state === 'running' && retain) {
       this.whole.set(update.toolCallId, { input, output })
     } else {

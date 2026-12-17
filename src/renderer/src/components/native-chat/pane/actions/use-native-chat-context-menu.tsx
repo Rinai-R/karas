@@ -182,7 +182,13 @@ export function useNativeChatContextMenu({
     image !== undefined ||
     hasSelection ||
     state.canPaste ||
-    Boolean(target.quoteText ?? target.link ?? target.codeText ?? target.messageText) ||
+    Boolean(
+      target.quoteText ??
+      (onQuoteToSideChat ? target.sideChatQuoteText : null) ??
+      target.link ??
+      target.codeText ??
+      target.messageText
+    ) ||
     (target.rewindItemId !== null && rewind !== undefined) ||
     target.slackPostedItemId !== null
   const hasSessionItems = onFind !== undefined || onHandOff !== undefined || showTerminalPaneActions

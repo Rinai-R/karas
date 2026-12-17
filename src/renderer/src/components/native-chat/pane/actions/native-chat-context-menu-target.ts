@@ -9,6 +9,8 @@ import type { NativeChatReplySource } from '../../composer/reply/native-chat-rep
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
+  /** The selection a side chat can quote even when the main composer cannot accept text. */
+  sideChatQuoteText: string | null
   link: FileLinkActions | null
   codeText: string | null
   messageText: string | null
@@ -21,6 +23,7 @@ export type NativeChatContextMenuTarget = {
 
 export const noNativeChatContextMenuTarget: NativeChatContextMenuTarget = {
   quoteText: null,
+  sideChatQuoteText: null,
   link: null,
   codeText: null,
   messageText: null,
@@ -49,7 +52,8 @@ export function readNativeChatContextMenuTarget(
   { root, composer, messageList, linkContext }: NativeChatContextMenuTargetSources
 ): NativeChatContextMenuTarget {
   const element = target instanceof Element ? target : null
-  const quotable = root && composer?.acceptsText() ? readNativeChatQuotableSelection(root) : null
+  const rawQuotable = root ? readNativeChatQuotableSelection(root) : null
+  const quotable = composer?.acceptsText() ? rawQuotable : null
   // The attribute, not the resolved `href` property, which rewrites chat file links into page URLs.
   const link = element?.closest('a[href], [data-native-chat-link-href]')
   const href = link?.getAttribute('data-native-chat-link-href') ?? link?.getAttribute('href')
@@ -64,6 +68,7 @@ export function readNativeChatContextMenuTarget(
   const messageText = (messageId && messageList?.messageCopyText?.(messageId)) || null
   return {
     quoteText: quotable?.text ?? null,
+    sideChatQuoteText: rawQuotable?.text ?? null,
     link:
       href && link
         ? nativeChatLinkActions(
