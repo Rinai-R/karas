@@ -1313,6 +1313,7 @@
     "terminalDaemon.severedStatus",
     "topic.archive",
     "topic.create",
+    "topic.get",
     "topic.list",
     "topic.members.add",
     "topic.post",

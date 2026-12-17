@@ -112,6 +112,10 @@ export type TopicArchiveInput = {
   authorId: string
 }
 
+export type TopicGetInput = {
+  topicId: string
+}
+
 export const TopicCreateParams: z.ZodType<TopicCreateInput> = lazyZodSchema(() =>
   z.object({
     ownerBotId: z.string().min(1),
@@ -167,5 +171,11 @@ export const TopicArchiveParams: z.ZodType<TopicArchiveInput> = lazyZodSchema(()
     topicId: z.string().min(1),
     summary: z.string().min(1),
     authorId: z.string().min(1)
+  })
+)
+
+export const TopicGetParams: z.ZodType<TopicGetInput> = lazyZodSchema(() =>
+  z.object({
+    topicId: z.string().min(1)
   })
 )

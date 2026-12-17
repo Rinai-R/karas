@@ -24,6 +24,11 @@ const NativeChatView = lazy(() => import('../../NativeChatView'))
 const BotGroupChat = lazy(() =>
   import('../../../bots/BotGroupChat').then((module) => ({ default: module.BotGroupChat }))
 )
+const TopicPaneContainer = lazy(() =>
+  import('../../../topics/TopicPaneContainer').then((module) => ({
+    default: module.TopicPaneContainer
+  }))
+)
 
 type StructuredAgentSessionTab = Tab & {
   contentType: 'agent-session'
@@ -136,12 +141,16 @@ const RoomOverlaySlot = memo(function RoomOverlaySlot({
       <PaneCard>
         <NativeChatViewTabContext value={viewTab}>
           <Suspense fallback={null}>
-            <BotGroupChat
-              roomId={tab.entityId}
-              tabId={tab.id}
-              isVisible={isActive}
-              isFocusedGroup={isFocusedGroup}
-            />
+            {tab.entityId.startsWith('topic:') ? (
+              <TopicPaneContainer topicId={tab.entityId.slice('topic:'.length)} />
+            ) : (
+              <BotGroupChat
+                roomId={tab.entityId}
+                tabId={tab.id}
+                isVisible={isActive}
+                isFocusedGroup={isFocusedGroup}
+              />
+            )}
           </Suspense>
         </NativeChatViewTabContext>
       </PaneCard>

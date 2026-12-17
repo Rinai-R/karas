@@ -2,6 +2,7 @@ import type {
   TopicArchiveInput,
   TopicCreateInput,
   TopicEventRecord,
+  TopicGetInput,
   TopicListInput,
   TopicMemberAddInput,
   TopicMemberRecord,
@@ -28,8 +29,17 @@ export type TopicArchiveResult = {
   event: TopicEventRecord
 }
 
+export type TopicGetResult = {
+  topic: TopicRecord
+  members: TopicMemberRecord[]
+}
+
 export function createTopic(params: TopicCreateInput, host?: BotOnHost): Promise<TopicRecord> {
   return callBotRpc<TopicRecord>(host ?? ownBotHost(), 'topic.create', params)
+}
+
+export function getTopic(params: TopicGetInput, host?: BotOnHost): Promise<TopicGetResult | null> {
+  return callBotRpc<TopicGetResult | null>(host ?? ownBotHost(), 'topic.get', params)
 }
 
 export function addTopicMember(

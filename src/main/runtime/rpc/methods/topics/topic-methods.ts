@@ -1,6 +1,7 @@
 import {
   TopicArchiveParams,
   TopicCreateParams,
+  TopicGetParams,
   TopicListParams,
   TopicMemberAddParams,
   TopicPostParams,
@@ -8,6 +9,7 @@ import {
   type TopicArchiveInput,
   type TopicCreateInput,
   type TopicEventRecord,
+  type TopicGetInput,
   type TopicListInput,
   type TopicMemberAddInput,
   type TopicMemberRecord,
@@ -26,8 +28,14 @@ export type TopicPostResult = {
   deliveryPlan: TopicWakePayload[]
 }
 
+export type TopicGetResult = {
+  topic: TopicRecord
+  members: TopicMemberRecord[]
+}
+
 export type TopicRpcHandlers = {
   'topic.create': (params: TopicCreateInput) => TopicRecord
+  'topic.get': (params: TopicGetInput) => TopicGetResult | null
   'topic.members.add': (params: TopicMemberAddInput) => TopicMemberRecord
   'topic.post': (params: TopicPostInput) => TopicPostResult
   'topic.read': (params: TopicReadInput) => TopicEventRecord[]
@@ -42,6 +50,16 @@ export function createTopicRpcHandlers(getDb: () => OrchestrationDb): TopicRpcHa
     'topic.create'(params: TopicCreateInput): TopicRecord {
       const input = TopicCreateParams.parse(params)
       return getStore().createTopic(input)
+    },
+
+    'topic.get'(params: TopicGetInput): TopicGetResult | null {
+      const input = TopicGetParams.parse(params)
+      const store = getStore()
+      const topic = store.getTopic(input.topicId)
+      if (!topic) {
+        return null
+      }
+      return { topic, members: store.listMembers(input.topicId) }
     },
 
     'topic.members.add'(params: TopicMemberAddInput): TopicMemberRecord {
@@ -81,6 +99,19 @@ export const TOPIC_RPC_METHODS = [
     params: TopicCreateParams,
     handler: (params, { runtime }): TopicRecord =>
       new TopicStore(runtime.getOrchestrationDb().db).createTopic(params)
+  }),
+  defineMethod({
+    name: 'topic.get',
+    ...notShared('workspace'),
+    params: TopicGetParams,
+    handler: (params, { runtime }): TopicGetResult | null => {
+      const store = new TopicStore(runtime.getOrchestrationDb().db)
+      const topic = store.getTopic(params.topicId)
+      if (!topic) {
+        return null
+      }
+      return { topic, members: store.listMembers(params.topicId) }
+    }
   }),
   defineMethod({
     name: 'topic.members.add',

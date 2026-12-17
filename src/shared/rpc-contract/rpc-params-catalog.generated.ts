@@ -1278,6 +1278,7 @@ import {
 import {
   TopicArchiveParams,
   TopicCreateParams,
+  TopicGetParams,
   TopicListParams,
   TopicMemberAddParams,
   TopicPostParams,
@@ -2565,6 +2566,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.severedStatus': null,
   'topic.archive': TopicArchiveParams,
   'topic.create': TopicCreateParams,
+  'topic.get': TopicGetParams,
   'topic.list': TopicListParams,
   'topic.members.add': TopicMemberAddParams,
   'topic.post': TopicPostParams,
