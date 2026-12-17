@@ -34,8 +34,7 @@
 }
 
 /* Match macOS / Claude Desktop: fade selection to muted neutral gray while the window is unfocused. */
-:root[data-window-inactive] .native-chat-appearance::selection,
-.native-chat-appearance::selection:window-inactive {
+:root[data-window-inactive] .native-chat-appearance::selection {
   background-color: color-mix(
     in srgb,
     var(--chat-source-foreground, var(--foreground)) 14%,
