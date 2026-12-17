@@ -27,15 +27,9 @@ import { prepareWorkerStartCard } from '../../workers/launch/worker-start-card'
 import { workerLaunchAgent } from '../../workers/launch/worker-launch-observation'
 import { getOrchestrationPeerCapabilityCache } from '../orchestration-peer-capability-cache'
 import type { OrchestrationWorkerServer } from '../environment-transport'
-import {
-  recordRemoteStart,
-  releaseRemotePlacement,
-  reserveRemotePlacement
-} from '../../db/remote-owned/remote-placements'
-import {
-  markRemotePlacementNeverSent,
-  refuseTaskOfClosedPairing
-} from '../../db/remote-owned/remote-placement-hold'
+import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
+import { refuseTaskOfClosedPairing } from '../../db/remote-owned/remote-placement-hold'
+import { settleUnansweredStart } from './remote-owned-start-settle'
 import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import { attemptHereRetriedOnServer, withQuestionLeftHere } from './remote-owned-local-retry'
 import { callRemoteOwnedServer } from './remote-owned-calls'
@@ -45,11 +39,8 @@ import { resolveDispatchCreator } from '../../../rpc/methods/orchestration/runs/
 import { checkedWorkerOrigin } from '../../../rpc/methods/bots-items-worker-origin'
 import {
   answeredWorktreeId,
-  errorData,
-  failedBeforeSending,
   failedStartError,
   inServerTerms,
-  serverNeverAnswered,
   StartedOnServer
 } from './remote-owned-answers'
 
@@ -308,30 +299,4 @@ export async function startRemoteOwnedWorker(
       : answer
   )
   return withQuestionLeftHere(attemptHere, params.forQuestion, placed)
-}
-
-/** What a start's failure says about its reservation: adopt the Dispatch it names, keep it for the server's queue to answer, or free it. */
-function settleUnansweredStart(
-  runtime: OrcaRuntimeService,
-  conversationId: string,
-  taskId: string,
-  key: string,
-  error: unknown,
-  createdByStart: boolean,
-  nothingSent: boolean,
-  sendAttempt: number
-): void {
-  const db = runtime.getOrchestrationDb()
-  const data = errorData(error)
-  const named = typeof data?.dispatchId === 'string' ? data.dispatchId : undefined
-  const outcomeUnknown =
-    (error instanceof OrchestrationError && error.code === 'operation_unknown') ||
-    (serverNeverAnswered(error) && data?.effectsApplied !== false)
-  if (named) {
-    recordRemoteStart(db, { conversationId, taskId, dispatchId: named, requestKey: key })
-  } else if (!outcomeUnknown) {
-    releaseRemotePlacement(db, taskId, key, { createdByStart })
-  } else if (nothingSent && failedBeforeSending(error)) {
-    markRemotePlacementNeverSent(db, taskId, key, sendAttempt)
-  }
 }

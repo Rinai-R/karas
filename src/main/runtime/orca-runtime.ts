@@ -66,7 +66,6 @@ import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { publishEveryonesActivityMarkChanges } from './client/activity-marks/teammate-activity-marks'
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
-import { runtimePluginTriggerService } from './construction/runtime-plugin-trigger-service'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
@@ -130,8 +129,6 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     super.stopOrchestrationFederationRelay()
     this.peerMailRelay?.stop()
   }
-
-  readonly getPluginTriggerService = runtimePluginTriggerService
 
   /** Sidebar facts are absent unless ORCA_SIDEBAR_INPUTS=main. */
   get sidebarFacts() {

@@ -26,6 +26,27 @@ type TopicPaneState =
       events: TopicEventRecord[]
     }
 
+async function submitTopicEvent(input: {
+  topicId: string
+  participantId: string
+  payload: TopicComposerSubmitPayload
+}): Promise<TopicEventRecord | null> {
+  try {
+    const result = await postTopicEvent({
+      topicId: input.topicId,
+      authorKind: 'human',
+      authorId: input.participantId,
+      kind: input.payload.kind,
+      digest: input.payload.digest,
+      body: input.payload.body,
+      mentions: input.payload.mentions
+    })
+    return result.event
+  } catch {
+    return null
+  }
+}
+
 export function TopicPaneContainer({
   topicId,
   participantId = 'human:owner'
@@ -60,21 +81,12 @@ export function TopicPaneContainer({
   const handlePostEvent = useCallback(
     async (payload: TopicComposerSubmitPayload) => {
       setSubmitting(true)
-      try {
-        const result = await postTopicEvent({
-          topicId,
-          authorKind: 'human',
-          authorId: participantId,
-          kind: payload.kind,
-          digest: payload.digest,
-          body: payload.body,
-          mentions: payload.mentions
-        })
+      const event = await submitTopicEvent({ topicId, participantId, payload })
+      setSubmitting(false)
+      if (event) {
         setState((prev) =>
-          prev.status === 'ready' ? { ...prev, events: [...prev.events, result.event] } : prev
+          prev.status === 'ready' ? { ...prev, events: [...prev.events, event] } : prev
         )
-      } finally {
-        setSubmitting(false)
       }
     },
     [topicId, participantId]

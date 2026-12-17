@@ -37,15 +37,55 @@ export function openTopicRoomTab(topicId: string, fallbackFolderWorkspaceId?: st
 
 type SidebarTopicsSectionProps = {
   ownerBotId?: string
+  fallbackFolderWorkspaceId?: string
   activeEntityId?: string | null
-  onOpenTopic: (topicId: string) => void
+  onOpenTopic?: (topicId: string) => void
+  onOpened?: () => void
+}
+
+async function submitCreateTopic(
+  ownerBotId: string,
+  title: string
+): Promise<{ ok: true; summary: TopicSummary } | { ok: false; message: string }> {
+  try {
+    const created = await createTopic({ ownerBotId, title })
+    return {
+      ok: true,
+      summary: {
+        id: created.id,
+        ownerBotId: created.ownerBotId,
+        title: created.title,
+        itemUid: created.itemUid,
+        status: created.status,
+        latestSeq: 0,
+        unreadCount: 0,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt
+      }
+    }
+  } catch (err: unknown) {
+    return { ok: false, message: err instanceof Error ? err.message : 'Failed to create topic' }
+  }
 }
 
 export function SidebarTopicsSection({
   ownerBotId,
+  fallbackFolderWorkspaceId,
   activeEntityId,
-  onOpenTopic
+  onOpenTopic,
+  onOpened
 }: SidebarTopicsSectionProps): React.JSX.Element {
+  const openTopic = useCallback(
+    (topicId: string) => {
+      if (onOpenTopic) {
+        onOpenTopic(topicId)
+        return
+      }
+      openTopicRoomTab(topicId, fallbackFolderWorkspaceId)
+      onOpened?.()
+    },
+    [fallbackFolderWorkspaceId, onOpenTopic, onOpened]
+  )
   const [topics, setTopics] = useState<TopicSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -96,30 +136,18 @@ export function SidebarTopicsSection({
       }
       setSubmitting(true)
       setError(null)
-      try {
-        const created = await createTopic({ ownerBotId, title: trimmed })
-        const summary: TopicSummary = {
-          id: created.id,
-          ownerBotId: created.ownerBotId,
-          title: created.title,
-          itemUid: created.itemUid,
-          status: created.status,
-          latestSeq: 0,
-          unreadCount: 0,
-          createdAt: created.createdAt,
-          updatedAt: created.updatedAt
-        }
-        setTopics((prev) => [summary, ...prev])
-        setTitle('')
-        setCreating(false)
-        onOpenTopic(created.id)
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Failed to create topic')
-      } finally {
-        setSubmitting(false)
+      const outcome = await submitCreateTopic(ownerBotId, trimmed)
+      setSubmitting(false)
+      if (!outcome.ok) {
+        setError(outcome.message)
+        return
       }
+      setTopics((prev) => [outcome.summary, ...prev])
+      setTitle('')
+      setCreating(false)
+      openTopic(outcome.summary.id)
     },
-    [ownerBotId, onOpenTopic, submitting, title]
+    [ownerBotId, openTopic, submitting, title]
   )
 
   return (
@@ -181,7 +209,7 @@ export function SidebarTopicsSection({
           <button
             key={topic.id}
             type="button"
-            onClick={() => onOpenTopic(topic.id)}
+            onClick={() => openTopic(topic.id)}
             className={cn(
               'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs',
               'transition-[transform,color,background-color] duration-150 active:scale-[0.97]',

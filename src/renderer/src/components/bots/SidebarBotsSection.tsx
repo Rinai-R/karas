@@ -23,7 +23,7 @@ import {
 } from './bot-sidebar-entry-keys'
 import { BotSidebarDragFrame, BotSidebarEntry, type BotSidebarEntryDrag } from './BotSidebarEntry'
 import { BotGroupRow } from './BotGroupRow'
-import { openTopicRoomTab, SidebarTopicsSection } from '@/components/topics/SidebarTopicsSection'
+import { SidebarTopicsSection } from '@/components/topics/SidebarTopicsSection'
 import { SharedBotRequestRows } from './sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from './use-bot-group-delete'
@@ -32,11 +32,7 @@ import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useBotHomeWorkers, useBotSidebarArrangement } from './use-bot-sidebar-arrangement'
 
-import {
-  LazyBotGroupMembersDialog,
-  LazyImportBotDialog,
-  LazyNewBotDialog
-} from './lazy-bot-dialogs'
+import { SidebarBotsDialogs } from './SidebarBotsDialogs'
 import { useBotPreviewFacts } from './BotCollapsedPreview'
 import {
   botPreviewSignal,
@@ -323,11 +319,9 @@ export function SidebarBotsSection({
                 <SharedBotRequestRows />
                 <SidebarTopicsSection
                   ownerBotId={bots[0]?.id}
+                  fallbackFolderWorkspaceId={bots[0]?.folderWorkspaceId}
                   activeEntityId={activeRoomId}
-                  onOpenTopic={(id) => {
-                    openTopicRoomTab(id, bots[0]?.folderWorkspaceId)
-                    onOpenBot()
-                  }}
+                  onOpened={onOpenBot}
                 />
               </>
             )}
@@ -412,24 +406,17 @@ export function SidebarBotsSection({
           </div>
         </BotsRevealProvider>
       </BotSidebarSearchHost>
-      {newBotOpen ? (
-        <LazyNewBotDialog
-          open={newBotOpen}
-          onOpenChange={setNewBotOpen}
-          onCreated={onOpenBot}
-          onImport={() => setImportOpen(true)}
-        />
-      ) : null}
-      {importOpen ? (
-        <LazyImportBotDialog open={importOpen} onOpenChange={setImportOpen} onCreated={onOpenBot} />
-      ) : null}
-      {editingGroup ? (
-        <LazyBotGroupMembersDialog
-          group={editingGroup === 'new' ? undefined : editingGroup}
-          availableBots={windowScoped ? bots : undefined}
-          onClose={() => setEditingGroup(null)}
-        />
-      ) : null}
+      <SidebarBotsDialogs
+        newBotOpen={newBotOpen}
+        onNewBotOpenChange={setNewBotOpen}
+        importOpen={importOpen}
+        onImportOpenChange={setImportOpen}
+        editingGroup={editingGroup}
+        onCloseEditingGroup={() => setEditingGroup(null)}
+        onOpenBot={onOpenBot}
+        windowScoped={windowScoped}
+        bots={bots}
+      />
     </div>
   )
 }
