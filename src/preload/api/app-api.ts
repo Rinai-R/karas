@@ -1,5 +1,8 @@
 import type { UiLanguageDetection } from '../../shared/i18n/ui-locale'
-import type { WindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import type {
+  WindowBlurVibrancy,
+  WindowMaterial
+} from '../../shared/app-lifecycle/windows/window-material'
 import type { AppIdentity } from '../../shared/app-lifecycle/identity/app-identity'
 import type { MacosUpgradeSupport } from '../../shared/updater/requirements/macos-upgrade-support'
 import type { E2EConfig } from '../../shared/app-lifecycle/launch/e2e-config'
@@ -36,6 +39,8 @@ export type AppApi = {
   getLocalHostname: () => Promise<string>
   /** Drops macOS vibrancy while an opaque theme image covers it; no-op otherwise. */
   setWindowMaterialSuppressed: (suppressed: boolean) => Promise<void>
+  /** Updates macOS vibrancy material live on an already-blurred window; no-op otherwise. */
+  setWindowBlurVibrancy?: (vibrancy: WindowBlurVibrancy) => Promise<void>
   /** Uses app.exit(0), bypassing normal quit handling. */
   relaunch: () => Promise<void>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */

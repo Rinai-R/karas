@@ -6,7 +6,10 @@ import { useAppStore } from '@/store'
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { startStructuredAgentLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
-import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
+import {
+  captureStructuredLaunchSurfaceAddress,
+  openStructuredAgentSessionProvisionalTab
+} from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
 import type { StructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-record'
 import { STRUCTURED_LAUNCH_FORK_UNSUPPORTED_REFUSAL } from '@/lib/agent-session/launch/structured-agent-session-launch-fork-support'
 import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
@@ -61,7 +64,11 @@ function executionHostIdFor(target: RuntimeClientTarget): ExecutionHostId {
 }
 
 /** A side chat (`/btw`) opens beside its source; its question, if any, is the fork's first message. */
-export type NativeChatSideChatRequest = { question?: string }
+export type NativeChatSideChatRequest = {
+  question?: string
+  /** Runs as soon as the fork's chat id exists, before the host finishes creating it. */
+  onOpened?: (chat: { sessionId: string; executionHostId: ExecutionHostId }) => void
+}
 
 /** Whether a side question reached the fork; `unconfirmed` may have. */
 export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
@@ -93,6 +100,22 @@ export async function launchNativeChatFork(
   } catch (error) {
     reportNativeChatForkFailure(request.agent, error, false)
     return question ? { question: 'failed' } : {}
+  }
+  if (request.side && !question) {
+    const openedChat = forkChat(launch)
+    request.side.onOpened?.(openedChat)
+    if (launch.executionHostId === LOCAL_EXECUTION_HOST_ID) {
+      openStructuredAgentSessionProvisionalTab({
+        worktreeId: request.worktreeId,
+        executionHostId: launch.executionHostId,
+        sessionId: launch.sessionId,
+        agent: request.agent,
+        ...(request.surfaceAddress?.targetGroupId
+          ? { targetGroupId: request.surfaceAddress.targetGroupId }
+          : {}),
+        activate: false
+      })
+    }
   }
   const failure = await launch.launchResult.then(
     () => null,

@@ -30,6 +30,7 @@ import {
   NativeChatCardFrame,
   NativeChatCardStatus
 } from '../NativeChatCardFrame'
+import { NativeChatExpandable } from '../messages/disclosure/NativeChatExpandable'
 
 // Hooks whose URL was copied here this session, so the receipt survives the row scrolling away.
 const copiedHooks = new Set<string>()
@@ -111,21 +112,26 @@ export function NativeChatWebhookSetupCard({
             >
               {t('components.native-chat.webhookSetup.keyAndSecret', 'Key and signing secret')}
               <ChevronRight
-                className={cn('size-3 transition-transform', open && 'rotate-90')}
+                className={cn(
+                  'size-3 transition-transform duration-[190ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+                  open && 'rotate-90'
+                )}
                 aria-hidden
               />
             </Button>
           )}
         </div>
-        {open && summary ? (
-          <div id={panelId} className="mt-2 border-t border-border pt-1">
-            <WebhookSetupKeyFields
-              target={target}
-              summary={summary}
-              refreshError={read.status === 'ready' ? read.refreshError : null}
-              botName={botName}
-            />
-          </div>
+        {summary ? (
+          <NativeChatExpandable open={open}>
+            <div id={panelId} className="mt-2 border-t border-border pt-1">
+              <WebhookSetupKeyFields
+                target={target}
+                summary={summary}
+                refreshError={read.status === 'ready' ? read.refreshError : null}
+                botName={botName}
+              />
+            </div>
+          </NativeChatExpandable>
         ) : null}
       </NativeChatCardFrame>
       {copied ? (

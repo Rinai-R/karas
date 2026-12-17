@@ -5,7 +5,10 @@ import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-pa
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
-import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import {
+  resolveWindowBlurVibrancy,
+  resolveWindowMaterial
+} from '../../shared/app-lifecycle/windows/window-material'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
@@ -118,6 +121,7 @@ export function createMainWindow(
     { platform: process.platform, osRelease: release() },
     nativeTheme.prefersReducedTransparency
   )
+  const blurVibrancy = resolveWindowBlurVibrancy(settings)
 
   const pumpHiddenFrames = shouldPumpHiddenWindowFrames(process.env, process.platform)
   const hasNativeTitleBarOverlay = usesNativeTitleBarOverlay(
@@ -138,7 +142,8 @@ export function createMainWindow(
       windowMaterial,
       nativeTheme.shouldUseDarkColors ? '#0a0a0a' : '#ffffff',
       nativeTheme.shouldUseDarkColors,
-      linuxTilingWindowMode
+      linuxTilingWindowMode,
+      blurVibrancy
     ),
     icon: getAppIconPath(settings?.appIcon),
     webPreferences: {
@@ -156,7 +161,7 @@ export function createMainWindow(
       )
     }
   })
-  rememberWindowMaterial(mainWindow, windowMaterial)
+  rememberWindowMaterial(mainWindow, windowMaterial, blurVibrancy)
   if (hasNativeTitleBarOverlay) {
     installTitleBarOverlaySync(mainWindow)
   }

@@ -1,4 +1,5 @@
-import { useContext } from 'react'
+import { useContext, useRef } from 'react'
+import '../../motion/native-chat-motion.css'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
@@ -87,6 +88,8 @@ export function NativeChatAssistantMessageRow({
     (words.length > 0 || hasImages) &&
     activeTurnIsWorking !== true
 
+  const playEntranceRef = useRef(activeTurnIsWorking === true && trailingRun === true)
+
   return (
     <div
       ref={rowRef}
@@ -94,6 +97,7 @@ export function NativeChatAssistantMessageRow({
       data-native-chat-message-id={showControls && words.length > 0 ? message.id : undefined}
       data-native-chat-message-author={message.role === 'assistant' ? 'agent' : undefined}
       data-native-chat-message-tone={isSystem ? 'faint' : undefined}
+      data-nc-motion={playEntranceRef.current ? 'fade-in' : undefined}
       className={cn(
         'group relative max-w-full select-text text-sm leading-relaxed text-chat-foreground',
         NATIVE_CHAT_ROW_LANDING_RING,

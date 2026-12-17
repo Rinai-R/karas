@@ -49,7 +49,7 @@ export function applyNativeChatToolFlowSlots(
     if (slot?.kind !== 'message') {
       continue
     }
-    const toolFlowDefaultOpen = openIndexes.has(index)
+    const toolFlowDefaultOpen = slot.message.role === 'reasoning' || openIndexes.has(index)
     slot.toolFlowMode = toolFlowMode
     slot.toolFlowDefaultOpen = toolFlowDefaultOpen
     slot.estimatedHeight = nativeChatMessageSlotHeight(slot.message, slot, typography)

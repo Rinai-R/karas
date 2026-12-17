@@ -8,6 +8,7 @@ import { Brain, ListTodo, Notebook, Send, Wrench, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
 import { NativeChatToolRunMembers } from '../../tools/runs/NativeChatToolRunMembers'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
 import {
@@ -213,7 +214,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         </span>
         <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
       </div>
-      {open ? (
+      <NativeChatExpandable open={open}>
         <div id={detailsId}>
           <NativeChatToolRunMembers
             rows={members}
@@ -223,7 +224,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
             botUpdates
           />
         </div>
-      ) : null}
+      </NativeChatExpandable>
     </div>
   )
 })

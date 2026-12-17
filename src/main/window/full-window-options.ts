@@ -4,7 +4,9 @@ import type { BrowserWindowConstructorOptions } from 'electron'
 import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
 import { formatHiddenWindowFramePumpArgument } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
+  DEFAULT_WINDOW_BLUR_VIBRANCY,
   formatWindowMaterialArgument,
+  type WindowBlurVibrancy,
   type WindowMaterial
 } from '../../shared/app-lifecycle/windows/window-material'
 import {
@@ -27,12 +29,13 @@ export function fullWindowChromeOptions(
   windowMaterial: WindowMaterial,
   opaqueBackground: string,
   dark: boolean,
-  linuxTilingWindowMode: boolean
+  linuxTilingWindowMode: boolean,
+  blurVibrancy: WindowBlurVibrancy = DEFAULT_WINDOW_BLUR_VIBRANCY
 ): BrowserWindowConstructorOptions {
   return {
     // Deliver the app-activating click on macOS instead of requiring a second click.
     acceptFirstMouse: true,
-    ...windowMaterialOptions(windowMaterial, process.platform, opaqueBackground),
+    ...windowMaterialOptions(windowMaterial, process.platform, opaqueBackground, blurVibrancy),
     ...nativeTitleBarOptions(process.platform, dark, linuxTilingWindowMode),
     // Disable GTK CSD shadow on Linux (shows as a light border on tiling WMs until maximized, #8972).
     ...(process.platform === 'linux' ? { hasShadow: false } : {}),

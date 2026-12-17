@@ -1,7 +1,6 @@
 import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { TilingModeRestartBanner } from './TilingModeRestartBanner'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
@@ -41,20 +40,20 @@ import { appStoreActions } from '@/store/actions'
 type AppearanceWindowSidebarSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  tilingWindowModeEntry?: SettingsSearchEntry
   worktreeCardStyleEntry?: SettingsSearchEntry
   /** Absent when the drawn cards ignore the layout. */
   workspaceCardLayoutEntry?: SettingsSearchEntry
+  forceOpenDetails?: boolean
   forceVisiblePrimary?: boolean
 }
 
-/** Window & Sidebar appearance section: sidebar/chrome appearance, status bar controls, and layout advanced settings. */
+/** Sidebar & Status Bar appearance section: sidebar tint on top, status bar/buttons/explorer collapsed under Advanced. */
 export function AppearanceWindowSidebarSection({
   settings,
   updateSettings,
-  tilingWindowModeEntry,
   worktreeCardStyleEntry,
   workspaceCardLayoutEntry,
+  forceOpenDetails = false,
   forceVisiblePrimary = false
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -104,31 +103,17 @@ export function AppearanceWindowSidebarSection({
   const showStatusBarControls = !isSearching || statusBarSectionMatches || statusBarControlMatches
   const showSidebarAdvanced = !isSearching || sidebarAdvancedMatches
   const showFileExplorerAdvanced = !isSearching || fileExplorerAdvancedMatches
-  const showAdvanced = showSidebarAdvanced || showFileExplorerAdvanced
-  const hasNativeTitleBarOverlay = window.api?.ui?.hasNativeTitleBarOverlay
-  const tilingModeRestartPending =
-    typeof hasNativeTitleBarOverlay === 'boolean' &&
-    (settings.linuxTilingWindowMode === true) !== !hasNativeTitleBarOverlay
+  const showAdvanced = showStatusBarControls || showSidebarAdvanced || showFileExplorerAdvanced
+  const forceOpenAdvanced =
+    forceOpenDetails ||
+    (isSearching &&
+      (statusBarSectionMatches ||
+        statusBarControlMatches ||
+        sidebarAdvancedMatches ||
+        fileExplorerAdvancedMatches))
 
   return (
     <>
-      {tilingWindowModeEntry && (
-        <SearchableSetting
-          {...tilingWindowModeEntry}
-          className="space-y-2"
-          forceVisible={forceVisiblePrimary}
-        >
-          <SettingsSwitchRow
-            label={tilingWindowModeEntry.title}
-            description={tilingWindowModeEntry.description}
-            checked={settings.linuxTilingWindowMode === true}
-            onChange={() =>
-              updateSettings({ linuxTilingWindowMode: settings.linuxTilingWindowMode !== true })
-            }
-          />
-          {tilingModeRestartPending ? <TilingModeRestartBanner /> : null}
-        </SearchableSetting>
-      )}
       <SearchableSetting
         title={leftSidebarAppearanceEntry.title}
         description={leftSidebarAppearanceEntry.description}
@@ -148,73 +133,73 @@ export function AppearanceWindowSidebarSection({
         />
       ) : null}
 
-      <SearchableSetting
-        title={statusBarTitle}
-        keywords={statusBarKeywords}
-        forceVisible={forceVisiblePrimary || statusBarSectionMatches || statusBarControlMatches}
-      >
-        <SettingsRow label={statusBarTitle} description={statusBarDescription} control={null} />
-        {showStatusBarControls ? (
-          <SettingsGroupNestedRows>
-            <SearchableSetting
-              id={USAGE_PERCENTAGE_DISPLAY_SETTING_ID}
-              title={usagePercentageDisplayEntry.title}
-              description={usagePercentageDisplayEntry.description}
-              keywords={usagePercentageDisplayEntry.keywords}
-            >
-              <SettingsRow
-                label={usagePercentageDisplayEntry.title}
-                description={usagePercentageDisplayEntry.description}
-                control={
-                  <SettingsSegmentedControl
-                    ariaLabel={usagePercentageDisplayEntry.title}
-                    value={usagePercentageDisplay}
-                    onChange={setUsagePercentageDisplay}
-                    options={[
-                      {
-                        value: 'used',
-                        label: t(
-                          'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayUsed',
-                          'Used'
-                        )
-                      },
-                      {
-                        value: 'remaining',
-                        label: t(
-                          'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayRemaining',
-                          'Remaining'
-                        )
-                      }
-                    ]}
-                  />
-                }
-              />
-            </SearchableSetting>
-
-            <SearchableSetting
-              title={statusBarUsageFormatEntry.title}
-              description={statusBarUsageFormatEntry.description}
-              keywords={statusBarUsageFormatEntry.keywords}
-              className="space-y-2"
-            >
-              <StatusBarUsageFormatSetting
-                format={statusBarUsageFormat}
-                onChange={setStatusBarUsageFormat}
-              />
-            </SearchableSetting>
-
-            <AppearanceStatusBarToggles
-              toggles={visibleStatusBarToggles}
-              statusBarItems={statusBarItems}
-              toggleStatusBarItem={toggleStatusBarItem}
-              recordFeatureInteraction={recordFeatureInteraction}
-            />
-          </SettingsGroupNestedRows>
-        ) : null}
-      </SearchableSetting>
-
       {showAdvanced ? (
-        <SettingsGroupDisclosure>
+        <SettingsGroupDisclosure
+          description={t(
+            'settings.appearance.moreSidebarStatusDescription',
+            'Status bar indicators, sidebar buttons, and file explorer'
+          )}
+          forceOpen={forceOpenAdvanced}
+        >
+          {showStatusBarControls ? (
+            <SettingsGroupSubsection title={statusBarTitle} description={statusBarDescription}>
+              <SettingsGroupNestedRows>
+                <SearchableSetting
+                  id={USAGE_PERCENTAGE_DISPLAY_SETTING_ID}
+                  title={usagePercentageDisplayEntry.title}
+                  description={usagePercentageDisplayEntry.description}
+                  keywords={usagePercentageDisplayEntry.keywords}
+                >
+                  <SettingsRow
+                    label={usagePercentageDisplayEntry.title}
+                    description={usagePercentageDisplayEntry.description}
+                    control={
+                      <SettingsSegmentedControl
+                        ariaLabel={usagePercentageDisplayEntry.title}
+                        value={usagePercentageDisplay}
+                        onChange={setUsagePercentageDisplay}
+                        options={[
+                          {
+                            value: 'used',
+                            label: t(
+                              'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayUsed',
+                              'Used'
+                            )
+                          },
+                          {
+                            value: 'remaining',
+                            label: t(
+                              'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayRemaining',
+                              'Remaining'
+                            )
+                          }
+                        ]}
+                      />
+                    }
+                  />
+                </SearchableSetting>
+
+                <SearchableSetting
+                  title={statusBarUsageFormatEntry.title}
+                  description={statusBarUsageFormatEntry.description}
+                  keywords={statusBarUsageFormatEntry.keywords}
+                  className="space-y-2"
+                >
+                  <StatusBarUsageFormatSetting
+                    format={statusBarUsageFormat}
+                    onChange={setStatusBarUsageFormat}
+                  />
+                </SearchableSetting>
+
+                <AppearanceStatusBarToggles
+                  toggles={visibleStatusBarToggles}
+                  statusBarItems={statusBarItems}
+                  toggleStatusBarItem={toggleStatusBarItem}
+                  recordFeatureInteraction={recordFeatureInteraction}
+                />
+              </SettingsGroupNestedRows>
+            </SettingsGroupSubsection>
+          ) : null}
           {showSidebarAdvanced ? (
             <SettingsGroupSubsection
               title={t('auto.components.settings.AppearancePane.dc29f3cc0d', 'Sidebar')}

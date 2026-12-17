@@ -24,7 +24,7 @@ const DIFF_OPTIONS = {
   parseDiffOptions: { preferredDiffLib: '@pierre/patches' },
   // Rows take the chat's diff tints as they are; the library otherwise fades them toward the surface.
   unsafeCSS:
-    '[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}'
+    '[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}pre,code,[data-line]{font-feature-settings:"calt" 1,"liga" 1}'
 } as const satisfies FileDiffOptions<undefined, undefined>
 
 /** Chat tokens for the diff's shadow root; custom properties and color-scheme inherit across it. */

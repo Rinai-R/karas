@@ -3,6 +3,8 @@ import type { NativeChatProviderChoices } from './native-chat-providers'
 export type NativeChatAppearanceSettings = {
   /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
   fontFamily?: string
+  /** Absent: follows editor monospace font (or terminal font when Match terminal interface is on). */
+  codeFontFamily?: string
   /** Chat text size in px, 12–28; absent = 13. Explicit 14 was stored as absent before 13. */
   fontSize?: number
   /** Code text size in px, 10–24; absent = 12. */
@@ -11,6 +13,8 @@ export type NativeChatAppearanceSettings = {
   lineHeight?: number
   /** Transcript and composer width; absent = comfortable (46rem). */
   width?: 'comfortable' | 'wide' | 'full'
+  /** Custom dragged transcript/composer max width in px (520–2400); overrides preset width when set. */
+  contentMaxWidthPx?: number
   /** Chat contrast, 50–150; absent = 100. */
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
@@ -89,14 +93,18 @@ export const DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE = 12
 export const DEFAULT_NATIVE_CHAT_LINE_HEIGHT = 1.5
 export const MIN_NATIVE_CHAT_LINE_HEIGHT = 1.2
 export const MAX_NATIVE_CHAT_LINE_HEIGHT = 2.2
+export const MIN_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX = 520
+export const MAX_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX = 2400
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
 
 const APPEARANCE_SETTING_KEYS = new Set([
   'fontFamily',
+  'codeFontFamily',
   'fontSize',
   'codeFontSize',
   'lineHeight',
   'width',
+  'contentMaxWidthPx',
   'contrast',
   'matchTerminalInterface'
 ])
@@ -130,6 +138,10 @@ export function normalizeNativeChatAppearanceSettings(
   }
   const fontFamily =
     'fontFamily' in value && typeof value.fontFamily === 'string' ? value.fontFamily.trim() : ''
+  const codeFontFamily =
+    'codeFontFamily' in value && typeof value.codeFontFamily === 'string'
+      ? value.codeFontFamily.trim()
+      : ''
   const fontSize = normalizeSize(
     'fontSize' in value ? value.fontSize : undefined,
     MIN_NATIVE_CHAT_FONT_SIZE,
@@ -148,31 +160,50 @@ export function normalizeNativeChatAppearanceSettings(
     'matchTerminalInterface' in value && value.matchTerminalInterface === true
   const width =
     'width' in value && (value.width === 'wide' || value.width === 'full') ? value.width : undefined
+  const rawContentMaxWidthPx = 'contentMaxWidthPx' in value ? value.contentMaxWidthPx : undefined
+  const contentMaxWidthPx =
+    typeof rawContentMaxWidthPx === 'number' && Number.isFinite(rawContentMaxWidthPx)
+      ? Math.min(
+          MAX_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX,
+          Math.max(MIN_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX, Math.round(rawContentMaxWidthPx))
+        )
+      : undefined
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
     ),
     ...(fontFamily ? { fontFamily } : {}),
+    ...(codeFontFamily ? { codeFontFamily } : {}),
     ...(fontSize !== DEFAULT_NATIVE_CHAT_FONT_SIZE ? { fontSize } : {}),
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
+    ...(contentMaxWidthPx !== undefined ? { contentMaxWidthPx } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
     ...(matchTerminalInterface ? { matchTerminalInterface } : {})
   }
   return Object.keys(normalized).length ? normalized : undefined
 }
 
+export type ResolvedNativeChatAppearanceSettings = Omit<
+  Required<NativeChatAppearanceSettings>,
+  'contentMaxWidthPx'
+> & {
+  contentMaxWidthPx: number | undefined
+}
+
 export function resolveNativeChatAppearanceSettings(
   value: unknown
-): Required<NativeChatAppearanceSettings> {
+): ResolvedNativeChatAppearanceSettings {
   const normalized = normalizeNativeChatAppearanceSettings(value)
   return {
     fontFamily: normalized?.fontFamily ?? '',
+    codeFontFamily: normalized?.codeFontFamily ?? '',
     fontSize: normalized?.fontSize ?? DEFAULT_NATIVE_CHAT_FONT_SIZE,
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
+    contentMaxWidthPx: normalized?.contentMaxWidthPx,
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
     matchTerminalInterface: normalized?.matchTerminalInterface ?? false
   }
@@ -188,17 +219,40 @@ export function resolveNativeChatFontSizes(
     | null
     | undefined
 ): { fontSize: number; codeFontSize: number; lineHeightPx: number; matching: boolean } {
+  const normalized = normalizeNativeChatAppearanceSettings(settings?.nativeChatAppearance)
   const appearance = resolveNativeChatAppearanceSettings(settings?.nativeChatAppearance)
   const matching = appearance.matchTerminalInterface
   const terminalFontSize = settings?.terminalFontSize ?? 14
   const fontSize = matching ? terminalFontSize : appearance.fontSize
-  const codeFontSize = matching ? terminalFontSize : appearance.codeFontSize
+  const scaledCodeFontSize = Math.min(
+    MAX_NATIVE_CHAT_CODE_FONT_SIZE,
+    Math.max(MIN_NATIVE_CHAT_CODE_FONT_SIZE, fontSize - 1)
+  )
+  const codeFontSize = matching
+    ? terminalFontSize
+    : (normalized?.codeFontSize ?? scaledCodeFontSize)
   return {
     fontSize,
     codeFontSize,
     lineHeightPx: Math.round((fontSize * 20) / DEFAULT_NATIVE_CHAT_FONT_SIZE),
     matching
   }
+}
+
+export function resolveNativeChatContentWidth(
+  appearance: Pick<ResolvedNativeChatAppearanceSettings, 'width' | 'contentMaxWidthPx'>
+): { maxWidthPx: number; fallbackColumnPx: number; cssValue: string } {
+  const { width, contentMaxWidthPx: custom } = appearance
+  if (custom !== undefined) {
+    return { maxWidthPx: custom, fallbackColumnPx: custom, cssValue: `${custom}px` }
+  }
+  if (width === 'full') {
+    return { maxWidthPx: Number.POSITIVE_INFINITY, fallbackColumnPx: 736, cssValue: '100%' }
+  }
+  if (width === 'wide') {
+    return { maxWidthPx: 960, fallbackColumnPx: 960, cssValue: '60rem' }
+  }
+  return { maxWidthPx: 736, fallbackColumnPx: 736, cssValue: '46rem' }
 }
 
 export function resetNativeChatAppearanceSettings(

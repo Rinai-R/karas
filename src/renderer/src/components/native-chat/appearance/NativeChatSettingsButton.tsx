@@ -130,7 +130,11 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
             key={option.value}
             value={option.value}
             onSelect={() => {
-              void writeNativeChatAppearance((current) => ({ ...current, width: option.value }))
+              void writeNativeChatAppearance((current) => ({
+                ...current,
+                width: option.value,
+                contentMaxWidthPx: undefined
+              }))
             }}
           >
             {option.label}

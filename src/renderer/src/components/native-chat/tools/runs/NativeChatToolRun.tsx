@@ -1,8 +1,8 @@
-import { useContext, useMemo } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
-import { Check } from 'lucide-react'
+import { NativeChatDrawnCheck, NativeChatQuietArc } from '../../motion/NativeChatStreamMotion'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -135,6 +135,14 @@ export function NativeChatToolRun({
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
     [activeTurnIsWorking, blocks, trailing]
   )
+  const [prevLive, setPrevLive] = useState(live)
+  const [justSettled, setJustSettled] = useState(false)
+  if (prevLive !== live) {
+    setPrevLive(live)
+    if (prevLive && !live && runSucceeded) {
+      setJustSettled(true)
+    }
+  }
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
@@ -225,7 +233,11 @@ export function NativeChatToolRun({
             aria-live="polite"
             data-native-chat-tool-run-state={live ? 'live' : 'settled'}
           >
-            {settledHeaderIcon ? (
+            {live ? (
+              <span className="flex h-[1lh] shrink-0 items-center self-start">
+                <NativeChatQuietArc />
+              </span>
+            ) : settledHeaderIcon ? (
               <span className="flex h-[1lh] shrink-0 items-center self-start">
                 <NativeChatToolRunIcon
                   iconName={settledHeaderIcon}
@@ -251,7 +263,7 @@ export function NativeChatToolRun({
             {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
             {!live && runSucceeded ? (
               <span className="flex h-[1lh] shrink-0 items-center self-start">
-                <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
+                <NativeChatDrawnCheck animate={justSettled} />
               </span>
             ) : null}
             {latestCallLabel ? (

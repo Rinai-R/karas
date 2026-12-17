@@ -48,7 +48,7 @@ export function NativeChatTimelineRightSlot({
       {kind === 'chevron' ? (
         <ChevronRight
           className={cn(
-            'size-3.5 shrink-0 transition-transform motion-reduce:transition-none dark:opacity-75',
+            'size-3.5 shrink-0 transition-transform duration-[190ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none dark:opacity-75',
             open && 'rotate-90'
           )}
         />

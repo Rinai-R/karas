@@ -1,5 +1,4 @@
 import type { AcpItemOwnership } from './acp-item-ownership'
-import { z } from 'zod'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   boundToolInput,
@@ -22,31 +21,7 @@ import {
   type AcpToolBackgroundOptions
 } from './acp-tool-background-handoff'
 import { acpToolImagePaths } from './acp-tool-images'
-
-const rawStreamsSchema = z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
-const rawExitCodeSchema = z.looseObject({ exitCode: z.number().int().safe() })
-
-function outputText(update: ToolCallUpdate): string | undefined {
-  const text = update.content?.flatMap((block) =>
-    block.type === 'content' && block.content.type === 'text' ? [block.content.text] : []
-  )
-  if (text?.length) {
-    return text.join('\n')
-  }
-  if (update.rawOutput === undefined) {
-    return undefined
-  }
-  if (typeof update.rawOutput === 'string') {
-    return update.rawOutput
-  }
-  const streams = rawStreamsSchema.safeParse(update.rawOutput)
-  if (streams.success && (streams.data.stdout !== undefined || streams.data.stderr !== undefined)) {
-    return [streams.data.stdout, streams.data.stderr]
-      .filter((value) => value !== undefined)
-      .join('\n')
-  }
-  return JSON.stringify(update.rawOutput) ?? ''
-}
+import { extractAcpToolExecutionMeta, extractAcpToolOutputText } from './acp-tool-raw-output'
 
 // A pending call is waiting to start, often on a person's approval.
 type ToolSnapshot = {
@@ -143,7 +118,7 @@ export class AcpToolTimeline {
     at: number,
     isKnownTask?: (taskId: string) => boolean
   ): AcpBackgroundTaskUpdate | undefined {
-    return this.backgrounded.update(raw, dialect, at, outputText, isKnownTask)
+    return this.backgrounded.update(raw, dialect, at, extractAcpToolOutputText, isKnownTask)
   }
 
   join(toolCallId: string): ProviderTimelineJoin {
@@ -168,9 +143,12 @@ export class AcpToolTimeline {
     const previous = this.tools.get(update.toolCallId)
     const held = this.whole.get(update.toolCallId)
     const input = update.rawInput === undefined ? held?.input : update.rawInput
-    const suppliedOutput = outputText(update)
+    const suppliedOutput = extractAcpToolOutputText(update)
     const output = suppliedOutput ?? held?.output
-    const exitCode = rawExitCodeSchema.safeParse(update.rawOutput).data?.exitCode
+    const rawMeta = extractAcpToolExecutionMeta(update.rawOutput)
+    const exitCode = rawMeta?.exitCode
+    const durationMs = rawMeta?.durationMs ?? previous?.body.durationMs
+    const commandSteps = rawMeta?.commandSteps ?? previous?.body.commandSteps
     const state =
       update.status === 'completed'
         ? 'completed'
@@ -204,6 +182,8 @@ export class AcpToolTimeline {
             : input,
       state,
       ...(exitCode === undefined ? {} : { exitCode }),
+      ...(durationMs === undefined ? {} : { durationMs }),
+      ...(commandSteps === undefined ? {} : { commandSteps }),
       ...(output === undefined
         ? previous?.body.output
           ? { output: previous.body.output }

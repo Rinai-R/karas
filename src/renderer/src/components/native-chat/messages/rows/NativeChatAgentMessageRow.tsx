@@ -4,6 +4,7 @@ import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration
 import { cn } from '@/lib/class-names'
 import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { NativeChatExpandable } from '../disclosure/NativeChatExpandable'
 import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
@@ -312,16 +313,18 @@ export function NativeChatAgentMessageRow({
           ) : null}
         </span>
       </div>
-      {shown ? (
-        <NativeChatEventDetails
-          id={detailsId}
-          clamp={clampDetails}
-          findActive={findActive}
-          rows={detailsAreRows}
-        >
-          {timestamp !== null ? <NativeChatMessageTimestamp timestamp={timestamp} /> : null}
-          {details}
-        </NativeChatEventDetails>
+      {toggles ? (
+        <NativeChatExpandable open={shown}>
+          <NativeChatEventDetails
+            id={detailsId}
+            clamp={clampDetails}
+            findActive={findActive}
+            rows={detailsAreRows}
+          >
+            {timestamp !== null ? <NativeChatMessageTimestamp timestamp={timestamp} /> : null}
+            {details}
+          </NativeChatEventDetails>
+        </NativeChatExpandable>
       ) : null}
     </div>
   )

@@ -30,21 +30,20 @@ function CodeSegment({
     return (
       <div
         className={cn(
-          scrollable ? 'max-h-96 overflow-auto scrollbar-sleek' : 'overflow-x-auto scrollbar-sleek',
-          isError && 'bg-destructive/5'
+          scrollable ? 'max-h-96 overflow-auto scrollbar-sleek' : 'overflow-x-auto scrollbar-sleek'
         )}
       >
         <div className="flex min-w-full w-max items-stretch">
           <div
             aria-hidden="true"
-            className="shrink-0 select-none border-r border-chat-code-border/60 py-2 pl-2.5 pr-2.5 text-right font-mono text-chat-code leading-relaxed whitespace-pre tabular-nums text-chat-foreground-faint"
+            className="shrink-0 select-none py-1.5 pl-2 pr-3 text-right font-mono text-chat-code leading-relaxed whitespace-pre tabular-nums text-chat-foreground-faint/80"
           >
             {lineNumbers.join('\n')}
           </div>
           <pre
             data-native-chat-code-content
             className={cn(
-              'min-w-0 flex-1 px-3 py-2 font-mono text-chat-code leading-relaxed whitespace-pre',
+              'min-w-0 flex-1 py-1.5 pr-2 font-mono text-chat-code leading-relaxed whitespace-pre',
               isError ? 'text-destructive' : 'text-chat-foreground'
             )}
           >
@@ -58,9 +57,9 @@ function CodeSegment({
     <pre
       data-native-chat-code-content
       className={cn(
-        'px-3 py-2 font-mono text-chat-code leading-relaxed whitespace-pre',
-        scrollable ? 'max-h-96 overflow-auto scrollbar-sleek' : 'overflow-x-auto scrollbar-sleek',
-        isError ? 'bg-destructive/5 text-destructive' : 'text-chat-foreground'
+        'px-2 py-1.5 font-mono text-chat-code leading-relaxed whitespace-pre-wrap break-words',
+        scrollable ? 'max-h-96 overflow-y-auto scrollbar-sleek' : undefined,
+        isError ? 'text-destructive' : 'text-chat-foreground'
       )}
     >
       {content}

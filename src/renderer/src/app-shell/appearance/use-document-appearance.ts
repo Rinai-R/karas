@@ -8,7 +8,11 @@ import { rebuildAllTerminalWebglRenderers } from '@/lib/pane-manager/pane-manage
 import { applyThemeBackground } from './theme-background'
 import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
-import { useWindowActive } from '../../lib/window-activity/use-window-active'
+import {
+  onWindowActiveChange,
+  readWindowActive,
+  useWindowActive
+} from '../../lib/window-activity/use-window-active'
 import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
 import {
   findCodeEditorTheme,
@@ -31,6 +35,11 @@ import { usePluginFontRegistration } from '../../store/plugins/appearance/plugin
 import { scheduleRuntimeGraphSync } from '../../runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
+import {
+  normalizeWindowChromeOpacity,
+  resolveWindowBlurVibrancy
+} from '../../../../shared/app-lifecycle/windows/window-material'
+import { syncWindowBlurVibrancy } from './window-material-runtime'
 
 export function useDocumentAppearance(): void {
   const {
@@ -65,12 +74,33 @@ export function useDocumentAppearance(): void {
     'settings',
     (settings) => settings?.terminalBackgroundOpacity ?? 1
   )
+  const blurVibrancy = useAppStoreKey('settings', (settings) => resolveWindowBlurVibrancy(settings))
+  const chromeTranslucent = useAppStoreKey(
+    'settings',
+    (settings) => settings?.windowChromeTranslucent !== false
+  )
+  const chromeOpacity = useAppStoreKey(
+    'settings',
+    (settings) => normalizeWindowChromeOpacity(settings?.windowChromeOpacity) ?? surfaceOpacity
+  )
   useEffect(() => {
     document.documentElement.style.setProperty(
       '--orca-window-surface-opacity',
       String(surfaceOpacity)
     )
   }, [surfaceOpacity])
+  useEffect(() => {
+    syncWindowBlurVibrancy(blurVibrancy)
+  }, [blurVibrancy])
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty('--orca-window-chrome-opacity', String(chromeOpacity))
+    if (chromeTranslucent && chromeOpacity < 1) {
+      root.dataset.windowChromeTranslucent = 'true'
+    } else {
+      delete root.dataset.windowChromeTranslucent
+    }
+  }, [chromeOpacity, chromeTranslucent])
   // Why re-parse: the theme list keeps the registration as received, and a newer host may send
   // a background this build cannot paint; it must drop to no image, never reach CSS.
   const registeredBackground = pluginTheme?.background
@@ -140,6 +170,26 @@ export function useDocumentAppearance(): void {
     paintsBackground && !reduceMotion && themeBackground?.videoUrl ? themeBackground : null
   // Why only while active: each frame costs a decode and a window composite, even unfocused.
   const windowActive = useWindowActive(video !== null)
+  useEffect(() => {
+    const syncWindowInactive = (): void => {
+      const mainActive = readWindowActive()
+      const inactive = mainActive !== null ? !mainActive : !document.hasFocus()
+      if (inactive) {
+        document.documentElement.dataset.windowInactive = 'true'
+      } else {
+        delete document.documentElement.dataset.windowInactive
+      }
+    }
+    syncWindowInactive()
+    const unsubscribe = onWindowActiveChange(syncWindowInactive)
+    window.addEventListener('focus', syncWindowInactive)
+    window.addEventListener('blur', syncWindowInactive)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('focus', syncWindowInactive)
+      window.removeEventListener('blur', syncWindowInactive)
+    }
+  }, [])
   useEffect(() => {
     if (pluginThemesLoaded) {
       syncThemeBackgroundVideo(video, windowActive)

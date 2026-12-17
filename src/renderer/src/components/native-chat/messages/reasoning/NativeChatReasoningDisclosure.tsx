@@ -3,7 +3,7 @@ import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatPacedMarkdown } from '../../markdown/NativeChatPacedMarkdown'
 
-/** Bound reasoning height so expanded streaming output cannot grow the transcript indefinitely. */
+/** Render reasoning inline without an internal scroll box, matching TUI transcript flow. */
 export function NativeChatReasoningBody({
   markdown,
   rowKey,
@@ -25,10 +25,7 @@ export function NativeChatReasoningBody({
     linkifyFilePaths: true
   }
   return (
-    <div
-      data-native-chat-message-tone="faint"
-      className="scrollbar-sleek mt-1 max-h-80 overflow-y-auto pl-5.5 text-chat-foreground-faint"
-    >
+    <div data-native-chat-message-tone="faint" className="mt-1 pl-5.5 text-chat-foreground-faint">
       {/* Reasoning steps on the reveal clock, so a slow-to-draw block backs off as replies do; it
           stays mounted as it ends, keeping a reader's selection. */}
       {rowKey !== undefined ? (

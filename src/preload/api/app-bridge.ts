@@ -48,6 +48,8 @@ export const appApi = {
   getLocalHostname: (): Promise<string> => ipcRenderer.invoke('app:getLocalHostname'),
   setWindowMaterialSuppressed: (suppressed: boolean): Promise<void> =>
     ipcRenderer.invoke('app:setWindowMaterialSuppressed', suppressed),
+  setWindowBlurVibrancy: (vibrancy): Promise<void> =>
+    ipcRenderer.invoke('app:setWindowBlurVibrancy', vibrancy),
   relaunch: (): Promise<void> =>
     prepareAndInvokeAppRestart(
       window,

@@ -9,17 +9,19 @@ import {
 } from '@pierre/diffs'
 import type { Theme } from '@pierre/highlights/core'
 import {
+  CHAT_SYNTAX_DARK_THEME_ID,
+  CHAT_SYNTAX_LIGHT_THEME_ID,
+  CHAT_SYNTAX_THEMES
+} from '@/lib/syntax-highlighting/chat-syntax-themes'
+import {
   ensurePierreHighlightsLoaded,
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 
-const LIGHT_THEME = 'orca-chat-light-plus'
-const DARK_THEME = 'orca-chat-dark-plus'
-
 /** Shared by the in-page renderer and the pool. */
 export const NATIVE_CHAT_DIFF_RENDER_OPTIONS = {
-  theme: { light: LIGHT_THEME, dark: DARK_THEME },
+  theme: { light: CHAT_SYNTAX_LIGHT_THEME_ID, dark: CHAT_SYNTAX_DARK_THEME_ID },
   preferredHighlighter: 'highlights',
   // Longer changed-line pairs get no word marks; the WASM diff keeps shorter ones under a millisecond.
   maxLineDiffLength: 300
@@ -46,11 +48,11 @@ function withChatForeground(theme: Theme): Theme {
   }
 }
 
-for (const [name, load] of [
-  [LIGHT_THEME, () => import('@pierre/highlights/themes/light-plus')],
-  [DARK_THEME, () => import('@pierre/highlights/themes/dark-plus')]
+for (const [name, theme] of [
+  [CHAT_SYNTAX_LIGHT_THEME_ID, CHAT_SYNTAX_THEMES.light],
+  [CHAT_SYNTAX_DARK_THEME_ID, CHAT_SYNTAX_THEMES.dark]
 ] as const) {
-  registerCustomTheme(name, async () => withChatForeground((await load()).default), 'zed')
+  registerCustomTheme(name, async () => withChatForeground(theme), 'zed')
 }
 
 type SharedPool = {
@@ -154,7 +156,7 @@ export function warmNativeChatDiffHighlighter(path: string): void {
   ensurePierreHighlightsLoaded()
     .then(() =>
       preloadHighlighter({
-        themes: [LIGHT_THEME, DARK_THEME],
+        themes: [CHAT_SYNTAX_LIGHT_THEME_ID, CHAT_SYNTAX_DARK_THEME_ID],
         langs: [language],
         preferredHighlighter: NATIVE_CHAT_DIFF_RENDER_OPTIONS.preferredHighlighter
       })

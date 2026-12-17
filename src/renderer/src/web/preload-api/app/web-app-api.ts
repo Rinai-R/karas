@@ -27,6 +27,7 @@ export function createWebAppApi(): Partial<PreloadApi> {
       getFeatureWallAssetBaseUrl: () => Promise.resolve('/'),
       getLocalHostname: () => Promise.resolve(''),
       setWindowMaterialSuppressed: () => Promise.resolve(),
+      setWindowBlurVibrancy: () => Promise.resolve(),
       relaunch: () => Promise.resolve(window.location.reload()),
       restart: () => Promise.resolve(window.location.reload()),
       // The browser client has no installed bundle and no companion windows.

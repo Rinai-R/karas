@@ -39,7 +39,7 @@ export function NativeChatApprovalDetail({
         {hasMore ? (
           <CollapsibleTrigger ref={triggerRef} variant="row">
             {t('components.native-chat.notices.details', 'Details')}
-            <ChevronDown className="size-4 group-data-[state=open]:rotate-180" />
+            <ChevronDown className="size-4 transition-transform duration-[190ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none group-data-[state=open]:rotate-180" />
           </CollapsibleTrigger>
         ) : null}
         {!expanded ? (
@@ -51,7 +51,7 @@ export function NativeChatApprovalDetail({
             {preview}
           </div>
         ) : null}
-        <CollapsibleContent>
+        <CollapsibleContent animation="height">
           <div
             data-native-chat-approval-detail="true"
             data-native-chat-code-content

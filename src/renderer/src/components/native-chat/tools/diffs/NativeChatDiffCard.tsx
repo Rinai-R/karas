@@ -77,27 +77,22 @@ export function NativeChatDiffCard({
       <div
         ref={cardRef}
         data-native-chat-diff-flow-card
-        className="group/diff-card min-w-0 overflow-hidden rounded-md border border-chat-code-border bg-chat-code-surface"
+        className="group/diff-card min-w-0 bg-transparent"
       >
-        <div
-          className={cn(
-            'flex min-h-7 items-center gap-1 pr-1.5',
-            expanded && hasBody && 'border-b border-chat-code-border'
-          )}
-        >
+        <div className="flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20">
           <button
             type="button"
             onClick={() => hasBody && setExpanded(!expanded)}
             onPointerEnter={warm}
             onFocus={warm}
             className={cn(
-              'flex min-h-7 min-w-0 flex-1 items-center gap-1.5 px-2.5 py-1 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              'flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
               hasBody ? 'cursor-pointer' : 'cursor-default'
             )}
             aria-expanded={hasBody ? expanded : undefined}
           >
             <VerbIcon kind={file.changeKind} />
-            <span className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-x-clip">
+            <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
               <span className="shrink-0 text-chat-foreground-faint">
                 {nativeChatToolRowVerb(file.changeKind, t)}
               </span>
@@ -126,18 +121,18 @@ export function NativeChatDiffCard({
                 </span>
               ) : null}
             </span>
-            <span className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+            <span className="flex shrink-0 items-center gap-2 pl-1.5">
               <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
-              {hasBody ? (
-                <ChevronRight
-                  aria-hidden="true"
-                  className={cn(
-                    'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-                    expanded && 'rotate-90'
-                  )}
-                />
-              ) : null}
             </span>
+            {hasBody ? (
+              <ChevronRight
+                aria-hidden="true"
+                className={cn(
+                  'ml-auto size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
+                  expanded && 'rotate-90'
+                )}
+              />
+            ) : null}
           </button>
           <NativeChatCopyButton
             text={copyText}
@@ -147,27 +142,29 @@ export function NativeChatDiffCard({
         </div>
         {hasBody ? (
           <NativeChatExpandable open={expanded}>
-            <RecoverableRenderErrorBoundary
-              boundaryId="native-chat.diff-card-body"
-              surface="terminal-workbench"
-              resetKey={file.path}
-              fallback={() => (
-                <div className="max-h-96 overflow-auto scrollbar-sleek">
-                  <NativeChatDiffView
-                    embedded
-                    lines={file.lines.map((line) =>
-                      line.kind === 'gap'
-                        ? { kind: 'meta', text: '⋯' }
-                        : { kind: line.kind, text: line.text }
-                    )}
-                  />
-                </div>
-              )}
-            >
-              <Suspense fallback={null}>
-                <NativeChatDiffCardBody file={file} embedded />
-              </Suspense>
-            </RecoverableRenderErrorBoundary>
+            <div className="ml-2 mt-1 border-l border-chat-code-border pl-2">
+              <RecoverableRenderErrorBoundary
+                boundaryId="native-chat.diff-card-body"
+                surface="terminal-workbench"
+                resetKey={file.path}
+                fallback={() => (
+                  <div className="max-h-96 overflow-auto scrollbar-sleek">
+                    <NativeChatDiffView
+                      embedded
+                      lines={file.lines.map((line) =>
+                        line.kind === 'gap'
+                          ? { kind: 'meta', text: '⋯' }
+                          : { kind: line.kind, text: line.text }
+                      )}
+                    />
+                  </div>
+                )}
+              >
+                <Suspense fallback={null}>
+                  <NativeChatDiffCardBody file={file} embedded />
+                </Suspense>
+              </RecoverableRenderErrorBoundary>
+            </div>
           </NativeChatExpandable>
         ) : null}
       </div>

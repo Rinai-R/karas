@@ -4,6 +4,7 @@ import { useNativeChatTranscriptResize } from './use-native-chat-transcript-resi
 import { useNativeChatForwardedScroll } from './use-native-chat-forwarded-scroll'
 
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useSmoothBottomGlide } from '../../motion/native-chat-smooth-glide'
 import type { UIEventHandler } from 'react'
 import {
   distanceFromBottom,
@@ -80,7 +81,10 @@ export function useNativeChatTranscriptScroll({
     [scrollRef, setShowJump]
   )
 
+  const smoothGlide = useSmoothBottomGlide(performApplicationScroll, scrollToEnd)
+
   const leaveEnd = useCallback(() => {
+    smoothGlide.cancel()
     followingRef.current = false
     onLeaveEnd?.()
     const element = scrollRef.current
@@ -90,7 +94,7 @@ export function useNativeChatTranscriptScroll({
     // Replace a pending virtualizer target before the browser applies the gesture.
     reconcileReaderScroll(true)
     syncScrollState()
-  }, [onLeaveEnd, reconcileReaderScroll, scrollRef, syncScrollState])
+  }, [onLeaveEnd, reconcileReaderScroll, scrollRef, smoothGlide, syncScrollState])
 
   const { clearForwardedScroll, observeForwardedMovement, forwardedGesture, deferPinIfForwarding } =
     useNativeChatForwardedScroll({
@@ -110,15 +114,32 @@ export function useNativeChatTranscriptScroll({
     leaveEnd()
   }, [clearForwardedScroll, leaveEnd])
 
-  const scrollToEndWhenMeasurable = useCallback(() => {
-    if (isVisibleRef.current && hasMeasurableViewport(scrollRef.current)) {
-      if (deferPinIfForwarding()) {
+  const pinToEnd = useCallback(
+    (glide: boolean) => {
+      const element = scrollRef.current
+      if (!isVisibleRef.current || !hasMeasurableViewport(element) || deferPinIfForwarding()) {
         return
       }
       clearForwardedScroll()
-      performApplicationScroll(scrollToEnd)
-    }
-  }, [clearForwardedScroll, deferPinIfForwarding, performApplicationScroll, scrollRef, scrollToEnd])
+      if (glide && isWorking && element) {
+        smoothGlide.glideToEnd(element)
+      } else {
+        smoothGlide.cancel()
+        performApplicationScroll(scrollToEnd)
+      }
+    },
+    [
+      clearForwardedScroll,
+      deferPinIfForwarding,
+      isWorking,
+      performApplicationScroll,
+      scrollRef,
+      scrollToEnd,
+      smoothGlide
+    ]
+  )
+  const scrollToEndWhenMeasurable = useCallback(() => pinToEnd(false), [pinToEnd])
+  const glideToEndOnGrowth = useCallback(() => pinToEnd(true), [pinToEnd])
 
   const onScroll = useCallback<UIEventHandler<HTMLDivElement>>(
     (event) => {
@@ -268,7 +289,7 @@ export function useNativeChatTranscriptScroll({
     isVisibleRef,
     observeResize: readerReturn.observeResize,
     followingRef,
-    scrollToEndWhenMeasurable,
+    scrollToEndWhenMeasurable: glideToEndOnGrowth,
     syncScrollState
   })
 

@@ -5,6 +5,7 @@ import type {
   isSupportedLanguage as IsSupportedLanguageFn
 } from '@pierre/highlights/core'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { CHAT_SYNTAX_THEMES } from './chat-syntax-themes'
 import { ensurePierreHighlightsLoaded } from './pierre-highlights-loader'
 import type { SyntaxColorScheme } from './syntax-color-scheme'
 
@@ -126,13 +127,10 @@ let loadFailureLogged = false
 function loadRuntime(): Promise<HighlightsRuntime> {
   runtimePromise ??= Promise.all([
     import('@pierre/highlights/core'),
-    ensurePierreHighlightsLoaded(),
-    import('@pierre/highlights/themes/light-plus'),
-    import('@pierre/highlights/themes/dark-plus')
+    ensurePierreHighlightsLoaded()
   ])
-    .then(([highlights, , lightModule, darkModule]) => {
-      const light = lightModule.default
-      const dark = darkModule.default
+    .then(([highlights]) => {
+      const { light, dark } = CHAT_SYNTAX_THEMES
       return {
         LiveTokenizer: highlights.LiveTokenizer,
         codeToTokens: highlights.codeToTokens,

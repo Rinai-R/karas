@@ -6,5 +6,15 @@ export const toolMetadataFields = () => ({
   exitCode: z.number().int().optional(),
   durationMs: z.number().nonnegative().optional(),
   webSearchResults: z.array(z.object({ title: z.string(), url: z.string() })).optional(),
+  commandSteps: z
+    .array(
+      z.object({
+        command: z.string(),
+        state: z.enum(['pending', 'running', 'completed', 'failed', 'skipped']),
+        durationMs: z.number().nonnegative().optional(),
+        exitCode: z.number().int().optional()
+      })
+    )
+    .optional(),
   outputImagePaths: z.array(z.string()).optional()
 })
