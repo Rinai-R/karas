@@ -42,14 +42,23 @@ export function NativeChatContextMenuTargetItems({
   rewind: NativeChatRewindSurface | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { quoteText, link, codeText, messageText, rewindItemId, slackPostedItemId, replyTo } =
-    target
+  const {
+    quoteText,
+    sideChatQuoteText,
+    link,
+    codeText,
+    messageText,
+    rewindItemId,
+    slackPostedItemId,
+    replyTo
+  } = target
   const slackMirror = useNativeChatSlackMirrorContext()
   const linkRows = link ? [link.primary, link.alternate, ...(link.secondaryActions ?? [])] : []
+  const sideChatText = sideChatQuoteText ?? quoteText
   return (
     <>
-      {quoteText && onQuoteToSideChat ? (
-        <DropdownMenuItem onSelect={() => onQuoteToSideChat(quoteText)}>
+      {sideChatText && onQuoteToSideChat ? (
+        <DropdownMenuItem onSelect={() => onQuoteToSideChat(sideChatText)}>
           <MessagesSquare />
           {t('components.native-chat.sideChat.askSelection', 'Start side chat')}
         </DropdownMenuItem>

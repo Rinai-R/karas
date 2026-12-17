@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   closeNativeChatSideChat,
   minimizeNativeChatSideChat,
@@ -9,9 +10,11 @@ import {
 import {
   getNativeChatSideChatEntry,
   getNativeChatSideChatForSource,
+  isMinimizedSideChatTab,
   promoteNativeChatSideChat,
   registerNativeChatSideChat,
   resetNativeChatSideChatRegistryForTests,
+  setNativeChatSideChatMinimized,
   setNativeChatSideChatWorking
 } from './native-chat-side-chat-registry'
 
@@ -27,8 +30,23 @@ const WT = 'wt-1'
 const SOURCE_TAB = 'tab-main'
 const SIDE_TAB = 'tab-side'
 
+function makeChatTab(id: string, groupId: string, entityId: string): Tab {
+  return {
+    id,
+    entityId,
+    worktreeId: WT,
+    contentType: 'agent-session',
+    label: id,
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1,
+    groupId
+  }
+}
+
 describe('native-chat-side-chat-registry', () => {
-  const activateTab = vi.fn()
+  const activateTab = vi.fn<ReturnType<typeof useAppStore.getState>['activateTab']>()
 
   beforeEach(() => {
     resetNativeChatSideChatRegistryForTests()
@@ -36,11 +54,11 @@ describe('native-chat-side-chat-registry', () => {
     moveTabToNewPaneColumn.mockClear()
     activateTab.mockClear()
     useAppStore.setState({
-      activateTab: activateTab as never,
+      activateTab,
       unifiedTabsByWorktree: {
         [WT]: [
-          { id: SOURCE_TAB, groupId: 'g-left', entityId: 'sess-main' } as never,
-          { id: SIDE_TAB, groupId: 'g-right', entityId: 'sess-side' } as never
+          makeChatTab(SOURCE_TAB, 'g-left', 'sess-main'),
+          makeChatTab(SIDE_TAB, 'g-right', 'sess-side')
         ]
       },
       layoutByWorktree: {
@@ -130,10 +148,33 @@ describe('native-chat-side-chat-registry', () => {
     })
     useAppStore.setState({
       unifiedTabsByWorktree: {
-        [WT]: [{ id: SOURCE_TAB, groupId: 'g-left', entityId: 'sess-main' } as never]
+        [WT]: [makeChatTab(SOURCE_TAB, 'g-left', 'sess-main')]
       }
     })
     expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
     expect(getNativeChatSideChatForSource(SOURCE_TAB)).toBeUndefined()
+  })
+
+  it('unhides a minimized side chat when its main source tab is closed', () => {
+    registerNativeChatSideChat({
+      sourceTabId: SOURCE_TAB,
+      worktreeId: WT,
+      sideTabId: SIDE_TAB,
+      sessionId: 'sess-side'
+    })
+    setNativeChatSideChatMinimized(SIDE_TAB, true)
+    expect(isMinimizedSideChatTab(SIDE_TAB)).toBe(true)
+
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        [WT]: [makeChatTab(SIDE_TAB, 'g-left', 'sess-side')]
+      }
+    })
+
+    expect(isMinimizedSideChatTab(SIDE_TAB)).toBe(false)
+    expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
+    // Verify dead entries are pruned from sessionStorage so reloads do not resurrect them.
+    const persisted = window.sessionStorage.getItem('orca.native-chat.side-chat.links.v1')
+    expect(persisted).toBe('[]')
   })
 })

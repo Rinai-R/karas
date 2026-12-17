@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { findSiblingGroupId } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { findStructuredLaunchTab } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
@@ -15,6 +16,7 @@ import { registerNativeChatSideChat } from './native-chat-side-chat-registry'
 // Moving a late tab would yank a pane the user may already be reading.
 const SIDE_CHAT_MOVE_MS = 5_000
 const SIDE_CHAT_WATCH_MS = 60_000
+const SEAM_SIDE_CHAT_TAB_FIELDS = ['unifiedTabsByWorktree'] as const
 
 type SideChat = { sessionId: string; executionHostId: ExecutionHostId }
 type SelectionState = Pick<AppState, 'activeGroupIdByWorktree' | 'groupsByWorktree'>
@@ -78,11 +80,7 @@ export function beginNativeChatSideChatPlacement(
       }
     }
   }
-  const place = (tabId: string): void => {
-    if (retired) {
-      return
-    }
-    forkTabId = tabId
+  const registerPlacedSideChat = (tabId: string): void => {
     if (chat) {
       registerNativeChatSideChat({
         sourceTabId,
@@ -91,6 +89,13 @@ export function beginNativeChatSideChatPlacement(
         sessionId: chat.sessionId
       })
     }
+  }
+  const place = (tabId: string): void => {
+    registerPlacedSideChat(tabId)
+    if (retired) {
+      return
+    }
+    forkTabId = tabId
     const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []
     const fork = tabs.find((tab) => tab.id === tabId)
     const sourceGroupId = tabs.find((tab) => tab.id === sourceTabId)?.groupId
@@ -124,10 +129,26 @@ export function beginNativeChatSideChatPlacement(
           completion
         })
   }
+  let registered = false
+  const tryRegisterOnly = (): void => {
+    if (registered || !chat) {
+      return
+    }
+    const tab = findStructuredLaunchTab({ worktreeId, ...chat })
+    if (tab) {
+      registered = true
+      registerPlacedSideChat(tab.id)
+      unsubscribeRegistration()
+      clearTimeout(registrationExpiry)
+    }
+  }
   const lookUp = (): void => {
     const tab = chat && findStructuredLaunchTab({ worktreeId, ...chat })
     if (tab) {
       lookingUp = false
+      registered = true
+      unsubscribeRegistration()
+      clearTimeout(registrationExpiry)
       // Main may still be drawing it; place the tab its frame shows.
       afterPendingTab(tab.id, (drawn) => (drawn ? place(drawn) : retire()))
     }
@@ -158,14 +179,27 @@ export function beginNativeChatSideChatPlacement(
     }
   }
   const unsubscribe = useAppStore.subscribe(onChange)
+  let unsubscribeRegistration: () => void = () => {}
   let expiry: ReturnType<typeof setTimeout> | undefined
+  let registrationExpiry: ReturnType<typeof setTimeout> | undefined
   return {
     settle: (next) => {
-      if (retired || chat || !next) {
+      if (chat || !next) {
         retire()
         return
       }
       chat = next
+      if (retired) {
+        // Even when focus moved away before the fork settled, still link the side tab once drawn.
+        unsubscribeRegistration = subscribeAppStoreKeys(SEAM_SIDE_CHAT_TAB_FIELDS, () => {
+          tryRegisterOnly()
+        })
+        registrationExpiry = setTimeout(() => {
+          unsubscribeRegistration()
+        }, SIDE_CHAT_WATCH_MS)
+        tryRegisterOnly()
+        return
+      }
       settledAt = Date.now()
       // However long the fork took to open, its tab gets the same time to be drawn and moved.
       // Main never drew or answered its move: select it where Fork put it.

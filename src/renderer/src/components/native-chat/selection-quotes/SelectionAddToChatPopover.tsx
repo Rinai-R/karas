@@ -15,6 +15,8 @@ const DOUBLE_CLICK_SETTLE_MS = 500
 // Window-focus events fire milliseconds before the activating click's pointerdown/mousedown on macOS.
 const WINDOW_ACTIVATE_CLICK_GRACE_MS = 220
 
+const SELECTION_RECT_HIT_SLOP_PX = 4
+
 function isInteractivePressTarget(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
@@ -24,8 +26,31 @@ function isInteractivePressTarget(target: EventTarget | null): boolean {
   )
 }
 
+function isPointInsideSelection(root: HTMLElement, x: number, y: number): boolean {
+  const selection = window.getSelection()
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    return false
+  }
+  const range = selection.getRangeAt(0)
+  if (!root.contains(range.commonAncestorContainer)) {
+    return false
+  }
+  const rects = Array.from(range.getClientRects())
+  const candidates = rects.length > 0 ? rects : [range.getBoundingClientRect()]
+  return candidates.some(
+    (rect) =>
+      rect.width > 0 &&
+      rect.height > 0 &&
+      x >= rect.left - SELECTION_RECT_HIT_SLOP_PX &&
+      x <= rect.right + SELECTION_RECT_HIT_SLOP_PX &&
+      y >= rect.top - SELECTION_RECT_HIT_SLOP_PX &&
+      y <= rect.bottom + SELECTION_RECT_HIT_SLOP_PX
+  )
+}
+
 type QuoteRequest = {
   text: string
+  canAdd: boolean
   anchor: { getBoundingClientRect: () => DOMRect; contextElement?: Element }
 }
 
@@ -41,7 +66,7 @@ function resolveSelectionActionFontSize(root: HTMLElement | null): number {
   return Math.min(18, Math.max(12.5, Math.round(parsed * 0.92 * 2) / 2))
 }
 
-export type QuotableSelection = { text: string; range: Range }
+export type QuotableSelection = { text: string; range: Range; canAdd?: boolean }
 
 /** Non-modal selection toolbar anchored above a settled selection via @floating-ui/dom. */
 export function SelectionAddToChatPopover({
@@ -70,6 +95,7 @@ export function SelectionAddToChatPopover({
     (s) => resolveNativeChatFontSizes(s).fontSize
   )
   const contentRef = useRef<HTMLDivElement>(null)
+  const dismissRef = useRef<() => void>(() => setRequest(null))
   // Why: inline callbacks must not re-install the document listeners every render.
   const readLatestQuotable = useEffectEvent(readQuotable)
   const settleSelection = useEffectEvent((root: HTMLElement) => onSelectionSettled?.(root))
@@ -85,27 +111,18 @@ export function SelectionAddToChatPopover({
       baseline = ends
       movedSinceBaseline = false
     }
-    let timer: number | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
     let offered: string | null = null
     let windowInactive = !document.hasFocus() || readWindowActive() === false
-    let activatingClickPending = false
-    let activatingClickTimer: number | undefined
+    let activatingGraceUntil = 0
     let preservingActivatingPress = false
-    const clearActivatingGrace = (): void => {
-      activatingClickPending = false
-      window.clearTimeout(activatingClickTimer)
-    }
     const syncWindowActivity = (): void => {
       const mainActive = readWindowActive()
       const nextInactive = mainActive !== null ? !mainActive : !document.hasFocus()
       if (windowInactive && !nextInactive) {
-        activatingClickPending = true
-        window.clearTimeout(activatingClickTimer)
-        activatingClickTimer = window.setTimeout(() => {
-          activatingClickPending = false
-        }, WINDOW_ACTIVATE_CLICK_GRACE_MS)
+        activatingGraceUntil = Date.now() + WINDOW_ACTIVATE_CLICK_GRACE_MS
       } else if (nextInactive) {
-        clearActivatingGrace()
+        activatingGraceUntil = 0
       }
       windowInactive = nextInactive
     }
@@ -114,34 +131,46 @@ export function SelectionAddToChatPopover({
       setRequest(next)
     }
     const close = (): void => {
-      window.clearTimeout(timer)
+      clearTimeout(timer)
       show(null)
     }
+    dismissRef.current = close
     const onPointerDown = (event: PointerEvent): void => {
       if (event.target instanceof Node && contentRef.current?.contains(event.target)) {
         preservingActivatingPress = false
-        clearActivatingGrace()
+        activatingGraceUntil = 0
         return
       }
-      const isActivating = windowInactive || activatingClickPending
+      const isActivating = windowInactive || Date.now() <= activatingGraceUntil
+      const insideSelection =
+        event.target instanceof Node &&
+        root.contains(event.target) &&
+        isPointInsideSelection(root, event.clientX, event.clientY)
       if (
         event.button === 0 &&
         offered !== null &&
         isActivating &&
+        insideSelection &&
         !isInteractivePressTarget(event.target)
       ) {
-        // First left-click back into an unfocused window restores focus while keeping selection + toolbar.
+        // First left-click back onto the active chat selection restores focus while keeping selection + toolbar.
         preservingActivatingPress = true
-        clearActivatingGrace()
+        activatingGraceUntil = 0
         return
       }
       preservingActivatingPress = false
-      clearActivatingGrace()
+      activatingGraceUntil = 0
       close()
       resetBaseline()
     }
     const onMouseDown = (event: MouseEvent): void => {
-      if (preservingActivatingPress && event.button === 0) {
+      if (
+        preservingActivatingPress &&
+        event.button === 0 &&
+        event.target instanceof Node &&
+        root.contains(event.target) &&
+        isPointInsideSelection(root, event.clientX, event.clientY)
+      ) {
         // Prevent Chromium from collapsing the text selection on the focus-restoring click.
         event.preventDefault()
       }
@@ -153,16 +182,17 @@ export function SelectionAddToChatPopover({
       }
       resetBaseline(live)
       settleSelection(root)
-      window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
         const quotable = readLatestQuotable(root)
         if (!quotable) {
           show(null)
           return
         }
-        const { text, range } = quotable
+        const { text, range, canAdd = true } = quotable
         show({
           text,
+          canAdd,
           anchor: {
             getBoundingClientRect: () => {
               const now = range.getBoundingClientRect()
@@ -215,8 +245,10 @@ export function SelectionAddToChatPopover({
     document.addEventListener('keyup', onKeyUp)
     const removeResizeListener = addViewportSizeChangeListener(close)
     return () => {
+      dismissRef.current = () => setRequest(null)
+      clearTimeout(timer)
       close()
-      clearActivatingGrace()
+      activatingGraceUntil = 0
       preservingActivatingPress = false
       unsubscribeWindowActive()
       window.removeEventListener('focus', syncWindowActivity)
@@ -265,55 +297,60 @@ export function SelectionAddToChatPopover({
     return null
   }
 
+  const showSideChat = onSideChat !== undefined
+  const showAdd = request.canAdd
+  if (!showSideChat && !showAdd) {
+    return null
+  }
+
   return createPortal(
     <div
       ref={contentRef}
       role="toolbar"
       data-focus-behavior="page"
       onMouseDown={(event) => event.preventDefault()}
-      style={
-        {
-          position: 'fixed',
-          left: 0,
-          top: 0,
-          visibility: 'hidden',
-          WebkitAppRegion: 'no-drag'
-        } as React.CSSProperties
-      }
-      className="z-[60] rounded-lg border border-border bg-popover text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
+      style={{
+        position: 'fixed',
+        left: 0,
+        top: 0,
+        visibility: 'hidden'
+      }}
+      className="z-[60] [-webkit-app-region:no-drag] rounded-lg border border-border bg-popover text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
     >
       <div
         className="flex items-center gap-[0.25em] p-[0.3em]"
         style={{ fontSize: `${fontSizePx}px` }}
       >
-        {onSideChat ? (
-          <>
-            <button
-              type="button"
-              className="inline-flex h-[2.2em] shrink-0 cursor-pointer items-center justify-center gap-[0.45em] rounded-md px-[0.75em] font-medium whitespace-nowrap text-popover-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:pointer-events-none [&_svg]:size-[1.05em] [&_svg]:shrink-0"
-              onClick={() => {
-                setRequest(null)
-                window.getSelection()?.removeAllRanges()
-                onSideChat(request.text)
-              }}
-            >
-              <MessagesSquare />
-              {t('components.native-chat.sideChat.askSelection', 'Start side chat')}
-            </button>
-            <span aria-hidden className="mx-[0.2em] h-[1.15em] w-px bg-border/70" />
-          </>
+        {showSideChat ? (
+          <button
+            type="button"
+            className="inline-flex h-[2.2em] shrink-0 cursor-pointer items-center justify-center gap-[0.45em] rounded-md px-[0.75em] font-medium whitespace-nowrap text-popover-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:pointer-events-none [&_svg]:size-[1.05em] [&_svg]:shrink-0"
+            onClick={() => {
+              dismissRef.current()
+              window.getSelection()?.removeAllRanges()
+              onSideChat(request.text)
+            }}
+          >
+            <MessagesSquare />
+            {t('components.native-chat.sideChat.askSelection', 'Start side chat')}
+          </button>
         ) : null}
-        <button
-          type="button"
-          className="inline-flex h-[2.2em] shrink-0 cursor-pointer items-center justify-center gap-[0.45em] rounded-md px-[0.75em] font-medium whitespace-nowrap text-popover-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:pointer-events-none [&_svg]:size-[1.05em] [&_svg]:shrink-0"
-          onClick={(event) => {
-            setRequest(null)
-            onAdd(request.text, event.currentTarget.getBoundingClientRect())
-          }}
-        >
-          <Quote />
-          {t('components.native-chat.addSelectionToChat', 'Add to chat')}
-        </button>
+        {showSideChat && showAdd ? (
+          <span aria-hidden className="mx-[0.2em] h-[1.15em] w-px bg-border/70" />
+        ) : null}
+        {showAdd ? (
+          <button
+            type="button"
+            className="inline-flex h-[2.2em] shrink-0 cursor-pointer items-center justify-center gap-[0.45em] rounded-md px-[0.75em] font-medium whitespace-nowrap text-popover-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring [&_svg]:pointer-events-none [&_svg]:size-[1.05em] [&_svg]:shrink-0"
+            onClick={(event) => {
+              dismissRef.current()
+              onAdd(request.text, event.currentTarget.getBoundingClientRect())
+            }}
+          >
+            <Quote />
+            {t('components.native-chat.addSelectionToChat', 'Add to chat')}
+          </button>
+        ) : null}
       </div>
     </div>,
     document.body
