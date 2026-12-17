@@ -25,7 +25,7 @@ const STAR_NAG_IPC_CHANNELS = [
 export const WORKTREE_TRASH_SWEEP_FALLBACK_MS = 15_000
 
 export function registerDeferredDesktopCoreServices(
-  core: DesktopCore,
+  _core: DesktopCore,
   runtime: OrcaRuntimeService,
   store: Store,
   isQuitting: () => boolean,
@@ -38,17 +38,11 @@ export function registerDeferredDesktopCoreServices(
   )
   registerWorkspaceCleanupRunnerLoader(runtime, ensureCleanupRunner)
 
-  const ensureStarNag = memoizeSuccessfulLoad(() =>
-    import('../star-nag/service').then(({ StarNagService }) => {
-      const starNag = new StarNagService(store, core.stats!)
-      core.starNag = starNag
-      starNag.start()
-      return starNag
-    })
-  )
   registerLazyIpcHandleGroup(STAR_NAG_IPC_CHANNELS, async (ipc) => {
-    const starNag = await ensureStarNag()
-    starNag.registerIpcHandlers(ipc)
+    // GitHub star nag is disabled; keep IPC channels as inert no-ops for renderer safety.
+    for (const channel of STAR_NAG_IPC_CHANNELS) {
+      ipc.handle(channel, () => ({ ok: true }))
+    }
   })
 
   void providerMaintenanceReady.then(async () => {
@@ -59,9 +53,6 @@ export function registerDeferredDesktopCoreServices(
       import('../plugins/installation/plugin-git-temp-sweep'),
       ensureCleanupRunner().catch((error: unknown) =>
         console.warn('[workspace-cleanup] deferred startup failed:', error)
-      ),
-      ensureStarNag().catch((error: unknown) =>
-        console.warn('[star-nag] deferred startup failed:', error)
       )
     ])
     if (!isQuitting()) {
