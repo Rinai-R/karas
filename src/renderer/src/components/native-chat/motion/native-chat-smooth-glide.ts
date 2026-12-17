@@ -8,6 +8,22 @@ const MAX_GLIDE_DISTANCE_PX = 360
 const GLIDE_SNAP_THRESHOLD_PX = 1.5
 const GLIDE_EASE_FACTOR = 0.28
 
+const GLIDE_MIN_ADVANCE_PX = 0.25
+
+function shouldReduceMotion(): boolean {
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement.hasAttribute('data-reduce-effects')
+  ) {
+    return true
+  }
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
 export type SmoothBottomGlide = {
   glideToEnd: (element: HTMLElement) => void
   cancel: () => void
@@ -31,6 +47,7 @@ export function createSmoothBottomGlide(
     const remaining = target - element.scrollTop
     if (
       typeof requestAnimationFrame !== 'function' ||
+      shouldReduceMotion() ||
       remaining <= GLIDE_SNAP_THRESHOLD_PX ||
       remaining > MAX_GLIDE_DISTANCE_PX
     ) {
@@ -43,13 +60,23 @@ export function createSmoothBottomGlide(
     }
     const tick = (): void => {
       frameId = null
+      if (!element.isConnected || shouldReduceMotion()) {
+        onSnapEnd()
+        return
+      }
+      const beforeTop = element.scrollTop
       const nextTarget = Math.max(0, element.scrollHeight - element.clientHeight)
-      const delta = nextTarget - element.scrollTop
+      const delta = nextTarget - beforeTop
       if (delta <= GLIDE_SNAP_THRESHOLD_PX) {
         onSnapEnd()
         return
       }
-      onStep(element, element.scrollTop + Math.max(1, delta * GLIDE_EASE_FACTOR))
+      onStep(element, beforeTop + Math.max(1, delta * GLIDE_EASE_FACTOR))
+      // Stop spinning when fractional DPR/zoom clamping prevents scrollTop from advancing.
+      if (element.scrollTop - beforeTop < GLIDE_MIN_ADVANCE_PX) {
+        onSnapEnd()
+        return
+      }
       frameId = requestAnimationFrame(tick)
     }
     frameId = requestAnimationFrame(tick)

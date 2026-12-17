@@ -151,3 +151,124 @@ it('keeps following across shrink-clamp and regrow, while detaching an unmarked 
   expect(control.scrollToEnd).not.toHaveBeenCalled()
   control.view.unmount()
 })
+
+it('cancels active smooth-glide rAF on onScroll detach, scrollMessageToTop, and hide/swap', () => {
+  const resizeCallbacks: (() => void)[] = []
+  class StubResizeObserver {
+    private readonly callback: () => void
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = () => callback([], this)
+      resizeCallbacks.push(this.callback)
+    }
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  const cancelAnimationFrameSpy = vi.fn()
+  let nextFrameId = 1
+  const pendingFrames = new Map<number, FrameRequestCallback>()
+  vi.stubGlobal('ResizeObserver', StubResizeObserver)
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    const id = nextFrameId++
+    pendingFrames.set(id, cb)
+    return id
+  })
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => {
+    cancelAnimationFrameSpy(id)
+    pendingFrames.delete(id)
+  })
+
+  const apiRef: { current: NativeChatTranscriptScroll | null } = { current: null }
+  let scrollerEl: HTMLDivElement | null = null
+
+  function Harness({ isVisible, transcriptKey }: { isVisible: boolean; transcriptKey: string }) {
+    const scrollRef = useRef<HTMLDivElement | null>(null)
+    const contentRef = useRef<HTMLDivElement | null>(null)
+    const scroll = useNativeChatTranscriptScroll({
+      scrollRef,
+      contentRef,
+      itemCount: 20,
+      isWorking: true,
+      showsTailRow: false,
+      isVisible,
+      alignToViewportTop: RETURN_FALSE,
+      isAlignPending: RETURN_FALSE,
+      scrollToEnd: NOOP,
+      restoreScrollOffset: NOOP,
+      consumeProgrammaticScroll: RETURN_FALSE,
+      reconcileReaderScroll: NOOP,
+      transcriptKey
+    })
+    useEffect(() => {
+      apiRef.current = scroll
+      scrollerEl = scrollRef.current
+    })
+    return (
+      <div
+        ref={(node) => {
+          scrollRef.current = node
+          if (node) {
+            setGeometry(node, { scrollTop: 2400, scrollHeight: 3000, clientHeight: 500 })
+          }
+        }}
+        onScroll={scroll.onScroll}
+      >
+        <div ref={contentRef} />
+      </div>
+    )
+  }
+
+  const view = render(<Harness isVisible transcriptKey="chat-1" />)
+  const scroller = scrollerEl
+  if (!scroller) {
+    throw new Error('scroller not mounted')
+  }
+
+  // Trigger smooth glide via content growth (remaining = 100px <= 360px).
+  const startGlide = (): void => {
+    setGeometry(scroller, { scrollTop: 2400, scrollHeight: 3000, clientHeight: 500 })
+    act(() => {
+      for (const callback of resizeCallbacks) {
+        callback()
+      }
+    })
+    expect(pendingFrames.size).toBe(1)
+  }
+
+  // 1) onScroll leaving end must cancel the active glide rAF
+  startGlide()
+  setGeometry(scroller, { scrollTop: 2000, scrollHeight: 3000, clientHeight: 500 })
+  act(() => {
+    fireEvent.scroll(scroller)
+  })
+  expect(pendingFrames.size).toBe(0)
+
+  // Re-attach to end
+  act(() => {
+    apiRef.current?.scrollToBottom()
+  })
+
+  // 2) scrollMessageToTop must cancel the active glide rAF
+  startGlide()
+  act(() => {
+    apiRef.current?.scrollMessageToTop(document.createElement('div'))
+  })
+  expect(pendingFrames.size).toBe(0)
+
+  // Re-attach to end
+  act(() => {
+    apiRef.current?.scrollToBottom()
+  })
+
+  // 3) Hiding the pane must cancel the active glide rAF
+  startGlide()
+  view.rerender(<Harness isVisible={false} transcriptKey="chat-1" />)
+  expect(pendingFrames.size).toBe(0)
+
+  // 4) Swapping transcript must cancel the active glide rAF
+  view.rerender(<Harness isVisible transcriptKey="chat-1" />)
+  startGlide()
+  view.rerender(<Harness isVisible transcriptKey="chat-2" />)
+  expect(pendingFrames.size).toBe(0)
+  expect(cancelAnimationFrameSpy).toHaveBeenCalled()
+})

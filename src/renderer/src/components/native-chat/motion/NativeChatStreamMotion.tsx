@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useState } from 'react'
 import { cn } from '@/lib/class-names'
 import './native-chat-motion.css'
 
@@ -18,11 +18,11 @@ export function NativeChatStreamFadeIn({
   children: React.ReactNode
 }): React.JSX.Element {
   // Latch initial enabled state so re-renders never replay the entrance animation.
-  const playOnMountRef = useRef(enabled)
+  const [playOnMount] = useState(() => enabled)
 
   return (
     <div
-      data-nc-motion={playOnMountRef.current ? (rise ? 'bubble-rise' : 'fade-in') : undefined}
+      data-nc-motion={playOnMount ? (rise ? 'bubble-rise' : 'fade-in') : undefined}
       className={className}
     >
       {children}
