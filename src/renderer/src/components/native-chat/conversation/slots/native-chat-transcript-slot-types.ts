@@ -46,5 +46,6 @@ export type NativeChatMessageSlot = {
   itemNotes?: readonly NativeChatMessage[]
   followsActivity?: boolean
   toolFlowMode?: NativeChatToolFlowMode
-  toolFlowDefaultOpen?: boolean
+  /** In tool flow: how many of the message's calls start open (recent mode: its last ones). */
+  toolFlowOpenCalls?: number
 } & BotChatSlotFields

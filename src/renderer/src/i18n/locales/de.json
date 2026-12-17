@@ -1252,15 +1252,10 @@
         "026624e2ec": "Symbol in der Menüleiste anzeigen"
       },
       "chat": {
-        "fontFamily": "Schriftfamilie",
         "fontFamilyDescription": "Schrift für Nachrichten, Aktivitäten und das Nachrichtenfeld.",
-        "fontKeywordTypeface": "Schriftart",
-        "fontKeywordTypography": "Typografie",
         "inheritFont": "Wie IDE-Schrift",
         "systemFont": "Systemschrift",
-        "fontPreviewLabel": "Vorschau der Chat-Schrift",
         "fontPreview": "Der schnelle braune Fuchs springt über den faulen Hund.",
-        "fontPreviewLineSpacing": "Längere Antworten werden mit der gewählten Zeilenhöhe umgebrochen.",
         "title": "Chat-Oberfläche",
         "textSize": "Textgröße",
         "textSizeDescription": "Nachrichten, Werkzeugaktivitäten und das Nachrichtenfeld. {{increase}} / {{decrease}} in einem Chat ändern diese Einstellung ebenfalls.",

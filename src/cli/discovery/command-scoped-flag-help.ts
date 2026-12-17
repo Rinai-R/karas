@@ -35,6 +35,13 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
+  'settings get': {
+    key: '--key <dotted.path>    One setting, e.g. nativeChatAppearance.fontFamily'
+  },
+  'settings set': {
+    key: '--key <dotted.path>    The setting to change, e.g. globalFontFamily',
+    value: "--value <value>        JSON when it parses, otherwise a string; '' clears a font"
+  },
   'agent show': { id: AGENT_ID_FLAG_HELP },
   'agent read': {
     id: AGENT_ID_FLAG_HELP,

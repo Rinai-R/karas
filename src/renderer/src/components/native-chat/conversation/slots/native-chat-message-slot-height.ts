@@ -17,7 +17,7 @@ export function nativeChatMessageSlotHeight(
     | 'openedPullRequests'
     | 'folded'
     | 'needsYou'
-    | 'toolFlowDefaultOpen'
+    | 'toolFlowOpenCalls'
   >,
   typography: NativeChatTranscriptSlotsInput['typography']
 ): number {
@@ -31,7 +31,7 @@ export function nativeChatMessageSlotHeight(
       hasOpenedPullRequests: (slot.openedPullRequests?.length ?? 0) > 0,
       folded: slot.folded,
       needsYouCount: slot.needsYou?.length,
-      expandedTools: slot.toolFlowDefaultOpen
+      toolFlowOpenCards: slot.toolFlowOpenCalls
     },
     typography
   )

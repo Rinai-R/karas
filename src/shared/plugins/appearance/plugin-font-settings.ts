@@ -7,11 +7,18 @@ import { defaultTerminalFontFamily } from '../../terminal/appearance/terminal-pl
 export function pluginFontSettingsAfterRemoval(
   settings: Pick<
     GlobalSettings,
-    'appFontFamily' | 'terminalFontFamily' | 'editorFontFamily' | 'nativeChatAppearance'
+    | 'globalFontFamily'
+    | 'appFontFamily'
+    | 'terminalFontFamily'
+    | 'editorFontFamily'
+    | 'nativeChatAppearance'
   >,
   pluginKey: string
 ): Partial<GlobalSettings> {
   const update: Partial<GlobalSettings> = {}
+  if (isPluginFontFamilyOf(settings.globalFontFamily, pluginKey)) {
+    update.globalFontFamily = ''
+  }
   if (isPluginFontFamilyOf(settings.appFontFamily, pluginKey)) {
     update.appFontFamily = DEFAULT_APP_FONT_FAMILY
   }
@@ -22,9 +29,18 @@ export function pluginFontSettingsAfterRemoval(
     update.editorFontFamily = ''
   }
   const chat = settings.nativeChatAppearance
-  if (chat && isPluginFontFamilyOf(chat.fontFamily, pluginKey)) {
-    const { fontFamily: _removed, ...rest } = chat
-    update.nativeChatAppearance = rest
+  if (
+    chat &&
+    (isPluginFontFamilyOf(chat.fontFamily, pluginKey) ||
+      isPluginFontFamilyOf(chat.codeFontFamily, pluginKey))
+  ) {
+    update.nativeChatAppearance = {
+      ...chat,
+      fontFamily: isPluginFontFamilyOf(chat.fontFamily, pluginKey) ? undefined : chat.fontFamily,
+      codeFontFamily: isPluginFontFamilyOf(chat.codeFontFamily, pluginKey)
+        ? undefined
+        : chat.codeFontFamily
+    }
   }
   return update
 }

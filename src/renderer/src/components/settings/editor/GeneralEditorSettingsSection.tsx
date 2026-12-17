@@ -21,7 +21,6 @@ import { DiffShowWhitespaceSetting } from './DiffShowWhitespaceSetting'
 import { EditorWordWrapSetting } from './EditorWordWrapSetting'
 import { EditorKeybindingsSetting } from './EditorKeybindingsSetting'
 import { EditorJsonSchemasSetting } from './EditorJsonSchemasSetting'
-import { EditorFontFamilySetting } from './EditorFontFamilySetting'
 import { EditorFormatOnSaveSetting } from './EditorFormatOnSaveSetting'
 import { EditorInsertFinalNewlineSetting } from './EditorInsertFinalNewlineSetting'
 import { EditorEndOfLineSetting } from './EditorEndOfLineSetting'
@@ -37,15 +36,11 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 type GeneralEditorSettingsSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  fontSuggestions: string[]
-  onRequestFontSuggestions?: () => void
 }
 
 export function GeneralEditorSettingsSection({
   settings,
-  updateSettings,
-  fontSuggestions,
-  onRequestFontSuggestions
+  updateSettings
 }: GeneralEditorSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [autoSaveDelayDraftState, setAutoSaveDelayDraftState] = useState(() =>
@@ -158,12 +153,6 @@ export function GeneralEditorSettingsSection({
         </SearchableSetting>
       </SettingsGroup>
       <SettingsGroup title={t('settings.general.editorGroups.editor', 'Editor')}>
-        <EditorFontFamilySetting
-          settings={settings}
-          updateSettings={updateSettings}
-          fontSuggestions={fontSuggestions}
-          onRequestFontSuggestions={onRequestFontSuggestions}
-        />
         <EditorTypographySettings settings={settings} updateSettings={updateSettings} />
         <EditorKeybindingsSetting settings={settings} updateSettings={updateSettings} />
         <EditorWordWrapSetting settings={settings} updateSettings={updateSettings} />

@@ -141,7 +141,6 @@ describe('TerminalAppearanceSection remote host scoping', () => {
         settings={localSettings}
         updateSettings={updateLocalSettings}
         systemPrefersDark
-        terminalFontSuggestions={[]}
         terminalConfigImport={NOOP_CONFIG_IMPORT}
         warpThemes={NOOP_WARP_THEMES}
         hostScope={{
@@ -188,7 +187,6 @@ describe('TerminalAppearanceSection remote host scoping', () => {
         settings={localSettings}
         updateSettings={updateLocalSettings}
         systemPrefersDark
-        terminalFontSuggestions={[]}
         terminalConfigImport={NOOP_CONFIG_IMPORT}
         warpThemes={NOOP_WARP_THEMES}
         hostScope={{
@@ -223,7 +221,6 @@ describe('TerminalAppearanceSection remote host scoping', () => {
         settings={localSettings}
         updateSettings={vi.fn()}
         systemPrefersDark
-        terminalFontSuggestions={[]}
         terminalConfigImport={NOOP_CONFIG_IMPORT}
         warpThemes={NOOP_WARP_THEMES}
         hostScope={{
@@ -257,7 +254,6 @@ describe('TerminalAppearanceSection remote host scoping', () => {
           settings={localSettings}
           updateSettings={vi.fn()}
           systemPrefersDark
-          terminalFontSuggestions={[]}
           terminalConfigImport={NOOP_CONFIG_IMPORT}
           warpThemes={NOOP_WARP_THEMES}
           hostScope={{
@@ -293,7 +289,6 @@ describe('TerminalAppearanceSection remote host scoping', () => {
         settings={localSettings}
         updateSettings={updateLocalSettings}
         systemPrefersDark
-        terminalFontSuggestions={[]}
         terminalConfigImport={NOOP_CONFIG_IMPORT}
         warpThemes={NOOP_WARP_THEMES}
         hostScope={{ target: { kind: 'local' }, available: true }}

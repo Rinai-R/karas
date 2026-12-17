@@ -237,6 +237,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('../topics/topic-cli.js')).TOPIC_HANDLERS
   },
   {
+    name: 'settings',
+    keys: ['settings get', 'settings set', 'settings fonts'],
+    load: async () => (await import('../settings/settings-cli.js')).SETTINGS_HANDLERS
+  },
+  {
     name: 'profile-state',
     keys: ['profile state exports', 'profile state rollback'],
     load: async () => (await import('../profiles/profile-state.js')).PROFILE_STATE_HANDLERS

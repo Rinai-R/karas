@@ -15,11 +15,11 @@ const longStdout = Array.from(
 ).join('\n')
 
 const readOutput = [
-  '   18→export function resolveFlowMode(raw: string | null): ToolFlowMode {',
-  "   19→  if (raw === 'expanded' || raw === 'recent' || raw === 'compact') {",
-  '   20→    return raw',
+  '   18→export function resolveFlowMode(value: unknown): ToolFlowMode {',
+  "   19→  if (value === 'expanded' || value === 'running' || value === 'compact') {",
+  '   20→    return value',
   '   21→  }',
-  "   22→  return 'expanded'",
+  "   22→  return 'recent'",
   '   23→}'
 ].join('\n')
 

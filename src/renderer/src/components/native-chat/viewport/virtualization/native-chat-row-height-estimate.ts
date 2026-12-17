@@ -4,7 +4,10 @@ import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/
 import { NATIVE_CHAT_TURN_DIFF_FILE_LIMIT } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { agentMessageIsCompact } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import {
+  isToolCallBlock,
+  type NativeChatMessage
+} from '../../../../../../shared/native-chat/native-chat-types'
 import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
@@ -21,7 +24,10 @@ export type NativeChatRowContentMetrics = {
   /** A user prompt long enough to mount folded behind "Show full message". */
   userFolds: boolean
   imageCount: number
+  /** Tool calls and results. */
   toolCount: number
+  toolCallCount: number
+  runningToolCallCount: number
   /** One closed summary row per subagent group; its rows exist only once opened. */
   subagentGroupCount: number
   backgroundTaskCount: number
@@ -37,7 +43,8 @@ export type NativeChatRowChromeMetrics = {
   folded?: boolean
   /** Clamped single-line Needs you cards drawn in place of the message body. */
   needsYouCount?: number
-  expandedTools?: boolean
+  /** Set when tool flow draws each call as its own card: how many start open. Reasoning opens in flow. */
+  toolFlowOpenCards?: number
 }
 
 export type NativeChatRowTypography = {
@@ -61,6 +68,8 @@ const IMAGE_STRIP_PX = 88
 /** Header margin and vertical padding; its summary can occupy two text lines. */
 const TOOL_RUN_CHROME_PX = 16
 const EXPANDED_TOOL_CARD_PX = 148
+/** A closed flow card's one-line header (`min-h-6`) and the `gap-2` under it. */
+const CLOSED_TOOL_FLOW_CARD_PX = 32
 /** A reasoning row draws only its one-line trigger (`min-h-6`) until opened; opening remeasures it. */
 const COLLAPSED_REASONING_PX = 24
 /** A collapsed one-line event, agent mail, handoff, or bot update fold row (`h-7` / `min-h-7`). */
@@ -139,6 +148,16 @@ export function nativeChatRowContentMetrics(
   // Surrogate-safe slicing can stop 1 code unit shy of charBudget; any limit hit means more text may follow.
   const truncated =
     textLines >= maxLines || markdown.length >= scanLimit || markdown.length >= charBudget - 1
+  let toolCallCount = 0
+  let runningToolCallCount = 0
+  for (const block of content.tools) {
+    if (isToolCallBlock(block)) {
+      toolCallCount += 1
+      if (block.state === 'running') {
+        runningToolCallCount += 1
+      }
+    }
+  }
   const metrics: NativeChatRowContentMetrics = {
     role: message.role,
     compactAgentMessage:
@@ -147,6 +166,8 @@ export function nativeChatRowContentMetrics(
     userFolds: message.role === 'user' && nativeChatUserMessageFolds(markdown),
     imageCount: content.prose.filter((block) => block.type === 'image-ref').length,
     toolCount: content.tools.length,
+    toolCallCount,
+    runningToolCallCount,
     subagentGroupCount: content.subagentGroups.length,
     backgroundTaskCount: content.backgroundTasks.length
   }
@@ -170,6 +191,8 @@ export function nativeChatWorkRunContentMetrics(
     userFolds: false,
     imageCount: headIsLead ? head.imageCount : 0,
     toolCount: 1,
+    toolCallCount: 1,
+    runningToolCallCount: 0,
     subagentGroupCount: 0,
     backgroundTaskCount: 0
   }
@@ -233,7 +256,7 @@ export function estimateNativeChatRowHeight(
     height =
       content.role === 'reasoning'
         ? content.textLines > 0
-          ? chrome.expandedTools
+          ? chrome.toolFlowOpenCards !== undefined
             ? COLLAPSED_REASONING_PX * scale +
               Math.min(content.textLines, 6) * typography.lineHeightPx
             : COLLAPSED_REASONING_PX * scale
@@ -248,10 +271,15 @@ export function estimateNativeChatRowHeight(
       height += IMAGE_STRIP_PX * scale
     }
     if (content.toolCount > 0) {
-      // A run is one collapsed header by default; its members only exist while open.
-      height += chrome.expandedTools
-        ? content.toolCount * EXPANDED_TOOL_CARD_PX * scale
-        : TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
+      if (chrome.toolFlowOpenCards === undefined) {
+        // A run is one collapsed header by default; its members only exist while open.
+        height += TOOL_RUN_CHROME_PX * scale + 2 * typography.lineHeightPx
+      } else {
+        // One card per call; results outnumbering their calls draw cards of their own.
+        const cards = Math.max(content.toolCallCount, content.toolCount - content.toolCallCount)
+        const open = Math.min(cards, chrome.toolFlowOpenCards)
+        height += (open * EXPANDED_TOOL_CARD_PX + (cards - open) * CLOSED_TOOL_FLOW_CARD_PX) * scale
+      }
     }
     height += (content.subagentGroupCount + content.backgroundTaskCount) * STATUS_ROW_PX * scale
     partCount = height > 0 ? 1 : 0

@@ -48,20 +48,6 @@ export function getChatContrastSearchEntries(): SettingsSearchEntry[] {
 const getChatAppearanceCatalog = createLocalizedCatalog(
   () =>
     ({
-      fontFamily: {
-        targetSectionId: 'chat-font-family',
-        title: translate('settings.appearance.chat.fontFamily', 'Font family'),
-        description: translate(
-          'settings.appearance.chat.fontFamilyDescription',
-          'Font used for messages, activity, and the message box.'
-        ),
-        keywords: [
-          ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
-          ...translateSearchKeyword('settings.appearance.chat.fontFamily', 'Font family'),
-          ...translateSearchKeyword('settings.appearance.chat.fontKeywordTypeface', 'typeface'),
-          ...translateSearchKeyword('settings.appearance.chat.fontKeywordTypography', 'typography')
-        ]
-      },
       textSize: {
         targetSectionId: 'chat-text-size',
         title: translate('settings.appearance.chat.textSize', 'Text size'),

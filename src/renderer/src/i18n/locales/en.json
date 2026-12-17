@@ -1270,15 +1270,15 @@
         "026624e2ec": "Show menu bar icon"
       },
       "chat": {
-        "fontFamily": "Font family",
+        "toolFlow": "Tool calls",
+        "toolFlowDescription": "Which tool call cards start open in the transcript.",
+        "toolFlowRecentCount": "Open recent calls",
+        "toolFlowRecentCountDescription": "How many of the latest tool calls stay open.",
         "fontFamilyDescription": "Font used for messages, activity, and the message box.",
-        "fontKeywordTypeface": "typeface",
-        "fontKeywordTypography": "typography",
+        "inheritCodeFont": "Same as chat font",
         "inheritFont": "Same as IDE font",
         "systemFont": "System font",
-        "fontPreviewLabel": "Chat font preview",
         "fontPreview": "The quick brown fox jumps over the lazy dog.",
-        "fontPreviewLineSpacing": "Longer replies wrap cleanly at your chosen line height.",
         "title": "Chat UI",
         "textSize": "Text size",
         "textSizeDescription": "Messages, tool activity and the message box. {{increase}} / {{decrease}} in a chat change this too.",
@@ -1382,6 +1382,23 @@
         "selectedSource": "Selected Warp themes",
         "singleTheme": "Warp theme",
         "themesLabel": "Warp themes"
+      },
+      "fonts": {
+        "title": "Fonts",
+        "global": "Global font",
+        "globalDescription": "Interface, chat and code use this font unless set below.",
+        "default": "Default",
+        "keywordDefault": "default",
+        "interface": "Interface font",
+        "interfaceDescription": "Menus, sidebars and the rest of the Orca interface.",
+        "chat": "Chat font",
+        "code": "Code font",
+        "codeDescription": "Code blocks, diffs, commands and tool output in chat.",
+        "keywordMonospace": "monospace",
+        "terminal": "Terminal font",
+        "editor": "Editor font",
+        "sameAsGlobal": "Same as global font",
+        "previewLabel": "Font preview"
       }
     },
     "browser": {
@@ -25330,9 +25347,14 @@
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
       },
       "toolFlow": {
-        "optionExpanded": "Expanded (All)",
-        "optionRecent": "Recent (Last 2)",
-        "optionCompact": "Compact",
+        "stateExpanded": "Tool flow: Expanded",
+        "stateRunning": "Tool flow: Running only",
+        "stateRecent": "Tool flow: Recent ({{count}})",
+        "stateCollapsed": "Tool flow: Collapsed",
+        "optionAlwaysExpanded": "Always expanded",
+        "optionWhileRunning": "Expanded while running",
+        "optionRecentCount": "Recent {{count}}",
+        "optionAllCollapsed": "All collapsed",
         "label": "Tool flow",
         "copyCommand": "Copy command",
         "copyOutput": "Copy output",
@@ -25342,10 +25364,7 @@
         "expandAll": "Expand all",
         "totalLines_one": "{{count}} line",
         "totalLines_other": "{{count}} lines",
-        "collapseMiddle": "Collapse middle",
-        "modeExpanded": "Tool flow: Expanded (all)",
-        "modeRecent": "Tool flow: Recent (last 2)",
-        "modeCompact": "Tool flow: Compact"
+        "collapseMiddle": "Collapse middle"
       }
     },
     "tab": {

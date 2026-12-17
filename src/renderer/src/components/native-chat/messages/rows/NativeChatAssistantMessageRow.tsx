@@ -185,6 +185,6 @@ function toolRunProps(
     asides: run?.asides,
     runtimeContext: props.runtimeContext,
     flowMode: props.toolFlowMode,
-    defaultCardsOpen: props.toolFlowDefaultOpen
+    flowOpenCalls: props.toolFlowOpenCalls
   }
 }

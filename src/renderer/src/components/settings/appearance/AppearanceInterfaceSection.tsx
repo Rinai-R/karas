@@ -11,14 +11,12 @@ import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSel
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutHintList } from './AppearanceShortcutHintList'
-import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import {
   APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
   getThemeEntries,
   getTitlebarEntries,
-  getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
@@ -41,11 +39,9 @@ type AppearanceInterfaceSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   applyTheme: (theme: 'system' | 'dark' | 'light') => void
-  fontSuggestions: string[]
   isDesktopMac: boolean
   supportsSystemTray: boolean
   systemPrefersDark?: boolean
-  onRequestFontSuggestions?: () => void
   forceVisiblePrimary?: boolean
 }
 
@@ -53,11 +49,9 @@ export function AppearanceInterfaceSection({
   settings,
   updateSettings,
   applyTheme,
-  fontSuggestions,
   isDesktopMac,
   supportsSystemTray,
   systemPrefersDark = false,
-  onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceInterfaceSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -107,7 +101,6 @@ export function AppearanceInterfaceSection({
   const pluginIconThemeEntry = getPluginIconThemeSearchEntry()
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
-  const typographyEntry = getTypographyEntries()[0]
   const zoomEntry = getZoomEntries()[0]
   const activeBase: 'dark' | 'light' =
     settings.theme === 'dark' || (settings.theme === 'system' && systemPrefersDark)
@@ -284,25 +277,6 @@ export function AppearanceInterfaceSection({
           />
         </SearchableSetting>
       ) : null}
-
-      <SearchableSetting
-        title={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
-        description={typographyEntry?.description}
-        keywords={typographyEntry?.keywords}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={t('auto.components.settings.AppearancePane.657a7230a2', 'IDE font')}
-          control={
-            <AppFontFamilyControl
-              value={settings.appFontFamily}
-              suggestions={fontSuggestions}
-              updateSettings={updateSettings}
-              onRequestSuggestions={onRequestFontSuggestions}
-            />
-          }
-        />
-      </SearchableSetting>
 
       {showAdvanced ? (
         <SettingsGroupDisclosure

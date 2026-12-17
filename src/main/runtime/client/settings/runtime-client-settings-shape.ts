@@ -25,6 +25,10 @@ import type {
 } from '../../../../shared/notifications/notification-settings-types'
 import type { SourceControlAiActionDefaults } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  normalizeNativeChatAppearanceSettings,
+  type NativeChatAppearanceSettings
+} from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
@@ -70,7 +74,10 @@ export type RuntimeClientSettings = Pick<
   | 'diffShowWhitespace'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
+  | Exclude<RuntimeClientFontSettingKey, 'nativeChatAppearance'>
 > & {
+  /** Absent on older hosts; the CLI merges nested font edits into it. */
+  nativeChatAppearance?: NativeChatAppearanceSettings
   /** Present on hosts that accept paired edits to their artifact publishing setting. */
   artifactSharingBlockedByTeam?: boolean
   /** Always set; older hosts omit it, so clients must not write it to them (settings.update is strict). */
@@ -90,16 +97,32 @@ export type RuntimeClientSettings = Pick<
   trackerAccountHost: ExecutionHostId
 } & ReportedHostOwnedSettings
 
-export function projectRuntimeClientSettingsDefaults(
+type RuntimeClientFontSettingKey =
+  | 'globalFontFamily'
+  | 'appFontFamily'
+  | 'terminalFontFamily'
+  | 'editorFontFamily'
+  | 'nativeChatAppearance'
+
+export function projectRuntimeClientDerivedSettings(
   settings: Parameters<typeof hostNativeChatDefaults>[0] &
-    Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault'>>,
+    Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | RuntimeClientFontSettingKey>>,
   isHeadless: boolean
-): Pick<RuntimeClientSettings, 'nativeChatDefaults' | 'localWindowsRuntimeDefault'> {
+): Pick<
+  RuntimeClientSettings,
+  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | RuntimeClientFontSettingKey
+> {
   return {
     nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
     localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
       settings.localWindowsRuntimeDefault
-    )
+    ),
+    // Agents read and change fonts through `orca settings`.
+    globalFontFamily: settings.globalFontFamily ?? '',
+    appFontFamily: settings.appFontFamily ?? '',
+    terminalFontFamily: settings.terminalFontFamily ?? '',
+    editorFontFamily: settings.editorFontFamily ?? '',
+    nativeChatAppearance: normalizeNativeChatAppearanceSettings(settings.nativeChatAppearance)
   }
 }
 
@@ -115,13 +138,15 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
 ]
 
 /** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes.
- *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
+ *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own.
+ *  Fonts are browser-local for paired web tabs, which merge update replies over their settings, so replies never carry them either. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
   | HostTerminalThemeSettingKey
   | 'terminalScrollOnUserInput'
   | 'showPinnedWorktreesInGroups'
   | 'localWindowsRuntimeDefault'
+  | RuntimeClientFontSettingKey
 > &
   Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
 
@@ -133,6 +158,11 @@ export function projectRuntimeClientSettingsUpdateReply(
     terminalScrollOnUserInput: _terminalScrollOnUserInput,
     showPinnedWorktreesInGroups: _showPinnedWorktreesInGroups,
     localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
+    globalFontFamily: _globalFontFamily,
+    appFontFamily: _appFontFamily,
+    terminalFontFamily: _terminalFontFamily,
+    editorFontFamily: _editorFontFamily,
+    nativeChatAppearance: _nativeChatAppearance,
     ...replyWithoutBrowserLocal
   } = reply
   if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
@@ -194,6 +224,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'prAutoRefresh'
   | 'newTabMenuLayout'
   | 'floatingTerminalNewTabMenuLayout'
+  | RuntimeClientFontSettingKey
 > & {
   workspaceCleanupPolicy?: WorkspaceCleanupRulesInput
   hostNotifications?: Partial<HostNotificationSettings>

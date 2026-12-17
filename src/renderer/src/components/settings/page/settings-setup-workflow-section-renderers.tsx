@@ -121,8 +121,6 @@ export function renderGeneralSettingsSection(
           settings={model.settings}
           updateSettings={model.updateSettings}
           hostScope={model.settingsHostScope}
-          fontSuggestions={model.terminalFontSuggestions}
-          onRequestFontSuggestions={interactions.requestFontSuggestions}
           wslSupportedPlatform={terminal.localWslSupportedPlatform}
           wslAvailable={terminal.localWindowsRuntimeCapabilities.wslAvailable}
           wslDistros={terminal.localWindowsRuntimeCapabilities.wslDistros}

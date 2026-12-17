@@ -828,13 +828,10 @@
         "026624e2ec": "Afficher l'icône dans la barre de menus"
       },
       "chat": {
-        "fontFamily": "Police",
         "fontFamilyDescription": "Police des messages, de l’activité et de la zone de saisie.",
         "inheritFont": "Même police que l’IDE",
         "systemFont": "Police système",
-        "fontPreviewLabel": "Aperçu de la police du chat",
         "fontPreview": "Le vif renard brun saute par-dessus le chien paresseux.",
-        "fontPreviewLineSpacing": "Les réponses longues reviennent à la ligne selon la hauteur choisie.",
         "title": "Interface de chat",
         "textSize": "Taille du texte",
         "textSizeDescription": "Messages, activité des outils et zone de message. {{increase}} / {{decrease}} dans un chat modifient aussi ce réglage.",
@@ -862,9 +859,7 @@
         "softer": "Plus doux",
         "sharper": "Plus net",
         "terminalControlledHint": "Défini par l’interface du terminal.",
-        "terminalControlledTooltip": "Suit l’interface du terminal. Désactivez Utiliser l’interface du terminal pour le modifier.",
-        "fontKeywordTypeface": "police de caractères",
-        "fontKeywordTypography": "typographie"
+        "terminalControlledTooltip": "Suit l’interface du terminal. Désactivez Utiliser l’interface du terminal pour le modifier."
       },
       "editorTheme": {
         "light": "Thème clair de l’éditeur",

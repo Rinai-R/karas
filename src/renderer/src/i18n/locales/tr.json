@@ -1252,15 +1252,10 @@
         "026624e2ec": "Menü Çubuğu Simgesini Göster"
       },
       "chat": {
-        "fontFamily": "Yazı tipi ailesi",
         "fontFamilyDescription": "Mesajlarda, etkinliklerde ve mesaj kutusunda kullanılan yazı tipi.",
-        "fontKeywordTypeface": "yazı tipi",
-        "fontKeywordTypography": "tipografi",
         "inheritFont": "IDE yazı tipiyle aynı",
         "systemFont": "Sistem yazı tipi",
-        "fontPreviewLabel": "Sohbet yazı tipi önizlemesi",
         "fontPreview": "Pijamalı hasta yağız şoföre çabucak güvendi.",
-        "fontPreviewLineSpacing": "Uzun yanıtlar seçtiğiniz satır yüksekliğiyle sarılır.",
         "title": "Sohbet arayüzü",
         "textSize": "Metin boyutu",
         "textSizeDescription": "Mesajlar, araç etkinlikleri ve mesaj kutusu. Sohbet içindeki {{increase}} / {{decrease}} kısayolları da bu ayarı değiştirir.",

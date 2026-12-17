@@ -10,6 +10,7 @@ import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/c
 import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { applyStartupAppTheme, useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
+import { resolveAppFontFamily } from '../../shared/app-lifecycle/appearance/font-inheritance'
 import { applyCodeFontSmoothing } from './lib/editor/appearance/code-font-smoothing'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useTranslate } from './i18n/use-translate'
@@ -34,7 +35,7 @@ setReactCommitCascadeRendererSurface('dashboard-popout')
 function applyPopoutFonts(settings: GlobalSettings | null): void {
   document.documentElement.style.setProperty(
     '--app-font-family',
-    buildAppFontFamily(settings?.appFontFamily)
+    buildAppFontFamily(resolveAppFontFamily(settings))
   )
   applyCodeFontSmoothing(settings?.codeFontSmoothing)
 }

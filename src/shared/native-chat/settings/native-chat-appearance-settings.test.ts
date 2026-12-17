@@ -61,6 +61,39 @@ describe('native chat appearance lineHeight persistence', () => {
     ).toBeUndefined()
   })
 
+  it('normalizes, clamps, resolves, and resets the tool flow mode and recent count', () => {
+    expect(resolveNativeChatAppearanceSettings(undefined)).toMatchObject({
+      toolFlowMode: 'recent',
+      toolFlowRecentCount: 2
+    })
+    expect(
+      normalizeNativeChatAppearanceSettings({ toolFlowMode: 'recent', toolFlowRecentCount: 2 })
+    ).toBeUndefined()
+    expect(normalizeNativeChatAppearanceSettings({ toolFlowMode: 'open' })).toBeUndefined()
+    expect(normalizeNativeChatAppearanceSettings({ toolFlowRecentCount: '5' })).toBeUndefined()
+    expect(
+      normalizeNativeChatAppearanceSettings({ toolFlowRecentCount: Number.NaN })
+    ).toBeUndefined()
+    expect(normalizeNativeChatAppearanceSettings({ toolFlowMode: 'running' })).toEqual({
+      toolFlowMode: 'running'
+    })
+    expect(normalizeNativeChatAppearanceSettings({ toolFlowRecentCount: 0 })).toEqual({
+      toolFlowRecentCount: 1
+    })
+    expect(normalizeNativeChatAppearanceSettings({ toolFlowRecentCount: 50 })).toEqual({
+      toolFlowRecentCount: 20
+    })
+    expect(normalizeNativeChatAppearanceSettings({ toolFlowRecentCount: 6.6 })).toEqual({
+      toolFlowRecentCount: 7
+    })
+    expect(
+      resolveNativeChatAppearanceSettings({ toolFlowMode: 'compact', toolFlowRecentCount: 9 })
+    ).toMatchObject({ toolFlowMode: 'compact', toolFlowRecentCount: 9 })
+    expect(
+      resetNativeChatAppearanceSettings({ toolFlowMode: 'expanded', toolFlowRecentCount: 9 })
+    ).toBeUndefined()
+  })
+
   it('scales codeFontSize with fontSize unless explicitly overridden', () => {
     expect(resolveNativeChatFontSizes(undefined)).toMatchObject({
       fontSize: 13,

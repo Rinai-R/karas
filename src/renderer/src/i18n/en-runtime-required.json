@@ -745,6 +745,7 @@
       },
       "settings": {
         "AppearancePane": {
+          "657a7230a2": "IDE font",
           "e90c5d745a": "Window & sidebar"
         },
         "ComputerUsePane": {
@@ -752,6 +753,9 @@
           "0c9a33f468": "Capture app windows so agents can inspect visual state.",
           "4d03dec2d0": "Read app interface trees and perform requested actions.",
           "6b5a2cd3a5": "Accessibility"
+        },
+        "EditorFontFamilySetting": {
+          "458ec82128": "Editor font family"
         },
         "McpConfigSection": {
           "detectedServers_one": "{{detected}} detected · {{count}} server",
@@ -841,6 +845,9 @@
           "hostCount_one": "{{count}} host",
           "hostCount_other": "{{count}} hosts"
         },
+        "TerminalAppearanceSection": {
+          "a157b95a08": "Font family"
+        },
         "TerminalWindowSection": {
           "00eaa6b881": "Window appearance and background settings.",
           "03acb60aa0": "Controls the transparency of the terminal background.",
@@ -870,9 +877,21 @@
           "7707c15abb": "Agent status hooks",
           "a68a642835": "Shows working, waiting, and done states in Orca. Turn off to remove Orca-managed hooks and stop reinstalling them."
         },
+        "appearance": {
+          "search": {
+            "07c7c38fac": "Choose the font used by the Orca interface.",
+            "aff6e6afdf": "IDE font"
+          }
+        },
         "computerUseSummary": {
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",
           "permissionsRequired_other": "{{value0}} permissions required before agents can operate app windows."
+        },
+        "general": {
+          "search": {
+            "66395fb7ff": "Editor font family",
+            "editorFontFamilyDesc": "Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font."
+          }
         },
         "restartServer": {
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Orca’s server.",
@@ -909,7 +928,9 @@
         "terminal": {
           "search": {
             "4c643695aa": "Controls the transparency of the terminal background.",
-            "9b41f4be64": "Background opacity"
+            "651c993c32": "Font family",
+            "9b41f4be64": "Background opacity",
+            "b0bb76ae6b": "font"
           }
         },
         "token": {
@@ -3587,6 +3608,11 @@
       "permissionOverridesFollow_other": "{{count}} agents now follow {{mode}}",
       "permissionOverridesKept_one": "{{count}} agent still uses their own permission setting:",
       "permissionOverridesKept_other": "{{count}} agents still use their own permission setting:"
+    },
+    "appearance": {
+      "fonts": {
+        "previewLabel": "Font preview"
+      }
     },
     "bots": {
       "connectorRequests": "{{count}} requests",

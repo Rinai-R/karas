@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
+import { resolveAppFontFamily } from '../../../../shared/app-lifecycle/appearance/font-inheritance'
 import { applyCodeFontSmoothing } from '@/lib/editor/appearance/code-font-smoothing'
 import { applyMarkdownCodeFontFamily } from '@/lib/editor/appearance/markdown-code-font'
 import { useSplitDividerSetting } from '@/hooks/theme/use-split-divider-setting'
@@ -62,7 +63,7 @@ export function useDocumentAppearance(): void {
   usePluginTerminalPaletteRefresh()
   usePluginAppThemeSync()
   useSplitDividerSetting()
-  const appFontFamily = useAppStoreKey('settings', (settings) => settings?.appFontFamily)
+  const appFontFamily = useAppStoreKey('settings', (settings) => resolveAppFontFamily(settings))
   const codeFontSmoothing = useAppStoreKey('settings', (settings) => settings?.codeFontSmoothing)
   const editorFontFamily = useAppStoreKey('settings', (settings) => settings?.editorFontFamily)
   usePluginIconThemeActivation(useAppStoreKey('settings', (settings) => settings?.pluginIconTheme))

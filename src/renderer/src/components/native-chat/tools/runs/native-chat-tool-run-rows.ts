@@ -21,6 +21,7 @@ export type NativeChatToolRunRow =
       kind: 'edit'
       key: string
       focusable: true
+      block: NativeChatBlock
       editKey: string
       files: NativeChatEditFile[]
     }
@@ -99,6 +100,7 @@ export function buildNativeChatToolRunRows({
         kind: 'edit',
         key: `edit:${edit.key}`,
         focusable: true,
+        block,
         editKey: edit.key,
         files: edit.files
       })

@@ -13,7 +13,6 @@ export const languageMenu = defineFixture({
         settings={settings}
         updateSettings={() => {}}
         applyTheme={() => {}}
-        fontSuggestions={[]}
         isDesktopMac={false}
         supportsSystemTray={false}
       />

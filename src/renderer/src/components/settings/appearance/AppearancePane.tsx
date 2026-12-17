@@ -4,6 +4,11 @@ import { useLayoutEffect, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 
 import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
+import { AppearanceFontsSection } from './fonts/AppearanceFontsSection'
+import {
+  getAppearanceFontSearchEntries,
+  getAppearanceFontsTitle
+} from './fonts/appearance-fonts-search'
 import { AppearanceWindowGlassSection } from './AppearanceWindowGlassSection'
 import { AppearanceWindowSidebarSection } from './AppearanceWindowSidebarSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -25,7 +30,6 @@ import {
   getThemeEntries,
   getTilingWindowModeEntry,
   getTitlebarEntries,
-  getTypographyEntries,
   getZoomEntries
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
@@ -130,6 +134,8 @@ export function AppearancePane({
   )
   const terminalTitle = t('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
 
+  const fontsTitle = getAppearanceFontsTitle(t)
+  const fontsSearchEntries = [{ title: fontsTitle }, ...getAppearanceFontSearchEntries()]
   const interfaceSearchEntries = [
     { title: interfaceTitle },
     ...getThemeEntries(),
@@ -137,7 +143,6 @@ export function AppearancePane({
     ...(hasPluginIconThemes ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
-    ...getTypographyEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
@@ -166,6 +171,8 @@ export function AppearancePane({
     })
   ]
 
+  const fontsMatches = matchesSettingsSearch(searchQuery, fontsSearchEntries)
+  const fontsLabelMatches = matchesSettingsSearch(searchQuery, { title: fontsTitle })
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
   const windowGlassMatches = matchesSettingsSearch(searchQuery, windowGlassSearchEntries)
   const sidebarMatches = matchesSettingsSearch(searchQuery, sidebarSearchEntries)
@@ -183,14 +190,25 @@ export function AppearancePane({
 
   return (
     <>
+      {fontsMatches ? (
+        <SettingsGroup title={fontsTitle}>
+          <AppearanceFontsSection
+            settings={settings}
+            updateSettings={updateSettings}
+            fontSuggestions={fontSuggestions}
+            terminalFontSuggestions={terminalFontSuggestions}
+            onRequestFontSuggestions={onRequestFontSuggestions}
+            forceVisiblePrimary={fontsLabelMatches}
+          />
+        </SettingsGroup>
+      ) : null}
+
       {interfaceMatches ? (
         <SettingsGroup title={interfaceTitle}>
           <AppearanceInterfaceSection
             settings={settings}
             updateSettings={updateSettings}
             applyTheme={applyTheme}
-            fontSuggestions={fontSuggestions}
-            onRequestFontSuggestions={onRequestFontSuggestions}
             isDesktopMac={isDesktopMac}
             supportsSystemTray={supportsSystemTray}
             systemPrefersDark={systemPrefersDark}
@@ -229,8 +247,6 @@ export function AppearancePane({
             settings={settings}
             updateSettings={updateSettings}
             systemPrefersDark={systemPrefersDark}
-            terminalFontSuggestions={terminalFontSuggestions}
-            onRequestFontSuggestions={onRequestFontSuggestions}
             terminalConfigImport={terminalConfigImport}
             warpThemes={warpThemes}
             forceVisiblePrimary={terminalLabelMatches}

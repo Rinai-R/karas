@@ -18,7 +18,7 @@ import {
   useNativeChatHeldReveals
 } from '../../markdown/native-chat-reply-reveals'
 import {
-  isExpandedToolFlowMode,
+  drawsNativeChatToolFlowCards,
   type NativeChatToolFlowMode
 } from '../../tools/flow/native-chat-tool-flow-mode'
 
@@ -54,7 +54,7 @@ export function NativeChatReasoningRow({
   initialOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const inFlow = isExpandedToolFlowMode(flowMode)
+  const inFlow = drawsNativeChatToolFlowCards(flowMode)
   const baseDisclosureKey = nativeChatReasoningDisclosureKey(message.id)
   const disclosureKey = inFlow ? `${baseDisclosureKey}:${flowMode}` : baseDisclosureKey
   const disclosure = useNativeChatDisclosure(disclosureKey, initialOpen)

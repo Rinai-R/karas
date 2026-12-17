@@ -6,8 +6,7 @@ import type {
 import { nativeChatMessageSlotHeight } from '../../conversation/slots/native-chat-message-slot-height'
 import { nativeChatRowContentMetrics } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
-  isExpandedToolFlowMode,
-  RECENT_EXPANDED_TOOL_SLOTS,
+  drawsNativeChatToolFlowCards,
   type NativeChatToolFlowMode
 } from './native-chat-tool-flow-mode'
 
@@ -27,31 +26,35 @@ function isToolFlowSlot(
 export function applyNativeChatToolFlowSlots(
   slots: NativeChatTranscriptSlot[],
   toolFlowMode: NativeChatToolFlowMode,
+  recentCount: number,
   typography: NativeChatTranscriptSlotsInput['typography']
 ): NativeChatTranscriptSlot[] {
-  if (!isExpandedToolFlowMode(toolFlowMode)) {
+  if (!drawsNativeChatToolFlowCards(toolFlowMode)) {
     return slots
   }
-  const toolSlotIndexes: number[] = []
-  for (const [index, slot] of slots.entries()) {
-    if (isToolFlowSlot(slot, typography)) {
-      toolSlotIndexes.push(index)
-    }
-  }
-  if (toolSlotIndexes.length === 0) {
-    return slots
-  }
-  const openStart =
-    toolFlowMode === 'recent' ? Math.max(0, toolSlotIndexes.length - RECENT_EXPANDED_TOOL_SLOTS) : 0
-  const openIndexes = new Set(toolSlotIndexes.slice(openStart))
-  for (const index of toolSlotIndexes) {
-    const slot = slots[index]
-    if (slot?.kind !== 'message') {
+  // Recent counts calls from the transcript's end, so a long message can open only its last few.
+  let recentLeft = recentCount
+  for (let index = slots.length - 1; index >= 0; index -= 1) {
+    const slot = slots[index]!
+    if (!isToolFlowSlot(slot, typography)) {
       continue
     }
-    const toolFlowDefaultOpen = slot.message.role === 'reasoning' || openIndexes.has(index)
+    const metrics = nativeChatRowContentMetrics(slot.message, typography)
+    // Expanded also opens result cards whose call another row holds.
+    let open =
+      slot.message.role === 'reasoning'
+        ? 0
+        : toolFlowMode === 'expanded'
+          ? metrics.toolCount
+          : toolFlowMode === 'running'
+            ? metrics.runningToolCallCount
+            : metrics.toolCallCount
+    if (toolFlowMode === 'recent') {
+      open = Math.min(open, recentLeft)
+      recentLeft -= open
+    }
     slot.toolFlowMode = toolFlowMode
-    slot.toolFlowDefaultOpen = toolFlowDefaultOpen
+    slot.toolFlowOpenCalls = open
     slot.estimatedHeight = nativeChatMessageSlotHeight(slot.message, slot, typography)
   }
   return slots

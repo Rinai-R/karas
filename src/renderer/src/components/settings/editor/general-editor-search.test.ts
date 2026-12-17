@@ -21,15 +21,10 @@ describe('Editor and appearance search gates and row keywords across locales', (
   it('matches German localized keywords on editor and appearance gates and row helpers', async () => {
     await setRendererUiLanguage('de')
 
-    expect(matchesSettingsSearch('Schriftfamilie', getGeneralEditorSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('horizontales Scrollen', getGeneralEditorSearchEntries())).toBe(
       true
     )
     expect(matchesSettingsSearch('Rohtext', getGeneralEditorSearchEntries())).toBe(true)
-    expect(getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.fontFamily)).toContain(
-      'Schriftfamilie'
-    )
-    expect(getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.fontFamily)).toContain('cjk')
     expect(getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.editorWrap)).toContain(
       'horizontales Scrollen'
     )
@@ -53,7 +48,6 @@ describe('Editor and appearance search gates and row keywords across locales', (
     await setRendererUiLanguage('ja')
 
     expect(matchesSettingsSearch('水平スクロール', getGeneralEditorSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('フォントファミリー', getGeneralEditorSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('プラグイン', getAppearancePaneSearchEntries())).toBe(true)
     expect(
       matchesSettingsSearch(
@@ -70,7 +64,6 @@ describe('Editor and appearance search gates and row keywords across locales', (
     await setRendererUiLanguage('ko')
 
     expect(matchesSettingsSearch('가로 스크롤', getGeneralEditorSearchEntries())).toBe(true)
-    expect(matchesSettingsSearch('글꼴 패밀리', getGeneralEditorSearchEntries())).toBe(true)
     expect(
       matchesSettingsSearch(
         '아이콘 테마',

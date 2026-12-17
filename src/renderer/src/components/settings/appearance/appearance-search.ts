@@ -19,6 +19,7 @@ import {
   getThemeSlotSearchEntries
 } from './appearance-theme-slot-search'
 import { getWindowGlassEntries } from './appearance-window-glass-search'
+import { getAppearanceFontSearchEntries } from './fonts/appearance-fonts-search'
 
 export { getThemeEntries }
 
@@ -112,35 +113,6 @@ const getZoomEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => 
 ])
 
 export const getZoomEntries = () => (isWebClientLocation() ? [] : getZoomEntryCatalog())
-
-export const getTypographyEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.appearance.search.aff6e6afdf', 'IDE font'),
-    description: translate(
-      'auto.components.settings.appearance.search.07c7c38fac',
-      'Choose the font used by the Orca interface.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.appearance.search.24094af355', 'font'),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.a0e09aed9c',
-        'typeface'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.8b36fb3f64',
-        'typography'
-      ),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.fab91464dd', 'ide'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.1f2880a9d5', 'orca'),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.5095258df2',
-        'interface'
-      ),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.36e006efc1', 'app'),
-      ...translateSearchKeyword('auto.components.settings.appearance.search.2f12e1aa3a', 'ui')
-    ]
-  }
-])
 
 export const getFollowSymlinkedDirectoriesEntry = (
   t: Translate = translate
@@ -297,7 +269,7 @@ export function getAppearancePaneSearchEntries(
     ...(options.showPluginIconTheme ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
-    ...getTypographyEntries(),
+    ...getAppearanceFontSearchEntries(),
     ...getZoomEntries(),
     ...getWindowGlassEntries(),
     ...getTerminalAppearanceSearchEntries(options),

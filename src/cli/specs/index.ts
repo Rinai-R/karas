@@ -25,6 +25,7 @@ import { GOOGLE_WRITE_COMMAND_SPECS } from './google-write'
 import { BOT_COMMAND_SPECS } from './bot'
 import { BOT_ITEM_COMMAND_SPECS } from './bot-items'
 import { TOPIC_COMMAND_SPECS } from './topic'
+import { SETTINGS_COMMAND_SPECS } from './settings'
 import { BOT_GOOGLE_SETUP_COMMAND_SPECS } from './bot-google-setup'
 import { BOT_COMPOSIO_COMMAND_SPECS } from './bot-composio'
 import { WEBHOOK_COMMAND_SPECS } from './webhooks'
@@ -81,6 +82,7 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...BOT_COMMAND_SPECS,
   ...BOT_ITEM_COMMAND_SPECS,
   ...TOPIC_COMMAND_SPECS,
+  ...SETTINGS_COMMAND_SPECS,
   ...BOT_GOOGLE_SETUP_COMMAND_SPECS,
   ...BOT_COMPOSIO_COMMAND_SPECS,
   ...WEBHOOK_COMMAND_SPECS,

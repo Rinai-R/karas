@@ -19,21 +19,6 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate('auto.components.settings.terminal.search.651c993c32', 'Font family'),
-    description: translate(
-      'auto.components.settings.terminal.search.0acdc17891',
-      'Default terminal font family for new panes and live updates.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.103cdb862f',
-        'typography'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.b0bb76ae6b', 'font')
-    ]
-  },
-  {
     title: translate('auto.components.settings.terminal.search.7fabc609fa', 'Font weight'),
     description: translate(
       'auto.components.settings.terminal.search.98c18f2c77',
@@ -105,7 +90,7 @@ export const getTerminalTypographySearchEntries = createLocalizedCatalog(() => [
 ])
 
 export const getTerminalAdvancedTypographySearchEntries = createLocalizedCatalog(() =>
-  getTerminalTypographySearchEntryCatalog().slice(2)
+  getTerminalTypographySearchEntryCatalog().slice(1)
 )
 
 export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [

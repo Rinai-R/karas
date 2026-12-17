@@ -2170,13 +2170,10 @@
         "026624e2ec": "Mostrar Ícone na Barra de Menus"
       },
       "chat": {
-        "fontFamily": "Fonte",
         "fontFamilyDescription": "Fonte usada nas mensagens, na atividade e na caixa de mensagem.",
         "inheritFont": "Mesma fonte do IDE",
         "systemFont": "Fonte do sistema",
-        "fontPreviewLabel": "Prévia da fonte do chat",
         "fontPreview": "A rápida raposa marrom salta sobre o cão preguiçoso.",
-        "fontPreviewLineSpacing": "Respostas longas quebram linha na altura escolhida.",
         "title": "Interface de chat",
         "textSize": "Tamanho do texto",
         "textSizeDescription": "Mensagens, atividade das ferramentas e caixa de mensagem. {{increase}} / {{decrease}} em um chat também alteram este tamanho.",
@@ -2204,8 +2201,6 @@
         "sharper": "Mais nítido",
         "terminalControlledHint": "Definido pela interface do terminal.",
         "terminalControlledTooltip": "Usando a aparência da interface do terminal. Desative Usar aparência da interface do terminal para alterar isto.",
-        "fontKeywordTypeface": "tipo de letra",
-        "fontKeywordTypography": "tipografia",
         "resetKeyword": "redefinir"
       },
       "editorTheme": {

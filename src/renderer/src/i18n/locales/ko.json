@@ -205,13 +205,10 @@
         "026624e2ec": "메뉴 바 아이콘 표시"
       },
       "chat": {
-        "fontFamily": "글꼴",
         "fontFamilyDescription": "메시지, 활동 및 메시지 입력란에 사용하는 글꼴입니다.",
         "inheritFont": "IDE와 같은 글꼴",
         "systemFont": "시스템 글꼴",
-        "fontPreviewLabel": "채팅 글꼴 미리보기",
         "fontPreview": "이 문장에서 채팅 글꼴을 미리 볼 수 있습니다.",
-        "fontPreviewLineSpacing": "긴 답변은 선택한 줄 높이에 맞춰 줄바꿈됩니다.",
         "title": "채팅 UI",
         "textSize": "텍스트 크기",
         "textSizeDescription": "메시지, 도구 활동 및 메시지 입력란. 채팅에서 {{increase}} / {{decrease}} 키로도 변경할 수 있습니다.",
@@ -239,9 +236,7 @@
         "softer": "부드럽게",
         "sharper": "선명하게",
         "terminalControlledHint": "터미널 인터페이스 설정을 따릅니다.",
-        "terminalControlledTooltip": "터미널 모양에 맞추는 중입니다. 변경하려면 터미널 모양에 맞추기를 끄세요.",
-        "fontKeywordTypeface": "서체",
-        "fontKeywordTypography": "타이포그래피"
+        "terminalControlledTooltip": "터미널 모양에 맞추는 중입니다. 변경하려면 터미널 모양에 맞추기를 끄세요."
       },
       "editorTheme": {
         "light": "밝은 편집기 테마",

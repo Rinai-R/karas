@@ -31,7 +31,7 @@ import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
-  isExpandedToolFlowMode,
+  drawsNativeChatToolFlowCards,
   type NativeChatToolFlowMode
 } from '../flow/native-chat-tool-flow-mode'
 
@@ -65,7 +65,7 @@ export function NativeChatToolRun({
   asides,
   runtimeContext,
   flowMode,
-  defaultCardsOpen = false
+  flowOpenCalls = 0
 }: {
   blocks: NativeChatBlock[]
   previousTodoWrite?: NativeChatToolCallBlock
@@ -91,7 +91,8 @@ export function NativeChatToolRun({
   asides?: NativeChatToolRunAsides
   runtimeContext?: RuntimeFileOperationArgs | null
   flowMode?: NativeChatToolFlowMode
-  defaultCardsOpen?: boolean
+  /** In tool flow's recent mode: how many of the run's last calls start open. */
+  flowOpenCalls?: number
 }): React.JSX.Element | null {
   const t = useTranslate()
   const spacing = followsProse ? 'mt-2' : undefined
@@ -164,7 +165,7 @@ export function NativeChatToolRun({
     ) : null
   }
 
-  if (isExpandedToolFlowMode(flowMode)) {
+  if (drawsNativeChatToolFlowCards(flowMode)) {
     return (
       <div className={spacing}>
         {standaloneRows.length > 0 ? (
@@ -195,7 +196,7 @@ export function NativeChatToolRun({
             onRevealDiff={onRevealDiff}
             disclosureId={disclosureId}
             flowMode={flowMode}
-            defaultCardsOpen={defaultCardsOpen}
+            flowOpenCalls={flowOpenCalls}
             bare
           />
         ) : null}

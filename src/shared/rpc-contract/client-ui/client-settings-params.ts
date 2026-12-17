@@ -17,6 +17,7 @@ import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-clean
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
 import { PR_AUTO_REFRESH_CADENCES } from '../../source-control/hosted-review/review-refresh-policy'
 import { HOST_OWNED_SETTING_UPDATE_SHAPE } from '../../settings/host-owned-settings'
+import { NATIVE_CHAT_TOOL_FLOW_MODES } from '../../native-chat/settings/native-chat-appearance-settings'
 
 export const TaskProviderParam = lazyZodSchema(() =>
   z.custom<TaskProvider>(isTaskProvider, {
@@ -104,6 +105,25 @@ export const GitHubProjectSettings = lazyZodSchema(() =>
     .strict()
 )
 
+const FontFamilySetting = lazyZodSchema(() => z.string().trim().max(512))
+
+// Replaces the whole object; the host clamps sizes. Not strict: stored legacy keys read back by clients are dropped.
+const NativeChatAppearanceUpdate = lazyZodSchema(() =>
+  z.object({
+    fontFamily: FontFamilySetting.optional(),
+    codeFontFamily: FontFamilySetting.optional(),
+    fontSize: z.number().optional(),
+    codeFontSize: z.number().optional(),
+    lineHeight: z.number().optional(),
+    width: z.enum(['comfortable', 'wide', 'full']).optional(),
+    contentMaxWidthPx: z.number().optional(),
+    contrast: z.number().optional(),
+    matchTerminalInterface: z.boolean().optional(),
+    toolFlowMode: z.enum(NATIVE_CHAT_TOOL_FLOW_MODES).optional(),
+    toolFlowRecentCount: z.number().optional()
+  })
+)
+
 const HostNotificationSettingsUpdate = lazyZodSchema(() =>
   z
     .object({
@@ -120,6 +140,11 @@ export const SettingsUpdate = lazyZodSchema(() =>
     .object({
       ...HOST_OWNED_SETTING_UPDATE_SHAPE,
       machineName: z.string().trim().max(MACHINE_NAME_MAX_LENGTH).optional(),
+      globalFontFamily: FontFamilySetting.optional(),
+      appFontFamily: FontFamilySetting.optional(),
+      terminalFontFamily: FontFamilySetting.optional(),
+      editorFontFamily: FontFamilySetting.optional(),
+      nativeChatAppearance: NativeChatAppearanceUpdate.optional(),
       worktreeVisibilityDefaults: WorktreeVisibilityDefaultsUpdate.optional(),
       defaultTuiAgent: z
         .unknown()

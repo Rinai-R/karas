@@ -20,7 +20,7 @@ import {
 } from './native-chat-diff-card-body-preload'
 import { NativeChatDiffView } from './NativeChatDiffView'
 import {
-  isExpandedToolFlowMode,
+  drawsNativeChatToolFlowCards,
   type NativeChatToolFlowMode
 } from '../flow/native-chat-tool-flow-mode'
 
@@ -53,7 +53,7 @@ export function NativeChatDiffCard({
   flowMode?: NativeChatToolFlowMode
 }): React.JSX.Element {
   const t = useTranslate()
-  const inFlow = isExpandedToolFlowMode(flowMode)
+  const inFlow = drawsNativeChatToolFlowCards(flowMode)
   const effectiveDisclosureKey =
     inFlow && disclosureKey !== undefined ? `${disclosureKey}:${flowMode}` : disclosureKey
   const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(

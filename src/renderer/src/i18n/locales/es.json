@@ -205,13 +205,10 @@
         "026624e2ec": "Mostrar icono en la barra de menús"
       },
       "chat": {
-        "fontFamily": "Fuente",
         "fontFamilyDescription": "Fuente de los mensajes, la actividad y el cuadro de mensaje.",
         "inheritFont": "Misma fuente que el IDE",
         "systemFont": "Fuente del sistema",
-        "fontPreviewLabel": "Vista previa de la fuente del chat",
         "fontPreview": "El veloz zorro marrón salta sobre el perro perezoso.",
-        "fontPreviewLineSpacing": "Las respuestas largas se ajustan con la altura de línea elegida.",
         "title": "Interfaz de chat",
         "textSize": "Tamaño del texto",
         "textSizeDescription": "Mensajes, actividad de herramientas y cuadro de mensaje. {{increase}} / {{decrease}} en un chat también cambian este valor.",
@@ -239,8 +236,6 @@
         "sharper": "Más nítido",
         "terminalControlledHint": "Lo controla la interfaz del terminal.",
         "terminalControlledTooltip": "Coincide con la interfaz del terminal. Desactiva Usar la interfaz del terminal para cambiarlo.",
-        "fontKeywordTypeface": "tipo de letra",
-        "fontKeywordTypography": "tipografía",
         "resetKeyword": "restablecer"
       },
       "editorTheme": {

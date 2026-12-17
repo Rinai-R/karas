@@ -1,5 +1,5 @@
 import { Cat } from 'lucide-react'
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
 import {
@@ -25,10 +25,7 @@ import { getTerminalConfigImportSearchEntries } from '../configuration/terminal-
 import { getTerminalPaneAppearanceSearchEntries } from './terminal-pane-appearance-search'
 import { getTerminalWindowSearchEntries } from './terminal-window-search'
 import { Button } from '../../../ui/button'
-import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
-import { FontAutocomplete } from '../../appearance/fonts/FontAutocomplete'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { TerminalFontSizeSetting } from './TerminalFontSizeSetting'
 import { TerminalAdvancedTypographyControls } from './TerminalAdvancedTypographyControls'
 import { TerminalThemeCatalogSection } from '../themes/TerminalThemeSections'
@@ -55,8 +52,6 @@ type TerminalAppearanceSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   systemPrefersDark: boolean
-  terminalFontSuggestions: string[]
-  onRequestFontSuggestions?: () => void
   terminalConfigImport: UseTerminalConfigImportReturn
   warpThemes: UseWarpThemeImportReturn
   forceVisiblePrimary?: boolean
@@ -85,8 +80,6 @@ export function TerminalAppearanceSection({
   settings,
   updateSettings,
   systemPrefersDark,
-  terminalFontSuggestions,
-  onRequestFontSuggestions,
   terminalConfigImport,
   warpThemes,
   forceVisiblePrimary = false,
@@ -95,7 +88,6 @@ export function TerminalAppearanceSection({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
-  const [previewFontFamily, setPreviewFontFamily] = useState<string | null>(null)
   const showDesktopThemeImports = !isWebClientLocation()
   const darkThemeSearchEntries = getTerminalDarkThemeSearchEntries()
   const lightThemeSearchEntries = getTerminalLightThemeSearchEntries()
@@ -128,7 +120,7 @@ export function TerminalAppearanceSection({
     !isSearching || themeCatalogMatches || (!onServer && previewAdvancedMatches)
   const primaryTypographyMatches = matchesSettingsSearch(
     searchQuery,
-    terminalTypographyEntries.slice(0, 2)
+    terminalTypographyEntries.slice(0, 1)
   )
   const configImportMatches =
     showDesktopThemeImports && matchesSettingsSearch(searchQuery, configImportEntries)
@@ -232,32 +224,6 @@ export function TerminalAppearanceSection({
             forceVisible={forceVisiblePrimary}
           />
 
-          <SearchableSetting
-            title={t(
-              'auto.components.settings.TerminalAppearanceSection.a157b95a08',
-              'Font family'
-            )}
-            description={terminalTypographyEntries[1]?.description}
-            keywords={terminalTypographyEntries[1]?.keywords}
-            forceVisible={forceVisiblePrimary}
-          >
-            <SettingsRow
-              label={t(
-                'auto.components.settings.TerminalAppearanceSection.a157b95a08',
-                'Font family'
-              )}
-              control={
-                <FontAutocomplete
-                  value={settings.terminalFontFamily}
-                  suggestions={terminalFontSuggestions}
-                  onRequestSuggestions={onRequestFontSuggestions}
-                  onChange={(value) => updateSettings({ terminalFontFamily: value })}
-                  onPreviewFontFamily={setPreviewFontFamily}
-                />
-              }
-            />
-          </SearchableSetting>
-
           {showTypographyAdvancedDisclosure ? (
             <SettingsGroupDisclosure>
               <TerminalAdvancedTypographyControls
@@ -276,7 +242,7 @@ export function TerminalAppearanceSection({
             hostScope={hostScope}
             settings={settings}
             systemPrefersDark={systemPrefersDark}
-            previewFontFamily={previewFontFamily}
+            previewFontFamily={null}
             preferredTarget={preferredThemeTarget}
           />
         ) : (
@@ -285,7 +251,7 @@ export function TerminalAppearanceSection({
             settings={settings}
             systemPrefersDark={systemPrefersDark}
             updateSettings={updateSettings}
-            previewFontFamily={previewFontFamily}
+            previewFontFamily={null}
             importedHighlightSignal={warpThemes.importSignal}
             warpThemes={warpThemes}
             showThemeImport={showDesktopThemeImports}

@@ -274,7 +274,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           }
           workRun={workRun}
           toolFlowMode={slot.toolFlowMode}
-          toolFlowDefaultOpen={slot.toolFlowDefaultOpen}
+          toolFlowOpenCalls={slot.toolFlowOpenCalls}
         />
       )}
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}

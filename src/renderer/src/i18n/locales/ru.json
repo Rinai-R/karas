@@ -1336,15 +1336,10 @@
         "026624e2ec": "Показывать значок в строке меню"
       },
       "chat": {
-        "fontFamily": "Шрифт",
         "fontFamilyDescription": "Шрифт сообщений, действий и поля ввода.",
-        "fontKeywordTypeface": "гарнитура",
-        "fontKeywordTypography": "типографика",
         "inheritFont": "Как в IDE",
         "systemFont": "Системный шрифт",
-        "fontPreviewLabel": "Предпросмотр шрифта чата",
         "fontPreview": "Съешь же ещё этих мягких французских булок, да выпей чаю.",
-        "fontPreviewLineSpacing": "Длинные ответы переносятся с выбранной высотой строки.",
         "title": "Интерфейс чата",
         "textSize": "Размер текста",
         "textSizeDescription": "Сообщения, действия инструментов и поле ввода. Сочетания {{increase}} / {{decrease}} в чате тоже меняют этот размер.",

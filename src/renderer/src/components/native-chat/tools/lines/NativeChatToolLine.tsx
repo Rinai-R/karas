@@ -30,7 +30,7 @@ import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-d
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 import { NativeChatToolFlowCard } from '../flow/NativeChatToolFlowCard'
 import {
-  isExpandedToolFlowMode,
+  drawsNativeChatToolFlowCards,
   type NativeChatToolFlowMode
 } from '../flow/native-chat-tool-flow-mode'
 
@@ -94,7 +94,7 @@ export function NativeChatToolLine({
   initialOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const inFlow = isExpandedToolFlowMode(flowMode)
+  const inFlow = drawsNativeChatToolFlowCards(flowMode)
   const effectiveDisclosureKey =
     inFlow && disclosureKey !== undefined ? `${disclosureKey}:${flowMode}` : disclosureKey
   const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(

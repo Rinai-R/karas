@@ -17,7 +17,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { formatPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
-import { ChatFontFamilySetting } from './ChatFontFamilySetting'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
@@ -32,21 +31,18 @@ import {
   getChatWidthOptions
 } from './chat-appearance-search'
 import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
+import { NativeChatToolFlowSettingRow } from '../../../native-chat/appearance/NativeChatToolFlowSettingRow'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 export type AppearanceChatSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisiblePrimary?: boolean
-  fontSuggestions?: string[]
-  onRequestFontSuggestions?: () => void
 }
 
 export function AppearanceChatSection({
   settings,
   updateSettings,
-  fontSuggestions,
-  onRequestFontSuggestions,
   forceVisiblePrimary = false
 }: AppearanceChatSectionProps): React.JSX.Element {
   const t = useTranslate()
@@ -69,13 +65,7 @@ export function AppearanceChatSection({
         onChange={update}
         forceVisiblePrimary={forceVisiblePrimary}
       />
-      <ChatFontFamilySetting
-        settings={settings}
-        onChange={(fontFamily) => update({ fontFamily })}
-        fontSuggestions={fontSuggestions}
-        onRequestFontSuggestions={onRequestFontSuggestions}
-        forceVisible={forceVisiblePrimary}
-      />
+      <NativeChatToolFlowSettingRow settings={settings} update={update} />
       <SearchableSetting
         id={entries.textSize.targetSectionId}
         {...entries.textSize}

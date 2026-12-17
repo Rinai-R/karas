@@ -209,15 +209,15 @@
         "026624e2ec": "显示菜单栏图标"
       },
       "chat": {
-        "fontFamily": "字体",
+        "toolFlow": "工具调用",
+        "toolFlowDescription": "对话中哪些工具调用卡片默认展开。",
+        "toolFlowRecentCount": "展开最近调用数",
+        "toolFlowRecentCountDescription": "保持展开的最新工具调用数量。",
         "fontFamilyDescription": "用于消息、活动和消息输入框的字体",
-        "fontKeywordTypeface": "字体",
-        "fontKeywordTypography": "排版",
+        "inheritCodeFont": "与对话流字体相同",
         "inheritFont": "与 IDE 字体相同",
         "systemFont": "系统字体",
-        "fontPreviewLabel": "聊天字体预览",
         "fontPreview": "这段文字用于预览聊天字体",
-        "fontPreviewLineSpacing": "较长回复会按所选行高换行显示。",
         "title": "聊天界面",
         "textSize": "文字大小",
         "textSizeDescription": "消息、工具活动和消息输入框，在聊天中按 {{increase}} / {{decrease}} 也会更改此设置",
@@ -321,6 +321,23 @@
         "selectedSource": "已选 Warp 主题",
         "singleTheme": "Warp 主题",
         "themesLabel": "Warp 主题"
+      },
+      "fonts": {
+        "title": "字体",
+        "global": "全局字体",
+        "globalDescription": "界面、对话流和代码默认使用此字体，除非在下方单独设置。",
+        "default": "默认",
+        "keywordDefault": "默认",
+        "interface": "界面字体",
+        "interfaceDescription": "菜单、侧边栏及 Orca 界面的其余部分。",
+        "chat": "对话流字体",
+        "code": "代码字体",
+        "codeDescription": "对话流中的代码块、差异、命令和工具输出。",
+        "keywordMonospace": "等宽",
+        "terminal": "终端字体",
+        "editor": "编辑器字体",
+        "sameAsGlobal": "跟随全局字体",
+        "previewLabel": "字体预览"
       }
     },
     "browser": {
@@ -24117,9 +24134,14 @@
         "seconds": "{{seconds}} 秒"
       },
       "toolFlow": {
-        "optionExpanded": "全部展开",
-        "optionRecent": "只看最近 (2 条)",
-        "optionCompact": "紧凑折叠",
+        "stateExpanded": "工具流：总是展开",
+        "stateRunning": "工具流：运行中展开",
+        "stateRecent": "工具流：最近 {{count}} 个",
+        "stateCollapsed": "工具流：全部折叠",
+        "optionAlwaysExpanded": "总是展开",
+        "optionWhileRunning": "运行中展开",
+        "optionRecentCount": "最近 {{count}} 个",
+        "optionAllCollapsed": "全部折叠",
         "label": "工具流",
         "copyCommand": "复制命令",
         "copyOutput": "复制输出",
@@ -24129,10 +24151,7 @@
         "expandAll": "展开全部",
         "totalLines_one": "共 {{count}} 行",
         "totalLines_other": "共 {{count}} 行",
-        "collapseMiddle": "收起中间",
-        "modeExpanded": "工具流：全部展开",
-        "modeRecent": "工具流：只看最近 (2 条)",
-        "modeCompact": "工具流：紧凑折叠"
+        "collapseMiddle": "收起中间"
       }
     },
     "tab": {

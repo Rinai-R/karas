@@ -1,23 +1,23 @@
-import { ListCollapse, ListTree, Rows3 } from 'lucide-react'
+import { Activity, ListCollapse, ListTree, Rows3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  nextNativeChatToolFlowMode,
-  setNativeChatToolFlowMode,
-  useNativeChatToolFlowMode
-} from './native-chat-tool-flow-mode'
+import { nextNativeChatToolFlowMode } from './native-chat-tool-flow-mode'
+import { nativeChatToolFlowStateLabel } from './native-chat-tool-flow-labels'
+import { setNativeChatToolFlowMode, useNativeChatToolFlow } from './use-native-chat-tool-flow'
+
+const MODE_ICONS = {
+  expanded: Rows3,
+  running: Activity,
+  recent: ListTree,
+  compact: ListCollapse
+} as const
 
 export function NativeChatToolFlowToggleButton(): React.JSX.Element {
   const t = useTranslate()
-  const mode = useNativeChatToolFlowMode()
-  const label =
-    mode === 'expanded'
-      ? t('components.native-chat.toolFlow.modeExpanded', 'Tool flow: Expanded (all)')
-      : mode === 'recent'
-        ? t('components.native-chat.toolFlow.modeRecent', 'Tool flow: Recent (last 2)')
-        : t('components.native-chat.toolFlow.modeCompact', 'Tool flow: Compact')
-  const Icon = mode === 'expanded' ? Rows3 : mode === 'recent' ? ListTree : ListCollapse
+  const { toolFlowMode: mode, toolFlowRecentCount } = useNativeChatToolFlow()
+  const label = nativeChatToolFlowStateLabel(mode, toolFlowRecentCount, t)
+  const Icon = MODE_ICONS[mode]
 
   return (
     <Tooltip>

@@ -1,8 +1,10 @@
 import type { NativeChatProviderChoices } from './native-chat-providers'
 
 export type NativeChatAppearanceSettings = {
-  /** Absent: the system UI font while the IDE font is the default, else the IDE font. */
+  /** Absent: the global font; without one, the system UI font or a chosen IDE font. */
   fontFamily?: string
+  /** Absent: the global font; without one, the chat font. */
+  codeFontFamily?: string
   /** Chat text size in px, 12–28; absent = 13. Explicit 14 was stored as absent before 13. */
   fontSize?: number
   /** Code text size in px, 10–24; absent = 12. */
@@ -17,7 +19,14 @@ export type NativeChatAppearanceSettings = {
   contrast?: number
   /** Follow the terminal interface font and theme; absent = false. */
   matchTerminalInterface?: boolean
+  /** Which tool cards start open; absent = recent. */
+  toolFlowMode?: NativeChatToolFlowMode
+  /** Tool calls the recent mode keeps open, 1–20; absent = 2. */
+  toolFlowRecentCount?: number
 }
+
+export const NATIVE_CHAT_TOOL_FLOW_MODES = ['expanded', 'running', 'recent', 'compact'] as const
+export type NativeChatToolFlowMode = (typeof NATIVE_CHAT_TOOL_FLOW_MODES)[number]
 
 export type AgentDefaultSurface = 'chat' | 'terminal'
 
@@ -94,8 +103,11 @@ export const MAX_NATIVE_CHAT_LINE_HEIGHT = 2.2
 export const MIN_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX = 520
 export const MAX_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX = 2400
 export const DEFAULT_NATIVE_CHAT_CONTRAST = 100
+export const DEFAULT_NATIVE_CHAT_TOOL_FLOW_MODE: NativeChatToolFlowMode = 'recent'
+export const MIN_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT = 1
+export const MAX_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT = 20
+export const DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT = 2
 
-// Retired 'codeFontFamily' stays listed so stored values are dropped, not carried as unknown keys.
 const APPEARANCE_SETTING_KEYS = new Set([
   'fontFamily',
   'codeFontFamily',
@@ -105,7 +117,9 @@ const APPEARANCE_SETTING_KEYS = new Set([
   'width',
   'contentMaxWidthPx',
   'contrast',
-  'matchTerminalInterface'
+  'matchTerminalInterface',
+  'toolFlowMode',
+  'toolFlowRecentCount'
 ])
 
 export function clampNativeChatFontSize(value: number): number {
@@ -119,6 +133,21 @@ function normalizeSize(value: unknown, min: number, max: number, fallback: numbe
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, Math.round(value)))
     : fallback
+}
+
+export function resolveNativeChatToolFlowMode(value: unknown): NativeChatToolFlowMode {
+  return (
+    NATIVE_CHAT_TOOL_FLOW_MODES.find((mode) => mode === value) ?? DEFAULT_NATIVE_CHAT_TOOL_FLOW_MODE
+  )
+}
+
+export function resolveNativeChatToolFlowRecentCount(value: unknown): number {
+  return normalizeSize(
+    value,
+    MIN_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT,
+    MAX_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT,
+    DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT
+  )
 }
 
 function normalizeLineHeight(value: unknown): number {
@@ -137,6 +166,10 @@ export function normalizeNativeChatAppearanceSettings(
   }
   const fontFamily =
     'fontFamily' in value && typeof value.fontFamily === 'string' ? value.fontFamily.trim() : ''
+  const codeFontFamily =
+    'codeFontFamily' in value && typeof value.codeFontFamily === 'string'
+      ? value.codeFontFamily.trim()
+      : ''
   const fontSize = normalizeSize(
     'fontSize' in value ? value.fontSize : undefined,
     MIN_NATIVE_CHAT_FONT_SIZE,
@@ -163,18 +196,29 @@ export function normalizeNativeChatAppearanceSettings(
           Math.max(MIN_NATIVE_CHAT_CONTENT_MAX_WIDTH_PX, Math.round(rawContentMaxWidthPx))
         )
       : undefined
+  const toolFlowMode = resolveNativeChatToolFlowMode(
+    'toolFlowMode' in value ? value.toolFlowMode : undefined
+  )
+  const toolFlowRecentCount = resolveNativeChatToolFlowRecentCount(
+    'toolFlowRecentCount' in value ? value.toolFlowRecentCount : undefined
+  )
   const normalized: NativeChatAppearanceSettings = {
     ...Object.fromEntries(
       Object.entries(value).filter(([key]) => !APPEARANCE_SETTING_KEYS.has(key))
     ),
     ...(fontFamily ? { fontFamily } : {}),
+    ...(codeFontFamily ? { codeFontFamily } : {}),
     ...(fontSize !== DEFAULT_NATIVE_CHAT_FONT_SIZE ? { fontSize } : {}),
     ...(codeFontSize !== DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE ? { codeFontSize } : {}),
     ...(lineHeight !== DEFAULT_NATIVE_CHAT_LINE_HEIGHT ? { lineHeight } : {}),
     ...(width ? { width } : {}),
     ...(contentMaxWidthPx !== undefined ? { contentMaxWidthPx } : {}),
     ...(contrast !== DEFAULT_NATIVE_CHAT_CONTRAST ? { contrast } : {}),
-    ...(matchTerminalInterface ? { matchTerminalInterface } : {})
+    ...(matchTerminalInterface ? { matchTerminalInterface } : {}),
+    ...(toolFlowMode !== DEFAULT_NATIVE_CHAT_TOOL_FLOW_MODE ? { toolFlowMode } : {}),
+    ...(toolFlowRecentCount !== DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT
+      ? { toolFlowRecentCount }
+      : {})
   }
   return Object.keys(normalized).length ? normalized : undefined
 }
@@ -192,13 +236,17 @@ export function resolveNativeChatAppearanceSettings(
   const normalized = normalizeNativeChatAppearanceSettings(value)
   return {
     fontFamily: normalized?.fontFamily ?? '',
+    codeFontFamily: normalized?.codeFontFamily ?? '',
     fontSize: normalized?.fontSize ?? DEFAULT_NATIVE_CHAT_FONT_SIZE,
     codeFontSize: normalized?.codeFontSize ?? DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
     lineHeight: normalized?.lineHeight ?? DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
     width: normalized?.width ?? 'comfortable',
     contentMaxWidthPx: normalized?.contentMaxWidthPx,
     contrast: normalized?.contrast ?? DEFAULT_NATIVE_CHAT_CONTRAST,
-    matchTerminalInterface: normalized?.matchTerminalInterface ?? false
+    matchTerminalInterface: normalized?.matchTerminalInterface ?? false,
+    toolFlowMode: normalized?.toolFlowMode ?? DEFAULT_NATIVE_CHAT_TOOL_FLOW_MODE,
+    toolFlowRecentCount:
+      normalized?.toolFlowRecentCount ?? DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT
   }
 }
 

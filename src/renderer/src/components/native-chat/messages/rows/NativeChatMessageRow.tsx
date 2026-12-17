@@ -116,7 +116,8 @@ export type MessageRowProps = {
   /** All messages in this work run, message first; preserve row identity when a message becomes a run. */
   workRun?: readonly NativeChatMessage[]
   toolFlowMode?: NativeChatToolFlowMode
-  toolFlowDefaultOpen?: boolean
+  /** In tool flow's recent mode: how many of this message's last calls start open. */
+  toolFlowOpenCalls?: number
 }
 
 function rowHasContent(content: ReturnType<typeof deriveNativeChatRowContent>): boolean {
@@ -403,7 +404,6 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
           turnIsWorking={activeTurnIsWorking}
           markdown={markdown}
           flowMode={props.toolFlowMode}
-          initialOpen={props.toolFlowDefaultOpen}
         />
       </div>
     )

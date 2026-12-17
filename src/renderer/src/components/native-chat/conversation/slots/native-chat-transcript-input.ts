@@ -56,4 +56,6 @@ export type NativeChatTranscriptSlotsInput = {
   resolvedAskMessageIds?: ReadonlySet<string>
   timedRows?: readonly { key: string; at: number }[]
   toolFlowMode?: NativeChatToolFlowMode
+  /** Tool calls the recent mode keeps open. */
+  toolFlowRecentCount?: number
 }

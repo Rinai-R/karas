@@ -31,25 +31,6 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       )
     ]
   }),
-  generalSetting(GENERAL_SETTING_ANCHORS.fontFamily, {
-    title: translate('auto.components.settings.general.search.66395fb7ff', 'Editor font family'),
-    description: translate(
-      'auto.components.settings.general.search.editorFontFamilyDesc',
-      'Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
-      ...translateSearchKeyword('auto.components.settings.general.search.editorFontKw', 'font', {
-        aliases: ['cjk']
-      }),
-      ...translateSearchKeyword(
-        'auto.components.settings.appearance.search.8b36fb3f64',
-        'typography'
-      ),
-      ...translateSearchKeyword('settings.editor.search.family', 'family'),
-      ...translateSearchKeyword('auto.components.settings.general.search.3ca5ab78a5', 'code')
-    ]
-  }),
   ...getVisibleEditorTypographySearchDescriptors(),
   generalSetting(GENERAL_SETTING_ANCHORS.editorKeybindings, getEditorKeybindingsSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.editorWrap, {

@@ -1,6 +1,7 @@
 // Count only rendered rows: virtualized entries reserve height even when React would render null.
 
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import { DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { nativeChatAutomationTurnKeys } from '../../../../../../shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatActingTurnKeys } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
@@ -43,7 +44,7 @@ import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
-import { isExpandedToolFlowMode } from '../../tools/flow/native-chat-tool-flow-mode'
+import { drawsNativeChatToolFlowCards } from '../../tools/flow/native-chat-tool-flow-mode'
 import { applyNativeChatToolFlowSlots } from '../../tools/flow/native-chat-tool-flow-slots'
 import type {
   NativeChatMessageSlot,
@@ -97,7 +98,7 @@ export function buildNativeChatTranscript(
     usageLimitNoticeDraws
   } = input
   const toolFlowMode = input.toolFlowMode ?? 'compact'
-  const expandedFlow = isExpandedToolFlowMode(toolFlowMode)
+  const expandedFlow = drawsNativeChatToolFlowCards(toolFlowMode)
   const settledTurnKeys = new Set(
     Object.entries(turnStatuses.completedByTurn)
       .filter(([, status]) => status.workedSeconds != null)
@@ -225,6 +226,7 @@ export function buildNativeChatTranscript(
   const drawn = applyNativeChatToolFlowSlots(
     nativeChatGroupedSlots(ungrouped, input),
     toolFlowMode,
+    input.toolFlowRecentCount ?? DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT,
     typography
   )
   // One action holder per turn: its last drawn response with words, else (when folding hid them)

@@ -205,13 +205,10 @@
         "026624e2ec": "メニューバーアイコンを表示"
       },
       "chat": {
-        "fontFamily": "フォント",
         "fontFamilyDescription": "メッセージ、アクティビティ、入力欄に使用するフォント。",
         "inheritFont": "IDE と同じフォント",
         "systemFont": "システムフォント",
-        "fontPreviewLabel": "チャットフォントのプレビュー",
         "fontPreview": "この文章でチャットのフォントを確認できます。",
-        "fontPreviewLineSpacing": "長い返信は選択した行の高さで折り返されます。",
         "title": "チャット UI",
         "textSize": "テキストサイズ",
         "textSizeDescription": "メッセージ、ツールの動作、メッセージ入力欄。チャット内の {{increase}} / {{decrease}} でも変更できます。",
@@ -239,8 +236,6 @@
         "sharper": "くっきり",
         "terminalControlledHint": "ターミナルの外観設定に従います。",
         "terminalControlledTooltip": "ターミナルの外観に合わせています。変更するには「ターミナルの外観に合わせる」をオフにしてください。",
-        "fontKeywordTypeface": "書体",
-        "fontKeywordTypography": "タイポグラフィ",
         "resetKeyword": "リセット"
       },
       "editorTheme": {

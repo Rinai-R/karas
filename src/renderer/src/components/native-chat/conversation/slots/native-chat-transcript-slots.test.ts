@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import {
   buildNativeChatTranscript,
-  buildNativeChatTranscriptSlots
+  buildNativeChatTranscriptSlots,
+  type NativeChatTranscriptSlot
 } from './native-chat-transcript-slots'
 import { withStreamedRows } from './native-chat-transcript-streamed-slots'
 import { DEFAULT_ROW_TYPOGRAPHY } from '../../viewport/virtualization/native-chat-row-height-estimate'
@@ -285,15 +286,80 @@ it('unfolds settled turns and ungroups tool runs in expanded and recent tool flo
         slot.kind === 'message' &&
         slot.workRun === undefined &&
         slot.toolFlowMode === 'expanded' &&
-        slot.toolFlowDefaultOpen === true
+        slot.toolFlowOpenCalls === 1
     )
   ).toBe(true)
 
-  const recentSlots = buildNativeChatTranscriptSlots({ ...baseInput, toolFlowMode: 'recent' })
+  const recentSlots = buildNativeChatTranscriptSlots({
+    ...baseInput,
+    toolFlowMode: 'recent',
+    toolFlowRecentCount: 2
+  })
   const recentCmds = recentSlots.filter(
     (slot) => slot.kind === 'message' && slot.drawsMessage && slot.message.id.startsWith('cmd-')
   )
   expect(
-    recentCmds.map((slot) => (slot.kind === 'message' ? slot.toolFlowDefaultOpen : undefined))
-  ).toEqual([false, true, true])
+    recentCmds.map((slot) => (slot.kind === 'message' ? slot.toolFlowOpenCalls : undefined))
+  ).toEqual([0, 1, 1])
+})
+
+it('counts recent tool flow by calls, so a many-call message opens only its last ones', () => {
+  const call = (callId: string, state: 'running' | 'completed') => ({
+    type: 'tool-call' as const,
+    name: 'Bash',
+    input: { command: callId },
+    callId,
+    state
+  })
+  const rows = [
+    say('ask-many', 'user', 'Run everything.'),
+    row('many', 'assistant', [
+      call('a', 'completed'),
+      call('b', 'completed'),
+      call('c', 'completed'),
+      call('d', 'running')
+    ]),
+    run('last', 'git status -s')
+  ]
+  const input = {
+    messages: rows,
+    turnKeys: rows.map(() => 'ask-many'),
+    liveTurnKey: 'ask-many',
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set<string>(),
+    isWorking: true,
+    lifecycleWorking: false,
+    typography: DEFAULT_ROW_TYPOGRAPHY
+  }
+  const openCalls = (slots: NativeChatTranscriptSlot[]) =>
+    Object.fromEntries(
+      slots.flatMap((slot) =>
+        slot.kind === 'message' && slot.toolFlowOpenCalls !== undefined
+          ? [[slot.message.id, slot.toolFlowOpenCalls]]
+          : []
+      )
+    )
+  const recent = (count: number) =>
+    buildNativeChatTranscriptSlots({
+      ...input,
+      toolFlowMode: 'recent',
+      toolFlowRecentCount: count
+    })
+
+  expect(openCalls(recent(3))).toEqual({ many: 2, last: 1 })
+  expect(openCalls(recent(1))).toEqual({ many: 0, last: 1 })
+  expect(openCalls(buildNativeChatTranscriptSlots({ ...input, toolFlowMode: 'running' }))).toEqual({
+    many: 1,
+    last: 0
+  })
+  // A partly open message reserves more than a closed one and less than a fully open one.
+  const height = (slots: NativeChatTranscriptSlot[]) =>
+    slots.find((slot) => slot.kind === 'message' && slot.message.id === 'many')!.estimatedHeight
+  const expandedHeight = height(
+    buildNativeChatTranscriptSlots({ ...input, toolFlowMode: 'expanded' })
+  )
+  expect(height(recent(1))).toBeLessThan(height(recent(3)))
+  expect(height(recent(3))).toBeLessThan(expandedHeight)
 })

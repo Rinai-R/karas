@@ -10,7 +10,10 @@ import {
   resolveNativeChatFontSizes,
   type NativeChatAppearanceSettings
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
+import {
+  explicitAppFontFamily,
+  resolveGlobalFontFamily
+} from '../../../../../shared/app-lifecycle/appearance/font-inheritance'
 import { resolveTerminalChatPalette } from './native-chat-appearance-terminal'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
@@ -63,7 +66,7 @@ export function nativeChatColumnWidthBucket(width: number | null | undefined): n
     : null
 }
 
-/** The chat's own default face; a chosen chat or IDE font replaces it. */
+/** The chat's own default face; a chosen chat, global or IDE font replaces it. */
 const NATIVE_CHAT_SYSTEM_FONT_FAMILY =
   '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
 
@@ -75,8 +78,7 @@ function nativeChatUiFontSize(fontSize: number): number {
 export function usesNativeChatSystemFont(
   settings: Partial<GlobalSettings> | null | undefined
 ): boolean {
-  const appFont = settings?.appFontFamily?.trim() ?? ''
-  return !appFont || appFont.toLowerCase() === DEFAULT_APP_FONT_FAMILY.toLowerCase()
+  return !explicitAppFontFamily(settings) && !resolveGlobalFontFamily(settings)
 }
 
 export type NativeChatAppearanceStyleSettings = Partial<GlobalSettings> & {
@@ -110,6 +112,7 @@ export function selectNativeChatAppearanceSettings(
     terminalColorOverridesLight: settings?.terminalColorOverridesLight,
     pluginAppThemeDark: settings?.pluginAppThemeDark,
     pluginAppThemeLight: settings?.pluginAppThemeLight,
+    globalFontFamily: settings?.globalFontFamily,
     appFontFamily: settings?.appFontFamily,
     terminalFontFamily: settings?.terminalFontFamily,
     terminalFontSize: settings?.nativeChatAppearance?.matchTerminalInterface
@@ -231,6 +234,9 @@ export function nativeChatAppearanceStyle(
       ? lineHeightPx
       : Math.round(fontSize * appearance.lineHeight)
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
+  const globalFont = resolveGlobalFontFamily(settings)
+  const chatFont = appearance.fontFamily || globalFont
+  const codeFont = appearance.codeFontFamily || globalFont
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
@@ -246,10 +252,13 @@ export function nativeChatAppearanceStyle(
       Math.floor((((96 * columnWidthPx) / 736) * 14) / fontSize)
     ),
     '--chat-estimated-spacing-scale': uiFontSize / 14,
-    // One chat font: code, diffs and tool rows use the same face as prose.
-    '--chat-code-font-family': 'var(--chat-font-family, var(--font-sans))',
-    ...(appearance.fontFamily
-      ? { '--chat-font-family': buildAppFontFamily(appearance.fontFamily) }
+    // Matching the terminal hands code to the terminal font with the rest of the chat.
+    '--chat-code-font-family':
+      codeFont && !matching
+        ? buildAppFontFamily(codeFont)
+        : 'var(--chat-font-family, var(--font-sans))',
+    ...(chatFont
+      ? { '--chat-font-family': buildAppFontFamily(chatFont) }
       : usesNativeChatSystemFont(settings)
         ? { '--chat-font-family': NATIVE_CHAT_SYSTEM_FONT_FAMILY }
         : {})

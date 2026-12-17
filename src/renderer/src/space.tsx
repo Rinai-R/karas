@@ -16,6 +16,7 @@ import { RecoverableRenderErrorBoundary } from './components/error-boundaries/Re
 import { applyDocumentTheme } from './app-shell/appearance/document-theme'
 import { useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
+import { resolveAppFontFamily } from '../../shared/app-lifecycle/appearance/font-inheritance'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useAppStore } from './store/index'
@@ -73,12 +74,13 @@ function SpaceWindowRoot(): React.JSX.Element {
     return () => unsubs.forEach((unsub) => unsub())
   }, [])
 
+  const appFontFamily = resolveAppFontFamily(settings)
   useEffect(() => {
     document.documentElement.style.setProperty(
       '--app-font-family',
-      buildAppFontFamily(settings?.appFontFamily)
+      buildAppFontFamily(appFontFamily)
     )
-  }, [settings?.appFontFamily])
+  }, [appFontFamily])
 
   return (
     <RecoverableRenderErrorBoundary
