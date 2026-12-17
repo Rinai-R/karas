@@ -73,4 +73,35 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
     expect(result.events?.ok).toBe(true)
     expect(result.archived?.ok).toBe(true)
   }
+
+  // Regression: window-material with 100% opaque chrome (no data-window-chrome-translucent)
+  // must keep flush seams (--shell-card-inset: 0px, --shell-card-radius: 0px) so wallpaper never bleeds through.
+  const seamStyles = await orcaPage.evaluate(() => {
+    const root = document.documentElement
+    const prevMaterial = root.getAttribute('data-window-material')
+    const prevTranslucent = root.getAttribute('data-window-chrome-translucent')
+    root.setAttribute('data-window-material', 'under-window')
+    root.removeAttribute('data-window-chrome-translucent')
+    const frame = document.querySelector<HTMLElement>('.app-shell-frame[data-shell-card]')
+    const computed = frame ? getComputedStyle(frame) : null
+    const styles = computed
+      ? {
+          inset: computed.getPropertyValue('--shell-card-inset').trim(),
+          radius: computed.getPropertyValue('--shell-card-radius').trim()
+        }
+      : null
+    if (prevMaterial === null) {
+      root.removeAttribute('data-window-material')
+    } else {
+      root.setAttribute('data-window-material', prevMaterial)
+    }
+    if (prevTranslucent !== null) {
+      root.setAttribute('data-window-chrome-translucent', prevTranslucent)
+    }
+    return styles
+  })
+  if (seamStyles) {
+    expect(seamStyles.inset).toBe('0px')
+    expect(seamStyles.radius).toBe('0px')
+  }
 })

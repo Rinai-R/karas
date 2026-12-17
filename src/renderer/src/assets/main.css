@@ -2173,29 +2173,27 @@ body[data-modal-overlay-open]
   );
 }
 
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
-  .app-shell-frame[data-shell-card] {
+/* Apply flush glass seams for any window-material state (including 100% opaque chrome) so desktop wallpaper never bleeds through 1px borders. */
+:root[data-window-material]:not([data-theme-background]) .app-shell-frame[data-shell-card] {
   --shell-card-radius: 0px;
   --shell-card-inset: 0px;
   box-shadow: none;
 }
 
-/* Tokenized translucent glass seams: opaque subtle hairline so desktop wallpaper never bleeds through 1px borders. */
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background]) {
+:root[data-window-material]:not([data-theme-background]) {
   --orca-glass-hairline: color-mix(in srgb, var(--foreground) 10%, var(--shell-frame));
   --sidebar-border: var(--orca-glass-hairline);
   --worktree-sidebar-section-divider: var(--orca-glass-hairline);
 }
 
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
-  [data-app-left-column] {
+:root[data-window-material]:not([data-theme-background]) [data-app-left-column] {
   border-right: 1px solid var(--orca-glass-hairline);
 }
 
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+:root[data-window-material]:not([data-theme-background])
   [data-shell-card]
   [data-workspace-shell-content],
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+:root[data-window-material]:not([data-theme-background])
   [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]::after {
   border-radius: 0;
@@ -2203,16 +2201,14 @@ body[data-modal-overlay-open]
   border-bottom: none;
 }
 
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+:root[data-window-material]:not([data-theme-background])
   [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]
   :is([data-tab-group-body-id], [data-retained-pane-host], [data-bot-paused-banner]) {
   border-radius: 0;
 }
 
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
-  [data-shell-card]
-  [data-pane-card] {
+:root[data-window-material]:not([data-theme-background]) [data-shell-card] [data-pane-card] {
   border: none;
 }
 
