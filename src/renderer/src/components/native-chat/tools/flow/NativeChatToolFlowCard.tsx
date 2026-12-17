@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { NativeChatDrawnCheck, NativeChatQuietArc } from '../../motion/NativeChatStreamMotion'
 import { cn } from '@/lib/class-names'
@@ -93,6 +93,8 @@ function FlowCardBody({
               ? commandSteps
               : (commandLines ?? []).map((command) => ({ command, state: 'completed' as const }))
           }
+          settled={isToolCallBlock(block) && block.state !== 'running'}
+          failed={isToolCallBlock(block) && block.state === 'failed'}
           language={commandLanguage}
         />
       ) : null}
@@ -217,7 +219,7 @@ export function NativeChatToolFlowCard({
       ? 'text-chat-warning'
       : 'text-chat-foreground-faint'
 
-  const playEntranceRef = useRef(isRunning)
+  const [playEntrance] = useState(() => isRunning)
   const [prevRunning, setPrevRunning] = useState(isRunning)
   const [justFinished, setJustFinished] = useState(false)
   if (prevRunning !== isRunning) {
@@ -237,7 +239,7 @@ export function NativeChatToolFlowCard({
     <div
       data-native-chat-tool-flow-card
       data-native-chat-tool-state={failed ? 'failed' : isRunning ? 'running' : 'settled'}
-      data-nc-motion={playEntranceRef.current ? 'fade-in' : undefined}
+      data-nc-motion={playEntrance ? 'fade-in' : undefined}
       className="group/tool-card min-w-0 bg-transparent"
     >
       <div className="flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20">

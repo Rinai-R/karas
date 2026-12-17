@@ -1,4 +1,6 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatCommandStep } from '../../../shared/native-chat/tools/native-chat-tool-identity'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { JournalContinuedPayload } from './journal-reads'
 
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -93,17 +95,52 @@ export function fitOversizedItemToBudget(item: AgentJournalRenderItem, maxBytes:
   return fitOversizedGenericItemToBudget(item, maxBytes)
 }
 
+const MAX_COMPACTED_STEP_CHARS = 120
+
 function fitOversizedToolCallToBudget(item: AgentJournalRenderItem, maxBytes: number): boolean {
   if (item.body.kind !== 'tool-call') {
     return false
   }
   const serializedInput =
     typeof item.body.input === 'string' ? item.body.input : JSON.stringify(item.body.input ?? '')
+  let changed = false
+
+  if (item.body.commandSteps && item.body.commandSteps.length > 0) {
+    const withoutIoBytes = Buffer.byteLength(
+      JSON.stringify({ ...item, body: { ...item.body, input: '', output: undefined } }),
+      'utf8'
+    )
+    const stepsBudget = Math.max(512, Math.floor(maxBytes / 3))
+    if (withoutIoBytes > Math.floor(maxBytes / 2)) {
+      const trimmedSteps: NativeChatCommandStep[] = []
+      let usedBytes = 2
+      for (const step of item.body.commandSteps) {
+        const command =
+          step.command.length > MAX_COMPACTED_STEP_CHARS
+            ? `${sliceAtCodeUnitLimit(step.command, MAX_COMPACTED_STEP_CHARS - 1)}…`
+            : step.command
+        const candidate = { ...step, command }
+        const entryBytes = Buffer.byteLength(JSON.stringify(candidate), 'utf8') + 1
+        if (usedBytes + entryBytes > stepsBudget) {
+          break
+        }
+        trimmedSteps.push(candidate)
+        usedBytes += entryBytes
+      }
+      if (trimmedSteps.length === 0) {
+        const { commandSteps: _dropped, ...rest } = item.body
+        item.body = rest
+      } else {
+        item.body = { ...item.body, commandSteps: trimmedSteps }
+      }
+      changed = true
+    }
+  }
+
   const shellBytes = Buffer.byteLength(
     JSON.stringify({ ...item, body: { ...item.body, input: '', output: undefined } }),
     'utf8'
   )
-  let changed = false
   if (item.body.output) {
     const outputBytes = Buffer.byteLength(item.body.output.head, 'utf8')
     const outputLimit = Math.max(256, Math.floor((maxBytes - shellBytes) / 2) - 128)
@@ -122,6 +159,11 @@ function fitOversizedToolCallToBudget(item: AgentJournalRenderItem, maxBytes: nu
   const remaining = Math.max(256, maxBytes - emptyInputBytes - 64)
   if (Buffer.byteLength(serializedInput, 'utf8') > remaining) {
     item.body = { ...item.body, input: excerptText(serializedInput, remaining) }
+    changed = true
+  }
+  if (item.body.commandSteps && Buffer.byteLength(JSON.stringify(item), 'utf8') > maxBytes) {
+    const { commandSteps: _dropped, ...rest } = item.body
+    item.body = rest
     changed = true
   }
   return changed

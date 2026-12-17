@@ -6,6 +6,7 @@ import type {
   AgentJournalToolCallItem
 } from '../../journal/agent-session-journal-types'
 import type { NativeChatToolCallBlock } from '../../../native-chat/native-chat-types'
+import { normalizeCommandStepsForToolState } from '../../../native-chat/tools/native-chat-tool-identity'
 import type {
   AgentJournalMcpApp,
   NativeChatMcpAppRef
@@ -51,7 +52,9 @@ export function structuredAgentSessionToolCallBlock(
     ...(action.exitCode !== undefined ? { exitCode: action.exitCode } : {}),
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),
-    ...(action.commandSteps !== undefined ? { commandSteps: action.commandSteps } : {}),
+    ...(action.commandSteps !== undefined
+      ? { commandSteps: normalizeCommandStepsForToolState(action.commandSteps, action.state) }
+      : {}),
     ...(action.outputImagePaths !== undefined ? { outputImagePaths: action.outputImagePaths } : {}),
     ...(action.mcpApp !== undefined ? { mcpApp: nativeChatMcpAppRef(action.mcpApp, itemId) } : {})
   }

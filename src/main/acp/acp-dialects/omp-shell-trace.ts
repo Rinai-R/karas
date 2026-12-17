@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type {
   NativeChatCommandStep,
   NativeChatCommandStepState
@@ -7,6 +8,7 @@ import type {
 
 const MAX_COMMAND_STEPS = 64
 const MAX_STEP_COMMAND_CHARS = 400
+const MAX_ANCESTOR_HOPS = 64
 
 const traceNodeSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -19,7 +21,7 @@ const traceNodeSchema = lazyZodSchema(() =>
     ns: z.number().nonnegative().optional(),
     at: z.number().nonnegative().optional(),
     end_ns: z.number().nonnegative().optional(),
-    live: z.boolean().optional()
+    live: z.union([z.number().finite(), z.boolean()]).optional()
   })
 )
 
@@ -28,7 +30,7 @@ const traceUnitSchema = lazyZodSchema(() =>
     at: z.number().int().nonnegative().optional(),
     callout: z.unknown().optional(),
     runner: z.unknown().optional(),
-    source: z.string().optional(),
+    source: z.union([z.string(), z.array(z.number().int().min(0).max(255))]).optional(),
     nodes: z.array(traceNodeSchema)
   })
 )
@@ -52,14 +54,14 @@ type TraceNode = {
   ns?: number
   at?: number
   end_ns?: number
-  live?: boolean
+  live?: number | boolean
 }
 
 function mapTraceState(
   rawState: string | undefined,
-  live: boolean | undefined
+  live: number | boolean | undefined
 ): NativeChatCommandStepState {
-  if (live === true || rawState === 'running') {
+  if (live === true || (typeof live === 'number' && live !== 0) || rawState === 'running') {
     return 'running'
   }
   switch (rawState) {
@@ -79,11 +81,23 @@ function isTopLevelPipeline(nodes: readonly TraceNode[], node: TraceNode): boole
   if (node.k !== 'pipeline') {
     return false
   }
-  if (node.p === undefined) {
-    return true
+  let cursor = node.p
+  let hops = 0
+  while (cursor !== undefined) {
+    if (hops >= MAX_ANCESTOR_HOPS) {
+      return false
+    }
+    const ancestor = nodes[cursor]
+    if (!ancestor) {
+      return true
+    }
+    if (ancestor.k !== 'and_or') {
+      return false
+    }
+    cursor = ancestor.p
+    hops += 1
   }
-  const parent = nodes[node.p]
-  return parent === undefined || parent.k === 'and_or' || parent.k === 'list'
+  return true
 }
 
 function isDescendantOf(
@@ -93,7 +107,7 @@ function isDescendantOf(
 ): boolean {
   let cursor = nodes[index]?.p
   let hops = 0
-  while (cursor !== undefined && hops < 32) {
+  while (cursor !== undefined && hops < MAX_ANCESTOR_HOPS) {
     if (cursor === ancestorIndex) {
       return true
     }
@@ -109,6 +123,7 @@ function summarizePipelineChildren(
   pipelineState: NativeChatCommandStepState,
   traceTimeNs: number | undefined
 ): { state: NativeChatCommandStepState; durationMs?: number; exitCode?: number } {
+  const pipelineNode = nodes[pipelineIndex]
   const simpleChildren: TraceNode[] = []
   for (let i = 0; i < nodes.length; i += 1) {
     const candidate = nodes[i]
@@ -117,7 +132,23 @@ function summarizePipelineChildren(
     }
   }
   if (simpleChildren.length === 0) {
-    return { state: pipelineState }
+    const durationMs =
+      pipelineNode?.ns !== undefined
+        ? Math.round(pipelineNode.ns / 1e6)
+        : pipelineState === 'running' && traceTimeNs !== undefined && pipelineNode?.at !== undefined
+          ? Math.max(0, Math.round((traceTimeNs - pipelineNode.at) / 1e6))
+          : pipelineNode?.at !== undefined &&
+              pipelineNode.end_ns !== undefined &&
+              pipelineNode.end_ns >= pipelineNode.at
+            ? Math.round((pipelineNode.end_ns - pipelineNode.at) / 1e6)
+            : undefined
+    const exitCode =
+      pipelineState === 'failed' || pipelineState === 'completed' ? pipelineNode?.st : undefined
+    return {
+      state: pipelineState,
+      ...(durationMs !== undefined ? { durationMs } : {}),
+      ...(exitCode !== undefined ? { exitCode } : {})
+    }
   }
 
   let hasLiveChild = false
@@ -125,7 +156,11 @@ function summarizePipelineChildren(
   let maxEndNs = -1
   let maxChildNs = -1
   for (const child of simpleChildren) {
-    if (child.live === true || child.state === 'running') {
+    if (
+      child.live === true ||
+      (typeof child.live === 'number' && child.live !== 0) ||
+      child.state === 'running'
+    ) {
       hasLiveChild = true
     }
     if (child.at !== undefined && child.at < minStartNs) {
@@ -143,21 +178,25 @@ function summarizePipelineChildren(
   let durationMs: number | undefined
   if (effectiveState === 'running' && traceTimeNs !== undefined && Number.isFinite(minStartNs)) {
     durationMs = Math.max(0, Math.round((traceTimeNs - minStartNs) / 1e6))
+  } else if (pipelineNode?.ns !== undefined) {
+    durationMs = Math.round(pipelineNode.ns / 1e6)
   } else if (Number.isFinite(minStartNs) && maxEndNs >= minStartNs) {
     durationMs = Math.round((maxEndNs - minStartNs) / 1e6)
   } else if (maxChildNs >= 0) {
     durationMs = Math.round(maxChildNs / 1e6)
   }
 
-  const lastChild = simpleChildren.at(-1)
+  const lastExecutedChild = simpleChildren.findLast(
+    (child) => child.state !== 'skipped' && child.state !== 'pending' && child.st !== undefined
+  )
   const failingChild = simpleChildren.findLast(
     (child) => child.state === 'fail' && child.st !== undefined
   )
   const exitCode =
     effectiveState === 'failed'
-      ? (failingChild?.st ?? lastChild?.st)
+      ? (pipelineNode?.st ?? failingChild?.st ?? lastExecutedChild?.st)
       : effectiveState === 'completed'
-        ? lastChild?.st
+        ? (pipelineNode?.st ?? lastExecutedChild?.st)
         : undefined
 
   return {
@@ -175,7 +214,7 @@ function sliceCommandText(sourceBytes: Buffer, lo: number, hi: number): string {
   if (text.length <= MAX_STEP_COMMAND_CHARS) {
     return text
   }
-  return `${text.slice(0, MAX_STEP_COMMAND_CHARS - 1)}…`
+  return `${sliceAtCodeUnitLimit(text, MAX_STEP_COMMAND_CHARS - 1)}…`
 }
 
 /**
@@ -201,7 +240,9 @@ export function extractOmpShellCommandSteps(
       unit.at !== undefined
         ? scriptBytes.subarray(unit.at)
         : unit.source !== undefined
-          ? Buffer.from(unit.source, 'utf8')
+          ? typeof unit.source === 'string'
+            ? Buffer.from(unit.source, 'utf8')
+            : Buffer.from(unit.source)
           : null
     if (!unitBytes) {
       continue

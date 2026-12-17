@@ -6,21 +6,18 @@ import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 const rawStreamsSchema = lazyZodSchema(() =>
   z.object({ stdout: z.string().optional(), stderr: z.string().optional() })
 )
-const rawExecutionMetaSchema = lazyZodSchema(() =>
-  z.looseObject({
-    exitCode: z.number().int().safe().optional(),
-    durationMs: z.number().nonnegative().optional(),
-    commandSteps: z
-      .array(
-        z.object({
-          command: z.string(),
-          state: z.enum(['pending', 'running', 'completed', 'failed', 'skipped']),
-          durationMs: z.number().nonnegative().optional(),
-          exitCode: z.number().int().optional()
-        })
-      )
-      .optional()
-  })
+const rawRecordSchema = lazyZodSchema(() => z.looseObject({}))
+const rawExitCodeSchema = lazyZodSchema(() => z.number().int().safe())
+const rawDurationMsSchema = lazyZodSchema(() => z.number().finite().nonnegative())
+const rawCommandStepsSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      command: z.string(),
+      state: z.enum(['pending', 'running', 'completed', 'failed', 'skipped']),
+      durationMs: z.number().finite().nonnegative().optional(),
+      exitCode: z.number().int().optional()
+    })
+  )
 )
 
 export type AcpToolRawExecutionMeta = {
@@ -32,7 +29,22 @@ export type AcpToolRawExecutionMeta = {
 export function extractAcpToolExecutionMeta(
   rawOutput: unknown
 ): AcpToolRawExecutionMeta | undefined {
-  return rawExecutionMetaSchema.safeParse(rawOutput).data
+  const parsed = rawRecordSchema.safeParse(rawOutput)
+  if (!parsed.success) {
+    return undefined
+  }
+  const record = parsed.data
+  const exitCode = rawExitCodeSchema.safeParse(record.exitCode)
+  const durationMs = rawDurationMsSchema.safeParse(record.durationMs)
+  const commandSteps = rawCommandStepsSchema.safeParse(record.commandSteps)
+  if (!exitCode.success && !durationMs.success && !commandSteps.success) {
+    return undefined
+  }
+  return {
+    ...(exitCode.success ? { exitCode: exitCode.data } : {}),
+    ...(durationMs.success ? { durationMs: durationMs.data } : {}),
+    ...(commandSteps.success ? { commandSteps: commandSteps.data } : {})
+  }
 }
 
 export function extractAcpToolOutputText(update: ToolCallUpdate): string | undefined {
