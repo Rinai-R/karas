@@ -1,8 +1,8 @@
-import { useContext, useMemo } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
-import { Check } from 'lucide-react'
+import { NativeChatDrawnCheck, NativeChatQuietArc } from '../../motion/NativeChatStreamMotion'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -30,6 +30,10 @@ import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAt
 import { NativeChatMcpApps } from '../../mcp-apps/NativeChatMcpApps'
 import { nativeChatToolRunViewedImages } from '../../../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import {
+  isExpandedToolFlowMode,
+  type NativeChatToolFlowMode
+} from '../flow/native-chat-tool-flow-mode'
 
 /** Insert keyed asides before their block or after the final block. */
 export type NativeChatToolRunAsides = {
@@ -59,7 +63,9 @@ export function NativeChatToolRun({
   trailing,
   disclosureId,
   asides,
-  runtimeContext
+  runtimeContext,
+  flowMode,
+  defaultCardsOpen = false
 }: {
   blocks: NativeChatBlock[]
   previousTodoWrite?: NativeChatToolCallBlock
@@ -84,6 +90,8 @@ export function NativeChatToolRun({
   disclosureId?: string
   asides?: NativeChatToolRunAsides
   runtimeContext?: RuntimeFileOperationArgs | null
+  flowMode?: NativeChatToolFlowMode
+  defaultCardsOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const spacing = followsProse ? 'mt-2' : undefined
@@ -127,6 +135,14 @@ export function NativeChatToolRun({
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing }),
     [activeTurnIsWorking, blocks, trailing]
   )
+  const [prevLive, setPrevLive] = useState(live)
+  const [justSettled, setJustSettled] = useState(false)
+  if (prevLive !== live) {
+    setPrevLive(live)
+    if (prevLive && !live && runSucceeded) {
+      setJustSettled(true)
+    }
+  }
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
@@ -146,6 +162,45 @@ export function NativeChatToolRun({
     return standaloneRows.length > 0 ? (
       <div className={cn(spacing, WORK_ROWS_CLASS)}>{standaloneRows}</div>
     ) : null
+  }
+
+  if (isExpandedToolFlowMode(flowMode)) {
+    return (
+      <div className={spacing}>
+        {standaloneRows.length > 0 ? (
+          <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
+        ) : null}
+        {hasAskCall ? (
+          <NativeChatAwaitingInputRow
+            subject={askSubject}
+            pending={askIsActive}
+            disclosureKey={disclosureId === undefined ? undefined : `ask:${disclosureId}`}
+            listsQuestions={false}
+          />
+        ) : null}
+        <NativeChatImageAttachments
+          blocks={viewedImages}
+          runtimeContext={runtimeContext}
+          className="mb-1 mt-1"
+        />
+        <NativeChatMcpApps blocks={headerBlocks} />
+        {showsHeader ? (
+          <NativeChatToolRunMemberList
+            blocks={blocks}
+            headerBlocks={headerBlocks}
+            asides={asides}
+            previousTodoWrite={previousTodoWrite}
+            previousUpdatePlan={previousUpdatePlan}
+            revealedDiff={revealedDiff}
+            onRevealDiff={onRevealDiff}
+            disclosureId={disclosureId}
+            flowMode={flowMode}
+            defaultCardsOpen={defaultCardsOpen}
+            bare
+          />
+        ) : null}
+      </div>
+    )
   }
 
   return (
@@ -178,7 +233,11 @@ export function NativeChatToolRun({
             aria-live="polite"
             data-native-chat-tool-run-state={live ? 'live' : 'settled'}
           >
-            {settledHeaderIcon ? (
+            {live ? (
+              <span className="flex h-[1lh] shrink-0 items-center self-start">
+                <NativeChatQuietArc />
+              </span>
+            ) : settledHeaderIcon ? (
               <span className="flex h-[1lh] shrink-0 items-center self-start">
                 <NativeChatToolRunIcon
                   iconName={settledHeaderIcon}
@@ -204,7 +263,7 @@ export function NativeChatToolRun({
             {/* Mark only stated success after settlement; idle gaps between live calls are not completion. */}
             {!live && runSucceeded ? (
               <span className="flex h-[1lh] shrink-0 items-center self-start">
-                <Check aria-hidden className="size-3 shrink-0 text-chat-foreground-faint" />
+                <NativeChatDrawnCheck animate={justSettled} />
               </span>
             ) : null}
             {latestCallLabel ? (

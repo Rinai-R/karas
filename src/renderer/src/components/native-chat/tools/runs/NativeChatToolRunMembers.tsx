@@ -64,13 +64,15 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
   renderRow,
   measurementKey,
   revealRowKey,
-  botUpdates = false
+  botUpdates = false,
+  bare = false
 }: {
   rows: readonly Member[]
   renderRow: (row: Member) => React.ReactNode
   measurementKey?: string
   revealRowKey?: string
   botUpdates?: boolean
+  bare?: boolean
 }): React.JSX.Element {
   const membersRef = useRef<HTMLDivElement | null>(null)
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
@@ -140,9 +142,11 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
     <div
       ref={membersRef}
       className={
-        botUpdates
-          ? 'relative ml-2 mt-1 border-l border-border pl-3'
-          : 'relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25'
+        bare
+          ? 'relative flex flex-col gap-2'
+          : botUpdates
+            ? 'relative ml-2 mt-1 border-l border-border pl-3'
+            : 'relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25'
       }
       data-native-chat-tool-run-members
       data-native-chat-bot-fold-children={botUpdates ? '' : undefined}

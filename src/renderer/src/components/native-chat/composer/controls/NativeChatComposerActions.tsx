@@ -25,6 +25,8 @@ import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButt
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
+import { NativeChatTpsBadge } from '../../usage/NativeChatTpsBadge'
+import type { NativeChatTpsReading } from '../../usage/native-chat-tps'
 import type { NativeChatContextUsageSummary } from '../../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { NativeChatOptionPickerRequest } from '../../session/options/controls/native-chat-option-picker-request'
 import type { NativeChatSteerChordPreview } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
@@ -71,6 +73,7 @@ export type NativeChatComposerActionsProps = {
   onExitGoalMode?: () => void
   /** Absent until the session has reported or the transcript can estimate. */
   contextUsage?: NativeChatContextUsageSummary | null
+  tps?: NativeChatTpsReading | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
   /** A launch prompt: Attach and dictation are its only controls; launching is the panel's. */
@@ -108,6 +111,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   harnessSwitch,
   onExitGoalMode,
   contextUsage,
+  tps,
   focusComposer,
   agent,
   launchPrompt = false
@@ -294,6 +298,15 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             id: 'context',
             priority: 0,
             content: <NativeChatContextUsageRing usage={contextUsage} />
+          }
+        ]
+      : []),
+    ...(tps
+      ? [
+          {
+            id: 'tps',
+            priority: 0,
+            content: <NativeChatTpsBadge reading={tps} />
           }
         ]
       : []),

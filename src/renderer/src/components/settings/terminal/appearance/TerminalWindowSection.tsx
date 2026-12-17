@@ -19,9 +19,6 @@ import { ColorField, NumberField } from '../../form-controls/SettingsFormControl
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
-import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { WindowMaterialSetting } from '../../appearance/WindowMaterialSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
@@ -51,82 +48,12 @@ export function TerminalWindowSection({
 
   return (
     <SettingsGroupSubsection
-      title={t('auto.components.settings.TerminalWindowSection.b96ba13ed1', 'Window')}
+      title={t('settings.terminal.canvasTitle', 'Padding & colors')}
       description={t(
-        'auto.components.settings.TerminalWindowSection.00eaa6b881',
-        'Window appearance and background settings.'
+        'settings.terminal.canvasDescription',
+        'Terminal grid spacing, cursor hiding, and color overrides.'
       )}
     >
-      <SearchableSetting
-        title={t('auto.components.settings.TerminalWindowSection.e80b782206', 'Background opacity')}
-        description={t(
-          'auto.components.settings.TerminalWindowSection.03acb60aa0',
-          'Controls the transparency of the terminal background.'
-        )}
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
-            {
-              key: 'auto.components.settings.terminal.search.4f7f8f28ca',
-              fallback: 'transparency'
-            },
-            { key: 'auto.components.settings.terminal.search.f6dd9ff606', fallback: 'background' },
-            { key: 'auto.components.settings.terminal.search.7db59c4738', fallback: 'alpha' }
-          ],
-          t
-        )}
-      >
-        <NumberField
-          label={t(
-            'auto.components.settings.TerminalWindowSection.e80b782206',
-            'Background opacity'
-          )}
-          description={t(
-            'auto.components.settings.TerminalWindowSection.809f37738d',
-            'Controls the transparency of the terminal background. 1 is fully opaque, 0 is fully transparent.'
-          )}
-          value={settings.terminalBackgroundOpacity ?? 1}
-          defaultValue={1}
-          min={0}
-          max={1}
-          step={0.05}
-          suffix="0 to 1"
-          onChange={(value) =>
-            updateSettings({ terminalBackgroundOpacity: clampNumber(value, 0, 1) })
-          }
-        />
-      </SearchableSetting>
-
-      {isWebClientLocation() ? null : (
-        <SearchableSetting
-          title={t('settings.windowMaterial.fc2ba9b528', 'Window material')}
-          description={t(
-            'settings.windowMaterial.description',
-            'What shows behind translucent terminals. Requires restart.'
-          )}
-          keywords={searchKeywords(
-            [
-              { key: 'auto.components.settings.terminal.search.0838b3717b', fallback: 'window' },
-              { key: 'auto.components.settings.terminal.search.71eb45e293', fallback: 'blur' },
-              {
-                key: 'auto.components.settings.terminal.search.f6dd9ff606',
-                fallback: 'background'
-              },
-              {
-                key: 'auto.components.settings.terminal.search.4f7f8f28ca',
-                fallback: 'transparency'
-              },
-              { key: 'auto.components.settings.terminal.search.6c2f9f05c8', fallback: 'vibrancy' },
-              { key: 'settings.windowMaterial.keywords.acrylic', fallback: 'acrylic' }
-            ],
-            t
-          )}
-          className="space-y-3 py-2"
-        >
-          <WindowMaterialSetting settings={settings} updateSettings={updateSettings} />
-        </SearchableSetting>
-      )}
-
       <SearchableSetting
         title={t('auto.components.settings.TerminalWindowSection.2d8a13cabd', 'Horizontal padding')}
         description={t(

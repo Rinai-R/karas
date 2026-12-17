@@ -81,6 +81,16 @@ export function updateSettings(
     // Every writer (settings, Ghostty import) mirrors the legacy switch an older Orca reads after rollback.
     sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
   }
+  if ('windowChromeTranslucent' in updates) {
+    sanitizedUpdates.windowChromeTranslucent = updates.windowChromeTranslucent !== false
+  }
+  if ('windowChromeOpacity' in updates) {
+    const raw = updates.windowChromeOpacity
+    sanitizedUpdates.windowChromeOpacity =
+      typeof raw === 'number' && Number.isFinite(raw)
+        ? Math.min(1, Math.max(0.3, Math.round(raw * 100) / 100))
+        : undefined
+  }
   // Normalize at the store boundary so every writer rejects truthy non-booleans.
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true

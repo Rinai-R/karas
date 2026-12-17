@@ -64,7 +64,7 @@ export function NativeChatCodeBlock({
     <div
       dir="ltr"
       data-native-chat-code-block={code ? '' : undefined}
-      className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface"
+      className="group/code relative my-3 min-w-0 max-w-full overflow-hidden border-y border-chat-code-border bg-transparent"
     >
       {language ? (
         <div

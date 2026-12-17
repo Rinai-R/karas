@@ -1,4 +1,5 @@
 import type {
+  WindowBlurVibrancy,
   WindowMaterial,
   WindowMaterialHost
 } from '../../../../shared/app-lifecycle/windows/window-material'
@@ -30,6 +31,28 @@ export function rendererWindowMaterialHost(): WindowMaterialHost {
 
 // Why unset per document: a reload must re-send its state, since main keeps the last one.
 let blurSuppressed: boolean | undefined
+let appliedBlurVibrancy: WindowBlurVibrancy | undefined
+
+/** Updates macOS vibrancy material live when the user picks another blur style. */
+export function syncWindowBlurVibrancy(vibrancy: WindowBlurVibrancy): void {
+  if (
+    getRendererAppPlatform() !== 'darwin' ||
+    activeWindowMaterial() !== 'blur' ||
+    appliedBlurVibrancy === vibrancy
+  ) {
+    return
+  }
+  const setVibrancy = window.api.app.setWindowBlurVibrancy
+  if (typeof setVibrancy !== 'function') {
+    return
+  }
+  appliedBlurVibrancy = vibrancy
+  void setVibrancy(vibrancy).catch(() => {
+    if (appliedBlurVibrancy === vibrancy) {
+      appliedBlurVibrancy = undefined
+    }
+  })
+}
 
 /** A theme image paints an opaque base over the window, so the blur behind it is pure compositor cost. */
 export function syncWindowMaterialWithThemeBackground(themeBackgroundActive: boolean): void {

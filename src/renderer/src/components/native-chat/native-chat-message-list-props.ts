@@ -17,6 +17,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatSessionTps } from './usage/use-native-chat-tps'
 
 export type NativeChatMessageListProps = {
   /** The worker chip, drawn at the transcript's end over it, above the docked task list. */
@@ -56,4 +57,5 @@ export type NativeChatMessageListProps = {
   runtimeContext?: RuntimeFileOperationArgs | null
   /** A bot Chat's kickoff view, and a new bot's first screen over the transcript. */
   botHome?: NativeChatBotKickoffView
+  tps?: NativeChatSessionTps
 }

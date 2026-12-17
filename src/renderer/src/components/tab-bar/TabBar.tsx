@@ -6,6 +6,7 @@ import type { TabBarItem } from './model/tab-bar-item-model'
 import { useTabBarRuntimeModel } from './model/use-tab-bar-runtime-model'
 import { useTabBarCreateMenuShell } from './create-menu/use-tab-bar-create-menu-shell'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
+import { useNativeChatSideChatVersion } from '@/components/native-chat/messages/actions/native-chat-side-chat-registry'
 import { renderTabBarSurface } from './strip/tab-bar-surface'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
 import { useActiveClientHostedBrowserRowId } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
@@ -64,6 +65,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const runtime = useTabBarRuntimeModel({ worktreeId, groupId })
   const botGroup = useBotGroupForWorkspace(worktreeId)
   useSharedBotHosts()
+  useNativeChatSideChatVersion()
   const createMenu = useTabBarCreateMenuShell()
   const projectedItems = useTabBarItemProjection({
     props,

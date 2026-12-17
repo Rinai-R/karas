@@ -30,6 +30,11 @@ import {
 import { withWindowNativeChatFontSize } from './native-chat-appearance-style'
 import { writeNativeChatAppearance } from './native-chat-appearance-write'
 import { writeNativeChatFontSize } from './native-chat-font-size-write'
+import {
+  setNativeChatToolFlowMode,
+  useNativeChatToolFlowMode,
+  type NativeChatToolFlowMode
+} from '../tools/flow/native-chat-tool-flow-mode'
 
 // Mounted only while the menu is open so closed pane headers hold no settings subscriptions.
 function NativeChatSettingsMenuItems(): React.JSX.Element {
@@ -51,6 +56,21 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
     windowNativeChatFontSize
   )
   const { width } = resolveNativeChatAppearanceSettings(effectiveAppearance)
+  const toolFlowMode = useNativeChatToolFlowMode()
+  const toolFlowOptions: readonly { value: NativeChatToolFlowMode; label: string }[] = [
+    {
+      value: 'expanded',
+      label: t('components.native-chat.toolFlow.optionExpanded', 'Expanded (All)')
+    },
+    {
+      value: 'recent',
+      label: t('components.native-chat.toolFlow.optionRecent', 'Recent (Last 2)')
+    },
+    {
+      value: 'compact',
+      label: t('components.native-chat.toolFlow.optionCompact', 'Compact')
+    }
+  ]
   const { fontSize, matching } = resolveNativeChatFontSizes({
     nativeChatAppearance: effectiveAppearance,
     terminalFontSize
@@ -110,7 +130,28 @@ function NativeChatSettingsMenuItems(): React.JSX.Element {
             key={option.value}
             value={option.value}
             onSelect={() => {
-              void writeNativeChatAppearance((current) => ({ ...current, width: option.value }))
+              void writeNativeChatAppearance((current) => ({
+                ...current,
+                width: option.value,
+                contentMaxWidthPx: undefined
+              }))
+            }}
+          >
+            {option.label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel>
+        {t('components.native-chat.toolFlow.label', 'Tool flow')}
+      </DropdownMenuLabel>
+      <DropdownMenuRadioGroup value={toolFlowMode}>
+        {toolFlowOptions.map((option) => (
+          <DropdownMenuRadioItem
+            key={option.value}
+            value={option.value}
+            onSelect={() => {
+              setNativeChatToolFlowMode(option.value)
             }}
           >
             {option.label}

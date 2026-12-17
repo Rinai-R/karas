@@ -23,9 +23,40 @@
   font-size: 1.0714285714em;
 }
 
-/* A step under body text; em follows Text size the way headings do. */
+/* Frameless booktabs table directly on canvas: intrinsic width, expands only as needed. */
+.native-chat-markdown div:has(> table) {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
 .native-chat-markdown table {
+  width: auto;
+  min-width: 0;
+  max-width: 100%;
+  border-collapse: collapse;
   font-size: 0.9285714286em;
+}
+
+.native-chat-markdown table thead th {
+  border: none;
+  border-top: 1px solid var(--chat-code-border);
+  border-bottom: 1px solid var(--chat-code-border);
+  background: transparent;
+  padding: 0.375rem 1.25rem 0.425rem 0;
+  color: var(--chat-foreground-faint);
+  font-weight: 500;
+}
+
+.native-chat-markdown table tbody td {
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--chat-code-border) 55%, transparent);
+  background: transparent;
+  padding: 0.425rem 1.25rem 0.425rem 0;
+}
+
+.native-chat-markdown table tbody tr:last-child td {
+  border-bottom: 1px solid var(--chat-code-border);
 }
 
 .native-chat-markdown a {

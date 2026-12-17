@@ -35,6 +35,7 @@ import {
   NO_LEAVING_TURNS,
   useNativeChatQuietTurnLeave
 } from '../turns/use-native-chat-quiet-turn-leave'
+import { useNativeChatToolFlowMode } from '../../tools/flow/native-chat-tool-flow-mode'
 
 /** Choose slots/activity together so reasoning shown by the activity line never also gets a transcript row. */
 
@@ -70,6 +71,7 @@ export function useNativeChatTranscriptSlots({
 } {
   const visualOwner = useContext(NativeChatVisualOwnerContext)
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
+  const toolFlowMode = useNativeChatToolFlowMode()
   const antigravityAuth = useNativeChatAntigravityAuth()
   const authDetection = antigravityAuth?.detection ?? null
   const authKeyAndAdc = antigravityAuth?.keyAndAdc ?? false
@@ -258,7 +260,8 @@ export function useNativeChatTranscriptSlots({
       inSubagentSheet,
       foldedRequestMail,
       resolvedAskMessageIds,
-      timedRows: botChat ? timedRows : undefined
+      timedRows: botChat ? timedRows : undefined,
+      toolFlowMode
     }),
     [
       botAnswers,
@@ -285,7 +288,8 @@ export function useNativeChatTranscriptSlots({
       turnKeys,
       turnStatuses,
       typography,
-      unresolvedRowIds
+      unresolvedRowIds,
+      toolFlowMode
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)

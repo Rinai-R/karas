@@ -102,8 +102,13 @@ export function NativeChatTurnDiffRollup({
   diff: NativeChatTurnDiff
 }): React.JSX.Element {
   const t = useTranslate()
+  const firstMessageId = diff.files[0]?.edits[0]?.target.messageId
+  const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(
+    `turn-diff-rollup:${firstMessageId}`,
+    false
+  )
   const { open: showAll, setOpen: setShowAll } = useNativeChatDisclosure(
-    `turn-diff-files:${diff.files[0]?.edits[0]?.target.messageId}`,
+    `turn-diff-files:${firstMessageId}`,
     false
   )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
@@ -112,21 +117,36 @@ export function NativeChatTurnDiffRollup({
   )
   return (
     <div
-      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint`}
+      className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} min-w-0 bg-transparent text-xs text-chat-foreground-faint`}
     >
-      <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
-        <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
-          <span className="min-w-0 truncate">
-            {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-              count: diff.files.length,
-              defaultValue_one: '{{count}} changed file'
-            })}
+      <div className="flex min-h-6 min-w-0 items-center gap-1 rounded-md pr-1 hover:bg-accent/20">
+        <button
+          type="button"
+          onClick={() => setExpanded(!expanded)}
+          aria-expanded={expanded}
+          className="flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1 py-0.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          <ChevronRight
+            aria-hidden="true"
+            className={
+              expanded
+                ? 'size-3.5 shrink-0 rotate-90 text-chat-foreground-faint transition-transform motion-reduce:transition-none'
+                : 'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none'
+            }
+          />
+          <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
+            <span className="min-w-0 truncate text-chat-foreground">
+              {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+                count: diff.files.length,
+                defaultValue_one: '{{count}} changed file'
+              })}
+            </span>
+            <DiffLineCounts added={diff.added} removed={diff.removed} />
+            {diff.truncated ? (
+              <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
+            ) : null}
           </span>
-          <DiffLineCounts added={diff.added} removed={diff.removed} />
-          {diff.truncated ? (
-            <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
-          ) : null}
-        </span>
+        </button>
         <NativeChatCardHideButton
           updates={{ nativeChatTurnDiffSummary: false }}
           settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
@@ -136,18 +156,20 @@ export function NativeChatTurnDiffRollup({
           )}
         />
       </div>
-      <div className="space-y-0.5">
-        {files.map((file) => (
-          <TurnDiffFileRow key={file.path} file={file} />
-        ))}
-        {remaining > 0 ? (
-          <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
-            {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
-              count: remaining
-            })}
-          </Button>
-        ) : null}
-      </div>
+      <NativeChatExpandable open={expanded}>
+        <div className="ml-2 mt-1 space-y-0.5 border-l border-chat-code-border pl-2">
+          {files.map((file) => (
+            <TurnDiffFileRow key={file.path} file={file} />
+          ))}
+          {remaining > 0 ? (
+            <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
+              {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
+                count: remaining
+              })}
+            </Button>
+          ) : null}
+        </div>
+      </NativeChatExpandable>
     </div>
   )
 }

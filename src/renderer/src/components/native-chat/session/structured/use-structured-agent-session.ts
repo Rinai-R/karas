@@ -36,6 +36,7 @@ import { useStructuredAgentSessionTransport } from './use-structured-agent-sessi
 import { useStructuredAgentSessionOptions } from '../options/structured/use-structured-agent-session-options'
 import { useStructuredAgentSessionThreadGoal } from '../goals/use-structured-agent-session-thread-goal'
 import { useStructuredAgentSessionContextUsage } from '../../usage/use-structured-agent-session-context-usage'
+import { useStructuredAgentSessionTps } from '../../usage/use-native-chat-tps'
 import { useStructuredAgentSessionRailOutline } from '../../viewport/rail/use-structured-agent-session-rail-outline'
 import { useStructuredAgentSessionQueuedMessages } from '../../queue/use-structured-agent-session-queued-messages'
 import { structuredConversationCommandRunner } from './writes/structured-conversation-command-send'
@@ -174,7 +175,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     write,
     capturePresentation
   })
-  const { messages, ...transcript } = useStructuredAgentSessionTranscript({
+  const transcript = useStructuredAgentSessionTranscript({
     target,
     sessionId,
     epoch: state.epoch,
@@ -190,6 +191,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       loadOlder
     }
   })
+  const { messages } = transcript
+  const tps = useStructuredAgentSessionTps(transcript, transportState, isWorking)
   const send = (...input: Parameters<typeof sends.send>) =>
     // Legacy: an older host refuses sends while a command runs; removable once those hosts age out.
     (!commandPending.current || hostStatesTurnScopes(transportState.journalItems)) &&
@@ -323,6 +326,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     unavailable: options.unavailable,
     threadGoal,
     contextUsage: usage,
+    tps,
     /** Whether this session takes images, by its options report; undefined until it answers. */
     ...options.sessionSupport
   }

@@ -6,6 +6,7 @@ import {
   SyntaxColorSchemeContext
 } from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { NATIVE_CHAT_APPEARANCE_ROOT_CLASS } from './appearance/native-chat-appearance-style'
+import { NativeChatColumnWidthHandles } from './appearance/NativeChatColumnWidthHandles'
 import { NativeChatFindBar } from './viewport/find/NativeChatFindBar'
 import {
   NativeChatFindQueryContext,
@@ -61,12 +62,13 @@ export function NativeChatSurface({
             : undefined,
         // Static: focus:outline-none toggles a variable on this ::selection owner, restyling the whole transcript.
         // Size containment lets descendants size against the chat pane (`cqh`) rather than the window.
-        'flex h-full min-h-0 w-full flex-col outline-none [container-type:size]',
+        'relative flex h-full min-h-0 w-full flex-col outline-none [container-type:size]',
         className
       )}
       style={appearance}
       data-native-chat-scheme={appearance.colorScheme}
     >
+      <NativeChatColumnWidthHandles rootRef={rootRef} />
       <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
         <NativeChatLinkProviders links={{ onLinkClick, openFile }}>
           <NativeChatSessionHistoryScopeContext.Provider value={sessionHistory}>

@@ -6,17 +6,17 @@ import {
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
   resolveNativeChatAppearanceSettings,
+  resolveNativeChatContentWidth,
   resolveNativeChatFontSizes,
   type NativeChatAppearanceSettings
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
-import { resolveConfiguredTerminalColors } from '../../../../../shared/terminal-themes/terminal-theme-selection'
+import { resolveTerminalChatPalette } from './native-chat-appearance-terminal'
 import { MATCH_TERMINAL_APP_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { resolveEditorFontStack } from '../../../../../shared/editor/editor-typography'
 import { getSystemPrefersDark } from '@/lib/terminal/appearance/terminal-theme'
-import { isTerminalBackgroundLight } from '../../../../../shared/terminal-themes/terminal-title-contrast'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import { terminalChatSelectionMix } from '@/app-shell/appearance/chat-selection-mix'
 import {
@@ -238,33 +238,36 @@ export function nativeChatAppearanceStyle(
     settings?.windowNativeChatFontSize
   )
   const appearance = resolveNativeChatAppearanceSettings(effectiveNativeChatAppearance)
-  const { width } = appearance
   const { fontSize, codeFontSize, lineHeightPx, matching } = resolveNativeChatFontSizes(
     settings ? { ...settings, nativeChatAppearance: effectiveNativeChatAppearance } : settings
   )
-  // Message text can scale up to 28px; labels, controls and spacing stay in the chat's 12–20 range.
   const uiFontSize = matching
     ? Math.max(12, Math.min(20, fontSize))
     : nativeChatUiFontSize(fontSize)
-  const maxWidthPx = width === 'wide' ? 960 : width === 'full' ? Number.POSITIVE_INFINITY : 736
+  const contentWidth = resolveNativeChatContentWidth(appearance)
   const measuredWidth = nativeChatColumnWidthBucket(measuredColumnWidthPx)
-  const columnWidthPx = Math.min(measuredWidth ?? (width === 'wide' ? 960 : 736), maxWidthPx)
+  const columnWidthPx = Math.min(
+    measuredWidth ?? contentWidth.fallbackColumnPx,
+    contentWidth.maxWidthPx
+  )
   const proseLineHeightPx =
     appearance.lineHeight === DEFAULT_NATIVE_CHAT_LINE_HEIGHT
       ? lineHeightPx
       : Math.round(fontSize * appearance.lineHeight)
   const font = buildFontFamily(settings?.terminalFontFamily ?? '')
-  // Keep Windows CJK glyphs in chat code/command output off SimSun (Song serif) without changing xterm's canvas stack (#58476).
-  const codeFont = appendWindowsCodeFallbacksBeforeMonospace(
-    matching ? font : resolveEditorFontStack(settings)
-  )
+  const rawCodeFont = matching
+    ? font
+    : appearance.codeFontFamily
+      ? buildFontFamily(appearance.codeFontFamily)
+      : resolveEditorFontStack(settings)
+  const codeFont = appendWindowsCodeFallbacksBeforeMonospace(rawCodeFont)
   const style: NativeChatAppearanceStyle = {
     '--chat-font-size': `${fontSize}px`,
     '--chat-ui-font-size': `${uiFontSize}px`,
     '--chat-line-height': `${lineHeightPx}px`,
     '--chat-prose-line-height': `${proseLineHeightPx}px`,
     '--chat-code-font-size': `${codeFontSize}px`,
-    '--chat-content-max-width': width === 'full' ? '100%' : width === 'wide' ? '60rem' : '46rem',
+    '--chat-content-max-width': contentWidth.cssValue,
     '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
     '--chat-estimated-line-height':
       ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
@@ -285,29 +288,10 @@ export function nativeChatAppearanceStyle(
     (light ? settings?.pluginAppThemeLight : settings?.pluginAppThemeDark) ===
     MATCH_TERMINAL_APP_THEME
   if (matching || appMatchesTerminal) {
-    const colors = resolveConfiguredTerminalColors(
-      {
-        theme: settings?.theme ?? 'dark',
-        terminalThemeDark: settings?.terminalThemeDark ?? '',
-        terminalThemeLight: settings?.terminalThemeLight ?? '',
-        terminalUseSeparateLightTheme: settings?.terminalUseSeparateLightTheme ?? false,
-        terminalCustomThemes: settings?.terminalCustomThemes,
-        terminalPluginPalettes: settings?.terminalPluginPalettes,
-        pluginSystemEnabled: settings?.pluginSystemEnabled,
-        disabledPlugins: settings?.disabledPlugins,
-        terminalColorOverrides: settings?.terminalColorOverrides,
-        terminalColorOverridesLight: settings?.terminalColorOverridesLight
-      },
-      systemPrefersDark
-    )
-    const readable = Boolean(colors.background && colors.foreground)
-    const background = readable ? colors.background! : '#000000'
-    const foreground = readable ? colors.foreground! : '#fafafa'
-    // Why also for the app theme: Match Terminal can paint the mode the setting doesn't ask for;
-    // an unreadable palette keeps the requested mode, as the app does.
-    light = readable || matching ? isTerminalBackgroundLight(background) : light
+    const palette = resolveTerminalChatPalette(settings, systemPrefersDark, matching, light)
+    light = palette.light
     if (matching) {
-      applyTerminalChatColors(style, { background, foreground, light, font, appMatchesTerminal })
+      applyTerminalChatColors(style, { ...palette, font, appMatchesTerminal })
     }
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)

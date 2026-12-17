@@ -28,6 +28,11 @@ import {
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
+import { NativeChatToolFlowCard } from '../flow/NativeChatToolFlowCard'
+import {
+  isExpandedToolFlowMode,
+  type NativeChatToolFlowMode
+} from '../flow/native-chat-tool-flow-mode'
 
 const TARGET_CLASS =
   'min-w-0 truncate text-chat-foreground transition-colors group-hover/tool-line:text-chat-foreground-strong'
@@ -76,16 +81,26 @@ function ToolLineDetail({
 export function NativeChatToolLine({
   block,
   result,
-  disclosureKey
+  disclosureKey,
+  flowMode,
+  initialOpen = false
 }: {
   block: NativeChatBlock
   /** Pair output with its call instead of adding a separate Result row. */
   result?: NativeChatToolResultBlock
   /** Identity this line's open state is remembered under while it is unmounted. */
   disclosureKey?: string
+  flowMode?: NativeChatToolFlowMode
+  initialOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(disclosureKey, false)
+  const inFlow = isExpandedToolFlowMode(flowMode)
+  const effectiveDisclosureKey =
+    inFlow && disclosureKey !== undefined ? `${disclosureKey}:${flowMode}` : disclosureKey
+  const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(
+    effectiveDisclosureKey,
+    inFlow ? initialOpen : false
+  )
 
   const view = useMemo(
     () =>
@@ -105,6 +120,22 @@ export function NativeChatToolLine({
   const label = sharedLabel && {
     ...sharedLabel,
     verb: sharedLabel.verb === null ? null : nativeChatToolRowVerb(sharedLabel.verb, t)
+  }
+
+  if (inFlow) {
+    return (
+      <NativeChatToolFlowCard
+        block={block}
+        name={name}
+        label={label}
+        body={body}
+        resultPreview={resultPreview}
+        failed={failed}
+        results={results}
+        expanded={expanded}
+        onToggle={() => setExpanded(!expanded)}
+      />
+    )
   }
   // A call opens to its output; its arguments are the row's own words, bar a shortened command.
   const fullCommand = label?.commandDetail ?? null

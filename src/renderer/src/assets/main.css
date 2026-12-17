@@ -2151,6 +2151,135 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* Optional translucent sidebar, titlebar, and tab chrome over macOS vibrancy / window material. */
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background]) {
+  --orca-chrome-fill: color-mix(
+    in srgb,
+    var(--shell-frame)
+      calc(var(--orca-window-chrome-opacity, var(--orca-window-surface-opacity, 0.85)) * 100%),
+    transparent
+  );
+  --orca-sidebar-fill: color-mix(
+    in srgb,
+    var(--worktree-sidebar)
+      calc(var(--orca-window-chrome-opacity, var(--orca-window-surface-opacity, 0.85)) * 100%),
+    transparent
+  );
+  --orca-tab-strip-fill: color-mix(
+    in srgb,
+    var(--tab-active-base)
+      calc(var(--orca-window-chrome-opacity, var(--orca-window-surface-opacity, 0.85)) * 100%),
+    transparent
+  );
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  .app-shell-frame[data-shell-card] {
+  --shell-card-radius: 0px;
+  --shell-card-inset: 0px;
+  box-shadow: none;
+}
+
+/* Tokenized translucent glass seams: opaque subtle hairline so desktop wallpaper never bleeds through 1px borders. */
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background]) {
+  --orca-glass-hairline: color-mix(in srgb, var(--foreground) 10%, var(--shell-frame));
+  --sidebar-border: var(--orca-glass-hairline);
+  --worktree-sidebar-section-divider: var(--orca-glass-hairline);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-app-left-column] {
+  border-right: 1px solid var(--orca-glass-hairline);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content],
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::after {
+  border-radius: 0;
+  border-left: none;
+  border-bottom: none;
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is([data-tab-group-body-id], [data-retained-pane-host], [data-bot-paused-banner]) {
+  border-radius: 0;
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-pane-card] {
+  border: none;
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-right-sidebar-panel-column] {
+  /* Inner right-sidebar surfaces (panel cards, sticky bot headers using bg-sidebar) inherit transparent over the column's single glass layer. */
+  --sidebar: transparent;
+  border-left-color: var(--orca-glass-hairline);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-right-sidebar-panel-column]
+  .border-b {
+  border-bottom-color: var(--orca-glass-hairline);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-orca-status-bar] {
+  border-top: 1px solid var(--orca-glass-hairline);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  :is(
+    [data-sidebar-content-shell],
+    [data-app-left-column] :not([data-app-rail-auto-hide]) > nav,
+    [data-app-left-column] .titlebar-left:not(.titlebar-left-floating),
+    [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar])
+  ) {
+  background-color: var(--orca-sidebar-fill);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-settings-sidebar] {
+  background-color: transparent;
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  :is(
+    [data-orca-status-bar],
+    [data-shell-card] .titlebar,
+    [data-shell-card] .titlebar-left-floating,
+    [data-shell-card] [data-right-sidebar-panel-column],
+    [data-shell-card] .side-activity-bar-windows-inset
+  ) {
+  background-color: var(--orca-chrome-fill);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-tab-group-strip-id] {
+  background-color: var(--orca-tab-strip-fill);
+}
+
+:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]
+  :is(
+    [data-tab-group-strip-id][data-shell-top-strip],
+    [data-creation-tab-strip],
+    [data-teammate-viewing-row]
+  ) {
+  background-color: var(--orca-chrome-fill);
+}
+
 /* A short divider sits between two unselected, unhovered tabs only. It is the left tab's ::after, because the active slot's
    ::before is the docked tab's backing; [data-active-tab-dock] marks the selected slot. */
 :where([data-shell-card] [data-tab-group-strip-id]) [data-tab-strip-slot] {
@@ -4372,14 +4501,15 @@ html.native-shell .app-layout {
 
 .collapsible-height-content {
   overflow: hidden;
+  --collapsible-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .collapsible-height-content[data-state='open'] {
-  animation: collapsible-down 200ms ease-out;
+  animation: collapsible-down 190ms var(--collapsible-ease-out);
 }
 
 .collapsible-height-content[data-state='closed'] {
-  animation: collapsible-up 180ms ease-out;
+  animation: collapsible-up 140ms var(--collapsible-ease-out);
 }
 
 /* Kept-mounted vertical collapse: animates grid-rows + opacity, applies [hidden] once settled closed. */
@@ -4498,11 +4628,13 @@ details[open]::details-content {
   from {
     height: 0;
     opacity: 0;
+    transform: translateY(-2px);
   }
 
   to {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -4510,11 +4642,13 @@ details[open]::details-content {
   from {
     height: var(--radix-collapsible-content-height);
     opacity: 1;
+    transform: translateY(0);
   }
 
   to {
     height: 0;
     opacity: 0;
+    transform: translateY(-2px);
   }
 }
 

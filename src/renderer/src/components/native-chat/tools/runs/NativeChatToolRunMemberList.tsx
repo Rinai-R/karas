@@ -10,6 +10,10 @@ import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
 import { buildNativeChatToolRunRows, type NativeChatToolRunRow } from './native-chat-tool-run-rows'
 import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'
+import {
+  isExpandedToolFlowMode,
+  type NativeChatToolFlowMode
+} from '../flow/native-chat-tool-flow-mode'
 
 /** Mount only while expanded so collapsed runs avoid member pairing and diff work. */
 export function NativeChatToolRunMemberList({
@@ -20,7 +24,10 @@ export function NativeChatToolRunMemberList({
   revealedDiff,
   onRevealDiff,
   disclosureId,
-  asides
+  asides,
+  flowMode,
+  defaultCardsOpen = false,
+  bare = false
 }: {
   /** Every tool block of the run; `headerBlocks` is those minus its asks. */
   blocks: NativeChatBlock[]
@@ -32,7 +39,11 @@ export function NativeChatToolRunMemberList({
   revealedDiff?: NativeChatDiffReveal
   onRevealDiff?: (element: HTMLElement) => void
   disclosureId?: string
+  flowMode?: NativeChatToolFlowMode
+  defaultCardsOpen?: boolean
+  bare?: boolean
 }): React.JSX.Element {
+  const inFlow = isExpandedToolFlowMode(flowMode)
   // One flat keyed row list with or without asides, so a row gaining its first never remounts a line.
   const rows = useMemo(
     () =>
@@ -60,11 +71,13 @@ export function NativeChatToolRunMemberList({
               }
             />
           )
-        case 'edit':
-          return row.files.map((file, fileIndex) => (
+        case 'edit': {
+          const cards = row.files.map((file, fileIndex) => (
             <NativeChatDiffCard
               key={`${row.editKey}:${fileIndex}`}
               file={file}
+              flowMode={flowMode}
+              initialOpen={inFlow ? defaultCardsOpen : false}
               revealSignal={
                 revealedDiff?.editKey === row.editKey && revealedDiff.fileIndex === fileIndex
                   ? revealedDiff.requestId
@@ -78,11 +91,19 @@ export function NativeChatToolRunMemberList({
               }
             />
           ))
+          return inFlow && row.files.length > 1 ? (
+            <div className="flex flex-col gap-2">{cards}</div>
+          ) : (
+            cards
+          )
+        }
         case 'line':
           return (
             <NativeChatToolLine
               block={row.block}
               result={row.result}
+              flowMode={flowMode}
+              initialOpen={inFlow ? defaultCardsOpen : false}
               disclosureKey={
                 disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
               }
@@ -90,7 +111,7 @@ export function NativeChatToolRunMemberList({
           )
       }
     },
-    [disclosureId, onRevealDiff, revealedDiff]
+    [defaultCardsOpen, disclosureId, flowMode, inFlow, onRevealDiff, revealedDiff]
   )
 
   return (
@@ -99,6 +120,7 @@ export function NativeChatToolRunMemberList({
       renderRow={renderRow}
       measurementKey={disclosureId}
       revealRowKey={revealedDiff ? `edit:${revealedDiff.editKey}` : undefined}
+      bare={bare}
     />
   )
 }

@@ -20,9 +20,9 @@ import {
   isInstalledBundleReplaced,
   recordLaunchBundleIdentity
 } from '../startup/quit/installed-bundle-replacement'
-import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { resolveSenderWindow } from '../window/app-window-routing'
 import { isFullTrustUIRenderer } from './ui'
+import { registerWindowMaterialIpc } from './window-material'
 import { handleAppQuitRequest } from './renderer-requests/app-quit-request'
 import {
   isOrcaAppWindowRenderer,
@@ -261,12 +261,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     return readMacKeyboardLayoutSnapshot()
   })
 
-  ipcMain.handle('app:setWindowMaterialSuppressed', (event, suppressed: unknown) => {
-    const window = isFullTrustUIRenderer(event.sender) ? resolveSenderWindow(event.sender) : null
-    if (window && typeof suppressed === 'boolean') {
-      setWindowMaterialSuppressed(window, suppressed)
-    }
-  })
+  registerWindowMaterialIpc()
 
   ipcMain.handle('app:relaunch', async () => {
     // Register first: a failure rejects the renderer before cleanup closes anything.

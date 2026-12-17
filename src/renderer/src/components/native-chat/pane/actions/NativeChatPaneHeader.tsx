@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { MessageSquarePlus, SquareSplitVertical } from 'lucide-react'
+import { MessageSquarePlus, MessagesSquare, SquareSplitVertical } from 'lucide-react'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -21,8 +21,10 @@ import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
+import { NativeChatToolFlowToggleButton } from '../../tools/flow/NativeChatToolFlowToggleButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
+import type { NativeChatHeaderSideChat } from '../../messages/actions/use-native-chat-side-chat-desktop'
 
 const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
   '--orca-pane-title-bg': 'var(--chat-canvas)'
@@ -37,7 +39,8 @@ export function NativeChatPaneHeader({
   nativeChat,
   focused,
   colorScheme,
-  handOff
+  handOff,
+  sideChat
 }: {
   tabId: string
   worktreeId: string
@@ -46,6 +49,7 @@ export function NativeChatPaneHeader({
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
   handOff?: NativeChatHeaderHandOff
+  sideChat?: NativeChatHeaderSideChat
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -75,6 +79,15 @@ export function NativeChatPaneHeader({
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const split = t('components.native-chat.splitRight', 'Split Right')
   const splitShortcutCombos = useShortcutKeyComboDetails('terminal.splitRight')
+  const sideChatShortcutCombos = useShortcutKeyComboDetails('chat.sideChat')
+  const sideChatLabel =
+    sideChat?.action === 'minimize'
+      ? t('components.native-chat.sideChat.minimize', 'Minimize side chat')
+      : sideChat?.action === 'restore'
+        ? t('components.native-chat.sideChat.restore', 'Restore side chat')
+        : sideChat?.action === 'focus'
+          ? t('components.native-chat.sideChat.focus', 'Focus side chat')
+          : t('components.native-chat.sideChat.start', 'Start a side chat')
   const handOffLabel = t(
     'components.agentSessionContinuation.handOffToAnotherAgent',
     'Hand off to agent'
@@ -136,6 +149,50 @@ export function NativeChatPaneHeader({
             nativeChat={nativeChat}
           />
         ) : null}
+        {sideChat ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex">
+                <Button
+                  type="button"
+                  variant="pane-title"
+                  size="icon-xs"
+                  aria-label={sideChatLabel}
+                  disabled={sideChat.opening || sideChat.disabledReason !== null}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    sideChat.onTrigger()
+                  }}
+                >
+                  <MessagesSquare className="size-3" />
+                </Button>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {sideChat.disabledReason ? (
+                <span>{sideChat.disabledReason}</span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>
+                    {sideChatLabel}
+                    {sideChatShortcutCombos.length > 0 ? ': ' : null}
+                  </span>
+                  {sideChatShortcutCombos.map((shortcut, index) => (
+                    <Fragment key={JSON.stringify([shortcut.keys, shortcut.doubleTap])}>
+                      {index > 0 ? <span>{', '}</span> : null}
+                      <ShortcutKeyCombo
+                        size="compact"
+                        onFill
+                        keys={shortcut.keys}
+                        doubleTap={shortcut.doubleTap}
+                      />
+                    </Fragment>
+                  ))}
+                </span>
+              )}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -173,6 +230,7 @@ export function NativeChatPaneHeader({
             </span>
           </TooltipContent>
         </Tooltip>
+        <NativeChatToolFlowToggleButton />
         <NativeChatSettingsButton />
       </div>
     </div>
@@ -192,7 +250,8 @@ export function nativeChatPaneHeader(
   >,
   worktreeId: string | null,
   colorScheme: React.CSSProperties['colorScheme'],
-  handOff?: NativeChatHandOff
+  handOff?: NativeChatHandOff,
+  sideChat?: NativeChatHeaderSideChat
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -207,6 +266,7 @@ export function nativeChatPaneHeader(
           ? { open: handOff.open, disabled: handOff.preparing || handOff.dialog !== null }
           : undefined
       }
+      sideChat={sideChat}
     />
   ) : null
 }

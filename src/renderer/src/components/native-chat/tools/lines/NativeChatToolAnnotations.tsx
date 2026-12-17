@@ -56,9 +56,11 @@ export function NativeChatCommandMetadata({
 }
 
 export function NativeChatSearchResults({
-  results
+  results,
+  embedded = false
 }: {
   results: NativeChatToolCallBlock['webSearchResults']
+  embedded?: boolean
 }): React.JSX.Element | null {
   const onLinkClick = useNativeChatLinkClick()
   const hits = toolWebSearchResults(results)
@@ -66,7 +68,13 @@ export function NativeChatSearchResults({
     return null
   }
   return (
-    <ul className="space-y-0.5 rounded-lg border border-chat-code-border bg-chat-code-surface p-2 font-mono text-xs text-chat-foreground">
+    <ul
+      className={cn(
+        embedded
+          ? 'space-y-1 px-3 py-2 font-mono text-chat-code text-chat-foreground'
+          : 'space-y-0.5 rounded-lg border border-chat-code-border bg-chat-code-surface p-2 font-mono text-xs text-chat-foreground'
+      )}
+    >
       {hits.map((hit) => (
         <li key={hit.url} className="min-w-0">
           <a

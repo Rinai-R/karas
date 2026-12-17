@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import type { ConnectorMessageAsker } from '../../../../shared/connector-message-asker'
 import { connectorNoAccessView } from '../../../../shared/connectors/connector-message-asker-view'
 import { useNativeChatDisclosure } from './messages/disclosure/native-chat-disclosure-store'
+import { NativeChatExpandable } from './messages/disclosure/NativeChatExpandable'
 import { CONNECTOR_SOURCE_ICONS } from './NativeChatConnectorAskerTag'
 
 /** Lines from people without access that arrived with a connector message: collapsed under one
@@ -39,10 +40,13 @@ export function NativeChatConnectorNoAccessNote({
       >
         {view.toggle}
         <ChevronRight
-          className={cn('size-3 transition-transform', disclosure.open && 'rotate-90')}
+          className={cn(
+            'size-3 transition-transform duration-[190ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+            disclosure.open && 'rotate-90'
+          )}
         />
       </Button>
-      {disclosure.open ? (
+      <NativeChatExpandable open={disclosure.open}>
         <div id={listId} className="flex flex-col items-end gap-2">
           {view.lines.map((line) => (
             <div key={line.key} className="flex max-w-full flex-col items-end gap-0.5">
@@ -66,7 +70,7 @@ export function NativeChatConnectorNoAccessNote({
             </div>
           ))}
         </div>
-      ) : null}
+      </NativeChatExpandable>
     </div>
   )
 }

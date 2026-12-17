@@ -7,6 +7,7 @@ import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
+import { isMinimizedSideChatTab } from '@/components/native-chat/messages/actions/native-chat-side-chat-registry'
 import TabBarItemRow from './TabBarItemRow'
 import { computeTabStripGapWidthPx, type TabStripSegment } from '../strip/tab-strip-window'
 
@@ -104,6 +105,13 @@ export function renderTabBarItems({
   const unpinnedCount = items.filter((item) => !item.isPinned).length
 
   function renderRow(item: TabBarItem, index: number): React.ReactNode {
+    if (
+      item.type === 'agent-session' &&
+      !isActiveItem(item) &&
+      isMinimizedSideChatTab(item.unifiedTabId)
+    ) {
+      return null
+    }
     // "Close others" enables at tabCount > 1: count what it closes, pinned never.
     const closableOthers = unpinnedCount - (item.isPinned ? 0 : 1)
     let canToggleViewMode = false

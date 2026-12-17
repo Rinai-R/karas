@@ -4,46 +4,6 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
   {
-    title: translate('auto.components.settings.terminal.search.9b41f4be64', 'Background opacity'),
-    description: translate(
-      'auto.components.settings.terminal.search.4c643695aa',
-      'Controls the transparency of the terminal background.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.4f7f8f28ca',
-        'transparency'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.f6dd9ff606',
-        'background'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.7db59c4738', 'alpha')
-    ]
-  },
-  {
-    title: translate('settings.windowMaterial.fc2ba9b528', 'Window material'),
-    description: translate(
-      'settings.windowMaterial.description',
-      'What shows behind translucent terminals. Requires restart.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.0838b3717b', 'window'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.71eb45e293', 'blur'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.f6dd9ff606',
-        'background'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.4f7f8f28ca',
-        'transparency'
-      ),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.6c2f9f05c8', 'vibrancy'),
-      ...translateSearchKeyword('settings.windowMaterial.keywords.acrylic', 'acrylic')
-    ]
-  },
-  {
     title: translate('auto.components.settings.terminal.search.cfdaed8dae', 'Horizontal padding'),
     description: translate(
       'auto.components.settings.terminal.search.75691e4911',

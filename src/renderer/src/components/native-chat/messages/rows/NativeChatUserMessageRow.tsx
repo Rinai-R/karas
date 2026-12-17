@@ -185,8 +185,8 @@ export function NativeChatUserMessageRow({
       data-native-chat-slack-posted={slackPost?.state === 'posted' ? message.id : undefined}
       className={cn(
         'group relative flex flex-col gap-0.5',
-        NATIVE_CHAT_ROW_LANDING_RING,
-        from ? 'items-start' : 'items-end'
+        from ? 'items-start' : 'items-end',
+        NATIVE_CHAT_ROW_LANDING_RING
       )}
     >
       {!from && message.asker ? <NativeChatConnectorAskerTag asker={message.asker} /> : null}
@@ -218,7 +218,11 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble className="select-text">
+        <NativeChatUserBubble
+          rise={temporary}
+          timestamp={message.timestamp}
+          className="select-text"
+        >
           {temporary ? (
             <PendingUserBubbleContent
               messageId={message.id}

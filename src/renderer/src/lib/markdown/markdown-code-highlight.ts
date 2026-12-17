@@ -1,6 +1,5 @@
 import { codeToTokens, isSupportedLanguage } from '@pierre/highlights/core'
-import darkPlus from '@pierre/highlights/themes/dark-plus'
-import lightPlus from '@pierre/highlights/themes/light-plus'
+import { CHAT_SYNTAX_THEMES } from '../syntax-highlighting/chat-syntax-themes'
 import type { Element, ElementContent, Root } from 'hast'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isMarkdownCarouselLanguage } from '../../../../shared/markdown/markdown-carousel'
@@ -22,7 +21,7 @@ const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
   maxEntries: CACHE_MAX_ENTRIES
 })
 
-const DUAL_THEMES = { light: lightPlus, dark: darkPlus } as const
+const DUAL_THEMES = CHAT_SYNTAX_THEMES
 
 function buildTokenStyle(
   htmlStyle: Record<string, string> | undefined,

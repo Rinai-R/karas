@@ -102,7 +102,7 @@ function TabBarItemRow({
   canDuplicate,
   canCloseSplitPane,
   gitStatus
-}: TabBarItemRowProps): React.JSX.Element {
+}: TabBarItemRowProps): React.JSX.Element | null {
   const t = useTranslate()
   const liveTerminalTitle = useLiveTerminalTabTitle(
     item.type === 'terminal' ? item.id : null,

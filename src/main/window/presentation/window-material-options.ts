@@ -1,5 +1,9 @@
 import type { BrowserWindowConstructorOptions } from 'electron'
-import type { WindowMaterial } from '../../../shared/app-lifecycle/windows/window-material'
+import {
+  DEFAULT_WINDOW_BLUR_VIBRANCY,
+  type WindowBlurVibrancy,
+  type WindowMaterial
+} from '../../../shared/app-lifecycle/windows/window-material'
 
 type WindowMaterialOptions = Pick<
   BrowserWindowConstructorOptions,
@@ -8,13 +12,14 @@ type WindowMaterialOptions = Pick<
 
 const CLEAR = '#00000000'
 
-export const MAC_BLUR_VIBRANCY = 'under-window'
+export const MAC_BLUR_VIBRANCY: WindowBlurVibrancy = DEFAULT_WINDOW_BLUR_VIBRANCY
 
 /** Creation-time window options; any opaque fill would paint over the material (#8797). */
 export function windowMaterialOptions(
   material: WindowMaterial,
   platform: NodeJS.Platform,
-  opaqueBackground: string
+  opaqueBackground: string,
+  blurVibrancy: WindowBlurVibrancy = MAC_BLUR_VIBRANCY
 ): WindowMaterialOptions {
   if (material === 'off') {
     return { backgroundColor: opaqueBackground }
@@ -23,7 +28,7 @@ export function windowMaterialOptions(
     // Why no `transparent` with vibrancy: it suppresses the effect view and forces full-window alpha compositing (#8482).
     // Why active: the default follows focus and turns into a flat gray fill whenever Orca is unfocused.
     return material === 'blur'
-      ? { backgroundColor: CLEAR, vibrancy: MAC_BLUR_VIBRANCY, visualEffectState: 'active' }
+      ? { backgroundColor: CLEAR, vibrancy: blurVibrancy, visualEffectState: 'active' }
       : { backgroundColor: CLEAR, transparent: true }
   }
   if (platform === 'win32') {

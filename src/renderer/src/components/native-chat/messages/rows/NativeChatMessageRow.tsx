@@ -45,6 +45,7 @@ import {
   NativeChatGalleryMessageContext,
   nativeChatGalleryMessageId
 } from '../../media/images/gallery/native-chat-image-gallery-context'
+import type { NativeChatToolFlowMode } from '../../tools/flow/native-chat-tool-flow-mode'
 
 /** Unconfirmed sending status or a failed-delivery notice with an optional dismissal. */
 export type NativeChatDeliveryNotice =
@@ -114,6 +115,8 @@ export type MessageRowProps = {
   fork?: NativeChatForkRowAction
   /** All messages in this work run, message first; preserve row identity when a message becomes a run. */
   workRun?: readonly NativeChatMessage[]
+  toolFlowMode?: NativeChatToolFlowMode
+  toolFlowDefaultOpen?: boolean
 }
 
 function rowHasContent(content: ReturnType<typeof deriveNativeChatRowContent>): boolean {
@@ -399,6 +402,8 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
           message={message}
           turnIsWorking={activeTurnIsWorking}
           markdown={markdown}
+          flowMode={props.toolFlowMode}
+          initialOpen={props.toolFlowDefaultOpen}
         />
       </div>
     )
