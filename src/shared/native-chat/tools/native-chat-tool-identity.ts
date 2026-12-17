@@ -14,6 +14,72 @@ export type NativeChatCommandStep = {
   exitCode?: number
 }
 
+export function normalizeCommandStepState(state: string): NativeChatCommandStepState {
+  switch (state) {
+    case 'pending':
+    case 'running':
+    case 'completed':
+    case 'failed':
+    case 'skipped':
+      return state
+    default:
+      return 'pending'
+  }
+}
+
+/** Normalizes open-vocabulary step states and closes any stale 'running' steps once the call settles. */
+export function normalizeCommandStepsForToolState(
+  steps:
+    | readonly { command: string; state: string; durationMs?: number; exitCode?: number }[]
+    | undefined,
+  toolState: string
+): NativeChatCommandStep[] | undefined {
+  if (!steps) {
+    return undefined
+  }
+  const settled = toolState !== 'running'
+  const fallbackRunningState: NativeChatCommandStepState =
+    toolState === 'failed' ? 'failed' : 'completed'
+  return steps.map((step) => {
+    const normalized = normalizeCommandStepState(step.state)
+    const state = settled && normalized === 'running' ? fallbackRunningState : normalized
+    return {
+      command: step.command,
+      state,
+      ...(step.durationMs !== undefined ? { durationMs: step.durationMs } : {}),
+      ...(step.exitCode !== undefined ? { exitCode: step.exitCode } : {})
+    }
+  })
+}
+
+/** Merges fallback fields from a previously saved tool-call row into an update, settling running steps. */
+export function mergeSavedToolCallFields<
+  T extends NativeChatToolMetadata & {
+    name: string
+    input: unknown
+    state: string
+    output?: unknown
+    mcpApp?: unknown
+  }
+>(body: T, saved: T): T {
+  const output = body.output ?? saved.output
+  const images = body.outputImagePaths ?? saved.outputImagePaths
+  const commandSteps = normalizeCommandStepsForToolState(
+    body.commandSteps ?? saved.commandSteps,
+    body.state
+  )
+  const mcpApp = body.mcpApp ?? saved.mcpApp
+  return {
+    ...body,
+    name: saved.name,
+    input: body.input ?? saved.input,
+    ...(output ? { output } : {}),
+    ...(commandSteps ? { commandSteps } : {}),
+    ...(images ? { outputImagePaths: images } : {}),
+    ...(mcpApp ? { mcpApp } : {})
+  }
+}
+
 export type NativeChatMcpIdentity = { server: string; tool: string }
 
 export type NativeChatToolMetadata = {

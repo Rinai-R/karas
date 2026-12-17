@@ -84,9 +84,9 @@
   }
 }
 
-:root[data-reduce-visual-effects='true'] [data-nc-motion],
-:root[data-reduce-visual-effects='true'] [data-nc-quiet-arc],
-:root[data-reduce-visual-effects='true'] [data-nc-drawn-check='animate'],
-:root[data-reduce-visual-effects='true'] [data-nc-rolling-count] {
+:root[data-reduce-effects] [data-nc-motion],
+:root[data-reduce-effects] [data-nc-quiet-arc],
+:root[data-reduce-effects] [data-nc-drawn-check='animate'],
+:root[data-reduce-effects] [data-nc-rolling-count] {
   animation: none;
 }

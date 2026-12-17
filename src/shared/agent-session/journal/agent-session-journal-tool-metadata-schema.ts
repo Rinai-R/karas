@@ -10,7 +10,7 @@ export const toolMetadataFields = () => ({
     .array(
       z.object({
         command: z.string(),
-        state: z.enum(['pending', 'running', 'completed', 'failed', 'skipped']),
+        state: z.string().min(1),
         durationMs: z.number().nonnegative().optional(),
         exitCode: z.number().int().optional()
       })

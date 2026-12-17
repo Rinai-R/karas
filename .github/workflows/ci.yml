@@ -24,12 +24,27 @@ jobs:
         run: pnpm run tc:web
       - name: Typecheck (node)
         run: pnpm run tc:node
-      - name: Verify localization catalog
-        run: pnpm run verify:localization-catalog
-      - name: Oxlint & code quality checks
+      - name: Verify localization catalogs
+        run: pnpm run verify:localization-catalogs
+      - name: Oxlint, ratchets & code quality checks
         run: |
           pnpm exec oxlint
           pnpm run audit:code-quality:type-aware
           pnpm run audit:code-quality:native
+          pnpm run check:dead-classes
+          pnpm run check:zod-prefer-lazy-ratchet
           pnpm run check:layout-writer-ratchets
           pnpm run check:whole-hot-map-selector-ratchet
+          pnpm run check:react-compiler-compat-ratchet
+      - name: Unit tests (targeted core suites)
+        run: |
+          pnpm exec vitest run --config config/vitest.config.ts \
+            src/main/acp/acp-dialects/omp-shell-trace.test.ts \
+            src/main/acp/timeline/acp-tool-raw-output.test.ts \
+            src/main/acp/timeline/acp-tool-timeline.test.ts \
+            src/shared/app-lifecycle/windows/window-material.test.ts \
+            src/renderer/src/components/native-chat/messages/actions/native-chat-side-chat-registry.test.ts \
+            src/renderer/src/components/native-chat/messages/actions/native-chat-side-chat-placement.test.ts \
+            src/renderer/src/components/native-chat/motion/native-chat-smooth-glide.test.ts \
+            src/renderer/src/components/native-chat/selection-quotes/SelectionAddToChatPopover.test.tsx \
+            src/renderer/src/components/native-chat/viewport/scroll/use-native-chat-transcript-scroll.test.tsx

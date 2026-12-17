@@ -3,6 +3,7 @@ import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { sanitizeWindowMaterialUpdates } from '../../../shared/app-lifecycle/windows/window-material'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   normalizeAgentDefaultSurface,
@@ -76,21 +77,7 @@ export function updateSettings(
     // Loaded defaults are ambiguous; synchronize the legacy switch only on an explicit write.
     sanitizedUpdates.terminalLinkActionPopoverEnabled = linkBehavior === 'actions'
   }
-  const windowMaterial = updates.windowMaterial
-  if (windowMaterial === 'off' || windowMaterial === 'translucent' || windowMaterial === 'blur') {
-    // Every writer (settings, Ghostty import) mirrors the legacy switch an older Orca reads after rollback.
-    sanitizedUpdates.windowBackgroundBlur = windowMaterial !== 'off'
-  }
-  if ('windowChromeTranslucent' in updates) {
-    sanitizedUpdates.windowChromeTranslucent = updates.windowChromeTranslucent !== false
-  }
-  if ('windowChromeOpacity' in updates) {
-    const raw = updates.windowChromeOpacity
-    sanitizedUpdates.windowChromeOpacity =
-      typeof raw === 'number' && Number.isFinite(raw)
-        ? Math.min(1, Math.max(0.3, Math.round(raw * 100) / 100))
-        : undefined
-  }
+  Object.assign(sanitizedUpdates, sanitizeWindowMaterialUpdates(updates))
   // Normalize at the store boundary so every writer rejects truthy non-booleans.
   if ('minimizeToTrayOnClose' in updates) {
     sanitizedUpdates.minimizeToTrayOnClose = updates.minimizeToTrayOnClose === true

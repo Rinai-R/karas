@@ -14,12 +14,28 @@ import { NativeChatQuietArc } from '../../motion/NativeChatStreamMotion'
  */
 export function NativeChatCommandSteps({
   steps,
+  settled = false,
+  failed = false,
   language = 'shellscript'
 }: {
   steps: readonly NativeChatCommandStep[]
+  settled?: boolean
+  failed?: boolean
   language?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const commandOccurrences = new Map<string, number>()
+  const keyedSteps = steps.map((step) => {
+    const seen = commandOccurrences.get(step.command) ?? 0
+    commandOccurrences.set(step.command, seen + 1)
+    const effectiveState =
+      settled && step.state === 'running' ? (failed ? 'failed' : 'completed') : step.state
+    return {
+      key: `${step.command}#${seen}`,
+      step,
+      effectiveState
+    }
+  })
 
   return (
     <div
@@ -27,10 +43,10 @@ export function NativeChatCommandSteps({
       data-native-chat-command-steps
       className="flex flex-col overflow-x-auto px-2 py-1.5 font-mono text-chat-code leading-relaxed scrollbar-sleek"
     >
-      {steps.map((step, index) => {
-        const isRunning = step.state === 'running'
-        const isFailed = step.state === 'failed'
-        const isDimmed = step.state === 'pending' || step.state === 'skipped'
+      {keyedSteps.map(({ key, step, effectiveState }) => {
+        const isRunning = effectiveState === 'running'
+        const isFailed = effectiveState === 'failed'
+        const isDimmed = effectiveState === 'pending' || effectiveState === 'skipped'
         const duration =
           step.durationMs !== undefined
             ? formatToolDuration(step.durationMs, (value0) =>
@@ -40,8 +56,8 @@ export function NativeChatCommandSteps({
 
         return (
           <div
-            key={`${index}:${step.command}`}
-            data-command-step-state={step.state}
+            key={key}
+            data-command-step-state={effectiveState}
             className={cn(
               'flex min-w-0 items-start gap-1.5 rounded transition-colors',
               (isRunning || isFailed) && '-mx-1.5 px-1.5',

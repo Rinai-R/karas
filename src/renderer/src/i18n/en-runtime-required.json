@@ -744,6 +744,9 @@
         }
       },
       "settings": {
+        "AppearancePane": {
+          "e90c5d745a": "Window & sidebar"
+        },
         "ComputerUsePane": {
           "07bbe4c4cb": "Screenshots",
           "0c9a33f468": "Capture app windows so agents can inspect visual state.",
@@ -838,6 +841,13 @@
           "hostCount_one": "{{count}} host",
           "hostCount_other": "{{count}} hosts"
         },
+        "TerminalWindowSection": {
+          "00eaa6b881": "Window appearance and background settings.",
+          "03acb60aa0": "Controls the transparency of the terminal background.",
+          "809f37738d": "Controls the transparency of the terminal background. 1 is fully opaque, 0 is fully transparent.",
+          "b96ba13ed1": "Window",
+          "e80b782206": "Background opacity"
+        },
         "WarpThemeImportModal": {
           "found_theme": "Found {{value0}} themes",
           "found_theme_one": "Found {{value0}} theme",
@@ -894,6 +904,12 @@
                 "connectedWorkspaceSingular": "{{count}} workspace connected"
               }
             }
+          }
+        },
+        "terminal": {
+          "search": {
+            "4c643695aa": "Controls the transparency of the terminal background.",
+            "9b41f4be64": "Background opacity"
           }
         },
         "token": {

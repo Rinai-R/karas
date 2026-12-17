@@ -60,6 +60,30 @@ export function normalizeWindowChromeOpacity(value: unknown): number | undefined
   return Math.min(MAX_WINDOW_CHROME_OPACITY, Math.max(MIN_WINDOW_CHROME_OPACITY, rounded))
 }
 
+/** Normalizes window material/vibrancy/chrome fields at the settings persistence boundary. */
+export function sanitizeWindowMaterialUpdates(
+  updates: Partial<WindowMaterialSettings>
+): Partial<WindowMaterialSettings> {
+  const sanitized: Partial<WindowMaterialSettings> = {}
+  const windowMaterial = updates.windowMaterial
+  if (windowMaterial === 'off' || windowMaterial === 'translucent' || windowMaterial === 'blur') {
+    // Mirror the legacy switch an older Orca reads after rollback.
+    sanitized.windowBackgroundBlur = windowMaterial !== 'off'
+  }
+  if ('windowBlurVibrancy' in updates) {
+    sanitized.windowBlurVibrancy = resolveWindowBlurVibrancy({
+      windowBlurVibrancy: updates.windowBlurVibrancy
+    })
+  }
+  if ('windowChromeTranslucent' in updates) {
+    sanitized.windowChromeTranslucent = updates.windowChromeTranslucent !== false
+  }
+  if ('windowChromeOpacity' in updates) {
+    sanitized.windowChromeOpacity = normalizeWindowChromeOpacity(updates.windowChromeOpacity)
+  }
+  return sanitized
+}
+
 type WindowMaterialInputs = WindowMaterialSettings & { terminalBackgroundOpacity?: number }
 
 function isWindowMaterial(value: unknown): value is WindowMaterial {
@@ -113,6 +137,20 @@ export function hostWindowMaterial(
  * The material the main window is created with. Off unless a surface actually shows through:
  * an occluded vibrancy or alpha window still costs WindowServer composition every frame (#8482).
  */
+export function hasTranslucentWindowSurface(
+  settings: WindowMaterialInputs | null | undefined
+): boolean {
+  if (!settings) {
+    return false
+  }
+  const opacity = settings.terminalBackgroundOpacity
+  const hasTranslucentCanvas = opacity !== undefined && opacity < 1
+  const chromeOpacity = normalizeWindowChromeOpacity(settings.windowChromeOpacity)
+  const hasTranslucentChrome =
+    settings.windowChromeTranslucent !== false && chromeOpacity !== undefined && chromeOpacity < 1
+  return hasTranslucentCanvas || hasTranslucentChrome
+}
+
 export function resolveWindowMaterial(
   settings: WindowMaterialInputs | null | undefined,
   host: WindowMaterialHost,
@@ -121,8 +159,7 @@ export function resolveWindowMaterial(
   if (!settings || settings.reduceVisualEffects === true || prefersReducedTransparency) {
     return 'off'
   }
-  const opacity = settings.terminalBackgroundOpacity
-  if (opacity === undefined || !(opacity < 1)) {
+  if (!hasTranslucentWindowSurface(settings)) {
     return 'off'
   }
   return hostWindowMaterial(windowMaterialPreference(settings, host.platform), host)

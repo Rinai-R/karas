@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -36,6 +36,30 @@ function WindowOpacitySlider({
   if (draft.saved !== value) {
     setDraft({ saved: value, current: value })
   }
+  const previewDirtyRef = useRef(false)
+  const savedValueRef = useRef(value)
+  useEffect(() => {
+    savedValueRef.current = value
+  }, [value])
+  useEffect(() => {
+    return () => {
+      if (previewDirtyRef.current) {
+        previewDirtyRef.current = false
+        document.documentElement.style.setProperty(
+          '--orca-window-surface-opacity',
+          String(savedValueRef.current)
+        )
+      }
+    }
+  }, [])
+  const rollbackPreview = (): void => {
+    if (!previewDirtyRef.current) {
+      return
+    }
+    previewDirtyRef.current = false
+    setDraft({ saved: value, current: value })
+    document.documentElement.style.setProperty('--orca-window-surface-opacity', String(value))
+  }
   const pct = Math.round(draft.current * 100)
   return (
     <div className="flex items-center gap-2.5">
@@ -48,6 +72,7 @@ function WindowOpacitySlider({
         value={[draft.current]}
         onValueChange={([next]) => {
           if (typeof next === 'number') {
+            previewDirtyRef.current = true
             setDraft({ saved: value, current: next })
             document.documentElement.style.setProperty(
               '--orca-window-surface-opacity',
@@ -57,11 +82,14 @@ function WindowOpacitySlider({
         }}
         onValueCommit={([next]) => {
           if (typeof next === 'number') {
+            previewDirtyRef.current = false
             const clamped = clampNumber(Math.round(next * 100) / 100, 0, 1)
             setDraft({ saved: clamped, current: clamped })
             onChange(clamped)
           }
         }}
+        onPointerCancel={rollbackPreview}
+        onBlur={rollbackPreview}
       />
       <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
         {pct}%
@@ -127,6 +155,7 @@ export function AppearanceWindowGlassSection({
         entry={reduceVisualEffectsEntry}
         enabled={settings.reduceVisualEffects === true}
         updateSettings={updateSettings}
+        forceVisible={forceVisiblePrimary}
       />
 
       {tilingWindowModeEntry ? (

@@ -8,11 +8,13 @@ import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effect
 export function ReduceVisualEffectsSetting({
   entry,
   enabled,
-  updateSettings
+  updateSettings,
+  forceVisible = false
 }: {
   entry: SettingsSearchEntry | undefined
   enabled: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  forceVisible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const title = t('settings.appearance.reduceVisualEffects.08c854149e', 'Reduce visual effects')
@@ -21,6 +23,7 @@ export function ReduceVisualEffectsSetting({
       title={title}
       description={entry?.description}
       keywords={entry?.keywords ?? getReduceVisualEffectsEntries()[0]?.keywords}
+      forceVisible={forceVisible}
     >
       <SettingsSwitchRow
         label={title}
