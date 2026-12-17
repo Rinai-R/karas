@@ -60,7 +60,7 @@ export function nativeChatPreferenceFor(
   agent: string
 ): boolean {
   const override = settings?.nativeChatProviders?.[agent]
-  return typeof override === 'boolean' ? override : settings?.agentDefaultSurface === 'chat'
+  return typeof override === 'boolean' ? override : settings?.agentDefaultSurface !== 'terminal'
 }
 
 function clientChoosesStructuredLaunches(capabilities: readonly string[] | undefined): boolean {

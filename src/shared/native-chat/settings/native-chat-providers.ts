@@ -14,7 +14,7 @@ export type NativeChatProviderSettings = Pick<
 >
 
 export function normalizeAgentDefaultSurface(value: unknown): AgentDefaultSurface {
-  return value === 'chat' ? 'chat' : 'terminal'
+  return value === 'terminal' ? 'terminal' : 'chat'
 }
 
 export function normalizeNativeChatProviderChoices(value: unknown): NativeChatProviderChoices {
@@ -36,7 +36,7 @@ export function buildNativeChatProviderUpdate(
   on: boolean
 ): Pick<GlobalSettings, 'nativeChatProviders'> {
   const choices = normalizeNativeChatProviderChoices(settings?.nativeChatProviders)
-  if (on === (settings?.agentDefaultSurface === 'chat')) {
+  if (on === (settings?.agentDefaultSurface !== 'terminal')) {
     delete choices[agent]
   } else {
     choices[agent] = on
