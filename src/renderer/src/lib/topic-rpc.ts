@@ -1,38 +1,20 @@
 import type {
   TopicArchiveInput,
+  TopicArchiveResult,
   TopicCreateInput,
   TopicEventRecord,
   TopicGetInput,
+  TopicGetResult,
   TopicListInput,
   TopicMemberAddInput,
   TopicMemberRecord,
   TopicPostInput,
+  TopicPostResult,
   TopicReadInput,
   TopicRecord,
   TopicSummary
 } from '../../../shared/topics/topic-schema'
 import { callBotRpc, ownBotHost, type BotOnHost } from './bot-hosts'
-
-export type TopicWakePayload = {
-  member: TopicMemberRecord
-  triggerEvent: TopicEventRecord
-  unreadCount: number
-}
-
-export type TopicPostResult = {
-  event: TopicEventRecord
-  deliveryPlan: TopicWakePayload[]
-}
-
-export type TopicArchiveResult = {
-  topic: TopicRecord
-  event: TopicEventRecord
-}
-
-export type TopicGetResult = {
-  topic: TopicRecord
-  members: TopicMemberRecord[]
-}
 
 export function createTopic(params: TopicCreateInput, host?: BotOnHost): Promise<TopicRecord> {
   return callBotRpc<TopicRecord>(host ?? ownBotHost(), 'topic.create', params)

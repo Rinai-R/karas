@@ -15,6 +15,7 @@ import type {
 import { TopicComposer } from './TopicComposer'
 import type { TopicComposerSubmitPayload } from './TopicComposer'
 import { TopicMemberBar } from './TopicMemberBar'
+import { TopicPausedNotice } from './TopicPausedNotice'
 
 export type TopicViewProps = {
   topic: TopicRecord
@@ -174,6 +175,8 @@ export function TopicView({
       </header>
 
       <TopicMemberBar members={members} />
+
+      {topic.wakesPaused && !isArchived ? <TopicPausedNotice /> : null}
 
       <div
         data-slot="topic-event-stream"

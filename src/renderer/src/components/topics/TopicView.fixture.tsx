@@ -37,12 +37,15 @@ function makeEvent(
   }
 }
 
+const FRESH_BUDGET = { wakesSpent: 0, wakesPaused: false }
+
 const ACTIVE_TOPIC: TopicRecord = {
   id: 'topic-release-sync',
   ownerBotId: 'bot-release-lead',
   title: 'Release 1.5 cross-host smoke check',
   itemUid: 'item_01JFX9K2M4N7P8Q1R2',
   status: 'active',
+  ...FRESH_BUDGET,
   createdAt: '2026-12-17T13:15:00.000Z',
   updatedAt: '2026-12-17T14:22:00.000Z'
 }
@@ -195,6 +198,7 @@ const EMPTY_TOPIC: TopicRecord = {
   ownerBotId: 'bot-triage',
   title: 'New federation protocol sync',
   status: 'active',
+  ...FRESH_BUDGET,
   createdAt: '2026-12-17T15:00:00.000Z',
   updatedAt: '2026-12-17T15:00:00.000Z'
 }
@@ -239,6 +243,7 @@ const ARCHIVED_TOPIC: TopicRecord = {
   title: 'Incident 409 — SSH reconnect storm mitigation',
   itemUid: 'item_01JEV883920041',
   status: 'archived',
+  ...FRESH_BUDGET,
   createdAt: '2026-12-15T09:00:00.000Z',
   updatedAt: '2026-12-15T11:45:00.000Z'
 }
@@ -311,6 +316,7 @@ const WORST_CASE_TOPIC: TopicRecord = {
     'FederatedMultiHostTopicStressTestWithAnUnusuallyLongUnbreakableTitleSegment_2026_12_17_CrossPlatformVerification',
   itemUid: 'item_unbreakable_identifier_with_extra_segments_01JFX9K2M4N7P8Q1R2S3T4U5V6',
   status: 'active',
+  ...FRESH_BUDGET,
   createdAt: '2026-12-17T08:00:00.000Z',
   updatedAt: '2026-12-17T16:59:00.000Z'
 }

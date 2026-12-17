@@ -18,8 +18,13 @@ export const NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS =
 export const NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS =
   '-ml-1.5 flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20'
 
+/** Top-aligned, so a title that wraps keeps its icon on the first line and every row's text sits at the same height. */
 export const NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS =
-  'flex min-h-6 min-w-0 flex-1 gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+  'flex min-h-6 min-w-0 flex-1 items-start gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+
+/** The 16px icon column of a flow row, one text line tall. */
+export const NATIVE_CHAT_FLOW_ROW_ICON_SLOT_CLASS =
+  'flex h-[1lh] w-4 shrink-0 items-center justify-center'
 
 /** Fixed 20px right affordance slot pinned to the row edge; always keeps its width so nothing shifts. */
 export const NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS =

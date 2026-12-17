@@ -8,8 +8,8 @@ import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/di
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import {
   NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
-  NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS,
-  NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS
+  NATIVE_CHAT_FLOW_ROW_ICON_SLOT_CLASS,
+  NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS
 } from '../../messages/events/native-chat-timeline-row'
 import { NativeChatToolFileTarget } from '../lines/NativeChatToolFileTarget'
 import { nativeChatToolRowVerb } from '../lines/native-chat-tool-line-label'
@@ -92,12 +92,11 @@ export function NativeChatDiffCard({
             onFocus={warm}
             className={cn(
               NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
-              'items-center',
               hasBody ? 'cursor-pointer' : 'cursor-default'
             )}
             aria-expanded={hasBody ? expanded : undefined}
           >
-            <span aria-hidden className={NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS}>
+            <span aria-hidden className={NATIVE_CHAT_FLOW_ROW_ICON_SLOT_CLASS}>
               <VerbIcon kind={file.changeKind} />
             </span>
             <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
@@ -129,17 +128,19 @@ export function NativeChatDiffCard({
                 </span>
               ) : null}
             </span>
-            <span className="flex shrink-0 items-center gap-2 pl-1.5">
+            <span className="flex h-[1lh] shrink-0 items-center gap-2 pl-1.5">
               <DiffLineCounts added={file.added} removed={file.removed} size="sm" />
             </span>
             {hasBody ? (
-              <ChevronRight
-                aria-hidden="true"
-                className={cn(
-                  'ml-auto size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-                  expanded && 'rotate-90'
-                )}
-              />
+              <span className="ml-auto flex h-[1lh] shrink-0 items-center">
+                <ChevronRight
+                  aria-hidden="true"
+                  className={cn(
+                    'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
+                    expanded && 'rotate-90'
+                  )}
+                />
+              </span>
             ) : null}
           </button>
           <NativeChatCopyButton
@@ -150,7 +151,7 @@ export function NativeChatDiffCard({
         </div>
         {hasBody ? (
           <NativeChatExpandable open={expanded}>
-            <div className="ml-2 mt-1 border-l border-chat-code-border pl-2">
+            <div className="mb-1.5 ml-2 mt-1 border-l border-chat-code-border pl-2">
               <RecoverableRenderErrorBoundary
                 boundaryId="native-chat.diff-card-body"
                 surface="terminal-workbench"

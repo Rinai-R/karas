@@ -23,6 +23,7 @@ import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButto
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import {
   NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
+  NATIVE_CHAT_FLOW_ROW_ICON_SLOT_CLASS,
   NATIVE_CHAT_FLOW_ROW_SURFACE_CLASS
 } from '../../messages/events/native-chat-timeline-row'
 import { NativeChatHighlightedCode } from '../../markdown/code/NativeChatHighlightedCode'
@@ -249,11 +250,10 @@ export function NativeChatToolFlowCard({
           aria-expanded={hasBodyContent ? expanded : undefined}
           className={cn(
             NATIVE_CHAT_FLOW_ROW_BUTTON_CLASS,
-            'items-start',
             hasBodyContent ? 'cursor-pointer' : 'cursor-default'
           )}
         >
-          <span className="flex h-[1lh] w-4 shrink-0 items-center justify-center">
+          <span className={NATIVE_CHAT_FLOW_ROW_ICON_SLOT_CLASS}>
             {isCall ? (
               <NativeChatToolIcon
                 mcpIdentity={block.mcpIdentity}
@@ -386,7 +386,7 @@ export function NativeChatToolFlowCard({
           held visible after it ended opens with its settle, not before. */}
       <NativeChatExpandable open={expanded && hasBodyContent && !(showsRunning && !isRunning)}>
         {hasBodyContent ? (
-          <div className={cn('ml-2 mt-1 border-l pl-2', railBorderClass)}>
+          <div className={cn('mb-1.5 ml-2 mt-1 border-l pl-2', railBorderClass)}>
             <FlowCardBody
               block={block}
               body={body}

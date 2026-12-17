@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type {
-  TopicEventRecord,
-  TopicMemberRecord,
-  TopicRecord
+import {
+  TOPIC_OWNER_PARTICIPANT_ID,
+  TOPIC_READ_MAX_LIMIT,
+  type TopicEventRecord,
+  type TopicMemberRecord,
+  type TopicPostResult,
+  type TopicRecord
 } from '../../../../shared/topics/topic-schema'
 import { archiveTopic, getTopic, postTopicEvent, readTopicEvents } from '@/lib/topic-rpc'
 import { TopicView } from './TopicView'
@@ -12,7 +15,6 @@ import type { TopicComposerSubmitPayload } from './TopicComposer'
 
 type TopicPaneContainerProps = {
   topicId: string
-  participantId?: string
 }
 
 type TopicPaneState =
@@ -26,41 +28,49 @@ type TopicPaneState =
       events: TopicEventRecord[]
     }
 
+/** The window speaks as the person, whom the host names from the caller; the post carries no author. */
 async function submitTopicEvent(input: {
   topicId: string
-  participantId: string
   payload: TopicComposerSubmitPayload
-}): Promise<TopicEventRecord | null> {
+}): Promise<TopicPostResult | null> {
   try {
-    const result = await postTopicEvent({
+    return await postTopicEvent({
       topicId: input.topicId,
-      authorKind: 'human',
-      authorId: input.participantId,
       kind: input.payload.kind,
       digest: input.payload.digest,
       body: input.payload.body,
       mentions: input.payload.mentions
     })
-    return result.event
   } catch {
     return null
   }
 }
 
-export function TopicPaneContainer({
-  topicId,
-  participantId = 'human:owner'
-}: TopicPaneContainerProps): React.JSX.Element {
+/** The whole log, a page at a time; reading it as the person clears their unread count. */
+async function readWholeTopic(topicId: string): Promise<TopicEventRecord[]> {
+  const events: TopicEventRecord[] = []
+  for (;;) {
+    const page = await readTopicEvents({
+      topicId,
+      participantId: TOPIC_OWNER_PARTICIPANT_ID,
+      sinceSeq: events.at(-1)?.seq ?? 0,
+      limit: TOPIC_READ_MAX_LIMIT
+    })
+    events.push(...page)
+    if (page.length < TOPIC_READ_MAX_LIMIT) {
+      return events
+    }
+  }
+}
+
+export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.JSX.Element {
   const [state, setState] = useState<TopicPaneState>({ status: 'loading' })
   const [submitting, setSubmitting] = useState(false)
 
   const load = useCallback(async () => {
     setState({ status: 'loading' })
     try {
-      const [detail, events] = await Promise.all([
-        getTopic({ topicId }),
-        readTopicEvents({ topicId, participantId, sinceSeq: 0 })
-      ])
+      const [detail, events] = await Promise.all([getTopic({ topicId }), readWholeTopic(topicId)])
       if (!detail) {
         setState({ status: 'not-found' })
         return
@@ -72,7 +82,7 @@ export function TopicPaneContainer({
         message: error instanceof Error ? error.message : 'Failed to load topic'
       })
     }
-  }, [topicId, participantId])
+  }, [topicId])
 
   useEffect(() => {
     void load()
@@ -81,32 +91,32 @@ export function TopicPaneContainer({
   const handlePostEvent = useCallback(
     async (payload: TopicComposerSubmitPayload) => {
       setSubmitting(true)
-      const event = await submitTopicEvent({ topicId, participantId, payload })
+      const result = await submitTopicEvent({ topicId, payload })
       setSubmitting(false)
-      if (event) {
+      if (result) {
         setState((prev) =>
-          prev.status === 'ready' ? { ...prev, events: [...prev.events, event] } : prev
+          prev.status === 'ready'
+            ? {
+                ...prev,
+                // The person speaking refills the budget the host keeps.
+                topic: { ...prev.topic, wakesPaused: result.paused },
+                events: [...prev.events, result.event]
+              }
+            : prev
         )
       }
     },
-    [topicId, participantId]
+    [topicId]
   )
 
-  const handleArchiveTopic = useCallback(
-    async (id: string) => {
-      const result = await archiveTopic({
-        topicId: id,
-        summary: 'Topic archived by owner.',
-        authorId: participantId
-      })
-      setState((prev) =>
-        prev.status === 'ready'
-          ? { ...prev, topic: result.topic, events: [...prev.events, result.event] }
-          : prev
-      )
-    },
-    [participantId]
-  )
+  const handleArchiveTopic = useCallback(async (id: string) => {
+    const result = await archiveTopic({ topicId: id, summary: 'Topic archived by owner.' })
+    setState((prev) =>
+      prev.status === 'ready'
+        ? { ...prev, topic: result.topic, events: [...prev.events, result.event] }
+        : prev
+    )
+  }, [])
 
   if (state.status === 'loading') {
     return (

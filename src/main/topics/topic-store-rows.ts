@@ -13,6 +13,8 @@ export type TopicRow = {
   title: string
   item_uid: string | null
   status: TopicStatus
+  wakes_spent: number
+  wakes_paused: number
   created_at: string
   updated_at: string
 }
@@ -56,6 +58,8 @@ export function mapTopicRow(row: TopicRow): TopicRecord {
     title: row.title,
     ...(row.item_uid !== null ? { itemUid: row.item_uid } : {}),
     status: row.status,
+    wakesSpent: row.wakes_spent,
+    wakesPaused: row.wakes_paused !== 0,
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }

@@ -5,6 +5,8 @@ CREATE TABLE IF NOT EXISTS topics (
   title                  TEXT NOT NULL,
   item_uid               TEXT,
   status                 TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'archived')),
+  wakes_spent            INTEGER NOT NULL DEFAULT 0,
+  wakes_paused           INTEGER NOT NULL DEFAULT 0,
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at             TEXT NOT NULL DEFAULT (datetime('now'))
 );

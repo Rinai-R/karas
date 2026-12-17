@@ -1,22 +1,15 @@
 import type {
+  TopicArchiveResult,
   TopicEventKind,
   TopicEventRecord,
+  TopicGetResult,
   TopicMemberRecord,
   TopicParticipantKind,
+  TopicPostResult,
   TopicRecord,
   TopicStatus,
   TopicSummary
 } from '../../shared/topics/topic-schema'
-
-type TopicGetResult = {
-  topic: TopicRecord
-  members: TopicMemberRecord[]
-}
-
-type TopicPostResult = {
-  event: TopicEventRecord
-  wakes: readonly unknown[]
-}
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalPositiveIntegerFlag,
@@ -126,7 +119,12 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
     const hostId = getRequiredStringFlag(flags, 'host')
     const participantId = getRequiredStringFlag(flags, 'participant')
     const roleLabel = getOptionalStringFlag(flags, 'role')
-    const wakeable = parseOptionalBool(getOptionalStringFlag(flags, 'wakeable'), '--wakeable')
+    // A bare `--wakeable` reads as true; absent leaves the member unwoken.
+    const wakeableFlag = flags.get('wakeable')
+    const wakeable =
+      wakeableFlag === true
+        ? true
+        : parseOptionalBool(getOptionalStringFlag(flags, 'wakeable'), '--wakeable')
     const response = await client.call<TopicMemberRecord>('topic.members.add', {
       topicId,
       participantKind,
@@ -144,11 +142,6 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
 
   'topic post': async ({ client, flags, json }) => {
     const topicId = getRequiredStringFlag(flags, 'topicId')
-    const authorKind = parseParticipantKind(
-      getRequiredStringFlag(flags, 'author-kind'),
-      '--author-kind'
-    )
-    const authorId = getRequiredStringFlag(flags, 'author')
     const digest = getRequiredStringFlag(flags, 'digest')
     const body = getRequiredStringFlag(flags, 'body')
     const kind = parseEventKind(getOptionalStringFlag(flags, 'kind'))
@@ -162,20 +155,24 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
     const clientMessageId = getOptionalStringFlag(flags, 'client-message-id')
     const response = await client.call<TopicPostResult>('topic.post', {
       topicId,
-      authorKind,
-      authorId,
       kind,
       digest,
       body,
       mentions,
       ...(clientMessageId ? { clientMessageId } : {})
     })
-    printResult(
-      response,
-      json,
-      (res) =>
-        `#${res.event.seq} [${res.event.kind}] ${res.event.digest} (wakes: ${res.wakes.length})`
-    )
+    printResult(response, json, (res) => {
+      const woken = res.wakes.filter((w) => w.woken).map((w) => w.participantId)
+      const skipped = res.wakes.flatMap((w) =>
+        w.woken ? [] : [`${w.participantId} (${w.reason})`]
+      )
+      return [
+        `#${res.event.seq} [${res.event.kind}] ${res.event.digest}`,
+        ...(woken.length > 0 ? [`Woke: ${woken.join(', ')}`] : []),
+        ...(skipped.length > 0 ? [`Not woken: ${skipped.join(', ')}`] : []),
+        ...(res.paused ? ['Wake budget used up; the Topic is paused until the owner posts.'] : [])
+      ].join('\n')
+    })
   },
 
   'topic read': async ({ client, flags, json }) => {
@@ -195,7 +192,9 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
     })
     printResult(response, json, (events) =>
       events.length === 0
-        ? 'No unread events.'
+        ? sinceSeq === undefined
+          ? 'No unread events.'
+          : 'No events after that.'
         : events
             .map(
               (e) => `#${e.seq} [${e.kind}] ${e.authorKind}:${e.authorId} — ${e.digest}\n${e.body}`
@@ -207,11 +206,7 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
   'topic archive': async ({ client, flags, json }) => {
     const topicId = getRequiredStringFlag(flags, 'topicId')
     const summary = getRequiredStringFlag(flags, 'summary')
-    const authorId = getRequiredStringFlag(flags, 'author')
-    const response = await client.call<{ topic: TopicRecord; event: TopicEventRecord }>(
-      'topic.archive',
-      { topicId, summary, authorId }
-    )
+    const response = await client.call<TopicArchiveResult>('topic.archive', { topicId, summary })
     printResult(response, json, (res) => `Archived ${res.topic.id} (#${res.event.seq})`)
   }
 }

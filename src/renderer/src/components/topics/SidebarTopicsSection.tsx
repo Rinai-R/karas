@@ -51,17 +51,7 @@ async function submitCreateTopic(
     const created = await createTopic({ ownerBotId, title })
     return {
       ok: true,
-      summary: {
-        id: created.id,
-        ownerBotId: created.ownerBotId,
-        title: created.title,
-        itemUid: created.itemUid,
-        status: created.status,
-        latestSeq: 0,
-        unreadCount: 0,
-        createdAt: created.createdAt,
-        updatedAt: created.updatedAt
-      }
+      summary: { ...created, latestSeq: 0, unreadCount: 0 }
     }
   } catch (err: unknown) {
     return { ok: false, message: err instanceof Error ? err.message : 'Failed to create topic' }

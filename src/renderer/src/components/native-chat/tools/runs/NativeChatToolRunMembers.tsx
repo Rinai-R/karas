@@ -143,7 +143,7 @@ export function NativeChatToolRunMembers<Member extends KeyedMember>({
       ref={membersRef}
       className={
         bare
-          ? 'relative flex flex-col gap-2'
+          ? 'relative flex flex-col gap-0.5'
           : botUpdates
             ? 'relative ml-2 mt-1 border-l border-border pl-3'
             : 'relative ml-1.75 mt-0.5 border-l border-chat-code-border pl-3.25'

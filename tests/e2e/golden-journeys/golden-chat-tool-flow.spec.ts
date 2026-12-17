@@ -202,6 +202,30 @@ test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold 
     await expect
       .poll(async () => (await rowExpandedStates(chat)).filter((s) => s === 'true').length, T)
       .toBe(0)
+    // Collapsed rows stack tight: each row's top sits at most 28px below the one above (24px row + 2px gap).
+    await expect
+      .poll(async () => {
+        const tops = await chat
+          .locator(ROW)
+          .evaluateAll((rows) => rows.map((row) => row.getBoundingClientRect().top))
+        return Math.max(...tops.slice(1).map((top, i) => top - tops[i]!))
+      }, T)
+      .toBeLessThanOrEqual(28)
+    // Tool rows and diff rows place their text at the same height, so the stack reads evenly spaced.
+    const textOffsets = await chat.locator(ROW).evaluateAll((rows) =>
+      rows.map((row) => {
+        const walker = document.createTreeWalker(row.querySelector('button')!, NodeFilter.SHOW_TEXT)
+        let node = walker.nextNode()
+        while (node && (!node.textContent?.trim() || node.parentElement?.closest('.sr-only'))) {
+          node = walker.nextNode()
+        }
+        const range = document.createRange()
+        range.selectNodeContents(node!)
+        const text = range.getBoundingClientRect()
+        return Math.round((text.top - row.getBoundingClientRect().top) * 2) / 2
+      })
+    )
+    expect(Math.max(...textOffsets) - Math.min(...textOffsets)).toBeLessThanOrEqual(0.5)
     await page.screenshot({ path: '.cache/e2e-chat-tool-flow-settled.png' })
 
     // A malformed tool call from the agent stays inside its own row; the workspace keeps drawing.
