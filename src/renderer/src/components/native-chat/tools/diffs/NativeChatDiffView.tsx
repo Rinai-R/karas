@@ -1,5 +1,29 @@
 import { cn } from '@/lib/class-names'
 import type { NativeChatDiffLine as DiffLine } from '../../../../../../shared/native-chat/tools/native-chat-diff'
+import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
+
+/** Uncolored rows of an edit, in the same box as the highlighted body: the loading, unhighlighted
+ *  and crashed states all draw this, so swapping between them never changes the card's height. */
+export function NativeChatPlainDiffBody({
+  file,
+  embedded = true
+}: {
+  file: NativeChatEditFile
+  embedded?: boolean
+}): React.JSX.Element {
+  return (
+    <div
+      className={cn('overflow-auto scrollbar-sleek', embedded ? 'max-h-96' : 'ml-6 mt-1 max-h-72')}
+    >
+      <NativeChatDiffView
+        embedded={embedded}
+        lines={file.lines.map((line) =>
+          line.kind === 'gap' ? { kind: 'meta', text: '⋯' } : { kind: line.kind, text: line.text }
+        )}
+      />
+    </div>
+  )
+}
 
 export function NativeChatDiffView({
   lines,

@@ -408,6 +408,10 @@
       "rootDescription": "The app shell could not finish rendering. Retry to remount it, or relaunch Orca if the error persists.",
       "webTitle": "Orca web hit a renderer error.",
       "webDescription": "Retry the web client or reconnect to the paired runtime."
+    },
+    "workbenchError": {
+      "title": "This workspace couldn’t be shown",
+      "description": "A panel in it failed to draw. Retry to load it again."
     }
   },
   "browser": {
@@ -3538,8 +3542,6 @@
       "ed6b168d00": "The right sidebar hit an error.",
       "03a14f6b5b": "Retry the page or navigate to another Orca surface.",
       "b7a714db1e": "This page hit an error.",
-      "98d4ea2823": "Terminal, browser, or editor rendering failed in this workspace. Retry to remount it.",
-      "5a9519aef0": "The workspace workbench hit an error.",
       "cba0fafda5": "The active page remains open. Retry the list or switch views.",
       "1468601e7b": "The workspace list hit an error.",
       "bdc71dddc9": "The active workspace remains open. Retry the list or switch views.",
@@ -25366,6 +25368,11 @@
         "totalLines_one": "{{count}} line",
         "totalLines_other": "{{count}} lines",
         "collapseMiddle": "Collapse middle"
+      },
+      "rowError": {
+        "title": "This message couldn’t be shown",
+        "copyDetails": "Copy error details",
+        "retry": "Retry"
       }
     },
     "tab": {
@@ -26831,6 +26838,10 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "errorBoundary": {
+      "copyDetails": "Copy details",
+      "copied": "Copied"
     }
   },
   "dashboardPopout": {

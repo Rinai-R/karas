@@ -27,6 +27,10 @@
       "rootDescription": "应用 shell 无法完成渲染，重试以重新挂载，如果错误仍然存在，请重新启动 Orca",
       "webTitle": "Orca Web 遇到渲染器错误",
       "webDescription": "重试 Web 客户端或重新连接到配对的运行时"
+    },
+    "workbenchError": {
+      "title": "这个工作区没能显示出来",
+      "description": "其中一个面板绘制失败，重试会重新加载。"
     }
   },
   "githubChecks": {
@@ -2476,8 +2480,6 @@
       "ed6b168d00": "右侧边栏出现错误",
       "03a14f6b5b": "重试此页面，或导航到其他 Orca 界面",
       "b7a714db1e": "此页面出现错误",
-      "98d4ea2823": "此工作区中的终端、浏览器或编辑器渲染失败，请重试以重新挂载",
-      "5a9519aef0": "工作区工作台遇到错误",
       "cba0fafda5": "活动页面保持打开状态，重试列表或切换视图",
       "1468601e7b": "工作区列表出现错误",
       "bdc71dddc9": "活动工作区保持打开状态，重试列表或切换视图",
@@ -24153,6 +24155,11 @@
         "totalLines_one": "共 {{count}} 行",
         "totalLines_other": "共 {{count}} 行",
         "collapseMiddle": "收起中间"
+      },
+      "rowError": {
+        "title": "这条消息没能显示出来",
+        "copyDetails": "复制错误详情",
+        "retry": "重试"
       }
     },
     "tab": {
@@ -25748,6 +25755,10 @@
       "web": {
         "pairFromTerminal": "要将手机与此服务器配对，请打开终端并运行 `orca pair --mobile`。"
       }
+    },
+    "errorBoundary": {
+      "copyDetails": "复制详情",
+      "copied": "已复制"
     }
   },
   "dashboardPopout": {

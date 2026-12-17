@@ -1,5 +1,5 @@
-import React from 'react'
-import { AlertTriangle, RotateCw } from 'lucide-react'
+import React, { useState } from 'react'
+import { AlertTriangle, Check, Copy, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { isLazyChunkLoadError } from '@/app-shell/startup/lazy-with-retry'
@@ -10,6 +10,29 @@ import { translate } from '@/i18n/i18n'
 type BoundaryFallbackArgs = {
   error: Error | null
   reset: () => void
+}
+
+function errorDetails(error: Error): string {
+  return `${error.name}: ${error.message}\n${error.stack ?? ''}`.trim()
+}
+
+function CopyErrorDetailsButton({ error }: { error: Error }): React.JSX.Element {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        void window.api.ui.writeClipboardText(errorDetails(error)).then(() => setCopied(true))
+      }}
+    >
+      {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      {copied
+        ? translate('components.errorBoundary.copied', 'Copied')
+        : translate('components.errorBoundary.copyDetails', 'Copy details')}
+    </Button>
+  )
 }
 
 type Props = {
@@ -66,26 +89,25 @@ export class RecoverableRenderErrorBoundary extends React.Component<Props, State
   }
 
   render(): React.ReactNode {
-    if (!this.state.error) {
+    const { error } = this.state
+    if (!error) {
       return this.props.children
     }
 
     if (this.props.fallback) {
-      return this.props.fallback({ error: this.state.error, reset: this.handleReset })
+      return this.props.fallback({ error, reset: this.handleReset })
     }
 
     return (
       <div
         className={cn(
-          'flex flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground',
+          'flex w-full flex-col items-center justify-center gap-3 px-6 text-center text-sm text-muted-foreground',
           this.props.compact ? 'min-h-9 py-2' : 'h-full min-h-0 py-8',
           this.props.className
         )}
         role="alert"
       >
-        <div className="flex size-8 items-center justify-center rounded-full border border-destructive/25 bg-destructive/10 text-destructive">
-          <AlertTriangle className="size-4" />
-        </div>
+        <AlertTriangle aria-hidden className="size-5 text-muted-foreground" />
         <div className="space-y-1">
           <div className="font-medium text-foreground">
             {this.props.title ??
@@ -102,13 +124,24 @@ export class RecoverableRenderErrorBoundary extends React.Component<Props, State
               )}
           </div>
         </div>
-        <Button type="button" variant="outline" size="sm" onClick={this.handleReset}>
-          <RotateCw className="size-3.5" />
-          {translate(
-            'auto.components.error.boundaries.RecoverableRenderErrorBoundary.55001880db',
-            'Retry'
-          )}
-        </Button>
+        {this.props.compact ? null : (
+          <div
+            className="max-w-md truncate rounded-md border border-border bg-muted/40 px-2 py-1 font-mono text-2xs"
+            title={error.message}
+          >
+            {error.name}: {error.message}
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={this.handleReset}>
+            <RotateCw className="size-3.5" />
+            {translate(
+              'auto.components.error.boundaries.RecoverableRenderErrorBoundary.55001880db',
+              'Retry'
+            )}
+          </Button>
+          {this.props.compact ? null : <CopyErrorDetailsButton error={error} />}
+        </div>
       </div>
     )
   }

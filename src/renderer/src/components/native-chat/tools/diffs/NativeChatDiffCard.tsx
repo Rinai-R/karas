@@ -23,7 +23,7 @@ import {
   NativeChatDiffCardBody,
   warmNativeChatDiffCard
 } from './native-chat-diff-card-body-preload'
-import { NativeChatDiffView } from './NativeChatDiffView'
+import { NativeChatPlainDiffBody } from './NativeChatDiffView'
 import {
   drawsNativeChatToolFlowCards,
   type NativeChatToolFlowMode
@@ -155,20 +155,10 @@ export function NativeChatDiffCard({
                 boundaryId="native-chat.diff-card-body"
                 surface="terminal-workbench"
                 resetKey={file.path}
-                fallback={() => (
-                  <div className="max-h-96 overflow-auto scrollbar-sleek">
-                    <NativeChatDiffView
-                      embedded
-                      lines={file.lines.map((line) =>
-                        line.kind === 'gap'
-                          ? { kind: 'meta', text: '⋯' }
-                          : { kind: line.kind, text: line.text }
-                      )}
-                    />
-                  </div>
-                )}
+                fallback={() => <NativeChatPlainDiffBody file={file} />}
               >
-                <Suspense fallback={null}>
+                {/* The plain rows hold the card's height while the highlighted body loads, so it never jumps. */}
+                <Suspense fallback={<NativeChatPlainDiffBody file={file} />}>
                   <NativeChatDiffCardBody file={file} embedded />
                 </Suspense>
               </RecoverableRenderErrorBoundary>
@@ -249,19 +239,9 @@ export function NativeChatDiffCard({
             boundaryId="native-chat.diff-card-body"
             surface="terminal-workbench"
             resetKey={file.path}
-            fallback={() => (
-              <div className="ml-6 mt-1 max-h-72 overflow-auto scrollbar-sleek">
-                <NativeChatDiffView
-                  lines={file.lines.map((line) =>
-                    line.kind === 'gap'
-                      ? { kind: 'meta', text: '⋯' }
-                      : { kind: line.kind, text: line.text }
-                  )}
-                />
-              </div>
-            )}
+            fallback={() => <NativeChatPlainDiffBody file={file} embedded={false} />}
           >
-            <Suspense fallback={null}>
+            <Suspense fallback={<NativeChatPlainDiffBody file={file} embedded={false} />}>
               <NativeChatDiffCardBody file={file} />
             </Suspense>
           </RecoverableRenderErrorBoundary>

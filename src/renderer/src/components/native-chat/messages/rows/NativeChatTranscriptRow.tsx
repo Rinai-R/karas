@@ -29,6 +29,7 @@ import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/nativ
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
 import type { NativeChatSessionTps } from '../../usage/use-native-chat-tps'
+import { NativeChatTranscriptRowBoundary } from './NativeChatTranscriptRowBoundary'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -75,8 +76,20 @@ function newRowsMarkerSpacing(
   return place === 'above-row' && !(slot.statusAbove && slot.status) ? '-mb-0.5' : '-mb-1'
 }
 
+type NativeChatTranscriptRowProps = Parameters<typeof NativeChatTranscriptRowContent>[0]
+
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
-export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
+export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow(
+  props: NativeChatTranscriptRowProps
+): React.JSX.Element {
+  return (
+    <NativeChatTranscriptRowBoundary slot={props.slot}>
+      <NativeChatTranscriptRowContent {...props} />
+    </NativeChatTranscriptRowBoundary>
+  )
+})
+
+function NativeChatTranscriptRowContent({
   slot,
   context,
   revealedMember,
@@ -294,4 +307,4 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
     </div>
   )
   return leavesWhole ? <NativeChatQuietTurnLeave gap="row">{row}</NativeChatQuietTurnLeave> : row
-})
+}

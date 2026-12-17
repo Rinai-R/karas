@@ -4,7 +4,7 @@ import { FileDiff, WorkerPoolContext, type FileDiffOptions } from '@pierre/diffs
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
-import { NativeChatDiffView } from './NativeChatDiffView'
+import { NativeChatPlainDiffBody } from './NativeChatDiffView'
 import { nativeChatEditFileDiff } from './native-chat-edit-file-diff'
 import {
   NATIVE_CHAT_DIFF_RENDER_OPTIONS,
@@ -101,21 +101,7 @@ export default function NativeChatDiffCardBody({
     return null
   }
   if (!ready) {
-    return (
-      <div
-        className={cn(
-          'overflow-auto scrollbar-sleek',
-          embedded ? 'max-h-96' : 'ml-6 mt-1 max-h-72'
-        )}
-      >
-        <NativeChatDiffView
-          embedded={embedded}
-          lines={file.lines.map((line) =>
-            line.kind === 'gap' ? { kind: 'meta', text: '⋯' } : { kind: line.kind, text: line.text }
-          )}
-        />
-      </div>
-    )
+    return <NativeChatPlainDiffBody file={file} embedded={embedded} />
   }
   return (
     // Focusable so the rows can be scrolled from the keyboard.

@@ -42,6 +42,7 @@ import {
   structuredToolInputPreview
 } from './native-chat-tool-flow-command-groups'
 import { NativeChatCommandSteps } from './NativeChatCommandSteps'
+import { useNativeChatRunningChrome } from './use-native-chat-running-chrome'
 
 type FlowLabel = {
   verb: string | null
@@ -217,25 +218,20 @@ export function NativeChatToolFlowCard({
   const copyLabel = fullCommand
     ? t('components.native-chat.toolFlow.copyCommand', 'Copy command')
     : t('components.native-chat.toolFlow.copyOutput', 'Copy output')
+  // Visuals follow the held running state, so a call that settles within a few frames never flashes.
+  const chrome = useNativeChatRunningChrome(isRunning)
+  const showsRunning = chrome.running && !failed
   const iconClass = failed
     ? 'text-destructive'
-    : isRunning
+    : showsRunning
       ? 'text-chat-warning'
       : 'text-chat-foreground-faint'
 
   const [playEntrance] = useState(() => isRunning)
-  const [prevRunning, setPrevRunning] = useState(isRunning)
-  const [justFinished, setJustFinished] = useState(false)
-  if (prevRunning !== isRunning) {
-    setPrevRunning(isRunning)
-    if (prevRunning && !isRunning && !failed) {
-      setJustFinished(true)
-    }
-  }
 
   const railBorderClass = failed
     ? 'border-destructive/60'
-    : isRunning
+    : showsRunning
       ? 'border-chat-warning/50'
       : 'border-chat-code-border'
 
@@ -351,12 +347,12 @@ export function NativeChatToolFlowCard({
                 {workdir}
               </span>
             ) : null}
-            {isRunning ? (
+            {showsRunning ? (
               <span className="inline-flex items-center gap-1 text-chat-warning">
                 <NativeChatQuietArc className="text-chat-warning" />
                 <span>{t('components.native-chat.toolFlow.running', 'running')}</span>
               </span>
-            ) : justFinished ? (
+            ) : chrome.justFinished && !failed ? (
               <NativeChatDrawnCheck animate />
             ) : null}
             {exitCode !== undefined ? (
@@ -386,8 +382,10 @@ export function NativeChatToolFlowCard({
           />
         ) : null}
       </div>
-      {hasBodyContent ? (
-        <NativeChatExpandable open={expanded}>
+      {/* Mounted with the row, so a body that arrives later opens with the height animation; a run
+          held visible after it ended opens with its settle, not before. */}
+      <NativeChatExpandable open={expanded && hasBodyContent && !(showsRunning && !isRunning)}>
+        {hasBodyContent ? (
           <div className={cn('ml-2 mt-1 border-l pl-2', railBorderClass)}>
             <FlowCardBody
               block={block}
@@ -402,8 +400,8 @@ export function NativeChatToolFlowCard({
               readStartLine={readStartLine}
             />
           </div>
-        </NativeChatExpandable>
-      ) : null}
+        ) : null}
+      </NativeChatExpandable>
     </div>
   )
 }

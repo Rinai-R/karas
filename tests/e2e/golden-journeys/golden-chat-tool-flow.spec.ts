@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test, type Locator } from '@stablyai/playwright-test'
+import { expect, test, type Locator, type Page } from '@stablyai/playwright-test'
 import {
   attachRepoAndOpenTerminal,
   createRestartSession
@@ -48,6 +48,46 @@ async function rowIconLefts(chat: Locator): Promise<number[]> {
       return icon ? Math.round(icon.getBoundingClientRect().left * 2) / 2 : Number.NaN
     })
   )
+}
+
+type FrameRow = { title: string; running: boolean; height: number }
+
+/** Records every drawn frame of the tool rows from now on, so motion is checked as painted. */
+async function recordToolRowFrames(page: Page): Promise<void> {
+  await page.evaluate((selector) => {
+    const frames: FrameRow[][] = []
+    const w = window as unknown as { __toolRowFrames: FrameRow[][] }
+    w.__toolRowFrames = frames
+    const tick = (): void => {
+      frames.push(
+        [...document.querySelectorAll(selector)].map((row) => ({
+          title: (row.querySelector('button')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+          running: row.querySelector('[data-nc-quiet-arc]') !== null,
+          height: Math.round(row.getBoundingClientRect().height)
+        }))
+      )
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }, ROW)
+}
+
+async function readToolRowFrames(page: Page): Promise<FrameRow[][]> {
+  return page.evaluate(
+    () => (window as unknown as { __toolRowFrames: FrameRow[][] }).__toolRowFrames
+  )
+}
+
+/** Heights one row drew, in order, collapsed to the frames where it changed. */
+function heightSteps(frames: FrameRow[][], titlePart: string): number[] {
+  const steps: number[] = []
+  for (const frame of frames) {
+    const row = frame.find((r) => r.title.includes(titlePart))
+    if (row && steps.at(-1) !== row.height) {
+      steps.push(row.height)
+    }
+  }
+  return steps
 }
 
 async function rowExpandedStates(chat: Locator): Promise<(string | null)[]> {
@@ -116,9 +156,23 @@ test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold 
     await expect(chat).toBeVisible(T)
     await chat.getByRole('textbox').click(F)
     await page.keyboard.type('run tool flow check')
+    await recordToolRowFrames(page)
     await chat.getByRole('button', { name: 'Send', exact: true }).click(F)
     await expect(chat.getByRole('button', { name: 'Yes', exact: true })).toBeVisible(T)
     await expect(chat.locator(ROW)).toHaveCount(5, T)
+    // The held call outlives the running-state delay, so it shows as running.
+    await expect(chat.locator(ROW).last().locator('[data-nc-quiet-arc]')).toBeVisible(T)
+
+    // Fast calls (60ms) never flash a running state; only the held call ever drew one.
+    const liveFrames = await readToolRowFrames(page)
+    const everRunning = new Set(
+      liveFrames.flatMap((frame) => frame.filter((r) => r.running).map((r) => r.title))
+    )
+    expect([...everRunning].every((title) => title.includes('rm scratch.md'))).toBe(true)
+    // A body that arrives while the row is on screen grows over several frames instead of popping in.
+    const wcSteps = heightSteps(liveFrames, 'wc -l scratch.md')
+    expect(wcSteps.length).toBeGreaterThanOrEqual(4)
+    expect(Math.max(...wcSteps)).toBeGreaterThan(wcSteps[0]! + 20)
 
     // Tool rows (read/bash) and diff rows (write/edit) share one icon column.
     const lefts = await rowIconLefts(chat)
@@ -149,6 +203,18 @@ test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold 
       .poll(async () => (await rowExpandedStates(chat)).filter((s) => s === 'true').length, T)
       .toBe(0)
     await page.screenshot({ path: '.cache/e2e-chat-tool-flow-settled.png' })
+
+    // A malformed tool call from the agent stays inside its own row; the workspace keeps drawing.
+    await chat.getByRole('textbox').click(F)
+    await page.keyboard.type('send malformed call')
+    await chat.getByRole('button', { name: 'Send', exact: true }).click(F)
+    await expect(chat).toContainText('Malformed call sent.', T)
+    await expect(chat.getByText('Tool flow round done.')).toBeVisible()
+    await expect(chat.locator(ROW)).toHaveCount(6, T)
+    // Opening the malformed call's row draws it; nothing falls back to an error surface.
+    await chat.locator(ROW).last().locator('button').first().click(F)
+    await expect(page.getByRole('alert').filter({ hasText: 'couldn’t be shown' })).toHaveCount(0)
+    await expect(chat.getByRole('textbox')).toBeVisible()
   } finally {
     await session.dispose(app)
     cleanupTestRepository(repoPath)

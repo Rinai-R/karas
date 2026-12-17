@@ -271,10 +271,10 @@ export function AppWorkspaceShell(props: {
                           boundaryId="terminal.workbench"
                           surface="terminal-workbench"
                           resetKey="terminal"
-                          title={t('auto.App.5a9519aef0', 'The workspace workbench hit an error.')}
+                          title={t('app.workbenchError.title', 'This workspace couldn’t be shown')}
                           description={t(
-                            'auto.App.98d4ea2823',
-                            'Terminal, browser, or editor rendering failed in this workspace. Retry to remount it.'
+                            'app.workbenchError.description',
+                            'A panel in it failed to draw. Retry to load it again.'
                           )}
                         >
                           <Terminal />
