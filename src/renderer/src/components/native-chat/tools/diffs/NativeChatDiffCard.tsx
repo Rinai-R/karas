@@ -79,19 +79,21 @@ export function NativeChatDiffCard({
         data-native-chat-diff-flow-card
         className="group/diff-card min-w-0 bg-transparent"
       >
-        <div className="flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20">
+        <div className="-ml-1.5 flex min-h-6 items-start gap-1 rounded-md pr-1 hover:bg-accent/20">
           <button
             type="button"
             onClick={() => hasBody && setExpanded(!expanded)}
             onPointerEnter={warm}
             onFocus={warm}
             className={cn(
-              'flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              'flex min-h-6 min-w-0 flex-1 items-center gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-left font-mono text-chat-code focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
               hasBody ? 'cursor-pointer' : 'cursor-default'
             )}
             aria-expanded={hasBody ? expanded : undefined}
           >
-            <VerbIcon kind={file.changeKind} />
+            <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
+              <VerbIcon kind={file.changeKind} />
+            </span>
             <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
               <span className="shrink-0 text-chat-foreground-faint">
                 {nativeChatToolRowVerb(file.changeKind, t)}

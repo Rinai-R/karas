@@ -40,7 +40,8 @@ export function nativeChatToolFlowCardOpen(
       return (
         isToolCallBlock(block) && placement.ordinal >= placement.callCount - placement.openCalls
       )
-    default:
+    case 'compact':
+    case undefined:
       return false
   }
 }

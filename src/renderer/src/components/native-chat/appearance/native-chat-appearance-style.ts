@@ -67,8 +67,7 @@ export function nativeChatColumnWidthBucket(width: number | null | undefined): n
 }
 
 /** The chat's own default face; a chosen chat, global or IDE font replaces it. */
-const NATIVE_CHAT_SYSTEM_FONT_FAMILY =
-  '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+const NATIVE_CHAT_SYSTEM_FONT_FAMILY = buildAppFontFamily('')
 
 /** Labels, icons and spacing keep their 14px size at the 13px default; elsewhere they stay in 12–20. */
 function nativeChatUiFontSize(fontSize: number): number {
@@ -252,11 +251,13 @@ export function nativeChatAppearanceStyle(
       Math.floor((((96 * columnWidthPx) / 736) * 14) / fontSize)
     ),
     '--chat-estimated-spacing-scale': uiFontSize / 14,
-    // Matching the terminal hands code to the terminal font with the rest of the chat.
-    '--chat-code-font-family':
-      codeFont && !matching
+    // Matching the terminal hands code to the terminal font with the rest of the chat;
+    // with nothing chosen, code uses the system monospace stack.
+    '--chat-code-font-family': matching
+      ? 'var(--chat-font-family, var(--font-sans))'
+      : codeFont
         ? buildAppFontFamily(codeFont)
-        : 'var(--chat-font-family, var(--font-sans))',
+        : 'var(--font-mono)',
     ...(chatFont
       ? { '--chat-font-family': buildAppFontFamily(chatFont) }
       : usesNativeChatSystemFont(settings)

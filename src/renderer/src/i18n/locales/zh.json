@@ -323,6 +323,7 @@
         "themesLabel": "Warp 主题"
       },
       "fonts": {
+        "systemMonoFont": "系统等宽字体",
         "title": "字体",
         "global": "全局字体",
         "globalDescription": "界面、对话流和代码默认使用此字体，除非在下方单独设置。",

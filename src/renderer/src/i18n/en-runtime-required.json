@@ -3610,6 +3610,9 @@
       "permissionOverridesKept_other": "{{count}} agents still use their own permission setting:"
     },
     "appearance": {
+      "chat": {
+        "inheritCodeFont": "Same as chat font"
+      },
       "fonts": {
         "previewLabel": "Font preview"
       }

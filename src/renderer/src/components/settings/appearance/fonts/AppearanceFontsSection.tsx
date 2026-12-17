@@ -66,7 +66,7 @@ export function AppearanceFontsSection({
       : t('settings.appearance.chat.inheritFont', 'Same as IDE font')
   const codeDefault = hasGlobal
     ? sameAsGlobal
-    : t('settings.appearance.chat.inheritCodeFont', 'Same as chat font')
+    : t('settings.appearance.fonts.systemMonoFont', 'System monospace font')
   const chatDisabledReason = matching ? chatTerminalControlledTooltip(t) : undefined
   const updateChat = (updates: { fontFamily?: string; codeFontFamily?: string }): void => {
     void writeNativeChatAppearance(

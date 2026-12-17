@@ -7,14 +7,6 @@
 @import '../../../shared/styles/scrollbar-sleek.css';
 
 @font-face {
-  font-family: 'Geist';
-  src: url('./fonts/Geist-Variable.woff2') format('woff2');
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
   font-family: 'Orca Nerd Font Symbols';
   src: url('./fonts/SymbolsNerdFontMono-Regular.woff2') format('woff2');
   font-weight: 400;
@@ -312,11 +304,13 @@
   /* Matches the pane card radius so a pane in a card corner follows the same arc. */
   --shell-card-radius: var(--radius-md);
   --shell-card-inset: 6px;
-  --app-font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --app-font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', system-ui, sans-serif;
   --font-sans: var(--app-font-family);
   --font-mono:
     'SF Mono', SFMono-Regular, 'Cascadia Mono', 'Cascadia Code', Menlo, Consolas, 'Liberation Mono',
-    ui-monospace, 'Microsoft YaHei', 'Meiryo', 'Malgun Gothic', monospace;
+    ui-monospace, 'PingFang SC', 'Microsoft YaHei', 'Meiryo', 'Malgun Gothic', monospace;
   --radius: 0.625rem;
   --orca-security-background: #fff;
   --orca-security-foreground: #0a0a0a;
@@ -1280,15 +1274,7 @@ body[data-modal-overlay-open]
     overflow: hidden;
     /* Why: mobile browser chrome changes the visible viewport while open. */
     height: 100dvh;
-    font-family: var(
-      --app-font-family,
-      'Geist',
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      sans-serif
-    );
-    letter-spacing: 0.01em;
+    font-family: var(--app-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

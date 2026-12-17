@@ -1384,6 +1384,7 @@
         "themesLabel": "Warp themes"
       },
       "fonts": {
+        "systemMonoFont": "System monospace font",
         "title": "Fonts",
         "global": "Global font",
         "globalDescription": "Interface, chat and code use this font unless set below.",

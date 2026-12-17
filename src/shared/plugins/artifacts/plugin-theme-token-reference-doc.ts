@@ -164,7 +164,7 @@ const isAppThemeToken = (token: string): token is PluginAppThemeToken => APP_THE
 const FRAME_ONLY_ROLES: Record<string, string> = {
   '--radius': 'Corner radius of cards and controls',
   '--font-sans':
-    'Interface font stack. Fonts Orca loads itself (the default Geist, plugin fonts) are not in frames, so the next installed font in the stack is used',
+    'Interface font stack. Fonts Orca loads itself (plugin fonts) are not in frames, so the next installed font in the stack is used',
   '--font-mono': 'Monospace font stack for code'
 }
 

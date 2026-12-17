@@ -3805,7 +3805,7 @@ const ORCA_PLUGIN_AUTHORING_HOST_API_REFERENCE_MARKDOWN = [
   "- `--orca-input`: Input borders",
   "- `--orca-ring`: Focus rings",
   "- `--orca-radius`: Corner radius of cards and controls",
-  "- `--orca-font-sans`: Interface font stack. Fonts Orca loads itself (the default Geist, plugin fonts) are not in frames, so the next installed font in the stack is used",
+  "- `--orca-font-sans`: Interface font stack. Fonts Orca loads itself (plugin fonts) are not in frames, so the next installed font in the stack is used",
   "- `--orca-font-mono`: Monospace font stack for code",
   "",
   "## Methods",
