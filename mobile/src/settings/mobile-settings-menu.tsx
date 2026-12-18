@@ -18,14 +18,16 @@ export type MobileSettingsMenuItem = {
 
 export function MobileSettingsSection({
   items,
+  title,
   first = false
 }: {
   items: MobileSettingsMenuItem[]
+  title?: string
   first?: boolean
 }) {
   const colors = useMobileColors()
   return (
-    <SettingsSection first={first} separatorInset={LIST_WELL_INSET}>
+    <SettingsSection title={title} first={first} separatorInset={LIST_WELL_INSET}>
       {items.map(({ id, label, icon: Icon, onPress, value, external }) => (
         <ListRow
           key={id}

@@ -40,10 +40,17 @@ export function MobileHomeSettingsTab(props: { bottomInset: number }) {
     <>
       <MobileHomeTabHeader large title={t('common.settings', 'Settings')} tabTitle={tabTitle} />
       <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={contentStyle}>
-        <MobileSettingsSection first items={looks} />
-        <MobileSettingsSection items={surfaces} />
+        <MobileSettingsSection
+          first
+          title={t('settings.sections.general', 'Appearance & interaction')}
+          items={looks}
+        />
+        <MobileSettingsSection
+          title={t('settings.sections.workspace', 'Workspace')}
+          items={surfaces}
+        />
         <PendingCredentialCleanupCard />
-        <MobileSettingsSection items={help} />
+        <MobileSettingsSection title={t('settings.sections.system', 'System')} items={help} />
       </ScrollAnimated.ScrollView>
     </>
   )

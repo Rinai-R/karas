@@ -229,6 +229,11 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "sections": {
+      "general": "Appearance & interaction",
+      "workspace": "Workspace",
+      "system": "System"
     }
   },
   "common": {

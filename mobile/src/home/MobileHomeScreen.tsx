@@ -1,4 +1,5 @@
 import { useFocusEffect } from 'expo-router'
+import { StatusBar } from 'expo-status-bar'
 import { Search } from 'lucide-react-native'
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, BackHandler, StyleSheet, View, type HostInstance } from 'react-native'
@@ -162,26 +163,27 @@ export function MobileHomeScreen() {
 
   return (
     // Rows and sheets drag; no gesture root sits above Home.
-    <GestureHandlerRootView style={styles.fill}>
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
-          <Defs>
-            <LinearGradient id="homeBg" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.backdropTop} stopOpacity={1} />
-              <Stop offset="1" stopColor={colors.backdropBottom} stopOpacity={1} />
-            </LinearGradient>
-            <RadialGradient id="homeGlow" cx="25%" cy="0%" rx="85%" ry="38%">
-              <Stop
-                offset="0"
-                stopColor={colors.backdropGlow}
-                stopOpacity={scheme === 'dark' ? 0.16 : 0.42}
-              />
-              <Stop offset="1" stopColor={colors.backdropTop} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeBg)" />
-          <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeGlow)" />
-        </Svg>
+    <GestureHandlerRootView style={styles.container}>
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="homeBg" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={colors.backdropTop} stopOpacity={1} />
+            <Stop offset="1" stopColor={colors.backdropBottom} stopOpacity={1} />
+          </LinearGradient>
+          <RadialGradient id="homeGlow" cx="25%" cy="0%" rx="85%" ry="38%">
+            <Stop
+              offset="0"
+              stopColor={colors.backdropGlow}
+              stopOpacity={scheme === 'dark' ? 0.16 : 0.45}
+            />
+            <Stop offset="1" stopColor={colors.backdropTop} stopOpacity={0} />
+          </RadialGradient>
+        </Defs>
+        <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeBg)" />
+        <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeGlow)" />
+      </Svg>
+      <SafeAreaView style={styles.fill} edges={['top']}>
         <View style={styles.fill}>
           <GlassTarget ref={pagesRef} style={styles.fill}>
             {HOME_TABS.map((id) =>

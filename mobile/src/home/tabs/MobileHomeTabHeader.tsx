@@ -64,7 +64,7 @@ export function MobileHomeTabHeader(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   chrome: {
-    backgroundColor: colors.groupedPage,
+    backgroundColor: 'transparent',
     paddingTop: spacing.xs,
     paddingHorizontal: layout.screenInset,
     paddingBottom: spacing.xsm
@@ -82,7 +82,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0
   },
-  titleLarge: type.pageTitle,
+  titleLarge: {
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '700',
+    letterSpacing: -0.5
+  },
   trailing: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -5006,6 +5006,11 @@
       "bots": "機器人",
       "title": "共用連結",
       "description": "你發布的連結。"
+    },
+    "sections": {
+      "general": "外觀與互動",
+      "workspace": "工作區",
+      "system": "系統"
     }
   },
   "sourceControl": {

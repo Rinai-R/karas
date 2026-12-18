@@ -5006,6 +5006,11 @@
       "title": "分享链接",
       "bots": "Bots",
       "description": "你发布的链接"
+    },
+    "sections": {
+      "general": "外观与交互",
+      "workspace": "工作区",
+      "system": "系统"
     }
   },
   "sourceControl": {

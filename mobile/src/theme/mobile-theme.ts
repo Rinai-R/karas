@@ -16,7 +16,7 @@ const darkColors = {
   editorSurface: '#191F2B',
   // Sheets sit a step above the screen, their groups a step above the sheet.
   sheetSurface: '#171C26',
-  sheetGroup: '#1E2430',
+  sheetGroup: 'rgba(30, 36, 46, 0.86)',
   // A page of grouped rows (Home / Settings): deep slate canvas.
   groupedPage: '#141821',
   backdropTop: '#181D26',
@@ -30,7 +30,7 @@ const darkColors = {
   glassVeil: 'rgba(34, 41, 53, 0.62)',
   glassVeilClear: 'rgba(34, 41, 53, 0.34)',
   // The rim light refracting glass draws along its edge (#rrggbbaa, read by the native side).
-  glassRim: '#dce8ff26',
+  glassRim: '#dce8ff18',
   // Selected tab capsule wash inside the floating tab bar.
   tabActiveFill: 'rgba(220, 232, 255, 0.12)',
   // Subtle neutral icon container wash on grouped rows.
@@ -152,7 +152,7 @@ const lightColors: MobilePalette = {
   editorSurface: '#FAFBFD',
   // Glacial mist sheet under crisp white cards.
   sheetSurface: '#EEF2F8',
-  sheetGroup: '#FFFFFF',
+  sheetGroup: 'rgba(255, 255, 255, 0.82)',
   // Cool mist backdrop so white grouped cards lift cleanly.
   groupedPage: '#EDF2F8',
   backdropTop: '#EBF0F7',
