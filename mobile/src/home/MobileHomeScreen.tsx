@@ -171,11 +171,11 @@ export function MobileHomeScreen() {
             <Stop offset="0" stopColor={colors.backdropTop} stopOpacity={1} />
             <Stop offset="1" stopColor={colors.backdropBottom} stopOpacity={1} />
           </LinearGradient>
-          <RadialGradient id="homeGlow" cx="25%" cy="0%" rx="85%" ry="38%">
+          <RadialGradient id="homeGlow" cx="25%" cy="0%" rx="90%" ry="42%">
             <Stop
               offset="0"
               stopColor={colors.backdropGlow}
-              stopOpacity={scheme === 'dark' ? 0.16 : 0.45}
+              stopOpacity={scheme === 'dark' ? 0.24 : 0.48}
             />
             <Stop offset="1" stopColor={colors.backdropTop} stopOpacity={0} />
           </RadialGradient>

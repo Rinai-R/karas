@@ -27,14 +27,15 @@ export function IconWell({
         {
           width: size,
           height: size,
-          backgroundColor: emphasized ? colors.createActionFill : colors.iconWellFill
+          backgroundColor: emphasized ? colors.createActionFill : colors.iconWellFill,
+          borderColor: emphasized ? 'transparent' : colors.borderSubtle
         }
       ]}
     >
       <Icon
         size={glyphSize}
         color={emphasized ? colors.onCreateActionFill : colors.textPrimary}
-        strokeWidth={1.75}
+        strokeWidth={1.65}
       />
     </View>
   )
@@ -43,6 +44,7 @@ export function IconWell({
 const styles = StyleSheet.create({
   well: {
     borderRadius: radii.tile,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center'
   }

@@ -16,7 +16,7 @@ const darkColors = {
   editorSurface: '#191F2B',
   // Sheets sit a step above the screen, their groups a step above the sheet.
   sheetSurface: '#171C26',
-  sheetGroup: 'rgba(30, 36, 46, 0.86)',
+  sheetGroup: 'rgba(32, 39, 51, 0.90)',
   // A page of grouped rows (Home / Settings): deep slate canvas.
   groupedPage: '#141821',
   backdropTop: '#181D26',
@@ -25,12 +25,12 @@ const darkColors = {
   // A translucent cool grey that reads on any surface: off switches, chips, picked segments.
   translucentFill: 'rgba(130, 148, 178, 0.28)',
   // Chrome floating over a scrolling page (Home's tab bar).
-  floatingChromeFill: 'rgba(30, 36, 48, 0.90)',
+  floatingChromeFill: 'rgba(30, 36, 48, 0.88)',
   // Over a blur the chrome is a thin veil of the panel colour; over refracting glass, thinner still.
-  glassVeil: 'rgba(34, 41, 53, 0.62)',
-  glassVeilClear: 'rgba(34, 41, 53, 0.34)',
-  // The rim light refracting glass draws along its edge (#rrggbbaa, read by the native side).
-  glassRim: '#dce8ff18',
+  glassVeil: 'rgba(32, 39, 51, 0.72)',
+  glassVeilClear: 'rgba(32, 39, 51, 0.68)',
+  // Subtle rim light refracting glass draws along its edge (#rrggbbaa, read by the native side).
+  glassRim: '#dce8ff14',
   // Selected tab capsule wash inside the floating tab bar.
   tabActiveFill: 'rgba(220, 232, 255, 0.12)',
   // Subtle neutral icon container wash on grouped rows.
@@ -40,7 +40,7 @@ const darkColors = {
   composerBorder: 'rgba(220, 232, 255, 0.11)',
   composerControl: '#252D3D',
   // A floating card's hairline edge (the answer card), a step stronger than the composer's.
-  floatingCardBorder: 'rgba(220, 232, 255, 0.14)',
+  floatingCardBorder: 'rgba(220, 232, 255, 0.10)',
   // The approval card: a surface clearly off the chat, an inset for the command, filled answer rows,
   // its quieter text, and a Deny label that keeps 4.5:1 on the row fill.
   answerCardSurface: '#2e2e2e',

@@ -7,6 +7,7 @@ import { appearanceOptions } from '../../settings/appearance-settings-screen'
 import { MobileSettingsSection } from '../../settings/mobile-settings-menu'
 import { mobileSettingsMenuGroups } from '../../settings/mobile-settings-menu-items'
 import { PendingCredentialCleanupCard } from '../../settings/pending-credential-cleanup-card'
+import { layout, spacing } from '../../theme/mobile-theme'
 import { useMobileAppearancePreference } from '../../theme/mobile-appearance'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 
@@ -29,7 +30,11 @@ export function MobileHomeSettingsTab(props: { bottomInset: number }) {
     t
   })
   const contentStyle = [
-    { paddingBottom: props.bottomInset },
+    {
+      paddingHorizontal: layout.screenInset,
+      paddingTop: spacing.xs,
+      paddingBottom: props.bottomInset
+    },
     isWideLayout && {
       maxWidth: contentMaxWidth,
       width: '100%' as const,

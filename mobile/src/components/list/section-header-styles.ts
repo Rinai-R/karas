@@ -33,7 +33,7 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
   },
   first: { paddingTop: spacing.xs },
   pressed: { opacity: 0.6 },
-  title: { ...type.sectionHeader, color: colors.textSecondary, flexShrink: 1 },
+  title: { ...type.footnote, fontWeight: '600', color: colors.textMuted, flexShrink: 1 },
   lg: { ...type.sectionHeaderProminent, color: colors.textPrimary, flexShrink: 1 },
   count: { ...type.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

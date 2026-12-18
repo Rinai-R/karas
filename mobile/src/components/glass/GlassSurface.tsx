@@ -15,12 +15,12 @@ import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-co
 
 // Little blur, so what passes under stays recognisable; saturated, and bent only in a band at the rim.
 const ANDROID_LOOK = {
-  blur: 6,
-  refraction: 22,
-  refractionAmount: 26,
+  blur: 10,
+  refraction: 18,
+  refractionAmount: 20,
   magnify: 1,
-  saturation: 1.6,
-  rimWidth: 1
+  saturation: 1.35,
+  rimWidth: 0.75
 } as const
 
 // Read once: the OS version doesn't change while the app runs.
