@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, typography, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
@@ -165,7 +166,9 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
   },
   controlButton: {
     ...roundControl,
-    backgroundColor: colors.composerControl
+    backgroundColor: colors.composerControl,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
   },
   ghostButton: {
     ...roundControl

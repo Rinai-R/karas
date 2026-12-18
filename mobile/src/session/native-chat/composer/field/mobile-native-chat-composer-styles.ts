@@ -26,7 +26,15 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, sch
     paddingBottom: spacing.sm
   },
   // The box draws its look and holds its height; the content inside sets the padding.
-  bar: { ...composerInputStylesSheet.resolve(scheme).box, padding: 0, justifyContent: 'flex-end' },
+  bar: {
+    ...composerInputStylesSheet.resolve(scheme).box,
+    padding: 0,
+    justifyContent: 'flex-end',
+    boxShadow:
+      scheme === 'dark'
+        ? '0px 8px 24px rgba(3, 6, 14, 0.40)'
+        : '0px 6px 18px rgba(15, 28, 56, 0.08)'
+  },
   // The controls sit on the pill's inset in both states, so expanding moves only the field.
   barContent: {
     flexShrink: 0,

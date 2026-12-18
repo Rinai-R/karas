@@ -43,8 +43,8 @@ export function MobileNativeChatFloatingControls({
   return (
     <>
       {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge. */}
-      {canvasFades ? <MobileEdgeFade edge="top" color={colors.chatCanvas} /> : null}
-      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.chatCanvas} /> : null}
+      {canvasFades ? <MobileEdgeFade edge="top" color={colors.backdropTop} /> : null}
+      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.backdropBottom} /> : null}
       <View pointerEvents="box-none" style={styles.floatingControls}>
         <Animated.View
           pointerEvents={showJumpToTail ? 'box-none' : 'none'}

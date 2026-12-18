@@ -68,11 +68,11 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   userBubble: {
     maxWidth: '88%',
     backgroundColor: colors.chatUserSurface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.chatUserBorder,
     borderRadius: radii.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md
   },
   hostNotice: {
     color: colors.textMuted
