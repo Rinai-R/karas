@@ -2624,6 +2624,32 @@
       "signInFailedDetail": "Der Browser hat sie trotzdem geöffnet. Dort anmelden, um fortzufahren."
     },
     "mobile": {
+      "link": {
+        "title": "Fernzugriff",
+        "description": "Ohne Konto koppeln. Das Smartphone versucht es zuerst über LAN, dann direkt oder über ein Relay.",
+        "server": "Kopplungsserver",
+        "start": "Fernzugriffslink erstellen",
+        "invalidServer": "Eine HTTPS-Serveradresse ohne Pfad oder Zugangsdaten eingeben.",
+        "scan": "Link in Orca Mobile scannen oder einfügen. Fernzugriff auf dem Smartphone aktivieren und den angezeigten Code hier eingeben.",
+        "copy": "Kopplungslink kopieren",
+        "expires": "Gültig bis {{time}}",
+        "expired": "Dieser Link ist abgelaufen. Erstelle einen neuen.",
+        "code": "8-stelliger Code vom Smartphone",
+        "invalidCode": "Der Code stimmt nicht. Prüfe ihn auf dem Smartphone und versuche es erneut.",
+        "wrongCode": "Der Code stimmt nicht. Erstelle einen neuen Link und scanne ihn erneut.",
+        "confirm": "Kopplung bestätigen",
+        "online": "Online · Warte auf Smartphone",
+        "connected": "Verbunden",
+        "lan": "Über LAN verbunden",
+        "direct": "Direkt verbunden (P2P)",
+        "turn": "Über TURN verbunden",
+        "relay": "Über verschlüsseltes Relay verbunden",
+        "revoke": "Fernzugriff widerrufen",
+        "remaining": "Um auch den LAN-Zugriff zu entziehen, widerrufe den Zugriff des Smartphones unter „Gekoppelte Geräte“.",
+        "storage": "Sicherer Speicher nicht verfügbar. Entsperre den Schlüsselbund und versuche es erneut.",
+        "unavailable": "Fernzugriff nicht verfügbar. Prüfe die Serveradresse und versuche es erneut.",
+        "disconnected": "Fernzugriff beendet. Kopple dein Smartphone erneut."
+      },
       "teamDisabledRelay": "Orca Relay ist vom Team ausgeschaltet. LAN verwenden."
     },
     "computerUse": {

@@ -3,6 +3,7 @@ import type {
   DeviceCredentialInstalled,
   MobileRelayEndpoint
 } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { RemoteBinding } from '../../../src/shared/remote-runtime/remote-link/contract'
 import type { savePairedHost } from '../host-catalog/host-store'
 import type { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
 import type { HostStatusReply } from '../transport/hosts/host-status-reply-schema'
@@ -28,6 +29,7 @@ import type { PairingRelayLogger } from '../diagnostics/connection/pairing-relay
 import type { recordHostDescriptorFromStatus } from '../host-descriptors/host-descriptor-recorder'
 
 type PairingCommitDependencies = {
+  remoteBinding?: RemoteBinding
   platform: string
   registerDeviceKey: typeof registerFreshMobileDeviceKey
   exchangeTicket: typeof exchangePairingTicket
@@ -92,7 +94,13 @@ export async function commitDirectPairingResult(args: {
     host: { ...directHost(args.offer, args.hostId, args.hostName, args.now), deviceToken },
     registeredKey,
     activateDeviceKey: args.dependencies.activateDeviceKey,
-    savePairedHost: args.dependencies.savePairedHost
+    savePairedHost: (host, options) =>
+      args.dependencies.savePairedHost(
+        host,
+        args.dependencies.remoteBinding
+          ? { ...options, remoteBinding: args.dependencies.remoteBinding }
+          : options
+      )
   })
   if (args.journalId) {
     await args.dependencies.clearJournal(args.journalId)

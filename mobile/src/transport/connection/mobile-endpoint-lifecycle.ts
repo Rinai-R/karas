@@ -4,6 +4,8 @@ import type { ForegroundNudgeReason } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { connect } from '../rpc/direct-rpc-connect'
+import { remoteEndpoint } from '../remote-link/endpoint'
+import { isRemoteConnectionPath } from '../remote-link/path'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
 import { connectMobileRelayRpcSession } from '../relay/mobile-relay-rpc-session'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
@@ -59,7 +61,8 @@ export function startMobileEndpointLifecycle(
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
     isForeground: () => foreground,
-    onRelay: () => logical.getActivePath() === 'relay',
+    onRelay: () =>
+      logical.getActivePath() === 'relay' || isRemoteConnectionPath(logical.getActivePath()),
     now: Date.now
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
@@ -82,7 +85,16 @@ export function startMobileEndpointLifecycle(
     await supervisor.start()
   }
 
-  if (initialHost.relay) {
+  if (initialHost.remoteAccess) {
+    owner = remoteEndpoint({
+      logical,
+      host: initialHost,
+      onLog,
+      endpoint: directEndpoints.directEndpoint,
+      openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog)
+    })
+    void owner.start()
+  } else if (initialHost.relay) {
     owner = createSupervisor(logical, initialHost, directEndpoints, initialHost.relay, onLog)
     void owner.start()
   } else {

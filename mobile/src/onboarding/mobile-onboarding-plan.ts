@@ -5,7 +5,6 @@ export const MOBILE_ONBOARDING_STEPS = ['session-view', 'notifications'] as cons
 export type MobileOnboardingStep = (typeof MOBILE_ONBOARDING_STEPS)[number]
 export type MobileOnboardingDestination =
   | '/'
-  | `/h/${string}`
   | {
       pathname: '/mobile-onboarding'
       params: { steps: string; hostId?: string }
@@ -29,7 +28,7 @@ export function mobileOnboardingDestination(
   hostId?: string
 ): MobileOnboardingDestination {
   if (steps.length === 0) {
-    return hostId ? `/h/${hostId}` : '/'
+    return '/'
   }
   return {
     pathname: '/mobile-onboarding',

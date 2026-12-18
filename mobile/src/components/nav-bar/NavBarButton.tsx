@@ -1,13 +1,7 @@
 import { createContext, type ComponentType, type Ref } from 'react'
-import {
-  Pressable,
-  Text,
-  View,
-  type HostInstance,
-  type StyleProp,
-  type ViewStyle
-} from 'react-native'
+import { Text, View, type HostInstance, type StyleProp, type ViewStyle } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
+import { MotionPressable } from '../MotionPressable'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -59,7 +53,7 @@ export function NavBarButton({
   const styles = useThemedStyles(stylesSheet)
   const iconSize = Icon === ChevronLeft ? BACK_ICON_SIZE : NAV_BAR_ICON_SIZE
   return (
-    <Pressable
+    <MotionPressable
       // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
       style={({ pressed }) => [
         styles.target,
@@ -87,7 +81,7 @@ export function NavBarButton({
           strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
         />
       </View>
-    </Pressable>
+    </MotionPressable>
   )
 }
 

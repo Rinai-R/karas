@@ -59,6 +59,16 @@ export function AutomationWhereRows(props: {
         ]
       : [])
   ]
+  if (targets && projectOptions.length === 0) {
+    return (
+      <ListGroup>
+        <ListRow
+          title={t('automations.mobile.project', 'Project')}
+          value={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+        />
+      </ListGroup>
+    )
+  }
   const workspace = workspaces.find((entry) => entry.worktreeId === draft.workspaceId)
   const existingSection = t('automations.mobile.existingWorkspaces', 'Existing workspaces')
   const workspaceOptions: PickerOption[] = [

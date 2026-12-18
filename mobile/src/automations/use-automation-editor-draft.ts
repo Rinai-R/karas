@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDraftEdits, newAutomationDraft, type AutomationDraft } from './automation-draft'
 import {
+  type AutomationDraftPlace,
   discardAutomationEditorDraft,
   laySavedEdits,
   readAutomationEditorDraft,
@@ -19,11 +20,11 @@ export const SECTION_FIELDS: Record<AutomationEditorSection, readonly string[]> 
 
 /** The editor's form, with the user's unsaved edits kept in a draft row and laid back over it on reopen. */
 export function useAutomationEditorDraft(
-  draftKey: string,
+  draftPlace: AutomationDraftPlace,
   current: MobileAutomation | undefined,
   initialDraft: AutomationDraft | undefined
 ) {
-  const [saved] = useState(() => (initialDraft ? null : readAutomationEditorDraft(draftKey)))
+  const [saved] = useState(() => (initialDraft ? null : readAutomationEditorDraft(draftPlace)))
   const restored = useRef(saved)
   const [draft, setDraft] = useState(
     () => initialDraft ?? { ...newAutomationDraft(current), ...saved }
@@ -31,15 +32,15 @@ export function useAutomationEditorDraft(
   const original = useRef(newAutomationDraft(current))
 
   useEffect(() => {
-    return watchAutomationEditorDraft(draftKey, (edits) => {
+    return watchAutomationEditorDraft(draftPlace, (edits) => {
       restored.current = edits
       setDraft((form) => laySavedEdits(form, original.current, edits))
     })
-  }, [draftKey])
+  }, [draftPlace])
 
   useEffect(() => {
-    saveAutomationEditorDraft(draftKey, automationDraftEdits(original.current, draft))
-  }, [draft, draftKey])
+    saveAutomationEditorDraft(draftPlace, automationDraftEdits(original.current, draft))
+  }, [draft, draftPlace])
 
   return {
     draft,
@@ -47,6 +48,6 @@ export function useAutomationEditorDraft(
     original,
     // The form rebuilt from the host's values, with the saved edits on top.
     withSavedEdits: (form: AutomationDraft): AutomationDraft => ({ ...form, ...restored.current }),
-    discard: () => discardAutomationEditorDraft(draftKey)
+    discard: () => discardAutomationEditorDraft(draftPlace)
   }
 }

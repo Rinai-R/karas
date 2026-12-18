@@ -17,8 +17,8 @@ export function cubicBezierCss(curve: MotionCurve): string {
 export const EASE_OUT_CSS = cubicBezierCss(EASE_OUT)
 export const SHEET_CURVE_CSS = cubicBezierCss(SHEET_CURVE)
 
-export const SHEET_PRESENT_MS = 480
-export const SHEET_DISMISS_MS = 300
+export const SHEET_PRESENT_MS = 300
+export const SHEET_DISMISS_MS = 240
 
 /**
  * Critically damped, so a released sheet, row or panel settles without a bounce. Reanimated 4

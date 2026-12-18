@@ -2703,6 +2703,32 @@
       "signInFailedDetail": "Your browser opened it anyway. Sign in there to continue."
     },
     "mobile": {
+      "link": {
+        "title": "Remote access",
+        "description": "Pair without an account. Your phone tries LAN first, then a direct or relayed connection.",
+        "server": "Pairing server",
+        "start": "Create remote link",
+        "invalidServer": "Enter an HTTPS server address without a path or credentials.",
+        "scan": "Scan or paste the link in Orca Mobile. Enable remote access on your phone, then enter the code it shows.",
+        "copy": "Copy pairing link",
+        "expires": "Expires at {{time}}",
+        "expired": "This link expired. Generate a new one.",
+        "code": "8-digit phone code",
+        "invalidCode": "The code didn’t match. Check your phone and try again.",
+        "wrongCode": "The code didn’t match. Create a new link and scan it again.",
+        "confirm": "Confirm pairing",
+        "online": "Online · Waiting for phone",
+        "connected": "Connected",
+        "lan": "Connected via LAN",
+        "direct": "Connected directly (P2P)",
+        "turn": "Connected via TURN",
+        "relay": "Connected via encrypted relay",
+        "revoke": "Revoke remote access",
+        "remaining": "To remove LAN access too, revoke the phone under Paired devices.",
+        "storage": "Secure storage is unavailable. Unlock your keychain and try again.",
+        "unavailable": "Remote access is unavailable. Check the server address and try again.",
+        "disconnected": "Remote access ended. Pair your phone again."
+      },
       "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN."
     },
     "computerUse": {
@@ -33600,6 +33626,15 @@
       "homeTitle": "Home"
     },
     "settingsView": {
+      "mobileIcon": "Mobile tab icon",
+      "iconPeek": "Peek",
+      "iconIdle": "Idle",
+      "iconCursor": "Cursor",
+      "iconEcho": "Echo",
+      "iconPulse": "Pulse",
+      "iconGlide": "Glide",
+      "iconPixel": "Pixel",
+      "iconGlow": "Glow",
       "pathCopied": "Path copied",
       "computerOnHostFoot": "Its connectors, tools and files live on {{host}}. Settings for all of {{host}}’s bots are in Settings › Bots.",
       "computerFoot": "Its connectors, tools and files live on this computer.",

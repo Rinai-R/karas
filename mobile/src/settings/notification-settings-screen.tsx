@@ -1,6 +1,8 @@
 import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
+import { Bell, Settings } from 'lucide-react-native'
+import { IconWell, LIST_WELL_INSET } from '../components/icons/IconWell'
 import type { NotificationSettingsOperations } from './notification-settings-operations'
 import { ListRow } from '../components/list/ListGroup'
 import type { NotificationPermissionState } from '../notifications/delivery-policy/notification-permissions'
@@ -136,9 +138,16 @@ export default function NotificationsScreen({
       onBack={onBack}
     >
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
-      <SettingsSection first footer={hint}>
+      <SettingsSection
+        first
+        title={t('settings.notificationSettingsScreen.delivery', 'Delivery')}
+        separatorInset={LIST_WELL_INSET}
+        footer={hint}
+      >
         <ListRow
           key="enabled"
+          leading={<IconWell icon={Bell} />}
+          wrapTitle
           title={t(
             'settings.notificationSettingsScreen.enableNotifications',
             'Enable notifications'
@@ -159,6 +168,9 @@ export default function NotificationsScreen({
         {notificationsBlocked ? (
           <ListRow
             key="systemSettings"
+            leading={<IconWell icon={Settings} />}
+            wrapTitle
+            navigates
             title={t('settings.notificationSettingsScreen.openSettings', 'Open Settings')}
             testID="notification-system-settings"
             onPress={openSystemSettings}

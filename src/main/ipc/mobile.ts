@@ -2,6 +2,8 @@ import { formatDeviceKeyFingerprint } from '../runtime/rpc/server/pairing/device
 import { usesLegacyE2EE } from '../runtime/rpc/server/pairing/device-sighting'
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
+import { isFullTrustUIRendererMainFrame } from './ui'
+import { remoteDesktopCommand } from '../remote-link/desktop'
 import type { RuntimeAccessGrant } from '../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import type { MobilePairingConnectionMode } from '../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../shared/remote-runtime/pairing/runtime-pairing-reach'
@@ -66,6 +68,12 @@ export function registerMobileHandlers(
   dependencies: MobileHandlerDependencies = {},
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  ipc.handle('mobile:remoteLink', (event, input: unknown) => {
+    if (!isFullTrustUIRendererMainFrame(event)) {
+      throw new Error('Remote pairing requires a trusted desktop window')
+    }
+    return remoteDesktopCommand(rpcServer, input)
+  })
   const firewallEnvironment = dependencies.firewallEnvironment ?? {
     platform: process.platform,
     isPackaged: app.isPackaged,

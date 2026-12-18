@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect } from 'react'
+import { useRouteShown } from '../navigation/route-shown'
 import { Alert, Linking, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
 import { OrcaMobileWebShellView } from '../../modules/orca-mobile-web-shell/src/index'
 import { parseMobileWebShellLoadState } from '../../modules/orca-mobile-web-shell/src/load-state'
 import { HostRouteNoticeBanner } from '../components/host-connection/HostRouteNoticeBanner'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import { shellStylesSheet as stylesSheet } from './mobile-web-shell-styles'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { botLinkUpdateNeededLine } from '../bots/bot-link-copy'
 import { botLinkDisplayName } from '../bots/bot-link-notice'
@@ -87,6 +89,8 @@ export type MobileWebShellScreenProps = {
   runtime?: MobileWebShellRuntime
   // A native line above the page for what the page itself may be too old to say.
   notice?: string
+  /** A hosted page too old for this route. Rendered instead of opening that page. */
+  minimumPage?: { version: number; fallback: React.ReactNode }
 }
 
 // Key the native view by session id so reducer-requested remounts rebuild the WebView and reinstall every fence; the view has no independent reload.
@@ -98,7 +102,8 @@ export function MobileWebShellScreen({
   onPageLocation,
   onOverlayLoad,
   runtime,
-  notice
+  notice,
+  minimumPage
 }: MobileWebShellScreenProps) {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
@@ -106,6 +111,7 @@ export function MobileWebShellScreen({
   const uiLocale = useMobileUiLocale()
   const insets = useSafeAreaInsets()
   const overlay = onOverlayLoad !== undefined
+  const shown = useRouteShown()
   const router = useRouter()
   const navigation = useNavigation()
   const navigationContainer = useNavigationContainerRef()
@@ -150,7 +156,7 @@ export function MobileWebShellScreen({
   const pageFold = usePageFoldDivision()
   const pageInsets = pageSafeAreaInsets({
     insets: pageFold.safeAreaInsets,
-    topCovered: noticeShown
+    topCovered: noticeShown || route.params?.botHome === '1'
   })
   const readySessionId = state.kind === 'ready' ? state.sessionId : null
   const keyRail = useShellKeyRail({ sessionId: readySessionId, overlay, routeGrants })
@@ -336,7 +342,7 @@ export function MobileWebShellScreen({
 
   // Use navigation screen options to disable this stack entry’s gesture; the router has no such option.
   useShellPageBack({
-    claimed: backClaimed,
+    claimed: shown && backClaimed,
     isFocused: () => navigation.isFocused(),
     sendBack: bridge.sendBack,
     setOptions: navigation.setOptions,
@@ -384,6 +390,9 @@ export function MobileWebShellScreen({
         host={snapshot?.host ?? null}
       />
     )
+  }
+  if (minimumPage && (state.compat.pageVersion ?? 0) < minimumPage.version) {
+    return minimumPage.fallback
   }
   return (
     <View
@@ -436,12 +445,3 @@ export function MobileWebShellScreen({
     </View>
   )
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  shellRoot: {
-    flex: 1,
-    backgroundColor: colors.bgBase
-  },
-  shellView: { flex: 1 },
-  unpaintedOverlay: { opacity: 0 }
-}))

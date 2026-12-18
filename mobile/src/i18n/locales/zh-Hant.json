@@ -171,25 +171,28 @@
       "missingCode": "缺少配對碼"
     },
     "pairConfirm": {
+      "remoteServer": "遠端存取伺服器",
+      "remoteConsent": "區域網路無法使用時，允許此伺服器協助連接你的裝置。通訊全程採用端對端加密。",
+      "enableRemote": "配對並啟用遠端存取",
+      "verifyRemote": "在電腦上輸入此驗證碼",
+      "remoteFailed": "遠端配對失敗。請檢查伺服器位址和網路連線，然後掃描新的配對碼。",
+      "title": "確認配對",
+      "checkIdentity": "請核對位址與金鑰指紋，只與你信任的電腦配對。",
+      "confirmAndPair": "確認一致並配對",
+      "mismatch": "不一致，返回",
       "backToHome": "返回首頁",
       "pairThisComputer": "要與這台電腦配對嗎？",
-      "onlyYourOwn": "請只與你信任的電腦配對。",
       "pairNamedServer": "要與 {{server}} 配對嗎？",
       "connecting": "連線中…",
-      "pairButton": "配對",
       "pairingFailed": "配對失敗：{{error}}",
       "addressLabel": "位址",
       "keyFingerprintLabel": "金鑰指紋"
     },
     "pairScan": {
-      "connecting": "連線中…",
       "invalidPairingCode": "配對碼無效，請從電腦複製後重新貼上",
       "invalidQrCode": "無效的 Orca QR Code",
       "openSettings": "開啟設定",
       "pairingFailed": "配對失敗：{{error}}",
-      "pasteCodeMessage": "複製電腦上 QR Code 下方顯示的配對碼。",
-      "pasteCodePlaceholder": "orca://pair?code=... 或貼上配對碼",
-      "pasteCodeTitle": "貼上配對碼",
       "runtimeAccessLink": "此連結是給另一個 Orca App 使用的。請在電腦上的「設定」→「行動版」中掃描 QR Code，或在伺服器上執行 orca pair --mobile。",
       "couldNotPair": "無法配對",
       "pasteCode": "貼上配對碼",
@@ -634,6 +637,8 @@
       "declineWordsPlan": "或告訴 {{agent}} 要變更什麼…",
       "declineWordsHint": "你的備註會隨 {{option}} 一併傳送",
       "runCommandTitle": "執行此指令？",
+      "pending": "待確認",
+      "allowOnce": "允許這次",
       "allowForSession": "本次工作階段允許",
       "denyAndStop": "拒絕並停止",
       "showAll": "顯示全部",
@@ -2369,6 +2374,14 @@
       "tailscaleHint": "檢查 Tailscale"
     },
     "connectionPathLabel": {
+      "remote": "遠端存取",
+      "p2p": "直連 · P2P",
+      "turn": "遠端 · TURN",
+      "encryptedRelay": "加密中繼",
+      "remoteEnded": "遠端存取已遭撤銷或取代。",
+      "remoteFailed": "遠端連線失敗。",
+      "remotePairAgain": "請使用電腦上的新配對碼重新配對。",
+      "remoteRetry": "請確認電腦已喚醒，且兩台裝置都能連線到遠端存取伺服器。",
       "directLan": "直接連線 · LAN",
       "directTailscale": "直接連線 · Tailscale",
       "directViaLan": "透過 LAN 直接連線",
@@ -2860,6 +2873,25 @@
     }
   },
   "home": {
+    "conversation": {
+      "offline": "離線",
+      "connecting": "連線中…",
+      "pending": "{{count}} 項待確認",
+      "running": "執行中",
+      "paused": "已暫停",
+      "idle": "閒置",
+      "switch": "切換 Bot",
+      "workers_one": "{{count}} 個 Worker 執行中",
+      "workers_other": "{{count}} 個 Worker 執行中",
+      "all": "所有 Bot 和群組對話",
+      "unavailable": "無法開啟此對話。",
+      "workspace": "工作空間",
+      "more": "更多操作",
+      "settings": "Bot 設定",
+      "memory": "記憶",
+      "update": "更新電腦端後即可使用新版 Bot 首頁。",
+      "open": "開啟對話"
+    },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "關閉 Orca {{version}} 更新提示",
       "update": "更新",
@@ -2867,76 +2899,36 @@
       "updateAccessibilityLabel": "Orca {{version}} 已推出，點一下即可更新"
     },
     "emptyState": {
-      "connectComputer": "連線至你的電腦",
-      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
+      "connectComputer": "連線至你的電腦"
     },
     "automationsTab": {
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
       "emptyTitle": "排定代理程式工作",
-      "newAutomation": "新增自動化",
-      "scheduled": "已排定",
       "showFor": "選擇要顯示自動化的電腦",
       "toggleFailed": "無法更新 {{name}}",
       "pairComputer": "請先配對電腦，才能檢視及執行自動化。",
       "needsNewerOrca": "自動化需要較新版本的 Orca。",
       "loading": "正在載入自動化…"
     },
-    "listFooter": {
-      "openTasksOn": "選擇開啟任務的主機"
-    },
-    "listHeader": {
-      "computersHeading": "電腦"
-    },
     "screen": {
       "pairingCheckFailed": "無法檢查配對狀態",
       "tryAgain": "請再試一次。",
       "removeComputerFailed": "無法移除電腦",
       "removeComputerTitle": "移除電腦",
-      "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。",
-      "sameNetworkOnly": "僅能在同一 Wi-Fi 或 Tailscale 下連線。若要隨時隨地連線，請在電腦上登入 Orca 並重新配對。"
-    },
-    "bottomBar": {
-      "newWorkspace": "新工作區"
-    },
-    "sections": {
-      "tasks": "任務"
+      "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。"
     },
     "stats": {
-      "agentTime": "代理程式時間",
-      "agentsSpawned": "已啟動代理程式",
       "days": "{{days}} 天",
-      "heading": "你的統計",
       "hours": "{{hours}} 小時",
-      "minutes": "{{minutes}} 分鐘",
-      "prsCreated": "已建立 PR"
+      "minutes": "{{minutes}} 分鐘"
     },
     "tabs": {
       "automations": "自動化",
-      "feed": "動態",
-      "usage": "用量",
-      "agents": "代理程式",
       "bots": "機器人",
-      "chooseComputer": "{{desktop}}，選擇其他電腦"
-    },
-    "usage": {
-      "active": "使用中",
-      "connectDesktop": "請連線 {{desktop}}，才能查看代理程式帳戶用量。",
-      "emptyTitle": "尚無用量",
-      "refresh": "重新整理用量",
-      "showUsageFor": "選擇要顯示用量的電腦",
-      "updatedAgo": "{{time}}前更新",
-      "updatedJustNow": "剛剛更新",
-      "pairComputer": "請先配對電腦，才能查看代理程式帳戶用量。",
-      "addAccountsOnComputer": "請在電腦上的 Orca 中，前往「設定」→「帳戶」新增帳戶。",
-      "openComputerAccountsHint": "開啟這台電腦的帳戶"
-    },
-    "activeAgents": {
-      "heading": "進行中",
-      "seeAll": "查看所有代理程式"
+      "chooseComputer": "{{desktop}}，選擇其他電腦",
+      "computers": "電腦"
     },
     "bots": {
-      "noBotsTitle": "還沒有機器人",
-      "seeAll": "查看所有機器人",
       "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",
       "offServerBody": "若要啟用，請在 {{desktop}} 上開啟 Orca，前往「設定 › Bots › 在 {{host}} 上啟用機器人」。",
       "offManyTitle": "你的電腦已關閉機器人功能",
@@ -2951,7 +2943,6 @@
         "workers_one": "{{count}} 個工作者",
         "items_one": "{{count}} 個項目"
       },
-      "pairComputer": "請先配對電腦，才能在這裡查看其機器人。",
       "needsNewerOrca": "機器人需要較新版本的 Orca。",
       "search": "搜尋機器人",
       "filterNeedsYou": "只看需要你的機器人",
@@ -2959,16 +2950,61 @@
       "filterPausedLabel": "顯示已暫停的機器人",
       "clearSearchAndFilters": "清除搜尋和篩選",
       "newGroupOn": "在哪台電腦建立新群組",
-      "new": "新機器人或群組"
+      "new": "新機器人或群組",
+      "needsYou": "需要你",
+      "workersWorking_one": "{{count}} 個 Worker 在執行",
+      "workersWorking_other": "{{count}} 個 Worker 在執行"
     },
     "computers": {
-      "pairComputer": "配對電腦"
+      "pairComputer": "配對電腦",
+      "online": "{{count}} 台在線",
+      "encrypted": "端對端加密",
+      "noneOnline": "沒有在線的電腦",
+      "offline": "離線",
+      "lastSeenAt": "上次在線 · {{time}}",
+      "routing": "優先透過 Wi-Fi 或 Tailscale 直連。如果無法直連，且電腦已設定中繼，Orca 會嘗試透過中繼連線。",
+      "paths": "連線方式",
+      "current": "目前使用中",
+      "unavailable": "無法使用",
+      "configured": "已設定",
+      "pending": "{{count}} 項待處理",
+      "workers": "Worker",
+      "device": "裝置",
+      "workspaces": "工作區",
+      "lastConnected": "上次連線",
+      "emptyTitle": "尚無電腦",
+      "emptyBody": "透過中繼、區域網路或掃碼連接電腦，即可遠端控制你的 Bot 與工作階段。",
+      "sameNetworkOnly": "僅在同一 Wi-Fi 或 Tailscale 下可連線。透過中繼連線即可隨時隨地存取。"
     },
     "hostCard": {
       "activeCount": "{{count}} 個使用中",
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
       "workspaceListUnavailable": "工作區清單無法使用"
+    },
+    "title": "Orca",
+    "computersHint": "顯示你的電腦",
+    "computersOnline_one": "{{count}} 台電腦在線",
+    "computersOnline_other": "{{count}} 台電腦在線",
+    "addComputer": {
+      "title": "新增電腦",
+      "relayTitle": "透過中繼連線",
+      "directTitle": "區域網路直連",
+      "remote": "遠端配對",
+      "remoteHint": "使用電腦上顯示的配對碼",
+      "scanQr": "掃碼配對",
+      "scanQrSubtitle": "掃描電腦端「設定 › 手機」中的 QR Code",
+      "directHint": "在同一 Wi-Fi 或 Tailscale 下使用直連配對碼",
+      "relayCheck": "核對配對碼中的中繼位址",
+      "relayUrlLabel": "中繼伺服器",
+      "pairingCodeLabel": "配對碼",
+      "enterCode": "輸入配對碼",
+      "instructions": "在電腦端開啟「設定 → 手機」，複製 QR Code 下方的配對碼。",
+      "directInstructions": "請連上同一 Wi-Fi 或 Tailscale 網路，再貼上電腦產生的僅限直連配對碼。",
+      "relayInstructions": "輸入中繼伺服器的 HTTPS 位址，並貼上電腦端的配對碼。位址須與配對碼中的位址一致。",
+      "directOnly": "此配對碼包含中繼資訊。請使用「遠端配對」或複製僅限直連的配對碼。",
+      "relayMismatch": "請使用此中繼的配對碼，並輸入與其中完全一致的 HTTPS 位址。",
+      "next": "下一步"
     }
   },
   "hooks": {
@@ -3314,6 +3350,8 @@
       "silentName": "Orca 靜音通知"
     },
     "notificationDeliverySection": {
+      "alerts": "通知類型",
+      "quiet": "勿擾模式",
       "onlyWhenAgentNeedsInput": "僅在代理程式需要我時",
       "pauseFooter": "若 7 天未開啟此 App，提醒就會暫停。",
       "onlyWhenAwayFromComputer": "僅在我離開電腦時",
@@ -4820,18 +4858,12 @@
         "footer": "權限提示會使用裝置語言。",
         "systemWithCurrent": "系統（{{language}}）"
       },
-      "usage": {
-        "used": "已用",
-        "remaining": "剩餘",
-        "heading": "用量百分比",
-        "description": "「首頁」和「帳戶」中的用量列會顯示每項限額已用或剩餘多少。設定儲存在此手機上。"
-      },
       "theme": {
         "dark": "深色",
-        "description": "「系統」會使用此裝置的淺色或深色設定。",
+        "description": "選擇「跟隨系統」時，外觀會隨裝置的淺色或深色設定切換。",
         "heading": "主題",
         "light": "淺色",
-        "system": "系統"
+        "system": "跟隨系統"
       },
       "title": "外觀"
     },
@@ -4849,25 +4881,16 @@
     },
     "menuItems": {
       "about": "關於",
-      "chat": "聊天",
+      "chat": "對話",
       "updateAvailable": "有可用更新",
       "appearance": "外觀",
-      "browser": "瀏覽器",
       "notifications": "通知",
-      "terminal": "終端機",
       "troubleshooting": "疑難排解",
       "voice": "語音"
     },
-    "defaultAgentView": {
-      "title": "代理程式預設檢視",
-      "chat": "聊天介面",
-      "tui": "TUI",
-      "chatDescription": "閱讀排版清晰的訊息和程式碼。",
-      "tuiDescription": "在終端機中操控代理程式。"
-    },
     "menuScreen": {
-      "privacyPolicy": "隱私權政策",
-      "support": "支援"
+      "privacyPolicy": "隱私權",
+      "support": "說明"
     },
     "nativeChatText": {
       "heading": "文字",
@@ -4920,7 +4943,16 @@
       "liveFallbackScheduled": "{{reason}} 已安排本機測試。請檢查通知。Orca 執行且保持連線時，可接收即時提醒。",
       "needsNewerOrca": "推播通知需要更新的版本。"
     },
+    "notificationPreview": {
+      "title": "通知預覽",
+      "view": "查看通知預覽",
+      "conversation": "查看對話",
+      "computer": "查看電腦",
+      "empty": "目前沒有來自已配對電腦的通知。",
+      "failed": "無法載入通知，請再試一次。"
+    },
     "notificationSettingsScreen": {
+      "delivery": "通知推播",
       "description": "當代理程式需要你的回應或完成任務時，在此裝置上接收通知。",
       "enableNotifications": "啟用通知",
       "loadFailed": "無法載入通知設定，請再試一次。",
@@ -5012,6 +5044,10 @@
       "bots": "機器人",
       "title": "共用連結",
       "description": "你發布的連結。"
+    },
+    "sections": {
+      "general": "外觀與互動",
+      "system": "系統"
     }
   },
   "sourceControl": {
@@ -6495,9 +6531,7 @@
       "inProgress": "進行中",
       "completed": "已完成",
       "skipped": "已略過",
-      "started": "開始",
       "trigger": "觸發",
-      "output": "輸出",
       "noOutput": "沒有可用輸出。",
       "outputTruncated": "輸出已被主機截斷",
       "loadingRuns": "正在載入執行...",
@@ -6513,6 +6547,20 @@
       "starting": "正在啟動",
       "reuseAgentSession": "重複使用代理程式工作階段",
       "runOnSchedule": "依排程執行 {{name}}",
+      "enabledCount": "已啟用 · {{count}}",
+      "noneEnabled": "沒有啟用的任務",
+      "paused": "已暫停",
+      "details": "自動化詳情",
+      "enableTask": "啟用任務",
+      "runTime": "執行時間",
+      "runAsBot": "執行 Bot",
+      "computer": "電腦",
+      "runHistory": "執行記錄",
+      "runRecord": "執行記錄",
+      "result": "執行結果",
+      "viewBotChat": "查看 Bot 對話",
+      "editTask": "編輯任務",
+      "projectTarget": "使用專案",
       "noNextScheduledRun": "沒有下次排定的執行",
       "instructions": "指示",
       "runNow": "立即執行",
@@ -6531,7 +6579,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "無法驗證原始代理程式窗格。請重新連線後再試。",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "原始代理程式窗格已無法開啟。已儲存的輸出仍保留在此處。",
       "allRuns": "所有執行",
-      "scheduledFor": "排定時間",
       "openAgent": "開啟代理程式",
       "retryHistory": "重試歷程記錄",
       "fullOutputUnavailable": "無法載入完整輸出。",
@@ -6574,8 +6621,6 @@
       "discardChangesMessage": "對此自動化所做的未儲存編輯將會遺失。",
       "discard": "捨棄",
       "keepEditing": "繼續編輯",
-      "on": "開啟",
-      "repeats": "重複",
       "moreActions": "更多操作",
       "noRunsYet": "尚無執行記錄",
       "nextRunToday": "下次執行：今天 {{time}}",
@@ -6611,7 +6656,6 @@
       "noAutomations": "尚無自動化",
       "noAutomationsHint": "排定代理程式在這台電腦上工作。",
       "runNoLongerRetained": "此次執行已不在主機的歷程記錄中。",
-      "status": "狀態",
       "copyRunId": "複製執行 ID",
       "copyFailed": "無法複製",
       "searchRuns": "搜尋執行記錄",
@@ -7015,98 +7059,45 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} 已離線",
-      "offlineMessage": "請重新連線該電腦，以開啟此代理程式。",
-      "actions": "{{title}} 的操作",
-      "workers_one": "{{count}} 個工作者",
-      "workers_other": "{{count}} 個工作者",
-      "noMatches": "沒有符合「{{query}}」的代理程式",
-      "emptyTitle": "沒有執行中的代理程式",
-      "emptyBody": "在任一工作區啟動代理程式，就會顯示在這裡。",
-      "unread": "未讀",
-      "hideWorkers": "隱藏 {{workers}}",
-      "showWorkers": "顯示 {{workers}}",
-      "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
-      "noComputerTitle": "沒有已連線的電腦",
-      "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
-      "loading": "正在載入代理程式…",
-      "showMore": "再顯示 {{shown}} 筆",
-      "remaining": "剩餘 {{left}} 筆",
-      "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
-      "showMoreWorkspaces_other": "再顯示 {{count}} 個工作區",
-      "showMoreProjects_one": "再顯示 {{count}} 個專案",
-      "showMoreProjects_other": "再顯示 {{count}} 個專案",
-      "showMoreAgents_one": "再顯示 {{count}} 個代理程式",
-      "showMoreAgents_other": "再顯示 {{count}} 個代理程式",
-      "showMoreComputers_one": "再顯示 {{count}} 台電腦",
-      "showMoreComputers_other": "再顯示 {{count}} 台電腦"
-    },
-    "actions": {
-      "offlineHint": "所在電腦已離線。",
-      "open": "開啟",
-      "goToWorkspace": "前往工作區",
-      "copyTitle": "複製標題",
-      "copied": "已複製",
-      "copyFailed": "無法複製標題",
-      "markRead": "標為已讀",
-      "markUnread": "標為未讀",
-      "clear": "從清單中清除"
-    },
-    "groupBy": {
-      "status": "狀態",
-      "workspace": "工作區",
-      "project": "專案",
-      "agent": "代理程式",
-      "computer": "電腦"
-    },
-    "options": {
-      "groupBy": "分組依據",
-      "showWorkers": "顯示工作者",
-      "unreadOnly": "僅顯示未讀",
-      "markAllRead": "標記全部已讀",
-      "clearFinished": "清除已完成",
-      "more": "更多"
-    },
-    "search": {
-      "placeholder": "搜尋代理程式"
-    },
-    "sections": {
-      "needsYou": "需要你",
-      "failed": "失敗",
-      "working": "執行中",
-      "done": "已完成",
-      "offline": "離線",
-      "offlineSeenAgo": "離線 · 上次確認：{{ago}}前",
-      "offlineSeenJustNow": "離線 · 上次確認：剛剛",
-      "seenAgo": "上次確認：{{ago}}前",
-      "seenJustNow": "上次確認：剛剛",
-      "clear": "清除",
-      "idle": "閒置",
-      "results": "結果",
-      "needYouCount_one": "{{count}} 個需要你",
-      "needYouCount_other": "{{count}} 個需要你"
+      "unread": "未讀"
     },
     "swipe": {
       "read": "已讀",
-      "unread": "未讀",
-      "clear": "清除"
-    },
-    "activity": {
-      "needsWindow": "無法更新。請在 {{desktop}} 上開啟 Orca。",
-      "failed": "無法更新代理程式清單。"
+      "unread": "未讀"
     },
     "filterSheet": {
       "title": "篩選",
       "activeLabel": "篩選，已套用 {{count}} 項",
       "reset": "重設",
       "done": "完成",
-      "computer": "電腦",
-      "allComputers": "所有電腦",
       "show": "顯示",
       "workers": "工作者"
     }
   },
   "bots": {
+    "workspace": {
+      "title": "工作空間",
+      "switch": "切換 Bot",
+      "topics": "話題",
+      "workers": "Workers",
+      "workerCount_other": "{{count}} 個 Worker",
+      "pending": "待確認",
+      "running": "執行中",
+      "done": "已完成",
+      "history": "已結束",
+      "asking": "等待 Bot 回覆",
+      "recent": "最近活動",
+      "search": "搜尋話題和 Worker",
+      "filter": "篩選 Worker",
+      "filtered": "篩選中",
+      "all": "全部 Worker",
+      "noTopics": "尚無話題",
+      "noTopicsMatch": "沒有符合條件的話題",
+      "empty": "尚無 Worker",
+      "noMatch": "沒有符合條件的 Worker",
+      "openWorker": "開啟 Worker",
+      "unreachableWorker": "這台電腦無法連線到該 Worker。"
+    },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。",

@@ -72,6 +72,17 @@ describe('BotController', () => {
   })
 
   describe('avatar revision', () => {
+    it('keeps a mobile icon through an avatar change without revising the picture on icon picks', async () => {
+      const bot = await bots.create({ name: 'Scout', avatar: mascotAvatar('A1') })
+      const picked = await bots.update(bot.id, { tabIcon: 'glide' })
+      expect(picked.avatarRevision).toBe(bot.avatarRevision)
+      await bots.update(bot.id, { avatar: mascotAvatar('K2') })
+      expect(store.getBots().find((entry) => entry.id === bot.id)?.tabIcon).toBe('glide')
+      expect(JSON.parse(readFileSync(join(botsRoot(), 'scout', 'bot.json'), 'utf8'))).toMatchObject(
+        { tabIcon: 'glide' }
+      )
+      expect((await bots.update(bot.id, { tabIcon: 'default' })).avatar).toBe(mascotAvatar('K2'))
+    })
     it('bumps on every picture, color or outfit write, the same value again included, and not on a rename', async () => {
       const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
       expect(bot.avatarRevision).toBeUndefined()

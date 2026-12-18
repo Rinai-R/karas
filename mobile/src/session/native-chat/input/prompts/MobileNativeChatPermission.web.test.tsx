@@ -10,10 +10,20 @@ import {
 } from './mobile-structured-agent-prompts'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+vi.mock('../../../../components/MotionPressable', async () => ({
+  MotionPressable: (await vi.importActual('react-native-web')).Pressable
+}))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: { getItem: vi.fn() } }))
 vi.mock('lucide-react-native', () => {
   const Icon = () => null
-  return { AlertTriangle: Icon, ArrowUp: Icon, Check: Icon, ChevronDown: Icon, Ellipsis: Icon }
+  return {
+    AlertTriangle: Icon,
+    ArrowUp: Icon,
+    Check: Icon,
+    ChevronDown: Icon,
+    Ellipsis: Icon,
+    ShieldCheck: Icon
+  }
 })
 vi.mock('../../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => translate
@@ -118,7 +128,7 @@ describe('MobileNativeChatPermission', () => {
     expect(container.textContent).toContain('Run this command?')
     expect(texts('[data-testid="native-chat-approval-actions"] [role="button"]')).toEqual([
       'Deny',
-      'Allow'
+      'Allow once'
     ])
     // A short command without a Show all toggle must never be line-clamped.
     expect(container.querySelector('[data-testid="approval-command-toggle"]')).toBeNull()
@@ -134,6 +144,34 @@ describe('MobileNativeChatPermission', () => {
     await vi.waitFor(() => expect(sent).toHaveLength(1))
     expect(sent[0]).toContain('allowForSession')
     expect(onCancel).not.toHaveBeenCalled()
+  })
+
+  it('keeps worker decisions bound to their payloads after placing Deny first', async () => {
+    const sent: string[] = []
+    act(() =>
+      root.render(
+        <MobileNativeChatPermission
+          permission={{
+            title: 'Run this command?',
+            options: [
+              { label: 'Allow', send: 'allow' },
+              { label: 'Deny', send: 'deny', declines: true }
+            ]
+          }}
+          onRespond={async (decision) => {
+            sent.push(decision)
+            return true
+          }}
+        />
+      )
+    )
+    const buttons = container.querySelectorAll<HTMLElement>(
+      '[data-testid="native-chat-approval-actions"] [role="button"]'
+    )
+    expect(buttons[0]?.textContent).toBe('Deny')
+    await act(async () => buttons[0]!.click())
+    click(buttons[1]!)
+    expect(sent).toEqual(['deny'])
   })
 
   it('wires Codex 4-option ⋯ Deny and stop to the host cancel option without duplicating onCancel', async () => {

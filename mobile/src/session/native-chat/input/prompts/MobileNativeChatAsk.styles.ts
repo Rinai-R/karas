@@ -13,7 +13,7 @@ export const PROMPT_CARD_TEXT_INSET = LIST_ROW_PADDING + PROMPT_CARD_MARK_SLOT +
 const FOOTER_HEIGHT = 36
 
 // One card for every question and approval: a title row, one inset group of rows, Not now (+ Send).
-export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
+export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors, scheme) => ({
   // Floats where the composer was, at the composer's inset.
   card: {
     flexShrink: 1,
@@ -24,7 +24,11 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.floating,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.floatingCardBorder,
-    overflow: 'hidden'
+    overflow: 'hidden',
+    boxShadow:
+      scheme === 'dark'
+        ? '0px 8px 24px rgba(3, 6, 14, 0.42)'
+        : '0px 6px 18px rgba(15, 28, 56, 0.08)'
   },
   tabs: {
     flexGrow: 0,
@@ -110,6 +114,8 @@ export const mobileNativeChatAskStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.surface,
     // The mock's group colour in both schemes: sheetGroup is white in light, the card's own colour.
     backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden'
   },
   row: {

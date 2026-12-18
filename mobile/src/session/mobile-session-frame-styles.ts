@@ -6,7 +6,7 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
   // Every tab sits on the chat's ground; only the terminal pane draws its own.
   container: {
     flex: 1,
-    backgroundColor: colors.chatCanvas
+    backgroundColor: colors.backdropTop
   },
   kavInner: {
     flex: 1
@@ -20,7 +20,7 @@ export const mobileSessionFrameStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   sessionChrome: {
-    backgroundColor: colors.chatCanvas
+    backgroundColor: 'transparent'
   },
   contentFrame: {
     flex: 1,

@@ -1,5 +1,7 @@
 import * as z from 'zod'
+import type { DeviceStore } from '../device-store/device-store-contract'
 import {
+  deviceStoreDraftBackend,
   durableDraftRow,
   durableDraftRowKey,
   pageDraftRowBackend,
@@ -9,9 +11,12 @@ import type { AutomationDraft } from './automation-draft'
 
 // Only the fields the user changed are kept, so a field edited elsewhere since then is not reverted.
 export type AutomationDraftEdits = Partial<AutomationDraft>
+/** Where a draft is kept: a page uses its shell-bound store; native binds the paired host's store. */
+export type AutomationDraftPlace = { key: string; hostId?: string; store?: DeviceStore }
 
 const editsSchema = z
   .object({
+    botId: z.string(),
     targetEdited: z.boolean(),
     setupDecisionEdited: z.boolean(),
     name: z.string(),
@@ -46,13 +51,20 @@ type Slot = {
 }
 const slots = new Map<string, Slot>()
 
-/** One row per authority (the paired host, or a server) and automation, `new` for a create. */
-export function automationEditorDraftKey(executionHost?: string, automationId?: string): string {
-  return durableDraftRowKey(
-    'automation',
-    '',
-    `${executionHost ?? 'paired'}:${automationId ?? 'new'}`
-  )
+export function automationEditorDraftPlace(
+  hostId: string,
+  store: DeviceStore | undefined,
+  executionHost?: string,
+  automationId?: string
+): AutomationDraftPlace {
+  return {
+    key: durableDraftRowKey(
+      'automation',
+      '',
+      `${executionHost ?? 'paired'}:${automationId ?? 'new'}`
+    ),
+    ...(store ? { hostId, store } : {})
+  }
 }
 
 /** Lays saved edits over the form, except on fields the user has changed since it opened. */
@@ -67,16 +79,28 @@ export function laySavedEdits(
   return untouched.length ? { ...form, ...Object.fromEntries(untouched) } : form
 }
 
-function slotFor(key: string): Slot {
-  let slot = slots.get(key)
+function slotFor(place: AutomationDraftPlace): Slot {
+  const { key, hostId, store } = place
+  const slotKey = store ? `${hostId}\n${key}` : key
+  let slot = slots.get(slotKey)
   if (!slot) {
     const created: Slot = {
       edits: null,
       dropped: false,
       closed: false,
       onRestore: null,
-      row: durableDraftRow(key, {
-        backend: () => pageDraftRowBackend(key),
+      row: durableDraftRow(slotKey, {
+        backend: () =>
+          store && hostId
+            ? deviceStoreDraftBackend(
+                {
+                  available: () => true,
+                  read: (table, keys) => store.read(hostId, table, keys),
+                  write: (table, ops) => store.write(hostId, table, ops)
+                },
+                key
+              )
+            : pageDraftRowBackend(key),
         snapshot: () => created.edits,
         restore: (saved) => {
           const parsed = editsSchema.safeParse(saved)
@@ -90,22 +114,24 @@ function slotFor(key: string): Slot {
       })
     }
     slot = created
-    slots.set(key, slot)
+    slots.set(slotKey, slot)
   }
   return slot
 }
 
 /** The page's copy: what was read, plus typing kept in memory while the store can't be read. */
-export function readAutomationEditorDraft(key: string): AutomationDraftEdits | null {
-  return slotFor(key).edits
+export function readAutomationEditorDraft(
+  place: AutomationDraftPlace
+): AutomationDraftEdits | null {
+  return slotFor(place).edits
 }
 
 /** Opens the row for an editor: reads it if it hasn't been, and hands saved edits to `onRestore`. */
 export function watchAutomationEditorDraft(
-  key: string,
+  place: AutomationDraftPlace,
   onRestore: (edits: AutomationDraftEdits) => void
 ): () => void {
-  const slot = slotFor(key)
+  const slot = slotFor(place)
   slot.closed = false
   slot.onRestore = onRestore
   void slot.row.load()
@@ -116,8 +142,11 @@ export function watchAutomationEditorDraft(
   }
 }
 
-export function saveAutomationEditorDraft(key: string, edits: AutomationDraftEdits | null): void {
-  const slot = slotFor(key)
+export function saveAutomationEditorDraft(
+  place: AutomationDraftPlace,
+  edits: AutomationDraftEdits | null
+): void {
+  const slot = slotFor(place)
   if (slot.closed) {
     return
   }
@@ -126,13 +155,9 @@ export function saveAutomationEditorDraft(key: string, edits: AutomationDraftEdi
 }
 
 // Discarded edits, and edits the host now holds, must not come back.
-export function discardAutomationEditorDraft(key: string): void {
-  const slot = slotFor(key)
+export function discardAutomationEditorDraft(place: AutomationDraftPlace): void {
+  const slot = slotFor(place)
   slot.dropped ||= slot.row.state() === 'pending'
-  saveAutomationEditorDraft(key, null)
+  saveAutomationEditorDraft(place, null)
   slot.closed = true
-}
-
-export function dropAutomationEditorDraft(executionHost?: string, automationId?: string): void {
-  discardAutomationEditorDraft(automationEditorDraftKey(executionHost, automationId))
 }

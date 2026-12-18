@@ -237,16 +237,16 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     return mobilePairingConnectionModeOf(this.getDevice(deviceId))
   }
 
-  listDevices(options: { fresh?: boolean } = {}): readonly DeviceEntry[] {
-    if (options.fresh) {
-      this.adoptExternalEdits({ fresh: true })
-    }
-    return this.devices
-  }
-
-  validateToken(token: string): DeviceEntry | null {
+  validateToken(token: string, remoteMobileDeviceId?: string): DeviceEntry | null {
     this.adoptExternalEdits()
     const device = findTokenDevice(this.devices, token, this.seenDeviceIds)
+    // Reject before promotion. A remote phone cannot consume another device's exchange token.
+    if (
+      remoteMobileDeviceId !== undefined &&
+      (device?.scope !== 'mobile' || device.deviceId !== remoteMobileDeviceId)
+    ) {
+      return null
+    }
     return device && isExchangeSignIn(device, token) ? this.retirePairingToken(device) : device
   }
 

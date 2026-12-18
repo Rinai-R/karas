@@ -1,12 +1,15 @@
 import type { ReactNode } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChevronLeft } from 'lucide-react-native'
+import { MotionPressable } from '../components/MotionPressable'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/NavBarButton'
 import { ListGroup, LIST_ROW_PADDING, SectionHeader } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { useResponsiveLayout } from '../layout/responsive-layout'
+import { MobileNativeChatBackdrop } from '../session/native-chat/MobileNativeChatBackdrop'
+import { radii, spacing } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 type SettingsNavBarProps = {
@@ -22,23 +25,25 @@ type SettingsNavBarProps = {
 export function SettingsNavBar({ title, onBack, trailing, center }: SettingsNavBarProps) {
   const t = useMobileTranslation()
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
-  // The bar takes the grouped page's grey, so its buttons need the fill that reads on a grey sheet.
+  const colors = useMobileColors()
   return (
-    <NavBarButtonOnSheetContext.Provider value>
-      <NavBar
-        style={settingsScreenStyles.bar}
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('common.back', 'Back')}
-            onPress={onBack}
-          />
-        }
-        title={title}
-        center={center}
-        trailing={trailing}
-      />
-    </NavBarButtonOnSheetContext.Provider>
+    <NavBar
+      grouped
+      style={settingsScreenStyles.bar}
+      leading={
+        <MotionPressable
+          style={settingsScreenStyles.back}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.back', 'Back')}
+          onPress={onBack}
+        >
+          <ChevronLeft size={20} strokeWidth={1.8} color={colors.textPrimary} />
+        </MotionPressable>
+      }
+      title={title}
+      center={center}
+      trailing={trailing}
+    />
   )
 }
 
@@ -59,12 +64,15 @@ export function SettingsScreen({
 }) {
   const settingsScreenStyles = useThemedStyles(settingsScreenStylesSheet)
   const insets = useSafeAreaInsets()
+  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   return (
-    <SafeAreaView style={settingsScreenStyles.container} edges={['top']}>
+    <SafeAreaView style={settingsScreenStyles.container} edges={['top', 'left', 'right']}>
+      <MobileNativeChatBackdrop />
       <SettingsNavBar title={title} onBack={onBack} trailing={trailing} />
       <ScrollView
         contentContainerStyle={[
           settingsScreenStyles.scrollContent,
+          isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' },
           fillContent && settingsScreenStyles.fill,
           { paddingBottom: insets.bottom + spacing.xl }
         ]}
@@ -143,8 +151,19 @@ export function SettingsEmptyRow({ children }: { children: ReactNode }) {
 
 export const settingsScreenStylesSheet = themedStyleSheet((colors) => ({
   container: { flex: 1, backgroundColor: colors.groupedPage },
-  bar: { backgroundColor: colors.groupedPage },
-  scrollContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  bar: { backgroundColor: 'transparent', borderBottomWidth: 0 },
+  back: {
+    marginStart: spacing.md,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.sheetGroup,
+    borderRadius: radii.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  scrollContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   fill: { flexGrow: 1 },
   untitledGap: { marginTop: spacing.lg },
   note: {

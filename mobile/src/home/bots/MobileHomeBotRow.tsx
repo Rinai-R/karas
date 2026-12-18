@@ -24,8 +24,7 @@ const noClock = (): number => 0
 /** A bot or room on Home: the computer's Bots row. */
 export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   row: HomeBotRow
-  divider: boolean
-  /** It sits on Feed's grouped panel, which its status ring matches. */
+  /** It sits on a grouped panel, which its status ring matches. */
   grouped?: boolean
   /** Another row in its list has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
@@ -56,6 +55,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
           { asking: row.asking }
         )
       : { limitText: null, previewPaneKey: undefined }
+  const working = row.kind === 'bot' ? (row.workers?.working ?? 0) : 0
   return (
     <MobileBotRowView
       avatar={
@@ -85,8 +85,15 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       }
       asking={limitText === null && row.kind === 'bot' && row.asking}
       age={row.age}
+      meta={
+        working > 0
+          ? t('home.bots.workersWorking', '{{count}} workers working', {
+              count: working,
+              defaultValue_one: '{{count}} worker working'
+            })
+          : null
+      }
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
-      divider={props.divider}
       onPress={() => props.onOpen(row, previewPaneKey)}
       titleMark={
         row.kind === 'shared' ? (
@@ -98,7 +105,7 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   )
 })
 
-/** Home's bot rows, kept from redrawing while their list is unchanged. */
+/** Home's bot rows, kept from redrawing while their list is unchanged; a group draws no hairlines. */
 export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   rows: readonly HomeBotRow[]
   grouped?: boolean
@@ -106,11 +113,10 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   nameComputer?: ReadonlySet<string>
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
-  return props.rows.map((row, index) => (
+  return props.rows.map((row) => (
     <MobileHomeBotRow
       key={row.key}
       row={row}
-      divider={index > 0}
       grouped={props.grouped}
       nameComputer={props.nameComputer?.has(row.key)}
       onOpen={props.onOpen}
@@ -118,24 +124,15 @@ export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {
   ))
 })
 
-/** More than one computer's rows: stops at the second computer it meets. */
-export function spansComputers(rows: readonly HomeBotRow[]): boolean {
-  const first = rows[0]?.placeKey
-  return rows.some((row) => row.placeKey !== first)
-}
-
-/** The rows' computers, in the order their first rows come. */
-export function homeBotRowsByComputer(
-  rows: readonly HomeBotRow[]
-): { placeKey: string; label: string; rows: HomeBotRow[] }[] {
-  const byPlace = new Map<string, { placeKey: string; label: string; rows: HomeBotRow[] }>()
+/** Keys of the rows another row shares a name with on another computer: their lines name their own. */
+export function homeBotRowsNamingComputer(rows: readonly HomeBotRow[]): ReadonlySet<string> {
+  const placesByTitle = new Map<string, Set<string>>()
   for (const row of rows) {
-    const place = byPlace.get(row.placeKey)
-    if (place) {
-      place.rows.push(row)
-    } else {
-      byPlace.set(row.placeKey, { placeKey: row.placeKey, label: row.hostLabel, rows: [row] })
-    }
+    const places = placesByTitle.get(row.title) ?? new Set<string>()
+    places.add(row.placeKey)
+    placesByTitle.set(row.title, places)
   }
-  return [...byPlace.values()]
+  return new Set(
+    rows.filter((row) => (placesByTitle.get(row.title)?.size ?? 0) > 1).map((row) => row.key)
+  )
 }

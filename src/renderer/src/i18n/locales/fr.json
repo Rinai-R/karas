@@ -2068,6 +2068,32 @@
       "signInFailedDetail": "Votre navigateur l’a ouverte malgré tout. Connectez-vous-y pour continuer."
     },
     "mobile": {
+      "link": {
+        "title": "Accès à distance",
+        "description": "Associez le téléphone sans compte. Il essaie d’abord le réseau local, puis une connexion directe ou relayée.",
+        "server": "Serveur d’association",
+        "start": "Créer un lien à distance",
+        "invalidServer": "Saisissez une adresse de serveur HTTPS sans chemin ni identifiants.",
+        "scan": "Scannez ou collez le lien dans Orca Mobile. Activez l’accès à distance sur le téléphone et saisissez ici le code affiché.",
+        "copy": "Copier le lien d’association",
+        "expires": "Expire à {{time}}",
+        "expired": "Ce lien a expiré. Créez-en un autre.",
+        "code": "Code à 8 chiffres du téléphone",
+        "invalidCode": "Le code ne correspond pas. Vérifiez-le sur le téléphone et réessayez.",
+        "wrongCode": "Le code ne correspond pas. Créez un autre lien et scannez-le à nouveau.",
+        "confirm": "Confirmer l’association",
+        "online": "En ligne · En attente du téléphone",
+        "connected": "Connecté",
+        "lan": "Connecté via le réseau local",
+        "direct": "Connexion directe (P2P)",
+        "turn": "Connecté via TURN",
+        "relay": "Connecté via un relais chiffré",
+        "revoke": "Révoquer l’accès à distance",
+        "remaining": "Pour supprimer aussi l’accès au réseau local, révoquez le téléphone dans Appareils associés.",
+        "storage": "Stockage sécurisé indisponible. Déverrouillez le trousseau et réessayez.",
+        "unavailable": "Accès à distance indisponible. Vérifiez l’adresse du serveur et réessayez.",
+        "disconnected": "L’accès à distance a pris fin. Associez à nouveau le téléphone."
+      },
       "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN."
     },
     "computerUse": {

@@ -193,6 +193,12 @@ function classifyInvalidPairingPayload(raw: unknown): PairingCodeParseFailureRea
   if (!isRecord(raw)) {
     return 'invalid-input'
   }
+  if (isRecord(raw.remote)) {
+    const expiresAt = raw.remote.expiresAt
+    return typeof expiresAt === 'number' && expiresAt <= Date.now()
+      ? 'expired-link'
+      : 'incompatible-payload'
+  }
   if (raw.scope === 'mobile') {
     return 'mobile-only'
   }

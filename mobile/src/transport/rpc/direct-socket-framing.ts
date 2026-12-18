@@ -3,6 +3,7 @@ import {
   PairedE2EEDowngradeError,
   type PairedE2EEFraming
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import type { RelayClientSocket } from '../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
 import {
   PairedE2EEAuthenticationError,
@@ -39,7 +40,7 @@ export type DirectSocketFraming = {
 export function createDirectSocketFraming(args: {
   framing: PairedE2EEFraming
   mayUseLegacy: () => boolean
-  socket: WebSocket
+  socket: RelayClientSocket
   serverPublicKeyB64: string
   deviceToken: string
   authCredential?: PairedE2EEClientCredential

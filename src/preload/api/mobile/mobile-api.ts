@@ -4,8 +4,14 @@ import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 import type { RuntimeAccessGrant } from '../../../shared/remote-runtime/host-catalog/runtime-access-grants'
+import type {
+  RemoteCommand,
+  RemoteStatus
+} from '../../../shared/remote-runtime/remote-link/desktop'
 
 export type MobileApi = {
+  /** Only the local desktop can manage a remote link. */
+  remoteLink?: (command: RemoteCommand) => Promise<RemoteStatus>
   listNetworkInterfaces: () => Promise<{
     interfaces: { name: string; address: string; hasDefaultRoute?: boolean; tunnel?: boolean }[]
   }>

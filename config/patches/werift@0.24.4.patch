@@ -1,0 +1,264 @@
+diff --git a/lib/ice/src/ice.js b/lib/ice/src/ice.js
+--- a/lib/ice/src/ice.js
++++ b/lib/ice/src/ice.js
+@@ -702,7 +702,9 @@
+             await Promise.allSettled(candidatePromises);
+             this.localCandidatesEnd = true;
+         }
+-        this.setState("completed");
++        if (this.state !== "closed") {
++            this.setState("completed");
++        }
+     }
+     appendLocalCandidate(candidate) {
+         this.localCandidates.push(candidate);
+@@ -880,6 +882,8 @@
+         }
+         if (!gatherIceLite && turnServer && turnUsername && turnPassword) {
+             const turnCandidatePromise = (async () => {
++                if (this.state === "closed") return;
++                const { signal } = (this.turnAbort ??= new AbortController());
+                 const turnTransport = this.options.turnTransport ?? "udp";
+                 const protocol = await (0, protocol_2.createStunOverTurnClient)({
+                     address: turnServer,
+@@ -888,10 +892,11 @@
+                 }, {
+                     portRange: this.options.portRange,
+                     interfaceAddresses: this.options.interfaceAddresses,
++                    signal,
+                     transport: turnTransport,
+                     tlsOptions: this.options.turnTlsOptions,
+                 }).catch(async (e) => {
+-                    if (turnTransport === "udp") {
++                    if (!signal.aborted && turnTransport === "udp") {
+                         return await (0, protocol_2.createStunOverTurnClient)({
+                             address: turnServer,
+                             username: turnUsername,
+@@ -899,6 +904,7 @@
+                         }, {
+                             portRange: this.options.portRange,
+                             interfaceAddresses: this.options.interfaceAddresses,
++                            signal,
+                             transport: "tcp",
+                         });
+                     }
+@@ -906,6 +912,10 @@
+                         throw e;
+                     }
+                 });
++                if (signal.aborted) {
++                    await protocol.close();
++                    return;
++                }
+                 this.ensureProtocol(protocol);
+                 this.protocols.push(protocol);
+                 const candidateAddress = protocol.turn.relayedAddress;
+@@ -1107,6 +1117,7 @@
+         // Close the connection.
+         // """
+         this.setState("closed");
++        this.turnAbort?.abort();
+         // # stop consent freshness tests
+         this.stopConsentLifecycle();
+         // # stop check list
+diff --git a/lib/ice/src/turn/protocol.js b/lib/ice/src/turn/protocol.js
+--- a/lib/ice/src/turn/protocol.js
++++ b/lib/ice/src/turn/protocol.js
+@@ -348,7 +348,7 @@
+                         // refresh before expire
+                         const delay = (5 / 6) * exp * 1000;
+                         log("refresh delay", delay, { exp });
+-                        await (0, promises_1.setTimeout)(delay);
++                        await (0, promises_1.setTimeout)(delay, undefined, { signal: this.options.signal });
+                         const request = new message_1.Message(const_1.methods.REFRESH, const_1.classes.REQUEST);
+                         request.setAttribute("LIFETIME", exp);
+                         try {
+@@ -382,6 +382,7 @@
+         this.mappedAddress = response.getAttributeValue("XOR-MAPPED-ADDRESS");
+         const exp = response.getAttributeValue("LIFETIME");
+         log("connect", this.relayedAddress, this.mappedAddress, { exp });
++        this.options.signal?.throwIfAborted();
+         this.refresh(exp);
+     }
+     handleChannelData(data) {
+@@ -478,6 +479,7 @@
+         // Prefer the TURN session integrity key for response verification.
+         const resolvedAddr = await (0, transaction_1.resolveRequestAddress)(addr);
+         const options = (0, transaction_1.buildTransactionOptions)(this.integrityKey, retransmissionsOrOptions, onRequestSent);
++        options.signal ??= this.options.signal;
+         const transaction = new transaction_1.Transaction(request, resolvedAddr, this, options);
+         this.transactions[request.transactionIdHex] = transaction;
+         try {
+@@ -677,7 +679,7 @@
+     writable: true,
+     value: "turn"
+ });
+-async function createTurnClient({ address, username, password }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, transport: transportType, } = {}) {
++async function createTurnClient({ address, username, password }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, signal, transport: transportType, } = {}) {
+     lifetime ?? (lifetime = DEFAULT_ALLOCATION_LIFETIME);
+     transportType ?? (transportType = ssl ? "tls" : "udp");
+     const transport = transportType === "udp"
+@@ -685,11 +687,17 @@
+         : transportType === "tcp"
+             ? await common_1.TcpTransport.init(address)
+             : await common_1.TlsTransport.init(address, tlsOptions);
+-    const turn = new TurnProtocol(address, username, password, lifetime, transport);
+-    await turn.connectionMade();
+-    return turn;
++    const turn = new TurnProtocol(address, username, password, lifetime, transport, { signal });
++    try {
++        signal?.throwIfAborted();
++        await turn.connectionMade();
++        return turn;
++    } catch (error) {
++        await turn.close();
++        throw error;
++    }
+ }
+-async function createStunOverTurnClient({ address, username, password, }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, transport: transportType, } = {}) {
++async function createStunOverTurnClient({ address, username, password, }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, signal, transport: transportType, } = {}) {
+     const turn = await createTurnClient({
+         address,
+         username,
+@@ -700,6 +708,7 @@
+         interfaceAddresses,
+         ssl,
+         tlsOptions,
++        signal,
+         transport: transportType,
+     });
+     const turnTransport = new StunOverTurnProtocol(turn);
+diff --git a/lib/index.mjs b/lib/index.mjs
+--- a/lib/index.mjs
++++ b/lib/index.mjs
+@@ -8070,6 +8070,7 @@
+     this.mappedAddress = response.getAttributeValue("XOR-MAPPED-ADDRESS");
+     const exp = response.getAttributeValue("LIFETIME");
+     log21("connect", this.relayedAddress, this.mappedAddress, { exp });
++    this.options.signal?.throwIfAborted();
+     this.refresh(exp);
+   }
+   handleChannelData(data) {
+@@ -8149,7 +8150,7 @@
+       while (run) {
+         const delay = 5 / 6 * exp * 1e3;
+         log21("refresh delay", delay, { exp });
+-        await setTimeout4(delay);
++        await setTimeout4(delay, void 0, { signal: this.options.signal });
+         const request = new Message(4 /* REFRESH */, 0 /* REQUEST */);
+         request.setAttribute("LIFETIME", exp);
+         try {
+@@ -8175,6 +8176,7 @@
+       retransmissionsOrOptions,
+       onRequestSent
+     );
++    options.signal ??= this.options.signal;
+     const transaction = new Transaction(request, resolvedAddr, this, options);
+     this.transactions[request.transactionIdHex] = transaction;
+     try {
+@@ -8360,6 +8362,7 @@
+   interfaceAddresses,
+   ssl,
+   tlsOptions,
++  signal,
+   transport: transportType
+ } = {}) {
+   lifetime ??= DEFAULT_ALLOCATION_LIFETIME;
+@@ -8370,10 +8373,17 @@
+     username,
+     password,
+     lifetime,
+-    transport
++    transport,
++    { signal }
+   );
+-  await turn.connectionMade();
+-  return turn;
++  try {
++    signal?.throwIfAborted();
++    await turn.connectionMade();
++    return turn;
++  } catch (error) {
++    await turn.close();
++    throw error;
++  }
+ }
+ async function createStunOverTurnClient({
+   address,
+@@ -8385,6 +8395,7 @@
+   interfaceAddresses,
+   ssl,
+   tlsOptions,
++  signal,
+   transport: transportType
+ } = {}) {
+   const turn = await createTurnClient(
+@@ -8399,6 +8410,7 @@
+       interfaceAddresses,
+       ssl,
+       tlsOptions,
++      signal,
+       transport: transportType
+     }
+   );
+@@ -9027,7 +9039,9 @@
+       await Promise.allSettled(candidatePromises);
+       this.localCandidatesEnd = true;
+     }
+-    this.setState("completed");
++    if (this.state !== "closed") {
++      this.setState("completed");
++    }
+   }
+   appendLocalCandidate(candidate) {
+     this.localCandidates.push(candidate);
+@@ -9235,6 +9249,8 @@
+     }
+     if (!gatherIceLite && turnServer && turnUsername && turnPassword) {
+       const turnCandidatePromise = (async () => {
++        if (this.state === "closed") return;
++        const { signal } = (this.turnAbort ??= new AbortController());
+         const turnTransport = this.options.turnTransport ?? "udp";
+         const protocol = await createStunOverTurnClient(
+           {
+@@ -9245,11 +9261,12 @@
+           {
+             portRange: this.options.portRange,
+             interfaceAddresses: this.options.interfaceAddresses,
++            signal,
+             transport: turnTransport,
+             tlsOptions: this.options.turnTlsOptions
+           }
+         ).catch(async (e) => {
+-          if (turnTransport === "udp") {
++          if (!signal.aborted && turnTransport === "udp") {
+             return await createStunOverTurnClient(
+               {
+                 address: turnServer,
+@@ -9259,6 +9276,7 @@
+               {
+                 portRange: this.options.portRange,
+                 interfaceAddresses: this.options.interfaceAddresses,
++                signal,
+                 transport: "tcp"
+               }
+             );
+@@ -9266,6 +9284,10 @@
+             throw e;
+           }
+         });
++        if (signal.aborted) {
++          await protocol.close();
++          return;
++        }
+         this.ensureProtocol(protocol);
+         this.protocols.push(protocol);
+         const candidateAddress = protocol.turn.relayedAddress;
+@@ -9598,6 +9620,7 @@
+   };
+   async close() {
+     this.setState("closed");
++    this.turnAbort?.abort();
+     this.stopConsentLifecycle();
+     if (this.checkList && !this.checkListDone) {
+       this.checkListState.put(

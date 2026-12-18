@@ -13,7 +13,10 @@ export function createMobileDeviceAuthResolvers(
 } {
   return {
     resolveAuthenticatedDevice: (token) => {
-      const device = stores.registry.validateToken(token)
+      const device = stores.registry.validateToken(
+        token,
+        metadata.transport === 'direct' ? metadata.remoteMobileDeviceId : undefined
+      )
       if (!device) {
         return null
       }

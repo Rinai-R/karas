@@ -1,4 +1,6 @@
 import type { MobileRelayEndpoint } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { RemoteBinding } from '../../../src/shared/remote-runtime/remote-link/contract'
+import { deleteRemoteBinding, writeRemoteBinding } from '../host-credentials/remote-binding'
 import { HostProfileSchema } from './host-profile'
 import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-profile'
 
@@ -145,10 +147,16 @@ export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint
 /** Pairing only (a census fences the importers): it creates or re-pairs the whole host. */
 export async function savePairedHost(
   host: HostProfile,
-  options?: { preserveDeviceKey?: boolean }
+  options?: { preserveDeviceKey?: boolean; remoteBinding?: RemoteBinding }
 ): Promise<void> {
   const validated = HostProfileSchema.parse(host)
   const stored = toStoredHostProfile(validated)
+  const binding = options?.remoteBinding
+  if (binding) {
+    stored.remoteAccess = true
+  } else {
+    delete stored.remoteAccess
+  }
   const duplicateHostIds = new Set<string>()
   let updatedExistingHost = false
   let cleanupIntentRecordedBeforeMetadata = false
@@ -172,6 +180,12 @@ export async function savePairedHost(
           )
       } else {
         next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
+      }
+      if (binding) {
+        markHostCredentialWrite(stored.id)
+        await writeRemoteBinding(stored, binding)
+      } else if (hosts[index]?.remoteAccess) {
+        await deleteRemoteBinding(stored.id)
       }
       if (duplicateHostIds.size > 0) {
         if (index === -1) {

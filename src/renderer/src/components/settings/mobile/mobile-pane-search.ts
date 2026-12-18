@@ -61,6 +61,19 @@ export function shouldOpenMobilePairingAddress(searchQuery: string): boolean {
 
 export const getMobilePaneSearchEntries = createLocalizedCatalog(() => [
   {
+    targetSectionId: 'mobile-remote-link',
+    title: translate('settings.mobile.link.title', 'Remote access'),
+    description: translate(
+      'settings.mobile.link.description',
+      'Pair without an account. Your phone tries LAN first, then a direct or relayed connection.'
+    ),
+    keywords: [
+      translate('settings.mobile.link.server', 'Pairing server'),
+      ...translateSearchKeyword('auto.components.settings.mobile.pane.search.6db86f445f', 'mobile'),
+      ...translateSearchKeyword('auto.components.settings.mobile.pane.search.126afc5dbd', 'remote')
+    ]
+  },
+  {
     targetSectionId: MOBILE_SETTING_ANCHORS.pairing,
     title: translate('auto.components.settings.mobile.pane.search.1dcb1d1a11', 'Mobile pairing'),
     description: translate(

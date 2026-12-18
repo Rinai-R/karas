@@ -26,6 +26,10 @@ vi.mock('../../../../i18n/use-mobile-translation', () => ({
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
   useReduceMotion: () => true
 }))
+vi.mock('react-native-reanimated', () => ({
+  default: { View: 'AnimatedView', createAnimatedComponent: (component: unknown) => component },
+  cubicBezier: () => (value: number) => value
+}))
 vi.mock('react-native', () => {
   class AnimatedValue {
     value: number

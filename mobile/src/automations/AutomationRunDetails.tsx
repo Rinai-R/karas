@@ -7,7 +7,9 @@ import {
 } from '../../../src/shared/automations/automation-run-row-words'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, Text, View, type HostInstance } from 'react-native'
-import { Copy, Ellipsis, SquareTerminal } from 'lucide-react-native'
+import { Copy, Ellipsis } from 'lucide-react-native'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import { AutomationAction, AutomationRunIcon } from './AutomationPresentation'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { getAutomationRunContent } from '../../../src/shared/automations/history/automation-run-content'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'
@@ -17,7 +19,6 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
@@ -42,10 +43,11 @@ export function AutomationRunDetails(props: {
   hostId: string
   executionHost?: ExecutionHostId
   connected: boolean
-  history: AutomationRunObservation
+  hostLabel: string
+  onOpenBot?: () => void
+  history: Pick<AutomationRunObservation, 'scope' | 'error' | 'unavailable' | 'selected'>
   /** The page's offline and failure notes, above the run. */
   notes: ReactNode
-  /** The menu's Copied toast, drawn above Open agent's bar. */
   toast: string | null
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -65,7 +67,6 @@ export function AutomationRunDetails(props: {
   const run = full.run
   const runError = automationRunErrorText(run, t)
   const [opening, setOpening] = useState(false)
-  const [barHeight, setBarHeight] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const router = useRouteHandoff()
   const mounted = useRef(false)
@@ -170,8 +171,26 @@ export function AutomationRunDetails(props: {
     { ...run, error: runError },
     t('automations.mobile.noOutput', 'No output content available.')
   )
-  // Open agent shows only when the run's pane can open; a gone pane reads as an error on tap.
-  const canOpen = props.connected && Boolean(run.terminalPaneKey) && Boolean(run.workspaceId)
+  const workspaceId = run.workspaceId
+  const chatId = run.chatSessionId
+  const openChat =
+    chatId && workspaceId
+      ? () =>
+          router.push(
+            hostStackRouteHref(
+              mobileSessionRouteTarget({
+                hostId: props.hostId,
+                worktreeId: workspaceId,
+                paneKey: chatPaneKey(chatId),
+                name: run.workspaceDisplayName ?? run.title,
+                executionHost: props.executionHost
+              })
+            )
+          )
+      : props.onOpenBot
+  const canOpenPane = !!(run.terminalPaneKey && workspaceId)
+  const time = mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)
+  const status = automationRunStatusLabel(run.status, t)
   return (
     <>
       <ScrollView style={styles.screen} contentContainerStyle={styles.grouped}>
@@ -185,37 +204,34 @@ export function AutomationRunDetails(props: {
             )}
           </SettingsNote>
         ) : null}
-        <SettingsSection
-          first
-          footer={runError ? <SettingsNote error>{runError}</SettingsNote> : undefined}
-        >
+        <Text accessibilityRole="header" selectable style={styles.hero}>
+          {run.title}
+        </Text>
+        <Text selectable style={styles.note}>
+          {[time, props.hostLabel].filter(Boolean).join(' · ')}
+        </Text>
+        <SectionHeader title={t('automations.mobile.result', 'Result')} />
+        <ListGroup>
           <ListRow
-            title={t('automations.mobile.status', 'Status')}
-            value={automationRunStatusLabel(run.status, t)}
-          />
-          <ListRow
-            title={
-              run.startedAt !== null
-                ? t('automations.mobile.started', 'Started')
-                : t('automations.mobile.scheduledFor', 'Scheduled for')
-            }
-            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
-          />
-          <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
-          {workspace ? (
-            <ListRow title={t('automations.mobile.workspace', 'Workspace')} value={workspace} />
-          ) : null}
-        </SettingsSection>
-        {output === runError ? null : (
-          <>
-            <SectionHeader title={t('automations.mobile.output', 'Output')} />
-            <ListGroup>
-              <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>
+            leading={<AutomationRunIcon run={run} />}
+            title={status}
+            emphasis="content"
+            wrapTitle
+            detail={
+              <Text
+                selectable
+                style={[
+                  styles.output,
+                  scaledType(13, outputFontScale, 6),
+                  output === runError && styles.warning
+                ]}
+              >
                 {output}
               </Text>
-            </ListGroup>
-          </>
-        )}
+            }
+          />
+        </ListGroup>
+        {runError && runError !== output ? <SettingsNote error>{runError}</SettingsNote> : null}
         {full.failed ? (
           <>
             <SettingsNote error>
@@ -234,26 +250,32 @@ export function AutomationRunDetails(props: {
           <SettingsNote>{truncated}</SettingsNote>
         ) : null}
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
+        {openChat || canOpenPane ? (
+          <View style={styles.actions}>
+            <AutomationAction
+              label={
+                props.onOpenBot
+                  ? t('automations.mobile.viewBotChat', 'View bot chat')
+                  : t('automations.mobile.openAgent', 'Open agent')
+              }
+              busy={opening}
+              disabled={!props.connected}
+              onPress={openChat ?? (() => void openAgent())}
+            />
+          </View>
+        ) : null}
+        <SettingsSection>
+          <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
+          {workspace ? (
+            <ListRow title={t('automations.mobile.workspace', 'Workspace')} value={workspace} />
+          ) : null}
+        </SettingsSection>
       </ScrollView>
-      {canOpen ? (
-        <View
-          style={styles.bottomBar}
-          onLayout={(event) => setBarHeight(event.nativeEvent.layout.height)}
-        >
-          <SheetPrimaryButton
-            label={t('automations.mobile.openAgent', 'Open agent')}
-            icon={SquareTerminal}
-            busy={opening}
-            onPress={() => void openAgent()}
-          />
-        </View>
-      ) : null}
-      <TransientToast message={props.toast} bottomInset={canOpen ? barHeight : 0} />
+      <TransientToast message={props.toast} bottomInset={0} />
     </>
   )
 }
 
-/** The run's bar: its title over its status, and ⋯ with Copy run ID. */
 export function automationRunBar(
   run: MobileAutomationRun,
   onBack: () => void,
@@ -261,7 +283,7 @@ export function automationRunBar(
   t: Translate
 ): AutomationHeaderBar {
   return {
-    page: { title: run.title, subtitle: automationRunStatusLabel(run.status, t), onBack },
+    page: { title: t('automations.mobile.runRecord', 'Run details'), onBack },
     trailing: <AutomationRunMenu runId={run.id} showToast={showToast} />
   }
 }

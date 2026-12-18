@@ -1,22 +1,20 @@
 import { translate } from '../i18n/mobile-i18n'
-import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
+import { automationTarget, assertKnownExtraAgentArgs } from './automation-draft-target'
 import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
 import type { RpcSendParams } from '../../../src/shared/rpc-contract/rpc-send-params'
 import type { MobileAutomation } from './automation-reply-schema'
-import type { AutomationTargets } from './automation-target-inventory'
+import { isBotAgent } from '../../../src/shared/bot-types'
+import type { PhoneBot } from '../bots/host-bots-operations'
+import { automationSetupKey, type AutomationTargets } from './automation-target-inventory'
 import { AutomationDraftValidationError } from './automation-error'
 import { automationSetupRedecided } from './automation-setup-redecision'
-import {
-  automationTargetContext,
-  automationTargetDestination,
-  automationSetupKey,
-  workspaceMatchesSetup
-} from './automation-target-inventory'
+
 import { acceptsAutomationDraftSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-input-gate'
 import { isValidAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-parsing'
 import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '../../../src/shared/automations/launch/automation-precheck'
 
 export type AutomationDraft = {
+  botId?: string
   targetEdited?: boolean
   setupDecisionEdited?: boolean
   name: string
@@ -76,17 +74,6 @@ export function automationDraftEdits(
 
 export function automationDraftChanged(original: AutomationDraft, draft: AutomationDraft): boolean {
   return automationDraftEdits(original, draft) !== null
-}
-
-// The host checks arguments for an agent or surface this build doesn't know.
-function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
-  const { agentId, surface } = draft
-  if (
-    isTuiAgent(agentId) &&
-    (surface === undefined || surface === 'chat' || surface === 'terminal')
-  ) {
-    assertAutomationExtraAgentArgs({ ...draft, agentId, surface })
-  }
 }
 
 export function validateAutomationDraft(
@@ -226,47 +213,36 @@ export function automationDraftPatch(
   return patch.timezone === undefined ? patch : { ...patch, timezoneExplicit: true }
 }
 
-type AutomationTarget = Pick<
-  RpcSendParams<'automation.create'>,
-  'repo' | 'workspaceMode' | 'workspace' | 'runContext' | 'destination'
->
-
-// Retargeting a saved automation keeps its agent, which may be one this build doesn't know.
-function automationTarget(draft: AutomationDraft, targets: AutomationTargets): AutomationTarget {
-  const setup = targets.setups.find((entry) => automationSetupKey(entry) === draft.setupId)
-  if (!setup || !draft.agentId) {
-    throw new AutomationDraftValidationError('project')
-  }
-  assertKnownExtraAgentArgs(draft)
-  const workspace = targets.workspaces.find(
-    (entry) => entry.worktreeId === draft.workspaceId && workspaceMatchesSetup(entry, setup)
-  )
-  if (draft.workspaceMode === 'existing' && !workspace) {
-    throw new AutomationDraftValidationError('workspace')
-  }
-  if (setup.kind === 'folder' && draft.workspaceMode !== 'existing') {
-    throw new AutomationDraftValidationError('workspace')
-  }
-  return {
-    repo: `id:${setup.repoId}`,
-    workspaceMode: draft.workspaceMode,
-    ...(draft.workspaceMode === 'existing' && workspace
-      ? { workspace: `id:${workspace.worktreeId}` }
-      : {}),
-    runContext: automationTargetContext(setup),
-    destination: automationTargetDestination(
-      setup,
-      draft.workspaceMode === 'existing' ? workspace : undefined,
-      targets
-    )
-  }
-}
+export type AutomationCreateTarget = AutomationTargets | Pick<PhoneBot, 'id' | 'agent'>
 
 export function automationCreateParams(
   draft: AutomationDraft,
-  targets: AutomationTargets,
+  targets: AutomationCreateTarget,
   creationKey?: string
 ): RpcSendParams<'automation.create'> {
+  const task = {
+    name: draft.name.trim(),
+    prompt: draft.prompt.trim(),
+    creationKey,
+    rrule: draft.rrule,
+    dtstart: Date.now(),
+    enabled: true,
+    ...(draft.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone
+      ? { timezoneExplicit: true }
+      : {})
+  }
+  if ('agent' in targets) {
+    if (!isBotAgent(targets.agent)) {
+      throw new AutomationDraftValidationError('project')
+    }
+    return {
+      ...task,
+      agentId: targets.agent,
+      bot: { botId: targets.id, runsIn: 'new', resultsTo: 'chat' },
+      workspaceMode: 'existing',
+      timezone: draft.timezone
+    }
+  }
   const target = automationTarget(draft, targets)
   // A new automation's agent picker only offers agents this build knows.
   if (!isTuiAgent(draft.agentId)) {
@@ -274,18 +250,10 @@ export function automationCreateParams(
   }
   return {
     ...editableFields(draft),
+    ...task,
     baseBranch: draft.baseBranch || undefined,
-    name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
     agentId: draft.agentId,
-    creationKey,
-    ...target,
-    rrule: draft.rrule,
-    dtstart: Date.now(),
-    enabled: true,
-    ...(draft.timezone !== Intl.DateTimeFormat().resolvedOptions().timeZone
-      ? { timezoneExplicit: true }
-      : {})
+    ...target
   }
 }
 

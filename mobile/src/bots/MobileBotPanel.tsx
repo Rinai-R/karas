@@ -58,7 +58,7 @@ export type BotPanelOpen =
   | { item: string }
   | { access: string }
   /** Settings, on one of its pages. */
-  | { settings: BotSettingsTarget }
+  | { settings: BotSettingsTarget | undefined }
   | { automation: string }
 
 export function MobileBotPanel(props: {

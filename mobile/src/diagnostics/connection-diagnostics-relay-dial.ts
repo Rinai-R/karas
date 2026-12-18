@@ -5,6 +5,26 @@ import {
 } from '../transport/relay/relay-host-reachability'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { ConnectionLogEntry } from './connection/connection-log-types'
+import type { ConnectionDiagnosis } from './connection-diagnostics-analysis'
+
+export function remoteDialFailure(failure: ConnectionLogEntry, t: Translate): ConnectionDiagnosis {
+  const terminal = failure.detail === 'CONNECTION_REPLACED' || failure.detail === 'DEVICE_REVOKED'
+  return {
+    likelyCause: terminal
+      ? t('connection.connectionPathLabel.remoteEnded', 'Remote access was revoked or replaced.')
+      : t('connection.connectionPathLabel.remoteFailed', 'The remote connection failed.'),
+    nextStep: terminal
+      ? t(
+          'connection.connectionPathLabel.remotePairAgain',
+          'Pair again with a new code from your computer.'
+        )
+      : t(
+          'connection.connectionPathLabel.remoteRetry',
+          'Check that your computer is awake and both devices can reach the remote access server.'
+        ),
+    reportability: 'none'
+  }
+}
 
 // Include the relay close code in the longer copy users paste into bug reports.
 const RELAY_DIAL_ADVICE: Record<

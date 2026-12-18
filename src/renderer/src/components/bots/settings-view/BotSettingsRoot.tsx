@@ -50,6 +50,7 @@ import { useDeleteBot } from '../use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
+import { BotTabIconPicker } from './BotTabIconPicker'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
@@ -332,6 +333,11 @@ export function BotSettingsRoot({
             </Tooltip>
           </div>
         </div>
+        <BotTabIconPicker
+          value={bot.tabIcon}
+          disabled={controlsOff}
+          onPick={(tabIcon) => update({ tabIcon })}
+        />
       </div>
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow

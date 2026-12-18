@@ -42,9 +42,8 @@ export function MobileNativeChatFloatingControls({
   const scale = reducedMotion ? 1 : shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] })
   return (
     <>
-      {/* Rows fade into the canvas under the tabs and above the composer, not at a hard edge. */}
-      {canvasFades ? <MobileEdgeFade edge="top" color={colors.chatCanvas} /> : null}
-      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.chatCanvas} /> : null}
+      {/* Bottom edge fades into the canvas above the composer; top stays open so the backdrop glow never clips. */}
+      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.backdropBottom} /> : null}
       <View pointerEvents="box-none" style={styles.floatingControls}>
         <Animated.View
           pointerEvents={showJumpToTail ? 'box-none' : 'none'}

@@ -171,25 +171,24 @@
       "missingCode": "Eşleştirme kodu eksik"
     },
     "pairConfirm": {
+      "remoteServer": "Uzaktan erişim sunucusu",
+      "remoteConsent": "Yerel ağ kullanılamadığında bu sunucunun cihazlarınızı bağlamasına izin verin. Trafik uçtan uca şifreli kalır.",
+      "enableRemote": "Uzaktan erişimle eşleştir",
+      "verifyRemote": "Bu kodu bilgisayarınıza girin",
+      "remoteFailed": "Uzaktan eşleştirilemedi. Sunucu adresini ve internet bağlantısını kontrol edip yeni bir kod tarayın.",
       "backToHome": "Ana ekrana dön",
       "connecting": "Bağlanılıyor…",
-      "pairButton": "Eşleştir",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
       "pairThisComputer": "Bu bilgisayarla eşleştirilsin mi?",
-      "onlyYourOwn": "Yalnızca güvendiğiniz bir bilgisayarla eşleştirin.",
       "pairNamedServer": "{{server}} ile eşleştirilsin mi?",
       "addressLabel": "Adres",
       "keyFingerprintLabel": "Anahtar parmak izi"
     },
     "pairScan": {
-      "connecting": "Bağlanılıyor…",
       "invalidPairingCode": "Geçerli bir eşleştirme kodu değil — bilgisayarınızdan kopyalayıp yeniden yapıştırın",
       "invalidQrCode": "Geçerli bir Orca QR kodu değil",
       "openSettings": "Ayarları Aç",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
-      "pasteCodeMessage": "Bilgisayarınızda QR kodunun altında gösterilen kodu kopyalayın.",
-      "pasteCodePlaceholder": "orca://pair?code=... veya kodu yapıştırın",
-      "pasteCodeTitle": "Eşleştirme kodunu yapıştır",
       "runtimeAccessLink": "Bu bağlantı başka bir Orca uygulaması için. Bilgisayarınızda Ayarlar → Mobil bölümündeki kodu tarayın veya sunucunuzda orca pair --mobile komutunu çalıştırın.",
       "couldNotPair": "Eşleştirilemedi",
       "pasteCode": "Kodu yapıştır",
@@ -2373,6 +2372,14 @@
       "tailscaleHint": "Tailscale'i kontrol edin"
     },
     "connectionPathLabel": {
+      "remote": "Uzaktan erişim",
+      "p2p": "Doğrudan · P2P",
+      "turn": "Uzak · TURN",
+      "encryptedRelay": "Şifreli aktarma",
+      "remoteEnded": "Uzaktan erişim iptal edildi veya değiştirildi.",
+      "remoteFailed": "Uzaktan bağlantı kurulamadı.",
+      "remotePairAgain": "Bilgisayarınızdaki yeni kodla tekrar eşleştirin.",
+      "remoteRetry": "Bilgisayarınızın uyanık olduğundan ve her iki cihazın da uzaktan erişim sunucusuna ulaşabildiğinden emin olun.",
       "directLan": "Doğrudan · LAN",
       "directTailscale": "Doğrudan · Tailscale",
       "directViaLan": "LAN üzerinden doğrudan",
@@ -2871,76 +2878,35 @@
       "update": "Güncelle"
     },
     "emptyState": {
-      "connectComputer": "Bilgisayarınızı bağlayın",
-      "openSettingsMobile": "Bilgisayarınızda Orca'yı açın, ardından Ayarlar → Mobil bölümüne gidin."
+      "connectComputer": "Bilgisayarınızı bağlayın"
     },
     "automationsTab": {
       "connectDesktop": "Otomasyonları görüntülemek ve çalıştırmak için {{desktop}} ile bağlantı kurun.",
       "emptyTitle": "Ajan işlerini zamanlayın",
-      "newAutomation": "Yeni otomasyon",
-      "scheduled": "Zamanlanmış",
       "showFor": "Otomasyonları gösterilecek masaüstü",
       "toggleFailed": "{{name}} güncellenemedi",
       "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir masaüstü bilgisayarla eşleştirin.",
       "needsNewerOrca": "Otomasyonlar için daha yeni bir sürüm gerekiyor.",
       "loading": "Otomasyonlar yükleniyor…"
     },
-    "listFooter": {
-      "openTasksOn": "Görevlerin Açılacağı Sunucu"
-    },
-    "listHeader": {
-      "computersHeading": "Masaüstleri"
-    },
     "screen": {
       "pairingCheckFailed": "Eşleştirme kontrol edilemedi",
       "tryAgain": "Lütfen tekrar deneyin.",
       "removeComputerFailed": "Sunucu kaldırılamadı",
       "removeComputerTitle": "Sunucuyu Kaldır",
-      "removeComputerMessage": "“{{name}}” kaldırılsın mı? Daha sonra yeniden eşleştirebilirsiniz.",
-      "sameNetworkOnly": "Yalnızca aynı Wi-Fi ağında veya Tailscale üzerinden bağlanır. Her yerden bağlanmak için masaüstünde oturum açıp yeniden eşleştirin"
+      "removeComputerMessage": "“{{name}}” kaldırılsın mı? Daha sonra yeniden eşleştirebilirsiniz."
     },
     "stats": {
-      "agentTime": "Ajan süresi",
-      "agentsSpawned": "Başlatılan ajanlar",
       "days": "{{days}} g",
-      "heading": "İstatistiklerin",
       "hours": "{{hours}} sa",
-      "minutes": "{{minutes}} dk",
-      "prsCreated": "Oluşturulan PR'lar"
+      "minutes": "{{minutes}} dk"
     },
     "tabs": {
       "automations": "Otomasyonlar",
-      "feed": "Akış",
-      "usage": "Kullanım",
-      "agents": "Ajanlar",
       "bots": "Botlar",
       "chooseComputer": "{{desktop}}, başka bir masaüstü seçin"
     },
-    "usage": {
-      "active": "Etkin",
-      "connectDesktop": "Ajan hesabı kullanımını görmek için {{desktop}} ile bağlantı kurun.",
-      "emptyTitle": "Henüz kullanım yok",
-      "refresh": "Kullanımı yenile",
-      "showUsageFor": "Kullanımı gösterilecek masaüstü",
-      "updatedAgo": "{{time}} önce güncellendi",
-      "updatedJustNow": "Az önce güncellendi",
-      "pairComputer": "Ajan hesabı kullanımını görmek için bir masaüstü bilgisayarla eşleştirin.",
-      "addAccountsOnComputer": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin.",
-      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar"
-    },
-    "bottomBar": {
-      "newWorkspace": "Yeni çalışma alanı"
-    },
-    "sections": {
-      "tasks": "Görevler"
-    },
-    "activeAgents": {
-      "heading": "Etkin",
-      "seeAll": "Tüm ajanları gör"
-    },
     "bots": {
-      "noBotsTitle": "Henüz bot yok",
-      "seeAll": "Tüm botları gör",
       "offOneBody": "Botları açmak için {{host}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offServerBody": "{{host}} üzerindeki botları açmak için {{desktop}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offManyTitle": "Bilgisayarlarınızda botlar kapalı",
@@ -2955,7 +2921,6 @@
         "items_one": "{{count}} öğe",
         "items_other": "{{count}} öğe"
       },
-      "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
       "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor.",
       "search": "Botlarda ara",
       "filterNeedsYou": "Yalnızca sizi bekleyenler",
@@ -4831,13 +4796,7 @@
         "light": "Açık",
         "system": "Sistem"
       },
-      "title": "Görünüm",
-      "usage": {
-        "used": "Kullanılan",
-        "remaining": "Kalan",
-        "heading": "Kullanım yüzdeleri",
-        "description": "Ana Sayfa ve Hesaplar’daki kullanım çubukları, her sınırın ne kadarının kullanıldığını veya kaldığını gösterir. Bu ayar telefona kaydedilir."
-      }
+      "title": "Görünüm"
     },
     "browserSettingsScreen": {
       "askEachTime": "Her seferinde sor",
@@ -4854,20 +4813,11 @@
     "menuItems": {
       "about": "Hakkında",
       "appearance": "Görünüm",
-      "browser": "Tarayıcı",
       "notifications": "Bildirimler",
-      "terminal": "Terminal",
       "troubleshooting": "Sorun Giderme",
       "voice": "Ses",
       "chat": "Sohbet",
       "updateAvailable": "Güncelleme mevcut"
-    },
-    "defaultAgentView": {
-      "title": "Varsayılan ajan görünümü",
-      "chat": "Sohbet",
-      "tui": "TUI",
-      "chatDescription": "Biçimli mesajları ve kodu okuyun.",
-      "tuiDescription": "Ajanı terminalden yönetin."
     },
     "menuScreen": {
       "privacyPolicy": "Gizlilik politikası",
@@ -6499,9 +6449,7 @@
       "inProgress": "Devam ediyor",
       "completed": "Tamamlandı",
       "skipped": "Atlandı",
-      "started": "Başladı",
       "trigger": "Tetikleyici",
-      "output": "Çıktı",
       "noOutput": "Gösterilecek çıktı yok.",
       "outputTruncated": "Çıktı ana makine tarafından kısaltıldı",
       "loadingRuns": "Çalıştırmalar yükleniyor…",
@@ -6535,7 +6483,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Özgün aracı bölmesi doğrulanamadı. Yeniden bağlanıp tekrar deneyin.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Özgün aracı bölmesi artık açılamıyor. Kaydedilen çıktı burada kalır.",
       "allRuns": "Tüm çalıştırmalar",
-      "scheduledFor": "Zamanlanan tarih",
       "openAgent": "Aracıyı aç",
       "retryHistory": "Geçmişi yeniden yükle",
       "fullOutputUnavailable": "Çıktının tamamı yüklenemedi.",
@@ -6577,8 +6524,6 @@
       "discardChangesMessage": "Bu otomasyondaki kaydedilmemiş düzenlemeler kaybolacak.",
       "discard": "Değişiklikleri at",
       "keepEditing": "Düzenlemeye devam et",
-      "on": "Açık",
-      "repeats": "Tekrar",
       "moreActions": "Diğer işlemler",
       "noRunsYet": "Henüz çalıştırma yok",
       "nextRunToday": "Sonraki çalıştırma bugün {{time}}",
@@ -6617,7 +6562,6 @@
       "noAutomations": "Henüz otomasyon yok",
       "noAutomationsHint": "Bu bilgisayarda çalışacak bir ajan zamanlayın.",
       "runNoLongerRetained": "Bu çalıştırma artık ana bilgisayarın geçmişinde tutulmuyor.",
-      "status": "Durum",
       "copyRunId": "Çalıştırma kimliğini kopyala",
       "copyFailed": "Kopyalanamadı",
       "searchRuns": "Çalıştırmalarda ara",
@@ -9615,93 +9559,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} çevrimdışı",
-      "offlineMessage": "Bu ajanı açmak için bilgisayarı yeniden bağlayın.",
-      "actions": "{{title}} için işlemler",
-      "workers_one": "{{count}} alt ajan",
-      "workers_other": "{{count}} alt ajan",
-      "noMatches": "“{{query}}” ile eşleşen ajan yok",
-      "emptyTitle": "Çalışan ajan yok",
-      "emptyBody": "Herhangi bir çalışma alanında başlattığınız ajan burada görünür.",
-      "unread": "Okunmadı",
-      "hideWorkers": "Gizle: {{workers}}",
-      "showWorkers": "Göster: {{workers}}",
-      "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
-      "noComputerTitle": "Bağlı bilgisayar yok",
-      "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
-      "loading": "Ajanlar yükleniyor…",
-      "showMore": "{{shown}} tane daha göster",
-      "remaining": "{{left}} kaldı",
-      "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
-      "showMoreWorkspaces_other": "{{count}} çalışma alanı daha göster",
-      "showMoreProjects_one": "{{count}} proje daha göster",
-      "showMoreProjects_other": "{{count}} proje daha göster",
-      "showMoreAgents_one": "{{count}} ajan daha göster",
-      "showMoreAgents_other": "{{count}} ajan daha göster",
-      "showMoreComputers_one": "{{count}} bilgisayar daha göster",
-      "showMoreComputers_other": "{{count}} bilgisayar daha göster"
-    },
-    "actions": {
-      "offlineHint": "Ajanın çalıştığı bilgisayar çevrimdışı.",
-      "open": "Aç",
-      "goToWorkspace": "Çalışma alanına git",
-      "copyTitle": "Başlığı kopyala",
-      "copied": "Kopyalandı",
-      "copyFailed": "Başlık kopyalanamadı",
-      "markRead": "Okundu olarak işaretle",
-      "markUnread": "Okunmadı olarak işaretle",
-      "clear": "Listeden kaldır"
-    },
-    "groupBy": {
-      "status": "Durum",
-      "workspace": "Çalışma alanı",
-      "project": "Proje",
-      "agent": "Ajan",
-      "computer": "Masaüstü"
-    },
-    "options": {
-      "groupBy": "Gruplama ölçütü",
-      "showWorkers": "Alt ajanları göster",
-      "unreadOnly": "Yalnızca okunmamışlar",
-      "markAllRead": "Tümünü okundu işaretle",
-      "clearFinished": "Tamamlananları temizle",
-      "more": "Daha fazla"
-    },
-    "search": {
-      "placeholder": "Ajanlarda ara"
-    },
-    "sections": {
-      "needsYou": "Sizi bekliyor",
-      "failed": "Başarısız",
-      "working": "Çalışıyor",
-      "done": "Tamamlananlar",
-      "offline": "Çevrimdışı",
-      "offlineSeenAgo": "Çevrimdışı · en son {{ago}} önce görüldü",
-      "offlineSeenJustNow": "Çevrimdışı · az önce görüldü",
-      "seenAgo": "{{ago}} önce görüldü",
-      "seenJustNow": "Az önce görüldü",
-      "clear": "Temizle",
-      "idle": "Boşta",
-      "results": "Sonuçlar",
-      "needYouCount_one": "{{count}} sizi bekliyor",
-      "needYouCount_other": "{{count}} sizi bekliyor"
+      "unread": "Okunmadı"
     },
     "swipe": {
       "read": "Okundu",
-      "unread": "Okunmadı",
-      "clear": "Temizle"
-    },
-    "activity": {
-      "needsWindow": "Güncellenemedi. {{desktop}} üzerinde Orca’yı açın.",
-      "failed": "Ajan listesi güncellenemedi."
+      "unread": "Okunmadı"
     },
     "filterSheet": {
       "title": "Filtre",
       "activeLabel": "Filtre, {{count}} etkin",
       "reset": "Sıfırla",
       "done": "Tamam",
-      "computer": "Bilgisayar",
-      "allComputers": "Tüm masaüstü cihazları",
       "show": "Göster",
       "workers": "Alt ajanlar"
     }

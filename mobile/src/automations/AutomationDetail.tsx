@@ -4,8 +4,23 @@ import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useEffect, useRef, useState } from 'react'
-import { View, type HostInstance } from 'react-native'
-import { Ellipsis, History, Pencil, Play, Trash2 } from 'lucide-react-native'
+import { Text, View, type HostInstance } from 'react-native'
+import {
+  Bot,
+  CalendarClock,
+  Ellipsis,
+  Folder,
+  History,
+  Laptop,
+  PanelsTopLeft,
+  Pencil,
+  Trash2,
+  Zap
+} from 'lucide-react-native'
+import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import type { PhoneBot } from '../bots/host-bots-operations'
+import { AutomationAction, AutomationIcon } from './AutomationPresentation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   loadAutomationTargets,
@@ -15,15 +30,14 @@ import {
 } from './automation-target-inventory'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { automationNextRunShortLabel } from './automation-next-run-label'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { useMobilePendingControl } from '../components/controls/use-mobile-pending-control'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import { automationScheduleText } from './automation-schedule-label'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import type { MobileAutomationRow } from './automation-reply-schema'
@@ -35,6 +49,10 @@ export function AutomationDetail(props: {
   client: RpcClient | null
   disabled: boolean
   projectName: string | undefined
+  hostLabel: string
+  bot?: PhoneBot
+  onOpenBot?: () => void
+  onOpenHost?: () => void
   onToggle: (enabled: boolean) => void
   /** Opens the editor on the section a row shows. */
   onEdit: (section: AutomationEditorSection) => void
@@ -42,7 +60,8 @@ export function AutomationDetail(props: {
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { automation, item } = props.row
-  const client = props.client
+  const styles = useThemedStyles(automationStylesSheet)
+  const client = automation.bot ? null : props.client
   const [inventory, setInventory] = useState<{
     client: RpcClient
     generation: number | undefined
@@ -128,21 +147,38 @@ export function AutomationDetail(props: {
   const unavailable = t('automations.mobile.unavailable', 'Unavailable')
   const editable = !props.disabled && item.selector.kind !== 'orphan'
   const drill = (section: AutomationEditorSection) =>
-    editable ? { picker: true, onPress: () => props.onEdit(section) } : {}
+    editable ? { navigates: true, onPress: () => props.onEdit(section) } : {}
+  const computer =
+    owner.kind === 'ssh'
+      ? targets?.sshTargets.find(
+          (target) => target.id === owner.targetId && target.generation === owner.targetGeneration
+        )?.label
+      : props.hostLabel
+  const openComputer = owner.kind === 'self' ? props.onOpenHost : undefined
+  const schedule = automationScheduleText(automation, t, intlLocale)
   return (
     <>
-      {item.selector.kind === 'orphan' ? (
-        <SettingsNote error>{automationOrphanIssueText(item.selector.issue, t)}</SettingsNote>
+      <Text accessibilityRole="header" selectable style={styles.hero}>
+        {automation.name}
+      </Text>
+      <Text style={styles.note} selectable>
+        {automation.prompt}
+      </Text>
+      {owner.kind === 'orphan' ? (
+        <SettingsNote error>{automationOrphanIssueText(owner.issue, t)}</SettingsNote>
       ) : null}
-      <SettingsSection first>
+      <ListGroup style={styles.facts} separatorInset={58}>
         <ListRow
-          title={t('automations.mobile.on', 'On')}
+          leading={<AutomationIcon icon={Zap} />}
+          title={t('automations.mobile.enableTask', 'Enable automation')}
           accessory={
             <MobileSwitch
               accessibilityLabel={t(
                 'automations.mobile.runOnSchedule',
                 'Run {{name}} on schedule',
-                { name: automation.name }
+                {
+                  name: automation.name
+                }
               )}
               value={automation.enabled}
               onValueChange={props.onToggle}
@@ -150,41 +186,63 @@ export function AutomationDetail(props: {
             />
           }
         />
-      </SettingsSection>
-      <SettingsSection title={t('automations.mobile.schedule', 'Schedule')}>
         <ListRow
-          title={t('automations.mobile.repeats', 'Repeats')}
-          value={automationScheduleText(automation, t, intlLocale)}
+          leading={<AutomationIcon icon={CalendarClock} />}
+          title={t('automations.mobile.runTime', 'Run time')}
+          value={schedule}
+          accessibilityLabel={`${schedule}, ${automationNextRunShortLabel(automation, t, intlLocale)}`}
           {...drill('when')}
         />
+        {automation.bot ? (
+          <ListRow
+            leading={
+              props.bot ? (
+                <MobileBotAvatar avatar={mobileBotAvatarSource(props.bot)} size={30} circular />
+              ) : (
+                <AutomationIcon icon={Bot} />
+              )
+            }
+            title={t('automations.mobile.runAsBot', 'Run as bot')}
+            value={props.bot?.name ?? unavailable}
+            onPress={props.onOpenBot}
+            navigates={!!props.onOpenBot}
+          />
+        ) : (
+          <ListRow
+            leading={<MobileAgentIcon agentId={automation.agentId} size={30} />}
+            title={t('automations.mobile.agent', 'Agent')}
+            value={mobileTuiAgentLabel(automation.agentId)}
+            {...drill('where')}
+          />
+        )}
         <ListRow
-          title={t('automations.mobile.agent', 'Agent')}
-          value={mobileTuiAgentLabel(automation.agentId)}
-          valueIcon={<MobileAgentIcon agentId={automation.agentId} size={13} />}
-          {...drill('where')}
+          leading={<AutomationIcon icon={Laptop} />}
+          title={t('automations.mobile.computer', 'Computer')}
+          value={computer || unavailable}
+          navigates={!!openComputer}
+          onPress={openComputer}
         />
-        <ListRow
-          title={t('automations.mobile.project', 'Project')}
-          value={props.projectName ?? setup?.label ?? unavailable}
-          {...drill('where')}
-        />
-        <ListRow
-          title={t('automations.mobile.workspace', 'Workspace')}
-          value={
-            automation.workspaceMode === 'existing'
-              ? workspace?.displayName || unavailable
-              : t('automations.mobile.newEachRun', 'New each run')
-          }
-          {...drill('where')}
-        />
-      </SettingsSection>
-      <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
-        <ListRow
-          title={automation.prompt}
-          wrapTitle
-          onPress={editable ? () => props.onEdit('prompt') : undefined}
-        />
-      </SettingsSection>
+        {!automation.bot ? (
+          <ListRow
+            leading={<AutomationIcon icon={Folder} />}
+            title={t('automations.mobile.project', 'Project')}
+            value={props.projectName ?? setup?.label ?? unavailable}
+            {...drill('where')}
+          />
+        ) : null}
+        {!automation.bot ? (
+          <ListRow
+            leading={<AutomationIcon icon={PanelsTopLeft} />}
+            title={t('automations.mobile.workspace', 'Workspace')}
+            value={
+              automation.workspaceMode === 'existing'
+                ? workspace?.displayName || unavailable
+                : t('automations.mobile.newEachRun', 'New each run')
+            }
+            {...drill('where')}
+          />
+        ) : null}
+      </ListGroup>
     </>
   )
 }
@@ -196,18 +254,15 @@ type DetailMenuActions = {
   onDelete: () => void
 }
 
-/** The detail's bar: the automation's name over its next run, and ⋯. */
 export function automationDetailBar(
   row: MobileAutomationRow,
   onBack: () => void,
   actions: DetailMenuActions,
-  t: Translate,
-  intlLocale: string
+  t: Translate
 ): AutomationHeaderBar {
   return {
     page: {
-      title: row.automation.name,
-      subtitle: automationNextRunShortLabel(row.automation, t, intlLocale),
+      title: t('automations.mobile.details', 'Automation details'),
       onBack
     },
     trailing: <AutomationDetailMenu {...actions} name={row.automation.name} />
@@ -278,19 +333,28 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
   )
 }
 
-/** Run now, the detail's one action, in the bar at the foot of the screen. */
-export function AutomationRunNowBar(props: { disabled: boolean; onRun: () => Promise<boolean> }) {
+export function AutomationRunNowBar(props: {
+  disabled: boolean
+  canRun: boolean
+  onRun: () => Promise<boolean>
+  onEdit: () => void
+}) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(automationStylesSheet)
   const control = useMobilePendingControl<'run'>()
   return (
-    <View style={styles.bottomBar}>
-      <SheetPrimaryButton
+    <View style={styles.actions}>
+      <AutomationAction
+        primary
         label={t('automations.mobile.runNow', 'Run now')}
-        icon={Play}
         busy={control.pending === 'run'}
-        disabled={props.disabled}
+        disabled={props.disabled || !props.canRun}
         onPress={() => void control.run('run', props.onRun)}
+      />
+      <AutomationAction
+        label={t('automations.mobile.editTask', 'Edit task')}
+        disabled={props.disabled}
+        onPress={props.onEdit}
       />
     </View>
   )

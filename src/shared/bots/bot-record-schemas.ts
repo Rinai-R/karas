@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { BOT_TAB_ICONS } from './bot-tab-icons'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -164,6 +165,7 @@ export const BotSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
+    tabIcon: z.enum(BOT_TAB_ICONS).optional().catch(undefined),
     /** What the mascot wears; absent or null, nothing. Kept as stored: one this version doesn't know draws
      *  as none (wornBotOutfit) but survives a save, for the version that added it. */
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),

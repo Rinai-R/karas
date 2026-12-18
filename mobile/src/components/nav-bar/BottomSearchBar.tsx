@@ -72,6 +72,8 @@ type BottomSearchBarProps = {
   /** Whether the field holds a search; defaults to non-empty text. False for a seeded default query. */
   hasSearch?: boolean
   editable?: boolean
+  /** Focuses the field as the bar appears, for a bar a search key opens. */
+  autoFocus?: boolean
   accessibilityLabel?: string
   /** Pinned under a sheet's page: the sheet insets its sides and rides the keyboard, and the fade is the sheet's colour. */
   inSheet?: boolean
@@ -96,6 +98,7 @@ export function BottomSearchBar({
   onClear,
   hasSearch,
   editable,
+  autoFocus,
   accessibilityLabel,
   inSheet = false,
   grouped = false,
@@ -201,6 +204,7 @@ export function BottomSearchBar({
             // Close beside the field is the one way out; a second X inside it read as the same button.
             showClear={false}
             editable={editable}
+            autoFocus={autoFocus}
             accessibilityLabel={accessibilityLabel}
             style={styles.field}
           />

@@ -39,6 +39,7 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
   return {
     id,
     name,
+    ...(host.remoteAccess ? { remoteAccess: host.remoteAccess } : {}),
     ...(personalName !== undefined ? { personalName } : {}),
     ...(lastKnownMachineName !== undefined ? { lastKnownMachineName } : {}),
     ...(lastKnownHostPlatform !== undefined ? { lastKnownHostPlatform } : {}),

@@ -1,11 +1,14 @@
 import { useRef, useSyncExternalStore } from 'react'
+import { useLocalSearchParams } from 'expo-router'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
 import { ChevronLeft, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
+import { GlassSurface } from '../components/glass/GlassSurface'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
+import { useChatGlassTarget } from './native-chat/chat-glass-target-context'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
@@ -13,7 +16,7 @@ import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { MobileSessionTitleBlock } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
-import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import {
   useMobileSessionTabSummaries,
@@ -24,27 +27,47 @@ import { useNow } from '../hooks/use-now'
 import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
-/** One 52 pt bar: back, the open tab (the workspace under it), ⋯ (a bot's Items), and the tab count that opens the sidebar. */
-export function MobileSessionHeader({
-  controller,
-  summaries,
-  sidebar,
-  connectionIssue
-}: {
+type HeaderProps = {
   controller: MobileSessionController
-  summaries: MobileSessionTabSummaryChannel
   sidebar: MobileSessionSidebar
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
-}) {
+}
+
+export function MobileSessionHeader({
+  summaries,
+  ...props
+}: HeaderProps & { summaries: MobileSessionTabSummaryChannel }) {
+  const { controller } = props
+  const embedded = useLocalSearchParams<{ botHome?: string }>().botHome === '1'
+  // Embedded chats hide the bar, but their sidebar and split panes still need live summaries.
+  const now = useNow(60_000, controller.visibleTabs.length > 0)
+  const tabs = useMobileSessionTabSummaries(
+    controller,
+    controller.routeBot?.bot ?? null,
+    now,
+    controller.nativeChatController.nativeChatPreWorkAgent
+  )
+  usePublishTabSummaries(summaries, tabs)
+  return embedded ? null : <SessionBar {...props} tabs={tabs} />
+}
+
+function SessionBar({
+  controller,
+  tabs,
+  sidebar,
+  connectionIssue
+}: HeaderProps & { tabs: readonly MobileSessionTabSummary[] }) {
   const styles = useThemedStyles(stylesSheet)
+  const actionStyles = useThemedStyles(actionStylesSheet)
+  const glassTarget = useChatGlassTarget()
   const t = useMobileTranslation()
   const {
     hostId,
@@ -91,15 +114,6 @@ export function MobileSessionHeader({
   const topChrome = useTopChromeSpace()
   // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
-  // The clock only re-reads agent states; with no tabs there is nothing to age.
-  const now = useNow(60_000, controller.visibleTabs.length > 0)
-  const tabs = useMobileSessionTabSummaries(
-    controller,
-    routeBot?.bot ?? null,
-    now,
-    controller.nativeChatController.nativeChatPreWorkAgent
-  )
-  usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
   const swipe = useMobileSessionTabSwipe(tabs, activeSessionTabId, controller.switchSessionTab)
   // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
@@ -213,9 +227,21 @@ export function MobileSessionHeader({
             edges={topChrome.space ? [] : ['top']}
           >
             <NavBar
-              leading={leading}
-              center={title}
-              trailing={trailing}
+              leading={
+                <GlassSurface target={glassTarget} radius={22}>
+                  <View style={actionStyles.btnFrame}>{leading}</View>
+                </GlassSurface>
+              }
+              center={
+                <GlassSurface target={glassTarget} radius={22}>
+                  <View style={[actionStyles.btnFrame, actionStyles.titleFrame]}>{title}</View>
+                </GlassSurface>
+              }
+              trailing={
+                <GlassSurface target={glassTarget} radius={22}>
+                  <View style={actionStyles.btnFrame}>{trailing}</View>
+                </GlassSurface>
+              }
               style={barStyles.inChrome}
             />
             {showRefreshLine ? <NavBarRefreshLine /> : null}
@@ -232,9 +258,27 @@ export function MobileSessionHeader({
 }
 
 const barStyles = StyleSheet.create({
-  // The session chrome already draws the background.
+  // Transparent bar over the Glacial Slate backdrop with generous top/bottom breathing room.
   inChrome: {
     backgroundColor: 'transparent',
-    borderBottomWidth: 0
+    borderBottomWidth: 0,
+    paddingTop: 4,
+    paddingBottom: 6
   }
 })
+
+const actionStylesSheet = themedStyleSheet(() => ({
+  btnFrame: {
+    width: 44,
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  titleFrame: {
+    width: undefined,
+    minWidth: 168,
+    height: 44,
+    paddingHorizontal: 20
+  }
+}))

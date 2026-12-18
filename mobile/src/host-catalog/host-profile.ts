@@ -30,6 +30,8 @@ export type HostProfile = {
   lastConnected: number
   /** Relay routing, joined from the overlay; only `setRelayRouting` and pairing write it. */
   relay?: MobileRelayEndpoint
+  /** Opt-in only. Identity keys and tokens stay in the native keychain. */
+  remoteAccess?: true
 }
 
 export type HostDirectEndpointOrigin = 'host' | 'manual'
@@ -61,6 +63,7 @@ export const HostProfileSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   ...hostNameIdentityFields,
+  remoteAccess: z.literal(true).optional(),
   endpoint: z.string().min(1),
   directEndpointOrigin: directEndpointOriginField,
   deviceToken: z.string().min(1),
@@ -74,6 +77,7 @@ export const StoredHostProfileSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   ...hostNameIdentityFields,
+  remoteAccess: z.literal(true).optional(),
   endpoint: z.string().min(1),
   directEndpointOrigin: directEndpointOriginField,
   publicKeyB64: z.string().min(1),

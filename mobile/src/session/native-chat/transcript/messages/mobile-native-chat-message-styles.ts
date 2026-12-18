@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-export const TEXT_SIZE = 17
+export const TEXT_SIZE = 15.5
 export const CHAT_PROSE_SCALE = 1.25
 
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
@@ -66,13 +66,14 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm
   },
   userBubble: {
-    maxWidth: '88%',
+    maxWidth: '84%',
     backgroundColor: colors.chatUserSurface,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.chatUserBorder,
-    borderRadius: radii.surface,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    borderRadius: 20,
+    borderBottomRightRadius: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10
   },
   hostNotice: {
     color: colors.textMuted

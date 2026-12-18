@@ -1,6 +1,7 @@
 import { usesLegacyE2EE, withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
 import { DeviceRegistryStore } from './device-registry-store'
-import type { DeviceEntry } from './device-entry'
+import { isExpiredPairingOffer, type DeviceEntry } from './device-entry'
+import { hashPairingToken } from './device-token-hash'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { expiredPairingOffers, pendingPairingOffers } from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
@@ -22,6 +23,36 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
   /** Dirty generation of the newest urgent change queued during a flush; stale once persisted. */
   private queuedUrgentGeneration = 0
   private readonly queuedTimestampOnlyDeviceIds = new Set<string>()
+
+  listDevices(options: { fresh?: boolean } = {}): readonly DeviceEntry[] {
+    if (options.fresh) {
+      this.adoptExternalEdits({ fresh: true })
+    }
+    return this.devices
+  }
+
+  /** The combined QR contains an independent ticket, unknown to LAN auth until the owner approves. */
+  activateRemoteMobileTicket(deviceId: string, deviceToken: string): boolean {
+    this.adoptExternalEdits({ fresh: true })
+    const row = this.getDevice(deviceId)
+    if (
+      row?.scope !== 'mobile' ||
+      !row.ticket ||
+      row.lastSeenAt !== 0 ||
+      this.seenDeviceIds.has(deviceId) ||
+      row.parentDeviceId ||
+      row.relayBinding ||
+      isExpiredPairingOffer(row, Date.now())
+    ) {
+      return false
+    }
+    const tokenHash = hashPairingToken(deviceToken)
+    if (!this.replaceRow(deviceId, ({ token: _token, ...device }) => ({ ...device, tokenHash }))) {
+      return false
+    }
+    this.dropSessionTokens([deviceId])
+    return this.matchesDeviceToken(deviceId, deviceToken)
+  }
 
   /** A paired client's offers only when `createdByDeviceId` is given; the owner's call sees every one. */
   listPendingDevices(scope: DeviceScope, createdByDeviceId?: string): DeviceEntry[] {

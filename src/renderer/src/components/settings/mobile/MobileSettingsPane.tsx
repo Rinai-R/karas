@@ -2,6 +2,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { MobilePane } from './MobilePane'
+import { MobileRemoteLink } from './pairing/MobileRemoteLink'
 import { RemoteMobilePairingPane } from './pairing/RemoteMobilePairingPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import {
@@ -117,6 +118,10 @@ export function MobileSettingsPane({
               environmentId={remoteEnvironmentId}
             />
           )
+        ) : !isPairedWebClientWindow() && window.api.mobile.remoteLink ? (
+          <MobileRemoteLink invoke={window.api.mobile.remoteLink}>
+            <MobilePane />
+          </MobileRemoteLink>
         ) : (
           <MobilePane />
         )}

@@ -6,64 +6,83 @@ import { codeFontFamily } from './mobile-code-font'
 export type MobileColorScheme = 'light' | 'dark'
 
 const darkColors = {
-  // --background, --sidebar, --secondary, --border
-  bgBase: '#0a0a0a',
-  bgPanel: '#171717',
-  bgRaised: '#262626',
-  borderSubtle: 'rgba(255, 255, 255, 0.07)',
+  // Deep slate surfaces and cool hairlines.
+  bgBase: '#11141B',
+  bgPanel: '#1A202C',
+  bgRaised: '#252C3A',
+  borderSubtle: 'rgba(220, 232, 255, 0.09)',
   // Hairlines between rows; borderSubtle stays for card edges.
-  separator: 'rgba(255, 255, 255, 0.07)',
-  editorSurface: '#1e1e1e',
-  // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
-  sheetSurface: '#171717',
-  sheetGroup: '#262626',
-  // A page of grouped rows (Settings): the screen's own black in dark.
-  groupedPage: '#0a0a0a',
-  // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
-  translucentFill: 'rgba(120, 120, 128, 0.36)',
-  // --chat-composer-surface painted over --chat-canvas, and --chat-composer-border.
-  composerSurface: '#1f1f1f',
-  composerBorder: 'rgba(250, 250, 250, 0.09)',
-  composerControl: '#262626',
+  separator: 'rgba(220, 232, 255, 0.07)',
+  editorSurface: '#191F2B',
+  // Sheets sit a step above the screen, their groups a step above the sheet.
+  sheetSurface: '#171C26',
+  sheetGroup: 'rgba(32, 39, 51, 0.90)',
+  // A page of grouped rows (Home / Settings): deep slate canvas.
+  groupedPage: '#141821',
+  backdropTop: '#181D26',
+  backdropBottom: '#11141B',
+  backdropGlow: '#789ADA',
+  // A translucent cool grey that reads on any surface: off switches, chips, picked segments.
+  translucentFill: 'rgba(130, 148, 178, 0.28)',
+  // Chrome floating over a scrolling page (Home's tab bar).
+  floatingChromeFill: 'rgba(30, 36, 48, 0.88)',
+  // Over a blur the chrome is a thin veil of the panel colour; over refracting glass, thinner still.
+  glassVeil: 'rgba(32, 39, 51, 0.72)',
+  glassVeilClear: 'rgba(32, 39, 51, 0.68)',
+  // Subtle rim light refracting glass draws along its edge (#rrggbbaa, read by the native side).
+  glassRim: '#dce8ff14',
+  // Selected tab capsule wash inside the floating tab bar.
+  tabActiveFill: 'rgba(220, 232, 255, 0.12)',
+  // Subtle neutral icon container wash on grouped rows.
+  iconWellFill: 'rgba(220, 232, 255, 0.08)',
+  // Top-edge highlight inside grouped cards and empty-state medallions.
+  cardTopRim: 'rgba(220, 232, 255, 0.10)',
+  // Glacial Slate composer surface matching Home & Settings floating chrome.
+  composerSurface: '#1E2634',
+  composerBorder: 'rgba(220, 232, 255, 0.12)',
+  composerControl: '#273144',
   // A floating card's hairline edge (the answer card), a step stronger than the composer's.
-  floatingCardBorder: 'rgba(250, 250, 250, 0.16)',
+  floatingCardBorder: 'rgba(220, 232, 255, 0.16)',
   // The approval card: a surface clearly off the chat, an inset for the command, filled answer rows,
   // its quieter text, and a Deny label that keeps 4.5:1 on the row fill.
-  answerCardSurface: '#2e2e2e',
-  answerCardBorder: '#4d4d4d',
-  answerCardInset: '#1f1f1f',
-  answerCardRow: '#3c3c3c',
-  answerCardTextSecondary: '#cdcdcd',
+  answerCardSurface: '#1E2634',
+  answerCardBorder: 'rgba(220, 232, 255, 0.16)',
+  answerCardInset: '#141923',
+  answerCardRow: '#263042',
+  answerCardTextSecondary: '#B7C2D4',
   answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
-  choiceBorder: 'rgba(255, 255, 255, 0.34)',
+  choiceBorder: 'rgba(220, 232, 255, 0.44)',
   choiceSelectedFill: 'rgba(134, 239, 172, 0.08)',
   // A small filled pill on a card (a queued row's Steer): light needs more than bgRaised to read on white.
-  cardPillFill: '#262626',
+  cardPillFill: '#273144',
   // A text field's edge, 3:1 on the screen, a sheet and a sheet group (WCAG 1.4.11): desktop's dark --ring.
   inputBorder: '#737373',
   skillToken: '#8ab4f8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.2)',
-  // Your own message: --chat-user-surface and --chat-user-border over --chat-canvas, text in --chat-foreground-strong.
-  chatUserSurface: '#262626',
-  chatUserBorder: 'rgba(250, 250, 250, 0.06)',
-  chatForegroundStrong: '#e3e3e3',
-  // --chat-canvas: the chat's one ground, under its header, tabs, transcript and composer.
-  chatCanvas: '#151515',
-  // A box inside a chat or rendered Markdown: bgPanel would vanish on chatCanvas, so dark lifts it to bgRaised.
-  chatPanel: '#262626',
+  // Your own message: Glacial Slate elevated bubble over chat canvas.
+  chatUserSurface: '#232D3F',
+  chatUserBorder: 'rgba(220, 232, 255, 0.12)',
+  chatForegroundStrong: '#E6EBF3',
+  // --chat-canvas: unified Glacial Slate ground matching Home & Settings.
+  chatCanvas: '#141821',
+  // A box inside a chat or rendered Markdown: recessed slate code surface so it stays quiet behind prose.
+  chatPanel: '#11161E',
+  codeHeaderBg: '#11161E',
+  inlineCodeSurface: 'rgba(127, 178, 229, 0.06)',
+  inlineCodeText: '#9FC5F8',
 
   // --foreground, --muted-foreground, --chat-foreground-faint
-  textPrimary: '#fafafa',
-  textSecondary: '#acacac',
-  // 4.5:1 on sheetGroup, bgRaised and chatPanel.
-  textMuted: '#8f8f8f',
+  textPrimary: '#E6EBF3',
+  textSecondary: '#9EA8B8',
+  // Readable muted ink on deep slate surfaces.
+  textMuted: '#788498',
 
   // --primary: the filled primary-action surface.
-  surfaceBright: '#e5e5e5',
-  // A list screen's floating create (+) button: the accent, as on Home, since a pale disc glares on the dark page.
-  createActionFill: '#3276f2',
-  onCreateActionFill: '#ffffff',
+  surfaceBright: '#E6EBF3',
+  // Deep slate high-contrast action pill.
+  createActionFill: '#E6EBF3',
+  onCreateActionFill: '#141922',
 
   accentBlue: '#3276f2',
   // White text preserves contrast on saturated accent fills.
@@ -130,48 +149,61 @@ const darkColors = {
 export type MobilePalette = { readonly [K in keyof typeof darkColors]: string }
 
 const lightColors: MobilePalette = {
-  bgBase: '#ffffff',
-  bgPanel: '#fafafa',
-  bgRaised: '#f5f5f5',
-  borderSubtle: '#e5e5e5',
-  separator: '#d4d4d4',
-  editorSurface: '#ffffff',
-  // Light inverts it: a grey sheet under white groups, as iOS does.
-  sheetSurface: '#f5f5f5',
-  sheetGroup: '#ffffff',
-  // Grey under white groups, as iOS does; on white the groups vanish.
-  groupedPage: '#f5f5f5',
-  translucentFill: 'rgba(120, 120, 128, 0.16)',
-  composerSurface: '#ffffff',
-  composerBorder: 'rgba(10, 10, 10, 0.11)',
-  composerControl: '#f5f5f5',
-  floatingCardBorder: 'rgba(10, 10, 10, 0.14)',
-  answerCardSurface: '#ffffff',
-  answerCardBorder: 'rgba(10, 10, 10, 0.22)',
-  answerCardInset: '#f5f5f5',
-  answerCardRow: '#ececec',
-  answerCardTextSecondary: '#404040',
+  bgBase: '#F2F5FA',
+  bgPanel: '#F7F9FC',
+  bgRaised: '#E4EAF3',
+  borderSubtle: 'rgba(15, 23, 42, 0.08)',
+  separator: 'rgba(15, 23, 42, 0.07)',
+  editorSurface: '#FAFBFD',
+  // Glacial mist sheet under crisp white cards.
+  sheetSurface: '#EEF2F8',
+  sheetGroup: 'rgba(255, 255, 255, 0.82)',
+  // Cool mist backdrop so white grouped cards lift cleanly.
+  groupedPage: '#EDF2F8',
+  backdropTop: '#EBF0F7',
+  backdropBottom: '#F4F6FA',
+  backdropGlow: '#C4D8F8',
+  translucentFill: 'rgba(21, 32, 54, 0.12)',
+  floatingChromeFill: 'rgba(255, 255, 255, 0.88)',
+  glassVeil: 'rgba(255, 255, 255, 0.60)',
+  glassVeilClear: 'rgba(255, 255, 255, 0.34)',
+  glassRim: '#ffffffd9',
+  tabActiveFill: 'rgba(21, 32, 54, 0.08)',
+  iconWellFill: 'rgba(21, 32, 54, 0.055)',
+  cardTopRim: 'rgba(255, 255, 255, 0.92)',
+  composerSurface: '#FFFFFF',
+  composerBorder: 'rgba(15, 23, 42, 0.09)',
+  composerControl: '#E9EEF6',
+  floatingCardBorder: 'rgba(15, 23, 42, 0.13)',
+  answerCardSurface: '#FFFFFF',
+  answerCardBorder: 'rgba(15, 23, 42, 0.13)',
+  answerCardInset: '#EEF2F8',
+  answerCardRow: '#E5ECF6',
+  answerCardTextSecondary: '#4B5565',
   answerCardDestructiveText: '#c10012',
-  choiceBorder: 'rgba(0, 0, 0, 0.44)',
+  choiceBorder: 'rgba(15, 23, 42, 0.50)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
-  cardPillFill: 'rgba(120, 120, 128, 0.16)',
+  cardPillFill: 'rgba(21, 32, 54, 0.14)',
   // Desktop's light --ring (#a1a1a1) is under 3:1 on white, so both schemes share the dark one.
   inputBorder: '#737373',
   skillToken: '#1d4ed8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.12)',
-  chatUserSurface: '#f5f5f5',
-  chatUserBorder: 'rgba(10, 10, 10, 0.07)',
-  chatForegroundStrong: '#1e1e1e',
-  chatCanvas: '#ffffff',
-  chatPanel: '#fafafa',
+  chatUserSurface: '#E7EEF7',
+  chatUserBorder: 'rgba(15, 23, 42, 0.06)',
+  chatForegroundStrong: '#0F1722',
+  chatCanvas: '#F6F8FB',
+  chatPanel: '#EFF3F9',
+  codeHeaderBg: '#EFF3F9',
+  inlineCodeSurface: 'rgba(43, 90, 140, 0.06)',
+  inlineCodeText: '#25568A',
 
-  textPrimary: '#0a0a0a',
-  textSecondary: '#525252',
-  textMuted: '#696969',
+  textPrimary: '#151B26',
+  textSecondary: '#4B5565',
+  textMuted: '#727D90',
 
-  surfaceBright: '#171717',
-  createActionFill: '#171717',
-  onCreateActionFill: '#ffffff',
+  surfaceBright: '#1B2433',
+  createActionFill: '#1B2433',
+  onCreateActionFill: '#F8FAFC',
 
   accentBlue: '#225be3',
   onAccent: '#ffffff',
@@ -312,7 +344,7 @@ export const type = {
   rowValue: { fontSize: 16, lineHeight: 21, fontWeight: '400' },
   meta: { fontSize: 13, lineHeight: 17, fontWeight: '400', fontVariant: ['tabular-nums'] },
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
-  chatBody: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
+  chatBody: { fontSize: 15.5, lineHeight: 24, fontWeight: '400' },
   /** Update, mail, tool and working rows in a chat. */
   chatRow: { fontSize: 15, lineHeight: 21, fontWeight: '400' },
   chatMeta: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
@@ -328,8 +360,8 @@ export const type = {
   buttonCompact: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   /** Placeholders take the same role. */
   field: { fontSize: 17, lineHeight: 23, fontWeight: '400' },
-  code: { fontSize: 15, lineHeight: 21, fontFamily: codeFontFamily },
-  codeDense: { fontSize: 13, lineHeight: 19, fontFamily: codeFontFamily },
+  code: { fontSize: 13.5, lineHeight: 20, fontFamily: codeFontFamily },
+  codeDense: { fontSize: 12.5, lineHeight: 18.5, fontFamily: codeFontFamily },
   emptyTitle: { fontSize: 18, lineHeight: 23, fontWeight: '600', letterSpacing: -0.2 },
   emptyBody: { fontSize: 16, lineHeight: 21, fontWeight: '400' }
 } as const satisfies Record<string, TextStyle>

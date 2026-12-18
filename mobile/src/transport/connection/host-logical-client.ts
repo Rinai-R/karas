@@ -49,7 +49,10 @@ export function openHostLogicalClient(
     return logical
   }
 
-  setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
+  setHostReachesOffLan(
+    host.id,
+    host.remoteAccess === true || host.relay !== undefined || isTailscaleEndpoint(host.endpoint)
+  )
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
   let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(AppState.currentState === 'active', false)

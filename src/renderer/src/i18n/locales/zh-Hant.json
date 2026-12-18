@@ -2468,6 +2468,32 @@
       "signInFailedDetail": "瀏覽器仍已開啟該頁面。請在該處登入以繼續。"
     },
     "mobile": {
+      "link": {
+        "title": "遠端存取",
+        "description": "無需帳號即可配對。手機會先嘗試透過區域網路連線，再嘗試直連或中繼。",
+        "server": "配對伺服器",
+        "start": "建立遠端連結",
+        "invalidServer": "請輸入不含路徑或登入憑證的 HTTPS 伺服器位址。",
+        "scan": "在 Orca Mobile 中掃描或貼上連結。在手機上啟用遠端存取，然後在此輸入手機顯示的驗證碼。",
+        "copy": "複製配對連結",
+        "expires": "{{time}} 到期",
+        "expired": "連結已過期，請重新產生。",
+        "code": "手機上的 8 位數驗證碼",
+        "invalidCode": "驗證碼不符，請核對手機上的驗證碼後再試。",
+        "wrongCode": "驗證碼不符，請建立新連結並重新掃描。",
+        "confirm": "確認配對",
+        "online": "上線 · 等待手機連線",
+        "connected": "已連線",
+        "lan": "已透過區域網路連線",
+        "direct": "已直接連線 (P2P)",
+        "turn": "已透過 TURN 連線",
+        "relay": "已透過加密中繼連線",
+        "revoke": "撤銷遠端存取權",
+        "remaining": "若要一併移除區域網路存取權，請在「已配對裝置」中撤銷該手機的授權。",
+        "storage": "無法使用安全儲存空間。請解鎖鑰匙圈後再試。",
+        "unavailable": "無法使用遠端存取。請檢查伺服器位址後再試。",
+        "disconnected": "遠端存取已結束。請重新配對手機。"
+      },
       "teamDisabledRelay": "你的團隊已關閉 Orca Relay。請使用區域網路。"
     },
     "computerUse": {
@@ -33488,6 +33514,15 @@
       "personHomeDetail": "{{name}} 的 Home：對方與此代理程式的主要聊天。"
     },
     "settingsView": {
+      "mobileIcon": "手機底欄圖示",
+      "iconPeek": "探頭",
+      "iconIdle": "待機",
+      "iconCursor": "游標",
+      "iconEcho": "回聲",
+      "iconPulse": "脈衝",
+      "iconGlide": "滑行",
+      "iconPixel": "像素",
+      "iconGlow": "微光",
       "pathCopied": "已複製路徑",
       "computerOnHostFoot": "它的連接器、工具和檔案都在 {{host}} 上。{{host}} 所有機器人的設定位於「設定 › Bots」。",
       "computerFoot": "它的連接器、工具和檔案都在這台電腦上。",

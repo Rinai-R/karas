@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { BellRing, Wrench } from 'lucide-react-native'
+import { IconWell, LIST_WELL_INSET } from '../components/icons/IconWell'
 import { ListRow } from '../components/list/ListGroup'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import { loadHostCatalog } from '../host-catalog/host-store'
@@ -243,6 +245,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   }
   return (
     <SettingsSection
+      separatorInset={LIST_WELL_INSET}
       title={t(
         'settings.notificationDisplayTest.troubleReceivingAlerts',
         'Having trouble receiving alerts?'
@@ -261,6 +264,8 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
     >
       <ListRow
         key="send"
+        leading={<IconWell icon={BellRing} />}
+        wrapTitle
         title={t('settings.notificationDisplayTest.sendButton', 'Send test notification')}
         value={sending ? t('settings.notificationDisplayTest.sending', 'Sending…') : undefined}
         accessibilityLabel={
@@ -284,6 +289,8 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
       ))}
       <ListRow
         key="troubleshoot"
+        leading={<IconWell icon={Wrench} />}
+        wrapTitle
         title={t('settings.notificationDisplayTest.troubleshooting', 'Troubleshooting')}
         navigates
         onPress={onTroubleshoot}

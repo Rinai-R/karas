@@ -27,12 +27,6 @@
         "systemWithCurrent": "System ({{language}})",
         "heading": "Language",
         "footer": "Permission prompts use the device language."
-      },
-      "usage": {
-        "used": "Used",
-        "remaining": "Remaining",
-        "heading": "Usage percentages",
-        "description": "Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone."
       }
     },
     "aboutScreen": {
@@ -73,21 +67,12 @@
     },
     "menuItems": {
       "appearance": "Appearance",
-      "terminal": "Terminal",
-      "browser": "Browser",
       "voice": "Voice",
       "notifications": "Notifications",
       "troubleshooting": "Troubleshooting",
       "about": "About",
       "chat": "Chat",
       "updateAvailable": "Update available"
-    },
-    "defaultAgentView": {
-      "title": "Default agent view",
-      "chat": "Chat UI",
-      "tui": "TUI",
-      "chatDescription": "Read formatted messages and code.",
-      "tuiDescription": "Control the agent in the terminal."
     },
     "nativeChatText": {
       "heading": "Text",
@@ -140,7 +125,16 @@
       "liveFallbackScheduled": "{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected.",
       "needsNewerOrca": "Push notifications need a newer version."
     },
+    "notificationPreview": {
+      "title": "Notification preview",
+      "view": "View notification preview",
+      "conversation": "View conversation",
+      "computer": "View computer",
+      "empty": "No active alerts from paired computers.",
+      "failed": "Could not load notifications. Try again."
+    },
     "notificationSettingsScreen": {
+      "delivery": "Delivery",
       "loadFailed": "Could not load notification settings. Try again.",
       "saveFailed": "Could not save notification settings. Try again.",
       "notificationsBlocked": "Notifications are disabled in system settings.",
@@ -236,6 +230,10 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "sections": {
+      "general": "Appearance & interaction",
+      "system": "System"
     }
   },
   "common": {
@@ -391,12 +389,19 @@
       "description": "Get agent alerts even when the app is closed. Delivered through Orca’s push service and Apple or Google."
     },
     "pairConfirm": {
+      "remoteServer": "Remote access server",
+      "remoteConsent": "Allow this server to connect your devices when the local network is unavailable. Traffic stays end-to-end encrypted.",
+      "enableRemote": "Pair with remote access",
+      "verifyRemote": "Enter this code on your computer",
+      "remoteFailed": "Remote pairing failed. Check the server address and internet connection, then scan a new code.",
       "pairingFailed": "Pairing failed: {{error}}",
-      "pairButton": "Pair",
+      "title": "Confirm pairing",
+      "checkIdentity": "Check the address and key fingerprint. Only pair with a computer you trust.",
+      "confirmAndPair": "Confirm and pair",
+      "mismatch": "Doesn’t match, go back",
       "connecting": "Connecting…",
       "backToHome": "Back to home",
       "pairThisComputer": "Pair with this computer?",
-      "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
       "addressLabel": "Address",
       "keyFingerprintLabel": "Key fingerprint"
@@ -406,10 +411,6 @@
       "invalidPairingCode": "Not a valid pairing code — copy it from your computer and paste again",
       "pairingFailed": "Pairing failed: {{error}}",
       "openSettings": "Open Settings",
-      "pasteCodeTitle": "Paste pairing code",
-      "pasteCodeMessage": "Copy the code shown under the QR on your computer.",
-      "pasteCodePlaceholder": "orca://pair?code=... or paste the code",
-      "connecting": "Connecting…",
       "runtimeAccessLink": "This link is for another Orca app. Scan the code in Settings → Mobile on your computer, or run orca pair --mobile on your server.",
       "couldNotPair": "Couldn’t pair",
       "pasteCode": "Paste code",
@@ -929,6 +930,25 @@
     }
   },
   "home": {
+    "conversation": {
+      "offline": "Offline",
+      "connecting": "Connecting…",
+      "pending": "{{count}} pending",
+      "running": "Running",
+      "paused": "Paused",
+      "idle": "Idle",
+      "switch": "Switch bot",
+      "workers_one": "{{count}} worker running",
+      "workers_other": "{{count}} workers running",
+      "all": "All bots and groups",
+      "unavailable": "Unable to open this conversation.",
+      "workspace": "Workspace",
+      "more": "Bot actions",
+      "settings": "Bot settings",
+      "memory": "Memory",
+      "update": "Update the desktop app to use the new bot home.",
+      "open": "Open conversation"
+    },
     "appUpdateCard": {
       "title": "Orca {{version}} is available",
       "updateAccessibilityLabel": "Orca {{version}} is available, tap to update",
@@ -936,44 +956,24 @@
       "update": "Update"
     },
     "emptyState": {
-      "connectComputer": "Connect your computer",
-      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile."
-    },
-    "listFooter": {
-      "openTasksOn": "Open Tasks on"
-    },
-    "listHeader": {
-      "computersHeading": "Computers"
+      "connectComputer": "Connect your computer"
     },
     "screen": {
       "pairingCheckFailed": "Could not check pairing",
       "tryAgain": "Please try again.",
       "removeComputerFailed": "Couldn’t remove computer",
-      "sameNetworkOnly": "Connects on the same Wi-Fi or Tailscale. To connect from anywhere, sign in to Orca on your computer and pair again.",
       "removeComputerTitle": "Remove computer",
       "removeComputerMessage": "Remove “{{name}}”? You can pair it again later."
     },
-    "bottomBar": {
-      "newWorkspace": "New workspace"
-    },
-    "sections": {
-      "tasks": "Tasks"
-    },
     "stats": {
-      "heading": "Your stats",
-      "agentsSpawned": "Agents spawned",
-      "agentTime": "Agent time",
-      "prsCreated": "PRs created",
       "days": "{{days}}d",
       "hours": "{{hours}}h",
       "minutes": "{{minutes}}m"
     },
     "automationsTab": {
-      "newAutomation": "New automation",
       "showFor": "Show automations for",
       "emptyTitle": "Schedule agent work",
       "connectDesktop": "Connect {{desktop}} to view and run automations.",
-      "scheduled": "Scheduled",
       "toggleFailed": "Couldn’t update {{name}}",
       "pairComputer": "Pair a computer to view and run automations.",
       "needsNewerOrca": "Automations need a newer version.",
@@ -981,31 +981,11 @@
     },
     "tabs": {
       "automations": "Automations",
-      "feed": "Feed",
-      "usage": "Usage",
-      "agents": "Agents",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, choose another computer"
-    },
-    "usage": {
-      "refresh": "Refresh usage",
-      "showUsageFor": "Show usage for",
-      "connectDesktop": "Connect {{desktop}} to see agent account usage.",
-      "updatedJustNow": "Updated just now",
-      "updatedAgo": "Updated {{time}} ago",
-      "active": "Active",
-      "emptyTitle": "No usage yet",
-      "pairComputer": "Pair a computer to see agent account usage.",
-      "addAccountsOnComputer": "Add accounts in Orca on your computer, in Settings → Accounts.",
-      "openComputerAccountsHint": "Opens this computer’s accounts"
-    },
-    "activeAgents": {
-      "heading": "Active",
-      "seeAll": "See all agents"
+      "chooseComputer": "{{desktop}}, choose another computer",
+      "computers": "Computers"
     },
     "bots": {
-      "noBotsTitle": "No bots yet",
-      "seeAll": "See all bots",
       "offOneBody": "To turn them on, open Orca on {{host}} and go to Settings › Bots › Enable bots.",
       "offServerBody": "To turn them on, open Orca on {{desktop}} and go to Settings › Bots › Enable bots on {{host}}.",
       "offManyTitle": "Bots are off on your computers",
@@ -1020,7 +1000,6 @@
         "items_one": "{{count}} item",
         "items_other": "{{count}} items"
       },
-      "pairComputer": "Pair a computer to see its bots here.",
       "needsNewerOrca": "Bots need a newer version.",
       "search": "Search bots",
       "filterNeedsYou": "Needs you only",
@@ -1028,16 +1007,61 @@
       "filterPausedLabel": "Show paused bots",
       "clearSearchAndFilters": "Clear search and filters",
       "newGroupOn": "New group on",
-      "new": "New bot or group"
+      "new": "New bot or group",
+      "workersWorking_one": "{{count}} worker working",
+      "workersWorking_other": "{{count}} workers working",
+      "needsYou": "Needs you"
     },
     "computers": {
-      "pairComputer": "Pair a computer"
+      "pairComputer": "Pair a computer",
+      "online": "{{count}} online",
+      "encrypted": "End-to-end encrypted",
+      "noneOnline": "No computers online",
+      "offline": "Offline",
+      "lastSeenAt": "Last online · {{time}}",
+      "routing": "Orca connects directly over Wi-Fi or Tailscale. If a direct connection fails, it can use a relay when your computer has one configured.",
+      "paths": "Connection methods",
+      "current": "Current",
+      "unavailable": "Unavailable",
+      "configured": "Configured",
+      "pending": "{{count}} pending",
+      "workers": "Workers",
+      "device": "Device",
+      "workspaces": "Workspaces",
+      "lastConnected": "Last connected",
+      "emptyBody": "Connect a computer over relay, LAN, or QR code to control your bots and sessions.",
+      "emptyTitle": "No computers yet",
+      "sameNetworkOnly": "Connects on the same Wi-Fi or Tailscale. Connect via relay to access from anywhere."
     },
     "hostCard": {
       "activeCount": "{{count}} active",
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
       "workspaceListUnavailable": "Workspace list unavailable"
+    },
+    "title": "Orca",
+    "computersHint": "Shows your computers",
+    "computersOnline_one": "{{count}} computer online",
+    "computersOnline_other": "{{count}} computers online",
+    "addComputer": {
+      "title": "Add computer",
+      "remote": "Remote pairing",
+      "remoteHint": "Use the pairing code from your computer",
+      "scanQr": "Scan QR code",
+      "scanQrSubtitle": "Scan the code in Settings › Mobile on your computer",
+      "directTitle": "Direct connection",
+      "directHint": "Use a direct code on Wi-Fi or Tailscale",
+      "relayTitle": "Connect via relay",
+      "relayCheck": "Verify the relay address in a pairing code",
+      "relayUrlLabel": "Relay server",
+      "pairingCodeLabel": "Pairing code",
+      "enterCode": "Enter pairing code",
+      "instructions": "Open Settings → Mobile on your computer and copy the code under the pairing QR code.",
+      "directInstructions": "Connect to the same Wi-Fi or Tailscale network and paste a direct-only pairing code from your computer.",
+      "relayInstructions": "Enter your relay’s HTTPS address and paste the pairing code from your computer. The address must match the code.",
+      "directOnly": "This code includes a relay. Use Remote pairing or copy a direct-only code.",
+      "relayMismatch": "Use a code for this relay and enter its exact HTTPS address.",
+      "next": "Next"
     }
   },
   "hooks": {
@@ -1287,6 +1311,8 @@
   },
   "notifications": {
     "notificationDeliverySection": {
+      "alerts": "Alerts",
+      "quiet": "Quiet mode",
       "sound": "Notification sound",
       "onlyWhenAgentNeedsInput": "Only when an agent needs me",
       "pauseFooter": "Alerts pause after 7 days without opening this app.",
@@ -1355,6 +1381,14 @@
       "hostnameRequired": "Missing hostname."
     },
     "connectionPathLabel": {
+      "remote": "Remote access",
+      "p2p": "Direct · P2P",
+      "turn": "Remote · TURN",
+      "encryptedRelay": "Encrypted relay",
+      "remoteEnded": "Remote access was revoked or replaced.",
+      "remoteFailed": "The remote connection failed.",
+      "remotePairAgain": "Pair again with a new code from your computer.",
+      "remoteRetry": "Check that your computer is awake and both devices can reach the remote access server.",
       "directTailscale": "Direct · Tailscale",
       "directLan": "Direct · LAN",
       "directViaTailscale": "Direct via Tailscale",
@@ -3980,6 +4014,8 @@
       "declineWordsPlan": "Or tell {{agent}} what to change…",
       "declineWordsHint": "Your note goes with {{option}}",
       "runCommandTitle": "Run this command?",
+      "pending": "Awaiting approval",
+      "allowOnce": "Allow once",
       "allowForSession": "Allow for session",
       "denyAndStop": "Deny and stop",
       "showAll": "Show all",
@@ -7308,6 +7344,30 @@
       "paused": "Paused",
       "pausedSummary": "{{title}}, {{count}} bots, {{attention}} need you"
     },
+    "workspace": {
+      "title": "Workspace",
+      "switch": "Switch bot",
+      "topics": "Topics",
+      "workers": "Workers",
+      "workerCount_one": "{{count}} worker",
+      "workerCount_other": "{{count}} workers",
+      "pending": "Needs you",
+      "running": "Running",
+      "done": "Completed",
+      "history": "Finished",
+      "asking": "Waiting for bot",
+      "recent": "Recent activity",
+      "search": "Search topics and workers",
+      "filter": "Filter workers",
+      "filtered": "Filtered",
+      "all": "All workers",
+      "noTopics": "No topics yet.",
+      "noTopicsMatch": "No matching topics.",
+      "empty": "No workers yet.",
+      "noMatch": "No matching workers.",
+      "openWorker": "Open worker",
+      "unreachableWorker": "This computer can’t reach the worker."
+    },
     "chats": {
       "replying": "Replying…",
       "waiting": "Waiting for you",
@@ -9092,6 +9152,20 @@
       "runs": "Runs",
       "refresh": "Refresh",
       "recentRuns": "Recent runs",
+      "enabledCount": "Enabled · {{count}}",
+      "noneEnabled": "No enabled automations",
+      "paused": "Paused",
+      "details": "Automation details",
+      "enableTask": "Enable automation",
+      "runTime": "Run time",
+      "runAsBot": "Run as bot",
+      "computer": "Computer",
+      "runHistory": "Run history",
+      "runRecord": "Run details",
+      "result": "Result",
+      "viewBotChat": "View bot chat",
+      "editTask": "Edit task",
+      "projectTarget": "Use a project",
       "automation": "Automation",
       "outcome": "Outcome",
       "allOutcomes": "All outcomes",
@@ -9103,10 +9177,7 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Could not verify the original agent pane. Reconnect and try again.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "The original agent pane is no longer available to open. Saved output remains here.",
       "allRuns": "All runs",
-      "scheduledFor": "Scheduled for",
-      "started": "Started",
       "trigger": "Trigger",
-      "output": "Output",
       "noOutput": "No output content available.",
       "outputTruncated": "Output truncated by host",
       "openAgent": "Open agent",
@@ -9162,8 +9233,6 @@
       "discardChangesMessage": "Unsaved edits to this automation will be lost.",
       "discard": "Discard",
       "keepEditing": "Keep editing",
-      "on": "On",
-      "repeats": "Repeats",
       "once": "Once",
       "moreActions": "More actions",
       "noRunsYet": "No runs yet",
@@ -9202,7 +9271,6 @@
       "noAutomations": "No automations yet",
       "noAutomationsHint": "Schedule an agent to work on this computer.",
       "runNoLongerRetained": "This run is no longer in the host’s history.",
-      "status": "Status",
       "copyRunId": "Copy run ID",
       "copyFailed": "Couldn’t copy",
       "searchRuns": "Search runs",
@@ -9609,93 +9677,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} is offline",
-      "offlineMessage": "Reconnect it to open this agent.",
-      "actions": "Actions for {{title}}",
-      "workers_one": "{{count}} worker",
-      "workers_other": "{{count}} workers",
-      "noMatches": "No agents match “{{query}}”",
-      "emptyTitle": "No agents running",
-      "emptyBody": "Start an agent in any workspace and it shows up here.",
-      "unread": "Unread",
-      "hideWorkers": "Hide {{workers}}",
-      "showWorkers": "Show {{workers}}",
-      "pairComputer": "Pair a computer to see its agents here.",
-      "noComputerTitle": "No computer connected",
-      "noComputerBody": "Agents show up here once a computer connects.",
-      "loading": "Loading agents…",
-      "showMore": "Show {{shown}} more",
-      "remaining": "{{left}} remaining",
-      "showMoreWorkspaces_one": "Show {{count}} more workspace",
-      "showMoreWorkspaces_other": "Show {{count}} more workspaces",
-      "showMoreProjects_one": "Show {{count}} more project",
-      "showMoreProjects_other": "Show {{count}} more projects",
-      "showMoreAgents_one": "Show {{count}} more agent",
-      "showMoreAgents_other": "Show {{count}} more agents",
-      "showMoreComputers_one": "Show {{count}} more computer",
-      "showMoreComputers_other": "Show {{count}} more computers"
-    },
-    "actions": {
-      "offlineHint": "Its desktop is offline.",
-      "open": "Open",
-      "goToWorkspace": "Go to workspace",
-      "copyTitle": "Copy title",
-      "copied": "Copied",
-      "copyFailed": "Couldn’t copy the title",
-      "markRead": "Mark as read",
-      "markUnread": "Mark as unread",
-      "clear": "Clear from list"
-    },
-    "groupBy": {
-      "status": "Status",
-      "workspace": "Workspace",
-      "project": "Project",
-      "agent": "Agent",
-      "computer": "Computer"
-    },
-    "options": {
-      "groupBy": "Group by",
-      "showWorkers": "Show worker agents",
-      "unreadOnly": "Unread only",
-      "markAllRead": "Mark all read",
-      "clearFinished": "Clear finished",
-      "more": "More"
-    },
-    "search": {
-      "placeholder": "Search agents"
-    },
-    "sections": {
-      "needsYou": "Needs you",
-      "failed": "Failed",
-      "working": "Working",
-      "done": "Done",
-      "offline": "Offline",
-      "offlineSeenAgo": "Offline · seen {{ago}} ago",
-      "offlineSeenJustNow": "Offline · seen just now",
-      "seenAgo": "Seen {{ago}} ago",
-      "seenJustNow": "Seen just now",
-      "clear": "Clear",
-      "idle": "Idle",
-      "results": "Results",
-      "needYouCount_one": "{{count}} needs you",
-      "needYouCount_other": "{{count}} need you"
+      "unread": "Unread"
     },
     "swipe": {
       "read": "Read",
-      "unread": "Unread",
-      "clear": "Clear"
-    },
-    "activity": {
-      "needsWindow": "Couldn’t update. Open Orca on {{desktop}}.",
-      "failed": "Couldn’t update the agent list."
+      "unread": "Unread"
     },
     "filterSheet": {
       "title": "Filter",
       "activeLabel": "Filter, {{count}} active",
       "reset": "Reset",
       "done": "Done",
-      "computer": "Computer",
-      "allComputers": "All computers",
       "show": "Show",
       "workers": "Workers"
     }
