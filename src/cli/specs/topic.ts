@@ -10,10 +10,22 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['topic', 'list'],
-    summary: 'List Topics and unread counts',
-    usage:
-      'orca topic list [--owner <botId>] [--participant <id>] [--status active|archived] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'owner', 'participant', 'status']
+    summary: 'List the Topics you are in, with unread counts',
+    usage: 'orca topic list [--owner <botId>] [--status active|archived] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'owner', 'status']
+  },
+  {
+    path: ['topic', 'status'],
+    summary: 'What you have not seen of your Topics: unread, mentions, decisions, open questions',
+    usage: 'orca topic status [--json]',
+    allowedFlags: [...GLOBAL_FLAGS]
+  },
+  {
+    path: ['topic', 'digest'],
+    summary: 'A Topic at a glance: open questions, decisions, artifacts, who waits on the person',
+    usage: 'orca topic digest <topicId> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'topicId'],
+    positionalArgs: ['topicId']
   },
   {
     path: ['topic', 'get'],
@@ -34,13 +46,14 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
     path: ['topic', 'post'],
     summary: 'Post to a Topic as the calling session; only members named in --mentions are woken',
     usage:
-      'orca topic post <topicId> --digest <text> --body <text> [--kind note|artifact|question|decision|summary] [--mentions id1,id2] [--client-message-id <id>] [--json]',
+      'orca topic post <topicId> --digest <one line> [--body <text>] [--kind note|artifact|question|decision|summary] [--resolves <question #>] [--mentions id1,id2] [--client-message-id <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'topicId',
       'digest',
       'body',
       'kind',
+      'resolves',
       'mentions',
       'client-message-id'
     ],
@@ -49,8 +62,8 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['topic', 'read'],
     summary: 'Read Topic events from your read position (50 at a time, at most 200)',
-    usage: 'orca topic read <topicId> --participant <id> [--since <seq>] [--limit <n>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'participant', 'since', 'limit'],
+    usage: 'orca topic read <topicId> [--since <seq>] [--limit <n>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'since', 'limit'],
     positionalArgs: ['topicId']
   },
   {

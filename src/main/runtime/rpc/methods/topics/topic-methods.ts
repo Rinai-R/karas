@@ -2,18 +2,22 @@ import {
   TOPIC_OWNER_PARTICIPANT_ID,
   TopicArchiveParams,
   TopicCreateParams,
+  TopicDigestParams,
   TopicGetParams,
   TopicListParams,
   TopicMemberAddParams,
   TopicPostParams,
   TopicReadParams,
+  TopicStatusParams,
   type TopicArchiveResult,
   type TopicAuthor,
-  type TopicEventRecord,
+  type TopicDigest,
   type TopicGetResult,
   type TopicMemberRecord,
   type TopicPostResult,
+  type TopicReadResult,
   type TopicRecord,
+  type TopicStatusResult,
   type TopicSummary
 } from '../../../../../shared/topics/topic-schema'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
@@ -24,6 +28,7 @@ import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineMethod, notShared, type RpcContext } from '../../core'
 import { deliverTopicWake } from './topic-wake-delivery'
+import { topicMemberAsks } from './topic-member-asks'
 
 export type TopicAuthorContext = Pick<
   RpcContext,
@@ -63,6 +68,16 @@ function store(ctx: RpcContext): TopicStore {
   return new TopicStore(ctx.runtime.getOrchestrationDb().db)
 }
 
+/** What changed in the caller's other Topics, said once like every status note; agents only. */
+function statusNote(ctx: RpcContext, author: TopicAuthor): { note?: string } {
+  if (author.kind === 'human') {
+    return {}
+  }
+  const note = ctx.runtime.topicStatusbar.note(author.id)
+  note?.commit()
+  return note ? { note: note.text } : {}
+}
+
 export const TOPIC_RPC_METHODS = [
   defineMethod({
     name: 'topic.create',
@@ -92,7 +107,8 @@ export const TOPIC_RPC_METHODS = [
     params: TopicPostParams,
     handler: async (params, ctx): Promise<TopicPostResult> => {
       const topics = store(ctx)
-      const { event, inserted } = topics.postEvent(params, topicAuthorOf(ctx))
+      const author = topicAuthorOf(ctx)
+      const { event, inserted } = topics.postEvent(params, author)
       // A retry of a stored post woke its members the first time; it wakes nobody again.
       if (!inserted) {
         return { event, wakes: [], paused: topics.getTopic(event.topicId)?.wakesPaused === true }
@@ -100,20 +116,45 @@ export const TOPIC_RPC_METHODS = [
       const { wakes, paused } = await wakeTopicMembers(topics, event, (member, mail) =>
         deliverTopicWake(ctx.runtime, event, member, mail)
       )
-      return { event, wakes, paused }
+      return { event, wakes, paused, ...statusNote(ctx, author) }
     }
   }),
   defineMethod({
     name: 'topic.read',
     ...notShared('workspace'),
     params: TopicReadParams,
-    handler: (params, ctx): TopicEventRecord[] => store(ctx).readEvents(params)
+    handler: (params, ctx): TopicReadResult => {
+      const author = topicAuthorOf(ctx)
+      const events = store(ctx).readEvents(author.id, params)
+      return { events, ...statusNote(ctx, author) }
+    }
   }),
   defineMethod({
     name: 'topic.list',
     ...notShared('workspace'),
     params: TopicListParams,
-    handler: (params, ctx): TopicSummary[] => store(ctx).listTopics(params)
+    handler: (params, ctx): TopicSummary[] =>
+      store(ctx).views.listTopics(topicAuthorOf(ctx).id, params)
+  }),
+  defineMethod({
+    name: 'topic.status',
+    ...notShared('workspace'),
+    params: TopicStatusParams,
+    handler: (_params, ctx): TopicStatusResult => {
+      const { id } = topicAuthorOf(ctx)
+      return { participantId: id, topics: store(ctx).views.statusOf(id) }
+    }
+  }),
+  defineMethod({
+    name: 'topic.digest',
+    ...notShared('workspace'),
+    params: TopicDigestParams,
+    handler: async (params, ctx): Promise<TopicDigest> => {
+      const topics = store(ctx)
+      const digest = topics.views.digestOf(params.topicId, topicAuthorOf(ctx).id)
+      const waitingOnYou = await topicMemberAsks(ctx.runtime, topics.listMembers(params.topicId))
+      return { ...digest, waitingOnYou }
+    }
   }),
   defineMethod({
     name: 'topic.archive',

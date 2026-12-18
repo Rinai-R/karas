@@ -19,6 +19,7 @@ function makeMember(
   return {
     lastReadSeq: 0,
     lastNotifiedSeq: 0,
+    announcedSeq: 0,
     joinedAt: BASE_TIME,
     ...overrides
   }
@@ -322,7 +323,7 @@ const WORST_CASE_TOPIC: TopicRecord = {
 }
 
 const WORST_CASE_MEMBERS: TopicMemberRecord[] = [
-  {
+  makeMember({
     topicId: 'topic-worst',
     participantKind: 'human',
     hostId: 'local',
@@ -332,8 +333,8 @@ const WORST_CASE_MEMBERS: TopicMemberRecord[] = [
     lastReadSeq: 248,
     lastNotifiedSeq: 248,
     joinedAt: '2026-12-17T06:00:00Z'
-  },
-  {
+  }),
+  makeMember({
     topicId: 'topic-worst',
     participantKind: 'bot',
     hostId: 'local',
@@ -343,8 +344,8 @@ const WORST_CASE_MEMBERS: TopicMemberRecord[] = [
     lastReadSeq: 248,
     lastNotifiedSeq: 248,
     joinedAt: '2026-12-17T06:00:01Z'
-  },
-  {
+  }),
+  makeMember({
     topicId: 'topic-worst',
     participantKind: 'worker',
     hostId: 'linux-gpu-cluster-node-01.tailnet.ts.net',
@@ -354,8 +355,8 @@ const WORST_CASE_MEMBERS: TopicMemberRecord[] = [
     lastReadSeq: 120,
     lastNotifiedSeq: 120,
     joinedAt: '2026-12-17T06:01:00Z'
-  },
-  {
+  }),
+  makeMember({
     topicId: 'topic-worst',
     participantKind: 'bot',
     hostId: 'company-corp-macbook-pro-m4-max',
@@ -363,9 +364,8 @@ const WORST_CASE_MEMBERS: TopicMemberRecord[] = [
     roleLabel: 'Corp Context Bot (Read-only)',
     wakeable: false,
     lastReadSeq: 12,
-    lastNotifiedSeq: 0,
     joinedAt: '2026-12-17T06:02:00Z'
-  }
+  })
 ]
 
 const WORST_CASE_EVENTS: TopicEventRecord[] = [

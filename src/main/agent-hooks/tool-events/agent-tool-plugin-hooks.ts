@@ -8,6 +8,7 @@ import {
   runPluginHook
 } from '../../plugins/hooks/plugin-hook-dispatch'
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
+import { agentHookTopicNote, observeAgentHookTopicEvent } from './agent-hook-topic-context'
 
 /** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
 export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
@@ -23,6 +24,34 @@ function record(value: unknown): Record<string, unknown> | null {
 
 function claudePreToolUse(fields: Record<string, unknown>): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })
+}
+
+/** Whether this post is Claude Code's PreToolUse, which prints Orca's answer to the agent. */
+function answersClaudePreToolUse(
+  source: AgentHookSource,
+  headers: IncomingHttpHeaders,
+  owner: AgentToolCallOwner
+): boolean {
+  return (
+    source === 'claude' &&
+    headers[AGENT_TOOL_DECISION_HEADER] === CLAUDE_PRE_TOOL_USE_DECISION &&
+    owner.hookEventName === 'PreToolUse'
+  )
+}
+
+/** A plugin's PreToolUse answer with the pane's Topic note added as context; a deny stays as it is. */
+function withTopicNote(answer: string | null, owner: AgentToolCallOwner): string | null {
+  const note = agentHookTopicNote(owner.paneKey)
+  if (!note) {
+    return answer
+  }
+  const parsed: unknown = answer ? JSON.parse(answer) : null
+  const output = record(record(parsed)?.hookSpecificOutput) ?? {}
+  if (output.permissionDecision === 'deny') {
+    return answer
+  }
+  note.commit()
+  return claudePreToolUse({ ...output, additionalContext: note.text })
 }
 
 /**
@@ -98,25 +127,32 @@ export async function respondAfterAgentToolPluginHooks(
   headers: IncomingHttpHeaders,
   owner: AgentToolCallOwner | null
 ): Promise<void> {
-  // The usual case: no plugin listens, so answer at once without reading the call.
+  if (owner) {
+    observeAgentHookTopicEvent(owner)
+  }
   const wantsToolHooks =
     pluginHookWanted('agent.tool.before') || pluginHookWanted('agent.tool.after')
-  if (!owner || !wantsToolHooks) {
+  const preToolUse = owner !== null && answersClaudePreToolUse(source, headers, owner)
+  // The usual case: no plugin listens and no note is due, so answer at once without reading the call.
+  if (!owner || (!wantsToolHooks && !preToolUse)) {
     res.writeHead(204, wantsToolHooks ? TOOL_HOOKS_ENABLED_HEADERS : TOOL_HOOKS_DISABLED_HEADERS)
     res.end()
     return
   }
   // Why: the body is read, so the slowloris cap must not cut off a plugin still deciding.
   res.socket?.setTimeout(0)
-  const answer = await answerAgentToolPluginHooks(source, body, headers, owner)
+  const pluginAnswer = wantsToolHooks
+    ? await answerAgentToolPluginHooks(source, body, headers, owner)
+    : null
+  const answer = preToolUse ? withTopicNote(pluginAnswer, owner) : pluginAnswer
   if (answer) {
     res.writeHead(200, {
-      'x-orca-tool-hooks': '1',
+      'x-orca-tool-hooks': wantsToolHooks ? '1' : '0',
       'content-type': 'application/json'
     })
     res.end(answer)
     return
   }
-  res.writeHead(204, TOOL_HOOKS_ENABLED_HEADERS)
+  res.writeHead(204, wantsToolHooks ? TOOL_HOOKS_ENABLED_HEADERS : TOOL_HOOKS_DISABLED_HEADERS)
   res.end()
 }

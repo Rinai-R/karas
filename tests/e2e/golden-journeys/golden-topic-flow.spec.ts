@@ -50,10 +50,26 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
         mentions: ['worker:e2e-linux']
       }
     })
-    const events = await call({
-      method: 'topic.read',
-      params: { topicId, participantId: 'worker:e2e-linux', sinceSeq: 0 }
+    const question = await call({
+      method: 'topic.post',
+      params: { topicId, kind: 'question', digest: 'Pin X11?', body: '' }
     })
+    const questionSeq =
+      question.ok && question.result && typeof question.result === 'object'
+        ? Number(Reflect.get(Reflect.get(question.result, 'event') ?? {}, 'seq'))
+        : 0
+    const openBefore = await call({ method: 'topic.digest', params: { topicId } })
+    const decided = await call({
+      method: 'topic.post',
+      params: { topicId, kind: 'decision', digest: 'Pin X11', body: '', resolvesSeq: questionSeq }
+    })
+    const decidedAgain = await call({
+      method: 'topic.post',
+      params: { topicId, kind: 'decision', digest: 'Again', body: '', resolvesSeq: questionSeq }
+    })
+    const openAfter = await call({ method: 'topic.digest', params: { topicId } })
+    const events = await call({ method: 'topic.read', params: { topicId, sinceSeq: 0 } })
+    const status = await call({ method: 'topic.status', params: {} })
     const listed = await call({ method: 'topic.list', params: {} })
     const archived = await call({
       method: 'topic.archive',
@@ -68,7 +84,13 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
       topicId,
       created,
       posted,
+      questionSeq,
+      openBefore,
+      decided,
+      decidedAgain,
+      openAfter,
       events,
+      status,
       listed,
       archived,
       afterArchive
@@ -88,7 +110,21 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
       event: { authorKind: 'human', authorId: 'human:owner' },
       wakes: [{ participantId: 'worker:e2e-linux', woken: false, reason: 'remote-host' }]
     })
-    expect(result.events?.ok).toBe(true)
+    // A decision settles its question once; the digest shows it open, then settled.
+    expect(result.openBefore?.result).toMatchObject({
+      openQuestions: [{ seq: result.questionSeq, digest: 'Pin X11?' }]
+    })
+    expect(result.decided?.result).toMatchObject({ event: { resolvesSeq: result.questionSeq } })
+    expect(result.decidedAgain?.ok).toBe(false)
+    expect(result.openAfter?.result).toMatchObject({
+      openQuestions: [],
+      decisions: [{ digest: 'Pin X11', resolvesSeq: result.questionSeq }]
+    })
+    // The window reads as the person: every post is there, and the person has nothing unseen.
+    expect(result.events?.result).toMatchObject({
+      events: expect.arrayContaining([expect.objectContaining({ kind: 'decision' })])
+    })
+    expect(result.status?.result).toMatchObject({ participantId: 'human:owner' })
     // The person posted it, so it is not unread for them.
     expect(result.listed?.result).toEqual(
       expect.arrayContaining([expect.objectContaining({ id: result.topicId, unreadCount: 0 })])

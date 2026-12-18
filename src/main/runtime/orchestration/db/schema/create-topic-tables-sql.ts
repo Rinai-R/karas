@@ -1,20 +1,31 @@
 import type Database from '../../../../sqlite/sync-database'
 import { TOPIC_OWNER_PARTICIPANT_ID } from '../../../../../shared/topics/topic-schema'
 
-/** Creates the Topic tables, then brings tables an earlier build made up to date: the wake budget
- *  columns, and the person and the owning bot as members of every Topic, which posting requires. */
-export function createTopicTables(db: Database.Database): void {
-  db.exec(CREATE_TOPIC_TABLES_SQL)
-  const columns = new Set(
+function columnsOf(db: Database.Database, table: string): Set<string> {
+  return new Set(
     db
       .prepare('SELECT name FROM pragma_table_info(?)')
-      .all('topics')
+      .all(table)
       .map((row) => String(Reflect.get(row ?? {}, 'name')))
   )
+}
+
+/** Creates the Topic tables, then brings tables an earlier build made up to date: the wake budget
+ *  columns, the question a decision settles, and the person and the owning bot as members of every
+ *  Topic, which posting requires. */
+export function createTopicTables(db: Database.Database): void {
+  db.exec(CREATE_TOPIC_TABLES_SQL)
+  const topicColumns = columnsOf(db, 'topics')
   for (const column of ['wakes_spent', 'wakes_paused']) {
-    if (!columns.has(column)) {
+    if (!topicColumns.has(column)) {
       db.exec(`ALTER TABLE topics ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)
     }
+  }
+  if (!columnsOf(db, 'topic_events').has('resolves_seq')) {
+    db.exec('ALTER TABLE topic_events ADD COLUMN resolves_seq INTEGER')
+  }
+  if (!columnsOf(db, 'topic_members').has('announced_seq')) {
+    db.exec('ALTER TABLE topic_members ADD COLUMN announced_seq INTEGER NOT NULL DEFAULT 0')
   }
   db.prepare(
     `INSERT OR IGNORE INTO topic_members (topic_id, participant_kind, host_id, participant_id, wakeable)
@@ -50,6 +61,7 @@ CREATE TABLE IF NOT EXISTS topic_members (
   wakeable               INTEGER NOT NULL DEFAULT 0,
   last_read_seq          INTEGER NOT NULL DEFAULT 0,
   last_notified_seq      INTEGER NOT NULL DEFAULT 0,
+  announced_seq          INTEGER NOT NULL DEFAULT 0,
   joined_at              TEXT NOT NULL DEFAULT (datetime('now')),
   PRIMARY KEY (topic_id, participant_id)
 );
@@ -67,6 +79,7 @@ CREATE TABLE IF NOT EXISTS topic_events (
   body                   TEXT NOT NULL,
   mentions_json          TEXT NOT NULL DEFAULT '[]',
   artifacts_json         TEXT NOT NULL DEFAULT '[]',
+  resolves_seq           INTEGER,
   client_message_id      TEXT,
   created_at             TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE(topic_id, seq),

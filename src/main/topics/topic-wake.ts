@@ -24,7 +24,6 @@ function headline(event: TopicEventRecord): string {
  *  how to read the rest. Built when it is sent, from the Topic as it is then. */
 export function topicWakeMail(
   topic: TopicRecord,
-  member: TopicMemberRecord,
   event: TopicEventRecord,
   unread: TopicUnreadHeadlines
 ): TopicWakeMail {
@@ -46,8 +45,8 @@ export function topicWakeMail(
       ...(event.body.trim() && event.body.trim() !== event.digest.trim() ? ['', event.body] : []),
       ...unreadLines,
       '',
-      `Read more: orca topic read ${topic.id} --participant ${member.participantId}`,
-      `Reply: orca topic post ${topic.id} --digest <one line> --body <text>`
+      `Read more: orca topic read ${topic.id}`,
+      `Post back only what others need from you (a conclusion, a blocker, a question, a decision, an artifact); keep the work in your own session: orca topic post ${topic.id} --digest <one line> [--body <text>]${event.kind === 'question' ? ` (a decision on this: --resolves ${event.seq})` : ''}`
     ].join('\n')
   }
 }
@@ -88,9 +87,7 @@ export async function wakeTopicMembers(
       event.seq,
       TOPIC_WAKE_UNREAD_LINES
     )
-    const delivered = await deliver(member, topicWakeMail(topic, member, event, unread)).catch(
-      () => false
-    )
+    const delivered = await deliver(member, topicWakeMail(topic, event, unread)).catch(() => false)
     if (delivered) {
       ledger.markNotified(event.topicId, participantId, event.seq)
       wakes.push({ participantId, woken: true })

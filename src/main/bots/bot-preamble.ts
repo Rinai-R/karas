@@ -64,6 +64,7 @@ const BOT_TOOLS = [
         `- What you are doing for your owner and what you need from them: \`${BOT_ORCA_CLI} bot item list\` (\`--all\` adds closed ones); one item: \`${BOT_ORCA_CLI} bot item show <n>\`.`
       ]
     : []),
+  `- Topics, shared boards for a job split across workers and machines: \`${BOT_ORCA_CLI} topic status\` shows what you have not seen; \`${BOT_ORCA_CLI} topic read <id>\` and \`${BOT_ORCA_CLI} topic post <id> --digest '<one line>' [--kind question|decision|artifact] [--resolves <question #>] [--mentions <member>]\`. Open one only for work several workers must share; a single worker needs no Topic.`,
   `- More on each: \`${BOT_ORCA_CLI} skills get orca-cli --reference bots\`.`
 ]
 

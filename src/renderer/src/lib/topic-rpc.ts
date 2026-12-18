@@ -10,6 +10,7 @@ import type {
   TopicMemberRecord,
   TopicPostInput,
   TopicPostResult,
+  TopicReadResult,
   TopicReadInput,
   TopicRecord,
   TopicSummary
@@ -35,11 +36,12 @@ export function postTopicEvent(params: TopicPostInput, host?: BotOnHost): Promis
   return callBotRpc<TopicPostResult>(host ?? ownBotHost(), 'topic.post', params)
 }
 
-export function readTopicEvents(
+export async function readTopicEvents(
   params: TopicReadInput,
   host?: BotOnHost
 ): Promise<TopicEventRecord[]> {
-  return callBotRpc<TopicEventRecord[]>(host ?? ownBotHost(), 'topic.read', params)
+  const { events } = await callBotRpc<TopicReadResult>(host ?? ownBotHost(), 'topic.read', params)
+  return events
 }
 
 export function listTopics(params: TopicListInput = {}, host?: BotOnHost): Promise<TopicSummary[]> {

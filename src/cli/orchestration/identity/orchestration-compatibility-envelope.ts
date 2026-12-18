@@ -6,7 +6,7 @@ import {
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/bot-items'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connector-action-contract'
-import { TOPIC_WRITE_METHOD_NAMES } from '../../../shared/topics/topic-schema'
+import { TOPIC_CALLER_METHOD_NAMES } from '../../../shared/topics/topic-schema'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 export function createOrchestrationCompatibilityEnvelope(
@@ -48,7 +48,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
 /** Calls whose host names the caller from its chat or the terminal it runs in. */
 const CHAT_OR_TERMINAL_CALLERS: ReadonlySet<string> = new Set([
   ...BOT_ITEM_READ_METHOD_NAMES,
-  ...TOPIC_WRITE_METHOD_NAMES
+  ...TOPIC_CALLER_METHOD_NAMES
 ])
 
 function namesChatCaller(method: string): boolean {

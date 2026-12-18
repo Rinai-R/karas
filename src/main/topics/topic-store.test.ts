@@ -46,9 +46,6 @@ describe('Topic store rules', () => {
   it('posts only as a member, to members, and never once archived', () => {
     expect(() => post({ kind: 'worker', id: 'stranger' })).toThrow('not a member')
     expect(() => post(OWNER, { mentions: ['nobody'] })).toThrow('Not members of this Topic: nobody')
-    expect(() => post(WORKER, { mentions: ['worker-b'] })).toThrow(
-      'Workers cannot @-mention other workers'
-    )
     store.archiveTopic({ topicId, summary: 'Done' }, BOT)
     expect(() => post(OWNER)).toThrow('archived')
     expect(() =>
@@ -91,20 +88,36 @@ describe('Topic store rules', () => {
     })
   })
 
+  it('lets a worker mention a worker, and settles each question with one decision only', () => {
+    expect(post(WORKER, { mentions: ['worker-b'] }).event.mentions).toEqual(['worker-b'])
+    const question = store.postEvent(
+      { topicId, kind: 'question', digest: 'Skip Wayland on Windows?', body: '' },
+      WORKER
+    ).event
+    const settle = (kind: 'decision' | 'note', resolvesSeq: number) =>
+      store.postEvent({ topicId, kind, digest: 'Skip it', body: '', resolvesSeq }, OWNER)
+    expect(() => settle('note', question.seq)).toThrow('Only a decision')
+    expect(() => settle('decision', 1)).toThrow('is not a question')
+    expect(store.views.openQuestions(topicId, 'worker-a').map((q) => q.seq)).toEqual([question.seq])
+    expect(settle('decision', question.seq).event.resolvesSeq).toBe(question.seq)
+    expect(store.views.openQuestions(topicId, 'worker-a')).toEqual([])
+    expect(() => settle('decision', question.seq)).toThrow('already decided')
+  })
+
   it('reads from the reader’s position a page at a time and counts the person’s unread', () => {
     for (let i = 0; i < 260; i += 1) {
       post(BOT)
     }
-    expect(store.listTopics()[0]?.unreadCount).toBe(260)
-    expect(() => store.readEvents({ topicId, participantId: 'stranger' })).toThrow('not a member')
+    expect(store.views.listTopics('human:owner')[0]?.unreadCount).toBe(260)
+    expect(() => store.readEvents('stranger', { topicId })).toThrow('not a member')
 
-    const page = store.readEvents({ topicId, participantId: 'human:owner' })
+    const page = store.readEvents('human:owner', { topicId })
     expect(page.map((e) => e.seq)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1))
-    expect(store.listTopics()[0]?.unreadCount).toBe(210)
+    expect(store.views.listTopics('human:owner')[0]?.unreadCount).toBe(210)
     // A limit above the maximum still returns at most 200.
-    const big = store.readEvents({ topicId, participantId: 'human:owner', limit: 500 })
+    const big = store.readEvents('human:owner', { topicId, limit: 500 })
     expect(big).toHaveLength(200)
-    expect(store.readEvents({ topicId, participantId: 'human:owner' })).toHaveLength(10)
-    expect(store.readEvents({ topicId, participantId: 'human:owner' })).toEqual([])
+    expect(store.readEvents('human:owner', { topicId })).toHaveLength(10)
+    expect(store.readEvents('human:owner', { topicId })).toEqual([])
   })
 })
