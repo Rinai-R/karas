@@ -93,6 +93,7 @@ export function toAuthenticatedDevice(
   return {
     ...devicePrincipalOf(device, deviceToken),
     pairingReach: device.pairingReach,
+    ...(device.forkedFrom !== undefined ? { forkedFrom: device.forkedFrom } : {}),
     ...(deviceToken !== undefined ? { deviceToken } : {}),
     ...(device.parentDeviceId !== undefined ? { parentDeviceId: device.parentDeviceId } : {})
   }

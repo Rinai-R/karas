@@ -219,6 +219,30 @@ it('rejects substituted identities from either the event or device endpoint and 
   expect(desktop.ended).toEqual(['CONNECTION_REPLACED'])
 })
 
+it.each(['network', 'timeout', 'unavailable'] as const)(
+  'keeps a rejected token retryable on %s',
+  async (failure) => {
+    const desktop = start('host')
+    await desktop.next('hello')
+    vi.useFakeTimers()
+    const refresh = vi.spyOn(globalThis, 'fetch')
+    resources.push(() => {
+      refresh.mockRestore()
+    })
+    if (failure === 'network') {
+      refresh.mockRejectedValueOnce(new TypeError('offline'))
+    } else if (failure === 'timeout') {
+      refresh.mockReturnValueOnce(new Promise<Response>(() => {}))
+    } else {
+      refresh.mockResolvedValueOnce(new Response(null, { status: 503 }))
+    }
+    desktop.receive('error', { code: 'TOKEN_EXPIRED' })
+    await vi.advanceTimersByTimeAsync(12000)
+    expect(desktop.ended).toEqual(['CONNECTION_FAILED'])
+    expect(desktop.saved).toEqual([])
+  }
+)
+
 it('rotates rejected tokens once, ignores stale socket callbacks and fails closed on another rejection', async () => {
   const desktop = start('host')
   expect((await desktop.next('hello')).accessToken).toBe(tokens.accessToken)

@@ -72,6 +72,7 @@ export type RemoteOptions = {
   saveTokens: (tokens: RemoteTokens) => Promise<void>
   socket: (url: string) => RemoteControlSocket
   rtc?: RemoteRtcFactory
+  dialDeadlineMs?: number
   onReady?: () => void
   onLink: (link: RemoteLink) => void
   onClose: (reason: string) => void

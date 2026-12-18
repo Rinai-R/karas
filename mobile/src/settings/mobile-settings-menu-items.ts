@@ -1,10 +1,12 @@
 import {
   Bell,
   CircleHelp,
+  Globe,
   Info,
   MessageSquare,
   Mic,
   Shield,
+  SquareTerminal,
   SunMoon,
   Wrench
 } from 'lucide-react-native'
@@ -50,6 +52,18 @@ export function mobileSettingsMenuGroups({
         label: t('settings.menuItems.chat', 'Chat'),
         icon: MessageSquare,
         onPress: () => push('/native-chat-settings')
+      },
+      {
+        id: 'terminal',
+        label: t('app.terminalSettings.title', 'Terminal'),
+        icon: SquareTerminal,
+        onPress: () => push('/terminal-settings')
+      },
+      {
+        id: 'browser',
+        label: t('settings.browserSettingsScreen.title', 'Browser'),
+        icon: Globe,
+        onPress: () => push('/browser-settings')
       }
     ],
     [

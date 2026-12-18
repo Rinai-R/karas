@@ -37,6 +37,7 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import {
   filterHomeBotRows,
   homeBotsFilterCount,
+  NEW_HOME_BOTS_SEARCH,
   type HomeBotsSearch
 } from './MobileHomeBotsBottomBar'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
@@ -172,8 +173,8 @@ export function MobileHomeBotsTab(props: {
     [listedRows, search]
   )
   const waiting = useMemo(
-    () => (search ? [] : listedRows.filter((row) => row.kind === 'bot' && row.needsYou > 0)),
-    [listedRows, search]
+    () => shown.filter((row) => row.kind === 'bot' && row.needsYou > 0),
+    [shown]
   )
   // Names follow every listed bot, not the matches, so typing never changes a row's line.
   const nameComputer = useMemo(() => homeBotRowsNamingComputer(listedRows), [listedRows])
@@ -275,7 +276,7 @@ export function MobileHomeBotsTab(props: {
             ) : null}
             {shown.length === 0 && narrowed ? (
               <MobileNoMatchState
-                onClear={() => onSearchChange({ ...search, query: '' })}
+                onClear={() => onSearchChange(NEW_HOME_BOTS_SEARCH)}
                 clearLabel={
                   homeBotsFilterCount(search.filter) > 0
                     ? t('home.bots.clearSearchAndFilters', 'Clear search and filters')

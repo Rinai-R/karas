@@ -11,16 +11,24 @@ import type {
   MobileSocketTransportMetadata
 } from './mobile-socket-wiring'
 
+function matchesPhone(
+  device: Pick<E2EEAuthenticatedDevice, 'scope' | 'deviceId' | 'forkedFrom'>,
+  deviceId: string
+): boolean {
+  return (
+    device.scope === 'mobile' && (device.deviceId === deviceId || device.forkedFrom === deviceId)
+  )
+}
+
 export function hasDirectPhone(
   sockets: Iterable<AuthenticatedMobileSocket>,
   deviceId: string
 ): boolean {
   for (const { device, transport } of sockets) {
     if (
-      device.deviceId === deviceId &&
-      device.scope === 'mobile' &&
       transport.transport === 'direct' &&
-      transport.remoteMobileDeviceId === undefined
+      transport.remoteMobileDeviceId === undefined &&
+      matchesPhone(device, deviceId)
     ) {
       return true
     }
@@ -68,9 +76,7 @@ export function resolveSocketDeviceKey(
   if (
     metadata.transport === 'direct' &&
     metadata.remoteMobileDeviceId !== undefined &&
-    (lookup.device.scope !== 'mobile' ||
-      (lookup.device.deviceId !== metadata.remoteMobileDeviceId &&
-        lookup.device.forkedFrom !== metadata.remoteMobileDeviceId))
+    !matchesPhone(lookup.device, metadata.remoteMobileDeviceId)
   ) {
     return { kind: 'refused' }
   }

@@ -1,7 +1,7 @@
 import type { RemoteLink, RemoteOptions, RemotePath } from './contract'
 import type { ControlApi } from './control-api'
 import type { Frame, Payload, SendControl } from './control-protocol'
-import { negotiateTransport } from './control-rtc'
+import { HANDSHAKE_TIMEOUT_MS, negotiateTransport } from './control-rtc'
 import { createNoise } from './noise'
 import { decodeBase64Url, encodeBase64Url } from './pairing-encoding'
 
@@ -118,6 +118,7 @@ export function createConnection({
   const transport = negotiateTransport({
     rtc,
     role,
+    dialDeadlineMs: options.dialDeadlineMs,
     paths,
     timeout,
     signal: transmit,
@@ -129,7 +130,7 @@ export function createConnection({
         return
       }
       path = selected
-      deadline = setTimeout(close, 10000)
+      deadline = setTimeout(close, HANDSHAKE_TIMEOUT_MS)
       try {
         if (client) {
           transmit('secure.handshake', { step: 1, data: encodeBase64Url(noise.write()) })

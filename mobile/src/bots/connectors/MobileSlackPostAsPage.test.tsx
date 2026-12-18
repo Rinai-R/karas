@@ -19,13 +19,6 @@ vi.mock('react-native', () => ({
   Appearance: { getColorScheme: () => 'light', addChangeListener: () => ({ remove() {} }) }
 }))
 vi.mock('react-native-gesture-handler', () => ({ ScrollView: 'ScrollView' }))
-vi.mock('react-native-reanimated', () => ({
-  default: { View: 'AnimatedView' },
-  Easing: { bezier: () => (t: number) => t },
-  useAnimatedStyle: () => ({}),
-  useSharedValue: (value: number) => ({ value }),
-  withTiming: (value: number) => value
-}))
 vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: 'SafeAreaView',
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 })

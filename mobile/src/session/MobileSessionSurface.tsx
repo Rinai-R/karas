@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { useLocalSearchParams } from 'expo-router'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { GlassTarget } from '../../modules/orca-glass/src'
 import { ChatGlassTargetContext } from './native-chat/chat-glass-target-context'
@@ -34,7 +33,6 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller
   const layout = useResponsiveLayout()
-  const embedded = useLocalSearchParams<{ botHome?: string }>().botHome === '1'
   const { itemsOnPhone, openBotPanel, openNativeSession, worktreeId, sessionTabs } = controller
   const { switchSessionTab, activeSessionTabId, routeBot, openItemNumber } = controller
   const homeChatId = routeBot?.bot.chatSessionId
@@ -109,14 +107,12 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
           }
         >
           <View style={styles.kavInner}>
-            {!embedded && (
-              <MobileSessionHeader
-                controller={controller}
-                summaries={summaries}
-                sidebar={sidebar}
-                connectionIssue={connectionIssue}
-              />
-            )}
+            <MobileSessionHeader
+              controller={controller}
+              summaries={summaries}
+              sidebar={sidebar}
+              connectionIssue={connectionIssue}
+            />
             <MobileWorkerAutoCloseStrip controller={controller} />
             {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
             <BotItemOpenContext.Provider value={openItem}>

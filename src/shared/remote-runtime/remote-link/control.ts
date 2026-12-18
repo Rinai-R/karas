@@ -9,6 +9,7 @@ import {
   type Payload
 } from './control-protocol'
 import { clientVersion, uuidV7 } from './pairing-encoding'
+import { PairingAuthError } from './pairing-wire'
 
 export function openRemoteControl(options: RemoteOptions): () => void {
   const { binding, role, rtc } = options
@@ -38,6 +39,10 @@ export function openRemoteControl(options: RemoteOptions): () => void {
     if (reason) {
       options.onClose(reason)
     }
+  }
+
+  function connectionFailed(error: unknown): void {
+    finish(error instanceof PairingAuthError ? 'AUTH_INVALID' : 'CONNECTION_FAILED')
   }
 
   async function connect(api: ControlApi, rejected?: string): Promise<void> {
@@ -74,12 +79,9 @@ export function openRemoteControl(options: RemoteOptions): () => void {
       const redial = !admission || role === 'host'
       release()
       if (redial) {
-        void connect(api, accessToken).catch(() => finish('AUTH_INVALID'))
+        void connect(api, accessToken).catch(connectionFailed)
       } else {
-        void api.token(accessToken).then(
-          () => finish('CONNECTION_FAILED'),
-          () => finish('AUTH_INVALID')
-        )
+        void api.token(accessToken).then(() => finish('CONNECTION_FAILED'), connectionFailed)
       }
     }
 
@@ -207,6 +209,6 @@ export function openRemoteControl(options: RemoteOptions): () => void {
         await connect(createControlApi(options, lifetime.signal))
       }
     })
-    .catch(() => finish('CONNECTION_FAILED'))
+    .catch(connectionFailed)
   return () => finish()
 }

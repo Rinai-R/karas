@@ -24,6 +24,14 @@ function send(link: RemoteLink, id: number, kind: number, data: Uint8Array = new
   }
 }
 
+export function canAcceptOpen(
+  accept: ((stream: RemoteStream) => void) | undefined,
+  id: number,
+  lastId: number
+): accept is (stream: RemoteStream) => void {
+  return accept !== undefined && id === lastId + 1
+}
+
 function multiplex(link: RemoteLink, onClose: () => void, accept?: (stream: RemoteStream) => void) {
   const active = new Map<number, RemoteStream>()
   let lastId = 0
@@ -112,7 +120,7 @@ function multiplex(link: RemoteLink, onClose: () => void, accept?: (stream: Remo
         return shutdown()
       }
       if (kind === OPEN) {
-        if (!accept || id !== lastId + 1) {
+        if (!canAcceptOpen(accept, id, lastId)) {
           return shutdown()
         }
         accept(add(id))

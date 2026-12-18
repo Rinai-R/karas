@@ -14,6 +14,16 @@ vi.mock('react-native-svg', () => ({
   Stop: 'Stop'
 }))
 
+// Keep the actual press target and its handlers without initializing Reanimated's native runtime.
+vi.mock('react-native-reanimated', () => ({
+  default: { View: 'AnimatedView', createAnimatedComponent: (component: unknown) => component },
+  cubicBezier: (...points: number[]) => `cubic-bezier(${points.join(', ')})`,
+  Easing: { bezier: () => (t: number) => t }
+}))
+
+// Node has no system accessibility subscription. Motion-specific suites override this preference.
+vi.mock('./src/platform/accessibility/use-reduced-motion', () => ({ useReduceMotion: () => false }))
+
 // The reserved-regions module is iOS-only native code; tests run as a platform without it.
 vi.mock('./modules/orca-reserved-regions/src', () => ({ OrcaReservedRegions: null }))
 

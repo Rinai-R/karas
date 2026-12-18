@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import type { RemoteLink, RemotePacket, RemoteStream } from './contract'
-import { acceptRemoteStreams, createRemoteStreams } from './streams'
+import { acceptRemoteStreams, canAcceptOpen, createRemoteStreams } from './streams'
 
 function peers() {
   const received: RemoteStream[] = []
@@ -83,6 +83,23 @@ it('bounds the stream count, client messages and server reassembly before alloca
   }
   stream.send('invalid')
   expect(shutdown).toHaveBeenCalledTimes(1)
+})
+
+it('allows the next inbound OPEN only on the accepting side', () => {
+  // The outer frame handler also closes on callback errors. Check admission before allocation.
+  expect(canAcceptOpen(undefined, 2, 1)).toBe(false)
+  expect(canAcceptOpen(vi.fn(), 2, 1)).toBe(true)
+  expect(canAcceptOpen(vi.fn(), 1, 1)).toBe(false)
+  const { sessions, phone, shutdown } = peers()
+  const closed = vi.fn()
+  sessions.open().onClose = closed
+  const peer = peers()
+  peer.sessions.open()
+  peer.phone.send = (frame) => phone.onData(frame)
+  peer.sessions.open()
+  expect(closed).toHaveBeenCalledTimes(1)
+  expect(shutdown).toHaveBeenCalledTimes(1)
+  expect(() => sessions.open()).toThrow('STREAM_UNAVAILABLE')
 })
 
 it('rejects a peer trying to open a reverse stream or send malformed frames', () => {

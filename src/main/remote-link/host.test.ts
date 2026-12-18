@@ -201,11 +201,26 @@ function keychain(): SecretStore {
   }
 }
 
-it.each(['disconnect', 'revoke', 'takeover'] as const)(
+it.each(['disconnect', 'revoke', 'takeover', 'refresh outage', 'refresh denied'] as const)(
   'restores sealed credentials and clears only remote access on %s',
   async (action) => {
     const { directory, rpc, registry, phone } = await desktop()
     registry.updateLastSeen(phone.deviceId)
+    const rotated = {
+      accessToken: crypto.randomUUID(),
+      refreshToken: crypto.randomUUID(),
+      accessTokenExpiresAt: Date.now() + 120000,
+      refreshTokenExpiresAt: Date.now() + 600000
+    }
+    const refresh = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(null, { status: action === 'refresh denied' ? 401 : 503 })
+      )
+      .mockResolvedValueOnce(Response.json(rotated))
+    onTestFinished(() => {
+      refresh.mockRestore()
+    })
     const listener = new WebSocketServer({ host: '127.0.0.1', port: 0 })
     onTestFinished(() => {
       for (const client of listener.clients) {
@@ -248,7 +263,11 @@ it.each(['disconnect', 'revoke', 'takeover'] as const)(
     onTestFinished(host.stop)
     registry.setOnPairedDevicesChanged(() => queueMicrotask(host.devicesChanged))
     listener.on('connection', (socket) => {
-      socket.once('message', () =>
+      socket.once('message', (data) => {
+        if (action.startsWith('refresh') && !data.toString().includes(rotated.accessToken)) {
+          socket.send(encodeFrame('error', { code: 'TOKEN_EXPIRED' }, initialLimits))
+          return
+        }
         socket.send(
           encodeFrame(
             'hello.ack',
@@ -262,10 +281,24 @@ it.each(['disconnect', 'revoke', 'takeover'] as const)(
             initialLimits
           )
         )
-      )
+      })
     })
     const status = () => host.command({ type: 'status' })
-    await vi.waitFor(async () => expect(await status()).toEqual({ state: 'online', server }))
+    if (action === 'refresh denied') {
+      await vi.waitFor(async () =>
+        expect(await status()).toMatchObject({ state: 'error', error: 'disconnected' })
+      )
+      await vi.waitFor(() => expect(existsSync(filename)).toBe(false))
+      expect(refresh).toHaveBeenCalledTimes(1)
+      return
+    }
+    await vi.waitFor(async () => expect(await status()).toEqual({ state: 'online', server }), {
+      timeout: 3500
+    })
+    if (action === 'refresh outage') {
+      expect(refresh).toHaveBeenCalledTimes(2)
+      expect((await storage.load())?.binding.tokens).toEqual(rotated)
+    }
     await expect(host.command({ type: 'disconnect', deviceId: phone.deviceId })).rejects.toThrow()
     if (action === 'takeover') {
       for (const socket of listener.clients) {
@@ -277,7 +310,9 @@ it.each(['disconnect', 'revoke', 'takeover'] as const)(
       await host.command({ type: 'disconnect' })
     }
     await vi.waitFor(() => expect(existsSync(filename)).toBe(false))
-    expect((await status()).state).toBe(action === 'disconnect' ? 'idle' : 'error')
+    expect((await status()).state).toBe(
+      action === 'revoke' || action === 'takeover' ? 'error' : 'idle'
+    )
     expect(registry.validateToken(phone.token) !== null).toBe(action !== 'revoke')
   }
 )

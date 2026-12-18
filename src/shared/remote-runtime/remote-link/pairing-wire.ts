@@ -54,6 +54,7 @@ function proof(session: Session, path: string, body: string): string {
 }
 
 export class PairingRequestError extends Error {}
+export class PairingAuthError extends PairingRequestError {}
 class RequestLost extends PairingRequestError {
   constructor() {
     super('Remote pairing request interrupted')
@@ -78,6 +79,9 @@ async function readResponse(response: Response, url: string): Promise<unknown> {
   if (!response.ok) {
     if (response.status >= 500) {
       throw new RequestLost()
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new PairingAuthError('Remote pairing request refused')
     }
     throw new PairingRequestError('Remote pairing request refused')
   }

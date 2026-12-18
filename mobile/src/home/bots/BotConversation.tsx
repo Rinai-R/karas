@@ -14,6 +14,7 @@ import {
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
+import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { botHomeWorktreeId, ensureBotHomeChat } from '../../bots/host-bots-read'
 import { botPlaceClient } from '../../bots/use-open-bot-home'
@@ -165,6 +166,7 @@ export function BotConversation(props: Props) {
   }
   const close = () => setMenu(null)
   const running = bot.workers?.working ?? 0
+  const workerApprovals = bot.workers?.permission ?? 0
   const signal =
     bot.needsYou > 0
       ? colors.agentQuestion
@@ -185,7 +187,7 @@ export function BotConversation(props: Props) {
         >
           <GlassSurface target={target} radius={22} style={styles.circle}>
             <PanelLeft size={20} strokeWidth={1.7} color={colors.textPrimary} />
-            {bot.needsYou > 0 && <View style={[styles.badge, { backgroundColor: signal }]} />}
+            {workerApprovals > 0 && <View style={[styles.badge, { backgroundColor: signal }]} />}
           </GlassSurface>
         </MotionPressable>
         <MotionPressable
@@ -230,7 +232,13 @@ export function BotConversation(props: Props) {
         />
       </HostProtocolGate>
       {!keyboard && (running > 0 || bot.needsYou > 0) && (
-        <MotionPressable accessibilityRole="button" style={styles.activity} onPress={onWorkspace}>
+        <MotionPressable
+          accessibilityRole="button"
+          style={styles.activity}
+          onPress={
+            bot.needsYou > workerApprovals ? () => onOpenPane(BOT_ITEMS_OPEN_PANE_KEY) : onWorkspace
+          }
+        >
           <Activity size={16} color={signal} />
           <Text numberOfLines={1} style={styles.meta}>
             {status(bot, t)}

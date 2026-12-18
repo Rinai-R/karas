@@ -1,6 +1,22 @@
+import type { DesktopPairingConnectionSource } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
 import type { PairingRpcContext } from '../core'
-import type { AuthenticatedMobileSocket } from '../mobile/mobile-socket-wiring'
+import type {
+  AuthenticatedMobileSocket,
+  MobileSocketTransportMetadata
+} from '../mobile/mobile-socket-wiring'
 import type { MobileRelayPairingProvider } from './runtime-rpc-pairing-types'
+
+export function desktopPairingSource(
+  transport: MobileSocketTransportMetadata
+): DesktopPairingConnectionSource {
+  if (transport.transport === 'relay') {
+    return 'relay'
+  }
+  // The bridge's loopback address says nothing about the phone's network or its WebRTC/relay path.
+  return transport.remoteMobileDeviceId !== undefined
+    ? 'public'
+    : (transport.sourceClass ?? 'private')
+}
 
 /** Relay pairing calls answer only for the socket that asked, so a phone can confirm only its own credential. */
 export function socketPairingRpcContext(

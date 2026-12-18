@@ -2,6 +2,8 @@ import type { RemoteLink, RemoteOptions, RemotePath, RemoteSignal } from './cont
 import type { IceServers } from './control-api'
 import type { Frame, SendControl } from './control-protocol'
 
+export const HANDSHAKE_TIMEOUT_MS = 10_000
+
 export type Negotiation = {
   start(): void
   handle(frame: Frame): void
@@ -9,7 +11,7 @@ export type Negotiation = {
   close(): void
 }
 
-type Settings = Pick<RemoteOptions, 'rtc' | 'role'> & {
+type Settings = Pick<RemoteOptions, 'rtc' | 'role' | 'dialDeadlineMs'> & {
   paths: RemotePath[]
   timeout: number
   ice(signal: AbortSignal): Promise<IceServers>
@@ -22,7 +24,7 @@ type Settings = Pick<RemoteOptions, 'rtc' | 'role'> & {
 // The signaling server admits one offer per connection. ICE prefers host and reflexive
 // candidates over TURN in that offer. The initiator names the nominated pair before IK.
 export function negotiateTransport(settings: Settings): Negotiation {
-  const { rtc, paths, role, timeout, signal, failed } = settings
+  const { rtc, paths, role, timeout, dialDeadlineMs, signal, failed } = settings
   const client = role === 'client'
   const direct = paths.includes('p2p')
   const turn = paths.includes('turn')
@@ -91,9 +93,6 @@ export function negotiateTransport(settings: Settings): Negotiation {
     if (!rtc || (!direct && !iceServers.some((server) => server.credential))) {
       return fallback()
     }
-    if (client) {
-      timer = setTimeout(fallback, timeout)
-    }
     const created = rtc({
       role,
       mode: direct ? 'p2p' : 'turn',
@@ -138,6 +137,16 @@ export function negotiateTransport(settings: Settings): Negotiation {
       }
       if (!direct && !turn) {
         return fallback()
+      }
+      if (client) {
+        const wait =
+          dialDeadlineMs !== undefined && paths.includes('relay')
+            ? Math.min(timeout, dialDeadlineMs - Date.now() - HANDSHAKE_TIMEOUT_MS)
+            : timeout
+        if (wait <= 0) {
+          return fallback()
+        }
+        timer = setTimeout(fallback, wait)
       }
       void settings
         .ice(controller.signal)

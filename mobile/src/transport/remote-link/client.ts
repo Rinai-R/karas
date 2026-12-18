@@ -12,6 +12,7 @@ import { createRemoteRtc } from './rtc'
 type SaveTokens = (tokens: RemoteTokens) => Promise<void>
 type Connection = { streams: ReturnType<typeof createRemoteStreams>; path: RemotePath }
 type Client = ReturnType<typeof dial>
+const DIAL_TIMEOUT_MS = 65_000
 const clients = new Map<string, Client>()
 const terminal = new Map<string, string>()
 
@@ -49,13 +50,15 @@ function dial(binding: RemoteBinding, saveTokens: SaveTokens) {
   let dispose: (() => void) | undefined
   let fail: (error: Error) => void
   let users = 0
-  const deadline = setTimeout(() => close('CONNECTION_TIMEOUT'), 65_000)
+  const dialDeadlineMs = Date.now() + DIAL_TIMEOUT_MS
+  const deadline = setTimeout(() => close('CONNECTION_TIMEOUT'), DIAL_TIMEOUT_MS)
   const ready = new Promise<Connection>((resolve, reject) => {
     fail = reject
     dispose = openRemoteControl({
       binding,
       saveTokens,
       role: 'client',
+      dialDeadlineMs,
       socket: controlSocket,
       rtc: createRemoteRtc,
       onClose: close,

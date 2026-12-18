@@ -21,6 +21,7 @@ import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throt
 import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import { createServeNetworkSourceGuard } from './serve-network-source-policy'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
+import { desktopPairingSource } from './runtime-rpc-socket-pairing-context'
 import {
   formatWsEndpoint,
   WS_BIND_HOST_ALL_INTERFACES,
@@ -262,10 +263,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
             deviceId: firstPairedDevice.deviceId,
             deviceName: firstPairedDevice.name,
             scope: firstPairedDevice.scope,
-            source:
-              socket.transport.transport === 'relay'
-                ? 'relay'
-                : (socket.transport.sourceClass ?? 'private'),
+            source: desktopPairingSource(socket.transport),
             pairedAt: Date.now()
           })
         }

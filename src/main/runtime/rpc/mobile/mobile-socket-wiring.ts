@@ -254,7 +254,9 @@ export class MobileSocketWiring {
           // Do not delay e2ee_authenticated for the secure-file rewrite.
           firstPairedDevice = this.options.deviceRegistry.updateLastSeenDeferred(
             device.deviceId,
-            metadata.transport === 'direct' ? metadata.sourceClass : undefined,
+            metadata.transport === 'direct' && metadata.remoteMobileDeviceId === undefined
+              ? metadata.sourceClass
+              : undefined,
             readyChannel.transcriptHashB64 ? 'v2' : 'legacy'
           )
           if (device.deviceToken === undefined) {

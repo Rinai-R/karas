@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { RemotePath, RemoteRtcFactory } from './contract'
+import type { IceServers } from './control-api'
 import { negotiate } from './control-protocol'
 import { negotiateTransport } from './control-rtc'
 import { nominatedPath } from './rtc-path'
@@ -18,7 +19,14 @@ const stun = { urls: ['stun:example.org:3478'] }
 const turn = { urls: ['turn:example.org:3478'], username: 'bounded', credential: 'temporary' }
 const sdp = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n'
 
-function endpoint(role: 'host' | 'client') {
+function endpoint(
+  role: 'host' | 'client',
+  options: {
+    dialDeadlineMs?: number
+    webrtcFallbackTimeoutMs?: number
+    ice?: (signal: AbortSignal) => Promise<IceServers>
+  } = {}
+) {
   const attempts: Parameters<RemoteRtcFactory>[0][] = []
   const receive = vi.fn()
   const closed = vi.fn()
@@ -27,12 +35,20 @@ function endpoint(role: 'host' | 'client') {
   const signal = vi.fn()
   const transport = negotiateTransport({
     role,
-    ...negotiate({ ...ack, capabilities: paths.map((path) => `transport.${path}`) }, paths),
+    dialDeadlineMs: options.dialDeadlineMs,
+    ...negotiate(
+      {
+        ...ack,
+        webrtcFallbackTimeoutMs: options.webrtcFallbackTimeoutMs ?? ack.webrtcFallbackTimeoutMs,
+        capabilities: paths.map((path) => `transport.${path}`)
+      },
+      paths
+    ),
     rtc(options) {
       attempts.push(options)
       return { receive, close: closed, send: vi.fn() }
     },
-    ice: async () => [stun, turn],
+    ice: options.ice ?? (async () => [stun, turn]),
     signal,
     ready,
     failed,
@@ -86,6 +102,37 @@ it('falls back to relay without a second offer and ignores late ICE completion',
   expect(phone.ready.mock.calls).toEqual([['relay']])
   expect(phone.attempts).toHaveLength(1)
   expect(phone.closed).toHaveBeenCalledOnce()
+  phone.transport.close()
+})
+
+it('aborts an outstanding ICE request in time for the relay handshake and ignores its late reply', async () => {
+  vi.useFakeTimers()
+  const dialDeadlineMs = Date.now() + 65_000
+  await vi.advanceTimersByTimeAsync(52_000)
+  const ice = Promise.withResolvers<IceServers>()
+  const aborted = vi.fn()
+  const phone = endpoint('client', {
+    dialDeadlineMs,
+    webrtcFallbackTimeoutMs: 65_000,
+    ice(signal) {
+      signal.addEventListener('abort', aborted)
+      return ice.promise
+    }
+  })
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(phone.ready.mock.calls).toEqual([['relay']])
+  expect(aborted).toHaveBeenCalledOnce()
+  ice.resolve([stun, turn])
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(phone.attempts).toEqual([])
+  expect(phone.signal.mock.calls).toEqual([['transport.selected', { transport: 'relay' }]])
+  phone.transport.close()
+})
+
+it('goes straight to relay when admission consumed the RTC budget', () => {
+  vi.useFakeTimers()
+  const phone = endpoint('client', { dialDeadlineMs: Date.now() + 9_000 })
+  expect(phone.ready.mock.calls).toEqual([['relay']])
   phone.transport.close()
 })
 
