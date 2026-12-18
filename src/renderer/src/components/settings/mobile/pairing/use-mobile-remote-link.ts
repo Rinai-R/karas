@@ -7,6 +7,23 @@ import type {
 export type InvokeRemoteLink = (command: RemoteCommand) => Promise<RemoteStatus>
 type Pending = Exclude<RemoteCommand['type'], 'status'>
 
+async function executeCommand(
+  invoke: InvokeRemoteLink,
+  command: RemoteCommand,
+  settle: (status: RemoteStatus | null) => void
+): Promise<void> {
+  let status: RemoteStatus | null = null
+  try {
+    status = await invoke(command)
+  } catch (error) {
+    if (!(error instanceof Error)) {
+      throw error
+    }
+  } finally {
+    settle(status)
+  }
+}
+
 export function useMobileRemoteLink(invoke: InvokeRemoteLink) {
   const [status, setStatus] = useState<RemoteStatus | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
@@ -27,25 +44,17 @@ export function useMobileRemoteLink(invoke: InvokeRemoteLink) {
       if (command.type !== 'status') {
         setPending(command.type)
       }
-      try {
-        const next = await invoke(command)
-        if (request === sequence.current.value) {
+      await executeCommand(invoke, command, (next) => {
+        if (request !== sequence.current.value) {
+          return
+        }
+        if (next) {
           setStatus(next)
-          setFailed(false)
         }
-      } catch (error) {
-        if (!(error instanceof Error)) {
-          throw error
-        }
-        if (request === sequence.current.value) {
-          setFailed(true)
-        }
-      } finally {
-        if (request === sequence.current.value) {
-          inFlight.current = null
-          setPending(null)
-        }
-      }
+        setFailed(next === null)
+        inFlight.current = null
+        setPending(null)
+      })
     },
     [invoke]
   )

@@ -25,6 +25,28 @@ describe('desktop remote pairing', () => {
     unmount()
   })
 
+  it('allows a new pairing attempt after the desktop request fails', async () => {
+    let first = true
+    const invoke: InvokeRemoteLink = async (command) => {
+      if (command.type === 'status') {
+        return idle
+      }
+      if (first) {
+        first = false
+        throw new Error('Desktop unavailable')
+      }
+      return pairing
+    }
+    const { result, unmount } = renderHook(() => useMobileRemoteLink(invoke))
+    await act(() => result.current.run({ type: 'start', server }))
+    expect(result.current.failed).toBe(true)
+    expect(result.current.pending).toBeNull()
+    await act(() => result.current.run({ type: 'start', server }))
+    expect(result.current.failed).toBe(false)
+    expect(result.current.status).toEqual(pairing)
+    unmount()
+  })
+
   it('ignores a delayed poll that would restore a revoked connection', async () => {
     const poll = Promise.withResolvers<RemoteStatus>()
     const invoke: InvokeRemoteLink = async (command) =>
