@@ -8,6 +8,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
+import { canHostLocalBotTopics } from '@/components/topics/topic-participant-utils'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -18,6 +19,7 @@ import {
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
+import { SidebarTopicsSection } from '@/components/topics/SidebarTopicsSection'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
@@ -73,7 +75,8 @@ export function BotSidebarEntry({
   alwaysExpanded = false,
   ignoreSleepingWorkers = false,
   onShortcutWorkersChange,
-  selection
+  selection,
+  activeRoomId = null
 }: {
   bot: Bot
   home: FolderWorkspace
@@ -86,6 +89,7 @@ export function BotSidebarEntry({
   ignoreSleepingWorkers?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
   selection?: BotSidebarRowSelection
+  activeRoomId?: string | null
 }): React.JSX.Element {
   // A disconnected server's row keeps its place in a drag but can't start one: nothing can save it.
   const offline = useBotHostOffline(bot.hostId)
@@ -178,6 +182,15 @@ export function BotSidebarEntry({
               : BOT_WORKSPACE_LINE_INDENT
           }}
         >
+          {canHostLocalBotTopics(bot.hostId) ? (
+            <SidebarTopicsSection
+              ownerBotId={bot.id}
+              fallbackFolderWorkspaceId={home.id}
+              activeEntityId={activeRoomId}
+              onOpened={onOpen}
+              nested
+            />
+          ) : null}
           <BotSidebarList
             bot={bot}
             workspaces={workspaces}

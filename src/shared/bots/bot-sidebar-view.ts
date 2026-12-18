@@ -27,6 +27,8 @@ export type BotSidebarView = {
   hidePoppedOutBots: boolean
   /** A bot's worker lines with nothing running drop off, as the projects' Hide sleeping. */
   hideSleepingWorkers: boolean
+  /** Hide the Projects section in the left sidebar so Bots & Workers take the full column. */
+  hideProjectsSection?: boolean
 }
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
@@ -35,7 +37,8 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hideSleepingBots: false,
   hideSharedBots: false,
   hidePoppedOutBots: false,
-  hideSleepingWorkers: false
+  hideSleepingWorkers: false,
+  hideProjectsSection: false
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -49,7 +52,8 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
     hidePoppedOutBots: saved.hidePoppedOutBots === true,
-    hideSleepingWorkers: saved.hideSleepingWorkers === true
+    hideSleepingWorkers: saved.hideSleepingWorkers === true,
+    hideProjectsSection: saved.hideProjectsSection === true
   }
 }
 
@@ -60,7 +64,8 @@ export function countActiveBotSidebarFilters(view: BotSidebarView): number {
     Number(view.hideSleepingBots) +
     Number(view.hideSharedBots) +
     Number(view.hidePoppedOutBots) +
-    Number(view.hideSleepingWorkers)
+    Number(view.hideSleepingWorkers) +
+    Number(view.hideProjectsSection === true)
   )
 }
 

@@ -1,5 +1,5 @@
 import React from 'react'
-import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { FolderClosed, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
@@ -163,6 +163,16 @@ export function BotSidebarOptionsMenu({
         )}
         checked={view.hideSleepingWorkers}
         onChange={(hideSleepingWorkers) => setView({ hideSleepingWorkers })}
+      />
+      <FilterToggleRow
+        icon={<FolderClosed className="size-3.5" />}
+        label={t('bots.options.hideProjectsSection', 'Hide projects section')}
+        ariaLabel={t(
+          'bots.options.hideProjectsSectionAria',
+          'Hide the Projects section in the sidebar so Bots and Workers fill the column'
+        )}
+        checked={view.hideProjectsSection === true}
+        onChange={(hideProjectsSection) => setView({ hideProjectsSection })}
       />
       {showHidePoppedOut ? (
         <FilterToggleRow

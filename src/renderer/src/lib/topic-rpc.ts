@@ -2,6 +2,8 @@ import type {
   TopicArchiveInput,
   TopicArchiveResult,
   TopicCreateInput,
+  TopicDigest,
+  TopicDigestInput,
   TopicEventRecord,
   TopicGetInput,
   TopicGetResult,
@@ -23,6 +25,10 @@ export function createTopic(params: TopicCreateInput, host?: BotOnHost): Promise
 
 export function getTopic(params: TopicGetInput, host?: BotOnHost): Promise<TopicGetResult | null> {
   return callBotRpc<TopicGetResult | null>(host ?? ownBotHost(), 'topic.get', params)
+}
+
+export function getTopicDigest(params: TopicDigestInput, host?: BotOnHost): Promise<TopicDigest> {
+  return callBotRpc<TopicDigest>(host ?? ownBotHost(), 'topic.digest', params)
 }
 
 export function addTopicMember(
