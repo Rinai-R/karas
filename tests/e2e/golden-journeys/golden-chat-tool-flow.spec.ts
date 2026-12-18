@@ -62,7 +62,7 @@ async function recordToolRowFrames(page: Page): Promise<void> {
       frames.push(
         [...document.querySelectorAll(selector)].map((row) => ({
           title: (row.querySelector('button')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
-          running: row.querySelector('[data-nc-quiet-arc]') !== null,
+          running: row.querySelector('[data-nc-running-arc]') !== null,
           height: Math.round(row.getBoundingClientRect().height)
         }))
       )
@@ -161,7 +161,7 @@ test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold 
     await expect(chat.getByRole('button', { name: 'Yes', exact: true })).toBeVisible(T)
     await expect(chat.locator(ROW)).toHaveCount(5, T)
     // The held call outlives the running-state delay, so it shows as running.
-    await expect(chat.locator(ROW).last().locator('[data-nc-quiet-arc]')).toBeVisible(T)
+    await expect(chat.locator(ROW).last().locator('[data-nc-running-arc]')).toBeVisible(T)
 
     // Fast calls (60ms) never flash a running state; only the held call ever drew one.
     const liveFrames = await readToolRowFrames(page)

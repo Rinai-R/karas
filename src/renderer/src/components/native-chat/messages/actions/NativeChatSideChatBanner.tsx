@@ -16,7 +16,7 @@ type NativeChatSideChatBannerProps = {
   onCloseTab: (tabId: string) => void
 }
 
-/** Compact top strip marking an ephemeral side chat with Claude-Desktop-style minimize, keep, and close controls. */
+/** Minimize, keep or close a temporary side chat. */
 export function NativeChatSideChatBanner({
   sideTabId,
   onCloseTab
