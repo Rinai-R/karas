@@ -1,4 +1,4 @@
-/* Chat stream motion primitives inspired by dsh-Go (StreamFadeIn, QuietArc, DrawnCheck, RollingCount). */
+/* Chat stream motion primitives: row fade-in, running arc, settle check, count change. */
 
 @keyframes nc-stream-fade-in {
   from {
@@ -22,13 +22,13 @@
   }
 }
 
-@keyframes nc-quiet-arc-spin {
+@keyframes nc-running-arc-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes nc-drawn-check {
+@keyframes nc-settle-check {
   from {
     stroke-dashoffset: 18;
   }
@@ -37,7 +37,7 @@
   }
 }
 
-@keyframes nc-rolling-count-in {
+@keyframes nc-count-change-in {
   from {
     opacity: 0;
     transform: translateY(55%);
@@ -57,36 +57,36 @@
   animation: nc-bubble-rise 300ms cubic-bezier(0.22, 1.06, 0.36, 1) both;
 }
 
-[data-nc-quiet-arc] {
-  animation: nc-quiet-arc-spin 1.05s linear infinite;
+[data-nc-running-arc] {
+  animation: nc-running-arc-spin 1.05s linear infinite;
 }
 
-[data-nc-drawn-check] {
+[data-nc-settle-check] {
   stroke-dasharray: 18;
   stroke-dashoffset: 0;
 }
 
-[data-nc-drawn-check='animate'] {
-  animation: nc-drawn-check 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
+[data-nc-settle-check='animate'] {
+  animation: nc-settle-check 240ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
-[data-nc-rolling-count] {
+[data-nc-count-change] {
   display: inline-block;
-  animation: nc-rolling-count-in 170ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation: nc-count-change-in 170ms cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-nc-motion],
-  [data-nc-quiet-arc],
-  [data-nc-drawn-check='animate'],
-  [data-nc-rolling-count] {
+  [data-nc-running-arc],
+  [data-nc-settle-check='animate'],
+  [data-nc-count-change] {
     animation: none;
   }
 }
 
 :root[data-reduce-effects] [data-nc-motion],
-:root[data-reduce-effects] [data-nc-quiet-arc],
-:root[data-reduce-effects] [data-nc-drawn-check='animate'],
-:root[data-reduce-effects] [data-nc-rolling-count] {
+:root[data-reduce-effects] [data-nc-running-arc],
+:root[data-reduce-effects] [data-nc-settle-check='animate'],
+:root[data-reduce-effects] [data-nc-count-change] {
   animation: none;
 }

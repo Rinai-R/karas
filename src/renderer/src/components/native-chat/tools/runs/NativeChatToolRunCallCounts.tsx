@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
-import { NativeChatRollingCount } from '../../motion/NativeChatStreamMotion'
+import { NativeChatCountChange } from '../../motion/NativeChatStreamMotion'
 
 /** Count failures separately from calls interrupted by Stop. */
 export function NativeChatToolRunCallCounts({
@@ -54,7 +54,7 @@ export function NativeChatToolRunCallCounts({
       {marks.map((mark, idx) => (
         <span key={mark.label}>
           {idx > 0 ? ', ' : null}
-          <NativeChatRollingCount value={idx === 0 && failed > 0 ? failed : interrupted} />
+          <NativeChatCountChange value={idx === 0 && failed > 0 ? failed : interrupted} />
           <span className="sr-only">{mark.text}</span>
           <span aria-hidden>
             {mark.text.replace(String(idx === 0 && failed > 0 ? failed : interrupted), '')}

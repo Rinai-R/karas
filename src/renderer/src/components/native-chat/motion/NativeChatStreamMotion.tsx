@@ -1,43 +1,14 @@
-import { useState } from 'react'
 import { cn } from '@/lib/class-names'
 import './native-chat-motion.css'
 
-/**
- * Plays a one-shot entrance animation when a row first mounts in a live turn.
- * `rise` animates a newly sent user bubble up from the composer's bottom-right origin.
- */
-export function NativeChatStreamFadeIn({
-  enabled = true,
-  rise = false,
-  className,
-  children
-}: {
-  enabled?: boolean
-  rise?: boolean
-  className?: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  // Latch initial enabled state so re-renders never replay the entrance animation.
-  const [playOnMount] = useState(() => enabled)
-
-  return (
-    <div
-      data-nc-motion={playOnMount ? (rise ? 'bubble-rise' : 'fade-in') : undefined}
-      className={className}
-    >
-      {children}
-    </div>
-  )
-}
-
 /** Thin, calm rotating arc for live tool runs — replaces heavy spinners. */
-export function NativeChatQuietArc({ className }: { className?: string }): React.JSX.Element {
+export function NativeChatRunningArc({ className }: { className?: string }): React.JSX.Element {
   return (
     <svg
       aria-hidden
       viewBox="0 0 16 16"
       fill="none"
-      data-nc-quiet-arc
+      data-nc-running-arc
       className={cn('size-3.5 shrink-0 text-chat-foreground-faint', className)}
     >
       <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeOpacity="0.22" strokeWidth="1.5" />
@@ -55,7 +26,7 @@ export function NativeChatQuietArc({ className }: { className?: string }): React
 }
 
 /** Single-stroke SVG checkmark that draws itself once when a live tool run settles. */
-export function NativeChatDrawnCheck({
+export function NativeChatSettleCheck({
   animate = false,
   className
 }: {
@@ -75,14 +46,14 @@ export function NativeChatDrawnCheck({
         strokeWidth="1.55"
         strokeLinecap="round"
         strokeLinejoin="round"
-        data-nc-drawn-check={animate ? 'animate' : 'static'}
+        data-nc-settle-check={animate ? 'animate' : 'static'}
       />
     </svg>
   )
 }
 
 /** Compact vertical rolling counter for live step/tool counts. */
-export function NativeChatRollingCount({
+export function NativeChatCountChange({
   value,
   className
 }: {
@@ -91,7 +62,7 @@ export function NativeChatRollingCount({
 }): React.JSX.Element {
   return (
     <span className={cn('inline-flex overflow-hidden align-baseline tabular-nums', className)}>
-      <span key={value} data-nc-rolling-count>
+      <span key={value} data-nc-count-change>
         {value}
       </span>
     </span>
