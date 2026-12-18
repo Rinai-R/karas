@@ -43,7 +43,9 @@ export function MobileHomeTabEmpty(props: {
           onPress={props.action.onPress}
           style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}
         >
-          {ActionIcon ? <ActionIcon size={17} color={colors.onAccent} strokeWidth={2.2} /> : null}
+          {ActionIcon ? (
+            <ActionIcon size={17} color={colors.onCreateActionFill} strokeWidth={2.2} />
+          ) : null}
           <Text style={styles.ctaText}>{props.action.label}</Text>
         </Pressable>
       </View>
@@ -93,12 +95,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 44,
     paddingHorizontal: spacing.xl,
     borderRadius: radii.pill,
-    backgroundColor: colors.accentBlue,
+    backgroundColor: colors.createActionFill,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.xsm
   },
   ctaPressed: { opacity: feedback.pressedOpacity },
-  ctaText: { ...type.button, color: colors.onAccent }
+  ctaText: { ...type.button, color: colors.onCreateActionFill }
 }))

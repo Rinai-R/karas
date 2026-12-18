@@ -2,7 +2,7 @@ import { Globe, QrCode, Server, Wifi } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
-import { IconTile, LIST_TILE_INSET } from '../components/icons/IconTile'
+import { IconWell, LIST_WELL_INSET } from '../components/icons/IconWell'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -109,28 +109,28 @@ export function MobileAddComputerSheet(props: {
       {step === 'home' ? (
         <View style={styles.body}>
           <SectionHeader title={t('home.addComputer.relaySection', 'Remote relay')} first />
-          <ListGroup separatorInset={LIST_TILE_INSET}>
+          <ListGroup separatorInset={LIST_WELL_INSET}>
             <ListRow
               title={t('home.addComputer.defaultRelay', 'Connect via relay')}
               subtitle={t(
                 'home.addComputer.defaultRelaySubtitle',
                 'End-to-end encrypted · LAN, P2P, TURN, or relay'
               )}
-              leading={<IconTile icon={Globe} color={colors.tileBlue} />}
+              leading={<IconWell icon={Globe} emphasized />}
               navigates
               onPress={() => openRelay(DEFAULT_RELAY_URL)}
             />
           </ListGroup>
 
           <SectionHeader title={t('home.addComputer.otherWays', 'Other ways')} />
-          <ListGroup separatorInset={LIST_TILE_INSET}>
+          <ListGroup separatorInset={LIST_WELL_INSET}>
             <ListRow
               title={t('home.addComputer.scanQr', 'Scan QR code')}
               subtitle={t(
                 'home.addComputer.scanQrSubtitle',
                 'Scan the code in Settings › Mobile on your computer'
               )}
-              leading={<IconTile icon={QrCode} color={colors.tileIndigo} />}
+              leading={<IconWell icon={QrCode} />}
               navigates
               onPress={() => {
                 handleClose()
@@ -143,7 +143,7 @@ export function MobileAddComputerSheet(props: {
                 'home.addComputer.directLanSubtitle',
                 'Connect on the same Wi-Fi or Tailscale'
               )}
-              leading={<IconTile icon={Wifi} color={colors.tileGreen} />}
+              leading={<IconWell icon={Wifi} />}
               navigates
               onPress={() => {
                 setError(null)
@@ -156,7 +156,7 @@ export function MobileAddComputerSheet(props: {
                 'home.addComputer.selfHostedRelaySubtitle',
                 'Use your own relay server URL'
               )}
-              leading={<IconTile icon={Server} color={colors.tileGray} />}
+              leading={<IconWell icon={Server} />}
               navigates
               onPress={() => openRelay('')}
             />
@@ -278,11 +278,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   submit: {
     height: 48,
     borderRadius: radii.pill,
-    backgroundColor: colors.accentBlue,
+    backgroundColor: colors.createActionFill,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.xs
   },
   submitPressed: { opacity: feedback.pressedOpacity },
-  submitText: { ...type.button, color: colors.onAccent }
+  submitText: { ...type.button, color: colors.onCreateActionFill }
 }))
