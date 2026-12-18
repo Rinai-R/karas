@@ -1,42 +1,49 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { JSX, KeyboardEvent } from 'react'
-import { AtSign, Loader2, Send } from 'lucide-react'
-
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { Textarea } from '@/components/ui/textarea'
+import { ArrowUp, AtSign, BellOff, Loader2, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import type { TopicEventKind, TopicMemberRecord } from '../../../../shared/topics/topic-schema'
+import type {
+  TopicEventKind,
+  TopicMemberRecord,
+  TopicOpenQuestion
+} from '../../../../shared/topics/topic-schema'
 
 export type TopicComposerSubmitPayload = {
   kind: TopicEventKind
   digest: string
   body: string
   mentions: string[]
+  resolvesSeq?: number
 }
 
 export type TopicComposerProps = {
   members: readonly TopicMemberRecord[]
+  resolveName: (member: TopicMemberRecord) => string
   onSubmit?: (payload: TopicComposerSubmitPayload) => void | Promise<void>
+  resolvingQuestion?: TopicOpenQuestion | null
+  onClearResolvingQuestion?: () => void
   disabled?: boolean
   submitting?: boolean
-  defaultKind?: TopicEventKind
+  wakesPaused?: boolean
   placeholder?: string
   className?: string
 }
 
-const EVENT_KIND_OPTIONS: readonly { value: TopicEventKind; label: string }[] = [
-  { value: 'note', label: 'Note' },
+type ComposerKindChoice = {
+  value: TopicEventKind
+  label: string
+}
+
+const COMPOSER_KIND_CHOICES: readonly ComposerKindChoice[] = [
+  { value: 'note', label: 'Message' },
   { value: 'question', label: 'Question' },
   { value: 'decision', label: 'Decision' },
-  { value: 'artifact', label: 'Artifact' },
-  { value: 'summary', label: 'Summary' }
+  { value: 'artifact', label: 'Artifact' }
 ]
 
-function deriveDigestFromBody(body: string): string {
+function deriveDigestFromText(text: string): string {
   const firstLine =
-    body
+    text
       .split(/\r?\n/)
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? ''
@@ -46,196 +53,313 @@ function deriveDigestFromBody(body: string): string {
   return `${firstLine.slice(0, 119).trimEnd()}…`
 }
 
+function splitDigestAndBody(text: string): { digest: string; body: string } {
+  const lines = text.split(/\r?\n/)
+  const firstIdx = lines.findIndex((line) => line.trim().length > 0)
+  if (firstIdx === -1) {
+    return { digest: '', body: '' }
+  }
+  const firstLine = lines[firstIdx]!.trim()
+  const rest = lines
+    .slice(firstIdx + 1)
+    .join('\n')
+    .trim()
+  if (firstLine.length <= 120) {
+    return { digest: firstLine, body: rest }
+  }
+  return { digest: deriveDigestFromText(firstLine), body: text.trim() }
+}
+
+/** Group-chat bubble composer: single glass input, @-mention popover, compact kind selector and live wake hint. */
 export function TopicComposer({
   members,
+  resolveName,
   onSubmit,
+  resolvingQuestion = null,
+  onClearResolvingQuestion,
   disabled = false,
   submitting = false,
-  defaultKind = 'note',
-  placeholder = 'Write a message…',
+  wakesPaused = false,
+  placeholder,
   className
 }: TopicComposerProps): JSX.Element {
-  const [kind, setKind] = useState<TopicEventKind>(defaultKind)
-  const [digest, setDigest] = useState('')
-  const [body, setBody] = useState('')
+  const [kind, setKind] = useState<TopicEventKind>('note')
+  const [text, setText] = useState('')
   const [selectedMentions, setSelectedMentions] = useState<string[]>([])
+  const [mentionPickerOpen, setMentionPickerOpen] = useState(false)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
-  const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
-  const shortcutKeys = useMemo(() => [isMac ? '⌘' : 'Ctrl', '↵'], [isMac])
-
-  const wakeableMembers = useMemo(() => members.filter((member) => member.wakeable), [members])
-
-  const wakeableIdSet = useMemo(
-    () => new Set(wakeableMembers.map((member) => member.participantId)),
-    [wakeableMembers]
+  const effectiveKind: TopicEventKind = resolvingQuestion ? 'decision' : kind
+  const nonHumanMembers = useMemo(
+    () => members.filter((member) => member.participantKind !== 'human'),
+    [members]
   )
-
+  const wakeableIdSet = useMemo(
+    () => new Set(nonHumanMembers.filter((m) => m.wakeable).map((m) => m.participantId)),
+    [nonHumanMembers]
+  )
   const activeMentions = useMemo(
-    () => selectedMentions.filter((participantId) => wakeableIdSet.has(participantId)),
+    () => selectedMentions.filter((id) => wakeableIdSet.has(id)),
     [selectedMentions, wakeableIdSet]
   )
 
   const isDisabled = disabled || submitting
-  const trimmedDigest = digest.trim()
-  const trimmedBody = body.trim()
-  const canSubmit = !isDisabled && (trimmedBody.length > 0 || trimmedDigest.length > 0)
+  const trimmed = text.trim()
+  const canSubmit = !isDisabled && trimmed.length > 0
 
-  const toggleMention = (participantId: string): void => {
-    if (isDisabled || !wakeableIdSet.has(participantId)) {
+  const toggleMention = (member: TopicMemberRecord): void => {
+    if (isDisabled || !member.wakeable) {
       return
     }
     setSelectedMentions((prev) =>
-      prev.includes(participantId)
-        ? prev.filter((id) => id !== participantId)
-        : [...prev, participantId]
+      prev.includes(member.participantId)
+        ? prev.filter((id) => id !== member.participantId)
+        : [...prev, member.participantId]
     )
+    setMentionPickerOpen(false)
+    textareaRef.current?.focus()
   }
 
   const handleSubmit = (): void => {
     if (!canSubmit) {
       return
     }
-    const effectiveDigest =
-      trimmedDigest.length > 0 ? trimmedDigest : deriveDigestFromBody(trimmedBody)
-    if (effectiveDigest.length === 0) {
+    const { digest, body } = splitDigestAndBody(trimmed)
+    if (!digest) {
       return
     }
-
     const payload: TopicComposerSubmitPayload = {
-      kind,
-      digest: effectiveDigest,
-      body: trimmedBody,
-      mentions: activeMentions
+      kind: effectiveKind,
+      digest,
+      body,
+      mentions: activeMentions,
+      ...(resolvingQuestion ? { resolvesSeq: resolvingQuestion.seq } : {})
     }
-
-    setDigest('')
-    setBody('')
+    setText('')
     setSelectedMentions([])
+    setMentionPickerOpen(false)
+    if (resolvingQuestion) {
+      onClearResolvingQuestion?.()
+    }
     void onSubmit?.(payload)
   }
 
-  const handleShortcutKeyDown = (
-    event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>
-  ): void => {
-    const hasPrimaryMod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
-    if (hasPrimaryMod && event.key === 'Enter' && !event.shiftKey && !event.altKey) {
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (event.key === 'Escape' && mentionPickerOpen) {
+      event.preventDefault()
+      setMentionPickerOpen(false)
+      return
+    }
+    if (event.key === '@' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      setMentionPickerOpen(true)
+    }
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       handleSubmit()
     }
   }
 
+  const wakeNames = useMemo(() => {
+    const byId = new Map(nonHumanMembers.map((m) => [m.participantId, resolveName(m)]))
+    return activeMentions.map((id) => byId.get(id) ?? id)
+  }, [activeMentions, nonHumanMembers, resolveName])
+
+  const effectivePlaceholder =
+    placeholder ??
+    (wakesPaused
+      ? 'Post a message to resume wakes…'
+      : 'Write a message… @mention someone to wake them')
+
   return (
     <div
       data-slot="topic-composer"
-      className={cn(
-        'flex min-w-0 shrink-0 flex-col gap-2.5 border-t border-border bg-background px-4 py-3',
-        className
-      )}
+      className={cn('relative mx-auto w-full max-w-3xl shrink-0 px-5 pt-1.5 pb-3.5', className)}
     >
-      <div className="flex min-w-0 items-start gap-2">
-        <span className="inline-flex shrink-0 items-center gap-1 pt-0.5 text-2xs font-medium text-muted-foreground">
-          <AtSign className="size-3 shrink-0" aria-hidden="true" />
-          <span>Wake</span>
-        </span>
+      {mentionPickerOpen && nonHumanMembers.length > 0 ? (
         <div
-          className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Wakeable mentions"
+          data-slot="topic-mention-popover"
+          role="listbox"
+          aria-label="Mention a topic member"
+          className="absolute right-5 bottom-full left-5 z-20 mb-1.5 max-w-sm rounded-xl border border-border bg-popover/95 p-1.5 shadow-floating backdrop-blur-xl"
         >
-          {wakeableMembers.length === 0 ? (
-            <span className="pt-0.5 text-2xs text-muted-foreground">No wakeable members</span>
-          ) : (
-            wakeableMembers.map((member) => {
-              const label = member.roleLabel?.trim() || member.participantId
-              const isSelected = activeMentions.includes(member.participantId)
+          <div className="flex items-center justify-between px-2 py-1 text-2xs font-medium text-muted-foreground">
+            <span>Mentioning a member wakes it</span>
+            <button
+              type="button"
+              onClick={() => setMentionPickerOpen(false)}
+              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label="Close mention picker"
+            >
+              <X className="size-3" />
+            </button>
+          </div>
+          <div className="flex max-h-52 flex-col gap-0.5 overflow-y-auto scrollbar-sleek">
+            {nonHumanMembers.map((member) => {
+              const name = resolveName(member)
+              const selected = activeMentions.includes(member.participantId)
               const isRemote = member.hostId !== 'local'
-
               return (
                 <button
                   key={`${member.hostId}:${member.participantId}`}
                   type="button"
-                  disabled={isDisabled}
-                  aria-pressed={isSelected}
-                  onClick={() => toggleMention(member.participantId)}
+                  role="option"
+                  aria-selected={selected}
+                  disabled={!member.wakeable}
+                  onClick={() => toggleMention(member)}
                   className={cn(
-                    'inline-flex max-w-48 min-w-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium transition-[color,background-color,border-color,transform] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none',
-                    isSelected
-                      ? 'border-foreground/40 bg-foreground text-background'
-                      : 'border-border bg-secondary/50 text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+                    'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors duration-150',
+                    member.wakeable
+                      ? selected
+                        ? 'bg-accent text-foreground'
+                        : 'cursor-pointer text-foreground hover:bg-accent/70'
+                      : 'cursor-not-allowed text-muted-foreground/70 opacity-70'
                   )}
-                  title={isRemote ? `${label} (${member.hostId})` : label}
                 >
-                  <span className="truncate">@{label}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
                   {isRemote ? (
-                    <span className="max-w-20 shrink-0 truncate text-3xs opacity-75">
+                    <span className="max-w-24 shrink-0 truncate rounded-full bg-secondary px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
                       {member.hostId}
                     </span>
                   ) : null}
+                  <span className="shrink-0 text-3xs text-muted-foreground">
+                    {!member.wakeable
+                      ? 'Read-only'
+                      : isRemote
+                        ? 'Remote'
+                        : selected
+                          ? 'Selected'
+                          : 'Will wake'}
+                  </span>
                 </button>
               )
-            })
-          )}
+            })}
+          </div>
         </div>
-      </div>
+      ) : null}
 
-      <Input
-        type="text"
-        density="compact"
-        value={digest}
-        disabled={isDisabled}
-        onChange={(event) => setDigest(event.target.value)}
-        onKeyDown={handleShortcutKeyDown}
-        placeholder="One-line digest (optional)"
-        aria-label="One-line digest"
-      />
+      <div className="rounded-2xl border border-border bg-card/85 px-3.5 pt-2.5 pb-2 shadow-xs backdrop-blur-xl transition-colors focus-within:border-ring/60">
+        {resolvingQuestion ? (
+          <div className="mb-2 flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-background px-2.5 py-1 text-2xs text-status-warning-text">
+            <span className="shrink-0 font-semibold">Deciding #{resolvingQuestion.seq}</span>
+            <span className="min-w-0 flex-1 truncate text-foreground">
+              {resolvingQuestion.digest}
+            </span>
+            <button
+              type="button"
+              onClick={onClearResolvingQuestion}
+              className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label="Cancel resolving question"
+            >
+              <X className="size-3" />
+            </button>
+          </div>
+        ) : null}
 
-      <Textarea
-        value={body}
-        disabled={isDisabled}
-        rows={3}
-        onChange={(event) => setBody(event.target.value)}
-        onKeyDown={handleShortcutKeyDown}
-        placeholder={placeholder}
-        aria-label="Topic message"
-      />
+        {activeMentions.length > 0 ? (
+          <div className="mb-1.5 flex flex-wrap items-center gap-1">
+            {activeMentions.map((id) => {
+              const member = nonHumanMembers.find((m) => m.participantId === id)
+              const label = member ? resolveName(member) : id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => member && toggleMention(member)}
+                  className="inline-flex items-center gap-1 rounded-full border border-agent-working/35 bg-agent-working/15 px-2 py-0.5 text-2xs font-medium text-agent-working-text transition-colors hover:bg-agent-working/25"
+                >
+                  <span>@{label}</span>
+                  <X className="size-2.5" aria-hidden="true" />
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
 
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <div
-          className="flex min-w-0 flex-wrap items-center gap-1"
-          role="group"
-          aria-label="Event kind"
-        >
-          {EVENT_KIND_OPTIONS.map((option) => {
-            const isActive = kind === option.value
-            return (
-              <button
-                key={option.value}
-                type="button"
-                disabled={isDisabled}
-                aria-pressed={isActive}
-                onClick={() => setKind(option.value)}
-                className={cn(
-                  'cursor-pointer rounded-md border px-2 py-0.5 text-2xs font-medium transition-[color,background-color,border-color] duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none',
-                  isActive
-                    ? 'border-border bg-accent text-accent-foreground'
-                    : 'border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-                )}
-              >
-                {option.label}
-              </button>
-            )
-          })}
-        </div>
+        <textarea
+          ref={textareaRef}
+          value={text}
+          disabled={isDisabled}
+          rows={2}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={effectivePlaceholder}
+          aria-label="Topic message"
+          className="max-h-40 min-h-11 w-full resize-none bg-transparent text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50"
+        />
 
-        <div className="flex shrink-0 items-center gap-2">
-          <ShortcutKeyCombo keys={shortcutKeys} size="compact" />
-          <Button
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-0.5" role="group" aria-label="Event kind">
+            {COMPOSER_KIND_CHOICES.map((option) => {
+              const isActive = effectiveKind === option.value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  disabled={
+                    isDisabled || (resolvingQuestion !== null && option.value !== 'decision')
+                  }
+                  aria-pressed={isActive}
+                  onClick={() => setKind(option.value)}
+                  className={cn(
+                    'cursor-pointer rounded-md px-2 py-0.5 text-2xs font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+                    isActive
+                      ? 'bg-accent text-foreground'
+                      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+                  )}
+                >
+                  {option.label}
+                </button>
+              )
+            })}
+          </div>
+
+          <button
             type="button"
-            variant="composer-primary"
-            size="toolbar"
+            disabled={isDisabled || nonHumanMembers.length === 0}
+            onClick={() => setMentionPickerOpen((open) => !open)}
+            className={cn(
+              'inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+              mentionPickerOpen
+                ? 'bg-accent text-foreground'
+                : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+            )}
+            aria-label="Toggle mention picker"
+          >
+            <AtSign className="size-3" aria-hidden="true" />
+            <span>Wake</span>
+          </button>
+
+          <span
+            data-slot="topic-wake-hint"
+            className={cn(
+              'inline-flex min-w-0 items-center gap-1 text-2xs',
+              wakeNames.length > 0 ? 'text-agent-working-text' : 'text-muted-foreground'
+            )}
+          >
+            {wakeNames.length > 0 ? (
+              <>
+                <Zap className="size-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">Will wake {wakeNames.join(', ')}</span>
+              </>
+            ) : (
+              <>
+                <BellOff className="size-3 shrink-0" aria-hidden="true" />
+                <span>Wakes nobody</span>
+              </>
+            )}
+          </span>
+
+          <button
+            type="button"
             disabled={!canSubmit}
             onClick={handleSubmit}
-            className="active:scale-[0.97] transition-transform duration-150 ease-out motion-reduce:transition-none"
+            aria-label="Send"
+            className={cn(
+              'ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default',
+              canSubmit
+                ? 'bg-foreground text-background hover:bg-foreground/90'
+                : 'bg-secondary text-muted-foreground opacity-60'
+            )}
           >
             {submitting ? (
               <Loader2
@@ -243,10 +367,9 @@ export function TopicComposer({
                 aria-hidden="true"
               />
             ) : (
-              <Send className="size-3.5" aria-hidden="true" />
+              <ArrowUp className="size-3.5" aria-hidden="true" />
             )}
-            <span>{submitting ? 'Sending…' : 'Send'}</span>
-          </Button>
+          </button>
         </div>
       </div>
     </div>

@@ -1,16 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   TOPIC_READ_MAX_LIMIT,
+  type TopicDigest,
   type TopicEventRecord,
   type TopicMemberRecord,
   type TopicPostResult,
   type TopicRecord
 } from '../../../../shared/topics/topic-schema'
-import { archiveTopic, getTopic, postTopicEvent, readTopicEvents } from '@/lib/topic-rpc'
+import {
+  archiveTopic,
+  getTopic,
+  getTopicDigest,
+  postTopicEvent,
+  readTopicEvents
+} from '@/lib/topic-rpc'
+import { useBots } from '@/lib/bot-catalog'
+import type { Bot } from '../../../../shared/bot-types'
 import { TopicView } from './TopicView'
 import type { TopicComposerSubmitPayload } from './TopicComposer'
+import { openTopicMemberSession, resolveTopicParticipantName } from './topic-participant-utils'
 
 type TopicPaneContainerProps = {
   topicId: string
@@ -25,6 +35,7 @@ type TopicPaneState =
       topic: TopicRecord
       members: TopicMemberRecord[]
       events: TopicEventRecord[]
+      digest: TopicDigest | null
     }
 
 /** The window speaks as the person, whom the host names from the caller; the post carries no author. */
@@ -38,7 +49,8 @@ async function submitTopicEvent(input: {
       kind: input.payload.kind,
       digest: input.payload.digest,
       body: input.payload.body,
-      mentions: input.payload.mentions
+      mentions: input.payload.mentions,
+      ...(input.payload.resolvesSeq !== undefined ? { resolvesSeq: input.payload.resolvesSeq } : {})
     })
   } catch {
     return null
@@ -64,16 +76,31 @@ async function readWholeTopic(topicId: string): Promise<TopicEventRecord[]> {
 export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.JSX.Element {
   const [state, setState] = useState<TopicPaneState>({ status: 'loading' })
   const [submitting, setSubmitting] = useState(false)
+  const bots = useBots()
+
+  const botsById = useMemo(() => {
+    const map = new Map<string, Bot>()
+    for (const bot of bots) {
+      if (!map.has(bot.id)) {
+        map.set(bot.id, bot)
+      }
+    }
+    return map
+  }, [bots])
 
   const load = useCallback(async () => {
     setState({ status: 'loading' })
     try {
-      const [detail, events] = await Promise.all([getTopic({ topicId }), readWholeTopic(topicId)])
+      const [detail, events, digest] = await Promise.all([
+        getTopic({ topicId }),
+        readWholeTopic(topicId),
+        getTopicDigest({ topicId }).catch(() => null)
+      ])
       if (!detail) {
         setState({ status: 'not-found' })
         return
       }
-      setState({ status: 'ready', topic: detail.topic, members: detail.members, events })
+      setState({ status: 'ready', topic: detail.topic, members: detail.members, events, digest })
     } catch (error) {
       setState({
         status: 'error',
@@ -92,13 +119,15 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
       const result = await submitTopicEvent({ topicId, payload })
       setSubmitting(false)
       if (result) {
+        const nextDigest = await getTopicDigest({ topicId }).catch(() => null)
         setState((prev) =>
           prev.status === 'ready'
             ? {
                 ...prev,
                 // The person speaking refills the budget the host keeps.
-                topic: { ...prev.topic, wakesPaused: result.paused },
-                events: [...prev.events, result.event]
+                topic: { ...prev.topic, wakesPaused: result.paused, wakesSpent: 0 },
+                events: [...prev.events, result.event],
+                digest: nextDigest ?? prev.digest
               }
             : prev
         )
@@ -109,12 +138,34 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
 
   const handleArchiveTopic = useCallback(async (id: string) => {
     const result = await archiveTopic({ topicId: id, summary: 'Topic archived by owner.' })
+    const nextDigest = await getTopicDigest({ topicId: id }).catch(() => null)
     setState((prev) =>
       prev.status === 'ready'
-        ? { ...prev, topic: result.topic, events: [...prev.events, result.event] }
+        ? {
+            ...prev,
+            topic: result.topic,
+            events: [...prev.events, result.event],
+            digest: nextDigest ?? prev.digest
+          }
         : prev
     )
   }, [])
+
+  const handleOpenMember = useCallback(
+    (member: TopicMemberRecord) => {
+      const memberById = new Map(
+        state.status === 'ready' ? state.members.map((m) => [m.participantId, m] as const) : []
+      )
+      const displayName = resolveTopicParticipantName(
+        member.participantId,
+        member.participantKind,
+        memberById,
+        botsById
+      )
+      void openTopicMemberSession(member, displayName, botsById)
+    },
+    [botsById, state]
+  )
 
   if (state.status === 'loading') {
     return (
@@ -150,9 +201,12 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
       topic={state.topic}
       members={state.members}
       events={state.events}
+      digest={state.digest}
+      bots={bots}
       submitting={submitting}
       onPostEvent={handlePostEvent}
       onArchiveTopic={handleArchiveTopic}
+      onOpenMember={handleOpenMember}
     />
   )
 }

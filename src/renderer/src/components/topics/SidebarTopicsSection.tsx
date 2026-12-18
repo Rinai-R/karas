@@ -9,24 +9,36 @@ import {
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
 
-export function openTopicRoomTab(topicId: string, fallbackFolderWorkspaceId?: string): void {
+/** Opens or activates a Topic's room tab inside its owner bot's workspace, keeping the Topic's real title on the tab. */
+export function openTopicRoomTab(
+  topicId: string,
+  fallbackFolderWorkspaceId?: string,
+  title?: string
+): void {
   const entityId = `topic:${topicId}`
   const state = useAppStore.getState()
   const workspace =
-    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) ??
-    (fallbackFolderWorkspaceId ? folderWorkspaceKey(fallbackFolderWorkspaceId) : null)
+    (fallbackFolderWorkspaceId ? folderWorkspaceKey(fallbackFolderWorkspaceId) : null) ??
+    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
   if (!workspace) {
     return
   }
   const existing = state.unifiedTabsByWorktree[workspace]?.find(
     (tab) => tab.contentType === 'room' && tab.entityId === entityId
   )
+  const label = title?.trim() || 'Topic'
   const tabId =
     existing?.id ??
     state.createUnifiedTab(workspace, 'room', {
       entityId,
-      label: 'Topic'
+      label
     }).id
+  if (existing && title?.trim() && existing.label !== label) {
+    state.setTabLabel?.(tabId, label)
+  }
+  if (state.activeWorkspaceKey !== workspace) {
+    state.setActiveWorktree(workspace)
+  }
   const groupId = state.getTab(tabId)?.groupId
   if (groupId) {
     state.focusGroup(workspace, groupId)
@@ -36,11 +48,13 @@ export function openTopicRoomTab(topicId: string, fallbackFolderWorkspaceId?: st
 }
 
 type SidebarTopicsSectionProps = {
-  ownerBotId?: string
+  ownerBotId: string
   fallbackFolderWorkspaceId?: string
   activeEntityId?: string | null
   onOpenTopic?: (topicId: string) => void
   onOpened?: () => void
+  /** Compact mode nested inside a single Bot's sidebar tree. */
+  nested?: boolean
 }
 
 async function submitCreateTopic(
@@ -63,21 +77,21 @@ export function SidebarTopicsSection({
   fallbackFolderWorkspaceId,
   activeEntityId,
   onOpenTopic,
-  onOpened
+  onOpened,
+  nested = false
 }: SidebarTopicsSectionProps): React.JSX.Element {
   const openTopic = useCallback(
-    (topicId: string) => {
+    (topic: Pick<TopicSummary, 'id' | 'title'>) => {
       if (onOpenTopic) {
-        onOpenTopic(topicId)
+        onOpenTopic(topic.id)
         return
       }
-      openTopicRoomTab(topicId, fallbackFolderWorkspaceId)
+      openTopicRoomTab(topic.id, fallbackFolderWorkspaceId, topic.title)
       onOpened?.()
     },
     [fallbackFolderWorkspaceId, onOpenTopic, onOpened]
   )
   const [topics, setTopics] = useState<TopicSummary[]>([])
-  const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [title, setTitle] = useState('')
@@ -85,7 +99,7 @@ export function SidebarTopicsSection({
 
   useEffect(() => {
     let cancelled = false
-    void listTopics({ status: 'active' })
+    void listTopics({ ownerBotId, status: 'active' })
       .then((rows) => {
         if (!cancelled) {
           setTopics(rows)
@@ -97,15 +111,10 @@ export function SidebarTopicsSection({
           setError(err instanceof Error ? err.message : 'Failed to load topics')
         }
       })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false)
-        }
-      })
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [ownerBotId])
 
   const handleToggleCreate = useCallback(() => {
     setCreating((prev) => {
@@ -121,7 +130,7 @@ export function SidebarTopicsSection({
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault()
       const trimmed = title.trim()
-      if (!trimmed || !ownerBotId || submitting) {
+      if (!trimmed || submitting) {
         return
       }
       setSubmitting(true)
@@ -135,35 +144,40 @@ export function SidebarTopicsSection({
       setTopics((prev) => [outcome.summary, ...prev])
       setTitle('')
       setCreating(false)
-      openTopic(outcome.summary.id)
+      openTopic(outcome.summary)
     },
     [ownerBotId, openTopic, submitting, title]
   )
 
   return (
-    <div className="flex flex-col gap-0.5 border-b border-border/60 px-1 py-1.5">
-      <div className="flex items-center justify-between px-2 py-0.5">
-        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+    <div
+      data-slot="sidebar-topics-section"
+      className={cn(
+        'flex flex-col gap-0.5',
+        nested ? 'py-0.5' : 'border-b border-border/60 px-1 py-1.5'
+      )}
+    >
+      <div className="flex items-center justify-between px-1.5 py-0.5">
+        <span className="text-3xs font-semibold tracking-wider text-muted-foreground uppercase">
           Topics
         </span>
         <button
           type="button"
           onClick={handleToggleCreate}
-          disabled={!ownerBotId}
           aria-label={creating ? 'Cancel new topic' : 'New topic'}
-          title={ownerBotId ? 'New topic' : 'Create a bot first to start a topic'}
+          title="New topic"
           className={cn(
-            'inline-flex size-5 items-center justify-center rounded text-muted-foreground',
+            'inline-flex size-4.5 cursor-pointer items-center justify-center rounded text-muted-foreground',
             'transition-[transform,color,background-color] duration-150 active:scale-[0.97]',
-            'hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40'
+            'hover:bg-accent hover:text-foreground'
           )}
         >
-          {creating ? <X className="size-3.5" /> : <Plus className="size-3.5" />}
+          {creating ? <X className="size-3" /> : <Plus className="size-3" />}
         </button>
       </div>
 
       {creating ? (
-        <form onSubmit={(event) => void handleCreate(event)} className="px-1 pb-1">
+        <form onSubmit={(event) => void handleCreate(event)} className="px-0.5 pb-1">
           <input
             type="text"
             value={title}
@@ -180,38 +194,38 @@ export function SidebarTopicsSection({
             disabled={submitting}
             className={cn(
               'h-7 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground',
-              'placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring',
+              'placeholder:text-muted-foreground focus:ring-1 focus:ring-ring focus:outline-none',
               'disabled:opacity-50'
             )}
           />
         </form>
       ) : null}
 
-      {error ? <div className="px-2 py-0.5 text-[11px] text-destructive">{error}</div> : null}
-
-      {!loading && topics.length === 0 && !creating ? (
-        <div className="px-2 py-1 text-[11px] text-muted-foreground">No active topics</div>
-      ) : null}
+      {error ? <div className="px-1.5 py-0.5 text-2xs text-destructive">{error}</div> : null}
 
       {topics.map((topic) => {
         const isActive = activeEntityId === `topic:${topic.id}`
+        const unread = topic.unreadCount > 0 && !isActive
         return (
           <button
             key={topic.id}
             type="button"
-            onClick={() => openTopic(topic.id)}
+            data-slot="sidebar-topic-row"
+            onClick={() => openTopic(topic)}
             className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs',
-              'transition-[transform,color,background-color] duration-150 active:scale-[0.97]',
+              'flex w-full cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs',
+              'transition-[transform,color,background-color] duration-150 active:scale-[0.98]',
               isActive
                 ? 'bg-accent font-medium text-accent-foreground'
-                : 'text-foreground/80 hover:bg-accent/50 hover:text-foreground'
+                : unread
+                  ? 'font-semibold text-foreground hover:bg-accent/50'
+                  : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'
             )}
           >
-            <Hash className="size-3.5 shrink-0 text-muted-foreground" />
+            <Hash className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">{topic.title}</span>
-            {topic.unreadCount > 0 ? (
-              <span className="shrink-0 rounded-full bg-foreground px-1.5 py-0.5 text-[10px] font-medium leading-none text-background tabular-nums">
+            {unread ? (
+              <span className="shrink-0 text-3xs font-medium text-muted-foreground tabular-nums">
                 {topic.unreadCount > 99 ? '99+' : topic.unreadCount}
               </span>
             ) : null}

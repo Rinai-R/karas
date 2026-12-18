@@ -45,8 +45,7 @@ import {
   sidebarSectionDragModifiers,
   useSidebarSectionDragSensors
 } from './SidebarSectionDragOverlay'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { selectSidebarBotsShown } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
+import { useSidebarSectionVisibility } from './use-sidebar-section-visibility'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
 import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
@@ -197,16 +196,9 @@ function Sidebar({
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
-  const projectsFirst = useAppStoreKey('sidebarProjectsFirst')
-  const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
   const sidebarSectionDragSensors = useSidebarSectionDragSensors()
-  // One reading with the workspace shortcut, which must know a Projects fold applies before Bots mounts.
-  const botsShown = useAppStore((s) => !setScoped && selectSidebarBotsShown(s))
-  // Projects folds only when Bots is shown, so turning bots off always brings the list back.
-  const projectsCollapsed = useAppStoreKey(
-    'collapsedGroups',
-    (collapsedGroups) => botsShown && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
-  )
+  const { botsShown, hideProjectsSection, projectsCollapsed, projectsFirst, setProjectsFirst } =
+    useSidebarSectionVisibility({ setScoped, projectScoped })
   const sidebarRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       containerRef.current = node
@@ -302,7 +294,11 @@ function Sidebar({
       )}
     </React.Fragment>
   )
-  const sections = projectsFirst ? [projectsSection, botsSection] : [botsSection, projectsSection]
+  const sections = hideProjectsSection
+    ? [botsSection]
+    : projectsFirst
+      ? [projectsSection, botsSection]
+      : [botsSection, projectsSection]
 
   return (
     <TooltipProvider>

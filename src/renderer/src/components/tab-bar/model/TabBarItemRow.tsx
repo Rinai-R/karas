@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { RoomTabItem } from './RoomTabItem'
 import { shallow } from '@/store/shallow'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
@@ -43,12 +44,9 @@ import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { BotAvatar } from '../../bots/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
+import { useBotGroupTabMembers } from '../../bots/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
-import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
-import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
-import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -315,33 +313,13 @@ function TabBarItemRow({
   }
   if (effectiveItem.type === 'room') {
     return (
-      <SortableTab
-        {...sortableTabProps}
-        tab={{
-          id: effectiveItem.id,
-          worktreeId,
-          title: effectiveItem.data.label,
-          customTitle: effectiveItem.data.customLabel,
-          color: effectiveItem.data.color
-        }}
-        agent={null}
-        isExpanded={false}
+      <RoomTabItem
+        item={effectiveItem}
+        worktreeId={worktreeId}
+        sortableTabProps={sortableTabProps}
         onActivate={actions.activateAgentSession}
-        onToggleExpand={() => {}}
-        canSplitTerminal={false}
-        // A room's name is its group's or its thread's, kept on the group's host, not on this tab.
-        onSetCustomTitle={(_tabId, name) => {
-          renameBotGroupRoom(
-            effectiveItem.data.entityId,
-            name,
-            effectiveItem.data.customLabel ?? effectiveItem.data.label
-          ).catch((error: unknown) => toast.error(botGroupRenameErrorMessage(error)))
-        }}
-        identityIcon={<BotGroupTabIcon members={roomMembers} />}
-        identityDetail={
-          roomMembers.length > 0 ? roomMembers.map((member) => member.name).join(', ') : undefined
-        }
-        unread={roomUnread}
+        roomMembers={roomMembers}
+        roomUnread={roomUnread}
       />
     )
   }

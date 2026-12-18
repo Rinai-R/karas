@@ -18,6 +18,8 @@ import {
 } from '../../../../shared/bots/bot-sidebar-workspaces'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 import { BotRow } from './BotRow'
+import { SidebarTopicsSection } from '@/components/topics/SidebarTopicsSection'
+import { selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
 import { botListsUnderRow } from '../../../../shared/bots/bot-sidebar-tree'
@@ -93,6 +95,7 @@ export function BotSidebarEntry({
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
   const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
+  const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
@@ -178,6 +181,13 @@ export function BotSidebarEntry({
               : BOT_WORKSPACE_LINE_INDENT
           }}
         >
+          <SidebarTopicsSection
+            ownerBotId={bot.id}
+            fallbackFolderWorkspaceId={home.id}
+            activeEntityId={activeRoomId}
+            onOpened={onOpen}
+            nested
+          />
           <BotSidebarList
             bot={bot}
             workspaces={workspaces}
