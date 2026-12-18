@@ -13,7 +13,11 @@ import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 import { FD_CLOSING_EXEC_ARGS } from '../../daemon/launch/daemon-fd-closing-exec'
-import { relaunchWithoutNoNewPrivs } from './relaunch-without-no-new-privs'
+import {
+  clearDevRelaunchRequest,
+  flushPendingDevRelaunchRequest,
+  relaunchWithoutNoNewPrivs
+} from './relaunch-without-no-new-privs'
 
 const { relaunch, spawnProcess, spawned } = vi.hoisted(() => {
   const children: ChildProcess[] = []
@@ -24,7 +28,15 @@ const { relaunch, spawnProcess, spawned } = vi.hoisted(() => {
   }
 })
 
-vi.mock('electron', () => ({ app: { relaunch } }))
+const electronApp = vi.hoisted(() => ({ isPackaged: false }))
+vi.mock('electron', () => ({
+  app: {
+    relaunch,
+    get isPackaged() {
+      return electronApp.isPackaged
+    }
+  }
+}))
 vi.mock('@orca/process-host', async (importActual) => {
   const actual = await importActual<typeof ProcessHost>()
   spawnProcess.mockImplementation((...args: Parameters<typeof actual.spawnProcess>) => {
@@ -52,6 +64,8 @@ function simulate(platform: NodeJS.Platform, execPath: string, env: NodeJS.Proce
 }
 
 beforeEach(() => {
+  electronApp.isPackaged = false
+  delete process.env.ORCA_DEV_RELAUNCH_REQUEST_PATH
   relaunch.mockReset()
   spawnProcess.mockClear()
   scratch = mkdtempSync(join(tmpdir(), 'orca-relaunch-without-no-new-privs-'))
@@ -86,6 +100,85 @@ it.each<[NodeJS.Platform, Electron.RelaunchOptions?]>([
   expect(relaunchWithoutNoNewPrivs(options)).toBe(false)
   expect(relaunch).toHaveBeenCalledExactlyOnceWith(options)
   expect(spawned).toHaveLength(0)
+})
+
+it('writes the supervised dev relaunch request instead of calling app.relaunch when ORCA_DEV_RELAUNCH_REQUEST_PATH is set', async () => {
+  const requestPath = join(scratch, 'dev-relaunch.json')
+  simulate('darwin', `${MOUNT}/Electron`, {
+    ORCA_DEV_RELAUNCH_REQUEST_PATH: requestPath,
+    ELECTRON_RENDERER_URL: 'http://localhost:15266'
+  })
+
+  expect(relaunchWithoutNoNewPrivs({ args: ['.', '--recovery-test'] })).toBe(true)
+  await flushPendingDevRelaunchRequest()
+  expect(relaunch).not.toHaveBeenCalled()
+  expect(existsSync(requestPath)).toBe(true)
+  expect(JSON.parse(readFileSync(requestPath, 'utf8'))).toEqual({
+    version: 1,
+    args: ['.', '--recovery-test']
+  })
+
+  expect(relaunchWithoutNoNewPrivs()).toBe(true)
+  await flushPendingDevRelaunchRequest()
+  expect(JSON.parse(readFileSync(requestPath, 'utf8'))).toEqual({
+    version: 1,
+    args: null
+  })
+
+  clearDevRelaunchRequest()
+  await flushPendingDevRelaunchRequest()
+  expect(existsSync(requestPath)).toBe(false)
+})
+
+it('ignores ORCA_DEV_RELAUNCH_REQUEST_PATH in packaged builds and when execPath is overridden', () => {
+  const requestPath = join(scratch, 'dev-relaunch.json')
+  simulate('darwin', `${MOUNT}/Orca`, {
+    ORCA_DEV_RELAUNCH_REQUEST_PATH: requestPath
+  })
+
+  electronApp.isPackaged = true
+  relaunch.mockReturnValue(undefined)
+  expect(relaunchWithoutNoNewPrivs()).toBe(true)
+  expect(relaunch).toHaveBeenCalledTimes(1)
+  expect(existsSync(requestPath)).toBe(false)
+
+  electronApp.isPackaged = false
+  expect(
+    relaunchWithoutNoNewPrivs({ execPath: '/Applications/Orca.app/Contents/MacOS/Orca' })
+  ).toBe(true)
+  expect(relaunch).toHaveBeenCalledTimes(2)
+  expect(existsSync(requestPath)).toBe(false)
+
+  simulate('darwin', `${MOUNT}/Electron`, {
+    ORCA_DEV_RELAUNCH_REQUEST_PATH: '   '
+  })
+  expect(relaunchWithoutNoNewPrivs()).toBe(true)
+  expect(relaunch).toHaveBeenCalledTimes(3)
+})
+
+it('handles unwritable dev relaunch request paths without throwing or calling app.relaunch', async () => {
+  const unwritableDirPath = join(scratch, 'existing-dir')
+  mkdirSync(unwritableDirPath)
+  simulate('darwin', `${MOUNT}/Electron`, {
+    ORCA_DEV_RELAUNCH_REQUEST_PATH: unwritableDirPath
+  })
+
+  expect(relaunchWithoutNoNewPrivs()).toBe(true)
+  await expect(flushPendingDevRelaunchRequest()).resolves.toBeUndefined()
+  expect(relaunch).not.toHaveBeenCalled()
+})
+
+it('does not delete the dev relaunch request file when packaged', async () => {
+  const requestPath = join(scratch, 'dev-relaunch.json')
+  writeFileSync(requestPath, '{"version":1,"args":null}')
+  simulate('darwin', `${MOUNT}/Orca`, {
+    ORCA_DEV_RELAUNCH_REQUEST_PATH: requestPath
+  })
+  electronApp.isPackaged = true
+
+  clearDevRelaunchRequest()
+  await flushPendingDevRelaunchRequest()
+  expect(existsSync(requestPath)).toBe(true)
 })
 
 // The helper waits on its parent through /proc, so it only waits on Linux.

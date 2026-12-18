@@ -32,7 +32,8 @@ const RUNNER_DERIVED_ENV_KEYS = [
   'ORCA_DEV_WORKTREE_NAME',
   'ORCA_DEV_INSTANCE_LABEL',
   'ORCA_DEV_DOCK_TITLE',
-  'ORCA_DEV_RENDERER_PORT'
+  'ORCA_DEV_RENDERER_PORT',
+  'ORCA_DEV_RELAUNCH_REQUEST_PATH'
 ]
 
 export function getAppDataDir(env = process.env, platform = process.platform) {

@@ -16,6 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
+import { runSupervisedElectronViteDev } from './dev-relaunch-handoff.mjs'
 import {
   collectDevBundles,
   DEV_BUNDLE_MARKER_FILENAME,
@@ -585,104 +586,23 @@ if (!isHelpOrVersion) {
   announceDevInstance({ repoRoot, profile: devProfile, ...ports })
 }
 const forwardedArgs = ['dev', ...forwardedRaw, ...forwardedExtras]
-const child = spawn(process.execPath, [electronViteCli, ...forwardedArgs], {
-  stdio: 'inherit',
-  env: withDevRolldownRuntimeEnv(process.env),
-  // Own process group so Ctrl+C terminates electron-vite’s Electron descendants on macOS too.
-  detached: process.platform !== 'win32'
-})
-
 let webClientBuild = null
 let isShuttingDown = false
 
-child.once('spawn', () => {
-  if (!isHelpOrVersion) {
-    startDevStorageReclaim({ repoRoot })
-  }
-  prepareDevWebClient()
-})
-
-let forcedKillTimer = null
-
-function signalExitCode(signal) {
-  if (signal === 'SIGINT') {
-    return 130
-  }
-  if (signal === 'SIGTERM') {
-    return 143
-  }
-  return 1
-}
-
-function terminateChild(signal) {
-  if (!child.pid) {
-    return
-  }
-
-  if (process.platform === 'win32') {
-    const taskkill = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    taskkill.unref()
-    return
-  }
-
-  try {
-    process.kill(-child.pid, signal)
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-    if (code !== 'ESRCH') {
-      throw error
+runSupervisedElectronViteDev({
+  electronViteCli,
+  forwardedArgs,
+  isHelpOrVersion,
+  buildChildEnv: withDevRolldownRuntimeEnv,
+  onFirstSpawn: () => {
+    if (!isHelpOrVersion) {
+      startDevStorageReclaim({ repoRoot })
     }
+    prepareDevWebClient()
+  },
+  onShutdownBeforeExit: () => {
+    isShuttingDown = true
+    // A half-written out/web must not outlive the session that started it.
+    webClientBuild?.kill()
   }
-}
-
-function beginShutdown(signal) {
-  if (isShuttingDown) {
-    return
-  }
-  isShuttingDown = true
-
-  webClientBuild?.kill()
-  terminateChild(signal)
-  forcedKillTimer = setTimeout(() => {
-    terminateChild('SIGKILL')
-  }, 5000)
-}
-
-process.on('SIGINT', () => {
-  beginShutdown('SIGINT')
-})
-
-process.on('SIGTERM', () => {
-  beginShutdown('SIGTERM')
-})
-
-child.on('error', (error) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  console.error(error)
-  process.exit(1)
-})
-
-child.on('exit', (code, signal) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  // A half-written out/web must not outlive the session that started it.
-  webClientBuild?.kill()
-
-  if (isShuttingDown) {
-    process.exit(signalExitCode(signal ?? 'SIGINT'))
-    return
-  }
-
-  if (signal) {
-    process.exit(signalExitCode(signal))
-    return
-  }
-
-  process.exit(code ?? 1)
 })

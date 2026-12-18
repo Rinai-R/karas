@@ -31,6 +31,7 @@ import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
 import { stopQuitService } from './quit-service-stop'
 import { installedBundleRestart } from './installed-bundle-restart'
+import { clearDevRelaunchRequest } from './relaunch-without-no-new-privs'
 
 // First will-quit pass awaits teardown; the re-fired pass must exit without starting writes again.
 let daemonDisconnectDone = false
@@ -44,6 +45,7 @@ export function abortMainProcessQuit(): void {
   state.store?.resumeAfterQuitAborted?.()
   // A vetoed replaced-bundle restart held back renderer recovery; hand it back.
   installedBundleRestart.onQuitAborted()
+  clearDevRelaunchRequest()
 }
 
 function installBeforeQuitHandler(): void {
