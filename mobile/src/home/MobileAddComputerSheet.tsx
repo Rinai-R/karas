@@ -1,12 +1,12 @@
 import { Globe, QrCode, Server, Wifi } from 'lucide-react-native'
 import { useState } from 'react'
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
+import { IconTile, LIST_TILE_INSET } from '../components/icons/IconTile'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
-import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, type } from '../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
@@ -109,27 +109,29 @@ export function MobileAddComputerSheet(props: {
       {step === 'home' ? (
         <View style={styles.body}>
           <SectionHeader title={t('home.addComputer.relaySection', 'Remote relay')} first />
-          <ListGroup>
+          <ListGroup separatorInset={LIST_TILE_INSET}>
             <ListRow
               title={t('home.addComputer.defaultRelay', 'Connect via relay')}
               subtitle={t(
                 'home.addComputer.defaultRelaySubtitle',
                 'End-to-end encrypted · LAN, P2P, TURN, or relay'
               )}
-              leading={<Globe size={18} color={colors.accentBlue} />}
+              leading={<IconTile icon={Globe} color={colors.tileBlue} />}
+              navigates
               onPress={() => openRelay(DEFAULT_RELAY_URL)}
             />
           </ListGroup>
 
           <SectionHeader title={t('home.addComputer.otherWays', 'Other ways')} />
-          <ListGroup>
+          <ListGroup separatorInset={LIST_TILE_INSET}>
             <ListRow
               title={t('home.addComputer.scanQr', 'Scan QR code')}
               subtitle={t(
                 'home.addComputer.scanQrSubtitle',
                 'Scan the code in Settings › Mobile on your computer'
               )}
-              leading={<QrCode size={18} color={colors.textSecondary} />}
+              leading={<IconTile icon={QrCode} color={colors.tileIndigo} />}
+              navigates
               onPress={() => {
                 handleClose()
                 onScanCode()
@@ -141,7 +143,8 @@ export function MobileAddComputerSheet(props: {
                 'home.addComputer.directLanSubtitle',
                 'Connect on the same Wi-Fi or Tailscale'
               )}
-              leading={<Wifi size={18} color={colors.textSecondary} />}
+              leading={<IconTile icon={Wifi} color={colors.tileGreen} />}
+              navigates
               onPress={() => {
                 setError(null)
                 setStep('direct')
@@ -153,72 +156,93 @@ export function MobileAddComputerSheet(props: {
                 'home.addComputer.selfHostedRelaySubtitle',
                 'Use your own relay server URL'
               )}
-              leading={<Server size={18} color={colors.textSecondary} />}
+              leading={<IconTile icon={Server} color={colors.tileGray} />}
+              navigates
               onPress={() => openRelay('')}
             />
           </ListGroup>
         </View>
       ) : step === 'relay' ? (
         <View style={styles.form}>
-          <Text style={styles.label}>{t('home.addComputer.relayUrlLabel', 'Relay server')}</Text>
-          <TextInput
-            value={relayUrl}
-            onChangeText={setRelayUrl}
-            placeholder={DEFAULT_RELAY_URL}
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            style={styles.input}
-          />
-          <Text style={styles.label}>{t('home.addComputer.pairingCodeLabel', 'Pairing code')}</Text>
-          <TextInput
-            value={relayCode}
-            onChangeText={setRelayCode}
-            placeholder={t(
-              'home.addComputer.pairingCodePlaceholder',
-              '8-character code from desktop'
-            )}
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={styles.input}
-          />
-          <Text style={styles.hint}>
+          <ListGroup>
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>
+                {t('home.addComputer.relayUrlLabel', 'Relay server')}
+              </Text>
+              <TextInput
+                value={relayUrl}
+                onChangeText={setRelayUrl}
+                placeholder={DEFAULT_RELAY_URL}
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                style={styles.fieldInput}
+              />
+            </View>
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>
+                {t('home.addComputer.pairingCodeLabel', 'Pairing code')}
+              </Text>
+              <TextInput
+                value={relayCode}
+                onChangeText={setRelayCode}
+                placeholder={t(
+                  'home.addComputer.pairingCodePlaceholder',
+                  '8-character code from desktop'
+                )}
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.fieldInput}
+              />
+            </View>
+          </ListGroup>
+          <Text style={styles.footer}>
             {t(
               'home.addComputer.relayHint',
               'Traffic is end-to-end encrypted. Relays cannot read your sessions.'
             )}
           </Text>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <SheetPrimaryButton
-            label={t('home.addComputer.connect', 'Connect')}
+          <Pressable
+            accessibilityRole="button"
             onPress={submitRelay}
-          />
+            style={({ pressed }) => [styles.submit, pressed && styles.submitPressed]}
+          >
+            <Text style={styles.submitText}>{t('home.addComputer.connect', 'Connect')}</Text>
+          </Pressable>
         </View>
       ) : (
         <View style={styles.form}>
-          <Text style={styles.label}>
-            {t('home.addComputer.directAddressLabel', 'Address or pairing link')}
-          </Text>
-          <TextInput
-            value={directInput}
-            onChangeText={setDirectInput}
-            placeholder={t(
-              'home.addComputer.directAddressPlaceholder',
-              'http://192.168.1.10:port or orca://pair?...'
-            )}
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            keyboardType="url"
-            style={styles.input}
-          />
+          <ListGroup>
+            <View style={styles.fieldRow}>
+              <Text style={styles.fieldLabel}>
+                {t('home.addComputer.directAddressLabel', 'Address or pairing link')}
+              </Text>
+              <TextInput
+                value={directInput}
+                onChangeText={setDirectInput}
+                placeholder={t(
+                  'home.addComputer.directAddressPlaceholder',
+                  'http://192.168.1.10:port or orca://pair?...'
+                )}
+                placeholderTextColor={colors.textMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="url"
+                style={styles.fieldInput}
+              />
+            </View>
+          </ListGroup>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <SheetPrimaryButton
-            label={t('home.addComputer.connect', 'Connect')}
+          <Pressable
+            accessibilityRole="button"
             onPress={submitDirect}
-          />
+            style={({ pressed }) => [styles.submit, pressed && styles.submitPressed]}
+          >
+            <Text style={styles.submitText}>{t('home.addComputer.connect', 'Connect')}</Text>
+          </Pressable>
         </View>
       )}
     </BottomDrawer>
@@ -227,18 +251,38 @@ export function MobileAddComputerSheet(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   body: { paddingBottom: spacing.lg },
-  form: { gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  label: { ...type.footnote, color: colors.textSecondary, marginTop: spacing.xs },
-  input: {
+  form: { gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xl },
+  fieldRow: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    gap: spacing.xs
+  },
+  fieldLabel: { ...type.footnote, color: colors.textSecondary },
+  fieldInput: {
     ...type.body,
     color: colors.textPrimary,
-    backgroundColor: colors.bgRaised,
-    borderRadius: radii.control,
+    paddingVertical: spacing.xs,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm
+    borderColor: 'transparent'
   },
-  hint: { ...type.footnote, color: colors.textMuted, marginBottom: spacing.xs },
-  error: { ...type.footnote, color: colors.statusRed }
+  footer: {
+    ...type.footnote,
+    color: colors.textMuted,
+    paddingHorizontal: spacing.lg
+  },
+  error: {
+    ...type.footnote,
+    color: colors.statusRed,
+    paddingHorizontal: spacing.lg
+  },
+  submit: {
+    height: 48,
+    borderRadius: radii.pill,
+    backgroundColor: colors.accentBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.xs
+  },
+  submitPressed: { opacity: feedback.pressedOpacity },
+  submitText: { ...type.button, color: colors.onAccent }
 }))

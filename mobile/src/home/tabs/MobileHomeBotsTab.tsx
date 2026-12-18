@@ -29,7 +29,6 @@ import { useHomeNewGroup } from '../bots/use-home-new-group'
 import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import {
   MobileSharedAgentRequestRows,
   useSharedAgentRequests
@@ -190,7 +189,7 @@ export function MobileHomeBotsTab(props: {
     return (
       <>
         {header}
-        <View style={[styles.emptyWrap, wide, { paddingBottom: props.bottomInset }]}>
+        <View style={[styles.emptyWrap, wide]}>
           <MobileHomeAppMoveBanner />
           <MobileHomeTabEmpty
             centred
@@ -200,14 +199,13 @@ export function MobileHomeBotsTab(props: {
               'home.computers.emptyBody',
               'Connect a computer over relay, LAN, or QR code to control your bots and sessions.'
             )}
+            action={{
+              icon: Plus,
+              label: t('home.addComputer.title', 'Add computer'),
+              onPress: props.onAddComputer
+            }}
+            bottomInset={props.bottomInset}
           />
-          <View style={styles.emptyAction}>
-            <SheetPrimaryButton
-              icon={Plus}
-              label={t('home.addComputer.title', 'Add computer')}
-              onPress={props.onAddComputer}
-            />
-          </View>
         </View>
       </>
     )
@@ -360,6 +358,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   content: { paddingHorizontal: layout.screenInset },
   subtitle: { ...type.footnote, color: colors.textSecondary },
   connecting: { alignItems: 'center', paddingVertical: spacing.xl, marginTop: 32 },
-  emptyWrap: { flex: 1, paddingHorizontal: spacing.lg },
-  emptyAction: { paddingBottom: spacing.md }
+  emptyWrap: { flex: 1, paddingHorizontal: spacing.lg }
 }))

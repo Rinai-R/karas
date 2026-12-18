@@ -102,7 +102,7 @@ function TabButton(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const Icon = props.icon
-  const tint = props.selected ? colors.textPrimary : colors.textMuted
+  const tint = props.selected ? colors.accentBlue : colors.textMuted
   return (
     <Pressable
       accessibilityRole="tab"
@@ -112,6 +112,7 @@ function TabButton(props: {
       // A tab is a button, so it dims while held; it never scales.
       style={({ pressed }) => [
         styles.tab,
+        props.selected && { backgroundColor: colors.tabActiveFill },
         pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
       ]}
     >

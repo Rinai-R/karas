@@ -61,8 +61,9 @@ export function GlassSurface({
       : level === 'liquid'
         ? colors.glassVeilClear
         : colors.floatingChromeFill
+  const shadow = scheme === 'dark' ? styles.shadowDark : styles.shadowLight
   return (
-    <View style={style} {...rest}>
+    <View style={[shadow, shape, style]} {...rest}>
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, shape, styles.clip]}>
         {Platform.OS === 'ios' ? (
           <BlurView
@@ -101,5 +102,11 @@ export function GlassSurface({
 
 const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
-  edge: { borderWidth: StyleSheet.hairlineWidth }
+  edge: { borderWidth: StyleSheet.hairlineWidth },
+  shadowLight: {
+    boxShadow: '0px 8px 24px rgba(0, 0, 0, 0.10), 0px 1px 3px rgba(0, 0, 0, 0.06)'
+  },
+  shadowDark: {
+    boxShadow: '0px 8px 24px rgba(0, 0, 0, 0.38), 0px 1px 3px rgba(0, 0, 0, 0.24)'
+  }
 })

@@ -28,6 +28,16 @@ const darkColors = {
   glassVeilClear: 'rgba(23, 23, 23, 0.3)',
   // The rim light refracting glass draws along its edge (#rrggbbaa, read by the native side).
   glassRim: '#ffffff33',
+  // Selected tab capsule wash inside the floating tab bar.
+  tabActiveFill: 'rgba(255, 255, 255, 0.12)',
+  // Semantic icon tile fills.
+  tileBlue: '#0a84ff',
+  tileIndigo: '#5e5ce6',
+  tileRed: '#ff453a',
+  tileOrange: '#ff9f0a',
+  tileGreen: '#30d158',
+  tileTeal: '#40c8e0',
+  tileGray: '#636366',
   // --chat-composer-surface painted over --chat-canvas, and --chat-composer-border.
   composerSurface: '#1f1f1f',
   composerBorder: 'rgba(250, 250, 250, 0.09)',
@@ -153,6 +163,14 @@ const lightColors: MobilePalette = {
   glassVeil: 'rgba(255, 255, 255, 0.55)',
   glassVeilClear: 'rgba(255, 255, 255, 0.3)',
   glassRim: '#ffffffb3',
+  tabActiveFill: 'rgba(0, 0, 0, 0.06)',
+  tileBlue: '#007aff',
+  tileIndigo: '#5856d6',
+  tileRed: '#ff3b30',
+  tileOrange: '#ff9500',
+  tileGreen: '#34c759',
+  tileTeal: '#00b8c4',
+  tileGray: '#8e8e93',
   composerSurface: '#ffffff',
   composerBorder: 'rgba(10, 10, 10, 0.11)',
   composerControl: '#f5f5f5',

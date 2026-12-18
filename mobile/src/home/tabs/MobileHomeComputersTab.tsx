@@ -5,7 +5,6 @@ import { Alert, Animated as ScrollAnimated, RefreshControl, View } from 'react-n
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
-import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { getHostListActionSheetActions } from '../../host-list-action-sheet-actions'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecycle'
@@ -129,7 +128,7 @@ export function MobileHomeComputersTab(props: {
     <>
       {header}
       {!data.hostCatalogLoaded ? null : data.sortedHostCatalog.length === 0 ? (
-        <View style={[styles.emptyWrap, wide, { paddingBottom: props.bottomInset }]}>
+        <View style={[styles.emptyWrap, wide]}>
           <MobileHomeTabEmpty
             centred
             icon={Laptop}
@@ -138,14 +137,13 @@ export function MobileHomeComputersTab(props: {
               'home.computers.emptyBody',
               'Connect a computer over relay, LAN, or QR code to control your bots and sessions.'
             )}
+            action={{
+              icon: Plus,
+              label: t('home.addComputer.title', 'Add computer'),
+              onPress: onAddComputer
+            }}
+            bottomInset={props.bottomInset}
           />
-          <View style={styles.emptyAction}>
-            <SheetPrimaryButton
-              icon={Plus}
-              label={t('home.addComputer.title', 'Add computer')}
-              onPress={onAddComputer}
-            />
-          </View>
         </View>
       ) : (
         <ScrollAnimated.ScrollView
@@ -248,7 +246,6 @@ export function MobileHomeComputersTab(props: {
 
 const stylesSheet = themedStyleSheet(() => ({
   emptyWrap: { flex: 1, paddingHorizontal: spacing.lg },
-  emptyAction: { paddingBottom: spacing.md },
   list: { flexGrow: 1 },
   content: { paddingHorizontal: layout.screenInset }
 }))

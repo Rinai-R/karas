@@ -33,6 +33,7 @@ export function mobileSettingsMenuGroups({
         id: 'appearance',
         label: t('settings.menuItems.appearance', 'Appearance'),
         icon: SunMoon,
+        tileTone: 'indigo',
         value: appearanceValue,
         onPress: () => push('/appearance-settings')
       },
@@ -40,12 +41,14 @@ export function mobileSettingsMenuGroups({
         id: 'notifications',
         label: t('settings.menuItems.notifications', 'Notifications'),
         icon: Bell,
+        tileTone: 'red',
         onPress: () => push('/notifications')
       },
       {
         id: 'voice',
         label: t('settings.menuItems.voice', 'Voice'),
         icon: Mic,
+        tileTone: 'orange',
         onPress: () => push('/voice-settings')
       }
     ],
@@ -54,18 +57,21 @@ export function mobileSettingsMenuGroups({
         id: 'terminal',
         label: t('settings.menuItems.terminal', 'Terminal'),
         icon: Terminal,
+        tileTone: 'gray',
         onPress: () => push('/terminal-settings')
       },
       {
         id: 'nativeChat',
         label: t('settings.menuItems.chat', 'Chat'),
         icon: MessageSquare,
+        tileTone: 'blue',
         onPress: () => push('/native-chat-settings')
       },
       {
         id: 'browser',
         label: t('settings.menuItems.browser', 'Browser'),
         icon: Globe,
+        tileTone: 'teal',
         onPress: () => push('/browser-settings')
       }
     ],
@@ -74,12 +80,14 @@ export function mobileSettingsMenuGroups({
         id: 'troubleshoot',
         label: t('settings.menuItems.troubleshooting', 'Troubleshooting'),
         icon: Wrench,
+        tileTone: 'orange',
         onPress: () => push('/troubleshoot')
       },
       {
         id: 'about',
         label: t('settings.menuItems.about', 'About'),
         icon: Info,
+        tileTone: 'gray',
         value: aboutValue,
         onPress: () => push('/about')
       },
@@ -87,6 +95,7 @@ export function mobileSettingsMenuGroups({
         id: 'privacyPolicy',
         label: t('settings.menuScreen.privacyPolicy', 'Privacy policy'),
         icon: Shield,
+        tileTone: 'blue',
         external: true,
         onPress: () => openExternal('https://orca.dev/privacy')
       },
@@ -94,6 +103,7 @@ export function mobileSettingsMenuGroups({
         id: 'support',
         label: t('settings.menuScreen.support', 'Support'),
         icon: LifeBuoy,
+        tileTone: 'green',
         external: true,
         onPress: () => openExternal('https://github.com/stablyai/orca/issues')
       }
