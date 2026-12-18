@@ -1,22 +1,28 @@
 import { ChevronRight, Laptop, Monitor, Server, type LucideIcon } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { MotionPressable } from '../components/MotionPressable'
+import { formatEventTime } from '../i18n/event-time-format'
+import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { statusDotColor } from '../components/feedback/StatusDot'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { verdictDisplayLabel } from '../transport/connection/connection-health'
-import { mobileConnectionPathAccessibilityLabel } from '../transport/connection/mobile-connection-path-label'
+import {
+  mobileConnectionPathAccessibilityLabel,
+  mobileConnectionPathLabel
+} from '../transport/connection/mobile-connection-path-label'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
+import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
   homeHostWorktreeSummary,
   type HostWorktreeInfo
 } from '../worktree/catalog/home-worktree-info'
-import { homeListStylesSheet as stylesSheet } from './home-list-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { radii, spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 const MACHINE_GLYPHS: Record<'laptop' | 'desktop' | 'server', LucideIcon> = {
   laptop: Laptop,
@@ -61,11 +67,11 @@ function worktreeSummaries(info: HostWorktreeInfo | undefined, t: Translate) {
 }
 
 export function MobileHomeDesktopRow(props: {
-  host: HostProfile | HostCatalogEntry
-  credentialStatus?: HostCatalogEntry['credentialStatus']
+  host: HostCatalogEntry
   state: ConnectionState
   verdict: ConnectionVerdict
-  path: MobileConnectionPath
+  path?: MobileConnectionPath
+  lastConnected: number
   // The row owns fresh/stale/unavailable wording so callers cannot hide retained counts again (STA-3123).
   worktreeInfo?: HostWorktreeInfo
   /** Agents on this computer waiting on the user. */
@@ -76,8 +82,8 @@ export function MobileHomeDesktopRow(props: {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const credentialUnavailable = props.credentialStatus === 'temporarily-unavailable'
-  const credentialMissing = props.credentialStatus === 'missing'
+  const credentialUnavailable = props.host.credentialStatus === 'temporarily-unavailable'
+  const credentialMissing = props.host.credentialStatus === 'missing'
   // No Relay is no evidence of an old desktop: current desktops make LAN-only pairings that never gain it.
   // Its why lives in the long-press sheet; the row says it in three words.
   // A Tailscale address keeps its "check Tailscale" hint: it may reach from anywhere.
@@ -86,7 +92,7 @@ export function MobileHomeDesktopRow(props: {
     !props.verdict.hint &&
     !props.host.relay &&
     !credentialMissing &&
-    props.credentialStatus !== 'temporarily-unavailable'
+    !credentialUnavailable
   const connected = props.state === 'connected' && !credentialUnavailable && !credentialMissing
   const statusLabel = credentialMissing
     ? t('components.hostCard.pairingInvalid', 'Pairing invalid')
@@ -102,7 +108,7 @@ export function MobileHomeDesktopRow(props: {
       : props.verdict
   const dotColor = statusDotColor(colors, props.state, statusVerdict)
   // The words take the dot's severity, so an amber warning never reads red.
-  const statusColor = PROBLEM_VERDICTS.has(statusVerdict.kind) ? dotColor : colors.textMuted
+  const statusColor = PROBLEM_VERDICTS.has(statusVerdict.kind) ? dotColor : colors.textSecondary
   const worktreeSummary = worktreeSummaries(props.worktreeInfo, t)
   const display = useHostDisplay(props.host)
   const credentialHint = credentialMissing
@@ -125,7 +131,25 @@ export function MobileHomeDesktopRow(props: {
     ...[credentialHint, verdictDetail].flatMap((text) => (text ? [{ key: text, text }] : [])),
     ...tooLarge
   ]
-  const statusLine = connected && worktreeSummary.visual ? worktreeSummary.visual : statusLabel
+  const lastSeen =
+    !connected && props.lastConnected > 0
+      ? formatEventTime(props.lastConnected, getUiIntlLocale())
+      : ''
+  const showLastSeen = lastSeen && statusVerdict.kind === 'normal' && !statusVerdict.dialing
+  const statusLine =
+    connected && props.path
+      ? mobileConnectionPathLabel(props.path, t)
+      : showLastSeen
+        ? t('home.computers.lastSeenAt', 'Last online · {{time}}', { time: lastSeen })
+        : statusLabel
+  const info = props.worktreeInfo
+  const activity =
+    connected && info && !info.catalogUnavailable && info.agents
+      ? info.activeCount > 0
+        ? t('home.hostCard.activeCount', '{{count}} active', { count: info.activeCount })
+        : t('bots.row.idle', 'Idle')
+      : null
+  const retained = connected && !activity ? worktreeSummary.visual : null
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
     needsYou > 0
@@ -137,7 +161,8 @@ export function MobileHomeDesktopRow(props: {
     t('components.hostCard.openHost', 'Open {{title}}', { title: display.title }),
     display.machineLine ?? display.descriptorLine,
     statusLabel,
-    connected ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
+    connected && props.path ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
+    showLastSeen ? statusLine : null,
     connected ? worktreeSummary.accessibility : null,
     needsYouLabel,
     ...details.map((line) => line.text)
@@ -149,7 +174,7 @@ export function MobileHomeDesktopRow(props: {
   })
 
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityActions={[{ name: 'longpress', label: optionsLabel }]}
@@ -158,23 +183,26 @@ export function MobileHomeDesktopRow(props: {
           props.onLongPress()
         }
       }}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      style={styles.row}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
       delayLongPress={400}
     >
       <View style={styles.status}>
+        <MachineGlyph
+          kind={display.machineKind}
+          size={25}
+          color={colors.textPrimary}
+          strokeWidth={1.7}
+        />
         <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
       </View>
       <View style={styles.text}>
         <Text style={styles.title} numberOfLines={1}>
           {display.title}
         </Text>
-        {/* State then machine on one line keeps a desktop to two lines; a cut-off loses the machine. */}
-        <Text style={styles.subtitle} numberOfLines={connected ? 1 : 2}>
-          <Text style={{ color: statusColor }}>{statusLine}</Text>
-          {display.machineLine ? ` · ${display.machineLine}` : ''}
-        </Text>
+        <Text style={[styles.subtitle, { color: statusColor }]}>{statusLine}</Text>
+        {retained ? <Text style={styles.detail}>{retained}</Text> : null}
         {details.map((line) => (
           <Text key={line.key} style={styles.detail} numberOfLines={3}>
             {line.text}
@@ -182,13 +210,41 @@ export function MobileHomeDesktopRow(props: {
         ))}
       </View>
       <View style={styles.trailing}>
-        {needsYou > 0 ? (
-          <View style={styles.countBadge}>
-            <Text style={styles.countBadgeText}>{needsYou}</Text>
-          </View>
+        {needsYouLabel || activity || showLastSeen ? (
+          <Text style={styles.value}>
+            {needsYouLabel ?? activity ?? t('home.computers.offline', 'Offline')}
+          </Text>
         ) : null}
-        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
+        <ChevronRight size={15} color={colors.textSecondary} />
       </View>
-    </Pressable>
+    </MotionPressable>
   )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 76,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: spacing.md
+  },
+  status: { width: 30, height: 30, justifyContent: 'center', alignItems: 'center' },
+  statusDot: {
+    position: 'absolute',
+    bottom: -1,
+    right: -3,
+    width: 11,
+    height: 11,
+    borderWidth: 2,
+    borderColor: colors.sheetGroup,
+    borderRadius: radii.pill
+  },
+  text: { flex: 1, minWidth: 0, gap: spacing.xs },
+  title: { ...type.rowTitle, fontWeight: '700', color: colors.textPrimary, letterSpacing: -0.2 },
+  subtitle: { ...type.meta },
+  detail: { ...type.meta, color: colors.textSecondary },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, maxWidth: '40%' },
+  value: { ...type.meta, color: colors.textSecondary, flexShrink: 1, textAlign: 'right' }
+}))

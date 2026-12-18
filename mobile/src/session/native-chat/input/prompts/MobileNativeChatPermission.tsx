@@ -1,21 +1,25 @@
 import { memo, useRef, useState, type ReactNode } from 'react'
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   Text,
   View,
   type HostInstance,
   type LayoutChangeEvent
 } from 'react-native'
-import { Ellipsis } from 'lucide-react-native'
+import { Ellipsis, ShieldCheck } from 'lucide-react-native'
 import { isCommandToolName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
+import { MotionPressable } from '../../../../components/MotionPressable'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
-import { feedback, pressedStyle, radii, spacing, type } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { feedback } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import {
+  MORE_ICON_SIZE,
+  permissionStylesSheet as stylesSheet
+} from './MobileNativeChatPermission.styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -43,10 +47,6 @@ import {
 
 // Option sends are keyed by their payload; the cancel action by a key no payload can take.
 const CANCEL = '\0cancel'
-const CARD_PADDING = spacing.lg
-const BUTTON_MIN_HEIGHT = 46
-const MIN_TOUCH_TARGET = 44
-const MORE_ICON_SIZE = 18
 
 /** Every approval on the phone: single-edge alignment, command before reason, and Deny/Allow side by side. */
 function MobileNativeChatPermissionImpl({
@@ -97,14 +97,6 @@ function MobileNativeChatPermissionImpl({
       : isShell
         ? t('chat.permission.runCommandTitle', 'Run this command?')
         : permission.title
-  const optionLabel = (option: PermissionOption): string =>
-    url === null
-      ? option.label
-      : structuredApprovalOptionId(option.send) === URL_APPROVAL_OPEN_OPTION_ID
-        ? t('chat.urlRequest.open', 'Open sign-in page')
-        : structuredApprovalOptionId(option.send) === URL_APPROVAL_DECLINE_OPTION_ID
-          ? t('chat.urlRequest.decline', 'Decline')
-          : option.label
   const respond = (option: PermissionOption, opensUrl: boolean) =>
     void run(option.send, () => {
       if (opensUrl) {
@@ -116,7 +108,28 @@ function MobileNativeChatPermissionImpl({
   const decline = useMobileNativeChatPermissionDeclineWords(permission, pending, run, onRespond)
   const footerFold = hideCollapseFooter ? undefined : onCollapse
   const twoButton = splitTwoButtonApproval(permission)
-  const stackedStop = twoButton ? undefined : permission.options.find(isApprovalStopOption)
+  // Worker requests have no session-wide option. Keep their two explicit decisions on one row.
+  const direct =
+    permission.options.length === 2 &&
+    !permission.subject &&
+    !permission.startupDialog &&
+    !permission.neutralOptions
+  const allow =
+    direct &&
+    permission.options.find(
+      (option) =>
+        !option.declines &&
+        (option.intent === 'allow_once' || (!option.intent && option.send === 'allow'))
+    )
+  const deny =
+    direct &&
+    permission.options.find(
+      (option) =>
+        option.declines &&
+        (option.intent === 'reject_once' || (!option.intent && option.send === 'deny'))
+    )
+  const pair = twoButton ?? (allow && deny ? { allow, deny } : null)
+  const stackedStop = pair ? undefined : permission.options.find(isApprovalStopOption)
   const stackedOptions = stackedStop
     ? permission.options.filter((option) => option !== stackedStop)
     : permission.options
@@ -172,7 +185,7 @@ function MobileNativeChatPermissionImpl({
   const showFooter = showFooterAction || Boolean(notice)
   const moreButton = hasMenu ? (
     <View ref={moreAnchorRef} collapsable={false}>
-      <Pressable
+      <MotionPressable
         testID="approval-card-more"
         accessibilityRole="button"
         accessibilityLabel={t('chat.message.moreActions', 'More actions')}
@@ -181,11 +194,10 @@ function MobileNativeChatPermissionImpl({
         aria-haspopup="menu"
         disabled={submitting}
         onPress={() => setMenuOpen((open) => !open)}
-        style={({ pressed }) => [
+        style={[
           styles.moreButton,
           !showFold && styles.moreButtonFlushEnd,
-          submitting && { opacity: feedback.disabledOpacity },
-          pressed && pressedStyle
+          submitting && { opacity: feedback.disabledOpacity }
         ]}
       >
         {menuPending ? (
@@ -193,54 +205,67 @@ function MobileNativeChatPermissionImpl({
         ) : (
           <Ellipsis size={MORE_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
         )}
-      </Pressable>
+      </MotionPressable>
     </View>
   ) : null
 
   const renderChoice = (
     option: PermissionOption,
     { primary, opensUrl, split }: { primary: boolean; opensUrl: boolean; split?: boolean }
-  ) => (
-    <MobilePendingButton
-      key={`${option.send}:${option.label}`}
-      label={optionLabel(option)}
-      style={[
-        askStyles.row,
-        styles.option,
-        split && styles.twoButton,
-        primary && styles.optionPrimary
-      ]}
-      contentStyle={askStyles.rowBody}
-      spinnerColor={
-        primary
-          ? colors.bgBase
-          : option.declines
-            ? colors.answerCardDestructiveText
-            : colors.textPrimary
-      }
-      pending={pending === option.send}
-      disabled={submitting || newerSubject || (opensUrl && !canOpenUrlRequestPage(url!))}
-      onPress={() => respond(option, opensUrl)}
-    >
-      <Text
-        numberOfLines={split ? 2 : undefined}
+  ) => {
+    let label = option.label
+    if (opensUrl) {
+      label = t('chat.urlRequest.open', 'Open sign-in page')
+    } else if (
+      url !== null &&
+      structuredApprovalOptionId(option.send) === URL_APPROVAL_DECLINE_OPTION_ID
+    ) {
+      label = t('chat.urlRequest.decline', 'Decline')
+    } else if (
+      split &&
+      primary &&
+      (label === t('chat.approval.allow', 'Allow') ||
+        label === t('chat.workerApproval.allow', 'Allow'))
+    ) {
+      label = t('chat.permission.allowOnce', 'Allow once')
+    }
+    return (
+      <MobilePendingButton
+        key={`${option.send}:${option.label}`}
+        label={label}
         style={[
-          askStyles.rowTitle,
-          styles.optionTitle,
-          primary && styles.optionTitlePrimary,
-          option.declines && styles.optionTitleDestructive
+          askStyles.row,
+          styles.option,
+          split && styles.twoButton,
+          primary && styles.optionPrimary
         ]}
+        contentStyle={askStyles.rowBody}
+        spinnerColor={
+          primary ? colors.bgBase : option.declines ? colors.statusAmberText : colors.textPrimary
+        }
+        pending={pending === option.send}
+        disabled={submitting || newerSubject || (opensUrl && !canOpenUrlRequestPage(url!))}
+        onPress={() => respond(option, opensUrl)}
       >
-        {optionLabel(option)}
-      </Text>
-    </MobilePendingButton>
-  )
+        <Text
+          style={[
+            askStyles.rowTitle,
+            styles.optionTitle,
+            primary && styles.optionTitlePrimary,
+            option.declines && styles.optionTitleDestructive
+          ]}
+        >
+          {label}
+        </Text>
+      </MobilePendingButton>
+    )
+  }
 
   return (
     <View
       testID="native-chat-approval-card"
       style={[askStyles.card, styles.card]}
-      onLayout={twoButton ? undefined : answersFloor.onCardLayout}
+      onLayout={pair ? undefined : answersFloor.onCardLayout}
     >
       <ScrollView
         style={styles.scroll}
@@ -249,12 +274,14 @@ function MobileNativeChatPermissionImpl({
       >
         <MobileNativeChatPromptCardTitle
           flush
+          icon={<ShieldCheck size={17} color={colors.statusAmberText} strokeWidth={1.8} />}
           trailing={moreButton}
           onFold={decline.typed ? undefined : onCollapse}
           foldDisabled={submitting}
         >
-          <Text style={askStyles.title}>{title}</Text>
+          <Text style={styles.status}>{t('chat.permission.pending', 'Awaiting approval')}</Text>
         </MobileNativeChatPromptCardTitle>
+        <Text style={styles.request}>{title}</Text>
         <MobileNativeChatPermissionContext
           permission={permission}
           newerSubject={newerSubject}
@@ -262,13 +289,13 @@ function MobileNativeChatPermissionImpl({
           note={note}
         />
       </ScrollView>
-      {twoButton ? (
+      {pair ? (
         <View testID="native-chat-approval-actions" style={styles.answers}>
           {decline.hint}
           {!decline.typed ? (
             <View style={styles.twoButtonRow}>
-              {renderChoice(twoButton.deny, { primary: false, opensUrl: false, split: true })}
-              {renderChoice(twoButton.allow, { primary: true, opensUrl: false, split: true })}
+              {renderChoice(pair.deny, { primary: false, opensUrl: false, split: true })}
+              {renderChoice(pair.allow, { primary: true, opensUrl: false, split: true })}
             </View>
           ) : null}
         </View>
@@ -293,16 +320,16 @@ function MobileNativeChatPermissionImpl({
                 })
               )}
               {permission.options.length === 0 && onAnswerInTerminal ? (
-                <Pressable
+                <MotionPressable
                   key="terminal"
                   accessibilityRole="button"
-                  style={({ pressed }) => [askStyles.row, styles.option, pressed && pressedStyle]}
+                  style={[askStyles.row, styles.option]}
                   onPress={onAnswerInTerminal}
                 >
                   <Text style={[askStyles.rowTitle, styles.optionTitle]}>
                     {t('chat.promptCard.answerInTerminal', 'Answer in terminal')}
                   </Text>
-                </Pressable>
+                </MotionPressable>
               ) : null}
             </View>
           ) : null}
@@ -354,43 +381,3 @@ function useAnswersHalfCardFloor() {
     onAnswersSize: (_width: number, height: number) => setAnswersHeight(height)
   }
 }
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  card: {
-    backgroundColor: colors.answerCardSurface,
-    borderWidth: 1,
-    borderColor: colors.answerCardBorder
-  },
-  scroll: { paddingHorizontal: CARD_PADDING, paddingTop: CARD_PADDING },
-  scrollContent: { gap: spacing.sm },
-  moreButton: {
-    width: MIN_TOUCH_TARGET,
-    height: MIN_TOUCH_TARGET,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: (type.rowTitle.lineHeight - MIN_TOUCH_TARGET) / 2
-  },
-  moreButtonFlushEnd: { marginEnd: -(MIN_TOUCH_TARGET - MORE_ICON_SIZE) / 2 },
-  answersScroll: { flexGrow: 0, flexShrink: 1 },
-  answers: { paddingHorizontal: CARD_PADDING },
-  twoButtonRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  twoButton: { flex: 1, minWidth: 0 },
-  options: { marginTop: spacing.sm, gap: spacing.sm },
-  option: {
-    minHeight: BUTTON_MIN_HEIGHT,
-    borderRadius: radii.control,
-    backgroundColor: colors.answerCardRow
-  },
-  optionPrimary: { backgroundColor: colors.surfaceBright },
-  optionTitle: { textAlign: 'center' },
-  optionTitlePrimary: { color: colors.bgBase, fontWeight: '600' },
-  optionTitleDestructive: { color: colors.answerCardDestructiveText },
-  footer: {
-    marginTop: spacing.sm,
-    paddingLeft: CARD_PADDING,
-    paddingRight: CARD_PADDING,
-    paddingBottom: CARD_PADDING
-  },
-  footerAboveReply: { paddingBottom: 0 },
-  bottomPad: { height: CARD_PADDING }
-}))

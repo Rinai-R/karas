@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useMemo } from 'react'
-import { View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useLocalSearchParams } from 'expo-router'
+import { StyleSheet, View, type HostInstance } from 'react-native'
+import { GlassTarget } from '../../modules/orca-glass/src'
+import { ChatGlassTargetContext } from './native-chat/chat-glass-target-context'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionContentRow } from './MobileSessionContentRow'
+import { MobileNativeChatBackdrop } from './native-chat/MobileNativeChatBackdrop'
 import { MobileSessionHeader } from './MobileSessionHeader'
 import { MobileSessionSheets } from './MobileSessionSheets'
 import { MobileWorkerAutoCloseStrip } from './tabs/MobileWorkerAutoCloseStrip'
@@ -30,6 +34,7 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
   const styles = useThemedStyles(stylesSheet)
   const { setMobileSessionRootRef } = controller
   const layout = useResponsiveLayout()
+  const embedded = useLocalSearchParams<{ botHome?: string }>().botHome === '1'
   const { itemsOnPhone, openBotPanel, openNativeSession, worktreeId, sessionTabs } = controller
   const { switchSessionTab, activeSessionTabId, routeBot, openItemNumber } = controller
   const homeChatId = routeBot?.bot.chatSessionId
@@ -83,50 +88,58 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
       ),
     [homeChatId, sessionTabs, activeSessionTabId, switchSessionTab, openNativeSession, worktreeId]
   )
+  const glassTargetRef = useRef<HostInstance | null>(null)
   return (
-    <View ref={setMobileSessionRootRef} style={styles.container}>
-      <MobileSessionSidebarStage
-        sidebar={sidebar}
-        cardLabel={controller.activeSessionTab?.title || controller.worktreeName}
-        panel={
-          <MobileSessionSidebar
-            controller={controller}
-            sidebar={sidebar}
-            summaries={summaries}
-            place={controller.terminalSummary}
-            connectionIssue={connectionIssue}
-          />
-        }
-      >
-        <View style={styles.kavInner}>
-          <MobileSessionHeader
-            controller={controller}
-            summaries={summaries}
-            sidebar={sidebar}
-            connectionIssue={connectionIssue}
-          />
-          <MobileWorkerAutoCloseStrip controller={controller} />
-          {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
-          <BotItemOpenContext.Provider value={openItem}>
-            <BotItemNumberOpenContext.Provider value={openItemNumber}>
-              <BotChatOpenContext.Provider value={openChat}>
-                <BotPanelOpenContext.Provider value={panelOpener}>
-                  <SidebarPageDragContext.Provider value={sidebar.pageDrag}>
-                    {/* Split pane headings read their agent marks from the bar's summaries. */}
-                    <MobileSessionTabSummariesContext.Provider value={summaries}>
-                      <MobileSessionContentRow
-                        controller={controller}
-                        connectionIssue={connectionIssue}
-                      />
-                    </MobileSessionTabSummariesContext.Provider>
-                  </SidebarPageDragContext.Provider>
-                </BotPanelOpenContext.Provider>
-              </BotChatOpenContext.Provider>
-            </BotItemNumberOpenContext.Provider>
-          </BotItemOpenContext.Provider>
-        </View>
-      </MobileSessionSidebarStage>
-      <MobileSessionSheets controller={controller} />
-    </View>
+    <ChatGlassTargetContext value={glassTargetRef}>
+      <View ref={setMobileSessionRootRef} style={styles.container}>
+        <GlassTarget ref={glassTargetRef} style={StyleSheet.absoluteFill}>
+          <MobileNativeChatBackdrop />
+        </GlassTarget>
+        <MobileSessionSidebarStage
+          sidebar={sidebar}
+          cardLabel={controller.activeSessionTab?.title || controller.worktreeName}
+          panel={
+            <MobileSessionSidebar
+              controller={controller}
+              sidebar={sidebar}
+              summaries={summaries}
+              place={controller.terminalSummary}
+              connectionIssue={connectionIssue}
+            />
+          }
+        >
+          <View style={styles.kavInner}>
+            {!embedded && (
+              <MobileSessionHeader
+                controller={controller}
+                summaries={summaries}
+                sidebar={sidebar}
+                connectionIssue={connectionIssue}
+              />
+            )}
+            <MobileWorkerAutoCloseStrip controller={controller} />
+            {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
+            <BotItemOpenContext.Provider value={openItem}>
+              <BotItemNumberOpenContext.Provider value={openItemNumber}>
+                <BotChatOpenContext.Provider value={openChat}>
+                  <BotPanelOpenContext.Provider value={panelOpener}>
+                    <SidebarPageDragContext.Provider value={sidebar.pageDrag}>
+                      {/* Split pane headings read their agent marks from the bar's summaries. */}
+                      <MobileSessionTabSummariesContext.Provider value={summaries}>
+                        <MobileSessionContentRow
+                          controller={controller}
+                          connectionIssue={connectionIssue}
+                        />
+                      </MobileSessionTabSummariesContext.Provider>
+                    </SidebarPageDragContext.Provider>
+                  </BotPanelOpenContext.Provider>
+                </BotChatOpenContext.Provider>
+              </BotItemNumberOpenContext.Provider>
+            </BotItemOpenContext.Provider>
+          </View>
+        </MobileSessionSidebarStage>
+        <MobileSessionSheets controller={controller} />
+      </View>
+    </ChatGlassTargetContext>
   )
 }

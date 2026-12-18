@@ -1,19 +1,16 @@
 import {
   Bell,
-  Globe,
+  CircleHelp,
   Info,
-  LifeBuoy,
   MessageSquare,
   Mic,
   Shield,
   SunMoon,
-  Terminal,
   Wrench
 } from 'lucide-react-native'
 import type { MobileSettingsMenuItem } from './mobile-settings-menu'
 import type { Translate } from '../i18n/mobile-i18n'
 
-/** Settings' rows in three groups: how the app looks and sounds, its surfaces, then help. */
 export function mobileSettingsMenuGroups({
   push,
   openExternal,
@@ -26,7 +23,7 @@ export function mobileSettingsMenuGroups({
   appearanceValue?: string
   aboutValue?: string
   t: Translate
-}): [MobileSettingsMenuItem[], MobileSettingsMenuItem[], MobileSettingsMenuItem[]] {
+}): [MobileSettingsMenuItem[], MobileSettingsMenuItem[]] {
   return [
     [
       {
@@ -47,26 +44,12 @@ export function mobileSettingsMenuGroups({
         label: t('settings.menuItems.voice', 'Voice'),
         icon: Mic,
         onPress: () => push('/voice-settings')
-      }
-    ],
-    [
-      {
-        id: 'terminal',
-        label: t('settings.menuItems.terminal', 'Terminal'),
-        icon: Terminal,
-        onPress: () => push('/terminal-settings')
       },
       {
         id: 'nativeChat',
         label: t('settings.menuItems.chat', 'Chat'),
         icon: MessageSquare,
         onPress: () => push('/native-chat-settings')
-      },
-      {
-        id: 'browser',
-        label: t('settings.menuItems.browser', 'Browser'),
-        icon: Globe,
-        onPress: () => push('/browser-settings')
       }
     ],
     [
@@ -75,13 +58,6 @@ export function mobileSettingsMenuGroups({
         label: t('settings.menuItems.troubleshooting', 'Troubleshooting'),
         icon: Wrench,
         onPress: () => push('/troubleshoot')
-      },
-      {
-        id: 'about',
-        label: t('settings.menuItems.about', 'About'),
-        icon: Info,
-        value: aboutValue,
-        onPress: () => push('/about')
       },
       {
         id: 'privacyPolicy',
@@ -93,9 +69,16 @@ export function mobileSettingsMenuGroups({
       {
         id: 'support',
         label: t('settings.menuScreen.support', 'Support'),
-        icon: LifeBuoy,
+        icon: CircleHelp,
         external: true,
         onPress: () => openExternal('https://github.com/stablyai/orca/issues')
+      },
+      {
+        id: 'about',
+        label: t('settings.menuItems.about', 'About'),
+        icon: Info,
+        value: aboutValue,
+        onPress: () => push('/about')
       }
     ]
   ]

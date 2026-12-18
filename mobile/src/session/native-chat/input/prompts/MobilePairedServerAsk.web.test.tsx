@@ -6,6 +6,9 @@ import { PairedServerAskList } from '../../../../../../src/shared/rpc-contract/p
 import { translate } from '../../../../i18n/mobile-i18n'
 
 vi.mock('react-native', () => vi.importActual('react-native-web'))
+vi.mock('../../../../components/MotionPressable', async () => ({
+  MotionPressable: (await vi.importActual('react-native-web')).Pressable
+}))
 vi.mock('../../../../components/nav-bar/PullDownMenu', () => ({ PullDownMenu: () => null }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
@@ -18,6 +21,7 @@ vi.mock('lucide-react-native', () => {
     ChevronDown: Icon,
     ChevronUp: Icon,
     Ellipsis: Icon,
+    ShieldCheck: Icon,
     Square: Icon
   }
 })
@@ -267,7 +271,7 @@ describe('MobilePairedServerAsk phone card', () => {
       )
     })
 
-    expect(buttonLabels()).toEqual(['Collapse', 'Allow', 'Deny', 'Not now'])
+    expect(buttonLabels()).toEqual(['Collapse', 'Deny', 'Allow once', 'Not now'])
     pressWithTap(buttons().find((el) => el.getAttribute('aria-label') === 'Not now')!)
     expect(collapsed).toBe(1)
 

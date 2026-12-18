@@ -1,4 +1,5 @@
-import { Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import { Platform, StyleSheet, View, type HostInstance } from 'react-native'
+import type { BotTabIcon } from '../../../../src/shared/bots/bot-tab-icons'
 import { useEffect, useState, type ComponentType, type RefObject } from 'react'
 import Animated, {
   ReduceMotion,
@@ -6,12 +7,13 @@ import Animated, {
   useSharedValue,
   withTiming
 } from 'react-native-reanimated'
-import { pressFeedbackStyle } from '../../components/controls/press-feedback'
+import { MotionPressable } from '../../components/MotionPressable'
+import { cssTransition, MotionView } from '../../components/motion/css-transition'
 import { GlassSurface } from '../../components/glass/GlassSurface'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { radii, spacing, type } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_TAB_ICONS, type HomeTabIconProps } from './home-tab-icons'
@@ -29,6 +31,7 @@ export function MobileHomeTabBar(props: {
   active: HomeTabId
   /** Bots' Needs you items; shown on Bots. */
   botsBadge: number
+  botIcon?: BotTabIcon
   onSelect: (tab: HomeTabId) => void
 }) {
   const t = useMobileTranslation()
@@ -40,6 +43,8 @@ export function MobileHomeTabBar(props: {
     settings: t('common.settings', 'Settings')
   }
   const badges: Partial<Record<HomeTabId, number>> = { bots: props.botsBadge }
+  const reduced = useReduceMotion()
+  const activeIndex = props.tabs.indexOf(props.active)
   return (
     <GlassSurface
       target={props.glassTarget}
@@ -48,10 +53,23 @@ export function MobileHomeTabBar(props: {
       // Android has no 'tabbar' role and crashes on mount; iOS keeps its tab-bar trait.
       accessibilityRole={Platform.OS === 'ios' ? 'tabbar' : 'tablist'}
     >
+      <View pointerEvents="none" style={styles.track}>
+        <MotionView
+          style={[
+            styles.selection,
+            {
+              width: `${100 / props.tabs.length}%`,
+              transform: [{ translateX: `${activeIndex * 100}%` }],
+              ...cssTransition(['transform'], reduced ? 0 : 200, [0.77, 0, 0.175, 1])
+            }
+          ]}
+        />
+      </View>
       {props.tabs.map((tab) => (
         <TabButton
           key={tab}
           icon={HOME_TAB_ICONS[tab]}
+          botIcon={tab === 'bots' ? (props.botIcon ?? 'default') : undefined}
           label={labels[tab]}
           selected={tab === props.active}
           badge={badges[tab] ?? 0}
@@ -73,13 +91,10 @@ export function MobileHomeTabBarKey(props: {
   const styles = useThemedStyles(stylesSheet)
   const Icon = props.icon
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={props.accessibilityLabel}
       onPress={props.onPress}
-      style={({ pressed }) =>
-        pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
-      }
     >
       <GlassSurface
         target={props.glassTarget}
@@ -88,12 +103,13 @@ export function MobileHomeTabBarKey(props: {
       >
         <Icon size={22} color={colors.textPrimary} strokeWidth={2} />
       </GlassSurface>
-    </Pressable>
+    </MotionPressable>
   )
 }
 
 function TabButton(props: {
   icon: (props: HomeTabIconProps) => React.JSX.Element
+  botIcon?: BotTabIcon
   label: string
   selected: boolean
   badge: number
@@ -104,30 +120,23 @@ function TabButton(props: {
   const Icon = props.icon
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="tab"
       accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
       accessibilityState={{ selected: props.selected }}
       onPress={props.onPress}
-      // A tab is a button, so it dims while held; it never scales.
-      style={({ pressed }) => [
-        styles.tab,
-        props.selected && {
-          backgroundColor: colors.tabActiveFill,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.borderSubtle
-        },
-        pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
-      ]}
+      style={styles.tab}
     >
       <View style={styles.icon}>
-        <Icon size={22} color={tint} active={props.selected} />
+        <Icon
+          size={props.botIcon ? 24 : 22}
+          color={tint}
+          active={props.selected}
+          botIcon={props.botIcon}
+        />
         <TabBadge count={props.badge} />
       </View>
-      <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
-        {props.label}
-      </Text>
-    </Pressable>
+    </MotionPressable>
   )
 }
 
@@ -179,7 +188,15 @@ function TabBadge({ count }: { count: number }) {
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
+  track: { position: 'absolute', left: BAR_PADDING, right: BAR_PADDING, top: BAR_PADDING },
+  selection: {
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.tabActiveFill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
   // The glass draws the fill and the edge.
   floating: { height: BAR_HEIGHT, borderRadius: radii.pill },
   bar: {
@@ -194,11 +211,9 @@ const stylesSheet = themedStyleSheet(() => ({
     height: 44,
     borderRadius: (BAR_HEIGHT - BAR_PADDING * 2) / 2,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2
+    justifyContent: 'center'
   },
   icon: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' },
-  label: type.tabLabel,
   // Over the glyph's top-right shoulder, with room past the 30 pt icon box so "99+" never wraps.
   badgeAnchor: {
     position: 'absolute',

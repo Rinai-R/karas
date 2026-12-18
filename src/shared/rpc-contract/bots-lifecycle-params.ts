@@ -1,5 +1,6 @@
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/bot-tidy-up'
 import * as z from 'zod'
+import { BOT_TAB_ICONS } from '../bots/bot-tab-icons'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -151,6 +152,7 @@ export const BotUpdate = lazyZodSchema(() =>
         name: BotNameSchema.optional(),
         agent: z.enum(BOT_AGENTS).optional(),
         avatar: SettableBotAvatar.optional(),
+        tabIcon: z.enum(BOT_TAB_ICONS).optional(),
         /** The mascot revision visible when its color or outfit was picked. */
         lookAtEpoch: z.uuid().optional(),
         lookAtRevision: z.number().int().nonnegative().optional(),

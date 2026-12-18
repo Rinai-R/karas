@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
+import { MotionPressable } from '../../components/MotionPressable'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -42,7 +43,7 @@ export function MobileHomeTabEmpty(props: {
         </View>
         <Text style={styles.title}>{props.title}</Text>
         {props.message ? <Text style={styles.message}>{props.message}</Text> : null}
-        <Pressable
+        <MotionPressable
           accessibilityRole="button"
           accessibilityLabel={props.action.label}
           onPress={props.action.onPress}
@@ -52,7 +53,7 @@ export function MobileHomeTabEmpty(props: {
             <ActionIcon size={17} color={colors.onCreateActionFill} strokeWidth={2.2} />
           ) : null}
           <Text style={styles.ctaText}>{props.action.label}</Text>
-        </Pressable>
+        </MotionPressable>
       </View>
     )
   }

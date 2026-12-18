@@ -29,14 +29,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '600',
     color: colors.textPrimary
   },
-  headingLarge: {
-    fontSize: 16,
-    lineHeight: 23
-  },
-  headingTitle: {
-    fontSize: 18,
-    lineHeight: 25
-  },
+  headingLarge: { fontSize: 16, lineHeight: 23 },
+  headingTitle: { fontSize: 18, lineHeight: 25 },
   bold: {
     fontWeight: '700',
     color: colors.textPrimary
@@ -52,22 +46,18 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     textDecorationLine: 'underline',
     textDecorationColor: colors.textMuted
   },
-  // A soft fill without an edge, a step smaller than the text around it; translucent so it reads in
-  // your bubble, quotes and tables too.
   inlineCode: {
     fontFamily: typography.monoFamily,
     fontSize: 11,
-    color: colors.textPrimary,
-    backgroundColor: colors.translucentFill,
-    borderRadius: radii.mark,
-    paddingHorizontal: 4
+    color: colors.inlineCodeText,
+    backgroundColor: colors.inlineCodeSurface,
+    borderRadius: 5,
+    paddingHorizontal: 5
   },
-  // GitHub's inline tags: raised and lowered small text, a key cap, an insertion.
   sup: { fontSize: 10, position: 'relative', top: -5 },
   sub: { fontSize: 10, position: 'relative', top: 3 },
   kbd: { borderWidth: 1, borderColor: colors.borderSubtle },
   ins: { textDecorationLine: 'underline' },
-  // Desktop's mention chip: medium weight on a fill that reads on any surface, the user bubble too.
   mention: {
     fontWeight: '500',
     color: colors.textPrimary,
@@ -104,12 +94,12 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     lineHeight: 21,
     color: colors.textSecondary
   },
-  // Unclipped, so the header's 44 pt targets reach past its 32 pt line; the code scrolls in its own view.
   codeBlock: {
     backgroundColor: colors.chatPanel,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.surface
+    borderRadius: 14,
+    overflow: 'hidden'
   },
   codeHeader: {
     zIndex: 1,
@@ -117,9 +107,12 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    minHeight: 32,
+    minHeight: 34,
     paddingLeft: spacing.md,
-    paddingRight: spacing.xs
+    paddingRight: spacing.xs,
+    backgroundColor: colors.codeHeaderBg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.separator
   },
   codeLanguage: {
     flexShrink: 1,
@@ -131,7 +124,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     paddingTop: spacing.xxs,
     paddingBottom: spacing.md
   },
-  // Wrapped mode drops line numbers; column flow avoids web flex-row min-width:auto overflow on Text.
   codeBodyWrapped: { flexDirection: 'column' },
   codeLineNumbers: {
     paddingHorizontal: spacing.sm,

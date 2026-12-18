@@ -173,23 +173,17 @@
     "pairConfirm": {
       "backToHome": "ホームに戻る",
       "pairThisComputer": "このコンピュータとペアリングしますか？",
-      "onlyYourOwn": "信頼できるコンピュータとのみペアリングしてください。",
       "pairNamedServer": "{{server}} とペアリングしますか？",
       "connecting": "接続中…",
-      "pairButton": "ペアリング",
       "pairingFailed": "ペアリングに失敗しました：{{error}}",
       "addressLabel": "アドレス",
       "keyFingerprintLabel": "キーフィンガープリント"
     },
     "pairScan": {
-      "connecting": "接続中…",
       "invalidPairingCode": "ペアリングコードが無効です。コンピュータからコピーして、もう一度貼り付けてください。",
       "invalidQrCode": "Orca の有効な QR コードではありません",
       "openSettings": "設定を開く",
       "pairingFailed": "ペアリングに失敗しました：{{error}}",
-      "pasteCodeMessage": "コンピュータの QR コードの下に表示されているコードをコピーしてください。",
-      "pasteCodePlaceholder": "orca://pair?code=... またはコードを貼り付け",
-      "pasteCodeTitle": "ペアリングコードを貼り付け",
       "runtimeAccessLink": "このリンクは別の Orca アプリ用です。コンピュータの「設定」→「モバイル」にあるコードをスキャンするか、サーバーで orca pair --mobile を実行してください。",
       "couldNotPair": "ペアリングできませんでした",
       "pasteCode": "コードを貼り付け",
@@ -2872,16 +2866,11 @@
     "automationsTab": {
       "connectDesktop": "自動化を表示・実行するには、{{desktop}} に接続してください。",
       "emptyTitle": "Agent の作業を予定",
-      "newAutomation": "新しい自動化",
-      "scheduled": "スケジュール実行",
       "showFor": "自動化を表示するデスクトップ",
       "toggleFailed": "{{name}} を更新できませんでした",
       "pairComputer": "自動化を表示・実行するには、デスクトップとペアリングしてください。",
       "needsNewerOrca": "自動化を使うには、バージョンの更新が必要です。",
       "loading": "自動化を読み込み中…"
-    },
-    "listHeader": {
-      "computersHeading": "デスクトップ"
     },
     "screen": {
       "pairingCheckFailed": "ペアリングを確認できませんでした",
@@ -4783,12 +4772,6 @@
         "footer": "権限の確認にはデバイスの言語が使用されます。",
         "systemWithCurrent": "システム（{{language}}）"
       },
-      "usage": {
-        "used": "使用済み",
-        "remaining": "残り",
-        "heading": "使用率",
-        "description": "「ホーム」と「アカウント」の使用量バーには、各上限の使用済みまたは残りの量が表示されます。このスマートフォンに保存されます。"
-      },
       "theme": {
         "dark": "ダーク",
         "description": "「システム」はこのデバイスのライト／ダーク設定に従います。",
@@ -4815,9 +4798,7 @@
       "chat": "チャット",
       "updateAvailable": "更新があります",
       "appearance": "外観",
-      "browser": "ブラウザ",
       "notifications": "通知",
-      "terminal": "ターミナル",
       "troubleshooting": "トラブルシューティング",
       "voice": "音声"
     },
@@ -6450,9 +6431,7 @@
       "inProgress": "進行中",
       "completed": "完了",
       "skipped": "スキップ済み",
-      "started": "開始済み",
       "trigger": "トリガー",
-      "output": "出力",
       "noOutput": "表示できる出力はありません。",
       "outputTruncated": "ホストにより出力が切り詰められました",
       "loadingRuns": "実行を読み込み中…",
@@ -6487,7 +6466,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "元のAgentペインを確認できませんでした。再接続して再試行してください。",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "元のAgentペインは開けなくなりました。保存済みの出力はここに残ります。",
       "allRuns": "すべての実行",
-      "scheduledFor": "実行予定日時",
       "openAgent": "Agentを開く",
       "retryHistory": "履歴を再読み込み",
       "fullOutputUnavailable": "完全な出力を読み込めませんでした。",
@@ -6530,8 +6508,6 @@
       "discardChangesMessage": "この自動化への未保存の変更は失われます。",
       "discard": "破棄",
       "keepEditing": "編集を続ける",
-      "on": "オン",
-      "repeats": "繰り返し",
       "moreActions": "その他の操作",
       "noRunsYet": "実行はまだありません",
       "nextRunToday": "次回：今日 {{time}}",
@@ -6567,7 +6543,6 @@
       "noAutomations": "自動化はまだありません",
       "noAutomationsHint": "このコンピュータで行う Agent の作業をスケジュールしてください。",
       "runNoLongerRetained": "この実行はもうホストの履歴にありません。",
-      "status": "状態",
       "copyRunId": "実行 ID をコピー",
       "copyFailed": "コピーできませんでした",
       "searchRuns": "実行履歴を検索",

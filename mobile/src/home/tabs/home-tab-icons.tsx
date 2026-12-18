@@ -1,8 +1,13 @@
-// Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
-import Svg, { Ellipse, Path } from 'react-native-svg'
+import Svg, { Path } from 'react-native-svg'
+import { BOT_TAB_PATHS, type BotTabIcon } from '../../../../src/shared/bots/bot-tab-icons'
 import type { HomeTabId } from './home-tabs'
 
-export type HomeTabIconProps = { size: number; color: string; active: boolean }
+export type HomeTabIconProps = {
+  size: number
+  color: string
+  active: boolean
+  botIcon?: BotTabIcon
+}
 
 const OUTLINE = {
   fill: 'none',
@@ -11,23 +16,10 @@ const OUTLINE = {
   strokeLinejoin: 'round'
 } as const
 
-// Why one evenodd path for the solid face: the eyes cut out without a mask id per instance.
-const BOT_FACE = 'M40 128a88 88 0 1 0 176 0a88 88 0 1 0-176 0Z'
-const BOT_EYES =
-  'M83 122a11 15 0 1 0 22 0a11 15 0 1 0-22 0ZM151 122a11 15 0 1 0 22 0a11 15 0 1 0-22 0Z'
-
-function BotsIcon({ size, color, active }: HomeTabIconProps) {
+function BotsIcon({ size, color, botIcon = 'default' }: HomeTabIconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 256 256">
-      {active ? (
-        <Path fill={color} fillRule="evenodd" d={BOT_FACE + BOT_EYES} />
-      ) : (
-        <>
-          <Path d={BOT_FACE} fill="none" stroke={color} strokeWidth={16} />
-          <Ellipse cx={94} cy={122} rx={11} ry={15} fill={color} />
-          <Ellipse cx={162} cy={122} rx={11} ry={15} fill={color} />
-        </>
-      )}
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d={BOT_TAB_PATHS[botIcon]} fill={color} fillRule="evenodd" />
     </Svg>
   )
 }

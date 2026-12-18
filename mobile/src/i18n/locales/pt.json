@@ -177,23 +177,17 @@
     "pairConfirm": {
       "backToHome": "Voltar ao início",
       "pairThisComputer": "Parear com este computador?",
-      "onlyYourOwn": "Pareie somente com um computador em que você confia.",
       "pairNamedServer": "Parear com {{server}}?",
       "connecting": "Conectando…",
-      "pairButton": "Parear",
       "pairingFailed": "Falha no pareamento: {{error}}",
       "addressLabel": "Endereço",
       "keyFingerprintLabel": "Impressão digital da chave"
     },
     "pairScan": {
-      "connecting": "Conectando…",
       "invalidPairingCode": "Código de pareamento inválido — copie-o do seu computador e cole novamente",
       "invalidQrCode": "Código QR do Orca inválido",
       "openSettings": "Abrir Configurações",
       "pairingFailed": "Falha no pareamento: {{error}}",
-      "pasteCodeMessage": "Copie o código que aparece abaixo do QR no seu computador.",
-      "pasteCodePlaceholder": "orca://pair?code=... ou cole o código",
-      "pasteCodeTitle": "Colar código de pareamento",
       "runtimeAccessLink": "Este link é para outro app do Orca. Escaneie o código em Configurações → Mobile no seu computador ou execute orca pair --mobile no seu servidor.",
       "couldNotPair": "Não foi possível parear",
       "pasteCode": "Colar código",
@@ -2947,16 +2941,11 @@
     "automationsTab": {
       "connectDesktop": "Conecte {{desktop}} para ver e executar automações.",
       "emptyTitle": "Agende o trabalho dos agentes",
-      "newAutomation": "Nova automação",
-      "scheduled": "Agendadas",
       "showFor": "Mostrar automações de",
       "toggleFailed": "Não foi possível atualizar {{name}}",
       "pairComputer": "Pareie um desktop para ver e executar automações.",
       "needsNewerOrca": "As automações precisam de uma versão mais recente.",
       "loading": "Carregando automações…"
-    },
-    "listHeader": {
-      "computersHeading": "Desktops"
     },
     "screen": {
       "pairingCheckFailed": "Não foi possível verificar o pareamento",
@@ -4919,12 +4908,6 @@
         "footer": "As solicitações de permissão usam o idioma do dispositivo.",
         "systemWithCurrent": "Sistema ({{language}})"
       },
-      "usage": {
-        "used": "Usado",
-        "remaining": "Restante",
-        "heading": "PORCENTAGENS DE USO",
-        "description": "As barras de uso no Início e em Contas mostram quanto de cada limite foi usado ou ainda resta. Salvo neste celular."
-      },
       "theme": {
         "dark": "Escuro",
         "description": "A opção Sistema segue a configuração de tema claro ou escuro deste dispositivo.",
@@ -4951,9 +4934,7 @@
       "chat": "Chat",
       "updateAvailable": "Atualização disponível",
       "appearance": "Aparência",
-      "browser": "Navegador",
       "notifications": "Notificações",
-      "terminal": "Terminal",
       "troubleshooting": "Solução de problemas",
       "voice": "Voz"
     },
@@ -6623,9 +6604,7 @@
       "inProgress": "Em andamento",
       "completed": "Concluído",
       "skipped": "Ignorada",
-      "started": "Iniciado",
       "trigger": "Acionador",
-      "output": "Saída",
       "noOutput": "Saída indisponível.",
       "outputTruncated": "Saída truncada pelo host",
       "loadingRuns": "Carregando execuções…",
@@ -6658,7 +6637,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Não foi possível verificar o painel original do agente. Reconecte e tente novamente.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "O painel original do agente não pode mais ser aberto. A saída salva permanece aqui.",
       "allRuns": "Todas as execuções",
-      "scheduledFor": "Agendada para",
       "openAgent": "Abrir agente",
       "retryHistory": "Tentar histórico novamente",
       "fullOutputUnavailable": "Não foi possível carregar a saída completa.",
@@ -6701,8 +6679,6 @@
       "discardChangesMessage": "As edições não salvas nesta automação serão perdidas.",
       "discard": "Descartar",
       "keepEditing": "Continuar editando",
-      "on": "Ativado",
-      "repeats": "Repetição",
       "moreActions": "Mais ações",
       "noRunsYet": "Ainda não há execuções",
       "nextRunToday": "Próxima execução hoje às {{time}}",
@@ -6742,7 +6718,6 @@
       "noAutomations": "Ainda não há automações",
       "noAutomationsHint": "Agende um agente para trabalhar neste computador.",
       "runNoLongerRetained": "Esta execução não está mais no histórico do host.",
-      "status": "Status",
       "copyRunId": "Copiar ID da execução",
       "copyFailed": "Não foi possível copiar",
       "searchRuns": "Buscar execuções",

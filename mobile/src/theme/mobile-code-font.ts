@@ -1,2 +1,2 @@
-// Android's generic family is its system code font; .ios.ts and .web.ts pick theirs.
-export const codeFontFamily: string = 'monospace'
+// Bundled JetBrains Mono in Android assets/fonts; .ios.ts and .web.ts pick their platform stacks.
+export const codeFontFamily: string = 'JetBrainsMono-Regular'

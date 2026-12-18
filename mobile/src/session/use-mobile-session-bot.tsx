@@ -244,6 +244,20 @@ export function useMobileSessionBot(
     if (itemUid) {
       openedPaneRequest.current = paneRequest
       openBotPanel({ item: itemUid })
+    } else if (
+      paneRequest?.value === 'bot-settings' ||
+      paneRequest?.value === 'bot-memory' ||
+      paneRequest?.value === 'bot-permissions'
+    ) {
+      openedPaneRequest.current = paneRequest
+      openBotPanel({
+        settings:
+          paneRequest.value === 'bot-memory'
+            ? 'memory'
+            : paneRequest.value === 'bot-permissions'
+              ? 'permissions'
+              : undefined
+      })
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })

@@ -206,6 +206,7 @@ export function useMobileHomeData() {
   return {
     ...connections,
     bots,
+    now,
     connectedHosts,
     hostCatalog,
     hostCatalogAuthoritative,

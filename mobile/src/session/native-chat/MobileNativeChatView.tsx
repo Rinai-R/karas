@@ -15,7 +15,6 @@ import {
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
-import { MobileNativeChatBackdrop } from './MobileNativeChatBackdrop'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -407,7 +406,6 @@ export function MobileNativeChatView({
     <MobileNativeChatOpenFileContext value={onOpenFile}>
       <GestureHandlerRootView style={styles.gestureRoot}>
         <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
-          <MobileNativeChatBackdrop />
           {body}
           <MobileNativeChatLowerRegion scopeKey={sendSurfaceId} composerPresent={!promptOwnsInput}>
             {lowerContent}

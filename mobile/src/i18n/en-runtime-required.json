@@ -554,6 +554,10 @@
         "stopCancels_one": "For a leaked key. {{count}} waiting call it let in is cancelled.",
         "stopCancels_other": "For a leaked key. {{count}} waiting calls it let in are cancelled."
       }
+    },
+    "workspace": {
+      "workerCount_one": "{{count}} worker",
+      "workerCount_other": "{{count}} workers"
     }
   },
   "chat": {
@@ -876,6 +880,10 @@
     },
     "computersOnline_one": "{{count}} computer online",
     "computersOnline_other": "{{count}} computers online",
+    "conversation": {
+      "workers_one": "{{count}} worker running",
+      "workers_other": "{{count}} workers running"
+    },
     "hostCard": {
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces"

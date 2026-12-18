@@ -67,7 +67,11 @@ function MobileOnboardingFlow({
   )
 
   const continueToApp = useCallback(() => {
-    router.replace(hostId ? `/h/${hostId}` : '/')
+    if (hostId) {
+      router.dismissTo({ pathname: '/', params: { pairedComputer: hostId } })
+    } else {
+      router.replace('/')
+    }
   }, [hostId, router])
 
   const advanceOrContinue = useCallback(() => {

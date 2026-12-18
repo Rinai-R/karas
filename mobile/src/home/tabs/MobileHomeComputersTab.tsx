@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Laptop, Plus } from 'lucide-react-native'
-import { useCallback, useState } from 'react'
-import { Alert, Animated as ScrollAnimated, RefreshControl, View } from 'react-native'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { Laptop, LockKeyhole, Plus } from 'lucide-react-native'
+import { useCallback, useLayoutEffect, useState } from 'react'
+import { Alert, Animated as ScrollAnimated, RefreshControl, Text, View } from 'react-native'
+import { MotionPressable } from '../../components/MotionPressable'
+import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../../host-list-action-sheet-actions'
@@ -13,7 +14,7 @@ import { useOpenMobileHostEdit } from '../../host-screen/identity/use-open-mobil
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
-import { layout, spacing } from '../../theme/mobile-theme'
+import { layout, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -24,6 +25,8 @@ import {
 import { mobileConnectionPathLabel } from '../../transport/connection/mobile-connection-path-label'
 import { resolveHomeHostConnectionState } from '../../transport/hosts/home-host-auto-connect'
 import { hostEndpointLabel } from '../../transport/hosts/host-endpoint-label'
+import type { HomeBotRow } from '../bots/home-bot-rows'
+import { MobileComputerDetails } from '../MobileComputerDetails'
 import { MobileHomeHostList } from '../MobileHomeHostList'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
@@ -34,8 +37,11 @@ export function MobileHomeComputersTab(props: {
   data: MobileHomeData
   bottomInset: number
   onAddComputer: () => void
+  detailHostId: string | null
+  onDetailChange: (hostId: string | null) => void
+  onOpenBot: (row: HomeBotRow) => void
 }) {
-  const { data, onAddComputer } = props
+  const { data, onAddComputer, detailHostId, onDetailChange } = props
   const { router, setHostCatalog } = data
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -51,6 +57,25 @@ export function MobileHomeComputersTab(props: {
   const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
 
+  const pager = useOptionPager<string>()
+  const { page, open, close, forget } = pager
+  const detailHost = page ? data.hostCatalog.find((host) => host.id === page && host.profile) : null
+  useLayoutEffect(() => {
+    if (
+      (page && !detailHost) ||
+      (detailHostId &&
+        detailHostId !== page &&
+        !data.hostCatalog.some((host) => host.id === detailHostId && host.profile))
+    ) {
+      forget()
+      onDetailChange(null)
+    } else if (detailHostId && detailHostId !== page) {
+      open(detailHostId)
+    } else if (!detailHostId && page) {
+      close()
+    }
+  }, [close, data.hostCatalog, detailHost, detailHostId, forget, onDetailChange, open, page])
+
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -65,10 +90,10 @@ export function MobileHomeComputersTab(props: {
             )
           )
       } else {
-        router.push(`/h/${host.id}`)
+        onDetailChange(host.id)
       }
     },
-    [onAddComputer, router, setHostCatalog, t]
+    [onAddComputer, onDetailChange, setHostCatalog, t]
   )
 
   const openHostActions = useCallback((host: HostCatalogEntry) => {
@@ -87,8 +112,11 @@ export function MobileHomeComputersTab(props: {
     const host = confirmRemove
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
+      if (detailHostId === host.id) {
+        onDetailChange(null)
+      }
       setConfirmRemove(null)
-      setHostCatalog(await loadHostCatalog())
+      setHostCatalog((catalog) => catalog?.filter((entry) => entry.id !== host.id) ?? null)
     } catch {
       setConfirmRemove(host)
       triggerError()
@@ -104,12 +132,41 @@ export function MobileHomeComputersTab(props: {
       large
       title={t('home.tabs.computers', 'Computers')}
       tabTitle={tabTitle}
+      subtitle={
+        data.hostCatalogAuthoritative ? (
+          <>
+            <View
+              style={[
+                styles.dot,
+                {
+                  backgroundColor: data.connectedHosts.length
+                    ? colors.statusGreen
+                    : colors.textMuted
+                }
+              ]}
+            />
+            <Text style={styles.summary}>
+              {t('home.computers.online', '{{count}} online', {
+                count: data.connectedHosts.length
+              })}
+            </Text>
+            <Text style={styles.summary}> · </Text>
+            <LockKeyhole size={13} color={colors.textSecondary} />
+            <Text style={styles.summary}>
+              {t('home.computers.encrypted', 'End-to-end encrypted')}
+            </Text>
+          </>
+        ) : null
+      }
       trailing={
-        <NavBarButton
-          icon={Plus}
+        <MotionPressable
+          accessibilityRole="button"
+          style={styles.add}
           accessibilityLabel={t('home.addComputer.title', 'Add computer')}
           onPress={onAddComputer}
-        />
+        >
+          <Plus size={21} color={colors.textPrimary} strokeWidth={1.75} />
+        </MotionPressable>
       }
     />
   )
@@ -124,10 +181,27 @@ export function MobileHomeComputersTab(props: {
   const actionTargetConnected =
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
-  return (
+  const main = (
     <>
       {header}
-      {!data.hostCatalogLoaded ? null : data.sortedHostCatalog.length === 0 ? (
+      {!data.hostCatalogLoaded ? null : !data.hostCatalogAuthoritative ? (
+        <View style={[styles.emptyWrap, wide]}>
+          <MobileHomeTabEmpty
+            centred
+            icon={Laptop}
+            title={t('home.screen.pairingCheckFailed', 'Could not check pairing')}
+            message={t('home.screen.tryAgain', 'Please try again.')}
+            action={{
+              label: t('app.pairScan.retry', 'Try again'),
+              onPress: () =>
+                void loadHostCatalog()
+                  .then(setHostCatalog)
+                  .catch(() => triggerError())
+            }}
+            bottomInset={props.bottomInset}
+          />
+        </View>
+      ) : data.sortedHostCatalog.length === 0 ? (
         <View style={[styles.emptyWrap, wide]}>
           <MobileHomeTabEmpty
             centred
@@ -163,15 +237,7 @@ export function MobileHomeComputersTab(props: {
         >
           <View style={styles.content}>
             <MobileHomeHostList
-              first
-              autoConnectHostIds={data.autoConnectHostIds}
-              hostAttempts={data.hostAttempts}
-              hostLastConnected={data.hostLastConnected}
-              hostConnections={data.hostConnections}
-              hosts={data.sortedHostCatalog}
-              hostStates={data.hostStates}
-              needsYouByHost={data.needsYouByHost}
-              worktreeInfo={data.worktreeInfo}
+              data={data}
               onOpen={openHost}
               onOpenActions={openHostActions}
               onPairDesktop={onAddComputer}
@@ -179,6 +245,33 @@ export function MobileHomeComputersTab(props: {
           </View>
         </ScrollAnimated.ScrollView>
       )}
+    </>
+  )
+
+  return (
+    <>
+      <OptionPager
+        fill
+        pager={pager}
+        main={main}
+        page={
+          detailHost ? (
+            <MobileComputerDetails
+              key={detailHost.id}
+              host={detailHost}
+              data={data}
+              onBack={() => onDetailChange(null)}
+              onMore={() => openHostActions(detailHost)}
+              onReconnect={
+                forceReconnectHost ? () => void forceReconnectHost(detailHost.id) : undefined
+              }
+              onPair={onAddComputer}
+              onOpenBot={props.onOpenBot}
+              onRemove={() => setConfirmRemove({ id: detailHost.id, name: detailHost.name })}
+            />
+          ) : null
+        }
+      />
       <ActionSheetModal
         visible={actionTarget != null}
         title={actionTarget?.name}
@@ -244,7 +337,17 @@ export function MobileHomeComputersTab(props: {
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
+  add: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.sheetGroup,
+    borderRadius: radii.pill
+  },
+  dot: { width: 7, height: 7, borderRadius: radii.pill },
+  summary: { ...type.footnote, color: colors.textSecondary, flexShrink: 1 },
   emptyWrap: { flex: 1, paddingHorizontal: spacing.lg },
   list: { flexGrow: 1 },
   content: { paddingHorizontal: layout.screenInset }

@@ -37,37 +37,40 @@ const darkColors = {
   iconWellFill: 'rgba(220, 232, 255, 0.08)',
   // Top-edge highlight inside grouped cards and empty-state medallions.
   cardTopRim: 'rgba(220, 232, 255, 0.10)',
-  // Glacial Slate composer surface painted over chat canvas, and its hairline border.
-  composerSurface: '#1C2330',
+  // Glacial Slate composer surface matching Home & Settings floating chrome.
+  composerSurface: '#1E2634',
   composerBorder: 'rgba(220, 232, 255, 0.12)',
-  composerControl: '#252E40',
+  composerControl: '#273144',
   // A floating card's hairline edge (the answer card), a step stronger than the composer's.
   floatingCardBorder: 'rgba(220, 232, 255, 0.16)',
   // The approval card: a surface clearly off the chat, an inset for the command, filled answer rows,
   // its quieter text, and a Deny label that keeps 4.5:1 on the row fill.
-  answerCardSurface: '#1E2533',
+  answerCardSurface: '#1E2634',
   answerCardBorder: 'rgba(220, 232, 255, 0.16)',
-  answerCardInset: '#151A24',
-  answerCardRow: '#273042',
+  answerCardInset: '#141923',
+  answerCardRow: '#263042',
   answerCardTextSecondary: '#B7C2D4',
   answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
   choiceBorder: 'rgba(220, 232, 255, 0.44)',
   choiceSelectedFill: 'rgba(134, 239, 172, 0.08)',
   // A small filled pill on a card (a queued row's Steer): light needs more than bgRaised to read on white.
-  cardPillFill: '#262E3E',
+  cardPillFill: '#273144',
   // A text field's edge, 3:1 on the screen, a sheet and a sheet group (WCAG 1.4.11): desktop's dark --ring.
   inputBorder: '#737373',
   skillToken: '#8ab4f8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.2)',
-  // Your own message: opaque Glacial Slate bubble surface and hairline border over chat canvas.
-  chatUserSurface: '#242E40',
+  // Your own message: Glacial Slate elevated bubble over chat canvas.
+  chatUserSurface: '#232D3F',
   chatUserBorder: 'rgba(220, 232, 255, 0.12)',
   chatForegroundStrong: '#E6EBF3',
-  // --chat-canvas: the chat's one ground, under its header, tabs, transcript and composer.
+  // --chat-canvas: unified Glacial Slate ground matching Home & Settings.
   chatCanvas: '#141821',
-  // A box inside a chat or rendered Markdown: lifts slightly above deep slate canvas.
-  chatPanel: '#1E2430',
+  // A box inside a chat or rendered Markdown: recessed slate code surface so it stays quiet behind prose.
+  chatPanel: '#11161E',
+  codeHeaderBg: '#11161E',
+  inlineCodeSurface: 'rgba(127, 178, 229, 0.06)',
+  inlineCodeText: '#9FC5F8',
 
   // --foreground, --muted-foreground, --chat-foreground-faint
   textPrimary: '#E6EBF3',
@@ -185,11 +188,14 @@ const lightColors: MobilePalette = {
   inputBorder: '#737373',
   skillToken: '#1d4ed8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.12)',
-  chatUserSurface: '#E4ECF8',
-  chatUserBorder: 'rgba(21, 32, 54, 0.08)',
-  chatForegroundStrong: '#151B26',
-  chatCanvas: '#F2F5FA',
-  chatPanel: '#F8FAFD',
+  chatUserSurface: '#E7EEF7',
+  chatUserBorder: 'rgba(15, 23, 42, 0.06)',
+  chatForegroundStrong: '#0F1722',
+  chatCanvas: '#F6F8FB',
+  chatPanel: '#EFF3F9',
+  codeHeaderBg: '#EFF3F9',
+  inlineCodeSurface: 'rgba(43, 90, 140, 0.06)',
+  inlineCodeText: '#25568A',
 
   textPrimary: '#151B26',
   textSecondary: '#4B5565',
@@ -338,7 +344,7 @@ export const type = {
   rowValue: { fontSize: 16, lineHeight: 21, fontWeight: '400' },
   meta: { fontSize: 13, lineHeight: 17, fontWeight: '400', fontVariant: ['tabular-nums'] },
   body: { fontSize: 16, lineHeight: 23, fontWeight: '400' },
-  chatBody: { fontSize: 17, lineHeight: 24, fontWeight: '400' },
+  chatBody: { fontSize: 15.5, lineHeight: 24, fontWeight: '400' },
   /** Update, mail, tool and working rows in a chat. */
   chatRow: { fontSize: 15, lineHeight: 21, fontWeight: '400' },
   chatMeta: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
@@ -354,8 +360,8 @@ export const type = {
   buttonCompact: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   /** Placeholders take the same role. */
   field: { fontSize: 17, lineHeight: 23, fontWeight: '400' },
-  code: { fontSize: 15, lineHeight: 21, fontFamily: codeFontFamily },
-  codeDense: { fontSize: 13, lineHeight: 19, fontFamily: codeFontFamily },
+  code: { fontSize: 13.5, lineHeight: 20, fontFamily: codeFontFamily },
+  codeDense: { fontSize: 12.5, lineHeight: 18.5, fontFamily: codeFontFamily },
   emptyTitle: { fontSize: 18, lineHeight: 23, fontWeight: '600', letterSpacing: -0.2 },
   emptyBody: { fontSize: 16, lineHeight: 21, fontWeight: '400' }
 } as const satisfies Record<string, TextStyle>

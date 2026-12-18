@@ -33488,6 +33488,15 @@
       "personHomeDetail": "{{name}} 的 Home：對方與此代理程式的主要聊天。"
     },
     "settingsView": {
+      "mobileIcon": "手機底欄圖示",
+      "iconPeek": "探頭",
+      "iconIdle": "待機",
+      "iconCursor": "游標",
+      "iconEcho": "回聲",
+      "iconPulse": "脈衝",
+      "iconGlide": "滑行",
+      "iconPixel": "像素",
+      "iconGlow": "微光",
       "pathCopied": "已複製路徑",
       "computerOnHostFoot": "它的連接器、工具和檔案都在 {{host}} 上。{{host}} 所有機器人的設定位於「設定 › Bots」。",
       "computerFoot": "它的連接器、工具和檔案都在這台電腦上。",

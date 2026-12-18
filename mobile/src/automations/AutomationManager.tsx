@@ -1,23 +1,30 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { useAutomationRuns, type AutomationRunScope } from './use-automation-runs'
-import { useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
+import type { DeviceStore } from '../device-store/device-store-contract'
+import type { PhoneBot } from '../bots/host-bots-operations'
+import { useAutomationBots } from './use-automation-bots'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View } from 'react-native'
+import {
+  automationEditorDraftPlace,
+  discardAutomationEditorDraft
+} from './automation-editor-draft-row'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useAutomationPageStack } from './use-automation-page-stack'
 import { AutomationPages } from './AutomationPages'
 import {
   AutomationCatalogNotes,
-  AutomationNewButton,
+  AutomationHeaderButton,
   AutomationTabs,
   type AutomationHeaderBar
 } from './AutomationControls'
 import { AutomationList, AutomationListBar, useAutomationListSearch } from './AutomationList'
 import { AutomationDetail, AutomationRunNowBar, automationDetailBar } from './AutomationDetail'
-import type { AutomationEditorSection } from './AutomationEditor'
+import { automationTaskActions, scopeOf } from './automation-task-actions'
 import { AutomationEditorSheet, type AutomationEditorRequest } from './AutomationEditorSheet'
 import { leaveThrough, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import {
@@ -29,37 +36,28 @@ import {
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
-import type { MobileAutomationRow } from './automation-reply-schema'
-import {
-  automationDeleteWrite,
-  automationRunWrite,
-  automationShowRead,
-  automationUpdateWrite
-} from './automation-operations'
-import { automationUpdateParams, type AutomationDraft } from './automation-draft'
-import type { AutomationTargets } from './automation-target-inventory'
+import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
+
+import type { AutomationCreateTarget, AutomationDraft } from './automation-draft'
+import { saveAutomationDraft } from './save-automation-draft'
 import { useAutomationCatalog, useStartOnAutomation } from './use-automation-catalog'
-import { dropAutomationEditorDraft } from './automation-editor-draft-row'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
 import { useAutomationProjectNames } from './use-automation-project-names'
-import { intlLocaleFor } from '../i18n/ui-intl-locale'
-import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useThemedStyles } from '../theme/themed-styles'
-
-const ACTION_OPTIONS = { failWhenDisconnected: true }
-const ownedBy = (row: MobileAutomationRow) => ({
-  id: row.automation.id,
-  expectedOwner: toAutomationOwnerPrecondition(row.item.selector)
-})
-const scopeOf = (row: MobileAutomationRow): AutomationRunScope => ({
-  automationId: row.automation.id,
-  expectedOwner: toAutomationOwnerPrecondition(row.item.selector)
-})
 
 export function AutomationManager(props: {
   client: RpcClient | null
   hostId: string
+  hostLabel: string
   executionHost?: ExecutionHostId
+  draftStore?: DeviceStore
+  /** Leaves when a route opened straight on an automation. */
+  onExit: () => void
+  onOpenBot: (bot: PhoneBot) => void
+  onOpenHost?: () => void
+  /** Native routes push records, so Back keeps the task page's scroll position. */
+  onOpenRun?: (run: MobileAutomationRun, scope: AutomationRunScope) => void
   /** Opens on a new automation's editor, shown once the catalog loads; read on mount only. */
   startInEditor?: boolean
   /** Opens on this automation and its runs once the catalog lists it; read on mount only. */
@@ -71,10 +69,14 @@ export function AutomationManager(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const catalog = useAutomationCatalog(props.hostId, props.client, props.executionHost)
   const [tab, setTab] = useState<'automations' | 'runs'>('automations')
-  const stack = useAutomationPageStack(() => setTab('automations'))
+  const directDetail = props.startOnAutomation !== undefined
+  const stack = useAutomationPageStack(() => setTab('automations'), directDetail)
+  const dropDraft = (automationId?: string) =>
+    discardAutomationEditorDraft(
+      automationEditorDraftPlace(props.hostId, props.draftStore, props.executionHost, automationId)
+    )
   const {
     opened,
     openedRun,
@@ -120,7 +122,7 @@ export function AutomationManager(props: {
       }
     },
     catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.executionHost)
+    () => dropDraft()
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -129,6 +131,17 @@ export function AutomationManager(props: {
     props.executionHost === undefined
   )
   const disabled = !catalog.connected || catalog.busy
+  const bots = useAutomationBots(
+    props.hostId,
+    props.executionHost,
+    props.client,
+    editorOpen || catalog.rows.some((entry) => entry.automation.bot)
+  )
+  const targetName = useMemo(
+    () => (automation: MobileAutomationRow['automation']) =>
+      automation.bot ? bots.forAutomation(automation)?.name : projectName(automation),
+    [bots, projectName]
+  )
   const row = opened
     ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
     : null
@@ -146,109 +159,45 @@ export function AutomationManager(props: {
     setTab('runs')
     closeDetail()
   }
-  function toggle(selected: MobileAutomationRow, enabled: boolean) {
-    void catalog.perform(
-      async (client) =>
-        automationUpdateWrite.interpret(
-          await automationUpdateWrite.request(
-            client,
-            { ...ownedBy(selected), updates: { enabled } },
-            ACTION_OPTIONS
-          )
-        ),
-      ({ automation }) => {
-        catalog.setRows((previous) =>
-          previous.map((entry) =>
-            entry.automation.id === automation.id ? { ...entry, automation } : entry
-          )
-        )
-        stack.setOpened((current) =>
-          current?.automation.id === automation.id ? { ...current, automation } : current
-        )
-      }
-    )
-  }
-  function edit(selected: MobileAutomationRow, section?: AutomationEditorSection) {
-    void catalog.perform(
-      async (client) =>
-        automationShowRead.interpret(
-          await automationShowRead.request(client, ownedBy(selected), ACTION_OPTIONS)
-        ),
-      ({ automation }) =>
-        openEditor({
-          row: { ...selected, automation },
-          ...(automation.bot ? {} : { section })
-        })
-    )
-  }
-  async function runNow(selected: MobileAutomationRow): Promise<boolean> {
-    let accepted = false
-    const visit = detailVisit()
-    await catalog.perform(
-      async (client) =>
-        automationRunWrite.interpret(
-          await automationRunWrite.request(client, ownedBy(selected), ACTION_OPTIONS)
-        ),
-      ({ run }) => {
-        accepted = true
-        openDetailRun(visit, run, scopeOf(selected))
-      }
-    )
-    return accepted
-  }
-  function remove(selected: MobileAutomationRow) {
-    void catalog.perform(
-      async (client) =>
-        automationDeleteWrite.interpret(
-          await automationDeleteWrite.request(client, ownedBy(selected), ACTION_OPTIONS)
-        ),
-      () => {
-        catalog.setRows((previous) =>
-          previous.filter((entry) => entry.automation.id !== selected.automation.id)
-        )
+  const { toggle, edit, runNow, remove } = automationTaskActions(
+    catalog,
+    stack,
+    openEditor,
+    () => {
+      if (directDetail) {
+        props.onExit()
+      } else {
         setTab('automations')
         closeDetail()
       }
-    )
-  }
-  function save(draft: AutomationDraft, original: AutomationDraft, targets: AutomationTargets) {
+    },
+    props.onOpenRun
+  )
+  function save(
+    draft: AutomationDraft,
+    original: AutomationDraft,
+    targets: AutomationCreateTarget
+  ) {
     const editing = editor?.row
     void catalog.perform(
-      async (client, current) => {
-        if (editing) {
-          const prepared = await setupConsent.prepare(client, draft, targets, current, original)
-          if (!prepared || !current()) {
-            return null
-          }
-          const params = automationUpdateParams(editing.automation.id, prepared, original, targets)
-          const result = automationUpdateWrite.interpret(
-            await automationUpdateWrite.request(
-              client,
-              {
-                ...params,
-                expectedOwner: toAutomationOwnerPrecondition(editing.item.selector)
-              },
-              ACTION_OPTIONS
-            )
-          )
-          return {
-            automation: result.automation,
-            item: params.destination
-              ? { automationId: result.automation.id, selector: params.destination.selector }
-              : editing.item
-          }
-        }
-        await createAttempt.submit(client, draft, targets, catalog.capabilities, current, () =>
-          setupConsent.prepare(client, draft, targets, current)
-        )
-        return null
-      },
+      (client, current) =>
+        saveAutomationDraft({
+          client,
+          current,
+          draft,
+          original,
+          targets,
+          editing,
+          setupConsent,
+          createAttempt,
+          capabilities: catalog.capabilities
+        }),
       (saved) => {
         if (!saved) {
           return
         }
         const id = saved.automation.id
-        dropAutomationEditorDraft(props.executionHost, id)
+        dropDraft(id)
         catalog.setRows((rows) => [...rows.filter((row) => row.automation.id !== id), saved])
         closeOn(saved)
       }
@@ -282,7 +231,13 @@ export function AutomationManager(props: {
   const listPage = (
     <View style={styles.screen}>
       {header({
-        trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} />
+        trailing: (
+          <AutomationHeaderButton
+            action="new"
+            disabled={disabled || !catalog.loaded}
+            onPress={create}
+          />
+        )
       })}
       <ScrollView
         style={styles.screen}
@@ -302,7 +257,11 @@ export function AutomationManager(props: {
             history={history}
             connected={catalog.connected}
             live={!stack.listCovered}
-            onSelect={(run) => openRun(run, runFilters.scope)}
+            onSelect={(run) =>
+              props.onOpenRun
+                ? props.onOpenRun(run, runFilters.scope)
+                : openRun(run, runFilters.scope)
+            }
           />
         ) : (
           <AutomationList
@@ -310,7 +269,7 @@ export function AutomationManager(props: {
             loaded={catalog.loaded}
             search={listSearch}
             disabled={disabled}
-            projectName={projectName}
+            projectName={targetName}
             onCreate={create}
             onOpen={(selected) => openDetail(selected)}
             onToggle={toggle}
@@ -330,6 +289,8 @@ export function AutomationManager(props: {
         run={openedRun.run}
         client={props.client}
         hostId={props.hostId}
+        hostLabel={props.hostLabel}
+        onOpenBot={botForRun(openedRun.run)}
         executionHost={props.executionHost}
         connected={catalog.connected}
         history={history}
@@ -338,20 +299,25 @@ export function AutomationManager(props: {
       />
     </View>
   ) : null
+  function botForRun(run: MobileAutomationRun) {
+    const task = catalog.rows.find((entry) => entry.automation.id === run.automationId)?.automation
+    const bot = task && bots.forAutomation(task)
+    return bot ? () => props.onOpenBot(bot) : undefined
+  }
+  const rowBot = row ? bots.forAutomation(row.automation) : undefined
   const detailPage = row ? (
     <View style={styles.screen}>
       {header(
         automationDetailBar(
           row,
-          closeDetail,
+          directDetail ? props.onExit : closeDetail,
           {
             disabled,
             onEdit: () => edit(row),
             onRuns: () => allRuns(row.automation.id),
             onDelete: () => remove(row)
           },
-          t,
-          intlLocale
+          t
         )
       )}
       <ScrollView
@@ -365,6 +331,10 @@ export function AutomationManager(props: {
           client={props.client}
           disabled={disabled}
           projectName={projectName(row.automation)}
+          hostLabel={props.hostLabel}
+          bot={rowBot}
+          onOpenBot={rowBot ? () => props.onOpenBot(rowBot) : undefined}
+          onOpenHost={props.onOpenHost}
           onToggle={(enabled) => toggle(row, enabled)}
           onEdit={(section) => edit(row, section)}
         />
@@ -372,13 +342,19 @@ export function AutomationManager(props: {
           history={history}
           connected={catalog.connected}
           live={!stack.detailCovered}
-          onSelect={(run) => openDetailRun(detailVisit(), run, rowScope)}
+          onSelect={(run) =>
+            props.onOpenRun
+              ? props.onOpenRun(run, rowScope)
+              : openDetailRun(detailVisit(), run, rowScope)
+          }
+        />
+        <AutomationRunNowBar
+          disabled={disabled}
+          canRun={row.item.selector.kind !== 'orphan'}
+          onRun={() => runNow(row)}
+          onEdit={() => edit(row)}
         />
       </ScrollView>
-      <AutomationRunNowBar
-        disabled={disabled || row.item.selector.kind === 'orphan'}
-        onRun={() => runNow(row)}
-      />
     </View>
   ) : null
   return (
@@ -390,6 +366,9 @@ export function AutomationManager(props: {
         client={props.client}
         hostId={props.hostId}
         executionHost={props.executionHost}
+        draftStore={props.draftStore}
+        bots={bots.bots}
+        hostLabel={props.hostLabel}
         catalog={catalog}
         leaveGuard={props.leaveGuard}
         onDraftChange={createAttempt.observeDraft}

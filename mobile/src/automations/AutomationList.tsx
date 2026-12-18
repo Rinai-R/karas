@@ -2,15 +2,13 @@ import { automationOrphanIssueText } from './automation-orphan-issue-copy'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import type { Translate } from '../i18n/mobile-i18n'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { CalendarClock } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MobileSwitch } from '../components/controls/MobileSwitch'
+import { AutomationTaskRow } from './AutomationPresentation'
 import { MobileNoMatchState, MobileStateView } from '../components/feedback/MobileStateView'
-import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { BottomSearchBar } from '../components/nav-bar/BottomSearchBar'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { mobileTuiAgentLabel } from '../agents/mobile-tui-agents'
 import { BoldMatches } from '../bots/MobileBotPreviewMatches'
 import { buildAutomationSearchIndex, searchAutomations } from './automation-list-search'
@@ -27,7 +25,6 @@ export function AutomationList(props: {
   onOpen: (row: MobileAutomationRow) => void
   onToggle: (row: MobileAutomationRow, enabled: boolean) => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
   const { rows, projectName } = props
@@ -73,18 +70,19 @@ export function AutomationList(props: {
     return <MobileNoMatchState onClear={() => setQuery('')} />
   }
   return (
-    <ListGroup>
-      {matches.map((match) => {
+    <AutomationGroups
+      rows={matches}
+      enabled={(match) => match.row.automation.enabled}
+      renderRow={(match) => {
         const { row, promptSnippet: snippet } = match
         const { automation } = row
         const orphan = row.item.selector.kind === 'orphan'
         const line = snippet?.text ?? match.fields.subtitle
         const lineRanges = snippet?.ranges ?? match.subtitleRanges
         return (
-          <ListRow
-            emphasis="content"
+          <AutomationTaskRow
             key={automation.id}
-            title={automation.name}
+            row={row}
             titleContent={
               match.nameRanges.length > 0 ? (
                 <BoldMatches text={automation.name} ranges={match.nameRanges} />
@@ -94,31 +92,52 @@ export function AutomationList(props: {
             subtitleContent={
               lineRanges.length > 0 ? <BoldMatches text={line} ranges={lineRanges} /> : undefined
             }
-            subtitleLines={1}
-            subtitleColor={orphan && !snippet ? colors.statusRed : undefined}
-            subtitleIcon={
-              orphan || snippet ? undefined : (
-                <MobileAgentIcon agentId={automation.agentId} size={12} />
-              )
-            }
-            accessibilityLabel={`${automation.name}, ${line}`}
-            onPress={() => props.onOpen(row)}
-            accessory={
-              <MobileSwitch
-                accessibilityLabel={t(
-                  'automations.mobile.runOnSchedule',
-                  'Run {{name}} on schedule',
-                  { name: automation.name }
-                )}
-                value={automation.enabled}
-                onValueChange={(enabled) => props.onToggle(row, enabled)}
-                disabled={props.disabled}
-              />
-            }
+            warning={orphan && !snippet}
+            enabled={automation.enabled}
+            disabled={props.disabled}
+            onOpen={() => props.onOpen(row)}
+            onToggle={props.onToggle}
           />
         )
-      })}
-    </ListGroup>
+      }}
+    />
+  )
+}
+
+export function AutomationGroups<T>(props: {
+  rows: readonly T[]
+  enabled: (row: T) => boolean
+  renderRow: (row: T) => ReactNode
+}) {
+  const t = useMobileTranslation()
+  const enabled: T[] = []
+  const paused: T[] = []
+  for (const row of props.rows) {
+    const group = props.enabled(row) ? enabled : paused
+    group.push(row)
+  }
+  return (
+    <>
+      <SectionHeader
+        first
+        title={t('automations.mobile.enabledCount', 'Enabled · {{count}}', {
+          count: enabled.length
+        })}
+      />
+      <ListGroup>
+        {enabled.length ? (
+          enabled.map(props.renderRow)
+        ) : (
+          <ListRow title={t('automations.mobile.noneEnabled', 'No enabled automations')} />
+        )}
+      </ListGroup>
+      {paused.length ? (
+        <>
+          <SectionHeader title={t('automations.mobile.paused', 'Paused')} />
+          <ListGroup>{paused.map(props.renderRow)}</ListGroup>
+        </>
+      ) : null}
+    </>
   )
 }
 

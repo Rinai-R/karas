@@ -20,11 +20,11 @@ export const MobileNativeChatBackdrop = memo(
               <Stop offset="0" stopColor={colors.backdropTop} stopOpacity={1} />
               <Stop offset="1" stopColor={colors.backdropBottom} stopOpacity={1} />
             </LinearGradient>
-            <RadialGradient id={glowId} cx="28%" cy="16%" r="58%">
+            <RadialGradient id={glowId} cx="28%" cy="0%" r="72%">
               <Stop
                 offset="0"
                 stopColor={colors.backdropGlow}
-                stopOpacity={scheme === 'dark' ? 0.12 : 0.22}
+                stopOpacity={scheme === 'dark' ? 0.18 : 0.36}
               />
               <Stop offset="1" stopColor={colors.backdropTop} stopOpacity={0} />
             </RadialGradient>

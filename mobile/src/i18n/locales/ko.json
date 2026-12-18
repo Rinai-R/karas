@@ -173,23 +173,17 @@
     "pairConfirm": {
       "backToHome": "홈으로 돌아가기",
       "pairThisComputer": "이 컴퓨터와 페어링할까요?",
-      "onlyYourOwn": "신뢰하는 컴퓨터와만 페어링하세요.",
       "pairNamedServer": "{{server}}과(와) 페어링할까요?",
       "connecting": "연결 중…",
-      "pairButton": "페어링",
       "pairingFailed": "페어링 실패: {{error}}",
       "addressLabel": "주소",
       "keyFingerprintLabel": "키 지문"
     },
     "pairScan": {
-      "connecting": "연결 중…",
       "invalidPairingCode": "유효한 페어링 코드가 아닙니다. 컴퓨터에서 코드를 복사해 다시 붙여넣으세요.",
       "invalidQrCode": "유효한 Orca QR 코드가 아닙니다.",
       "openSettings": "설정 열기",
       "pairingFailed": "페어링 실패: {{error}}",
-      "pasteCodeMessage": "컴퓨터의 QR 코드 아래에 표시된 코드를 복사하세요.",
-      "pasteCodePlaceholder": "orca://pair?code=... 또는 코드 붙여넣기",
-      "pasteCodeTitle": "페어링 코드 붙여넣기",
       "runtimeAccessLink": "이 링크는 다른 Orca 앱용입니다. 컴퓨터의 설정 → 모바일에서 코드를 스캔하거나, 서버에서 orca pair --mobile을 실행하세요.",
       "couldNotPair": "페어링하지 못함",
       "pasteCode": "코드 붙여넣기",
@@ -2899,16 +2893,11 @@
     "automationsTab": {
       "connectDesktop": "자동화를 보고 실행하려면 {{desktop}}에 연결하세요.",
       "emptyTitle": "에이전트 작업 예약",
-      "newAutomation": "새 자동화",
-      "scheduled": "예약됨",
       "showFor": "자동화를 볼 컴퓨터",
       "toggleFailed": "{{name}}을(를) 업데이트할 수 없습니다",
       "pairComputer": "자동화를 보고 실행하려면 컴퓨터를 페어링하세요.",
       "needsNewerOrca": "자동화를 사용하려면 더 최신 버전이 필요합니다.",
       "loading": "자동화 불러오는 중…"
-    },
-    "listHeader": {
-      "computersHeading": "컴퓨터"
     },
     "screen": {
       "pairingCheckFailed": "페어링 확인 실패",
@@ -4789,12 +4778,6 @@
         "footer": "권한 요청은 기기 언어로 표시됩니다.",
         "systemWithCurrent": "시스템 ({{language}})"
       },
-      "usage": {
-        "used": "사용한 양",
-        "remaining": "남은 양",
-        "heading": "사용량 백분율",
-        "description": "홈과 계정의 사용량 막대에 각 한도의 사용량 또는 남은 양이 표시됩니다. 이 설정은 이 휴대폰에 저장됩니다."
-      },
       "theme": {
         "dark": "다크",
         "description": "시스템을 선택하면 이 기기의 라이트 또는 다크 모드 설정을 따릅니다.",
@@ -4821,9 +4804,7 @@
       "chat": "채팅",
       "updateAvailable": "업데이트 가능",
       "appearance": "모양",
-      "browser": "브라우저",
       "notifications": "알림",
-      "terminal": "터미널",
       "troubleshooting": "문제 해결",
       "voice": "음성"
     },
@@ -6457,9 +6438,7 @@
       "inProgress": "진행 중",
       "completed": "완료됨",
       "skipped": "건너뜀",
-      "started": "시작됨",
       "trigger": "트리거",
-      "output": "출력",
       "noOutput": "볼 수 있는 출력이 없습니다.",
       "outputTruncated": "호스트에서 출력이 잘림",
       "loadingRuns": "실행 불러오는 중…",
@@ -6493,7 +6472,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "원래 에이전트 창을 확인하지 못했습니다. 다시 연결한 후 시도하세요.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "원래 에이전트 창을 더 이상 열 수 없습니다. 저장된 출력은 여기에 유지됩니다.",
       "allRuns": "모든 실행",
-      "scheduledFor": "예약 시간",
       "openAgent": "에이전트 열기",
       "retryHistory": "기록 다시 불러오기",
       "fullOutputUnavailable": "전체 출력을 불러오지 못했습니다.",
@@ -6536,8 +6514,6 @@
       "discardChangesMessage": "이 자동화에서 저장하지 않은 변경 사항이 사라집니다.",
       "discard": "버리기",
       "keepEditing": "계속 편집",
-      "on": "사용",
-      "repeats": "반복",
       "moreActions": "추가 작업",
       "noRunsYet": "아직 실행이 없습니다",
       "nextRunToday": "다음 실행: 오늘 {{time}}",
@@ -6575,7 +6551,6 @@
       "noAutomations": "아직 자동화가 없습니다",
       "noAutomationsHint": "이 컴퓨터에서 작업할 에이전트를 예약하세요.",
       "runNoLongerRetained": "이 실행은 더 이상 호스트 기록에 없습니다.",
-      "status": "상태",
       "copyRunId": "실행 ID 복사",
       "copyFailed": "복사하지 못함",
       "searchRuns": "실행 검색",

@@ -173,23 +173,17 @@
     "pairConfirm": {
       "backToHome": "Ana ekrana dön",
       "connecting": "Bağlanılıyor…",
-      "pairButton": "Eşleştir",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
       "pairThisComputer": "Bu bilgisayarla eşleştirilsin mi?",
-      "onlyYourOwn": "Yalnızca güvendiğiniz bir bilgisayarla eşleştirin.",
       "pairNamedServer": "{{server}} ile eşleştirilsin mi?",
       "addressLabel": "Adres",
       "keyFingerprintLabel": "Anahtar parmak izi"
     },
     "pairScan": {
-      "connecting": "Bağlanılıyor…",
       "invalidPairingCode": "Geçerli bir eşleştirme kodu değil — bilgisayarınızdan kopyalayıp yeniden yapıştırın",
       "invalidQrCode": "Geçerli bir Orca QR kodu değil",
       "openSettings": "Ayarları Aç",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
-      "pasteCodeMessage": "Bilgisayarınızda QR kodunun altında gösterilen kodu kopyalayın.",
-      "pasteCodePlaceholder": "orca://pair?code=... veya kodu yapıştırın",
-      "pasteCodeTitle": "Eşleştirme kodunu yapıştır",
       "runtimeAccessLink": "Bu bağlantı başka bir Orca uygulaması için. Bilgisayarınızda Ayarlar → Mobil bölümündeki kodu tarayın veya sunucunuzda orca pair --mobile komutunu çalıştırın.",
       "couldNotPair": "Eşleştirilemedi",
       "pasteCode": "Kodu yapıştır",
@@ -2876,16 +2870,11 @@
     "automationsTab": {
       "connectDesktop": "Otomasyonları görüntülemek ve çalıştırmak için {{desktop}} ile bağlantı kurun.",
       "emptyTitle": "Ajan işlerini zamanlayın",
-      "newAutomation": "Yeni otomasyon",
-      "scheduled": "Zamanlanmış",
       "showFor": "Otomasyonları gösterilecek masaüstü",
       "toggleFailed": "{{name}} güncellenemedi",
       "pairComputer": "Otomasyonları görüntülemek ve çalıştırmak için bir masaüstü bilgisayarla eşleştirin.",
       "needsNewerOrca": "Otomasyonlar için daha yeni bir sürüm gerekiyor.",
       "loading": "Otomasyonlar yükleniyor…"
-    },
-    "listHeader": {
-      "computersHeading": "Masaüstleri"
     },
     "screen": {
       "pairingCheckFailed": "Eşleştirme kontrol edilemedi",
@@ -4794,13 +4783,7 @@
         "light": "Açık",
         "system": "Sistem"
       },
-      "title": "Görünüm",
-      "usage": {
-        "used": "Kullanılan",
-        "remaining": "Kalan",
-        "heading": "Kullanım yüzdeleri",
-        "description": "Ana Sayfa ve Hesaplar’daki kullanım çubukları, her sınırın ne kadarının kullanıldığını veya kaldığını gösterir. Bu ayar telefona kaydedilir."
-      }
+      "title": "Görünüm"
     },
     "browserSettingsScreen": {
       "askEachTime": "Her seferinde sor",
@@ -4817,9 +4800,7 @@
     "menuItems": {
       "about": "Hakkında",
       "appearance": "Görünüm",
-      "browser": "Tarayıcı",
       "notifications": "Bildirimler",
-      "terminal": "Terminal",
       "troubleshooting": "Sorun Giderme",
       "voice": "Ses",
       "chat": "Sohbet",
@@ -6455,9 +6436,7 @@
       "inProgress": "Devam ediyor",
       "completed": "Tamamlandı",
       "skipped": "Atlandı",
-      "started": "Başladı",
       "trigger": "Tetikleyici",
-      "output": "Çıktı",
       "noOutput": "Gösterilecek çıktı yok.",
       "outputTruncated": "Çıktı ana makine tarafından kısaltıldı",
       "loadingRuns": "Çalıştırmalar yükleniyor…",
@@ -6491,7 +6470,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Özgün aracı bölmesi doğrulanamadı. Yeniden bağlanıp tekrar deneyin.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Özgün aracı bölmesi artık açılamıyor. Kaydedilen çıktı burada kalır.",
       "allRuns": "Tüm çalıştırmalar",
-      "scheduledFor": "Zamanlanan tarih",
       "openAgent": "Aracıyı aç",
       "retryHistory": "Geçmişi yeniden yükle",
       "fullOutputUnavailable": "Çıktının tamamı yüklenemedi.",
@@ -6533,8 +6511,6 @@
       "discardChangesMessage": "Bu otomasyondaki kaydedilmemiş düzenlemeler kaybolacak.",
       "discard": "Değişiklikleri at",
       "keepEditing": "Düzenlemeye devam et",
-      "on": "Açık",
-      "repeats": "Tekrar",
       "moreActions": "Diğer işlemler",
       "noRunsYet": "Henüz çalıştırma yok",
       "nextRunToday": "Sonraki çalıştırma bugün {{time}}",
@@ -6573,7 +6549,6 @@
       "noAutomations": "Henüz otomasyon yok",
       "noAutomationsHint": "Bu bilgisayarda çalışacak bir ajan zamanlayın.",
       "runNoLongerRetained": "Bu çalıştırma artık ana bilgisayarın geçmişinde tutulmuyor.",
-      "status": "Durum",
       "copyRunId": "Çalıştırma kimliğini kopyala",
       "copyFailed": "Kopyalanamadı",
       "searchRuns": "Çalıştırmalarda ara",

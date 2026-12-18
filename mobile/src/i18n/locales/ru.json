@@ -181,23 +181,17 @@
     "pairConfirm": {
       "backToHome": "На главный экран",
       "pairThisComputer": "Выполнить сопряжение с этим компьютером?",
-      "onlyYourOwn": "Выполняйте сопряжение только с компьютером, которому доверяете.",
       "pairNamedServer": "Выполнить сопряжение ({{server}})?",
       "connecting": "Подключение…",
-      "pairButton": "Выполнить сопряжение",
       "pairingFailed": "Не удалось выполнить сопряжение: {{error}}",
       "addressLabel": "Адрес",
       "keyFingerprintLabel": "Отпечаток ключа"
     },
     "pairScan": {
-      "connecting": "Подключение…",
       "invalidPairingCode": "Неверный код сопряжения — скопируйте его с компьютера и вставьте ещё раз",
       "invalidQrCode": "Неверный QR-код Orca",
       "openSettings": "Открыть настройки",
       "pairingFailed": "Не удалось выполнить сопряжение: {{error}}",
-      "pasteCodeMessage": "Скопируйте код, показанный под QR-кодом на компьютере.",
-      "pasteCodePlaceholder": "orca://pair?code=... или вставьте код",
-      "pasteCodeTitle": "Вставить код сопряжения",
       "runtimeAccessLink": "Эта ссылка предназначена для другого приложения Orca. Отсканируйте код в «Настройки → Мобильный доступ» на компьютере или выполните orca pair --mobile на сервере.",
       "couldNotPair": "Не удалось выполнить сопряжение",
       "pasteCode": "Вставить код",
@@ -3018,16 +3012,11 @@
     "automationsTab": {
       "connectDesktop": "Подключите {{desktop}}, чтобы просматривать и запускать автоматизации.",
       "emptyTitle": "Планируйте работу агентов",
-      "newAutomation": "Новая автоматизация",
-      "scheduled": "По расписанию",
       "showFor": "Показать автоматизации для",
       "toggleFailed": "Не удалось обновить {{name}}",
       "pairComputer": "Выполните сопряжение с компьютером, чтобы просматривать и запускать автоматизации.",
       "needsNewerOrca": "Для автоматизаций нужна более новая версия.",
       "loading": "Загрузка автоматизаций…"
-    },
-    "listHeader": {
-      "computersHeading": "Компьютеры"
     },
     "screen": {
       "pairingCheckFailed": "Не удалось проверить сопряжение",
@@ -5058,13 +5047,7 @@
         "light": "Светлая",
         "system": "Системная"
       },
-      "title": "Внешний вид",
-      "usage": {
-        "used": "Использовано",
-        "remaining": "Осталось",
-        "heading": "Проценты использования",
-        "description": "Полосы использования на главном экране и в учётных записях показывают, сколько каждого лимита использовано или осталось. Сохраняется на этом телефоне."
-      }
+      "title": "Внешний вид"
     },
     "browserSettingsScreen": {
       "askEachTime": "Спрашивать каждый раз",
@@ -5083,9 +5066,7 @@
       "chat": "Чат",
       "updateAvailable": "Доступно обновление",
       "appearance": "Внешний вид",
-      "browser": "Браузер",
       "notifications": "Уведомления",
-      "terminal": "Терминал",
       "troubleshooting": "Устранение неполадок",
       "voice": "Голос"
     },
@@ -6791,9 +6772,7 @@
       "inProgress": "В работе",
       "completed": "Выполнено",
       "skipped": "Пропущено",
-      "started": "Начало",
       "trigger": "Триггер",
-      "output": "Вывод",
       "noOutput": "Нет доступного вывода.",
       "outputTruncated": "Вывод обрезан хостом",
       "loadingRuns": "Загрузка запусков…",
@@ -6827,7 +6806,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Не удалось проверить исходную панель агента. Подключитесь заново и повторите попытку.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Исходную панель агента больше нельзя открыть. Сохранённый вывод остаётся здесь.",
       "allRuns": "Все запуски",
-      "scheduledFor": "Запланировано на",
       "openAgent": "Открыть агента",
       "retryHistory": "Повторить загрузку истории",
       "fullOutputUnavailable": "Не удалось загрузить полный вывод.",
@@ -6870,8 +6848,6 @@
       "discard": "Отменить изменения",
       "keepEditing": "Продолжить редактирование",
       "chooseHost": "Автоматизации на {{host}}, выбрать другой сервер",
-      "on": "Включено",
-      "repeats": "Повтор",
       "moreActions": "Другие действия",
       "noRunsYet": "Запусков пока нет",
       "nextRunToday": "Следующий запуск сегодня в {{time}}",
@@ -6913,7 +6889,6 @@
       "noAutomations": "Автоматизаций пока нет",
       "noAutomationsHint": "Запланируйте работу агента на этом компьютере.",
       "runNoLongerRetained": "Этого запуска больше нет в истории хоста.",
-      "status": "Статус",
       "copyRunId": "Скопировать ID запуска",
       "copyFailed": "Не удалось скопировать",
       "searchRuns": "Поиск запусков",

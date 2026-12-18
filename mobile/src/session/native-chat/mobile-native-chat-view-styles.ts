@@ -11,7 +11,7 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
   gestureRoot: { flex: 1 },
   root: {
     flex: 1,
-    backgroundColor: colors.chatCanvas
+    backgroundColor: 'transparent'
   },
   inputLockStatusRow: {
     flexDirection: 'row',

@@ -173,23 +173,17 @@
     "pairConfirm": {
       "backToHome": "Zurück zur Startseite",
       "pairThisComputer": "Mit diesem Computer koppeln?",
-      "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
       "connecting": "Verbindung wird hergestellt…",
-      "pairButton": "Koppeln",
       "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Schlüssel-Fingerabdruck"
     },
     "pairScan": {
-      "connecting": "Verbindung wird hergestellt…",
       "invalidPairingCode": "Kein gültiger Kopplungscode – vom Computer kopieren und erneut einfügen",
       "invalidQrCode": "Kein gültiger Orca-QR-Code",
       "openSettings": "Einstellungen öffnen",
       "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
-      "pasteCodeMessage": "Den Code kopieren, der auf dem Computer unter dem QR-Code angezeigt wird.",
-      "pasteCodePlaceholder": "orca://pair?code=... oder den Code einfügen",
-      "pasteCodeTitle": "Kopplungscode einfügen",
       "runtimeAccessLink": "Dieser Link ist für eine andere Orca-App. Den Code auf dem Computer unter Einstellungen → Mobil scannen oder orca pair --mobile auf dem Server ausführen.",
       "couldNotPair": "Kopplung fehlgeschlagen",
       "pasteCode": "Code einfügen",
@@ -2876,16 +2870,11 @@
     "automationsTab": {
       "connectDesktop": "{{desktop}} verbinden, um Automatisierungen anzuzeigen und auszuführen.",
       "emptyTitle": "Agentenarbeit planen",
-      "newAutomation": "Neue Automatisierung",
-      "scheduled": "Geplant",
       "showFor": "Automatisierungen anzeigen für",
       "toggleFailed": "{{name}} konnte nicht aktualisiert werden",
       "pairComputer": "Einen Desktop koppeln, um Automatisierungen anzuzeigen und auszuführen.",
       "needsNewerOrca": "Automatisierungen erfordern eine neuere Version.",
       "loading": "Automatisierungen werden geladen…"
-    },
-    "listHeader": {
-      "computersHeading": "Desktop-Computer"
     },
     "screen": {
       "pairingCheckFailed": "Kopplung konnte nicht geprüft werden",
@@ -4787,12 +4776,6 @@
         "footer": "Berechtigungsanfragen verwenden die Gerätesprache.",
         "systemWithCurrent": "System ({{language}})"
       },
-      "usage": {
-        "used": "Verbraucht",
-        "remaining": "Verbleibend",
-        "heading": "NUTZUNG IN PROZENT",
-        "description": "Nutzungsbalken auf der Startseite und unter „Konten“ zeigen, wie viel von jedem Limit verbraucht oder übrig ist. Wird auf diesem Smartphone gespeichert."
-      },
       "theme": {
         "dark": "Dunkel",
         "description": "„System“ übernimmt den hellen oder dunklen Modus des Geräts.",
@@ -4819,9 +4802,7 @@
       "chat": "Chat",
       "updateAvailable": "Aktualisierung verfügbar",
       "appearance": "Darstellung",
-      "browser": "Browser",
       "notifications": "Benachrichtigungen",
-      "terminal": "Terminal",
       "troubleshooting": "Fehlerbehebung",
       "voice": "Spracheingabe"
     },
@@ -6453,9 +6434,7 @@
       "inProgress": "In Bearbeitung",
       "completed": "Abgeschlossen",
       "skipped": "Übersprungen",
-      "started": "Gestartet",
       "trigger": "Auslöser",
-      "output": "Ausgabe",
       "noOutput": "Keine Ausgabe verfügbar.",
       "outputTruncated": "Ausgabe vom Host gekürzt",
       "loadingRuns": "Ausführungen werden geladen…",
@@ -6490,7 +6469,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Das ursprüngliche Agentenfenster konnte nicht überprüft werden. Verbinde dich erneut und versuche es noch einmal.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Das ursprüngliche Agentenfenster kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
       "allRuns": "Alle Ausführungen",
-      "scheduledFor": "Geplant für",
       "openAgent": "Agenten öffnen",
       "retryHistory": "Verlauf erneut laden",
       "fullOutputUnavailable": "Die vollständige Ausgabe konnte nicht geladen werden.",
@@ -6534,8 +6512,6 @@
       "discardChangesMessage": "Nicht gespeicherte Änderungen an dieser Automatisierung gehen verloren.",
       "discard": "Verwerfen",
       "keepEditing": "Weiter bearbeiten",
-      "on": "Ein",
-      "repeats": "Wiederholung",
       "moreActions": "Weitere Aktionen",
       "noRunsYet": "Noch keine Ausführungen",
       "nextRunToday": "Nächste Ausführung heute um {{time}}",
@@ -6573,7 +6549,6 @@
       "noAutomations": "Noch keine Automatisierungen",
       "noAutomationsHint": "Agentenarbeit auf diesem Computer planen.",
       "runNoLongerRetained": "Diese Ausführung ist nicht mehr im Verlauf des Hosts.",
-      "status": "Status",
       "copyRunId": "Ausführungs-ID kopieren",
       "copyFailed": "Kopieren fehlgeschlagen",
       "searchRuns": "Ausführungen durchsuchen",

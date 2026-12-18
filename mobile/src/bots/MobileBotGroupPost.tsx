@@ -1,7 +1,7 @@
 import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { View } from 'react-native'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
@@ -15,6 +15,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn, type MobileBotGroupSession } from './MobileBotGroupTurns'
+import { MobileBotGroupWorkerLinks } from './MobileBotGroupWorkers'
 
 export function MobileBotGroupPost({
   message,
@@ -71,22 +72,24 @@ export function MobileBotGroupPost({
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
       {message.turns.map((turn) => (
-        <MobileBotGroupTurn
-          key={turn.operationId}
-          groupId={message.groupId}
-          threadId={message.threadId}
-          turn={turn}
-          line={message.fromItems && message.turns.length === 1 ? message : undefined}
-          detached={message.detached}
-          client={client}
-          hostKey={hostKey}
-          visible={visible}
-          folderId={botFolderById.get(turn.botId)}
-          session={sessions.get(turn.sessionId)}
-          fontScale={fontScale}
-          onStop={() => onStop(turn.botId)}
-          onReply={() => onReply(turn.botId)}
-        />
+        <Fragment key={turn.operationId}>
+          <MobileBotGroupTurn
+            groupId={message.groupId}
+            threadId={message.threadId}
+            turn={turn}
+            line={message.fromItems && message.turns.length === 1 ? message : undefined}
+            detached={message.detached}
+            client={client}
+            hostKey={hostKey}
+            visible={visible}
+            folderId={botFolderById.get(turn.botId)}
+            session={sessions.get(turn.sessionId)}
+            fontScale={fontScale}
+            onStop={() => onStop(turn.botId)}
+            onReply={() => onReply(turn.botId)}
+          />
+          {turn.workerDispatchIds?.length ? <MobileBotGroupWorkerLinks turn={turn} /> : null}
+        </Fragment>
       ))}
       {message.remoteAsks?.map((ask) => (
         <MobileBotGroupRemoteAsk key={ask.requestId} ask={ask} fontScale={fontScale} />

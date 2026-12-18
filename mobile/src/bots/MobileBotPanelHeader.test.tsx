@@ -11,6 +11,10 @@ type MockAnimatedInterpolation = {
   config: { inputRange: readonly number[]; outputRange: readonly number[]; extrapolate?: string }
 }
 
+vi.mock('react-native-reanimated', () => ({
+  default: { View: 'AnimatedView', createAnimatedComponent: (component: unknown) => component },
+  cubicBezier: () => (value: number) => value
+}))
 vi.mock('react-native', () => {
   class MockAnimatedValue {
     value: number
@@ -269,7 +273,7 @@ describe('SectionHeader Option A prominent variant', () => {
     }
   )
 
-  it('keeps the default 14px secondary SectionHeader styling unchanged for other callers', () => {
+  it('keeps ordinary section headings visually subordinate to prominent headings', () => {
     const palette = paletteForScheme('dark')
     act(() => {
       tree = create(createElement(SectionHeader, { title: 'General', count: 2 }))
@@ -278,8 +282,8 @@ describe('SectionHeader Option A prominent variant', () => {
     expect(styleOf(texts[0])).toMatchObject({
       fontSize: 14,
       lineHeight: 19,
-      fontWeight: '500',
-      color: palette.textSecondary
+      fontWeight: '600',
+      color: palette.textMuted
     })
   })
 })

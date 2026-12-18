@@ -23,6 +23,14 @@ const interpolate = (_key: string, fallback: string, values?: Record<string, unk
   fallback.replace(/\{\{(\w+)\}\}/g, (_, k) => String(values?.[k] ?? ''))
 
 describe('phoneBotSchema', () => {
+  it('keeps the mobile tab choice independent of the avatar and falls back for an unknown icon', () => {
+    const bot = phoneBotSchema.parse({ ...BOT, tabIcon: 'pixel' })
+    expect(bot.tabIcon).toBe('pixel')
+    expect(mobileBotAvatarSource(bot)).toEqual({ kind: 'mascot', id: 'D1' })
+    const newer = phoneBotSchema.parse({ ...BOT, tabIcon: 'future-shape' })
+    expect(newer.id).toBe(BOT.id)
+    expect(newer.tabIcon).toBeUndefined()
+  })
   it('keeps an outfit the phone draws', () => {
     expect(phoneBotSchema.parse({ ...BOT, avatarOutfit: 'tie' }).avatarOutfit).toBe('tie')
   })

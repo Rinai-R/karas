@@ -177,23 +177,17 @@
     "pairConfirm": {
       "backToHome": "Retour à l'accueil",
       "pairThisComputer": "Appairer avec cet ordinateur ?",
-      "onlyYourOwn": "N’appairez qu’avec un ordinateur de confiance.",
       "pairNamedServer": "Appairer avec {{server}} ?",
       "connecting": "Connexion…",
-      "pairButton": "Appairer",
       "pairingFailed": "Échec de l'appairage : {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Empreinte de clé"
     },
     "pairScan": {
-      "connecting": "Connexion…",
       "invalidPairingCode": "Code d'appairage invalide — copiez-le depuis votre ordinateur et collez-le à nouveau.",
       "invalidQrCode": "QR code Orca invalide",
       "openSettings": "Ouvrir les paramètres",
       "pairingFailed": "Échec de l'appairage : {{error}}",
-      "pasteCodeMessage": "Copiez le code affiché sous le QR code sur votre ordinateur.",
-      "pasteCodePlaceholder": "orca://pair?code=... ou collez le code",
-      "pasteCodeTitle": "Coller le code d'appairage",
       "runtimeAccessLink": "Ce lien est destiné à une autre app Orca. Scannez le code dans Paramètres → Mobile sur votre ordinateur, ou exécutez orca pair --mobile sur votre serveur.",
       "couldNotPair": "Échec de l’appairage",
       "pasteCode": "Coller le code",
@@ -2947,16 +2941,11 @@
     "automationsTab": {
       "connectDesktop": "Connectez {{desktop}} pour afficher et exécuter des automatisations.",
       "emptyTitle": "Planifier le travail des agents",
-      "newAutomation": "Nouvelle automatisation",
-      "scheduled": "Planifiées",
       "showFor": "Afficher les automatisations de",
       "toggleFailed": "Impossible de mettre à jour {{name}}",
       "pairComputer": "Appairez un ordinateur pour afficher et exécuter des automatisations.",
       "needsNewerOrca": "Les automatisations nécessitent une version plus récente.",
       "loading": "Chargement des automatisations…"
-    },
-    "listHeader": {
-      "computersHeading": "Ordinateurs"
     },
     "screen": {
       "pairingCheckFailed": "Impossible de vérifier l'appairage",
@@ -4919,12 +4908,6 @@
         "footer": "Les demandes d'autorisation utilisent la langue de l'appareil.",
         "systemWithCurrent": "Système ({{language}})"
       },
-      "usage": {
-        "used": "Utilisé",
-        "remaining": "Restant",
-        "heading": "POURCENTAGES D'UTILISATION",
-        "description": "Les barres d'utilisation de l'Accueil et des Comptes indiquent la part utilisée ou restante de chaque limite. Enregistré sur ce téléphone."
-      },
       "theme": {
         "dark": "Sombre",
         "description": "L'option Système utilise le thème clair ou sombre de cet appareil.",
@@ -4951,9 +4934,7 @@
       "chat": "Chat",
       "updateAvailable": "Mise à jour disponible",
       "appearance": "Apparence",
-      "browser": "Navigateur",
       "notifications": "Notifications",
-      "terminal": "Terminal",
       "troubleshooting": "Dépannage",
       "voice": "Voix"
     },
@@ -6622,9 +6603,7 @@
       "inProgress": "En cours",
       "completed": "Terminé",
       "skipped": "Ignoré",
-      "started": "Démarré",
       "trigger": "Déclenchement",
-      "output": "Sortie",
       "noOutput": "Aucune sortie disponible.",
       "outputTruncated": "Sortie tronquée par l’hôte",
       "loadingRuns": "Chargement des exécutions…",
@@ -6658,7 +6637,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Impossible de vérifier le panneau d’origine de l’agent. Reconnectez-vous et réessayez.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Le panneau d’origine de l’agent ne peut plus être ouvert. La sortie enregistrée reste ici.",
       "allRuns": "Toutes les exécutions",
-      "scheduledFor": "Planifiée pour",
       "openAgent": "Ouvrir l’agent",
       "retryHistory": "Réessayer l’historique",
       "fullOutputUnavailable": "Impossible de charger la sortie complète.",
@@ -6702,8 +6680,6 @@
       "discardChangesMessage": "Les modifications non enregistrées de cette automatisation seront perdues.",
       "discard": "Abandonner",
       "keepEditing": "Continuer la modification",
-      "on": "Activée",
-      "repeats": "Répétition",
       "moreActions": "Plus d'actions",
       "noRunsYet": "Aucune exécution pour l'instant",
       "nextRunToday": "Prochaine exécution aujourd'hui à {{time}}",
@@ -6743,7 +6719,6 @@
       "noAutomations": "Aucune automatisation pour l’instant",
       "noAutomationsHint": "Planifiez le travail d’un agent sur cet ordinateur.",
       "runNoLongerRetained": "Cette exécution ne figure plus dans l’historique de l’hôte.",
-      "status": "Statut",
       "copyRunId": "Copier l’ID d’exécution",
       "copyFailed": "Impossible de copier",
       "searchRuns": "Rechercher des exécutions",

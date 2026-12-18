@@ -84,6 +84,7 @@ export const runSchema = z.looseObject({
   dispatchedAt: z.number().nullable(),
   workspaceId: z.string().nullable(),
   workspaceDisplayName: z.string().nullish(),
+  chatSessionId: z.string().min(1).nullish().catch(undefined),
   terminalPaneKey: z.string().nullable(),
   terminalPtyId: z.string().nullable(),
   error: z.string().nullable(),
