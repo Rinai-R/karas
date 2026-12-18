@@ -6,6 +6,13 @@ import { createOrFocusDashboardPopout } from './dashboard-popout-window'
 import { createOrFocusWorkspaceSpaceWindow } from './workspace-space-window'
 import { openAppWindow } from './app-window-factory'
 
+const mockElectronState = vi.hoisted(
+  (): { isPackaged: boolean; failNextLoadUrlWith: (Error & { code: string }) | null } => ({
+    isPackaged: true,
+    failNextLoadUrlWith: null
+  })
+)
+
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
   class FakeWebContents extends EventEmitter {
@@ -28,14 +35,27 @@ vi.mock('electron', async () => {
     isVisible = (): boolean => true
     isMinimized = (): boolean => false
     loadFile = vi.fn(async () => {})
-    loadURL = vi.fn(async () => {})
+    loadURL = vi.fn(async () => {
+      const error = mockElectronState.failNextLoadUrlWith
+      if (error) {
+        mockElectronState.failNextLoadUrlWith = null
+        throw error
+      }
+    })
     setTitle = vi.fn()
     setTitleBarOverlay = vi.fn()
   }
   const fakeIpcMain = new EventEmitter()
   const fakeNativeTheme = Object.assign(new EventEmitter(), { shouldUseDarkColors: false })
   return {
-    app: { isPackaged: true, on: vi.fn(), off: vi.fn(), removeListener: vi.fn() },
+    app: {
+      get isPackaged() {
+        return mockElectronState.isPackaged
+      },
+      on: vi.fn(),
+      off: vi.fn(),
+      removeListener: vi.fn()
+    },
     BrowserWindow: FakeBrowserWindow,
     ipcMain: fakeIpcMain,
     nativeTheme: fakeNativeTheme,
@@ -80,6 +100,9 @@ function track(window: Electron.BrowserWindow): Electron.BrowserWindow {
 
 describe('companion window zoom chords', () => {
   afterEach(() => {
+    mockElectronState.isPackaged = true
+    mockElectronState.failNextLoadUrlWith = null
+    vi.unstubAllEnvs()
     // Both windows are singletons; closing lets the next test open a fresh one.
     for (const window of opened.splice(0)) {
       window.emit('closed')
@@ -244,5 +267,22 @@ describe('companion window zoom chords', () => {
     expect(full.webContents.listenerCount('before-input-event')).toBe(0)
     expect(pressKey(full, '=', 'Equal')).toBe(false)
     expect(pressKey(full, 'k', 'KeyK')).toBe(false)
+  })
+
+  it('falls back when a secondary window cannot reach the dev renderer server', async () => {
+    mockElectronState.isPackaged = false
+    mockElectronState.failNextLoadUrlWith = Object.assign(
+      new Error("ERR_CONNECTION_REFUSED (-102) loading 'http://localhost:15266/space.html'"),
+      { code: 'ERR_CONNECTION_REFUSED' }
+    )
+    vi.stubEnv('ELECTRON_RENDERER_URL', 'http://localhost:15266')
+
+    const win = track(createOrFocusWorkspaceSpaceWindow(nativeSettings))
+    await vi.waitFor(() => {
+      const loadUrlCalls = vi.mocked(win.loadURL).mock.calls
+      const loadFileCalls = vi.mocked(win.loadFile).mock.calls
+      expect(loadUrlCalls.length + loadFileCalls.length).toBeGreaterThanOrEqual(2)
+    })
+    expect(vi.mocked(win.loadURL).mock.calls[0]?.[0]).toBe('http://localhost:15266/space.html')
   })
 })

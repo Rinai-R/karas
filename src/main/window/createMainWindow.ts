@@ -1,7 +1,7 @@
-import { app, BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
+import { BrowserWindow, nativeTheme, powerMonitor, screen } from 'electron'
 import { release } from 'node:os'
-import { pathToFileURL } from 'node:url'
-import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
+import { desktopPreloadPath } from './desktop-bundle-paths'
+import { loadRendererWindow } from './load-renderer-window'
 import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-stack-policy'
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
@@ -26,7 +26,6 @@ import type {
   CreateMainWindowOptions,
   MainWindowLoadObserver
 } from './main-window/main-window-contracts'
-import { mainWindowLoadErrorCode } from './renderer-recovery/main-window-load-error-code'
 import { installMainWindowFocusLifecycle } from './main-window/main-window-focus-lifecycle'
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
 import { installMainWindowSwipeNavigation } from './main-window/main-window-swipe-navigation'
@@ -51,30 +50,20 @@ import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './electron-emitter-lis
 import { setUnreadDockBadgeCount } from '../dock/unread-badge'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
-  installRendererHangStackPolicy(
-    mainWindow.webContents,
-    !app.isPackaged && process.env.ELECTRON_RENDERER_URL
-      ? process.env.ELECTRON_RENDERER_URL
-      : pathToFileURL(desktopRendererHtmlPath('index.html')).href
-  )
-  const load =
-    !app.isPackaged && process.env.ELECTRON_RENDERER_URL
-      ? mainWindow.loadURL(process.env.ELECTRON_RENDERER_URL)
-      : mainWindow.loadFile(desktopRendererHtmlPath('index.html'))
-  // Observe each load promise so failures cannot leave recovery waiting silently.
-  load.then(
-    () => observer?.onLoaded?.(),
-    (cause: unknown) => {
-      const error = cause instanceof Error ? cause : new Error(String(cause))
-      const errorCode = mainWindowLoadErrorCode(error)
+  void loadRendererWindow(mainWindow, {
+    html: 'index.html',
+    observer,
+    logPrefix: '[window]',
+    onDocumentUrl: (documentUrl) => {
+      installRendererHangStackPolicy(mainWindow.webContents, documentUrl)
+    },
+    onFailure: (_error, errorCode) => {
       // Keep durable diagnostics path-free and exclude shutdown/navigation aborts.
       if (!mainWindow.isDestroyed() && errorCode !== 'ERR_ABORTED') {
         recordDurableCrashBreadcrumb('main_window_load_failed', { errorCode })
       }
-      console.error('[window] Main window load failed', error)
-      observer?.onError?.(error)
     }
-  )
+  })
 }
 
 export function createMainWindow(

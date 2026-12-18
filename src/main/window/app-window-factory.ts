@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { release } from 'node:os'
 import { mainI18n } from '../i18n/main-i18n'
-import { app, BrowserWindow, nativeTheme } from 'electron'
-import { desktopPreloadPath, desktopRendererHtmlPath } from './desktop-bundle-paths'
+import { BrowserWindow, nativeTheme } from 'electron'
+import { desktopPreloadPath } from './desktop-bundle-paths'
+import { loadRendererWindow } from './load-renderer-window'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import {
   isBackgroundLaunch,
@@ -300,14 +301,9 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   })
 
   // Match main-window loading: dev server entry versus packaged emitted HTML.
-  if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
-    const devUrl =
-      options.html === 'index.html'
-        ? process.env.ELECTRON_RENDERER_URL
-        : `${process.env.ELECTRON_RENDERER_URL}/${options.html}`
-    void window.loadURL(devUrl)
-  } else {
-    void window.loadFile(desktopRendererHtmlPath(options.html))
-  }
+  void loadRendererWindow(window, {
+    html: options.html,
+    logPrefix: `[window:${kind}]`
+  })
   return window
 }

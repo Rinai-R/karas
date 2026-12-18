@@ -1,3 +1,4 @@
+import { rm, writeFile } from 'node:fs/promises'
 import { spawnProcess } from '@orca/process-host'
 import { app } from 'electron'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
@@ -7,6 +8,10 @@ import {
 } from '../../daemon/launch/daemon-fd-closing-exec'
 import { packagedLinuxProviderExecPath } from '../../provider-process/provider-exec-path'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
+
+export const DEV_RELAUNCH_REQUEST_PATH_ENV = 'ORCA_DEV_RELAUNCH_REQUEST_PATH'
+
+let devRelaunchWriteChain: Promise<void> = Promise.resolve()
 
 // stdin reaches EOF when Electron tears down Node during quit, but Chromium may still hold profile
 // files such as the LevelDB and Cookies locks. So, like Electron's relauncher, also wait for this
@@ -24,8 +29,14 @@ const EXEC_AFTER_PARENT_DEATH = [
   'exec "$@" </dev/null'
 ].join('\n')
 
-/** app.relaunch, except Linux relaunches through a helper of its own. Returns false when nothing was scheduled. */
+/** app.relaunch, except dev runner relaunches restart electron-vite and Linux relaunches through a helper. */
 export function relaunchWithoutNoNewPrivs(options?: Electron.RelaunchOptions): boolean {
+  if (!app.isPackaged && !options?.execPath) {
+    const requestPath = process.env[DEV_RELAUNCH_REQUEST_PATH_ENV]?.trim()
+    if (requestPath) {
+      return scheduleDevRelaunchRequestWrite(requestPath, options)
+    }
+  }
   if (process.platform !== 'linux') {
     return electronRelaunch(options)
   }
@@ -49,6 +60,45 @@ function electronRelaunch(options?: Electron.RelaunchOptions): boolean {
   // Typed void, but Electron returns false when it cannot start the relauncher.
   const registered: unknown = app.relaunch(options)
   return registered !== false
+}
+
+export function clearDevRelaunchRequest(): void {
+  if (app.isPackaged) {
+    return
+  }
+  const requestPath = process.env[DEV_RELAUNCH_REQUEST_PATH_ENV]?.trim()
+  if (!requestPath) {
+    return
+  }
+  // Chain behind any pending write so an aborted quit cannot race ahead of an in-flight request file.
+  devRelaunchWriteChain = devRelaunchWriteChain
+    .catch(() => {})
+    .then(() => rm(requestPath, { force: true }))
+    .catch(() => {})
+}
+
+export async function flushPendingDevRelaunchRequest(): Promise<void> {
+  await devRelaunchWriteChain
+}
+
+function scheduleDevRelaunchRequestWrite(
+  requestPath: string,
+  options?: Electron.RelaunchOptions
+): boolean {
+  const payload = JSON.stringify({
+    version: 1,
+    args: options?.args ?? null
+  })
+  devRelaunchWriteChain = devRelaunchWriteChain
+    .catch(() => {})
+    .then(() => writeFile(requestPath, payload, 'utf8'))
+    .catch((error) => {
+      console.warn(
+        '[app] Could not write dev relaunch request:',
+        error instanceof Error ? error.name : typeof error
+      )
+    })
+  return true
 }
 
 function spawnRelaunchHelper(command: string[], env: NodeJS.ProcessEnv): boolean {

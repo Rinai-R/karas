@@ -3,7 +3,10 @@ import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
-import { relaunchWithoutNoNewPrivs } from './relaunch-without-no-new-privs'
+import {
+  flushPendingDevRelaunchRequest,
+  relaunchWithoutNoNewPrivs
+} from './relaunch-without-no-new-privs'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
 import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import { writeRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
@@ -97,6 +100,7 @@ export function scheduleAppRelaunchExit(
         WILL_QUIT_TEARDOWN_DEADLINE_MS
       )
     )
+    await flushPendingDevRelaunchRequest()
     app.exit(0)
   }, 150)
 }
@@ -119,6 +123,7 @@ export async function announceRuntimeRelaunch(): Promise<void> {
 export async function runBeforeRelaunchCleanup(
   onBeforeRelaunch?: () => void | Promise<void>
 ): Promise<void> {
+  await flushPendingDevRelaunchRequest()
   try {
     await onBeforeRelaunch?.()
   } catch (error) {

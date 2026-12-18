@@ -45,7 +45,10 @@ import {
   readProfileStateCopySavedTimes
 } from './persistence/profile-state/startup/profile-state-startup-recovery-dialog'
 import { profileStateDesktopRecoveryArgs } from './startup/profile-startup/profile-state-recovery-preflight'
-import { relaunchWithoutNoNewPrivs } from './startup/quit/relaunch-without-no-new-privs'
+import {
+  flushPendingDevRelaunchRequest,
+  relaunchWithoutNoNewPrivs
+} from './startup/quit/relaunch-without-no-new-privs'
 import { profileStateRepairSectionApproval } from '../shared/orca-profiles/profile-state-recovery-command'
 import { prepareEarlyMainUiLanguage, translateMain } from './i18n/main-i18n'
 import { ProfileStateRecoveryRequiredError } from './persistence/profile-state/recovery/profile-state-recovery-required'
@@ -268,6 +271,7 @@ if (preflightReady) {
                   selector: { kind: choice }
                 })
               })
+              await flushPendingDevRelaunchRequest()
             }
             app.exit(1)
             return
@@ -294,6 +298,7 @@ if (preflightReady) {
                   }
                 })
               })
+              await flushPendingDevRelaunchRequest()
             }
             app.exit(1)
             return
