@@ -6,10 +6,25 @@ import {
 } from '../../../../../shared/bots/bot-tab-icons'
 import { useTranslate } from '@/i18n/use-translate'
 
+type PickIcon = (icon: BotTabIcon) => Promise<unknown>
+
+async function saveTabIcon(
+  icon: BotTabIcon,
+  onPick: PickIcon,
+  setSaving: (saving: boolean) => void
+) {
+  setSaving(true)
+  try {
+    await onPick(icon)
+  } finally {
+    setSaving(false)
+  }
+}
+
 export function BotTabIconPicker(props: {
   value?: BotTabIcon
   disabled: boolean
-  onPick: (icon: BotTabIcon) => Promise<unknown>
+  onPick: PickIcon
 }) {
   const t = useTranslate()
   const [saving, setSaving] = useState(false)
@@ -41,16 +56,11 @@ export function BotTabIconPicker(props: {
             aria-label={labels[icon]}
             aria-pressed={selected === icon}
             className="grid h-9 min-w-0 place-items-center rounded-[10px] text-foreground hover:bg-foreground/5 focus-visible:ring-2 aria-pressed:bg-foreground/[0.07] aria-pressed:inset-ring aria-pressed:inset-ring-foreground/10 dark:aria-pressed:bg-foreground/10"
-            onClick={async () => {
+            onClick={() => {
               if (icon === selected) {
                 return
               }
-              setSaving(true)
-              try {
-                await props.onPick(icon)
-              } finally {
-                setSaving(false)
-              }
+              return saveTabIcon(icon, props.onPick, setSaving)
             }}
           >
             <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
