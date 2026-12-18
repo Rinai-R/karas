@@ -6,38 +6,41 @@ import { codeFontFamily } from './mobile-code-font'
 export type MobileColorScheme = 'light' | 'dark'
 
 const darkColors = {
-  // --background, --sidebar, --secondary, --border
-  bgBase: '#0a0a0a',
-  bgPanel: '#171717',
-  bgRaised: '#262626',
-  borderSubtle: 'rgba(255, 255, 255, 0.07)',
+  // Deep slate surfaces and cool hairlines.
+  bgBase: '#11141B',
+  bgPanel: '#1A202C',
+  bgRaised: '#252C3A',
+  borderSubtle: 'rgba(220, 232, 255, 0.09)',
   // Hairlines between rows; borderSubtle stays for card edges.
-  separator: 'rgba(255, 255, 255, 0.07)',
-  editorSurface: '#1e1e1e',
-  // Sheets sit a step above the screen, their groups a step above the sheet (the desktop's sidebar and secondary).
-  sheetSurface: '#171717',
-  sheetGroup: '#262626',
-  // A page of grouped rows (Settings): the screen's own black in dark.
-  groupedPage: '#0a0a0a',
-  // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
-  translucentFill: 'rgba(120, 120, 128, 0.36)',
-  // Chrome floating over a scrolling page (Home's tab bar): the panel colour, letting a little through.
-  floatingChromeFill: 'rgba(23, 23, 23, 0.92)',
+  separator: 'rgba(220, 232, 255, 0.07)',
+  editorSurface: '#191F2B',
+  // Sheets sit a step above the screen, their groups a step above the sheet.
+  sheetSurface: '#171C26',
+  sheetGroup: '#1E2430',
+  // A page of grouped rows (Home / Settings): deep slate canvas.
+  groupedPage: '#141821',
+  backdropTop: '#181D26',
+  backdropBottom: '#11141B',
+  backdropGlow: '#789ADA',
+  // A translucent cool grey that reads on any surface: off switches, chips, picked segments.
+  translucentFill: 'rgba(130, 148, 178, 0.28)',
+  // Chrome floating over a scrolling page (Home's tab bar).
+  floatingChromeFill: 'rgba(30, 36, 48, 0.90)',
   // Over a blur the chrome is a thin veil of the panel colour; over refracting glass, thinner still.
-  glassVeil: 'rgba(23, 23, 23, 0.55)',
-  glassVeilClear: 'rgba(23, 23, 23, 0.3)',
+  glassVeil: 'rgba(34, 41, 53, 0.62)',
+  glassVeilClear: 'rgba(34, 41, 53, 0.34)',
   // The rim light refracting glass draws along its edge (#rrggbbaa, read by the native side).
-  glassRim: '#ffffff33',
+  glassRim: '#dce8ff26',
   // Selected tab capsule wash inside the floating tab bar.
-  tabActiveFill: 'rgba(255, 255, 255, 0.12)',
+  tabActiveFill: 'rgba(220, 232, 255, 0.12)',
   // Subtle neutral icon container wash on grouped rows.
-  iconWellFill: 'rgba(255, 255, 255, 0.08)',
+  iconWellFill: 'rgba(220, 232, 255, 0.08)',
   // --chat-composer-surface painted over --chat-canvas, and --chat-composer-border.
-  composerSurface: '#1f1f1f',
-  composerBorder: 'rgba(250, 250, 250, 0.09)',
-  composerControl: '#262626',
+  composerSurface: '#1D2432',
+  composerBorder: 'rgba(220, 232, 255, 0.11)',
+  composerControl: '#252D3D',
   // A floating card's hairline edge (the answer card), a step stronger than the composer's.
-  floatingCardBorder: 'rgba(250, 250, 250, 0.16)',
+  floatingCardBorder: 'rgba(220, 232, 255, 0.14)',
   // The approval card: a surface clearly off the chat, an inset for the command, filled answer rows,
   // its quieter text, and a Deny label that keeps 4.5:1 on the row fill.
   answerCardSurface: '#2e2e2e',
@@ -56,25 +59,25 @@ const darkColors = {
   skillToken: '#8ab4f8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.2)',
   // Your own message: --chat-user-surface and --chat-user-border over --chat-canvas, text in --chat-foreground-strong.
-  chatUserSurface: '#262626',
-  chatUserBorder: 'rgba(250, 250, 250, 0.06)',
-  chatForegroundStrong: '#e3e3e3',
+  chatUserSurface: '#232B3A',
+  chatUserBorder: 'rgba(220, 232, 255, 0.09)',
+  chatForegroundStrong: '#E6EBF3',
   // --chat-canvas: the chat's one ground, under its header, tabs, transcript and composer.
-  chatCanvas: '#151515',
-  // A box inside a chat or rendered Markdown: bgPanel would vanish on chatCanvas, so dark lifts it to bgRaised.
-  chatPanel: '#262626',
+  chatCanvas: '#141821',
+  // A box inside a chat or rendered Markdown: lifts slightly above deep slate canvas.
+  chatPanel: '#1E2430',
 
   // --foreground, --muted-foreground, --chat-foreground-faint
-  textPrimary: '#fafafa',
-  textSecondary: '#acacac',
-  // 4.5:1 on sheetGroup, bgRaised and chatPanel.
-  textMuted: '#8f8f8f',
+  textPrimary: '#E6EBF3',
+  textSecondary: '#9EA8B8',
+  // Readable muted ink on deep slate surfaces.
+  textMuted: '#788498',
 
   // --primary: the filled primary-action surface.
-  surfaceBright: '#e5e5e5',
-  // A list screen's floating create (+) button: the accent, as on Home, since a pale disc glares on the dark page.
-  createActionFill: '#3276f2',
-  onCreateActionFill: '#ffffff',
+  surfaceBright: '#E6EBF3',
+  // Deep slate high-contrast action pill.
+  createActionFill: '#E6EBF3',
+  onCreateActionFill: '#141922',
 
   accentBlue: '#3276f2',
   // White text preserves contrast on saturated accent fills.
@@ -141,28 +144,31 @@ const darkColors = {
 export type MobilePalette = { readonly [K in keyof typeof darkColors]: string }
 
 const lightColors: MobilePalette = {
-  bgBase: '#ffffff',
-  bgPanel: '#fafafa',
-  bgRaised: '#f5f5f5',
-  borderSubtle: '#e5e5e5',
-  separator: '#d4d4d4',
-  editorSurface: '#ffffff',
-  // Light inverts it: a grey sheet under white groups, as iOS does.
-  sheetSurface: '#f5f5f5',
-  sheetGroup: '#ffffff',
-  // Grey under white groups, as iOS does; on white the groups vanish.
-  groupedPage: '#f5f5f5',
-  translucentFill: 'rgba(120, 120, 128, 0.16)',
-  floatingChromeFill: 'rgba(255, 255, 255, 0.92)',
-  glassVeil: 'rgba(255, 255, 255, 0.55)',
-  glassVeilClear: 'rgba(255, 255, 255, 0.3)',
-  glassRim: '#ffffffb3',
-  tabActiveFill: 'rgba(0, 0, 0, 0.06)',
-  iconWellFill: 'rgba(0, 0, 0, 0.05)',
-  composerSurface: '#ffffff',
-  composerBorder: 'rgba(10, 10, 10, 0.11)',
-  composerControl: '#f5f5f5',
-  floatingCardBorder: 'rgba(10, 10, 10, 0.14)',
+  bgBase: '#F2F5FA',
+  bgPanel: '#F7F9FC',
+  bgRaised: '#E4EAF3',
+  borderSubtle: 'rgba(15, 23, 42, 0.08)',
+  separator: 'rgba(15, 23, 42, 0.07)',
+  editorSurface: '#FAFBFD',
+  // Glacial mist sheet under crisp white cards.
+  sheetSurface: '#EEF2F8',
+  sheetGroup: '#FFFFFF',
+  // Cool mist backdrop so white grouped cards lift cleanly.
+  groupedPage: '#EDF2F8',
+  backdropTop: '#EBF0F7',
+  backdropBottom: '#F4F6FA',
+  backdropGlow: '#C4D8F8',
+  translucentFill: 'rgba(21, 32, 54, 0.12)',
+  floatingChromeFill: 'rgba(255, 255, 255, 0.88)',
+  glassVeil: 'rgba(255, 255, 255, 0.60)',
+  glassVeilClear: 'rgba(255, 255, 255, 0.34)',
+  glassRim: '#ffffffd9',
+  tabActiveFill: 'rgba(21, 32, 54, 0.08)',
+  iconWellFill: 'rgba(21, 32, 54, 0.055)',
+  composerSurface: '#FFFFFF',
+  composerBorder: 'rgba(15, 23, 42, 0.10)',
+  composerControl: '#E9EEF6',
+  floatingCardBorder: 'rgba(15, 23, 42, 0.09)',
   answerCardSurface: '#ffffff',
   answerCardBorder: 'rgba(10, 10, 10, 0.22)',
   answerCardInset: '#f5f5f5',
@@ -176,19 +182,19 @@ const lightColors: MobilePalette = {
   inputBorder: '#737373',
   skillToken: '#1d4ed8',
   skillTokenSurface: 'rgba(59, 130, 246, 0.12)',
-  chatUserSurface: '#f5f5f5',
-  chatUserBorder: 'rgba(10, 10, 10, 0.07)',
-  chatForegroundStrong: '#1e1e1e',
-  chatCanvas: '#ffffff',
-  chatPanel: '#fafafa',
+  chatUserSurface: '#E5ECF6',
+  chatUserBorder: 'rgba(15, 23, 42, 0.07)',
+  chatForegroundStrong: '#151B26',
+  chatCanvas: '#F2F5FA',
+  chatPanel: '#F8FAFD',
 
-  textPrimary: '#0a0a0a',
-  textSecondary: '#525252',
-  textMuted: '#696969',
+  textPrimary: '#151B26',
+  textSecondary: '#4B5565',
+  textMuted: '#727D90',
 
-  surfaceBright: '#171717',
-  createActionFill: '#171717',
-  onCreateActionFill: '#ffffff',
+  surfaceBright: '#1B2433',
+  createActionFill: '#1B2433',
+  onCreateActionFill: '#F8FAFC',
 
   accentBlue: '#225be3',
   onAccent: '#ffffff',

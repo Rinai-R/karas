@@ -104,9 +104,9 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   edge: { borderWidth: StyleSheet.hairlineWidth },
   shadowLight: {
-    boxShadow: '0px 8px 24px rgba(0, 0, 0, 0.10), 0px 1px 3px rgba(0, 0, 0, 0.06)'
+    boxShadow: '0px 10px 28px rgba(11, 21, 45, 0.10), 0px 1px 3px rgba(11, 21, 45, 0.06)'
   },
   shadowDark: {
-    boxShadow: '0px 8px 24px rgba(0, 0, 0, 0.38), 0px 1px 3px rgba(0, 0, 0, 0.24)'
+    boxShadow: '0px 12px 32px rgba(3, 6, 14, 0.48), 0px 1px 3px rgba(3, 6, 14, 0.28)'
   }
 })

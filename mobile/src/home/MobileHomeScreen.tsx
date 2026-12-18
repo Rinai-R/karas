@@ -1,7 +1,8 @@
 import { useFocusEffect } from 'expo-router'
 import { Search } from 'lucide-react-native'
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, BackHandler, View, type HostInstance } from 'react-native'
+import { Alert, BackHandler, StyleSheet, View, type HostInstance } from 'react-native'
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { GlassTarget } from '../../modules/orca-glass/src'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -12,6 +13,7 @@ import { AgentSpinnerActiveContext } from '../agents/presentation/agent-spinner-
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color-scheme'
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
@@ -38,6 +40,8 @@ const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
+  const scheme = useMobileColorScheme()
   const t = useMobileTranslation()
   const data = useMobileHomeData()
   useHomeSparePage(data.hostCatalogLoaded ? data.sortedHosts.map((host) => host.id) : [])
@@ -160,6 +164,24 @@ export function MobileHomeScreen() {
     // Rows and sheets drag; no gesture root sits above Home.
     <GestureHandlerRootView style={styles.fill}>
       <SafeAreaView style={styles.container} edges={['top']}>
+        <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
+          <Defs>
+            <LinearGradient id="homeBg" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.backdropTop} stopOpacity={1} />
+              <Stop offset="1" stopColor={colors.backdropBottom} stopOpacity={1} />
+            </LinearGradient>
+            <RadialGradient id="homeGlow" cx="25%" cy="0%" rx="85%" ry="38%">
+              <Stop
+                offset="0"
+                stopColor={colors.backdropGlow}
+                stopOpacity={scheme === 'dark' ? 0.16 : 0.42}
+              />
+              <Stop offset="1" stopColor={colors.backdropTop} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeBg)" />
+          <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeGlow)" />
+        </Svg>
         <View style={styles.fill}>
           <GlassTarget ref={pagesRef} style={styles.fill}>
             {HOME_TABS.map((id) =>

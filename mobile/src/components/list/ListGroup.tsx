@@ -63,6 +63,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   group: {
     borderRadius: 20,
     backgroundColor: colors.sheetGroup,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden'
   },
   separator: {
