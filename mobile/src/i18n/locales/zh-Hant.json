@@ -2867,8 +2867,7 @@
       "updateAccessibilityLabel": "Orca {{version}} 已推出，點一下即可更新"
     },
     "emptyState": {
-      "connectComputer": "連線至你的電腦",
-      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
+      "connectComputer": "連線至你的電腦"
     },
     "automationsTab": {
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
@@ -2881,9 +2880,6 @@
       "needsNewerOrca": "自動化需要較新版本的 Orca。",
       "loading": "正在載入自動化…"
     },
-    "listFooter": {
-      "openTasksOn": "選擇開啟任務的主機"
-    },
     "listHeader": {
       "computersHeading": "電腦"
     },
@@ -2892,14 +2888,7 @@
       "tryAgain": "請再試一次。",
       "removeComputerFailed": "無法移除電腦",
       "removeComputerTitle": "移除電腦",
-      "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。",
-      "sameNetworkOnly": "僅能在同一 Wi-Fi 或 Tailscale 下連線。若要隨時隨地連線，請在電腦上登入 Orca 並重新配對。"
-    },
-    "bottomBar": {
-      "newWorkspace": "新工作區"
-    },
-    "sections": {
-      "tasks": "任務"
+      "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。"
     },
     "stats": {
       "agentTime": "代理程式時間",
@@ -2912,11 +2901,11 @@
     },
     "tabs": {
       "automations": "自動化",
-      "feed": "動態",
       "usage": "用量",
       "agents": "代理程式",
       "bots": "機器人",
-      "chooseComputer": "{{desktop}}，選擇其他電腦"
+      "chooseComputer": "{{desktop}}，選擇其他電腦",
+      "computers": "電腦"
     },
     "usage": {
       "active": "使用中",
@@ -2930,13 +2919,7 @@
       "addAccountsOnComputer": "請在電腦上的 Orca 中，前往「設定」→「帳戶」新增帳戶。",
       "openComputerAccountsHint": "開啟這台電腦的帳戶"
     },
-    "activeAgents": {
-      "heading": "進行中",
-      "seeAll": "查看所有代理程式"
-    },
     "bots": {
-      "noBotsTitle": "還沒有機器人",
-      "seeAll": "查看所有機器人",
       "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",
       "offServerBody": "若要啟用，請在 {{desktop}} 上開啟 Orca，前往「設定 › Bots › 在 {{host}} 上啟用機器人」。",
       "offManyTitle": "你的電腦已關閉機器人功能",
@@ -2951,7 +2934,6 @@
         "workers_one": "{{count}} 個工作者",
         "items_one": "{{count}} 個項目"
       },
-      "pairComputer": "請先配對電腦，才能在這裡查看其機器人。",
       "needsNewerOrca": "機器人需要較新版本的 Orca。",
       "search": "搜尋機器人",
       "filterNeedsYou": "只看需要你的機器人",
@@ -2959,16 +2941,53 @@
       "filterPausedLabel": "顯示已暫停的機器人",
       "clearSearchAndFilters": "清除搜尋和篩選",
       "newGroupOn": "在哪台電腦建立新群組",
-      "new": "新機器人或群組"
+      "new": "新機器人或群組",
+      "needsYou": "需要你",
+      "workersWorking_one": "{{count}} 個 Worker 在執行",
+      "workersWorking_other": "{{count}} 個 Worker 在執行"
     },
     "computers": {
-      "pairComputer": "配對電腦"
+      "pairComputer": "配對電腦",
+      "emptyTitle": "尚無電腦",
+      "emptyBody": "透過中繼、區域網路或掃碼連接電腦，即可遠端控制你的 Bot 與工作階段。",
+      "sameNetworkOnly": "僅在同一 Wi-Fi 或 Tailscale 下可連線。透過中繼連線即可隨時隨地存取。"
     },
     "hostCard": {
       "activeCount": "{{count}} 個使用中",
       "workspaceCount_one": "{{count}} 個工作區",
       "workspaceCount_other": "{{count}} 個工作區",
       "workspaceListUnavailable": "工作區清單無法使用"
+    },
+    "title": "Orca",
+    "computersHint": "顯示你的電腦",
+    "computersOnline_one": "{{count}} 台電腦在線",
+    "computersOnline_other": "{{count}} 台電腦在線",
+    "addComputer": {
+      "title": "新增電腦",
+      "relayTitle": "透過中繼連線",
+      "directTitle": "區域網路直連",
+      "relaySection": "遠端中繼",
+      "defaultRelay": "透過中繼連線",
+      "defaultRelaySubtitle": "端對端加密 · 區域網路 / P2P / TURN / 中繼",
+      "otherWays": "其他方式",
+      "scanQr": "掃碼配對",
+      "scanQrSubtitle": "掃描電腦端「設定 › 手機」中的 QR Code",
+      "directLan": "區域網路直連",
+      "directLanSubtitle": "在同一 Wi-Fi 或 Tailscale 下直接連線",
+      "selfHostedRelay": "自建中繼",
+      "selfHostedRelaySubtitle": "使用自訂中繼伺服器網址",
+      "relayUrlLabel": "中繼伺服器",
+      "pairingCodeLabel": "配對碼",
+      "pairingCodePlaceholder": "電腦端顯示的 8 位配對碼",
+      "relayHint": "全程端對端加密，中繼無法讀取工作階段內容。",
+      "connect": "連線",
+      "directAddressLabel": "網址或配對連結",
+      "directAddressPlaceholder": "http://192.168.1.10:埠 或 orca://pair?...",
+      "invalidRelayUrl": "請輸入有效的 http:// 或 https:// 網址。",
+      "missingPairingCode": "請輸入電腦端顯示的配對碼。",
+      "missingDirectAddress": "請輸入網址或配對連結。",
+      "relayPendingTitle": "中繼通道尚未啟用",
+      "relayPendingBody": "已設定中繼 {{url}}，請在桌面端啟用遠控通道後完成配對。"
     }
   },
   "hooks": {
@@ -7015,93 +7034,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} 已離線",
-      "offlineMessage": "請重新連線該電腦，以開啟此代理程式。",
-      "actions": "{{title}} 的操作",
-      "workers_one": "{{count}} 個工作者",
-      "workers_other": "{{count}} 個工作者",
-      "noMatches": "沒有符合「{{query}}」的代理程式",
-      "emptyTitle": "沒有執行中的代理程式",
-      "emptyBody": "在任一工作區啟動代理程式，就會顯示在這裡。",
-      "unread": "未讀",
-      "hideWorkers": "隱藏 {{workers}}",
-      "showWorkers": "顯示 {{workers}}",
-      "pairComputer": "請先配對電腦，才能在這裡查看其代理程式。",
-      "noComputerTitle": "沒有已連線的電腦",
-      "noComputerBody": "電腦連線後，代理程式就會顯示在這裡。",
-      "loading": "正在載入代理程式…",
-      "showMore": "再顯示 {{shown}} 筆",
-      "remaining": "剩餘 {{left}} 筆",
-      "showMoreWorkspaces_one": "再顯示 {{count}} 個工作區",
-      "showMoreWorkspaces_other": "再顯示 {{count}} 個工作區",
-      "showMoreProjects_one": "再顯示 {{count}} 個專案",
-      "showMoreProjects_other": "再顯示 {{count}} 個專案",
-      "showMoreAgents_one": "再顯示 {{count}} 個代理程式",
-      "showMoreAgents_other": "再顯示 {{count}} 個代理程式",
-      "showMoreComputers_one": "再顯示 {{count}} 台電腦",
-      "showMoreComputers_other": "再顯示 {{count}} 台電腦"
-    },
-    "actions": {
-      "offlineHint": "所在電腦已離線。",
-      "open": "開啟",
-      "goToWorkspace": "前往工作區",
-      "copyTitle": "複製標題",
-      "copied": "已複製",
-      "copyFailed": "無法複製標題",
-      "markRead": "標為已讀",
-      "markUnread": "標為未讀",
-      "clear": "從清單中清除"
-    },
-    "groupBy": {
-      "status": "狀態",
-      "workspace": "工作區",
-      "project": "專案",
-      "agent": "代理程式",
-      "computer": "電腦"
-    },
-    "options": {
-      "groupBy": "分組依據",
-      "showWorkers": "顯示工作者",
-      "unreadOnly": "僅顯示未讀",
-      "markAllRead": "標記全部已讀",
-      "clearFinished": "清除已完成",
-      "more": "更多"
-    },
-    "search": {
-      "placeholder": "搜尋代理程式"
-    },
-    "sections": {
-      "needsYou": "需要你",
-      "failed": "失敗",
-      "working": "執行中",
-      "done": "已完成",
-      "offline": "離線",
-      "offlineSeenAgo": "離線 · 上次確認：{{ago}}前",
-      "offlineSeenJustNow": "離線 · 上次確認：剛剛",
-      "seenAgo": "上次確認：{{ago}}前",
-      "seenJustNow": "上次確認：剛剛",
-      "clear": "清除",
-      "idle": "閒置",
-      "results": "結果",
-      "needYouCount_one": "{{count}} 個需要你",
-      "needYouCount_other": "{{count}} 個需要你"
+      "unread": "未讀"
     },
     "swipe": {
       "read": "已讀",
-      "unread": "未讀",
-      "clear": "清除"
-    },
-    "activity": {
-      "needsWindow": "無法更新。請在 {{desktop}} 上開啟 Orca。",
-      "failed": "無法更新代理程式清單。"
+      "unread": "未讀"
     },
     "filterSheet": {
       "title": "篩選",
       "activeLabel": "篩選，已套用 {{count}} 項",
       "reset": "重設",
       "done": "完成",
-      "computer": "電腦",
-      "allComputers": "所有電腦",
       "show": "顯示",
       "workers": "工作者"
     }

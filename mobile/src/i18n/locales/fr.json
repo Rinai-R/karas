@@ -2942,8 +2942,7 @@
       "updateAccessibilityLabel": "Orca {{version}} est disponible, touchez pour mettre à jour"
     },
     "emptyState": {
-      "connectComputer": "Connectez votre ordinateur",
-      "openSettingsMobile": "Ouvrez Orca sur votre ordinateur, puis Paramètres → Mobile."
+      "connectComputer": "Connectez votre ordinateur"
     },
     "automationsTab": {
       "connectDesktop": "Connectez {{desktop}} pour afficher et exécuter des automatisations.",
@@ -2956,9 +2955,6 @@
       "needsNewerOrca": "Les automatisations nécessitent une version plus récente.",
       "loading": "Chargement des automatisations…"
     },
-    "listFooter": {
-      "openTasksOn": "Ouvrir les tâches sur"
-    },
     "listHeader": {
       "computersHeading": "Ordinateurs"
     },
@@ -2967,14 +2963,7 @@
       "tryAgain": "Veuillez réessayer.",
       "removeComputerFailed": "Impossible de supprimer l'hôte",
       "removeComputerTitle": "Supprimer l'hôte",
-      "removeComputerMessage": "Supprimer « {{name}} » ? Vous pourrez l'appairer à nouveau plus tard.",
-      "sameNetworkOnly": "Se connecte uniquement sur le même Wi-Fi ou via Tailscale. Pour vous connecter de partout, connectez-vous sur votre ordinateur et appairez de nouveau"
-    },
-    "bottomBar": {
-      "newWorkspace": "Nouvel espace de travail"
-    },
-    "sections": {
-      "tasks": "Tâches"
+      "removeComputerMessage": "Supprimer « {{name}} » ? Vous pourrez l'appairer à nouveau plus tard."
     },
     "stats": {
       "agentTime": "Temps agent",
@@ -2987,7 +2976,6 @@
     },
     "tabs": {
       "automations": "Automatisations",
-      "feed": "Activité",
       "usage": "Utilisation",
       "agents": "Agents",
       "bots": "Bots",
@@ -3005,14 +2993,8 @@
       "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
       "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
     },
-    "activeAgents": {
-      "heading": "Actifs",
-      "seeAll": "Voir tous les agents"
-    },
     "bots": {
       "newGroupOn": "Créer un groupe sur",
-      "noBotsTitle": "Aucun bot pour l’instant",
-      "seeAll": "Voir tous les bots",
       "offOneBody": "Pour les activer, ouvrez Orca sur {{host}} et allez dans Paramètres › Bots › Activer les bots.",
       "offServerBody": "Pour les activer, ouvrez Orca sur {{desktop}} et allez dans Paramètres › Bots › Activer les bots sur {{host}}.",
       "offManyTitle": "Les bots sont désactivés sur vos ordinateurs",
@@ -3031,7 +3013,6 @@
         "items_many": "{{count}} éléments",
         "items_other": "{{count}} éléments"
       },
-      "pairComputer": "Appairez un ordinateur pour voir ses bots ici.",
       "needsNewerOrca": "Les bots nécessitent une version plus récente.",
       "search": "Rechercher des bots",
       "filterNeedsYou": "À traiter uniquement",
@@ -7189,99 +7170,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} est hors ligne",
-      "offlineMessage": "Reconnectez-le pour ouvrir cet agent.",
-      "actions": "Actions pour {{title}}",
-      "workers_many": "{{count}} workers",
-      "workers_one": "{{count}} worker",
-      "workers_other": "{{count}} workers",
-      "noMatches": "Aucun agent ne correspond à « {{query}} »",
-      "emptyTitle": "Aucun agent en cours d'exécution",
-      "emptyBody": "Démarrez un agent dans n'importe quel espace de travail : il apparaîtra ici.",
-      "unread": "Non lu",
-      "hideWorkers": "Masquer {{workers}}",
-      "showWorkers": "Afficher {{workers}}",
-      "pairComputer": "Appairez un ordinateur pour voir ses agents ici.",
-      "noComputerTitle": "Aucun ordinateur connecté",
-      "noComputerBody": "Les agents s’affichent ici dès qu’un ordinateur se connecte.",
-      "loading": "Chargement des agents…",
-      "showMore": "Afficher {{shown}} de plus",
-      "remaining": "{{left}} restants",
-      "showMoreWorkspaces_one": "Afficher {{count}} espace de travail de plus",
-      "showMoreWorkspaces_many": "Afficher {{count}} espaces de travail de plus",
-      "showMoreWorkspaces_other": "Afficher {{count}} espaces de travail de plus",
-      "showMoreProjects_one": "Afficher {{count}} projet de plus",
-      "showMoreProjects_many": "Afficher {{count}} projets de plus",
-      "showMoreProjects_other": "Afficher {{count}} projets de plus",
-      "showMoreAgents_one": "Afficher {{count}} agent de plus",
-      "showMoreAgents_many": "Afficher {{count}} agents de plus",
-      "showMoreAgents_other": "Afficher {{count}} agents de plus",
-      "showMoreComputers_one": "Afficher {{count}} ordinateur de plus",
-      "showMoreComputers_many": "Afficher {{count}} ordinateurs de plus",
-      "showMoreComputers_other": "Afficher {{count}} ordinateurs de plus"
-    },
-    "actions": {
-      "offlineHint": "Son ordinateur est hors ligne.",
-      "open": "Ouvrir",
-      "goToWorkspace": "Aller à l'espace de travail",
-      "copyTitle": "Copier le titre",
-      "copied": "Copié",
-      "copyFailed": "Impossible de copier le titre",
-      "markRead": "Marquer comme lu",
-      "markUnread": "Marquer comme non lu",
-      "clear": "Retirer de la liste"
-    },
-    "groupBy": {
-      "status": "Statut",
-      "workspace": "Espace de travail",
-      "project": "Projet",
-      "agent": "Agent",
-      "computer": "Ordinateur"
-    },
-    "options": {
-      "groupBy": "Grouper par",
-      "showWorkers": "Afficher les workers",
-      "unreadOnly": "Non lus uniquement",
-      "markAllRead": "Tout marquer comme lu",
-      "clearFinished": "Retirer les agents terminés",
-      "more": "Plus"
-    },
-    "search": {
-      "placeholder": "Rechercher des agents"
-    },
-    "sections": {
-      "needsYou": "Nécessitent votre attention",
-      "failed": "Échec",
-      "working": "En cours",
-      "done": "Terminés",
-      "offline": "Hors ligne",
-      "offlineSeenAgo": "Hors ligne · vu il y a {{ago}}",
-      "offlineSeenJustNow": "Hors ligne · vu à l'instant",
-      "seenAgo": "Vu il y a {{ago}}",
-      "seenJustNow": "Vu à l'instant",
-      "clear": "Effacer",
-      "idle": "Inactif",
-      "results": "Résultats",
-      "needYouCount_one": "{{count}} nécessite votre attention",
-      "needYouCount_many": "{{count}} nécessitent votre attention",
-      "needYouCount_other": "{{count}} nécessitent votre attention"
+      "unread": "Non lu"
     },
     "swipe": {
       "read": "Lu",
-      "unread": "Non lu",
-      "clear": "Effacer"
-    },
-    "activity": {
-      "needsWindow": "Mise à jour impossible. Ouvrez Orca sur {{desktop}}.",
-      "failed": "Impossible de mettre à jour la liste des agents."
+      "unread": "Non lu"
     },
     "filterSheet": {
       "title": "Filtre",
       "activeLabel": "Filtre, filtres actifs : {{count}}",
       "reset": "Réinitialiser",
       "done": "Terminé",
-      "computer": "Ordinateur",
-      "allComputers": "Tous les ordinateurs",
       "show": "Afficher",
       "workers": "Workers"
     }

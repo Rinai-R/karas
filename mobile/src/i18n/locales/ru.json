@@ -3013,8 +3013,7 @@
       "update": "Обновить"
     },
     "emptyState": {
-      "connectComputer": "Подключите компьютер",
-      "openSettingsMobile": "Откройте Orca на компьютере, затем «Настройки → Мобильный доступ»."
+      "connectComputer": "Подключите компьютер"
     },
     "automationsTab": {
       "connectDesktop": "Подключите {{desktop}}, чтобы просматривать и запускать автоматизации.",
@@ -3027,9 +3026,6 @@
       "needsNewerOrca": "Для автоматизаций нужна более новая версия.",
       "loading": "Загрузка автоматизаций…"
     },
-    "listFooter": {
-      "openTasksOn": "Открыть задачи на сервере"
-    },
     "listHeader": {
       "computersHeading": "Компьютеры"
     },
@@ -3038,8 +3034,7 @@
       "tryAgain": "Попробуйте ещё раз.",
       "removeComputerFailed": "Не удалось удалить сервер",
       "removeComputerTitle": "Удалить сервер",
-      "removeComputerMessage": "Удалить «{{name}}»? Позже его можно подключить снова.",
-      "sameNetworkOnly": "Подключается только в той же сети Wi-Fi или через Tailscale. Чтобы подключаться откуда угодно, войдите в учётную запись на компьютере и выполните сопряжение заново"
+      "removeComputerMessage": "Удалить «{{name}}»? Позже его можно подключить снова."
     },
     "stats": {
       "agentTime": "Время агентов",
@@ -3052,7 +3047,6 @@
     },
     "tabs": {
       "automations": "Автоматизации",
-      "feed": "Лента",
       "usage": "Расход",
       "agents": "Агенты",
       "bots": "Боты",
@@ -3070,19 +3064,7 @@
       "addAccountsOnComputer": "Добавьте учётные записи в разделе «Настройки → Учётные записи» в приложении на компьютере.",
       "openComputerAccountsHint": "Открывает учётные записи этого компьютера"
     },
-    "bottomBar": {
-      "newWorkspace": "Новое рабочее пространство"
-    },
-    "sections": {
-      "tasks": "Задачи"
-    },
-    "activeAgents": {
-      "heading": "Активные",
-      "seeAll": "Показать всех агентов"
-    },
     "bots": {
-      "noBotsTitle": "Ботов пока нет",
-      "seeAll": "Показать всех ботов",
       "offOneBody": "Чтобы включить их, откройте Orca на {{host}} и перейдите в «Настройки › Боты › Включить ботов».",
       "offServerBody": "Чтобы включить их, откройте Orca на {{desktop}} и перейдите в «Настройки › Боты › Включить ботов на {{host}}».",
       "offManyTitle": "Боты выключены на ваших компьютерах",
@@ -3105,7 +3087,6 @@
         "items_many": "{{count}} элементов",
         "items_other": "{{count}} элемента"
       },
-      "pairComputer": "Сопрягите компьютер, чтобы увидеть здесь его ботов.",
       "needsNewerOrca": "Для ботов нужна более новая версия.",
       "search": "Поиск ботов",
       "filterNeedsYou": "Только требующие вашего внимания",
@@ -10000,105 +9981,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} не в сети",
-      "offlineMessage": "Подключитесь к нему заново, чтобы открыть этого агента.",
-      "actions": "Действия для {{title}}",
-      "workers_one": "{{count}} исполнитель",
-      "workers_other": "{{count}} исполнителя",
-      "workers_few": "{{count}} исполнителя",
-      "workers_many": "{{count}} исполнителей",
-      "noMatches": "Нет агентов по запросу «{{query}}»",
-      "emptyTitle": "Нет запущенных агентов",
-      "emptyBody": "Запустите агента в любом рабочем пространстве, и он появится здесь.",
-      "unread": "Не прочитано",
-      "hideWorkers": "Скрыть: {{workers}}",
-      "showWorkers": "Показать: {{workers}}",
-      "pairComputer": "Сопрягите компьютер, чтобы увидеть здесь его агентов.",
-      "noComputerTitle": "Нет подключённого компьютера",
-      "noComputerBody": "Агенты появятся здесь, когда подключится компьютер.",
-      "loading": "Загрузка агентов…",
-      "showMore": "Показать ещё {{shown}}",
-      "remaining": "Осталось {{left}}",
-      "showMoreWorkspaces_one": "Показать ещё {{count}} рабочее пространство",
-      "showMoreWorkspaces_few": "Показать ещё {{count}} рабочих пространства",
-      "showMoreWorkspaces_many": "Показать ещё {{count}} рабочих пространств",
-      "showMoreWorkspaces_other": "Показать ещё {{count}} рабочих пространств",
-      "showMoreProjects_one": "Показать ещё {{count}} проект",
-      "showMoreProjects_few": "Показать ещё {{count}} проекта",
-      "showMoreProjects_many": "Показать ещё {{count}} проектов",
-      "showMoreProjects_other": "Показать ещё {{count}} проектов",
-      "showMoreAgents_one": "Показать ещё {{count}} агента",
-      "showMoreAgents_few": "Показать ещё {{count}} агента",
-      "showMoreAgents_many": "Показать ещё {{count}} агентов",
-      "showMoreAgents_other": "Показать ещё {{count}} агентов",
-      "showMoreComputers_one": "Показать ещё {{count}} компьютер",
-      "showMoreComputers_few": "Показать ещё {{count}} компьютера",
-      "showMoreComputers_many": "Показать ещё {{count}} компьютеров",
-      "showMoreComputers_other": "Показать ещё {{count}} компьютеров"
-    },
-    "actions": {
-      "offlineHint": "Его компьютер не в сети.",
-      "open": "Открыть",
-      "goToWorkspace": "Перейти к рабочему пространству",
-      "copyTitle": "Скопировать название",
-      "copied": "Скопировано",
-      "copyFailed": "Не удалось скопировать название",
-      "markRead": "Отметить как прочитанное",
-      "markUnread": "Отметить как непрочитанное",
-      "clear": "Убрать из списка"
-    },
-    "groupBy": {
-      "status": "Статус",
-      "workspace": "Рабочее пространство",
-      "project": "Проект",
-      "agent": "Агент",
-      "computer": "Компьютер"
-    },
-    "options": {
-      "groupBy": "Группировать по",
-      "showWorkers": "Показывать агентов-исполнителей",
-      "unreadOnly": "Только непрочитанные",
-      "markAllRead": "Отметить все прочитанными",
-      "clearFinished": "Убрать завершённые",
-      "more": "Ещё"
-    },
-    "search": {
-      "placeholder": "Поиск агентов"
-    },
-    "sections": {
-      "needsYou": "Ждёт вас",
-      "failed": "Ошибка",
-      "working": "Работает",
-      "done": "Готово",
-      "offline": "Не в сети",
-      "offlineSeenAgo": "Не в сети · был {{ago}} назад",
-      "offlineSeenJustNow": "Не в сети · был только что",
-      "seenAgo": "Был {{ago}} назад",
-      "seenJustNow": "Был только что",
-      "clear": "Убрать",
-      "idle": "В ожидании",
-      "results": "Результаты",
-      "needYouCount_one": "{{count}} ждёт вас",
-      "needYouCount_few": "{{count}} ждут вас",
-      "needYouCount_many": "{{count}} ждут вас",
-      "needYouCount_other": "{{count}} ждут вас"
+      "unread": "Не прочитано"
     },
     "swipe": {
       "read": "Прочитано",
-      "unread": "Не прочитано",
-      "clear": "Убрать"
-    },
-    "activity": {
-      "needsWindow": "Не удалось обновить. Откройте Orca на {{desktop}}.",
-      "failed": "Не удалось обновить список агентов."
+      "unread": "Не прочитано"
     },
     "filterSheet": {
       "title": "Фильтр",
       "activeLabel": "Фильтр, активно: {{count}}",
       "reset": "Сбросить",
       "done": "Готово",
-      "computer": "Компьютер",
-      "allComputers": "Все компьютеры",
       "show": "Показать",
       "workers": "Исполнители"
     }

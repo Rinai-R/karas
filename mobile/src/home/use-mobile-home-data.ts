@@ -1,19 +1,13 @@
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  notifyManager,
   replaceEqualDeep,
   useQueries,
   useQueryClient,
   type QueryObserverResult
 } from '@tanstack/react-query'
 import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src/index'
-import {
-  countAgentsNeedingYouByHost,
-  selectAgentsNeedingYou,
-  type AgentListInput
-} from '../agents/agent-list-rows'
-import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
+import { countAgentsNeedingYouByHost, selectAgentsNeedingYou } from '../agents/agent-list-rows'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import {
@@ -42,7 +36,6 @@ import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
-import { useHomeActiveAgents } from './use-home-active-agents'
 import { hydrateHomeTabHosts } from './tabs/home-tab-host'
 import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries'
 import { useHomeWorktreeInfo } from './use-home-wsl-agents'
@@ -91,11 +84,7 @@ export function useMobileHomeData() {
     [hostLastConnected]
   )
 
-  const storedCountsSettled = useHomeStoredCountsRestore(
-    queryClient,
-    hostCatalog,
-    hostCatalogLoaded
-  )
+  useHomeStoredCountsRestore(queryClient, hostCatalog)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
@@ -193,13 +182,12 @@ export function useMobileHomeData() {
 
   const sortedHosts = useMemo(() => sortHostsByLastConnected(hosts), [hosts])
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
-  // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
+  // One clock for every agent count, so the bots and each computer agree.
   const now = useNow(30_000, homeFocused)
-  // A write's read is fresh, not one already out: that one may predate the write it must carry. The cached
-  // rows stay its delta base, so the desktop answers with only what changed. Pull to refresh joins a read
-  // already out instead, so it never cancels the one a write awaits.
+  // The cached rows stay the read's delta base, so the desktop answers with only what changed. Pull to
+  // refresh joins a read already out instead of cancelling it.
   const refetchHostAgents = useCallback(
-    async (hostId: string, cancelRefetch = true): Promise<void> => {
+    async (hostId: string): Promise<void> => {
       const entry = allClientsRef.current.find((candidate) => candidate.hostId === hostId)
       if (entry?.client.getState() !== 'connected') {
         return
@@ -207,11 +195,9 @@ export function useMobileHomeData() {
       await queryClient
         .refetchQueries(
           { queryKey: homeWorktreeCountsKey(hostId), exact: true },
-          { cancelRefetch, throwOnError: false }
+          { cancelRefetch: false, throwOnError: false }
         )
         .catch(() => undefined)
-      // Resolves once observers hold the answer, so the write's guess isn't dropped a frame early.
-      await new Promise<void>((resolve) => notifyManager.schedule(resolve))
     },
     [queryClient]
   )
@@ -230,7 +216,7 @@ export function useMobileHomeData() {
         }
         // Pull-to-refresh also recovers missed active WSL relayHostRowsChanged notices or failed row reads.
         await Promise.all([
-          refetchHostAgents(entry.hostId, false),
+          refetchHostAgents(entry.hostId),
           queryClient.refetchQueries(
             { queryKey: [...hostScopeKey(entry.hostId), homeWslHostsQuery.family], type: 'active' },
             { cancelRefetch: false, throwOnError: false }
@@ -246,22 +232,13 @@ export function useMobileHomeData() {
       })
     )
   }, [queryClient, refetchHostAgents])
-  const agentActivity = useAgentActivityWrites(allClients, refetchHostAgents)
-  const { pendingActivity } = agentActivity
-  const agentList = useMemo<AgentListInput>(
-    () => ({
-      hosts: sortedHosts,
-      hostStates,
-      worktreeInfo,
-      now,
-      pendingActivity
-    }),
-    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
-  )
-  const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
+  // Each computer's row in the computers sheet says how many of its agents wait on you.
   const needsYouByHost = useMemo(
-    () => countAgentsNeedingYouByHost(agentsNeedingYou),
-    [agentsNeedingYou]
+    () =>
+      countAgentsNeedingYouByHost(
+        selectAgentsNeedingYou({ hosts: sortedHosts, hostStates, worktreeInfo, now })
+      ),
+    [sortedHosts, hostStates, worktreeInfo, now]
   )
   const connectedHosts = useMemo(
     () => sortedHosts.filter((host) => hostStates[host.id] === 'connected'),
@@ -280,12 +257,6 @@ export function useMobileHomeData() {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
-  const { activeAgents, activeRowsExpected } = useHomeActiveAgents(
-    agentList,
-    autoConnectHostIds,
-    hostAttempts,
-    unreachableHosts
-  )
   const bots = useHomeBots({
     homeHosts,
     hosts: sortedHosts,
@@ -299,22 +270,11 @@ export function useMobileHomeData() {
   return {
     ...connections,
     accountsByHost,
-    applyAgentActivity: agentActivity.apply,
-    activeAgents,
-    activeRowsExpected,
     bots,
-    agentList,
-    agentsNeedingYou,
     connectedHosts,
     hostCatalog,
     hostCatalogAuthoritative,
     hostCatalogLoaded,
-    // Feed's lists draw once every computer's counts are known (stored or live) or the store settles.
-    homeListsReady:
-      hostCatalogLoaded &&
-      (hostCatalog.length === 0 ||
-        storedCountsSettled ||
-        sortedHosts.every((host) => worktreeInfo[host.id] !== undefined)),
     hostConnections,
     hostsConnecting,
     needsYouByHost,

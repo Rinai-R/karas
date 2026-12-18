@@ -21,6 +21,13 @@ const darkColors = {
   groupedPage: '#0a0a0a',
   // A translucent grey that reads on any surface: off switches, and chips or picked segments on a sheet group.
   translucentFill: 'rgba(120, 120, 128, 0.36)',
+  // Chrome floating over a scrolling page (Home's tab bar): the panel colour, letting a little through.
+  floatingChromeFill: 'rgba(23, 23, 23, 0.92)',
+  // Over a blur the chrome is a thin veil of the panel colour; over refracting glass, thinner still.
+  glassVeil: 'rgba(23, 23, 23, 0.55)',
+  glassVeilClear: 'rgba(23, 23, 23, 0.3)',
+  // The rim light refracting glass draws along its edge (#rrggbbaa, read by the native side).
+  glassRim: '#ffffff33',
   // --chat-composer-surface painted over --chat-canvas, and --chat-composer-border.
   composerSurface: '#1f1f1f',
   composerBorder: 'rgba(250, 250, 250, 0.09)',
@@ -142,6 +149,10 @@ const lightColors: MobilePalette = {
   // Grey under white groups, as iOS does; on white the groups vanish.
   groupedPage: '#f5f5f5',
   translucentFill: 'rgba(120, 120, 128, 0.16)',
+  floatingChromeFill: 'rgba(255, 255, 255, 0.92)',
+  glassVeil: 'rgba(255, 255, 255, 0.55)',
+  glassVeilClear: 'rgba(255, 255, 255, 0.3)',
+  glassRim: '#ffffffb3',
   composerSurface: '#ffffff',
   composerBorder: 'rgba(10, 10, 10, 0.11)',
   composerControl: '#f5f5f5',

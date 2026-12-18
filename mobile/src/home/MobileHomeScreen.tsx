@@ -1,50 +1,38 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { Alert, BackHandler, View } from 'react-native'
+import { Search } from 'lucide-react-native'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Alert, BackHandler, View, type HostInstance } from 'react-native'
+import { GlassTarget } from '../../modules/orca-glass/src'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
-import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
-import { ConfirmModal } from '../components/sheets/ConfirmModal'
-import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
-import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
-import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { AgentSpinnerActiveContext } from '../agents/presentation/agent-spinner-visibility'
-import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import {
-  useDisconnectHostClient,
-  useForceReconnect,
-  useForgetHostClient
-} from '../transport/connection/host-client-hooks'
-import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
-import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
-import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
-import { loadHostCatalog } from '../host-catalog/host-store'
-import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
-import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
-import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
-import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
+import { MobileAddComputerSheet } from './MobileAddComputerSheet'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
-import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
+import {
+  MobileHomeBotsBottomBar,
+  NEW_HOME_BOTS_SEARCH,
+  type HomeBotsSearch
+} from './tabs/MobileHomeBotsBottomBar'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
+import { MobileHomeComputersTab } from './tabs/MobileHomeComputersTab'
+import { MobileHomeSettingsTab } from './tabs/MobileHomeSettingsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
-import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
-import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
+import { MobileHomeTabBar, MobileHomeTabBarKey } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
@@ -56,122 +44,68 @@ export function MobileHomeScreen() {
   const data = useMobileHomeData()
   useHomeSparePage(data.hostCatalogLoaded ? data.sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
-  const openMobileHostEdit = useOpenMobileHostEdit()
-  const openMobileTasks = useOpenMobileTasks()
   const openMobileAutomations = useOpenMobileAutomations()
   const openMobileAccounts = useOpenMobileAccounts()
-  const disconnectHostClient = useDisconnectHostClient()
-  const forgetHostClient = useForgetHostClient()
-  const queryClient = useQueryClient()
-  const forceReconnectHost = useForceReconnect()
-  const [actionTarget, setActionTarget] = useState<HostProfile | null>(null)
-  const [confirmRemove, setConfirmRemove] = useState<{ id: string; name: string } | null>(null)
-  const [tab, setTab] = useState<HomeTabId>('feed')
+  const [tab, setTab] = useState<HomeTabId>('bots')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
-  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
+  const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['bots']))
   const [automationsHostId, setAutomationsHostId] = useState<string | null>(null)
   const [newBotOpen, setNewBotOpen] = useState(false)
+  const [addComputerOpen, setAddComputerOpen] = useState(false)
+  // Open while the search bar shows in place of the tab bar, on Bots only.
+  const [botsSearch, setBotsSearch] = useState<HomeBotsSearch | null>(null)
   const openBotHome = useOpenBotHome({ standalone: true })
   const [tabBarHeight, setTabBarHeight] = useState(0)
-  const [agentsBarHeight, setAgentsBarHeight] = useState(0)
-  const [botsBarHeight, setBotsBarHeight] = useState(0)
+  const [searchBarHeight, setSearchBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
+  // The tabs' pages, which the floating bar's glass shows through.
+  const pagesRef = useRef<HostInstance>(null)
   useFocusEffect(
     useCallback(() => {
       setFocused(true)
       return () => setFocused(false)
     }, [])
   )
-  // What Home's bottom chrome covers: the tab bar, plus the Agents or Bots bar above it.
-  const bottomCovered =
-    tabBarHeight + (tab === 'agents' ? agentsBarHeight : tab === 'bots' ? botsBarHeight : 0)
+  const searching = tab === 'bots' && botsSearch !== null
+  // What Home's bottom chrome covers: the floating tab bar, or the search bar in its place.
+  const bottomCovered = searching ? searchBarHeight : tabBarHeight
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
-  const agentActions = useAgentListRowActions(
-    bottomCovered,
-    data.sortedHosts,
-    data.applyAgentActivity
-  )
 
   const selectTab = useCallback((next: HomeTabId) => {
     setTab(next)
     setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])))
   }, [])
 
-  // Android Back from another tab returns to Feed before it leaves the app.
+  // Android Back closes the search, then returns to Bots, before it leaves the app.
   useFocusEffect(
     useCallback(() => {
-      if (tab === 'feed') {
+      if (tab === 'bots' && botsSearch === null) {
         return undefined
       }
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-        selectTab('feed')
+        if (tab === 'bots') {
+          setBotsSearch(null)
+        } else {
+          selectTab('bots')
+        }
         return true
       })
       return () => subscription.remove()
-    }, [selectTab, tab])
+    }, [botsSearch, selectTab, tab])
   )
 
-  // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
-  const { router, setHostCatalog } = data
-  const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
-  const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
+  const { router } = data
 
-  const openHost = useCallback(
-    (host: HostCatalogEntry) => {
-      if (host.credentialStatus === 'missing') {
-        router.push('/pair-scan')
-      } else if (host.credentialStatus === 'temporarily-unavailable') {
-        void loadHostCatalog()
-          .then(setHostCatalog)
-          .catch(() =>
-            Alert.alert(
-              t('home.screen.pairingCheckFailed', 'Could not check pairing'),
-              t('home.screen.tryAgain', 'Please try again.')
-            )
-          )
-      } else {
-        router.push(`/h/${host.id}`)
-      }
-    },
-    [router, setHostCatalog, t]
-  )
-
-  const openHostActions = useCallback((host: HostCatalogEntry) => {
-    triggerMediumImpact()
-    if (host.profile) {
-      setActionTarget(host.profile)
-    } else {
-      setConfirmRemove(host)
-    }
-  }, [])
-
-  const openTasks = useCallback((hostId: string) => openMobileTasks(hostId), [openMobileTasks])
   const openAutomations = useCallback(
     (hostId: string) => openMobileAutomations(hostId),
     [openMobileAutomations]
   )
 
-  async function handleRemove(): Promise<void> {
-    if (!confirmRemove) {
-      return
-    }
-    const host = confirmRemove
-    try {
-      await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
-      setConfirmRemove(null)
-      data.setHostCatalog(await loadHostCatalog())
-    } catch {
-      setConfirmRemove(host)
-      triggerError()
-      Alert.alert(
-        t('home.screen.removeComputerFailed', 'Couldn’t remove computer'),
-        t('home.screen.tryAgain', 'Please try again.')
-      )
-    }
-  }
-
   const pairDesktop = useCallback(() => router.push('/pair-scan'), [router])
+  const openComputers = useCallback(() => selectTab('computers'), [selectTab])
+  const openAddComputer = useCallback(() => setAddComputerOpen(true), [])
+  const closeAddComputer = useCallback(() => setAddComputerOpen(false), [])
   const pastePairingCode = useCallback(
     (code: string) => {
       handOffPastedPairingCode(code)
@@ -179,7 +113,6 @@ export function MobileHomeScreen() {
     },
     [router]
   )
-  const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
     (row: HomeBotRow, paneKey?: string) =>
       // A shared agent opens while its owner's computer is away: its page says so.
@@ -210,191 +143,138 @@ export function MobileHomeScreen() {
       allClients.find((entry) => entry.hostId === pairedHostId)?.client ?? null,
     [allClients]
   )
-  const actionTargetPath = actionTarget ? data.hostConnections[actionTarget.id]?.path : undefined
-  const actionTargetConnected =
-    actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
   const automationsHostConnected =
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
-  const newWorkspace = () =>
-    data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
-  const feedHasFab = data.connectedHosts.length > 0
   const automationsHasFab = automationsHostId != null && automationsHostConnected
-  // + shows only where it can work: Feed with a computer connected, Automations on a connected one.
+  // + shows only where it can work: Automations on a connected computer.
   const fab =
-    tab === 'feed' && feedHasFab
-      ? { label: t('home.bottomBar.newWorkspace', 'New workspace'), onPress: newWorkspace }
-      : tab === 'automations' && automationsHasFab
-        ? {
-            label: t('home.automationsTab.newAutomation', 'New automation'),
-            onPress: () => openMobileAutomations(automationsHostId, { create: true })
-          }
-        : null
-  // Per-tab FAB clearance keeps scrolled controls clear without re-rendering other tabs on switch.
-  const feedBottomInset = spacing.xl + (feedHasFab ? FAB_CLEARANCE : 0)
-  const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
+    tab === 'automations' && automationsHasFab
+      ? {
+          label: t('home.automationsTab.newAutomation', 'New automation'),
+          onPress: () => openMobileAutomations(automationsHostId, { create: true })
+        }
+      : null
+  // The tab bar floats over the page: every tab's list scrolls clear of it.
+  const pageBottomInset = spacing.xl + tabBarHeight
+  const automationsBottomInset = pageBottomInset + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   return (
-    // Agent rows swipe; no gesture root sits above Home.
+    // Rows and sheets drag; no gesture root sits above Home.
     <GestureHandlerRootView style={styles.fill}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.fill}>
-          {HOME_TABS.map((id) =>
-            visitedTabs.has(id) ? (
-              <HomeTabPane key={id} visible={id === tab} spinnerActive={focused && id === tab}>
-                {id === 'feed' ? (
-                  <MobileHomeFeedTab
-                    data={data}
-                    bottomInset={feedBottomInset}
-                    agentHandlers={agentActions.handlers}
-                    onSeeAllAgents={seeAllAgents}
-                    onOpenBot={openBot}
-                    onSeeAllBots={seeAllBots}
-                    onOpenHost={openHost}
-                    onOpenHostActions={openHostActions}
-                    onPairDesktop={pairDesktop}
-                    onPastePairingCode={pastePairingCode}
-                    onOpenTasks={openTasks}
-                    onOpenSettings={openSettings}
-                    active={id === tab}
-                  />
-                ) : id === 'bots' ? (
-                  <MobileHomeBotsTab
-                    data={data}
-                    bottomInset={spacing.xl}
-                    active={id === tab}
-                    onBarHeightChange={setBotsBarHeight}
-                    onNewBot={canCreateBot ? openNewBot : undefined}
-                    onOpenBot={openBot}
-                  />
-                ) : id === 'agents' ? (
-                  <MobileHomeAgentsTab
-                    data={data}
-                    handlers={agentActions.handlers}
-                    active={id === tab}
-                    onBarHeightChange={setAgentsBarHeight}
-                    onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
-                  />
-                ) : id === 'usage' ? (
-                  <MobileHomeUsageTab
-                    active={id === tab}
-                    hosts={data.sortedHosts}
-                    connectedHosts={data.connectedHosts}
-                    hostCatalog={data.hostCatalog}
-                    hostCatalogLoaded={data.hostCatalogLoaded}
-                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
-                    hostStates={data.hostStates}
-                    accountsByHost={data.accountsByHost}
-                    stats={data.stats}
-                    bottomInset={spacing.xl}
-                    onOpenAccounts={openMobileAccounts}
-                  />
-                ) : (
-                  <MobileHomeAutomationsTab
-                    active={id === tab}
-                    hosts={data.sortedHosts}
-                    connectedHosts={data.connectedHosts}
-                    hostCatalog={data.hostCatalog}
-                    hostCatalogLoaded={data.hostCatalogLoaded}
-                    hostCatalogAuthoritative={data.hostCatalogAuthoritative}
-                    hostStates={data.hostStates}
-                    bottomInset={automationsBottomInset}
-                    onOpenAutomations={openAutomations}
-                    onHostChange={setAutomationsHostId}
-                  />
-                )}
-              </HomeTabPane>
-            ) : null
-          )}
+          <GlassTarget ref={pagesRef} style={styles.fill}>
+            {HOME_TABS.map((id) =>
+              visitedTabs.has(id) ? (
+                <HomeTabPane key={id} visible={id === tab} spinnerActive={focused && id === tab}>
+                  {id === 'bots' ? (
+                    <MobileHomeBotsTab
+                      data={data}
+                      bottomInset={searching ? spacing.xl + searchBarHeight : pageBottomInset}
+                      active={id === tab}
+                      search={botsSearch}
+                      onSearchChange={setBotsSearch}
+                      onNewBot={canCreateBot ? openNewBot : undefined}
+                      onOpenBot={openBot}
+                      onOpenComputers={openComputers}
+                      onAddComputer={openAddComputer}
+                    />
+                  ) : id === 'computers' ? (
+                    <MobileHomeComputersTab
+                      data={data}
+                      bottomInset={pageBottomInset}
+                      onAddComputer={openAddComputer}
+                    />
+                  ) : id === 'settings' ? (
+                    <MobileHomeSettingsTab bottomInset={pageBottomInset} />
+                  ) : id === 'usage' ? (
+                    <MobileHomeUsageTab
+                      active={id === tab}
+                      hosts={data.sortedHosts}
+                      connectedHosts={data.connectedHosts}
+                      hostCatalog={data.hostCatalog}
+                      hostCatalogLoaded={data.hostCatalogLoaded}
+                      hostCatalogAuthoritative={data.hostCatalogAuthoritative}
+                      hostStates={data.hostStates}
+                      accountsByHost={data.accountsByHost}
+                      stats={data.stats}
+                      bottomInset={pageBottomInset}
+                      onOpenAccounts={openMobileAccounts}
+                    />
+                  ) : (
+                    <MobileHomeAutomationsTab
+                      active={id === tab}
+                      hosts={data.sortedHosts}
+                      connectedHosts={data.connectedHosts}
+                      hostCatalog={data.hostCatalog}
+                      hostCatalogLoaded={data.hostCatalogLoaded}
+                      hostCatalogAuthoritative={data.hostCatalogAuthoritative}
+                      hostStates={data.hostStates}
+                      bottomInset={automationsBottomInset}
+                      onOpenAutomations={openAutomations}
+                      onHostChange={setAutomationsHostId}
+                    />
+                  )}
+                </HomeTabPane>
+              ) : null
+            )}
+          </GlassTarget>
           <MobileHomeFab
             visible={fab != null}
             accessibilityLabel={fab?.label ?? ''}
-            bottom={spacing.lg}
+            bottom={spacing.lg + tabBarHeight}
             onPress={() => fab?.onPress()}
           />
+          {searching ? (
+            <View style={styles.searchBar}>
+              <MobileHomeBotsBottomBar
+                search={botsSearch}
+                onSearchChange={setBotsSearch}
+                onClose={() => setBotsSearch(null)}
+                bottomInset={insets.bottom}
+                onCoveredHeightChange={setSearchBarHeight}
+              />
+            </View>
+          ) : (
+            <View
+              style={[styles.dock, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}
+              onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}
+              pointerEvents="box-none"
+            >
+              <HomeTabBarUnderKeyboard focused={focused}>
+                <View style={styles.dockRow}>
+                  <MobileHomeTabBar
+                    glassTarget={pagesRef}
+                    tabs={HOME_TABS}
+                    active={tab}
+                    botsBadge={data.bots.needsYou}
+                    onSelect={selectTab}
+                  />
+                  {tab === 'bots' && data.hostCatalog.length > 0 ? (
+                    <MobileHomeTabBarKey
+                      glassTarget={pagesRef}
+                      icon={Search}
+                      accessibilityLabel={t('home.bots.search', 'Search bots')}
+                      onPress={() => setBotsSearch(NEW_HOME_BOTS_SEARCH)}
+                    />
+                  ) : null}
+                </View>
+              </HomeTabBarUnderKeyboard>
+            </View>
+          )}
         </View>
-        <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
-          <HomeTabBarUnderKeyboard focused={focused}>
-            <MobileHomeTabBar
-              tabs={HOME_TABS}
-              active={tab}
-              bottomInset={insets.bottom}
-              agentsBadge={data.agentsNeedingYou.length}
-              botsBadge={data.bots.needsYou}
-              onSelect={selectTab}
-            />
-          </HomeTabBarUnderKeyboard>
-        </View>
-        {agentActions.sheet}
+        <MobileAddComputerSheet
+          visible={addComputerOpen}
+          onClose={closeAddComputer}
+          onScanCode={pairDesktop}
+          onConnectDirect={pastePairingCode}
+        />
         <HomeNewBotSheet
           visible={newBotOpen}
           bots={bots}
           clientOf={clientOf}
           onClose={() => setNewBotOpen(false)}
-        />
-        <ActionSheetModal
-          visible={actionTarget != null}
-          title={actionTarget?.name}
-          message={
-            actionTarget
-              ? [
-                  [
-                    actionTargetConnected && actionTargetPath
-                      ? mobileConnectionPathLabel(actionTargetPath, t)
-                      : null,
-                    hostEndpointLabel(actionTarget.endpoint, t)
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                  // The why behind a row's "same Wi-Fi only".
-                  actionTarget.relay
-                    ? null
-                    : t(
-                        'home.screen.sameNetworkOnly',
-                        'Connects on the same Wi-Fi or Tailscale. To connect from anywhere, sign in to Orca on your computer and pair again.'
-                      )
-                ]
-                  .filter(Boolean)
-                  .join('\n')
-              : undefined
-          }
-          actions={getHostListActionSheetActions({
-            host: actionTarget,
-            state: actionTarget
-              ? resolveHomeHostConnectionState(
-                  actionTarget.id,
-                  data.hostStates[actionTarget.id],
-                  data.autoConnectHostIds
-                )
-              : 'disconnected',
-            hasEverConnected: actionTarget
-              ? (data.hostLastConnected[actionTarget.id] ?? null) != null
-              : false,
-            onDismiss: () => setActionTarget(null),
-            onReconnect: (hostId) => void forceReconnectHost?.(hostId),
-            onDisconnect: disconnectHostClient,
-            onDiagnostics: (hostId) =>
-              data.router.push({ pathname: '/connection-log', params: { hostId } }),
-            onEdit: openMobileHostEdit,
-            onRemove: (host) => setConfirmRemove(host),
-            t
-          })}
-          onClose={() => setActionTarget(null)}
-        />
-        <ConfirmModal
-          visible={confirmRemove != null}
-          title={t('home.screen.removeComputerTitle', 'Remove computer')}
-          message={t(
-            'home.screen.removeComputerMessage',
-            'Remove “{{name}}”? You can pair it again later.',
-            {
-              name: confirmRemove?.name
-            }
-          )}
-          confirmLabel={t('common.remove', 'Remove')}
-          destructive
-          onConfirm={() => void handleRemove()}
-          onCancel={() => setConfirmRemove(null)}
         />
       </SafeAreaView>
     </GestureHandlerRootView>
@@ -424,5 +304,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Settings' grouped grey, so Home's white groups read in light.
   container: { flex: 1, backgroundColor: colors.groupedPage },
   fill: { flex: 1 },
-  hidden: { display: 'none' }
+  hidden: { display: 'none' },
+  // The tab bar and its search key float over the page's last rows.
+  dock: {
+    position: 'absolute',
+    left: spacing.md,
+    right: spacing.md,
+    bottom: 0
+  },
+  dockRow: { flexDirection: 'row', gap: spacing.sm },
+  searchBar: { position: 'absolute', left: 0, right: 0, bottom: 0 }
 }))

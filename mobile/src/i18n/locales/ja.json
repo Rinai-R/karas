@@ -2867,8 +2867,7 @@
       "updateAccessibilityLabel": "Orca {{version}} が利用可能です。タップして更新してください。"
     },
     "emptyState": {
-      "connectComputer": "コンピュータを接続",
-      "openSettingsMobile": "コンピュータで Orca を開き、「設定」→「モバイル」に進んでください。"
+      "connectComputer": "コンピュータを接続"
     },
     "automationsTab": {
       "connectDesktop": "自動化を表示・実行するには、{{desktop}} に接続してください。",
@@ -2881,9 +2880,6 @@
       "needsNewerOrca": "自動化を使うには、バージョンの更新が必要です。",
       "loading": "自動化を読み込み中…"
     },
-    "listFooter": {
-      "openTasksOn": "タスクを開くホスト"
-    },
     "listHeader": {
       "computersHeading": "デスクトップ"
     },
@@ -2892,14 +2888,7 @@
       "tryAgain": "再試行してください。",
       "removeComputerFailed": "ホストを削除できませんでした",
       "removeComputerTitle": "ホストを削除",
-      "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。",
-      "sameNetworkOnly": "同じ Wi-Fi または Tailscale でのみ接続できます。どこからでも接続するには、デスクトップでサインインしてもう一度ペアリングしてください"
-    },
-    "bottomBar": {
-      "newWorkspace": "新規ワークスペース"
-    },
-    "sections": {
-      "tasks": "タスク"
+      "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。"
     },
     "stats": {
       "agentTime": "Agent 時間",
@@ -2912,7 +2901,6 @@
     },
     "tabs": {
       "automations": "自動化",
-      "feed": "フィード",
       "usage": "使用状況",
       "agents": "Agent",
       "bots": "Bots",
@@ -2930,13 +2918,7 @@
       "addAccountsOnComputer": "デスクトップの「設定」→「アカウント」からアカウントを追加してください。",
       "openComputerAccountsHint": "このデスクトップのアカウントを開きます"
     },
-    "activeAgents": {
-      "heading": "アクティブ",
-      "seeAll": "すべての Agent を表示"
-    },
     "bots": {
-      "noBotsTitle": "ボットはまだありません",
-      "seeAll": "すべてのボットを表示",
       "offOneBody": "オンにするには、{{host}} で Orca を開き、「設定」›「Bots」›「ボットを有効にする」に進んでください。",
       "offServerBody": "オンにするには、{{desktop}} で Orca を開き、「設定」›「Bots」›「{{host}} でボットを有効にする」に進んでください。",
       "offManyTitle": "コンピュータでボットがオフになっています",
@@ -2951,7 +2933,6 @@
         "workers_one": "{{count}} 個のワーカー",
         "items_one": "{{count}} 件の項目"
       },
-      "pairComputer": "コンピュータとペアリングすると、そのコンピュータのボットがここに表示されます。",
       "needsNewerOrca": "ボットを使うには、バージョンの更新が必要です。",
       "search": "ボットを検索",
       "filterNeedsYou": "対応が必要な項目のみ",
@@ -7015,93 +6996,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} はオフラインです",
-      "offlineMessage": "この Agent を開くには、デスクトップを再接続してください。",
-      "actions": "「{{title}}」の操作",
-      "workers_one": "{{count}} 件のワーカー",
-      "workers_other": "{{count}} 件のワーカー",
-      "noMatches": "「{{query}}」に一致する Agent はありません",
-      "emptyTitle": "実行中の Agent はありません",
-      "emptyBody": "いずれかのワークスペースで Agent を開始すると、ここに表示されます。",
-      "unread": "未読",
-      "hideWorkers": "{{workers}} を非表示",
-      "showWorkers": "{{workers}} を表示",
-      "pairComputer": "コンピュータとペアリングすると、そのコンピュータの Agent がここに表示されます。",
-      "noComputerTitle": "接続中のコンピュータはありません",
-      "noComputerBody": "コンピュータが接続されると、Agent がここに表示されます。",
-      "loading": "Agent を読み込み中…",
-      "showMore": "さらに {{shown}} 件を表示",
-      "remaining": "残り {{left}} 件",
-      "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
-      "showMoreWorkspaces_other": "さらに {{count}} 件のワークスペースを表示",
-      "showMoreProjects_one": "さらに {{count}} 件のプロジェクトを表示",
-      "showMoreProjects_other": "さらに {{count}} 件のプロジェクトを表示",
-      "showMoreAgents_one": "さらに {{count}} 件の Agent を表示",
-      "showMoreAgents_other": "さらに {{count}} 件の Agent を表示",
-      "showMoreComputers_one": "さらに {{count}} 台のコンピュータを表示",
-      "showMoreComputers_other": "さらに {{count}} 台のコンピュータを表示"
-    },
-    "actions": {
-      "offlineHint": "デスクトップがオフラインです。",
-      "open": "開く",
-      "goToWorkspace": "ワークスペースに移動",
-      "copyTitle": "タイトルをコピー",
-      "copied": "コピーしました",
-      "copyFailed": "タイトルをコピーできませんでした",
-      "markRead": "既読にする",
-      "markUnread": "未読にする",
-      "clear": "リストから消去"
-    },
-    "groupBy": {
-      "status": "状態",
-      "workspace": "ワークスペース",
-      "project": "プロジェクト",
-      "agent": "Agent",
-      "computer": "コンピュータ"
-    },
-    "options": {
-      "groupBy": "グループ化",
-      "showWorkers": "ワーカー Agent を表示",
-      "unreadOnly": "未読のみ",
-      "markAllRead": "すべて既読にする",
-      "clearFinished": "完了済みをクリア",
-      "more": "その他"
-    },
-    "search": {
-      "placeholder": "Agent を検索"
-    },
-    "sections": {
-      "needsYou": "確認が必要",
-      "failed": "失敗",
-      "working": "作業中",
-      "done": "完了",
-      "offline": "オフライン",
-      "offlineSeenAgo": "オフライン · 最終確認 {{ago}}前",
-      "offlineSeenJustNow": "オフライン · 最終確認 たった今",
-      "seenAgo": "最終確認 {{ago}}前",
-      "seenJustNow": "最終確認 たった今",
-      "clear": "クリア",
-      "idle": "アイドル",
-      "results": "検索結果",
-      "needYouCount_one": "{{count}} 件が確認待ち",
-      "needYouCount_other": "{{count}} 件が確認待ち"
+      "unread": "未読"
     },
     "swipe": {
       "read": "既読",
-      "unread": "未読",
-      "clear": "クリア"
-    },
-    "activity": {
-      "needsWindow": "更新できませんでした。{{desktop}} で Orca を開いてください。",
-      "failed": "Agent 一覧を更新できませんでした。"
+      "unread": "未読"
     },
     "filterSheet": {
       "title": "フィルター",
       "activeLabel": "フィルター、{{count}} 件が有効",
       "reset": "リセット",
       "done": "完了",
-      "computer": "コンピュータ",
-      "allComputers": "すべてのコンピュータ",
       "show": "表示",
       "workers": "ワーカー"
     }

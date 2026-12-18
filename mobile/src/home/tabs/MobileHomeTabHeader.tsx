@@ -24,16 +24,24 @@ export function useMobileHomeTabTitle() {
 export function MobileHomeTabHeader(props: {
   title: string
   tabTitle: MobileHomeTabTitleState
+  /** The page's own title size, for the tab Home opens on. */
+  large?: boolean
   /** At most two NavBarButtons. */
   trailing?: ReactNode
   computer?: HomeTabComputer | null
+  /** A line under the title in place of the computer's. */
+  subtitle?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <NavBarButtonOnSheetContext value={true}>
       <View style={styles.chrome}>
         <View style={styles.row}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
+          <Text
+            style={[styles.title, props.large && styles.titleLarge]}
+            numberOfLines={1}
+            accessibilityRole="header"
+          >
             {props.title}
           </Text>
           {props.trailing ? <View style={styles.trailing}>{props.trailing}</View> : null}
@@ -42,6 +50,8 @@ export function MobileHomeTabHeader(props: {
           <View style={styles.subtitleRow}>
             <MobileHomeTabComputerLine computer={props.computer} />
           </View>
+        ) : props.subtitle ? (
+          <View style={styles.subtitleRow}>{props.subtitle}</View>
         ) : null}
         <Animated.View
           pointerEvents="none"
@@ -72,6 +82,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0
   },
+  titleLarge: type.pageTitle,
   trailing: {
     flexDirection: 'row',
     alignItems: 'center',

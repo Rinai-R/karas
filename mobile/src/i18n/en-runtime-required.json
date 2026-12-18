@@ -24,24 +24,6 @@
       "messages_other": "{{count}} messages"
     }
   },
-  "agents": {
-    "list": {
-      "showMoreAgents_one": "Show {{count}} more agent",
-      "showMoreAgents_other": "Show {{count}} more agents",
-      "showMoreComputers_one": "Show {{count}} more computer",
-      "showMoreComputers_other": "Show {{count}} more computers",
-      "showMoreProjects_one": "Show {{count}} more project",
-      "showMoreProjects_other": "Show {{count}} more projects",
-      "showMoreWorkspaces_one": "Show {{count}} more workspace",
-      "showMoreWorkspaces_other": "Show {{count}} more workspaces",
-      "workers_one": "{{count}} worker",
-      "workers_other": "{{count}} workers"
-    },
-    "sections": {
-      "needYouCount_one": "{{count}} needs you",
-      "needYouCount_other": "{{count}} need you"
-    }
-  },
   "app": {
     "terminalSettings": {
       "previewColumns_one": "{{count}} column",
@@ -888,8 +870,12 @@
         "questions_other": "{{count}} questions",
         "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
-      }
+      },
+      "workersWorking_one": "{{count}} worker working",
+      "workersWorking_other": "{{count}} workers working"
     },
+    "computersOnline_one": "{{count}} computer online",
+    "computersOnline_other": "{{count}} computers online",
     "hostCard": {
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces"
