@@ -6,11 +6,10 @@ import {
   type NativeChatCommandStep
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 import { NativeChatHighlightedCode } from '../../markdown/code/NativeChatHighlightedCode'
-import { NativeChatQuietArc } from '../../motion/NativeChatStreamMotion'
+import { NativeChatRunningArc } from '../../motion/NativeChatStreamMotion'
 
 /**
- * Renders structured per-statement shell execution progress, timing, and error markers
- * (OMP-style live & settled command trace; works for any agent emitting `commandSteps`).
+ * Shows progress, timing and errors for each shell statement reported in `commandSteps`.
  */
 export function NativeChatCommandSteps({
   steps,
@@ -68,7 +67,7 @@ export function NativeChatCommandSteps({
           >
             {isRunning ? (
               <span className="flex h-[1lh] shrink-0 items-center">
-                <NativeChatQuietArc className="size-3 text-chat-warning" />
+                <NativeChatRunningArc className="size-3 text-chat-warning" />
               </span>
             ) : isFailed ? (
               <span className="flex h-[1lh] shrink-0 items-center text-destructive">

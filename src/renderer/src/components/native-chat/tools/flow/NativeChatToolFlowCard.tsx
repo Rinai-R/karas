@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ChevronRight } from 'lucide-react'
-import { NativeChatDrawnCheck, NativeChatQuietArc } from '../../motion/NativeChatStreamMotion'
+import { NativeChatSettleCheck, NativeChatRunningArc } from '../../motion/NativeChatStreamMotion'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -349,11 +349,11 @@ export function NativeChatToolFlowCard({
             ) : null}
             {showsRunning ? (
               <span className="inline-flex items-center gap-1 text-chat-warning">
-                <NativeChatQuietArc className="text-chat-warning" />
+                <NativeChatRunningArc className="text-chat-warning" />
                 <span>{t('components.native-chat.toolFlow.running', 'running')}</span>
               </span>
             ) : chrome.justFinished && !failed ? (
-              <NativeChatDrawnCheck animate />
+              <NativeChatSettleCheck animate />
             ) : null}
             {exitCode !== undefined ? (
               <span className={cn(exitCode !== 0 && 'text-destructive')}>
