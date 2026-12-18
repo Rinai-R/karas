@@ -35,6 +35,8 @@ const darkColors = {
   tabActiveFill: 'rgba(220, 232, 255, 0.12)',
   // Subtle neutral icon container wash on grouped rows.
   iconWellFill: 'rgba(220, 232, 255, 0.08)',
+  // Top-edge highlight inside grouped cards and empty-state medallions.
+  cardTopRim: 'rgba(220, 232, 255, 0.10)',
   // --chat-composer-surface painted over --chat-canvas, and --chat-composer-border.
   composerSurface: '#1D2432',
   composerBorder: 'rgba(220, 232, 255, 0.11)',
@@ -165,6 +167,7 @@ const lightColors: MobilePalette = {
   glassRim: '#ffffffd9',
   tabActiveFill: 'rgba(21, 32, 54, 0.08)',
   iconWellFill: 'rgba(21, 32, 54, 0.055)',
+  cardTopRim: 'rgba(255, 255, 255, 0.92)',
   composerSurface: '#FFFFFF',
   composerBorder: 'rgba(15, 23, 42, 0.10)',
   composerControl: '#E9EEF6',

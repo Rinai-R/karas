@@ -1,4 +1,4 @@
-import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
+import { Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { useEffect, useState, type ComponentType, type RefObject } from 'react'
 import Animated, {
   ReduceMotion,
@@ -112,12 +112,16 @@ function TabButton(props: {
       // A tab is a button, so it dims while held; it never scales.
       style={({ pressed }) => [
         styles.tab,
-        props.selected && { backgroundColor: colors.tabActiveFill },
+        props.selected && {
+          backgroundColor: colors.tabActiveFill,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.borderSubtle
+        },
         pressFeedbackStyle('button', pressed, { fill: colors.translucentFill, reduceMotion: false })
       ]}
     >
       <View style={styles.icon}>
-        <Icon size={24} color={tint} active={props.selected} />
+        <Icon size={22} color={tint} active={props.selected} />
         <TabBadge count={props.badge} />
       </View>
       <Text style={[styles.label, { color: tint }]} numberOfLines={1}>
@@ -182,19 +186,18 @@ const stylesSheet = themedStyleSheet(() => ({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: BAR_PADDING
+    padding: BAR_PADDING
   },
   key: { width: BAR_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   tab: {
     flex: 1,
     height: 44,
-    borderRadius: radii.pill,
+    borderRadius: (BAR_HEIGHT - BAR_PADDING * 2) / 2,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2
   },
-  icon: { width: 30, height: 26, alignItems: 'center', justifyContent: 'center' },
+  icon: { width: 28, height: 24, alignItems: 'center', justifyContent: 'center' },
   label: type.tabLabel,
   // Over the glyph's top-right shoulder, with room past the 30 pt icon box so "99+" never wraps.
   badgeAnchor: {

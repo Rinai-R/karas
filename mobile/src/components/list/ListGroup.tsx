@@ -42,6 +42,7 @@ export function ListGroup({
       <View style={[styles.cards, style]}>
         {rows.map((row) => (
           <View key={String(row.key)} style={[styles.group, shadow]}>
+            <View pointerEvents="none" style={styles.topRim} />
             {row}
           </View>
         ))}
@@ -50,6 +51,7 @@ export function ListGroup({
   }
   return (
     <View style={[styles.group, shadow, style]}>
+      <View pointerEvents="none" style={styles.topRim} />
       {rows.map((row, index) => (
         <Fragment key={String(row.key)}>
           {index > 0 ? <View style={[styles.separator, { marginLeft: separatorInset }]} /> : null}
@@ -74,6 +76,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   groupShadowDark: {
     boxShadow: '0px 6px 22px rgba(3, 6, 14, 0.36)'
+  },
+  topRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: colors.cardTopRim,
+    zIndex: 1
   },
   separator: {
     height: StyleSheet.hairlineWidth,

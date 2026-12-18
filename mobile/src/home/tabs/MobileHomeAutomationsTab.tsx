@@ -88,7 +88,12 @@ export function MobileHomeAutomationsTab(props: {
   })
   return (
     <>
-      <MobileHomeTabHeader title={title} tabTitle={tabTitle} computer={host ? computer : null} />
+      <MobileHomeTabHeader
+        large
+        title={title}
+        tabTitle={tabTitle}
+        computer={host ? computer : null}
+      />
       <ScrollAnimated.ScrollView
         {...tabTitle.scrollProps}
         contentContainerStyle={[

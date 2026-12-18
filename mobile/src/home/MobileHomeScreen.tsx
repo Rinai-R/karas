@@ -233,6 +233,23 @@ export function MobileHomeScreen() {
             bottom={spacing.lg + tabBarHeight}
             onPress={() => fab?.onPress()}
           />
+          {!searching ? (
+            <View
+              pointerEvents="none"
+              style={[styles.bottomFade, { height: 96 + Math.max(insets.bottom, spacing.md) }]}
+            >
+              <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+                <Defs>
+                  <LinearGradient id="homeBottomFade" x1="0" y1="0" x2="0" y2="1">
+                    <Stop offset="0" stopColor={colors.backdropBottom} stopOpacity={0} />
+                    <Stop offset="0.55" stopColor={colors.backdropBottom} stopOpacity={0.78} />
+                    <Stop offset="1" stopColor={colors.backdropBottom} stopOpacity={0.96} />
+                  </LinearGradient>
+                </Defs>
+                <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeBottomFade)" />
+              </Svg>
+            </View>
+          ) : null}
           {searching ? (
             <View style={styles.searchBar}>
               <MobileHomeBotsBottomBar
@@ -319,6 +336,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     right: spacing.md,
     bottom: 0
   },
+  bottomFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   dockRow: { flexDirection: 'row', gap: spacing.sm },
   searchBar: { position: 'absolute', left: 0, right: 0, bottom: 0 }
 }))
