@@ -232,6 +232,8 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'topic add-member',
       'topic post',
       'topic read',
+      'topic status',
+      'topic digest',
       'topic archive'
     ],
     load: async () => (await import('../topics/topic-cli.js')).TOPIC_HANDLERS

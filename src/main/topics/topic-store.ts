@@ -9,13 +9,11 @@ import {
   type TopicAuthor,
   type TopicCreateInput,
   type TopicEventRecord,
-  type TopicListInput,
   type TopicMemberAddInput,
   type TopicMemberRecord,
   type TopicPostInput,
   type TopicReadInput,
-  type TopicRecord,
-  type TopicSummary
+  type TopicRecord
 } from '../../shared/topics/topic-schema'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import {
@@ -27,9 +25,9 @@ import {
   tableRows,
   type TopicEventRow,
   type TopicMemberRow,
-  type TopicRow,
-  type TopicSummaryRow
+  type TopicRow
 } from './topic-store-rows'
+import { TopicViews } from './topic-views'
 
 /** A post as stored, and whether this call stored it or found an earlier attempt's. */
 export type TopicPostOutcome = { event: TopicEventRecord; inserted: boolean }
@@ -41,7 +39,12 @@ function refused(code: 'forbidden' | 'invalid_argument' | 'not_found', message: 
 export class TopicStore {
   private savepointSeq = 0
 
-  constructor(private readonly db: Database.Database) {}
+  /** Members' views of Topics: what they have not seen, open questions, a Topic at a glance. */
+  readonly views: TopicViews
+
+  constructor(private readonly db: Database.Database) {
+    this.views = new TopicViews(db)
+  }
 
   /** The same database, for the wake ledger that writes beside this store. */
   get database(): Database.Database {
@@ -188,13 +191,7 @@ export class TopicStore {
       if (strangers.length > 0) {
         refused('invalid_argument', `Not members of this Topic: ${strangers.join(', ')}.`)
       }
-      // Workers escalate to bots and the person, never wake peer workers directly.
-      if (
-        author.kind === 'worker' &&
-        mentions.some((id) => members.get(id)?.participantKind === 'worker')
-      ) {
-        refused('forbidden', 'Workers cannot @-mention other workers.')
-      }
+      this.views.assertSettlesOpenQuestion(input)
       const seq =
         integerColumn(
           this.db
@@ -208,9 +205,9 @@ export class TopicStore {
         .prepare(
           `INSERT INTO topic_events (
              id, topic_id, seq, author_kind, author_id, kind, digest, body,
-             mentions_json, artifacts_json, client_message_id, created_at
+             mentions_json, artifacts_json, resolves_seq, client_message_id, created_at
            )
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           id,
@@ -223,6 +220,7 @@ export class TopicStore {
           input.body,
           JSON.stringify(mentions),
           JSON.stringify(input.artifacts ?? []),
+          input.resolvesSeq ?? null,
           input.clientMessageId ?? null,
           now
         )
@@ -242,44 +240,9 @@ export class TopicStore {
     })
   }
 
-  listTopics(input: TopicListInput = {}): TopicSummary[] {
-    const conditions: string[] = []
-    const params: string[] = []
-    if (input.ownerBotId) {
-      conditions.push('t.owner_bot_id = ?')
-      params.push(input.ownerBotId)
-    }
-    if (input.status) {
-      conditions.push('t.status = ?')
-      params.push(input.status)
-    }
-    const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
-    const participant = input.participantId ?? TOPIC_OWNER_PARTICIPANT_ID
-    const rows = tableRows<TopicSummaryRow>(
-      this.db
-        .prepare(
-          `SELECT
-             t.*,
-             COALESCE((SELECT MAX(e.seq) FROM topic_events e WHERE e.topic_id = t.id), 0) AS latest_seq,
-             (SELECT COUNT(*) FROM topic_events e WHERE e.topic_id = t.id AND e.seq > m.last_read_seq) AS unread_count
-           FROM topics t
-           INNER JOIN topic_members m
-             ON m.topic_id = t.id AND m.participant_id = ?
-           ${whereClause}
-           ORDER BY t.updated_at DESC, t.id ASC`
-        )
-        .all(participant, ...params)
-    )
-    return rows.map((row) => ({
-      ...mapTopicRow(row),
-      latestSeq: row.latest_seq,
-      unreadCount: row.unread_count
-    }))
-  }
-
   /** From the member's read position unless `sinceSeq` says otherwise; one page at a time. */
-  readEvents(input: TopicReadInput): TopicEventRecord[] {
-    const member = this.requireMember(input.topicId, input.participantId)
+  readEvents(participantId: string, input: TopicReadInput): TopicEventRecord[] {
+    const member = this.requireMember(input.topicId, participantId)
     const sinceSeq = input.sinceSeq ?? member.lastReadSeq
     const limit = Math.min(input.limit ?? TOPIC_READ_DEFAULT_LIMIT, TOPIC_READ_MAX_LIMIT)
     const rows = tableRows<TopicEventRow>(
@@ -290,7 +253,7 @@ export class TopicStore {
         .all(input.topicId, sinceSeq, limit)
     )
     if (rows.length > 0) {
-      this.advanceReadSeq(input.topicId, input.participantId, rows.at(-1)!.seq)
+      this.advanceReadSeq(input.topicId, participantId, rows.at(-1)!.seq)
     }
     return rows.map(mapEventRow)
   }

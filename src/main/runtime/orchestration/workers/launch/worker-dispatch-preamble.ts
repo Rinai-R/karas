@@ -160,6 +160,11 @@ ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.wo
   ${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject "<short status>" --body "<3-sentence summary: what you did, what you found, what's left>" --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded
 
   # Optional passive progress for long runs: ${cli} orchestration task-update --from ${params.workerHandle} --note "<status>"
+
+  # If you are in a Topic (a shared board for this job): post only what others need from
+  # you (a conclusion, a blocker, a question, a decision, an artifact); keep the work here.
+  ${cli} topic status
+  ${cli} topic post <topicId> --digest "<one line>" [--kind question|decision|artifact] [--mentions <member>]
 \`\`\`
 
 ${postDoneInstructions}`

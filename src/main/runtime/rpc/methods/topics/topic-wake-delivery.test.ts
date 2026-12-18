@@ -54,6 +54,7 @@ function member(participantKind: TopicMemberRecord['participantKind'], participa
     wakeable: true,
     lastReadSeq: 0,
     lastNotifiedSeq: 0,
+    announcedSeq: 0,
     joinedAt: '2026-12-17T00:00:00.000Z'
   }
 }

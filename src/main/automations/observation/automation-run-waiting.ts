@@ -17,7 +17,7 @@ import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-s
 const WAITING_WHAT_MAX_CHARS = 160
 const CHAT_WORK_READ_TIMEOUT_MS = 2_000
 
-const TERMINAL_PERMISSION_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
+export const TERMINAL_PERMISSION_REASONS: ReadonlySet<RuntimeTerminalWaitBlockedReason> = new Set([
   'agent-approval-prompt',
   'agent-trust-workspace',
   'codex-trust-workspace',
@@ -61,7 +61,9 @@ function cleanWhat(value: string | undefined): string | undefined {
   return normalized ? ellipsizeCodeUnits(normalized, WAITING_WHAT_MAX_CHARS) : undefined
 }
 
-function waitingFromPrompt(prompt: AgentJournalRenderItem): AutomationRunWaiting | undefined {
+export function waitingFromPrompt(
+  prompt: AgentJournalRenderItem
+): AutomationRunWaiting | undefined {
   const { body } = prompt
   if (body.kind === 'approval') {
     const what = cleanWhat(body.title || body.displayName || body.toolName)

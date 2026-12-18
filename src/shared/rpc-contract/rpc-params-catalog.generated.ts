@@ -1278,11 +1278,13 @@ import {
 import {
   TopicArchiveParams,
   TopicCreateParams,
+  TopicDigestParams,
   TopicGetParams,
   TopicListParams,
   TopicMemberAddParams,
   TopicPostParams,
-  TopicReadParams
+  TopicReadParams,
+  TopicStatusParams
 } from '../topics/topic-schema'
 import { NetworkPortForwardAttachParams } from '../workspace/ports/port-forward-loopback-host'
 
@@ -2566,11 +2568,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'terminalDaemon.severedStatus': null,
   'topic.archive': TopicArchiveParams,
   'topic.create': TopicCreateParams,
+  'topic.digest': TopicDigestParams,
   'topic.get': TopicGetParams,
   'topic.list': TopicListParams,
   'topic.members.add': TopicMemberAddParams,
   'topic.post': TopicPostParams,
   'topic.read': TopicReadParams,
+  'topic.status': TopicStatusParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

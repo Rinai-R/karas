@@ -22,6 +22,13 @@ import {
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
+import { TopicStore } from '../topics/topic-store'
+import { TopicStatusbar } from '../topics/topic-statusbar'
+import { withTopicStatusbar } from '../topics/topic-turn-context'
+import { installTopicHookContext } from '../topics/topic-hook-context'
+import { botOfSession } from '../bots/bot-session-tabs'
+import { resolveOrcaSessionParty } from './orchestration/addressing/orchestration-party'
+import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
@@ -31,6 +38,37 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}
 
   private readonly wiredBotLookup = createBotLookupIndex(() => this.wiredBots())
+
+  /** What each agent has not been told of its Topics. */
+  readonly topicStatusbar = new TopicStatusbar(() => {
+    const db = this.getOrchestrationDbIfAvailable()
+    return db ? new TopicStore(db.db) : null
+  })
+
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithBots>) {
+    super(...args)
+    // Terminal agents' hooks name their pane; the runtime answers who that is in its Topics.
+    installTopicHookContext({
+      topicStatusbar: this.topicStatusbar,
+      getTerminalHandleForPaneKey: (paneKey) => this.getTerminalHandleForPaneKey(paneKey)
+    })
+  }
+
+  /** The Topic member a chat is: its bot, or its party address. Null when neither can be named. */
+  topicParticipantOfSession(sessionId: string): string | null {
+    const bot = botOfSession(this.bots, sessionId)
+    if (bot) {
+      return bot.id
+    }
+    if (!isOrcaSessionId(sessionId)) {
+      return null
+    }
+    try {
+      return resolveOrcaSessionParty(sessionId, this.getOrchestrationDbIfAvailable()).address
+    } catch {
+      return null
+    }
+  }
 
   /** The linked-project skills folder every chat of the bot homed at this workspace loads. */
   botLinkedSkillsFolderOfHome(workspaceId: string | null | undefined): string | null {
@@ -52,27 +90,31 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
 
   /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
+    const wiring = botStructuredSessionWiring({
+      store,
+      botsAtInstall: this.store?.getBots?.() ?? [],
+      bots: this.bots,
+      rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
+      chats: botChatJournal(),
+      work: this.botWork,
+      lookAround: this.lookAround,
+      requestTurnEnded: (sessionId, turnId, ended) =>
+        this.botSessions.turnEnded(sessionId, turnId, ended),
+      turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
+      recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
+      unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
+      botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
+      pairedBotRosters: this.pairedBotRosters.read,
+      clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
+      scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
+    })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...botStructuredSessionWiring({
-        store,
-        botsAtInstall: this.store?.getBots?.() ?? [],
-        bots: this.bots,
-        rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
-        chats: botChatJournal(),
-        work: this.botWork,
-        lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
-        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
-        recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
-        unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
-        botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
-        pairedBotRosters: this.pairedBotRosters.read,
-        clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent)
-      }),
+      ...wiring,
+      turnContext: withTopicStatusbar(wiring.turnContext, this.topicStatusbar, (sessionId) =>
+        this.topicParticipantOfSession(sessionId)
+      ),
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),

@@ -25,8 +25,16 @@ export const TOPIC_WAKE_BUDGET = 60
 export const TOPIC_WAKE_UNREAD_LINES = 12
 export const TOPIC_READ_DEFAULT_LIMIT = 50
 export const TOPIC_READ_MAX_LIMIT = 200
-/** Topic methods that write as their caller, so the dispatcher verifies the calling session for them. */
-export const TOPIC_WRITE_METHOD_NAMES = ['topic.post', 'topic.archive'] as const
+/** Topic methods that act as their caller (post, archive, or read as that member), so the dispatcher
+ *  verifies the calling session for them. */
+export const TOPIC_CALLER_METHOD_NAMES = [
+  'topic.post',
+  'topic.archive',
+  'topic.read',
+  'topic.list',
+  'topic.status',
+  'topic.digest'
+] as const
 
 export type TopicRecord = {
   id: string
@@ -51,6 +59,8 @@ export type TopicMemberRecord = {
   wakeable: boolean
   lastReadSeq: number
   lastNotifiedSeq: number
+  /** Posts up to here were named to the member in a Topic status note. */
+  announcedSeq: number
   joinedAt: string
 }
 
@@ -65,6 +75,8 @@ export type TopicEventRecord = {
   body: string
   mentions: string[]
   artifacts: string[]
+  /** A decision names the question it settles. */
+  resolvesSeq?: number
   clientMessageId?: string
   createdAt: string
 }
@@ -103,23 +115,79 @@ export type TopicPostInput = {
   body: string
   mentions?: string[]
   artifacts?: string[]
+  /** Only on a decision: the open question it settles. */
+  resolvesSeq?: number
   clientMessageId?: string
 }
 
+/** Read as the calling member; the host names who that is. */
 export type TopicReadInput = {
   topicId: string
-  participantId: string
   /** Absent: from the participant's read position. */
   sinceSeq?: number
   /** Absent: TOPIC_READ_DEFAULT_LIMIT; at most TOPIC_READ_MAX_LIMIT. */
   limit?: number
 }
 
+/** The calling member's Topics. */
 export type TopicListInput = {
-  participantId?: string
   ownerBotId?: string
   status?: TopicStatus
 }
+
+/** A question nobody has decided yet. */
+export type TopicOpenQuestion = {
+  seq: number
+  authorId: string
+  digest: string
+  /** The caller is among those it mentions. */
+  asksYou: boolean
+}
+
+/** What a member has not seen of one Topic, worked out from the records alone. */
+export type TopicStatusEntry = {
+  topicId: string
+  title: string
+  status: TopicStatus
+  latestSeq: number
+  /** Posts by others past the member's read position. */
+  unreadCount: number
+  /** Unread posts that mention the member. */
+  unreadMentions: number
+  /** Unread decisions, newest last. */
+  newDecisions: { seq: number; digest: string }[]
+  openQuestions: TopicOpenQuestion[]
+}
+
+export type TopicStatusResult = {
+  participantId: string
+  topics: TopicStatusEntry[]
+}
+
+/** Members waiting on the person, as the agent status store reports them now. */
+export type TopicMemberAsk = {
+  participantId: string
+  kind: 'permission' | 'question'
+  title: string
+}
+
+/** One Topic at a glance, computed from its records and members' live status, never by a model. */
+export type TopicDigest = {
+  topicId: string
+  openQuestions: TopicOpenQuestion[]
+  decisions: { seq: number; digest: string; resolvesSeq?: number }[]
+  artifacts: { seq: number; authorId: string; path: string }[]
+  members: {
+    participantId: string
+    participantKind: TopicParticipantKind
+    hostId: string
+    lastPostSeq: number
+    lastReadSeq: number
+  }[]
+  waitingOnYou: TopicMemberAsk[]
+}
+
+export type TopicDigestInput = { topicId: string }
 
 export type TopicArchiveInput = {
   topicId: string
@@ -138,6 +206,14 @@ export type TopicPostResult = {
   wakes: TopicWakeOutcome[]
   /** The budget ran out with this post. */
   paused: boolean
+  /** For an agent: what changed in its Topics since it was last told. */
+  note?: string
+}
+
+export type TopicReadResult = {
+  events: TopicEventRecord[]
+  /** For an agent: what changed in its Topics since it was last told. */
+  note?: string
 }
 
 export type TopicArchiveResult = {
@@ -181,6 +257,7 @@ export const TopicPostParams: z.ZodType<TopicPostInput> = lazyZodSchema(() =>
     body: z.string(),
     mentions: z.array(z.string().min(1)).optional(),
     artifacts: z.array(z.string().min(1)).optional(),
+    resolvesSeq: z.number().int().positive().optional(),
     clientMessageId: z.string().min(1).optional()
   })
 )
@@ -188,7 +265,6 @@ export const TopicPostParams: z.ZodType<TopicPostInput> = lazyZodSchema(() =>
 export const TopicReadParams: z.ZodType<TopicReadInput> = lazyZodSchema(() =>
   z.object({
     topicId: z.string().min(1),
-    participantId: z.string().min(1),
     sinceSeq: z.number().int().nonnegative().optional(),
     limit: z.number().int().positive().max(TOPIC_READ_MAX_LIMIT).optional()
   })
@@ -196,7 +272,6 @@ export const TopicReadParams: z.ZodType<TopicReadInput> = lazyZodSchema(() =>
 
 export const TopicListParams: z.ZodType<TopicListInput> = lazyZodSchema(() =>
   z.object({
-    participantId: z.string().min(1).optional(),
     ownerBotId: z.string().min(1).optional(),
     status: TopicStatusSchema.optional()
   })
@@ -210,6 +285,16 @@ export const TopicArchiveParams: z.ZodType<TopicArchiveInput> = lazyZodSchema(()
 )
 
 export const TopicGetParams: z.ZodType<TopicGetInput> = lazyZodSchema(() =>
+  z.object({
+    topicId: z.string().min(1)
+  })
+)
+
+export const TopicStatusParams: z.ZodType<Record<string, never>> = lazyZodSchema(() =>
+  z.object({}).strict()
+)
+
+export const TopicDigestParams: z.ZodType<TopicDigestInput> = lazyZodSchema(() =>
   z.object({
     topicId: z.string().min(1)
   })

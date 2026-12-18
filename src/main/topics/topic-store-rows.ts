@@ -28,6 +28,7 @@ export type TopicMemberRow = {
   wakeable: number
   last_read_seq: number
   last_notified_seq: number
+  announced_seq: number
   joined_at: string
 }
 
@@ -42,6 +43,7 @@ export type TopicEventRow = {
   body: string
   mentions_json: string
   artifacts_json: string
+  resolves_seq: number | null
   client_message_id: string | null
   created_at: string
 }
@@ -97,6 +99,7 @@ export function mapMemberRow(row: TopicMemberRow): TopicMemberRecord {
     wakeable: row.wakeable !== 0,
     lastReadSeq: row.last_read_seq,
     lastNotifiedSeq: row.last_notified_seq,
+    announcedSeq: row.announced_seq,
     joinedAt: row.joined_at
   }
 }
@@ -118,6 +121,7 @@ export function mapEventRow(row: TopicEventRow): TopicEventRecord {
     body: row.body,
     mentions: parseStringArray(row.mentions_json),
     artifacts: parseStringArray(row.artifacts_json),
+    ...(row.resolves_seq !== null ? { resolvesSeq: row.resolves_seq } : {}),
     ...(row.client_message_id !== null ? { clientMessageId: row.client_message_id } : {}),
     createdAt: row.created_at
   }

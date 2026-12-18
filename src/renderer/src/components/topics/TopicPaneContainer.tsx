@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
-  TOPIC_OWNER_PARTICIPANT_ID,
   TOPIC_READ_MAX_LIMIT,
   type TopicEventRecord,
   type TopicMemberRecord,
@@ -52,7 +51,6 @@ async function readWholeTopic(topicId: string): Promise<TopicEventRecord[]> {
   for (;;) {
     const page = await readTopicEvents({
       topicId,
-      participantId: TOPIC_OWNER_PARTICIPANT_ID,
       sinceSeq: events.at(-1)?.seq ?? 0,
       limit: TOPIC_READ_MAX_LIMIT
     })

@@ -74,7 +74,7 @@ it('prints who a post woke, who it did not and why, and a pause', async () => {
   ])
 })
 
-it('names the calling chat and terminal on Topic writes, and nothing on reads', () => {
+it('names the calling chat and terminal on Topic posts and reads, and nothing on roster reads', () => {
   const evidence = new OrchestrationRequestEvidence({
     ORCA_AGENT_SESSION_ID: '0b8f2c4e-6a1d-4f3b-9c7e-2d5a8b1f4e6c',
     ORCA_TERMINAL_HANDLE: 'term_w1',
@@ -82,11 +82,11 @@ it('names the calling chat and terminal on Topic writes, and nothing on reads', 
     ORCA_LAUNCH_TOKEN: 'token'
   })
   const local = { remote: false, mutation: true, requestId: undefined }
-  for (const method of ['topic.post', 'topic.archive']) {
+  for (const method of ['topic.post', 'topic.archive', 'topic.read', 'topic.status']) {
     expect(evidence.envelopeFor(method, local).orchestrationCompatibilityEvidence).toMatchObject({
       agentSessionId: '0b8f2c4e-6a1d-4f3b-9c7e-2d5a8b1f4e6c',
       terminalHandle: 'term_w1'
     })
   }
-  expect(evidence.envelopeFor('topic.read', local)).toEqual({})
+  expect(evidence.envelopeFor('topic.get', local)).toEqual({})
 })

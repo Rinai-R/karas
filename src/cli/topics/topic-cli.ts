@@ -1,13 +1,15 @@
 import type {
   TopicArchiveResult,
+  TopicDigest,
   TopicEventKind,
-  TopicEventRecord,
   TopicGetResult,
   TopicMemberRecord,
   TopicParticipantKind,
   TopicPostResult,
+  TopicReadResult,
   TopicRecord,
   TopicStatus,
+  TopicStatusResult,
   TopicSummary
 } from '../../shared/topics/topic-schema'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -55,6 +57,22 @@ function parseTopicStatus(value: string | undefined): TopicStatus | undefined {
   throw new RuntimeClientError('invalid_argument', '--status must be active or archived')
 }
 
+/** A status note an agent gets with its own Topic calls; printed last so the result reads first. */
+function withNote(text: string, note: string | undefined): string {
+  return note ? `${text}\n\n${note}` : text
+}
+
+function parseOptionalSeq(value: string | undefined, flag: string): number | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  const seq = Number.parseInt(value, 10)
+  if (!Number.isInteger(seq) || seq < 1 || String(seq) !== value.trim()) {
+    throw new RuntimeClientError('invalid_argument', `${flag} must be a post number like 3`)
+  }
+  return seq
+}
+
 function parseOptionalBool(value: string | undefined, flag: string): boolean | undefined {
   if (value === undefined) {
     return undefined
@@ -83,11 +101,9 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
 
   'topic list': async ({ client, flags, json }) => {
     const ownerBotId = getOptionalStringFlag(flags, 'owner')
-    const participantId = getOptionalStringFlag(flags, 'participant')
     const status = parseTopicStatus(getOptionalStringFlag(flags, 'status'))
     const response = await client.call<TopicSummary[]>('topic.list', {
       ...(ownerBotId ? { ownerBotId } : {}),
-      ...(participantId ? { participantId } : {}),
       ...(status ? { status } : {})
     })
     printResult(response, json, (items) =>
@@ -143,7 +159,7 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
   'topic post': async ({ client, flags, json }) => {
     const topicId = getRequiredStringFlag(flags, 'topicId')
     const digest = getRequiredStringFlag(flags, 'digest')
-    const body = getRequiredStringFlag(flags, 'body')
+    const body = getOptionalStringFlag(flags, 'body') ?? ''
     const kind = parseEventKind(getOptionalStringFlag(flags, 'kind'))
     const mentionsRaw = getOptionalStringFlag(flags, 'mentions')
     const mentions = mentionsRaw
@@ -153,12 +169,14 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
           .filter(Boolean)
       : []
     const clientMessageId = getOptionalStringFlag(flags, 'client-message-id')
+    const resolvesSeq = parseOptionalSeq(getOptionalStringFlag(flags, 'resolves'), '--resolves')
     const response = await client.call<TopicPostResult>('topic.post', {
       topicId,
-      kind,
+      kind: resolvesSeq !== undefined && !getOptionalStringFlag(flags, 'kind') ? 'decision' : kind,
       digest,
       body,
       mentions,
+      ...(resolvesSeq !== undefined ? { resolvesSeq } : {}),
       ...(clientMessageId ? { clientMessageId } : {})
     })
     printResult(response, json, (res) => {
@@ -166,40 +184,85 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
       const skipped = res.wakes.flatMap((w) =>
         w.woken ? [] : [`${w.participantId} (${w.reason})`]
       )
-      return [
-        `#${res.event.seq} [${res.event.kind}] ${res.event.digest}`,
-        ...(woken.length > 0 ? [`Woke: ${woken.join(', ')}`] : []),
-        ...(skipped.length > 0 ? [`Not woken: ${skipped.join(', ')}`] : []),
-        ...(res.paused ? ['Wake budget used up; the Topic is paused until the owner posts.'] : [])
-      ].join('\n')
+      return withNote(
+        [
+          `#${res.event.seq} [${res.event.kind}] ${res.event.digest}`,
+          ...(woken.length > 0 ? [`Woke: ${woken.join(', ')}`] : []),
+          ...(skipped.length > 0 ? [`Not woken: ${skipped.join(', ')}`] : []),
+          ...(res.paused ? ['Wake budget used up; the Topic is paused until the owner posts.'] : [])
+        ].join('\n'),
+        res.note
+      )
     })
   },
 
   'topic read': async ({ client, flags, json }) => {
     const topicId = getRequiredStringFlag(flags, 'topicId')
-    const participantId = getRequiredStringFlag(flags, 'participant')
     const sinceRaw = getOptionalStringFlag(flags, 'since')
     const sinceSeq = sinceRaw !== undefined ? Number.parseInt(sinceRaw, 10) : undefined
     if (sinceSeq !== undefined && (!Number.isInteger(sinceSeq) || sinceSeq < 0)) {
       throw new RuntimeClientError('invalid_argument', '--since must be a non-negative integer')
     }
     const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
-    const response = await client.call<TopicEventRecord[]>('topic.read', {
+    const response = await client.call<TopicReadResult>('topic.read', {
       topicId,
-      participantId,
       ...(sinceSeq !== undefined ? { sinceSeq } : {}),
       ...(limit !== undefined ? { limit } : {})
     })
-    printResult(response, json, (events) =>
-      events.length === 0
-        ? sinceSeq === undefined
-          ? 'No unread events.'
-          : 'No events after that.'
-        : events
-            .map(
-              (e) => `#${e.seq} [${e.kind}] ${e.authorKind}:${e.authorId} — ${e.digest}\n${e.body}`
+    printResult(response, json, ({ events, note }) =>
+      withNote(
+        events.length === 0
+          ? sinceSeq === undefined
+            ? 'No unread events.'
+            : 'No events after that.'
+          : events
+              .map((e) => {
+                const settles = e.resolvesSeq !== undefined ? ` (settles #${e.resolvesSeq})` : ''
+                const files = e.artifacts.length > 0 ? `\nFiles: ${e.artifacts.join(', ')}` : ''
+                return `#${e.seq} [${e.kind}]${settles} ${e.authorKind}:${e.authorId} — ${e.digest}${e.body ? `\n${e.body}` : ''}${files}`
+              })
+              .join('\n\n'),
+        note
+      )
+    )
+  },
+
+  'topic status': async ({ client, json }) => {
+    const response = await client.call<TopicStatusResult>('topic.status', {})
+    printResult(response, json, ({ participantId, topics }) =>
+      topics.length === 0
+        ? `${participantId} is in no active Topics.`
+        : topics
+            .map((t) =>
+              [
+                `${t.topicId}  ${t.title}  unread:${t.unreadCount}${t.unreadMentions > 0 ? ` (@you ${t.unreadMentions})` : ''}`,
+                ...t.newDecisions.map((d) => `  decided #${d.seq}: ${d.digest}`),
+                ...t.openQuestions.map(
+                  (q) => `  open #${q.seq}${q.asksYou ? ' (asks you)' : ''}: ${q.digest}`
+                )
+              ].join('\n')
             )
-            .join('\n\n')
+            .join('\n')
+    )
+  },
+
+  'topic digest': async ({ client, flags, json }) => {
+    const topicId = getRequiredStringFlag(flags, 'topicId')
+    const response = await client.call<TopicDigest>('topic.digest', { topicId })
+    printResult(response, json, (d) =>
+      [
+        `Open questions: ${d.openQuestions.length}`,
+        ...d.openQuestions.map((q) => `  #${q.seq} ${q.authorId}: ${q.digest}`),
+        `Decisions: ${d.decisions.length}`,
+        ...d.decisions.map(
+          (x) =>
+            `  #${x.seq}${x.resolvesSeq !== undefined ? ` (settles #${x.resolvesSeq})` : ''}: ${x.digest}`
+        ),
+        `Artifacts: ${d.artifacts.length}`,
+        ...d.artifacts.map((a) => `  ${a.path} (#${a.seq}, ${a.authorId})`),
+        `Waiting on the person: ${d.waitingOnYou.length}`,
+        ...d.waitingOnYou.map((w) => `  ${w.participantId} ${w.kind}: ${w.title}`)
+      ].join('\n')
     )
   },
 
