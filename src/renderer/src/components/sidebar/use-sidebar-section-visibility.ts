@@ -1,5 +1,4 @@
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { selectSidebarBotsShown } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
@@ -21,7 +20,10 @@ export function useSidebarSectionVisibility({
   const projectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
   // One reading with the workspace shortcut, which must know a Projects fold applies before Bots mounts.
-  const botsShown = useAppStore((s) => !setScoped && selectSidebarBotsShown(s))
+  const botsShown = useAppStoreFields(
+    ['sidebarBody', 'settings', 'orcaProfileAuthStatus'],
+    (s) => !setScoped && selectSidebarBotsShown(s)
+  )
   const hideProjectsSection = useAppStoreKey(
     'botSidebarView',
     (v) => botsShown && !projectScoped && v.hideProjectsSection === true

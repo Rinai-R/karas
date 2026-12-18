@@ -375,6 +375,7 @@ export function SidebarBotsSection({
                           onShortcutWorkersChange={onShortcutWorkersChange}
                           {...rename}
                           selection={entrySelection}
+                          activeRoomId={activeRoomId}
                         />
                       )
                     }}

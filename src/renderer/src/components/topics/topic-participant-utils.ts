@@ -4,7 +4,10 @@ import {
   type TopicParticipantKind
 } from '../../../../shared/topics/topic-schema'
 import type { Bot } from '../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { openBotHomeTab, openBotHomeTabById } from '@/lib/bot-catalog'
 import { openOrchestrationDispatch } from '@/lib/agent-session/open/open-agent-message-sender'
 
@@ -13,7 +16,7 @@ export function resolveTopicParticipantName(
   participantId: string,
   participantKind: TopicParticipantKind,
   membersById: ReadonlyMap<string, TopicMemberRecord>,
-  botsById: ReadonlyMap<string, Bot>
+  botsById: ReadonlyMap<string, Pick<Bot, 'name'>>
 ): string {
   if (participantKind === 'human' || participantId === TOPIC_OWNER_PARTICIPANT_ID) {
     return 'You'
@@ -67,6 +70,11 @@ export function participantAvatarTone(
     hash = (hash * 31 + participantId.charCodeAt(i)) | 0
   }
   return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length]!
+}
+
+/** Topics live on this computer's local host, so only local bots list or create them in the sidebar. */
+export function canHostLocalBotTopics(hostId: ExecutionHostId): boolean {
+  return hostId === LOCAL_EXECUTION_HOST_ID
 }
 
 /** Opens the member's own session tab (bot home chat or local worker session/terminal). */

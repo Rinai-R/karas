@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { JSX } from 'react'
-import { Archive, Link2, Lock, MessageSquare, PanelRight, Zap } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { Lock, MessageSquare, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import {
   TOPIC_OWNER_PARTICIPANT_ID,
-  TOPIC_WAKE_BUDGET,
   type TopicDigest,
   type TopicEventRecord,
   type TopicMemberRecord,
@@ -17,13 +15,11 @@ import {
 import type { Bot } from '../../../../shared/bot-types'
 import { TopicBubbleRow } from './TopicBubbleRow'
 import { TopicComposer, type TopicComposerSubmitPayload } from './TopicComposer'
+import { TopicHeader } from './TopicHeader'
 import { TopicOverviewPanel } from './TopicOverviewPanel'
 import { TopicPausedNotice } from './TopicPausedNotice'
-import {
-  participantAvatarTone,
-  participantMonogram,
-  resolveTopicParticipantName
-} from './topic-participant-utils'
+import { resolveTopicParticipantName } from './topic-participant-utils'
+import { useTopicNarrowPane } from './use-topic-narrow-pane'
 
 const EMPTY_BOTS: readonly Bot[] = []
 
@@ -33,7 +29,7 @@ export type TopicViewProps = {
   events: readonly TopicEventRecord[]
   digest?: TopicDigest | null
   bots?: readonly Bot[]
-  onPostEvent?: (payload: TopicComposerSubmitPayload) => void | Promise<void>
+  onPostEvent?: (payload: TopicComposerSubmitPayload) => boolean | void | Promise<boolean | void>
   onArchiveTopic?: (topicId: string) => void | Promise<void>
   onOpenItem?: (itemUid: string) => void
   onOpenMember?: (member: TopicMemberRecord) => void
@@ -57,9 +53,15 @@ export function TopicView({
   archiving = false,
   className
 }: TopicViewProps): JSX.Element {
-  const [overviewOpen, setOverviewOpen] = useState(true)
+  const sectionRef = useRef<HTMLElement>(null)
+  const isNarrow = useTopicNarrowPane(sectionRef)
+  const [wideOverviewOpen, setWideOverviewOpen] = useState(true)
+  const [narrowDrawerOpen, setNarrowDrawerOpen] = useState(false)
+  const overviewVisible = isNarrow ? narrowDrawerOpen : wideOverviewOpen
   const [resolvingQuestion, setResolvingQuestion] = useState<TopicOpenQuestion | null>(null)
   const streamRef = useRef<HTMLDivElement>(null)
+  const stickToBottomRef = useRef(true)
+  const prevTopicIdRef = useRef<string | null>(null)
 
   const memberById = useMemo(() => {
     const map = new Map<string, TopicMemberRecord>()
@@ -117,17 +119,39 @@ export function TopicView({
       }))
   }, [digest, events])
 
-  const latestSeq = events.at(-1)?.seq ?? 0
+  const latestEvent = events.at(-1)
+  const latestSeq = latestEvent?.seq ?? 0
+  const latestIsOwner = latestEvent?.authorKind === 'human'
   useEffect(() => {
     const el = streamRef.current
     if (!el) {
       return
     }
-    el.scrollTop = el.scrollHeight
-  }, [topic.id, latestSeq])
+    const isInitialForTopic = prevTopicIdRef.current !== topic.id
+    prevTopicIdRef.current = topic.id
+    if (isInitialForTopic || stickToBottomRef.current || latestIsOwner) {
+      el.scrollTop = el.scrollHeight
+      stickToBottomRef.current = true
+    }
+  }, [topic.id, latestSeq, latestIsOwner])
+
+  const handleStreamScroll = useCallback(() => {
+    const el = streamRef.current
+    if (!el) {
+      return
+    }
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 48
+  }, [])
+
+  const toggleOverview = useCallback(() => {
+    if (isNarrow) {
+      setNarrowDrawerOpen((open) => !open)
+    } else {
+      setWideOverviewOpen((open) => !open)
+    }
+  }, [isNarrow])
 
   const isArchived = topic.status === 'archived'
-  const itemUid = topic.itemUid
   const ownerBotName = resolveName(topic.ownerBotId, 'bot')
   const nonHumanMembers = useMemo(
     () => members.filter((member) => member.participantKind !== 'human'),
@@ -138,148 +162,30 @@ export function TopicView({
     [nonHumanMembers]
   )
   const topQuestion = !isArchived ? (openQuestions[0] ?? null) : null
-  const wakeRatio = Math.min(100, Math.round((topic.wakesSpent / TOPIC_WAKE_BUDGET) * 100))
 
   return (
     <section
+      ref={sectionRef}
       data-slot="topic-view"
       data-status={topic.status}
       className={cn(
-        '@container flex h-full min-h-0 min-w-0 overflow-hidden bg-background text-foreground',
+        '@container relative flex h-full min-h-0 min-w-0 overflow-hidden bg-background text-foreground',
         className
       )}
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        <header
-          data-slot="topic-header"
-          className="flex min-w-0 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-background/80 px-5 py-2.5 backdrop-blur-md"
-        >
-          <div className="min-w-44 flex-1">
-            <div className="flex min-w-0 items-center gap-2">
-              <h2
-                className="min-w-0 truncate text-sm font-semibold text-foreground"
-                title={topic.title}
-              >
-                {topic.title}
-              </h2>
-              {isArchived ? (
-                <Badge variant="compactMuted" className="shrink-0">
-                  Archived
-                </Badge>
-              ) : null}
-            </div>
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden text-2xs text-muted-foreground">
-              <span className="min-w-0 shrink truncate" title={ownerBotName}>
-                Hosted by {ownerBotName}
-              </span>
-              <span className="shrink-0" aria-hidden="true">
-                ·
-              </span>
-              <span className="shrink-0 tabular-nums">
-                {nonHumanMembers.length} {nonHumanMembers.length === 1 ? 'member' : 'members'}
-                {hostCount > 1 ? ` · ${hostCount} hosts` : ''}
-              </span>
-              {itemUid ? (
-                <>
-                  <span className="hidden shrink-0 @xl:inline" aria-hidden="true">
-                    ·
-                  </span>
-                  {onOpenItem ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenItem(itemUid)}
-                      className="hidden max-w-36 min-w-0 items-center gap-1 font-mono text-2xs text-muted-foreground hover:text-foreground @xl:inline-flex"
-                      title={itemUid}
-                    >
-                      <Link2 className="size-3 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{itemUid}</span>
-                    </button>
-                  ) : (
-                    <span
-                      className="hidden max-w-36 min-w-0 items-center gap-1 font-mono text-2xs @xl:inline-flex"
-                      title={itemUid}
-                    >
-                      <Link2 className="size-3 shrink-0" aria-hidden="true" />
-                      <span className="truncate">{itemUid}</span>
-                    </span>
-                  )}
-                </>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex shrink-0 items-center gap-2">
-            {!isArchived ? (
-              <div
-                data-slot="topic-wake-budget"
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-2xs tabular-nums',
-                  topic.wakesPaused
-                    ? 'border-status-warning-border bg-status-warning-background text-status-warning-text'
-                    : 'border-border text-muted-foreground'
-                )}
-                title={`${topic.wakesSpent} of ${TOPIC_WAKE_BUDGET} agent wakes used before owner speaks`}
-              >
-                <span
-                  className="inline-block size-2.5 rounded-full"
-                  style={{
-                    background: `conic-gradient(${topic.wakesPaused ? 'var(--status-warning)' : 'currentColor'} ${wakeRatio}%, var(--border) 0)`
-                  }}
-                  aria-hidden="true"
-                />
-                <span>
-                  {topic.wakesPaused
-                    ? `Paused ${topic.wakesSpent}/${TOPIC_WAKE_BUDGET}`
-                    : `Wakes ${topic.wakesSpent}/${TOPIC_WAKE_BUDGET}`}
-                </span>
-              </div>
-            ) : null}
-
-            <div className="hidden items-center gap-1 @3xl:flex">
-              {nonHumanMembers.slice(0, 5).map((member) => {
-                const name = resolveMemberName(member)
-                return (
-                  <span
-                    key={`${member.hostId}:${member.participantId}`}
-                    title={name}
-                    className={cn(
-                      'inline-flex size-5 items-center justify-center rounded-md border bg-card text-3xs font-semibold',
-                      participantAvatarTone(member.participantId, member.participantKind)
-                    )}
-                  >
-                    {participantMonogram(name)}
-                  </span>
-                )
-              })}
-            </div>
-
-            {!isArchived ? (
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="toolbar"
-                disabled={archiving || !onArchiveTopic}
-                onClick={() => {
-                  void onArchiveTopic?.(topic.id)
-                }}
-              >
-                <Archive aria-hidden="true" />
-                <span>{archiving ? 'Archiving…' : 'Archive'}</span>
-              </Button>
-            ) : null}
-
-            <Button
-              type="button"
-              variant="ghost-muted"
-              size="icon-sm"
-              aria-label={overviewOpen ? 'Hide overview panel' : 'Show overview panel'}
-              aria-pressed={overviewOpen}
-              onClick={() => setOverviewOpen((open) => !open)}
-            >
-              <PanelRight className="size-4" aria-hidden="true" />
-            </Button>
-          </div>
-        </header>
+        <TopicHeader
+          topic={topic}
+          ownerBotName={ownerBotName}
+          nonHumanMembers={nonHumanMembers}
+          hostCount={hostCount}
+          resolveMemberName={resolveMemberName}
+          archiving={archiving}
+          overviewVisible={overviewVisible}
+          onToggleOverview={toggleOverview}
+          onArchiveTopic={onArchiveTopic}
+          onOpenItem={onOpenItem}
+        />
 
         {topQuestion ? (
           <div className="shrink-0 border-b border-border/60 bg-background px-5 py-2">
@@ -315,6 +221,7 @@ export function TopicView({
 
         <div
           ref={streamRef}
+          onScroll={handleStreamScroll}
           data-slot="topic-event-stream"
           className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto px-5 py-4"
         >
@@ -375,7 +282,7 @@ export function TopicView({
         )}
       </div>
 
-      {overviewOpen ? (
+      {overviewVisible && !isNarrow ? (
         <TopicOverviewPanel
           members={members}
           events={events}
@@ -383,8 +290,39 @@ export function TopicView({
           resolveName={resolveName}
           onReplyQuestion={!isArchived ? (q) => setResolvingQuestion(q) : undefined}
           onOpenMember={onOpenMember}
-          className="hidden @3xl:flex"
         />
+      ) : null}
+
+      {overviewVisible && isNarrow ? (
+        <div
+          data-slot="topic-overview-drawer"
+          className="absolute inset-0 z-30 flex justify-end bg-background/55 backdrop-blur-xs"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setNarrowDrawerOpen(false)
+            }
+          }}
+        >
+          <TopicOverviewPanel
+            members={members}
+            events={events}
+            digest={digest}
+            resolveName={resolveName}
+            onReplyQuestion={
+              !isArchived
+                ? (q) => {
+                    setResolvingQuestion(q)
+                    setNarrowDrawerOpen(false)
+                  }
+                : undefined
+            }
+            onOpenMember={(member) => {
+              setNarrowDrawerOpen(false)
+              onOpenMember?.(member)
+            }}
+            className="bg-background/95 shadow-floating"
+          />
+        </div>
       ) : null}
     </section>
   )

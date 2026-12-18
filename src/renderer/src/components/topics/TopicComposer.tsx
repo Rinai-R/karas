@@ -7,6 +7,7 @@ import type {
   TopicMemberRecord,
   TopicOpenQuestion
 } from '../../../../shared/topics/topic-schema'
+import { TopicMentionPopover } from './TopicMentionPopover'
 
 export type TopicComposerSubmitPayload = {
   kind: TopicEventKind
@@ -19,7 +20,8 @@ export type TopicComposerSubmitPayload = {
 export type TopicComposerProps = {
   members: readonly TopicMemberRecord[]
   resolveName: (member: TopicMemberRecord) => string
-  onSubmit?: (payload: TopicComposerSubmitPayload) => void | Promise<void>
+  /** Return false (or reject) to keep the user's draft intact on failure. */
+  onSubmit?: (payload: TopicComposerSubmitPayload) => boolean | void | Promise<boolean | void>
   resolvingQuestion?: TopicOpenQuestion | null
   onClearResolvingQuestion?: () => void
   disabled?: boolean
@@ -29,12 +31,7 @@ export type TopicComposerProps = {
   className?: string
 }
 
-type ComposerKindChoice = {
-  value: TopicEventKind
-  label: string
-}
-
-const COMPOSER_KIND_CHOICES: readonly ComposerKindChoice[] = [
+const COMPOSER_KIND_CHOICES: readonly { value: TopicEventKind; label: string }[] = [
   { value: 'note', label: 'Message' },
   { value: 'question', label: 'Question' },
   { value: 'decision', label: 'Decision' },
@@ -47,10 +44,7 @@ function deriveDigestFromText(text: string): string {
       .split(/\r?\n/)
       .map((line) => line.trim())
       .find((line) => line.length > 0) ?? ''
-  if (firstLine.length <= 120) {
-    return firstLine
-  }
-  return `${firstLine.slice(0, 119).trimEnd()}…`
+  return firstLine.length <= 120 ? firstLine : `${firstLine.slice(0, 119).trimEnd()}…`
 }
 
 function splitDigestAndBody(text: string): { digest: string; body: string } {
@@ -64,10 +58,9 @@ function splitDigestAndBody(text: string): { digest: string; body: string } {
     .slice(firstIdx + 1)
     .join('\n')
     .trim()
-  if (firstLine.length <= 120) {
-    return { digest: firstLine, body: rest }
-  }
-  return { digest: deriveDigestFromText(firstLine), body: text.trim() }
+  return firstLine.length <= 120
+    ? { digest: firstLine, body: rest }
+    : { digest: deriveDigestFromText(firstLine), body: text.trim() }
 }
 
 /** Group-chat bubble composer: single glass input, @-mention popover, compact kind selector and live wake hint. */
@@ -87,6 +80,7 @@ export function TopicComposer({
   const [text, setText] = useState('')
   const [selectedMentions, setSelectedMentions] = useState<string[]>([])
   const [mentionPickerOpen, setMentionPickerOpen] = useState(false)
+  const [highlightedIndex, setHighlightedIndex] = useState(0)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const effectiveKind: TopicEventKind = resolvingQuestion ? 'decision' : kind
@@ -94,14 +88,25 @@ export function TopicComposer({
     () => members.filter((member) => member.participantKind !== 'human'),
     [members]
   )
-  const wakeableIdSet = useMemo(
-    () => new Set(nonHumanMembers.filter((m) => m.wakeable).map((m) => m.participantId)),
+  const wakeableMembers = useMemo(
+    () => nonHumanMembers.filter((member) => member.wakeable),
     [nonHumanMembers]
+  )
+  const wakeableIdSet = useMemo(
+    () => new Set(wakeableMembers.map((m) => m.participantId)),
+    [wakeableMembers]
   )
   const activeMentions = useMemo(
     () => selectedMentions.filter((id) => wakeableIdSet.has(id)),
     [selectedMentions, wakeableIdSet]
   )
+  const highlightedMember =
+    wakeableMembers.length > 0
+      ? wakeableMembers[
+          ((highlightedIndex % wakeableMembers.length) + wakeableMembers.length) %
+            wakeableMembers.length
+        ]!
+      : null
 
   const isDisabled = disabled || submitting
   const trimmed = text.trim()
@@ -120,7 +125,7 @@ export function TopicComposer({
     textareaRef.current?.focus()
   }
 
-  const handleSubmit = (): void => {
+  const handleSubmit = async (): Promise<void> => {
     if (!canSubmit) {
       return
     }
@@ -135,27 +140,77 @@ export function TopicComposer({
       mentions: activeMentions,
       ...(resolvingQuestion ? { resolvesSeq: resolvingQuestion.seq } : {})
     }
-    setText('')
-    setSelectedMentions([])
-    setMentionPickerOpen(false)
-    if (resolvingQuestion) {
-      onClearResolvingQuestion?.()
+    try {
+      const outcome = await onSubmit?.(payload)
+      if (outcome === false) {
+        return
+      }
+      setText('')
+      setSelectedMentions([])
+      setMentionPickerOpen(false)
+      if (resolvingQuestion) {
+        onClearResolvingQuestion?.()
+      }
+    } catch {
+      // Keep the draft intact when submission fails.
     }
-    void onSubmit?.(payload)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (event.key === 'Escape' && mentionPickerOpen) {
-      event.preventDefault()
-      setMentionPickerOpen(false)
+    // macOS IME reports keyCode 229 even when isComposing has flipped on Enter.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
       return
     }
-    if (event.key === '@' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      setMentionPickerOpen(true)
+    if (mentionPickerOpen) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMentionPickerOpen(false)
+        return
+      }
+      if (event.key === 'ArrowDown' && wakeableMembers.length > 0) {
+        event.preventDefault()
+        setHighlightedIndex((i) => (i + 1) % wakeableMembers.length)
+        return
+      }
+      if (event.key === 'ArrowUp' && wakeableMembers.length > 0) {
+        event.preventDefault()
+        setHighlightedIndex((i) => (i - 1 + wakeableMembers.length) % wakeableMembers.length)
+        return
+      }
+      if (event.key === 'Enter' && !event.shiftKey) {
+        event.preventDefault()
+        if (highlightedMember) {
+          toggleMention(highlightedMember)
+        } else {
+          setMentionPickerOpen(false)
+        }
+        return
+      }
+      // Pressing `@` a second time while open inserts a literal `@` and closes the picker.
+      if (event.key === '@' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        setMentionPickerOpen(false)
+        return
+      }
     }
-    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (
+      event.key === '@' &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      nonHumanMembers.length > 0
+    ) {
+      const cursor = event.currentTarget.selectionStart ?? text.length
+      if (cursor === 0 || /\s/.test(text[cursor - 1] ?? '')) {
+        // Consume trigger `@` so picking a member never leaves a dangling `@` in the body.
+        event.preventDefault()
+        setHighlightedIndex(0)
+        setMentionPickerOpen(true)
+        return
+      }
+    }
+    if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      handleSubmit()
+      void handleSubmit()
     }
   }
 
@@ -176,65 +231,14 @@ export function TopicComposer({
       className={cn('relative mx-auto w-full max-w-3xl shrink-0 px-5 pt-1.5 pb-3.5', className)}
     >
       {mentionPickerOpen && nonHumanMembers.length > 0 ? (
-        <div
-          data-slot="topic-mention-popover"
-          role="listbox"
-          aria-label="Mention a topic member"
-          className="absolute right-5 bottom-full left-5 z-20 mb-1.5 max-w-sm rounded-xl border border-border bg-popover/95 p-1.5 shadow-floating backdrop-blur-xl"
-        >
-          <div className="flex items-center justify-between px-2 py-1 text-2xs font-medium text-muted-foreground">
-            <span>Mentioning a member wakes it</span>
-            <button
-              type="button"
-              onClick={() => setMentionPickerOpen(false)}
-              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              aria-label="Close mention picker"
-            >
-              <X className="size-3" />
-            </button>
-          </div>
-          <div className="flex max-h-52 flex-col gap-0.5 overflow-y-auto scrollbar-sleek">
-            {nonHumanMembers.map((member) => {
-              const name = resolveName(member)
-              const selected = activeMentions.includes(member.participantId)
-              const isRemote = member.hostId !== 'local'
-              return (
-                <button
-                  key={`${member.hostId}:${member.participantId}`}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  disabled={!member.wakeable}
-                  onClick={() => toggleMention(member)}
-                  className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors duration-150',
-                    member.wakeable
-                      ? selected
-                        ? 'bg-accent text-foreground'
-                        : 'cursor-pointer text-foreground hover:bg-accent/70'
-                      : 'cursor-not-allowed text-muted-foreground/70 opacity-70'
-                  )}
-                >
-                  <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-                  {isRemote ? (
-                    <span className="max-w-24 shrink-0 truncate rounded-full bg-secondary px-1.5 py-0.5 font-mono text-3xs text-muted-foreground">
-                      {member.hostId}
-                    </span>
-                  ) : null}
-                  <span className="shrink-0 text-3xs text-muted-foreground">
-                    {!member.wakeable
-                      ? 'Read-only'
-                      : isRemote
-                        ? 'Remote'
-                        : selected
-                          ? 'Selected'
-                          : 'Will wake'}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        <TopicMentionPopover
+          members={nonHumanMembers}
+          activeMentions={activeMentions}
+          highlightedParticipantId={highlightedMember?.participantId ?? null}
+          resolveName={resolveName}
+          onSelect={toggleMention}
+          onClose={() => setMentionPickerOpen(false)}
+        />
       ) : null}
 
       <div className="rounded-2xl border border-border bg-card/85 px-3.5 pt-2.5 pb-2 shadow-xs backdrop-blur-xl transition-colors focus-within:border-ring/60">
@@ -316,7 +320,10 @@ export function TopicComposer({
           <button
             type="button"
             disabled={isDisabled || nonHumanMembers.length === 0}
-            onClick={() => setMentionPickerOpen((open) => !open)}
+            onClick={() => {
+              setHighlightedIndex(0)
+              setMentionPickerOpen((open) => !open)
+            }}
             className={cn(
               'inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
               mentionPickerOpen
@@ -352,7 +359,7 @@ export function TopicComposer({
           <button
             type="button"
             disabled={!canSubmit}
-            onClick={handleSubmit}
+            onClick={() => void handleSubmit()}
             aria-label="Send"
             className={cn(
               'ml-auto inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.95] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-default',

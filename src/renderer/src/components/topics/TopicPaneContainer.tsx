@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   TOPIC_READ_MAX_LIMIT,
   type TopicDigest,
   type TopicEventRecord,
   type TopicMemberRecord,
-  type TopicPostResult,
   type TopicRecord
 } from '../../../../shared/topics/topic-schema'
 import {
@@ -38,22 +38,55 @@ type TopicPaneState =
       digest: TopicDigest | null
     }
 
-/** The window speaks as the person, whom the host names from the caller; the post carries no author. */
-async function submitTopicEvent(input: {
-  topicId: string
+type PostOutcome =
+  | {
+      ok: true
+      result: Awaited<ReturnType<typeof postTopicEvent>>
+      digest: TopicDigest | null
+    }
+  | { ok: false; message: string }
+
+type ArchiveOutcome =
+  | {
+      ok: true
+      result: Awaited<ReturnType<typeof archiveTopic>>
+      digest: TopicDigest | null
+    }
+  | { ok: false; message: string }
+
+async function submitTopicPost(
+  topicId: string,
   payload: TopicComposerSubmitPayload
-}): Promise<TopicPostResult | null> {
+): Promise<PostOutcome> {
   try {
-    return await postTopicEvent({
-      topicId: input.topicId,
-      kind: input.payload.kind,
-      digest: input.payload.digest,
-      body: input.payload.body,
-      mentions: input.payload.mentions,
-      ...(input.payload.resolvesSeq !== undefined ? { resolvesSeq: input.payload.resolvesSeq } : {})
+    const result = await postTopicEvent({
+      topicId,
+      kind: payload.kind,
+      digest: payload.digest,
+      body: payload.body,
+      mentions: payload.mentions,
+      ...(payload.resolvesSeq !== undefined ? { resolvesSeq: payload.resolvesSeq } : {})
     })
-  } catch {
-    return null
+    const digest = await getTopicDigest({ topicId }).catch(() => null)
+    return { ok: true, result, digest }
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : 'Failed to post to topic'
+    }
+  }
+}
+
+async function submitTopicArchive(topicId: string): Promise<ArchiveOutcome> {
+  try {
+    const result = await archiveTopic({ topicId, summary: 'Topic archived by owner.' })
+    const digest = await getTopicDigest({ topicId }).catch(() => null)
+    return { ok: true, result, digest }
+  } catch (error) {
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : 'Failed to archive topic'
+    }
   }
 }
 
@@ -76,6 +109,8 @@ async function readWholeTopic(topicId: string): Promise<TopicEventRecord[]> {
 export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.JSX.Element {
   const [state, setState] = useState<TopicPaneState>({ status: 'loading' })
   const [submitting, setSubmitting] = useState(false)
+  const [archiving, setArchiving] = useState(false)
+  const loadSeqRef = useRef(0)
   const bots = useBots()
 
   const botsById = useMemo(() => {
@@ -89,6 +124,7 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
   }, [bots])
 
   const load = useCallback(async () => {
+    const reqSeq = ++loadSeqRef.current
     setState({ status: 'loading' })
     try {
       const [detail, events, digest] = await Promise.all([
@@ -96,12 +132,18 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
         readWholeTopic(topicId),
         getTopicDigest({ topicId }).catch(() => null)
       ])
+      if (reqSeq !== loadSeqRef.current) {
+        return
+      }
       if (!detail) {
         setState({ status: 'not-found' })
         return
       }
       setState({ status: 'ready', topic: detail.topic, members: detail.members, events, digest })
     } catch (error) {
+      if (reqSeq !== loadSeqRef.current) {
+        return
+      }
       setState({
         status: 'error',
         message: error instanceof Error ? error.message : 'Failed to load topic'
@@ -111,41 +153,53 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
 
   useEffect(() => {
     void load()
+    return () => {
+      // Cancel in-flight fetches if the pane unmounts or switches to another topicId.
+      loadSeqRef.current += 1
+    }
   }, [load])
 
   const handlePostEvent = useCallback(
-    async (payload: TopicComposerSubmitPayload) => {
+    async (payload: TopicComposerSubmitPayload): Promise<boolean> => {
       setSubmitting(true)
-      const result = await submitTopicEvent({ topicId, payload })
+      const outcome = await submitTopicPost(topicId, payload)
       setSubmitting(false)
-      if (result) {
-        const nextDigest = await getTopicDigest({ topicId }).catch(() => null)
-        setState((prev) =>
-          prev.status === 'ready'
-            ? {
-                ...prev,
-                // The person speaking refills the budget the host keeps.
-                topic: { ...prev.topic, wakesPaused: result.paused, wakesSpent: 0 },
-                events: [...prev.events, result.event],
-                digest: nextDigest ?? prev.digest
-              }
-            : prev
-        )
+      if (!outcome.ok) {
+        toast.error(outcome.message)
+        return false
       }
+      // Owner post refills the budget to 0 before delivering this post's own wakes.
+      const wokenCount = outcome.result.wakes.filter((wake) => wake.woken).length
+      setState((prev) =>
+        prev.status === 'ready' && prev.topic.id === topicId
+          ? {
+              ...prev,
+              topic: { ...prev.topic, wakesPaused: outcome.result.paused, wakesSpent: wokenCount },
+              events: [...prev.events, outcome.result.event],
+              digest: outcome.digest ?? prev.digest
+            }
+          : prev
+      )
+      return true
     },
     [topicId]
   )
 
   const handleArchiveTopic = useCallback(async (id: string) => {
-    const result = await archiveTopic({ topicId: id, summary: 'Topic archived by owner.' })
-    const nextDigest = await getTopicDigest({ topicId: id }).catch(() => null)
+    setArchiving(true)
+    const outcome = await submitTopicArchive(id)
+    setArchiving(false)
+    if (!outcome.ok) {
+      toast.error(outcome.message)
+      return
+    }
     setState((prev) =>
-      prev.status === 'ready'
+      prev.status === 'ready' && prev.topic.id === id
         ? {
             ...prev,
-            topic: result.topic,
-            events: [...prev.events, result.event],
-            digest: nextDigest ?? prev.digest
+            topic: outcome.result.topic,
+            events: [...prev.events, outcome.result.event],
+            digest: outcome.digest ?? prev.digest
           }
         : prev
     )
@@ -162,7 +216,9 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
         memberById,
         botsById
       )
-      void openTopicMemberSession(member, displayName, botsById)
+      void openTopicMemberSession(member, displayName, botsById).catch((error: unknown) => {
+        toast.error(error instanceof Error ? error.message : `Could not open ${displayName}`)
+      })
     },
     [botsById, state]
   )
@@ -198,12 +254,14 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
 
   return (
     <TopicView
+      key={state.topic.id}
       topic={state.topic}
       members={state.members}
       events={state.events}
       digest={state.digest}
       bots={bots}
       submitting={submitting}
+      archiving={archiving}
       onPostEvent={handlePostEvent}
       onArchiveTopic={handleArchiveTopic}
       onOpenMember={handleOpenMember}
