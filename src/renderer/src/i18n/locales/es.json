@@ -1445,6 +1445,32 @@
       "signInFailedDetail": "Tu navegador la abrió de todos modos. Inicia sesión allí para continuar."
     },
     "mobile": {
+      "link": {
+        "title": "Acceso remoto",
+        "description": "Vincula sin una cuenta. El teléfono prueba primero la LAN y luego una conexión directa o con retransmisión.",
+        "server": "Servidor de vinculación",
+        "start": "Crear enlace remoto",
+        "invalidServer": "Introduce una dirección de servidor HTTPS sin ruta ni credenciales.",
+        "scan": "Escanea o pega el enlace en Orca Mobile. Activa el acceso remoto en el teléfono e introduce aquí el código que aparece.",
+        "copy": "Copiar enlace de vinculación",
+        "expires": "Caduca a las {{time}}",
+        "expired": "El enlace ha caducado. Genera uno nuevo.",
+        "code": "Código de 8 dígitos del teléfono",
+        "invalidCode": "El código no coincide. Compruébalo en el teléfono y vuelve a intentarlo.",
+        "wrongCode": "El código no coincide. Crea un enlace nuevo y vuelve a escanearlo.",
+        "confirm": "Confirmar vinculación",
+        "online": "En línea · Esperando al teléfono",
+        "connected": "Conectado",
+        "lan": "Conectado por LAN",
+        "direct": "Conexión directa (P2P)",
+        "turn": "Conectado mediante TURN",
+        "relay": "Conectado mediante retransmisión cifrada",
+        "revoke": "Revocar acceso remoto",
+        "remaining": "Para quitar también el acceso por LAN, revoca el acceso del teléfono en Dispositivos vinculados.",
+        "storage": "El almacenamiento seguro no está disponible. Desbloquea el llavero y vuelve a intentarlo.",
+        "unavailable": "Acceso remoto no disponible. Comprueba la dirección del servidor y vuelve a intentarlo.",
+        "disconnected": "El acceso remoto ha finalizado. Vuelve a vincular el teléfono."
+      },
       "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN."
     },
     "computerUse": {

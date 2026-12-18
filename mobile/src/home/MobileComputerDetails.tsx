@@ -34,6 +34,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { isConnectionDialing, verdictDisplayLabel } from '../transport/connection/connection-health'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
+import { isRemoteConnectionPath } from '../transport/remote-link/path'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
 import { skipsDirectEndpoint } from '../transport/connection/undialable-direct-endpoint'
 import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
@@ -68,14 +69,22 @@ export function MobileComputerDetails(props: {
   const active = connected ? connection?.path : undefined
   const pending = isConnectionDialing(verdict) ? connection?.pendingPath : null
   const direct =
-    active && active !== 'relay'
+    active && active !== 'relay' && !isRemoteConnectionPath(active)
       ? active
-      : pending && pending !== 'relay'
+      : pending && pending !== 'relay' && !isRemoteConnectionPath(pending)
         ? pending
         : isTailscaleEndpoint(host.endpoint)
           ? 'tailscale'
           : 'lan'
   const paths: MobileConnectionPath[] = [direct]
+  const remote = isRemoteConnectionPath(active)
+    ? active
+    : isRemoteConnectionPath(pending)
+      ? pending
+      : 'remote'
+  if (host.remoteAccess || isRemoteConnectionPath(active) || isRemoteConnectionPath(pending)) {
+    paths.push(remote)
+  }
   if (host.relay || active === 'relay' || pending === 'relay') {
     paths.push('relay')
   }
@@ -154,7 +163,7 @@ export function MobileComputerDetails(props: {
         <ListGroup separatorInset={LIST_WELL_INSET}>
           {paths.map((path) => {
             const current = path === active
-            const unavailable = path !== 'relay' && skipsDirectEndpoint(host)
+            const unavailable = path === direct && skipsDirectEndpoint(host)
             const value = current
               ? t('home.computers.current', 'Current')
               : pending === path
@@ -167,10 +176,10 @@ export function MobileComputerDetails(props: {
             return (
               <ListRow
                 key={path}
-                leading={<IconWell icon={path === 'relay' ? Server : Wifi} />}
+                leading={<IconWell icon={path === direct ? Wifi : Server} />}
                 title={mobileConnectionPathLabel(path, t)}
                 subtitle={
-                  path !== 'relay' && !unavailable ? hostEndpointLabel(host.endpoint, t) : undefined
+                  path === direct && !unavailable ? hostEndpointLabel(host.endpoint, t) : undefined
                 }
                 value={value}
                 valueColor={current ? colors.statusGreen : undefined}

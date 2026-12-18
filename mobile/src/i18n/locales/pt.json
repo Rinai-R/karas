@@ -175,6 +175,11 @@
       "missingCode": "Código de pareamento ausente"
     },
     "pairConfirm": {
+      "remoteServer": "Servidor de acesso remoto",
+      "remoteConsent": "Permita que este servidor conecte seus dispositivos quando a rede local estiver indisponível. O tráfego continua criptografado de ponta a ponta.",
+      "enableRemote": "Parear com acesso remoto",
+      "verifyRemote": "Digite este código no computador",
+      "remoteFailed": "Falha no pareamento remoto. Verifique o endereço do servidor e a conexão com a internet e leia um novo código.",
       "backToHome": "Voltar ao início",
       "pairThisComputer": "Parear com este computador?",
       "pairNamedServer": "Parear com {{server}}?",
@@ -2432,6 +2437,14 @@
       "tailscaleHint": "verifique o Tailscale"
     },
     "connectionPathLabel": {
+      "remote": "Acesso remoto",
+      "p2p": "Direta · P2P",
+      "turn": "Remota · TURN",
+      "encryptedRelay": "Retransmissão criptografada",
+      "remoteEnded": "O acesso remoto foi revogado ou substituído.",
+      "remoteFailed": "Falha na conexão remota.",
+      "remotePairAgain": "Faça o pareamento novamente com um novo código do computador.",
+      "remoteRetry": "Verifique se o computador está ativo e se os dois dispositivos conseguem acessar o servidor de acesso remoto.",
       "directLan": "Direta · LAN",
       "directTailscale": "Direta · Tailscale",
       "directViaLan": "Direta via LAN",

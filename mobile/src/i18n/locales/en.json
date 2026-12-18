@@ -389,6 +389,11 @@
       "description": "Get agent alerts even when the app is closed. Delivered through Orca’s push service and Apple or Google."
     },
     "pairConfirm": {
+      "remoteServer": "Remote access server",
+      "remoteConsent": "Allow this server to connect your devices when the local network is unavailable. Traffic stays end-to-end encrypted.",
+      "enableRemote": "Pair with remote access",
+      "verifyRemote": "Enter this code on your computer",
+      "remoteFailed": "Remote pairing failed. Check the server address and internet connection, then scan a new code.",
       "pairingFailed": "Pairing failed: {{error}}",
       "title": "Confirm pairing",
       "checkIdentity": "Check the address and key fingerprint. Only pair with a computer you trust.",
@@ -1376,6 +1381,14 @@
       "hostnameRequired": "Missing hostname."
     },
     "connectionPathLabel": {
+      "remote": "Remote access",
+      "p2p": "Direct · P2P",
+      "turn": "Remote · TURN",
+      "encryptedRelay": "Encrypted relay",
+      "remoteEnded": "Remote access was revoked or replaced.",
+      "remoteFailed": "The remote connection failed.",
+      "remotePairAgain": "Pair again with a new code from your computer.",
+      "remoteRetry": "Check that your computer is awake and both devices can reach the remote access server.",
       "directTailscale": "Direct · Tailscale",
       "directLan": "Direct · LAN",
       "directViaTailscale": "Direct via Tailscale",

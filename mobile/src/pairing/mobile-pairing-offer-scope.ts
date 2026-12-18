@@ -7,6 +7,13 @@ export class RuntimeAccessLinkError extends Error {
   }
 }
 
+// Only the code-confirmed flow can exchange a remote QR's ticket.
+export function assertLocalPairingOffer(offer: PairingOffer): void {
+  assertMobilePairingOffer(offer)
+  if (offer.remote) {
+    throw new Error('Remote pairing requires desktop approval')
+  }
+}
 export function assertMobilePairingOffer(offer: PairingOffer): void {
   if (offer.scope === 'runtime') {
     throw new RuntimeAccessLinkError()

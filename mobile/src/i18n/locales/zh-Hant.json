@@ -171,6 +171,11 @@
       "missingCode": "缺少配對碼"
     },
     "pairConfirm": {
+      "remoteServer": "遠端存取伺服器",
+      "remoteConsent": "區域網路無法使用時，允許此伺服器協助連接你的裝置。通訊全程採用端對端加密。",
+      "enableRemote": "配對並啟用遠端存取",
+      "verifyRemote": "在電腦上輸入此驗證碼",
+      "remoteFailed": "遠端配對失敗。請檢查伺服器位址和網路連線，然後掃描新的配對碼。",
       "title": "確認配對",
       "checkIdentity": "請核對位址與金鑰指紋，只與你信任的電腦配對。",
       "confirmAndPair": "確認一致並配對",
@@ -2369,6 +2374,14 @@
       "tailscaleHint": "檢查 Tailscale"
     },
     "connectionPathLabel": {
+      "remote": "遠端存取",
+      "p2p": "直連 · P2P",
+      "turn": "遠端 · TURN",
+      "encryptedRelay": "加密中繼",
+      "remoteEnded": "遠端存取已遭撤銷或取代。",
+      "remoteFailed": "遠端連線失敗。",
+      "remotePairAgain": "請使用電腦上的新配對碼重新配對。",
+      "remoteRetry": "請確認電腦已喚醒，且兩台裝置都能連線到遠端存取伺服器。",
       "directLan": "直接連線 · LAN",
       "directTailscale": "直接連線 · Tailscale",
       "directViaLan": "透過 LAN 直接連線",

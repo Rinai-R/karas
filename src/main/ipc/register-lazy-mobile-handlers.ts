@@ -6,6 +6,7 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 
 const LAZY_MOBILE_CHANNELS = [
   'mobile:listNetworkInterfaces',
+  'mobile:remoteLink',
   'mobile:getPairingQR',
   'mobile:getRuntimePairingUrl',
   'mobile:listDevices',

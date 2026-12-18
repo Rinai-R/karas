@@ -3,6 +3,22 @@ import { connect } from 'node:net'
 const WILDCARD_HOSTS = new Set(['0.0.0.0', '::', ''])
 const PROBE_TIMEOUT_MS = 1_000
 
+export function isPortListenFallbackError(error: unknown, port: number): boolean {
+  if (!(error instanceof Error) || !('code' in error)) {
+    return false
+  }
+  if (error.code === 'EADDRINUSE') {
+    return true
+  }
+  return (
+    error.code === 'EACCES' &&
+    'syscall' in error &&
+    error.syscall === 'listen' &&
+    'port' in error &&
+    error.port === port
+  )
+}
+
 /** Windows/macOS permit loopback binds over existing wildcard listeners, redirecting paired clients; report EADDRINUSE so the port ladder moves on.
  * Probe by loopback connect: trial wildcard listening raises Windows Firewall prompts. Linux already refuses overlapping binds. */
 export async function assertPortNotShadowingListener(

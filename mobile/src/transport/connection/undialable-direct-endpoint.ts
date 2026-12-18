@@ -9,8 +9,13 @@ import type { ConnectionState } from './connection-state'
 // host with nothing to advertise carries its loopback listener (127.0.0.1, #53751). Neither can
 // ever answer the phone, so a relay-paired host skips them instead of redialing on every reconnect;
 // relay-less hosts keep dialing because the direct session is their only route to relay credentials.
-export function skipsDirectEndpoint(host: Pick<HostProfile, 'endpoint' | 'relay'>): boolean {
-  return host.relay !== undefined && isUnreachableFromPhone(host.endpoint)
+export function skipsDirectEndpoint(
+  host: Pick<HostProfile, 'endpoint' | 'relay' | 'remoteAccess'>
+): boolean {
+  return (
+    (host.relay !== undefined || host.remoteAccess === true) &&
+    isUnreachableFromPhone(host.endpoint)
+  )
 }
 
 // Pairing applies the same rule to a Relay offer's direct candidate.

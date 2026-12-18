@@ -171,6 +171,11 @@
       "missingCode": "Kopplungscode fehlt"
     },
     "pairConfirm": {
+      "remoteServer": "Server für Fernzugriff",
+      "remoteConsent": "Dieser Server darf deine Geräte verbinden, wenn das lokale Netzwerk nicht erreichbar ist. Die Verbindung bleibt Ende-zu-Ende-verschlüsselt.",
+      "enableRemote": "Mit Fernzugriff koppeln",
+      "verifyRemote": "Gib diesen Code am Computer ein",
+      "remoteFailed": "Kopplung fehlgeschlagen. Prüfe die Serveradresse und die Internetverbindung und scanne dann einen neuen Code.",
       "backToHome": "Zurück zur Startseite",
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "pairNamedServer": "{{server}} koppeln?",
@@ -2367,6 +2372,14 @@
       "tailscaleHint": "Tailscale prüfen"
     },
     "connectionPathLabel": {
+      "remote": "Fernzugriff",
+      "p2p": "Direkt · P2P",
+      "turn": "Fernzugriff · TURN",
+      "encryptedRelay": "Verschlüsseltes Relay",
+      "remoteEnded": "Der Fernzugriff wurde widerrufen oder ersetzt.",
+      "remoteFailed": "Die Fernverbindung ist fehlgeschlagen.",
+      "remotePairAgain": "Kopple die Geräte mit einem neuen Code vom Computer erneut.",
+      "remoteRetry": "Prüfe, ob der Computer wach ist und beide Geräte den Server für den Fernzugriff erreichen.",
       "directLan": "Direkt · LAN",
       "directTailscale": "Direkt · Tailscale",
       "directViaLan": "Direkt über LAN",

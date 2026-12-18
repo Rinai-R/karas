@@ -1,3 +1,4 @@
+import { deleteRemoteBinding } from '../host-credentials/remote-binding'
 import { deleteHostDeviceToken } from '../host-credentials/host-device-token-store'
 import { deleteHostDeviceKey } from '../host-credentials/host-device-key-store'
 import {
@@ -54,6 +55,11 @@ export function createUnpairedHostCredentialDeletion(dependencies: DeletionDepen
     }
     assertWriteRevisionUnchanged(hostId, writeRevision)
     await deleteMobileRelayDirectUpgradeJournal(hostId)
+    if (await shouldSkip(hostId, writeRevision)) {
+      return
+    }
+    assertWriteRevisionUnchanged(hostId, writeRevision)
+    await deleteRemoteBinding(hostId)
     if (await shouldSkip(hostId, writeRevision)) {
       return
     }

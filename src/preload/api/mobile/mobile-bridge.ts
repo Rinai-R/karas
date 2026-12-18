@@ -5,9 +5,16 @@ import type { MobileRelayStatusDetail } from '../../../shared/remote-runtime/rel
 import type { MobilePairingConnectionMode } from '../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import type { RuntimePairingReach } from '../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { MobileRelayMintFailure } from '../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type {
+  RemoteCommand,
+  RemoteStatus
+} from '../../../shared/remote-runtime/remote-link/desktop'
 import type { PreloadApi } from '../../api-types'
 
 export const mobileApi = {
+  remoteLink: (command: RemoteCommand): Promise<RemoteStatus> =>
+    ipcRenderer.invoke('mobile:remoteLink', command),
+
   listNetworkInterfaces: (): Promise<{
     interfaces: { name: string; address: string; hasDefaultRoute?: boolean; tunnel?: boolean }[]
   }> => ipcRenderer.invoke('mobile:listNetworkInterfaces'),

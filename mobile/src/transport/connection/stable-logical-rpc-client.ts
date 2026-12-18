@@ -17,7 +17,9 @@ import { LogicalClientCutoverError } from './logical-client-cutover-error'
 import { LogicalClientSuspendedError } from './logical-client-suspended-error'
 import { attachLogicalSubscription } from '../rpc/rpc-client-terminal-subscription'
 
-export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay'
+import type { RemoteConnectionPath } from '../remote-link/path'
+
+export type MobileConnectionPath = 'lan' | 'tailscale' | 'relay' | RemoteConnectionPath
 
 type SubscriptionRecord = {
   method: string
@@ -276,7 +278,8 @@ export function createStableLogicalRpcClient(
       previous.close()
     },
 
-    getActivePath: () => activePath,
+    getActivePath: () =>
+      activePath === 'remote' ? (activeSession.getActivePath?.() ?? activePath) : activePath,
     // Clear pending path when the previous session recovers mid-dial.
     getPendingPath: () => connectionPath.pending(),
     setRecoveryPath: (path, attempt) => connectionPath.setRecovery(path, attempt),

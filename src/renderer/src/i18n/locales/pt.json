@@ -3692,6 +3692,32 @@
       "signInFailedDetail": "O navegador abriu o console mesmo assim. Entre lá para continuar."
     },
     "mobile": {
+      "link": {
+        "title": "Acesso remoto",
+        "description": "Faça o pareamento sem conta. O celular tenta primeiro a LAN e depois uma conexão direta ou por retransmissão.",
+        "server": "Servidor de pareamento",
+        "start": "Criar link remoto",
+        "invalidServer": "Insira o endereço HTTPS do servidor sem caminho nem credenciais.",
+        "scan": "Escaneie ou cole o link no Orca Mobile. Ative o acesso remoto no celular e digite aqui o código exibido.",
+        "copy": "Copiar link de pareamento",
+        "expires": "Expira às {{time}}",
+        "expired": "O link expirou. Gere um novo.",
+        "code": "Código de 8 dígitos do celular",
+        "invalidCode": "O código não confere. Verifique no celular e tente novamente.",
+        "wrongCode": "O código não confere. Crie outro link e escaneie de novo.",
+        "confirm": "Confirmar pareamento",
+        "online": "Online · Aguardando celular",
+        "connected": "Conectado",
+        "lan": "Conectado pela LAN",
+        "direct": "Conexão direta (P2P)",
+        "turn": "Conectado via TURN",
+        "relay": "Conectado por retransmissão criptografada",
+        "revoke": "Revogar acesso remoto",
+        "remaining": "Para remover também o acesso pela LAN, revogue o acesso do celular em Dispositivos pareados.",
+        "storage": "Armazenamento seguro indisponível. Desbloqueie as chaves e tente novamente.",
+        "unavailable": "Acesso remoto indisponível. Verifique o endereço do servidor e tente novamente.",
+        "disconnected": "O acesso remoto foi encerrado. Pareie o celular novamente."
+      },
       "teamDisabledRelay": "O Orca Relay foi desativado pela sua equipe. Use a LAN."
     },
     "computerUse": {

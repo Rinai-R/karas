@@ -171,6 +171,11 @@
       "missingCode": "缺少配对码"
     },
     "pairConfirm": {
+      "remoteServer": "远程访问服务器",
+      "remoteConsent": "本地网络不可用时，允许此服务器协助连接你的设备。通信始终采用端到端加密。",
+      "enableRemote": "配对并开启远程访问",
+      "verifyRemote": "在电脑上输入此验证码",
+      "remoteFailed": "远程配对失败。请检查服务器地址和网络连接，然后重新扫码。",
       "backToHome": "返回首页",
       "title": "确认配对",
       "checkIdentity": "请核对地址和密钥指纹，只与你信任的电脑配对。",
@@ -2369,6 +2374,14 @@
       "tailscaleHint": "检查 Tailscale"
     },
     "connectionPathLabel": {
+      "remote": "远程访问",
+      "p2p": "直连 · P2P",
+      "turn": "远程 · TURN",
+      "encryptedRelay": "加密中继",
+      "remoteEnded": "远程访问已被撤销或替换。",
+      "remoteFailed": "远程连接失败。",
+      "remotePairAgain": "请使用电脑上的新配对码重新配对。",
+      "remoteRetry": "请确认电脑处于唤醒状态，且两台设备均可连接远程访问服务器。",
       "directLan": "直连 · LAN",
       "directTailscale": "直连 · Tailscale",
       "directViaLan": "通过 LAN 直连",

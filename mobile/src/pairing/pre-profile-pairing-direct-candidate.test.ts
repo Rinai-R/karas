@@ -78,6 +78,28 @@ async function pair(args: {
 }
 
 describe('pairing direct candidate', () => {
+  it('rejects an unverified remote QR before any local dial', async () => {
+    const connectDirect = vi.fn<typeof connect>()
+    const attempt = startPreProfilePairing({
+      offer: {
+        v: 2,
+        scope: 'mobile',
+        endpoint: 'ws://192.168.1.5:8000',
+        publicKeyB64: 'desktop',
+        deviceToken: 'ticket',
+        remote: {
+          server: 'https://example.com',
+          ticket: 'scan',
+          expiresAt: 10000,
+          host: { deviceId: 'id', identityKey: 'key' }
+        }
+      },
+      timeoutMs: 5000,
+      dependencies: { connectDirect }
+    })
+    await expect(attempt.result).rejects.toThrow('requires desktop approval')
+    expect(connectDirect).not.toHaveBeenCalled()
+  })
   it('dials a Relay offer loopback endpoint only after Relay failed, for a simulator on the desktop', async () => {
     const { events } = await pair({ endpoint: 'ws://127.0.0.1:6800', relay: true })
     expect(events.filter((event) => event === 'direct-dial')).toHaveLength(1)

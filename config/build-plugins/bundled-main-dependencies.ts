@@ -1,5 +1,9 @@
 // Main-process dependencies compiled into the bundle instead of loaded from node_modules.
 export const BUNDLED_MAIN_DEPENDENCIES = new Set([
+  // The Noise provider exports only ESM, while the desktop main process ships as CommonJS.
+  '@lukeburns/clatterjs',
+  '@noble/curves',
+  '@noble/hashes',
   'stream-json',
   'stream-chain',
   '@xterm/headless',

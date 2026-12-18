@@ -7,6 +7,7 @@ import {
 } from './mobile-pairing-protocol-limits'
 import { RuntimeHostDescriptorSchema } from '../host-status/runtime-host-descriptor'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { validateRemoteServer } from '../remote-link/server'
 
 export const PAIRING_OFFER_VERSION = 2
 const PairingScopeSchema = lazyZodSchema(() => z.enum(['mobile', 'runtime']))
@@ -59,6 +60,28 @@ export const PAIRING_RELAY_OFFER_FIELDS = {
 }
 
 export function createPairingOfferSchema(now: () => number = () => Date.now()) {
+  const remoteKey = z.string().regex(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/)
+  const remoteSchema = z.object({
+    server: z.string().refine((input) => {
+      try {
+        return validateRemoteServer(input) === input
+      } catch {
+        return false
+      }
+    }),
+    ticket: remoteKey,
+    host: z.object({
+      deviceId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+      identityKey: remoteKey
+    }),
+    expiresAt: z
+      .number()
+      .int()
+      .refine((expiresAt) => {
+        const ttl = expiresAt - now()
+        return ttl > 0 && ttl <= MAX_INVITE_TTL_MS + INVITE_EXPIRY_CLOCK_SKEW_MS
+      })
+  })
   const relaySchema = z.object({
     ...PAIRING_RELAY_OFFER_FIELDS,
     inviteExpiresAt: z
@@ -83,10 +106,21 @@ export function createPairingOfferSchema(now: () => number = () => Date.now()) {
       pairedDeviceId: z.string().min(1).max(128).optional(),
       scope: PairingScopeSchema.optional(),
       relay: relaySchema.optional(),
+      remote: remoteSchema.optional(),
       // Why catch: a descriptor this build cannot read is dropped, never a reason to refuse pairing.
       hostDescriptor: RuntimeHostDescriptorSchema.optional().catch(undefined)
     })
     .superRefine((offer, ctx) => {
+      if (
+        offer.remote &&
+        (offer.scope !== 'mobile' || offer.relay || !isCanonicalBase64Key(offer.publicKeyB64))
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['remote'],
+          message: 'Invalid remote mobile invitation'
+        })
+      }
       if (offer.relay && offer.scope === 'runtime') {
         // Relay v1 supports mobile only; runtime offers would promise unsupported routing/credentials.
         ctx.addIssue({

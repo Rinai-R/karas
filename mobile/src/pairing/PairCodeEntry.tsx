@@ -43,7 +43,7 @@ export function PairCodeEntry(props: {
       return
     }
     // Never rewrite an offer's endpoint or strip its relay credentials to force a path.
-    if (direct && offer.relay) {
+    if (direct && (offer.relay || offer.remote)) {
       setError(
         t(
           'home.addComputer.directOnly',
@@ -52,7 +52,8 @@ export function PairCodeEntry(props: {
       )
       return
     }
-    if (relay && (!offer.relay || director.trim().replace(/\/$/, '') !== offer.relay.directorUrl)) {
+    const server = offer.remote?.server ?? offer.relay?.directorUrl
+    if (relay && (!server || director.trim().replace(/\/$/, '') !== server)) {
       setError(
         t(
           'home.addComputer.relayMismatch',

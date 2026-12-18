@@ -171,6 +171,11 @@
       "missingCode": "Eşleştirme kodu eksik"
     },
     "pairConfirm": {
+      "remoteServer": "Uzaktan erişim sunucusu",
+      "remoteConsent": "Yerel ağ kullanılamadığında bu sunucunun cihazlarınızı bağlamasına izin verin. Trafik uçtan uca şifreli kalır.",
+      "enableRemote": "Uzaktan erişimle eşleştir",
+      "verifyRemote": "Bu kodu bilgisayarınıza girin",
+      "remoteFailed": "Uzaktan eşleştirilemedi. Sunucu adresini ve internet bağlantısını kontrol edip yeni bir kod tarayın.",
       "backToHome": "Ana ekrana dön",
       "connecting": "Bağlanılıyor…",
       "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
@@ -2367,6 +2372,14 @@
       "tailscaleHint": "Tailscale'i kontrol edin"
     },
     "connectionPathLabel": {
+      "remote": "Uzaktan erişim",
+      "p2p": "Doğrudan · P2P",
+      "turn": "Uzak · TURN",
+      "encryptedRelay": "Şifreli aktarma",
+      "remoteEnded": "Uzaktan erişim iptal edildi veya değiştirildi.",
+      "remoteFailed": "Uzaktan bağlantı kurulamadı.",
+      "remotePairAgain": "Bilgisayarınızdaki yeni kodla tekrar eşleştirin.",
+      "remoteRetry": "Bilgisayarınızın uyanık olduğundan ve her iki cihazın da uzaktan erişim sunucusuna ulaşabildiğinden emin olun.",
       "directLan": "Doğrudan · LAN",
       "directTailscale": "Doğrudan · Tailscale",
       "directViaLan": "LAN üzerinden doğrudan",

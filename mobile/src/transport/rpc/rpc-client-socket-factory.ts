@@ -1,6 +1,8 @@
 import type { PairedE2EEFramingPolicy } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 import { createDirectE2EEFramingPolicy } from '../encryption/direct-e2ee-framing-policy'
 import { publicKeyFromBase64 } from '../encryption/e2ee'
+import type { OpenStream } from '../remote-link/socket'
+import type { RelayClientSocket } from '../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
 import { RpcClientSocketSession } from './rpc-client-socket-session'
 import { redactSocketEndpoint } from '../../diagnostics/connection/socket-event-debug'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
@@ -13,7 +15,8 @@ type SocketFactoryOptions = {
   deviceToken: string
   serverPublicKeyB64: string
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
-  getCurrentSocket: () => WebSocket | null
+  openStream?: OpenStream
+  getCurrentSocket: () => RelayClientSocket | null
   getState: () => ConnectionState
   getReconnectAttempt: () => number
   getLastConnectedAt: () => number | null
@@ -60,14 +63,17 @@ export class RpcClientSocketFactory {
       'info',
       this.options.getReconnectAttempt() > 0
         ? `Reconnecting (attempt ${this.options.getReconnectAttempt() + 1})`
-        : 'Opening WebSocket',
-      redactSocketEndpoint(this.options.endpoint)
+        : this.options.openStream
+          ? 'Opening remote stream'
+          : 'Opening WebSocket',
+      this.options.openStream ? undefined : redactSocketEndpoint(this.options.endpoint)
     )
     return new RpcClientSocketSession({
       endpoint: this.options.endpoint,
       deviceToken: this.options.deviceToken,
       serverPublicKeyB64: this.options.serverPublicKeyB64,
       prepareDeviceKeyAuth: this.options.prepareDeviceKeyAuth,
+      openStream: this.options.openStream,
       shouldPreferBearerToken: () => this.fallbackToBearerToken,
       onDeviceKeyFallbackToToken: () => {
         this.fallbackToBearerToken = true

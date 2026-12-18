@@ -2057,6 +2057,32 @@
       "signInFailedDetail": "Tarayıcınız konsolu yine de açtı. Devam etmek için orada oturum açın."
     },
     "mobile": {
+      "link": {
+        "title": "Uzaktan erişim",
+        "description": "Hesap olmadan eşleştirin. Telefonunuz önce LAN üzerinden, sonra doğrudan veya aktarıcı üzerinden bağlanmayı dener.",
+        "server": "Eşleştirme sunucusu",
+        "start": "Uzak bağlantı oluştur",
+        "invalidServer": "Yol veya kimlik bilgisi içermeyen bir HTTPS sunucu adresi girin.",
+        "scan": "Orca Mobile’da bağlantıyı tarayın veya yapıştırın. Telefonda uzaktan erişimi açın ve gösterilen kodu buraya girin.",
+        "copy": "Eşleştirme bağlantısını kopyala",
+        "expires": "Son geçerlilik saati {{time}}",
+        "expired": "Bağlantının süresi doldu. Yeni bir bağlantı oluşturun.",
+        "code": "Telefondaki 8 haneli kod",
+        "invalidCode": "Kod eşleşmedi. Telefonunuzu kontrol edip tekrar deneyin.",
+        "wrongCode": "Kod eşleşmedi. Yeni bir bağlantı oluşturup tekrar tarayın.",
+        "confirm": "Eşleştirmeyi onayla",
+        "online": "Çevrimiçi · Telefon bekleniyor",
+        "connected": "Bağlandı",
+        "lan": "LAN üzerinden bağlandı",
+        "direct": "Doğrudan bağlandı (P2P)",
+        "turn": "TURN üzerinden bağlandı",
+        "relay": "Şifreli aktarıcı üzerinden bağlandı",
+        "revoke": "Uzaktan erişimi iptal et",
+        "remaining": "LAN erişimini de kaldırmak için Eşleştirilmiş cihazlar bölümünde telefonun erişimini iptal edin.",
+        "storage": "Güvenli depolama kullanılamıyor. Anahtar zincirinin kilidini açıp tekrar deneyin.",
+        "unavailable": "Uzaktan erişim kullanılamıyor. Sunucu adresini kontrol edip tekrar deneyin.",
+        "disconnected": "Uzaktan erişim sona erdi. Telefonunuzu yeniden eşleştirin."
+      },
       "teamDisabledRelay": "Orca Relay ekibiniz tarafından kapatıldı. LAN kullanın."
     },
     "computerUse": {

@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
-import { View, BackHandler, ScrollView, Text, type HostInstance } from 'react-native'
+import { View, BackHandler, Platform, ScrollView, Text, type HostInstance } from 'react-native'
+import { startRemotePairing } from './remote-pairing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { ChevronLeft, CircleAlert, ShieldCheck } from 'lucide-react-native'
@@ -52,6 +53,7 @@ export function PairConfirmation({
   const insets = useSafeAreaInsets()
   const [status, setStatus] = useState<Status>('awaiting-confirm')
   const [paired, setPaired] = useState(false)
+  const [verification, setVerification] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState('')
   const [logs, setLogs] = useState<ConnectionLogEntry[]>([])
   // Ref keeps RPC callback logs current and batches bursty state updates.
@@ -60,6 +62,7 @@ export function PairConfirmation({
   const activePairingAttemptRef = useRef<PreProfilePairingAttempt | null>(null)
 
   const offer = routeState.offer
+  const remote = offer?.remote
   const peerIdentity = offer ? resolvePairingPeerIdentity(offer) : null
   const invalidOffer =
     routeState.kind === 'error'
@@ -69,7 +72,7 @@ export function PairConfirmation({
             'app.pairScan.runtimeAccessLink',
             'This link is for another Orca app. Scan the code in Settings → Mobile on your computer, or run orca pair --mobile on your server.'
           )
-        : !peerIdentity?.fingerprint
+        : !peerIdentity?.fingerprint || (remote && Platform.OS === 'web')
           ? t('connection.pairConfirmState.invalidCode', 'Not a valid pairing code')
           : null
   const resolvedStatus = invalidOffer ? 'error' : status
@@ -107,7 +110,10 @@ export function PairConfirmation({
     if (!offer || invalidOffer || !mountedRef.current || activePairingAttemptRef.current) {
       return
     }
-    if (offer.relay && offer.relay.inviteExpiresAt <= Date.now()) {
+    if (
+      (offer.relay && offer.relay.inviteExpiresAt <= Date.now()) ||
+      (remote && remote.expiresAt <= Date.now())
+    ) {
       setStatus('error')
       setErrorMessage(
         t(
@@ -121,19 +127,20 @@ export function PairConfirmation({
     logsRef.current = []
     setLogs([])
 
-    const attempt = startPreProfilePairing({
-      offer,
-      timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
-      connectOptions: {
-        onLog: (entry) => {
-          if (!mountedRef.current || activePairingAttemptRef.current !== attempt) {
-            return
-          }
-          logsRef.current = [...logsRef.current, entry]
-          setLogs(logsRef.current)
-        }
+    const onLog = (entry: ConnectionLogEntry) => {
+      if (!mountedRef.current || activePairingAttemptRef.current !== attempt) {
+        return
       }
-    })
+      logsRef.current = [...logsRef.current, entry]
+      setLogs(logsRef.current)
+    }
+    const attempt: PreProfilePairingAttempt = remote
+      ? startRemotePairing({ offer, onLog, showCode: setVerification })
+      : startPreProfilePairing({
+          offer,
+          timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
+          connectOptions: { onLog }
+        })
     activePairingAttemptRef.current = attempt
     try {
       const { hostId } = await attempt.result
@@ -174,13 +181,23 @@ export function PairConfirmation({
       triggerError()
       setStatus('error')
       setErrorMessage(
-        getPairingFailureMessage({
-          screen: 'confirm',
-          error: err,
-          timedOut,
-          timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
-          t
-        })
+        remote && remote.expiresAt > Date.now()
+          ? t(
+              'app.pairConfirm.remoteFailed',
+              'Remote pairing failed. Check the server address and internet connection, then scan a new code.'
+            )
+          : remote
+            ? t(
+                'app.pairing.codeExpired',
+                'This code expired or was already used. Show a new one on your computer.'
+              )
+            : getPairingFailureMessage({
+                screen: 'confirm',
+                error: err,
+                timedOut,
+                timeoutMs: PAIRING_OVERALL_TIMEOUT_MS,
+                t
+              })
       )
     }
   }
@@ -236,6 +253,22 @@ export function PairConfirmation({
               </Text>
             </View>
           </View>
+          {remote ? (
+            <View style={[page.identity, page.separated]}>
+              <Text style={page.hint}>
+                {t('app.pairConfirm.remoteServer', 'Remote access server')}
+              </Text>
+              <Text selectable style={page.endpoint}>
+                {remote.server}
+              </Text>
+              <Text style={page.hint}>
+                {t(
+                  'app.pairConfirm.remoteConsent',
+                  'Allow this server to connect your devices when the local network is unavailable. Traffic stays end-to-end encrypted.'
+                )}
+              </Text>
+            </View>
+          ) : null}
           <View style={page.actions}>
             <MotionPressable
               accessibilityRole="button"
@@ -243,7 +276,9 @@ export function PairConfirmation({
               onPress={() => void confirm()}
             >
               <Text style={page.primaryText}>
-                {t('app.pairConfirm.confirmAndPair', 'Confirm and pair')}
+                {remote
+                  ? t('app.pairConfirm.enableRemote', 'Pair with remote access')
+                  : t('app.pairConfirm.confirmAndPair', 'Confirm and pair')}
               </Text>
             </MotionPressable>
             <MotionPressable accessibilityRole="button" style={page.button} onPress={cancel}>
@@ -258,11 +293,23 @@ export function PairConfirmation({
   } else if (resolvedStatus === 'connecting') {
     body = (
       <View style={[styles.centered, { paddingBottom: insets.bottom }]}>
-        <PairingProgress
-          succeeded={paired}
-          connectingLabel={t('app.pairConfirm.connecting', 'Connecting…')}
-          labelStyle={styles.connectingText}
-        />
+        {verification && remote ? (
+          <View style={page.identity} accessibilityLiveRegion="polite">
+            <Text style={page.heading}>
+              {t('app.pairConfirm.verifyRemote', 'Enter this code on your computer')}
+            </Text>
+            <Text style={page.fingerprint} accessibilityLabel={verification.split('').join(' ')}>
+              {verification.slice(0, 4)} {verification.slice(4)}
+            </Text>
+            <Text style={page.hint}>{remote.server}</Text>
+          </View>
+        ) : (
+          <PairingProgress
+            succeeded={paired}
+            connectingLabel={t('app.pairConfirm.connecting', 'Connecting…')}
+            labelStyle={styles.connectingText}
+          />
+        )}
       </View>
     )
   } else {

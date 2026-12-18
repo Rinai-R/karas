@@ -6,7 +6,27 @@ import type { BotShareDeviceStore } from '../server/pairing/bot-share-device-sto
 import { botSharePrincipalOf, toAuthenticatedDevice } from '../server/pairing/device-principal'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
 import type { DeviceKeyResolution } from './e2ee/mobile-e2ee-auth-validation'
-import type { MobileSocketTransportMetadata } from './mobile-socket-wiring'
+import type {
+  AuthenticatedMobileSocket,
+  MobileSocketTransportMetadata
+} from './mobile-socket-wiring'
+
+export function hasDirectPhone(
+  sockets: Iterable<AuthenticatedMobileSocket>,
+  deviceId: string
+): boolean {
+  for (const { device, transport } of sockets) {
+    if (
+      device.deviceId === deviceId &&
+      device.scope === 'mobile' &&
+      transport.transport === 'direct' &&
+      transport.remoteMobileDeviceId === undefined
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 export type SocketDeviceStores = {
   registry: DeviceRegistry
@@ -23,6 +43,9 @@ export function resolveSocketDeviceKey(
 ): DeviceKeyResolution<E2EEAuthenticatedDevice> {
   const share = stores.shares?.lookupDeviceKey(deviceId) ?? { kind: 'unknown' }
   if (share.kind === 'found') {
+    if (metadata.transport === 'direct' && metadata.remoteMobileDeviceId !== undefined) {
+      return { kind: 'refused' }
+    }
     // Outer Relay authorization cannot choose Orca identity, as for a phone.
     return metadata.transport === 'relay' && metadata.relayDeviceId !== share.device.deviceId
       ? { kind: 'refused' }
@@ -41,6 +64,15 @@ export function resolveSocketDeviceKey(
   }
   if (lookup.kind !== 'found') {
     return lookup
+  }
+  if (
+    metadata.transport === 'direct' &&
+    metadata.remoteMobileDeviceId !== undefined &&
+    (lookup.device.scope !== 'mobile' ||
+      (lookup.device.deviceId !== metadata.remoteMobileDeviceId &&
+        lookup.device.forkedFrom !== metadata.remoteMobileDeviceId))
+  ) {
+    return { kind: 'refused' }
   }
   // Enforce token auth's Relay binding; forks inherit it. Never answer unknown for an existing device or the client deletes its key.
   if (

@@ -1,7 +1,8 @@
 import type { RelayOriginKind } from '../../../../src/shared/remote-runtime/relay/client/relay-origin-kind'
 export type ConnectionLogLevel = 'info' | 'success' | 'warn' | 'error'
 
-export type MobileConnectionDiagnosticPath = 'lan' | 'tailscale' | 'relay'
+export type MobileConnectionDiagnosticPath =
+  import('../../transport/connection/stable-logical-rpc-client').MobileConnectionPath
 
 export type ConnectionDiagnosticCode =
   | 'native-render-failed'
@@ -16,6 +17,7 @@ export type ConnectionDiagnosticCode =
   | 'socket-closed'
   | 'liveness-timeout'
   | 'retry-scheduled'
+  | 'remote-dial-failed'
   | 'relay-dial-failed'
   | 'relay-session-failed'
   | 'relay-connected'

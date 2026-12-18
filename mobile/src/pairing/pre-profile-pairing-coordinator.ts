@@ -1,3 +1,4 @@
+import type { RemoteBinding } from '../../../src/shared/remote-runtime/remote-link/contract'
 import { Platform } from 'react-native'
 import { connect, type ConnectOptions } from '../transport/rpc/direct-rpc-connect'
 import { resolvePairingHostIdentity, savePairedHost } from '../host-catalog/host-store'
@@ -38,7 +39,7 @@ import {
   commitRelayPairingResult
 } from './pre-profile-pairing-commit'
 import { activateHostDeviceKey } from '../host-credentials/host-device-key-store'
-import { assertMobilePairingOffer } from './mobile-pairing-offer-scope'
+import { assertLocalPairingOffer } from './mobile-pairing-offer-scope'
 import { planDirectPairingCandidate, racePairingWithLastResort } from './pairing-direct-candidate'
 import { createPairingStageDeadline } from './pairing-stage-deadline'
 
@@ -49,6 +50,7 @@ export type PreProfilePairingAttempt = {
 }
 
 type Dependencies = {
+  remoteBinding?: RemoteBinding
   connectDirect: typeof connect
   connectRelay: typeof connectMobileRelayForPairing
   resolveInviteDirector: typeof resolvePairingInviteThroughDirector
@@ -168,7 +170,7 @@ async function runPairing(
   onProgress: () => void,
   onJournalSaved: (journalId: string) => void
 ): Promise<{ hostId: string }> {
-  assertMobilePairingOffer(offer)
+  assertLocalPairingOffer(offer)
   const now = dependencies.now()
   // Use the preserved host id for every artifact so re-pairing updates one card (STA-1840).
   const { id: hostId, name: hostName } = await dependencies.resolveHostIdentity(

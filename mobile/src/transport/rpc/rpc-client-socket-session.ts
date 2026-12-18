@@ -11,6 +11,8 @@ import {
   redactSocketEndpoint
 } from '../../diagnostics/connection/socket-event-debug'
 import { RpcSocketDeadlineTimers } from './rpc-socket-deadline-timers'
+import { RemoteRpcSocket, type OpenStream } from '../remote-link/socket'
+import type { RelayClientSocket } from '../../../../src/shared/remote-runtime/relay/client/relay-client-platform'
 import { receiveBinaryAsBase64 } from '../encryption/websocket-payload-bytes'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
@@ -25,10 +27,11 @@ type SocketSessionOptions = {
   deviceToken: string
   serverPublicKeyB64: string
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
+  openStream?: OpenStream
   shouldPreferBearerToken?: () => boolean
   onDeviceKeyFallbackToToken?: () => void
   framingPolicy: PairedE2EEFramingPolicy
-  getCurrentSocket: () => WebSocket | null
+  getCurrentSocket: () => RelayClientSocket | null
   getState: () => ConnectionState
   getReconnectAttempt: () => number
   isIntentionallyClosed: () => boolean
@@ -45,7 +48,7 @@ type SocketSessionOptions = {
 }
 
 export class RpcClientSocketSession {
-  readonly socket: WebSocket
+  readonly socket: WebSocket | RemoteRpcSocket
   readonly constructedAt = Date.now()
   private framing: DirectSocketFraming | null = null
   // Why: chosen when the socket opens, so a latch recorded while it was dialing applies.
@@ -57,7 +60,9 @@ export class RpcClientSocketSession {
   private readonly deadlines: RpcSocketDeadlineTimers
 
   constructor(private readonly options: SocketSessionOptions) {
-    this.socket = receiveBinaryAsBase64(new WebSocket(options.endpoint))
+    this.socket = options.openStream
+      ? new RemoteRpcSocket(options.openStream)
+      : receiveBinaryAsBase64(new WebSocket(options.endpoint))
     this.deadlines = new RpcSocketDeadlineTimers({
       isPending: (kind) =>
         this.options.getCurrentSocket() === this.socket &&
@@ -69,7 +74,8 @@ export class RpcClientSocketSession {
       onExpired: () => this.options.onForcedClose(this)
     })
     this.attachHandlers()
-    this.deadlines.arm('connect', CONNECT_TIMEOUT_MS)
+    // Remote negotiation can include two ICE rounds and the encrypted relay fallback.
+    this.deadlines.arm('connect', options.openStream ? 75_000 : CONNECT_TIMEOUT_MS)
   }
 
   sendEncrypted(request: RpcRequest): boolean {
@@ -137,10 +143,14 @@ export class RpcClientSocketSession {
       console.log('[net] ws.onopen', { attempt: this.options.getReconnectAttempt() })
       this.deadlines.clearConnect()
       this.options.onHandshakeStarted()
-      this.options.emitLog('success', 'WebSocket open', 'Starting E2EE handshake')
+      this.options.emitLog(
+        'success',
+        this.options.openStream ? 'Remote stream open' : 'WebSocket open',
+        'Starting E2EE handshake'
+      )
       this.startHandshake()
     }
-    this.socket.onmessage = (event) => {
+    this.socket.onmessage = (event: { data: unknown }) => {
       if (this.isStale('message')) {
         return
       }
@@ -149,7 +159,7 @@ export class RpcClientSocketSession {
       this.options.onAnyInbound(receivedAt)
       this.framing?.handleInbound(event.data)
     }
-    this.socket.onclose = (event) => {
+    this.socket.onclose = (event: unknown) => {
       const closeCode = logRpcSocketClose({
         event,
         state: this.options.getState(),
@@ -162,7 +172,7 @@ export class RpcClientSocketSession {
       })
       this.options.onClosed(this, this.classifyClose(closeCode))
     }
-    this.socket.onerror = (event) => {
+    this.socket.onerror = (event: unknown) => {
       if (this.isStale('error')) {
         return
       }

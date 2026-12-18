@@ -5,7 +5,7 @@ import type { DeviceEntry } from '../server/pairing/device-entry'
 import type { DeviceRegistry } from '../server/pairing/device-registry'
 import { EPHEMERAL_DEVICE_SWEEP_INTERVAL_MS } from '../server/pairing/ephemeral-device-rows'
 import type { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
-import { socketStillAuthenticated, type SocketDeviceStores } from './mobile-socket-device-key'
+import * as socketAuth from './mobile-socket-device-key'
 import type { E2EEKeypair } from '../server/pairing/e2ee-keypair'
 import { E2EEChannel } from './e2ee/e2ee-channel'
 import type { DesktopMobileE2EEV2Session } from './e2ee/mobile-e2ee-v2-desktop-session'
@@ -79,9 +79,11 @@ type MobileSocketWiringOptions = {
   onUnpairedDeviceAuthFailure?: (metadata: MobileSocketTransportMetadata) => void
 }
 
+const directMetadata = (): DirectSocketSource => ({ transport: 'direct' })
+
 export class MobileSocketWiring {
   private closedWith: { code: number; reason: string } | null = null
-  private readonly deviceStores: SocketDeviceStores
+  private readonly deviceStores: socketAuth.SocketDeviceStores
   private readonly onClose: MobileSocketWiringOptions['onClose']
   private readonly ephemeralSweep: ReturnType<typeof setInterval>
   private readonly channels = new Map<WebSocket, E2EEChannel>()
@@ -128,17 +130,17 @@ export class MobileSocketWiring {
     return removed
   }
 
+  hasDirectMobileConnection(deviceId: string): boolean {
+    return socketAuth.hasDirectPhone(this.authenticatedSockets.values(), deviceId)
+  }
+
   private hasAuthenticatedSocket(deviceId: string): boolean {
-    return Array.from(this.authenticatedSockets.values()).some(
-      (socket) => socket.device.deviceId === deviceId
-    )
+    return this.authenticatedSockets.values().some(({ device }) => device.deviceId === deviceId)
   }
 
   attachTransport(
     transport: MobileSocketTransport,
-    getMetadata: (ws: WebSocket) => MobileSocketTransportMetadata = () => ({
-      transport: 'direct'
-    })
+    getMetadata: (ws: WebSocket) => MobileSocketTransportMetadata = directMetadata
   ): () => void {
     this.transports.add(transport)
     transport.onMessage((message, _reply, ws) => {
@@ -224,7 +226,7 @@ export class MobileSocketWiring {
         metadata.transport === 'relay'
           ? { transport: 'relay', relayHostId: metadata.relayHostId }
           : { transport: 'direct' },
-      requireV2: metadata.transport === 'relay',
+      requireV2: metadata.transport === 'relay' || metadata.remoteMobileDeviceId !== undefined,
       outboundMemoryBudget: this.outboundMemoryBudget,
       initialV2Session,
       ...createMobileDeviceAuthResolvers(this.deviceStores, metadata),
@@ -303,7 +305,7 @@ export class MobileSocketWiring {
       return
     }
     const socket = this.authenticatedSockets.get(ws)
-    if (socket && !socketStillAuthenticated(this.deviceStores, socket.device)) {
+    if (socket && !socketAuth.socketStillAuthenticated(this.deviceStores, socket.device)) {
       ws.close(4001, 'Unauthorized')
       this.handleClose(ws)
       return
@@ -318,11 +320,7 @@ export class MobileSocketWiring {
     this.channels.get(ws)?.destroy()
     this.channels.delete(ws)
     this.connectionIds.delete(ws)
-    const hasOtherConnections =
-      socket !== null &&
-      Array.from(this.authenticatedSockets.values()).some(
-        (candidate) => candidate.device.deviceId === socket.device.deviceId
-      )
+    const hasOtherConnections = !!socket && this.hasAuthenticatedSocket(socket.device.deviceId)
     // Session-only idle time starts at disconnect, not connection.
     if (
       socket &&

@@ -9,6 +9,7 @@ import { resolveServePinnedBindHost } from '../serve-launch/serve-pinned-bind-ho
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { registerLazyMobileHandlers } from '../../ipc/register-lazy-mobile-handlers'
+import { startRemoteDesktop, remoteDevicesChanged } from '../../remote-link/desktop'
 import { createRuntimeEnvironmentMobileRelayHosts } from '../../ipc/runtime-environments/mobile-relay/runtime-environment-mobile-relay-hosts'
 import { getDesktopRelayStatus } from '../cloud-startup/main-process-relay-status'
 import { startMainProcessRelayService } from '../cloud-startup/main-process-relay-startup'
@@ -125,6 +126,7 @@ function installRuntimeRpc(
   })
   // Pairing and revocation complete in main with no renderer call, so push them to open lists.
   runtimeRpc.setOnPairedDevicesChanged(() => {
+    remoteDevicesChanged(runtimeRpc)
     sendToAllFullWindows('mobile:devicesChanged')
   })
   // Surface CLI-minted pairing offers and first-time device connections on desktop.
@@ -167,7 +169,10 @@ async function launchDesktopMode(
     shellPathReady
       .then(() => runtimeRpc.start())
       .then(
-        () => ({ ok: true as const }),
+        () => {
+          startRemoteDesktop(runtimeRpc, getCanonicalUserDataPath())
+          return { ok: true as const }
+        },
         async (error: unknown) => {
           const { recordRuntimeRpcStartFailure } =
             await import('../../runtime/rpc/server/runtime-rpc-startup-failure')

@@ -1,3 +1,4 @@
+import type { OpenStream } from '../remote-link/socket'
 import { DirectRpcClient } from './direct-rpc-client'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ConnectionState } from '../connection/connection-state'
@@ -13,6 +14,7 @@ export type ConnectOptions = {
   previouslyConnected?: boolean
   /** Optional native Ed25519 device-key auth session provider (injected by native host lifecycle). */
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
+  openStream?: OpenStream
 }
 
 export function connect(

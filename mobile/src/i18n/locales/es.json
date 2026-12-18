@@ -175,6 +175,11 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
+      "remoteServer": "Servidor de acceso remoto",
+      "remoteConsent": "Permite que este servidor conecte tus dispositivos cuando la red local no esté disponible. El tráfico seguirá cifrado de extremo a extremo.",
+      "enableRemote": "Vincular con acceso remoto",
+      "verifyRemote": "Introduce este código en tu ordenador",
+      "remoteFailed": "Error de vinculación remota. Comprueba la dirección del servidor y la conexión a internet y escanea un código nuevo.",
       "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -2432,6 +2437,14 @@
       "tailscaleHint": "comprueba Tailscale"
     },
     "connectionPathLabel": {
+      "remote": "Acceso remoto",
+      "p2p": "Directa · P2P",
+      "turn": "Remota · TURN",
+      "encryptedRelay": "Retransmisión cifrada",
+      "remoteEnded": "Se ha revocado o sustituido el acceso remoto.",
+      "remoteFailed": "Error de conexión remota.",
+      "remotePairAgain": "Vuelve a vincular los dispositivos con un código nuevo de tu ordenador.",
+      "remoteRetry": "Comprueba que tu ordenador esté activo y que ambos dispositivos puedan acceder al servidor de acceso remoto.",
       "directLan": "Directa · LAN",
       "directTailscale": "Directa · Tailscale",
       "directViaLan": "Directa vía LAN",

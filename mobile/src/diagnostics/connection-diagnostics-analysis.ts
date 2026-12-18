@@ -1,11 +1,17 @@
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { translate, type Translate } from '../i18n/mobile-i18n'
+import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
+import { isRemoteConnectionPath } from '../transport/remote-link/path'
 import type {
   ConnectionLogEntry,
   MobileConnectionDiagnosticPath
 } from './connection/connection-log-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { refusedCredentialNextStep, relayDialFailure } from './connection-diagnostics-relay-dial'
+import {
+  refusedCredentialNextStep,
+  relayDialFailure,
+  remoteDialFailure
+} from './connection-diagnostics-relay-dial'
 
 export type ConnectionDiagnosis = {
   likelyCause: string
@@ -70,6 +76,9 @@ function diagnoseFailure(
   evidence: string,
   t: Translate
 ): ConnectionDiagnosis {
+  if (failure?.code === 'remote-dial-failed') {
+    return remoteDialFailure(failure, t)
+  }
   if (/relay director resolve failed \(401\)/i.test(evidence)) {
     return makeDiagnosis(
       t('diagnostics.analysis.relayResumeRejected', 'Relay rejected the saved resume credential.'),
@@ -255,7 +264,10 @@ function selectDiagnosticFailure(
 // Relay evidence names desktop state and outranks off-LAN direct timeouts; among relay failures, prefer the newest.
 function newestFailure(entries: readonly ConnectionLogEntry[]): ConnectionLogEntry | undefined {
   const newestFirst = entries.toReversed().filter(isDiagnosticFailure)
-  return newestFirst.find((entry) => entry.path === 'relay') ?? newestFirst[0]
+  return (
+    newestFirst.find((entry) => entry.path === 'relay' || entry.code === 'remote-dial-failed') ??
+    newestFirst[0]
+  )
 }
 
 function isSessionBoundary(entry: ConnectionLogEntry): boolean {
@@ -282,6 +294,9 @@ function diagnosticEvidence(entry: ConnectionLogEntry): string {
 }
 
 function isDiagnosticFailure(entry: ConnectionLogEntry): boolean {
+  if (entry.code === 'remote-dial-failed') {
+    return true
+  }
   if (entry.code === 'native-render-failed') {
     return false
   }
@@ -300,6 +315,9 @@ function formatDelay(ms: number): string {
 }
 
 function formatPath(path: MobileConnectionDiagnosticPath, t: Translate): string {
+  if (isRemoteConnectionPath(path)) {
+    return mobileConnectionPathLabel(path, t)
+  }
   if (path === 'relay') {
     return 'Relay'
   }

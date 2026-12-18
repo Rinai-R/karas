@@ -112,6 +112,8 @@ packageExtensions:
         optional: true
 
 overrides:
+  # WebRTC certificate construction needs one shared decorator registry across X.509 modules.
+  '@peculiar/asn1-schema': 2.11.1
   dompurify@<3.5.1: 3.5.1
   # Upstream markdown/math packages still require the vulnerable 0.16 line.
   katex@>=0.11.0 <0.18.2: 0.18.10

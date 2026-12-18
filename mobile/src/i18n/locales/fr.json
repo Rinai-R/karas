@@ -175,6 +175,11 @@
       "missingCode": "Code d'appairage manquant"
     },
     "pairConfirm": {
+      "remoteServer": "Serveur d’accès à distance",
+      "remoteConsent": "Autorisez ce serveur à connecter vos appareils lorsque le réseau local est indisponible. Les échanges restent chiffrés de bout en bout.",
+      "enableRemote": "Jumeler avec accès à distance",
+      "verifyRemote": "Saisissez ce code sur votre ordinateur",
+      "remoteFailed": "Échec du jumelage à distance. Vérifiez l’adresse du serveur et la connexion Internet, puis scannez un nouveau code.",
       "backToHome": "Retour à l'accueil",
       "pairThisComputer": "Appairer avec cet ordinateur ?",
       "pairNamedServer": "Appairer avec {{server}} ?",
@@ -2432,6 +2437,14 @@
       "tailscaleHint": "vérifiez Tailscale"
     },
     "connectionPathLabel": {
+      "remote": "Accès à distance",
+      "p2p": "Direct · P2P",
+      "turn": "À distance · TURN",
+      "encryptedRelay": "Relais chiffré",
+      "remoteEnded": "L’accès à distance a été révoqué ou remplacé.",
+      "remoteFailed": "Échec de la connexion à distance.",
+      "remotePairAgain": "Jumelez à nouveau les appareils avec un nouveau code affiché sur votre ordinateur.",
+      "remoteRetry": "Vérifiez que votre ordinateur est actif et que les deux appareils peuvent joindre le serveur d’accès à distance.",
       "directLan": "Directe · LAN",
       "directTailscale": "Directe · Tailscale",
       "directViaLan": "Directe via LAN",

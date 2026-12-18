@@ -1642,6 +1642,32 @@
       "signInFailedDetail": "浏览器仍然打开了控制台，请在其中登录后继续"
     },
     "mobile": {
+      "link": {
+        "title": "远程访问",
+        "description": "无需账号即可配对。手机会先尝试通过局域网连接，再尝试直连或中继。",
+        "server": "配对服务器",
+        "start": "创建远程链接",
+        "invalidServer": "请输入不含路径或登录凭据的 HTTPS 服务器地址。",
+        "scan": "在 Orca Mobile 中扫码或粘贴链接。在手机上启用远程访问，然后在此输入手机显示的验证码。",
+        "copy": "复制配对链接",
+        "expires": "{{time}} 过期",
+        "expired": "链接已过期，请重新生成。",
+        "code": "手机上的 8 位验证码",
+        "invalidCode": "验证码不匹配，请核对手机上的验证码后重试。",
+        "wrongCode": "验证码不匹配，请创建新链接并重新扫码。",
+        "confirm": "确认配对",
+        "online": "在线 · 等待手机连接",
+        "connected": "已连接",
+        "lan": "已通过局域网连接",
+        "direct": "已直连 (P2P)",
+        "turn": "已通过 TURN 连接",
+        "relay": "已通过加密中继连接",
+        "revoke": "撤销远程访问权限",
+        "remaining": "如需一并取消局域网访问权限，请在“已配对设备”中撤销该手机的授权。",
+        "storage": "安全存储不可用，请解锁钥匙串后重试。",
+        "unavailable": "远程访问不可用，请检查服务器地址后重试。",
+        "disconnected": "远程访问已结束，请重新配对手机。"
+      },
       "teamDisabledRelay": "你的团队已关闭 Orca Relay，请使用局域网"
     },
     "computerUse": {

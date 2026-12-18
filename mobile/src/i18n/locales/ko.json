@@ -171,6 +171,11 @@
       "missingCode": "페어링 코드가 없습니다."
     },
     "pairConfirm": {
+      "remoteServer": "원격 접속 서버",
+      "remoteConsent": "로컬 네트워크를 사용할 수 없을 때 이 서버를 통한 기기 연결을 허용합니다. 모든 통신은 종단 간 암호화됩니다.",
+      "enableRemote": "원격 접속을 허용하고 페어링",
+      "verifyRemote": "컴퓨터에 이 코드를 입력하세요",
+      "remoteFailed": "원격 페어링에 실패했습니다. 서버 주소와 인터넷 연결을 확인한 후 새 코드를 스캔하세요.",
       "backToHome": "홈으로 돌아가기",
       "pairThisComputer": "이 컴퓨터와 페어링할까요?",
       "pairNamedServer": "{{server}}과(와) 페어링할까요?",
@@ -2363,6 +2368,14 @@
       "tailscaleHint": "Tailscale 확인"
     },
     "connectionPathLabel": {
+      "remote": "원격 접속",
+      "p2p": "직접 연결 · P2P",
+      "turn": "원격 · TURN",
+      "encryptedRelay": "암호화된 릴레이",
+      "remoteEnded": "원격 접속 권한이 취소되거나 교체되었습니다.",
+      "remoteFailed": "원격 연결에 실패했습니다.",
+      "remotePairAgain": "컴퓨터에서 새 코드를 받아 다시 페어링하세요.",
+      "remoteRetry": "컴퓨터가 절전 모드가 아니고 두 기기가 모두 원격 접속 서버에 연결되는지 확인하세요.",
       "directLan": "직접 연결 · LAN",
       "directTailscale": "직접 연결 · Tailscale",
       "directViaLan": "LAN으로 직접 연결",

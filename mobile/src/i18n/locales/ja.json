@@ -171,6 +171,11 @@
       "missingCode": "ペアリングコードがありません"
     },
     "pairConfirm": {
+      "remoteServer": "リモートアクセスサーバー",
+      "remoteConsent": "ローカルネットワークが使えないときに、このサーバーを介したデバイスの接続を許可します。通信は常にエンドツーエンドで暗号化されます。",
+      "enableRemote": "リモートアクセスを有効にしてペアリング",
+      "verifyRemote": "このコードをパソコンで入力してください",
+      "remoteFailed": "リモートペアリングに失敗しました。サーバーのアドレスとインターネット接続を確認し、新しいコードをスキャンしてください。",
       "backToHome": "ホームに戻る",
       "pairThisComputer": "このコンピュータとペアリングしますか？",
       "pairNamedServer": "{{server}} とペアリングしますか？",
@@ -2363,6 +2368,14 @@
       "tailscaleHint": "Tailscale を確認"
     },
     "connectionPathLabel": {
+      "remote": "リモートアクセス",
+      "p2p": "直接接続 · P2P",
+      "turn": "リモート · TURN",
+      "encryptedRelay": "暗号化リレー",
+      "remoteEnded": "リモートアクセスが取り消されたか、置き換えられました。",
+      "remoteFailed": "リモート接続に失敗しました。",
+      "remotePairAgain": "パソコンで新しいコードを表示してペアリングし直してください。",
+      "remoteRetry": "パソコンがスリープ中でなく、両方のデバイスからリモートアクセスサーバーに接続できることを確認してください。",
       "directLan": "直接接続 · LAN",
       "directTailscale": "直接接続 · Tailscale",
       "directViaLan": "LAN 経由で直接接続",

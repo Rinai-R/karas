@@ -44,7 +44,8 @@ export function workerStatusLabel(status: WorkerStatus, t: Translate): string {
       return t('bots.row.idle', 'Idle')
     case 'asking-bot':
       return t('bots.workspace.asking', 'Waiting for bot')
-    default:
+    case 'failed':
+    case 'unreachable':
       return botWorkerStateWord(status, t) ?? ''
   }
 }

@@ -3,6 +3,7 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import type { Socket } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { RpcTransport } from '../../transport'
+import { MOBILE_LINK_PROTOCOL } from '../../../../remote-link/protocol'
 import { answerWithoutWebClient, createStaticWebClientHandler } from './static-web-client-handler'
 import {
   attachNodeWebSocketLifecycle,
@@ -13,7 +14,7 @@ import {
   type WebSocketMessageHandler
 } from './node-websocket-lifecycle'
 import { RemoteRuntimeServerHeartbeat } from './remote-runtime-server-heartbeat'
-import { assertPortNotShadowingListener } from './shadowed-port-probe'
+import { assertPortNotShadowingListener, isPortListenFallbackError } from './shadowed-port-probe'
 import { REMOTE_RUNTIME_MAX_INBOUND_FRAME_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import {
   classifyNetworkSource,
@@ -30,6 +31,7 @@ export type DirectSocketSource = {
   sourceClass?: NetworkSourceClass
   offComputer?: boolean
   hasUpgradeOrigin?: boolean
+  remoteMobileDeviceId?: string
 }
 // Allow many remote-desktop streams so stale ones cannot starve control RPCs.
 const WEBSOCKET_TRANSPORT_MAX_CONNECTIONS = 128
@@ -260,16 +262,21 @@ export class WebSocketTransport implements RpcTransport {
     wss.on('connection', (ws, request) => {
       const { localAddress, remoteAddress } = request.socket
       const sourceClass = classifyNetworkSource(remoteAddress)
+      const remoteMobileDeviceId = ws.protocol.startsWith(MOBILE_LINK_PROTOCOL)
+        ? ws.protocol.slice(MOBILE_LINK_PROTOCOL.length)
+        : undefined
       this.peers.set(ws, {
         socket: request.socket,
         source: {
           transport: 'direct',
           sourceClass: sourceClass ?? undefined,
+          remoteMobileDeviceId,
           // A local browser can also open its own serve URL via the computer's LAN address.
           offComputer:
-            sourceClass !== null &&
-            sourceClass !== 'loopback' &&
-            normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress),
+            remoteMobileDeviceId !== undefined ||
+            (sourceClass !== null &&
+              sourceClass !== 'loopback' &&
+              normalizeSourceAddress(remoteAddress) !== normalizeSourceAddress(localAddress)),
           hasUpgradeOrigin: request.headers.origin !== undefined
         }
       })
@@ -329,20 +336,4 @@ export class PinnedPortUnavailableError extends Error {
     )
     this.name = 'PinnedPortUnavailableError'
   }
-}
-
-function isPortListenFallbackError(error: unknown, port: number): boolean {
-  if (!(error instanceof Error) || !('code' in error)) {
-    return false
-  }
-  if (error.code === 'EADDRINUSE') {
-    return true
-  }
-  return (
-    error.code === 'EACCES' &&
-    'syscall' in error &&
-    error.syscall === 'listen' &&
-    'port' in error &&
-    error.port === port
-  )
 }
