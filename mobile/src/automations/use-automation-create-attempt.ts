@@ -10,9 +10,9 @@ import { AUTOMATION_OUTCOME_UNKNOWN } from './automation-error'
 import {
   automationCreateParams,
   newAutomationDraft,
+  type AutomationCreateTarget,
   type AutomationDraft
 } from './automation-draft'
-import type { AutomationTargets } from './automation-target-inventory'
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
@@ -74,7 +74,7 @@ export function useAutomationCreateAttempt(
     submit: async (
       client: RpcClient,
       draft: AutomationDraft,
-      targets: AutomationTargets,
+      targets: AutomationCreateTarget,
       capabilities: readonly string[],
       current: () => boolean,
       prepare?: () => Promise<AutomationDraft | null>

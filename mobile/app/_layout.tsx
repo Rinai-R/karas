@@ -43,6 +43,7 @@ import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { BotLinkRouter } from '../src/bots/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
+import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
@@ -115,6 +116,7 @@ export default function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
+  const reduceMotion = useReduceMotion()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
@@ -245,6 +247,7 @@ export default function RootLayout() {
                 <SideSafeArea>
                   <Stack
                     screenOptions={{
+                      animation: reduceMotion ? 'fade' : 'default',
                       headerStyle: { backgroundColor: colors.bgPanel },
                       headerTintColor: colors.textPrimary,
                       headerTitleStyle: { fontSize: 16, fontWeight: '600' },

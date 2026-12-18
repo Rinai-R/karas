@@ -347,7 +347,13 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   titleAccent: { color: colors.accentBlue },
   subtitle: { ...type.rowSubtitle, color: colors.textSecondary, flexShrink: 1 },
   subtitleMono: { fontFamily: typography.monoFamily },
-  value: { ...type.rowValue, color: colors.textSecondary, flexShrink: 1, maxWidth: 180 },
+  value: {
+    ...type.rowValue,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
+    maxWidth: 180
+  },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

@@ -18,7 +18,7 @@ import {
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
 import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
-import { MobileBotGroupRow } from './MobileBotHomeRow'
+import { MobileBotGroupRow } from './MobileBotGroupRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
 import type { MobileBotGroupEditor } from './use-mobile-bot-group-editor'
 

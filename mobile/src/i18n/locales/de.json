@@ -173,23 +173,17 @@
     "pairConfirm": {
       "backToHome": "Zurück zur Startseite",
       "pairThisComputer": "Mit diesem Computer koppeln?",
-      "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
       "connecting": "Verbindung wird hergestellt…",
-      "pairButton": "Koppeln",
       "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Schlüssel-Fingerabdruck"
     },
     "pairScan": {
-      "connecting": "Verbindung wird hergestellt…",
       "invalidPairingCode": "Kein gültiger Kopplungscode – vom Computer kopieren und erneut einfügen",
       "invalidQrCode": "Kein gültiger Orca-QR-Code",
       "openSettings": "Einstellungen öffnen",
       "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
-      "pasteCodeMessage": "Den Code kopieren, der auf dem Computer unter dem QR-Code angezeigt wird.",
-      "pasteCodePlaceholder": "orca://pair?code=... oder den Code einfügen",
-      "pasteCodeTitle": "Kopplungscode einfügen",
       "runtimeAccessLink": "Dieser Link ist für eine andere Orca-App. Den Code auf dem Computer unter Einstellungen → Mobil scannen oder orca pair --mobile auf dem Server ausführen.",
       "couldNotPair": "Kopplung fehlgeschlagen",
       "pasteCode": "Code einfügen",
@@ -2871,76 +2865,35 @@
       "updateAccessibilityLabel": "Orca {{version}} ist verfügbar, zum Aktualisieren antippen"
     },
     "emptyState": {
-      "connectComputer": "Computer verbinden",
-      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobil."
+      "connectComputer": "Computer verbinden"
     },
     "automationsTab": {
       "connectDesktop": "{{desktop}} verbinden, um Automatisierungen anzuzeigen und auszuführen.",
       "emptyTitle": "Agentenarbeit planen",
-      "newAutomation": "Neue Automatisierung",
-      "scheduled": "Geplant",
       "showFor": "Automatisierungen anzeigen für",
       "toggleFailed": "{{name}} konnte nicht aktualisiert werden",
       "pairComputer": "Einen Desktop koppeln, um Automatisierungen anzuzeigen und auszuführen.",
       "needsNewerOrca": "Automatisierungen erfordern eine neuere Version.",
       "loading": "Automatisierungen werden geladen…"
     },
-    "listFooter": {
-      "openTasksOn": "Aufgaben auf Host öffnen"
-    },
-    "listHeader": {
-      "computersHeading": "Desktop-Computer"
-    },
     "screen": {
       "pairingCheckFailed": "Kopplung konnte nicht geprüft werden",
       "tryAgain": "Bitte erneut versuchen.",
       "removeComputerFailed": "Host konnte nicht entfernt werden",
       "removeComputerTitle": "Host entfernen",
-      "removeComputerMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich.",
-      "sameNetworkOnly": "Verbindet sich nur im selben WLAN oder über Tailscale. Für Verbindungen von überall auf dem Desktop anmelden und erneut koppeln"
-    },
-    "bottomBar": {
-      "newWorkspace": "Neuer Arbeitsbereich"
-    },
-    "sections": {
-      "tasks": "Aufgaben"
+      "removeComputerMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich."
     },
     "stats": {
-      "agentTime": "Agentenzeit",
-      "agentsSpawned": "Gestartete Agenten",
       "days": "{{days}} T",
-      "heading": "Deine Statistiken",
       "hours": "{{hours}} Std.",
-      "minutes": "{{minutes}} Min.",
-      "prsCreated": "Erstellte PRs"
+      "minutes": "{{minutes}} Min."
     },
     "tabs": {
       "automations": "Automatisierungen",
-      "feed": "Feed",
-      "usage": "Nutzung",
-      "agents": "Agenten",
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, anderen Desktop auswählen"
     },
-    "usage": {
-      "active": "Aktiv",
-      "connectDesktop": "{{desktop}} verbinden, um die Nutzung der Agentenkonten zu sehen.",
-      "emptyTitle": "Noch keine Nutzung",
-      "refresh": "Nutzung aktualisieren",
-      "showUsageFor": "Nutzung anzeigen für",
-      "updatedAgo": "Vor {{time}} aktualisiert",
-      "updatedJustNow": "Gerade eben aktualisiert",
-      "pairComputer": "Einen Desktop koppeln, um die Nutzung der Agentenkonten zu sehen.",
-      "addAccountsOnComputer": "Konten auf dem Desktop unter Einstellungen → Konten hinzufügen.",
-      "openComputerAccountsHint": "Öffnet die Konten dieses Desktops"
-    },
-    "activeAgents": {
-      "heading": "Aktiv",
-      "seeAll": "Alle Agenten anzeigen"
-    },
     "bots": {
-      "noBotsTitle": "Noch keine Bots",
-      "seeAll": "Alle Bots anzeigen",
       "offOneBody": "Zum Aktivieren Orca auf {{host}} öffnen und zu „Einstellungen › Bots › Bots aktivieren“ gehen.",
       "offServerBody": "Zum Aktivieren Orca auf {{desktop}} öffnen und zu „Einstellungen › Bots › Bots auf {{host}} aktivieren“ gehen.",
       "offManyTitle": "Bots sind auf deinen Computern ausgeschaltet",
@@ -2955,7 +2908,6 @@
         "items_one": "{{count}} Eintrag",
         "items_other": "{{count}} Einträge"
       },
-      "pairComputer": "Einen Computer koppeln, um seine Bots hier zu sehen.",
       "needsNewerOrca": "Bots erfordern eine neuere Version.",
       "search": "Bots suchen",
       "filterNeedsYou": "Nur „Braucht dich“",
@@ -4824,12 +4776,6 @@
         "footer": "Berechtigungsanfragen verwenden die Gerätesprache.",
         "systemWithCurrent": "System ({{language}})"
       },
-      "usage": {
-        "used": "Verbraucht",
-        "remaining": "Verbleibend",
-        "heading": "NUTZUNG IN PROZENT",
-        "description": "Nutzungsbalken auf der Startseite und unter „Konten“ zeigen, wie viel von jedem Limit verbraucht oder übrig ist. Wird auf diesem Smartphone gespeichert."
-      },
       "theme": {
         "dark": "Dunkel",
         "description": "„System“ übernimmt den hellen oder dunklen Modus des Geräts.",
@@ -4856,18 +4802,9 @@
       "chat": "Chat",
       "updateAvailable": "Aktualisierung verfügbar",
       "appearance": "Darstellung",
-      "browser": "Browser",
       "notifications": "Benachrichtigungen",
-      "terminal": "Terminal",
       "troubleshooting": "Fehlerbehebung",
       "voice": "Spracheingabe"
-    },
-    "defaultAgentView": {
-      "title": "Standardansicht für Agenten",
-      "chat": "Chat-UI",
-      "tui": "TUI",
-      "chatDescription": "Nachrichten und Code formatiert lesen.",
-      "tuiDescription": "Agenten im Terminal steuern."
     },
     "menuScreen": {
       "privacyPolicy": "Datenschutzerklärung",
@@ -6497,9 +6434,7 @@
       "inProgress": "In Bearbeitung",
       "completed": "Abgeschlossen",
       "skipped": "Übersprungen",
-      "started": "Gestartet",
       "trigger": "Auslöser",
-      "output": "Ausgabe",
       "noOutput": "Keine Ausgabe verfügbar.",
       "outputTruncated": "Ausgabe vom Host gekürzt",
       "loadingRuns": "Ausführungen werden geladen…",
@@ -6534,7 +6469,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Das ursprüngliche Agentenfenster konnte nicht überprüft werden. Verbinde dich erneut und versuche es noch einmal.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Das ursprüngliche Agentenfenster kann nicht mehr geöffnet werden. Gespeicherte Ausgaben bleiben hier.",
       "allRuns": "Alle Ausführungen",
-      "scheduledFor": "Geplant für",
       "openAgent": "Agenten öffnen",
       "retryHistory": "Verlauf erneut laden",
       "fullOutputUnavailable": "Die vollständige Ausgabe konnte nicht geladen werden.",
@@ -6578,8 +6512,6 @@
       "discardChangesMessage": "Nicht gespeicherte Änderungen an dieser Automatisierung gehen verloren.",
       "discard": "Verwerfen",
       "keepEditing": "Weiter bearbeiten",
-      "on": "Ein",
-      "repeats": "Wiederholung",
       "moreActions": "Weitere Aktionen",
       "noRunsYet": "Noch keine Ausführungen",
       "nextRunToday": "Nächste Ausführung heute um {{time}}",
@@ -6617,7 +6549,6 @@
       "noAutomations": "Noch keine Automatisierungen",
       "noAutomationsHint": "Agentenarbeit auf diesem Computer planen.",
       "runNoLongerRetained": "Diese Ausführung ist nicht mehr im Verlauf des Hosts.",
-      "status": "Status",
       "copyRunId": "Ausführungs-ID kopieren",
       "copyFailed": "Kopieren fehlgeschlagen",
       "searchRuns": "Ausführungen durchsuchen",
@@ -7019,93 +6950,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} ist offline",
-      "offlineMessage": "Erneut verbinden, um diesen Agenten zu öffnen.",
-      "actions": "Aktionen für {{title}}",
-      "workers_one": "{{count}} Worker",
-      "workers_other": "{{count}} Worker",
-      "noMatches": "Keine Agenten zu „{{query}}“ gefunden",
-      "emptyTitle": "Keine laufenden Agenten",
-      "emptyBody": "Ein in einem beliebigen Arbeitsbereich gestarteter Agent erscheint hier.",
-      "unread": "Ungelesen",
-      "hideWorkers": "{{workers}} ausblenden",
-      "showWorkers": "{{workers}} anzeigen",
-      "pairComputer": "Einen Computer koppeln, um seine Agenten hier zu sehen.",
-      "noComputerTitle": "Kein Computer verbunden",
-      "noComputerBody": "Agenten erscheinen hier, sobald ein Computer verbunden ist.",
-      "loading": "Agenten werden geladen…",
-      "showMore": "{{shown}} weitere anzeigen",
-      "remaining": "{{left}} verbleibend",
-      "showMoreWorkspaces_one": "{{count}} weiteren Arbeitsbereich anzeigen",
-      "showMoreWorkspaces_other": "{{count}} weitere Arbeitsbereiche anzeigen",
-      "showMoreProjects_one": "{{count}} weiteres Projekt anzeigen",
-      "showMoreProjects_other": "{{count}} weitere Projekte anzeigen",
-      "showMoreAgents_one": "{{count}} weiteren Agenten anzeigen",
-      "showMoreAgents_other": "{{count}} weitere Agenten anzeigen",
-      "showMoreComputers_one": "{{count}} weiteren Computer anzeigen",
-      "showMoreComputers_other": "{{count}} weitere Computer anzeigen"
-    },
-    "actions": {
-      "offlineHint": "Der zugehörige Desktop ist offline.",
-      "open": "Öffnen",
-      "goToWorkspace": "Zum Arbeitsbereich wechseln",
-      "copyTitle": "Titel kopieren",
-      "copied": "Kopiert",
-      "copyFailed": "Titel konnte nicht kopiert werden",
-      "markRead": "Als gelesen markieren",
-      "markUnread": "Als ungelesen markieren",
-      "clear": "Aus Liste entfernen"
-    },
-    "groupBy": {
-      "status": "Status",
-      "workspace": "Arbeitsbereich",
-      "project": "Projekt",
-      "agent": "Agent",
-      "computer": "Computer"
-    },
-    "options": {
-      "groupBy": "Gruppieren nach",
-      "showWorkers": "Worker-Agenten anzeigen",
-      "unreadOnly": "Nur ungelesene",
-      "markAllRead": "Alle als gelesen markieren",
-      "clearFinished": "Erledigte entfernen",
-      "more": "Mehr"
-    },
-    "search": {
-      "placeholder": "Agenten suchen"
-    },
-    "sections": {
-      "needsYou": "Benötigt dich",
-      "failed": "Fehlgeschlagen",
-      "working": "In Arbeit",
-      "done": "Erledigt",
-      "offline": "Offline",
-      "offlineSeenAgo": "Offline · zuletzt vor {{ago}} gesehen",
-      "offlineSeenJustNow": "Offline · gerade eben gesehen",
-      "seenAgo": "Zuletzt vor {{ago}} gesehen",
-      "seenJustNow": "Gerade eben gesehen",
-      "clear": "Leeren",
-      "idle": "Inaktiv",
-      "results": "Ergebnisse",
-      "needYouCount_one": "{{count}} benötigt dich",
-      "needYouCount_other": "{{count}} benötigen dich"
+      "unread": "Ungelesen"
     },
     "swipe": {
       "read": "Gelesen",
-      "unread": "Ungelesen",
-      "clear": "Entfernen"
-    },
-    "activity": {
-      "needsWindow": "Aktualisierung fehlgeschlagen. Orca auf {{desktop}} öffnen.",
-      "failed": "Agentenliste konnte nicht aktualisiert werden."
+      "unread": "Ungelesen"
     },
     "filterSheet": {
       "title": "Filter",
       "activeLabel": "Filter, {{count}} aktiv",
       "reset": "Leeren",
       "done": "Fertig",
-      "computer": "Computer",
-      "allComputers": "Alle Computer",
       "show": "Anzeigen",
       "workers": "Worker"
     }

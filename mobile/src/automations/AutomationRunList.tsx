@@ -21,13 +21,18 @@ import { spacing } from '../theme/mobile-theme'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
+import {
+  automationRunErrorText,
+  automationRunStatusLabel,
+  runMatchesOutcome
+} from './automation-run-presentation'
+import { AutomationRunIcon } from './AutomationPresentation'
 
 // On an automation's page its name would repeat on every row, so the status leads there.
 function AutomationRunRow(props: {
   run: MobileAutomationRun
   now: number
-  ownPage?: boolean
+  recent?: 'home' | 'detail'
   onPress: () => void
 }) {
   const t = useMobileTranslation()
@@ -35,6 +40,29 @@ function AutomationRunRow(props: {
   const { run } = props
   const status = automationRunStatusLabel(run.status, t)
   const time = mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, props.now, intlLocale)
+  if (props.recent) {
+    const summary =
+      props.recent === 'detail'
+        ? automationRunErrorText(run, t) || run.outputSnapshot?.content.trim() || status
+        : run.title
+    return (
+      <ListRow
+        title={summary}
+        leading={<AutomationRunIcon run={run} />}
+        wrapTitle={props.recent === 'detail'}
+        titleLines={2}
+        emphasis="content"
+        value={time}
+        navigates
+        accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
+          title: summary,
+          status,
+          date: time
+        })}
+        onPress={props.onPress}
+      />
+    )
+  }
   const trigger =
     run.trigger === 'manual'
       ? t('automations.mobile.runNow', 'Run now')
@@ -43,8 +71,9 @@ function AutomationRunRow(props: {
         : t('automations.mobile.scheduled', 'Scheduled')
   return (
     <ListRow
-      title={props.ownPage ? status : run.title}
-      subtitle={props.ownPage ? trigger : `${status} · ${trigger}`}
+      title={run.title}
+      subtitle={`${status} · ${trigger}`}
+      leading={<AutomationRunIcon run={run} />}
       subtitleLines={1}
       value={time}
       navigates
@@ -58,8 +87,8 @@ function AutomationRunRow(props: {
   )
 }
 
-/** The detail's last three runs, as rows under its Recent runs header. */
 export function AutomationRecentRuns(props: {
+  home?: boolean
   history: AutomationRunObservation
   connected: boolean
   /** False while a page covers it, so its clock stops. */
@@ -70,11 +99,17 @@ export function AutomationRecentRuns(props: {
   const t = useMobileTranslation()
   const now = useNow(60_000, props.live)
   const { history } = props
-  const recent = history.runs.slice(0, 3)
+  const recent = history.runs.slice(0, props.home ? 5 : 3)
   return (
     <>
-      <SectionHeader title={t('automations.mobile.recentRuns', 'Recent runs')} />
-      <ListGroup>
+      <SectionHeader
+        title={
+          props.home
+            ? t('automations.mobile.recentRuns', 'Recent runs')
+            : t('automations.mobile.runHistory', 'Run history')
+        }
+      />
+      <ListGroup separatorInset={58}>
         {history.error ? (
           <ListRow
             title={t('automations.mobile.retryHistory', 'Retry history')}
@@ -97,7 +132,7 @@ export function AutomationRecentRuns(props: {
             key={run.id}
             run={run}
             now={now}
-            ownPage
+            recent={props.home ? 'home' : 'detail'}
             onPress={() => props.onSelect(run)}
           />
         ))}

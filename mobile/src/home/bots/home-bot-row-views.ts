@@ -72,6 +72,8 @@ export type HomeBotRow =
       line: BotRowLine | null
       /** `preview` lists what waits on the owner. */
       asking: boolean
+      /** Its own workers' live counts; absent where Home can't count them (a relayed server's bot). */
+      workers?: BotWorkspaceLiveCounts
     })
   | HomeSharedAgentRow
   | (HomeRowBase & {
@@ -220,6 +222,7 @@ export function botRow(
     ),
     line,
     asking,
+    ...(asks.workers ? { workers: asks.workers } : {}),
     preview: asking
       ? waitsLine(
           {

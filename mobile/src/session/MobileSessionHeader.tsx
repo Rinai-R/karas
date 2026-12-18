@@ -5,7 +5,9 @@ import { GestureDetector } from 'react-native-gesture-handler'
 import { ChevronLeft, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
+import { GlassSurface } from '../components/glass/GlassSurface'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
+import { useChatGlassTarget } from './native-chat/chat-glass-target-context'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { MobileSessionHeaderMoreMenu } from './MobileSessionHeaderMoreMenu'
@@ -24,7 +26,7 @@ import { useNow } from '../hooks/use-now'
 import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import type { MobileSessionController } from './use-mobile-session-controller'
@@ -45,6 +47,8 @@ export function MobileSessionHeader({
   connectionIssue: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
+  const actionStyles = useThemedStyles(actionStylesSheet)
+  const glassTarget = useChatGlassTarget()
   const t = useMobileTranslation()
   const {
     hostId,
@@ -213,9 +217,21 @@ export function MobileSessionHeader({
             edges={topChrome.space ? [] : ['top']}
           >
             <NavBar
-              leading={leading}
-              center={title}
-              trailing={trailing}
+              leading={
+                <GlassSurface target={glassTarget} radius={22}>
+                  <View style={actionStyles.btnFrame}>{leading}</View>
+                </GlassSurface>
+              }
+              center={
+                <GlassSurface target={glassTarget} radius={22}>
+                  <View style={[actionStyles.btnFrame, actionStyles.titleFrame]}>{title}</View>
+                </GlassSurface>
+              }
+              trailing={
+                <GlassSurface target={glassTarget} radius={22}>
+                  <View style={actionStyles.btnFrame}>{trailing}</View>
+                </GlassSurface>
+              }
               style={barStyles.inChrome}
             />
             {showRefreshLine ? <NavBarRefreshLine /> : null}
@@ -232,9 +248,27 @@ export function MobileSessionHeader({
 }
 
 const barStyles = StyleSheet.create({
-  // The session chrome already draws the background.
+  // Transparent bar over the Glacial Slate backdrop with generous top/bottom breathing room.
   inChrome: {
     backgroundColor: 'transparent',
-    borderBottomWidth: 0
+    borderBottomWidth: 0,
+    paddingTop: 4,
+    paddingBottom: 6
   }
 })
+
+const actionStylesSheet = themedStyleSheet(() => ({
+  btnFrame: {
+    width: 44,
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  titleFrame: {
+    width: undefined,
+    minWidth: 168,
+    height: 44,
+    paddingHorizontal: 20
+  }
+}))

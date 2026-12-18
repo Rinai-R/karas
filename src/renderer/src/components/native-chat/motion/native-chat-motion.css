@@ -1,5 +1,3 @@
-/* Chat stream motion primitives inspired by dsh-Go (StreamFadeIn, QuietArc, DrawnCheck, RollingCount). */
-
 @keyframes nc-stream-fade-in {
   from {
     opacity: 0;

@@ -58,6 +58,7 @@ export function MobileHomeSectionHeading(props: {
   const header = (
     <SectionHeader
       title={props.title}
+      variant="prominent"
       count={props.count}
       accessibilityLabel={[
         props.title,

@@ -7,16 +7,17 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupTurns'
 import { useMemo, useState } from 'react'
 import { Keyboard, View } from 'react-native'
-import { ChevronLeft, Ellipsis } from 'lucide-react-native'
+import { MobileBotGroupHeader } from './MobileBotGroupHeader'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useThemedStyles } from '../theme/themed-styles'
 import { ItemsIcon } from '../components/icons/ItemsIcons'
-import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+
+import { MobileNativeChatBackdrop } from '../session/native-chat/MobileNativeChatBackdrop'
 import {
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_ITEMS_RUNTIME_CAPABILITY
@@ -37,6 +38,7 @@ import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotGroupPost } from './MobileBotGroupPost'
+import { GroupWorkersContext, useMobileBotGroupWorkers } from './MobileBotGroupWorkers'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ModelPill } from '../session/native-chat/input/session-options/MobileNativeChatSessionOptionRows'
 import { MobileNativeChatComposer } from '../session/native-chat/composer/MobileNativeChatComposer'
@@ -51,10 +53,6 @@ import {
   MobileBotGroupDictationScope,
   useMobileBotGroupDictation
 } from './use-mobile-bot-group-dictation'
-import { useThemedStyles } from '../theme/themed-styles'
-
-/** The group's picture before its name, a chat avatar's 24pt slot. */
-const NAV_FACES = 24
 
 export function MobileBotGroupRoom({
   client,
@@ -79,6 +77,7 @@ export function MobileBotGroupRoom({
 }) {
   const { groupId, pairedHostId: hostId, executionHost } = place
   const styles = useThemedStyles(groupStylesSheet)
+
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const router = useRouteHandoff()
@@ -110,6 +109,13 @@ export function MobileBotGroupRoom({
     setError
   )
   const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  const workers = useMobileBotGroupWorkers(
+    client,
+    place,
+    transcript.timeline,
+    visible && connected,
+    setError
+  )
   // Null until the paired desktop reports it, so the execution host applies its own.
   const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
@@ -172,6 +178,7 @@ export function MobileBotGroupRoom({
         { paddingTop: insets.top, paddingBottom: insets.bottom + keyboardLift }
       ]}
     >
+      <MobileNativeChatBackdrop />
       {readers.map((turn) => (
         <MobileBotGroupReader
           key={turn.sessionId}
@@ -186,42 +193,13 @@ export function MobileBotGroupRoom({
           connected={connected}
         />
       ))}
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('bots.groups.back', 'Back')}
-            onPress={dictation.back}
-          />
-        }
-        title={anyRoomGroup?.name ?? t('bots.groups.group', 'Group')}
-        titleLeading={
-          faces.length > 0 ? <MobileBotFaceStack faces={faces} slot={NAV_FACES} /> : undefined
-        }
-        subtitle={
-          workingCount > 0
-            ? t('bots.groups.workingCount', '{{count}} working', { count: workingCount })
-            : faces.length > 0
-              ? t('bots.groups.memberCount', '{{count}} bots', { count: faces.length })
-              : undefined
-        }
-        trailing={
-          <>
-            {itemsOnPhone ? (
-              <NavBarButton
-                icon={ItemsIcon}
-                active={itemsOpen}
-                accessibilityLabel={t('session.header.items', 'Items')}
-                onPress={() => setItemsOpen(true)}
-              />
-            ) : null}
-            <NavBarButton
-              icon={Ellipsis}
-              accessibilityLabel={t('bots.groups.groupActions', 'Group actions')}
-              onPress={() => setMenu('actions')}
-            />
-          </>
-        }
+      <MobileBotGroupHeader
+        name={anyRoomGroup?.name}
+        members={faces.length}
+        workers={workers.byDispatch.size}
+        workingCount={workingCount}
+        onBack={dictation.back}
+        onMenu={() => setMenu('actions')}
       />
       {anyRoomGroup?.threads?.length || threads.threadId ? (
         <MobileBotGroupRoomBar
@@ -239,24 +217,26 @@ export function MobileBotGroupRoom({
           members={faces}
           onLoadEarlier={() => void transcript.loadEarlier()}
         >
-          {(fontScale) =>
-            transcript.timeline.map((message) => (
-              <MobileBotGroupPost
-                key={message.id}
-                message={message}
-                client={client}
-                hostKey={hostBotsKey(hostId, executionHost)}
-                visible={visible && connected}
-                botFolderById={botFolderById}
-                sessions={sessions}
-                fontScale={fontScale}
-                onStop={(botId) => void stop(botId)}
-                onReply={(botId) =>
-                  group && setDraft(botGroupReplyDraft(botId, draft, group, bots))
-                }
-              />
-            ))
-          }
+          {(fontScale) => (
+            <GroupWorkersContext.Provider value={workers}>
+              {transcript.timeline.map((message) => (
+                <MobileBotGroupPost
+                  key={message.id}
+                  message={message}
+                  client={client}
+                  hostKey={hostBotsKey(hostId, executionHost)}
+                  visible={visible && connected}
+                  botFolderById={botFolderById}
+                  sessions={sessions}
+                  fontScale={fontScale}
+                  onStop={(botId) => void stop(botId)}
+                  onReply={(botId) =>
+                    group && setDraft(botGroupReplyDraft(botId, draft, group, bots))
+                  }
+                />
+              ))}
+            </GroupWorkersContext.Provider>
+          )}
         </MobileBotGroupTranscript>
         {group ? (
           <MobileBotGroupApprovalDock {...{ group, bots, sessions }} composer={dockComposer} />
@@ -336,19 +316,33 @@ export function MobileBotGroupRoom({
       <ActionSheetModal
         visible={menu === 'actions'}
         title={group?.name}
-        actions={botGroupMenuActions({
-          t,
-          newThread: {
-            renderIcon: () => (
-              <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
-            ),
-            disabled: !connected || startingThread,
-            onPress: () => void startThread()
-          },
-          closeThread: threads.threadId ? () => threads.closeThread(threads.threadId!) : undefined,
-          onManageMembers: () => setMenu('members'),
-          onDelete: group && connected ? () => setMenu('delete') : null
-        })}
+        actions={[
+          ...(itemsOnPhone
+            ? [
+                {
+                  label: t('session.header.items', 'Items'),
+                  renderIcon: () => <ItemsIcon size={20} color={colors.textPrimary} />,
+                  closeBeforePress: true,
+                  onPress: () => setItemsOpen(true)
+                }
+              ]
+            : []),
+          ...botGroupMenuActions({
+            t,
+            newThread: {
+              renderIcon: () => (
+                <MobileBotFaceStack faces={faces} slot={20} ringColor={colors.sheetSurface} />
+              ),
+              disabled: !connected || startingThread,
+              onPress: () => void startThread()
+            },
+            closeThread: threads.threadId
+              ? () => threads.closeThread(threads.threadId!)
+              : undefined,
+            onManageMembers: () => setMenu('members'),
+            onDelete: group && connected ? () => setMenu('delete') : null
+          })
+        ]}
         onClose={() => setMenu(null)}
       />
       {group ? (

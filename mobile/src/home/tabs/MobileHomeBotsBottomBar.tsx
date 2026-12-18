@@ -14,6 +14,11 @@ export type HomeBotsFilter = { needsYouOnly: boolean; showPaused: boolean }
 
 export const DEFAULT_HOME_BOTS_FILTER: HomeBotsFilter = { needsYouOnly: false, showPaused: true }
 
+/** The Bots tab's open search: what's typed and the filter. */
+export type HomeBotsSearch = { query: string; filter: HomeBotsFilter }
+
+export const NEW_HOME_BOTS_SEARCH: HomeBotsSearch = { query: '', filter: DEFAULT_HOME_BOTS_FILTER }
+
 /** How many choices differ from the defaults; the filter button shows it. */
 export function homeBotsFilterCount(filter: HomeBotsFilter): number {
   return [
@@ -42,25 +47,34 @@ export function filterHomeBotRows(
   )
 }
 
-/** The Bots tab's bar above the tabs, as the Agents tab's: filter and search. */
+/** The Bots tab's search, opened by its key in place of the tab bar: filter, field and Close. */
 export function MobileHomeBotsBottomBar(props: {
-  query: string
-  onQueryChange: (query: string) => void
-  filter: HomeBotsFilter
-  onFilterChange: (filter: HomeBotsFilter) => void
+  search: HomeBotsSearch
+  onSearchChange: (search: HomeBotsSearch) => void
+  /** Close: the search and its filter go, and the tab bar comes back. */
+  onClose: () => void
+  /** Bottom safe-area inset of the screen. */
+  bottomInset: number
   onCoveredHeightChange: (height: number) => void
 }) {
   const t = useMobileTranslation()
   const [showFilters, setShowFilters] = useState(false)
-  const count = homeBotsFilterCount(props.filter)
+  const { search, onSearchChange } = props
+  const count = homeBotsFilterCount(search.filter)
+  const onFilterChange = (filter: HomeBotsFilter) => onSearchChange({ ...search, filter })
   return (
     <>
       <BottomSearchBar
-        value={props.query}
-        onChangeText={props.onQueryChange}
+        value={search.query}
+        onChangeText={(query) => onSearchChange({ ...search, query })}
         placeholder={t('home.bots.search', 'Search bots')}
-        // The tab bar under it already keeps clear of the home indicator.
-        bottomInset={0}
+        bottomInset={props.bottomInset}
+        autoFocus
+        grouped
+        // Open is a search: Close stays as the way back to the tab bar, and the filter returns once the keyboard is down.
+        hasSearch
+        leadingWithSearch
+        onClear={props.onClose}
         leading={{
           icon: SlidersHorizontal,
           accessibilityLabel:
@@ -78,7 +92,7 @@ export function MobileHomeBotsBottomBar(props: {
             title={t('agents.filterSheet.title', 'Filter')}
             leading={{
               label: t('agents.filterSheet.reset', 'Reset'),
-              onPress: () => props.onFilterChange(DEFAULT_HOME_BOTS_FILTER),
+              onPress: () => onFilterChange(DEFAULT_HOME_BOTS_FILTER),
               disabled: count === 0
             }}
             trailing={{
@@ -92,14 +106,14 @@ export function MobileHomeBotsBottomBar(props: {
         <ListGroup>
           <SwitchRow
             label={t('home.bots.filterNeedsYou', 'Needs you only')}
-            value={props.filter.needsYouOnly}
-            onChange={(needsYouOnly) => props.onFilterChange({ ...props.filter, needsYouOnly })}
+            value={search.filter.needsYouOnly}
+            onChange={(needsYouOnly) => onFilterChange({ ...search.filter, needsYouOnly })}
           />
           <SwitchRow
             label={t('home.bots.filterPaused', 'Paused')}
             accessibilityLabel={t('home.bots.filterPausedLabel', 'Show paused bots')}
-            value={props.filter.showPaused}
-            onChange={(showPaused) => props.onFilterChange({ ...props.filter, showPaused })}
+            value={search.filter.showPaused}
+            onChange={(showPaused) => onFilterChange({ ...search.filter, showPaused })}
           />
         </ListGroup>
       </BottomDrawer>

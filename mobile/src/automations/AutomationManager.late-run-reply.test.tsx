@@ -46,8 +46,9 @@ vi.mock('react-native-gesture-handler', () => ({
 }))
 
 vi.mock('react-native-reanimated', () => ({
-  default: { View: 'AnimatedView' },
+  default: { View: 'AnimatedView', createAnimatedComponent: (component: unknown) => component },
   Easing: { bezier: () => (t: number) => t },
+  cubicBezier: () => (t: number) => t,
   runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
   useAnimatedStyle: () => ({}),
   useSharedValue: (value: number) => ({ value }),
@@ -219,6 +220,9 @@ describe('AutomationManager late Run now reply', () => {
           createElement(AutomationManager, {
             client,
             hostId: 'host-1',
+            hostLabel: 'Work computer',
+            onExit: vi.fn(),
+            onOpenBot: vi.fn(),
             renderHeader: (tabs, bar) =>
               createElement(
                 'Header',
@@ -273,8 +277,8 @@ describe('AutomationManager late Run now reply', () => {
 
     const visiblePageTitles = () =>
       renderer!.root
-        .findAll((node) => node.props.testID === 'automation-header')
-        .flatMap((node) => (typeof node.props.pageTitle === 'string' ? [node.props.pageTitle] : []))
+        .findAll((node) => node.props.accessibilityRole === 'header' && node.props.selectable)
+        .flatMap((node) => node.children.filter((child) => typeof child === 'string'))
 
     return {
       runsScopes,
@@ -295,7 +299,7 @@ describe('AutomationManager late Run now reply', () => {
     expect(harness.getPendingRunNow()).not.toBeNull()
 
     // Back out to the list before Run now replies.
-    await harness.pressByLabel('back:Alpha')
+    await harness.pressByLabel('back:Automation details')
     expect(harness.visiblePageTitles()).toEqual([])
 
     // Late Run now reply lands while user is on the list.
@@ -329,7 +333,7 @@ describe('AutomationManager late Run now reply', () => {
 
     await harness.pressByLabel('Alpha')
     await harness.pressButtonWithText('Run now')
-    await harness.pressByLabel('back:Alpha')
+    await harness.pressByLabel('back:Automation details')
     await harness.pressByLabel('Beta')
     expect(harness.visiblePageTitles()).toEqual(['Beta'])
 
@@ -350,7 +354,7 @@ describe('AutomationManager late Run now reply', () => {
     await harness.pressButtonWithText('Run now')
 
     deferCloseTimings = true
-    await harness.pressByLabel('back:Alpha')
+    await harness.pressByLabel('back:Automation details')
     expect(pendingTimings.length).toBe(1)
 
     // Reply arrives mid-slide before closeThen callback fires.

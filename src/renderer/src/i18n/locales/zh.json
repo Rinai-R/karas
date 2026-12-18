@@ -32879,6 +32879,15 @@
       "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。"
     },
     "settingsView": {
+      "mobileIcon": "手机底栏图标",
+      "iconPeek": "探头",
+      "iconIdle": "待机",
+      "iconCursor": "游标",
+      "iconEcho": "回声",
+      "iconPulse": "脉冲",
+      "iconGlide": "滑行",
+      "iconPixel": "像素",
+      "iconGlow": "微光",
       "project": "项目",
       "boundProject": "绑定项目",
       "boundProjectDetail": "可选。留空则将此 bot 保留为独立的文件夹 bot。",

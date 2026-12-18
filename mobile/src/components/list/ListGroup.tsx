@@ -4,9 +4,9 @@ import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from './DisclosureChevron'
 import { MiddleClippedText } from './MiddleClippedText'
 import { LIST_ROW_PADDING } from './ListRow'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { sectionHeaderStylesSheet } from './section-header-styles'
 
 export {
@@ -34,12 +34,15 @@ export function ListGroup({
   style
 }: ListGroupProps) {
   const styles = useThemedStyles(stylesSheet)
+  const scheme = useMobileColorScheme()
+  const shadow = scheme === 'dark' ? styles.groupShadowDark : styles.groupShadowLight
   const rows = Children.toArray(children).filter(isValidElement)
   if (cards) {
     return (
       <View style={[styles.cards, style]}>
         {rows.map((row) => (
-          <View key={String(row.key)} style={styles.group}>
+          <View key={String(row.key)} style={[styles.group, shadow]}>
+            <View pointerEvents="none" style={styles.topRim} />
             {row}
           </View>
         ))}
@@ -47,7 +50,8 @@ export function ListGroup({
     )
   }
   return (
-    <View style={[styles.group, style]}>
+    <View style={[styles.group, shadow, style]}>
+      <View pointerEvents="none" style={styles.topRim} />
       {rows.map((row, index) => (
         <Fragment key={String(row.key)}>
           {index > 0 ? <View style={[styles.separator, { marginLeft: separatorInset }]} /> : null}
@@ -61,9 +65,26 @@ export function ListGroup({
 const stylesSheet = themedStyleSheet((colors) => ({
   cards: { gap: spacing.sm },
   group: {
-    borderRadius: radii.surface,
+    borderRadius: 20,
     backgroundColor: colors.sheetGroup,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
     overflow: 'hidden'
+  },
+  groupShadowLight: {
+    boxShadow: '0px 4px 16px rgba(15, 28, 56, 0.05)'
+  },
+  groupShadowDark: {
+    boxShadow: '0px 6px 22px rgba(3, 6, 14, 0.36)'
+  },
+  topRim: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 1,
+    backgroundColor: colors.cardTopRim,
+    zIndex: 1
   },
   separator: {
     height: StyleSheet.hairlineWidth,

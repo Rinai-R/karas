@@ -107,7 +107,7 @@
     },
     {
       "file": "app/h/[hostId]/automations.web.tsx",
-      "reason": "The served automation route renders its screen directly; the native sibling mounts the shell and imports a native view manager unavailable in the page."
+      "reason": "The native route binds the encrypted device store to automation drafts. Served pages use the shell’s scoped storage bridge without importing the native store."
     },
     {
       "file": "app/h/[hostId]/source-control/[worktreeId].web.tsx",

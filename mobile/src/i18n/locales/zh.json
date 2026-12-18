@@ -172,24 +172,22 @@
     },
     "pairConfirm": {
       "backToHome": "返回首页",
+      "title": "确认配对",
+      "checkIdentity": "请核对地址和密钥指纹，只与你信任的电脑配对。",
+      "confirmAndPair": "确认一致并配对",
+      "mismatch": "不一致，返回",
       "pairThisComputer": "要与这台电脑配对吗？",
-      "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
       "connecting": "正在连接…",
-      "pairButton": "配对",
       "pairingFailed": "配对失败：{{error}}",
       "addressLabel": "地址",
       "keyFingerprintLabel": "密钥指纹"
     },
     "pairScan": {
-      "connecting": "正在连接…",
       "invalidPairingCode": "配对码无效，请从电脑上复制后重新粘贴",
       "invalidQrCode": "无效的 Orca 二维码",
       "openSettings": "打开设置",
       "pairingFailed": "配对失败：{{error}}",
-      "pasteCodeMessage": "复制电脑上二维码下方显示的配对码",
-      "pasteCodePlaceholder": "orca://pair?code=... 或粘贴配对码",
-      "pasteCodeTitle": "粘贴配对码",
       "runtimeAccessLink": "此链接适用于其他 Orca 应用。请扫描电脑上“设置” → “移动端”中的二维码，或在服务器上运行 orca pair --mobile",
       "couldNotPair": "无法配对",
       "pasteCode": "粘贴配对码",
@@ -634,6 +632,8 @@
       "declineWordsPlan": "或告诉 {{agent}} 要修改什么…",
       "declineWordsHint": "你的说明将随「{{option}}」一起发送",
       "runCommandTitle": "运行此命令？",
+      "pending": "待确认",
+      "allowOnce": "允许本次",
       "allowForSession": "本次会话允许",
       "denyAndStop": "拒绝并停止",
       "showAll": "显示全部",
@@ -2860,6 +2860,25 @@
     }
   },
   "home": {
+    "conversation": {
+      "offline": "离线",
+      "connecting": "连接中…",
+      "pending": "{{count}} 项待确认",
+      "running": "运行中",
+      "paused": "已暂停",
+      "idle": "空闲",
+      "switch": "切换 Bot",
+      "workers_one": "{{count}} 个 Worker 运行中",
+      "workers_other": "{{count}} 个 Worker 运行中",
+      "all": "所有 Bot 和群聊",
+      "unavailable": "无法打开此对话。",
+      "workspace": "工作空间",
+      "more": "更多操作",
+      "settings": "Bot 设置",
+      "memory": "记忆",
+      "update": "更新电脑端后即可使用新版 Bot 首页。",
+      "open": "打开对话"
+    },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "关闭 Orca {{version}} 更新提示",
       "update": "更新",
@@ -2867,76 +2886,36 @@
       "updateAccessibilityLabel": "Orca {{version}} 已可用，点按更新"
     },
     "emptyState": {
-      "connectComputer": "连接你的电脑",
-      "openSettingsMobile": "在电脑上打开 Orca，然后前往“设置” → “移动端”"
+      "connectComputer": "连接你的电脑"
     },
     "automationsTab": {
       "connectDesktop": "请连接 {{desktop}}，才能查看和运行自动化",
       "emptyTitle": "安排智能体工作",
-      "newAutomation": "新建自动化",
-      "scheduled": "已计划",
       "showFor": "选择要显示自动化的桌面",
       "toggleFailed": "无法更新 {{name}}",
       "pairComputer": "请先配对一台电脑，才能查看和运行自动化",
       "needsNewerOrca": "自动化需要较新的版本",
       "loading": "正在加载自动化…"
     },
-    "listFooter": {
-      "openTasksOn": "选择打开任务的主机"
-    },
-    "listHeader": {
-      "computersHeading": "电脑"
-    },
     "screen": {
       "pairingCheckFailed": "无法检查配对状态",
       "tryAgain": "请重试",
       "removeComputerFailed": "无法移除主机",
       "removeComputerTitle": "移除主机",
-      "removeComputerMessage": "要移除“{{name}}”吗？之后可重新配对",
-      "sameNetworkOnly": "仅能在同一 Wi-Fi 或 Tailscale 下连接。如需随时随地连接，请在电脑上登录 Orca 并重新配对"
-    },
-    "bottomBar": {
-      "newWorkspace": "新建工作区"
-    },
-    "sections": {
-      "tasks": "任务"
+      "removeComputerMessage": "要移除“{{name}}”吗？之后可重新配对"
     },
     "stats": {
-      "agentTime": "智能体时间",
-      "agentsSpawned": "已启动智能体",
       "days": "{{days}} 天",
-      "heading": "你的统计",
       "hours": "{{hours}} 小时",
-      "minutes": "{{minutes}} 分钟",
-      "prsCreated": "已创建 PR"
+      "minutes": "{{minutes}} 分钟"
     },
     "tabs": {
       "automations": "自动化",
-      "feed": "动态",
-      "usage": "使用情况",
-      "agents": "智能体",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}，选择其他电脑"
-    },
-    "usage": {
-      "active": "使用中",
-      "connectDesktop": "请连接 {{desktop}}，才能查看智能体账户使用情况",
-      "emptyTitle": "暂无使用情况",
-      "refresh": "刷新使用情况",
-      "showUsageFor": "选择要显示使用情况的桌面",
-      "updatedAgo": "{{time}}前更新",
-      "updatedJustNow": "刚刚更新",
-      "pairComputer": "请先配对一台电脑，才能查看智能体账户使用情况",
-      "addAccountsOnComputer": "请在电脑上 Orca 的“设置 → 账户”中添加账户",
-      "openComputerAccountsHint": "打开此电脑的账户"
-    },
-    "activeAgents": {
-      "heading": "活跃",
-      "seeAll": "查看所有智能体"
+      "chooseComputer": "{{desktop}}，选择其他电脑",
+      "computers": "电脑"
     },
     "bots": {
-      "noBotsTitle": "还没有 bots",
-      "seeAll": "查看全部 bots",
       "offOneBody": "要开启 bots，请在 {{host}} 上打开 Orca，然后前往“设置 › Bots › 启用 bots”",
       "offServerBody": "要开启 bots，请在 {{desktop}} 上打开 Orca，然后前往“设置 › Bots › 在 {{host}} 上启用 bots”",
       "offManyTitle": "你各台电脑上的 Bots 都已关闭",
@@ -2951,7 +2930,6 @@
         "workers_one": "{{count}} 个工作智能体",
         "items_one": "{{count}} 个事项"
       },
-      "pairComputer": "配对一台电脑，即可在这里查看它的 bots",
       "needsNewerOrca": "Bots 需要较新的版本",
       "search": "搜索 bots",
       "filterNeedsYou": "仅看需要你",
@@ -2959,16 +2937,61 @@
       "filterPausedLabel": "显示已暂停的 bots",
       "clearSearchAndFilters": "清除搜索和筛选",
       "newGroupOn": "在哪台电脑上新建群组",
-      "new": "新建 bot 或群组"
+      "new": "新建 bot 或群组",
+      "needsYou": "需要你",
+      "workersWorking_one": "{{count}} 个 Worker 在运行",
+      "workersWorking_other": "{{count}} 个 Worker 在运行"
     },
     "computers": {
-      "pairComputer": "配对电脑"
+      "pairComputer": "配对电脑",
+      "online": "{{count}} 台在线",
+      "encrypted": "端到端加密",
+      "noneOnline": "没有在线电脑",
+      "offline": "离线",
+      "lastSeenAt": "上次在线 · {{time}}",
+      "routing": "优先通过 Wi-Fi 或 Tailscale 直连。直连不可用时，如果电脑已配置中继，Orca 会尝试通过中继连接。",
+      "paths": "连接方式",
+      "current": "当前",
+      "unavailable": "不可用",
+      "configured": "已配置",
+      "pending": "{{count}} 项待处理",
+      "workers": "Worker",
+      "device": "设备",
+      "workspaces": "工作区",
+      "lastConnected": "上次连接",
+      "emptyTitle": "暂无电脑",
+      "emptyBody": "通过中继、局域网或扫码连接电脑，即可远程控制你的 Bot 与会话。",
+      "sameNetworkOnly": "仅在同一 Wi-Fi 或 Tailscale 下可连。通过中继连接即可随时随地访问。"
     },
     "hostCard": {
       "activeCount": "{{count}} 个活跃",
       "workspaceCount_one": "{{count}} 个工作区",
       "workspaceCount_other": "{{count}} 个工作区",
       "workspaceListUnavailable": "无法获取工作区列表"
+    },
+    "title": "Orca",
+    "computersHint": "显示你的电脑",
+    "computersOnline_one": "{{count}} 台电脑在线",
+    "computersOnline_other": "{{count}} 台电脑在线",
+    "addComputer": {
+      "title": "添加电脑",
+      "remote": "远程配对",
+      "remoteHint": "使用电脑上显示的配对码",
+      "scanQr": "扫描二维码",
+      "scanQrSubtitle": "扫描电脑端「设置 › 手机」中的二维码",
+      "directTitle": "局域网直连",
+      "directHint": "在同一 Wi-Fi 或 Tailscale 下使用直连配对码",
+      "relayTitle": "通过中继连接",
+      "relayCheck": "核对配对码中的中继地址",
+      "relayUrlLabel": "中继服务器",
+      "pairingCodeLabel": "配对码",
+      "enterCode": "输入配对码",
+      "instructions": "在电脑端打开「设置 → 手机」，复制配对二维码下方的配对码。",
+      "directInstructions": "请连接到同一 Wi-Fi 或 Tailscale 网络，再粘贴电脑上生成的仅限直连的配对码。",
+      "relayInstructions": "输入中继服务器的 HTTPS 地址，粘贴电脑端的配对码。地址必须与配对码中的地址一致。",
+      "directOnly": "此配对码包含中继信息。请使用「远程配对」或复制仅限直连的配对码。",
+      "relayMismatch": "请使用此中继的配对码，并输入与其中完全一致的 HTTPS 地址。",
+      "next": "下一步"
     }
   },
   "hooks": {
@@ -3314,6 +3337,8 @@
       "silentName": "Orca 静默通知"
     },
     "notificationDeliverySection": {
+      "alerts": "通知类型",
+      "quiet": "免打扰",
       "onlyWhenAgentNeedsInput": "仅在智能体需要我时",
       "pauseFooter": "7 天未打开此应用后会暂停提醒",
       "onlyWhenAwayFromComputer": "仅在我离开时",
@@ -4820,18 +4845,12 @@
         "footer": "权限提示使用设备的语言",
         "systemWithCurrent": "系统（{{language}}）"
       },
-      "usage": {
-        "used": "已用",
-        "remaining": "剩余",
-        "heading": "用量百分比",
-        "description": "首页和“账户”页面上的用量条会显示各项限额的已用或剩余比例。该设置保存在此手机上"
-      },
       "theme": {
         "dark": "深色",
-        "description": "选择“系统”时，将跟随此设备的浅色或深色设置",
+        "description": "选择“跟随系统”时，外观会随设备的浅色或深色设置切换。",
         "heading": "主题",
         "light": "浅色",
-        "system": "系统"
+        "system": "跟随系统"
       },
       "title": "外观"
     },
@@ -4849,25 +4868,16 @@
     },
     "menuItems": {
       "about": "关于",
-      "chat": "聊天",
+      "chat": "对话",
       "updateAvailable": "有可用更新",
       "appearance": "外观",
-      "browser": "浏览器",
       "notifications": "通知",
-      "terminal": "终端",
       "troubleshooting": "故障排查",
       "voice": "语音"
     },
-    "defaultAgentView": {
-      "title": "智能体默认视图",
-      "chat": "聊天界面",
-      "tui": "TUI",
-      "chatDescription": "阅读排版清晰的消息和代码。",
-      "tuiDescription": "在终端中操控智能体。"
-    },
     "menuScreen": {
-      "privacyPolicy": "隐私政策",
-      "support": "支持"
+      "privacyPolicy": "隐私",
+      "support": "帮助"
     },
     "nativeChatText": {
       "heading": "文字",
@@ -4920,7 +4930,16 @@
       "liveFallbackScheduled": "{{reason}} 已安排本地测试。请检查通知。Orca 运行且保持连接时，可接收实时提醒",
       "needsNewerOrca": "推送通知需要更新的版本。"
     },
+    "notificationPreview": {
+      "title": "通知预览",
+      "view": "查看通知预览",
+      "conversation": "查看会话",
+      "computer": "查看电脑",
+      "empty": "暂无来自已配对电脑的通知。",
+      "failed": "无法加载通知，请重试。"
+    },
     "notificationSettingsScreen": {
+      "delivery": "通知推送",
       "description": "智能体需要你提供输入或已完成任务时，在此设备上接收通知",
       "enableNotifications": "启用通知",
       "loadFailed": "无法加载通知设置。请重试",
@@ -5012,6 +5031,10 @@
       "title": "分享链接",
       "bots": "Bots",
       "description": "你发布的链接"
+    },
+    "sections": {
+      "general": "外观与交互",
+      "system": "系统"
     }
   },
   "sourceControl": {
@@ -6495,9 +6518,7 @@
       "inProgress": "进行中",
       "completed": "已完成",
       "skipped": "已跳过",
-      "started": "开始",
       "trigger": "触发",
-      "output": "输出",
       "noOutput": "没有可用输出",
       "loadingRuns": "正在加载运行…",
       "loading": "加载中…",
@@ -6522,7 +6543,21 @@
       "loadMoreWorkspaces": "加载更多工作区",
       "installAndEnableAnAgentOnThisHostThenRetry": "请在此主机上安装并启用智能体，然后重试",
       "loadingAutomations": "正在加载自动化…",
-      "recentRuns": "最近运行",
+      "recentRuns": "最近执行",
+      "enabledCount": "已启用 · {{count}}",
+      "noneEnabled": "没有启用的任务",
+      "paused": "已暂停",
+      "details": "自动化详情",
+      "enableTask": "启用任务",
+      "runTime": "执行时间",
+      "runAsBot": "执行 Bot",
+      "computer": "电脑",
+      "runHistory": "执行记录",
+      "runRecord": "执行记录",
+      "result": "执行结果",
+      "viewBotChat": "查看 Bot 对话",
+      "editTask": "编辑任务",
+      "projectTarget": "使用项目",
       "outcome": "结果",
       "allOutcomes": "所有结果",
       "couldNotStart": "无法启动",
@@ -6530,7 +6565,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "无法验证原始智能体窗格。请重新连接后重试",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "原始智能体窗格已无法打开。已保存的输出仍保留在此处",
       "allRuns": "所有运行",
-      "scheduledFor": "计划时间",
       "openAgent": "打开智能体",
       "retryHistory": "重试历史记录",
       "fullOutputUnavailable": "无法加载完整输出",
@@ -6573,8 +6607,6 @@
       "discardChangesMessage": "对此自动化所做的未保存编辑将会丢失",
       "discard": "放弃",
       "keepEditing": "继续编辑",
-      "on": "开启",
-      "repeats": "重复",
       "moreActions": "更多操作",
       "noRunsYet": "尚无运行记录",
       "nextRunToday": "下次运行：今天 {{time}}",
@@ -6612,7 +6644,6 @@
       "noAutomations": "还没有自动化",
       "noAutomationsHint": "安排智能体在这台电脑上按计划工作",
       "runNoLongerRetained": "此运行记录已不在主机的历史记录中",
-      "status": "状态",
       "copyRunId": "复制运行 ID",
       "copyFailed": "无法复制",
       "searchRuns": "搜索运行记录",
@@ -9484,6 +9515,29 @@
       "anyFallback": "发生事件时"
     },
     "chatStartFailed": "无法开始聊天",
+    "workspace": {
+      "title": "工作空间",
+      "switch": "切换 Bot",
+      "topics": "话题",
+      "workers": "Workers",
+      "workerCount_other": "{{count}} 个 Worker",
+      "pending": "待确认",
+      "running": "运行中",
+      "done": "已完成",
+      "history": "已结束",
+      "asking": "等待 Bot 回复",
+      "recent": "最近活动",
+      "search": "搜索话题和 Worker",
+      "filter": "筛选 Worker",
+      "filtered": "筛选中",
+      "all": "全部 Worker",
+      "noTopics": "暂无话题",
+      "noTopicsMatch": "没有符合条件的话题",
+      "empty": "暂无 Worker",
+      "noMatch": "没有符合条件的 Worker",
+      "openWorker": "打开 Worker",
+      "unreachableWorker": "这台电脑无法连接到该 Worker。"
+    },
     "chats": {
       "replying": "正在回复…",
       "waiting": "等待你处理",
@@ -9595,93 +9649,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} 已离线",
-      "offlineMessage": "重新连接后即可打开此智能体",
-      "actions": "{{title}} 的操作",
-      "workers_one": "{{count}} 个工作者",
-      "workers_other": "{{count}} 个工作者",
-      "noMatches": "没有与“{{query}}”匹配的智能体",
-      "emptyTitle": "没有正在运行的智能体",
-      "emptyBody": "在任意工作区中启动智能体，它就会显示在这里",
-      "unread": "未读",
-      "hideWorkers": "隐藏 {{workers}}",
-      "showWorkers": "显示 {{workers}}",
-      "pairComputer": "配对电脑后，即可在这里查看它的智能体",
-      "noComputerTitle": "未连接电脑",
-      "noComputerBody": "连接电脑后，智能体会显示在这里",
-      "loading": "正在加载智能体…",
-      "showMore": "再显示 {{shown}} 条",
-      "remaining": "剩余 {{left}} 条",
-      "showMoreWorkspaces_one": "再显示 {{count}} 个工作区",
-      "showMoreWorkspaces_other": "再显示 {{count}} 个工作区",
-      "showMoreProjects_one": "再显示 {{count}} 个项目",
-      "showMoreProjects_other": "再显示 {{count}} 个项目",
-      "showMoreAgents_one": "再显示 {{count}} 个智能体",
-      "showMoreAgents_other": "再显示 {{count}} 个智能体",
-      "showMoreComputers_one": "再显示 {{count}} 台电脑",
-      "showMoreComputers_other": "再显示 {{count}} 台电脑"
-    },
-    "actions": {
-      "offlineHint": "它所在的桌面已离线",
-      "open": "打开",
-      "goToWorkspace": "前往工作区",
-      "copyTitle": "复制标题",
-      "copied": "已复制",
-      "copyFailed": "无法复制标题",
-      "markRead": "标记为已读",
-      "markUnread": "标记为未读",
-      "clear": "从列表中清除"
-    },
-    "groupBy": {
-      "status": "状态",
-      "workspace": "工作区",
-      "project": "项目",
-      "agent": "智能体",
-      "computer": "电脑"
-    },
-    "options": {
-      "groupBy": "分组依据",
-      "showWorkers": "显示工作者智能体",
-      "unreadOnly": "仅显示未读",
-      "markAllRead": "全部标记为已读",
-      "clearFinished": "清除已完成",
-      "more": "更多"
-    },
-    "search": {
-      "placeholder": "搜索智能体"
-    },
-    "sections": {
-      "needsYou": "需要你",
-      "failed": "失败",
-      "working": "工作中",
-      "done": "已完成",
-      "offline": "离线",
-      "offlineSeenAgo": "离线 · {{ago}}前在线",
-      "offlineSeenJustNow": "离线 · 刚刚在线",
-      "seenAgo": "{{ago}}前在线",
-      "seenJustNow": "刚刚在线",
-      "clear": "清除",
-      "idle": "空闲",
-      "results": "结果",
-      "needYouCount_one": "{{count}} 个需要你",
-      "needYouCount_other": "{{count}} 个需要你"
+      "unread": "未读"
     },
     "swipe": {
       "read": "已读",
-      "unread": "未读",
-      "clear": "清除"
-    },
-    "activity": {
-      "needsWindow": "无法更新，请在 {{desktop}} 上打开 Orca",
-      "failed": "无法更新智能体列表"
+      "unread": "未读"
     },
     "filterSheet": {
       "title": "筛选",
       "activeLabel": "筛选，已启用 {{count}} 项",
       "reset": "重置",
       "done": "完成",
-      "computer": "电脑",
-      "allComputers": "所有电脑",
       "show": "显示",
       "workers": "工作者"
     }

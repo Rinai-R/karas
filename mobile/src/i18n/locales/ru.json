@@ -181,23 +181,17 @@
     "pairConfirm": {
       "backToHome": "На главный экран",
       "pairThisComputer": "Выполнить сопряжение с этим компьютером?",
-      "onlyYourOwn": "Выполняйте сопряжение только с компьютером, которому доверяете.",
       "pairNamedServer": "Выполнить сопряжение ({{server}})?",
       "connecting": "Подключение…",
-      "pairButton": "Выполнить сопряжение",
       "pairingFailed": "Не удалось выполнить сопряжение: {{error}}",
       "addressLabel": "Адрес",
       "keyFingerprintLabel": "Отпечаток ключа"
     },
     "pairScan": {
-      "connecting": "Подключение…",
       "invalidPairingCode": "Неверный код сопряжения — скопируйте его с компьютера и вставьте ещё раз",
       "invalidQrCode": "Неверный QR-код Orca",
       "openSettings": "Открыть настройки",
       "pairingFailed": "Не удалось выполнить сопряжение: {{error}}",
-      "pasteCodeMessage": "Скопируйте код, показанный под QR-кодом на компьютере.",
-      "pasteCodePlaceholder": "orca://pair?code=... или вставьте код",
-      "pasteCodeTitle": "Вставить код сопряжения",
       "runtimeAccessLink": "Эта ссылка предназначена для другого приложения Orca. Отсканируйте код в «Настройки → Мобильный доступ» на компьютере или выполните orca pair --mobile на сервере.",
       "couldNotPair": "Не удалось выполнить сопряжение",
       "pasteCode": "Вставить код",
@@ -3013,76 +3007,35 @@
       "update": "Обновить"
     },
     "emptyState": {
-      "connectComputer": "Подключите компьютер",
-      "openSettingsMobile": "Откройте Orca на компьютере, затем «Настройки → Мобильный доступ»."
+      "connectComputer": "Подключите компьютер"
     },
     "automationsTab": {
       "connectDesktop": "Подключите {{desktop}}, чтобы просматривать и запускать автоматизации.",
       "emptyTitle": "Планируйте работу агентов",
-      "newAutomation": "Новая автоматизация",
-      "scheduled": "По расписанию",
       "showFor": "Показать автоматизации для",
       "toggleFailed": "Не удалось обновить {{name}}",
       "pairComputer": "Выполните сопряжение с компьютером, чтобы просматривать и запускать автоматизации.",
       "needsNewerOrca": "Для автоматизаций нужна более новая версия.",
       "loading": "Загрузка автоматизаций…"
     },
-    "listFooter": {
-      "openTasksOn": "Открыть задачи на сервере"
-    },
-    "listHeader": {
-      "computersHeading": "Компьютеры"
-    },
     "screen": {
       "pairingCheckFailed": "Не удалось проверить сопряжение",
       "tryAgain": "Попробуйте ещё раз.",
       "removeComputerFailed": "Не удалось удалить сервер",
       "removeComputerTitle": "Удалить сервер",
-      "removeComputerMessage": "Удалить «{{name}}»? Позже его можно подключить снова.",
-      "sameNetworkOnly": "Подключается только в той же сети Wi-Fi или через Tailscale. Чтобы подключаться откуда угодно, войдите в учётную запись на компьютере и выполните сопряжение заново"
+      "removeComputerMessage": "Удалить «{{name}}»? Позже его можно подключить снова."
     },
     "stats": {
-      "agentTime": "Время агентов",
-      "agentsSpawned": "Запущено агентов",
       "days": "{{days}} дн.",
-      "heading": "Ваша статистика",
       "hours": "{{hours}} ч",
-      "minutes": "{{minutes}} мин",
-      "prsCreated": "Создано PR"
+      "minutes": "{{minutes}} мин"
     },
     "tabs": {
       "automations": "Автоматизации",
-      "feed": "Лента",
-      "usage": "Расход",
-      "agents": "Агенты",
       "bots": "Боты",
       "chooseComputer": "{{desktop}}, выбрать другой компьютер"
     },
-    "usage": {
-      "active": "Активна",
-      "connectDesktop": "Подключите {{desktop}}, чтобы видеть использование учётных записей агентов.",
-      "emptyTitle": "Данных об использовании пока нет",
-      "refresh": "Обновить данные об использовании",
-      "showUsageFor": "Показать использование для",
-      "updatedAgo": "Обновлено {{time}} назад",
-      "updatedJustNow": "Обновлено только что",
-      "pairComputer": "Выполните сопряжение с компьютером, чтобы видеть использование учётных записей агентов.",
-      "addAccountsOnComputer": "Добавьте учётные записи в разделе «Настройки → Учётные записи» в приложении на компьютере.",
-      "openComputerAccountsHint": "Открывает учётные записи этого компьютера"
-    },
-    "bottomBar": {
-      "newWorkspace": "Новое рабочее пространство"
-    },
-    "sections": {
-      "tasks": "Задачи"
-    },
-    "activeAgents": {
-      "heading": "Активные",
-      "seeAll": "Показать всех агентов"
-    },
     "bots": {
-      "noBotsTitle": "Ботов пока нет",
-      "seeAll": "Показать всех ботов",
       "offOneBody": "Чтобы включить их, откройте Orca на {{host}} и перейдите в «Настройки › Боты › Включить ботов».",
       "offServerBody": "Чтобы включить их, откройте Orca на {{desktop}} и перейдите в «Настройки › Боты › Включить ботов на {{host}}».",
       "offManyTitle": "Боты выключены на ваших компьютерах",
@@ -3105,7 +3058,6 @@
         "items_many": "{{count}} элементов",
         "items_other": "{{count}} элемента"
       },
-      "pairComputer": "Сопрягите компьютер, чтобы увидеть здесь его ботов.",
       "needsNewerOrca": "Для ботов нужна более новая версия.",
       "search": "Поиск ботов",
       "filterNeedsYou": "Только требующие вашего внимания",
@@ -5095,13 +5047,7 @@
         "light": "Светлая",
         "system": "Системная"
       },
-      "title": "Внешний вид",
-      "usage": {
-        "used": "Использовано",
-        "remaining": "Осталось",
-        "heading": "Проценты использования",
-        "description": "Полосы использования на главном экране и в учётных записях показывают, сколько каждого лимита использовано или осталось. Сохраняется на этом телефоне."
-      }
+      "title": "Внешний вид"
     },
     "browserSettingsScreen": {
       "askEachTime": "Спрашивать каждый раз",
@@ -5120,18 +5066,9 @@
       "chat": "Чат",
       "updateAvailable": "Доступно обновление",
       "appearance": "Внешний вид",
-      "browser": "Браузер",
       "notifications": "Уведомления",
-      "terminal": "Терминал",
       "troubleshooting": "Устранение неполадок",
       "voice": "Голос"
-    },
-    "defaultAgentView": {
-      "title": "Вид агента по умолчанию",
-      "chat": "Чат",
-      "tui": "TUI",
-      "chatDescription": "Читайте сообщения и код с разметкой.",
-      "tuiDescription": "Управляйте агентом в терминале."
     },
     "menuScreen": {
       "privacyPolicy": "Политика конфиденциальности",
@@ -6835,9 +6772,7 @@
       "inProgress": "В работе",
       "completed": "Выполнено",
       "skipped": "Пропущено",
-      "started": "Начало",
       "trigger": "Триггер",
-      "output": "Вывод",
       "noOutput": "Нет доступного вывода.",
       "outputTruncated": "Вывод обрезан хостом",
       "loadingRuns": "Загрузка запусков…",
@@ -6871,7 +6806,6 @@
       "couldNotVerifyTheOriginalAgentPaneReconnectAndTryAgain": "Не удалось проверить исходную панель агента. Подключитесь заново и повторите попытку.",
       "theOriginalAgentPaneIsNoLongerAvailableToOpenSavedOutputRemainsHere": "Исходную панель агента больше нельзя открыть. Сохранённый вывод остаётся здесь.",
       "allRuns": "Все запуски",
-      "scheduledFor": "Запланировано на",
       "openAgent": "Открыть агента",
       "retryHistory": "Повторить загрузку истории",
       "fullOutputUnavailable": "Не удалось загрузить полный вывод.",
@@ -6914,8 +6848,6 @@
       "discard": "Отменить изменения",
       "keepEditing": "Продолжить редактирование",
       "chooseHost": "Автоматизации на {{host}}, выбрать другой сервер",
-      "on": "Включено",
-      "repeats": "Повтор",
       "moreActions": "Другие действия",
       "noRunsYet": "Запусков пока нет",
       "nextRunToday": "Следующий запуск сегодня в {{time}}",
@@ -6957,7 +6889,6 @@
       "noAutomations": "Автоматизаций пока нет",
       "noAutomationsHint": "Запланируйте работу агента на этом компьютере.",
       "runNoLongerRetained": "Этого запуска больше нет в истории хоста.",
-      "status": "Статус",
       "copyRunId": "Скопировать ID запуска",
       "copyFailed": "Не удалось скопировать",
       "searchRuns": "Поиск запусков",
@@ -10000,105 +9931,17 @@
   },
   "agents": {
     "list": {
-      "offlineTitle": "{{desktop}} не в сети",
-      "offlineMessage": "Подключитесь к нему заново, чтобы открыть этого агента.",
-      "actions": "Действия для {{title}}",
-      "workers_one": "{{count}} исполнитель",
-      "workers_other": "{{count}} исполнителя",
-      "workers_few": "{{count}} исполнителя",
-      "workers_many": "{{count}} исполнителей",
-      "noMatches": "Нет агентов по запросу «{{query}}»",
-      "emptyTitle": "Нет запущенных агентов",
-      "emptyBody": "Запустите агента в любом рабочем пространстве, и он появится здесь.",
-      "unread": "Не прочитано",
-      "hideWorkers": "Скрыть: {{workers}}",
-      "showWorkers": "Показать: {{workers}}",
-      "pairComputer": "Сопрягите компьютер, чтобы увидеть здесь его агентов.",
-      "noComputerTitle": "Нет подключённого компьютера",
-      "noComputerBody": "Агенты появятся здесь, когда подключится компьютер.",
-      "loading": "Загрузка агентов…",
-      "showMore": "Показать ещё {{shown}}",
-      "remaining": "Осталось {{left}}",
-      "showMoreWorkspaces_one": "Показать ещё {{count}} рабочее пространство",
-      "showMoreWorkspaces_few": "Показать ещё {{count}} рабочих пространства",
-      "showMoreWorkspaces_many": "Показать ещё {{count}} рабочих пространств",
-      "showMoreWorkspaces_other": "Показать ещё {{count}} рабочих пространств",
-      "showMoreProjects_one": "Показать ещё {{count}} проект",
-      "showMoreProjects_few": "Показать ещё {{count}} проекта",
-      "showMoreProjects_many": "Показать ещё {{count}} проектов",
-      "showMoreProjects_other": "Показать ещё {{count}} проектов",
-      "showMoreAgents_one": "Показать ещё {{count}} агента",
-      "showMoreAgents_few": "Показать ещё {{count}} агента",
-      "showMoreAgents_many": "Показать ещё {{count}} агентов",
-      "showMoreAgents_other": "Показать ещё {{count}} агентов",
-      "showMoreComputers_one": "Показать ещё {{count}} компьютер",
-      "showMoreComputers_few": "Показать ещё {{count}} компьютера",
-      "showMoreComputers_many": "Показать ещё {{count}} компьютеров",
-      "showMoreComputers_other": "Показать ещё {{count}} компьютеров"
-    },
-    "actions": {
-      "offlineHint": "Его компьютер не в сети.",
-      "open": "Открыть",
-      "goToWorkspace": "Перейти к рабочему пространству",
-      "copyTitle": "Скопировать название",
-      "copied": "Скопировано",
-      "copyFailed": "Не удалось скопировать название",
-      "markRead": "Отметить как прочитанное",
-      "markUnread": "Отметить как непрочитанное",
-      "clear": "Убрать из списка"
-    },
-    "groupBy": {
-      "status": "Статус",
-      "workspace": "Рабочее пространство",
-      "project": "Проект",
-      "agent": "Агент",
-      "computer": "Компьютер"
-    },
-    "options": {
-      "groupBy": "Группировать по",
-      "showWorkers": "Показывать агентов-исполнителей",
-      "unreadOnly": "Только непрочитанные",
-      "markAllRead": "Отметить все прочитанными",
-      "clearFinished": "Убрать завершённые",
-      "more": "Ещё"
-    },
-    "search": {
-      "placeholder": "Поиск агентов"
-    },
-    "sections": {
-      "needsYou": "Ждёт вас",
-      "failed": "Ошибка",
-      "working": "Работает",
-      "done": "Готово",
-      "offline": "Не в сети",
-      "offlineSeenAgo": "Не в сети · был {{ago}} назад",
-      "offlineSeenJustNow": "Не в сети · был только что",
-      "seenAgo": "Был {{ago}} назад",
-      "seenJustNow": "Был только что",
-      "clear": "Убрать",
-      "idle": "В ожидании",
-      "results": "Результаты",
-      "needYouCount_one": "{{count}} ждёт вас",
-      "needYouCount_few": "{{count}} ждут вас",
-      "needYouCount_many": "{{count}} ждут вас",
-      "needYouCount_other": "{{count}} ждут вас"
+      "unread": "Не прочитано"
     },
     "swipe": {
       "read": "Прочитано",
-      "unread": "Не прочитано",
-      "clear": "Убрать"
-    },
-    "activity": {
-      "needsWindow": "Не удалось обновить. Откройте Orca на {{desktop}}.",
-      "failed": "Не удалось обновить список агентов."
+      "unread": "Не прочитано"
     },
     "filterSheet": {
       "title": "Фильтр",
       "activeLabel": "Фильтр, активно: {{count}}",
       "reset": "Сбросить",
       "done": "Готово",
-      "computer": "Компьютер",
-      "allComputers": "Все компьютеры",
       "show": "Показать",
       "workers": "Исполнители"
     }

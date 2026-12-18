@@ -1,109 +1,92 @@
 import { Plus } from 'lucide-react-native'
-import { Fragment, memo, useCallback } from 'react'
-import { View } from 'react-native'
-import { ListRow } from '../components/list/ListGroup'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import type { ConnectionState } from '../transport/connection/connection-state'
+import { Text, View } from 'react-native'
+import { IconWell, LIST_WELL_INSET } from '../components/icons/IconWell'
+import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
-import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
-import {
-  classifyHomeHostConnection,
-  type HomeHostConnections
-} from './home-host-connection-projection'
-import { homeListStylesSheet } from './home-list-styles'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { classifyHomeHostConnection } from './home-host-connection-projection'
 import { MobileHomeDesktopRow } from './MobileHomeDesktopRow'
-import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
-import { useThemedStyles } from '../theme/themed-styles'
+import type { MobileHomeData } from './use-mobile-home-data'
 
-type MobileHomeHostListProps = {
-  autoConnectHostIds: string[]
-  first: boolean
-  hostAttempts: Record<string, number>
-  hostLastConnected: Record<string, number | null>
-  hostConnections: HomeHostConnections
-  hosts: HostCatalogEntry[]
-  hostStates: Record<string, ConnectionState>
-  /** Agents waiting on the user, per desktop. */
-  needsYouByHost: Readonly<Record<string, number>>
-  worktreeInfo: Record<string, HostWorktreeInfo>
+export function MobileHomeHostList(props: {
+  data: MobileHomeData
   onOpen: (host: HostCatalogEntry) => void
   onOpenActions: (host: HostCatalogEntry) => void
   onPairDesktop: () => void
-}
-
-/** Home's Computers section: one row per paired computer, then "Pair a computer". */
-export function MobileHomeHostList(props: MobileHomeHostListProps) {
+}) {
+  const { data } = props
   const t = useMobileTranslation()
-  const colors = useMobileColors()
-  const homeListStyles = useThemedStyles(homeListStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
+  const online: HostCatalogEntry[] = []
+  const offline: HostCatalogEntry[] = []
+  for (const host of data.sortedHostCatalog) {
+    if (host.credentialStatus === 'ready' && data.hostStates[host.id] === 'connected') {
+      online.push(host)
+    } else {
+      offline.push(host)
+    }
+  }
+
+  const renderHost = (host: HostCatalogEntry) => {
+    const { state, verdict } = classifyHomeHostConnection(host, data, t)
+    return (
+      <MobileHomeDesktopRow
+        key={host.id}
+        host={host}
+        state={state}
+        verdict={verdict}
+        path={data.hostConnections[host.id]?.path}
+        lastConnected={data.hostLastConnected[host.id] ?? host.lastConnected}
+        worktreeInfo={data.worktreeInfo[host.id]}
+        needsYou={data.needsYouByHost[host.id] ?? 0}
+        onPress={() => props.onOpen(host)}
+        onLongPress={() => props.onOpenActions(host)}
+      />
+    )
+  }
+
   return (
     <>
-      <MobileHomeSectionHeading
-        flush
-        title={t('home.listHeader.computersHeading', 'Computers')}
-        first={props.first}
-      />
-      <View style={homeListStyles.group}>
-        {props.hosts.map((host) => (
-          <Fragment key={host.id}>
-            <MobileHomeHostRow
-              item={host}
-              autoConnectHostIds={props.autoConnectHostIds}
-              hostAttempts={props.hostAttempts}
-              hostLastConnected={props.hostLastConnected}
-              hostConnections={props.hostConnections}
-              hostStates={props.hostStates}
-              needsYou={props.needsYouByHost[host.id] ?? 0}
-              worktreeInfo={props.worktreeInfo}
-              onOpen={props.onOpen}
-              onOpenActions={props.onOpenActions}
-            />
-            <View style={homeListStyles.separator} />
-          </Fragment>
-        ))}
+      <SectionHeader first title={t('connection.connectionHealth.connected', 'Connected')} />
+      <ListGroup separatorInset={LIST_WELL_INSET}>
+        {online.length > 0 ? (
+          online.map(renderHost)
+        ) : (
+          <Text style={styles.empty}>{t('home.computers.noneOnline', 'No computers online')}</Text>
+        )}
+      </ListGroup>
+      {offline.length > 0 ? (
+        <>
+          <SectionHeader title={t('home.computers.offline', 'Offline')} />
+          <ListGroup separatorInset={LIST_WELL_INSET}>{offline.map(renderHost)}</ListGroup>
+        </>
+      ) : null}
+      <ListGroup style={styles.add}>
         <ListRow
-          title={t('home.computers.pairComputer', 'Pair a computer')}
-          accent
-          leading={<Plus size={18} color={colors.accentBlue} />}
+          title={t('home.addComputer.title', 'Add computer')}
+          leading={<IconWell icon={Plus} />}
+          navigates
+          emphasis="content"
           onPress={props.onPairDesktop}
         />
+      </ListGroup>
+      <View style={styles.footer}>
+        <Text style={styles.note}>
+          {t(
+            'home.computers.routing',
+            'Orca connects directly over Wi-Fi or Tailscale. If a direct connection fails, it can use a relay when your computer has one configured.'
+          )}
+        </Text>
       </View>
     </>
   )
 }
 
-type MobileHomeHostRowProps = Pick<
-  MobileHomeHostListProps,
-  | 'autoConnectHostIds'
-  | 'hostAttempts'
-  | 'hostLastConnected'
-  | 'hostConnections'
-  | 'hostStates'
-  | 'worktreeInfo'
-  | 'onOpen'
-  | 'onOpenActions'
-> & { item: HostCatalogEntry; needsYou: number }
-
-const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostRowProps) {
-  const { item, onOpen, onOpenActions } = props
-  const t = useMobileTranslation()
-  const { state, verdict } = classifyHomeHostConnection(item, props, t)
-  const connection = props.hostConnections[item.id]
-  const open = useCallback(() => onOpen(item), [item, onOpen])
-  const openActions = useCallback(() => onOpenActions(item), [item, onOpenActions])
-
-  return (
-    <MobileHomeDesktopRow
-      host={item}
-      credentialStatus={item.credentialStatus}
-      state={state}
-      verdict={verdict}
-      path={connection?.path ?? 'lan'}
-      worktreeInfo={props.worktreeInfo[item.id]}
-      needsYou={props.needsYou}
-      onPress={open}
-      onLongPress={openActions}
-    />
-  )
-})
+const stylesSheet = themedStyleSheet((colors) => ({
+  empty: { ...type.footnote, color: colors.textSecondary, padding: spacing.lg },
+  add: { marginTop: spacing.lgx },
+  footer: { marginTop: spacing.lgx, paddingHorizontal: spacing.xsm },
+  note: { ...type.meta, lineHeight: 21, color: colors.textSecondary }
+}))

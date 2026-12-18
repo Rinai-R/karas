@@ -11,6 +11,7 @@ import { setNotificationDeliveryPreferences } from '../notifications/push-regist
 import { useRemotePushCapableHosts } from '../notifications/push-registration/use-remote-push-capable-hosts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from './settings-screen-frame'
+import { NotificationPreviewSheet } from './notification-preview-sheet'
 import { ListGroup } from '../components/list/ListGroup'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
@@ -18,6 +19,7 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
   const t = useMobileTranslation()
   const [delivery, setDelivery] = useState(DEFAULT_NOTIFICATION_DELIVERY)
   const [loaded, setLoaded] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const refreshRevision = useRef(0)
@@ -91,8 +93,10 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
           value={delivery}
           disabled={!loaded || saving}
           onChange={(value) => void change(value)}
+          onPreview={() => setPreviewOpen(true)}
         />
       ) : null}
+      <NotificationPreviewSheet visible={previewOpen} onClose={() => setPreviewOpen(false)} />
       {error ? <SettingsNote error>{error}</SettingsNote> : null}
       {enabled && support.resolved && !support.supported && support.outdatedHostIds.length > 0 ? (
         <ListGroup>

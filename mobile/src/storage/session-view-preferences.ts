@@ -10,8 +10,8 @@ export const DEFAULT_SESSION_VIEW_KEY = 'orca:defaultSessionView'
 const NATIVE_CHAT_TABS_PREFIX = 'orca:nativeChatTabs:'
 const MAX_SESSION_VIEW_OVERRIDES = 100
 
-// Default to terminal; native chat is opt-in.
-export const DEFAULT_SESSION_VIEW: MobileSessionView = 'terminal'
+// Mobile always defaults to native Chat UI.
+export const DEFAULT_SESSION_VIEW: MobileSessionView = 'chat'
 
 let defaultViewWriteBarrier = Promise.resolve()
 const overrideUpdateBarriers = new Map<string, Promise<void>>()
@@ -47,7 +47,7 @@ export async function readDefaultSessionViewPreference(): Promise<DefaultSession
 }
 
 export async function loadDefaultSessionView(): Promise<MobileSessionView> {
-  return (await readDefaultSessionViewPreference()).value ?? DEFAULT_SESSION_VIEW
+  return DEFAULT_SESSION_VIEW
 }
 
 /** The view to ask the host for on an agent tab this phone starts, so a chat here opens as a chat on the desktop too. */

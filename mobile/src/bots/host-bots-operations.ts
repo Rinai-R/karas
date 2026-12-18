@@ -20,6 +20,7 @@ export const phoneBotSchema = z.looseObject({
   folderWorkspaceId: z.string().min(1),
   avatar: z.string().nullable(),
   avatarColor: BotSchema.shape.avatarColor,
+  tabIcon: BotSchema.shape.tabIcon,
   // A newer host's outfit this phone doesn't draw reads as none.
   avatarOutfit: BotSchema.shape.avatarOutfit,
   paused: z.boolean(),

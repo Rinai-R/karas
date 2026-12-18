@@ -163,6 +163,7 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
           name: bot.name,
           agent: bot.agent,
           avatar: bot.avatar,
+          tabIcon: bot.tabIcon,
           avatarColor: bot.avatarColor ?? clearedLook,
           avatarOutfit: bot.avatarOutfit ?? clearedLook,
           generatedOverMascot: bot.generatedOverMascot,

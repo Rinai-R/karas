@@ -33600,6 +33600,15 @@
       "homeTitle": "Home"
     },
     "settingsView": {
+      "mobileIcon": "Mobile tab icon",
+      "iconPeek": "Peek",
+      "iconIdle": "Idle",
+      "iconCursor": "Cursor",
+      "iconEcho": "Echo",
+      "iconPulse": "Pulse",
+      "iconGlide": "Glide",
+      "iconPixel": "Pixel",
+      "iconGlow": "Glow",
       "pathCopied": "Path copied",
       "computerOnHostFoot": "Its connectors, tools and files live on {{host}}. Settings for all of {{host}}’s bots are in Settings › Bots.",
       "computerFoot": "Its connectors, tools and files live on this computer.",

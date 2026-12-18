@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { Languages } from 'lucide-react-native'
+import { IconWell } from '../components/icons/IconWell'
 import { ListRow } from '../components/list/ListGroup'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { SUPPORTED_UI_LOCALES } from '../../../src/shared/i18n/ui-locale'
@@ -60,6 +62,8 @@ export function UiLanguageSettingsSection() {
       >
         <ListRow
           key="language"
+          leading={<IconWell icon={Languages} />}
+          wrapTitle
           title={title}
           value={options.find((option) => option.value === selected)?.label}
           picker

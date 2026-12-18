@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import {
   ActivityIndicator,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -10,6 +9,7 @@ import {
   type TextStyle,
   type ViewStyle
 } from 'react-native'
+import { MotionPressable } from '../MotionPressable'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { feedback } from '../../theme/mobile-theme'
 
@@ -67,7 +67,7 @@ export function MobilePendingButton({
 }): React.JSX.Element {
   const off = disabled || pending
   return (
-    <Pressable
+    <MotionPressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -111,7 +111,7 @@ export function MobilePendingButton({
           ) : null}
         </>
       )}
-    </Pressable>
+    </MotionPressable>
   )
 }
 

@@ -6,12 +6,12 @@ const FLOATING_CONTROLS_BOTTOM = spacing.md
 const LOAD_EARLIER_HEIGHT = 44
 const RETRY_PILL_HEIGHT = 28
 
-export const stylesSheet = themedStyleSheet((colors) => ({
+export const stylesSheet = themedStyleSheet((colors, scheme) => ({
   hidden: { display: 'none' },
   gestureRoot: { flex: 1 },
   root: {
     flex: 1,
-    backgroundColor: colors.chatCanvas
+    backgroundColor: 'transparent'
   },
   inputLockStatusRow: {
     flexDirection: 'row',
@@ -64,9 +64,13 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
+    backgroundColor: colors.floatingChromeFill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    borderColor: colors.floatingCardBorder,
+    boxShadow:
+      scheme === 'dark'
+        ? '0px 6px 18px rgba(3, 6, 14, 0.42)'
+        : '0px 4px 14px rgba(15, 28, 56, 0.10)'
   },
   loadEarlier: {
     alignItems: 'center',
@@ -83,10 +87,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     height: RETRY_PILL_HEIGHT,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.bgRaised,
+    borderRadius: radii.pill,
+    backgroundColor: colors.floatingChromeFill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    borderColor: colors.floatingCardBorder
   },
   retryPillPressed: {
     opacity: feedback.pressedOpacity

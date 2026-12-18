@@ -6,7 +6,6 @@ import { BoldMatches } from './MobileBotPreviewMatches'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import {
-  mobileBotGroupLine,
   mobileBotRowLimitAndPane,
   mobileBotRowLine,
   mobileBotRowLineText,
@@ -16,7 +15,6 @@ import { useMobileBotUsageLimitStop } from './use-mobile-bot-usage-limit-stop'
 import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
-import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
@@ -24,15 +22,12 @@ import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useSharedNow } from '../hooks/use-now'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
-import { MobileBotFaceStack } from './MobileBotFaceStack'
 import { MobileConnectorSourceIcon } from './MobileConnectorSourceIcon'
 import {
   MobileBotNeedsYouCount,
   MobileBotRowAvatar,
-  MobileBotRowStatus,
   MobileBotUpNextCount
 } from './MobileBotRowBadges'
-import type { MobileBotGroupRowFacts } from './host-bot-row-facts'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 /** The bot's home opens through the same workspace control as every other row. */
@@ -180,69 +175,6 @@ export function MobileBotHomeRow({
   )
 }
 
-/** A group in the Bots list: its members' faces, then the room's newest post. */
-export function MobileBotGroupRow({
-  item,
-  facts,
-  isReadOnly,
-  divider = false,
-  onPress,
-  onLongPress
-}: {
-  item: Worktree
-  facts: MobileBotGroupRowFacts
-  isReadOnly: boolean
-  divider?: boolean
-  onPress: () => void
-  onLongPress?: () => void
-}) {
-  const t = useMobileTranslation()
-  const now = useSharedNow(30_000)
-  const line = mobileBotGroupLine(
-    facts.group,
-    facts.members.length + (facts.group.remoteMembers?.length ?? 0),
-    t
-  )
-  const down = facts.host?.word !== undefined
-  return (
-    <MobileBotRowView
-      avatar={
-        <>
-          <MobileBotFaceStack faces={facts.members} />
-          <MobileBotRowStatus dot={down ? null : facts.dot} />
-        </>
-      }
-      title={item.displayName}
-      unread={item.unread}
-      preview={down ? '' : line.text}
-      accessibilityContext={[facts.host?.label, facts.host?.word].filter(Boolean).join(', ')}
-      previewLeading={
-        facts.host ? (
-          <HostContextPill
-            hostId={facts.host.id}
-            label={facts.host.label}
-            healthLabel={facts.host.word}
-          />
-        ) : null
-      }
-      age={down || line.at === null ? null : formatTimeAgo(line.at, now, t)}
-      active={item.isActive}
-      dimmed={down}
-      divider={divider}
-      disabled={isReadOnly}
-      onPress={onPress}
-      onLongPress={
-        onLongPress
-          ? () => {
-              triggerMediumImpact()
-              onLongPress()
-            }
-          : undefined
-      }
-    />
-  )
-}
-
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
 export function MobileBotRowView({
   avatar,
@@ -254,6 +186,7 @@ export function MobileBotRowView({
   asking = false,
   previewLeading = null,
   age,
+  meta = null,
   active = false,
   dimmed = false,
   divider = false,
@@ -277,6 +210,8 @@ export function MobileBotRowView({
   /** Drawn before the preview, e.g. a server bot's computer. */
   previewLeading?: React.ReactNode
   age: string | null
+  /** A quiet line under the preview, e.g. how many of its workers are working. */
+  meta?: string | null
   active?: boolean
   dimmed?: boolean
   /** A hairline above it, from its text's edge: the Bots list's rows draw their own, since a
@@ -321,6 +256,7 @@ export function MobileBotRowView({
         title,
         accessibilityContext,
         preview,
+        meta,
         unread ? t('bots.chats.unread', 'Unread') : ''
       ]
         .filter(Boolean)
@@ -371,6 +307,11 @@ export function MobileBotRowView({
               </Text>
               {age ? <Text style={styles.age}>{age}</Text> : null}
             </View>
+            {meta ? (
+              <Text numberOfLines={1} style={styles.meta}>
+                {meta}
+              </Text>
+            ) : null}
           </View>
         </MotionView>
       )}
@@ -420,5 +361,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   previewDimmed: { color: colors.textMuted },
   previewAsking: { color: colors.agentQuestion },
   age: { ...type.meta, color: colors.textMuted },
+  meta: { ...type.meta, color: colors.textMuted, marginTop: spacing.xxs },
   active: { backgroundColor: colors.bgPanel }
 }))
