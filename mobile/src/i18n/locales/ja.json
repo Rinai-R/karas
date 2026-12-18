@@ -2891,32 +2891,14 @@
       "removeComputerMessage": "「{{name}}」を削除しますか？後で再度ペアリングできます。"
     },
     "stats": {
-      "agentTime": "Agent 時間",
-      "agentsSpawned": "起動した Agent",
       "days": "{{days}}日",
-      "heading": "あなたの統計",
       "hours": "{{hours}}時間",
-      "minutes": "{{minutes}}分",
-      "prsCreated": "作成された PR"
+      "minutes": "{{minutes}}分"
     },
     "tabs": {
       "automations": "自動化",
-      "usage": "使用状況",
-      "agents": "Agent",
       "bots": "Bots",
       "chooseComputer": "{{desktop}}、別のデスクトップを選択"
-    },
-    "usage": {
-      "active": "使用中",
-      "connectDesktop": "Agent アカウントの使用状況を表示するには、{{desktop}} に接続してください。",
-      "emptyTitle": "使用状況はまだありません",
-      "refresh": "使用状況を更新",
-      "showUsageFor": "使用状況を表示するデスクトップ",
-      "updatedAgo": "{{time}}前に更新",
-      "updatedJustNow": "たった今更新",
-      "pairComputer": "Agent アカウントの使用状況を表示するには、デスクトップとペアリングしてください。",
-      "addAccountsOnComputer": "デスクトップの「設定」→「アカウント」からアカウントを追加してください。",
-      "openComputerAccountsHint": "このデスクトップのアカウントを開きます"
     },
     "bots": {
       "offOneBody": "オンにするには、{{host}} で Orca を開き、「設定」›「Bots」›「ボットを有効にする」に進んでください。",

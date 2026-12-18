@@ -2891,33 +2891,15 @@
       "removeComputerMessage": "要移除「{{name}}」嗎？之後可重新配對。"
     },
     "stats": {
-      "agentTime": "代理程式時間",
-      "agentsSpawned": "已啟動代理程式",
       "days": "{{days}} 天",
-      "heading": "你的統計",
       "hours": "{{hours}} 小時",
-      "minutes": "{{minutes}} 分鐘",
-      "prsCreated": "已建立 PR"
+      "minutes": "{{minutes}} 分鐘"
     },
     "tabs": {
       "automations": "自動化",
-      "usage": "用量",
-      "agents": "代理程式",
       "bots": "機器人",
       "chooseComputer": "{{desktop}}，選擇其他電腦",
       "computers": "電腦"
-    },
-    "usage": {
-      "active": "使用中",
-      "connectDesktop": "請連線 {{desktop}}，才能查看代理程式帳戶用量。",
-      "emptyTitle": "尚無用量",
-      "refresh": "重新整理用量",
-      "showUsageFor": "選擇要顯示用量的電腦",
-      "updatedAgo": "{{time}}前更新",
-      "updatedJustNow": "剛剛更新",
-      "pairComputer": "請先配對電腦，才能查看代理程式帳戶用量。",
-      "addAccountsOnComputer": "請在電腦上的 Orca 中，前往「設定」→「帳戶」新增帳戶。",
-      "openComputerAccountsHint": "開啟這台電腦的帳戶"
     },
     "bots": {
       "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",

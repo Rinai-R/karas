@@ -2891,33 +2891,15 @@
       "removeComputerMessage": "要移除“{{name}}”吗？之后可重新配对"
     },
     "stats": {
-      "agentTime": "智能体时间",
-      "agentsSpawned": "已启动智能体",
       "days": "{{days}} 天",
-      "heading": "你的统计",
       "hours": "{{hours}} 小时",
-      "minutes": "{{minutes}} 分钟",
-      "prsCreated": "已创建 PR"
+      "minutes": "{{minutes}} 分钟"
     },
     "tabs": {
       "automations": "自动化",
-      "usage": "使用情况",
-      "agents": "智能体",
       "bots": "Bots",
       "chooseComputer": "{{desktop}}，选择其他电脑",
       "computers": "电脑"
-    },
-    "usage": {
-      "active": "使用中",
-      "connectDesktop": "请连接 {{desktop}}，才能查看智能体账户使用情况",
-      "emptyTitle": "暂无使用情况",
-      "refresh": "刷新使用情况",
-      "showUsageFor": "选择要显示使用情况的桌面",
-      "updatedAgo": "{{time}}前更新",
-      "updatedJustNow": "刚刚更新",
-      "pairComputer": "请先配对一台电脑，才能查看智能体账户使用情况",
-      "addAccountsOnComputer": "请在电脑上 Orca 的“设置 → 账户”中添加账户",
-      "openComputerAccountsHint": "打开此电脑的账户"
     },
     "bots": {
       "offOneBody": "要开启 bots，请在 {{host}} 上打开 Orca，然后前往“设置 › Bots › 启用 bots”",

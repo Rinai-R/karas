@@ -2918,32 +2918,14 @@
       "removeComputerMessage": "\"{{name}}\"을(를) 제거하시겠습니까? 나중에 다시 페어링할 수 있습니다."
     },
     "stats": {
-      "agentTime": "에이전트 시간",
-      "agentsSpawned": "시작된 에이전트",
       "days": "{{days}}일",
-      "heading": "내 통계",
       "hours": "{{hours}}시간",
-      "minutes": "{{minutes}}분",
-      "prsCreated": "생성된 PR"
+      "minutes": "{{minutes}}분"
     },
     "tabs": {
       "bots": "Bots",
       "automations": "자동화",
-      "usage": "사용량",
-      "agents": "에이전트",
       "chooseComputer": "{{desktop}}, 다른 컴퓨터 선택"
-    },
-    "usage": {
-      "active": "사용 중",
-      "connectDesktop": "에이전트 계정 사용량을 보려면 {{desktop}}에 연결하세요.",
-      "emptyTitle": "아직 사용량이 없습니다",
-      "refresh": "사용량 새로고침",
-      "showUsageFor": "사용량을 볼 컴퓨터",
-      "updatedAgo": "{{time}} 전 업데이트됨",
-      "updatedJustNow": "방금 업데이트됨",
-      "pairComputer": "에이전트 계정 사용량을 보려면 컴퓨터를 페어링하세요.",
-      "addAccountsOnComputer": "컴퓨터의 Orca에서 설정 → 계정으로 이동해 계정을 추가하세요.",
-      "openComputerAccountsHint": "이 컴퓨터의 계정을 엽니다"
     },
     "hostCard": {
       "activeCount": "{{count}}개 활성",

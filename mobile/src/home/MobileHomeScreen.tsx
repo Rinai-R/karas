@@ -6,7 +6,6 @@ import { GlassTarget } from '../../modules/orca-glass/src'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { AgentSpinnerActiveContext } from '../agents/presentation/agent-spinner-visibility'
@@ -33,7 +32,6 @@ import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeTabBar, MobileHomeTabBarKey } from './tabs/MobileHomeTabBar'
-import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
@@ -45,7 +43,6 @@ export function MobileHomeScreen() {
   useHomeSparePage(data.hostCatalogLoaded ? data.sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
   const openMobileAutomations = useOpenMobileAutomations()
-  const openMobileAccounts = useOpenMobileAccounts()
   const [tab, setTab] = useState<HomeTabId>('bots')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['bots']))
@@ -188,20 +185,6 @@ export function MobileHomeScreen() {
                     />
                   ) : id === 'settings' ? (
                     <MobileHomeSettingsTab bottomInset={pageBottomInset} />
-                  ) : id === 'usage' ? (
-                    <MobileHomeUsageTab
-                      active={id === tab}
-                      hosts={data.sortedHosts}
-                      connectedHosts={data.connectedHosts}
-                      hostCatalog={data.hostCatalog}
-                      hostCatalogLoaded={data.hostCatalogLoaded}
-                      hostCatalogAuthoritative={data.hostCatalogAuthoritative}
-                      hostStates={data.hostStates}
-                      accountsByHost={data.accountsByHost}
-                      stats={data.stats}
-                      bottomInset={pageBottomInset}
-                      onOpenAccounts={openMobileAccounts}
-                    />
                   ) : (
                     <MobileHomeAutomationsTab
                       active={id === tab}

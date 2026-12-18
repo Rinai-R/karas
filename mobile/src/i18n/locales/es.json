@@ -2966,32 +2966,14 @@
       "removeComputerMessage": "¿Eliminar \"{{name}}\"? Puedes volver a emparejarlo más tarde."
     },
     "stats": {
-      "agentTime": "Tiempo de agentes",
-      "agentsSpawned": "Agentes iniciados",
       "days": "{{days}} d",
-      "heading": "Tus estadísticas",
       "hours": "{{hours}} h",
-      "minutes": "{{minutes}} min",
-      "prsCreated": "PRs creados"
+      "minutes": "{{minutes}} min"
     },
     "tabs": {
       "automations": "Automatizaciones",
-      "usage": "Uso",
-      "agents": "Agentes",
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, elegir otro escritorio"
-    },
-    "usage": {
-      "active": "Activa",
-      "connectDesktop": "Conecta {{desktop}} para ver el uso de las cuentas de agentes.",
-      "emptyTitle": "Aún no hay datos de uso",
-      "refresh": "Actualizar uso",
-      "showUsageFor": "Mostrar uso de",
-      "updatedAgo": "Actualizado hace {{time}}",
-      "updatedJustNow": "Actualizado ahora mismo",
-      "pairComputer": "Empareja un escritorio para ver el uso de las cuentas de agentes.",
-      "addAccountsOnComputer": "Añade cuentas desde Ajustes → Cuentas en el escritorio.",
-      "openComputerAccountsHint": "Abre las cuentas de este escritorio"
     },
     "bots": {
       "offOneBody": "Para activarlos, abre Orca en {{host}} y ve a Ajustes › Bots › Activar bots.",

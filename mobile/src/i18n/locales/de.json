@@ -2895,32 +2895,14 @@
       "removeComputerMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich."
     },
     "stats": {
-      "agentTime": "Agentenzeit",
-      "agentsSpawned": "Gestartete Agenten",
       "days": "{{days}} T",
-      "heading": "Deine Statistiken",
       "hours": "{{hours}} Std.",
-      "minutes": "{{minutes}} Min.",
-      "prsCreated": "Erstellte PRs"
+      "minutes": "{{minutes}} Min."
     },
     "tabs": {
       "automations": "Automatisierungen",
-      "usage": "Nutzung",
-      "agents": "Agenten",
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, anderen Desktop auswählen"
-    },
-    "usage": {
-      "active": "Aktiv",
-      "connectDesktop": "{{desktop}} verbinden, um die Nutzung der Agentenkonten zu sehen.",
-      "emptyTitle": "Noch keine Nutzung",
-      "refresh": "Nutzung aktualisieren",
-      "showUsageFor": "Nutzung anzeigen für",
-      "updatedAgo": "Vor {{time}} aktualisiert",
-      "updatedJustNow": "Gerade eben aktualisiert",
-      "pairComputer": "Einen Desktop koppeln, um die Nutzung der Agentenkonten zu sehen.",
-      "addAccountsOnComputer": "Konten auf dem Desktop unter Einstellungen → Konten hinzufügen.",
-      "openComputerAccountsHint": "Öffnet die Konten dieses Desktops"
     },
     "bots": {
       "offOneBody": "Zum Aktivieren Orca auf {{host}} öffnen und zu „Einstellungen › Bots › Bots aktivieren“ gehen.",

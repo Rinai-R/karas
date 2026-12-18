@@ -2895,32 +2895,14 @@
       "removeComputerMessage": "“{{name}}” kaldırılsın mı? Daha sonra yeniden eşleştirebilirsiniz."
     },
     "stats": {
-      "agentTime": "Ajan süresi",
-      "agentsSpawned": "Başlatılan ajanlar",
       "days": "{{days}} g",
-      "heading": "İstatistiklerin",
       "hours": "{{hours}} sa",
-      "minutes": "{{minutes}} dk",
-      "prsCreated": "Oluşturulan PR'lar"
+      "minutes": "{{minutes}} dk"
     },
     "tabs": {
       "automations": "Otomasyonlar",
-      "usage": "Kullanım",
-      "agents": "Ajanlar",
       "bots": "Botlar",
       "chooseComputer": "{{desktop}}, başka bir masaüstü seçin"
-    },
-    "usage": {
-      "active": "Etkin",
-      "connectDesktop": "Ajan hesabı kullanımını görmek için {{desktop}} ile bağlantı kurun.",
-      "emptyTitle": "Henüz kullanım yok",
-      "refresh": "Kullanımı yenile",
-      "showUsageFor": "Kullanımı gösterilecek masaüstü",
-      "updatedAgo": "{{time}} önce güncellendi",
-      "updatedJustNow": "Az önce güncellendi",
-      "pairComputer": "Ajan hesabı kullanımını görmek için bir masaüstü bilgisayarla eşleştirin.",
-      "addAccountsOnComputer": "Masaüstünde Ayarlar → Hesaplar bölümünden hesap ekleyin.",
-      "openComputerAccountsHint": "Bu masaüstünün hesaplarını açar"
     },
     "bots": {
       "offOneBody": "Botları açmak için {{host}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",

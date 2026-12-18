@@ -2966,32 +2966,14 @@
       "removeComputerMessage": "Supprimer « {{name}} » ? Vous pourrez l'appairer à nouveau plus tard."
     },
     "stats": {
-      "agentTime": "Temps agent",
-      "agentsSpawned": "Agents lancés",
       "days": "{{days}} j",
-      "heading": "Vos statistiques",
       "hours": "{{hours}} h",
-      "minutes": "{{minutes}} min",
-      "prsCreated": "PRs créées"
+      "minutes": "{{minutes}} min"
     },
     "tabs": {
       "automations": "Automatisations",
-      "usage": "Utilisation",
-      "agents": "Agents",
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, choisir un autre ordinateur"
-    },
-    "usage": {
-      "active": "Actif",
-      "connectDesktop": "Connectez {{desktop}} pour voir l'utilisation des comptes d'agent.",
-      "emptyTitle": "Aucune utilisation pour l'instant",
-      "refresh": "Actualiser l'utilisation",
-      "showUsageFor": "Afficher l'utilisation de",
-      "updatedAgo": "Mis à jour il y a {{time}}",
-      "updatedJustNow": "Mis à jour à l'instant",
-      "pairComputer": "Appairez un ordinateur pour voir l'utilisation des comptes d'agent.",
-      "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
-      "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
     },
     "bots": {
       "newGroupOn": "Créer un groupe sur",

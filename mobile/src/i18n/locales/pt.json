@@ -2966,32 +2966,14 @@
       "removeComputerMessage": "Remover \"{{name}}\"? Você pode parear novamente mais tarde."
     },
     "stats": {
-      "agentTime": "Tempo de agente",
-      "agentsSpawned": "Agentes iniciados",
       "days": "{{days}}d",
-      "heading": "Suas estatísticas",
       "hours": "{{hours}}h",
-      "minutes": "{{minutes}}min",
-      "prsCreated": "PRs criados"
+      "minutes": "{{minutes}}min"
     },
     "tabs": {
       "automations": "Automações",
-      "usage": "Uso",
-      "agents": "Agentes",
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, escolher outro desktop"
-    },
-    "usage": {
-      "active": "Ativa",
-      "connectDesktop": "Conecte {{desktop}} para ver o uso das contas de agentes.",
-      "emptyTitle": "Ainda não há dados de uso",
-      "refresh": "Atualizar uso",
-      "showUsageFor": "Mostrar uso de",
-      "updatedAgo": "Atualizado há {{time}}",
-      "updatedJustNow": "Atualizado agora mesmo",
-      "pairComputer": "Pareie um desktop para ver o uso das contas de agentes.",
-      "addAccountsOnComputer": "Adicione contas em Configurações → Contas no desktop.",
-      "openComputerAccountsHint": "Abre as contas deste desktop"
     },
     "bots": {
       "offOneBody": "Para ativá-los, abra o Orca em {{host}} e vá em Configurações › Bots › Ativar bots.",
