@@ -4825,13 +4825,6 @@
       "chat": "Sohbet",
       "updateAvailable": "Güncelleme mevcut"
     },
-    "defaultAgentView": {
-      "title": "Varsayılan ajan görünümü",
-      "chat": "Sohbet",
-      "tui": "TUI",
-      "chatDescription": "Biçimli mesajları ve kodu okuyun.",
-      "tuiDescription": "Ajanı terminalden yönetin."
-    },
     "menuScreen": {
       "privacyPolicy": "Gizlilik politikası",
       "support": "Destek"

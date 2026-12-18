@@ -4957,13 +4957,6 @@
       "troubleshooting": "Dépannage",
       "voice": "Voix"
     },
-    "defaultAgentView": {
-      "title": "Vue par défaut de l’agent",
-      "chat": "Chat",
-      "tui": "TUI",
-      "chatDescription": "Lisez les messages et le code formatés.",
-      "tuiDescription": "Pilotez l’agent dans le terminal."
-    },
     "menuScreen": {
       "privacyPolicy": "Politique de confidentialité",
       "support": "Assistance"

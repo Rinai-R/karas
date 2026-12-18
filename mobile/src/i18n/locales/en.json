@@ -82,13 +82,6 @@
       "chat": "Chat",
       "updateAvailable": "Update available"
     },
-    "defaultAgentView": {
-      "title": "Default agent view",
-      "chat": "Chat UI",
-      "tui": "TUI",
-      "chatDescription": "Read formatted messages and code.",
-      "tuiDescription": "Control the agent in the terminal."
-    },
     "nativeChatText": {
       "heading": "Text",
       "footer": "Pinch to resize text in chat.",

@@ -5089,13 +5089,6 @@
       "troubleshooting": "Устранение неполадок",
       "voice": "Голос"
     },
-    "defaultAgentView": {
-      "title": "Вид агента по умолчанию",
-      "chat": "Чат",
-      "tui": "TUI",
-      "chatDescription": "Читайте сообщения и код с разметкой.",
-      "tuiDescription": "Управляйте агентом в терминале."
-    },
     "menuScreen": {
       "privacyPolicy": "Политика конфиденциальности",
       "support": "Поддержка"

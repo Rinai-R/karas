@@ -4,11 +4,9 @@ import { installedAppVersion, useAppUpdateState } from '../../app-update/app-upd
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { appearanceOptions } from '../../settings/appearance-settings-screen'
-import { DefaultAgentViewCard } from '../../settings/default-agent-view-card'
 import { MobileSettingsSection } from '../../settings/mobile-settings-menu'
 import { mobileSettingsMenuGroups } from '../../settings/mobile-settings-menu-items'
 import { PendingCredentialCleanupCard } from '../../settings/pending-credential-cleanup-card'
-import { SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileAppearancePreference } from '../../theme/mobile-appearance'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 
@@ -43,9 +41,6 @@ export function MobileHomeSettingsTab(props: { bottomInset: number }) {
       <MobileHomeTabHeader large title={t('common.settings', 'Settings')} tabTitle={tabTitle} />
       <ScrollAnimated.ScrollView {...tabTitle.scrollProps} contentContainerStyle={contentStyle}>
         <MobileSettingsSection first items={looks} />
-        <SettingsSection>
-          <DefaultAgentViewCard />
-        </SettingsSection>
         <MobileSettingsSection items={surfaces} />
         <PendingCredentialCleanupCard />
         <MobileSettingsSection items={help} />
