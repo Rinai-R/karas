@@ -20,6 +20,7 @@ async function seedOwnerPane(page: Page): Promise<string> {
         throw new Error('window.__store is not available')
       }
       await state.updateSettings({
+        uiLanguage: 'en',
         terminalQuickCommands: [
           {
             id: 'e2e-command',
