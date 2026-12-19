@@ -1,6 +1,6 @@
 import { Check, Copy, Laptop } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { MotionPressable } from '../components/MotionPressable'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
@@ -70,10 +70,10 @@ export function PairVerification({
           accessibilityLiveRegion="polite"
           disabled={state === 'copying'}
           onPress={() => void copy()}
-          style={[page.button, page.primary, styles.copy]}
+          style={[page.button, styles.copy]}
         >
-          <Icon size={18} color={page.primaryText.color} />
-          <Text style={page.primaryText}>{label}</Text>
+          <Icon size={17} color={page.buttonText.color} />
+          <Text style={page.buttonText}>{label}</Text>
         </MotionPressable>
         {state === 'failed' ? (
           <Text accessibilityRole="alert" style={page.hint}>
@@ -90,7 +90,12 @@ export function PairVerification({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  codeCard: { paddingVertical: spacing.lg },
+  codeCard: {
+    paddingVertical: spacing.lgx,
+    backgroundColor: colors.glassVeil,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.floatingCardBorder
+  },
   code: {
     ...type.pageTitle,
     fontFamily: type.code.fontFamily,
@@ -100,5 +105,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     writingDirection: 'ltr',
     marginVertical: spacing.md
   },
-  copy: { flexDirection: 'row', gap: spacing.sm }
+  copy: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    minWidth: 120,
+    minHeight: 44,
+    paddingHorizontal: spacing.xl,
+    backgroundColor: colors.translucentFill,
+    gap: spacing.sm
+  }
 }))

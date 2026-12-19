@@ -3,7 +3,7 @@ import { View, BackHandler, Platform, ScrollView, Text, type HostInstance } from
 import { startRemotePairing } from './remote-pairing'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useRouter } from 'expo-router'
-import { ChevronLeft, CircleAlert, ShieldCheck } from 'lucide-react-native'
+import { CircleAlert, ShieldCheck } from 'lucide-react-native'
 import { resolvePairingPeerIdentity } from './pairing-peer-identity'
 import type { PairConfirmRouteState } from './pair-confirm-state'
 import {
@@ -18,8 +18,6 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { formatConnectionLogHistory } from '../diagnostics/connection-diagnostics-report'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MotionPressable } from '../components/MotionPressable'
-import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
   loadMobileOnboardingSteps,
   mobileOnboardingDestination
@@ -27,7 +25,7 @@ import {
 import { PAIRING_SUCCESS_HOLD_MS, PairingProgress, waitForBeat } from './pairing-visuals'
 import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
 import { getPairingFailureMessage } from './pairing-failure-message'
-import { PairingPage, pairingStylesSheet } from './PairingPage'
+import { PairingHeader, PairingPage, pairingStylesSheet } from './PairingPage'
 import { PairVerification } from './PairVerification'
 
 type Status = 'awaiting-confirm' | 'connecting' | 'error'
@@ -334,15 +332,7 @@ export function PairConfirmation({
 
   return (
     <View ref={setPairConfirmRootRef} style={[styles.container, { paddingTop: insets.top }]}>
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('common.back', 'Back')}
-            onPress={cancel}
-          />
-        }
-      />
+      <PairingHeader onBack={cancel} />
       {body}
     </View>
   )

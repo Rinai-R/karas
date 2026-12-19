@@ -14,12 +14,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router'
-import {
-  CameraOff,
-  ChevronLeft,
-  CircleAlert,
-  Clipboard as ClipboardIcon
-} from 'lucide-react-native'
+import { CameraOff, CircleAlert, Clipboard as ClipboardIcon } from 'lucide-react-native'
 import { decodePairingUrl } from '../src/pairing/pairing'
 import { getPairingScanErrorMessage } from '../src/pairing/pairing-scan-error-message'
 import type { PairingOffer } from '../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
@@ -29,8 +24,7 @@ import { spacing, pressedStyle } from '../src/theme/mobile-theme'
 import { useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { MotionPressable } from '../src/components/MotionPressable'
-import { NavBar } from '../src/components/nav-bar/NavBar'
-import { NavBarButton } from '../src/components/nav-bar/NavBarButton'
+import { PairingHeader } from '../src/pairing/PairingPage'
 import { MobileStateView } from '../src/components/feedback/MobileStateView'
 import { CAMERA_INK, pairScanStylesSheet } from '../src/pair-scan-styles'
 import { SCAN_DECODE_BEAT_MS, ScanReticle, waitForBeat } from '../src/pairing/pairing-visuals'
@@ -237,16 +231,7 @@ function PairCamera({
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <NavBar
-        leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            accessibilityLabel={t('common.back', 'Back')}
-            onPress={() => router.back()}
-          />
-        }
-        title={t('app.pairScan.scanCode', 'Scan code')}
-      />
+      <PairingHeader title={t('app.pairScan.scanCode', 'Scan code')} onBack={() => router.back()} />
       {body}
     </View>
   )

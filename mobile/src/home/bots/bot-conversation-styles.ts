@@ -32,23 +32,15 @@ export const botConversationStyles = themedStyleSheet((colors) => ({
     borderWidth: 1,
     borderColor: colors.bgPanel
   },
-  badge: { position: 'absolute', right: 3, top: 3, width: 9, height: 9, borderRadius: 5 },
-  activity: {
-    minHeight: 44,
-    alignSelf: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: layout.screenInset
+  badge: {
+    position: 'absolute',
+    right: 3,
+    top: 3,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.agentQuestion
   },
-  activityPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xsm,
-    paddingVertical: spacing.xsm,
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.iconWellFill
-  },
-  activityText: { ...type.sectionHeader, color: colors.textPrimary, flexShrink: 1 },
   heading: {
     flexDirection: 'row',
     alignItems: 'center',
