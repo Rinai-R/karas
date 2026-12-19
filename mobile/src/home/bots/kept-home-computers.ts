@@ -17,9 +17,8 @@ import { foldComputerRead } from './home-computer-record'
 
 export type KeptHomeComputer = {
   generation: number
-  /** Reading the device copy; read (or found missing), so reads fold in and are kept; or unreadable, so
-   *  reads fold in for this launch but are never written over the copy still there (next launch reads it). */
-  hydration: 'reading' | 'done' | 'unreadable'
+  /** Only 'done' allows writes. Keep live results visible while retrying a locked store. */
+  hydration: 'reading' | 'done' | 'unreadable' | 'retrying'
   kept: KeptComputerBots | null
   /** The live read last folded in: folding it again with the same activity changes nothing. */
   folded: HomeComputerBots | null
@@ -52,18 +51,28 @@ subscribeKeptBotsFence(() => {
   }
 })
 
-/** Reads each computer's device copy once per generation; a revoked computer's is fenced, so it holds none. */
-export function hydrateKeptHomeComputers(hostIds: readonly string[]): void {
-  const unread = hostIds.filter((id) => !records.has(id))
-  if (unread.length === 0) {
+export async function hydrateKeptHomeComputers(
+  hostIds: readonly string[],
+  retryUnreadable = false
+): Promise<void> {
+  const targets = hostIds.filter((id) =>
+    retryUnreadable ? records.get(id)?.hydration === 'unreadable' : !records.has(id)
+  )
+  if (targets.length === 0) {
     return
   }
   const next = new Map(records)
   const reading = new Map<string, number>()
-  for (const id of unread) {
+  for (const id of targets) {
+    const existing = records.get(id)
     const generation = keptBotsGeneration(id)
     const revoked = keptBotsRevoked(id)
-    next.set(id, { generation, hydration: revoked ? 'done' : 'reading', kept: null, folded: null })
+    next.set(id, {
+      generation,
+      hydration: revoked ? 'done' : existing ? 'retrying' : 'reading',
+      kept: revoked ? null : (existing?.kept ?? null),
+      folded: revoked ? null : (existing?.folded ?? null)
+    })
     if (!revoked) {
       reading.set(id, generation)
     }
@@ -72,22 +81,33 @@ export function hydrateKeptHomeComputers(hostIds: readonly string[]): void {
   if (reading.size === 0) {
     return
   }
-  void readKeptComputerBots([...reading.keys()]).then((stored) => {
-    const landed = new Map(records)
-    for (const [id, generation] of reading) {
-      const record = landed.get(id)
-      if (record?.hydration === 'reading' && record.generation === generation) {
-        const copy = stored[id]
-        landed.set(
-          id,
-          copy === undefined
-            ? { ...record, hydration: 'unreadable' }
-            : { ...record, hydration: 'done', kept: copy }
-        )
-      }
+  const stored = await readKeptComputerBots([...reading.keys()])
+  const landed = new Map(records)
+  for (const [id, generation] of reading) {
+    const record = landed.get(id)
+    if (record?.generation !== generation) {
+      continue
     }
-    publish(landed)
-  })
+    const copy = stored[id]
+    if (copy === undefined) {
+      landed.set(id, { ...record, hydration: 'unreadable' })
+      continue
+    }
+    // A partial read during a locked launch must not erase offline computers on disk.
+    if (record.folded && record.kept) {
+      const { answers, groupsByKey } = foldComputerRead(id, copy ?? undefined, record.folded)
+      const kept = {
+        answers,
+        groupsByKey,
+        lastActivity: { ...copy?.lastActivity, ...record.kept.lastActivity }
+      }
+      keepComputerBots(id, kept)
+      landed.set(id, { ...record, hydration: 'done', kept })
+    } else {
+      landed.set(id, { ...record, hydration: 'done', kept: copy })
+    }
+  }
+  publish(landed)
 }
 
 function sameActivity(a: Readonly<Record<string, number>>, b: Readonly<Record<string, number>>) {

@@ -111,7 +111,9 @@ export function useHomeBots(args: {
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const records = useSyncExternalStore(subscribeKeptHomeComputers, keptHomeComputers)
   // Each computer's device copy is read once per generation; a dropped record is read again.
-  useEffect(() => hydrateKeptHomeComputers(hostIds), [hostIds, records])
+  useEffect(() => {
+    void hydrateKeptHomeComputers(hostIds)
+  }, [hostIds, records])
   const { kept, hydrated } = useMemo(() => {
     const byHost: Record<string, KeptComputerBots> = {}
     const done = new Set<string>()

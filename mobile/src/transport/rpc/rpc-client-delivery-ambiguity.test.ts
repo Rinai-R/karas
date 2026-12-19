@@ -288,6 +288,50 @@ describe('mobile rpc-client socket recovery', () => {
     client.close()
   })
 
+  it('replaces a silent remote stream promptly on resume, even during a slower network probe', async () => {
+    const stream: RemoteStream = {
+      send: vi.fn(),
+      close: vi.fn(),
+      onData: vi.fn(),
+      onClose: vi.fn()
+    }
+    const openStream = vi.fn(async () => stream)
+    const client = connect('ws://192.168.1.20:6768', 'token', 'server-key', { openStream })
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      stream.onData(JSON.stringify({ type: 'e2ee_ready' }))
+      stream.onData('encrypted:{"type":"e2ee_authenticated"}')
+      expect(client.getState()).toBe('connected')
+      client.notifyForeground('network-change')
+      client.notifyForeground('app-resume')
+      await vi.advanceTimersByTimeAsync(1199)
+      expect(openStream).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(openStream).toHaveBeenCalledTimes(2)
+      expect(stream.close).toHaveBeenCalledOnce()
+    } finally {
+      client.close()
+    }
+  })
+
+  it('restarts a stale remote dial once on resume and leaves a fresh dial alone', async () => {
+    const pending = Promise.withResolvers<RemoteStream>()
+    const openStream = vi.fn((_signal: AbortSignal) => pending.promise)
+    const client = connect('ws://192.168.1.20:6768', 'token', 'server-key', { openStream })
+    try {
+      await vi.advanceTimersByTimeAsync(14_999)
+      client.notifyForeground('app-resume')
+      expect(openStream).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(1)
+      client.notifyForeground('app-resume')
+      client.notifyForeground('app-resume')
+      expect(openStream.mock.calls[0]?.[0].aborted).toBe(true)
+      expect(openStream).toHaveBeenCalledTimes(2)
+    } finally {
+      client.close()
+    }
+  })
+
   it('lets an in-progress remote negotiation survive network hints and their follow-up', async () => {
     const stream: RemoteStream = {
       send: vi.fn(),
@@ -343,7 +387,7 @@ describe('mobile rpc-client socket recovery', () => {
           client.probeLivenessNow?.()
         }
         client.notifyForeground(trigger === 'app-resume' ? 'app-resume' : 'network-change')
-        await vi.advanceTimersByTimeAsync(5_000)
+        await vi.advanceTimersByTimeAsync(trigger === 'app-resume' ? 1_800 : 5_000)
         const write = sent.map(readRequest).find((req) => req?.method === 'terminal.send')
         const probe = sent.map(readRequest).findLast((req) => req?.method === 'status.get')
         for (const frame of [write, probe]) {

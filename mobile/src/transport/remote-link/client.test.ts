@@ -117,7 +117,8 @@ it('completes an encrypted relay dial after slow admission, slow ICE and a stall
   const dial = openRemoteStream(binding, vi.fn(), onPath, new AbortController().signal)
   try {
     const [stream] = await Promise.all([dial, vi.advanceTimersByTimeAsync(65_000)])
-    expect(selections).toEqual([{ transport: 'relay', elapsed: 55_000 }])
+    // The 12s admission delay is outside the 6s ICE budget, which includes the 4s credentials fetch.
+    expect(selections).toEqual([{ transport: 'relay', elapsed: 18_000 }])
     expect(onPath).toHaveBeenCalledExactlyOnceWith('relay')
     // A second RPC consumer can be replaced during migration while the original still has subscribers.
     const cancelled = new AbortController()

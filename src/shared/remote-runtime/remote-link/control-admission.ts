@@ -15,6 +15,7 @@ type Settings = {
   send: SendControl
   paths: RemotePath[]
   timeout: number
+  preflightVerify?: Promise<boolean>
   fail(reason: string): void
 }
 
@@ -57,7 +58,8 @@ export function createAdmission(settings: Settings): Admission {
     pending?.controller.abort()
     const controller = new AbortController()
     pending = { id, controller }
-    const verified = await api.verify(controller.signal).catch(() => false)
+    const verified = await (settings.preflightVerify ??
+      api.verify(controller.signal).catch(() => false))
     if (controller.signal.aborted) {
       return
     }

@@ -43,8 +43,51 @@ function serialize(listing: ListedHostBots): string {
 
 // What each server's stored record holds, so an unchanged listing is never written again.
 export const stored = new Map<string, string | null>()
-const pending = new Map<string, string | null>()
+const pending = new Map<
+  string,
+  { pairedHostId: string; key: string; generation: number; value: string | null }
+>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+function commitPendingRecord(at: string): void {
+  const timer = timers.get(at)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    timers.delete(at)
+  }
+  const item = pending.get(at)
+  if (!item) {
+    return
+  }
+  pending.delete(at)
+  const { pairedHostId, key, generation, value: next } = item
+  if (stored.get(at) === next || !keptBotsUsable(pairedHostId, generation)) {
+    return
+  }
+  stored.set(at, next)
+  void deviceStore()
+    .then((store) =>
+      !store
+        ? { written: true }
+        : // Unpaired or revoked while the store opened: the write would outlive the wipe.
+          keptBotsUsable(pairedHostId, generation)
+          ? store.write(pairedHostId, 'cache', [{ key, value: next }])
+          : { written: false }
+    )
+    .catch(() => ({ written: false }))
+    .then((result) => {
+      if (!result.written && keptBotsUsable(pairedHostId, generation) && stored.get(at) === next) {
+        stored.delete(at)
+      }
+    })
+}
+
+/** Flushes all debounced bot listing writes to the device store (e.g. before backgrounding). */
+export function flushKeptBotRecords(): void {
+  for (const at of pending.keys()) {
+    commitPendingRecord(at)
+  }
+}
 
 export function keptSlot(pairedHostId: string, key: string): string {
   return `${pairedHostId}\n${key}`
@@ -159,40 +202,19 @@ export function keepServerBotListing(
   keepRecord(pairedHostId, storeKey(hostId), listing ? serialize(listing) : null)
 }
 
-/** Keeps one record in the paired host's device store after the burst settles; unchanged ones aren't written. */
+/** Keeps one record in the paired host's device store; persists the first copy immediately so quick exits keep it, and debounces later bursts. */
 export function keepRecord(pairedHostId: string, key: string, value: string | null): void {
   const at = slot(pairedHostId, key)
   const generation = keptBotsGeneration(pairedHostId)
-  pending.set(at, value)
+  pending.set(at, { pairedHostId, key, generation, value })
+  const firstPersist = value !== null && (!stored.has(at) || stored.get(at) === null)
+  if (firstPersist) {
+    commitPendingRecord(at)
+    return
+  }
   clearTimeout(timers.get(at))
   timers.set(
     at,
-    setTimeout(() => {
-      timers.delete(at)
-      if (!pending.has(at)) {
-        return
-      }
-      const next = pending.get(at) ?? null
-      pending.delete(at)
-      if (stored.get(at) === next || !keptBotsUsable(pairedHostId, generation)) {
-        return
-      }
-      stored.set(at, next)
-      void deviceStore()
-        .then((store) =>
-          !store
-            ? { written: true }
-            : // Unpaired or revoked while the store opened: the write would outlive the wipe.
-              keptBotsUsable(pairedHostId, generation)
-              ? store.write(pairedHostId, 'cache', [{ key, value: next }])
-              : { written: false }
-        )
-        .then((result) => {
-          if (!result.written && stored.get(at) === next) {
-            stored.delete(at)
-          }
-        })
-        .catch(() => stored.delete(at))
-    }, KEEP_SERVER_BOTS_AFTER_MS)
+    setTimeout(() => commitPendingRecord(at), KEEP_SERVER_BOTS_AFTER_MS)
   )
 }

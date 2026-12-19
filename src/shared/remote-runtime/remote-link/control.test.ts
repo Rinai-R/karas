@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { RemoteControlSocket, RemoteLink, RemoteTokens } from './contract'
 import { openRemoteControl } from './control'
@@ -297,4 +298,57 @@ it('requires a matching heartbeat reply and rejects duplicate escaped routing fi
     { event: 'control', state: 'closed', reason: 'local-timeout' }
   ])
   expect(JSON.stringify(desktop.diagnose.mock.calls)).not.toContain(desktop.sent[0].payload.nonce)
+})
+
+it('sends a heartbeat ping instead of falsely timing out when waking from OS sleep with zero outstanding pings', async () => {
+  const desktop = start('host')
+  await desktop.next('hello')
+  vi.useFakeTimers()
+  desktop.receive('hello.ack', ack)
+  // Simulate an OS timer freeze where wall time jumps past 3x heartbeat before the interval fires once.
+  const base = Date.now()
+  vi.setSystemTime(base + 120_000)
+  vi.advanceTimersByTime(25_000)
+  expect(desktop.ended).toEqual([])
+  expect(desktop.sent.at(-1)?.type).toBe('ping')
+  desktop.receive('pong', { nonce: desktop.sent.at(-1)?.payload.nonce })
+  vi.advanceTimersByTime(25_000)
+  expect(desktop.ended).toEqual([])
+})
+
+it('starts client device verification in parallel with hello instead of waiting for hello.ack', async () => {
+  const phone = start('client')
+  await phone.next('hello')
+  // Device verification already started right after hello was sent, before hello.ack arrives.
+  await vi.waitFor(() => expect(requests).toEqual([`/api/v1/devices/${host.deviceId}`]), {
+    interval: 2
+  })
+  phone.receive('hello.ack', ack)
+  expect(await phone.next('connect.request')).toEqual({
+    hostDeviceId: host.deviceId,
+    preferredTransports: ['relay']
+  })
+  // No duplicate verification request after hello.ack.
+  expect(requests).toEqual([`/api/v1/devices/${host.deviceId}`])
+})
+
+it('cancels a pending device lookup on close and never requests an unverified connection', async () => {
+  const started = Promise.withResolvers<AbortSignal | null | undefined>()
+  const request = Promise.withResolvers<Response>()
+  const lookup = vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_url, init) => {
+    started.resolve(init?.signal)
+    return request.promise
+  })
+  resources.push(() => lookup.mockRestore())
+  const phone = start('client')
+  await phone.next('hello')
+  phone.receive('hello.ack', ack)
+  const signal = await started.promise
+  expect(phone.sent).toEqual([])
+  phone.sockets[0].onClose(1006)
+  expect(signal?.aborted).toBe(true)
+  request.resolve(Response.json({ ...descriptor(host, 'host'), membershipId: uuidV7() }))
+  await nextTurn()
+  expect(phone.sent).toEqual([])
+  expect(phone.ended).toEqual(['CONNECTION_FAILED'])
 })

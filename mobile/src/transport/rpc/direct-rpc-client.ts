@@ -17,6 +17,7 @@ import { RpcClientStreamRegistry } from './rpc-client-stream-registry'
 import {
   DECISIVE_PROBE_TIMEOUT_MS,
   LAN_RESUME_PROBE_TIMEOUT_MS,
+  REMOTE_RESUME_PROBE_TIMEOUT_MS,
   livenessProbeFrame,
   LIVENESS_REQUEST_ID_PREFIX,
   RpcSessionLivenessWatchdog
@@ -176,11 +177,15 @@ export class DirectRpcClient implements RpcClient {
     if (state === 'connected') {
       if (this.livenessSession && reason === 'app-resume') {
         this.reconnect.noteConnectedAppResume()
+        const remote = !!this.options.openStream
         this.liveness.probeAfterBackground(
           this.livenessSession,
-          this.tailnetEndpoint || this.options.openStream
-            ? DECISIVE_PROBE_TIMEOUT_MS
-            : LAN_RESUME_PROBE_TIMEOUT_MS
+          remote
+            ? REMOTE_RESUME_PROBE_TIMEOUT_MS
+            : this.tailnetEndpoint
+              ? DECISIVE_PROBE_TIMEOUT_MS
+              : LAN_RESUME_PROBE_TIMEOUT_MS,
+          remote && this.requests.size() > 0 ? 2 : 1
         )
       } else if (this.livenessSession) {
         const networkChange = reason === 'network-change'
@@ -209,13 +214,8 @@ export class DirectRpcClient implements RpcClient {
     if (this.intentionallyClosed || !this.reconnect.canRetryFromHint(reason, dialAgeMs)) {
       return
     }
-    // A remote dial negotiates ICE and fallback under its own deadline. LAN's stale-socket cutoff can restart it mid-flight.
-    if (
-      !this.options.openStream &&
-      reason !== 'focus' &&
-      dialing &&
-      isStaleForegroundDial(state, dialAgeMs, followUp)
-    ) {
+    const remote = !!this.options.openStream
+    if (dialing && isStaleForegroundDial(state, dialAgeMs, reason, remote, followUp)) {
       this.socketClose.forceClose(dialing, { scheduleReconnect: false })
     }
     const currentState = this.getState()

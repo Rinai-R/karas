@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   DECISIVE_PROBE_TIMEOUT_MS,
+  REMOTE_RESUME_PROBE_TIMEOUT_MS,
   RpcSessionLivenessWatchdog,
   type RpcSessionIdentity
 } from './rpc-session-liveness-watchdog'
@@ -28,6 +29,35 @@ it('requires consecutive remote probe failures after a late authenticated reply'
     watchdog.noteProbeReply(session, sent[0]!)
     // Count both silent windows from the authenticated frame, not from the earlier probe.
     vi.advanceTimersByTime(2 * DECISIVE_PROBE_TIMEOUT_MS - 1)
+    expect(disconnected).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(disconnected).toBe(true)
+  } finally {
+    watchdog.stop(session)
+    vi.useRealTimers()
+  }
+})
+
+it('terminates a dead retained remote session after a single fast app-resume probe window instead of 8s', () => {
+  vi.useFakeTimers()
+  const session: RpcSessionIdentity = {}
+  const sent: string[] = []
+  let disconnected = false
+  const watchdog = new RpcSessionLivenessWatchdog({
+    transport: 'remote',
+    sendProbe: (_, id) => {
+      sent.push(id)
+      return true
+    },
+    terminate: () => {
+      disconnected = true
+    }
+  })
+  try {
+    watchdog.start(session)
+    watchdog.probeAfterBackground(session, REMOTE_RESUME_PROBE_TIMEOUT_MS, 1)
+    expect(sent).toHaveLength(1)
+    vi.advanceTimersByTime(REMOTE_RESUME_PROBE_TIMEOUT_MS - 1)
     expect(disconnected).toBe(false)
     vi.advanceTimersByTime(1)
     expect(disconnected).toBe(true)

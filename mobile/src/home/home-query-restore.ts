@@ -11,6 +11,7 @@ import { accountsSnapshotFamily, accountsSnapshotKey } from '../accounts/account
 import { persistedHostQueryKey } from '../query/host-query-persistence'
 import { keepNativeHostQueries, nativeQueryStoreReady } from '../query/native-query-persistence'
 import { homeStatsKey, homeStatsQuery } from '../stats/home-stats-summary-read'
+import { hydrateKeptHomeComputers } from './bots/kept-home-computers'
 import {
   homeWorktreeCountsQuery,
   type HomeWorktreeCounts
@@ -99,6 +100,7 @@ export async function restoreHomeQueries(
   queryClient: QueryClient,
   hostIds: readonly string[]
 ): Promise<void> {
+  const bots = hydrateKeptHomeComputers(hostIds)
   // Claimed synchronously, so observers mounting in the same commit join this one batched read.
   const restored = Promise.all(
     hostIds.map(
@@ -116,9 +118,13 @@ export async function restoreHomeQueries(
   const [storeReady, legacy] = await Promise.all([
     nativeQueryStoreReady(),
     readLegacySnapshot(),
-    restored
+    restored,
+    bots
   ])
-  if (storeReady && legacy) {
-    seedFromLegacySnapshot(queryClient, legacy, hostIds)
+  if (storeReady) {
+    void hydrateKeptHomeComputers(hostIds, true)
+    if (legacy) {
+      seedFromLegacySnapshot(queryClient, legacy, hostIds)
+    }
   }
 }
