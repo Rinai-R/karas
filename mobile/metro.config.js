@@ -47,6 +47,11 @@ config.watchFolders = Array.from(new Set([...(config.watchFolders ?? []), shared
 // React Compiler also compiles those shared files, whose `react/compiler-runtime` import must reach mobile's React.
 config.resolver.extraNodeModules = {
   ...config.resolver.extraNodeModules,
+  // Shared pairing code lives outside Metro's project root. Resolve its packages from this app.
+  '@lukeburns/clatterjs': path.join(projectRoot, 'node_modules', '@lukeburns/clatterjs'),
+  '@noble/curves': path.join(projectRoot, 'node_modules', '@noble/curves'),
+  '@noble/hashes': path.join(projectRoot, 'node_modules', '@noble/hashes'),
+  zod: path.join(projectRoot, 'node_modules', 'zod'),
   react: path.join(projectRoot, 'node_modules', 'react'),
   'react-native': path.join(projectRoot, 'node_modules', 'react-native')
 }

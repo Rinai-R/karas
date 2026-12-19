@@ -24,10 +24,7 @@ import {
 } from './process-failure/main-process-error-guards'
 import { configureRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
 import { isQuittingForUpdate, loadUpdaterService } from '../updater/updater-service-slot'
-import {
-  getDevInstanceIdentity,
-  shouldApplyPreReadyAppName
-} from './profile-startup/dev-instance-identity'
+import { getDevInstanceIdentity, getPreReadyAppName } from './profile-startup/dev-instance-identity'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
@@ -159,7 +156,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // #9441: log background rejections so restore failure cannot silently kill main.
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
-  process.env.ORCA_APP_VERSION = app.getVersion()
+  const version = app.getVersion()
+  process.env.ORCA_APP_VERSION = version
   configureRemoteServerUpdater(
     {
       getSnapshot: async (runtimeId) =>
@@ -210,14 +208,16 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     })
   }
 
-  // Electron fixes the Keychain service name before ready; dev userData is already pinned so renaming cannot shift it.
-  if (state.devInstanceIdentity && shouldApplyPreReadyAppName(state.devInstanceIdentity)) {
-    app.setName(state.devInstanceIdentity.appName)
+  const earlyName = getPreReadyAppName(state.devInstanceIdentity, process.platform, version)
+  if (earlyName) {
+    // Keep profile paths stable while Electron selects the Keychain service.
+    app.setPath('userData', getCanonicalUserDataPath())
+    app.setName(earlyName)
   }
   state.startupDiagnosticsEnabled = isStartupDiagnosticsEnabled()
   if (state.startupDiagnosticsEnabled) {
     logStartupDiagnostic('before-single-instance-lock', {
-      version: app.getVersion(),
+      version,
       packaged: app.isPackaged,
       platform: process.platform,
       osRelease: os.release(),

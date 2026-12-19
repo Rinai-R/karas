@@ -49,6 +49,7 @@ const PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   'ssh2',
   'tweetnacl',
   'undici',
+  'werift',
   'ws',
   'yaml',
   'zod'

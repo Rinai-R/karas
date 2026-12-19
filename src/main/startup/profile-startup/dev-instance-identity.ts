@@ -12,9 +12,20 @@ export type DevInstanceIdentity = AppIdentity & {
   appName: string
 }
 
-/** Electron fixes the Keychain service before ready. Rename dev only; packaged forks must retain their CFBundleName-derived encryption keys. */
-export function shouldApplyPreReadyAppName(identity: Pick<AppIdentity, 'isDev'>): boolean {
-  return identity.isDev
+/** Electron fixes the Keychain service before ready. Leave release and fork bundle names untouched. */
+export function getPreReadyAppName(
+  identity: Pick<DevInstanceIdentity, 'isDev' | 'appName'>,
+  platform: NodeJS.Platform,
+  version: string
+): string | undefined {
+  if (identity.isDev) {
+    return identity.appName
+  }
+  // build-mac-local stamps this suffix. A local signature cannot silently open the release key.
+  if (platform === 'darwin' && /[-.]local\.\d+\.[\da-f]{12}$/.test(version)) {
+    return `${identity.appName} Local`
+  }
+  return undefined
 }
 
 function cleanEnvValue(value: string | undefined): string | null {
