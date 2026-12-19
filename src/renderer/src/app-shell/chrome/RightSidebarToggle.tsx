@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, Suspense } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { RightSidebar } from '@/components/right-sidebar/right-sidebar-preload'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,8 +10,14 @@ import { useAppStore } from '../../store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectRightSidebarOwnerWorktreeId } from '../../lib/workspace/creation/worktree-creation-surface'
 import { useBotForWorkspace } from '../../components/bots/bot-workspace'
-import { useBotNeedsYouCount, useBotNow } from '../../components/bots/use-bot-now'
+import { usePublishedBotNeedsYou } from '../../components/bots/bot-needs-you-published'
 import { appStoreActions } from '@/store/actions'
+
+const BotNeedsYouPublisher = lazyWithRetry(() =>
+  import('../../components/bots/use-bot-now').then((module) => ({
+    default: module.BotNeedsYouPublisher
+  }))
+)
 
 export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.Element {
   const t = useTranslate()
@@ -20,7 +27,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
   // A bot page's closed panel badges what needs the owner (the open panel's Activity tab counts it); it never opens by itself.
   const shown = open ? null : bot
-  const needsYou = useBotNeedsYouCount(shown, useBotNow(shown))
+  const needsYou = usePublishedBotNeedsYou(shown) ?? 0
   const needsYouLabel =
     needsYou > 0
       ? t('bots.panel.showNeedYou', 'Show panel · {{count}} need you', {
@@ -30,6 +37,12 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
       : null
   return (
     <Tooltip>
+      {/* Keep the focused trigger mounted while the bot's connector reads load. */}
+      {shown ? (
+        <Suspense fallback={null}>
+          <BotNeedsYouPublisher bot={shown} />
+        </Suspense>
+      ) : null}
       <TooltipTrigger asChild>
         <button
           className="sidebar-toggle relative mr-2"

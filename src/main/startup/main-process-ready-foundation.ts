@@ -189,8 +189,8 @@ export async function initializeReadyFoundation(): Promise<void> {
   // Before any scan reads a project's drive: only a known WSL-mapped letter can be gated.
   await classifyProjectDrives(store)
   hangWatchdog?.setMenuBarIconSetting(nativeSettings.getSettings().showMenuBarIcon !== false)
-  // SSH users keep ssh2 loaded before interactive use, as before #35731; others load it on first connect.
-  if (store.getSshTargets().length > 0) {
+  // Desktop connections load ssh2 on demand. A saved target alone needlessly blocks first paint.
+  if (state.isServeMode && store.getSshTargets().length > 0) {
     void import('../ssh/authentication/ssh2-module-load').then(({ preloadSsh2 }) => preloadSsh2())
   }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)

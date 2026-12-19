@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import { useVisibleTerminalQuickCommandHosts } from '@/lib/terminal/quick-commands/use-visible-terminal-quick-command-hosts'
@@ -14,9 +15,14 @@ import {
   TerminalQuickCommandAddMenuItems,
   TerminalQuickCommandsSubmenu
 } from '../../../terminal-pane/quick-commands/TerminalQuickCommandsSubmenu'
-import { TerminalQuickCommandEditorDialog } from '../../../terminal-pane/quick-commands/TerminalQuickCommandEditorDialog'
 import { createTerminalQuickCommandDraft } from '../../../terminal-quick-commands/terminal-quick-command-dialog-draft'
 import { useQuickCommandEditorPresence } from '../../../tab-bar/quick-commands/quick-command-editor-presence'
+
+const TerminalQuickCommandEditorDialog = lazyWithRetry(() =>
+  import('../../../terminal-pane/quick-commands/TerminalQuickCommandEditorDialog').then(
+    (module) => ({ default: module.TerminalQuickCommandEditorDialog })
+  )
+)
 
 type QuickCommandEditor = { hostId: ExecutionHostId; command: TerminalQuickCommand }
 type QuickCommandPane = { worktreeId: string; groupId: string }
@@ -39,15 +45,17 @@ export function useNativeChatQuickCommandsMenu(
       <NativeChatQuickCommandsMenuItems pane={pane} mode={mode} onAdd={setEditor} onClose={close} />
     ) : null,
     dialog: editor ? (
-      <TerminalQuickCommandEditorDialog
-        command={editor.command}
-        hostId={editor.hostId}
-        onOpenChange={(nextOpen) => !nextOpen && setEditor(null)}
-        onSave={(command) =>
-          useAppStore.getState().upsertTerminalQuickCommand(editor.hostId, command)
-        }
-        onCloseAutoFocus={onEditorCloseAutoFocus}
-      />
+      <Suspense fallback={null}>
+        <TerminalQuickCommandEditorDialog
+          command={editor.command}
+          hostId={editor.hostId}
+          onOpenChange={(nextOpen) => !nextOpen && setEditor(null)}
+          onSave={(command) =>
+            useAppStore.getState().upsertTerminalQuickCommand(editor.hostId, command)
+          }
+          onCloseAutoFocus={onEditorCloseAutoFocus}
+        />
+      </Suspense>
     ) : null
   }
 }

@@ -62,9 +62,11 @@ export function usePublishedBotsNeedsYou(bots: readonly BotRef[]): number {
   return useSyncExternalStore(subscribe, read, read)
 }
 
+const noSubscribe = (): (() => void) => () => {}
+
 /** The bot's published count; each row re-renders only when its own number changes. */
-export function usePublishedBotNeedsYou(bot: BotRef): number | null {
-  const key = botRefKey(bot)
-  const read = (): number | null => readPublishedBotNeedsYou(key)
-  return useSyncExternalStore(subscribe, read, read)
+export function usePublishedBotNeedsYou(bot: BotRef | null): number | null {
+  const key = bot ? botRefKey(bot) : null
+  const read = (): number | null => (key === null ? null : readPublishedBotNeedsYou(key))
+  return useSyncExternalStore(key === null ? noSubscribe : subscribe, read, read)
 }

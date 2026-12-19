@@ -171,6 +171,9 @@ async function flushBatch(root: WatchedRoot): Promise<void> {
     }
 
     const coalesced = coalesceEvents(rawEvents)
+    if (coalesced.length === 0) {
+      return
+    }
 
     // Bound stat concurrency so Git and persistence can still use libuv's shared pool.
     const events: FsChangeEvent[] = await mapWithConcurrency(

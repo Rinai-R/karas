@@ -1,4 +1,7 @@
+// @orca-isolated-worker The SSH startup check needs a cold CommonJS cache.
+import { createRequire } from 'node:module'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadSsh2 } from '../ssh/authentication/ssh2-module-load'
 
 // Stops the foundation right after the mapped drive load, so nothing past it runs.
 const STOP = new Error('stop after the mapped drive load')
@@ -20,6 +23,13 @@ vi.mock('electron', () => ({
   session: { defaultSession: {} }
 }))
 vi.mock('./main-process-state', () => ({ mainProcessState: fixture.state }))
+// Avoid loading the browser and agent runtimes for checks that stop before network setup.
+vi.mock('../agent-hooks/server/agent-hook-server', () => ({}))
+vi.mock('../browser/guest-lifecycle/manager/browser-manager', () => ({}))
+vi.mock('../browser/guest-lifecycle/prompts/browser-http-auth-prompt', () => ({}))
+vi.mock('../browser/sessions/browser-session-startup', () => ({}))
+vi.mock('./native-setting-subscriptions', () => ({}))
+vi.mock('./wsl-move-startup-probe', () => ({}))
 vi.mock('../wsl/filesystem/wsl-mapped-drive-startup', () => ({
   loadWslMappedDriveStartup: fixture.loadWslMappedDriveStartup
 }))
@@ -49,7 +59,21 @@ vi.mock('../hang-watchdog/previous-hang-detection', () => ({
   preservePreviousHangDetection: () => {}
 }))
 vi.mock('../hang-watchdog/main-thread-hang-watchdog', () => ({
-  installMainThreadHangWatchdog: () => ({})
+  installMainThreadHangWatchdog: () => null
+}))
+vi.mock('../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup', () => ({
+  loadWslMoveFenceAndMovedChats: async () => {}
+}))
+vi.mock('../persistence/profile-state/startup/profile-state-startup-authority', () => ({
+  createProfileStateStoreForStartup: async () => ({
+    store: { getSshTargets: () => [{ id: 'saved-target' }] }
+  })
+}))
+const afterProfile = new Error('stop before network setup')
+vi.mock('../node-runtime/node-dist-mirror-setting', () => ({
+  setNodeDistMirrorSettingReader: () => {
+    throw afterProfile
+  }
 }))
 vi.mock('../network/electron-proxy-request-guard', () => ({
   installElectronProxyRequestGuard: () => {}
@@ -66,6 +90,17 @@ vi.mock('../host/serve-keychain-guard', () => ({
 }))
 
 import { initializeReadyFoundation } from './main-process-ready-foundation'
+
+it('loads ssh2 on desktop demand even before the first window opens', async () => {
+  fixture.state.isServeMode = false
+  fixture.loadWslMappedDriveStartup.mockResolvedValue(async () => {})
+  const localRequire = createRequire(import.meta.url)
+  const ssh2 = localRequire.resolve('ssh2')
+  await expect(initializeReadyFoundation()).rejects.toBe(afterProfile)
+  await vi.dynamicImportSettled()
+  expect(ssh2 in localRequire.cache).toBe(false)
+  expect(typeof loadSsh2().Client).toBe('function')
+})
 
 describe('the ready foundation’s WSL mapped drive load', () => {
   beforeEach(() => {

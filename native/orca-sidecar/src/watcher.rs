@@ -260,10 +260,13 @@ struct ActiveSubscription {
     #[cfg(target_os = "linux")]
     reader_handle: Option<JoinHandle<()>>,
     coalescer_handle: Option<JoinHandle<()>>,
+    // Keep backend disconnect observable when the last producer exits unexpectedly.
+    coalescer_wake: std::sync::Weak<mpsc::SyncSender<BatchItem>>,
     stop: Arc<AtomicBool>,
 }
 
 pub(crate) enum BatchItem {
+    Wake,
     Event(WatcherEvent),
     CrawlNewDir(PathBuf),
     #[cfg(target_os = "windows")]
@@ -567,6 +570,9 @@ pub fn run_watch_loop() -> io::Result<()> {
 
 fn teardown_subscription(mut sub: ActiveSubscription) -> bool {
     sub.stop.store(true, Ordering::Release);
+    if let Some(tx) = sub.coalescer_wake.upgrade() {
+        let _ = tx.try_send(BatchItem::Wake);
+    }
     #[cfg(target_os = "macos")]
     let handles_closed = match &mut sub.backend {
         MacosBackend::FsEvents(watcher) => {
@@ -657,6 +663,8 @@ fn start_subscription(
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
     let queue_cap = max_batch.saturating_mul(2).clamp(256, 8192);
     let (tx, rx) = mpsc::sync_channel::<BatchItem>(queue_cap);
+    let tx = Arc::new(tx);
+    let coalescer_wake = Arc::downgrade(&tx);
     let overflow_pending = Arc::new(AtomicBool::new(false));
     let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 
@@ -700,6 +708,7 @@ fn start_subscription(
         linux_state,
         reader_handle: Some(reader_handle),
         coalescer_handle: Some(coalescer_handle),
+        coalescer_wake,
         stop,
     })
 }
@@ -725,6 +734,8 @@ fn start_subscription(
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
     let queue_cap = max_batch.saturating_mul(2).clamp(256, 8192);
     let (tx, rx) = mpsc::sync_channel::<BatchItem>(queue_cap);
+    let tx = Arc::new(tx);
+    let coalescer_wake = Arc::downgrade(&tx);
     let overflow_pending = Arc::new(AtomicBool::new(false));
     let shallow_dirty = Arc::new(AtomicBool::new(false));
     let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
@@ -767,6 +778,7 @@ fn start_subscription(
     Ok(ActiveSubscription {
         win_state,
         coalescer_handle: Some(coalescer_handle),
+        coalescer_wake,
         stop,
     })
 }
@@ -858,6 +870,38 @@ fn probe_path_fs(
     }
 }
 
+pub(crate) fn send_batch(
+    tx: &mpsc::SyncSender<BatchItem>,
+    overflow_pending: &AtomicBool,
+    fatal_error: &Mutex<Option<String>>,
+    item: BatchItem,
+    recover: impl FnOnce(BatchItem),
+) -> bool {
+    let dropped = match tx.try_send(item) {
+        Ok(()) => return true,
+        Err(mpsc::TrySendError::Disconnected(_)) => return false,
+        Err(mpsc::TrySendError::Full(item)) => item,
+    };
+    match dropped {
+        BatchItem::RootDeleted => {
+            if let Ok(mut guard) = fatal_error.lock() {
+                *guard = Some("File watcher root was deleted".into());
+            }
+        }
+        BatchItem::WatchError(message) => {
+            if let Ok(mut guard) = fatal_error.lock() {
+                guard.get_or_insert(message);
+            }
+        }
+        other => recover(other),
+    }
+    // The receiver may have drained the queue during recovery. If still full, a queued item wakes it.
+    if !overflow_pending.swap(true, Ordering::Release) {
+        let _ = tx.try_send(BatchItem::Wake);
+    }
+    true
+}
+
 #[cfg(target_os = "macos")]
 pub(crate) fn send_bounded(
     tx: &mpsc::SyncSender<BatchItem>,
@@ -865,24 +909,7 @@ pub(crate) fn send_bounded(
     fatal_error: &Mutex<Option<String>>,
     item: BatchItem,
 ) {
-    if let Err(mpsc::TrySendError::Full(dropped)) = tx.try_send(item) {
-        match dropped {
-            BatchItem::RootDeleted => {
-                if let Ok(mut guard) = fatal_error.lock() {
-                    *guard = Some("File watcher root was deleted".into());
-                }
-            }
-            BatchItem::WatchError(message) => {
-                if let Ok(mut guard) = fatal_error.lock() {
-                    if guard.is_none() {
-                        *guard = Some(message);
-                    }
-                }
-            }
-            _ => {}
-        }
-        overflow_pending.store(true, Ordering::Release);
-    }
+    send_batch(tx, overflow_pending, fatal_error, item, |_| {});
 }
 
 #[cfg(target_os = "macos")]
@@ -907,6 +934,8 @@ fn start_subscription(
         .unwrap_or(DEFAULT_MAX_EVENTS_PER_BATCH);
     let queue_cap = max_batch.saturating_mul(2).clamp(256, 8192);
     let (tx, rx) = mpsc::sync_channel::<BatchItem>(queue_cap);
+    let tx = Arc::new(tx);
+    let coalescer_wake = Arc::downgrade(&tx);
     let overflow_pending = Arc::new(AtomicBool::new(false));
     let fatal_error: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 
@@ -1030,6 +1059,7 @@ fn start_subscription(
     Ok(ActiveSubscription {
         backend,
         coalescer_handle: Some(coalescer_handle),
+        coalescer_wake,
         stop,
     })
 }
@@ -1480,7 +1510,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                             terminal_err = Some(message);
                             break;
                         }
-                        BatchItem::Event(_) => {}
+                        BatchItem::Wake | BatchItem::Event(_) => {}
                     }
                 }
             }
@@ -1503,7 +1533,10 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                             terminal_err = Some(message);
                             break;
                         }
-                        BatchItem::Event(_) | BatchItem::CrawlNewDir(_) | BatchItem::Overflow => {}
+                        BatchItem::Wake
+                        | BatchItem::Event(_)
+                        | BatchItem::CrawlNewDir(_)
+                        | BatchItem::Overflow => {}
                     }
                 }
             }
@@ -1540,12 +1573,8 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     return;
                 }
             }
-        }
-        if let Some(message) = fatal_error.lock().ok().and_then(|mut g| g.take()) {
-            pending.clear();
-            stop.store(true, Ordering::Release);
-            emitter.emit_for_gen(gen_id, &WatcherToHostMessage::WatchError { id, message });
-            return;
+            // Draining can consume the wake for a concurrent stop or another overflow.
+            continue;
         }
         // Check deadline BEFORE recv_timeout so continuous writes can never starve a flush.
         if let Some(deadline) = flush_at {
@@ -1565,67 +1594,40 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 continue;
             }
         }
-        let item = match flush_at {
-            Some(deadline) => {
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                match rx.recv_timeout(remaining) {
-                    Ok(ev) => Some(ev),
-                    Err(mpsc::RecvTimeoutError::Timeout) => {
-                        #[cfg(target_os = "macos")]
-                        flush_pending_macos(
+        let received = match flush_at {
+            Some(deadline) => rx.recv_timeout(deadline.saturating_duration_since(Instant::now())),
+            None => rx.recv().map_err(|_| mpsc::RecvTimeoutError::Disconnected),
+        };
+        let item = match received {
+            Ok(item) => item,
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                if overflow_pending.load(Ordering::Acquire) {
+                    continue;
+                }
+                if !stop.load(Ordering::Acquire) {
+                    emitter.emit_for_gen(
+                        gen_id,
+                        &WatcherToHostMessage::WatchError {
                             id,
-                            gen_id,
-                            &mut pending,
-                            &mut seen_created,
-                            &emitter,
-                            canary.as_deref(),
-                        );
-                        #[cfg(not(target_os = "macos"))]
-                        flush_pending(id, gen_id, &mut pending, &emitter, canary.as_deref());
-                        flush_at = None;
-                        continue;
-                    }
-                    Err(mpsc::RecvTimeoutError::Disconnected) => {
-                        if !stop.load(Ordering::Acquire) {
-                            emitter.emit_for_gen(
-                                gen_id,
-                                &WatcherToHostMessage::WatchError {
-                                    id,
-                                    message: "File watcher backend stopped unexpectedly".into(),
-                                },
-                            );
-                        }
-                        return;
-                    }
+                            message: "File watcher backend stopped unexpectedly".into(),
+                        },
+                    );
                 }
+                return;
             }
-            None => match rx.recv_timeout(Duration::from_millis(200)) {
-                Ok(ev) => Some(ev),
-                Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                Err(mpsc::RecvTimeoutError::Disconnected) => {
-                    if !stop.load(Ordering::Acquire) {
-                        emitter.emit_for_gen(
-                            gen_id,
-                            &WatcherToHostMessage::WatchError {
-                                id,
-                                message: "File watcher backend stopped unexpectedly".into(),
-                            },
-                        );
-                    }
-                    return;
-                }
-            },
         };
         if stop.load(Ordering::Acquire) {
-            continue;
+            return;
         }
         match item {
+            BatchItem::Wake => continue,
             #[cfg(target_os = "windows")]
-            Some(BatchItem::UnwatchShallowParent(dir)) => {
+            BatchItem::UnwatchShallowParent(dir) => {
                 win_state.unwatch_dir(&dir);
             }
             #[cfg(target_os = "windows")]
-            Some(BatchItem::WatchShallowParent(dir)) => {
+            BatchItem::WatchShallowParent(dir) => {
                 if let Err(message) = win_state.watch_dir(&dir, false, false) {
                     if !message.contains("os error 2") && !message.contains("os error 3") {
                         pending.clear();
@@ -1666,7 +1668,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     }
                 }
             }
-            Some(BatchItem::CrawlNewDir(dir)) => {
+            BatchItem::CrawlNewDir(dir) => {
                 // On macOS, FSEvents keeps ItemCreated sticky on existing dirs; skip re-crawling them.
                 #[cfg(target_os = "macos")]
                 {
@@ -1728,7 +1730,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     }
                 }
             }
-            Some(BatchItem::RootDeleted) => {
+            BatchItem::RootDeleted => {
                 #[cfg(target_os = "macos")]
                 flush_pending_macos(
                     id,
@@ -1750,13 +1752,13 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                 );
                 return;
             }
-            Some(BatchItem::WatchError(message)) => {
+            BatchItem::WatchError(message) => {
                 pending.clear();
                 stop.store(true, Ordering::Release);
                 emitter.emit_for_gen(gen_id, &WatcherToHostMessage::WatchError { id, message });
                 return;
             }
-            Some(BatchItem::Overflow) => {
+            BatchItem::Overflow => {
                 pending.clear();
                 flush_at = None;
                 #[cfg(target_os = "macos")]
@@ -1792,7 +1794,7 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     }
                 }
             }
-            Some(BatchItem::Event(ev)) => {
+            BatchItem::Event(ev) => {
                 // On macOS, invalidate SeenCreatedCache IMMEDIATELY on delete (before flush) so
                 // a same-window delete+recreate of a directory crawls its children and emits `create`.
                 #[cfg(target_os = "macos")]
@@ -1811,7 +1813,6 @@ fn run_coalescer(rx: mpsc::Receiver<BatchItem>, cfg: CoalescerConfig) {
                     emitter.emit_for_gen(gen_id, &WatcherToHostMessage::Overflow { id });
                 }
             }
-            None => {}
         }
     }
 }
@@ -2191,6 +2192,47 @@ mod tests {
 #[cfg(test)]
 mod portable_tests {
     use super::*;
+
+    #[test]
+    fn overflow_wakes_a_consumer_that_drained_during_recovery() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let pending = AtomicBool::new(false);
+        let fatal = Mutex::new(None);
+        tx.try_send(BatchItem::Overflow).unwrap();
+        send_batch(
+            &tx,
+            &pending,
+            &fatal,
+            BatchItem::CrawlNewDir("dir".into()),
+            |_| {
+                // The receiver can drain the last item before the producer publishes overflow.
+                assert!(matches!(rx.try_recv(), Ok(BatchItem::Overflow)));
+                assert!(!pending.load(Ordering::Acquire));
+            },
+        );
+        assert!(pending.load(Ordering::Acquire));
+        assert!(matches!(rx.try_recv(), Ok(BatchItem::Wake)));
+    }
+
+    #[test]
+    fn a_full_queue_preserves_the_terminal_error_until_overflow_recovery() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let pending = AtomicBool::new(false);
+        let fatal = Mutex::new(None);
+        tx.try_send(BatchItem::Overflow).unwrap();
+        for message in ["first", "second"] {
+            send_batch(
+                &tx,
+                &pending,
+                &fatal,
+                BatchItem::WatchError(message.into()),
+                |_| {},
+            );
+        }
+        assert!(matches!(rx.try_recv(), Ok(BatchItem::Overflow)));
+        assert!(pending.load(Ordering::Acquire));
+        assert_eq!(fatal.lock().unwrap().as_deref(), Some("first"));
+    }
 
     #[test]
     fn seen_created_cache_fifo_evicts_oldest_without_clearing_recent() {
