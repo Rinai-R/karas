@@ -34,6 +34,9 @@ import {
 import { botPlaceClient } from '../../bots/use-open-bot-home'
 import { usePhoneBotChatTree } from '../../bots/use-phone-bot-chat-tree'
 import { MotionPressable } from '../../components/MotionPressable'
+import { DisclosureChevron } from '../../components/list/DisclosureChevron'
+import { AutoHeight } from '../../components/motion/AutoHeight'
+import { triggerSelection } from '../../platform/haptics/haptics'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { HostStatusGatesContext } from '../../components/host-connection/host-protocol-gates-context'
 import { ActionSheetModal, type ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -167,6 +170,10 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
     setTopicKey(null)
     setStatus(null)
   }
+  const toggleHistory = () => {
+    triggerSelection()
+    setExpanded((value) => !value)
+  }
   const filterLabel = [currentTopic?.title, status && labels[status]].filter(Boolean).join(' · ')
   const switchLabel = t('bots.workspace.switch', 'Switch bot')
   const filterTitle = t('bots.workspace.filter', 'Filter workers')
@@ -206,7 +213,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
       <View style={styles.screen}>
         <View style={styles.nav}>
           <MotionPressable
-            style={styles.round}
+            style={[styles.glass, styles.round]}
             accessibilityRole="button"
             accessibilityLabel={t('common.back', 'Back')}
             onPress={search === null ? onBack : () => setSearch(null)}
@@ -215,7 +222,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
           </MotionPressable>
           {search === null ? (
             <MotionPressable
-              style={styles.picker}
+              style={[styles.glass, styles.picker]}
               accessibilityRole="button"
               accessibilityLabel={`${switchLabel}, ${row.title}`}
               onPress={() => setSheet('switch')}
@@ -232,7 +239,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
             </MotionPressable>
           ) : (
             <TextInput
-              style={styles.search}
+              style={[styles.glass, styles.search]}
               autoFocus
               autoCapitalize="none"
               autoCorrect={false}
@@ -245,7 +252,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
             />
           )}
           <MotionPressable
-            style={styles.round}
+            style={[styles.glass, styles.round]}
             accessibilityRole="button"
             accessibilityLabel={search === null ? searchTitle : t('common.close', 'Close')}
             onPress={() => setSearch(search === null ? '' : null)}
@@ -298,13 +305,11 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
                   accessibilityRole="button"
                   accessibilityState={{ expanded }}
                   style={styles.line}
-                  onPress={() => setExpanded(!expanded)}
+                  onPress={toggleHistory}
                 >
-                  {expanded ? (
-                    <ChevronDown size={15} color={colors.textSecondary} />
-                  ) : (
+                  <DisclosureChevron expanded={expanded} collapsedDeg={0} expandedDeg={90}>
                     <ChevronRight size={15} color={colors.textSecondary} />
-                  )}
+                  </DisclosureChevron>
                   <Text style={styles.secondary}>
                     {labels.finished} {counts.finished}
                   </Text>
@@ -316,6 +321,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
             const time = at > 0 ? formatEventTime(at, locale) : ''
             const askKey = `worker:${worker.key}@${worker.startedAt || ''}`
             const disabled = !connected || !workerCanOpen(worker)
+            const signalStyle = state === 'needs-you' ? styles.amber : styles.failed
             return (
               <View>
                 <MotionPressable
@@ -334,14 +340,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
                         {title}
                       </Text>
                       {state === 'needs-you' || state === 'failed' ? (
-                        <Text
-                          style={[
-                            styles.meta,
-                            state === 'needs-you' ? styles.amber : styles.failed
-                          ]}
-                        >
-                          {word}
-                        </Text>
+                        <Text style={[styles.meta, signalStyle]}>{word}</Text>
                       ) : null}
                       {time ? <Text style={styles.time}>{time}</Text> : null}
                     </View>
@@ -353,14 +352,16 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
                   </View>
                 </MotionPressable>
                 {state === 'needs-you' && worker.dispatchId && !stale ? (
-                  <WorkerApprovalAnswers
-                    worker={worker}
-                    coordinatorSessionId={coordinator}
-                    askKey={askKey}
-                    title={title}
-                    disabled={stale}
-                    answer={answer(askKey)}
-                  />
+                  <AutoHeight>
+                    <WorkerApprovalAnswers
+                      worker={worker}
+                      coordinatorSessionId={coordinator}
+                      askKey={askKey}
+                      title={title}
+                      disabled={stale}
+                      answer={answer(askKey)}
+                    />
+                  </AutoHeight>
                 ) : null}
               </View>
             )

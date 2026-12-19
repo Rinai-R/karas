@@ -1,4 +1,4 @@
-import { View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import type { CSSTransitionProperties } from 'react-native-reanimated'
 import { cubicBezierCss, type MotionCurve } from './sheet-motion-values'
 import type { TransitionedProperty } from './css-transition'
@@ -27,3 +27,4 @@ export function cssTransition(
 }
 
 export const MotionView = View
+export const MotionPressTarget = Pressable

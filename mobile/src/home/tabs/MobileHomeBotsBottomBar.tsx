@@ -47,7 +47,7 @@ export function filterHomeBotRows(
   )
 }
 
-/** The Bots tab's search, opened by its key in place of the tab bar: filter, field and Close. */
+/** The Bot directory keeps its filters and search above the dock or keyboard. */
 export function MobileHomeBotsBottomBar(props: {
   search: HomeBotsSearch
   onSearchChange: (search: HomeBotsSearch) => void

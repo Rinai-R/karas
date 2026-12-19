@@ -25,9 +25,11 @@ import {
 } from '../../automations/AutomationList'
 import { describeLoadError } from '../../components/feedback/load-error-description'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { AutoHeight } from '../../components/motion/AutoHeight'
 import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
+import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
@@ -100,7 +102,7 @@ export function MobileHomeAutomationsTab(props: {
       <ScrollAnimated.ScrollView
         {...tabTitle.scrollProps}
         contentContainerStyle={[
-          { paddingBottom: props.bottomInset },
+          { flexGrow: 1, paddingBottom: props.bottomInset },
           isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
         ]}
         showsVerticalScrollIndicator={false}
@@ -142,6 +144,7 @@ function HostAutomations(props: {
   onOpen: OpenMobileAutomations
 }) {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   const desktop = useHostDisplay(props.host).title
   const { client } = useHostClient(props.host.id, { passive: true })
   const catalog = useAutomationCatalog(props.host.id, client)
@@ -212,25 +215,31 @@ function HostAutomations(props: {
   }
   return (
     <>
-      <AutomationGroups
-        rows={catalog.rows}
-        enabled={enabled.valueOf}
-        renderRow={(row) => (
-          <MobileHomeAutomationRow
-            key={row.automation.id}
-            row={row}
-            target={
-              row.automation.bot
-                ? bots.forAutomation(row.automation)?.name
-                : projectName(row.automation)
-            }
-            enabled={enabled.valueOf(row)}
-            disabled={!catalog.connected || catalog.busy}
-            onToggle={enabled.toggle}
-            onOpen={openRow}
-          />
-        )}
-      />
+      <View style={styles.schedule}>
+        <AutoHeight>
+          <View style={styles.groups}>
+            <AutomationGroups
+              rows={catalog.rows}
+              enabled={enabled.valueOf}
+              renderRow={(row) => (
+                <MobileHomeAutomationRow
+                  key={row.automation.id}
+                  row={row}
+                  target={
+                    row.automation.bot
+                      ? bots.forAutomation(row.automation)?.name
+                      : projectName(row.automation)
+                  }
+                  enabled={enabled.valueOf(row)}
+                  disabled={!catalog.connected || catalog.busy}
+                  onToggle={enabled.toggle}
+                  onOpen={openRow}
+                />
+              )}
+            />
+          </View>
+        </AutoHeight>
+      </View>
       <AutomationRecentRuns
         home
         history={history}
@@ -318,5 +327,8 @@ function AutomationsEmpty(props: { title: string; message: string }) {
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  content: { paddingHorizontal: 20 }
+  content: { flexGrow: 1, paddingHorizontal: spacing.lgx },
+  // Leave room for the group shadows inside the animated clipping bounds.
+  schedule: { marginHorizontal: -spacing.lgx, marginBottom: -spacing.md },
+  groups: { paddingHorizontal: spacing.lgx, paddingBottom: spacing.md }
 }))

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
-import { StyleSheet, View, type HostInstance } from 'react-native'
+import { Keyboard, StyleSheet, View, type HostInstance } from 'react-native'
 import { GlassTarget } from '../../modules/orca-glass/src'
 import { ChatGlassTargetContext } from './native-chat/chat-glass-target-context'
 import { stylesSheet } from './mobile-session-styles'
@@ -51,6 +51,12 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     controller.presentedConnState !== 'connected' ||
     controller.connectionEscalated ||
     controller.showConnectionRetry
+  // The document owns its focused field. Native Keyboard.dismiss cannot blur a WebView input.
+  useEffect(() => {
+    if (connectionIssue) {
+      Keyboard.dismiss()
+    }
+  }, [connectionIssue])
   const openItem = useMemo(
     () => (itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid }) : null),
     [itemsOnPhone, openBotPanel]

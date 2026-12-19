@@ -100,7 +100,7 @@ export function PairCodeEntry(props: {
             <Text style={styles.label}>{relayLabel}</Text>
             <TextInput
               accessibilityLabel={relayLabel}
-              placeholder="https://"
+              placeholder={t('home.addComputer.relayUrlHint', 'HTTPS address')}
               placeholderTextColor={colors.textMuted}
               style={styles.field}
               autoCapitalize="none"

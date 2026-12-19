@@ -5,17 +5,16 @@ import { feedback, layout, radii, spacing, type, typography } from '../theme/mob
 
 export const automationStylesSheet = themedStyleSheet((colors) => ({
   screen: { flex: 1 },
-  transparent: { backgroundColor: 'transparent' },
   headerButton: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: colors.sheetGroup,
+    backgroundColor: colors.glassVeil,
     borderColor: colors.cardTopRim,
     borderWidth: 1,
-    boxShadow: '0px 4px 12px rgba(15, 28, 56, 0.08)'
+    boxShadow: '0px 4px 12px rgba(15, 28, 56, 0.06)'
   },
   task: { flexDirection: 'row', alignItems: 'center', paddingRight: 14 },
   taskLink: {
@@ -28,7 +27,7 @@ export const automationStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: 14
   },
   taskName: { ...type.rowTitle, fontWeight: '600', color: colors.textPrimary },
-  subtitle: { ...type.rowSubtitle, color: colors.textSecondary },
+  subtitle: { ...type.meta, lineHeight: 19, color: colors.textSecondary },
   warning: { color: colors.statusRed },
   icon: {
     width: 30,

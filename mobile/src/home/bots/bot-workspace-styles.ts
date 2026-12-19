@@ -1,3 +1,4 @@
+import { StyleSheet } from 'react-native'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 export const workspaceStylesSheet = themedStyleSheet((colors) => ({
@@ -10,13 +11,18 @@ export const workspaceStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
+  glass: {
+    backgroundColor: colors.glassVeil,
+    borderColor: colors.floatingCardBorder,
+    borderWidth: StyleSheet.hairlineWidth,
+    boxShadow: '0px 4px 14px rgba(11, 21, 45, 0.07)',
+    borderRadius: radii.pill
+  },
   round: {
     width: 44,
     height: 44,
-    borderRadius: radii.pill,
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.glassVeil
+    justifyContent: 'center'
   },
   picker: {
     flexDirection: 'row',
@@ -25,9 +31,7 @@ export const workspaceStylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     minHeight: 44,
     paddingLeft: spacing.sm,
-    paddingRight: spacing.md,
-    borderRadius: radii.pill,
-    backgroundColor: colors.glassVeil
+    paddingRight: spacing.md
   },
   pickerName: { ...type.navTitle, color: colors.textPrimary, flexShrink: 1 },
   search: {
@@ -35,8 +39,6 @@ export const workspaceStylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minHeight: 44,
     paddingHorizontal: spacing.md,
-    backgroundColor: colors.glassVeil,
-    borderRadius: radii.pill,
     color: colors.textPrimary
   },
   content: { paddingHorizontal: spacing.lgx, paddingTop: spacing.md, paddingBottom: spacing.xxl },
@@ -66,11 +68,12 @@ export const workspaceStylesSheet = themedStyleSheet((colors) => ({
   secondary: { ...type.rowSubtitle, color: colors.textSecondary },
   topics: {
     backgroundColor: colors.glassVeil,
-    borderRadius: radii.surface,
+    borderRadius: 20,
+    overflow: 'hidden',
     paddingHorizontal: spacing.md
   },
   topic: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  topicDivider: { borderTopWidth: 1, borderTopColor: colors.separator },
+  topicDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   preview: { flex: 1 },
   unread: { width: 9, height: 9, borderRadius: radii.pill, backgroundColor: colors.surfaceBright },
   workerHeading: { marginTop: spacing.md },
@@ -95,7 +98,7 @@ export const workspaceStylesSheet = themedStyleSheet((colors) => ({
   worker: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
   signal: { paddingTop: spacing.lg },
   details: { flex: 1, minWidth: 0, gap: spacing.xs, paddingVertical: spacing.md },
-  divider: { borderBottomColor: colors.separator, borderBottomWidth: 1 },
+  divider: { borderBottomColor: colors.separator, borderBottomWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   primary: { ...type.rowTitle, flex: 1, fontWeight: '600', color: colors.textPrimary },
   meta: { ...type.meta, color: colors.textSecondary, flexShrink: 1 },

@@ -100,6 +100,7 @@ vi.mock('../../navigation/use-back-claim', () => ({
 
 vi.mock('../../components/motion/css-transition', () => ({
   MotionView: 'View',
+  MotionPressTarget: 'Pressable',
   cssTransition: () => ({})
 }))
 

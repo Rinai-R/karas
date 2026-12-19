@@ -46,9 +46,6 @@ vi.mock('../../session/native-chat/input/prompts/MobileNativeChatAsk', () => ({
 vi.mock('../../components/motion/page-motion', () => ({
   useMotionState: () => ({ ref: null, style: {} })
 }))
-vi.mock('../../components/motion/css-transition', () => ({
-  MotionView: 'View'
-}))
 vi.mock('../../components/list/ListGroup', () => ({
   LIST_LEADING_INSET: 44,
   LIST_ROW_PADDING: 12

@@ -7,14 +7,14 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 
 const headerStyles = themedStyleSheet((colors) => ({
-  bar: { marginHorizontal: spacing.sm, backgroundColor: 'transparent', borderBottomWidth: 0 },
   round: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radii.pill,
-    backgroundColor: colors.glassVeil
+    backgroundColor: colors.glassVeil,
+    boxShadow: '0px 4px 14px rgba(11, 21, 45, 0.07)'
   }
 }))
 export function MobileBotGroupHeader({
@@ -37,7 +37,9 @@ export function MobileBotGroupHeader({
   const header = useThemedStyles(headerStyles)
   return (
     <NavBar
-      style={header.bar}
+      actionFrameSize={44}
+      actionCount={1}
+      actionInset={spacing.lg}
       leading={
         <MotionPressable
           style={header.round}

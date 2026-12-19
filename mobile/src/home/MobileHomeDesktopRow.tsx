@@ -2,9 +2,9 @@ import { ChevronRight, Laptop, Monitor, Server, type LucideIcon } from 'lucide-r
 import { Text, View } from 'react-native'
 import { MotionPressable } from '../components/MotionPressable'
 import { formatEventTime } from '../i18n/event-time-format'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import type { Translate } from '../i18n/mobile-i18n'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { statusDotColor } from '../components/feedback/StatusDot'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { verdictDisplayLabel } from '../transport/connection/connection-health'
@@ -82,6 +82,7 @@ export function MobileHomeDesktopRow(props: {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const credentialUnavailable = props.host.credentialStatus === 'temporarily-unavailable'
   const credentialMissing = props.host.credentialStatus === 'missing'
   // No Relay is no evidence of an old desktop: current desktops make LAN-only pairings that never gain it.
@@ -132,9 +133,7 @@ export function MobileHomeDesktopRow(props: {
     ...tooLarge
   ]
   const lastSeen =
-    !connected && props.lastConnected > 0
-      ? formatEventTime(props.lastConnected, getUiIntlLocale())
-      : ''
+    !connected && props.lastConnected > 0 ? formatEventTime(props.lastConnected, locale) : ''
   const showLastSeen = lastSeen && statusVerdict.kind === 'normal' && !statusVerdict.dialing
   const statusLine =
     connected && props.path

@@ -15,10 +15,19 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
   },
   inputLockStatusRow: {
     flexDirection: 'row',
+    alignSelf: 'center',
     alignItems: 'center',
+    maxWidth: '100%',
     gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xs
+  },
+  reconnect: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.pill,
+    backgroundColor: colors.floatingChromeFill
   },
   inputLockStatus: {
     flexShrink: 1,
@@ -59,8 +68,8 @@ export const stylesSheet = themedStyleSheet((colors, scheme) => ({
     flexGrow: 1
   },
   fab: {
-    width: 38,
-    height: 38,
+    width: 44,
+    height: 44,
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',

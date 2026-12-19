@@ -15,7 +15,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 type SettingsNavBarProps = {
   title: string
   onBack: () => void
-  /** At most two NavBarButtons. */
+  /** One NavBarButton opposite Back. */
   trailing?: ReactNode
   /** Replaces the title, e.g. a title button that picks a computer. */
   center?: ReactNode
@@ -28,11 +28,13 @@ export function SettingsNavBar({ title, onBack, trailing, center }: SettingsNavB
   const colors = useMobileColors()
   return (
     <NavBar
-      grouped
-      style={settingsScreenStyles.bar}
+      actionFrameSize={44}
+      actionCount={1}
+      actionInset={18}
       leading={
         <MotionPressable
-          style={settingsScreenStyles.back}
+          style={settingsScreenStyles.action}
+          hitSlop={2}
           accessibilityRole="button"
           accessibilityLabel={t('common.back', 'Back')}
           onPress={onBack}
@@ -42,7 +44,7 @@ export function SettingsNavBar({ title, onBack, trailing, center }: SettingsNavB
       }
       title={title}
       center={center}
-      trailing={trailing}
+      trailing={trailing ? <View style={settingsScreenStyles.action}>{trailing}</View> : null}
     />
   )
 }
@@ -151,19 +153,18 @@ export function SettingsEmptyRow({ children }: { children: ReactNode }) {
 
 export const settingsScreenStylesSheet = themedStyleSheet((colors) => ({
   container: { flex: 1, backgroundColor: colors.groupedPage },
-  bar: { backgroundColor: 'transparent', borderBottomWidth: 0 },
-  back: {
-    marginStart: spacing.md,
+  action: {
     width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.sheetGroup,
+    backgroundColor: colors.glassVeil,
     borderRadius: radii.pill,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    borderColor: colors.cardTopRim,
+    boxShadow: '0px 4px 12px rgba(15, 28, 56, 0.06)'
   },
-  scrollContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md },
+  scrollContent: { paddingHorizontal: spacing.lgx, paddingTop: spacing.lg },
   fill: { flexGrow: 1 },
   untitledGap: { marginTop: spacing.lg },
   note: {

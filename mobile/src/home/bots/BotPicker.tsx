@@ -1,6 +1,7 @@
 import { useRef } from 'react'
-import { Text, View } from 'react-native'
-import { Check, ChevronRight, List, Users, X } from 'lucide-react-native'
+import { StyleSheet, Text, View } from 'react-native'
+import { ChevronRight, List, Users, X } from 'lucide-react-native'
+import { triggerSelection } from '../../platform/haptics/haptics'
 import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MotionPressable } from '../../components/MotionPressable'
@@ -79,32 +80,46 @@ export function BotPicker({
           return null
         }
         const selected = row.key === bot.key
+        const live = !row.offline && row.dot !== null
+        const tint =
+          live && row.needsYou > 0
+            ? colors.statusAmberText
+            : live && (row.dot === 'working' || row.workers?.working)
+              ? colors.statusGreen
+              : colors.textSecondary
         return (
           <MotionPressable
             key={row.key}
             accessibilityRole="button"
             accessibilityState={{ selected, disabled: !!row.offline }}
             disabled={row.offline}
-            onPress={() => choose(() => onSelect(row))}
+            onPress={() => {
+              if (!selected) {
+                triggerSelection()
+              }
+              choose(() => onSelect(row))
+            }}
             style={[styles.row, selected && styles.current, row.offline && styles.offline]}
           >
-            <MobileBotAvatar
-              avatar={mobileBotAvatarSource(row.bot, row.computerKey)}
-              size={40}
-              circular
-            />
+            <View style={[picker.avatar, selected && { borderColor: colors.textSecondary }]}>
+              <MobileBotAvatar
+                avatar={mobileBotAvatarSource(row.bot, row.computerKey)}
+                size={40}
+                circular
+              />
+            </View>
             <View style={styles.copy}>
               <View style={styles.line}>
                 <Text style={styles.name} numberOfLines={1}>
                   {row.title}
                 </Text>
-                {selected && <Check color={colors.textSecondary} size={15} />}
-                <Text style={[styles.meta, row.needsYou > 0 && styles.pending]} numberOfLines={1}>
+                <View style={[picker.dot, { backgroundColor: tint }]} />
+                <Text style={[styles.meta, picker.status, { color: tint }]} numberOfLines={1}>
                   {status(row, t)}
                 </Text>
               </View>
               {!!row.preview && (
-                <Text style={styles.preview} numberOfLines={2}>
+                <Text style={styles.preview} numberOfLines={1}>
                   {row.preview}
                 </Text>
               )}
@@ -138,3 +153,15 @@ export function BotPicker({
     </BottomDrawer>
   )
 }
+
+const picker = StyleSheet.create({
+  avatar: {
+    padding: 2,
+    margin: -3,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 23
+  },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  status: { maxWidth: '55%' }
+})

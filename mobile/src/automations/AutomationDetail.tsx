@@ -275,6 +275,7 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const anchor = useRef<HostInstance>(null)
+  const styles = useThemedStyles(automationStylesSheet)
   return (
     <>
       <ConfirmModal
@@ -293,12 +294,14 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
           props.onDelete()
         }}
       />
-      <NavBarButton
-        ref={anchor}
-        icon={Ellipsis}
-        accessibilityLabel={t('automations.mobile.moreActions', 'More actions')}
-        onPress={() => setOpen(true)}
-      />
+      <View style={styles.headerButton}>
+        <NavBarButton
+          ref={anchor}
+          icon={Ellipsis}
+          accessibilityLabel={t('automations.mobile.moreActions', 'More actions')}
+          onPress={() => setOpen(true)}
+        />
+      </View>
       <PullDownMenu
         visible={open}
         anchorRef={anchor}

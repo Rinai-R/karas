@@ -66,7 +66,7 @@ export function MobileAddComputerSheet(props: {
         <MotionPressable
           accessibilityRole="button"
           accessibilityLabel={t('common.close', 'Close')}
-          hitSlop={6}
+          hitSlop={7}
           style={styles.close}
           onPress={props.onClose}
         >
@@ -79,6 +79,9 @@ export function MobileAddComputerSheet(props: {
           accessibilityRole="button"
           style={styles.row}
           onPress={() => {
+            if (next.current) {
+              return
+            }
             next.current =
               method === 'scan'
                 ? props.onScanCode
@@ -92,7 +95,7 @@ export function MobileAddComputerSheet(props: {
               <Text style={styles.title}>{title}</Text>
               <Text style={styles.subtitle}>{subtitle}</Text>
             </View>
-            <ChevronRight size={15} color={colors.textSecondary} />
+            <ChevronRight size={15} color={colors.textMuted} />
           </View>
         </MotionPressable>
       ))}
@@ -105,7 +108,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    paddingBottom: spacing.md,
+    paddingHorizontal: spacing.xsm,
+    paddingBottom: spacing.lg,
     paddingTop: spacing.sm
   },
   heading: { ...type.detailTitle, flex: 1, color: colors.textPrimary },
@@ -121,7 +125,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.lg,
-    paddingHorizontal: spacing.xs
+    paddingHorizontal: spacing.sm
   },
   body: {
     flex: 1,
@@ -134,5 +138,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   copy: { flex: 1, gap: spacing.xs },
   separator: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   title: { ...type.rowTitle, fontWeight: '600', color: colors.textPrimary },
-  subtitle: { ...type.meta, color: colors.textSecondary }
+  subtitle: { ...type.meta, lineHeight: 19, color: colors.textSecondary }
 }))

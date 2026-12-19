@@ -7,8 +7,8 @@ import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { formatEventTime } from '../i18n/event-time-format'
-import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { wasPushDismissed } from '../notifications/dismissal/push-dismissal-watermarks'
 import { pushNotificationRouteData } from '../notifications/foreground-delivery/push-receive'
 import {
@@ -97,6 +97,7 @@ export function NotificationPreviewSheet({
 
 function PreviewContent({ onOpen }: { onOpen: (target: NotificationNavigationTarget) => void }) {
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [alert, setAlert] = useState<AlertPreview | null | 'error'>()
@@ -137,7 +138,7 @@ function PreviewContent({ onOpen }: { onOpen: (target: NotificationNavigationTar
           <Text style={styles.host} numberOfLines={1}>
             {alert.hostName}
           </Text>
-          <Text style={styles.time}>{formatEventTime(alert.date, getUiIntlLocale())}</Text>
+          <Text style={styles.time}>{formatEventTime(alert.date, locale)}</Text>
         </View>
         {alert.title ? <Text style={styles.title}>{alert.title}</Text> : null}
         {alert.body ? <Text style={styles.body}>{alert.body}</Text> : null}

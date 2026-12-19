@@ -152,6 +152,10 @@ function MobileNativeChatRows(props: Props): ReactElement {
           // Let link/file taps land while the composer keyboard is up
           // instead of being swallowed by the dismiss gesture.
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+          bounces={false}
+          overScrollMode="never"
+          showsVerticalScrollIndicator={false}
           onScroll={onScroll}
           onScrollBeginDrag={tail.beginUserScroll}
           onScrollEndDrag={tail.endUserDrag}

@@ -1,8 +1,11 @@
 import { memo } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { ShieldCheck } from 'lucide-react-native'
+import { MotionPressable } from '../../components/MotionPressable'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useThemedStyles } from '../../theme/themed-styles'
 import { homeListStylesSheet } from '../home-list-styles'
 import type { HomeBotRow } from './home-bot-rows'
 
@@ -12,19 +15,20 @@ export const MobileHomeNeedsYouRows = memo(function MobileHomeNeedsYouRows(props
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const list = useThemedStyles(homeListStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return props.rows.map((row) => (
-    <Pressable
+    <MotionPressable
+      rowFill={colors.translucentFill}
       key={row.key}
       accessibilityRole="button"
       accessibilityLabel={[row.title, row.preview].filter(Boolean).join(', ')}
       onPress={() =>
         row.kind === 'bot' ? props.onOpen(row, BOT_ITEMS_OPEN_PANE_KEY) : props.onOpen(row)
       }
-      style={({ pressed }) => [list.row, styles.row, pressed && list.rowPressed]}
+      style={[list.row, { paddingRight: spacing.lg, minHeight: 48 }]}
     >
       <View style={list.status}>
-        <View style={[list.statusDot, styles.dot]} />
+        <ShieldCheck size={17} color={colors.statusAmberText} />
       </View>
       <View style={list.text}>
         <Text style={list.title} numberOfLines={1}>
@@ -36,11 +40,6 @@ export const MobileHomeNeedsYouRows = memo(function MobileHomeNeedsYouRows(props
           </Text>
         ) : null}
       </View>
-    </Pressable>
+    </MotionPressable>
   ))
 })
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  row: { paddingRight: spacing.lg },
-  dot: { backgroundColor: colors.agentQuestion }
-}))

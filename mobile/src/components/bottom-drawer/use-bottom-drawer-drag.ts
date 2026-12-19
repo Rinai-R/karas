@@ -98,7 +98,7 @@ export function hideDrawer(
  */
 export function useDrawerDrag(
   args: DrawerMotion & {
-    extent: SharedValue<number>
+    extent: { readonly value: number }
     screenExtent: number
     onDismiss: () => void
   }
@@ -106,6 +106,7 @@ export function useDrawerDrag(
   const { progress, fade, extent, screenExtent, reducedMotion, onDismiss } = args
   const dragging = useSharedValue(false)
   const dragStartOffset = useSharedValue(0)
+  const dragStartTranslation = useSharedValue(0)
 
   return useMemo(() => {
     const begin = () => {
@@ -118,10 +119,19 @@ export function useDrawerDrag(
       const travel = bottomDrawerTravel(extent.value, screenExtent)
       if (!dragging.value) {
         cancelAnimation(progress)
-        dragStartOffset.value = bottomDrawerOffset(progress.value, travel) - translation
+        if (reducedMotion) {
+          cancelAnimation(fade)
+          fade.value = 1
+        }
+        dragStartOffset.value = bottomDrawerOffset(progress.value, travel)
+        dragStartTranslation.value = translation
         dragging.value = true
       }
-      progress.value = bottomDrawerDragProgress(dragStartOffset.value + translation, travel)
+      progress.value = bottomDrawerDragProgress(
+        translation - dragStartTranslation.value,
+        travel,
+        dragStartOffset.value
+      )
     }
 
     const settle = (velocity: number) => {
@@ -172,13 +182,23 @@ export function useDrawerDrag(
     }
 
     return { begin, follow, settle, release, dragging }
-  }, [progress, fade, extent, screenExtent, reducedMotion, onDismiss, dragging, dragStartOffset])
+  }, [
+    progress,
+    fade,
+    extent,
+    screenExtent,
+    reducedMotion,
+    onDismiss,
+    dragging,
+    dragStartOffset,
+    dragStartTranslation
+  ])
 }
 
 /** The bottom sheet's grabber and content drags, over its scrollable content. */
 export function useBottomDrawerDrag(
   args: DrawerMotion & {
-    sheetHeight: SharedValue<number>
+    sheetHeight: { readonly value: number }
     screenHeight: number
     scrollOffsetY: SharedValue<number>
     onDismiss: () => void
@@ -199,44 +219,22 @@ export function useBottomDrawerDrag(
   })
 
   const scrollGesture = useMemo(() => Gesture.Native(), [])
-  const handlePanGesture = useMemo(
-    () =>
+  const { handlePanGesture, contentPanGesture } = useMemo(() => {
+    const pan = (handle: boolean) =>
       Gesture.Pan()
-        .activeOffsetY([-8, 8])
+        .enabled(dismissible)
+        .activeOffsetY([-6, 6])
+        .failOffsetX([-12, 12])
         .simultaneousWithExternalGesture(scrollGesture)
         .onBegin(() => {
-          if (dismissible) {
-            drag.begin()
+          drag.begin()
+          // The grabber owns the touch immediately, even mid-flight. Content may still scroll.
+          if (handle) {
+            drag.follow(0)
           }
         })
         .onUpdate((e) => {
-          if (dismissible) {
-            drag.follow(e.translationY)
-          }
-        })
-        .onEnd((e) => {
-          if (dismissible) {
-            drag.release(e.velocityY)
-          }
-        }),
-    [dismissible, drag, scrollGesture]
-  )
-  const contentPanGesture = useMemo(
-    () =>
-      Gesture.Pan()
-        .activeOffsetY([-8, 8])
-        .simultaneousWithExternalGesture(scrollGesture)
-        .onBegin(() => {
-          if (dismissible) {
-            drag.begin()
-          }
-        })
-        .onUpdate((e) => {
-          if (!dismissible) {
-            return
-          }
-          // Tall content scrolls back to its top before a downward drag takes the sheet.
-          if (scrollOffsetY.value > TOP_SCROLL_EPSILON) {
+          if (!handle && scrollOffsetY.value > TOP_SCROLL_EPSILON) {
             if (drag.dragging.value) {
               drag.settle(0)
             }
@@ -244,13 +242,18 @@ export function useBottomDrawerDrag(
           }
           drag.follow(e.translationY)
         })
-        .onEnd((e) => {
-          if (dismissible) {
-            drag.release(e.velocityY)
+        .onFinalize((e, success) => {
+          if (!drag.dragging.value) {
+            return
           }
-        }),
-    [dismissible, drag, scrollGesture, scrollOffsetY]
-  )
+          if (success && dismissible) {
+            drag.release(e.velocityY)
+          } else {
+            drag.settle(0)
+          }
+        })
+    return { handlePanGesture: pan(true), contentPanGesture: pan(false) }
+  }, [dismissible, drag, scrollGesture, scrollOffsetY])
 
   return { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture }
 }

@@ -7,6 +7,8 @@ import type { HomeBotRow } from './home-bot-rows'
 import type { usePhoneBotChatTree } from '../../bots/use-phone-bot-chat-tree'
 import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
 import { MotionPressable } from '../../components/MotionPressable'
+import { AutoHeight } from '../../components/motion/AutoHeight'
+import { triggerSelection } from '../../platform/haptics/haptics'
 import { formatEventTime } from '../../i18n/event-time-format'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -69,7 +71,10 @@ export function BotWorkspaceHeader({
                 <MotionPressable
                   accessibilityRole="button"
                   accessibilityState={{ selected: status === key }}
-                  onPress={() => setStatus(status === key ? null : key)}
+                  onPress={() => {
+                    triggerSelection()
+                    setStatus(status === key ? null : key)
+                  }}
                   style={styles.totalButton}
                 >
                   <Text
@@ -96,19 +101,21 @@ export function BotWorkspaceHeader({
         </Text>
         <Text style={styles.secondary}>{matchingTopics.length}</Text>
       </View>
-      {matchingTopics.length ? (
-        <View style={styles.topics}>
-          {matchingTopics.map((entry, index) => (
-            <TopicRow key={entry.key} topic={entry} divider={index > 0} onOpen={onOpenBot} />
-          ))}
-        </View>
-      ) : (
-        <Text style={styles.secondary}>
-          {query
-            ? t('bots.workspace.noTopicsMatch', 'No matching topics.')
-            : t('bots.workspace.noTopics', 'No topics yet.')}
-        </Text>
-      )}
+      <AutoHeight>
+        {matchingTopics.length ? (
+          <View style={styles.topics}>
+            {matchingTopics.map((entry, index) => (
+              <TopicRow key={entry.key} topic={entry} divider={index > 0} onOpen={onOpenBot} />
+            ))}
+          </View>
+        ) : (
+          <Text style={styles.secondary}>
+            {query
+              ? t('bots.workspace.noTopicsMatch', 'No matching topics.')
+              : t('bots.workspace.noTopics', 'No topics yet.')}
+          </Text>
+        )}
+      </AutoHeight>
       <View style={[styles.section, styles.workerHeading]}>
         <Text accessibilityRole="header" style={styles.heading}>
           {t('bots.workspace.workers', 'Workers')}

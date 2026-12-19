@@ -1,9 +1,8 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { Search } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { Alert, BackHandler, StyleSheet, View, type HostInstance } from 'react-native'
+import { Alert, BackHandler, Keyboard, StyleSheet, View, type HostInstance } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { HomeBackdrop } from './HomeBackdrop'
 import { GlassTarget } from '../../modules/orca-glass/src'
@@ -12,7 +11,8 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
-import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/HomeTabPane'
+import { HomeTabPane } from './tabs/HomeTabPane'
+import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BotConversation, type ConversationBot } from './bots/BotConversation'
 import { BotWorkspace } from './bots/BotWorkspace'
@@ -25,7 +25,7 @@ import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import { MobileAddComputerSheet } from './MobileAddComputerSheet'
-import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { HOME_TABS, takeHomeTab, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import {
   MobileHomeBotsBottomBar,
@@ -39,7 +39,7 @@ import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
-import { MobileHomeTabBar, MobileHomeTabBarKey } from './tabs/MobileHomeTabBar'
+import { BAR_HEIGHT, MobileHomeTabBar, dockStyles } from './tabs/MobileHomeTabBar'
 
 const BOT_KEY = 'home.lastOpenedBot'
 
@@ -54,16 +54,16 @@ export function MobileHomeScreen() {
   const pager = useOptionPager<'workspace'>()
   const [detailHostId, setDetailHostId] = useState<string | null>(null)
   const [lastBotKey, setLastBotKey] = useState<string | null>()
-  const pairedComputer = useLocalSearchParams<{ pairedComputer?: string }>().pairedComputer
+  const { pairedComputer } = useLocalSearchParams<{ pairedComputer?: string }>()
   const [tab, setTab] = useState<HomeTabId>('bots')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['bots']))
   const [newBotOpen, setNewBotOpen] = useState(false)
   const [addComputerOpen, setAddComputerOpen] = useState(false)
-  // Open while the search bar shows in place of the tab bar, on Bots only.
   const [botsSearch, setBotsSearch] = useState<HomeBotsSearch | null>(null)
   const openBotHome = useOpenBotHome({ standalone: true })
-  const [tabBarHeight, setTabBarHeight] = useState(0)
+  const tabBarHeight = BAR_HEIGHT + Math.max(insets.bottom, spacing.md)
+  const keyboardUp = useSoftKeyboard().visible
   const [searchBarHeight, setSearchBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
   // The tabs' pages, which the floating bar's glass shows through.
@@ -77,8 +77,9 @@ export function MobileHomeScreen() {
   )
   const searching = tab === 'bots' && botsSearch !== null
   const showDetail = tab === 'computers' && detailHostId !== null
-  // What Home's bottom chrome covers: the floating tab bar, or the search bar in its place.
-  const bottomCovered = searching ? searchBarHeight : tabBarHeight
+  const detailConnected = showDetail && data.hostStates[detailHostId] === 'connected'
+  const hideDock = detailConnected || (focused && keyboardUp)
+  const bottomCovered = (searching ? searchBarHeight : 0) + (hideDock ? 0 : tabBarHeight)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
 
@@ -110,6 +111,18 @@ export function MobileHomeScreen() {
   )
 
   const { router } = data
+  const { forget } = pager
+  useFocusEffect(
+    useCallback(() => {
+      const requested = takeHomeTab()
+      if (requested) {
+        forget()
+        setBotsSearch(null)
+        setDetailHostId(null)
+        selectTab(requested)
+      }
+    }, [forget, selectTab])
+  )
   useEffect(() => {
     if (
       !pairedComputer ||
@@ -182,15 +195,22 @@ export function MobileHomeScreen() {
       setLastBotKey(fallback.key)
     }
   }, [fallback])
-  const conversation = lastBot && !lastBot.offline && lastBot.dot ? lastBot : null
+  // Keep the same document across a transport gap, even when its live dot is gone.
+  const conversation = lastBot && (lastBot.dot || lastBot.bot.chatSessionId) ? lastBot : null
   const showChat = !!conversation && !botsSearch
   const chatVisible = tab === 'bots' && showChat
   const openDirectory = () => setBotsSearch(NEW_HOME_BOTS_SEARCH)
+  const interrupted = !!conversation && data.hostStates[conversation.pairedHostId] !== 'connected'
   useEffect(() => {
-    if (page && !conversation) {
-      closeWorkspace()
+    if (page && (!conversation || interrupted)) {
+      forget()
     }
-  }, [page, conversation, closeWorkspace])
+  }, [page, conversation, interrupted, forget])
+  useEffect(() => {
+    if (focused && ((chatVisible && interrupted) || (showDetail && !detailConnected))) {
+      Keyboard.dismiss()
+    }
+  }, [interrupted, focused, chatVisible, showDetail, detailConnected])
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
     () => homeNewBotComputers(bots, t).some((computer) => computer.refusal === undefined),
@@ -231,7 +251,55 @@ export function MobileHomeScreen() {
           }
           main={
             <View style={styles.fill}>
-              {/* Android WebViews must draw once, outside the RenderNode replayed by the dock. */}
+              <GlassTarget ref={pagesRef} style={StyleSheet.absoluteFill}>
+                {HOME_TABS.map((id) =>
+                  visitedTabs.has(id) && !(id === 'bots' && showChat) ? (
+                    <HomeTabPane
+                      key={id}
+                      visible={id === tab}
+                      spinnerActive={focused && id === tab}
+                    >
+                      {id === 'bots' ? (
+                        <MobileHomeBotsTab
+                          data={data}
+                          bottomInset={searching ? spacing.xl + bottomCovered : pageBottomInset}
+                          active={id === tab}
+                          search={botsSearch}
+                          onSearchChange={setBotsSearch}
+                          onNewBot={canCreateBot ? openNewBot : undefined}
+                          onOpenBot={openBot}
+                          onOpenComputers={openComputers}
+                          onAddComputer={openAddComputer}
+                        />
+                      ) : id === 'computers' ? (
+                        <MobileHomeComputersTab
+                          data={data}
+                          detailHostId={detailHostId}
+                          onDetailChange={setDetailHostId}
+                          onOpenBot={openBot}
+                          bottomInset={detailConnected ? insets.bottom : pageBottomInset}
+                          onAddComputer={openAddComputer}
+                        />
+                      ) : id === 'settings' ? (
+                        <MobileHomeSettingsTab bottomInset={pageBottomInset} />
+                      ) : (
+                        <MobileHomeAutomationsTab
+                          active={id === tab}
+                          hosts={data.sortedHosts}
+                          connectedHosts={data.connectedHosts}
+                          hostCatalog={data.hostCatalog}
+                          hostCatalogLoaded={data.hostCatalogLoaded}
+                          hostCatalogAuthoritative={data.hostCatalogAuthoritative}
+                          hostStates={data.hostStates}
+                          bottomInset={pageBottomInset}
+                        />
+                      )}
+                    </HomeTabPane>
+                  ) : null
+                )}
+              </GlassTarget>
+              {/* The native Android glass target consumes touches even when transparent.
+                  Keep chat above it and the WebView outside the dock's replayed RenderNode. */}
               {conversation && showChat && (
                 <HomeTabPane visible={tab === 'bots'} spinnerActive={focused && tab === 'bots'}>
                   <RouteShownContext value={focused && tab === 'bots' && !page}>
@@ -254,56 +322,6 @@ export function MobileHomeScreen() {
                   </RouteShownContext>
                 </HomeTabPane>
               )}
-              <GlassTarget
-                ref={pagesRef}
-                style={tab === 'bots' && showChat ? styles.hidden : styles.fill}
-              >
-                {HOME_TABS.map((id) =>
-                  visitedTabs.has(id) && !(id === 'bots' && showChat) ? (
-                    <HomeTabPane
-                      key={id}
-                      visible={id === tab}
-                      spinnerActive={focused && id === tab}
-                    >
-                      {id === 'bots' ? (
-                        <MobileHomeBotsTab
-                          data={data}
-                          bottomInset={searching ? spacing.xl + searchBarHeight : pageBottomInset}
-                          active={id === tab}
-                          search={botsSearch}
-                          onSearchChange={setBotsSearch}
-                          onNewBot={canCreateBot ? openNewBot : undefined}
-                          onOpenBot={openBot}
-                          onOpenComputers={openComputers}
-                          onAddComputer={openAddComputer}
-                        />
-                      ) : id === 'computers' ? (
-                        <MobileHomeComputersTab
-                          data={data}
-                          detailHostId={detailHostId}
-                          onDetailChange={setDetailHostId}
-                          onOpenBot={openBot}
-                          bottomInset={showDetail ? insets.bottom : pageBottomInset}
-                          onAddComputer={openAddComputer}
-                        />
-                      ) : id === 'settings' ? (
-                        <MobileHomeSettingsTab bottomInset={pageBottomInset} />
-                      ) : (
-                        <MobileHomeAutomationsTab
-                          active={id === tab}
-                          hosts={data.sortedHosts}
-                          connectedHosts={data.connectedHosts}
-                          hostCatalog={data.hostCatalog}
-                          hostCatalogLoaded={data.hostCatalogLoaded}
-                          hostCatalogAuthoritative={data.hostCatalogAuthoritative}
-                          hostStates={data.hostStates}
-                          bottomInset={pageBottomInset}
-                        />
-                      )}
-                    </HomeTabPane>
-                  ) : null
-                )}
-              </GlassTarget>
               {!searching && !showDetail && !(tab === 'bots' && showChat) ? (
                 <View
                   pointerEvents="none"
@@ -322,47 +340,35 @@ export function MobileHomeScreen() {
                 </View>
               ) : null}
               {searching ? (
-                <View style={styles.searchBar}>
+                <View style={[styles.searchBar, { bottom: hideDock ? 0 : tabBarHeight }]}>
                   <MobileHomeBotsBottomBar
                     search={botsSearch}
                     onSearchChange={setBotsSearch}
                     onClose={() => setBotsSearch(null)}
-                    bottomInset={insets.bottom}
+                    bottomInset={0}
                     onCoveredHeightChange={setSearchBarHeight}
                   />
                 </View>
-              ) : (
-                <View
-                  style={[
-                    styles.dock,
-                    { paddingBottom: Math.max(insets.bottom, spacing.md) },
-                    showDetail && styles.hidden
-                  ]}
-                  onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}
-                  pointerEvents="box-none"
-                >
-                  <HomeTabBarUnderKeyboard focused={focused}>
-                    <View style={styles.dockRow}>
-                      <MobileHomeTabBar
-                        glassTarget={chatVisible ? chatBackdrop : pagesRef}
-                        tabs={HOME_TABS}
-                        active={tab}
-                        botsBadge={data.bots.needsYou}
-                        botIcon={lastBot?.kind === 'bot' ? lastBot.bot.tabIcon : undefined}
-                        onSelect={selectTab}
-                      />
-                      {tab === 'bots' && !showChat && data.hostCatalog.length > 0 ? (
-                        <MobileHomeTabBarKey
-                          glassTarget={pagesRef}
-                          icon={Search}
-                          accessibilityLabel={t('home.bots.search', 'Search bots')}
-                          onPress={() => setBotsSearch(NEW_HOME_BOTS_SEARCH)}
-                        />
-                      ) : null}
-                    </View>
-                  </HomeTabBarUnderKeyboard>
+              ) : null}
+              <View
+                style={[
+                  dockStyles.dock,
+                  { bottom: Math.max(insets.bottom, spacing.md) },
+                  hideDock && styles.hidden
+                ]}
+                pointerEvents="box-none"
+              >
+                <View style={dockStyles.row}>
+                  <MobileHomeTabBar
+                    glassTarget={chatVisible ? chatBackdrop : pagesRef}
+                    tabs={HOME_TABS}
+                    active={tab}
+                    botsBadge={data.bots.needsYou}
+                    botIcon={lastBot?.bot.tabIcon}
+                    onSelect={selectTab}
+                  />
                 </View>
-              )}
+              </View>
             </View>
           }
         />
@@ -387,20 +393,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   container: { flex: 1, backgroundColor: colors.groupedPage },
   fill: { flex: 1 },
   hidden: { display: 'none' },
-  // The tab bar and its search key float over the page's last rows.
-  dock: {
-    position: 'absolute',
-    left: spacing.md,
-    right: spacing.md,
-    bottom: 0
-  },
   bottomFade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
-  dockRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    alignSelf: 'center',
-    width: '88%',
-    maxWidth: 420
-  },
-  searchBar: { position: 'absolute', left: 0, right: 0, bottom: 0 }
+  searchBar: { position: 'absolute', left: 0, right: 0 }
 }))

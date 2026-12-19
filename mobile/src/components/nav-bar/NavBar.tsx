@@ -87,6 +87,11 @@ type NavBarProps = {
   center?: ReactNode
   /** At most two NavBarButtons; anything more belongs in the ⋯ menu. */
   trailing?: ReactNode
+  /** Floating buttons occupy their whole frame, including the touch target around the icon. */
+  actionFrameSize?: number
+  /** Maximum number of frames on either side, so the title stays centred. */
+  actionCount?: 1 | 2
+  actionInset?: number
   /** A switcher or filter row under the title; it shares the bar's band, so the list slides under both. */
   accessory?: ReactNode
   style?: StyleProp<ViewStyle>
@@ -107,6 +112,9 @@ export function NavBar({
   subtitle,
   center,
   trailing,
+  actionFrameSize,
+  actionCount = 2,
+  actionInset = spacing.md,
   accessory,
   style,
   grouped = false,
@@ -115,19 +123,29 @@ export function NavBar({
 }: NavBarProps) {
   const styles = useThemedStyles(stylesSheet)
   const onSheet = useContext(NavBarButtonOnSheetContext)
+  const framedSide = actionFrameSize
+    ? { minWidth: actionFrameSize * actionCount + spacing.sm * (actionCount - 1) }
+    : null
   return (
     <NavBarButtonOnSheetContext value={grouped || onSheet}>
       <View
         style={[
           styles.chrome,
           grouped && styles.chromeGrouped,
+          framedSide && styles.framedChrome,
           dividerOpacity && styles.chromeWithoutDivider,
           style
         ]}
       >
-        <View style={styles.bar}>
-          <View style={[styles.side, styles.leading]}>{leading}</View>
-          <View style={styles.center}>
+        <View
+          style={[
+            styles.bar,
+            framedSide && styles.framedBar,
+            framedSide && { paddingHorizontal: actionInset }
+          ]}
+        >
+          <View style={[styles.side, framedSide || styles.leading]}>{leading}</View>
+          <View style={[styles.center, framedSide && center != null && styles.framedCenter]}>
             {center ?? (
               <>
                 {title !== undefined && titleLeading ? (
@@ -160,7 +178,7 @@ export function NavBar({
               </>
             )}
           </View>
-          <View style={[styles.side, styles.trailing]}>{trailing}</View>
+          <View style={[styles.side, styles.trailing, framedSide]}>{trailing}</View>
         </View>
         {accessory !== undefined && accessory !== null ? (
           <View style={styles.accessory}>{accessory}</View>
@@ -287,6 +305,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingHorizontal: BAR_INSET
   },
+  framedChrome: { backgroundColor: 'transparent', borderBottomWidth: 0 },
+  framedBar: { minHeight: 56, height: undefined },
+  framedCenter: { minWidth: 0, width: 200 },
   accessory: {
     paddingBottom: spacing.sm
   },

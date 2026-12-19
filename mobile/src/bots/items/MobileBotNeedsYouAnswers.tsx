@@ -285,7 +285,7 @@ export function ChatAskAnswers({
           </Text>
         ) : null}
         <NeedsYouApprovalContext consent={resolved.permission} />
-        <NeedsYouChips choices={choices} title={title} disabled={disabled} />
+        <NeedsYouChips approval choices={choices} title={title} disabled={disabled} />
       </View>
     )
   }

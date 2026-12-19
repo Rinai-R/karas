@@ -6,11 +6,13 @@ import { ChevronDown } from 'lucide-react-native'
 import { approvalBlockedPathToShow } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import { approvalDetailPreview } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
+import { MotionPressable } from '../../components/MotionPressable'
+import { triggerSelection } from '../../platform/haptics/haptics'
 import { FilterChip } from '../../components/nav-bar/FilterChip'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { NeedsYouAnswer } from './needs-you-held-answers'
@@ -108,16 +110,47 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
   )
 }
 
-/** Quiet ones (Other…, Deny, Decline) go last, as text alone. With `onOpen`, a quiet Other… after the
- *  choices, or Answer… alone, opens the ask. */
+/** A binary approval has explicit decline and allow buttons. Other choices stay in a wrapping row. */
 export function NeedsYouChips({
   choices,
   onOpen,
   title,
-  disabled
-}: Omit<RowAnswers, 'answer'> & { choices: readonly Choice[]; onOpen?: () => void }) {
+  disabled,
+  approval = false
+}: Omit<RowAnswers, 'answer'> & {
+  choices: readonly Choice[]
+  onOpen?: () => void
+  approval?: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  if (approval && choices.length === 2 && !!choices[0].quiet !== !!choices[1].quiet) {
+    const ordered = choices[0].quiet ? choices : [choices[1], choices[0]]
+    return (
+      <View style={styles.decisions}>
+        {ordered.map((choice) => (
+          <MotionPressable
+            key={choice.key}
+            accessibilityRole="button"
+            accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
+              action: choice.label,
+              title
+            })}
+            disabled={disabled}
+            onPress={() => {
+              triggerSelection()
+              choice.onPress()
+            }}
+            style={[styles.decision, choice.quiet && styles.decline, disabled && styles.disabled]}
+          >
+            <Text style={[styles.decisionText, choice.quiet && styles.declineText]}>
+              {choice.label}
+            </Text>
+          </MotionPressable>
+        ))}
+      </View>
+    )
+  }
   const tagged = choices.map((choice, index) => ({
     ...choice,
     chipKey: `choice:${choice.key ?? index}:${choice.label}`
@@ -150,8 +183,7 @@ export function NeedsYouChips({
 const stylesSheet = themedStyleSheet((colors) => ({
   context: {
     gap: spacing.xsm,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
+    paddingHorizontal: LIST_ROW_PADDING,
     paddingBottom: spacing.sm
   },
   line: { ...type.rowSubtitle, color: colors.textSecondary },
@@ -172,6 +204,26 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   detailsText: { ...type.buttonCompact, color: colors.textSecondary },
   chevronOpen: { transform: [{ rotate: '180deg' }] },
+  decisions: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.md
+  },
+  decision: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.sm,
+    borderRadius: radii.pill,
+    backgroundColor: colors.createActionFill
+  },
+  decline: { backgroundColor: colors.translucentFill },
+  disabled: { opacity: feedback.disabledOpacity },
+  decisionText: { ...type.buttonCompact, color: colors.onCreateActionFill, textAlign: 'center' },
+  declineText: { color: colors.statusAmberText },
   // Each pill's 44 pt touch box already spaces it from the row's last line.
   chips: {
     flexDirection: 'row',

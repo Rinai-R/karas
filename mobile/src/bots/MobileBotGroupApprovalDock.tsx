@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { ChevronRight, ShieldCheck } from 'lucide-react-native'
+import { MotionPressable } from '../components/MotionPressable'
+import { spacing, type } from '../theme/mobile-theme'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { MobileNativeChatPermission } from '../session/native-chat/input/prompts/MobileNativeChatPermission'
@@ -14,8 +18,7 @@ import {
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { PhoneBot } from './host-bots-operations'
 import type { MobileBotGroupSession } from './MobileBotGroupTurns'
-import { groupStylesSheet } from './mobile-bot-group-styles'
-import { useThemedStyles } from '../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 
 /** The room's waiting permission or question, one member's at a time, as the desktop's approval dock;
  *  "· N pending" opens the others. */
@@ -40,7 +43,8 @@ export function MobileBotGroupApprovalDock({
     mic: { micActive?: boolean; micStarting?: boolean; micProcessing?: boolean }
   }
 }) {
-  const styles = useThemedStyles(groupStylesSheet)
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [approvalBot, setApprovalBot] = useState<string | null>(null)
   const [listing, setListing] = useState(false)
@@ -74,12 +78,14 @@ export function MobileBotGroupApprovalDock({
   }
   return (
     <View>
-      <Pressable
+      <MotionPressable
+        style={styles.header}
         accessibilityRole="button"
         accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
         onPress={() => setListing(true)}
       >
-        <Text style={styles.notice}>
+        <ShieldCheck size={16} color={colors.statusAmberText} />
+        <Text style={styles.notice} numberOfLines={1}>
           {bots.find((bot) => bot.id === requestMember.botId)?.name}{' '}
           {t('bots.groups.needsYou', '· Needs you')}
           {waiting.length > 1
@@ -88,7 +94,8 @@ export function MobileBotGroupApprovalDock({
               })
             : ''}
         </Text>
-      </Pressable>
+        <ChevronRight size={15} color={colors.textSecondary} />
+      </MotionPressable>
       {typingDeferral.deferred && activePrompt ? (
         <MobileNativeChatPromptStrip
           prompt={{ title: activePrompt.title, expand: typingDeferral.expand }}
@@ -114,7 +121,12 @@ export function MobileBotGroupApprovalDock({
         visible={listing}
         title={t('bots.groups.pendingRequests', 'Pending requests')}
         actions={waiting.map((member) => ({
-          label: bots.find((bot) => bot.id === member.botId)?.name ?? 'Bot',
+          id: member.sessionId,
+          icon: ShieldCheck,
+          checked: member.botId === requestMember.botId,
+          label:
+            bots.find((bot) => bot.id === member.botId)?.name ??
+            t('bots.groups.items.filterBot', 'Bot'),
           onPress: () => {
             setApprovalBot(member.botId)
             const picked = sessions.get(member.sessionId)
@@ -133,3 +145,14 @@ export function MobileBotGroupApprovalDock({
     </View>
   )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.lg
+  },
+  notice: { ...type.buttonCompact, color: colors.statusAmberText, flexShrink: 1 }
+}))

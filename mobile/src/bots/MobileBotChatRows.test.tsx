@@ -46,6 +46,7 @@ vi.mock('react-native', async () => {
 
 vi.mock('../components/motion/css-transition', () => ({
   MotionView: 'MotionView',
+  MotionPressTarget: 'Pressable',
   cssTransition: () => ({})
 }))
 
