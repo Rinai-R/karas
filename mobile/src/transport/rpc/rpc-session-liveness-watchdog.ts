@@ -12,6 +12,8 @@ export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
 export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
 // LAN replies in <50ms; bound half-open post-background LAN sockets well inside the 5s calm window.
 export const LAN_RESUME_PROBE_TIMEOUT_MS = 1_500
+// A live retained remote link answers within one RTT; fail fast after OS background suspension instead of waiting 8s.
+export const REMOTE_RESUME_PROBE_TIMEOUT_MS = 1_200
 
 // Older desktops ignore the probe flag and answer the full status; either reply proves liveness.
 export function livenessProbeFrame(id: string): { id: string; method: string; params: object } {
@@ -111,8 +113,9 @@ export class RpcSessionLivenessWatchdog {
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
   probeAfterBackground = (
     identity: RpcSessionIdentity,
-    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS
-  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, this.decisiveMissedLimit)
+    decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS,
+    decisiveMissedLimit = this.decisiveMissedLimit
+  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, decisiveMissedLimit)
 
   private requestProbe(
     identity: RpcSessionIdentity,

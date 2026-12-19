@@ -3,6 +3,7 @@ import type { HostProfile } from '../../host-catalog/host-profile'
 import { openHostLogicalClient } from './host-logical-client'
 import { FakeSession } from './mobile-endpoint-supervisor-test-fakes'
 import { dialRemote } from '../remote-link/dial'
+import { RELAY_BACKGROUND_GRACE_MS } from '../relay/mobile-relay-background-grace'
 
 const app = vi.hoisted(() => ({ state: 'active', change: (_state: string) => {} }))
 vi.mock('react-native', () => ({
@@ -41,7 +42,7 @@ vi.mock('../remote-link/dial', () => ({
   REMOTE_AUTH_TIMEOUT_MS: 90_000
 }))
 
-it('preserves a remote session across an inactive interruption but suspends on background', async () => {
+it('preserves a remote session across inactive and brief background, suspending only after background grace', async () => {
   vi.useFakeTimers()
   const host: HostProfile = {
     id: 'desktop',
@@ -64,9 +65,21 @@ it('preserves a remote session across an inactive interruption but suspends on b
     expect(client.getState()).toBe('connected')
     expect(client.getGeneration?.()).toBe(generation)
 
+    // Brief background switch (<30s) keeps the remote session alive without rebuilding.
     app.change('inactive')
     app.change('background')
-    // Page focus can reach native after the app has left the foreground.
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(client.getState()).toBe('connected')
+    expect(client.getGeneration?.()).toBe(generation)
+    app.change('active')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(client.getState()).toBe('connected')
+    expect(client.getGeneration?.()).toBe(generation)
+
+    // Staying in background past grace suspends the session; queued page focus must not reopen it.
+    app.change('inactive')
+    app.change('background')
+    await vi.advanceTimersByTimeAsync(RELAY_BACKGROUND_GRACE_MS)
     client.notifyForeground('focus')
     app.change('inactive')
     await vi.advanceTimersByTimeAsync(5_000)

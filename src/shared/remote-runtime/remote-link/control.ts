@@ -21,10 +21,13 @@ export function openRemoteControl(options: RemoteOptions): () => void {
   let admission: Admission | undefined
   let heartbeat: ReturnType<typeof setInterval> | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
+  let verifyController: AbortController | undefined
 
   function release(): void {
     clearInterval(heartbeat)
     clearTimeout(deadline)
+    verifyController?.abort()
+    verifyController = undefined
     const previous = socket
     socket = undefined
     admission?.close()
@@ -73,6 +76,7 @@ export function openRemoteControl(options: RemoteOptions): () => void {
     let lastPong = 0
     const outstanding = new Map<string, number>()
     let lastSample: number | undefined
+    let preflightVerify: Promise<boolean> | undefined
     deadline = setTimeout(() => finish('CONNECTION_TIMEOUT'), 10000)
 
     function send(type: string, payload: Payload): void {
@@ -121,7 +125,7 @@ export function openRemoteControl(options: RemoteOptions): () => void {
             intervalMs: ack.heartbeatIntervalMs
           })
         }
-        if (Date.now() - lastPong >= ack.heartbeatIntervalMs * 3) {
+        if (outstanding.size > 0 && Date.now() - lastPong >= ack.heartbeatIntervalMs * 3) {
           return finish('HEARTBEAT_TIMEOUT')
         }
         const nonce = uuidV7()
@@ -134,6 +138,7 @@ export function openRemoteControl(options: RemoteOptions): () => void {
         paths: ack.paths,
         timeout: ack.timeout,
         send,
+        preflightVerify,
         fail(reason) {
           if (socket === current) {
             finish(reason)
@@ -150,6 +155,11 @@ export function openRemoteControl(options: RemoteOptions): () => void {
         return
       }
       sentHello = true
+      // A synchronous hello.ack must see the same verification as an async one.
+      if (role === 'client') {
+        verifyController = new AbortController()
+        preflightVerify = api.verify(verifyController.signal).catch(() => false)
+      }
       send('hello', {
         role,
         deviceId: binding.local.deviceId,

@@ -3,6 +3,8 @@ import type { IceServers } from './control-api'
 import type { Frame, SendControl } from './control-protocol'
 
 export const HANDSHAKE_TIMEOUT_MS = 10_000
+// Keep the 5s ICE lookup budget plus a second for nomination before using an available relay.
+const MOBILE_RTC_BUDGET_MS = 6_000
 
 export type Negotiation = {
   start(): void
@@ -142,7 +144,11 @@ export function negotiateTransport(settings: Settings): Negotiation {
       if (client) {
         const wait =
           dialDeadlineMs !== undefined && paths.includes('relay')
-            ? Math.min(timeout, dialDeadlineMs - Date.now() - HANDSHAKE_TIMEOUT_MS)
+            ? Math.min(
+                timeout,
+                MOBILE_RTC_BUDGET_MS,
+                dialDeadlineMs - Date.now() - HANDSHAKE_TIMEOUT_MS
+              )
             : timeout
         if (wait <= 0) {
           return fallback()

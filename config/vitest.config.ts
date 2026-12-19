@@ -15,7 +15,10 @@ import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
 import { nodeRuntimePool } from './scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts'
-import { readRunFilters } from './scripts/test-runtime/execution-policy/vitest-run-filters.mjs'
+import {
+  parseRunFilters,
+  readRunFilters
+} from './scripts/test-runtime/execution-policy/vitest-run-filters.mjs'
 import { createWorkspaceSourceResolver } from './scripts/workspace/source-exports/workspace-source-exports.mjs'
 import { moduleCacheResolutionKey } from './scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts'
 import { vitestReactCompiler } from './build-plugins/vitest-react-compiler.ts'
@@ -229,8 +232,16 @@ export default defineConfig(() => {
   // corruption (0xC0000374); production code loads them lazily, so the file scan can't see them.
   const runtimeProject = process.versions.bun ? bunProject : nodeProject
   const nodeRuntimeFiles = new Set(nodeRuntimeInclude.map((file) => file.replaceAll('\\', '/')))
+  // For a filtered Node run the full shared-file list costs more to glob and exclude
+  // than the imports it saves. Let Vitest apply the filters to the normal isolated pool.
+  const filteredNodeRun =
+    !process.versions.bun &&
+    !process.argv.some((arg) => arg === '--project' || arg.startsWith('--project=')) &&
+    parseRunFilters(process.argv.slice(2))
   const sharedWorkerFiles =
-    process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' || process.platform === 'win32'
+    filteredNodeRun ||
+    process.env.ORCA_VITEST_ISOLATE_EVERY_FILE === '1' ||
+    process.platform === 'win32'
       ? []
       : filesSafeToShareWorker(
           process.cwd(),
