@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import { Clock, KeyRound, ServerOff } from 'lucide-react'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { tailscalePingCommand } from '../../../../../../../shared/remote-runtime/remote-runtime-tailscale-hint'
@@ -8,19 +8,6 @@ import {
   remoteRuntimeTailscaleHintLabel
 } from './remote-runtime-recovery-copy'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) {
-      return
-    }
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1_000)
-    return () => clearInterval(timer)
-  }, [active])
-  return now
-}
 
 /** The one look for "this remote work is recovering", shared by the pane and server notices. */
 export function RemoteRuntimeRecoveryCard({
@@ -42,7 +29,19 @@ export function RemoteRuntimeRecoveryCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const now = useNow(downSince !== null)
+  const downForMs = useNowSnapshot(
+    1_000,
+    (now) => {
+      if (downSince === null) {
+        return 0
+      }
+      // The label shows whole minutes after the first minute of an outage.
+      const elapsed = Math.max(0, now - downSince)
+      const unit = elapsed < 60_000 ? 1_000 : 60_000
+      return Math.floor(elapsed / unit) * unit
+    },
+    downSince !== null
+  )
   return (
     <div
       className="pointer-events-none absolute inset-x-3 bottom-3 z-30 flex justify-center"
@@ -73,7 +72,7 @@ export function RemoteRuntimeRecoveryCard({
                 aria-hidden="true"
                 className="ml-auto shrink-0 text-xs tabular-nums text-muted-foreground"
               >
-                {remoteRuntimeDownForLabel(now - downSince, t, intlLocale)}
+                {remoteRuntimeDownForLabel(downForMs, t, intlLocale)}
               </div>
             ) : null}
           </div>

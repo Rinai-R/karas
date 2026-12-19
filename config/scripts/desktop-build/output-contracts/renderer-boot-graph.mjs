@@ -28,6 +28,7 @@ export function readRendererBootGraph(rendererDir) {
 export function bootGraphForbiddenPayloads(root = process.cwd()) {
   return [
     { label: '@xterm/addon-webgl', signature: 'WebGL2 not supported' },
+    { label: 'bot connector entries', signature: 'bots.composio.viaComposio' },
     {
       label: '@xterm/addon-image',
       signature: 'invalid storageLimit, should be at least 0.5 MB and not exceed 1G'

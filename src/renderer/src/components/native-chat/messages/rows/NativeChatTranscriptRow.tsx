@@ -28,7 +28,7 @@ import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRo
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
-import type { NativeChatSessionTps } from '../../usage/use-native-chat-tps'
+import type { NativeChatTpsReading } from '../../usage/native-chat-tps'
 import { NativeChatTranscriptRowBoundary } from './NativeChatTranscriptRowBoundary'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
@@ -55,7 +55,6 @@ export type NativeChatTranscriptRowContext = {
   timedRows?: ReadonlyMap<string, readonly NativeChatTimedRow[]>
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
-  tps?: NativeChatSessionTps
   onToggleExpandedTurn: (turnKey: string) => void
   /** Opens a subagent's own view; absent where the transcript has none to open. */
   onOpenSubagent?: (agentId: string) => void
@@ -92,6 +91,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow(
 function NativeChatTranscriptRowContent({
   slot,
   context,
+  turnTps,
   revealedMember,
   newRowsMarker,
   newRowsMarkerBelow = false,
@@ -99,6 +99,7 @@ function NativeChatTranscriptRowContent({
 }: {
   slot: NativeChatTranscriptSlot
   context: NativeChatTranscriptRowContext
+  turnTps?: NativeChatTpsReading | null
   revealedMember?: string
   /** The "New" marker, when it draws in this row. */
   newRowsMarker?: NativeChatNewRowsMarkerState
@@ -160,13 +161,6 @@ function NativeChatTranscriptRowContent({
     newRowsMarkerBelow,
     timedRowsBelow: members.some((member) => (context.timedRows?.get(member.id)?.length ?? 0) > 0)
   })
-  const turnTps = status
-    ? status.workedSeconds == null
-      ? context.tps?.current
-      : turnKey
-        ? context.tps?.byTurnKey.get(turnKey)
-        : undefined
-    : undefined
   const bar = status ? (
     <NativeChatWorkingStatus
       bot={context.turnBot}

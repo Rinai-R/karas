@@ -289,7 +289,7 @@ struct WindowsSlotsState {
 pub struct WindowsWatcherState {
     filter: Arc<WatchFilter>,
     include_dir_meta: bool,
-    tx: mpsc::SyncSender<BatchItem>,
+    tx: Arc<mpsc::SyncSender<BatchItem>>,
     overflow_pending: Arc<AtomicBool>,
     shallow_dirty: Arc<AtomicBool>,
     fatal_error: Arc<Mutex<Option<String>>>,
@@ -312,34 +312,21 @@ fn send_bounded_win(
     fatal_error: &Mutex<Option<String>>,
     item: BatchItem,
 ) {
-    if let Err(mpsc::TrySendError::Full(dropped)) = tx.try_send(item) {
-        match dropped {
-            BatchItem::WatchShallowParent(_) | BatchItem::UnwatchShallowParent(_) => {
-                shallow_dirty.store(true, Ordering::Release);
-            }
-            BatchItem::RootDeleted => {
-                if let Ok(mut guard) = fatal_error.lock() {
-                    *guard = Some("File watcher root was deleted".into());
-                }
-            }
-            BatchItem::WatchError(message) => {
-                if let Ok(mut guard) = fatal_error.lock() {
-                    if guard.is_none() {
-                        *guard = Some(message);
-                    }
-                }
-            }
-            _ => {}
+    crate::watcher::send_batch(tx, overflow_pending, fatal_error, item, |dropped| {
+        if matches!(
+            dropped,
+            BatchItem::WatchShallowParent(_) | BatchItem::UnwatchShallowParent(_)
+        ) {
+            shallow_dirty.store(true, Ordering::Release);
         }
-        overflow_pending.store(true, Ordering::Release);
-    }
+    });
 }
 
 impl WindowsWatcherState {
     pub fn start(
         filter: Arc<WatchFilter>,
         include_dir_meta: bool,
-        tx: mpsc::SyncSender<BatchItem>,
+        tx: Arc<mpsc::SyncSender<BatchItem>>,
         overflow_pending: Arc<AtomicBool>,
         shallow_dirty: Arc<AtomicBool>,
         fatal_error: Arc<Mutex<Option<String>>>,
@@ -648,7 +635,7 @@ fn run_win_dir_reader(
     filter: Arc<WatchFilter>,
     include_dir_meta: bool,
     stop: Arc<AtomicBool>,
-    tx: mpsc::SyncSender<BatchItem>,
+    tx: Arc<mpsc::SyncSender<BatchItem>>,
     overflow_pending: Arc<AtomicBool>,
     shallow_dirty: Arc<AtomicBool>,
     fatal_error: Arc<Mutex<Option<String>>>,

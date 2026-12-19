@@ -300,7 +300,7 @@ pub fn start_macos_shallow_kqueue(
     filter: Arc<WatchFilter>,
     include_dir_meta: bool,
     stop: Arc<AtomicBool>,
-    tx: mpsc::SyncSender<BatchItem>,
+    tx: Arc<mpsc::SyncSender<BatchItem>>,
     overflow_pending: Arc<AtomicBool>,
     fatal_error: Arc<Mutex<Option<String>>>,
 ) -> Result<MacosShallowKqueue, String> {

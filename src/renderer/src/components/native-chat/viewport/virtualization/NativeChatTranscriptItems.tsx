@@ -1,4 +1,4 @@
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { NativeChatSessionTps } from '../../usage/use-native-chat-tps'
 import { NativeChatWaitingAgentMailRows } from '../../queue/NativeChatWaitingAgentMailRows'
 import { Fragment, useCallback, useMemo, useRef } from 'react'
 import {
@@ -25,6 +25,17 @@ import { NativeChatImageGallery } from '../../media/images/gallery/NativeChatIma
 import type { NativeChatNavigationRequest } from '../navigation/use-native-chat-transcript-navigation'
 import { NativeChatFindLayoutAnchor } from '../find/NativeChatFindLayoutAnchor'
 
+// Select before the memoized row boundary so a live rate change only redraws its own bar.
+function turnReading(slot: NativeChatTranscriptSlot, tps: NativeChatSessionTps | undefined) {
+  if (!tps || slot.kind !== 'message' || !slot.status) {
+    return null
+  }
+  if (slot.status.workedSeconds == null) {
+    return tps.current
+  }
+  return slot.turnKey ? tps.byTurnKey.get(slot.turnKey) : null
+}
+
 /** Mounted rows own their height; only unloaded gaps use cached measurements. */
 export function NativeChatTranscriptItems({
   transcriptKey,
@@ -32,6 +43,7 @@ export function NativeChatTranscriptItems({
   timedRows,
   loadedMessageIds,
   context,
+  tps,
   window,
   isFollowingEnd,
   navigationRequest,
@@ -44,14 +56,13 @@ export function NativeChatTranscriptItems({
   timedRows?: readonly NativeChatTimedRow[]
   loadedMessageIds: ReadonlySet<string>
   context: NativeChatTranscriptRowContext
+  tps?: NativeChatSessionTps
   window: NativeChatTranscriptWindow
   isFollowingEnd: () => boolean
   navigationRequest?: Pick<NativeChatNavigationRequest, 'railJump' | 'revealIndex'>
   newRowsMarker?: NativeChatNewRowsMarkerState
 }): React.JSX.Element {
-  // A streamed text revision draws the same rows, so its keys are its base's.
-  const keySlots = stageBesideStreamedText(slots)
-  const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
+  const rowKeys = window.itemKeys
   const replyReveals = useNativeChatReplyReveals(
     transcriptKey,
     rowKeys,
@@ -118,6 +129,7 @@ export function NativeChatTranscriptItems({
                               : undefined
                           }
                           context={rowContext}
+                          turnTps={turnReading(slot, tps)}
                           newRowsMarker={
                             rowKeys[item.index] === newRowsMarker?.key ? newRowsMarker : undefined
                           }
@@ -162,10 +174,12 @@ export function NativeChatTranscriptItems({
 export function NativeChatWaitingTranscriptItems({
   slots,
   context,
+  tps,
   agentMail = true
 }: {
   slots: readonly NativeChatTranscriptSlot[]
   context: NativeChatTranscriptRowContext
+  tps?: NativeChatSessionTps
   /** Ends with other agents' waiting mail; rows stacked outside a conversation have none. */
   agentMail?: boolean
 }): React.JSX.Element {
@@ -184,6 +198,7 @@ export function NativeChatWaitingTranscriptItems({
             <NativeChatTranscriptRow
               slot={slot}
               context={context}
+              turnTps={turnReading(slot, tps)}
               joinsActivityAbove={nativeChatSlotJoinsActivityAbove({
                 slot,
                 previous: slots[index - 1],

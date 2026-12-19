@@ -328,12 +328,12 @@ export function NativeChatMessageList(props: NativeChatMessageListProps): React.
     latestTurnKey,
     deliveryNotices,
     runtimeContext: props.runtimeContext,
-    tps: props.tps,
     onToggleExpandedTurn: toggleExpandedTurn,
     onOpenSubagent: scope.open,
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff
   })
+  const rowProps = { context: rowContext, tps: props.tps }
 
   return (
     <NativeChatBotHomeScope kickoff={props.botHome} isVisible={isVisible}>
@@ -382,7 +382,7 @@ export function NativeChatMessageList(props: NativeChatMessageListProps): React.
                     slots={slots}
                     timedRows={timedRows}
                     loadedMessageIds={loadedMessageIds}
-                    context={rowContext}
+                    {...rowProps}
                     window={transcriptWindow}
                     isFollowingEnd={transcriptScroll.isFollowingEnd}
                     newRowsMarker={newRows.marker}
@@ -396,7 +396,7 @@ export function NativeChatMessageList(props: NativeChatMessageListProps): React.
                   ) : subagentId === null ? (
                     <NativeChatSwitchingAccountsLine agent={session.agent} />
                   ) : null}
-                  <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+                  <NativeChatWaitingTranscriptItems slots={waitingSlots} {...rowProps} />
                 </NativeChatBotFindUnfoldedContext>
               </NativeChatTranscriptColumn>
             </div>

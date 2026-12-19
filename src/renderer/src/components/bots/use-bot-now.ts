@@ -86,3 +86,8 @@ export function useBotNeedsYouCount(bot: Bot | null, now: Pick<BotNowView, 'need
   usePublishBotNeedsYou(bot, count)
   return count
 }
+
+export function BotNeedsYouPublisher({ bot }: { bot: Bot }): null {
+  useBotNeedsYouCount(bot, useBotNow(bot))
+  return null
+}

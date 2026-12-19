@@ -109,6 +109,18 @@ describe('useNativeChatViewportAlign', () => {
     vi.unstubAllGlobals()
   })
 
+  it('shares stable row keys with the reveal tracker until the virtual order changes', () => {
+    const ids = range('agent-', 240)
+    const { view, show } = mountTranscript(ids)
+    const keys = view.current?.itemKeys
+    expect(keys).toEqual(ids.map((id) => `subagent-head:${id}`))
+    show([...ids])
+    expect(view.current?.itemKeys).toBe(keys)
+    show(ids.toReversed())
+    expect(view.current?.itemKeys).toEqual(keys?.toReversed())
+    show(['new', ...ids])
+    expect(view.current?.itemKeys[0]).toBe('subagent-head:new')
+  })
   it.each([
     [750, 900, 140, 100],
     [900, 750, 100, 140],

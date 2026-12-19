@@ -53,6 +53,36 @@ function sender() {
   return { id: 1, isDestroyed: () => false, send: vi.fn(), on: vi.fn(), removeListener: vi.fn() }
 }
 
+it('skips cancelled batches between edits and preserves both sides of a replacement', async () => {
+  const path = join(worktree, 'document.md')
+  const scratch = join(worktree, 'scratch')
+  const delivered: string[][] = []
+  const listener = {
+    ...sender(),
+    send(channel: string, payload: { events: { kind: string }[] }) {
+      if (channel === 'fs:changed') {
+        delivered.push(payload.events.map((event) => event.kind))
+      }
+    }
+  }
+  await handlers.get('fs:watchWorktree')!({ sender: listener }, { worktreePath: worktree })
+  emit(null, [{ type: 'update', path }])
+  await vi.advanceTimersByTimeAsync(100)
+  for (let i = 0; i < 100; i++) {
+    emit(null, [
+      { type: 'create', path: scratch },
+      { type: 'delete', path: scratch }
+    ])
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  emit(null, [
+    { type: 'delete', path },
+    { type: 'create', path }
+  ])
+  await vi.advanceTimersByTimeAsync(100)
+  expect(delivered).toEqual([['update'], ['delete', 'create']])
+})
+
 it('hands back an edit that was queued or still flushing when the window unwatched', async () => {
   const edit = { type: 'update', path: join(worktree, 'two.md') }
   const handedBack = {

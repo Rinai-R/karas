@@ -527,7 +527,7 @@ pub fn start_linux_inotify(
     filter: Arc<WatchFilter>,
     include_dir_meta: bool,
     stop: Arc<AtomicBool>,
-    tx: mpsc::SyncSender<BatchItem>,
+    tx: Arc<mpsc::SyncSender<BatchItem>>,
     overflow_pending: Arc<AtomicBool>,
     fatal_error: Arc<Mutex<Option<String>>>,
 ) -> Result<(Arc<LinuxInotifyState>, JoinHandle<()>), String> {
@@ -574,31 +574,17 @@ fn send_bounded(
     state: &LinuxInotifyState,
     item: BatchItem,
 ) -> bool {
-    match tx.try_send(item) {
-        Ok(()) => true,
-        Err(mpsc::TrySendError::Full(dropped)) => {
-            match dropped {
-                BatchItem::CrawlNewDir(dir) => state.defer_crawl_dir(dir),
-                BatchItem::Overflow => state.request_full_rescan(),
-                BatchItem::RootDeleted => {
-                    if let Ok(mut guard) = fatal_error.lock() {
-                        *guard = Some("File watcher root was deleted".into());
-                    }
-                }
-                BatchItem::WatchError(message) => {
-                    if let Ok(mut guard) = fatal_error.lock() {
-                        if guard.is_none() {
-                            *guard = Some(message);
-                        }
-                    }
-                }
-                _ => {}
-            }
-            overflow_pending.store(true, Ordering::Release);
-            true
-        }
-        Err(mpsc::TrySendError::Disconnected(_)) => false,
-    }
+    crate::watcher::send_batch(
+        tx,
+        overflow_pending,
+        fatal_error,
+        item,
+        |dropped| match dropped {
+            BatchItem::CrawlNewDir(dir) => state.defer_crawl_dir(dir),
+            BatchItem::Overflow => state.request_full_rescan(),
+            _ => {}
+        },
+    )
 }
 
 struct PendingMove {
@@ -614,7 +600,7 @@ fn run_inotify_reader(
     filter: Arc<WatchFilter>,
     include_dir_meta: bool,
     stop: Arc<AtomicBool>,
-    tx: mpsc::SyncSender<BatchItem>,
+    tx: Arc<mpsc::SyncSender<BatchItem>>,
     overflow_pending: Arc<AtomicBool>,
     fatal_error: Arc<Mutex<Option<String>>>,
 ) {
