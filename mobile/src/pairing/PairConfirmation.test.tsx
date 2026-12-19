@@ -13,7 +13,7 @@ vi.mock('react-native', () => ({
   ScrollView: 'ScrollView',
   KeyboardAvoidingView: 'KeyboardAvoidingView',
   Platform: { OS: 'android' },
-  StyleSheet: { create: (styles: unknown) => styles }
+  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 }
 }))
 vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0 })
@@ -23,8 +23,8 @@ vi.mock(
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 vi.mock('../components/MotionPressable', () => ({ MotionPressable: 'Pressable' }))
-vi.mock('../components/nav-bar/NavBar', () => ({ NavBar: () => null }))
-vi.mock('../components/nav-bar/NavBarButton', () => ({ NavBarButton: () => null }))
+vi.mock('../../modules/orca-glass/src', () => ({ GlassTarget: 'View' }))
+vi.mock('../components/glass/GlassSurface', () => ({ GlassSurface: 'View' }))
 vi.mock('../components/feedback/MobileStateView', () => ({ MobileStateView: () => null }))
 vi.mock('../session/native-chat/MobileNativeChatBackdrop', () => ({
   MobileNativeChatBackdrop: () => null
@@ -90,6 +90,24 @@ async function pressCopy(button: ReactTestInstance) {
   })
 }
 
+it('leaves the backdrop visible behind the verification title without a divider', () => {
+  const root = verify()
+  const title = root.find((node) => node.children.includes('Confirm pairing'))
+  const code = root.findByProps({ accessibilityLabel: '0 1 2 3 4 5 6 7' })
+  for (
+    let node = title.parent;
+    node && !node.findAll((child) => child === code).length;
+    node = node.parent
+  ) {
+    if (typeof node.type === 'string') {
+      const style = Object.assign({}, ...[node.props.style].flat())
+      expect(style.backgroundColor ?? 'transparent').toBe('transparent')
+      expect(style.borderBottomWidth ?? 0).toBe(0)
+    }
+  }
+  expect(root.findByProps({ accessibilityLabel: 'Back' }).props.accessibilityRole).toBe('button')
+})
+
 it('keeps the leading zero and excludes separators and invitation credentials from both copy paths', async () => {
   const root = verify()
   expect(setStringAsync).not.toHaveBeenCalled()
@@ -102,7 +120,7 @@ it('keeps the leading zero and excludes separators and invitation credentials fr
     return true
   })
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const copy = root.findByProps({ accessibilityRole: 'button' })
+  const copy = root.findByProps({ accessibilityLabel: 'Copy' })
   await pressCopy(copy)
   expect(clipboard).toBe('01234567')
   expect(copy.props.accessibilityLabel).toBe('Copied')
@@ -115,7 +133,7 @@ it('keeps the leading zero and excludes separators and invitation credentials fr
 it('allows retry after the pasteboard refuses a write and only confirms an accepted write', async () => {
   const root = verify()
   vi.mocked(setStringAsync).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-  const copy = root.findByProps({ accessibilityRole: 'button' })
+  const copy = root.findByProps({ accessibilityLabel: 'Copy' })
   await pressCopy(copy)
   expect(copy.props.accessibilityLabel).toBe('Copy')
   expect(root.findByProps({ accessibilityRole: 'alert' }).children).toEqual(["Couldn't copy"])
