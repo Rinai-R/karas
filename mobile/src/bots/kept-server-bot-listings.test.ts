@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import type { BotComputerAnswer } from './bot-link-host-reads'
+import { phoneBotSchema } from './host-bots-operations'
+import { hostBotsKey } from './host-bots-read'
 import type { HomeComputerBots } from '../home/bots/home-bots-query'
 import { keepComputerBots } from './kept-computer-bots'
 import {
@@ -11,7 +15,8 @@ import {
   flushKeptBotRecords,
   forgetKeptBots,
   KEEP_SERVER_BOTS_AFTER_MS,
-  keepRecord
+  keepRecord,
+  setKeptBotsRevoked
 } from './kept-server-bot-listings'
 
 const disk = vi.hoisted(() => ({
@@ -47,6 +52,91 @@ vi.mock('./kept-server-bot-store', () => ({
     }
   })
 }))
+
+const local = {
+  pairedHostId: 'host-b',
+  executionHost: LOCAL_EXECUTION_HOST_ID,
+  key: hostBotsKey('host-b')
+} as const
+const server = {
+  pairedHostId: 'host-b',
+  executionHost: 'runtime:studio',
+  key: hostBotsKey('host-b', 'runtime:studio')
+} as const
+const unreadable = { kind: 'unreadable' } as const
+const missingInventory = {
+  ...local,
+  key: hostBotsKey('host-b', 'relay-inventory'),
+  answer: unreadable
+}
+
+function listing(name: string): BotComputerAnswer['answer'] {
+  const bot = phoneBotSchema.parse({
+    id: 'b',
+    name,
+    folder: 'bot',
+    folderWorkspaceId: 'fw-b',
+    agent: 'claude',
+    paused: false,
+    avatar: null,
+    notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
+    members: [],
+    slack: null,
+    linear: null,
+    github: null,
+    google: false
+  })
+  return {
+    kind: 'bots',
+    bots: [bot],
+    hideBotCreated: false,
+    view: DEFAULT_BOT_SIDEBAR_VIEW,
+    enabled: true,
+    takesCreate: true,
+    takesTemplates: true,
+    waits: {},
+    needsYou: {}
+  }
+}
+
+function rooms(name: string): HomeComputerBots['groupsByKey'] {
+  return {
+    [local.key]: [
+      {
+        id: 'room',
+        name,
+        hostId: 'local',
+        revision: 1,
+        folder: 'room',
+        folderWorkspaceId: 'fw-room',
+        createdAt: 1,
+        members: [{ botId: 'b', sessionId: 'session' }],
+        formerSessionIds: [],
+        replyMode: { kind: 'all' }
+      }
+    ]
+  }
+}
+
+function refresh(
+  readAt: number,
+  answers: BotComputerAnswer[],
+  groupsByKey: HomeComputerBots['groupsByKey'] = {}
+) {
+  foldKeptHomeComputer(
+    'host-b',
+    { readAt, answers, groupsByKey, accessRequests: {}, epoch: 'current' },
+    {}
+  )
+}
+
+async function reload() {
+  flushKeptBotRecords()
+  await vi.advanceTimersByTimeAsync(0)
+  forgetKeptBots('host-b')
+  await hydrateKeptHomeComputers(['host-b'])
+  return keptHomeComputers().get('host-b')?.kept
+}
 
 describe('kept bot cache persistence and recovery', () => {
   beforeEach(() => {
@@ -137,6 +227,99 @@ describe('kept bot cache persistence and recovery', () => {
     forgetKeptBots('host-b')
     await hydrateKeptHomeComputers(['host-b'])
     expect(keptHomeComputers().get('host-b')?.kept?.answers).toEqual([saved])
+  })
+
+  it.each(['stale', 'empty'])(
+    'keeps the last successful listing and groups through unlock and reload with %s disk',
+    async (diskState) => {
+      if (diskState === 'stale') {
+        keepComputerBots('host-b', {
+          answers: [{ ...local, answer: listing('Old'), readAt: 500 }],
+          groupsByKey: rooms('Old room'),
+          lastActivity: {}
+        })
+        expect((await reload())?.answers[0]?.answer).toMatchObject({ bots: [{ name: 'Old' }] })
+        forgetKeptBots('host-b')
+      }
+      disk.available = false
+      await hydrateKeptHomeComputers(['host-b'])
+      refresh(1000, [{ ...local, answer: listing('New') }], rooms('New room'))
+      refresh(2000, [{ ...local, answer: unreadable }])
+      const expected = {
+        answers: [{ readAt: 1000, answer: { bots: [{ name: 'New' }] } }],
+        groupsByKey: rooms('New room')
+      }
+      expect(keptHomeComputers().get('host-b')?.kept).toMatchObject(expected)
+      disk.available = true
+      await hydrateKeptHomeComputers(['host-b'], true)
+      expect.soft(keptHomeComputers().get('host-b')?.kept).toMatchObject(expected)
+      expect(await reload()).toMatchObject(expected)
+    }
+  )
+
+  it('fills only missing answers from disk and keeps an explicit group removal during retry', async () => {
+    const offline = { ...server, answer: listing('Offline'), readAt: 500 }
+    keepComputerBots('host-b', {
+      answers: [{ ...local, answer: listing('Old'), readAt: 500 }, offline],
+      groupsByKey: rooms('Removed'),
+      lastActivity: {}
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    forgetKeptBots('host-b')
+    disk.available = false
+    await hydrateKeptHomeComputers(['host-b'])
+    refresh(
+      1000,
+      [
+        { ...local, answer: listing('New') },
+        { ...server, answer: unreadable }
+      ],
+      { [local.key]: [] }
+    )
+    disk.available = true
+    const retry = hydrateKeptHomeComputers(['host-b'], true)
+    refresh(2000, [{ ...local, answer: unreadable }, missingInventory])
+    await retry
+    expect(await reload()).toMatchObject({
+      answers: [{ readAt: 1000, answer: { bots: [{ name: 'New' }] } }, offline],
+      groupsByKey: { [local.key]: [] }
+    })
+  })
+
+  it('does not resurrect a replaced installation or a removed server after a later inventory failure', async () => {
+    keepComputerBots('host-b', {
+      answers: [local, server].map((entry) => ({
+        ...entry,
+        installationId: 'old',
+        answer: listing('Old'),
+        readAt: 500
+      })),
+      groupsByKey: rooms('Old'),
+      lastActivity: {}
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    forgetKeptBots('host-b')
+    disk.available = false
+    await hydrateKeptHomeComputers(['host-b'])
+    refresh(1000, [{ ...local, installationId: 'new', answer: unreadable }])
+    refresh(2000, [{ ...local, answer: unreadable }, missingInventory])
+    disk.available = true
+    await hydrateKeptHomeComputers(['host-b'], true)
+    expect(await reload()).toMatchObject({ answers: [], groupsByKey: {} })
+  })
+
+  it('discards locked results when access is revoked during unlock', async () => {
+    disk.available = false
+    await hydrateKeptHomeComputers(['host-b'])
+    refresh(1000, [{ ...local, answer: listing('New') }], rooms('New room'))
+    disk.available = true
+    const retry = hydrateKeptHomeComputers(['host-b'], true)
+    setKeptBotsRevoked('host-b', true)
+    await retry
+    flushKeptBotRecords()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(keptHomeComputers().has('host-b')).toBe(false)
+    expect(disk.writes).toEqual([])
   })
 
   it('retries an identical first copy after a failed write', async () => {
