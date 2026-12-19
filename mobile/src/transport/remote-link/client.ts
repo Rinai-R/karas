@@ -6,6 +6,7 @@ import type {
   RemoteTokens
 } from '../../../../src/shared/remote-runtime/remote-link/contract'
 import { openRemoteControl } from '../../../../src/shared/remote-runtime/remote-link/control'
+import type { RemoteDiagnostics } from '../../../../src/shared/remote-runtime/remote-link/diagnostics'
 import { createRemoteStreams } from '../../../../src/shared/remote-runtime/remote-link/streams'
 import { createRemoteRtc } from './rtc'
 
@@ -43,7 +44,7 @@ function controlSocket(url: string): RemoteControlSocket {
   return socket
 }
 
-function dial(binding: RemoteBinding, saveTokens: SaveTokens) {
+function dial(binding: RemoteBinding, saveTokens: SaveTokens, diagnose?: RemoteDiagnostics) {
   const id = binding.local.deviceId
   let current: Connection | undefined
   let stopped = false
@@ -58,6 +59,7 @@ function dial(binding: RemoteBinding, saveTokens: SaveTokens) {
       binding,
       saveTokens,
       role: 'client',
+      diagnose,
       dialDeadlineMs,
       socket: controlSocket,
       rtc: createRemoteRtc,
@@ -155,7 +157,8 @@ export async function openRemoteStream(
   binding: RemoteBinding,
   saveTokens: SaveTokens,
   onPath: (path: RemotePath) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  diagnose?: RemoteDiagnostics
 ): Promise<RemoteStream> {
   if (signal.aborted) {
     throw new Error('CONNECTION_CANCELLED')
@@ -177,7 +180,7 @@ export async function openRemoteStream(
       throw new Error('PEER_IDENTITY_MISMATCH')
     }
   } else {
-    client = dial(binding, saveTokens)
+    client = dial(binding, saveTokens, diagnose)
     clients.set(id, client)
   }
   return client.open(signal, onPath)

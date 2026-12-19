@@ -175,6 +175,10 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
+      "title": "Confirmar vinculación",
+      "checkIdentity": "Comprueba la dirección y la huella digital de la clave. Vincula solo ordenadores de confianza.",
+      "confirmAndPair": "Confirmar y vincular",
+      "mismatch": "No coincide, volver",
       "remoteServer": "Servidor de acceso remoto",
       "remoteConsent": "Permite que este servidor conecte tus dispositivos cuando la red local no esté disponible. El tráfico seguirá cifrado de extremo a extremo.",
       "enableRemote": "Vincular con acceso remoto",
@@ -2942,6 +2946,10 @@
     }
   },
   "home": {
+    "conversation": {
+      "pending": "Pendientes: {{count}}",
+      "running": "En curso"
+    },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Descartar la actualización de Orca {{version}}",
       "update": "Actualizar",

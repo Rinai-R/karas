@@ -14,7 +14,7 @@ export function PairingPage(props: {
   title: string
   icon: LucideIcon
   heading: string
-  message: string
+  message?: string
   onBack: () => void
   children: ReactNode
 }) {
@@ -52,7 +52,7 @@ export function PairingPage(props: {
         <Text style={styles.heading} accessibilityRole="header">
           {props.heading}
         </Text>
-        <Text style={styles.message}>{props.message}</Text>
+        {props.message ? <Text style={styles.message}>{props.message}</Text> : null}
         {props.children}
       </ScrollView>
     </KeyboardAvoidingView>

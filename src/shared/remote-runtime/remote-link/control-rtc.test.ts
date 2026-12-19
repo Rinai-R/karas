@@ -144,6 +144,21 @@ it('classifies the selected pair, including TURN on only the remote side', () =>
     ['b', { candidateType: 'relay' }]
   ])
   expect(nominatedPath(stats)).toBe('turn')
+  const diagnose = vi.fn()
+  const competing = new Map<string, unknown>([
+    [
+      'stale',
+      { type: 'candidate-pair', nominated: true, localCandidateId: 'a', remoteCandidateId: 'a' }
+    ],
+    ...stats
+  ])
+  competing.set('a', { candidateType: 'host', address: '192.0.2.1', usernameFragment: 'private' })
+  expect(nominatedPath(competing, diagnose)).toBe('turn')
+  expect(diagnose).toHaveBeenCalledExactlyOnceWith({
+    event: 'pair',
+    local: 'host',
+    remote: 'relay'
+  })
   stats.set('b', { candidateType: 'srflx' })
   expect(nominatedPath(stats)).toBe('p2p')
   stats.delete('transport')

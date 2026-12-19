@@ -1,3 +1,5 @@
+import type { RemoteDiagnostics } from './diagnostics'
+
 export const DEFAULT_REMOTE_SERVER = 'https://dsh.r2049.cn'
 
 export type RemotePath = 'p2p' | 'turn' | 'relay'
@@ -47,6 +49,7 @@ export type RemoteSignal = {
   payload: Record<string, unknown>
 }
 export type RemoteRtcFactory = (options: {
+  diagnose?: RemoteDiagnostics
   role: 'host' | 'client'
   mode: 'p2p' | 'turn'
   iceServers: { urls: string[]; username?: string; credential?: string }[]
@@ -67,6 +70,7 @@ export type RemoteControlSocket = {
   onClose: (code?: number, reason?: string) => void
 }
 export type RemoteOptions = {
+  diagnose?: RemoteDiagnostics
   binding: RemoteBinding
   role: 'host' | 'client'
   saveTokens: (tokens: RemoteTokens) => Promise<void>

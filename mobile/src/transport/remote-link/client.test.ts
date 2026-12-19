@@ -13,6 +13,11 @@ import {
 } from '../../../../src/shared/remote-runtime/remote-link/pairing-encoding'
 import { newIdentity } from '../../../../src/shared/remote-runtime/remote-link/pairing-wire'
 import { closeRemoteClient, openRemoteStream } from './client'
+import { dialRemote } from './dial'
+import { connect } from '../rpc/direct-rpc-connect'
+import { FakeSession } from '../connection/mobile-endpoint-supervisor-test-fakes'
+
+vi.mock('../rpc/direct-rpc-connect', () => ({ connect: vi.fn() }))
 
 vi.mock('./rtc', () => ({
   createRemoteRtc: () => ({ receive: vi.fn(), send: vi.fn(), close: vi.fn() })
@@ -113,6 +118,30 @@ it('completes an encrypted relay dial after slow admission, slow ICE and a stall
     const [stream] = await Promise.all([dial, vi.advanceTimersByTimeAsync(65_000)])
     expect(selections).toEqual([{ transport: 'relay', elapsed: 55_000 }])
     expect(onPath).toHaveBeenCalledExactlyOnceWith('relay')
+    // A second RPC consumer can be replaced during migration while the original still has subscribers.
+    const cancelled = new AbortController()
+    const second = new FakeSession('connected')
+    second.close.mockImplementation(() => cancelled.abort())
+    vi.mocked(connect).mockReturnValue(second)
+    const candidate = dialRemote({
+      host: { endpoint: 'ws://localhost', deviceToken: 'local', publicKeyB64: 'key' },
+      binding,
+      saveTokens: vi.fn(),
+      options: {},
+      onLog: vi.fn(),
+      onTerminal: vi.fn()
+    })
+    const opts = vi.mocked(connect).mock.calls[0]?.[3]
+    if (!opts || typeof opts === 'function' || !opts.openStream) {
+      throw new Error('Expected a stream transport')
+    }
+    await opts.openStream(cancelled.signal)
+    const closed = vi.fn()
+    stream.onClose = closed
+    candidate.close()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(closed).not.toHaveBeenCalled()
+    stream.send('still connected')
     stream.close()
   } finally {
     closeRemoteClient(local.deviceId)

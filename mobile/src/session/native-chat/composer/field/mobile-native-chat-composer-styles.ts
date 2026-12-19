@@ -54,7 +54,7 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, sch
     paddingHorizontal: COMPOSER_PILL_GAP,
     paddingBottom: COMPOSER_PILL_GAP
   },
-  // Idle and empty: one 48 pt capsule of +, the field and the send slot.
+  // The 48 pt capsule keeps the same controls on focus.
   barContentPill: { paddingTop: COMPOSER_PILL_GAP },
   // Optical horizontal inset for expanded field, context line, and attachments inside the 24 pt top corners.
   expandedInset: { paddingHorizontal: spacing.xs },
@@ -64,6 +64,9 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, sch
     top: PILL_FIELD_TOP,
     // Over the action row, whose leading side would otherwise take the field's taps.
     zIndex: 1
+  },
+  pillFieldWithOptions: {
+    left: 2 * (COMPOSER_PILL_GAP + COMPOSER_CONTROL_SIZE) + spacing.sm
   },
   pillPlaceholder: {
     position: 'absolute',

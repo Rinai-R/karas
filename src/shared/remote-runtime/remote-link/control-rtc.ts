@@ -11,7 +11,7 @@ export type Negotiation = {
   close(): void
 }
 
-type Settings = Pick<RemoteOptions, 'rtc' | 'role' | 'dialDeadlineMs'> & {
+type Settings = Pick<RemoteOptions, 'rtc' | 'role' | 'dialDeadlineMs' | 'diagnose'> & {
   paths: RemotePath[]
   timeout: number
   ice(signal: AbortSignal): Promise<IceServers>
@@ -94,6 +94,7 @@ export function negotiateTransport(settings: Settings): Negotiation {
       return fallback()
     }
     const created = rtc({
+      diagnose: settings.diagnose,
       role,
       mode: direct ? 'p2p' : 'turn',
       iceServers,

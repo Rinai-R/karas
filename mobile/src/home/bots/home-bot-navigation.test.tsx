@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
+import { HostProtocolGate } from '../../components/host-connection/HostProtocolGate'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { MobileHomeBotsTab } from '../tabs/MobileHomeBotsTab'
 import { NEW_HOME_BOTS_SEARCH, type HomeBotsSearch } from '../tabs/MobileHomeBotsBottomBar'
@@ -185,8 +186,10 @@ function openActivity(current: ConversationBot) {
       node.props.accessibilityRole === 'button' &&
       node.findAll((child) => child.children.includes(status)).length > 0
   )
+  const chat = root.findByType(HostProtocolGate)
+  const readingOrder = root.findAll((node) => node === activity || node === chat)
   act(() => activity.props.onPress())
-  return destination
+  return { destination, beforeChat: readingOrder[0] === activity }
 }
 
 it.each([{ items: 1 }, { access: true }])(
@@ -194,18 +197,21 @@ it.each([{ items: 1 }, { access: true }])(
   (facts) => {
     const current = row(facts)
     expect(current.needsYou).toBe(1)
-    expect(openActivity(current)).toBe('bot-items')
+    expect(openActivity(current)).toEqual({ destination: 'bot-items', beforeChat: true })
   }
 )
 
 it('keeps a pending item reachable alongside a worker approval', () => {
-  expect(openActivity(row({ items: 1, permission: 1 }))).toBe('bot-items')
+  expect(openActivity(row({ items: 1, permission: 1 }))).toEqual({
+    destination: 'bot-items',
+    beforeChat: true
+  })
 })
 
 it.each([{ working: 1 }, { permission: 1 }])(
   'opens the workspace for worker-only activity %o',
   (facts) => {
-    expect(openActivity(row(facts))).toBe('workspace')
+    expect(openActivity(row(facts))).toEqual({ destination: 'workspace', beforeChat: true })
   }
 )
 

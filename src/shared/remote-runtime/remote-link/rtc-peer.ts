@@ -1,5 +1,6 @@
 import type { RemoteRtcFactory, RemoteSignal } from './contract'
 import { nominatedPath } from './rtc-path'
+import { peerState, type CloseSource } from './diagnostics'
 
 type Options = Parameters<RemoteRtcFactory>[0]
 type Description = { type: 'offer' | 'answer'; sdp: string }
@@ -80,24 +81,33 @@ export function attachRtcPeer<C extends Channel>(
   let closed = false
   let opened = false
   let channel: C | undefined
+  let disconnected: ReturnType<typeof setTimeout> | undefined
+  const { diagnose } = options
   let localSent = false
   let remoteReceived = false
   let candidateCount = 0
   const localIce: Candidate[] = []
   const remoteIce: Candidate[] = []
 
-  function close(): void {
+  function close(reason: CloseSource = 'local-close'): void {
     if (closed) {
       return
     }
     closed = true
+    clearTimeout(disconnected)
+    diagnose?.({
+      event: 'channel',
+      state: 'closed',
+      reason,
+      bufferedAmount: channel?.bufferedAmount ?? 0
+    })
     channel?.close()
     void peer.close()
   }
 
-  function fail(): void {
+  function fail(reason: CloseSource = 'negotiation-failed'): void {
     if (!closed) {
-      close()
+      close(reason)
       options.onClose()
     }
   }
@@ -105,23 +115,31 @@ export function attachRtcPeer<C extends Channel>(
   function open(): void {
     if (!closed && !opened) {
       opened = true
-      if (
-        !client ||
-        options.mode === 'turn' ||
-        !options.iceServers.some((server) => server.credential)
-      ) {
+      diagnose?.({ event: 'channel', state: 'open', bufferedAmount: channel?.bufferedAmount ?? 0 })
+      const needsPath =
+        client && options.mode !== 'turn' && options.iceServers.some((server) => server.credential)
+      if (!needsPath) {
         options.onOpen(options.mode)
-        return
       }
-      void peer
-        .getStats()
-        .then(nominatedPath)
-        .then((path) => {
-          if (!closed) {
-            options.onOpen(path)
-          }
-        })
-        .catch(fail)
+      // Only mixed-route initiators need stats to proceed. Observing a fixed route must never delay it.
+      if (!closed && (needsPath || diagnose)) {
+        void peer
+          .getStats()
+          .then((report) => {
+            if (closed) {
+              return
+            }
+            const path = nominatedPath(report, diagnose)
+            if (needsPath) {
+              options.onOpen(path)
+            }
+          })
+          .catch(() => {
+            if (needsPath) {
+              fail()
+            }
+          })
+      }
     }
   }
 
@@ -143,8 +161,8 @@ export function attachRtcPeer<C extends Channel>(
       next.binaryType = 'arraybuffer'
     }
     next.addEventListener('open', open)
-    next.addEventListener('close', fail)
-    next.addEventListener('error', fail)
+    next.addEventListener('close', () => fail('remote-close'))
+    next.addEventListener('error', () => fail('channel-error'))
     next.addEventListener('message', ({ data }) => {
       if (closed) {
         return
@@ -162,15 +180,26 @@ export function attachRtcPeer<C extends Channel>(
     }
   }
 
-  function checkState(): void {
-    for (const state of [peer.connectionState, peer.iceConnectionState]) {
-      if (state === 'failed' || state === 'disconnected' || state === 'closed') {
-        fail()
-      }
+  function checkState(event: 'ice' | 'connection'): void {
+    if (closed) {
+      return
+    }
+    const { connectionState, iceConnectionState } = peer
+    diagnose?.({ event, state: peerState(event === 'ice' ? iceConnectionState : connectionState) })
+    if (iceConnectionState === 'failed' || connectionState === 'failed') {
+      fail('ice-failed')
+    } else if (iceConnectionState === 'closed' || connectionState === 'closed') {
+      fail('remote-close')
+    } else if (connectionState === 'disconnected' || iceConnectionState === 'disconnected') {
+      // Both state machines can report the same radio handoff. Share one bounded recovery window.
+      disconnected ??= setTimeout(() => fail('local-timeout'), 8_000)
+    } else {
+      clearTimeout(disconnected)
+      disconnected = undefined
     }
   }
-  peer.addEventListener('connectionstatechange', checkState)
-  peer.addEventListener('iceconnectionstatechange', checkState)
+  peer.addEventListener('connectionstatechange', () => checkState('connection'))
+  peer.addEventListener('iceconnectionstatechange', () => checkState('ice'))
   peer.addEventListener('datachannel', ({ channel }) => attach(channel))
 
   function sendIce({ candidate, sdpMid, sdpMLineIndex }: Candidate): void {
@@ -255,7 +284,11 @@ export function attachRtcPeer<C extends Channel>(
     }
   }
 
-  let pending = client ? Promise.resolve().then(publishDescription).catch(fail) : Promise.resolve()
+  let pending = client
+    ? Promise.resolve()
+        .then(publishDescription)
+        .catch(() => fail())
+    : Promise.resolve()
   return {
     receive(frame) {
       if (closed) {
@@ -265,22 +298,20 @@ export function attachRtcPeer<C extends Channel>(
         fail()
         return
       }
-      pending = pending.then(() => receive(frame)).catch(fail)
+      pending = pending.then(() => receive(frame)).catch(() => fail())
     },
     send(data) {
-      if (
-        closed ||
-        channel?.readyState !== 'open' ||
-        channel.bufferedAmount + data.byteLength > MAX_BUFFERED_BYTES
-      ) {
-        fail()
-        return
+      if (closed || channel?.readyState !== 'open') {
+        return fail('channel-error')
+      }
+      if (channel.bufferedAmount + data.byteLength > MAX_BUFFERED_BYTES) {
+        return fail('buffer-full')
       }
       try {
         sendBinary(channel, data)
       } catch {
         // A failed send loses a Noise nonce. This pipe cannot carry another frame.
-        fail()
+        fail('channel-error')
       }
     },
     close

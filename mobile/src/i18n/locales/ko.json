@@ -171,6 +171,10 @@
       "missingCode": "페어링 코드가 없습니다."
     },
     "pairConfirm": {
+      "title": "페어링 확인",
+      "checkIdentity": "주소와 키 지문을 확인하세요. 신뢰할 수 있는 컴퓨터와만 페어링하세요.",
+      "confirmAndPair": "확인 후 페어링",
+      "mismatch": "일치하지 않아 돌아가기",
       "remoteServer": "원격 접속 서버",
       "remoteConsent": "로컬 네트워크를 사용할 수 없을 때 이 서버를 통한 기기 연결을 허용합니다. 모든 통신은 종단 간 암호화됩니다.",
       "enableRemote": "원격 접속을 허용하고 페어링",
@@ -2867,6 +2871,10 @@
     }
   },
   "home": {
+    "conversation": {
+      "pending": "확인 대기 {{count}}건",
+      "running": "실행 중"
+    },
     "bots": {
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "offServerBody": "봇을 켜려면 {{desktop}}에서 Orca를 열고 설정 › Bots › {{host}}에서 봇 활성화로 이동하세요.",

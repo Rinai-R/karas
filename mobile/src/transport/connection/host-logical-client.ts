@@ -57,6 +57,10 @@ export function openHostLogicalClient(
   let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(AppState.currentState === 'active', false)
   const appStateSubscription = AppState.addEventListener('change', (state) => {
+    // A system overlay can interrupt the app without backgrounding it. Keep the remote stream intact.
+    if (host.remoteAccess && state === 'inactive') {
+      return
+    }
     if (state === 'background') {
       wasBackgrounded = true
     }
@@ -93,6 +97,10 @@ export function openHostLogicalClient(
   logical.notifyDemand = () => endpointLifecycle.demand?.()
   const notifyLogicalForeground = logical.notifyForeground
   logical.notifyForeground = (reason = 'focus') => {
+    // Queued page focus must not reopen a suspended link. The native resume nudge can precede our listener.
+    if (host.remoteAccess && wasBackgrounded && AppState.currentState !== 'active') {
+      return
+    }
     // Foreground nudges probe/replace; re-entering setForeground would suspend healthy relays.
     endpointLifecycle.nudge(reason)
     notifyLogicalForeground(reason)

@@ -171,6 +171,10 @@
       "missingCode": "Eşleştirme kodu eksik"
     },
     "pairConfirm": {
+      "title": "Eşleştirmeyi onayla",
+      "checkIdentity": "Adresi ve anahtar parmak izini kontrol edin. Yalnızca güvendiğiniz bir bilgisayarla eşleştirin.",
+      "confirmAndPair": "Onayla ve eşleştir",
+      "mismatch": "Bilgiler eşleşmiyor, geri dön",
       "remoteServer": "Uzaktan erişim sunucusu",
       "remoteConsent": "Yerel ağ kullanılamadığında bu sunucunun cihazlarınızı bağlamasına izin verin. Trafik uçtan uca şifreli kalır.",
       "enableRemote": "Uzaktan erişimle eşleştir",
@@ -2871,6 +2875,10 @@
     }
   },
   "home": {
+    "conversation": {
+      "pending": "{{count}} bekleyen onay",
+      "running": "Çalışıyor"
+    },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Orca {{version}} güncellemesini gizle",
       "title": "Orca {{version}} sürümü mevcut",

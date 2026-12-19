@@ -53,7 +53,7 @@ export class DirectRpcClient implements RpcClient {
     serverPublicKeyB64: string,
     private readonly options: ConnectOptions
   ) {
-    this.tailnetEndpoint = isTailscaleEndpoint(endpoint)
+    this.tailnetEndpoint = !options.openStream && isTailscaleEndpoint(endpoint)
     this.connectionLog = new DirectConnectionLog(endpoint, options.onLog)
     this.reconnect = new RpcClientReconnectSchedule({
       tailnetEndpoint: this.tailnetEndpoint,
@@ -81,7 +81,7 @@ export class DirectRpcClient implements RpcClient {
       sendFrame: (frame) => this.sendFrame(frame)
     })
     this.liveness = new RpcSessionLivenessWatchdog({
-      transport: 'direct',
+      transport: options.openStream ? 'remote' : 'direct',
       isLinkBusy: (framesArrived) => framesArrived,
       voluntaryProbeMinIntervalMs: DIRECT_FOREGROUND_PROBE_MIN_INTERVAL_MS,
       sendProbe: (identity, id) => identity === this.livenessSession && this.sendLivenessProbe(id),
@@ -178,14 +178,16 @@ export class DirectRpcClient implements RpcClient {
         this.reconnect.noteConnectedAppResume()
         this.liveness.probeAfterBackground(
           this.livenessSession,
-          this.tailnetEndpoint ? DECISIVE_PROBE_TIMEOUT_MS : LAN_RESUME_PROBE_TIMEOUT_MS
+          this.tailnetEndpoint || this.options.openStream
+            ? DECISIVE_PROBE_TIMEOUT_MS
+            : LAN_RESUME_PROBE_TIMEOUT_MS
         )
       } else if (this.livenessSession) {
         const networkChange = reason === 'network-change'
         this.liveness.probeNow(
           this.livenessSession,
           networkChange ? DECISIVE_PROBE_TIMEOUT_MS : null,
-          networkChange && this.tailnetEndpoint ? TAILNET_NETWORK_CHANGE_PROBE_LIMIT : 1
+          networkChange && this.tailnetEndpoint ? TAILNET_NETWORK_CHANGE_PROBE_LIMIT : undefined
         )
       }
       return
@@ -207,7 +209,13 @@ export class DirectRpcClient implements RpcClient {
     if (this.intentionallyClosed || !this.reconnect.canRetryFromHint(reason, dialAgeMs)) {
       return
     }
-    if (reason !== 'focus' && dialing && isStaleForegroundDial(state, dialAgeMs, followUp)) {
+    // A remote dial negotiates ICE and fallback under its own deadline. LAN's stale-socket cutoff can restart it mid-flight.
+    if (
+      !this.options.openStream &&
+      reason !== 'focus' &&
+      dialing &&
+      isStaleForegroundDial(state, dialAgeMs, followUp)
+    ) {
       this.socketClose.forceClose(dialing, { scheduleReconnect: false })
     }
     const currentState = this.getState()

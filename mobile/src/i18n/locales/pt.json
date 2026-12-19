@@ -175,6 +175,10 @@
       "missingCode": "Código de pareamento ausente"
     },
     "pairConfirm": {
+      "title": "Confirmar pareamento",
+      "checkIdentity": "Confira o endereço e a impressão digital da chave. Pareie apenas com computadores de confiança.",
+      "confirmAndPair": "Confirmar e parear",
+      "mismatch": "Os dados não conferem, voltar",
       "remoteServer": "Servidor de acesso remoto",
       "remoteConsent": "Permita que este servidor conecte seus dispositivos quando a rede local estiver indisponível. O tráfego continua criptografado de ponta a ponta.",
       "enableRemote": "Parear com acesso remoto",
@@ -2942,6 +2946,10 @@
     }
   },
   "home": {
+    "conversation": {
+      "pending": "Pendências: {{count}}",
+      "running": "Em andamento"
+    },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Descartar atualização do Orca {{version}}",
       "title": "Orca {{version}} está disponível",

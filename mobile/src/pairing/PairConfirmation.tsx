@@ -28,6 +28,7 @@ import { PAIRING_SUCCESS_HOLD_MS, PairingProgress, waitForBeat } from './pairing
 import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
 import { getPairingFailureMessage } from './pairing-failure-message'
 import { PairingPage, pairingStylesSheet } from './PairingPage'
+import { PairVerification } from './PairVerification'
 
 type Status = 'awaiting-confirm' | 'connecting' | 'error'
 
@@ -252,23 +253,23 @@ export function PairConfirmation({
                 {peerIdentity.fingerprint}
               </Text>
             </View>
+            {remote ? (
+              <View style={[page.identity, page.separated]}>
+                <Text style={page.hint}>
+                  {t('app.pairConfirm.remoteServer', 'Remote access server')}
+                </Text>
+                <Text selectable style={page.endpoint}>
+                  {remote.server}
+                </Text>
+                <Text style={page.hint}>
+                  {t(
+                    'app.pairConfirm.remoteConsent',
+                    'Allow this server to connect your devices when the local network is unavailable. Traffic stays end-to-end encrypted.'
+                  )}
+                </Text>
+              </View>
+            ) : null}
           </View>
-          {remote ? (
-            <View style={[page.identity, page.separated]}>
-              <Text style={page.hint}>
-                {t('app.pairConfirm.remoteServer', 'Remote access server')}
-              </Text>
-              <Text selectable style={page.endpoint}>
-                {remote.server}
-              </Text>
-              <Text style={page.hint}>
-                {t(
-                  'app.pairConfirm.remoteConsent',
-                  'Allow this server to connect your devices when the local network is unavailable. Traffic stays end-to-end encrypted.'
-                )}
-              </Text>
-            </View>
-          ) : null}
           <View style={page.actions}>
             <MotionPressable
               accessibilityRole="button"
@@ -291,25 +292,25 @@ export function PairConfirmation({
       </View>
     )
   } else if (resolvedStatus === 'connecting') {
+    if (verification && remote) {
+      return (
+        <View ref={setPairConfirmRootRef} style={styles.container}>
+          <PairVerification
+            key={verification}
+            code={verification}
+            server={remote.server}
+            onBack={cancel}
+          />
+        </View>
+      )
+    }
     body = (
       <View style={[styles.centered, { paddingBottom: insets.bottom }]}>
-        {verification && remote ? (
-          <View style={page.identity} accessibilityLiveRegion="polite">
-            <Text style={page.heading}>
-              {t('app.pairConfirm.verifyRemote', 'Enter this code on your computer')}
-            </Text>
-            <Text style={page.fingerprint} accessibilityLabel={verification.split('').join(' ')}>
-              {verification.slice(0, 4)} {verification.slice(4)}
-            </Text>
-            <Text style={page.hint}>{remote.server}</Text>
-          </View>
-        ) : (
-          <PairingProgress
-            succeeded={paired}
-            connectingLabel={t('app.pairConfirm.connecting', 'Connecting…')}
-            labelStyle={styles.connectingText}
-          />
-        )}
+        <PairingProgress
+          succeeded={paired}
+          connectingLabel={t('app.pairConfirm.connecting', 'Connecting…')}
+          labelStyle={styles.connectingText}
+        />
       </View>
     )
   } else {

@@ -2,8 +2,9 @@ import { useCallback, useRef } from 'react'
 
 export type KeyboardPersistingTaps = 'always' | 'handled'
 
-// Why: native and test renderers have no DOM, so reaching HTMLElement there throws.
-const hasDom = (): boolean => typeof HTMLElement !== 'undefined'
+// Fabric exposes HTMLElement for native views, but only the browser has HTML form controls.
+const hasDom = (): boolean =>
+  typeof HTMLInputElement !== 'undefined' && typeof HTMLTextAreaElement !== 'undefined'
 
 export function isTextField(element: Element | null): boolean {
   if (!hasDom() || !(element instanceof HTMLElement)) {

@@ -223,14 +223,6 @@ export function BotConversation(props: Props) {
           </GlassSurface>
         </MotionPressable>
       </View>
-      <HostProtocolGate hostId={bot.pairedHostId}>
-        <HomeChat
-          bot={bot}
-          client={props.client}
-          onDirectory={props.onDirectory}
-          onOpenPane={onOpenPane}
-        />
-      </HostProtocolGate>
       {!keyboard && (running > 0 || bot.needsYou > 0) && (
         <MotionPressable
           accessibilityRole="button"
@@ -239,14 +231,24 @@ export function BotConversation(props: Props) {
             bot.needsYou > workerApprovals ? () => onOpenPane(BOT_ITEMS_OPEN_PANE_KEY) : onWorkspace
           }
         >
-          <Activity size={16} color={signal} />
-          <Text numberOfLines={1} style={styles.meta}>
-            {status(bot, t)}
-            {bot.preview ? ` · ${bot.preview}` : ''}
-          </Text>
-          <ChevronRight size={14} color={colors.textSecondary} />
+          <View style={styles.activityPill}>
+            <Activity size={15} color={colors.textSecondary} />
+            <Text numberOfLines={1} style={styles.activityText}>
+              {status(bot, t)}
+              {bot.preview ? <Text style={styles.meta}>{` · ${bot.preview}`}</Text> : null}
+            </Text>
+            <ChevronRight size={14} color={colors.textSecondary} />
+          </View>
         </MotionPressable>
       )}
+      <HostProtocolGate hostId={bot.pairedHostId}>
+        <HomeChat
+          bot={bot}
+          client={props.client}
+          onDirectory={props.onDirectory}
+          onOpenPane={onOpenPane}
+        />
+      </HostProtocolGate>
       <BotPicker {...props} visible={menu === 'switch'} onClose={close} />
       <ActionSheetModal
         visible={menu === 'more'}
