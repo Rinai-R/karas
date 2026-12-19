@@ -40,6 +40,7 @@ let tree: ReactTestRenderer
 
 afterEach(() => {
   act(() => tree.unmount())
+  vi.useRealTimers()
   vi.clearAllMocks()
 })
 
@@ -100,9 +101,15 @@ it('keeps the leading zero and excludes separators and invitation credentials fr
     clipboard = value
     return true
   })
-  await pressCopy(root.findByProps({ accessibilityRole: 'button' }))
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const copy = root.findByProps({ accessibilityRole: 'button' })
+  await pressCopy(copy)
   expect(clipboard).toBe('01234567')
-  expect(root.findByProps({ accessibilityRole: 'button' }).props.accessibilityLabel).toBe('Copied')
+  expect(copy.props.accessibilityLabel).toBe('Copied')
+  act(() => {
+    vi.advanceTimersByTime(2000)
+  })
+  expect(copy.props.accessibilityLabel).toBe('Copy')
 })
 
 it('allows retry after the pasteboard refuses a write and only confirms an accepted write', async () => {

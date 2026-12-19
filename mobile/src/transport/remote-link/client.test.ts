@@ -62,6 +62,7 @@ it('completes an encrypted relay dial after slow admission, slow ICE and a stall
       })
     )
   })
+  const socketClosed = vi.fn()
   class ControlSocket {
     static OPEN = 1
     readyState = 1
@@ -108,7 +109,7 @@ it('completes an encrypted relay dial after slow admission, slow ICE and a stall
       }
     }
 
-    close() {}
+    close = socketClosed
   }
   vi.stubGlobal('WebSocket', ControlSocket)
   const onPath = vi.fn()
@@ -143,6 +144,18 @@ it('completes an encrypted relay dial after slow admission, slow ICE and a stall
     expect(closed).not.toHaveBeenCalled()
     stream.send('still connected')
     stream.close()
+    // Reopening in the same turn must cancel the pending teardown of the last stream.
+    const replacement = await openRemoteStream(
+      binding,
+      vi.fn(),
+      onPath,
+      new AbortController().signal
+    )
+    expect(socketClosed).not.toHaveBeenCalled()
+    replacement.send('replacement')
+    replacement.close()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(socketClosed).toHaveBeenCalledTimes(1)
   } finally {
     closeRemoteClient(local.deviceId)
   }

@@ -26,9 +26,10 @@ it('requires consecutive remote probe failures after a late authenticated reply'
     vi.advanceTimersByTime(5_000)
     watchdog.noteAuthenticatedInbound(session)
     watchdog.noteProbeReply(session, sent[0]!)
-    vi.advanceTimersByTime(4_000)
+    // Count both silent windows from the authenticated frame, not from the earlier probe.
+    vi.advanceTimersByTime(2 * DECISIVE_PROBE_TIMEOUT_MS - 1)
     expect(disconnected).toBe(false)
-    vi.advanceTimersByTime(4_000)
+    vi.advanceTimersByTime(1)
     expect(disconnected).toBe(true)
   } finally {
     watchdog.stop(session)

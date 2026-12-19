@@ -6,6 +6,28 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+it('distinguishes a suspended session from transport failures and missed heartbeats', () => {
+  const store = createConnectionLogStore()
+  const log = mobileRemoteDiagnostics((entry) => store.append('phone', entry))
+  log({ event: 'link', state: 'connected', path: 'turn' })
+  log({ event: 'suspended', reason: 'app-background' })
+  log({ event: 'link', state: 'closed', reason: 'local-close' })
+  log({ event: 'heartbeat', missed: 0, rttMs: 16, intervalMs: 25000 })
+  log({ event: 'heartbeat', missed: 1, intervalMs: 25000 })
+  log({ event: 'turn', state: 'channel-failed' })
+  log({ event: 'turn', state: 'expired' })
+  log({ event: 'ice', state: 'disconnected' })
+  expect(store.get('phone').slice(1)).toMatchObject([
+    { level: 'info', message: 'remote.suspended app-background', path: 'turn' },
+    { level: 'info', message: 'remote.link closed app-background' },
+    { level: 'info', path: 'remote', detail: expect.stringContaining('rttMs=16') },
+    { level: 'warn', detail: expect.stringContaining('missed=1') },
+    { level: 'warn', message: 'remote.turn channel-failed' },
+    { level: 'warn', message: 'remote.turn expired' },
+    { level: 'warn', message: 'remote.ice disconnected' }
+  ])
+})
+
 it('retains the initial loss and full outage across cascaded closes and failed redials', () => {
   vi.useFakeTimers()
   const store = createConnectionLogStore()

@@ -163,4 +163,22 @@ it('classifies the selected pair, including TURN on only the remote side', () =>
   expect(nominatedPath(stats)).toBe('p2p')
   stats.delete('transport')
   expect(() => nominatedPath(stats)).toThrow()
+  stats.set('pair', {
+    type: 'candidate-pair',
+    nominated: true,
+    localCandidateId: 'a',
+    remoteCandidateId: 'b'
+  })
+  stats.set('a', { candidateType: 'relay' })
+  expect(nominatedPath(stats)).toBe('turn')
+  stats.set('a', { candidateType: 'prflx' })
+  expect(nominatedPath(stats)).toBe('p2p')
+  stats.set('b', { candidateType: 'untrusted' })
+  diagnose.mockClear()
+  expect(() => nominatedPath(stats, diagnose)).toThrow('No nominated ICE pair')
+  expect(diagnose).toHaveBeenCalledExactlyOnceWith({
+    event: 'pair',
+    local: 'prflx',
+    remote: 'unknown'
+  })
 })
