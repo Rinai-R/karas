@@ -1,6 +1,7 @@
 // Each paired computer's one kept record for Home: its device copy read once, each live read folded in,
 // and dropped whenever the computer's generation moves (unpaired, revoked, accepted again).
 import { replaceEqualDeep } from '@tanstack/react-query'
+import { hostBotsKey } from '../../bots/host-bots-read'
 import {
   keepComputerBots,
   readKeptComputerBots,
@@ -24,10 +25,91 @@ export type KeptHomeComputer = {
   folded: HomeComputerBots | null
 }
 
-let records: ReadonlyMap<string, KeptHomeComputer> = new Map()
+// While locked, remember only which disk entries can still fill gaps. A later failed
+// inventory must not undo a removal or a change of installation seen on an earlier read.
+// Failed reads without an ID leave the installation unknown (undefined). A successful
+// legacy listing without an ID can only inherit rooms from another such listing (null).
+type Installation = string | null | undefined
+type DiskFallback = {
+  inventoryKnown: boolean
+  installations: Map<string, Installation>
+}
+type HomeRecord = KeptHomeComputer & { fallback?: DiskFallback }
+
+function canUseDisk(
+  fallback: DiskFallback,
+  local: string,
+  key: string,
+  installationId: Installation
+): boolean {
+  if (!fallback.installations.has(key)) {
+    return !fallback.inventoryKnown && key !== local
+  }
+  const known = fallback.installations.get(key)
+  return known === undefined || known === installationId
+}
+
+function narrowFallback(
+  hostId: string,
+  previous: DiskFallback | undefined,
+  read: HomeComputerBots
+): DiskFallback {
+  const local = hostBotsKey(hostId)
+  const inventory = hostBotsKey(hostId, 'relay-inventory')
+  const missing = read.answers.some(({ key }) => key === inventory)
+  const installations = missing ? new Map(previous?.installations) : new Map<string, Installation>()
+  for (const { key, installationId, answer } of read.answers) {
+    if (key === inventory) {
+      continue
+    }
+    const known =
+      installationId ?? (answer.kind === 'bots' ? null : previous?.installations.get(key))
+    if (answer.kind === 'no-capability' || (previous && !canUseDisk(previous, local, key, known))) {
+      installations.delete(key)
+      continue
+    }
+    installations.set(key, known)
+  }
+  return { inventoryKnown: !missing || !!previous?.inventoryKnown, installations }
+}
+
+function mergeUnlocked(
+  id: string,
+  copy: KeptComputerBots,
+  live: KeptComputerBots,
+  fallback: DiskFallback,
+  read: HomeComputerBots
+): KeptComputerBots {
+  // Seed the final fold with every successful answer and its original read time.
+  // Only missing answers and rooms may come from the device copy.
+  const local = hostBotsKey(id)
+  const answers = new Map(live.answers.map((entry) => [entry.key, entry]))
+  const groupsByKey = { ...live.groupsByKey }
+  for (const saved of copy.answers) {
+    const { key, installationId } = saved
+    if (!canUseDisk(fallback, local, key, installationId ?? null)) {
+      continue
+    }
+    if (!answers.has(key)) {
+      answers.set(key, saved)
+    }
+    if (copy.groupsByKey[key]) {
+      groupsByKey[key] ??= copy.groupsByKey[key]
+    }
+  }
+  const lastActivity = { ...copy.lastActivity, ...live.lastActivity }
+  const merged = foldComputerRead(
+    id,
+    { answers: [...answers.values()], groupsByKey, lastActivity },
+    read
+  )
+  return { answers: merged.answers, groupsByKey: merged.groupsByKey, lastActivity }
+}
+
+let records: ReadonlyMap<string, HomeRecord> = new Map()
 const listeners = new Set<() => void>()
 
-function publish(next: ReadonlyMap<string, KeptHomeComputer>): void {
+function publish(next: ReadonlyMap<string, HomeRecord>): void {
   records = next
   listeners.forEach((listener) => listener())
 }
@@ -71,7 +153,8 @@ export async function hydrateKeptHomeComputers(
       generation,
       hydration: revoked ? 'done' : existing ? 'retrying' : 'reading',
       kept: revoked ? null : (existing?.kept ?? null),
-      folded: revoked ? null : (existing?.folded ?? null)
+      folded: revoked ? null : (existing?.folded ?? null),
+      fallback: existing?.fallback
     })
     if (!revoked) {
       reading.set(id, generation)
@@ -93,19 +176,13 @@ export async function hydrateKeptHomeComputers(
       landed.set(id, { ...record, hydration: 'unreadable' })
       continue
     }
-    // A partial read during a locked launch must not erase offline computers on disk.
-    if (record.folded && record.kept) {
-      const { answers, groupsByKey } = foldComputerRead(id, copy ?? undefined, record.folded)
-      const kept = {
-        answers,
-        groupsByKey,
-        lastActivity: { ...copy?.lastActivity, ...record.kept.lastActivity }
-      }
+    const { fallback, kept: live, folded } = record
+    let kept = copy
+    if (live && folded && fallback) {
+      kept = copy ? mergeUnlocked(id, copy, live, fallback, folded) : live
       keepComputerBots(id, kept)
-      landed.set(id, { ...record, hydration: 'done', kept })
-    } else {
-      landed.set(id, { ...record, hydration: 'done', kept: copy })
     }
+    landed.set(id, { generation, hydration: 'done', kept, folded })
   }
   publish(landed)
 }
@@ -134,6 +211,8 @@ export function foldKeptHomeComputer(
   // Before the skip below: an equal record whose last device write failed is written again here.
   if (record.hydration === 'done') {
     keepComputerBots(hostId, kept)
+  } else if (record.folded !== read) {
+    record.fallback = narrowFallback(hostId, record.fallback, read)
   }
   // A read rebuilt with the same answers must not redraw Home: a redraw that rebuilds it again never settles.
   if (record.kept && replaceEqualDeep(record.kept, kept) === record.kept) {

@@ -308,6 +308,87 @@ describe('kept bot cache persistence and recovery', () => {
     expect(await reload()).toMatchObject({ answers: [], groupsByKey: {} })
   })
 
+  it.each(['same', 'different', 'disabled', 'missing-id', 'legacy'])(
+    'uses disk rooms only for a compatible live listing (%s)',
+    async (scenario) => {
+      keepComputerBots('host-b', {
+        answers: [
+          {
+            ...local,
+            installationId: scenario === 'legacy' ? undefined : 'original',
+            answer: listing('Old'),
+            readAt: 500
+          }
+        ],
+        groupsByKey: rooms('Saved'),
+        lastActivity: {}
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      forgetKeptBots('host-b')
+      disk.available = false
+      await hydrateKeptHomeComputers(['host-b'])
+      if (scenario === 'disabled') {
+        refresh(800, [{ ...local, installationId: 'original', answer: { kind: 'no-capability' } }])
+      }
+      const installationId =
+        scenario === 'missing-id' || scenario === 'legacy'
+          ? undefined
+          : scenario === 'different'
+            ? 'replacement'
+            : 'original'
+      refresh(1000, [{ ...local, installationId, answer: listing('New') }])
+      refresh(2000, [{ ...local, answer: unreadable }])
+      disk.available = true
+      await hydrateKeptHomeComputers(['host-b'], true)
+      const kept = await reload()
+      expect(kept?.answers).toMatchObject([{ readAt: 1000, answer: { bots: [{ name: 'New' }] } }])
+      expect(kept?.answers[0]?.installationId).toBe(installationId)
+      expect(kept?.groupsByKey).toEqual(
+        scenario === 'same' || scenario === 'legacy' ? rooms('Saved') : {}
+      )
+    }
+  )
+
+  it('retains unknown servers but not an incompatible local answer across failed inventories', async () => {
+    const offline = { ...server, answer: listing('Offline'), readAt: 500 }
+    keepComputerBots('host-b', {
+      answers: [{ ...local, answer: listing('Old'), readAt: 500 }, offline],
+      groupsByKey: rooms('Saved'),
+      lastActivity: {}
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    forgetKeptBots('host-b')
+    disk.available = false
+    await hydrateKeptHomeComputers(['host-b'])
+    refresh(1000, [{ ...local, installationId: 'new', answer: unreadable }, missingInventory])
+    await hydrateKeptHomeComputers(['host-b'], true)
+    refresh(2000, [{ ...local, answer: unreadable }, missingInventory])
+    disk.available = true
+    await hydrateKeptHomeComputers(['host-b'], true)
+    expect((await reload())?.answers).toMatchObject([offline])
+  })
+
+  it('does not revive disk rooms after a change of installation and a switch back', async () => {
+    keepComputerBots('host-b', {
+      answers: [{ ...local, installationId: 'first', answer: listing('Old'), readAt: 500 }],
+      groupsByKey: rooms('Old'),
+      lastActivity: {}
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    forgetKeptBots('host-b')
+    disk.available = false
+    await hydrateKeptHomeComputers(['host-b'])
+    refresh(800, [{ ...local, installationId: 'first', answer: unreadable }, missingInventory])
+    refresh(900, [{ ...local, installationId: 'second', answer: unreadable }, missingInventory])
+    refresh(1000, [
+      { ...local, installationId: 'first', answer: listing('Back') },
+      missingInventory
+    ])
+    disk.available = true
+    await hydrateKeptHomeComputers(['host-b'], true)
+    expect((await reload())?.groupsByKey).toEqual({})
+  })
+
   it('discards locked results when access is revoked during unlock', async () => {
     disk.available = false
     await hydrateKeptHomeComputers(['host-b'])
