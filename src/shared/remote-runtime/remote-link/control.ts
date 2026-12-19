@@ -10,9 +10,11 @@ import {
 } from './control-protocol'
 import { clientVersion, uuidV7 } from './pairing-encoding'
 import { PairingAuthError } from './pairing-wire'
+import { timedDiagnostics } from './diagnostics'
 
 export function openRemoteControl(options: RemoteOptions): () => void {
   const { binding, role, rtc } = options
+  const diagnose = timedDiagnostics(options.diagnose)
   const offered: RemotePath[] = rtc ? ['p2p', 'turn', 'relay'] : ['relay']
   const lifetime = new AbortController()
   let socket: RemoteControlSocket | undefined
@@ -30,10 +32,24 @@ export function openRemoteControl(options: RemoteOptions): () => void {
     previous?.close()
   }
 
-  function finish(reason?: string): void {
+  function finish(reason?: string, closeCode?: number): void {
     if (lifetime.signal.aborted) {
       return
     }
+    diagnose?.({
+      event: 'control',
+      state: 'closed',
+      closeCode,
+      reason: !reason
+        ? 'local-close'
+        : reason === 'HEARTBEAT_TIMEOUT' || reason === 'CONNECTION_TIMEOUT'
+          ? 'local-timeout'
+          : reason === 'AUTH_INVALID' || reason === 'DEVICE_REVOKED'
+            ? 'auth-rejected'
+            : closeCode === 1000 || reason === 'CONNECTION_REPLACED'
+              ? 'remote-close'
+              : 'control-lost'
+    })
     lifetime.abort()
     release()
     if (reason) {
@@ -52,10 +68,11 @@ export function openRemoteControl(options: RemoteOptions): () => void {
     }
     const current = options.socket(api.url)
     socket = current
-    let limits = initialLimits
+    let limits = { ...initialLimits, heartbeatIntervalMs: 0 }
     let sentHello = false
     let lastPong = 0
-    const outstanding = new Set<string>()
+    const outstanding = new Map<string, number>()
+    let lastSample: number | undefined
     deadline = setTimeout(() => finish('CONNECTION_TIMEOUT'), 10000)
 
     function send(type: string, payload: Payload): void {
@@ -97,11 +114,18 @@ export function openRemoteControl(options: RemoteOptions): () => void {
       clearTimeout(deadline)
       lastPong = Date.now()
       heartbeat = setInterval(() => {
+        if (outstanding.size) {
+          diagnose?.({
+            event: 'heartbeat',
+            missed: outstanding.size,
+            intervalMs: ack.heartbeatIntervalMs
+          })
+        }
         if (Date.now() - lastPong >= ack.heartbeatIntervalMs * 3) {
           return finish('HEARTBEAT_TIMEOUT')
         }
         const nonce = uuidV7()
-        outstanding.add(nonce)
+        outstanding.set(nonce, Date.now())
         send('ping', { nonce })
       }, ack.heartbeatIntervalMs)
       admission = createAdmission({
@@ -116,6 +140,7 @@ export function openRemoteControl(options: RemoteOptions): () => void {
           }
         }
       })
+      diagnose?.({ event: 'control', state: 'ready' })
       options.onReady?.()
       admission?.start()
     }
@@ -169,9 +194,22 @@ export function openRemoteControl(options: RemoteOptions): () => void {
           }
           if (type === 'ping') {
             send('pong', { nonce })
-          } else if (outstanding.has(nonce)) {
-            outstanding.clear()
-            lastPong = Date.now()
+          } else {
+            const sent = outstanding.get(nonce)
+            if (sent !== undefined) {
+              const now = Date.now()
+              if (lastSample === undefined || outstanding.size > 1 || now - lastSample >= 300_000) {
+                diagnose?.({
+                  event: 'heartbeat',
+                  missed: 0,
+                  rttMs: now - sent,
+                  intervalMs: limits.heartbeatIntervalMs
+                })
+                lastSample = now
+              }
+              outstanding.clear()
+              lastPong = now
+            }
           }
         } else {
           admission.receive(frame)
@@ -188,10 +226,10 @@ export function openRemoteControl(options: RemoteOptions): () => void {
         return
       }
       if (code === 4003) {
-        return finish('CONNECTION_REPLACED')
+        return finish('CONNECTION_REPLACED', code)
       }
       if (code === 4004) {
-        return finish('DEVICE_REVOKED')
+        return finish('DEVICE_REVOKED', code)
       }
       if (
         code === 4002 ||
@@ -199,7 +237,7 @@ export function openRemoteControl(options: RemoteOptions): () => void {
       ) {
         return rejectedToken()
       }
-      finish('CONNECTION_FAILED')
+      finish('CONNECTION_FAILED', code)
     }
   }
 

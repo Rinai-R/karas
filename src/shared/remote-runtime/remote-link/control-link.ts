@@ -2,6 +2,7 @@ import type { RemoteLink, RemoteOptions, RemotePath } from './contract'
 import type { ControlApi } from './control-api'
 import type { Frame, Payload, SendControl } from './control-protocol'
 import { HANDSHAKE_TIMEOUT_MS, negotiateTransport } from './control-rtc'
+import { timedDiagnostics } from './diagnostics'
 import { createNoise } from './noise'
 import { decodeBase64Url, encodeBase64Url } from './pairing-encoding'
 
@@ -34,6 +35,7 @@ export function createConnection({
   ended
 }: Settings): Connection {
   const { binding, role, rtc } = options
+  const diagnose = timedDiagnostics(options.diagnose)
   const noise = createNoise(binding, role, id)
   const client = role === 'client'
   let path: RemotePath | undefined
@@ -50,11 +52,14 @@ export function createConnection({
     }
   }
 
-  function close(): void {
+  function close(
+    reason: 'local-timeout' | 'local-close' | 'negotiation-failed' | 'remote-close' = 'local-close'
+  ): void {
     if (closed) {
       return
     }
     closed = true
+    diagnose?.({ event: 'link', state: 'closed', reason })
     clearTimeout(deadline)
     transport.close()
     ended()
@@ -112,17 +117,19 @@ export function createConnection({
         }
       }
     }
+    diagnose?.({ event: 'link', state: 'connected', path: link.path })
     options.onLink(link)
   }
 
   const transport = negotiateTransport({
+    diagnose,
     rtc,
     role,
     dialDeadlineMs: options.dialDeadlineMs,
     paths,
     timeout,
     signal: transmit,
-    failed: close,
+    failed: () => close(link ? 'remote-close' : 'negotiation-failed'),
     receive: deliver,
     ice: (signal) => api.ice(id, signal),
     ready(selected) {
@@ -130,7 +137,7 @@ export function createConnection({
         return
       }
       path = selected
-      deadline = setTimeout(close, HANDSHAKE_TIMEOUT_MS)
+      deadline = setTimeout(() => close('local-timeout'), HANDSHAKE_TIMEOUT_MS)
       try {
         if (client) {
           transmit('secure.handshake', { step: 1, data: encodeBase64Url(noise.write()) })

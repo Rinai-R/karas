@@ -3,6 +3,7 @@ import type {
   RemoteTokens
 } from '../../../../src/shared/remote-runtime/remote-link/contract'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
+import type { RemoteDiagnostics } from '../../../../src/shared/remote-runtime/remote-link/diagnostics'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { connect, type ConnectOptions } from '../rpc/direct-rpc-connect'
 import type { RpcClient } from '../rpc/rpc-client-contract'
@@ -19,11 +20,11 @@ export function dialRemote(args: {
   saveTokens: (tokens: RemoteTokens) => Promise<void>
   options: Omit<ConnectOptions, 'openStream' | 'onLog'>
   onLog: ConnectionLogSink
+  diagnose?: RemoteDiagnostics
   onTerminal: (reset: () => void) => void
 }): RpcClient {
   const { host, binding, onLog } = args
   let path: RemoteConnectionPath = 'remote'
-  let release: (() => void) | undefined
   const client = connect(host.endpoint, host.deviceToken, host.publicKeyB64, {
     ...args.options,
     onLog: (entry) => onLog({ ...entry, path }),
@@ -33,7 +34,6 @@ export function dialRemote(args: {
       if (signal.aborted) {
         throw new Error('Remote dial cancelled')
       }
-      release = () => closeRemoteClient(binding.local.deviceId)
       try {
         return await openRemoteStream(
           binding,
@@ -43,16 +43,9 @@ export function dialRemote(args: {
               return
             }
             path = remoteConnectionPath(next)
-            onLog({
-              id: 'remote-path-' + Date.now(),
-              ts: Date.now(),
-              level: 'info',
-              message: 'Remote path selected',
-              detail: path,
-              path
-            })
           },
-          signal
+          signal,
+          args.diagnose
         )
       } catch (error) {
         if (!signal.aborted) {
@@ -69,7 +62,6 @@ export function dialRemote(args: {
           })
           if (terminal) {
             // Keep the pool's refusal latched until the owner explicitly reconnects.
-            release = undefined
             args.onTerminal(() => closeRemoteClient(binding.local.deviceId))
           }
         }
@@ -78,11 +70,6 @@ export function dialRemote(args: {
     }
   })
   client.getActivePath = () => path
-  const close = client.close.bind(client)
-  client.close = () => {
-    close()
-    release?.()
-    release = undefined
-  }
+  // RemoteRpcSocket aborts only its stream. The pool releases the link after the last user leaves.
   return client
 }

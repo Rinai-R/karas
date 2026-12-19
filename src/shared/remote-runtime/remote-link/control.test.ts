@@ -82,7 +82,9 @@ function start(role: 'host' | 'client') {
   const rtc = vi.fn(() => {
     throw new Error('Unexpected RTC attempt')
   })
+  const diagnose = vi.fn()
   const close = openRemoteControl({
+    diagnose,
     binding: {
       server,
       tokens,
@@ -135,7 +137,7 @@ function start(role: 'host' | 'client') {
     }
     return frame.payload
   }
-  return { next, receive, links, sockets, sent, saved, ended, data, rtc }
+  return { next, receive, links, sockets, sent, saved, ended, data, rtc, diagnose }
 }
 
 function incoming(connectionId: string) {
@@ -256,6 +258,19 @@ it('rotates rejected tokens once, ignores stale socket callbacks and fails close
   expect(requests).toEqual(['/api/v1/auth/refresh'])
 })
 
+it('records the control disconnect code without logging untrusted socket reasons or identity', async () => {
+  const desktop = start('host')
+  await desktop.next('hello')
+  desktop.sockets[0].onClose(1006, tokens.accessToken)
+  expect(desktop.diagnose).toHaveBeenCalledExactlyOnceWith({
+    event: 'control',
+    state: 'closed',
+    reason: 'control-lost',
+    closeCode: 1006,
+    elapsedMs: expect.any(Number)
+  })
+})
+
 it('requires a matching heartbeat reply and rejects duplicate escaped routing fields', async () => {
   const desktop = start('host')
   const phone = start('client')
@@ -274,4 +289,12 @@ it('requires a matching heartbeat reply and rejects duplicate escaped routing fi
   desktop.receive('pong', { nonce: 'stale' })
   vi.advanceTimersByTime(25000)
   expect(desktop.ended).toEqual(['HEARTBEAT_TIMEOUT'])
+  expect(desktop.diagnose.mock.calls.flat()).toMatchObject([
+    { event: 'control', state: 'ready' },
+    { event: 'heartbeat', rttMs: 0, missed: 0, intervalMs: 25000 },
+    { event: 'heartbeat', missed: 1 },
+    { event: 'heartbeat', missed: 2 },
+    { event: 'control', state: 'closed', reason: 'local-timeout' }
+  ])
+  expect(JSON.stringify(desktop.diagnose.mock.calls)).not.toContain(desktop.sent[0].payload.nonce)
 })

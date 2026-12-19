@@ -27,6 +27,7 @@ it('exchanges ordered binary packets on an actual loopback DataChannel with tric
   const echoed = Promise.withResolvers<void>()
   const failed = vi.fn(() => echoed.reject(new Error('Unexpected RTC closure')))
   const hostOpen = vi.fn()
+  const diagnose = vi.fn()
   const host = attachWeriftPeer(
     {
       mode: 'p2p',
@@ -37,6 +38,7 @@ it('exchanges ordered binary packets on an actual loopback DataChannel with tric
         client.receive(frame)
       },
       onOpen: hostOpen,
+      diagnose,
       onData(bytes) {
         host.send(bytes)
       },
@@ -75,6 +77,9 @@ it('exchanges ordered binary packets on an actual loopback DataChannel with tric
   try {
     await echoed.promise
     expect(hostOpen).toHaveBeenCalledTimes(1)
+    expect(diagnose).toHaveBeenCalledWith({ event: 'pair', local: 'host', remote: 'host' })
+    expect(diagnose).toHaveBeenCalledWith({ event: 'dtls', state: 'connected' })
+    expect(JSON.stringify(diagnose.mock.calls)).not.toContain('127.0.0.1')
     expect(outbound.map((frame) => frame.type)).toEqual(['signal.offer', 'signal.ice'])
     expect(inbound.map((frame) => frame.type)).toEqual(['signal.answer', 'signal.ice'])
     for (const frames of [outbound, inbound]) {
@@ -90,6 +95,59 @@ it('exchanges ordered binary packets on an actual loopback DataChannel with tric
     client.close()
   }
   expect(failed).not.toHaveBeenCalled()
+})
+
+it('survives brief ICE disconnection but bounds prolonged loss and closes immediately on failure', async () => {
+  vi.useFakeTimers()
+  try {
+    for (const failure of ['failed', 'timeout']) {
+      const peer = loopbackPeer()
+      const state = vi.spyOn(peer, 'iceConnectionState', 'get')
+      const closed = vi.fn()
+      const diagnose = vi.fn()
+      const handle = attachWeriftPeer(
+        {
+          role: 'host',
+          mode: 'turn',
+          iceServers: [],
+          signal: vi.fn(),
+          onOpen: vi.fn(),
+          onData: vi.fn(),
+          onClose: closed,
+          diagnose
+        },
+        peer
+      )
+      state.mockReturnValue('disconnected')
+      peer.emit('iceconnectionstatechange')
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(closed).not.toHaveBeenCalled()
+      state.mockReturnValue('connected')
+      peer.emit('iceconnectionstatechange')
+      await vi.advanceTimersByTimeAsync(10000)
+      expect(closed).not.toHaveBeenCalled()
+      state.mockReturnValue('disconnected')
+      peer.emit('iceconnectionstatechange')
+      if (failure === 'failed') {
+        state.mockReturnValue('failed')
+        peer.emit('iceconnectionstatechange')
+      } else {
+        await vi.advanceTimersByTimeAsync(4000)
+        peer.emit('iceconnectionstatechange')
+        await vi.advanceTimersByTimeAsync(4000)
+      }
+      expect(closed).toHaveBeenCalledTimes(1)
+      expect(diagnose).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'channel',
+          reason: failure === 'failed' ? 'ice-failed' : 'local-timeout'
+        })
+      )
+      handle.close()
+    }
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it('rejects a relay-only attempt without usable TURN credentials before exposing host ICE', async () => {

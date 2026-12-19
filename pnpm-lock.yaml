@@ -207,7 +207,7 @@ patchedDependencies:
   ssh2@1.17.0: def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf
   tar@8.0.2: 50f36d9edd2ca87b61102f41014ccef47e96134ac271771814772c3a733c6131
   vitest@5.1.2: 8032e22ce10fe4786c07cc000615829dab912fb2240c5e63f74d9800efc80247
-  werift@0.24.4: c93b3375883d485d66c2c1874c12669e5cde89765f5095ac694320f55c29e814
+  werift@0.24.4: 17a3055acfcec9b69211ac5d81fbba4a1ca00ac46583566cd2ae4a89c4e51e59
   ws@8.23.2: 9393e04dd9a90b01eb7aa35fcd5b1431b5038ce999fbbd82651136193ba51f14
 
 importers:
@@ -255,7 +255,7 @@ importers:
         version: 7.30.5
       werift:
         specifier: 0.24.4
-        version: 0.24.4(patch_hash=c93b3375883d485d66c2c1874c12669e5cde89765f5095ac694320f55c29e814)(supports-color@7.2.0)
+        version: 0.24.4(patch_hash=17a3055acfcec9b69211ac5d81fbba4a1ca00ac46583566cd2ae4a89c4e51e59)(supports-color@7.2.0)
       ws:
         specifier: ^8.23.2
         version: 8.23.2(patch_hash=9393e04dd9a90b01eb7aa35fcd5b1431b5038ce999fbbd82651136193ba51f14)
@@ -15133,7 +15133,7 @@ snapshots:
       asn1js: 3.0.10
       tslib: 2.8.1
 
-  werift@0.24.4(patch_hash=c93b3375883d485d66c2c1874c12669e5cde89765f5095ac694320f55c29e814)(supports-color@7.2.0):
+  werift@0.24.4(patch_hash=17a3055acfcec9b69211ac5d81fbba4a1ca00ac46583566cd2ae4a89c4e51e59)(supports-color@7.2.0):
     dependencies:
       '@fidm/x509': 1.2.1
       '@noble/curves': 1.9.7

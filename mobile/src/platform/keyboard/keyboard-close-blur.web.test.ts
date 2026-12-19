@@ -63,6 +63,23 @@ describe('startBlurringOnKeyboardClose', () => {
     document.body.replaceChildren()
   })
 
+  it('keeps an Android web input focused through a tap on a composer control', () => {
+    const field = mountAndroidInput()
+    const row = document.createElement('div')
+    const control = document.createElement('button')
+    control.tabIndex = 0
+    row.append(control)
+    document.body.append(row)
+    cleanups.push(keepTextFocusThroughTaps(row, 'handled'))
+    const event = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerType: 'touch'
+    })
+    control.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(field)
+  })
   it('blurs immediately on a non-interactive surface after Back (or already held when Back lands), bypassing keepsKeyboard', () => {
     const field = mountAndroidInput()
     const surface = document.createElement('div')

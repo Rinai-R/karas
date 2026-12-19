@@ -8,7 +8,7 @@ export const LIVENESS_IDLE_MS = 20_000
 export const LIVENESS_PROBE_TIMEOUT_MS = 8_000
 export const MISSED_PROBE_LIMIT = 3
 export const LIVENESS_REQUEST_ID_PREFIX = 'mobile-liveness-'
-// One miss ends a session already suspected dead; long enough for radio wake and TCP retransmit before redial.
+// Allow radio wake and TCP retransmission before counting a miss.
 export const DECISIVE_PROBE_TIMEOUT_MS = 4_000
 // LAN replies in <50ms; bound half-open post-background LAN sockets well inside the 5s calm window.
 export const LAN_RESUME_PROBE_TIMEOUT_MS = 1_500
@@ -24,7 +24,7 @@ declare const rpcSessionIdentityBrand: unique symbol
 export type RpcSessionIdentity = object & { readonly [rpcSessionIdentityBrand]?: never }
 
 type WatchdogOptions = {
-  transport: 'direct' | 'relay'
+  transport: LivenessTimeoutEvidence['transport']
   sendProbe: (identity: RpcSessionIdentity, id: string) => boolean
   terminate: (identity: RpcSessionIdentity) => void
   onTimeout?: (evidence: LivenessTimeoutEvidence) => void
@@ -40,7 +40,7 @@ type WatchdogOptions = {
 }
 
 export type LivenessTimeoutEvidence = {
-  transport: 'direct' | 'relay'
+  transport: 'direct' | 'relay' | 'remote'
   reason: 'probe-send-failed' | 'probe-timeout'
   missedProbes: number
   missedProbeLimit: number
@@ -61,6 +61,7 @@ export class RpcSessionLivenessWatchdog {
   private readonly idleProbeMs: number | null
   private readonly probeTimeoutMs: number
   private readonly missedProbeLimit: number
+  private readonly decisiveMissedLimit: number
   private readonly voluntaryProbeMinIntervalMs: number
   private readonly now: () => number
   private readonly setTimer: ScheduleTimer
@@ -70,6 +71,8 @@ export class RpcSessionLivenessWatchdog {
     this.idleProbeMs = options.idleProbeMs === undefined ? LIVENESS_IDLE_MS : options.idleProbeMs
     this.probeTimeoutMs = options.probeTimeoutMs ?? LIVENESS_PROBE_TIMEOUT_MS
     this.missedProbeLimit = options.missedProbeLimit ?? MISSED_PROBE_LIMIT
+    // A single slow round trip during a handoff must not retire a remote stream carrying other requests.
+    this.decisiveMissedLimit = options.transport === 'remote' ? 2 : 1
     this.voluntaryProbeMinIntervalMs = options.voluntaryProbeMinIntervalMs ?? 0
     this.now = options.now ?? Date.now
     this.setTimer = options.setTimer ?? defaultScheduleTimer
@@ -87,6 +90,8 @@ export class RpcSessionLivenessWatchdog {
   noteAuthenticatedInbound(identity: RpcSessionIdentity): void {
     if (this.identity === identity) {
       this.lastInboundAt = this.now()
+      // A delayed reply can belong to the previous probe. Only consecutive silent windows count.
+      this.missedProbes = 0
     }
   }
 
@@ -100,20 +105,20 @@ export class RpcSessionLivenessWatchdog {
   probeNow = (
     identity: RpcSessionIdentity,
     decisiveTimeoutMs: number | null = null,
-    decisiveMissedLimit = 1
+    decisiveMissedLimit = this.decisiveMissedLimit
   ): void => this.requestProbe(identity, decisiveTimeoutMs, false, decisiveMissedLimit)
 
   // A distinct background stay invalidates recent health evidence, but not an already running deadline.
   probeAfterBackground = (
     identity: RpcSessionIdentity,
     decisiveTimeoutMs = DECISIVE_PROBE_TIMEOUT_MS
-  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, 1)
+  ): void => this.requestProbe(identity, decisiveTimeoutMs, true, this.decisiveMissedLimit)
 
   private requestProbe(
     identity: RpcSessionIdentity,
     decisiveTimeoutMs: number | null,
-    afterBackground = false,
-    decisiveMissedLimit = 1
+    afterBackground: boolean,
+    decisiveMissedLimit: number
   ): void {
     const decisive = decisiveTimeoutMs !== null
     if (this.identity !== identity) {
@@ -174,7 +179,8 @@ export class RpcSessionLivenessWatchdog {
       !decisiveRunning &&
       this.now() - this.lastInboundAt >= DECISIVE_PROBE_TIMEOUT_MS
     ) {
-      this.startProbe(identity, DECISIVE_PROBE_TIMEOUT_MS)
+      this.missedProbes = 0
+      this.startProbe(identity, DECISIVE_PROBE_TIMEOUT_MS, this.decisiveMissedLimit)
     }
   }
 
@@ -310,18 +316,15 @@ export class RpcSessionLivenessWatchdog {
     this.clearActiveTimer()
     this.identity = null
     this.probeId = null
-    console.log('[net] activity-probe TIMEOUT — forcing reconnect', {
-      transport: this.options.transport,
-      missedProbes: this.missedProbes,
-      missedProbeLimit
-    })
-    this.options.onTimeout?.({
+    const evidence = {
       transport: this.options.transport,
       reason,
       missedProbes: this.missedProbes,
       missedProbeLimit,
       lastInboundAgeMs: Math.max(0, this.now() - this.lastInboundAt)
-    })
+    }
+    console.log('[net] activity-probe TIMEOUT — forcing reconnect', evidence)
+    this.options.onTimeout?.(evidence)
     this.options.terminate(identity)
   }
 

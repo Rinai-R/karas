@@ -1,9 +1,41 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   DECISIVE_PROBE_TIMEOUT_MS,
   RpcSessionLivenessWatchdog,
   type RpcSessionIdentity
 } from './rpc-session-liveness-watchdog'
+
+it('requires consecutive remote probe failures after a late authenticated reply', () => {
+  vi.useFakeTimers()
+  const session: RpcSessionIdentity = {}
+  const sent: string[] = []
+  let disconnected = false
+  const watchdog = new RpcSessionLivenessWatchdog({
+    transport: 'remote',
+    sendProbe: (_, id) => {
+      sent.push(id)
+      return true
+    },
+    terminate: () => {
+      disconnected = true
+    }
+  })
+  try {
+    watchdog.start(session)
+    watchdog.probeNow(session, DECISIVE_PROBE_TIMEOUT_MS)
+    vi.advanceTimersByTime(5_000)
+    watchdog.noteAuthenticatedInbound(session)
+    watchdog.noteProbeReply(session, sent[0]!)
+    // Count both silent windows from the authenticated frame, not from the earlier probe.
+    vi.advanceTimersByTime(2 * DECISIVE_PROBE_TIMEOUT_MS - 1)
+    expect(disconnected).toBe(false)
+    vi.advanceTimersByTime(1)
+    expect(disconnected).toBe(true)
+  } finally {
+    watchdog.stop(session)
+    vi.useRealTimers()
+  }
+})
 
 describe('RpcSessionLivenessWatchdog voluntary focus probe recency', () => {
   it('skips non-decisive focus probes within voluntaryProbeMinIntervalMs of inbound traffic, while preserving decisive and post-background probes', () => {

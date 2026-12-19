@@ -171,6 +171,10 @@
       "missingCode": "ペアリングコードがありません"
     },
     "pairConfirm": {
+      "title": "ペアリングの確認",
+      "checkIdentity": "アドレスと鍵のフィンガープリントを確認してください。信頼できるパソコンとのみペアリングしてください。",
+      "confirmAndPair": "確認してペアリング",
+      "mismatch": "一致しないので戻る",
       "remoteServer": "リモートアクセスサーバー",
       "remoteConsent": "ローカルネットワークが使えないときに、このサーバーを介したデバイスの接続を許可します。通信は常にエンドツーエンドで暗号化されます。",
       "enableRemote": "リモートアクセスを有効にしてペアリング",
@@ -2867,6 +2871,10 @@
     }
   },
   "home": {
+    "conversation": {
+      "pending": "確認待ち {{count}} 件",
+      "running": "実行中"
+    },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Orca {{version}} の更新通知を閉じる",
       "update": "更新",

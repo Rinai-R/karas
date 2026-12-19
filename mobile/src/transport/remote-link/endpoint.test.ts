@@ -32,15 +32,16 @@ function setup() {
   const replacement = new FakeSession('connecting')
   const logical = createStableLogicalRpcClient(lan, 'lan')
   vi.mocked(dialRemote).mockReturnValue(remote)
+  const onLog = vi.fn()
   const owner = remoteEndpoint({
     host,
     logical,
     endpoint: () => host.endpoint,
     openDirect: () => replacement,
-    onLog: vi.fn()
+    onLog
   })
   void owner.start()
-  return { owner, lan, remote, replacement, logical }
+  return { owner, lan, remote, replacement, logical, onLog }
 }
 
 describe('remote endpoint lifecycle', () => {
@@ -91,9 +92,12 @@ describe('remote endpoint lifecycle', () => {
   })
 
   it('closes a pending fallback on background and stops retries for revoked access', async () => {
-    const { owner, remote } = setup()
+    const { owner, remote, onLog } = setup()
     await vi.advanceTimersByTimeAsync(2500)
     owner.setForeground(false)
+    expect(onLog).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'remote.suspended app-background' })
+    )
     await vi.advanceTimersByTimeAsync(90000)
     expect(remote.close).toHaveBeenCalledTimes(1)
     expect(dialRemote).toHaveBeenCalledTimes(1)

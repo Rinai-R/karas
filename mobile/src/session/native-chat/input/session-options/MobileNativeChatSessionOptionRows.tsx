@@ -1,8 +1,19 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ShieldAlert, type LucideIcon } from 'lucide-react-native'
+import {
+  ChevronDown,
+  Clock,
+  ShieldAlert,
+  SlidersHorizontal,
+  type LucideIcon
+} from 'lucide-react-native'
+import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { COMPOSER_CONTROL_SIZE } from '../../../../components/composer-input/composer-input-styles'
+import {
+  COMPOSER_CONTROL_SIZE,
+  COMPOSER_CONTROL_HIT_SLOP,
+  composerInputStylesSheet
+} from '../../../../components/composer-input/composer-input-styles'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -48,66 +59,53 @@ export function SessionOptionLockCaption(): React.JSX.Element {
   )
 }
 
-/** One target for the chat's options: the model's name (or a value), with Full access's shield. */
-export function ModelPill({
-  primary,
-  warning,
-  icon: Icon,
-  leading,
-  leadingElement,
-  accessibleName,
-  disabled,
-  onPress
-}: {
-  primary: string
+/** Group reply targets show their name. Chat settings keep a single round button. */
+export function ModelPill(props: {
+  primary?: string
   warning: boolean
   icon?: LucideIcon
-  /** Shown before the label, unlike `icon`, which replaces it. */
-  leading?: LucideIcon
-  /** Custom leading mark (e.g. a staged agent icon) shown before the label. */
-  leadingElement?: ReactNode
+  held?: boolean
+  agent?: string
   accessibleName: string
   disabled: boolean
   onPress: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const { primary, warning, icon, held, agent, accessibleName, disabled, onPress } = props
+  const input = useThemedStyles(composerInputStylesSheet)
   const colors = useMobileColors()
-  // A held pick's clock never hides the full-access warning.
-  const PillIcon = Icon ?? (warning ? ShieldAlert : leading)
+  const Icon = warning ? ShieldAlert : (icon ?? (held ? Clock : SlidersHorizontal))
   return (
     <Pressable
       accessibilityLabel={accessibleName}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [styles.pill, pressed && !disabled && styles.pressed]}
+      style={({ pressed }) => [
+        primary === undefined ? [input.controlButton, styles.optionButton] : styles.pill,
+        pressed && !disabled && styles.pressed
+      ]}
       onPress={onPress}
       disabled={disabled}
-      hitSlop={6}
+      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
-      {leadingElement ? (
+      {primary !== undefined ? (
         <>
-          {warning && !Icon ? (
-            <ShieldAlert size={15} color={colors.statusAmber} strokeWidth={2.2} />
-          ) : null}
-          {leadingElement}
+          <Text style={[styles.pillText, disabled && styles.pillTextDisabled]} numberOfLines={1}>
+            {primary}
+          </Text>
+          <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
         </>
-      ) : PillIcon ? (
-        <PillIcon
-          size={15}
-          color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
-          strokeWidth={2.2}
+      ) : agent ? (
+        <>
+          {warning ? <ShieldAlert size={15} color={colors.statusAmber} /> : null}
+          <MobileAgentIcon agentId={agent} size={15} />
+        </>
+      ) : (
+        <Icon
+          size={18}
+          color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textPrimary}
         />
-      ) : null}
-      {!Icon ? (
-        <Text
-          style={[styles.pillText, disabled && styles.pillTextDisabled]}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-        >
-          {primary}
-        </Text>
-      ) : null}
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
+      )}
     </Pressable>
   )
 }
@@ -358,6 +356,7 @@ export function DescriptorRows(props: DescriptorRowsProps): React.JSX.Element {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  optionButton: { flexDirection: 'row' },
   pill: {
     flexDirection: 'row',
     alignItems: 'center',

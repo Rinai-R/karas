@@ -6,13 +6,13 @@ import {
   MobileNativeChatSessionOptionPickers,
   type MobileNativeChatSessionOptionPickersProps
 } from '../../input/session-options/MobileNativeChatSessionOptionPickers'
-import type { useMobileNativeChatPickerPresentation } from '../../input/session-options/use-mobile-native-chat-picker-presentation'
+import type { MobileNativeChatComposerLayout } from './use-mobile-native-chat-composer-layout'
 import { MobileNativeChatComposerPlanChip } from '../commands/MobileNativeChatComposerPlanChip'
 import type { MobileNativeChatContext } from '../commands/MobileNativeChatContextUsage'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './mobile-native-chat-composer-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** The full composer's model pill and mode chips after +, which the idle pill leaves out. */
+/** The chat settings button and active mode chips beside the attachment button. */
 export function MobileNativeChatComposerModeRow({
   fade,
   roomReplies,
@@ -20,8 +20,7 @@ export function MobileNativeChatComposerModeRow({
   title,
   context,
   sendInFlight,
-  picker: [picker, setPicker],
-  focused,
+  picker,
   fieldRef,
   goalChip
 }: {
@@ -31,19 +30,12 @@ export function MobileNativeChatComposerModeRow({
   title: string | undefined
   context: MobileNativeChatContext
   sendInFlight: boolean
-  picker: ReturnType<typeof useMobileNativeChatPickerPresentation>
-  focused: boolean
+  picker: MobileNativeChatComposerLayout['picker']
   fieldRef: RefObject<TextInputInstance | null>
   goalChip: ReactNode
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  // A tap on the model pill or a chip keeps the field focused, so the box never folds under the finger.
   const keepsFocus = useKeyboardPersistingTaps('handled')
-  // A request the sheet can't show (nothing it lists is settable) never opens it, so nothing would clear it.
-  const hasControls =
-    sessionOptions?.controller.snapshot.some(
-      (entry) => entry.id !== 'interactionMode' && entry.settable
-    ) === true || Boolean(sessionOptions?.harnessSwitch?.activeAgent)
   return (
     <Animated.View style={[styles.leadingExtras, fade]}>
       <View ref={keepsFocus} style={styles.leadingExtrasRow}>
@@ -54,24 +46,7 @@ export function MobileNativeChatComposerModeRow({
             title={title}
             context={context}
             sendInFlight={sendInFlight}
-            presentation={picker}
-            // A pick that lands after Done must not reopen the closing sheet.
-            onNavigate={(page) =>
-              setPicker((current) =>
-                page === null && !hasControls
-                  ? null
-                  : current?.page == null
-                    ? current
-                    : { ...current, page }
-              )
-            }
-            onDrawerOpen={(page) => setPicker({ page, refocus: focused })}
-            onDrawerAfterClose={() => {
-              if (picker?.refocus) {
-                fieldRef.current?.focus()
-              }
-              setPicker(null)
-            }}
+            {...picker}
           />
         ) : null}
         <MobileNativeChatComposerPlanChip options={sessionOptions} inputRef={fieldRef} />

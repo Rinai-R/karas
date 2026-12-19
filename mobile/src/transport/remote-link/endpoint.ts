@@ -13,6 +13,7 @@ import { isUnreachableFromPhone } from '../connection/undialable-direct-endpoint
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import { dialRemote, LAN_HEAD_START_MS, REMOTE_AUTH_TIMEOUT_MS } from './dial'
 import { isRemoteConnectionPath } from './path'
+import { mobileRemoteDiagnostics } from './diagnostics'
 
 // The active RPC client owns its reconnect schedule. Only replace it after the
 // other route authenticates. This preserves subscriptions and delivery uncertainty.
@@ -24,6 +25,7 @@ export function remoteEndpoint(args: {
   onLog: ConnectionLogSink
 }) {
   const { logical, host, onLog } = args
+  const diagnose = mobileRemoteDiagnostics(onLog)
   let stopped = false
   let foreground = true
   let held = true
@@ -114,6 +116,7 @@ export function remoteEndpoint(args: {
         host,
         binding,
         onLog,
+        diagnose,
         options: {
           hostId: host.id,
           prepareDeviceKeyAuth: (allowDeviceKey) =>
@@ -175,6 +178,9 @@ export function remoteEndpoint(args: {
   function setForeground(active: boolean) {
     foreground = active
     if (!active) {
+      if (pending || (onRemote() && !suspended)) {
+        diagnose({ event: 'suspended', reason: 'app-background' })
+      }
       cancel()
       if (onRemote() && !suspended) {
         suspended = true

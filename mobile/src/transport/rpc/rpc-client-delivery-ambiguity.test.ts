@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { RemoteStream } from '../../../../src/shared/remote-runtime/remote-link/contract'
 import { connect } from './direct-rpc-connect'
 import { isRpcDeliveryUnknown } from './rpc-delivery-ambiguity'
 
@@ -66,7 +67,6 @@ class MockWebSocket {
 }
 
 const mockSockets: MockWebSocket[] = []
-const originalWebSocket = globalThis.WebSocket
 
 function readRequest(payload: string): { id: string; method: string } | null {
   const value: unknown = JSON.parse(payload.replace(/^encrypted:/, ''))
@@ -101,13 +101,12 @@ describe('mobile rpc-client socket recovery', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mockSockets.length = 0
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This socket fixture supplies the constructor, states, handlers, send and close consumed by the real client.
-    globalThis.WebSocket = MockWebSocket as unknown as typeof WebSocket
+    vi.stubGlobal('WebSocket', MockWebSocket)
   })
 
   afterEach(() => {
     vi.useRealTimers()
-    globalThis.WebSocket = originalWebSocket
+    vi.unstubAllGlobals()
   })
 
   it('marks in-flight requests as delivery-unknown when the socket drops', async () => {
@@ -288,6 +287,78 @@ describe('mobile rpc-client socket recovery', () => {
     await expect(pending).resolves.toMatchObject({ ok: true })
     client.close()
   })
+
+  it('lets an in-progress remote negotiation survive network hints and their follow-up', async () => {
+    const stream: RemoteStream = {
+      send: vi.fn(),
+      close: vi.fn(),
+      onData: vi.fn(),
+      onClose: vi.fn()
+    }
+    const client = connect('ws://192.168.1.20:6768', 'token', 'server-key', {
+      openStream: async () => {
+        const { promise, resolve } = Promise.withResolvers<RemoteStream>()
+        setTimeout(() => resolve(stream), 9_000)
+        return promise
+      }
+    })
+    try {
+      await vi.advanceTimersByTimeAsync(3_000)
+      client.notifyForeground('network-change')
+      await vi.advanceTimersByTimeAsync(6_000)
+      stream.onData(JSON.stringify({ type: 'e2ee_ready' }))
+      stream.onData('encrypted:{"type":"e2ee_authenticated"}')
+      expect(client.getState()).toBe('connected')
+    } finally {
+      client.close()
+    }
+  })
+
+  it.each(['network-change', 'request', 'app-resume'])(
+    'keeps a remote write in flight through one missed %s probe and reconnects on sustained silence',
+    async (trigger) => {
+      const sent: string[] = []
+      const stream: RemoteStream = {
+        send: (frame) => {
+          if (typeof frame === 'string') {
+            sent.push(frame)
+          }
+        },
+        close: vi.fn(),
+        onData: vi.fn(),
+        onClose: vi.fn()
+      }
+      const client = connect('ws://192.168.1.20:6768', 'token', 'server-key', {
+        openStream: async () => stream
+      })
+      try {
+        await Promise.resolve()
+        stream.onData(JSON.stringify({ type: 'e2ee_ready' }))
+        stream.onData('encrypted:{"type":"e2ee_authenticated"}')
+        const result = client
+          .sendRequest('terminal.send', { terminal: 't' })
+          .catch(isRpcDeliveryUnknown)
+        await vi.advanceTimersByTimeAsync(4_000)
+        if (trigger === 'request') {
+          client.probeLivenessNow?.()
+        }
+        client.notifyForeground(trigger === 'app-resume' ? 'app-resume' : 'network-change')
+        await vi.advanceTimersByTimeAsync(5_000)
+        const write = sent.map(readRequest).find((req) => req?.method === 'terminal.send')
+        const probe = sent.map(readRequest).findLast((req) => req?.method === 'status.get')
+        for (const frame of [write, probe]) {
+          stream.onData(`encrypted:${JSON.stringify({ id: frame?.id, ok: true, result: {} })}`)
+        }
+        await expect(result).resolves.toMatchObject({ ok: true })
+        await vi.advanceTimersByTimeAsync(10_000)
+        client.notifyForeground('network-change')
+        await vi.advanceTimersByTimeAsync(8_000)
+        expect(client.getState()).toBe('reconnecting')
+      } finally {
+        client.close()
+      }
+    }
+  )
 
   it('gives connected Tailscale sockets two 4s network-change probes while keeping LAN at one', async () => {
     const tailnet = connectAuthenticated('ws://100.64.0.2:6768')

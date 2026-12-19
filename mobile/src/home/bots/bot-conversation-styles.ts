@@ -32,13 +32,14 @@ export const botConversationStyles = themedStyleSheet((colors) => ({
     borderWidth: 1,
     borderColor: colors.bgPanel
   },
-  badge: { position: 'absolute', right: 3, top: 3, width: 9, height: 9, borderRadius: 5 },
-  activity: {
-    minHeight: 44,
-    paddingHorizontal: layout.screenInset,
-    flexDirection: 'row',
-    gap: spacing.sm,
-    alignItems: 'center'
+  badge: {
+    position: 'absolute',
+    right: 3,
+    top: 3,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.agentQuestion
   },
   heading: {
     flexDirection: 'row',

@@ -5,7 +5,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
+import { HostProtocolGate } from '../../components/host-connection/HostProtocolGate'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { getMobilePalette } from '../../theme/mobile-theme'
 import { MobileHomeBotsTab } from '../tabs/MobileHomeBotsTab'
 import { NEW_HOME_BOTS_SEARCH, type HomeBotsSearch } from '../tabs/MobileHomeBotsBottomBar'
 import type { MobileHomeData } from '../use-mobile-home-data'
@@ -36,7 +38,20 @@ vi.mock('../../components/glass/GlassSurface', () => ({ GlassSurface: 'View' }))
 vi.mock('../../components/host-connection/HostProtocolGate', () => ({
   HostProtocolGate: () => null
 }))
-vi.mock('../../components/sheets/ActionSheetModal', () => ({ ActionSheetModal: () => null }))
+vi.mock('../../components/sheets/ActionSheetModal', () => ({
+  ActionSheetModal: ({
+    visible,
+    actions
+  }: {
+    visible: boolean
+    actions: { label: string; onPress: () => void }[]
+  }) =>
+    visible
+      ? actions.map(({ label, onPress }) =>
+          createElement('Pressable', { key: label, accessibilityLabel: label, onPress })
+        )
+      : null
+}))
 vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({ BottomDrawer: () => null }))
 vi.mock('../../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('../../bots/use-open-bot-home', () => ({ botPlaceClient: vi.fn() }))
@@ -159,7 +174,7 @@ function render(element: ReactElement) {
   return tree.root
 }
 
-function openActivity(current: ConversationBot) {
+function conversation(current: ConversationBot) {
   let destination = ''
   const root = render(
     createElement(BotConversation, {
@@ -179,33 +194,71 @@ function openActivity(current: ConversationBot) {
       }
     })
   )
-  const status = current.needsYou ? `${current.needsYou} pending` : 'Running'
-  const activity = root.find(
-    (node) =>
-      node.props.accessibilityRole === 'button' &&
-      node.findAll((child) => child.children.includes(status)).length > 0
-  )
-  act(() => activity.props.onPress())
-  return destination
+  const workspace = root.findByProps({ accessibilityLabel: 'Workspace' })
+  const chat = root.findByType(HostProtocolGate)
+  const readingOrder = root.findAll((node) => node === workspace || node === chat)
+  expect(readingOrder[0]).toBe(workspace)
+  return {
+    root,
+    openWorkspace() {
+      act(() => workspace.props.onPress())
+      return destination
+    },
+    openFromMore() {
+      act(() => root.findByProps({ accessibilityLabel: 'Bot actions' }).props.onPress())
+      const entry = root
+        .findAllByProps({ accessibilityLabel: 'Workspace' })
+        .find((node) => node !== workspace)
+      if (!entry) {
+        return null
+      }
+      act(() => entry.props.onPress())
+      return destination
+    }
+  }
 }
 
 it.each([{ items: 1 }, { access: true }])(
-  'opens the single pending request without workers %o',
+  'opens the single pending request from the workspace button without workers %o',
   (facts) => {
     const current = row(facts)
     expect(current.needsYou).toBe(1)
-    expect(openActivity(current)).toBe('bot-items')
+    expect(conversation(current).openWorkspace()).toBe('bot-items')
   }
 )
 
-it('keeps a pending item reachable alongside a worker approval', () => {
-  expect(openActivity(row({ items: 1, permission: 1 }))).toBe('bot-items')
+it('keeps both pending items and worker approvals reachable when they coexist', () => {
+  const chat = conversation(row({ items: 1, permission: 1 }))
+  expect(chat.openWorkspace()).toBe('bot-items')
+  expect(chat.openFromMore()).toBe('workspace')
 })
 
-it.each([{ working: 1 }, { permission: 1 }])(
-  'opens the workspace for worker-only activity %o',
+it.each([{}, { working: 1 }, { permission: 1 }])(
+  'opens the workspace when there are no separate requests %o',
   (facts) => {
-    expect(openActivity(row(facts))).toBe('workspace')
+    const chat = conversation(row(facts))
+    expect(chat.openWorkspace()).toBe('workspace')
+    expect(chat.openFromMore()).toBeNull()
+  }
+)
+
+it.each([{ items: 2 }, { working: 1 }, { permission: 1 }])(
+  'keeps activity in the existing controls without a second row of text %o',
+  (facts) => {
+    const current = row(facts)
+    const { root } = conversation(current)
+    const visibleText = root
+      .findAll((node) => String(node.type) === 'Text')
+      .flatMap((node) => node.children)
+    expect(visibleText).toEqual([current.title])
+    const workspace = root.findByProps({ accessibilityLabel: 'Workspace' })
+    const badge = workspace.findAll(
+      (node) => node.props.style?.backgroundColor === getMobilePalette().agentQuestion
+    )
+    expect(badge).toHaveLength(current.needsYou ? 1 : 0)
+    expect(workspace.props.accessibilityValue?.text).toBe(
+      current.needsYou ? `${current.needsYou} pending` : undefined
+    )
   }
 )
 

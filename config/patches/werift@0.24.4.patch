@@ -1,106 +1,146 @@
 diff --git a/lib/ice/src/ice.js b/lib/ice/src/ice.js
 --- a/lib/ice/src/ice.js
 +++ b/lib/ice/src/ice.js
-@@ -702,7 +702,9 @@
-             await Promise.allSettled(candidatePromises);
-             this.localCandidatesEnd = true;
+@@ -704,3 +704,5 @@
          }
 -        this.setState("completed");
 +        if (this.state !== "closed") {
 +            this.setState("completed");
 +        }
      }
-     appendLocalCandidate(candidate) {
-         this.localCandidates.push(candidate);
-@@ -880,6 +882,8 @@
-         }
-         if (!gatherIceLite && turnServer && turnUsername && turnPassword) {
+@@ -882,2 +884,4 @@
              const turnCandidatePromise = (async () => {
 +                if (this.state === "closed") return;
 +                const { signal } = (this.turnAbort ??= new AbortController());
                  const turnTransport = this.options.turnTransport ?? "udp";
-                 const protocol = await (0, protocol_2.createStunOverTurnClient)({
-                     address: turnServer,
-@@ -888,10 +892,11 @@
-                 }, {
-                     portRange: this.options.portRange,
+@@ -890,2 +894,3 @@
                      interfaceAddresses: this.options.interfaceAddresses,
 +                    signal,
                      transport: turnTransport,
-                     tlsOptions: this.options.turnTlsOptions,
+@@ -893,3 +898,3 @@
                  }).catch(async (e) => {
 -                    if (turnTransport === "udp") {
 +                    if (!signal.aborted && turnTransport === "udp") {
                          return await (0, protocol_2.createStunOverTurnClient)({
-                             address: turnServer,
-                             username: turnUsername,
-@@ -899,6 +904,7 @@
-                         }, {
-                             portRange: this.options.portRange,
+@@ -901,2 +906,3 @@
                              interfaceAddresses: this.options.interfaceAddresses,
 +                            signal,
                              transport: "tcp",
-                         });
-                     }
-@@ -906,6 +912,10 @@
-                         throw e;
-                     }
+@@ -908,2 +914,8 @@
                  });
 +                if (signal.aborted) {
 +                    await protocol.close();
 +                    return;
 +                }
++                protocol.turn.onTurnEvent = this.options.onTurnEvent;
++                protocol.turn.onTurnEvent?.("allocated", protocol.turn.lifetime);
                  this.ensureProtocol(protocol);
-                 this.protocols.push(protocol);
-                 const candidateAddress = protocol.turn.relayedAddress;
-@@ -1107,6 +1117,7 @@
-         // Close the connection.
-         // """
+@@ -917,2 +929,3 @@
+             })().catch((error) => {
++                if (!this.turnAbort?.signal.aborted) this.options.onTurnEvent?.("failed");
+                 log("query TURN server", error);
+@@ -1109,2 +1122,3 @@
          this.setState("closed");
 +        this.turnAbort?.abort();
          // # stop consent freshness tests
-         this.stopConsentLifecycle();
-         // # stop check list
+diff --git a/lib/ice/src/iceBase.d.ts b/lib/ice/src/iceBase.d.ts
+--- a/lib/ice/src/iceBase.d.ts
++++ b/lib/ice/src/iceBase.d.ts
+@@ -143,2 +143,3 @@
+     turnServer?: Address;
++    onTurnEvent?: (state: "allocated" | "refreshed" | "failed" | "expired" | "permission-failed" | "channel-failed", lifetimeSeconds?: number) => void;
+     turnUsername?: string;
 diff --git a/lib/ice/src/turn/protocol.js b/lib/ice/src/turn/protocol.js
 --- a/lib/ice/src/turn/protocol.js
 +++ b/lib/ice/src/turn/protocol.js
-@@ -348,7 +348,7 @@
-                         // refresh before expire
-                         const delay = (5 / 6) * exp * 1000;
-                         log("refresh delay", delay, { exp });
+@@ -6,6 +6,5 @@
+ exports.makeIntegrityKey = makeIntegrityKey;
+-const promises_1 = require("timers/promises");
++const refreshAllocation = require("../../../turn-refresh.cjs");
+ const auth_1 = require("../../../ice-server/src/turn/auth");
+ const exceptions_1 = require("../exceptions");
+-const helper_1 = require("../helper");
+ const common_1 = require("../imports/common");
+@@ -16,3 +15,4 @@
+ const log = (0, common_1.debug)("werift-ice:packages/ice/src/turn/protocol.ts");
+-const DEFAULT_CHANNEL_REFRESH_TIME = 500;
++// ChannelBind also refreshes a 300-second peer IP permission (RFC 8656).
++const DEFAULT_CHANNEL_REFRESH_TIME = 240;
+ const DEFAULT_ALLOCATION_LIFETIME = 600;
+@@ -341,24 +341,3 @@
+             value: (exp) => {
+-                this.refreshHandle = (0, helper_1.cancelable)(async (_, __, onCancel) => {
+-                    let run = true;
+-                    onCancel.once(() => {
+-                        run = false;
+-                    });
+-                    while (run) {
+-                        // refresh before expire
+-                        const delay = (5 / 6) * exp * 1000;
+-                        log("refresh delay", delay, { exp });
 -                        await (0, promises_1.setTimeout)(delay);
-+                        await (0, promises_1.setTimeout)(delay, undefined, { signal: this.options.signal });
-                         const request = new message_1.Message(const_1.methods.REFRESH, const_1.classes.REQUEST);
-                         request.setAttribute("LIFETIME", exp);
-                         try {
-@@ -382,6 +382,7 @@
-         this.mappedAddress = response.getAttributeValue("XOR-MAPPED-ADDRESS");
-         const exp = response.getAttributeValue("LIFETIME");
+-                        const request = new message_1.Message(const_1.methods.REFRESH, const_1.classes.REQUEST);
+-                        request.setAttribute("LIFETIME", exp);
+-                        try {
+-                            const [message] = await this.requestWithRetry(request, this.server);
+-                            exp = message.getAttributeValue("LIFETIME");
+-                            log("refresh", { exp });
+-                        }
+-                        catch (error) {
+-                            log("refresh error", error);
+-                        }
+-                    }
+-                });
++                this.refreshHandle = refreshAllocation(this, exp, () => new message_1.Message(const_1.methods.REFRESH, const_1.classes.REQUEST));
+             }
+@@ -384,2 +363,3 @@
          log("connect", this.relayedAddress, this.mappedAddress, { exp });
 +        this.options.signal?.throwIfAborted();
          this.refresh(exp);
-     }
-     handleChannelData(data) {
-@@ -478,6 +479,7 @@
-         // Prefer the TURN session integrity key for response verification.
-         const resolvedAddr = await (0, transaction_1.resolveRequestAddress)(addr);
+@@ -480,2 +460,3 @@
          const options = (0, transaction_1.buildTransactionOptions)(this.integrityKey, retransmissionsOrOptions, onRequestSent);
 +        options.signal ??= this.options.signal;
          const transaction = new transaction_1.Transaction(request, resolvedAddr, this, options);
-         this.transactions[request.transactionIdHex] = transaction;
-         try {
-@@ -677,7 +679,7 @@
-     writable: true,
-     value: "turn"
+@@ -515,3 +496,4 @@
+                 this.integrityKey = makeIntegrityKey(this.username, this.realm, this.password);
+-                request.transactionId = (0, helper_1.randomTransactionId)();
++                const attrs = request.getAttributes().filter(([k]) => k !== "MESSAGE-INTEGRITY" && k !== "FINGERPRINT");
++                request = new message_1.Message(request.messageMethod, request.messageClass, undefined, attrs, request.rawAttributes);
+                 [message, address] = await this.request(request, this.server);
+@@ -549,3 +531,3 @@
+         const key = permissionKey(addr);
+-        if (this.permissionByAddr[key]) {
++        if (this.permissionByAddr[key] > Date.now()) {
+             return;
+@@ -558,3 +540,3 @@
+             // Another caller may have succeeded while we waited on the queue.
+-            if (this.permissionByAddr[key]) {
++            if (this.permissionByAddr[key] > Date.now()) {
+                 return;
+@@ -563,3 +545,3 @@
+             // Cache only after successful CreatePermission.
+-            this.permissionByAddr[key] = true;
++            this.permissionByAddr[key] = Date.now() + DEFAULT_CHANNEL_REFRESH_TIME * 1000;
+         });
+@@ -572,2 +554,3 @@
+         catch (error) {
++            if (!this.options.signal?.aborted) this.onTurnEvent?.("permission-failed");
+             log("createPermission error", error);
+@@ -605,2 +588,3 @@
+         catch (error) {
++            if (!this.options.signal?.aborted) this.onTurnEvent?.("channel-failed");
+             log("channelBind error", error);
+@@ -668,3 +652,3 @@
+     async close() {
+-        this.refreshHandle?.resolve?.();
++        this.refreshHandle?.();
+         await this.transport.close();
+@@ -679,3 +663,3 @@
  });
 -async function createTurnClient({ address, username, password }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, transport: transportType, } = {}) {
 +async function createTurnClient({ address, username, password }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, signal, transport: transportType, } = {}) {
      lifetime ?? (lifetime = DEFAULT_ALLOCATION_LIFETIME);
-     transportType ?? (transportType = ssl ? "tls" : "udp");
-     const transport = transportType === "udp"
-@@ -685,11 +687,17 @@
-         : transportType === "tcp"
-             ? await common_1.TcpTransport.init(address)
+@@ -687,7 +671,13 @@
              : await common_1.TlsTransport.init(address, tlsOptions);
 -    const turn = new TurnProtocol(address, username, password, lifetime, transport);
 -    await turn.connectionMade();
@@ -118,55 +158,95 @@ diff --git a/lib/ice/src/turn/protocol.js b/lib/ice/src/turn/protocol.js
 -async function createStunOverTurnClient({ address, username, password, }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, transport: transportType, } = {}) {
 +async function createStunOverTurnClient({ address, username, password, }, { lifetime, portRange, interfaceAddresses, ssl, tlsOptions, signal, transport: transportType, } = {}) {
      const turn = await createTurnClient({
-         address,
-         username,
-@@ -700,6 +708,7 @@
-         interfaceAddresses,
-         ssl,
+@@ -702,2 +692,3 @@
          tlsOptions,
 +        signal,
          transport: transportType,
-     });
-     const turnTransport = new StunOverTurnProtocol(turn);
 diff --git a/lib/index.mjs b/lib/index.mjs
 --- a/lib/index.mjs
 +++ b/lib/index.mjs
-@@ -8070,6 +8070,7 @@
-     this.mappedAddress = response.getAttributeValue("XOR-MAPPED-ADDRESS");
-     const exp = response.getAttributeValue("LIFETIME");
+@@ -7804,3 +7804,3 @@
+ // ../ice/src/turn/protocol.ts
+-import { setTimeout as setTimeout4 } from "timers/promises";
++import refreshAllocation from "./turn-refresh.cjs";
+ 
+@@ -7924,3 +7924,4 @@
+ var log21 = debug("werift-ice:packages/ice/src/turn/protocol.ts");
+-var DEFAULT_CHANNEL_REFRESH_TIME = 500;
++// ChannelBind also refreshes a 300-second peer IP permission (RFC 8656).
++var DEFAULT_CHANNEL_REFRESH_TIME = 240;
+ var DEFAULT_ALLOCATION_LIFETIME = 600;
+@@ -8072,2 +8073,3 @@
      log21("connect", this.relayedAddress, this.mappedAddress, { exp });
 +    this.options.signal?.throwIfAborted();
      this.refresh(exp);
-   }
-   handleChannelData(data) {
-@@ -8149,7 +8150,7 @@
-       while (run) {
-         const delay = 5 / 6 * exp * 1e3;
-         log21("refresh delay", delay, { exp });
+@@ -8143,22 +8145,3 @@
+   refresh = (exp) => {
+-    this.refreshHandle = cancelable(async (_, __, onCancel) => {
+-      let run = true;
+-      onCancel.once(() => {
+-        run = false;
+-      });
+-      while (run) {
+-        const delay = 5 / 6 * exp * 1e3;
+-        log21("refresh delay", delay, { exp });
 -        await setTimeout4(delay);
-+        await setTimeout4(delay, void 0, { signal: this.options.signal });
-         const request = new Message(4 /* REFRESH */, 0 /* REQUEST */);
-         request.setAttribute("LIFETIME", exp);
-         try {
-@@ -8175,6 +8176,7 @@
-       retransmissionsOrOptions,
-       onRequestSent
+-        const request = new Message(4 /* REFRESH */, 0 /* REQUEST */);
+-        request.setAttribute("LIFETIME", exp);
+-        try {
+-          const [message] = await this.requestWithRetry(request, this.server);
+-          exp = message.getAttributeValue("LIFETIME");
+-          log21("refresh", { exp });
+-        } catch (error) {
+-          log21("refresh error", error);
+-        }
+-      }
+-    });
++    this.refreshHandle = refreshAllocation(this, exp, () => new Message(4 /* REFRESH */, 0 /* REQUEST */));
+   };
+@@ -8177,2 +8160,3 @@
      );
 +    options.signal ??= this.options.signal;
      const transaction = new Transaction(request, resolvedAddr, this, options);
-     this.transactions[request.transactionIdHex] = transaction;
-     try {
-@@ -8360,6 +8362,7 @@
-   interfaceAddresses,
-   ssl,
+@@ -8211,3 +8195,4 @@
+         );
+-        request.transactionId = randomTransactionId();
++        const attrs = request.getAttributes().filter(([k]) => k !== "MESSAGE-INTEGRITY" && k !== "FINGERPRINT");
++        request = new Message(request.messageMethod, request.messageClass, void 0, attrs, request.rawAttributes);
+         [message, address] = await this.request(request, this.server);
+@@ -8240,3 +8225,3 @@
+     const key = permissionKey(addr);
+-    if (this.permissionByAddr[key]) {
++    if (this.permissionByAddr[key] > Date.now()) {
+       return;
+@@ -8248,3 +8233,3 @@
+     const operation = this.permissionQueue.then(async () => {
+-      if (this.permissionByAddr[key]) {
++      if (this.permissionByAddr[key] > Date.now()) {
+         return;
+@@ -8252,3 +8237,3 @@
+       await this.createPermission(addr);
+-      this.permissionByAddr[key] = true;
++      this.permissionByAddr[key] = Date.now() + DEFAULT_CHANNEL_REFRESH_TIME * 1e3;
+     });
+@@ -8262,2 +8247,3 @@
+     } catch (error) {
++      if (!this.options.signal?.aborted) this.onTurnEvent?.("permission-failed");
+       log21("createPermission error", error);
+@@ -8296,2 +8282,3 @@
+     } catch (error) {
++      if (!this.options.signal?.aborted) this.onTurnEvent?.("channel-failed");
+       log21("channelBind error", error);
+@@ -8352,3 +8339,3 @@
+   async close() {
+-    this.refreshHandle?.resolve?.();
++    this.refreshHandle?.();
+     await this.transport.close();
+@@ -8362,2 +8349,3 @@
    tlsOptions,
 +  signal,
    transport: transportType
- } = {}) {
-   lifetime ??= DEFAULT_ALLOCATION_LIFETIME;
-@@ -8370,10 +8373,17 @@
-     username,
-     password,
+@@ -8372,6 +8360,13 @@
      lifetime,
 -    transport
 +    transport,
@@ -183,82 +263,107 @@ diff --git a/lib/index.mjs b/lib/index.mjs
 +    throw error;
 +  }
  }
- async function createStunOverTurnClient({
-   address,
-@@ -8385,6 +8395,7 @@
-   interfaceAddresses,
-   ssl,
+@@ -8387,2 +8382,3 @@
    tlsOptions,
 +  signal,
    transport: transportType
- } = {}) {
-   const turn = await createTurnClient(
-@@ -8399,6 +8410,7 @@
-       interfaceAddresses,
-       ssl,
+@@ -8401,2 +8397,3 @@
        tlsOptions,
 +      signal,
        transport: transportType
-     }
-   );
-@@ -9027,7 +9039,9 @@
-       await Promise.allSettled(candidatePromises);
-       this.localCandidatesEnd = true;
+@@ -9029,3 +9026,5 @@
      }
 -    this.setState("completed");
 +    if (this.state !== "closed") {
 +      this.setState("completed");
 +    }
    }
-   appendLocalCandidate(candidate) {
-     this.localCandidates.push(candidate);
-@@ -9235,6 +9249,8 @@
-     }
-     if (!gatherIceLite && turnServer && turnUsername && turnPassword) {
+@@ -9237,2 +9236,4 @@
        const turnCandidatePromise = (async () => {
 +        if (this.state === "closed") return;
 +        const { signal } = (this.turnAbort ??= new AbortController());
          const turnTransport = this.options.turnTransport ?? "udp";
-         const protocol = await createStunOverTurnClient(
-           {
-@@ -9245,11 +9261,12 @@
-           {
-             portRange: this.options.portRange,
+@@ -9247,2 +9248,3 @@
              interfaceAddresses: this.options.interfaceAddresses,
 +            signal,
              transport: turnTransport,
-             tlsOptions: this.options.turnTlsOptions
-           }
+@@ -9251,3 +9253,3 @@
          ).catch(async (e) => {
 -          if (turnTransport === "udp") {
 +          if (!signal.aborted && turnTransport === "udp") {
              return await createStunOverTurnClient(
-               {
-                 address: turnServer,
-@@ -9259,6 +9276,7 @@
-               {
-                 portRange: this.options.portRange,
+@@ -9261,2 +9263,3 @@
                  interfaceAddresses: this.options.interfaceAddresses,
 +                signal,
                  transport: "tcp"
-               }
-             );
-@@ -9266,6 +9284,10 @@
-             throw e;
-           }
+@@ -9268,2 +9271,8 @@
          });
 +        if (signal.aborted) {
 +          await protocol.close();
 +          return;
 +        }
++        protocol.turn.onTurnEvent = this.options.onTurnEvent;
++        protocol.turn.onTurnEvent?.("allocated", protocol.turn.lifetime);
          this.ensureProtocol(protocol);
-         this.protocols.push(protocol);
-         const candidateAddress = protocol.turn.relayedAddress;
-@@ -9598,6 +9620,7 @@
-   };
-   async close() {
+@@ -9290,2 +9299,3 @@
+       })().catch((error) => {
++        if (!this.turnAbort?.signal.aborted) this.options.onTurnEvent?.("failed");
+         log23("query TURN server", error);
+@@ -9600,2 +9610,3 @@
      this.setState("closed");
 +    this.turnAbort?.abort();
      this.stopConsentLifecycle();
-     if (this.checkList && !this.checkListDone) {
-       this.checkListState.put(
+diff --git a/lib/turn-refresh.cjs b/lib/turn-refresh.cjs
+new file mode 100644
+--- /dev/null
++++ b/lib/turn-refresh.cjs
+@@ -0,0 +1,49 @@
++"use strict";
++
++module.exports = function refreshAllocation(turn, lifetime, makeRequest) {
++    if (!Number.isInteger(lifetime) || lifetime <= 0) throw new Error("Invalid TURN lifetime");
++    const { signal } = turn.options;
++    let timer, expiresAt, retryDelay;
++    let closed = false;
++    function close() {
++        closed = true;
++        clearTimeout(timer);
++        signal?.removeEventListener("abort", close);
++    }
++    function schedule(seconds) {
++        turn.lifetime = seconds;
++        expiresAt = Date.now() + seconds * 1000;
++        retryDelay = 1000;
++        timer = setTimeout(refresh, Math.min(seconds * 800, 0x7fffffff));
++    }
++    function expire() {
++        close();
++        turn.onTurnEvent?.("expired");
++    }
++    async function refresh() {
++        if (closed) return;
++        if (Date.now() >= expiresAt) return expire();
++        let seconds;
++        try {
++            const request = makeRequest().setAttribute("LIFETIME", turn.lifetime);
++            const [response] = await turn.requestWithRetry(request, turn.server);
++            if (closed) return;
++            seconds = response.getAttributeValue("LIFETIME");
++            if (!Number.isInteger(seconds)) throw new Error("Invalid TURN lifetime");
++        } catch (error) {
++            if (closed) return;
++            const remaining = expiresAt - Date.now();
++            if (remaining <= 0 || error.response?.getAttributeValue("ERROR-CODE")?.[0] === 437) return expire();
++            timer = setTimeout(refresh, Math.min(retryDelay, remaining));
++            retryDelay = Math.min(retryDelay * 2, 10000);
++            turn.onTurnEvent?.("failed");
++            return;
++        }
++        if (seconds === 0) return expire();
++        schedule(seconds);
++        turn.onTurnEvent?.("refreshed", seconds);
++    }
++    signal?.addEventListener("abort", close, { once: true });
++    schedule(lifetime);
++    return close;
++};

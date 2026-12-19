@@ -175,6 +175,10 @@
       "missingCode": "Code d'appairage manquant"
     },
     "pairConfirm": {
+      "title": "Confirmer le jumelage",
+      "checkIdentity": "Vérifiez l’adresse et l’empreinte de la clé. Ne jumelez qu’un ordinateur de confiance.",
+      "confirmAndPair": "Confirmer et jumeler",
+      "mismatch": "Les informations diffèrent, revenir",
       "remoteServer": "Serveur d’accès à distance",
       "remoteConsent": "Autorisez ce serveur à connecter vos appareils lorsque le réseau local est indisponible. Les échanges restent chiffrés de bout en bout.",
       "enableRemote": "Jumeler avec accès à distance",
@@ -2942,6 +2946,10 @@
     }
   },
   "home": {
+    "conversation": {
+      "pending": "{{count}} en attente",
+      "running": "En cours"
+    },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Ignorer la mise à jour Orca {{version}}",
       "update": "Mettre à jour",

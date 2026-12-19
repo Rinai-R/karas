@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type RefObject } from 'react'
 import { ActivityIndicator, Keyboard, Text, View, type HostInstance } from 'react-native'
 import {
-  Activity,
   Brain,
   ChevronDown,
   ChevronRight,
@@ -166,7 +165,9 @@ export function BotConversation(props: Props) {
   }
   const close = () => setMenu(null)
   const running = bot.workers?.working ?? 0
-  const workerApprovals = bot.workers?.permission ?? 0
+  const hasRequests = bot.needsYou > (bot.workers?.permission ?? 0)
+  const workspace = t('home.conversation.workspace', 'Workspace')
+  const botStatus = status(bot, t)
   const signal =
     bot.needsYou > 0
       ? colors.agentQuestion
@@ -178,21 +179,26 @@ export function BotConversation(props: Props) {
       <View style={styles.header}>
         <MotionPressable
           accessibilityRole="button"
-          accessibilityLabel={t('home.conversation.workspace', 'Workspace')}
+          accessibilityLabel={workspace}
+          accessibilityValue={bot.needsYou > 0 ? { text: botStatus } : undefined}
           onPress={() => {
             Keyboard.dismiss()
-            onWorkspace()
+            if (hasRequests) {
+              onOpenPane(BOT_ITEMS_OPEN_PANE_KEY)
+            } else {
+              onWorkspace()
+            }
           }}
           hitSlop={3}
         >
           <GlassSurface target={target} radius={22} style={styles.circle}>
             <PanelLeft size={20} strokeWidth={1.7} color={colors.textPrimary} />
-            {workerApprovals > 0 && <View style={[styles.badge, { backgroundColor: signal }]} />}
+            {bot.needsYou > 0 && <View style={styles.badge} />}
           </GlassSurface>
         </MotionPressable>
         <MotionPressable
           accessibilityRole="button"
-          accessibilityLabel={`${bot.title}, ${status(bot, t)}`}
+          accessibilityLabel={`${bot.title}, ${botStatus}`}
           accessibilityHint={t('home.conversation.switch', 'Switch bot')}
           style={styles.middle}
           onPress={() => open('switch')}
@@ -231,28 +237,23 @@ export function BotConversation(props: Props) {
           onOpenPane={onOpenPane}
         />
       </HostProtocolGate>
-      {!keyboard && (running > 0 || bot.needsYou > 0) && (
-        <MotionPressable
-          accessibilityRole="button"
-          style={styles.activity}
-          onPress={
-            bot.needsYou > workerApprovals ? () => onOpenPane(BOT_ITEMS_OPEN_PANE_KEY) : onWorkspace
-          }
-        >
-          <Activity size={16} color={signal} />
-          <Text numberOfLines={1} style={styles.meta}>
-            {status(bot, t)}
-            {bot.preview ? ` · ${bot.preview}` : ''}
-          </Text>
-          <ChevronRight size={14} color={colors.textSecondary} />
-        </MotionPressable>
-      )}
       <BotPicker {...props} visible={menu === 'switch'} onClose={close} />
       <ActionSheetModal
         visible={menu === 'more'}
         title={bot.title}
         onClose={close}
         actions={[
+          ...(hasRequests
+            ? [
+                {
+                  label: workspace,
+                  icon: PanelLeft,
+                  navigates: true,
+                  closeBeforePress: true,
+                  onPress: onWorkspace
+                }
+              ]
+            : []),
           {
             label: t('home.conversation.settings', 'Bot settings'),
             icon: SlidersHorizontal,

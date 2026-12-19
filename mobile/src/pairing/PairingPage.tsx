@@ -1,7 +1,17 @@
 import { ChevronLeft, type LucideIcon } from 'lucide-react-native'
-import type { ReactNode } from 'react'
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native'
+import { useRef, type ReactNode } from 'react'
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type HostInstance
+} from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { GlassTarget } from '../../modules/orca-glass/src'
+import { GlassSurface } from '../components/glass/GlassSurface'
 import { MotionPressable } from '../components/MotionPressable'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -10,15 +20,43 @@ import { layout, radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
+export function PairingHeader({ title, onBack }: { title?: string; onBack: () => void }) {
+  const t = useMobileTranslation()
+  const target = useRef<HostInstance>(null)
+  const styles = useThemedStyles(pairingStylesSheet)
+  const colors = useMobileColors()
+  return (
+    <>
+      <GlassTarget ref={target} pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <MobileNativeChatBackdrop />
+      </GlassTarget>
+      <NavBar
+        title={title}
+        style={styles.nav}
+        leading={
+          <MotionPressable
+            accessibilityLabel={t('common.back', 'Back')}
+            accessibilityRole="button"
+            onPress={onBack}
+          >
+            <GlassSurface target={target} radius={22} style={styles.back}>
+              <ChevronLeft size={22} strokeWidth={1.8} color={colors.textPrimary} />
+            </GlassSurface>
+          </MotionPressable>
+        }
+      />
+    </>
+  )
+}
+
 export function PairingPage(props: {
   title: string
   icon: LucideIcon
   heading: string
-  message: string
+  message?: string
   onBack: () => void
   children: ReactNode
 }) {
-  const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
   const styles = useThemedStyles(pairingStylesSheet)
   const colors = useMobileColors()
@@ -28,20 +66,7 @@ export function PairingPage(props: {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={[styles.page, { paddingTop: insets.top }]}
     >
-      <MobileNativeChatBackdrop />
-      <NavBar
-        title={props.title}
-        leading={
-          <MotionPressable
-            accessibilityLabel={t('common.back', 'Back')}
-            accessibilityRole="button"
-            onPress={props.onBack}
-            style={styles.back}
-          >
-            <ChevronLeft size={20} color={colors.textPrimary} />
-          </MotionPressable>
-        }
-      />
+      <PairingHeader title={props.title} onBack={props.onBack} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
@@ -52,7 +77,7 @@ export function PairingPage(props: {
         <Text style={styles.heading} accessibilityRole="header">
           {props.heading}
         </Text>
-        <Text style={styles.message}>{props.message}</Text>
+        {props.message ? <Text style={styles.message}>{props.message}</Text> : null}
         {props.children}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -61,11 +86,15 @@ export function PairingPage(props: {
 
 export const pairingStylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.groupedPage },
+  nav: {
+    backgroundColor: 'transparent',
+    borderBottomWidth: 0,
+    marginHorizontal: spacing.md,
+    paddingVertical: spacing.xs
+  },
   back: {
     width: 44,
     height: 44,
-    borderRadius: radii.pill,
-    backgroundColor: colors.sheetGroup,
     alignItems: 'center',
     justifyContent: 'center'
   },

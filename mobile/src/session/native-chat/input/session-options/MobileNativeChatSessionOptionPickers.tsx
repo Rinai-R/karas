@@ -1,9 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AccessibilityInfo, Keyboard, Platform, View } from 'react-native'
-import { Clock } from 'lucide-react-native'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListGroup'
-import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -114,13 +112,7 @@ function PickersBody(
   props: MobileNativeChatSessionOptionPickersProps &
     PresentationProps & { pickerData: MobileHarnessSwitchPickerData | null }
 ): React.JSX.Element | null {
-  const {
-    controller,
-    isWorking,
-    sendInFlight = false,
-    harnessSwitch = null,
-    pickerData = null
-  } = props
+  const { controller, isWorking, sendInFlight = false, harnessSwitch = null, pickerData } = props
   const { title, context, presentation, onNavigate, onDrawerOpen, onDrawerAfterClose } = props
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -199,7 +191,7 @@ function PickersBody(
   const deferredPermission = permission ? mobileDeferredPermissionSummary(permission, t) : null
   const permissionDeferred = deferredPermission?.full
   const permissionReported = mobileReportedPermissionAccessibleValue(permission, t)
-  const { primary, accessibleName: pillAccessibleName } = resolvePickerPillCopy(
+  const { accessibleName } = resolvePickerPillCopy(
     v,
     pickerData?.targetModelLabel,
     permissionColor,
@@ -246,25 +238,19 @@ function PickersBody(
   const sheetVisible = homeView || contextView || v.agentView || activeDescriptor !== undefined
 
   return (
-    <View style={styles.pillSlot}>
+    <>
       <ModelPill
-        primary={primary}
         warning={permissionColor !== undefined}
         icon={permissionIcon}
-        leading={controller.heldPick ? Clock : undefined}
-        leadingElement={
-          v.switchingTarget && v.pendingSwitch ? (
-            <MobileAgentIcon agentId={v.pendingSwitch.agent} size={15} />
-          ) : undefined
-        }
-        accessibleName={pillAccessibleName}
+        held={controller.heldPick}
+        agent={v.switchingTarget ? v.pendingSwitch?.agent : undefined}
+        accessibleName={accessibleName}
         disabled={!canOpen}
         onPress={() => {
-          if (!canOpen) {
-            return
+          if (canOpen) {
+            onDrawerOpen(SESSION_OPTIONS_HOME)
+            Keyboard.dismiss()
           }
-          onDrawerOpen(SESSION_OPTIONS_HOME)
-          Keyboard.dismiss()
         }}
       />
       <BottomDrawer
@@ -409,6 +395,6 @@ function PickersBody(
           </View>
         ) : null}
       </BottomDrawer>
-    </View>
+    </>
   )
 }

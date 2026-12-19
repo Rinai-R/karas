@@ -1,4 +1,6 @@
 import { openRemoteControl } from '../../shared/remote-runtime/remote-link/control'
+import { recoveryDiagnostics } from '../../shared/remote-runtime/remote-link/diagnostics'
+import { startSpan } from '../observability/tracer'
 import { acceptRemoteStreams } from '../../shared/remote-runtime/remote-link/streams'
 import type { RemotePath } from '../../shared/remote-runtime/remote-link/contract'
 import type { RemoteHostStorage, SavedRemoteHost } from './storage'
@@ -29,6 +31,9 @@ export function connectRemoteHost(
   let backoff = 1000
   let dispose: (() => void) | undefined
   let closeStreams: (() => void) | undefined
+  const diagnose = recoveryDiagnostics(({ event, ...attributes }) => {
+    startSpan(`remote.${event}`, { attributes }).end()
+  })
 
   function listen(): void {
     if (saved.binding.tokens.refreshTokenExpiresAt <= Date.now()) {
@@ -38,6 +43,7 @@ export function connectRemoteHost(
     events.changed('connecting')
     dispose = openRemoteControl({
       role: 'host',
+      diagnose,
       binding: saved.binding,
       socket: (url) => new DesktopControlSocket(url),
       rtc: createRemoteRtc,
@@ -86,6 +92,7 @@ export function connectRemoteHost(
           return
         }
         events.changed('connecting')
+        diagnose({ event: 'retry', delayMs: backoff })
         retry = setTimeout(listen, backoff)
         backoff = Math.min(30_000, backoff * 2)
       }
