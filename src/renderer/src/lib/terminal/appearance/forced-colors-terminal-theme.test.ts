@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { DEFAULT_TERMINAL_THEMES } from '../../../../../shared/terminal-themes/defaults'
+import { DEFAULT_TERMINAL_THEME_DARK } from '../../../../../shared/terminal-themes/terminal-theme-defaults'
 import {
   resolveAppearanceMinimumContrastRatio,
   resolveEffectiveTerminalAppearance,
@@ -50,7 +52,7 @@ describe('terminal appearance under OS forced colors', () => {
       cursorAccent: '#000000',
       selectionBackground: '#1aebff',
       selectionForeground: '#000000',
-      red: '#cc6666'
+      red: DEFAULT_TERMINAL_THEMES[DEFAULT_TERMINAL_THEME_DARK].red
     })
     expect(resolveAppearanceMinimumContrastRatio(appearance, '#000000', 1)).toBe(7)
     expect(terminalSettingsUnderForcedColors(settings, appearance)).toMatchObject({

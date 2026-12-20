@@ -6,7 +6,6 @@
   --window-tab-edge: var(--sidebar-border);
   border-bottom-width: 0;
   box-shadow: none;
-  padding-inline-start: 6px;
 }
 
 /* The shell resolves --tab-active-base against the chat or terminal in this group.
@@ -44,8 +43,18 @@
   container-name: window-tab;
 }
 
+/* Only the leading slot meets the pane edge. Keep the inset between pinned
+   and scrolling tabs, and after the overflow chevron. */
 [data-shell-top-strip] [data-pinned-home-slot] {
-  flex-basis: calc(168px + var(--tab-strip-inset));
+  flex-basis: 168px;
+  padding-inline-start: 0;
+}
+
+[data-shell-top-strip] [data-window-tabs] > :first-child > [data-tab-strip-scroller] {
+  padding-inline-start: 0;
+  & > [data-active-tab-dock] {
+    inset-inline-start: 0;
+  }
 }
 
 @container pinned-home (min-width: 114px) {

@@ -36,7 +36,7 @@
 }
 
 .pane-divider {
-  --divider-thickness: var(--orca-terminal-divider-thickness, 3px);
+  --divider-thickness: var(--orca-terminal-divider-thickness, 1px);
   z-index: 11;
   background: transparent;
 }
@@ -107,14 +107,14 @@
   background: var(--orca-pane-surface);
 }
 
-/* Split panes paint their own surface so one pane (a native chat) can clear it while its neighbors keep theirs;
-   the root paints once for a lone or zoomed pane. One paint per pixel: a translucent surface must not stack. */
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) {
+/* Keep the canvas outside each pane's focus opacity. Only a mixed chat/terminal
+   split needs separate paints so the chat leaf can clear its own background. */
+.terminal-pane-root[data-terminal-chat-pane].has-multiple-panes:not([data-pane-zoomed]) {
   background: transparent;
-}
 
-.terminal-pane-root.has-multiple-panes:not([data-pane-zoomed]) .pane {
-  background: var(--orca-pane-surface);
+  & .pane {
+    background: var(--orca-pane-surface);
+  }
 }
 
 .pane-card-slot {
@@ -666,6 +666,22 @@
 .pane-title-bar:hover .pane-title-split-trigger,
 .pane-title-bar:focus-within .pane-title-split-trigger {
   opacity: 1;
+}
+
+/* Reserve identical action slots across the split. Let the title, not the
+   presence of buttons, identify the focused terminal. */
+.pane-title-overlay-layer:has(> .pane-title-bar ~ .pane-title-bar)
+  .pane-title-bar[data-pane-header] {
+  padding-inline: 10px 6px;
+  & :is(.pane-title-split-trigger, .pane-title-close):not(:disabled) {
+    opacity: 1;
+  }
+  & .pane-title-actions {
+    opacity: 0.72;
+  }
+  &:is(:hover, :focus-within) .pane-title-actions {
+    opacity: 1;
+  }
 }
 
 /* A shown but unavailable action (pending, or its host needs an update) reads as dimmed. */

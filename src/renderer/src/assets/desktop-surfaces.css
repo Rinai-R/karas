@@ -157,7 +157,7 @@
     & :is([data-retained-pane-host], [data-tab-group-body-id]) {
       overflow: clip;
       &[data-edge-top][data-edge-left] {
-        border-top-left-radius: 12px;
+        border-top-left-radius: 0;
       }
       &[data-edge-top][data-edge-right] {
         border-top-right-radius: 16px;
@@ -192,11 +192,20 @@
     & [data-terminal-tab-id][data-terminal-layout-leaf-ids] {
       border: none;
     }
-    & .tab-group-split-resize-handle.is-vertical:not(:hover, .is-dragging) {
+    & .tab-group-split-resize-handle.is-gutter {
+      --split-divider: var(--desktop-line);
+      background: var(--desktop-tab);
+    }
+    /* Only splits that meet the window titlebar have a header above the seam.
+       The grab target keeps its full size even where the painted line stops. */
+    & .tab-group-split-resize-handle.is-gutter.is-vertical:has(+ * [data-shell-top-strip]) {
       background: linear-gradient(
-        var(--desktop-frame) var(--app-header-height),
-        var(--desktop-line) var(--app-header-height)
+        var(--desktop-header-fill, transparent) var(--app-header-height),
+        var(--desktop-tab) var(--app-header-height)
       );
+      & > .panel-drag-handle-band {
+        top: var(--app-header-height);
+      }
     }
   }
   &
@@ -372,11 +381,6 @@
     }
     & [data-native-chat-diff-flow-card] [data-native-chat-code-content] {
       --chat-foreground: var(--desktop-ink);
-      --chat-edit-keyword: light-dark(#963880, #ff79c6);
-      --chat-edit-type: light-dark(#11597e, #8be9fd);
-      --chat-edit-variable: var(--desktop-ink);
-      --chat-edit-number: light-dark(#6e46ab, #bd93f9);
-      --chat-edit-string: light-dark(#8e510e, #f1fa8c);
       --chat-diff-added: light-dark(#19745e, #79d6b7);
       --chat-diff-removed: light-dark(#b6414c, #ff8699);
       --diff-added-background: light-dark(#dff2e8, #25413e);
@@ -448,10 +452,16 @@
   &[data-window-material][data-window-chrome-translucent] .app-shell-frame[data-shell-card] {
     /* Tint the chrome only. The terminal already composites its own alpha over vibrancy. */
     --desktop-chrome-opacity: calc(var(--orca-window-chrome-opacity) * 100%);
+    --desktop-header-fill: color-mix(
+      in srgb,
+      var(--desktop-sky) var(--desktop-chrome-opacity),
+      transparent
+    );
     & [data-app-left-column]:not([data-sidebar-tinted]) {
+      border-inline-end-color: transparent;
       background: linear-gradient(
         180deg,
-        color-mix(in srgb, var(--desktop-sky) var(--desktop-chrome-opacity), transparent),
+        var(--desktop-header-fill) var(--app-header-height),
         color-mix(in srgb, var(--desktop-mid) var(--desktop-chrome-opacity), transparent) 56%,
         color-mix(in srgb, var(--desktop-floor) var(--desktop-chrome-opacity), transparent) 90%
       );
@@ -461,18 +471,14 @@
       }
     }
     & [data-shell-top-strip][data-tab-group-strip-id] {
-      background: linear-gradient(
-        105deg,
-        color-mix(in srgb, var(--desktop-sky) var(--desktop-chrome-opacity), transparent),
-        color-mix(in srgb, var(--desktop-frame) var(--desktop-chrome-opacity), transparent) 85%
-      );
+      background: var(--desktop-header-fill);
       --window-tab-face: var(--desktop-canvas);
     }
     & [data-active-chat-surface] > [data-shell-top-strip] {
       --window-tab-face: var(--desktop-page-top, var(--chat-pane));
     }
     & [data-active-terminal-surface] > [data-shell-top-strip] {
-      --window-tab-face: var(--terminal-pane-surface, var(--desktop-canvas));
+      --window-tab-face: var(--terminal-pane-surface, light-dark(#f5f8fd, #161e2b));
     }
     &
       [data-sidebar-content-shell]:not([data-sidebar-tinted])

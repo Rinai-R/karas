@@ -88,7 +88,7 @@ export function TerminalPaneAppearanceSection({
           )}
           description=""
           value={paneStyleOptions.dividerThicknessPx}
-          defaultValue={3}
+          defaultValue={1}
           min={1}
           max={32}
           step={1}
