@@ -30,7 +30,7 @@ test('@golden opens, edits, saves, and reopens a tracked file', async ({
   })
   await orcaPage.getByRole('button', { name: 'Explorer' }).click()
 
-  const explorer = orcaPage.locator('[data-orca-explorer-shell]')
+  const explorer = orcaPage.locator('[data-karas-explorer-shell]')
   // Why: after save the row's full text is "README.md M" from the git badge.
   const readmeRow = explorer.locator('[data-file-explorer-row]').filter({
     has: orcaPage.getByText(README_PATH, { exact: true })
@@ -43,7 +43,7 @@ test('@golden opens, edits, saves, and reopens a tracked file', async ({
   })
   const editor = orcaPage.locator('.rich-markdown-editor')
   await expect(editor).toBeVisible({ timeout: 25_000 })
-  await expect(editor).toContainText('Orca E2E Test Repo')
+  await expect(editor).toContainText('Karas E2E Test Repo')
   await editor.click()
   await orcaPage.keyboard.press('ControlOrMeta+End')
   await orcaPage.keyboard.press('Enter')

@@ -12,8 +12,8 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { createServer } from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { runProcess } from '@orca/process-host'
-import type { ProcessResult } from '@orca/process-host/process-spec'
+import { runProcess } from '@karas/process-host'
+import type { ProcessResult } from '@karas/process-host/process-spec'
 import '../../browser/guest-lifecycle/browser-sidecar-launch'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from './electron-launch-args'
@@ -96,7 +96,7 @@ function createRestartLaunchIsolation(
     launchEnv: {
       NODE_ENV: 'development',
       ...extraEnv,
-      ...(headful ? { ORCA_E2E_HEADFUL: '1' } : { ORCA_E2E_HEADLESS: '1' })
+      ...(headful ? { KARAS_E2E_HEADFUL: '1' } : { KARAS_E2E_HEADLESS: '1' })
     },
     extraEnv: {},
     userDataDir
@@ -109,14 +109,14 @@ export function createRestartSession(
   extraEnv: Record<string, string> = {}
 ): RestartSession {
   const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
-  const userDataDir = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-restart-'))
+  const userDataDir = mkdtempSync(path.join(os.tmpdir(), 'karas-e2e-restart-'))
   const headful = shouldLaunchHeadful(testInfo)
   const homeIsolation = createRestartLaunchIsolation(userDataDir, headful, extraEnv)
   let runtimeWsPort: number | null = null
 
   // Seed completed onboarding on both launches so first-run overlays cannot obscure persistence failures.
   writeFileSync(
-    path.join(userDataDir, 'orca-data.json'),
+    path.join(userDataDir, 'karas-data.json'),
     `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
   )
 
@@ -149,7 +149,7 @@ export function createRestartSession(
       env: {
         ...homeIsolation.env,
         ...options?.extraEnv,
-        ORCA_E2E_RUNTIME_WS_PORT: String(runtimeWsPort)
+        KARAS_E2E_RUNTIME_WS_PORT: String(runtimeWsPort)
       }
     })
     // Attach before firstWindow or daemon-guard/plugin startup logs may already be gone.
@@ -189,9 +189,9 @@ export function createRestartSession(
       args: getOrcaElectronLaunchArgs(mainPath, false),
       env: {
         ...homeIsolation.env,
-        ORCA_BACKGROUND_LAUNCH: '1',
-        ORCA_E2E_HEADLESS: '1',
-        ORCA_E2E_RUNTIME_WS_PORT: String(runtimeWsPort)
+        KARAS_BACKGROUND_LAUNCH: '1',
+        KARAS_E2E_HEADLESS: '1',
+        KARAS_E2E_RUNTIME_WS_PORT: String(runtimeWsPort)
       },
       timeoutMs: 30_000,
       detached: process.platform !== 'win32',
@@ -203,7 +203,7 @@ export function createRestartSession(
     await (app
       ? closeElectronAppForE2E(app, { cleanupDaemonsForUserDataDir: userDataDir })
       : cleanupE2EDaemons(userDataDir))
-    if (process.env.ORCA_E2E_PRESERVE_RESTART_PROFILE === '1') {
+    if (process.env.KARAS_E2E_PRESERVE_RESTART_PROFILE === '1') {
       console.log(`[e2e] Preserved restart profile at ${userDataDir}`)
       return
     }
@@ -244,7 +244,7 @@ export async function attachRepoAndOpenTerminal(page: Page, repoPath: string): P
             if (!repo) {
               return false
             }
-            // Show the seeded Git worktree external to Orca’s managed workspace root.
+            // Show the seeded Git worktree external to Karas’s managed workspace root.
             await store.getState().updateRepo(repo.id, { externalWorktreeVisibility: 'show' })
             return true
           }, repoId)

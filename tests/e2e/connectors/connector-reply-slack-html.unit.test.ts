@@ -129,10 +129,10 @@ function slackThread({
     bytes.push(Buffer.from(await body.arrayBuffer()))
     return new Response()
   })
-  vi.stubEnv('ORCA_AGENT_SESSION_ID', SESSION)
-  vi.stubEnv('ORCA_PANE_KEY', undefined)
-  vi.stubEnv('ORCA_AGENT_PANE', undefined)
-  vi.stubEnv('ORCA_CLI_CWD', undefined)
+  vi.stubEnv('KARAS_AGENT_SESSION_ID', SESSION)
+  vi.stubEnv('KARAS_PANE_KEY', undefined)
+  vi.stubEnv('KARAS_AGENT_PANE', undefined)
+  vi.stubEnv('KARAS_CLI_CWD', undefined)
   vi.spyOn(console, 'log').mockImplementation(() => {})
   const send = (text: string, flags: [string, string][] = []) =>
     dispatch(['bot', 'reply'], {

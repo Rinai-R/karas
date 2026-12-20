@@ -18,7 +18,7 @@ export function discoverInstallRegistryState({ failClosed = false } = {}) {
     `$uninstallName = $null; $displayName = $null; $displayVersion = $null; $uninstallString = $null`,
     `foreach ($k in @(Get-ChildItem $un -ErrorAction SilentlyContinue)) {`,
     `  $dn = $k.GetValue('DisplayName'); $il = $k.GetValue('InstallLocation')`,
-    `  if ($dn -eq 'Orca' -or ($il -and $il -match '\\\\Programs\\\\orca')) {`,
+    `  if ($dn -eq 'Karas' -or ($il -and $il -match '\\\\Programs\\\\karas')) {`,
     `    $uninstallName = $k.PSChildName; $displayName = $dn; $displayVersion = $k.GetValue('DisplayVersion')`,
     `    $us = $k.GetValue('UninstallString'); if ($us) { $uninstallString = $us }`,
     `  }`,
@@ -26,7 +26,7 @@ export function discoverInstallRegistryState({ failClosed = false } = {}) {
     `$appName = $null; $installLocation = $null`,
     `foreach ($k in @(Get-ChildItem 'HKCU:\\Software' -ErrorAction SilentlyContinue)) {`,
     `  $il = $k.GetValue('InstallLocation'); $sn = $k.GetValue('ShortcutName')`,
-    `  if ($il -and ($sn -eq 'Orca' -or $il -match 'orca')) {`,
+    `  if ($il -and ($sn -eq 'Karas' -or $il -match 'karas')) {`,
     `    $appName = $k.PSChildName; $installLocation = $il`,
     `  }`,
     `}`,
@@ -34,7 +34,7 @@ export function discoverInstallRegistryState({ failClosed = false } = {}) {
   ].join('\n')
   let parsed = {}
   try {
-    parsed = runCommandJson(ps, 'Orca install registry query')
+    parsed = runCommandJson(ps, 'Karas install registry query')
   } catch (error) {
     if (failClosed) {
       throw error
@@ -50,7 +50,7 @@ export function discoverInstallRegistryState({ failClosed = false } = {}) {
   }
 }
 
-/** The two directories NSIS writes Orca shortcuts into: Start Menu + Desktop. */
+/** The two directories NSIS writes Karas shortcuts into: Start Menu + Desktop. */
 export function shortcutDirs() {
   const appData =
     process.env.APPDATA ?? path.join(process.env.USERPROFILE ?? '', 'AppData', 'Roaming')
@@ -68,7 +68,7 @@ function resolveDesktopDir() {
   return path.join(process.env.USERPROFILE ?? '', 'Desktop')
 }
 
-/** Read-only: list Orca *.lnk shortcuts under the given dirs (recursive). */
+/** Read-only: list Karas *.lnk shortcuts under the given dirs (recursive). */
 export function discoverOrcaShortcuts(dirs = shortcutDirs()) {
   const found = []
   for (const dir of dirs) {
@@ -91,7 +91,7 @@ function collectOrcaLnks(dir, out) {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) {
       collectOrcaLnks(full, out)
-    } else if (entry.isFile() && /\.lnk$/i.test(entry.name) && /orca/i.test(entry.name)) {
+    } else if (entry.isFile() && /\.lnk$/i.test(entry.name) && /karas/i.test(entry.name)) {
       out.push(full)
     }
   }
@@ -231,8 +231,8 @@ function printMismatchWarning(manifest, expected, actual) {
   console.error('!! WIN-UPDATE-E2E: REGISTRY RESTORE VERIFICATION FAILED')
   console.error(`!! Expected InstallLocation: ${expected ?? '(none / no pre-existing install)'}`)
   console.error(`!! Actual   InstallLocation: ${actual ?? '(none)'}`)
-  console.error('!! Your REAL Orca install pointer may be hijacked to the test directory.')
-  console.error('!! The next real Orca update could install into the test location.')
+  console.error('!! Your REAL Karas install pointer may be hijacked to the test directory.')
+  console.error('!! The next real Karas update could install into the test location.')
   console.error('!! Recover manually by running these command(s) in an elevated-free shell:')
   for (const cmd of recovery) {
     console.error(`!!   ${cmd}`)
@@ -282,6 +282,6 @@ function regDelete(keyPath) {
 if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) {
   console.log('[registry-shortcut-backup] discovered install registry state:')
   console.log(JSON.stringify(discoverInstallRegistryState(), null, 2))
-  console.log('[registry-shortcut-backup] Orca shortcuts that would be backed up:')
+  console.log('[registry-shortcut-backup] Karas shortcuts that would be backed up:')
   console.log(JSON.stringify(discoverOrcaShortcuts(), null, 2))
 }

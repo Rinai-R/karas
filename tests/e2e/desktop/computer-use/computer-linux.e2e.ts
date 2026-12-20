@@ -8,7 +8,7 @@ import { ensureGeditLaunched, findRoleIndex, killGedit, openGeditWindow } from '
 import { ensureOrcaRuntimeLaunched, parseJsonOutput, runOrcaCli } from './computer-cli-driver'
 
 const isLinux = process.platform === 'linux'
-const e2eOptIn = process.env.ORCA_COMPUTER_E2E === '1'
+const e2eOptIn = process.env.KARAS_COMPUTER_E2E === '1'
 
 // Why: gedit's first text node is its hidden, read-only overview map; the editor sits in a scroll pane.
 const GEDIT_TEXT_ROLE =
@@ -72,7 +72,7 @@ describe.skipIf(!isLinux || !e2eOptIn)('computer-use Linux e2e (gedit)', () => {
   test('paste-text mutates the test-owned document', async () => {
     await focusGeditDocument()
 
-    const marker = `orca-linux-paste-${Date.now()}-café-🚀`
+    const marker = `karas-linux-paste-${Date.now()}-café-🚀`
     const action = parseJsonOutput<{ result: ComputerActionResult }>(
       (
         await runOrcaCli([
@@ -119,7 +119,7 @@ describe.skipIf(!isLinux || !e2eOptIn)('computer-use Linux e2e (gedit)', () => {
     const documentIndex = findRoleIndex(target.snapshot.treeText, GEDIT_TEXT_ROLE)
     expect(documentIndex).toBeGreaterThanOrEqual(0)
 
-    const marker = `orca-linux-element-${Date.now()}-élan-🚀`
+    const marker = `karas-linux-element-${Date.now()}-élan-🚀`
     const typed = parseJsonOutput<{ result: ComputerActionResult }>(
       (
         await runOrcaCli([

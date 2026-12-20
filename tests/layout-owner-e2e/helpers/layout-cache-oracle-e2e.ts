@@ -11,7 +11,7 @@ export type PageOracleWatcher = {
 }
 
 function recordOracleErrors(errors: readonly string[]): void {
-  const logPath = process.env.ORCA_LAYOUT_CACHE_ORACLE_LOG
+  const logPath = process.env.KARAS_LAYOUT_CACHE_ORACLE_LOG
   if (!logPath) {
     return
   }

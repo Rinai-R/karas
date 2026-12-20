@@ -4,8 +4,7 @@ A compare-and-swap lease on one Cloud Storage object, used to serialize Cloud SQ
 **connection-budget** rollouts across two repositories.
 
 `concurrency.group: production-cloud-sql-rollout` only serializes runs inside a single repository.
-Once the relay workflows live in `stablyai/orca` and the app workflows stay in
-`stablyai/orca-cloud`, there are two independent queues pointed at one shared Cloud SQL instance.
+When relay and app workflows live in separate repositories, two independent queues can target one shared Cloud SQL instance.
 `relay-cloud-sql-connection-budget.mjs` computes `rolloutOverlap` as a `Math.max` over the relay
 director, api, auth and relay-cell candidates, which is only sound when exactly one rollout is in
 flight. This lease is what keeps that assumption true. Keep the per-repo concurrency groups **and**
@@ -31,16 +30,11 @@ in the first cell job.
 - uses: google-github-actions/setup-gcloud@v2
 - uses: ./.github/actions/cloud-sql-rollout-lease
   with:
-    bucket: onorca-cloud-terraform-state
+    bucket: ${{ vars.ROLLOUT_LEASE_BUCKET }}
     object: terraform/state/cloud-sql-rollout/production.lock
 ```
 
-Buckets and objects in use:
-
-| Environment | Bucket                                 | Object                                              |
-| ----------- | -------------------------------------- | --------------------------------------------------- |
-| production  | `onorca-cloud-terraform-state`         | `terraform/state/cloud-sql-rollout/production.lock` |
-| staging     | `onorca-cloud-staging-terraform-state` | `terraform/state/cloud-sql-rollout/staging.lock`    |
+Set `ROLLOUT_LEASE_BUCKET` to a bucket accessible to both workflows. Use the same bucket and object for every workflow targeting a given instance. Give staging and production separate objects.
 
 Workflows that serve both environments (`deploy-relay-asia-topology`,
 `operate-relay-asia-admission`) select the pair with an `inputs.environment == 'production'`
@@ -136,8 +130,4 @@ runners; only the compare-and-swap algorithm is shared with the fence broker.
 
 ## Duplication
 
-This directory is copied verbatim into `stablyai/orca`. It has no `package.json`, no
-`node_modules`, and imports nothing outside itself. Keep it self-contained when updating the action.
-Cross-repo consumption via `uses: stablyai/orca/.github/actions/...@<sha>` was rejected: it would
-put public-repo code inside private app deploys that hold a production credential, and neither
-repository protects `main` today.
+Keep this action self-contained. It has no `package.json`, no `node_modules`, and imports nothing outside itself. Review the local copy before running it with production credentials.

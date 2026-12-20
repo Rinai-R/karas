@@ -58,7 +58,7 @@ export async function assertNestedFilesystemRoute(
     throw new Error(`Worktree ${route.worktreeId} has no runtime transport owner`)
   }
   const suffix = `${Date.now().toString(36)}-${randomUUID().slice(0, 8)}`
-  const directory = `orca-nested-route-${suffix}`
+  const directory = `karas-nested-route-${suffix}`
   const sourceName = 'source.txt'
   const renamedName = 'renamed.txt'
   const marker = `nested-files-seeded-${suffix}`
@@ -83,7 +83,7 @@ export async function assertNestedFilesystemRoute(
       state?.setRightSidebarTab('explorer')
       state?.setRightSidebarOpen(true)
     })
-    const explorer = client.page.locator('[data-orca-explorer-shell]')
+    const explorer = client.page.locator('[data-karas-explorer-shell]')
     await expect(explorer).toBeVisible({ timeout: 15_000 })
     const row = (name: string) =>
       explorer.locator('[data-file-explorer-row]').filter({ hasText: name }).first()

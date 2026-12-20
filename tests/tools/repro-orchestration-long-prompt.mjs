@@ -102,7 +102,7 @@ async function callOrca(cli, args, options = {}) {
 function buildLongSpec(sizeKb, marker) {
   const targetBytes = sizeKb * 1024
   const header = [
-    `ORCA_LONG_PROMPT_REPRO_START ${marker}`,
+    `KARAS_LONG_PROMPT_REPRO_START ${marker}`,
     'This task is intentionally long so orchestration dispatch crosses terminal input chunks.',
     'The receiver expects the end marker to arrive before the submit byte.'
   ].join('\n')
@@ -117,7 +117,7 @@ function buildLongSpec(sizeKb, marker) {
     )
     index += 1
   }
-  lines.push(`ORCA_LONG_PROMPT_REPRO_END ${marker}`)
+  lines.push(`KARAS_LONG_PROMPT_REPRO_END ${marker}`)
   return lines.join('\n')
 }
 
@@ -157,7 +157,7 @@ async function tryCloseTerminal(cli, handle, cwd) {
 }
 
 async function parentMain() {
-  const cli = argValue('cli', process.env.ORCA_REPRO_CLI ?? 'orca')
+  const cli = argValue('cli', process.env.KARAS_REPRO_CLI ?? 'karas')
   const mode = argValue('mode', DEFAULT_MODE)
   if (!new Set(['wire', 'codex-like']).has(mode)) {
     throw new Error('--mode must be wire or codex-like')
@@ -169,7 +169,10 @@ async function parentMain() {
   const discardReport = hasFlag('discard-report')
   const marker = `marker_${randomUUID().replace(/-/g, '')}`
   const spec = buildLongSpec(sizeKb, marker)
-  const tempDir = path.join(tmpdir(), `orca-orchestration-long-prompt-${process.pid}-${Date.now()}`)
+  const tempDir = path.join(
+    tmpdir(),
+    `karas-orchestration-long-prompt-${process.pid}-${Date.now()}`
+  )
   await mkdir(tempDir, { recursive: true })
   const workerReportPath = path.join(tempDir, 'worker-report.json')
 
@@ -370,7 +373,7 @@ function parseInjectedIds(text) {
 }
 
 async function fakeWorkerMain() {
-  const cli = argValue('cli', process.env.ORCA_REPRO_CLI ?? 'orca')
+  const cli = argValue('cli', process.env.KARAS_REPRO_CLI ?? 'karas')
   const mode = argValue('mode', DEFAULT_MODE)
   const reportPath = argValue('report')
   const marker = argValue('marker')
@@ -469,12 +472,12 @@ async function main() {
     console.log(`Usage:
   node tests/tools/repro-orchestration-long-prompt.mjs [--mode codex-like|wire] [--size-kb 80]
 
-The parent mode requires a running Orca runtime and creates temporary Orca
+The parent mode requires a running Karas runtime and creates temporary Karas
 terminals. The fake worker records whether orchestration dispatch delivered a
 long prompt in a safe agent-input contract.
 
 Options:
-  --cli <path>         Orca CLI command (default: ORCA_REPRO_CLI or orca)
+  --cli <path>         Karas CLI command (default: KARAS_REPRO_CLI or karas)
   --worktree <path>   Worktree path for temporary terminals (default: cwd)
   --timeout-ms <n>    Wait budget for terminal/report operations
   --keep-terminals    Leave temporary terminals open for inspection

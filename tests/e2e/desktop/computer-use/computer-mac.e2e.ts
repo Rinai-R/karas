@@ -16,7 +16,7 @@ import {
 } from './computer-coordinate-click-driver'
 
 const isMac = process.platform === 'darwin'
-const e2eOptIn = process.env.ORCA_COMPUTER_E2E === '1'
+const e2eOptIn = process.env.KARAS_COMPUTER_E2E === '1'
 
 describe.skipIf(!isMac || !e2eOptIn)('computer-use macOS e2e (TextEdit)', () => {
   beforeAll(async () => {
@@ -47,7 +47,7 @@ describe.skipIf(!isMac || !e2eOptIn)('computer-use macOS e2e (TextEdit)', () => 
       String(textTarget)
     ])
 
-    const marker = `orca computer e2e ${Date.now()}`
+    const marker = `karas computer e2e ${Date.now()}`
     await runOrcaCli(['computer', 'type-text', '--app', 'TextEdit', '--text', marker])
 
     const after = parseJsonOutput<{ result: ComputerSnapshotResult }>(
@@ -112,7 +112,7 @@ describe.skipIf(!isMac || !e2eOptIn)('computer-use macOS e2e (TextEdit)', () => 
       '--app',
       'TextEdit',
       '--text',
-      'orca unfocused first',
+      'karas unfocused first',
       '--no-screenshot'
     ])
     await activateFinder()
@@ -134,7 +134,7 @@ describe.skipIf(!isMac || !e2eOptIn)('computer-use macOS e2e (TextEdit)', () => 
     expect(selectAll.result.action?.actionName).toBe('AXSelectAll')
     expect(selectAll.result.action?.verification?.state).toBe('verified')
 
-    const marker = `orca unfocused final ${Date.now()}`
+    const marker = `karas unfocused final ${Date.now()}`
     const replacement = parseJsonOutput<{ result: ComputerActionResult }>(
       (
         await runOrcaCli([
@@ -168,6 +168,6 @@ describe.skipIf(!isMac || !e2eOptIn)('computer-use macOS e2e (TextEdit)', () => 
       ).stdout
     )
     expect(after.result.snapshot.treeText).toContain(marker)
-    expect(after.result.snapshot.treeText).not.toContain('orca unfocused first')
+    expect(after.result.snapshot.treeText).not.toContain('karas unfocused first')
   })
 })

@@ -24,7 +24,7 @@ const STUB = path.join(
 const ROW = '[data-native-chat-tool-flow-card], [data-native-chat-diff-flow-card]'
 
 function createPiStubBin() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-pi-tool-flow-e2e-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'karas-pi-tool-flow-e2e-'))
   const binDir = path.join(dir, 'bin')
   const sessions = path.join(dir, 'sessions')
   fs.mkdirSync(binDir, { recursive: true })
