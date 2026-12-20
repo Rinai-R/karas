@@ -99,6 +99,7 @@
   border-color: var(--window-tab-edge);
   border-bottom-color: transparent;
   font-weight: 550;
+  box-shadow: inset 0 1px var(--window-tab-highlight, transparent);
 }
 
 /* The slot's ::before backs a sticky tab. The tab's own pseudo-elements mark
@@ -131,7 +132,7 @@
 }
 
 [data-shell-top-strip] [data-window-tabs] [data-tab-strip-slot]:not([data-active-tab-dock])::after {
-  height: 15px;
+  height: 16px;
   margin-block: auto;
   translate: 0 calc((var(--window-tab-lift) - 2px) / 2);
 }
@@ -142,6 +143,18 @@
   padding-block-end: 0;
   height: calc(100% - var(--window-tab-lift));
   background-color: transparent;
+}
+
+/* Keep both drop indicators free. The hover wash lives inside the slot, not on its edges. */
+[data-shell-top-strip]
+  [data-window-tabs]
+  [data-tab-strip-slot]:not([data-active-tab-dock]):is(:hover, :focus-within)::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--window-tab-lift) + 2px) 3px 6px;
+  border-radius: 7px;
+  pointer-events: none;
+  background: var(--window-tab-hover, var(--accent));
 }
 
 [data-shell-top-strip] [data-window-tabs] [data-active]:focus-visible {
@@ -173,14 +186,17 @@
   }
 }
 
+[data-shell-top-strip]
+  button:is(
+    [data-tab-close-button],
+    [data-contextual-tour-target='tab-create-menu'],
+    [aria-haspopup='menu']
+  ):is(:hover, [data-state='open']) {
+  color: var(--foreground);
+  background-color: var(--window-tab-hover, var(--accent));
+}
+
 [data-shell-top-strip] [data-window-tabs] [data-contextual-tour-target='tab-create-menu'] {
   align-self: center;
   margin-block: calc(var(--window-tab-lift) - 2px) 0;
-}
-
-[data-shell-top-strip]
-  [data-window-tabs]
-  [data-contextual-tour-target='tab-create-menu'][data-state='open'] {
-  background-color: var(--accent);
-  color: var(--accent-foreground);
 }

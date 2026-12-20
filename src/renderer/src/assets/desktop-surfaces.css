@@ -14,9 +14,13 @@
 /* Let plugin palettes and image themes own their surfaces. Native vibrancy stays
    on the window, with no additional blur layers inside the workspace. */
 :root:not([data-plugin-app-theme], [data-theme-background]) {
-  --desktop-sky: #dce9f9;
   --desktop-frame: #edf2f9;
-  --desktop-floor: #f6f8fb;
+  --desktop-window:
+    radial-gradient(115% 76% at 12% 0%, #dce9f9, transparent 82%),
+    linear-gradient(170deg, var(--desktop-frame), #f6f8fb 73%);
+  --desktop-tab-edge: #48648624;
+  --desktop-tab-light: #ffffffed;
+  --tab-strip-divider: #55708e38;
   --desktop-mid: #eff3fa;
   --desktop-tab: var(--desktop-canvas);
   --desktop-canvas: #f9fbfe;
@@ -32,9 +36,13 @@
   --desktop-shadow: 0 5px 16px #2134520c, 0 1px 3px #21345208;
 
   &.dark {
-    --desktop-sky: #2a394f;
     --desktop-frame: #1d2635;
-    --desktop-floor: #12161e;
+    --desktop-window:
+      radial-gradient(115% 65% at 12% 0%, #2a394f, transparent 88%),
+      linear-gradient(162deg, var(--desktop-frame), #11141b 72%);
+    --desktop-tab-edge: #c6e0ff1a;
+    --desktop-tab-light: #ffffff07;
+    --tab-strip-divider: #c0dcff38;
     --desktop-mid: #161c27;
     --desktop-tab: #1b2431;
     --desktop-canvas: #151922;
@@ -74,15 +82,19 @@
   --shell-card-inset: 12px;
   --tab-inactive-foreground: var(--desktop-secondary);
   --tab-active-foreground: var(--foreground);
-  --tab-strip-divider: color-mix(in srgb, var(--foreground) 14%, transparent);
   --chat-canvas-mix: 0%;
   --sidebar-accent: var(--desktop-wash);
   --sidebar-accent-foreground: var(--desktop-ink);
+  /* NativeChat uses this fallback only when neither a custom code font nor
+     the terminal font is selected. */
+  & [data-native-chat-root] {
+    --font-mono: 'Maple Mono NF', Menlo, monospace;
+  }
   /* A reading surface should meet the active tab even over a dark desktop. */
-  &[data-window-material][data-stock-material] {
+  &[data-stock-material] {
     --desktop-page-top: var(--desktop-tab);
     & .app-shell-frame [data-native-chat-root] {
-      background: linear-gradient(var(--desktop-page-top), var(--chat-canvas) 80%);
+      background: linear-gradient(var(--desktop-page-top) 2%, var(--chat-canvas) 47%);
     }
   }
   & [data-bot-sidebar-entry] [data-bot-activity-line] {
@@ -150,7 +162,7 @@
   }
   & .app-shell-frame[data-shell-card] [data-workspace-shell-content]:has([data-shell-top-strip]) {
     margin: 0 12px 12px 0;
-    box-shadow: 12px 12px 0 12px var(--desktop-frame);
+    box-shadow: none;
     border-bottom-left-radius: 16px;
     border-bottom-right-radius: 16px;
     border: 0;
@@ -172,13 +184,22 @@
     & [data-shell-top-strip] {
       border-bottom: none;
       box-shadow: none;
-      --window-tab-edge: transparent;
+      --window-tab-edge: var(--desktop-tab-edge);
+      --window-tab-highlight: var(--desktop-tab-light);
+      --window-tab-hover: var(--desktop-wash);
+      --tab-unfocused-active-foreground: var(--desktop-ink);
+    }
+    & .sidebar-toggle {
+      color: var(--desktop-secondary);
+      &:hover {
+        background-color: var(--desktop-wash);
+        color: var(--desktop-ink);
+      }
     }
     /* Retained terminals and the group body are siblings. Clip both at the
        same square edge, without a second rounded shell behind the canvas. */
     &:has([data-terminal-overlay-tab-id][aria-hidden='false']) {
       margin: 0;
-      box-shadow: none;
       border-radius: 0;
       &::before,
       &::after {
@@ -200,7 +221,7 @@
        The grab target keeps its full size even where the painted line stops. */
     & .tab-group-split-resize-handle.is-gutter.is-vertical:has(+ * [data-shell-top-strip]) {
       background: linear-gradient(
-        var(--desktop-header-fill, transparent) var(--app-header-height),
+        transparent var(--app-header-height),
         var(--desktop-tab) var(--app-header-height)
       );
       & > .panel-drag-handle-band {
@@ -340,6 +361,8 @@
     }
   }
   & [data-native-chat-transcript-column] {
+    --chat-diff-added: light-dark(#19745e, #79d6b7);
+    --chat-diff-removed: light-dark(#b6414c, #ff8699);
     & [data-native-chat-message-author='user'] [data-native-chat-find-skip]:not(:focus-within) {
       margin-bottom: -22px;
     }
@@ -381,8 +404,6 @@
     }
     & [data-native-chat-diff-flow-card] [data-native-chat-code-content] {
       --chat-foreground: var(--desktop-ink);
-      --chat-diff-added: light-dark(#19745e, #79d6b7);
-      --chat-diff-removed: light-dark(#b6414c, #ff8699);
       --diff-added-background: light-dark(#dff2e8, #25413e);
       --diff-removed-background: light-dark(#fbe5ea, #462d40);
       --diff-added-gutter: var(--diff-added-background);
@@ -449,29 +470,48 @@
   & .app-shell-frame {
     color: var(--foreground);
   }
-  &[data-window-material][data-window-chrome-translucent] .app-shell-frame[data-shell-card] {
-    /* Tint the chrome only. The terminal already composites its own alpha over vibrancy. */
-    --desktop-chrome-opacity: calc(var(--orca-window-chrome-opacity) * 100%);
-    --desktop-header-fill: color-mix(
-      in srgb,
-      var(--desktop-sky) var(--desktop-chrome-opacity),
-      transparent
-    );
+  &[data-window-material] .app-shell-frame[data-shell-card] {
+    /* The same gradient shows through the header, sidebar and rounded corners.
+       Exclude the terminal body so its alpha still composites over vibrancy. */
+    &:has([data-shell-top-strip]) {
+      position: relative;
+      --desktop-frame-height: 100%;
+      &:has([data-terminal-overlay-tab-id][aria-hidden='false']) {
+        --desktop-frame-height: var(--app-header-height);
+      }
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto;
+        height: var(--desktop-frame-height);
+        background: var(--desktop-window);
+        background-size: 100vw 100vh;
+        opacity: var(--desktop-chrome-opacity, 1);
+        pointer-events: none;
+        z-index: -1;
+      }
+    }
     & [data-app-left-column]:not([data-sidebar-tinted]) {
+      position: relative;
       border-inline-end-color: transparent;
-      background: linear-gradient(
-        180deg,
-        var(--desktop-header-fill) var(--app-header-height),
-        color-mix(in srgb, var(--desktop-mid) var(--desktop-chrome-opacity), transparent) 56%,
-        color-mix(in srgb, var(--desktop-floor) var(--desktop-chrome-opacity), transparent) 90%
-      );
+      &::before {
+        content: '';
+        position: absolute;
+        inset: var(--desktop-frame-height, 0px) -1px 0 0;
+        background: var(--desktop-window);
+        background-size: 100vw 100vh;
+        background-position: 0 calc(-1 * var(--desktop-frame-height, 0px));
+        opacity: var(--desktop-chrome-opacity, 1);
+        pointer-events: none;
+        z-index: -1;
+      }
       & [data-sidebar-content-shell],
       & .titlebar-left {
         background: transparent;
       }
     }
     & [data-shell-top-strip][data-tab-group-strip-id] {
-      background: var(--desktop-header-fill);
+      background: transparent;
       --window-tab-face: var(--desktop-canvas);
     }
     & [data-active-chat-surface] > [data-shell-top-strip] {
@@ -487,10 +527,11 @@
       box-shadow: none;
     }
   }
+  &[data-window-chrome-translucent] {
+    --desktop-chrome-opacity: var(--orca-window-chrome-opacity);
+  }
   &:not([data-window-material]) .app-shell-frame[data-shell-card] {
-    background:
-      radial-gradient(115% 70% at 12% 0%, var(--desktop-sky), transparent 85%),
-      linear-gradient(166deg, var(--desktop-frame), var(--desktop-floor) 73%);
+    background: var(--desktop-window);
     & [data-sidebar-content-shell]:not([data-sidebar-tinted]),
     & [data-app-left-column]:not([data-sidebar-tinted]) .titlebar-left,
     & [data-orca-status-bar] {

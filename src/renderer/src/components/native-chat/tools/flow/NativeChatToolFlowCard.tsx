@@ -14,10 +14,9 @@ import {
   diffFromToolCall
 } from '../../../../../../shared/native-chat/tools/native-chat-diff'
 import { nativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
-import {
-  formatToolDuration,
-  type NativeChatCommandStep,
-  type NativeChatWebSearchResult
+import type {
+  NativeChatCommandStep,
+  NativeChatWebSearchResult
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-identity'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
@@ -139,6 +138,7 @@ export function NativeChatToolFlowCard({
   label,
   body,
   resultPreview,
+  metadata,
   failed,
   results,
   expanded,
@@ -149,6 +149,7 @@ export function NativeChatToolFlowCard({
   label: FlowLabel | null
   body: NativeChatToolResultBlock | undefined
   resultPreview: string
+  metadata: React.JSX.Element | null
   failed: boolean
   results: NativeChatWebSearchResult[]
   expanded: boolean
@@ -209,12 +210,6 @@ export function NativeChatToolFlowCard({
     (body !== undefined &&
       (body.output.length > 0 || body.fullOutputItemId !== undefined || body.isError === true))
 
-  const duration = isCall
-    ? formatToolDuration(block.durationMs, (value0) =>
-        t('components.native-chat.tool.milliseconds', '{{value0}}ms', { value0 })
-      )
-    : null
-  const exitCode = isCall && Number.isSafeInteger(block.exitCode) ? block.exitCode : undefined
   const copyText = fullCommand ?? body?.output ?? ''
   const copyLabel = fullCommand
     ? t('components.native-chat.toolFlow.copyCommand', 'Copy command')
@@ -336,7 +331,8 @@ export function NativeChatToolFlowCard({
               ) : null}
             </span>
           )}
-          <span className="ml-auto flex h-[1lh] shrink-0 items-center gap-2 pl-2 font-mono text-2xs tabular-nums text-chat-foreground-faint">
+          <span className="ml-auto flex h-[1lh] shrink-0 items-center gap-2 font-mono text-2xs tabular-nums text-chat-foreground-faint">
+            {!showsRunning ? metadata : null}
             {workdir ? (
               <span className="hidden max-w-36 truncate sm:inline" title={workdir}>
                 {workdir}
@@ -350,14 +346,6 @@ export function NativeChatToolFlowCard({
             ) : chrome.justFinished && !failed ? (
               <NativeChatSettleCheck animate />
             ) : null}
-            {exitCode !== undefined ? (
-              <span className={cn(exitCode !== 0 && 'text-destructive')}>
-                {t('components.native-chat.tool.exitCode', 'exit {{value0}}', {
-                  value0: exitCode
-                })}
-              </span>
-            ) : null}
-            {duration ? <span>{duration}</span> : null}
             {hasBodyContent ? (
               <ChevronRight
                 aria-hidden="true"

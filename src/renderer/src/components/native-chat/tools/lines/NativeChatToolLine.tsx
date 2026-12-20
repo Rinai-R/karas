@@ -122,6 +122,17 @@ export function NativeChatToolLine({
     verb: sharedLabel.verb === null ? null : nativeChatToolRowVerb(sharedLabel.verb, t)
   }
 
+  const metadata = isCall ? (
+    <NativeChatCommandMetadata
+      block={block}
+      output={
+        !expanded && label?.fullCommand && body?.fullOutputItemId === undefined
+          ? body?.output
+          : undefined
+      }
+      failed={failed}
+    />
+  ) : null
   if (inFlow) {
     return (
       <NativeChatToolFlowCard
@@ -130,6 +141,7 @@ export function NativeChatToolLine({
         label={label}
         body={body}
         resultPreview={resultPreview}
+        metadata={metadata}
         failed={failed}
         results={results}
         expanded={expanded}
@@ -194,7 +206,7 @@ export function NativeChatToolLine({
               {label?.target ?? resultPreview}
             </span>
           ) : null}
-          {isCall ? <NativeChatCommandMetadata block={block} /> : null}
+          {metadata}
         </span>
         {hasDetail ? (
           <ChevronRight
