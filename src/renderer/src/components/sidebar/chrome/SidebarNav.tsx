@@ -58,7 +58,7 @@ function BotChatButton({ bot, workspaceId }: { bot: Bot; workspaceId: string }):
   return (
     <NewChatButton
       launch={() => {
-        returnToTerminalView(useAppStore)
+        openTerminalView()
         startSideChat(bot.agent)
       }}
     />
@@ -70,6 +70,10 @@ function loadNewChatCommands() {
     import('@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'),
     import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
   ])
+}
+
+function openTerminalView(): void {
+  returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
 }
 
 function SidebarNewChat(): React.JSX.Element {
@@ -104,7 +108,7 @@ function SidebarNewChat(): React.JSX.Element {
         openAgentSettingsAction(undefined).onClick()
         return
       }
-      returnToTerminalView(useAppStore)
+      openTerminalView()
       launchAgentInNewTabWithOutcome({
         ...context,
         requestId: createNonSecureContextUuid(),
@@ -140,7 +144,7 @@ function SidebarLinks({
   const { available, shown } = useSidebarPanels()
   const activeView = useAppStoreKey('activeView')
   const activityActive = useAppStoreKey('sidebarBody') === 'agents'
-  const inbox = useAppStore(selectActivityInboxEnabled)
+  const inbox = useAppStoreKey('settings', (settings) => selectActivityInboxEnabled({ settings }))
   const boardOpen = useWorkspaceBoardOpenState()
   const dashboard = useAppStoreKey('settings', (s) => s?.experimentalAgentDashboardPopout === true)
   const mobileBadge = useMobileSidebarOnboardingBadge(shown.includes('mobile'))

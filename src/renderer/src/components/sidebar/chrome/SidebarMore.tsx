@@ -3,6 +3,7 @@ import { Check, ChevronLeft, ChevronRight, Ellipsis, SlidersHorizontal } from 'l
 import { useTranslate } from '@/i18n/use-translate'
 import { useMenuHeldInPlace } from '../../app-rail/app-rail-menu-focus'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
@@ -93,11 +94,12 @@ export function SidebarMore({
   const ids = editing ? available : morePanelIds(available, shown)
   const more = t('appRail.more', 'More')
   const title = t('sidebarPanels.title', 'Sidebar panels')
-  const intro = useAppStore(
-    (state) =>
-      state.settings?.agentsSidebarMigratedFromExperimental === true &&
-      !state.settings.agentsSidebarIntroShown &&
-      !selectActivityInboxEnabled(state)
+  const intro = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.agentsSidebarMigratedFromExperimental === true &&
+      !settings.agentsSidebarIntroShown &&
+      !selectActivityInboxEnabled({ settings })
   )
   const introTitleId = React.useId()
   const introDescriptionId = React.useId()

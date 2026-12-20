@@ -1,12 +1,14 @@
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { selectSidebarBotsShown } from '../sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { availableSidebarPanels, panelShown } from './sidebar-panels'
 
 export function useSidebarPanels() {
   const settings = useAppStoreKey('settings')
-  const projectsAllowed = useAppStore(selectSidebarBotsShown)
+  const projectsAllowed = useAppStoreFields(
+    ['sidebarBody', 'settings', 'orcaProfileAuthStatus'],
+    selectSidebarBotsShown
+  )
   const projectsHidden = useAppStoreKey(
     'botSidebarView',
     (view) => view.hideProjectsSection === true

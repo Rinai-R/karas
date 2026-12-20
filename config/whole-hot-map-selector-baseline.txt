@@ -326,9 +326,7 @@
 1 src/renderer/src/components/settings/workspace-cleanup/workspace-cleanup-rule-rows.tsx:wildcard
 2 src/renderer/src/components/setup-guide/use-setup-guide-progress.ts:wildcard
 1 src/renderer/src/components/sidebar/AttachedWorktreeCards.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/SidebarNav.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/SidebarTaskNavButton.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/SidebarToolbar.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/TabWindowSidebarHost.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/WorkspaceBoardMovedHint.fixture.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/WorkspaceBoardMovedHint.tsx:wildcard

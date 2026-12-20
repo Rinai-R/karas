@@ -8,12 +8,13 @@ import { createPortal } from 'react-dom'
 import { SidebarSettingsHelpMenu, useSetupMilestones } from './SidebarSettingsHelpMenu'
 import { useHelpMenuController } from './help-menu-controller'
 import { AppRailAccountMenu } from '../../app-rail/AppRailAccountMenu'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { selectAppRailVisible } from '@/components/app-rail/app-rail-layout'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { WorkspaceBoardMovedHint } from './WorkspaceBoardMovedHint'
 import { useWorkspaceBoardMovedHint } from './use-workspace-board-moved-hint'
 
@@ -39,7 +40,10 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
 }: SidebarToolbarProps) {
   // Subscribe across this memo boundary so asynchronously applied locale changes relabel the toolbar and its children.
   useUiLanguageRevision()
-  const appRailVisible = useAppStore(selectAppRailVisible)
+  const appRailVisible = useAppStoreFields(
+    ['settings', 'sidebarOpen', 'activeView'],
+    selectAppRailVisible
+  )
   if (appRailVisible) {
     return null
   }
@@ -65,9 +69,10 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
 
 function SidebarDeviceMenu(): React.JSX.Element {
   const t = useTranslate()
-  const deviceName = useAppStore((s) =>
-    selectExecutionHostDisplayLabel(s, LOCAL_EXECUTION_HOST_ID, { t })
-  )
+  const deviceName =
+    useAppStoreKey('settings', (settings) =>
+      getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
+    ) || getTranslatedExecutionHostLabel(LOCAL_EXECUTION_HOST_ID, t)
   const milestones = useSetupMilestones()
   const help = useHelpMenuController(null, 'grouped')
   return (
