@@ -16,7 +16,7 @@ const LazyLinkRoutingPreferenceDialogSurface = lazyWithRetry(
   { reloadKey: 'link-routing-preference-dialog-surface' }
 )
 
-const PREVIEW_STORAGE_KEY = 'orca.previewLinkRoutingPreferenceDialog'
+const PREVIEW_STORAGE_KEY = 'karas.previewLinkRoutingPreferenceDialog'
 const PREVIEW_DEFAULT_STORAGE_KEY = `${PREVIEW_STORAGE_KEY}.default`
 
 export function LinkRoutingPreferenceDialogProvider({
@@ -59,9 +59,9 @@ export function LinkRoutingPreferenceDialogProvider({
     window.sessionStorage.removeItem(PREVIEW_STORAGE_KEY)
     window.sessionStorage.removeItem(PREVIEW_DEFAULT_STORAGE_KEY)
     void requestPreference({
-      openLinksInAppDefault: previewDefault === 'orca',
+      openLinksInAppDefault: previewDefault === 'karas',
       preview: true,
-      url: 'https://github.com/stablyai/orca/pull/1234'
+      url: 'https://github.com/Rinai-R/orca/pull/1234'
     })
   }, [requestPreference])
 

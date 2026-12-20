@@ -248,15 +248,15 @@ export const failedLongRussian360 = fixture(
 
 export const underGoal = fixture({ servers: SIGN_IN_SERVERS }, { underGoal: true })
 
-// A host with MCP servers on: Orca's group first, and the link to its settings.
+// A host with MCP servers on: Karas's group first, and the link to its settings.
 export const orcaServers = fixture(
   {
     servers: [
       server('claude.ai Notion', 'connected', { source: 'claudeai', toolCount: 77 }),
-      server('Linear', 'connected', { source: 'orca', toolCount: 23 }),
-      server('Sentry', 'needs-auth', { source: 'orca', canSignIn: true }),
-      server('Postgres', 'connected', { source: 'orca', toolCount: 8 }),
-      server('Context7', 'connected', { source: 'orca', toolCount: 2 })
+      server('Linear', 'connected', { source: 'karas', toolCount: 23 }),
+      server('Sentry', 'needs-auth', { source: 'karas', canSignIn: true }),
+      server('Postgres', 'connected', { source: 'karas', toolCount: 8 }),
+      server('Context7', 'connected', { source: 'karas', toolCount: 2 })
     ]
   },
   { manageable: true }
@@ -267,8 +267,8 @@ export const orcaServersAtRest = fixture(
   {
     result: { status: 'not-running' },
     servers: [
-      server('Linear', 'not-started', { source: 'orca', canToggle: false }),
-      server('Sentry', 'needs-auth', { source: 'orca', canToggle: false }),
+      server('Linear', 'not-started', { source: 'karas', canToggle: false }),
+      server('Sentry', 'needs-auth', { source: 'karas', canToggle: false }),
       server('github', 'not-started', { source: 'project', canToggle: false }),
       server('playwright', 'disabled', { source: 'user', canToggle: false })
     ]
@@ -280,8 +280,8 @@ export const orcaServersAtRest = fixture(
 export const unreportedServers = fixture(
   {
     servers: [
-      server('Linear', 'unreported', { source: 'orca', canToggle: false }),
-      server('Context7', 'unreported', { source: 'orca', canToggle: false }),
+      server('Linear', 'unreported', { source: 'karas', canToggle: false }),
+      server('Context7', 'unreported', { source: 'karas', canToggle: false }),
       server('figma', 'unreported', { source: 'user', canToggle: false })
     ]
   },

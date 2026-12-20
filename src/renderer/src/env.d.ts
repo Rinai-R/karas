@@ -26,7 +26,7 @@ declare module 'monaco-editor/esm/vs/basic-languages/swift/swift.js' {
   export const language: languages.IMonarchLanguage
 }
 
-// Monaco contributions lack public types; declare only Orca’s paste-override surface.
+// Monaco contributions lack public types; declare only Karas’s paste-override surface.
 declare module 'monaco-editor/esm/vs/editor/contrib/clipboard/browser/clipboard.js' {
   type PasteImplementation = () => boolean | Promise<unknown>
   export const PasteAction:
@@ -139,8 +139,9 @@ declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/edit
 }
 
 declare global {
+  var __KARAS_WEB_CLIENT__: boolean | undefined
   /** Full commit the build was made from, stamped by the renderer build. */
-  const ORCA_BUILD_COMMIT: string
+  const KARAS_BUILD_COMMIT: string
   var MonacoEnvironment:
     | {
         getWorker(workerId: string, label: string): Worker

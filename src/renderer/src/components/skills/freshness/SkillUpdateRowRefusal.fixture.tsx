@@ -49,17 +49,17 @@ const refused = (
   ...fields
 })
 
-const LONG = 'orca-cli-orchestration-and-worktree-handoff'
+const LONG = 'karas-cli-orchestration-and-worktree-handoff'
 const REVIEW_BACKUP =
-  '/Users/sam/.agents/.orca-skill-backups/orca-review-2026-11-24T10-00-00-000Z-1'
-const FORMER_ROOT_COPY = `/Users/sam/.gemini/skills/.${LONG}.orca-old-0c6e2f19-91aa-4d0b-8f3e-5a2b7c9d1e44`
+  '/Users/sam/.agents/.karas-skill-backups/karas-review-2026-11-24T10-00-00-000Z-1'
+const FORMER_ROOT_COPY = `/Users/sam/.gemini/skills/.${LONG}.karas-old-0c6e2f19-91aa-4d0b-8f3e-5a2b7c9d1e44`
 const linked = (name: string): BundledSkillOpOutcome => ({
   path: `/Users/sam/.claude/skills/${name}`,
   kind: 'link',
   status: 'done'
 })
 
-const NARROW_ROWS: ReadonlySet<string> = new Set(['orca-cli', 'electron', 'orca-review', LONG])
+const NARROW_ROWS: ReadonlySet<string> = new Set(['karas-cli', 'electron', 'karas-review', LONG])
 
 function Rows({
   backup,
@@ -71,10 +71,10 @@ function Rows({
   const show = (name: string): boolean => !only || only.has(name)
   return (
     <div className="bg-background px-4">
-      {show('orca-cli') &&
+      {show('karas-cli') &&
         row(
-          'orca-cli',
-          [refused('orca-cli', 'in-place', '/Volumes/Work/project/.agents/skills/orca-cli')],
+          'karas-cli',
+          [refused('karas-cli', 'in-place', '/Volumes/Work/project/.agents/skills/karas-cli')],
           backup
         )}
       {show('orchestration') &&
@@ -86,23 +86,23 @@ function Rows({
           ],
           backup
         )}
-      {show('orca-linear') &&
+      {show('karas-linear') &&
         row(
-          'orca-linear',
+          'karas-linear',
           [
-            refused('orca-linear', 'leftover', `${SKILLS}/.orca-linear.orca-old-3f2a9c1e`, {
+            refused('karas-linear', 'leftover', `${SKILLS}/.karas-linear.karas-old-3f2a9c1e`, {
               kind: 'keep',
               currentConfirmed: true
             }),
-            linked('orca-linear')
+            linked('karas-linear')
           ],
           backup
         )}
-      {show('orca-plan') &&
+      {show('karas-plan') &&
         row(
-          'orca-plan',
+          'karas-plan',
           [
-            refused('orca-plan', 'moved-aside', `${SKILLS}/.orca-planner.orca-old-5c09b7d2`, {
+            refused('karas-plan', 'moved-aside', `${SKILLS}/.karas-planner.karas-old-5c09b7d2`, {
               kind: 'keep',
               currentConfirmed: true
             })
@@ -129,19 +129,19 @@ function Rows({
         row(
           'electron',
           [
-            refused('electron', 'moved-aside', `${SKILLS}/.electron.orca-old-7b1d44e0`, {
+            refused('electron', 'moved-aside', `${SKILLS}/.electron.karas-old-7b1d44e0`, {
               kind: 'update',
               contentApplied: true,
-              strandedPath: `${SKILLS}/.electron.orca-old-7b1d44e0`
+              strandedPath: `${SKILLS}/.electron.karas-old-7b1d44e0`
             })
           ],
           backup
         )}
-      {show('orca-review') &&
+      {show('karas-review') &&
         row(
-          'orca-review',
+          'karas-review',
           [
-            refused('orca-review', 'moved-aside', `${SKILLS}/.orca-review.orca-old-2e8f`, {
+            refused('karas-review', 'moved-aside', `${SKILLS}/.karas-review.karas-old-2e8f`, {
               kind: 'update',
               contentApplied: true,
               backupPath: REVIEW_BACKUP,

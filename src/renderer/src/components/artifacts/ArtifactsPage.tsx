@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { ArtifactCollection } from './ArtifactCollection'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
@@ -46,7 +46,7 @@ export default function ArtifactsPage(): React.JSX.Element {
   const openSettingsTarget = appStoreActions.openSettingsTarget
   // Claim publishing is blocked only after settings load; sharing requires explicit capability opt-in.
   const publishingBlockedByTeam = useOrcaTeamFeatureBlocked(
-    ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
+    KARAS_CLOUD_TEAM_POLICY_FLAGS.artifactSharing
   )
   const publishingBlocked = useAppStoreKey('settings', (settings) =>
     settings ? settings.artifactSharingEnabled !== true : false
@@ -55,7 +55,7 @@ export default function ArtifactsPage(): React.JSX.Element {
   const signedIn = authStatus?.state === 'connected'
   const needsReconnect = authStatus?.state === 'reconnect-required'
   const openAccountSettings = (): void => {
-    openSettingsTarget({ pane: 'orca-account', repoId: null })
+    openSettingsTarget({ pane: 'karas-account', repoId: null })
     openSettingsPage()
   }
   const {

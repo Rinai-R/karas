@@ -117,7 +117,7 @@ it.each(['skip', 'hide'] as const)(
 )
 
 it('offers no Skip or Hide on a web client, which has no Bots settings page to turn bots back on', async () => {
-  vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+  vi.stubGlobal('__KARAS_WEB_CLIENT__', true)
   try {
     renderSidebarBots()
     await screen.findByText('Your AI teammate')

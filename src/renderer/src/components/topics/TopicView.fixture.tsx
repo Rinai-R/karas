@@ -121,7 +121,7 @@ const ACTIVE_EVENTS: TopicEventRecord[] = [
     kind: 'artifact',
     digest: 'Linux AppImage and deb packages built cleanly with zero native warnings',
     body: 'Verified Node ABI 131 prebuilds and daemon cold start in 180ms.',
-    artifacts: ['dist/orca-1.5.0-rc.2-x86_64.AppImage', 'dist/SHA256SUMS.linux.txt'],
+    artifacts: ['dist/karas-1.5.0-rc.2-x86_64.AppImage', 'dist/SHA256SUMS.linux.txt'],
     createdAt: '2026-12-17T13:48:00.000Z'
   }),
   makeEvent({
@@ -378,16 +378,16 @@ const WORST_CASE_EVENTS: TopicEventRecord[] = [
     kind: 'artifact',
     digest:
       'Completed full cross-architecture matrix build across macOS arm64, Ubuntu 24.04 arm64/x64, and Windows 11 24H2 with an intentionally verbose single-line digest that must wrap cleanly without pushing card borders past the scroll container viewport',
-    body: 'Artifact checksum verification URL: https://artifacts.internal.example.com/builds/2026/12/17/orca__bot-topic-federation/commit_8f4c12a9e7b6d5c4a3f2e1d0c9b8a7f6/manifest-sha256-complete.json',
+    body: 'Artifact checksum verification URL: https://artifacts.internal.example.com/builds/2026/12/17/karas__bot-topic-federation/commit_8f4c12a9e7b6d5c4a3f2e1d0c9b8a7f6/manifest-sha256-complete.json',
     mentions: [
       'bot_mac_studio_orchestrator_unbreakable_01',
       'bot_windows_wsl_bridge',
       'worker_mac_notarize_01'
     ],
     artifacts: [
-      'out/release/macos-arm64/Orca-1.5.0-rc.2-notarized-universal-signed.dmg',
+      'out/release/macos-arm64/Karas-1.5.0-rc.2-notarized-universal-signed.dmg',
       'out/release/windows-x64/OrcaSetup-1.5.0-rc.2-x64-authenticode-verified.exe',
-      'out/release/linux-arm64/orca_1.5.0-rc.2_arm64_with_long_unbreakable_filename_segment.deb'
+      'out/release/linux-arm64/karas_1.5.0-rc.2_arm64_with_long_unbreakable_filename_segment.deb'
     ],
     createdAt: '2026-12-17T16:12:00.000Z'
   }),

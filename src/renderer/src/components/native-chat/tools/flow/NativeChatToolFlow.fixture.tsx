@@ -129,7 +129,7 @@ function FlowScene(): React.JSX.Element {
           durationMs: 1840,
           input: {
             command: 'pnpm test src/renderer/src/components/native-chat/tools/flow --maxWorkers=2',
-            workdir: '/Users/rinai/project/oss/Rinai-R__orca'
+            workdir: '/Users/rinai/project/oss/Rinai-R__karas'
           }
         }}
         result={{ type: 'tool-result', callId: 'bash-ok', output: longStdout, isError: false }}
@@ -170,7 +170,7 @@ function EditAndFailureScene(): React.JSX.Element {
           state: 'running',
           input: {
             command: 'pnpm tc:web',
-            workdir: '/Users/rinai/project/oss/Rinai-R__orca'
+            workdir: '/Users/rinai/project/oss/Rinai-R__karas'
           }
         }}
       />

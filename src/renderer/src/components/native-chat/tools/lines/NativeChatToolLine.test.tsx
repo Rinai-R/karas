@@ -105,7 +105,7 @@ it('never treats a fetchable preview as the final tally', () => {
   )
 })
 
-it.each(['… (19000 bytes)', '[Orca: output truncated — 19000 bytes total, digest abc123]'])(
+it.each(['… (19000 bytes)', '[Karas: output truncated — 19000 bytes total, digest abc123]'])(
   'keeps the exit code and disclosure but omits partial totals for %s',
   (marker) => {
     const row = commandRow(`${firstSuite}\n${marker}`, { state: 'completed', exitCode: 0 })

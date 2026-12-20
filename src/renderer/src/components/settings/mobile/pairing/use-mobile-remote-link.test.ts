@@ -6,7 +6,7 @@ import { useMobileRemoteLink, type InvokeRemoteLink } from './use-mobile-remote-
 
 const server = 'https://pair.example.org'
 const idle: RemoteStatus = { state: 'idle', server }
-const pairing: RemoteStatus = { state: 'pairing', server, pairingUrl: 'orca://pair/one-use' }
+const pairing: RemoteStatus = { state: 'pairing', server, pairingUrl: 'karas://pair/one-use' }
 
 describe('desktop remote pairing', () => {
   it('does not reveal a late one-use link after cancellation', async () => {

@@ -57,7 +57,7 @@ function setup() {
     loose<Parameters<typeof createUsageProviderSlice>[0]>({
       prefix: 'test',
       name: 'Test',
-      initialScope: 'orca',
+      initialScope: 'karas',
       initialRange: '30d',
       getApi: () => api,
       hasCachedData: () => true

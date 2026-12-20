@@ -97,7 +97,7 @@ it('keeps the signed-in account and help accessible alongside host and mobile ac
   renderToolbar({ appRail: false, boardAvailable: false })
   vi.useRealTimers()
   fireEvent.keyDown(screen.getByRole('button', { name: /Account and help/ }), { key: 'Enter' })
-  await screen.findByRole('menuitem', { name: 'Docs' })
+  await screen.findByRole('menuitem', { name: 'Keyboard Shortcuts' })
   expect(screen.getByText('alex@example.com')).toBeTruthy()
   for (const name of ['Manage hosts', 'Mobile connection', 'Sign out', /Settings/]) {
     expect(screen.getByRole('menuitem', { name })).toBeTruthy()

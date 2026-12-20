@@ -209,8 +209,8 @@ function OpenPageMenuItem({
   }
   return (
     <ContextMenuItem onSelect={onSelect}>
-      <ChangedFileOpenIcon target="orca-browser" className="size-3.5" />
-      {changedFileOpenLabel('orca-browser', t)}
+      <ChangedFileOpenIcon target="karas-browser" className="size-3.5" />
+      {changedFileOpenLabel('karas-browser', t)}
     </ContextMenuItem>
   )
 }

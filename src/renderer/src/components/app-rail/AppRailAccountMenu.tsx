@@ -30,7 +30,7 @@ const LazyOrcaProfileSignOutConfirmDialog = lazyWithRetry(
     import('@/components/orca-profiles/OrcaProfileSignOutConfirmDialog').then((module) => ({
       default: module.OrcaProfileSignOutConfirmDialog
     })),
-  { reloadKey: 'orca-profile-sign-out-confirm-dialog' }
+  { reloadKey: 'karas-profile-sign-out-confirm-dialog' }
 )
 
 export type AppRailAccount = { name: string; email: string | undefined; initial: string }
@@ -79,7 +79,7 @@ export function AppRailAccountMenu({
     'orcaProfileAuthStatus',
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud
   )
-  const fallbackName = t('auto.components.settings.orcaAccount.account', 'Orca account')
+  const fallbackName = t('auto.components.settings.orcaAccount.account', 'Karas account')
   const account = useMemo(
     () => (signedIn ? appRailAccount(cloud, fallbackName) : null),
     [signedIn, cloud, fallbackName]

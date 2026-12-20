@@ -107,7 +107,7 @@ export function ManagedDataAccountsSection({
     }
   }
 
-  const command = `orca account add --agent ${provider}`
+  const command = `karas account add --agent ${provider}`
   const system = t('accounts.managedData.system', 'System default')
   const saved = state?.accounts ?? []
   const accounts = saved.map((account) => {
@@ -144,14 +144,14 @@ export function ManagedDataAccountsSection({
             <p>
               {t(
                 'accounts.managedData.description',
-                'Add accounts by running this command in a terminal on the Orca host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
+                'Add accounts by running this command in a terminal on the Karas host. Selection applies to new explicit agent launches on that host; direct SSH relay and Windows-hosted WSL launches use their own credentials.'
               )}
             </p>
             {!state && !error && (
               <p>
                 {t(
                   'accounts.managedData.upgrade',
-                  'If accounts do not appear, update or restart the Orca host.'
+                  'If accounts do not appear, update or restart the Karas host.'
                 )}
               </p>
             )}
@@ -201,7 +201,7 @@ export function ManagedDataAccountsSection({
         <p className="py-2 text-settings-detail text-muted-foreground">
           {t(
             'accounts.managedData.upgrade',
-            'If accounts do not appear, update or restart the Orca host.'
+            'If accounts do not appear, update or restart the Karas host.'
           )}
         </p>
       )}

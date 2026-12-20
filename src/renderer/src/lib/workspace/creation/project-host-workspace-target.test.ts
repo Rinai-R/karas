@@ -52,15 +52,15 @@ describe('normalizeDefaultWorktreeHostId', () => {
 
 describe('resolveWorkspaceCreationTarget', () => {
   const projectOrca: Project = {
-    id: 'github:stablyai/orca',
-    displayName: 'orca',
+    id: 'github:karas/karas',
+    displayName: 'karas',
     badgeColor: '#111111',
-    sourceRepoIds: ['repo-orca-local', 'repo-orca-remote', 'repo-orca-ssh'],
+    sourceRepoIds: ['repo-karas-local', 'repo-karas-remote', 'repo-karas-ssh'],
     createdAt: 1,
     updatedAt: 1
   }
   const projectDocs: Project = {
-    id: 'github:stablyai/docs',
+    id: 'github:karas/docs',
     displayName: 'docs',
     badgeColor: '#222222',
     sourceRepoIds: ['repo-docs-local'],
@@ -69,18 +69,18 @@ describe('resolveWorkspaceCreationTarget', () => {
   }
 
   const localOrcaRepo = makeRepo({
-    id: 'repo-orca-local',
-    path: '/Users/dev/orca',
+    id: 'repo-karas-local',
+    path: '/Users/dev/karas',
     executionHostId: LOCAL_EXECUTION_HOST_ID
   })
   const remoteServerOrcaRepo = makeRepo({
-    id: 'repo-orca-remote',
-    path: '/home/dev/orca',
+    id: 'repo-karas-remote',
+    path: '/home/dev/karas',
     executionHostId: REMOTE_SERVER_HOST
   })
   const remoteSshOrcaRepo = makeRepo({
-    id: 'repo-orca-ssh',
-    path: '/srv/orca',
+    id: 'repo-karas-ssh',
+    path: '/srv/karas',
     connectionId: 'prod-builder',
     executionHostId: REMOTE_SSH_HOST
   })
@@ -94,21 +94,21 @@ describe('resolveWorkspaceCreationTarget', () => {
   const eligibleRepos = [localOrcaRepo, remoteServerOrcaRepo, remoteSshOrcaRepo, localDocsRepo]
   const projectHostSetups = [
     makeSetup({
-      id: 'setup-orca-local',
+      id: 'setup-karas-local',
       projectId: projectOrca.id,
       hostId: LOCAL_EXECUTION_HOST_ID,
       repoId: localOrcaRepo.id,
       path: localOrcaRepo.path
     }),
     makeSetup({
-      id: 'setup-orca-remote',
+      id: 'setup-karas-remote',
       projectId: projectOrca.id,
       hostId: REMOTE_SERVER_HOST,
       repoId: remoteServerOrcaRepo.id,
       path: remoteServerOrcaRepo.path
     }),
     makeSetup({
-      id: 'setup-orca-ssh',
+      id: 'setup-karas-ssh',
       projectId: projectOrca.id,
       hostId: REMOTE_SSH_HOST,
       repoId: remoteSshOrcaRepo.id,
@@ -144,7 +144,7 @@ describe('resolveWorkspaceCreationTarget', () => {
     if (result.status === 'ready') {
       expect(result.target.hostId).toBe(REMOTE_SERVER_HOST)
       expect(result.target.repoId).toBe(remoteServerOrcaRepo.id)
-      expect(result.target.projectHostSetupId).toBe('setup-orca-remote')
+      expect(result.target.projectHostSetupId).toBe('setup-karas-remote')
     }
   })
 
@@ -156,7 +156,7 @@ describe('resolveWorkspaceCreationTarget', () => {
       initialRepoId: localOrcaRepo.id,
       projectId: projectOrca.id,
       hostId: LOCAL_EXECUTION_HOST_ID,
-      projectHostSetupId: 'setup-orca-local',
+      projectHostSetupId: 'setup-karas-local',
       projectHostSetupHostId: LOCAL_EXECUTION_HOST_ID,
       focusedHostScope: 'all',
       preferredHostId: REMOTE_SERVER_HOST,
@@ -211,12 +211,12 @@ describe('resolveWorkspaceCreationTarget', () => {
   it('preserves activeHostId in Automatic mode when local and remote hosts share a repo id', () => {
     const sharedLocal = makeRepo({
       id: 'shared-repo-id',
-      path: '/Users/dev/orca',
+      path: '/Users/dev/karas',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     const sharedRemote = makeRepo({
       id: 'shared-repo-id',
-      path: '/home/dev/orca',
+      path: '/home/dev/karas',
       executionHostId: REMOTE_SERVER_HOST
     })
     const sharedSetups = [
@@ -257,12 +257,12 @@ describe('resolveWorkspaceCreationTarget', () => {
   it('keeps preferredHostId ahead of activeHostId when draftRepoId is shared across hosts', () => {
     const sharedLocal = makeRepo({
       id: 'shared-repo-id',
-      path: '/Users/dev/orca',
+      path: '/Users/dev/karas',
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
     const sharedRemote = makeRepo({
       id: 'shared-repo-id',
-      path: '/home/dev/orca',
+      path: '/home/dev/karas',
       executionHostId: REMOTE_SERVER_HOST
     })
     const sharedSetups = [

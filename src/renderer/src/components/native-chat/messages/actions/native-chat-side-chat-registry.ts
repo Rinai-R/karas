@@ -21,7 +21,7 @@ type PersistedSideChatEntry = {
   minimized: boolean
 }
 
-const STORAGE_KEY = 'orca.native-chat.side-chat.links.v1'
+const STORAGE_KEY = 'karas.native-chat.side-chat.links.v1'
 const SEAM_SIDE_CHAT_TAB_FIELDS = ['unifiedTabsByWorktree', 'workspaceSessionReady'] as const
 
 const entriesBySideTabId = new Map<string, PersistedSideChatEntry>()

@@ -4,7 +4,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 
-export const WORKSPACE_BOARD_MOVED_HINT_STORAGE_KEY = 'orca.workspaceBoardMovedHintSeen.v1'
+export const WORKSPACE_BOARD_MOVED_HINT_STORAGE_KEY = 'karas.workspaceBoardMovedHintSeen.v1'
 export const WORKSPACE_BOARD_MOVED_HINT_DURATION_MS = 12000
 // Covers the bubble's fade-out (tooltip exit animations run 150 ms) so no hover label opens under it.
 export const WORKSPACE_BOARD_MOVED_HINT_EXIT_MS = 200

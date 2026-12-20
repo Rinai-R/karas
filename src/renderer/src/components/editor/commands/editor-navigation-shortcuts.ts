@@ -159,7 +159,7 @@ export function installMonacoEditorHistoryBindings(editorInstance: editor.ICodeE
   const workspaceSymbolAction =
     'addAction' in editorInstance && typeof editorInstance.addAction === 'function'
       ? editorInstance.addAction({
-          id: 'orca.goToSymbolInWorkspace',
+          id: 'karas.goToSymbolInWorkspace',
           label: translate(
             'keybindings.title.editorGoToSymbolInWorkspace',
             'Go to symbol in workspace'

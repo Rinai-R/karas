@@ -63,7 +63,7 @@ function linearWorkspace(fields: Partial<ConnectorLinearWorkspace>): ConnectorLi
 const orcaBotTest: ConnectorGitHubInstallation = {
   installationId: '1',
   accountLogin: 'dana',
-  repositories: [{ fullName: 'dana/orca-bot-test' }]
+  repositories: [{ fullName: 'dana/karas-bot-test' }]
 }
 
 const notAnswered = async (): Promise<{ ok: false; error: string }> => ({
@@ -98,7 +98,7 @@ function stubConnectors(
     state: async () => ({
       ok: true,
       value: {
-        installUrl: 'https://github.com/apps/orca-ide/installations/new',
+        installUrl: 'https://github.com/apps/karas-ide/installations/new',
         account: { userId: '42', login },
         installations,
         defaultBotId: null

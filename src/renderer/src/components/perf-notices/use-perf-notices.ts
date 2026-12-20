@@ -16,7 +16,7 @@ import {
 import { canShowPerfNotice } from './perf-notice-ledger'
 import { isDiskAlmostFull } from '../../../../shared/diagnostics/perf-notice-signals'
 import {
-  ORCA_CHAT_HISTORY_NOTICE_BYTES,
+  KARAS_CHAT_HISTORY_NOTICE_BYTES,
   type OrcaChatHistoryDiskUsage
 } from '../../../../shared/workspace-cleanup/orca-chat-history-disk-usage'
 import { HIDDEN_TAB_MIN } from './perf-notice-rules'
@@ -45,7 +45,7 @@ function stillApplies(notice: PerfNotice): boolean {
   if (notice.id === 'hidden-browser-tabs') {
     return settings?.browserGuestWorktreeRetentionBudget === false
   }
-  if (notice.id === 'orca-chat-history') {
+  if (notice.id === 'karas-chat-history') {
     return isOrcaChatHistoryNoticeEligible(settings)
   }
   return true
@@ -93,7 +93,7 @@ async function nextNotice(
   if (
     !isOrcaChatHistoryNoticeEligible(useAppStore.getState().settings) ||
     now - tracking.chatHistoryCheckedAt < CHAT_HISTORY_RECHECK_MS ||
-    !mayShow('orca-chat-history', now)
+    !mayShow('karas-chat-history', now)
   ) {
     return null
   }
@@ -112,9 +112,9 @@ async function nextNotice(
   if (
     blocked() ||
     !usage ||
-    usage.bytes < ORCA_CHAT_HISTORY_NOTICE_BYTES ||
+    usage.bytes < KARAS_CHAT_HISTORY_NOTICE_BYTES ||
     now - tracking.chatHistoryMeasuredAt < OLD_CHATS_MEASURE_INTERVAL_MS ||
-    !mayShow('orca-chat-history', Date.now()) ||
+    !mayShow('karas-chat-history', Date.now()) ||
     !isOrcaChatHistoryNoticeEligible(useAppStore.getState().settings)
   ) {
     return null
@@ -127,9 +127,9 @@ async function nextNotice(
     OLD_CHATS_MEASURE_TIMEOUT_MS,
     null
   )
-  return !preview || preview.bytes < ORCA_CHAT_HISTORY_NOTICE_BYTES
+  return !preview || preview.bytes < KARAS_CHAT_HISTORY_NOTICE_BYTES
     ? null
-    : { id: 'orca-chat-history', ...preview }
+    : { id: 'karas-chat-history', ...preview }
 }
 
 /** One read at a time, only while this window is focused and the user is present (shared presence
@@ -144,7 +144,7 @@ function startPerfNoticeLoop(): () => void {
   let reading = false
   let disposed = false
   let lastKeyAt = 0
-  let retainedNotice: Extract<PerfNotice, { id: 'orca-chat-history' }> | null = null
+  let retainedNotice: Extract<PerfNotice, { id: 'karas-chat-history' }> | null = null
   const isQuietTime = (): boolean =>
     Date.now() - lastKeyAt < TYPING_QUIET_MS ||
     useAppStore.getState().activeModal !== 'none' ||
@@ -187,13 +187,13 @@ function startPerfNoticeLoop(): () => void {
       if (
         !disposed &&
         notice &&
-        (notice.id !== 'orca-chat-history' || notice.expiresAt > shownAt) &&
+        (notice.id !== 'karas-chat-history' || notice.expiresAt > shownAt) &&
         mayShow(notice.id, shownAt) &&
         stillApplies(notice)
       ) {
         if (!blocked()) {
           showPerfNotice(notice, shownAt)
-        } else if (notice.id === 'orca-chat-history') {
+        } else if (notice.id === 'karas-chat-history') {
           retainedNotice = notice
         }
       }

@@ -23,8 +23,8 @@ const getFeatureTipCopyById = createLocalizedCatalog(
       ),
       ctaLabel: translate('featureTips.sessionSearch.cta', 'Enable session search')
     },
-    'orca-cli': {
-      title: translate('featureTips.orcaCli.title', 'Let agents drive Orca with the Orca CLI'),
+    'karas-cli': {
+      title: translate('featureTips.orcaCli.title', 'Let agents drive Karas with the Karas CLI'),
       description: translate(
         'featureTips.orcaCli.description',
         'Enable agents to coordinate child worktrees and communicate between worktrees.'

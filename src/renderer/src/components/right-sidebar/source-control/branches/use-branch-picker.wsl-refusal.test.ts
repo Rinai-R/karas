@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// QA (branch picker on a stopped WSL distro): the picker said "Orca couldn't list local branches"
+// QA (branch picker on a stopped WSL distro): the picker said "Karas couldn't list local branches"
 // instead of the gate's refusal, which names the distro and how to start it.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -26,7 +26,7 @@ afterEach(() => {
   client.searchRuntimeRemoteBranches.mockReset()
 })
 
-const refusal = wslDistroStoppedMessage('orca-qa', false)
+const refusal = wslDistroStoppedMessage('karas-qa', false)
 const overIpc = (method: string) =>
   new Error(`Error invoking remote method '${method}': WslDistroStoppedError: ${refusal}`)
 
@@ -36,7 +36,7 @@ const options: BranchPickerOptions = {
   context: {
     target: { kind: 'local' },
     worktreeId: 'wt',
-    worktreePath: '\\\\wsl.localhost\\orca-qa\\home\\qa\\repo'
+    worktreePath: '\\\\wsl.localhost\\karas-qa\\home\\qa\\repo'
   },
   repoId: 'repo',
   hostId: 'local',
@@ -68,6 +68,6 @@ it('keeps the generic message for any other failure', async () => {
   client.listRuntimeGitBranches.mockRejectedValue(new Error('git exited with 128.'))
   client.searchRuntimeRemoteBranches.mockRejectedValue(new Error('git exited with 128.'))
   const { result } = await openPicker()
-  expect(result.current.error).toBe("Orca couldn't list local branches. Try reopening the picker.")
-  expect(result.current.discoveryError).toMatch(/^Orca couldn't find remote branches/)
+  expect(result.current.error).toBe("Karas couldn't list local branches. Try reopening the picker.")
+  expect(result.current.discoveryError).toMatch(/^Karas couldn't find remote branches/)
 })

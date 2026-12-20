@@ -35,7 +35,7 @@ export const getAppearanceFontEntriesByKey = createLocalizedCatalog(
         title: translate('settings.appearance.fonts.interface', 'Interface font'),
         description: translate(
           'settings.appearance.fonts.interfaceDescription',
-          'Menus, sidebars and the rest of the Orca interface.'
+          'Menus, sidebars and the rest of the Karas interface.'
         ),
         keywords: [
           ...fontKeywords(),

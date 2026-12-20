@@ -32,8 +32,8 @@ export function resolveTopicParticipantName(
       return bot.name.trim()
     }
   }
-  if (participantId.startsWith('orca_session_id:')) {
-    return `Worker ${participantId.slice('orca_session_id:'.length, 'orca_session_id:'.length + 6)}`
+  if (participantId.startsWith('karas_session_id:')) {
+    return `Worker ${participantId.slice('karas_session_id:'.length, 'karas_session_id:'.length + 6)}`
   }
   if (participantId.startsWith('term_')) {
     return `Terminal ${participantId.slice('term_'.length, 'term_'.length + 6)}`

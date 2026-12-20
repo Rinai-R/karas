@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Translate } from '@/i18n/use-translate'
-import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { KARASD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
-  ORCAD_HOST_NEWER_DEFERRAL_CODE,
-  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
-  ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE,
+  KARASD_HOST_NEWER_DEFERRAL_CODE,
+  KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+  KARASD_UPDATE_WSL_MOVE_RUNNING_CODE,
   type WslHostStatus
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { wslRuntimeUpdatesNotice } from './attention-update-notices'
@@ -36,12 +36,12 @@ const state = (statuses: WslHostStatus[], files: 'present' | 'missing' = 'presen
 
 describe('pendingWslRuntimeUpdateHostIds', () => {
   const statuses = [
-    deferred('a', ORCAD_UPDATE_TERMINALS_RUNNING_CODE),
-    deferred('b', ORCAD_HOST_NEWER_DEFERRAL_CODE),
-    deferred('c', ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE),
-    deferred('e', ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE),
+    deferred('a', KARASD_UPDATE_TERMINALS_RUNNING_CODE),
+    deferred('b', KARASD_HOST_NEWER_DEFERRAL_CODE),
+    deferred('c', KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE),
+    deferred('e', KARASD_UPDATE_WSL_MOVE_RUNNING_CODE),
     { environmentId: 'd', distro: 'd', state: 'ready', detail: null, deferredUpdate: null },
-    deferred('ssh', ORCAD_UPDATE_TERMINALS_RUNNING_CODE)
+    deferred('ssh', KARASD_UPDATE_TERMINALS_RUNNING_CODE)
   ] satisfies WslHostStatus[]
 
   it('counts only WSL hosts whose deferral Update can apply', () => {
@@ -81,7 +81,7 @@ describe("openAttentionUpdate('wsl-runtime')", () => {
   }
 
   it("opens the one waiting host's row, where its Update is", () => {
-    expect(open([deferred('a', ORCAD_UPDATE_TERMINALS_RUNNING_CODE)])).toEqual([
+    expect(open([deferred('a', KARASD_UPDATE_TERMINALS_RUNNING_CODE)])).toEqual([
       'settings',
       { pane: 'servers', repoId: null, sectionId: 'a' }
     ])
@@ -89,8 +89,8 @@ describe("openAttentionUpdate('wsl-runtime')", () => {
 
   it('opens the WSL hosts list when several wait', () => {
     const several = [
-      deferred('a', ORCAD_UPDATE_TERMINALS_RUNNING_CODE),
-      deferred('d', ORCAD_UPDATE_TERMINALS_RUNNING_CODE)
+      deferred('a', KARASD_UPDATE_TERMINALS_RUNNING_CODE),
+      deferred('d', KARASD_UPDATE_TERMINALS_RUNNING_CODE)
     ]
     expect(open(several)[1]).toEqual({ pane: 'servers', repoId: null, sectionId: 'wsl-hosts' })
   })

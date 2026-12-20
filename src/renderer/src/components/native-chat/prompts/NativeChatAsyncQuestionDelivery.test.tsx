@@ -67,7 +67,7 @@ function askRow(questions: { title: string; options?: string[] }[]): AgentJourna
 function deliveredRow(id: string, text: string): AgentJournalRenderItem {
   const sequence = nextSequence++
   return {
-    itemId: `orca:${id}`,
+    itemId: `karas:${id}`,
     revision: 0,
     sequence,
     observedAt: sequence,

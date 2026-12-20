@@ -40,19 +40,19 @@ export const marketing: Bot = {
   updatedAt: 1
 }
 
-export const stablyai: ConnectorGitHubInstallation = {
+export const karas: ConnectorGitHubInstallation = {
   installationId: '1',
-  accountLogin: 'stablyai',
+  accountLogin: 'karas',
   repositories: [
-    { fullName: 'stablyai/orca' },
-    { fullName: 'stablyai/website' },
+    { fullName: 'karas/karas' },
+    { fullName: 'karas/website' },
     { fullName: 'acme/widgets' }
   ]
 }
 
-let installations: ConnectorGitHubInstallation[] = [stablyai]
+let installations: ConnectorGitHubInstallation[] = [karas]
 let account: { userId: string; login: string } | null = { userId: '42', login: 'carol-gh' }
-/** Several GitHub users linked to this Orca account; unset means only `account`. */
+/** Several GitHub users linked to this Karas account; unset means only `account`. */
 let accounts: ConnectorGitHubLinkedAccount[] | undefined
 /** GitHub's state read fails, e.g. a dropped connection while an install is followed. */
 let stateFails = false
@@ -78,7 +78,7 @@ export function stubGitHub(
   } = {}
 ): void {
   delete document.documentElement.dataset.githubDialogShot
-  installations = options.with ?? [stablyai]
+  installations = options.with ?? [karas]
   account = options.signedIn === false ? null : { userId: '42', login: 'carol-gh' }
   accounts = options.logins?.map((login, index) => ({
     userId: String(42 + index),
@@ -112,7 +112,7 @@ export function stubGitHub(
         : {
             ok: true,
             value: {
-              installUrl: 'https://github.com/apps/orca-ide/installations/new',
+              installUrl: 'https://github.com/apps/karas-ide/installations/new',
               account,
               ...(accounts ? { accounts } : {}),
               installations,
@@ -144,7 +144,7 @@ export function stubGitHub(
 }
 
 const WORKSPACE = makeWorktree({ id: 'repo-1::/marketing', repoId: 'repo-1', path: '/marketing' })
-// Link setting = open in Orca, in the bot's workspace.
+// Link setting = open in Karas, in the bot's workspace.
 export const inOrcaStore = {
   settings: { ...getDefaultSettings('/home/fixture'), openLinksInApp: true },
   activeWorktreeId: WORKSPACE.id,
@@ -209,7 +209,7 @@ export function failGitHubReads(error = 'fixture_unreachable'): void {
   stateError = error
 }
 
-/** This computer's Orca sign-in lapses: setups that need Orca Cloud ask to sign in again. */
+/** This computer's Karas sign-in lapses: setups that need Karas Cloud ask to sign in again. */
 export function signOutOfOrcaCloud(): void {
   useAppStore.setState({
     orcaProfileAuthStatus: {

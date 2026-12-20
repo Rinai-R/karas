@@ -131,7 +131,7 @@ function RestartBanner(): React.JSX.Element {
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.windowMaterial.restartDescription',
-            'Restart Orca to apply the window material change.'
+            'Restart Karas to apply the window material change.'
           )}
         </p>
       </div>
@@ -191,7 +191,7 @@ export function WindowMaterialSetting({
       if (chromePreviewDirtyRef.current) {
         chromePreviewDirtyRef.current = false
         document.documentElement.style.setProperty(
-          '--orca-window-chrome-opacity',
+          '--karas-window-chrome-opacity',
           String(savedChromeOpacityRef.current)
         )
       }
@@ -204,7 +204,7 @@ export function WindowMaterialSetting({
     chromePreviewDirtyRef.current = false
     setChromeOpacityDraft({ saved: effectiveChromeOpacity, current: effectiveChromeOpacity })
     document.documentElement.style.setProperty(
-      '--orca-window-chrome-opacity',
+      '--karas-window-chrome-opacity',
       String(effectiveChromeOpacity)
     )
   }
@@ -304,7 +304,7 @@ export function WindowMaterialSetting({
                         chromePreviewDirtyRef.current = true
                         setChromeOpacityDraft({ saved: effectiveChromeOpacity, current: value })
                         document.documentElement.style.setProperty(
-                          '--orca-window-chrome-opacity',
+                          '--karas-window-chrome-opacity',
                           String(value)
                         )
                       }

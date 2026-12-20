@@ -26,7 +26,7 @@ import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-run
 import { PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 
-const TERMINAL_FALLBACK_COMMAND = 'orca pair --mobile --relay'
+const TERMINAL_FALLBACK_COMMAND = 'karas pair --mobile --relay'
 
 export function RemoteMobilePairingPane({
   environmentId
@@ -119,7 +119,7 @@ export function RemoteMobilePairingPane({
               <p className="font-medium text-foreground">
                 {t(
                   'components.settings.mobile.remote.updateRequired',
-                  'Update Orca on {{host}} to pair a phone from here.',
+                  'Update Karas on {{host}} to pair a phone from here.',
                   h
                 )}
               </p>
@@ -161,11 +161,11 @@ export function RemoteMobilePairingPane({
                     onSelect={() => remote.changeConnectionMode('automatic')}
                     title={t(
                       'auto.components.settings.MobilePairingConnectionOptions.anywhereTitle',
-                      'Orca Relay'
+                      'Karas Relay'
                     )}
                     description={t(
                       'components.settings.mobile.remote.relayDescription',
-                      'Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.',
+                      'Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Karas account.',
                       h
                     )}
                   />
@@ -230,7 +230,7 @@ export function RemoteMobilePairingPane({
                   <p className="font-medium">
                     {t(
                       'components.settings.mobile.remote.relaySignedOutTitle',
-                      '{{host}} needs to sign in to Orca for Relay.',
+                      '{{host}} needs to sign in to Karas for Relay.',
                       h
                     )}
                   </p>
@@ -266,7 +266,7 @@ export function RemoteMobilePairingPane({
                           ) : null}
                           {t(
                             'components.settings.mobile.remote.signInHost',
-                            'Sign {{host}} in to Orca',
+                            'Sign {{host}} in to Karas',
                             h
                           )}
                         </Button>
@@ -285,7 +285,7 @@ export function RemoteMobilePairingPane({
                 <p>
                   {t(
                     'components.settings.mobile.remote.relayNotEntitled',
-                    'Orca Relay isn’t included with the Orca account {{host}} is signed in to.',
+                    'Karas Relay isn’t included with the Karas account {{host}} is signed in to.',
                     h
                   )}
                 </p>
@@ -325,7 +325,7 @@ export function RemoteMobilePairingPane({
           <p className="text-xs text-muted-foreground" data-testid="remote-mobile-relay-only-note">
             {t(
               'components.settings.mobile.remote.relayOnlyNote',
-              'Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay.',
+              'Relay only: {{host}} only listens on itself, so your phone connects through Karas Relay.',
               h
             )}
           </p>

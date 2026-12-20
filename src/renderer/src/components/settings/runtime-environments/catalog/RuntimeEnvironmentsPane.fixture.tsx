@@ -133,11 +133,11 @@ function installApi(
   listSettles: boolean,
   web: boolean
 ): () => void {
-  const previousWeb = Object.getOwnPropertyDescriptor(window, '__ORCA_WEB_CLIENT__')
+  const previousWeb = Object.getOwnPropertyDescriptor(window, '__KARAS_WEB_CLIENT__')
   const previousApi = window.api
   runtimeServersLog = []
   Reflect.set(window, '__runtimeServersLog', runtimeServersLog)
-  Reflect.set(window, '__ORCA_WEB_CLIENT__', web)
+  Reflect.set(window, '__KARAS_WEB_CLIENT__', web)
   const baseManagedOrcad = previousApi.runtimeEnvironments.managedOrcad
   const runtimeEnvironments: typeof window.api.runtimeEnvironments = {
     ...previousApi.runtimeEnvironments,
@@ -168,9 +168,9 @@ function installApi(
   return () => {
     window.api = previousApi
     if (previousWeb) {
-      Object.defineProperty(window, '__ORCA_WEB_CLIENT__', previousWeb)
+      Object.defineProperty(window, '__KARAS_WEB_CLIENT__', previousWeb)
     } else {
-      Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
+      Reflect.deleteProperty(window, '__KARAS_WEB_CLIENT__')
     }
   }
 }
@@ -196,8 +196,10 @@ function Harness({
       <SettingsSection
         id="servers"
         forceVisible
-        title="Remote Orca servers"
-        description={web ? 'Connect to a saved Orca server.' : 'Work on another machine from here.'}
+        title="Remote Karas servers"
+        description={
+          web ? 'Connect to a saved Karas server.' : 'Work on another machine from here.'
+        }
         fullWidthDescriptionOnNarrow
       >
         <RuntimeEnvironmentsPane

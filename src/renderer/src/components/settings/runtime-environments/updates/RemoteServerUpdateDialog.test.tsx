@@ -210,14 +210,14 @@ it('checks on the release track its opening was started with', async () => {
   expect(calls).toEqual([{ includePrerelease: true }, { includePrerelease: true }])
 })
 
-it('shows the one-time manual update tip only for old Linux orcad servers', () => {
+it('shows the one-time manual update tip only for old Linux karasd servers', () => {
   const manualEntry = (overrides: Partial<RemoteServerUpdateEntry>): RemoteServerUpdateEntry => ({
     ...server,
     phase: 'manual',
     ...overrides
   })
 
-  // Old Linux orcad (too old to have remote updater): shows the plain one-time manual update tip.
+  // Old Linux karasd (too old to have remote updater): shows the plain one-time manual update tip.
   expect(
     getRemoteServerManualUpdateHelp(
       manualEntry({
@@ -233,7 +233,7 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
     "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here."
   )
 
-  // Supervised-but-ineligible Linux orcad (arm64, Bun, AppImage): keeps Node server copy, no tip, no apt/dnf, no "Remote updates are off:".
+  // Supervised-but-ineligible Linux karasd (arm64, Bun, AppImage): keeps Node server copy, no tip, no apt/dnf, no "Remote updates are off:".
   const manualOnlyText = getRemoteServerManualUpdateHelp(
     manualEntry({
       isLinuxOrcad: true,
@@ -246,12 +246,12 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
     })
   )
   expect(manualOnlyText).toBe(
-    'Install the newer Orca release on the server, then restart orca serve.'
+    'Install the newer Karas release on the server, then restart karas serve.'
   )
   expect(manualOnlyText).not.toContain('Remote updates are off')
   expect(manualOnlyText).not.toContain('apt or dnf')
 
-  // Unsupervised Linux orcad: keeps headless serve copy, no tip, no "Remote updates are off:".
+  // Unsupervised Linux karasd: keeps headless serve copy, no tip, no "Remote updates are off:".
   const unsupText = getRemoteServerManualUpdateHelp(
     manualEntry({
       isLinuxOrcad: true,
@@ -295,6 +295,6 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
 
   // Legacy server with null support: keeps legacy copy, no tip.
   expect(getRemoteServerManualUpdateHelp(manualEntry({ isLinuxOrcad: true, support: null }))).toBe(
-    'Update Orca on the server host.'
+    'Update Karas on the server host.'
   )
 })

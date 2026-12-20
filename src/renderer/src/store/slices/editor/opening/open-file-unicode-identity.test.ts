@@ -58,7 +58,7 @@ async function statFile({
 const stats = vi.fn(statFile)
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-editor-identity-'))
+  root = await mkdtemp(join(tmpdir(), 'karas-editor-identity-'))
   store = createTestStore()
   seedStore(store, {
     activeWorktreeId: worktreeId,

@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { OrcadManagedStaleLockReclaimResult } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
-  ORCAD_RECLAIM_STALE_LOCK_FLAG,
+  KARASD_RECLAIM_STALE_LOCK_FLAG,
   type OrcadStaleLockEvidence
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import type { SshManagedServerStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
@@ -37,7 +37,7 @@ export function canRecoverSshHostServer(status: SshManagedServerStatus | undefin
     getManagedOrcadApi() &&
     status?.kind === 'managed' &&
     status.serving?.state === 'unverifiable' &&
-    status.serving.detail.includes(ORCAD_RECLAIM_STALE_LOCK_FLAG)
+    status.serving.detail.includes(KARASD_RECLAIM_STALE_LOCK_FLAG)
   )
 }
 
@@ -46,7 +46,7 @@ export function staleLockReclaimCommandFrom(detail: string): string | null {
   return (
     detail
       .match(/`([^`]*)`/g)
-      ?.find((quoted) => quoted.includes(ORCAD_RECLAIM_STALE_LOCK_FLAG))
+      ?.find((quoted) => quoted.includes(KARASD_RECLAIM_STALE_LOCK_FLAG))
       ?.slice(1, -1) ?? null
   )
 }
@@ -170,7 +170,7 @@ function OpenRecoverServerDialog({
           <DialogDescription>
             {t(
               'components.settings.recoverServer.summary',
-              'An earlier run left a lock, so Orca’s server can’t start.'
+              'An earlier run left a lock, so Karas’s server can’t start.'
             )}
           </DialogDescription>
         </DialogHeader>
@@ -192,7 +192,7 @@ function OpenRecoverServerDialog({
             <Label htmlFor="ssh-host-recover-server-confirm" variant="dialog">
               {t(
                 'components.settings.recoverServer.confirmCheckHomeFolder',
-                'No other machine sharing this home folder is running Orca'
+                'No other machine sharing this home folder is running Karas'
               )}
             </Label>
           </div>
@@ -276,7 +276,7 @@ function CheckOutcome({
         <p className="text-[13px]">
           {t(
             'auto.components.settings.recoverServer.reclaimedNotStarted',
-            'The lock was cleared, but Orca’s server did not start.'
+            'The lock was cleared, but Karas’s server did not start.'
           )}
         </p>
         {check.notRestarted ? <DialogError>{check.notRestarted}</DialogError> : null}
@@ -288,7 +288,7 @@ function CheckOutcome({
       <p className="text-[13px] text-muted-foreground">
         {t(
           'auto.components.settings.recoverServer.none',
-          'There is no lock to clear any more. Reconnect to start this host’s Orca server.'
+          'There is no lock to clear any more. Reconnect to start this host’s Karas server.'
         )}
       </p>
     )
@@ -357,7 +357,7 @@ function ManualLockDelete({ lockPath }: { lockPath: string | undefined }): React
       <DialogWarning>
         {t(
           'auto.components.settings.recoverServer.manualDeleteWarning',
-          'Only do this if no other machine sharing this home runs Orca for this profile.'
+          'Only do this if no other machine sharing this home runs Karas for this profile.'
         )}
       </DialogWarning>
     </div>

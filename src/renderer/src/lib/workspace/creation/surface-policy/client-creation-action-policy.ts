@@ -57,7 +57,7 @@ function getMobileEmulatorUnavailableMessage(): string {
 function getSharedHostEmulatorUnavailableMessage(): string {
   return translate(
     'auto.lib.clientCreationActionPolicy.sharedHostEmulatorUnavailable',
-    "Mobile Emulator needs a newer Orca on this shared workspace's computer."
+    "Mobile Emulator needs a newer Karas on this shared workspace's computer."
   )
 }
 
@@ -184,7 +184,7 @@ export type RuntimeBrowserHostingState = {
   settings?: Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'> | null
 }
 
-/** Host orcad browser pages on this desktop through runtime tunnels; managed SSH deployments retain the SSH browser route. */
+/** Host karasd browser pages on this desktop through runtime tunnels; managed SSH deployments retain the SSH browser route. */
 export function runtimeHostsPagesOnThisDesktop(
   state: RuntimeBrowserHostingState,
   runtimeEnvironmentId: string,

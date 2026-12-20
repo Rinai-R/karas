@@ -50,7 +50,7 @@ it('delivers the completed measurement after focus returns without measuring aga
     focus.mockReturnValue(true)
     window.dispatchEvent(new Event('focus'))
     await act(() => vi.advanceTimersByTimeAsync(60_000))
-    expect(show).toHaveBeenCalledWith({ id: 'orca-chat-history', ...measured }, expect.any(Number))
+    expect(show).toHaveBeenCalledWith({ id: 'karas-chat-history', ...measured }, expect.any(Number))
     expect(call).toHaveBeenCalledTimes(2)
   } finally {
     unmount()
@@ -101,7 +101,7 @@ it('re-measures when a retained preview expires before focus returns', async () 
     focus.mockReturnValue(true)
     window.dispatchEvent(new Event('focus'))
     await act(() => vi.advanceTimersByTimeAsync(0))
-    expect(show).toHaveBeenCalledWith({ id: 'orca-chat-history', ...second }, expect.any(Number))
+    expect(show).toHaveBeenCalledWith({ id: 'karas-chat-history', ...second }, expect.any(Number))
     expect(measures).toBe(2)
   } finally {
     unmount()

@@ -27,6 +27,7 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capability-holds'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { shouldShowMobileEmulatorTabIntro } from '../../emulator-pane/tab-intro/mobile-emulator-tab-intro-visibility'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { selectTabBarAgentProjections } from './tab-agent-types-by-tab-id'
 import type { TabBarAgentProjections } from './tab-agent-types-by-tab-id'
 import { shouldShowWindowsShellMenu } from '../create-menu/windows-shell-menu-visibility'
@@ -151,7 +152,6 @@ export function useTabBarRuntimeModel({
     }
     return sshConnectionStates.get(worktreeConnectionId)?.remotePlatform ?? null
   })
-  const isWebClient = (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
   const windowsTerminalCapabilityOwnerKey = getWindowsTerminalCapabilityOwnerKey(
     activeRuntimeEnvironmentId,
     worktreeConnectionId
@@ -163,7 +163,7 @@ export function useTabBarRuntimeModel({
   const shouldProbeWindowsShellCapabilities =
     isWindows ||
     Boolean(activeRuntimeEnvironmentId?.trim()) ||
-    isWebClient ||
+    isPairedWebClientWindow() ||
     Boolean(worktreeConnectionId)
   const [returningStrip] = useState(
     // A different host on return (e.g. host-qualified activation) takes the normal TTL load.

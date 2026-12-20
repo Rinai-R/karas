@@ -9,7 +9,7 @@ describe('managedServerOutcomeLabel', () => {
       managedServerOutcomeLabel(
         {
           outcome: 'refused',
-          code: 'orcad_activation_recovery_required',
+          code: 'karasd_activation_recovery_required',
           verdict: 'unverifiable'
         },
         t

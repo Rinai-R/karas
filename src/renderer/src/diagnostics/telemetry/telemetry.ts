@@ -11,7 +11,8 @@ import { utcDayIndex } from '../../../../shared/telemetry/telemetry-day'
 import '../../../../shared/agent-status/identity/agent-kind'
 
 // Single source-of-truth for the privacy doc URL so FirstLaunchBanner and PrivacyPane can't drift.
-export const PRIVACY_URL = 'https://orca.dev/docs/telemetry'
+export const PRIVACY_URL =
+  'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/telemetry.mdx'
 
 let lastTerminalUserInputAt: number | null = null
 
@@ -48,7 +49,7 @@ function isTelemetryConsentState(x: unknown): x is TelemetryConsentState {
   }
   if (e === 'disabled') {
     const r = (x as { reason?: unknown }).reason
-    return r === 'do_not_track' || r === 'orca_disabled' || r === 'ci' || r === 'user_opt_out'
+    return r === 'do_not_track' || r === 'karas_disabled' || r === 'ci' || r === 'user_opt_out'
   }
   return false
 }

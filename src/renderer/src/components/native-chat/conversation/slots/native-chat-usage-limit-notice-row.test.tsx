@@ -265,7 +265,7 @@ describe('pure usage-limit notice rows in the main transcript', () => {
         method,
         googleSignIn: { personal: true, business: false },
         apiKey: { available: false, source: null },
-        adc: { available: true, project: 'stably-gemini' }
+        adc: { available: true, project: 'karas-gemini' }
       }
     })
     const countRecovery = (
@@ -369,7 +369,7 @@ describe('pure usage-limit notice rows in the main transcript', () => {
           method: 'oauth-personal',
           googleSignIn: { personal: true, business: false },
           apiKey: { available: false, source: null },
-          adc: { available: true, project: 'stably-gemini' }
+          adc: { available: true, project: 'karas-gemini' }
         }
       })
       const auth = makeClockAuth()

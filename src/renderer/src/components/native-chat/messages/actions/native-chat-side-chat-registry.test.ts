@@ -174,7 +174,7 @@ describe('native-chat-side-chat-registry', () => {
     expect(isMinimizedSideChatTab(SIDE_TAB)).toBe(false)
     expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
     // Verify dead entries are pruned from sessionStorage so reloads do not resurrect them.
-    const persisted = window.sessionStorage.getItem('orca.native-chat.side-chat.links.v1')
+    const persisted = window.sessionStorage.getItem('karas.native-chat.side-chat.links.v1')
     expect(persisted).toBe('[]')
   })
 
@@ -195,7 +195,7 @@ describe('native-chat-side-chat-registry', () => {
     })
 
     const persistedDuringHydration = window.sessionStorage.getItem(
-      'orca.native-chat.side-chat.links.v1'
+      'karas.native-chat.side-chat.links.v1'
     )
     expect(persistedDuringHydration).toContain(SIDE_TAB)
 
@@ -219,10 +219,12 @@ describe('native-chat-side-chat-registry', () => {
         'wt-2': [makeChatTab('tab-other', 'g-other', 'sess-other', 'wt-2')]
       }
     })
-    expect(window.sessionStorage.getItem('orca.native-chat.side-chat.links.v1')).toContain(SIDE_TAB)
+    expect(window.sessionStorage.getItem('karas.native-chat.side-chat.links.v1')).toContain(
+      SIDE_TAB
+    )
 
     useAppStore.setState({ workspaceSessionReady: true })
-    expect(window.sessionStorage.getItem('orca.native-chat.side-chat.links.v1')).toBe('[]')
+    expect(window.sessionStorage.getItem('karas.native-chat.side-chat.links.v1')).toBe('[]')
     expect(getNativeChatSideChatEntry(SIDE_TAB)).toBeUndefined()
   })
 })

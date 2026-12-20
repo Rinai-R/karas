@@ -1,7 +1,7 @@
 import { FolderInput, TerminalSquare, Trash2 } from 'lucide-react'
 import {
-  ORCAD_HOST_NEWER_DEFERRAL_CODE,
-  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+  KARASD_HOST_NEWER_DEFERRAL_CODE,
+  KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
   type WslHostConnectIntent,
   type WslHostPastLiveTerminals,
   type WslHostStatus
@@ -96,7 +96,7 @@ export type WslHostRowProps = {
   onConnectOnLaunchChange: ((enabled: boolean) => void) | null
 }
 
-/** One WSL host in Settings → Orca servers. */
+/** One WSL host in Settings → Karas servers. */
 export function WslHostRow({
   environment,
   status,
@@ -120,7 +120,7 @@ export function WslHostRow({
   const ready = status?.state === 'ready'
   const deferred = unavailableLabel ? null : status?.deferredUpdate
   // Started by an SSH host, not as a WSL host: a restart, not an update, fixes it.
-  const notWslHost = deferred?.code === ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
+  const notWslHost = deferred?.code === KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE
   // A server an SSH host started can't take moved projects, so the row offers no move.
   const offersMove = !unavailableLabel && acceptsNewWork && !notWslHost
   const updateAction = wslHostDeferredUpdateAction(deferred)
@@ -248,7 +248,7 @@ export function WslHostRow({
             </DropdownMenuItem>
           ) : null}
           {deferred &&
-          deferred.code !== ORCAD_HOST_NEWER_DEFERRAL_CODE &&
+          deferred.code !== KARASD_HOST_NEWER_DEFERRAL_CODE &&
           !(ready && !unavailableLabel) ? (
             <DropdownMenuItem
               disabled={connectDisabled}

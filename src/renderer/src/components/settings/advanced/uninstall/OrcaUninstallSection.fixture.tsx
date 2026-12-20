@@ -11,7 +11,7 @@ import { OrcaUninstallPanel } from './OrcaUninstallSection'
 import type { OrcaUninstallModel, OrcaUninstallPhase } from './use-orca-uninstall'
 
 const CODEX_ACCOUNT_HOOKS: OrcaUninstallPath = {
-  path: '~/Library/Application Support/orca/codex-accounts/3f2a9c1e-5b7d-4e8a-9c61-2d4f8b0e7a15/home/hooks.json',
+  path: '~/Library/Application Support/karas/codex-accounts/3f2a9c1e-5b7d-4e8a-9c61-2d4f8b0e7a15/home/hooks.json',
   orcaData: { kind: 'codex-account', relative: 'hooks.json' }
 }
 
@@ -21,18 +21,18 @@ const AGENTS: [string, string[]][] = [
   ['gemini', ['~/.gemini/settings.json']],
   ['antigravity', ['~/.gemini/config/hooks.json']],
   ['cursor', ['~/.cursor/hooks.json']],
-  ['copilot', ['~/.copilot/hooks/orca.json']],
-  ['grok', ['~/.grok/hooks/orca-status.json']],
-  ['opencode', ['~/.config/opencode/plugins/orca-opencode-status.js']],
+  ['copilot', ['~/.copilot/hooks/karas.json']],
+  ['grok', ['~/.grok/hooks/karas-status.json']],
+  ['opencode', ['~/.config/opencode/plugins/karas-opencode-status.js']],
   [
     'pi',
     [
-      '~/.pi/agent/extensions/orca-status.ts',
-      '~/.pi/agent/extensions/orca-titles.ts',
-      '~/.pi/agent/extensions/orca-hooks.ts'
+      '~/.pi/agent/extensions/karas-status.ts',
+      '~/.pi/agent/extensions/karas-titles.ts',
+      '~/.pi/agent/extensions/karas-hooks.ts'
     ]
   ],
-  ['hermes', ['~/.hermes/plugins/orca-status/']],
+  ['hermes', ['~/.hermes/plugins/karas-status/']],
   ['kimi', ['~/.kimi-code/config.toml']],
   ['qwen-code', ['~/.qwen/settings.json']]
 ]
@@ -53,7 +53,7 @@ function makeHost(kind: HostKind, state: OrcaUninstallEntryState): OrcaUninstall
 function makePlan(
   state: (part: string) => OrcaUninstallEntryState,
   installKind: OrcaUninstallInstallKind = 'mac-app',
-  otherOrcaBuildName: string | null = 'Orca RC',
+  otherOrcaBuildName: string | null = 'Karas RC',
   hosts: readonly HostKind[] = ['connected']
 ): OrcaUninstallPlan {
   return {
@@ -66,30 +66,30 @@ function makePlan(
       detail: state(`agent:${agent}`) === 'error' ? 'Permission denied' : null
     })),
     cliCommand: {
-      commandName: 'orca',
-      location: '/usr/local/bin/orca',
+      commandName: 'karas',
+      location: '/usr/local/bin/karas',
       state: state('cli'),
       detail: null
     },
     backgroundService: {
-      location: 'launchd · com.stablyai.orca.serve',
+      location: 'launchd · dev.karas.desktop.serve',
       state: state('service'),
       detail: null
     },
     hookScripts: {
-      location: '~/.orca/agent-hooks',
+      location: '~/.karas/agent-hooks',
       state: state('scripts'),
       detail: state('scripts') === 'kept-shared' ? 'Still used by codex.' : null
     },
     hosts: hosts.map((kind) => makeHost(kind, state(`host:${kind}`))),
     terminalDaemon: {
-      location: '~/Library/Application Support/orca/daemon',
+      location: '~/Library/Application Support/karas/daemon',
       state: state('daemon'),
       detail: state('daemon') === 'error' ? 'Timed out waiting for daemon self-shutdown' : null
     },
     otherOrcaBuildName,
-    appPath: '/Applications/Orca.app',
-    removeAppCommand: installKind === 'mac-homebrew' ? 'brew uninstall --cask orca' : null
+    appPath: '/Applications/Karas.app',
+    removeAppCommand: installKind === 'mac-homebrew' ? 'brew uninstall --cask karas' : null
   }
 }
 
@@ -152,7 +152,7 @@ export const expandedHostNotConnected = defineFixture({
   render: () => (
     <Frame
       value={model(
-        makePlan(() => 'present', 'mac-app', 'Orca RC', ['offline']),
+        makePlan(() => 'present', 'mac-app', 'Karas RC', ['offline']),
         'idle'
       )}
     />

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 
-const ORCA_YAML_TEMPLATE = `scripts:
+const KARAS_YAML_TEMPLATE = `scripts:
   setup: |
     pnpm worktree:setup
   archive: |
@@ -33,7 +33,7 @@ export function useCopiedOrcaYamlTemplate(): {
   )
 
   const handleCopyTemplate = useCallback(async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(ORCA_YAML_TEMPLATE)
+    await window.api.ui.writeClipboardText(KARAS_YAML_TEMPLATE)
     if (!isMountedRef.current) {
       return
     }

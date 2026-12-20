@@ -173,7 +173,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
           makeTab('t-wsl-u2', 'folder:folder-1', ptyWslUbuntuLocal2)
         ],
         'wt-b': [
-          makeTab('t-orcad-wsl', 'wt-b', ptyWslUbuntuOrcad),
+          makeTab('t-karasd-wsl', 'wt-b', ptyWslUbuntuOrcad),
           makeTab('t-rem-1a', 'wt-b', ptyRemoteEnv1A),
           makeTab('t-rem-1b', 'wt-b', ptyRemoteEnv1B),
           makeTab('t-rem-2', 'wt-b', ptyRemoteEnv2),
@@ -193,7 +193,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
         't-wsl-d': [ptyWslDebianLocal],
         't-host-folder': [ptyHostFolder],
         't-wsl-u2': [ptyWslUbuntuLocal2],
-        't-orcad-wsl': [ptyWslUbuntuOrcad],
+        't-karasd-wsl': [ptyWslUbuntuOrcad],
         't-rem-1a': [ptyRemoteEnv1A],
         't-rem-1b': [ptyRemoteEnv1B],
         't-rem-2': [ptyRemoteEnv2],
@@ -345,7 +345,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       collectCodexBulkRestartGroup(state, ptyHostSystemDefault)?.candidates.map((c) => c.ptyId)
     ).toEqual([ptyHostSystemDefault])
 
-    // Local WSL Ubuntu spans worktree + folder, stays isolated from local WSL Debian AND from orcad remote WSL Ubuntu!
+    // Local WSL Ubuntu spans worktree + folder, stays isolated from local WSL Debian AND from karasd remote WSL Ubuntu!
     expect(
       collectCodexBulkRestartGroup(state, ptyWslUbuntuLocal1)?.candidates.map((c) => c.ptyId)
     ).toEqual([ptyWslUbuntuLocal1, ptyWslUbuntuLocal2])

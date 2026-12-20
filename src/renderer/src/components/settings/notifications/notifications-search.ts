@@ -12,7 +12,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.notifications.search.0534c76311',
-      'Master switch for Orca desktop notifications.'
+      'Master switch for Karas desktop notifications.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -134,7 +134,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.notifications.search.7247b97a31',
-      'Avoid notifying when Orca is focused on the active worktree.'
+      'Avoid notifying when Karas is focused on the active worktree.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -162,7 +162,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.notifications.search.c718793e95',
-      'Choose the built-in, system, or local audio file Orca plays for desktop notifications.'
+      'Choose the built-in, system, or local audio file Karas plays for desktop notifications.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -244,7 +244,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ),
     description: translate(
       'settings.notifications.perfNotices.orcaChatHistory.description',
-      'Suggest deleting Orca chats with their workspace when chat history grows large.'
+      'Suggest deleting Karas chats with their workspace when chat history grows large.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.notifications.perfNotices.search.chat', 'chat'),
