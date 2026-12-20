@@ -86,7 +86,7 @@ export function useTaskPageLinearViewStatePrelude(model: TaskPageDetailRoutingMo
     [inOrcaLinkedLinearRefs]
   )
   const inOrcaLinkedLinearRefsRef = useRef(inOrcaLinkedLinearRefs)
-  // Keep latest linked refs for the in-orca loader without re-running it on identity churn.
+  // Keep latest linked refs for the in-karas loader without re-running it on identity churn.
   useEffect(() => {
     inOrcaLinkedLinearRefsRef.current = inOrcaLinkedLinearRefs
   }, [inOrcaLinkedLinearRefs])
@@ -102,7 +102,7 @@ export function useTaskPageLinearViewStatePrelude(model: TaskPageDetailRoutingMo
       appliedLinearSearch,
       linearIssueLimit,
       linearAttributeFilter,
-      linearMode === 'in-orca' ? inOrcaLinkedLinearRefsSignature : null
+      linearMode === 'in-karas' ? inOrcaLinkedLinearRefsSignature : null
     ]),
     [],
     scope

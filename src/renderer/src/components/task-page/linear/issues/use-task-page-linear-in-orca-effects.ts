@@ -41,12 +41,12 @@ export function useTaskPageLinearInOrcaEffects(model: TaskPageLinearListEffectsM
     if (!taskResumeApplied) {
       return
     }
-    if (taskSource !== 'linear' || linearMode !== 'in-orca' || !linearConnected) {
+    if (taskSource !== 'linear' || linearMode !== 'in-karas' || !linearConnected) {
       return
     }
     let cancelled = false
     const linkedRefs = inOrcaLinkedLinearRefsRef.current
-    const requestSignature = `in-orca::${selectedLinearWorkspaceId ?? 'default'}::${inOrcaLinkedLinearRefsSignature}`
+    const requestSignature = `in-karas::${selectedLinearWorkspaceId ?? 'default'}::${inOrcaLinkedLinearRefsSignature}`
     const previousRequest = lastLinearRequestRef.current
     const isNewSignature = previousRequest?.signature !== requestSignature
     const forceRefresh = linearRefreshNonce > 0 && previousRequest?.nonce !== linearRefreshNonce
@@ -102,13 +102,13 @@ export function useTaskPageLinearInOrcaEffects(model: TaskPageLinearListEffectsM
                   loaded === 0
                     ? translate(
                         'auto.components.TaskPage.linearHasWorktreeLoadFailed',
-                        'Unable to load Linear issues linked to an Orca workspace.'
+                        'Unable to load Linear issues linked to a Karas workspace.'
                       )
                     : loaded === results?.length
                       ? null
                       : translate(
                           'auto.components.TaskPage.linearHasWorktreePartialLoadFailed',
-                          'Some Linear issues linked to an Orca workspace could not be loaded. Refresh to try again.'
+                          'Some Linear issues linked to a Karas workspace could not be loaded. Refresh to try again.'
                         )
               }
             : {}),

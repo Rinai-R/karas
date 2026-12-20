@@ -8,15 +8,15 @@ import {
   marketing,
   settle,
   setGitHubInstallations,
-  stablyai,
+  karas,
   stubGitHub
 } from './github-setup-dialog.test-fixture'
 
 // What GitHub's install page saved: a repository on the first install, and a new organization.
 const afterGitHub: ConnectorGitHubInstallation[] = [
   {
-    ...stablyai,
-    repositories: [...(stablyai.repositories ?? []), { fullName: 'stablyai/handbook' }]
+    ...karas,
+    repositories: [...(karas.repositories ?? []), { fullName: 'karas/handbook' }]
   },
   {
     installationId: '2',
@@ -32,7 +32,7 @@ const triage: Bot = {
   folder: 'github-issue-triage'
 }
 
-/** Stand-ins for the bot's chat and Orca's browser pane beside it, under the pill. */
+/** Stand-ins for the bot's chat and Karas's browser pane beside it, under the pill. */
 function Scene({ chatWidth = 300 }: { chatWidth?: number }): React.JSX.Element {
   return (
     <div className="fixed inset-0 flex flex-col bg-background">
@@ -62,10 +62,10 @@ function Scene({ chatWidth = 300 }: { chatWidth?: number }): React.JSX.Element {
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="border-b border-border px-3 py-2.5 text-xs text-muted-foreground">
-            github.com/organizations/stablyai/settings/installations
+            github.com/organizations/karas/settings/installations
           </div>
           <div className="grid flex-1 place-items-center text-sm text-muted-foreground">
-            GitHub&apos;s install page (Orca browser pane)
+            GitHub&apos;s install page (Karas browser pane)
           </div>
         </div>
       </div>
@@ -99,9 +99,9 @@ export const done = defineFixture({
       with: [
         {
           installationId: '1',
-          accountLogin: 'stablyai',
-          repositories: ['orca', 'website', 'handbook', 'api', 'plugins', 'devex', 'widgets'].map(
-            (name) => ({ fullName: `stablyai/${name}` })
+          accountLogin: 'karas',
+          repositories: ['karas', 'website', 'handbook', 'api', 'plugins', 'devex', 'widgets'].map(
+            (name) => ({ fullName: `karas/${name}` })
           )
         }
       ]
@@ -109,7 +109,7 @@ export const done = defineFixture({
   render: () => <Scene />
 })
 
-// GitHub's page opened in Orca's browser: setup minimized to the pill by itself.
+// GitHub's page opened in Karas's browser: setup minimized to the pill by itself.
 export const inOrcaMinimized = defineFixture({
   width: 1100,
   store: inOrcaStore,

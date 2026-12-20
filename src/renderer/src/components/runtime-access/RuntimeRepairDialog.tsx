@@ -138,7 +138,7 @@ function RuntimeRepairForm({
         <DialogDescription>
           {t(
             'auto.components.settings.RuntimeRepairDialog.descriptionShareComputer',
-            '{{name}} no longer accepts this computer. On {{name}}, open Settings → Remote Orca Servers → Share this computer, create a link for another Orca, then paste it here.',
+            '{{name}} no longer accepts this computer. On {{name}}, open Settings → Remote Karas Servers → Share this computer, create a link for another Karas, then paste it here.',
             { name }
           )}
         </DialogDescription>
@@ -166,7 +166,7 @@ function RuntimeRepairForm({
           }}
           placeholder={t(
             'auto.components.settings.RuntimeHostAccessForm.accessLinkPlaceholder',
-            'orca://pair?code=...'
+            'karas://pair?code=...'
           )}
           className="min-w-0 font-mono"
         />
@@ -178,7 +178,7 @@ function RuntimeRepairForm({
         <p id="runtime-repair-access-link-help" className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.RuntimeRepairDialog.accessLinkHelp',
-            'On a server with no screen, run `orca pair` there to get a link.'
+            'On a server with no screen, run `karas pair` there to get a link.'
           )}
         </p>
       </div>

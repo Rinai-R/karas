@@ -90,11 +90,11 @@ describe('archive hook warning state machine', () => {
       null,
       null,
       null,
-      "Archive script didn't run: orca.yaml hasn't been approved.",
+      "Archive script didn't run: karas.yaml hasn't been approved.",
       "Archive script didn't run: it failed to start or finish before deletion.",
       'Archive script failed (exit 7) before deletion.',
       "Archive script didn't run: the worktree checkout was already missing.",
-      "Archive script didn't run: Orca couldn't verify orca.yaml trust before deletion.",
+      "Archive script didn't run: Karas couldn't verify karas.yaml trust before deletion.",
       "Archive script didn't run: hook approval wasn't finished before deletion.",
       "Archive script didn't run: it wasn't attempted during deletion.",
       "Archive script didn't run: the workspace host needs an update to run archive scripts."
@@ -201,7 +201,7 @@ describe('archive hook warning state machine', () => {
       expect(first.skipArchive).toBe(true)
       expect(first.warn({ archiveHookSkipped: { reason: 'skipped' } })).toBe(true)
       const lastToastCall = toastWarningSpy.mock.calls.at(-1)
-      expect(lastToastCall?.[0]).toBe("Archive script didn't run: orca.yaml hasn't been approved.")
+      expect(lastToastCall?.[0]).toBe("Archive script didn't run: karas.yaml hasn't been approved.")
       const toastOpts = lastToastCall?.[1]
       expect(toastOpts?.description).toBe('Or run the archive script manually from the repository.')
       expect(toastOpts?.action?.label).toBe('Review & approve')
@@ -275,7 +275,7 @@ describe('archive hook warning state machine', () => {
     }
   })
 
-  it('fails closed when the reviewed repo owner disappears while orca.yaml read is pending', async () => {
+  it('fails closed when the reviewed repo owner disappears while karas.yaml read is pending', async () => {
     const { promise: checkStarted, resolve: markCheckStarted } = Promise.withResolvers<void>()
     const { promise: pendingCheck, resolve: resolveCheck } = Promise.withResolvers<unknown>()
     const checkHooks = vi.fn(() => {
@@ -432,9 +432,9 @@ describe('archive hook warning state machine', () => {
       failCheck = true
       reviewAction?.onClick()
       await vi.waitFor(() => expect(toastErrorSpy).toHaveBeenCalledTimes(1))
-      expect(toastErrorSpy).toHaveBeenLastCalledWith("Couldn't load orca.yaml for approval.", {
+      expect(toastErrorSpy).toHaveBeenLastCalledWith("Couldn't load karas.yaml for approval.", {
         description:
-          'Check that the repository host is reachable and orca.yaml is valid, then try again.'
+          'Check that the repository host is reachable and karas.yaml is valid, then try again.'
       })
 
       toastErrorSpy.mockClear()
@@ -468,7 +468,7 @@ describe('archive hook warning state machine', () => {
     }
   })
 
-  it('shows an error toast on Approve when orca.yaml is malformed or empty (hasHooks true, hooks null)', async () => {
+  it('shows an error toast on Approve when karas.yaml is malformed or empty (hasHooks true, hooks null)', async () => {
     let unreadable = false
     vi.stubGlobal('window', {
       api: {
@@ -542,7 +542,7 @@ describe('archive hook warning state machine', () => {
     }
   })
 
-  it('keeps running local archive scripts under run-both when orca.yaml is valid empty (hasHooks true, hooks null)', async () => {
+  it('keeps running local archive scripts under run-both when karas.yaml is valid empty (hasHooks true, hooks null)', async () => {
     vi.stubGlobal('window', {
       api: {
         hooks: {

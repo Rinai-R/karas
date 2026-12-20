@@ -35,7 +35,7 @@ const withTeammates: Bot = {
       shareId: 'share-dara',
       accountId: 'acct-dara',
       name: 'Dara Kim',
-      email: 'dara@stably.ai',
+      email: 'dara@example.org',
       addedAt: 1,
       acceptedAt: 2
     },
@@ -54,7 +54,7 @@ function stub(bot: Bot, link: boolean): void {
     results: {
       'orcaAccount.status': {
         state: 'signed-in',
-        email: 'jinwoo@stably.ai',
+        email: 'jinwoo@example.org',
         displayName: 'Jinwoo'
       },
       'bots.share.status': {

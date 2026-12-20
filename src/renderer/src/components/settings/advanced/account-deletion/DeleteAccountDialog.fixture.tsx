@@ -55,8 +55,8 @@ const UNINSTALL_PREVIEW_MODEL: OrcaUninstallModel = {
       }
     ],
     cliCommand: {
-      commandName: 'orca',
-      location: '/usr/local/bin/orca',
+      commandName: 'karas',
+      location: '/usr/local/bin/karas',
       state: 'present',
       detail: null
     },
@@ -64,12 +64,12 @@ const UNINSTALL_PREVIEW_MODEL: OrcaUninstallModel = {
     hookScripts: null,
     hosts: [],
     terminalDaemon: {
-      location: '~/Library/Application Support/orca/daemon',
+      location: '~/Library/Application Support/karas/daemon',
       state: 'present',
       detail: null
     },
     otherOrcaBuildName: null,
-    appPath: '/Applications/Orca.app',
+    appPath: '/Applications/Karas.app',
     removeAppCommand: null
   },
   loadFailed: false,
@@ -94,7 +94,7 @@ function stubAccountDeletionApi(
 
 async function typeEmailInDialog(value: string): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 60))
-  const input = document.querySelector<HTMLInputElement>('#orca-delete-account-form input')
+  const input = document.querySelector<HTMLInputElement>('#karas-delete-account-form input')
   if (!input) {
     return
   }
@@ -119,7 +119,7 @@ export const advancedSection = defineFixture({
       <SettingsGroup title="Uninstall">
         <OrcaUninstallPanel model={UNINSTALL_PREVIEW_MODEL} />
       </SettingsGroup>
-      <SettingsGroup title="Orca account">
+      <SettingsGroup title="Karas account">
         <DeleteAccountSection />
       </SettingsGroup>
     </div>

@@ -298,7 +298,7 @@ it('refreshes remote pausedAccounts with a single settings.get on stream ready o
   const callsBeforeEvent = settingsGetCalls
   remotePaused = ['second']
   window.dispatchEvent(
-    new CustomEvent('orca:automatic-account-switch-changed', {
+    new CustomEvent('karas:automatic-account-switch-changed', {
       detail: { hostId: toRuntimeExecutionHostId(environmentId) }
     })
   )

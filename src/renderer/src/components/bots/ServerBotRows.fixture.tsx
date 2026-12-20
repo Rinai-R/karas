@@ -112,7 +112,7 @@ const chats = [
   chat(docs, {
     state: 'done',
     updatedAt: now - 60 * MIN,
-    lastAssistantMessage: 'Fixed the typo, opened orca#3412'
+    lastAssistantMessage: 'Fixed the typo, opened karas#3412'
   })
 ]
 
@@ -128,8 +128,8 @@ function repo(id: string, displayName: string, executionHostId: ExecutionHostId)
 }
 
 const REPOS = {
-  orcaHere: repo('orca-local', 'orca', 'local'),
-  orcaM4: repo('orca-m4', 'orca', M4),
+  orcaHere: repo('karas-local', 'karas', 'local'),
+  orcaM4: repo('karas-m4', 'karas', M4),
   webLinux: repo('web-linux', 'web', LINUX),
   docsLinux: repo('docs-linux', 'docs', LINUX)
 }
@@ -258,7 +258,7 @@ function homeOf(owner: Bot) {
   return makeFolderWorkspace({
     id: owner.folderWorkspaceId,
     name: owner.name,
-    folderPath: `~/orca-bots/${owner.folder}`,
+    folderPath: `~/karas-bots/${owner.folder}`,
     executionHostId: owner.hostId,
     isUnread: owner === release
   })
@@ -320,7 +320,7 @@ function Sidebar({ width, m4Down = false, expanded = NONE, active }: Scene) {
   )
 }
 
-/** `linuxOld`: linux 1 runs an Orca without bot listing, so its bots aren't read. */
+/** `linuxOld`: linux 1 runs a Karas without bot listing, so its bots aren't read. */
 function scene(scenes: Scene[], options: { m4Down?: boolean; linuxOld?: boolean } = {}) {
   const { m4Down = false, linuxOld = false } = options
   return defineFixture({
@@ -424,5 +424,5 @@ export const expanded = scene([
   { width: 220, expanded: ['triage', 'release'], active: 'triage' }
 ])
 
-/** 5 · linux 1 runs an older Orca: its bots aren't listed; New bot's computer picker asks for the update. */
+/** 5 · linux 1 runs an older Karas: its bots aren't listed; New bot's computer picker asks for the update. */
 export const olderServer = scene([{ width: 280 }, { width: 220 }], { linuxOld: true })

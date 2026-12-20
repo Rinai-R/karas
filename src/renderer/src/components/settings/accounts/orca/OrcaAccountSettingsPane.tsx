@@ -37,13 +37,13 @@ export function accountStatusCopy(
   if (state === 'unconfigured') {
     return t(
       'auto.components.settings.orcaAccount.unavailable',
-      'Orca sign-in is unavailable in this build.'
+      'Karas sign-in is unavailable in this build.'
     )
   }
   if (state === 'local') {
     return t(
       'auto.components.settings.orcaAccount.signedOut',
-      'Sign in to extend Orca with cloud features, including Artifacts and Orca Relay.'
+      'Sign in to extend Karas with cloud features, including Artifacts and Karas Relay.'
     )
   }
   return t('auto.components.settings.orcaAccount.checking', 'Checking account status…')
@@ -71,7 +71,7 @@ function AccountBenefit({
   )
 }
 
-/** An Orca account's row: who it is, Connected, its status line, then the row's actions. */
+/** A Karas account's row: who it is, Connected, its status line, then the row's actions. */
 export function OrcaAccountHeader({
   name,
   connected,
@@ -92,7 +92,7 @@ export function OrcaAccountHeader({
       <div className="min-w-0 grow basis-48 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-medium">
-            {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Orca account')}
+            {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Karas account')}
           </p>
           {connected ? (
             <Badge variant="outline" className="text-[11px] text-muted-foreground">
@@ -166,7 +166,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             <OrcaSignInButton size="sm" disabled={!canConnect}>
               {authStatus?.state === 'reconnect-required'
                 ? t('auto.components.settings.orcaAccount.signInAgain', 'Sign in again')
-                : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Orca')}
+                : t('auto.components.settings.orcaAccount.signIn', 'Sign in to Karas')}
             </OrcaSignInButton>
           )}
           {connected ? null : <OrcaSignInWaitNotice className="basis-full" />}
@@ -186,7 +186,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
             <p>
               {t(
                 'auto.components.settings.orcaAccount.managed',
-                'Your team manages some Orca settings.'
+                'Your team manages some Karas settings.'
               )}
             </p>
             {showReporting && (
@@ -222,7 +222,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
                     <p>
                       {t(
                         'auto.components.settings.orcaAccount.reportingDisclosure',
-                        'The Devices view shows your Orca version, release channel, device name, platform, update status, required plugins Orca couldn’t install, and when the device last reported.'
+                        'The Devices view shows your Karas version, release channel, device name, platform, update status, required plugins Karas couldn’t install, and when the device last reported.'
                       )}
                     </p>
                   </div>
@@ -248,16 +248,16 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
                 title={t('auto.components.settings.orcaAccount.artifactsTitle', 'Artifact sharing')}
                 description={t(
                   'auto.components.settings.orcaAccount.artifactsDescription',
-                  'Publish HTML and Markdown files, then manage every shared link from Orca.'
+                  'Publish HTML and Markdown files, then manage every shared link from Karas.'
                 )}
               />
               <AccountBenefit
                 icon={Smartphone}
                 className="@min-[480px]/benefits:pl-6"
-                title={t('auto.components.settings.orcaAccount.relayTitle', 'Orca Relay')}
+                title={t('auto.components.settings.orcaAccount.relayTitle', 'Karas Relay')}
                 description={t(
                   'auto.components.settings.orcaAccount.relayDescription',
-                  'Connect Orca Mobile to this desktop across cellular or any Wi-Fi.'
+                  'Connect Karas Mobile to this desktop across cellular or any Wi-Fi.'
                 )}
               />
             </div>

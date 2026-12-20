@@ -1,6 +1,6 @@
 // One event in an item's Activity as its card: the sentence, its actor first, heads it (each locale's
 // words are written around the actor); a status note and an edit's before and after go in its body.
-// Orca's own events stay one muted line on the rail, with no card.
+// Karas's own events stay one muted line on the rail, with no card.
 import { useContext, useState } from 'react'
 import {
   AlarmClock,
@@ -318,7 +318,7 @@ function EditDiffs({
   })
 }
 
-/** Orca's own event: its glyph on the rail, the sentence and the time on one muted line. */
+/** Karas's own event: its glyph on the rail, the sentence and the time on one muted line. */
 function OrcaEventRow({
   event,
   sentence,
@@ -378,7 +378,7 @@ export function BotItemEventCard({
   }
   const name =
     otherBotName(event, item, botNames) ?? botItemActorName(event, item, t, bot, viewerAccountId)
-  const orca = !showsBotItemSenderHeader(event.actor)
+  const karas = !showsBotItemSenderHeader(event.actor)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,
     name,
@@ -391,7 +391,7 @@ export function BotItemEventCard({
       actorName={name}
       event={event}
       openFields={openFields}
-      statusGlyph={!orca}
+      statusGlyph={!karas}
       onToggleField={(field) => {
         const next = new Set(openFields)
         if (!next.delete(field)) {
@@ -401,7 +401,7 @@ export function BotItemEventCard({
       }}
     />
   )
-  if (orca) {
+  if (karas) {
     return <OrcaEventRow event={event} sentence={sentence} openFields={openFields} />
   }
   // A wait's end and an early return from snooze are whole sentences without their actor: it heads the card.

@@ -60,7 +60,7 @@ export type BotWhoCanAskService = {
   ownerId: string | null
   /** The owner's other accounts here (GitHub's other linked logins): found as the owner, never offered. */
   otherOwnerIds?: readonly string[]
-  /** Its name there, e.g. "@orca-bots"; null when unknown. */
+  /** Its name there, e.g. "@karas-bots"; null when unknown. */
   ownerName: string | null
   kind: BotAccessConnector
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
@@ -224,11 +224,11 @@ export function BotWhoCanAskList({
       {requests.length > 0 ? (
         <AccessRequestRows requests={requests} onReview={review} onDecline={decline} />
       ) : null}
-      {/* Requests come through Orca Cloud: signed out, nobody's shows, so say why. */}
+      {/* Requests come through Karas Cloud: signed out, nobody's shows, so say why. */}
       {requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-3"
-          text={t('bots.cloudSignIn.accessRequests', 'Access requests need Orca sign-in.')}
+          text={t('bots.cloudSignIn.accessRequests', 'Access requests need Karas sign-in.')}
           onSignedIn={refreshAccessRequests}
         />
       ) : null}

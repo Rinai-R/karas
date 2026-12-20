@@ -156,7 +156,7 @@ export function LinearAgentSkillGuide({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.LinearAgentSkillGuide.setupConnectBody',
-                'Personal API key so Orca can list issues and open linked workspaces.'
+                'Personal API key so Karas can list issues and open linked workspaces.'
               )}
             </p>
           </div>
@@ -189,7 +189,7 @@ export function LinearAgentSkillGuide({
               ),
               t(
                 'auto.components.settings.LinearAgentSkillGuide.setupSkillBody',
-                'Agents use /orca-linear to triage issues, post updates, and link pull or merge requests.'
+                'Agents use /karas-linear to triage issues, post updates, and link pull or merge requests.'
               )
             )}
           </div>

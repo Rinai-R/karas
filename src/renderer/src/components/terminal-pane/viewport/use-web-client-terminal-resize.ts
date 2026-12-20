@@ -5,6 +5,17 @@ import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 
+function scheduleTerminalFits(fit: () => void): () => void {
+  const frame = requestAnimationFrame(fit)
+  const timers = [50, 150, 400, 900].map((delay) => window.setTimeout(fit, delay))
+  return () => {
+    cancelAnimationFrame(frame)
+    for (const timer of timers) {
+      window.clearTimeout(timer)
+    }
+  }
+}
+
 export function useWebClientTerminalResize({
   isActive,
   isVisible,
@@ -19,15 +30,9 @@ export function useWebClientTerminalResize({
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
 }): void {
   useEffect(() => {
-    if (
-      !(globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ ||
-      !terminalManager ||
-      !isVisible ||
-      !isActive
-    ) {
+    if (!globalThis.__KARAS_WEB_CLIENT__ || !terminalManager || !isVisible || !isActive) {
       return
     }
-    const cleanupCallbacks: (() => void)[] = []
     const fitAndForward = (): void => {
       const manager = managerRef.current
       if (manager !== terminalManager) {
@@ -50,23 +55,6 @@ export function useWebClientTerminalResize({
         })
       }
     }
-    const scheduleFrame = (): void => {
-      const frameId = requestAnimationFrame(fitAndForward)
-      cleanupCallbacks.push(() => cancelAnimationFrame(frameId))
-    }
-    const scheduleTimer = (delayMs: number): void => {
-      const timerId = window.setTimeout(fitAndForward, delayMs)
-      cleanupCallbacks.push(() => window.clearTimeout(timerId))
-    }
-    scheduleFrame()
-    scheduleTimer(50)
-    scheduleTimer(150)
-    scheduleTimer(400)
-    scheduleTimer(900)
-    return () => {
-      for (const cleanup of cleanupCallbacks) {
-        cleanup()
-      }
-    }
+    return scheduleTerminalFits(fitAndForward)
   }, [terminalManager, isActive, isVisible, managerRef, paneTransportsRef])
 }

@@ -77,7 +77,7 @@ export function AgentCliAutoUpdateOptInCard({
     }
     const sync = (event: StorageEvent) => {
       if (
-        event.key === 'orca.agentCliUpdateCard.v1' &&
+        event.key === 'karas.agentCliUpdateCard.v1' &&
         readAgentCliUpdateCardMemory().seen.includes(offerKey)
       ) {
         onFinish()

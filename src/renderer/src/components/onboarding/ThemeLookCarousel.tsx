@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button'
 import type { ThemeLook } from './onboarding-theme-looks'
 import { ThemeLookCardPreview } from './ThemeLookPreview'
 
-export const THEME_PLUGINS_URL = 'https://orca.dev/plugins?kind=themes'
+export const THEME_PLUGINS_URL =
+  'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/plugins/overview.mdx'
 
 export function openThemePluginDirectory(): void {
   // Why the system browser: onboarding has no workspace browser to host the directory.

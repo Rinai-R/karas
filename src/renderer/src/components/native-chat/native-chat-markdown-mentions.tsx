@@ -140,13 +140,13 @@ const MENTION_CHIP = 'rounded-sm bg-accent px-0.5 font-medium text-foreground'
 
 function MentionSpan({
   node: _node,
-  'data-orca-bot-chat': chat,
+  'data-karas-bot-chat': chat,
   ...props
-}: SpanProps & { 'data-orca-bot-chat'?: string }): React.JSX.Element {
+}: SpanProps & { 'data-karas-bot-chat'?: string }): React.JSX.Element {
   if (chat) {
     return <BotChatMentionChip {...props} chat={chat} />
   }
-  return 'data-orca-mention' in props ? (
+  return 'data-karas-mention' in props ? (
     <span {...props} className={MENTION_CHIP} />
   ) : (
     <span {...props} />

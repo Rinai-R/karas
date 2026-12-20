@@ -111,7 +111,7 @@ function makeFolder(
 }
 
 function toDetected(worktree: Worktree): DetectedWorktree {
-  return { ...worktree, ownership: 'orca-managed', selectedCheckout: false, visible: true }
+  return { ...worktree, ownership: 'karas-managed', selectedCheckout: false, visible: true }
 }
 
 function makeLocalWorktrees(): Worktree[] {

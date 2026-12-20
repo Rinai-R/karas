@@ -114,16 +114,18 @@ function problemWords(
         }),
         next: t(
           'bots.slack.problem.reconnectingNext',
-          'Orca will check Slack again once {{host}} is back.',
+          'Karas will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
     case 'offline':
       return {
-        headline: t('bots.slack.problem.offline', 'Orca can’t reach {{host}}.', { host: hostName }),
+        headline: t('bots.slack.problem.offline', 'Karas can’t reach {{host}}.', {
+          host: hostName
+        }),
         next: t(
           'bots.slack.problem.offlineNext',
-          'Check that Orca is running on {{host}}, then reconnect. Orca will check Slack again once {{host}} is back.',
+          'Check that Karas is running on {{host}}, then reconnect. Karas will check Slack again once {{host}} is back.',
           { host: hostName }
         )
       }
@@ -196,7 +198,7 @@ export function SlackSetupProblemStep({
                 (reachable) => {
                   if (!reachable) {
                     toast.error(
-                      t('bots.slack.problem.reconnectFailed', 'Orca still can’t reach {{host}}.', {
+                      t('bots.slack.problem.reconnectFailed', 'Karas still can’t reach {{host}}.', {
                         host
                       })
                     )

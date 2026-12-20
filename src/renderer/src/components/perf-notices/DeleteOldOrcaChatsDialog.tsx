@@ -20,7 +20,7 @@ import {
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { formatBytes } from '../../../../shared/text/format-bytes'
 import {
-  DELETE_OLD_ORCA_CHATS_REPLY_MS,
+  DELETE_OLD_KARAS_CHATS_REPLY_MS,
   type OldOrcaChatsDeletion
 } from '../../../../shared/workspace-cleanup/old-orca-chats'
 import { getDeleteOrcaChatsSearchEntry } from '../settings/agents/behavior/delete-agent-history-search'
@@ -41,7 +41,7 @@ function openCleanupSetting(): void {
 }
 
 export async function requestOldOrcaChatDeletion(previewId: string): Promise<OldOrcaChatsDeletion> {
-  const timeoutMs = DELETE_OLD_ORCA_CHATS_REPLY_MS
+  const timeoutMs = DELETE_OLD_KARAS_CHATS_REPLY_MS
   return withTimeout(
     callRuntimeRpc<OldOrcaChatsDeletion>(
       runtimeTargetForOwnerEnvironment(null),
@@ -56,7 +56,7 @@ export async function requestOldOrcaChatDeletion(previewId: string): Promise<Old
 
 async function deleteOldChats(previewId: string): Promise<void> {
   const options = {
-    id: perfNoticeToastId('orca-chat-history'),
+    id: perfNoticeToastId('karas-chat-history'),
     duration: Infinity,
     closeButton: true,
     dismissible: true,
@@ -198,11 +198,11 @@ export default function DeleteOldOrcaChatsDialog(): React.JSX.Element | null {
               i18n={i18n}
               defaults={t(
                 'perfNotices.orcaChatHistory.confirmDescription',
-                "Deletes {{count, number}} chats from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+                "Deletes {{count, number}} chats from workspaces you've already deleted. Karas will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
                 {
                   count: chats,
                   defaultValue_one:
-                    "Deletes {{count, number}} chat from workspaces you've already deleted. Orca will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay."
+                    "Deletes {{count, number}} chat from workspaces you've already deleted. Karas will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay."
                 }
               )}
               components={{

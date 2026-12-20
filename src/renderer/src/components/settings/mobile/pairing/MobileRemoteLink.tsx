@@ -131,7 +131,7 @@ function PhoneVerification({
         <p className="text-settings-detail text-muted-foreground">
           {t(
             'settings.mobile.link.scan',
-            'Scan or paste the link in Orca Mobile. Enable remote access on your phone, then enter the code it shows.'
+            'Scan or paste the link in Karas Mobile. Enable remote access on your phone, then enter the code it shows.'
           )}
         </p>
         {pairingUrl ? (

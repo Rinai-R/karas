@@ -27,6 +27,8 @@ import {
 } from '../session-restore/SessionRestoredBanner'
 import type { SessionRestoredBannerPaneReasons } from '../session-restore/session-restored-banner-pane-state'
 
+const paneTitleBackgroundProperty: string = '--karas-pane-title-bg'
+
 function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: number): string | null {
   const reason = reasons.get(paneId)
   if (!reason) {
@@ -182,7 +184,7 @@ export default function TerminalPaneHeaderOverlay({
           left: overlayRect.left,
           top: overlayRect.top,
           width: overlayRect.width,
-          ['--orca-pane-title-bg' as string]: chatHeader?.titleBg
+          [paneTitleBackgroundProperty]: chatHeader?.titleBg
         }}
       >
         {isEditing ? (
@@ -394,7 +396,7 @@ export default function TerminalPaneHeaderOverlay({
       data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
       style={{
         display: terminalContentVisible ? undefined : 'none',
-        ['--orca-pane-title-bg' as string]: paneTitleBackground,
+        [paneTitleBackgroundProperty]: paneTitleBackground,
         ...hiddenStartupStyle
       }}
     >

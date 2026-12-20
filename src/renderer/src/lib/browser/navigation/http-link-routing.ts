@@ -146,7 +146,7 @@ export async function openSystemHttpLinkReportingOutcome(url: string): Promise<b
   }
 }
 
-export type HttpLinkDestination = 'orca-browser' | 'system-browser' | 'none'
+export type HttpLinkDestination = 'karas-browser' | 'system-browser' | 'none'
 
 // Route only external http(s); file/markdown targets stay with resolveMarkdownLinkTarget. Modifier-held resolves the user’s Shift choice; forceSystemBrowser is unconditional.
 export function openHttpLink(url: string, opts: OpenHttpLinkOptions = {}): HttpLinkDestination {
@@ -225,7 +225,7 @@ function executeHttpLink(
         ...fields,
         linkContext: { linkIntent: null, ...opts.linkContext, canReveal: reveal.canReveal },
         ...(opts.allowClientBrowserFallback ? { allowClientBrowserFallback: true } : {}),
-        // Why: only links that already open in Orca may use a "This device" SSH host's desktop tab.
+        // Why: only links that already open in Karas may use a "This device" SSH host's desktop tab.
         ...(openLinksInApp ? { allowSshDeviceBrowser: true } : {}),
         ...(effectiveSourceOwner?.kind === 'runtime'
           ? { expectedRuntimeEnvironmentId: effectiveSourceOwner.runtimeEnvironmentId }
@@ -239,7 +239,7 @@ function executeHttpLink(
         !foreground && isHttpLinkBackgroundOpen(state),
         opts.onBrowserOpenComplete
       )
-      return 'orca-browser'
+      return 'karas-browser'
     }
     return 'none'
   }
@@ -283,7 +283,7 @@ function executeHttpLink(
     } else {
       openLocal(url)
     }
-    return 'orca-browser'
+    return 'karas-browser'
   }
 
   const localhostRoute = state ? localhostLabelRouteForHttpLink(url, state, sourceOwner) : null

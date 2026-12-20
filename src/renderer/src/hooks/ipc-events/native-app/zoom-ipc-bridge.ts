@@ -156,7 +156,7 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       const action = { type: 'zoom', direction } as const
       if (
         context === 'terminal' &&
-        terminalShortcutPolicy === 'orca-first' &&
+        terminalShortcutPolicy === 'karas-first' &&
         windowShortcutActionCapturesTerminal(action)
       ) {
         const actionId = getWindowShortcutActionId(action)

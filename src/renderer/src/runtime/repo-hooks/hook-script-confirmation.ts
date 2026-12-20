@@ -31,11 +31,11 @@ export function showHookSkippedWarningToast(args: {
 
 export function showOrcaYamlReviewInspectionError(): void {
   toast.error(
-    translate('worktree.archiveTrust.inspectionFailed', "Couldn't load orca.yaml for approval."),
+    translate('worktree.archiveTrust.inspectionFailed', "Couldn't load karas.yaml for approval."),
     {
       description: translate(
         'worktree.archiveTrust.inspectionFailedDescription',
-        'Check that the repository host is reachable and orca.yaml is valid, then try again.'
+        'Check that the repository host is reachable and karas.yaml is valid, then try again.'
       )
     }
   )
@@ -198,7 +198,7 @@ export async function confirmScriptContent(
       state.closeModal()
     }
     signal?.addEventListener('abort', cancel, { once: true })
-    state.openModal('confirm-orca-yaml-hooks', {
+    state.openModal('confirm-karas-yaml-hooks', {
       repoId,
       repoName,
       scriptKind,

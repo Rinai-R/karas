@@ -15,7 +15,7 @@ import type {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 
-const DATABASE_NAME = 'orca-ai-vault-session-lists'
+const DATABASE_NAME = 'karas-ai-vault-session-lists'
 const DATABASE_VERSION = 1
 const LISTS = 'lists'
 const SAVED_AT = 'savedAt'

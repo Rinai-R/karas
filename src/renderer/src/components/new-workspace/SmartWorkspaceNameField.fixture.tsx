@@ -19,9 +19,9 @@ import SmartWorkspaceNameField from './SmartWorkspaceNameField'
 import type { SmartWorkspaceNameFieldProps } from './name-field/smart-workspace-name-field-model'
 
 const repo: Repo = {
-  id: 'repo-orca',
-  path: '/Users/dev/orca',
-  displayName: 'orca',
+  id: 'repo-karas',
+  path: '/Users/dev/karas',
+  displayName: 'karas',
   badgeColor: '#64748b',
   addedAt: 0
 }
@@ -36,21 +36,21 @@ const linearStatusFixture: LinearConnectionStatus = {
   connected: true,
   viewer: null,
   selectedWorkspaceId: 'all',
-  activeWorkspaceId: 'ws-stably',
+  activeWorkspaceId: 'ws-karas',
   workspaces: [
     {
-      id: 'ws-stably',
-      organizationId: 'org-stably',
-      organizationName: 'Stably',
+      id: 'ws-karas',
+      organizationId: 'org-karas',
+      organizationName: 'Karas',
       displayName: 'Dev User',
-      email: 'dev@stably.ai'
+      email: 'dev@example.org'
     },
     {
       id: 'ws-platform',
       organizationId: 'org-platform',
       organizationName: 'Platform Ops',
       displayName: 'Dev User',
-      email: 'dev@stably.ai'
+      email: 'dev@example.org'
     }
   ]
 }
@@ -68,7 +68,7 @@ function makeLinearIssue(
     workspaceName,
     identifier,
     title,
-    url: `https://linear.app/stably/issue/${identifier}`,
+    url: `https://linear.app/karas/issue/${identifier}`,
     state: { name: 'Todo', type: 'unstarted', color: '#94a3b8' },
     team: { id: 'team-1', name: workspaceName, key: 'STA' },
     labels: [],
@@ -81,15 +81,15 @@ function makeLinearIssue(
 const linearIssuesFixture: LinearIssue[] = [
   makeLinearIssue(
     'lin-1',
-    'ws-stably',
-    'Stably',
+    'ws-karas',
+    'Karas',
     'STA-3699',
     'Update installer swaps app.asar under the running renderer'
   ),
   makeLinearIssue(
     'lin-2',
-    'ws-stably',
-    'Stably',
+    'ws-karas',
+    'Karas',
     'STA-6457',
     '[Bug]: AppImage squashfs is unmounted before helper exits'
   ),
@@ -105,17 +105,17 @@ const linearIssuesFixture: LinearIssue[] = [
 const jiraProjectsFixture: JiraProject[] = [
   {
     id: '100',
-    key: 'ORCA',
-    name: 'Orca Desktop',
+    key: 'KARAS',
+    name: 'Karas Desktop',
     siteId: 'site-1',
-    siteName: 'stably.atlassian.net'
+    siteName: 'karas.atlassian.net'
   },
   {
     id: '101',
     key: 'INFRA',
     name: 'Runtime Infra',
     siteId: 'site-1',
-    siteName: 'stably.atlassian.net'
+    siteName: 'karas.atlassian.net'
   }
 ]
 
@@ -127,9 +127,9 @@ const jiraStatusFixture: JiraConnectionStatus = {
   sites: [
     {
       id: 'site-1',
-      siteUrl: 'https://stably.atlassian.net',
-      email: 'dev@stably.ai',
-      displayName: 'stably.atlassian.net',
+      siteUrl: 'https://karas.atlassian.net',
+      email: 'dev@example.org',
+      displayName: 'karas.atlassian.net',
       accountId: 'acc-1'
     }
   ]
@@ -140,9 +140,9 @@ function makeJiraIssue(id: string, key: string, title: string, project: JiraProj
     id,
     key,
     siteId: 'site-1',
-    siteName: 'stably.atlassian.net',
+    siteName: 'karas.atlassian.net',
     title,
-    url: `https://stably.atlassian.net/browse/${key}`,
+    url: `https://karas.atlassian.net/browse/${key}`,
     project,
     issueType: { id: '1', name: 'Task' },
     status: {
@@ -160,13 +160,13 @@ function makeJiraIssue(id: string, key: string, title: string, project: JiraProj
 const jiraIssuesFixture: JiraIssue[] = [
   makeJiraIssue(
     'jira-1',
-    'ORCA-412',
+    'KARAS-412',
     'Align scope pickers inside workspace source results popover',
     jiraProjectsFixture[0]
   ),
   makeJiraIssue(
     'jira-2',
-    'ORCA-389',
+    'KARAS-389',
     'Keep composer search input stationary across provider tabs',
     jiraProjectsFixture[0]
   ),
@@ -374,14 +374,14 @@ export const linearFilteredWorkspace = defineFixture({
 export const jira = defineFixture({
   width: 480,
   setup: seedSourceProviders,
-  render: () => <ComposerSurfacePreview initialQuery="ORCA" />,
+  render: () => <ComposerSurfacePreview initialQuery="KARAS" />,
   interact: (frame) => selectMode(frame, 'jira')
 })
 
 export const jiraDropdownOpen = defineFixture({
   width: 480,
   setup: seedSourceProviders,
-  render: () => <ComposerSurfacePreview initialQuery="ORCA" />,
+  render: () => <ComposerSurfacePreview initialQuery="KARAS" />,
   interact: async (frame) => {
     await selectMode(frame, 'jira')
     openScopeDropdown('Jira project')

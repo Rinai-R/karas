@@ -153,7 +153,7 @@ async function openOnBotHost(bot: BotRef, url: string, signal: AbortSignal): Pro
       linkContext: { ...connectorLinkContext(signal), foreground: true },
       onBrowserOpenComplete: ({ pageId }) => finish(Boolean(pageId))
     })
-    if (destination !== 'orca-browser') {
+    if (destination !== 'karas-browser') {
       finish(false)
     }
   })

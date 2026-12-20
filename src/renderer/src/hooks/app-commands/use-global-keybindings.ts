@@ -92,7 +92,7 @@ export function useGlobalKeybindings(args: {
         terminalShortcutPolicy
       }: Pick<AppShortcutState, 'keybindings' | 'terminalShortcutPolicy'>
     ): void => {
-      if (context !== 'terminal' || (terminalShortcutPolicy ?? 'orca-first') !== 'orca-first') {
+      if (context !== 'terminal' || (terminalShortcutPolicy ?? 'karas-first') !== 'karas-first') {
         return
       }
       showTerminalShortcutCaptureNotification({

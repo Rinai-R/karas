@@ -105,7 +105,7 @@ export function GeneralEditorSettingsSection({
           )}
           description={t(
             'auto.components.settings.GeneralEditorSettingsSection.1bec6d8318',
-            'How long Orca waits after your last edit before saving automatically.'
+            'How long Karas waits after your last edit before saving automatically.'
           )}
           keywords={getGeneralEditorSettingKeywords(GENERAL_SETTING_ANCHORS.autoSaveDelay)}
           className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
@@ -120,7 +120,7 @@ export function GeneralEditorSettingsSection({
             <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.GeneralEditorSettingsSection.8112cd6dcf',
-                'How long Orca waits after your last edit before saving automatically. First launch defaults to'
+                'How long Karas waits after your last edit before saving automatically. First launch defaults to'
               )}{' '}
               {DEFAULT_EDITOR_AUTO_SAVE_DELAY_MS}{' '}
               {t('auto.components.settings.GeneralEditorSettingsSection.fc5c5306ff', 'ms.')}

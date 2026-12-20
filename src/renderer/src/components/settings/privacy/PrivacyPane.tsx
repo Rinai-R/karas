@@ -7,7 +7,7 @@ import { PRIVACY_SETTING_ANCHORS } from './privacy-search'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
-export type EnvBlockedReason = 'do_not_track' | 'orca_disabled' | 'ci'
+export type EnvBlockedReason = 'do_not_track' | 'karas_disabled' | 'ci'
 export type BlockedReason = { kind: 'env'; reason: EnvBlockedReason }
 
 type PrivacyPaneProps = {
@@ -21,7 +21,7 @@ export function isEnvBlocked(consent: TelemetryConsentState | null): consent is 
   return (
     consent?.effective === 'disabled' &&
     (consent.reason === 'do_not_track' ||
-      consent.reason === 'orca_disabled' ||
+      consent.reason === 'karas_disabled' ||
       consent.reason === 'ci')
   )
 }
@@ -30,8 +30,8 @@ export function envVarNameForReason(reason: EnvBlockedReason): string {
   if (reason === 'do_not_track') {
     return 'DO_NOT_TRACK'
   }
-  if (reason === 'orca_disabled') {
-    return 'ORCA_TELEMETRY_DISABLED'
+  if (reason === 'karas_disabled') {
+    return 'KARAS_TELEMETRY_DISABLED'
   }
   return 'CI'
 }
@@ -63,7 +63,7 @@ export function PrivacyPane({ settings: _settings }: PrivacyPaneProps): React.JS
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.PrivacyPane.localOnlyDescription',
-              'Usage telemetry, Orca Cloud sign-in, and remote crash/feedback uploads are permanently disabled in this local-first build.'
+              'Usage telemetry, Karas Cloud sign-in, and remote crash/feedback uploads are permanently disabled in this local-first build.'
             )}
           </p>
         </div>

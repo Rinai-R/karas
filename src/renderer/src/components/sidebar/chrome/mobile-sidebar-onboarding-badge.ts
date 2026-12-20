@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { usePairedMobileDevices } from '../../mobile/paired-mobile-devices'
 
-const DISMISS_KEY = 'orca.mobile.sidebar-onboarding-dismissed'
+const DISMISS_KEY = 'karas.mobile.sidebar-onboarding-dismissed'
 
 function readDismissed(): boolean {
   try {

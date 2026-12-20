@@ -32,7 +32,7 @@ const CAPABILITY_SECTIONS = new Set([
 ])
 
 const SETUP_WORKFLOW_SECTIONS = new Set([
-  'orca-account',
+  'karas-account',
   'setup-guide',
   'general',
   'integrations',

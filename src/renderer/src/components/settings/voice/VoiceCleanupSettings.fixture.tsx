@@ -9,7 +9,7 @@ import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generat
 import { VoiceCleanupSettings } from './VoiceCleanupSettings'
 
 function customCommandFixture(customAgentCommand: string, aiCleanup: boolean) {
-  const base = getDefaultSettings('/tmp/orca-fixture')
+  const base = getDefaultSettings('/tmp/karas-fixture')
   const sourceControlAi = normalizeSourceControlAiSettings(
     base.sourceControlAi,
     base.commitMessageAi

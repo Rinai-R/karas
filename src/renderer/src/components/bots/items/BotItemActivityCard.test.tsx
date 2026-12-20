@@ -41,11 +41,11 @@ it('labels each opened field of a two-field edit above its own before and after'
   expect(blocks).toEqual(['titleFix BMerge fix B', 'done meansMergedMerged and tagged'])
 })
 
-it("shows Orca's own status move as a plain row, not an avatar card", () => {
+it("shows Karas's own status move as a plain row, not an avatar card", () => {
   const move: BotItemEvent = {
     id: 'o1',
     kind: 'status',
-    actor: { kind: 'orca', why: 'usage-limit' },
+    actor: { kind: 'karas', why: 'usage-limit' },
     data: { from: 'working', to: 'waiting' },
     at: 1
   }
@@ -58,11 +58,11 @@ it("shows Orca's own status move as a plain row, not an avatar card", () => {
       />
     </TooltipProvider>
   )
-  expect(screen.getByText('Orca').parentElement?.textContent).toBe('Orca moved this to Waiting')
+  expect(screen.getByText('Karas').parentElement?.textContent).toBe('Karas moved this to Waiting')
   expect(container.querySelector('[data-item-activity-card]')).toBeNull()
 })
 
-it('hides the sender header on Orca-authored comments while keeping person and agent headers', () => {
+it('hides the sender header on Karas-authored comments while keeping person and agent headers', () => {
   const at = new Date(2026, 11, 10, 4, 39).getTime()
   const events: BotItemEvent[] = [
     {
@@ -75,14 +75,14 @@ it('hides the sender header on Orca-authored comments while keeping person and a
     {
       id: 'c2',
       kind: 'commented',
-      actor: { kind: 'orca', why: 'check_back' },
+      actor: { kind: 'karas', why: 'check_back' },
       data: { text: 'Waited 3 days on "credentials" with nothing set to wake you.' },
       at: at + 60_000
     },
     {
       id: 'c3',
       kind: 'commented',
-      actor: { kind: 'orca', why: 'bot-status' },
+      actor: { kind: 'karas', why: 'bot-status' },
       data: { text: 'Status from QA Helper: Smoke suite passed.' },
       at: at + 120_000
     },
@@ -115,8 +115,8 @@ it('hides the sender header on Orca-authored comments while keeping person and a
   for (const orcaCard of [checkBackCard, statusNoteCard]) {
     expect(orcaCard?.querySelector('b')).toBeNull()
     expect(orcaCard?.querySelector('[aria-hidden]')).toBeNull()
-    expect(orcaCard?.textContent).not.toContain('Orca')
-    expect(orcaCard?.getAttribute('aria-label')).not.toContain('Orca')
+    expect(orcaCard?.textContent).not.toContain('Karas')
+    expect(orcaCard?.getAttribute('aria-label')).not.toContain('Karas')
     expect(orcaCard?.querySelector('time')).not.toBeNull()
   }
   expect(checkBackCard?.textContent).toContain(

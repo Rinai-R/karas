@@ -1,9 +1,9 @@
 import type { AppState } from '@/store/types'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
-  ORCAD_HOST_NEWER_DEFERRAL_CODE,
-  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
-  ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE
+  KARASD_HOST_NEWER_DEFERRAL_CODE,
+  KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+  KARASD_UPDATE_WSL_MOVE_RUNNING_CODE
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 type WslRuntimeUpdateState = Pick<
@@ -12,8 +12,8 @@ type WslRuntimeUpdateState = Pick<
 >
 
 /**
- * WSL hosts whose server holds back an update this Orca can still apply, matching the rows
- * WSL hosts settings offers Update on. A newer Orca's host refuses Update, and a host started
+ * WSL hosts whose server holds back an update this Karas can still apply, matching the rows
+ * WSL hosts settings offers Update on. A newer Karas's host refuses Update, and a host started
  * by SSH needs a restart instead, and a running move clears on its own, so none counts.
  */
 export function pendingWslRuntimeUpdateHostIds(
@@ -30,9 +30,9 @@ export function pendingWslRuntimeUpdateHostIds(
       return (
         isWslHostRuntimeEnvironment(host) &&
         code !== undefined &&
-        code !== ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE &&
-        code !== ORCAD_HOST_NEWER_DEFERRAL_CODE &&
-        code !== ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE
+        code !== KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE &&
+        code !== KARASD_HOST_NEWER_DEFERRAL_CODE &&
+        code !== KARASD_UPDATE_WSL_MOVE_RUNNING_CODE
       )
     })
     .map((host) => host.id)

@@ -12,7 +12,7 @@ const GROUP_ID = 'group-fixture'
 const FIXTURE_REPO = {
   id: REPO_ID,
   path: '/tmp/repo-fixture',
-  displayName: 'orca-fixture',
+  displayName: 'karas-fixture',
   badgeColor: '#3b82f6',
   addedAt: 0,
   kind: 'git' as const

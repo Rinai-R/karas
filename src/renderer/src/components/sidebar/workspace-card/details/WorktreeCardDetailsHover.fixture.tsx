@@ -66,7 +66,7 @@ const issue = {
   title:
     '[Bug]: Renderer compositor thread spins at ~100% of one core for hours, producing no frames - recovered by minimize/restore',
   state: 'open' as const,
-  url: 'https://github.com/stablyai/orca/issues/14882',
+  url: 'https://github.com/karas/karas/issues/14882',
   labels: ['bug', 'os:Windows']
 }
 
@@ -76,13 +76,13 @@ const review = {
   title: 'perf(renderer): pause long-lived status animations offscreen and honor reduced motion',
   state: 'merged' as const,
   status: 'success' as const,
-  url: 'https://github.com/stablyai/orca/pull/37162'
+  url: 'https://github.com/karas/karas/pull/37162'
 }
 
 const linearIssue = {
   identifier: 'ORC-412',
   title: 'Sidebar hovercard should summarize linked tasks without crowding the PR row',
-  url: 'https://linear.app/orca/issue/ORC-412',
+  url: 'https://linear.app/karas/issue/ORC-412',
   stateName: 'In Progress',
   stateType: 'started',
   labels: ['design', 'sidebar']
@@ -91,7 +91,7 @@ const linearIssue = {
 const jiraIssue = {
   identifier: 'PLAT-2087',
   title: 'Rotate staging webhook signing secrets',
-  url: 'https://orca.atlassian.net/browse/PLAT-2087'
+  url: 'https://karas.atlassian.net/browse/PLAT-2087'
 }
 
 function workspaceWith(linkedItems: WorkspaceAttachment[]): Worktree {

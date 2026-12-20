@@ -8,7 +8,7 @@ function OrcaChatHistoryTip(): React.JSX.Element {
   useEffect(() => {
     showPerfNotice(
       {
-        id: 'orca-chat-history',
+        id: 'karas-chat-history',
         previewId: 'preview',
         chats: 1284,
         bytes: 19_327_352_832,
@@ -17,7 +17,7 @@ function OrcaChatHistoryTip(): React.JSX.Element {
       Date.now()
     )
     return () => {
-      toast.dismiss('perf-notice-orca-chat-history')
+      toast.dismiss('perf-notice-karas-chat-history')
     }
   }, [])
   return (

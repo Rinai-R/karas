@@ -177,7 +177,7 @@ export function renderDaemonUnreachableBanner(
 }
 
 const OWNER_SWATCH_CLS = {
-  orca: 'bg-blue-500 dark:bg-blue-400',
+  karas: 'bg-blue-500 dark:bg-blue-400',
   browsers: 'bg-violet-500 dark:bg-violet-400',
   agents: 'bg-teal-500 dark:bg-teal-400',
   yourProcesses: 'bg-foreground/45',
@@ -185,7 +185,7 @@ const OWNER_SWATCH_CLS = {
 } as const
 
 function visibleOwners(split: ResourceOwnerSplit): readonly ResourceOwnerKey[] {
-  const owners: ResourceOwnerKey[] = ['orca']
+  const owners: ResourceOwnerKey[] = ['karas']
   if (split.browsers) {
     owners.push('browsers')
   }
@@ -210,16 +210,16 @@ function safeBytes(value: number | undefined): number {
 }
 
 function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: number) {
-  const orca = safeBytes(split.orca.memory)
+  const karas = safeBytes(split.karas.memory)
   const browsers = safeBytes(split.browsers?.memory)
   const agents = safeBytes(split.agents.memory)
   const yourProcesses = safeBytes(split.yourProcesses.memory)
   const teammates = safeBytes(split.teammates?.memory)
-  const trackedBytes = orca + browsers + agents + yourProcesses + teammates
+  const trackedBytes = karas + browsers + agents + yourProcesses + teammates
   const hostBytes = safeBytes(hostTotalMemory)
   // Shared pages can make the tracked sum exceed physical RAM.
   const scale = Math.max(hostBytes, trackedBytes) || 1
-  const orcaPct = (orca / scale) * 100
+  const orcaPct = (karas / scale) * 100
   const browsersPct = Math.min(100 - orcaPct, (browsers / scale) * 100)
   const agentsPct = Math.min(100 - (orcaPct + browsersPct), (agents / scale) * 100)
   const otherPct = Math.min(
@@ -234,7 +234,7 @@ function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: numbe
     trackedBytes,
     hostBytes,
     widths: {
-      orca: orcaPct,
+      karas: orcaPct,
       browsers: browsersPct,
       agents: agentsPct,
       yourProcesses: otherPct,
@@ -244,7 +244,7 @@ function getResourceMemoryBar(split: ResourceOwnerSplit, hostTotalMemory?: numbe
 }
 
 const UNKNOWN_SPLIT: ResourceOwnerSplit = {
-  orca: { memory: 0 },
+  karas: { memory: 0 },
   agents: { memory: 0 },
   yourProcesses: { memory: 0 }
 }
@@ -278,7 +278,7 @@ export function renderResourceUsageSummary(
     ownerSplit && hostBytes > 0 ? formatMemoryCompact(hostBytes, 'capacity') : null
   const privateLabel = t(
     'resourceManager.owner.privateBytes',
-    'Committed by Orca, browser, agents and terminals'
+    'Committed by Karas, browser, agents and terminals'
   )
   return (
     <div className="shrink-0 border-b border-border px-3 py-2.5 text-xs tabular-nums">
