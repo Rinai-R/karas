@@ -1,3 +1,4 @@
+import { docsOrigin } from './docs-origin'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -70,7 +71,7 @@ function resolveDocFilePath(relativePath: string): string {
 }
 
 export function getDocGithubEditUrl(relativePath: string): string {
-  return `https://github.com/stablyai/orca/blob/main/docs/site/${docsVersioning.current.sourceDir}/${relativePath}`
+  return `https://github.com/Rinai-R/orca/blob/main/docs/site/${docsVersioning.current.sourceDir}/${relativePath}`
 }
 
 export function getDocRawMarkdownPath(slug?: string[]): string {
@@ -112,7 +113,7 @@ export function readCleanDocMarkdown(relativePath: string, title: string, url: s
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 
-  return `# ${title}\n\nSource: https://orca.dev${url}\n\n${cleaned}\n`
+  return `# ${title}\n\nSource: ${docsOrigin}${url}\n\n${cleaned}\n`
 }
 
 export type FaqItem = {
