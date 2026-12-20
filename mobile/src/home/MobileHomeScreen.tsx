@@ -25,7 +25,7 @@ import { useMobileColorScheme, useMobileColors } from '../theme/use-mobile-color
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import { MobileAddComputerSheet } from './MobileAddComputerSheet'
-import { HOME_TABS, takeHomeTab, type HomeTabId } from './tabs/home-tabs'
+import { HOME_TABS, homeDockBottom, takeHomeTab, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import {
   MobileHomeBotsBottomBar,
@@ -63,7 +63,7 @@ export function MobileHomeScreen() {
   const [botsSearch, setBotsSearch] = useState<HomeBotsSearch | null>(null)
   const openBotHome = useOpenBotHome({ standalone: true })
   const tabBarHeight = BAR_HEIGHT + Math.max(insets.bottom, spacing.md)
-  const keyboardUp = useSoftKeyboard().visible
+  const keyboard = useSoftKeyboard()
   const [searchBarHeight, setSearchBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
   // The tabs' pages, which the floating bar's glass shows through.
@@ -78,10 +78,6 @@ export function MobileHomeScreen() {
   const searching = tab === 'bots' && botsSearch !== null
   const showDetail = tab === 'computers' && detailHostId !== null
   const detailConnected = showDetail && data.hostStates[detailHostId] === 'connected'
-  const hideDock = detailConnected || (focused && keyboardUp)
-  const bottomCovered = (searching ? searchBarHeight : 0) + (hideDock ? 0 : tabBarHeight)
-  // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
-  useMobileDictationClearance(focused ? bottomCovered : 0)
 
   const selectTab = useCallback((next: HomeTabId) => {
     setTab(next)
@@ -201,6 +197,17 @@ export function MobileHomeScreen() {
   const chatVisible = tab === 'bots' && showChat
   const openDirectory = () => setBotsSearch(NEW_HOME_BOTS_SEARCH)
   const interrupted = !!conversation && data.hostStates[conversation.pairedHostId] !== 'connected'
+  // An older WebView can keep its input focused even after switching tabs.
+  const keepDock = (showChat && interrupted) || showDetail
+  const hideDock = detailConnected || (focused && keyboard.visible && !keepDock)
+  const bottomCovered = (searching ? searchBarHeight : 0) + (hideDock ? 0 : tabBarHeight)
+  useMobileDictationClearance(focused ? bottomCovered : 0)
+  const reportOffline = () =>
+    Alert.alert(
+      t('diagnostics.hostReachability.cannotReach', 'Cannot reach {{host}}', {
+        host: conversation?.hostLabel
+      })
+    )
   useEffect(() => {
     if (page && (!conversation || interrupted)) {
       forget()
@@ -309,15 +316,17 @@ export function MobileHomeScreen() {
                       target={chatBackdrop}
                       rows={bots.rows}
                       client={clientOf(conversation.pairedHostId)}
-                      bottomInset={tabBarHeight + spacing.sm}
+                      bottomInset={hideDock ? 0 : tabBarHeight + spacing.sm}
                       onSelect={selectBot}
                       onDirectory={openDirectory}
-                      onWorkspace={() => pager.open('workspace')}
+                      onWorkspace={interrupted ? reportOffline : () => pager.open('workspace')}
                       onComputer={() => {
                         setDetailHostId(conversation.pairedHostId)
                         openComputers()
                       }}
-                      onOpenPane={(paneKey) => openBot(conversation, paneKey)}
+                      onOpenPane={
+                        interrupted ? reportOffline : (paneKey) => openBot(conversation, paneKey)
+                      }
                     />
                   </RouteShownContext>
                 </HomeTabPane>
@@ -353,7 +362,7 @@ export function MobileHomeScreen() {
               <View
                 style={[
                   dockStyles.dock,
-                  { bottom: Math.max(insets.bottom, spacing.md) },
+                  { bottom: homeDockBottom(insets.bottom, keyboard.height) },
                   hideDock && styles.hidden
                 ]}
                 pointerEvents="box-none"

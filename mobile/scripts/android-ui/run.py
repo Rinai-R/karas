@@ -1,7 +1,9 @@
 """pnpm -C mobile e2e:android [--apk /path/to/release.apk]
 
 Use an unlocked, portrait Android 15 AVD with secondary users, system motion and a light
-system theme. Requires Python 3.11+, adb, ffmpeg, Node and installed workspace dependencies.
+system theme. Requires Python 3.11+, adb, apkanalyzer (Android SDK command-line tools),
+ffmpeg, Node and installed workspace dependencies. If any user has the app installed,
+use a single APK with matching version and revision codes or a clean emulator.
 The test uses a temporary OS user, a loopback-only desktop, and Chinese app labels.
 """
 import argparse
@@ -127,8 +129,33 @@ def test(device, host):
     device.wait('重新连接|已断开|离线')
     _, nodes = device.wait('^设置$')
     device.snapshot('home-reconnecting')
-    device.tap(dock(nodes, width, height, 0)[3])
-    check_tabs(3, 'home-offline-settings')
+    dock(nodes, width, height, 0)
+    # A cached desktop page can retain focus. Refocus the offline composer to
+    # exercise that state even when the current page dismissed it on disconnect.
+    open_composer('home-offline-keyboard')
+    device.shell('input text 73628')
+    _, nodes = device.wait('73628')
+    tabs = dock(nodes, width, device.keyboard_top(), 0)
+    device.tap(tabs[1])
+    device.wait('^添加电脑$')
+    device.snapshot('home-offline-computers')
+    device.press('^机器人$')
+    device.wait('73628')
+    device.shell('input keyevent KEYCODE_HOME')
+    device.start()
+    device.wait('73628')
+    device.press('^工作空间$')
+    device.wait('无法连接到')
+    device.snapshot('home-offline-workspace')
+    device.press('^(OK|确定)$')
+    device.press('73628')
+    device.keyboard(True)
+    _, nodes = device.wait('^设置$', clickable=True)
+    device.tap(dock(nodes, width, device.keyboard_top(), 0)[3])
+    device.wait('^故障排查$')
+    device.snapshot('home-offline-settings')
+    device.press('^机器人$')
+    device.wait('73628')
 
 
 def main():

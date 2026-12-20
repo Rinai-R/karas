@@ -15,7 +15,8 @@ vi.mock('react-native', () => ({
   View: 'View'
 }))
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 30 }) }))
-vi.mock('../../platform/keyboard/keyboard-occlusion', () => ({ useKeyboardOcclusion: () => 0 }))
+vi.mock('../../platform/host-os', () => ({ hostOs: () => 'android' }))
+vi.mock('../../platform/keyboard/keyboard-occlusion', () => ({ useKeyboardOcclusion: () => 310 }))
 vi.mock('../../../modules/orca-glass/src', () => ({ GlassTarget: 'Target' }))
 vi.mock('../../transport/connection/host-client-hooks', () => ({
   useHostClient: () => ({ state })
@@ -64,6 +65,7 @@ it.each(['/h/laptop', '/h/laptop/session/chat', '/h/laptop/group/chat'])(
     for (const next of ['disconnected', 'connecting', 'handshaking', 'auth-failed'] as const) {
       screen.change(next)
       const [bar] = screen.bars()
+      expect(bar.parent?.parent?.props.style[1].bottom).toBe(340)
       expect(bar.props.tabs).toEqual(['bots', 'computers', 'automations', 'settings'])
       for (const homeTab of ['computers', 'settings', 'automations', 'bots']) {
         bar.props.onSelect(homeTab)

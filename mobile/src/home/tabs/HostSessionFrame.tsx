@@ -8,7 +8,7 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { spacing } from '../../theme/mobile-theme'
 import { leaveHostRoute } from '../../host-route-exit'
-import { HOME_TABS, requestHomeTab } from './home-tabs'
+import { HOME_TABS, homeDockBottom, requestHomeTab } from './home-tabs'
 import { BAR_HEIGHT, dockStyles, MobileHomeTabBar } from './MobileHomeTabBar'
 
 /** A pushed chat covers Home. Keep its escape route outside the host's compatibility gate. */
@@ -29,7 +29,7 @@ export function HostSessionFrame({
   const router = useRouter()
   const colors = useMobileColors()
   // Older host pages may keep a WebView field focused after the transport drops.
-  const bottom = Math.max(useSafeAreaInsets().bottom, spacing.md, useKeyboardOcclusion())
+  const bottom = homeDockBottom(useSafeAreaInsets().bottom, useKeyboardOcclusion())
   useEffect(() => {
     if (show) {
       Keyboard.dismiss()
