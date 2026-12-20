@@ -291,16 +291,11 @@ export function NativeChatToolFlowCard({
                       : 'whitespace-pre-wrap [overflow-wrap:anywhere]'
                   )}
                 >
-                  <NativeChatHighlightedCode
-                    code={
-                      hasMultilineCommand
-                        ? `${firstCommandLine} …`
-                        : hasGroupedCommand
-                          ? `${commandSegments[0]?.command ?? firstCommandLine} …`
-                          : firstCommandLine
-                    }
-                    language={label.commandLanguage ?? 'shellscript'}
-                  />
+                  {hasMultilineCommand
+                    ? `${firstCommandLine} …`
+                    : hasGroupedCommand
+                      ? `${commandSegments[0]?.command ?? firstCommandLine} …`
+                      : firstCommandLine}
                 </span>
               </span>
             )

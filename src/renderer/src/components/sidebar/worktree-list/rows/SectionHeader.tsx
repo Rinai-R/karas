@@ -3,6 +3,7 @@ import {
   getRootProjectHeaderOccurrenceKey
 } from '../drag/root-project-header-drop'
 import React from 'react'
+import { FolderGit2 } from 'lucide-react'
 import { ProjectHeaderHostLabel, ProjectHeaderHostTooltip } from './ProjectHeaderHostLabel'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { cn } from '@/lib/class-names'
@@ -330,7 +331,9 @@ export function renderWorktreeSectionHeaderRow(
                     repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
                   )}
                 >
-                  {row.repo && row.repo.badgeColor && row.repo.repoIcon && repoHeaderColor ? (
+                  {row.repo && !row.repo.repoIcon ? (
+                    <FolderGit2 className="size-4" />
+                  ) : row.repo && row.repo.badgeColor && row.repo.repoIcon && repoHeaderColor ? (
                     // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
                     <RepoMark repo={row.repo} size="md" />
                   ) : row.repo ? (

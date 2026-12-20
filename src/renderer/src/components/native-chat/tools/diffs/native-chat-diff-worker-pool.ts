@@ -29,18 +29,32 @@ export const NATIVE_CHAT_DIFF_RENDER_OPTIONS = {
 
 const CHAT_FOREGROUND = 'var(--chat-foreground)'
 
-/** Light+/Dark+, as chat code blocks use, with default-colored text left to the chat's own foreground. */
+// The shared worker also serves diffs outside the transcript. Resolve the palette
+// on the host so these keep their syntax theme and theme switches need no reparse.
+const editTokens: Record<string, string> = {
+  keyword: 'keyword',
+  type: 'type',
+  function: 'type',
+  variable: 'variable',
+  property: 'variable',
+  number: 'number',
+  string: 'string'
+}
+
 function withChatForeground(theme: Theme): Theme {
   const text = theme.style.text
   const syntax = Object.fromEntries(
-    Object.entries(theme.style.syntax ?? {}).map(([scope, style]) => [
-      scope,
-      style === text
-        ? CHAT_FOREGROUND
-        : typeof style !== 'string' && style.color === text
-          ? { ...style, color: CHAT_FOREGROUND }
-          : style
-    ])
+    Object.entries(theme.style.syntax ?? {}).map(([scope, style]) => {
+      const color = typeof style === 'string' ? style : style.color
+      if (!color) {
+        return [scope, style]
+      }
+      const fallback = color === text ? CHAT_FOREGROUND : color
+      const [kind] = scope.split('.', 1)
+      const token = Object.hasOwn(editTokens, kind) && editTokens[kind]
+      const value = token ? `var(--chat-edit-${token}, ${fallback})` : fallback
+      return [scope, typeof style === 'string' ? value : { ...style, color: value }]
+    })
   )
   return {
     ...theme,

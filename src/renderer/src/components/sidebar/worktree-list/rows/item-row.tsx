@@ -1,6 +1,6 @@
 import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import React from 'react'
-import { Globe, SquareTerminal } from 'lucide-react'
+import { GitBranch, Globe, SquareTerminal } from 'lucide-react'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
@@ -48,7 +48,7 @@ function ProjectTabs({
       <button
         key={tab.id}
         type="button"
-        className="flex h-8 w-full min-w-0 items-center gap-2 rounded-md pl-10 pr-4 text-[13px] hover:bg-worktree-sidebar-accent"
+        className="flex h-[31px] w-full min-w-0 items-center gap-2 rounded-md pl-5 pr-4 text-[13px] hover:bg-worktree-sidebar-accent"
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => {
           event.stopPropagation()
@@ -173,6 +173,14 @@ export function renderWorktreeItemRow(
         paddingRight: right || undefined
       }}
     >
+      {!isWindowMarker && ctx.groupBy === 'repo' && !itemRow.showProjectName && (
+        <GitBranch
+          aria-hidden
+          data-project-branch
+          className="pointer-events-none absolute top-2 z-10 hidden size-3.5 text-muted-foreground"
+          style={{ left: surfaceInset + 20 }}
+        />
+      )}
       <WorktreeCard
         worktree={itemRow.worktree}
         repo={itemRow.repo}
