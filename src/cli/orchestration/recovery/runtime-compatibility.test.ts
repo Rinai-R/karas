@@ -10,29 +10,29 @@ afterEach(() => {
 
 describe('resolvePackagedWindowsCompatibilityCommand', () => {
   it('accepts the packaged launcher path a shared tool process publishes', () => {
-    vi.stubEnv('ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
+    vi.stubEnv('KARAS_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
     vi.stubEnv(
-      'ORCA_CLI_COMMAND',
-      'C:\\Users\\alice\\AppData\\Local\\Programs\\orca\\resources\\bin\\orca.exe'
+      'KARAS_CLI_COMMAND',
+      'C:\\Users\\alice\\AppData\\Local\\Programs\\karas\\resources\\bin\\karas.exe'
     )
-    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('orca')
+    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('karas')
   })
 
-  it('accepts a POSIX orca-ide path', () => {
-    vi.stubEnv('ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
-    vi.stubEnv('ORCA_CLI_COMMAND', '/opt/stably-orca/orca-ide')
-    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('orca-ide')
+  it('accepts a POSIX karas-ide path', () => {
+    vi.stubEnv('KARAS_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
+    vi.stubEnv('KARAS_CLI_COMMAND', '/opt/karas-karas/karas-ide')
+    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('karas-ide')
   })
 
   it('accepts mixed-case Windows executable basenames', () => {
-    vi.stubEnv('ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
-    vi.stubEnv('ORCA_CLI_COMMAND', 'C:\\Program Files\\Orca\\resources\\bin\\Orca.exe')
-    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('orca')
+    vi.stubEnv('KARAS_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
+    vi.stubEnv('KARAS_CLI_COMMAND', 'C:\\Program Files\\Karas\\resources\\bin\\Karas.exe')
+    expect(resolvePackagedWindowsCompatibilityCommand()).toBe('karas')
   })
 
-  it('still refuses anything that is not the Orca launcher', () => {
-    vi.stubEnv('ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
-    vi.stubEnv('ORCA_CLI_COMMAND', 'C:\\Tools\\orca-dev.exe')
+  it('still refuses anything that is not the Karas launcher', () => {
+    vi.stubEnv('KARAS_WINDOWS_PACKAGED_CLI_LAUNCHER', '1')
+    vi.stubEnv('KARAS_CLI_COMMAND', 'C:\\Tools\\karas-dev.exe')
     expect(() => resolvePackagedWindowsCompatibilityCommand()).toThrow(
       'did not provide a valid resume command'
     )
@@ -40,8 +40,8 @@ describe('resolvePackagedWindowsCompatibilityCommand', () => {
 })
 
 describe('resolveCompatibilityCliCommand', () => {
-  it('names a dev launcher path as orca-dev', () => {
-    vi.stubEnv('ORCA_CLI_COMMAND', '/home/alice/orca/out/orca-dev')
-    expect(resolveCompatibilityCliCommand()).toBe('orca-dev')
+  it('names a dev launcher path as karas-dev', () => {
+    vi.stubEnv('KARAS_CLI_COMMAND', '/home/alice/karas/out/karas-dev')
+    expect(resolveCompatibilityCliCommand()).toBe('karas-dev')
   })
 })

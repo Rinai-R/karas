@@ -1,5 +1,5 @@
 import { realpathSync } from 'node:fs'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import {
   PROFILE_STATE_RECOVERY_FLAG,
   PROFILE_STATE_RECOVERY_RESULT_PREFIX,
@@ -36,8 +36,8 @@ export async function launchProfileStateRecovery(
     cwd: resolveAppChildCwd(userDataPath),
     env: {
       ...appLaunchEnv(),
-      ORCA_BACKGROUND_LAUNCH: '1',
-      ORCA_USER_DATA_PATH: userDataPath
+      KARAS_BACKGROUND_LAUNCH: '1',
+      KARAS_USER_DATA_PATH: userDataPath
     },
     // Recovery may copy large backups; the lock owner must finish or be explicitly terminated.
     timeoutMs: null
@@ -52,7 +52,7 @@ export async function launchProfileStateRecovery(
     } catch {
       throw new RuntimeClientError(
         'runtime_error',
-        'Orca recovery returned an invalid response. Inspect retained recovery artifacts before retrying.'
+        'Karas recovery returned an invalid response. Inspect retained recovery artifacts before retrying.'
       )
     }
     const result = profileStateRecoveryResponseSchema.safeParse(parsed)
@@ -67,7 +67,7 @@ export async function launchProfileStateRecovery(
   }
   throw new RuntimeClientError(
     'runtime_error',
-    'Orca recovery did not complete successfully. Inspect retained recovery artifacts before retrying.',
+    'Karas recovery did not complete successfully. Inspect retained recovery artifacts before retrying.',
     {
       exitCode: response.code,
       signal: response.signal,

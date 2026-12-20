@@ -142,7 +142,7 @@ describe('copied chat and recipient tab ids', () => {
       resolveRecipientReference(client, `structured-agent-session-${CHAT_SESSION}`, {
         remote: true
       })
-    ).resolves.toBe(`orca_session_id:${CHAT_SESSION}`)
+    ).resolves.toBe(`karas_session_id:${CHAT_SESSION}`)
     await expect(resolveRecipientReference(client, TERMINAL_TAB, { remote: true })).resolves.toBe(
       TERMINAL_TAB
     )

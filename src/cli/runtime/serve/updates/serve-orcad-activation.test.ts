@@ -5,7 +5,7 @@ import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { parseOrcadServerTarballManifest } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
@@ -32,7 +32,7 @@ describe('standalone server tarball manifest', () => {
   it('classifies Node and standalone Bun tarballs and rejects ambiguous files', () => {
     expect(
       parseOrcadServerTarballManifest(
-        'orca 1.4.300\norcad 0.1.0+abcdef123456\nnode 22.14.0\ntarget linux-x64-glibc\n'
+        'karas 1.4.300\norcad 0.1.0+abcdef123456\nnode 22.14.0\ntarget linux-x64-glibc\n'
       )
     ).toEqual({
       runtime: 'node',
@@ -43,7 +43,7 @@ describe('standalone server tarball manifest', () => {
     })
     expect(
       parseOrcadServerTarballManifest(
-        'orca 1.4.300\norcad 0.1.0+abcdef123456\nruntime standalone-bun\ntarget linux-arm64-glibc\n'
+        'karas 1.4.300\norcad 0.1.0+abcdef123456\nruntime standalone-bun\ntarget linux-arm64-glibc\n'
       )
     ).toEqual({
       runtime: 'standalone-bun',
@@ -51,15 +51,15 @@ describe('standalone server tarball manifest', () => {
       orcadVersion: '0.1.0+abcdef123456',
       target: 'linux-arm64-glibc'
     })
-    expect(parseOrcadServerTarballManifest('orca 1.4.300\norcad 0.1.0+abcdef123456\n')).toBeNull()
+    expect(parseOrcadServerTarballManifest('karas 1.4.300\norcad 0.1.0+abcdef123456\n')).toBeNull()
     expect(
       parseOrcadServerTarballManifest(
-        'orca 1.4.300\norca 1.4.200\norcad 0.1.0+abcdef123456\nnode 22.14.0\ntarget linux-x64-glibc\n'
+        'karas 1.4.300\norca 1.4.200\norcad 0.1.0+abcdef123456\nnode 22.14.0\ntarget linux-x64-glibc\n'
       )
     ).toBeNull()
     expect(
       parseOrcadServerTarballManifest(
-        'orca 1.4.300\norcad 0.1.0+abcdef123456\nruntime something-else\ntarget linux-x64-glibc\n'
+        'karas 1.4.300\norcad 0.1.0+abcdef123456\nruntime something-else\ntarget linux-x64-glibc\n'
       )
     ).toBeNull()
   })
@@ -79,7 +79,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
   it('selects the committed active slot for a standalone Bun base tarball', async () => {
     const profile = await createProfile({
       versionFile:
-        'orca 1.4.290\norcad 0.1.0+111111111111\nruntime standalone-bun\ntarget linux-x64-glibc\n'
+        'karas 1.4.290\norcad 0.1.0+111111111111\nruntime standalone-bun\ntarget linux-x64-glibc\n'
     })
     expect(await profile.select()).toMatchObject({
       kind: 'active',
@@ -123,13 +123,13 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
 
   it('refuses to start anything when a slot file is missing and state changed since the snapshot', async () => {
     const profile = await createProfile()
-    await rm(join(profile.activeDir, 'orcad-server.js'))
+    await rm(join(profile.activeDir, 'karasd-server.js'))
     await writeFile(join(profile.userDataPath, PROFILE_MEMBER), '{"state":"written-by-update"}\n')
     const recordBefore = await readFile(profile.recordPath, 'utf8')
     const boot = await profile.select()
     expect(boot).toMatchObject({
       kind: 'blocked',
-      code: 'orcad_recovery_changed_state',
+      code: 'karasd_recovery_changed_state',
       slot: ACTIVE,
       retry: false
     })
@@ -144,7 +144,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     await writeFile(profile.recordPath, '{"schemaVersion":2,"active":"0.1.0+cccccccccccc"}')
     expect(await profile.select()).toMatchObject({
       kind: 'blocked',
-      code: 'orcad_boot_record_unreadable'
+      code: 'karasd_boot_record_unreadable'
     })
   })
 
@@ -155,7 +155,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     await legacy.writeRecord({ previous: null })
     expect(await legacy.select()).toMatchObject({
       kind: 'blocked',
-      code: 'orcad_boot_rollback_no_safe_predecessor',
+      code: 'karasd_boot_rollback_no_safe_predecessor',
       slot: ACTIVE
     })
 
@@ -167,7 +167,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     })
     expect(await replaced.select()).toMatchObject({
       kind: 'blocked',
-      code: 'orcad_boot_rollback_no_safe_predecessor'
+      code: 'karasd_boot_rollback_no_safe_predecessor'
     })
 
     const exact = await createProfile()
@@ -188,7 +188,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
 
   it('does not roll back to a base tarball that can no longer run', async () => {
     const baseHash = createHash('sha256').update('// base launcher\n').digest('hex').slice(0, 16)
-    for (const lost of ['orcad/orcad-server.js', 'orcad/daemon-entry.js', 'runtimes', 'dir']) {
+    for (const lost of ['karasd/karasd-server.js', 'karasd/daemon-entry.js', 'runtimes', 'dir']) {
       const profile = await createProfile()
       await rm(join(profile.activeDir, 'daemon-entry.js'))
       await profile.writeRecord({
@@ -196,7 +196,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
         previousBase: { orcadVersion: '0.1.0+111111111111', buildHash: baseHash }
       })
       // Launcher and VERSION still match the recorded identity.
-      const path = join(profile.appRoot, lost === 'dir' ? 'orcad/orcad-server.js' : lost)
+      const path = join(profile.appRoot, lost === 'dir' ? 'karasd/karasd-server.js' : lost)
       await rm(path, { recursive: true })
       if (lost === 'dir') {
         await mkdir(path)
@@ -204,7 +204,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
       const recordBefore = await readFile(profile.recordPath, 'utf8')
       expect(await profile.select(), lost).toMatchObject({
         kind: 'blocked',
-        code: 'orcad_boot_rollback_no_safe_predecessor',
+        code: 'karasd_boot_rollback_no_safe_predecessor',
         slot: ACTIVE
       })
       expect(await readFile(profile.recordPath, 'utf8')).toBe(recordBefore)
@@ -222,7 +222,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
       const boot = await profile.select()
       expect(boot, JSON.stringify(damaged)).toMatchObject({
         kind: 'blocked',
-        code: 'orcad_boot_record_unreadable',
+        code: 'karasd_boot_record_unreadable',
         retry: false
       })
       expect(boot.kind === 'blocked' && boot.diagnostic).toContain(profile.recordPath)
@@ -232,10 +232,14 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     // An interrupted update's recovery must not commit over a damaged record.
     const interrupted = await createProfile()
     await writeFile(interrupted.recordPath, v1('"active":7,'))
-    const journal = join(interrupted.userDataPath, '.orca-remote', '.orcad-activation-transaction')
+    const journal = join(
+      interrupted.userDataPath,
+      '.karas-remote',
+      '.karasd-activation-transaction'
+    )
     await mkdir(journal, { recursive: true })
     await writeFile(join(journal, 'transaction.json'), '{"operation":"activate"}')
-    expect(await interrupted.select()).toMatchObject({ code: 'orcad_boot_record_unreadable' })
+    expect(await interrupted.select()).toMatchObject({ code: 'karasd_boot_record_unreadable' })
     expect(await readFile(interrupted.recordPath, 'utf8')).toBe(v1('"active":7,'))
 
     const absent = await createProfile()
@@ -248,12 +252,12 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
 
   it('does not roll back while another process owns the profile', async () => {
     const profile = await createProfile()
-    await rm(join(profile.activeDir, 'orcad-server.js'))
-    await writeFile(join(profile.userDataPath, 'orcad.lock'), JSON.stringify({ pid: process.pid }))
+    await rm(join(profile.activeDir, 'karasd-server.js'))
+    await writeFile(join(profile.userDataPath, 'karasd.lock'), JSON.stringify({ pid: process.pid }))
     const recordBefore = await readFile(profile.recordPath, 'utf8')
     expect(await profile.select()).toMatchObject({
       kind: 'blocked',
-      code: 'orcad_initial_runtime_live',
+      code: 'karasd_initial_runtime_live',
       retry: true
     })
     expect(await readFile(profile.recordPath, 'utf8')).toBe(recordBefore)
@@ -261,13 +265,13 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
 
   it('retries a rollback whose record write was interrupted', async () => {
     const profile = await createProfile()
-    await rm(join(profile.activeDir, 'orcad-server.js'))
+    await rm(join(profile.activeDir, 'karasd-server.js'))
     const recordBefore = await readFile(profile.recordPath, 'utf8')
     let compared = false
     const interrupted = recordingTransport([], (command) => {
       // The record write is the first command naming the record after the state comparison.
       compared ||= command.includes(SNAPSHOT)
-      return compared && command.includes('orcad-active.json') && /\bmv\b/u.test(command)
+      return compared && command.includes('karasd-active.json') && /\bmv\b/u.test(command)
     })
     expect(await profile.select(interrupted)).toMatchObject({ kind: 'blocked', slot: ACTIVE })
     expect(await readFile(profile.recordPath, 'utf8')).toBe(recordBefore)
@@ -279,8 +283,8 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     await mkdir(
       join(
         profile.userDataPath,
-        '.orca-remote',
-        '.orcad-activation-transaction',
+        '.karas-remote',
+        '.karasd-activation-transaction',
         RELAY_INSTALL_LOCK_NAME
       ),
       { recursive: true }
@@ -330,7 +334,7 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
           throw new Error('ENOEXEC')
         }
       })
-    ).toMatchObject({ kind: 'blocked', code: 'orcad_boot_reexec_failed', slot: ACTIVE })
+    ).toMatchObject({ kind: 'blocked', code: 'karasd_boot_reexec_failed', slot: ACTIVE })
   })
 })
 
@@ -350,7 +354,7 @@ function candidateSpec(behavior: string): ProcessSpec {
   }
   const script = `
     const txn = ${JSON.stringify(CUTOVER)};
-    const send = (body) => process.send({ type: 'orca:serve-supervisor', txn, ...body });
+    const send = (body) => process.send({ type: 'karas:serve-supervisor', txn, ...body });
     const bound = (extra = {}) => send({ kind: 'bound', bound: {
       pid: process.pid, runtimeId: 'candidate', boundEndpoint: 'ws://127.0.0.1:1',
       health: ${JSON.stringify(health)}, ...extra } });
@@ -456,7 +460,7 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
     const commit = vi.fn(async () => {})
     const launch = launchCandidate(
       `on('arm', () => { bound({ pid: process.pid + 1 });
-         process.send({ type: 'orca:serve-supervisor', txn: 'another-cutover', kind: 'bound',
+         process.send({ type: 'karas:serve-supervisor', txn: 'another-cutover', kind: 'bound',
            bound: { pid: process.pid, runtimeId: 'x', boundEndpoint: 'ws://x', health: {} } }); });`,
       { commit, timeoutMs: 400 }
     )
@@ -582,7 +586,7 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
   it('rejects a candidate whose program cannot be started instead of hanging', async () => {
     const commit = vi.fn(async () => {})
     const result = await launchForegroundCandidate({
-      spec: { ...candidateSpec(''), program: join(tmpdir(), 'orca-no-such-runtime') },
+      spec: { ...candidateSpec(''), program: join(tmpdir(), 'karas-no-such-runtime') },
       transactionId: CUTOVER,
       spawnChild: (spec) => spawn(spec.program, spec.args ?? [], { stdio: spec.stdio }),
       expected: EXPECTED,
@@ -638,7 +642,7 @@ describe.skipIf(process.platform === 'win32')('foreground update candidate', () 
       })
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stop helper reads only exit state, kill and the exit event.
       const stopped = stopServeChildAndWait(child as unknown as ChildProcess)
-      // orcad's own deadline is 15s; a flush that takes 14.9s is a valid shutdown.
+      // karasd's own deadline is 15s; a flush that takes 14.9s is a valid shutdown.
       // A failed signal reports `error` on a live child; that must not end the wait or the escalation.
       child.on('error', () => {})
       child.emit('error', new Error('kill EPERM'))

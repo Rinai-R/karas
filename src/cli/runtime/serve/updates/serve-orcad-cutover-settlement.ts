@@ -57,7 +57,7 @@ export async function resolveCutoverIncumbent(options: {
   if (!base) {
     throw new Error('the base tarball manifest is missing.')
   }
-  const remoteDir = join(options.appRoot, 'orcad')
+  const remoteDir = join(options.appRoot, 'karasd')
   const buildHash = await readRemoteOrcadBuildHash(slotOpts, remoteDir)
   return {
     incumbent: { version: base.orcadVersion, remoteDir, buildHash },

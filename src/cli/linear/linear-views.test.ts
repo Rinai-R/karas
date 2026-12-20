@@ -21,7 +21,7 @@ function isRpcParams(value: unknown): value is RpcParams {
 function createClientMock(
   responder: (method: string, params?: RpcParams) => unknown
 ): RuntimeClient {
-  const client = new RuntimeClient('/mock/orca', undefined, null, null)
+  const client = new RuntimeClient('/mock/karas', undefined, null, null)
   vi.spyOn(client, 'call').mockImplementation(async (method, params) => ({
     id: 'req-1',
     ok: true,
@@ -53,34 +53,34 @@ describe('parseLinearCustomViewInput', () => {
       viewIdOrSlug: 'release-blocking-issues-b2d9e46c90d1'
     })
     expect(
-      parseLinearCustomViewInput(`https://linear.app/stably/view/${VIEW_UUID}?noRedirect=1`)
+      parseLinearCustomViewInput(`https://linear.app/karas/view/${VIEW_UUID}?noRedirect=1`)
     ).toEqual({
       viewIdOrSlug: VIEW_UUID,
-      organizationUrlKey: 'stably'
+      organizationUrlKey: 'karas'
     })
     expect(
       parseLinearCustomViewInput(
-        'https://linear.app/stably/view/release-blocking-issues-b2d9e46c90d1/issues'
+        'https://linear.app/karas/view/release-blocking-issues-b2d9e46c90d1/issues'
       )
     ).toEqual({
       viewIdOrSlug: 'release-blocking-issues-b2d9e46c90d1',
-      organizationUrlKey: 'stably'
+      organizationUrlKey: 'karas'
     })
     expect(
-      parseLinearCustomViewInput(`https://linear.app/stably/team/STA/view/${VIEW_UUID}/projects`)
+      parseLinearCustomViewInput(`https://linear.app/karas/team/STA/view/${VIEW_UUID}/projects`)
     ).toEqual({
       viewIdOrSlug: VIEW_UUID,
-      organizationUrlKey: 'stably'
+      organizationUrlKey: 'karas'
     })
   })
 
   it('rejects non-linear hosts, issue URLs, credentials, and non-http protocols', () => {
     expect(parseLinearCustomViewInput('')).toBeNull()
-    expect(parseLinearCustomViewInput(`https://evil.com/stably/view/${VIEW_UUID}`)).toBeNull()
-    expect(parseLinearCustomViewInput('https://linear.app/stably/issue/STA-1')).toBeNull()
-    expect(parseLinearCustomViewInput(`file://linear.app/stably/view/${VIEW_UUID}`)).toBeNull()
+    expect(parseLinearCustomViewInput(`https://evil.com/karas/view/${VIEW_UUID}`)).toBeNull()
+    expect(parseLinearCustomViewInput('https://linear.app/karas/issue/STA-1')).toBeNull()
+    expect(parseLinearCustomViewInput(`file://linear.app/karas/view/${VIEW_UUID}`)).toBeNull()
     expect(
-      parseLinearCustomViewInput(`https://user:pass@linear.app/stably/view/${VIEW_UUID}`)
+      parseLinearCustomViewInput(`https://user:pass@linear.app/karas/view/${VIEW_UUID}`)
     ).toBeNull()
   })
 })
@@ -92,13 +92,13 @@ describe('LINEAR_VIEW_HANDLERS', () => {
         return {
           connected: true,
           selectedWorkspaceId: 'ws-1',
-          viewer: { displayName: 'neil', email: null, organizationName: 'Stably' },
+          viewer: { displayName: 'neil', email: null, organizationName: 'Karas' },
           workspaces: [
             {
               id: 'ws-1',
               organizationId: 'org-1',
-              organizationName: 'Stably',
-              organizationUrlKey: 'stably',
+              organizationName: 'Karas',
+              organizationUrlKey: 'karas',
               displayName: 'neil',
               email: null
             }
@@ -200,7 +200,7 @@ describe('LINEAR_VIEW_HANDLERS', () => {
       if (method === 'linear.status') {
         return {
           connected: true,
-          viewer: { displayName: 'neil', email: null, organizationName: 'Stably' },
+          viewer: { displayName: 'neil', email: null, organizationName: 'Karas' },
           workspaces: [
             {
               id: 'ws-other',
@@ -211,10 +211,10 @@ describe('LINEAR_VIEW_HANDLERS', () => {
               email: null
             },
             {
-              id: 'ws-stably',
+              id: 'ws-karas',
               organizationId: 'org-1',
-              organizationName: 'Stably',
-              organizationUrlKey: 'stably',
+              organizationName: 'Karas',
+              organizationUrlKey: 'karas',
               displayName: 'neil',
               email: null
             }
@@ -225,7 +225,7 @@ describe('LINEAR_VIEW_HANDLERS', () => {
         expect(params).toEqual({
           viewId: VIEW_UUID,
           limit: 50,
-          workspaceId: 'ws-stably'
+          workspaceId: 'ws-karas'
         })
         return {
           items: [
@@ -233,9 +233,9 @@ describe('LINEAR_VIEW_HANDLERS', () => {
               id: 'issue-1',
               identifier: 'STA-1',
               title: 'Fix custom views',
-              url: 'https://linear.app/stably/issue/STA-1',
+              url: 'https://linear.app/karas/issue/STA-1',
               state: { name: 'Todo', type: 'unstarted', color: '#ccc' },
-              team: { id: 't1', name: 'Stably', key: 'STA' },
+              team: { id: 't1', name: 'Karas', key: 'STA' },
               labels: [],
               priority: 1,
               updatedAt: '2026-12-06T00:00:00Z'
@@ -251,7 +251,7 @@ describe('LINEAR_VIEW_HANDLERS', () => {
     try {
       await LINEAR_VIEW_HANDLERS['linear view issues']({
         flags: new Map<string, string | boolean>([
-          ['id', `https://linear.app/stably/view/${VIEW_UUID}`],
+          ['id', `https://linear.app/karas/view/${VIEW_UUID}`],
           ['limit', '50']
         ]),
         client,
@@ -260,7 +260,7 @@ describe('LINEAR_VIEW_HANDLERS', () => {
       })
       const printed = JSON.parse(String(log.mock.calls[0]?.[0] ?? ''))
       expect(printed.result.viewId).toBe(VIEW_UUID)
-      expect(printed.result.workspaceId).toBe('ws-stably')
+      expect(printed.result.workspaceId).toBe('ws-karas')
       expect(printed.result.issues[0].priorityLabel).toBe('urgent')
     } finally {
       log.mockRestore()
@@ -293,7 +293,7 @@ describe('LINEAR_VIEW_HANDLERS', () => {
     try {
       await LINEAR_VIEW_HANDLERS['linear view show']({
         flags: new Map<string, string | boolean>([
-          ['id', 'https://linear.app/stably/view/Release-Blocking-Issues-b2d9e46c90d1']
+          ['id', 'https://linear.app/karas/view/Release-Blocking-Issues-b2d9e46c90d1']
         ]),
         client,
         cwd: '/tmp',
@@ -365,7 +365,7 @@ describe('LINEAR_VIEW_HANDLERS', () => {
         })
       ).rejects.toMatchObject({
         code: 'invalid_argument',
-        message: expect.stringContaining('orca linear view projects')
+        message: expect.stringContaining('karas linear view projects')
       })
     }
   })
@@ -561,7 +561,7 @@ describe('linear view formatters', () => {
         id: VIEW_UUID,
         name: 'Release Scan',
         model: 'issue',
-        url: `https://linear.app/stably/view/${VIEW_UUID}`,
+        url: `https://linear.app/karas/view/${VIEW_UUID}`,
         team: { id: 't', key: 'STA' },
         shared: true
       }

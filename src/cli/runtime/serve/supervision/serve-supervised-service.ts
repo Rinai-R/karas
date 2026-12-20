@@ -1,5 +1,5 @@
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../../../shared/app-lifecycle/launch/single-instance-exit-code'
-import { ORCAD_EXIT_TERMINALS_NOT_DURABLE } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { KARASD_EXIT_TERMINALS_NOT_DURABLE } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 import { orcadStaleLockReclaimCommand } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import {
   brakeForBuild,
@@ -81,7 +81,7 @@ export function getServeSuperviseValidationError(input: {
     return null
   }
   if ((input.platform ?? process.platform) === 'win32') {
-    return '--supervise is not supported on Windows yet. Run `orca serve` under your own service wrapper instead.'
+    return '--supervise is not supported on Windows yet. Run `karas serve` under your own service wrapper instead.'
   }
   if (input.recipeJson) {
     return '--recipe-json starts a detached server and returns; it cannot be combined with --supervise.'
@@ -220,7 +220,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         if (held?.reason !== evidence.reason) {
           hold.current = { reason: evidence.reason, since: now(), reportedStuck: false }
           log(
-            `[serve] Waiting before starting Orca serve: ${SERVE_INSTALL_HOLD_REASON_TEXT[evidence.reason]}.`
+            `[serve] Waiting before starting Karas serve: ${SERVE_INSTALL_HOLD_REASON_TEXT[evidence.reason]}.`
           )
         } else if (
           evidence.reason === 'bundle-missing' &&
@@ -228,7 +228,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         ) {
           // Let the service manager find the updated app through its stable launcher.
           log(
-            '[serve] The Orca executable this service started from is gone; exiting so the service manager starts the installed Orca.'
+            '[serve] The Karas executable this service started from is gone; exiting so the service manager starts the installed Karas.'
           )
           return 1
         } else if (!held.reportedStuck && now() - held.since >= SERVE_INSTALL_HOLD_STUCK_MS) {
@@ -266,9 +266,9 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
       const attempt = parkWatch
         ? await parkWatch.during(run)
         : { parked: false, settled: await settle(run) }
-      const orcad = options.orcadUpdate?.takeOutcome() ?? 'none'
+      const karasd = options.orcadUpdate?.takeOutcome() ?? 'none'
       // Only a build that committed its cutover has earned a clean brake, stop or no stop.
-      if (orcad === 'activated') {
+      if (karasd === 'activated') {
         resetBrake()
       }
       if (stopped) {
@@ -278,10 +278,10 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (orcad === 'stop') {
+      if (karasd === 'stop') {
         return 0
       }
-      if (orcad !== 'none') {
+      if (karasd !== 'none') {
         standbyAttempt = 0
         continue
       }
@@ -296,19 +296,19 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
           // An occupied profile warrants standby, not a crash-brake failure.
           const delayMs = standbyDelayMs(standbyAttempt++, random)
           log(
-            `[serve] Another Orca serves this profile, or holds it and cannot be shown to have stopped; checking again in ${Math.round(delayMs / 1000)}s.${process.platform === 'linux' ? ` If its message says it may have stopped, \`${orcadStaleLockReclaimCommand(options.userDataPath, null)}\` checks it.` : ''}`
+            `[serve] Another Karas serves this profile, or holds it and cannot be shown to have stopped; checking again in ${Math.round(delayMs / 1000)}s.${process.platform === 'linux' ? ` If its message says it may have stopped, \`${orcadStaleLockReclaimCommand(options.userDataPath, null)}\` checks it.` : ''}`
           )
           await sleep(delayMs)
           continue
         }
         failure =
-          code === ORCAD_EXIT_TERMINALS_NOT_DURABLE
-            ? `exited with code ${code}: the terminal daemon did not start, and terminals outside it would not survive a restart (orcad's log above has the cause)`
+          code === KARASD_EXIT_TERMINALS_NOT_DURABLE
+            ? `exited with code ${code}: the terminal daemon did not start, and terminals outside it would not survive a restart (karasd's log above has the cause)`
             : `exited with code ${code}`
       } else {
         const error: unknown = attempt.settled.reason
         failure = (error instanceof Error ? error.message : String(error))
-          .replace(/^Orca serve /, '')
+          .replace(/^Karas serve /, '')
           .replace(/\.$/, '')
       }
       standbyAttempt = 0
@@ -320,7 +320,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         return 0
       }
       log(
-        `[serve] Orca serve ${failure}; restarting in ${Math.max(1, Math.round(next.action.delayMs / 1000))}s.`
+        `[serve] Karas serve ${failure}; restarting in ${Math.max(1, Math.round(next.action.delayMs / 1000))}s.`
       )
       await sleep(next.action.delayMs)
     }

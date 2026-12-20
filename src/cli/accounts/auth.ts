@@ -3,8 +3,8 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import {
-  ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY,
-  ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
+  KARAS_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY,
+  KARAS_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../shared/orca-account-runtime-capabilities'
 import {
   isOrcaAccountApprovalPrompt,
@@ -17,12 +17,12 @@ import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-comp
 
 function assertHostSupportsSignIn(
   ctx: HandlerContext,
-  capability: string = ORCA_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
+  capability: string = KARAS_ACCOUNT_SERVER_SIGN_IN_RUNTIME_CAPABILITY
 ): Promise<void> {
   return assertHostCapability(
     ctx,
     capability,
-    'The running Orca on this host is too old to sign in from the terminal. Update Orca on this host and try again.'
+    'The running Karas on this host is too old to sign in from the terminal. Update Karas on this host and try again.'
   )
 }
 
@@ -44,11 +44,11 @@ function formatStatus(status: OrcaAccountServerStatus): string {
     lines.push(`Signed in as ${status.email ?? 'unknown'}${org}`)
     if (status.lastConfirmedAt) {
       lines.push(
-        `Last confirmed by Orca Cloud: ${new Date(status.lastConfirmedAt).toLocaleString()}`
+        `Last confirmed by Karas Cloud: ${new Date(status.lastConfirmedAt).toLocaleString()}`
       )
     }
   } else if (status.state === 'unconfigured') {
-    lines.push('Orca account sign-in is not configured for this build.')
+    lines.push('Karas account sign-in is not configured for this build.')
   } else {
     lines.push(
       status.state === 'reconnect-required' ? 'Signed out: sign in again.' : 'Not signed in.'
@@ -61,7 +61,7 @@ function formatStatus(status: OrcaAccountServerStatus): string {
   if (warning) {
     lines.push(warning)
   } else if (status.storage.kind === 'refused') {
-    lines.push(`Orca can't save a sign-in on this host: ${status.storage.reason}`)
+    lines.push(`Karas can't save a sign-in on this host: ${status.storage.reason}`)
   }
   return lines.join('\n')
 }
@@ -86,13 +86,13 @@ export async function runAuthLogin(
   ctx: HandlerContext,
   interrupts: AuthInterruptSource = processInterrupts
 ): Promise<void> {
-  rejectRemoteFlags(ctx, 'orca auth login')
+  rejectRemoteFlags(ctx, 'karas auth login')
   const orgFlag = ctx.flags.get('org')
   if (orgFlag === true) {
     throw new RuntimeClientError('invalid_argument', 'Missing a value for --org.')
   }
   // Hosts from before approve-in-browser would show a paste prompt this command no longer reads.
-  await assertHostSupportsSignIn(ctx, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
+  await assertHostSupportsSignIn(ctx, KARAS_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
   const started = await ctx.client.call<OrcaAccountSignInStatus>('orcaAccount.signIn.start', {
     switchAccount: ctx.flags.get('switch') === true,
     approveInBrowser: true
@@ -111,7 +111,7 @@ export async function runAuthLogin(
       const warning = describeStorageWarning(before)
       process.stderr.write(
         [
-          `Sign in Orca on ${prompt.machineLabel}:`,
+          `Sign in Karas on ${prompt.machineLabel}:`,
           '',
           `  ${prompt.verificationUrl}`,
           '',
@@ -159,7 +159,7 @@ export async function runAuthLogin(
 export const AUTH_HANDLERS: Record<string, CommandHandler> = {
   'auth login': (ctx) => runAuthLogin(ctx),
   'auth status': async (ctx) => {
-    rejectRemoteFlags(ctx, 'orca auth status')
+    rejectRemoteFlags(ctx, 'karas auth status')
     await assertHostSupportsSignIn(ctx)
     const status = await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.status')
     printResult(status, ctx.json, formatStatus)
@@ -168,7 +168,7 @@ export const AUTH_HANDLERS: Record<string, CommandHandler> = {
     }
   },
   'auth logout': async (ctx) => {
-    rejectRemoteFlags(ctx, 'orca auth logout')
+    rejectRemoteFlags(ctx, 'karas auth logout')
     await assertHostSupportsSignIn(ctx)
     const status = await ctx.client.call<OrcaAccountServerStatus>('orcaAccount.signOut')
     printResult(status, ctx.json, formatStatus)

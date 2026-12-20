@@ -1,5 +1,5 @@
-// The `orca` a benchmarked bot runs: the real CLI (help, parsing, validation, output) against a
-// recorded stand-in host, so nothing reaches a real Orca.
+// The `karas` a benchmarked bot runs: the real CLI (help, parsing, validation, output) against a
+// recorded stand-in host, so nothing reaches a real Karas.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -39,8 +39,8 @@ import {
 } from '../../shared/bots/bot-connector-offer'
 import { googleBotConnectState } from '../../shared/google/google-bot-connect-state'
 
-const statePath = process.env.ORCA_EVAL_STATE ?? ''
-const logPath = process.env.ORCA_EVAL_LOG ?? ''
+const statePath = process.env.KARAS_EVAL_STATE ?? ''
+const logPath = process.env.KARAS_EVAL_LOG ?? ''
 const invocation = { id: randomUUID(), argv: process.argv.slice(2) }
 
 function readState(): EvalHostState {
@@ -271,14 +271,14 @@ const argv = invocation.argv
 record({ kind: 'argv', argv, invocationId: invocation.id })
 if (
   readState().lookAround &&
-  !lookAroundCommandAllowed(['orca', ...argv].map((word) => `'${word}'`).join(' '))
+  !lookAroundCommandAllowed(['karas', ...argv].map((word) => `'${word}'`).join(' '))
 ) {
   process.stderr.write(`${LOOK_AROUND_REFUSAL}\n`)
   process.exit(1)
 }
 const refused = refusedCommand(argv)
 if (refused) {
-  process.stderr.write(`orca ${refused} is not available on this host.\n`)
+  process.stderr.write(`karas ${refused} is not available on this host.\n`)
   process.exit(1)
 }
 // Bundled, the CLI entry runs itself: it is the bundle's main module.

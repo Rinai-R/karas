@@ -13,7 +13,7 @@ import {
 } from '../../shared/remote-runtime/host-store/runtime-environment-store-execution'
 
 it('refuses pairing administration through a saved environment before opening a connection', async () => {
-  const profile = mkdtempSync(join(tmpdir(), 'orca-pair-authorization-'))
+  const profile = mkdtempSync(join(tmpdir(), 'karas-pair-authorization-'))
   let connections = 0
   const server = createServer((socket) => {
     connections++
@@ -21,11 +21,11 @@ it('refuses pairing administration through a saved environment before opening a 
   })
   const priorExitCode = process.exitCode
   const output = vi.spyOn(console, 'log').mockImplementation(() => {})
-  vi.stubEnv('ORCA_USER_DATA_PATH', profile)
-  vi.stubEnv('ORCA_PAIRING_CODE', '')
-  vi.stubEnv('ORCA_ENVIRONMENT', '')
-  vi.stubEnv('ORCA_SESSION_TOOL_TOKEN', undefined)
-  vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
+  vi.stubEnv('KARAS_USER_DATA_PATH', profile)
+  vi.stubEnv('KARAS_PAIRING_CODE', '')
+  vi.stubEnv('KARAS_ENVIRONMENT', '')
+  vi.stubEnv('KARAS_SESSION_TOOL_TOKEN', undefined)
+  vi.stubEnv('KARAS_TERMINAL_HANDLE', undefined)
   try {
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')

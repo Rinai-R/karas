@@ -1,33 +1,33 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
-// Separate from `orca account` (agent accounts): this is the host's own Orca account.
+// Separate from `karas account` (agent accounts): this is the host's own Karas account.
 export const AUTH_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['auth', 'login'],
-    summary: "Sign this host's Orca in to your Orca account",
-    usage: 'orca auth login [--org <id|name>] [--switch] [--json]',
+    summary: "Sign this host's Karas in to your Karas account",
+    usage: 'karas auth login [--org <id|name>] [--switch] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'org', 'switch'],
     notes: [
       'Prints a link to open in any browser, and a code. Sign in there, check the page shows the same code, and approve; nothing is pasted back.',
-      'The running Orca on this host keeps the sign-in; this command never writes it. Start Orca on this host first.',
+      'The running Karas on this host keeps the sign-in; this command never writes it. Start Karas on this host first.',
       '--switch replaces an account that is already signed in. --org picks the organization when you belong to more than one.'
     ],
-    examples: ['orca auth login', 'orca auth login --org Acme', 'orca auth login --switch']
+    examples: ['karas auth login', 'karas auth login --org Acme', 'karas auth login --switch']
   },
   {
     path: ['auth', 'status'],
-    summary: "Show which Orca account this host's Orca is signed in to",
-    usage: 'orca auth status [--json]',
+    summary: "Show which Karas account this host's Karas is signed in to",
+    usage: 'karas auth status [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: ['Exits 0 when signed in and 1 otherwise.'],
-    examples: ['orca auth status']
+    examples: ['karas auth status']
   },
   {
     path: ['auth', 'logout'],
-    summary: "Sign this host's Orca out of its Orca account",
-    usage: 'orca auth logout [--json]',
+    summary: "Sign this host's Karas out of its Karas account",
+    usage: 'karas auth logout [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
-    examples: ['orca auth logout']
+    examples: ['karas auth logout']
   }
 ]

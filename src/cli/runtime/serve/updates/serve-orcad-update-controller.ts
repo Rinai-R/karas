@@ -3,8 +3,8 @@
  * settled.
  */
 import type { ChildProcess } from 'node:child_process'
-import { spawnProcess } from '@orca/process-host'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { spawnProcess } from '@karas/process-host'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import {
   createLocalOrcadHostTransport,
   getRemoteHostPlatform

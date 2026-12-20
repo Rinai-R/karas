@@ -7,8 +7,8 @@ import {
 } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ServeRuntimeSelection } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
-  ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS,
-  ORCAD_TARBALL_CORE_ARTIFACTS,
+  KARASD_STANDALONE_TARBALL_CORE_ARTIFACTS,
+  KARASD_TARBALL_CORE_ARTIFACTS,
   parseOrcadServerTarballManifest,
   type OrcadServerTarballManifest
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
@@ -19,7 +19,7 @@ import {
   createLocalOrcadHostTransport,
   getRemoteHostPlatform,
   isRemoteInstallComplete,
-  ORCAD_INSTALL_MODEL,
+  KARASD_INSTALL_MODEL,
   readOrcadActivationRecordStrict,
   readRemoteOrcadBuildHash,
   recoverInterruptedOrcadActivation,
@@ -34,7 +34,7 @@ import {
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
 
-export type ResolvedActiveOrcadSlot = Extract<ServeRuntimeSelection, { kind: 'orcad' }> & {
+export type ResolvedActiveOrcadSlot = Extract<ServeRuntimeSelection, { kind: 'karasd' }> & {
   slotDir: string
   nodeSha256: string | null
   appVersion: string
@@ -75,7 +75,7 @@ export async function readBaseTarballManifest(
   appRoot: string
 ): Promise<OrcadServerTarballManifest | null> {
   try {
-    await stat(join(appRoot, 'bin', 'orca-ide'))
+    await stat(join(appRoot, 'bin', 'karas-ide'))
     return parseOrcadServerTarballManifest(await readFile(join(appRoot, 'VERSION'), 'utf8'))
   } catch {
     return null
@@ -89,18 +89,18 @@ async function resolveSlot(
   appVersion: string,
   onMissing: (what: string) => void
 ): Promise<ResolvedActiveOrcadSlot | null> {
-  const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.userDataPath, version)
+  const slotDir = computeRemoteInstallDir(KARASD_INSTALL_MODEL, options.userDataPath, version)
   const resolved = await resolveOrcadSlotRuntime(options, slotDir)
   if (!resolved) {
     onMissing('its runtime executable')
     return null
   }
   const required = resolved.isStandalone
-    ? ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS
-    : ORCAD_TARBALL_CORE_ARTIFACTS
+    ? KARASD_STANDALONE_TARBALL_CORE_ARTIFACTS
+    : KARASD_TARBALL_CORE_ARTIFACTS
   const complete = await isRemoteInstallComplete(
     options.conn,
-    { ...ORCAD_INSTALL_MODEL, requiredArtifacts: () => [...required] },
+    { ...KARASD_INSTALL_MODEL, requiredArtifacts: () => [...required] },
     slotDir,
     options.host
   )
@@ -109,7 +109,7 @@ async function resolveSlot(
     return null
   }
   return {
-    kind: 'orcad',
+    kind: 'karasd',
     runtime: resolved.runtime,
     entry: resolved.entry,
     version,
@@ -143,7 +143,7 @@ async function recoverInterruptedActivation(
   options: BootOptions,
   base: OrcadServerTarballManifest
 ): Promise<SupervisedOrcadBootBlocked | null> {
-  const baseDir = join(options.appRoot, 'orcad')
+  const baseDir = join(options.appRoot, 'karasd')
   const recovery = await recoverInterruptedOrcadActivation({
     ...supervisedOrcadRecoveryOptions(options),
     fallbackIncumbent: async (recordBefore) => {
@@ -198,7 +198,7 @@ async function rollBackUnusableSlot(
           ? { runtimeDir: predecessor.slotDir }
           : { refusal: `The previous slot ${current.previous} is missing ${lacks}.` }
       }
-      const baseDir = join(options.appRoot, 'orcad')
+      const baseDir = join(options.appRoot, 'karasd')
       const recorded = current.previousBase
       if (!recorded) {
         return { refusal: 'The record does not identify the base build this update replaced.' }
@@ -214,8 +214,8 @@ async function rollBackUnusableSlot(
       // The launcher hash proves identity, not that the build can still run.
       const baseArtifacts =
         base.runtime === 'standalone-bun'
-          ? ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS
-          : ORCAD_TARBALL_CORE_ARTIFACTS
+          ? KARASD_STANDALONE_TARBALL_CORE_ARTIFACTS
+          : KARASD_TARBALL_CORE_ARTIFACTS
       const present = await Promise.all([
         ...baseArtifacts.map((artifact) => isFile(join(baseDir, artifact))),
         resolveOrcadSlotRuntime(options, baseDir).then((runtime) => runtime !== null)
@@ -266,7 +266,7 @@ export async function selectSupervisedOrcadBoot(
   } catch (error) {
     return {
       kind: 'blocked',
-      code: 'orcad_boot_record_unreadable',
+      code: 'karasd_boot_record_unreadable',
       slot: null,
       retry: false,
       diagnostic: `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} The record, slots and snapshots were left unchanged; repair or remove the record to recover.`

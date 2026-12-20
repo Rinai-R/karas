@@ -5,14 +5,14 @@ export const BROWSER_COOKIE_IMPORT_SPECS: readonly CommandSpec[] = [
   {
     path: ['cookie', 'sources'],
     summary: 'List installed browsers and profiles available for cookie import',
-    usage: 'orca cookie sources [--json]',
+    usage: 'karas cookie sources [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
   },
   {
     path: ['cookie', 'import'],
-    summary: 'Import site cookies from another browser into an Orca profile',
+    summary: 'Import site cookies from another browser into a Karas profile',
     usage:
-      'orca cookie import --from <family> [--browser-profile <dir>] --domain <site> [--domain <site>...] [--page <id> | --profile <id>] [--worktree <selector>] [--json]',
+      'karas cookie import --from <family> [--browser-profile <dir>] --domain <site> [--domain <site>...] [--page <id> | --profile <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'from', 'browser-profile', 'domain', 'profile', 'worktree'],
     repeatableFlags: ['domain'],
     notes: [
@@ -23,11 +23,11 @@ export const BROWSER_COOKIE_IMPORT_SPECS: readonly CommandSpec[] = [
     path: ['cookie', 'refresh'],
     summary: 'Refresh previously imported site cookies from their source browser',
     usage:
-      'orca cookie refresh [--page <id> | --profile <id>] [--include-changed] [--worktree <selector>] [--json]',
+      'karas cookie refresh [--page <id> | --profile <id>] [--include-changed] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'profile', 'include-changed', 'worktree'],
     booleanFlags: ['include-changed'],
     notes: [
-      'Sites changed in Orca are kept unless --include-changed is passed. Agent requests wait for the person to approve on the browser page.'
+      'Sites changed in Karas are kept unless --include-changed is passed. Agent requests wait for the person to approve on the browser page.'
     ]
   }
 ]

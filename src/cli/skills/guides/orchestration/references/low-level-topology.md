@@ -1,13 +1,13 @@
 # Low-level topology
 
 ```text
-ORCA terminal create --worktree active --title <task_name> --command "<agent_command>" --json
-ORCA terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
-ORCA orchestration dispatch --task <task_id> --to <handle> --inject
+KARAS terminal create --worktree active --title <task_name> --command "<agent_command>" --json
+KARAS terminal wait --terminal <handle> --for tui-idle --timeout-ms 60000 --json
+KARAS orchestration dispatch --task <task_id> --to <handle> --inject
 ```
 
-To give a Task to a terminal or chat Orca did not start:
+To give a Task to a terminal or chat Karas did not start:
 
 ```text
-ORCA orchestration worker-start --task <task_id> --terminal <handle> --json
+KARAS orchestration worker-start --task <task_id> --terminal <handle> --json
 ```

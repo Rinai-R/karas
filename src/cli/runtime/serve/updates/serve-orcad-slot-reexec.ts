@@ -1,12 +1,12 @@
 import { realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { ORCAD_CLI_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_CLI_ENTRY_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { isBunCompiledExecutable } from '../../../../shared/runtime/bun-compiled-executable'
 import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   hasStrippedCaPolicy,
-  ORCA_OS_CA_POLICY_SET_ENV
+  KARAS_OS_CA_POLICY_SET_ENV
 } from '../../../../shared/network/os-ca-policy'
 import {
   execveThisProcess,
@@ -35,7 +35,7 @@ export function reexecSupervisorIntoSlot(options: {
   execve?: (file: string, args: string[], env: NodeJS.ProcessEnv) => void
 }): { kind: 'in-slot' } | { kind: 'reexeced' } | SupervisedOrcadBootBlocked {
   const argv = options.argv ?? process.argv
-  const cliEntry = join(options.slot.slotDir, ORCAD_CLI_ENTRY_FILENAME)
+  const cliEntry = join(options.slot.slotDir, KARASD_CLI_ENTRY_FILENAME)
   const isStandalone = options.slot.nodeSha256 === null
   if (
     (argv[1] && canonicalPath(argv[1]) === canonicalPath(cliEntry)) ||
@@ -52,7 +52,7 @@ export function reexecSupervisorIntoSlot(options: {
       [SERVE_SUPERVISOR_APP_ROOT_ENV]: options.baseAppRoot
     }
     if (hasStrippedCaPolicy(nextEnv, ['BUN_OPTIONS'], options.execArgv ?? process.execArgv)) {
-      nextEnv[ORCA_OS_CA_POLICY_SET_ENV] = '1'
+      nextEnv[KARAS_OS_CA_POLICY_SET_ENV] = '1'
     }
     delete nextEnv.BUN_OPTIONS
     delete nextEnv.BUN_BE_BUN
@@ -64,7 +64,7 @@ export function reexecSupervisorIntoSlot(options: {
   } catch (error) {
     return {
       kind: 'blocked',
-      code: 'orcad_boot_reexec_failed',
+      code: 'karasd_boot_reexec_failed',
       slot: options.slot.version,
       retry: true,
       diagnostic: `Could not restart the supervisor from active server slot ${options.slot.version}: ${errorMessage(error)}`
