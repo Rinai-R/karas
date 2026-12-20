@@ -8,7 +8,7 @@ import { ARTIFACT_HANDLERS } from './artifacts'
 let dir: string
 
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'orca-artifacts-'))
+  dir = await mkdtemp(join(tmpdir(), 'karas-artifacts-'))
 })
 
 afterEach(async () => {

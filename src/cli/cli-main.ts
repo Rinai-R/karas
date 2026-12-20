@@ -1,5 +1,5 @@
-// General Orca CLI dispatcher, lazy-loaded by `src/cli/index.ts` so lightweight subcommands like
-// `orca mcp stdio-bridge` never import command specs, host selectors, or environment stores.
+// General Karas CLI dispatcher, lazy-loaded by `src/cli/index.ts` so lightweight subcommands like
+// `karas mcp stdio-bridge` never import command specs, host selectors, or environment stores.
 import {
   findCommandSpec,
   isCommandGroup,
@@ -56,7 +56,7 @@ export async function runCliMain(
   if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) {
     const version = readOrcaCliVersion()
     if (!version) {
-      process.stderr.write('Could not determine the Orca version for this build.\n')
+      process.stderr.write('Could not determine the Karas version for this build.\n')
       process.exitCode = 1
       return
     }
@@ -76,7 +76,7 @@ export async function runCliMain(
     await runClaudeTeams(argv.slice(1), cwd)
     return
   }
-  // Why: tools that use orca as BROWSER run it with the URL as the only argument (#21956).
+  // Why: tools that use karas as BROWSER run it with the URL as the only argument (#21956).
   const commandArgv =
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
   const parsed = normalizeCommandPositionals(
@@ -128,14 +128,14 @@ export async function runCliMain(
       )
     )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
-    if (process.env.ORCA_TERMINAL_HANDLE) {
+    if (process.env.KARAS_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')
       fence.dropForeignTerminalHandle(process.env)
     }
     refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()
-    // `--on` runs on the caller's own Orca, which reaches that server; an inherited selection never reroutes it.
+    // `--on` runs on the caller's own Karas, which reaches that server; an inherited selection never reroutes it.
     const onCallersOrca = runsOnCallersOrca(parsed.commandPath, parsed.flags)
     if (
       onCallersOrca &&
@@ -145,14 +145,14 @@ export async function runCliMain(
     ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        '--on already names the server; drop --environment. Your own Orca reaches it.'
+        '--on already names the server; drop --environment. Your own Karas reaches it.'
       )
     }
     const ignoreRemoteSelection =
       onCallersOrca || ignoresRemoteSelection(parsed.commandPath, parsed.flags)
     const pairingCode = ignoreRemoteSelection ? null : parsed.flags.get('pairing-code')
     const environmentSelector = ignoreRemoteSelection ? null : parsed.flags.get('environment')
-    // An explicit local route suppresses ambient ORCA_ENVIRONMENT and pairing codes.
+    // An explicit local route suppresses ambient KARAS_ENVIRONMENT and pairing codes.
     const explicitLocal = isLocalEnvironmentSelector(environmentSelector)
     if (explicitLocal && typeof pairingCode === 'string') {
       throw new RuntimeClientError(
@@ -183,15 +183,15 @@ export async function runCliMain(
           environmentSelector:
             typeof environmentSelector === 'string'
               ? { value: environmentSelector, label: '--environment' }
-              : process.env.ORCA_ENVIRONMENT
-                ? { value: process.env.ORCA_ENVIRONMENT, label: 'ORCA_ENVIRONMENT' }
+              : process.env.KARAS_ENVIRONMENT
+                ? { value: process.env.KARAS_ENVIRONMENT, label: 'KARAS_ENVIRONMENT' }
                 : null
         })
     // Stored host identities use ids, so canonicalize names before any downstream comparison.
     if (hostEnvironmentId !== null) {
       parsed.flags.set('host', `runtime:${hostEnvironmentId}`)
     }
-    // null suppresses RuntimeClient's ORCA_PAIRING_CODE / ORCA_ENVIRONMENT default parameters.
+    // null suppresses RuntimeClient's KARAS_PAIRING_CODE / KARAS_ENVIRONMENT default parameters.
     const suppressed = ignoreRemoteSelection || explicitLocal ? null : undefined
     // An explicit runtime host overrides an ambient pairing code.
     const remotePairingCode =
@@ -229,7 +229,7 @@ export async function runCliMain(
         (parsed.flags.has('environment') ||
           parsed.flags.has('pairing-code') ||
           (typeof hostFlag === 'string' && hostFlag.startsWith('runtime:')) ||
-          Boolean(process.env.ORCA_ENVIRONMENT?.trim() || process.env.ORCA_PAIRING_CODE?.trim())),
+          Boolean(process.env.KARAS_ENVIRONMENT?.trim() || process.env.KARAS_PAIRING_CODE?.trim())),
       remoteServer: describeRemoteServerSelection(parsed.flags),
       conciseOrchestration: parsed.commandPath[0] === 'orchestration' && !parsed.flags.has('full')
     })
@@ -246,7 +246,7 @@ export function runCliExecutable(argv: string[], cwd: string): Promise<void> {
   }).finally(closeAdmittedEnvironmentStore)
 }
 
-const ON_CALLERS_ORCA_COMMANDS: ReadonlySet<string> = new Set(['send', 'reply', 'worker-start'])
+const ON_CALLERS_KARAS_COMMANDS: ReadonlySet<string> = new Set(['send', 'reply', 'worker-start'])
 
 function runsOnCallersOrca(
   commandPath: readonly string[],
@@ -254,14 +254,14 @@ function runsOnCallersOrca(
 ): boolean {
   return (
     commandPath[0] === 'orchestration' &&
-    ON_CALLERS_ORCA_COMMANDS.has(commandPath[1] ?? '') &&
+    ON_CALLERS_KARAS_COMMANDS.has(commandPath[1] ?? '') &&
     flags.has('on')
   )
 }
 
 async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   try {
-    // Forward Claude Code arguments verbatim so new flags work without Orca changes.
+    // Forward Claude Code arguments verbatim so new flags work without Karas changes.
     const client = new (await loadRuntimeClientClass())(undefined, undefined, null, null)
     await dispatch(['claude-teams'], {
       flags: new Map(),
@@ -284,8 +284,8 @@ async function runAgentTeamsTmuxShim(argv: string[]): Promise<void> {
     }>(
       'agentTeams.tmuxCompat',
       {
-        teamId: process.env.ORCA_AGENT_TEAMS_TEAM_ID,
-        token: process.env.ORCA_AGENT_TEAMS_TOKEN,
+        teamId: process.env.KARAS_AGENT_TEAMS_TEAM_ID,
+        token: process.env.KARAS_AGENT_TEAMS_TOKEN,
         envPane: process.env.TMUX_PANE,
         cwd: process.cwd(),
         argv

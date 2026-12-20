@@ -1,17 +1,17 @@
-// Prepares a command MCP server's executable path and environment for `orca mcp connect` and
-// `orca mcp exec`: strips Orca/Electron launcher vars, restores moved Node options, overlays
+// Prepares a command MCP server's executable path and environment for `karas mcp connect` and
+// `karas mcp exec`: strips Karas/Electron launcher vars, restores moved Node options, overlays
 // server env case-insensitively on Windows, resolves shims, and pairs sibling Node on PATH.
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import {
   isSpawnableCommand,
   pathEnvRelativeTo,
   resolveCliCommand,
   withCliRuntimeOnPath
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
+import { KARAS_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 
 export type McpCommandLaunchInput = {
@@ -20,23 +20,23 @@ export type McpCommandLaunchInput = {
   env: Record<string, string>
 }
 
-// What Orca's launchers set or move aside to run this CLI under Electron; the server gets the
+// What Karas's launchers set or move aside to run this CLI under Electron; the server gets the
 // environment the agent started it with instead.
 const LAUNCHER_ENV = new Set([
-  'ORCA_USER_DATA_PATH',
+  'KARAS_USER_DATA_PATH',
   'ELECTRON_RUN_AS_NODE',
   'BUN_BE_BUN',
-  'ORCA_APP_EXECUTABLE',
-  'ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT',
-  'ORCA_NODE_OPTIONS',
-  'ORCA_NODE_REPL_EXTERNAL_MODULE',
-  'ORCA_CLI_HANDOFF',
-  'ORCA_CLI_ELECTRON_EXECUTABLE',
-  'ORCA_WINDOWS_PACKAGED_CLI_LAUNCHER',
-  'ORCA_MCP_STDIO_TARGET'
+  'KARAS_APP_EXECUTABLE',
+  'KARAS_APP_EXECUTABLE_NEEDS_APP_ROOT',
+  'KARAS_NODE_OPTIONS',
+  'KARAS_NODE_REPL_EXTERNAL_MODULE',
+  'KARAS_CLI_HANDOFF',
+  'KARAS_CLI_ELECTRON_EXECUTABLE',
+  'KARAS_WINDOWS_PACKAGED_CLI_LAUNCHER',
+  'KARAS_MCP_STDIO_TARGET'
 ])
 const LAUNCHER_ENV_LOWER = new Set([...LAUNCHER_ENV].map((name) => name.toLowerCase()))
-const STDIO_TARGET_CHUNK_PREFIX = 'ORCA_MCP_STDIO_TARGET_'
+const STDIO_TARGET_CHUNK_PREFIX = 'KARAS_MCP_STDIO_TARGET_'
 const STDIO_TARGET_CHUNK_PREFIX_LOWER = STDIO_TARGET_CHUNK_PREFIX.toLowerCase()
 /** Bound stdout drain wait after child exit so descendants inheriting stdout cannot hold the wrapper. */
 const STDOUT_FLUSH_GRACE_MS = 250
@@ -89,7 +89,7 @@ export function prepareMcpCommandLaunch(
     platform?: NodeJS.Platform
     baseEnv?: NodeJS.ProcessEnv
     homeDir?: string
-    /** Keep the sealed session's `ORCA_USER_DATA_PATH` when running inside a structured session. */
+    /** Keep the sealed session's `KARAS_USER_DATA_PATH` when running inside a structured session. */
     preserveUserDataPath?: boolean
   } = {}
 ): { program: string; args: string[]; env: NodeJS.ProcessEnv } {
@@ -98,12 +98,12 @@ export function prepareMcpCommandLaunch(
   const homeDir = options.homeDir ?? homedir()
   const keepUserDataPath =
     options.preserveUserDataPath === true &&
-    (readEnvValue(baseEnv, ORCA_STRUCTURED_SESSION_ENV, platform)?.length ?? 0) > 0
+    (readEnvValue(baseEnv, KARAS_STRUCTURED_SESSION_ENV, platform)?.length ?? 0) > 0
   const cleaned: NodeJS.ProcessEnv = {}
   for (const [key, value] of Object.entries(baseEnv)) {
     const normalized = platform === 'win32' ? key.toLowerCase() : key
     const isUserDataPath =
-      platform === 'win32' ? normalized === 'orca_user_data_path' : key === 'ORCA_USER_DATA_PATH'
+      platform === 'win32' ? normalized === 'karas_user_data_path' : key === 'KARAS_USER_DATA_PATH'
     const isLauncher =
       platform === 'win32'
         ? LAUNCHER_ENV_LOWER.has(normalized) ||
@@ -114,11 +114,11 @@ export function prepareMcpCommandLaunch(
     }
   }
   const restored: Record<string, string> = {}
-  const nodeOptions = readEnvValue(baseEnv, 'ORCA_NODE_OPTIONS', platform)
+  const nodeOptions = readEnvValue(baseEnv, 'KARAS_NODE_OPTIONS', platform)
   if (nodeOptions) {
     restored.NODE_OPTIONS = nodeOptions
   }
-  const nodeRepl = readEnvValue(baseEnv, 'ORCA_NODE_REPL_EXTERNAL_MODULE', platform)
+  const nodeRepl = readEnvValue(baseEnv, 'KARAS_NODE_REPL_EXTERNAL_MODULE', platform)
   if (nodeRepl) {
     restored.NODE_REPL_EXTERNAL_MODULE = nodeRepl
   }
@@ -169,7 +169,7 @@ export async function runMcpCommandBridge(
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    process.stderr.write(`orca mcp connect: couldn't start ${connection.command}: ${message}\n`)
+    process.stderr.write(`karas mcp connect: couldn't start ${connection.command}: ${message}\n`)
     return 1
   }
   const normalize = options.normalizeForAntigravity === true
@@ -219,7 +219,7 @@ export async function runMcpCommandBridge(
       }
       child.once('error', (error) => {
         process.stderr.write(
-          `orca mcp connect: couldn't start ${connection.command}: ${error.message}\n`
+          `karas mcp connect: couldn't start ${connection.command}: ${error.message}\n`
         )
         settle(1)
       })

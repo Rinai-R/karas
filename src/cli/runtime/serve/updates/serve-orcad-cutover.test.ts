@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import { acquireProfileStateRuntimeAdmission } from '../../../../main/persistence/profile-state/access/profile-state-access'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import type * as UpdateRuntime from '../../../../main/managed-server/orcad-serve-update-runtime'
@@ -52,7 +52,7 @@ vi.mock('../../../../main/managed-server/orcad-serve-update-runtime', async (ori
 
 const INCUMBENT_PID = 2 ** 22 + 4242
 /** Every host command of a settlement runs under the fence; one after it is work the supervisor waits on. */
-const FENCED_COMMAND = '.orca-fence-owner'
+const FENCED_COMMAND = '.karas-fence-owner'
 const CLEAN_EXIT: ServeChildExit = { pid: INCUMBENT_PID, code: 0, signal: null }
 afterEach(() => resetSupervisedServeStop())
 
@@ -75,11 +75,11 @@ async function createCutoverProfile(
   if (options.baseAppVersion) {
     await writeFile(
       join(profile.appRoot, 'VERSION'),
-      `orca ${options.baseAppVersion}\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n`
+      `karas ${options.baseAppVersion}\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n`
     )
   }
-  await writeFile(join(profile.candidateDir, 'orcad-server.js'), FAKE_SERVER)
-  await writeFile(join(profile.candidateDir, 'orcad.js'), FAKE_LAUNCHER)
+  await writeFile(join(profile.candidateDir, 'karasd-server.js'), FAKE_SERVER)
+  await writeFile(join(profile.candidateDir, 'karasd.js'), FAKE_LAUNCHER)
   if (options.fromBase) {
     await profile.writeRecord({ active: null, previous: null, activatedAt: null, snapshot: null })
   }
@@ -208,7 +208,7 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     const profile = await createCutoverProfile()
     const before = await profile.record()
     // A replaced server entry that still runs and would report the requested build.
-    await writeFile(join(profile.candidateDir, 'orcad-server.js'), `${FAKE_SERVER}\n// replaced\n`)
+    await writeFile(join(profile.candidateDir, 'karasd-server.js'), `${FAKE_SERVER}\n// replaced\n`)
 
     expect(await profile.cutover('healthy')).toMatchObject({ kind: 'rolled-back' })
 
@@ -251,7 +251,7 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     const reached = Promise.withResolvers<void>()
     const resume = Promise.withResolvers<void>()
     const conn = recordingTransport([], undefined, (command) => {
-      if (profile.candidate() && command.includes('orcad-active.json')) {
+      if (profile.candidate() && command.includes('karasd-active.json')) {
         reached.resolve()
         return resume.promise
       }
@@ -275,7 +275,7 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     for (const failure of [true, 'after'] as const) {
       const profile = await createCutoverProfile()
       const conn = recordingTransport([], (command) =>
-        profile.candidate() && command.includes('orcad-active.json') && command.includes('printf')
+        profile.candidate() && command.includes('karasd-active.json') && command.includes('printf')
           ? failure
           : false
       )
@@ -353,10 +353,10 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     const profile = await createCutoverProfile()
     // Slot files left by an older launch agree on a dead pid; they prove nothing about who holds the profile now.
     const dead = 2 ** 22 + 77
-    writeFileSync(join(profile.candidateDir, '.orcad-pid'), `${dead}\n`)
+    writeFileSync(join(profile.candidateDir, '.karasd-pid'), `${dead}\n`)
     writeFileSync(
-      join(profile.candidateDir, '.orcad-readiness'),
-      `${JSON.stringify({ type: 'orca_server_ready', health: { pid: dead } })}\n`
+      join(profile.candidateDir, '.karasd-readiness'),
+      `${JSON.stringify({ type: 'karas_server_ready', health: { pid: dead } })}\n`
     )
     let second: ChildProcess | undefined
     const conn = recordingTransport([], undefined, async (command) => {
@@ -472,11 +472,11 @@ describe.skipIf(process.platform === 'win32')('supervised server cutover', () =>
     const profile = await createCutoverProfile()
     const before = await profile.record()
     const beforeState = await readFile(join(profile.userDataPath, PROFILE_MEMBER), 'utf8')
-    const snapshotsDir = join(profile.userDataPath, '.orca-remote', 'orcad-state-snapshots')
+    const snapshotsDir = join(profile.userDataPath, '.karas-remote', 'karasd-state-snapshots')
     const snapshotsBefore = await readdir(snapshotsDir)
     const commands: string[] = []
     const observed = recordingTransport(commands, undefined, (command) => {
-      if (command.includes('orcad-active.json')) {
+      if (command.includes('karasd-active.json')) {
         requestSupervisedServeStop()
       }
       return undefined

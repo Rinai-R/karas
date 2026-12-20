@@ -19,18 +19,18 @@ export function requirePluginPathArg(ctx: HandlerContext, flag: string): string 
 
 /**
  * Authoring commands read and write the files of the machine that runs them. Why refuse a bridged
- * shell: there the CLI runs on the Orca host, so the caller's paths would name the wrong machine.
+ * shell: there the CLI runs on the Karas host, so the caller's paths would name the wrong machine.
  */
 export function resolveLocalPluginPath(
   ctx: HandlerContext,
   value: string,
   command: string
 ): string {
-  rejectRemoteSelectionFlags(ctx.flags, `orca plugin ${command}; it works on local files`)
-  if (process.env.ORCA_CLI_CWD) {
+  rejectRemoteSelectionFlags(ctx.flags, `karas plugin ${command}; it works on local files`)
+  if (process.env.KARAS_CLI_CWD) {
     throw new RuntimeClientError(
       'invalid_environment',
-      `orca plugin ${command} works on the files of the machine that runs it, but this shell forwards orca to the Orca host. Write and check the plugin files on this machine directly, or run the command on the Orca host.`
+      `karas plugin ${command} works on the files of the machine that runs it, but this shell forwards karas to the Karas host. Write and check the plugin files on this machine directly, or run the command on the Karas host.`
     )
   }
   return isAbsolute(value) ? value : resolve(ctx.cwd, value)

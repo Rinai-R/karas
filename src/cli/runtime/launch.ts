@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
-import { spawnProcess } from '@orca/process-host'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { spawnProcess } from '@karas/process-host'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath
@@ -70,7 +70,7 @@ import {
 const STARTUP_ABORT_MS = 30_000
 
 export function launchOrcaApp(): void {
-  const overrideCommand = process.env.ORCA_OPEN_COMMAND
+  const overrideCommand = process.env.KARAS_OPEN_COMMAND
   if (typeof overrideCommand === 'string' && overrideCommand.trim().length > 0) {
     spawnDetached(overrideCommand, [], { shell: true })
     return
@@ -78,7 +78,7 @@ export function launchOrcaApp(): void {
 
   // Launch on the same profile whose metadata openOrca awaits.
   const userDataPath = resolveLaunchUserDataPath()
-  const overrideExecutable = process.env.ORCA_APP_EXECUTABLE
+  const overrideExecutable = process.env.KARAS_APP_EXECUTABLE
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
     const pinned = pinLaunchUserDataPath(
       [...getExecutableAppArgs(overrideExecutable), BACKGROUND_OPEN_ARG],
@@ -115,7 +115,7 @@ export function launchOrcaApp(): void {
 
   throw new RuntimeClientError(
     'runtime_open_failed',
-    'Could not determine how to launch Orca. Start Orca manually and try again.'
+    'Could not determine how to launch Karas. Start Karas manually and try again.'
   )
 }
 
@@ -150,7 +150,7 @@ export function serveOrcaApp(args: ServeOrcaAppArgs = {}): Promise<number> {
   reexecThisServeUnderInitReaper()
   noteServeSupervisorStart()
   const executable = resolveForegroundOrcaExecutable()
-  // Runtime selection, orcad, and Electron must use the same profile.
+  // Runtime selection, karasd, and Electron must use the same profile.
   const userDataPath = resolveLaunchUserDataPath()
   if (args.supervise) {
     // Successful relocation replaces this process and never resolves.
@@ -193,7 +193,7 @@ function serveOnce(
   args: ServeOrcaAppArgs,
   userDataPath: string,
   ownedBy?: { onChild: (child: ChildProcess) => void },
-  selectedSlot?: Extract<ServeRuntimeSelection, { kind: 'orcad' }>
+  selectedSlot?: Extract<ServeRuntimeSelection, { kind: 'karasd' }>
 ): Promise<number> {
   if (!selectedSlot && process.env[SERVE_RUNTIME_ENV] === SERVE_RUNTIME_ELECTRON) {
     return serveWithElectron(executable, args, userDataPath)

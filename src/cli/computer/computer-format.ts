@@ -94,8 +94,8 @@ export function saveComputerCliScreenshot<TResult>(
 }
 
 const COMPUTER_SCREENSHOT_TEMP_DIR = {
-  envVar: 'ORCA_COMPUTER_SCREENSHOT_TMPDIR',
-  dirName: 'orca-computer-use'
+  envVar: 'KARAS_COMPUTER_SCREENSHOT_TMPDIR',
+  dirName: 'karas-computer-use'
 }
 
 export function formatListApps(result: ComputerListAppsResult): string {
@@ -173,7 +173,7 @@ function formatComputerFollowUpCommand(
   target: ComputerActionFollowUpTarget
 ): string {
   const args = [
-    'orca',
+    'karas',
     'computer',
     'get-app-state',
     '--app',

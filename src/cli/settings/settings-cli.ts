@@ -51,7 +51,7 @@ function requireKnownRoot(settings: SettingsObject, root: string): void {
   if (!Object.hasOwn(settings, root)) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Unknown setting "${root}". Run \`orca settings get --json\` to list the settings this host shares.`
+      `Unknown setting "${root}". Run \`karas settings get --json\` to list the settings this host shares.`
     )
   }
 }

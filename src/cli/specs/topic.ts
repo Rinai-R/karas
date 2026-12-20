@@ -5,32 +5,32 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['topic', 'create'],
     summary: 'Create an async collaboration Topic',
-    usage: 'orca topic create --owner <botId> --title <title> [--item <itemUid>] [--json]',
+    usage: 'karas topic create --owner <botId> --title <title> [--item <itemUid>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'owner', 'title', 'item']
   },
   {
     path: ['topic', 'list'],
     summary: 'List the Topics you are in, with unread counts',
-    usage: 'orca topic list [--owner <botId>] [--status active|archived] [--json]',
+    usage: 'karas topic list [--owner <botId>] [--status active|archived] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'owner', 'status']
   },
   {
     path: ['topic', 'status'],
     summary: 'What you have not seen of your Topics: unread, mentions, decisions, open questions',
-    usage: 'orca topic status [--json]',
+    usage: 'karas topic status [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
   },
   {
     path: ['topic', 'digest'],
     summary: 'A Topic at a glance: open questions, decisions, artifacts, who waits on the person',
-    usage: 'orca topic digest <topicId> [--json]',
+    usage: 'karas topic digest <topicId> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topicId'],
     positionalArgs: ['topicId']
   },
   {
     path: ['topic', 'get'],
     summary: 'Show a Topic and its member roster',
-    usage: 'orca topic get <topicId> [--json]',
+    usage: 'karas topic get <topicId> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topicId'],
     positionalArgs: ['topicId']
   },
@@ -38,7 +38,7 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
     path: ['topic', 'add-member'],
     summary: 'Add a participant (worker, bot, or human) to a Topic',
     usage:
-      'orca topic add-member <topicId> --kind human|bot|worker --host local|<hostId> --participant <botId|session address|terminal handle> [--role <label>] [--wakeable [true|false]] [--json]',
+      'karas topic add-member <topicId> --kind human|bot|worker --host local|<hostId> --participant <botId|session address|terminal handle> [--role <label>] [--wakeable [true|false]] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'kind', 'host', 'participant', 'role', 'wakeable'],
     positionalArgs: ['topicId']
   },
@@ -46,7 +46,7 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
     path: ['topic', 'post'],
     summary: 'Post to a Topic as the calling session; only members named in --mentions are woken',
     usage:
-      'orca topic post <topicId> --digest <one line> [--body <text>] [--kind note|artifact|question|decision|summary] [--resolves <question #>] [--mentions id1,id2] [--client-message-id <id>] [--json]',
+      'karas topic post <topicId> --digest <one line> [--body <text>] [--kind note|artifact|question|decision|summary] [--resolves <question #>] [--mentions id1,id2] [--client-message-id <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'topicId',
@@ -62,14 +62,14 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['topic', 'read'],
     summary: 'Read Topic events from your read position (50 at a time, at most 200)',
-    usage: 'orca topic read <topicId> [--since <seq>] [--limit <n>] [--json]',
+    usage: 'karas topic read <topicId> [--since <seq>] [--limit <n>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'since', 'limit'],
     positionalArgs: ['topicId']
   },
   {
     path: ['topic', 'archive'],
     summary: 'Archive a Topic with a closing summary',
-    usage: 'orca topic archive <topicId> --summary <text> [--json]',
+    usage: 'karas topic archive <topicId> --summary <text> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'summary'],
     positionalArgs: ['topicId']
   }

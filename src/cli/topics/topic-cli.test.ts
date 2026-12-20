@@ -8,7 +8,7 @@ afterEach(() => {
 })
 
 function client(result: unknown) {
-  const runtime = new RuntimeClient('/tmp/orca-unused', 1_000, null, null)
+  const runtime = new RuntimeClient('/tmp/karas-unused', 1_000, null, null)
   const call = vi.spyOn(runtime, 'call').mockResolvedValue({
     id: 'req_topic',
     ok: true,
@@ -76,10 +76,10 @@ it('prints who a post woke, who it did not and why, and a pause', async () => {
 
 it('names the calling chat and terminal on Topic posts and reads, and nothing on roster reads', () => {
   const evidence = new OrchestrationRequestEvidence({
-    ORCA_AGENT_SESSION_ID: '0b8f2c4e-6a1d-4f3b-9c7e-2d5a8b1f4e6c',
-    ORCA_TERMINAL_HANDLE: 'term_w1',
-    ORCA_PANE_KEY: 'tab:1',
-    ORCA_LAUNCH_TOKEN: 'token'
+    KARAS_AGENT_SESSION_ID: '0b8f2c4e-6a1d-4f3b-9c7e-2d5a8b1f4e6c',
+    KARAS_TERMINAL_HANDLE: 'term_w1',
+    KARAS_PANE_KEY: 'tab:1',
+    KARAS_LAUNCH_TOKEN: 'token'
   })
   const local = { remote: false, mutation: true, requestId: undefined }
   for (const method of ['topic.post', 'topic.archive', 'topic.read', 'topic.status']) {

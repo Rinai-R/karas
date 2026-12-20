@@ -60,11 +60,11 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
         'Claude Agent Teams native panes are not supported on Windows.'
       )
     }
-    const paneKey = process.env.ORCA_PANE_KEY
+    const paneKey = process.env.KARAS_PANE_KEY
     if (!paneKey) {
       throw new RuntimeClientError(
         'invalid_environment',
-        `${resolveInvokedCliCommand()} claude-teams must be run inside an Orca terminal.`
+        `${resolveInvokedCliCommand()} claude-teams must be run inside a Karas terminal.`
       )
     }
     const inheritedEnv = envRecord()
@@ -98,7 +98,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
       if (hasTarget) {
         throw new RuntimeClientError(
           'invalid_argument',
-          'Pass --new-window to open a project, workspace, or bot in a new window. Usage: orca open --new-window [<project|workspace> | --bot <bot>]'
+          'Pass --new-window to open a project, workspace, or bot in a new window. Usage: karas open --new-window [<project|workspace> | --bot <bot>]'
         )
       }
       const result = await client.openOrca()
@@ -148,12 +148,12 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
           `--data-root expects a directory. Usage: ${resolveInvokedCliCommand()} serve --reclaim-stale-lock [--data-root <dir>] [--yes] [--json]`
         )
       }
-      // Why lazy: only this mode needs orcad's lock code, and every other command skips loading it.
+      // Why lazy: only this mode needs karasd's lock code, and every other command skips loading it.
       const { printOrcadStaleLockReclaimResult, reclaimStaleOrcadInstanceLock } =
         await import('../../../main/orcad/instance-lock/orcad-stale-lock-reclaim.js')
       const result = await reclaimStaleOrcadInstanceLock(
         typeof dataRoot === 'string' ? resolve(dataRoot) : resolveLaunchUserDataPath(),
-        // This CLI's own binary is no command to give a user; `orca serve` is.
+        // This CLI's own binary is no command to give a user; `karas serve` is.
         { yes: flags.get('yes') === true, hintRuntime: null }
       )
       printOrcadStaleLockReclaimResult(result, json)

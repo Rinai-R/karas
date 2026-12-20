@@ -3,20 +3,20 @@ import type { ChildProcess } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
-  ORCAD_VERSION,
-  ORCAD_VERSION_FILENAME
+  KARASD_VERSION,
+  KARASD_VERSION_FILENAME
 } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
-import { runProcess, spawnProcess } from '@orca/process-host'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { runProcess, spawnProcess } from '@karas/process-host'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
 import {
   hasStrippedCaPolicy,
-  ORCA_OS_CA_POLICY_SET_ENV
+  KARAS_OS_CA_POLICY_SET_ENV
 } from '../../../../shared/network/os-ca-policy'
 import {
-  ORCAD_LOCAL_SERVE_SELECTION_ENTRY,
-  ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
+  KARASD_LOCAL_SERVE_SELECTION_ENTRY,
+  KARASD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS,
   SERVE_RUNTIME_ENV,
   parseServeRuntimeSelection,
   type ServeRuntimeSelection
@@ -36,14 +36,14 @@ import {
   orcadServeArgs,
   type ServeOrcaAppArgs
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import { ORCA_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { KARAS_SERVE_APPIMAGE_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { SPEECH_RECOGNIZER_DIR_ENV } from '../../../../shared/speech/native-recognizer/speech-recognizer-package'
 import {
-  ORCA_SERVE_CANDIDATE_TXN_ENV,
-  ORCA_SERVE_SUPERVISOR_IPC_ENV,
-  ORCAD_SUPERVISOR_IPC_VERSION
+  KARAS_SERVE_CANDIDATE_TXN_ENV,
+  KARAS_SERVE_SUPERVISOR_IPC_ENV,
+  KARASD_SUPERVISOR_IPC_VERSION
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { ORCA_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { KARAS_SERVE_SUPERVISED_ENV } from '../../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 
 /** A first run may download and verify the pinned Node; bound it well past that. */
 const SELECTION_TIMEOUT_MS = 10 * 60_000
@@ -58,32 +58,35 @@ export async function resolveLocalServeRuntime(
   },
   run: typeof runProcess = runProcess
 ): Promise<ServeRuntimeSelection> {
-  // orcad has no updater; keep Electron for packaged macOS update handoffs unless orcad is asked for,
+  // karasd has no updater; keep Electron for packaged macOS update handoffs unless karasd is asked for,
   // e.g. over SSH with no desktop login, where Electron cannot start.
-  if (options.usesMacUpdateHandoff && (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'orcad') {
+  if (
+    options.usesMacUpdateHandoff &&
+    (options.env ?? process.env)[SERVE_RUNTIME_ENV] !== 'karasd'
+  ) {
     return {
       kind: 'electron',
       reason:
-        'packaged macOS serve stays on Electron so paired clients can still update it (orcad has no app updater)'
+        'packaged macOS serve stays on Electron so paired clients can still update it (karasd has no app updater)'
     }
   }
-  // A compiled Bun AOT `orcad` binary cannot run BUN_BE_BUN=1 selection scripts and IS the server runtime itself.
+  // A compiled Bun AOT `karasd` binary cannot run BUN_BE_BUN=1 selection scripts and IS the server runtime itself.
   if (isBunAotExecutable() && options.executable === process.execPath) {
-    let version = ORCAD_VERSION
+    let version = KARASD_VERSION
     try {
       const diskVersion = readFileSync(
-        join(dirname(process.execPath), ORCAD_VERSION_FILENAME),
+        join(dirname(process.execPath), KARASD_VERSION_FILENAME),
         'utf8'
       ).trim()
       if (diskVersion) {
         version = diskVersion
       }
     } catch {
-      // Fall back to compiled ORCAD_VERSION when `.version` is absent.
+      // Fall back to compiled KARASD_VERSION when `.version` is absent.
     }
-    return { kind: 'orcad', runtime: process.execPath, entry: '', version }
+    return { kind: 'karasd', runtime: process.execPath, entry: '', version }
   }
-  const entry = join(options.appRoot, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
+  const entry = join(options.appRoot, 'out', 'main', `${KARASD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
   const selectionEnv: NodeJS.ProcessEnv = { ...process.env }
   deleteEnvKeys(selectionEnv, ['BUN_OPTIONS'])
   try {
@@ -106,7 +109,7 @@ export async function resolveLocalServeRuntime(
   } catch (error) {
     return {
       kind: 'electron',
-      reason: `the app could not check orcad: ${error instanceof Error ? error.message : String(error)}`
+      reason: `the app could not check karasd: ${error instanceof Error ? error.message : String(error)}`
     }
   }
 }
@@ -117,9 +120,9 @@ export type OrcadSupervisorOwnership = {
   candidateTransactionId?: string
 }
 
-/** A standalone selection has an empty `entry`: the compiled orcad runs its embedded server. */
+/** A standalone selection has an empty `entry`: the compiled karasd runs its embedded server. */
 export function orcadServeProcessSpec(
-  selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
+  selection: Extract<ServeRuntimeSelection, { kind: 'karasd' }>,
   args: ServeOrcaAppArgs,
   userDataPath: string,
   baseEnv: NodeJS.ProcessEnv,
@@ -131,18 +134,18 @@ export function orcadServeProcessSpec(
   const env: NodeJS.ProcessEnv = {
     ...baseEnv,
     // The desktop's profile: its instance lock makes the two refuse each other.
-    ORCA_USER_DATA: userDataPath,
-    ORCA_VERSION: selection.version,
-    // Always set: a value inherited from an Orca terminal would name another install's copy.
+    KARAS_USER_DATA: userDataPath,
+    KARAS_VERSION: selection.version,
+    // Always set: a value inherited from a Karas terminal would name another install's copy.
     [SPEECH_RECOGNIZER_DIR_ENV]: speechRecognizerDir ?? '',
-    [ORCA_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
+    [KARAS_SERVE_APPIMAGE_ENV]: appImagePath ?? '',
     // A service manager restarts this server, so it must not run terminals that die with it.
-    [ORCA_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : '',
+    [KARAS_SERVE_SUPERVISED_ENV]: args.supervise === true ? '1' : '',
     // The child clears both on start, so nothing it launches inherits this supervisor.
     ...(supervisor
       ? {
-          [ORCA_SERVE_SUPERVISOR_IPC_ENV]: ORCAD_SUPERVISOR_IPC_VERSION,
-          [ORCA_SERVE_CANDIDATE_TXN_ENV]: supervisor.candidateTransactionId ?? ''
+          [KARAS_SERVE_SUPERVISOR_IPC_ENV]: KARASD_SUPERVISOR_IPC_VERSION,
+          [KARAS_SERVE_CANDIDATE_TXN_ENV]: supervisor.candidateTransactionId ?? ''
         }
       : {})
   }
@@ -150,9 +153,9 @@ export function orcadServeProcessSpec(
     args.recipeJson === true ? ['ignore', 'pipe', 'inherit'] : 'inherit'
   // Preserve stripped BUN_OPTIONS / parent execArgv CA policy as a boolean skip signal without replaying flags.
   if (hasStrippedCaPolicy(env, ['BUN_OPTIONS'], process.execArgv)) {
-    env[ORCA_OS_CA_POLICY_SET_ENV] = '1'
+    env[KARAS_OS_CA_POLICY_SET_ENV] = '1'
   }
-  // Inherited BUN_BE_BUN would run compiled orcad as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
+  // Inherited BUN_BE_BUN would run compiled karasd as a plain interpreter; BUN_OPTIONS still runs in compiled binaries.
   deleteEnvKeys(env, ['BUN_BE_BUN', 'BUN_OPTIONS'])
   return {
     program: selection.runtime,
@@ -164,16 +167,16 @@ export function orcadServeProcessSpec(
   }
 }
 
-/** Electron serve binds every interface (`exposeNetworkByDefault`); orcad does it on request. */
+/** Electron serve binds every interface (`exposeNetworkByDefault`); karasd does it on request. */
 export function serveWithOrcad(
-  selection: Extract<ServeRuntimeSelection, { kind: 'orcad' }>,
+  selection: Extract<ServeRuntimeSelection, { kind: 'karasd' }>,
   args: ServeOrcaAppArgs,
   userDataPath: string,
   /** The caller's environment without `ELECTRON_RUN_AS_NODE`. */
   baseEnv: NodeJS.ProcessEnv,
-  /** The app's browser client; the slot does not carry one, so orcad serves it from here. */
+  /** The app's browser client; the slot does not carry one, so karasd serves it from here. */
   webClientRoot?: string,
-  /** orcad’s slot has no speech recognizer; use the app’s copy. */
+  /** karasd’s slot has no speech recognizer; use the app’s copy. */
   speechRecognizerDir?: string,
   appImagePath?: string,
   /** Given by a supervisor that settles this server's cutovers: it owns the child over IPC and is shown the process. */
@@ -209,14 +212,14 @@ export function serveWithOrcad(
   })
 }
 
-/** Runs an already-selected orcad slot or resolves the local runtime, falling back to Electron. */
+/** Runs an already-selected karasd slot or resolves the local runtime, falling back to Electron. */
 export async function serveSelectedOrcadRuntime(options: {
   executable: string
   appRoot: string
   args: ServeOrcaAppArgs
   userDataPath: string
   ownedBy?: { onChild: (child: ChildProcess) => void }
-  selectedSlot?: Extract<ServeRuntimeSelection, { kind: 'orcad' }>
+  selectedSlot?: Extract<ServeRuntimeSelection, { kind: 'karasd' }>
   serveElectron: () => Promise<number>
 }): Promise<number> {
   const selection =
@@ -228,15 +231,15 @@ export async function serveSelectedOrcadRuntime(options: {
       usesMacUpdateHandoff:
         options.args.recipeJson !== true && getMacAppBundlePath(options.executable) !== null
     }))
-  if (selection.kind === 'orcad') {
-    // Exit 3 waits for the profile owner; orcad’s exit 78 would count against the crash brake.
+  if (selection.kind === 'karasd') {
+    // Exit 3 waits for the profile owner; karasd’s exit 78 would count against the crash brake.
     const refusal = options.args.supervise
       ? await refuseIfProfileServed(options.args, options.userDataPath)
       : null
     if (refusal !== null) {
       return refusal
     }
-    process.stderr.write(`[serve] running on orcad ${selection.version}\n`)
+    process.stderr.write(`[serve] running on karasd ${selection.version}\n`)
     const appImagePath =
       appImageEphemeralRootOf(options.executable)?.kind === 'extract'
         ? undefined
@@ -258,13 +261,13 @@ export async function serveSelectedOrcadRuntime(options: {
   return options.serveElectron()
 }
 
-/** Loads the supervised orcad update controller; returns null if its module cannot be imported. */
+/** Loads the supervised karasd update controller; returns null if its module cannot be imported. */
 export async function loadSupervisedOrcadUpdate(options: {
   appRoot: string
   userDataPath: string
   args: ServeOrcaAppArgs
   serve: (
-    slot: Extract<ServeRuntimeSelection, { kind: 'orcad' }> | null,
+    slot: Extract<ServeRuntimeSelection, { kind: 'karasd' }> | null,
     onChild: (child: ChildProcess) => void
   ) => Promise<number>
 }) {

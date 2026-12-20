@@ -23,7 +23,7 @@ export function resolveFencedRuntimeSource(
   platformDefaultPath: string | null,
   platform: NodeJS.Platform = process.platform
 ): RuntimeSourceStamp | null {
-  // A Windows-stamped pane's WSL child cannot reach that runtime from a guest CLI; its own Orca is another one.
+  // A Windows-stamped pane's WSL child cannot reach that runtime from a guest CLI; its own Karas is another one.
   if (stamp?.profilePath && platform !== 'win32' && isWindowsAbsolutePathLike(stamp.profilePath)) {
     return null
   }
@@ -66,20 +66,20 @@ export class RuntimeSourceFence {
     if (response.ok === false) {
       throw new RuntimeClientError(
         'runtime_source_unverifiable',
-        `Could not confirm that the running Orca is the one that launched this terminal: ${response.error.message}`
+        `Could not confirm that the running Karas is the one that launched this terminal: ${response.error.message}`
       )
     }
     const sourceId = response.result.hostDescriptor?.installationId
     if (!sourceId) {
       throw new RuntimeClientError(
         'runtime_source_unverifiable',
-        'The running Orca does not report which profile it serves, so this terminal cannot confirm it is the Orca that launched it. Nothing was sent. Open a new terminal from the Orca you want to control.'
+        'The running Karas does not report which profile it serves, so this terminal cannot confirm it is the Karas that launched it. Nothing was sent. Open a new terminal from the Karas you want to control.'
       )
     }
     if (sourceId !== this.expected.sourceId) {
       throw new RuntimeClientError(
         'runtime_source_mismatch',
-        'The running Orca is not the one that launched this terminal (another profile or instance took over its runtime record). Nothing was sent. Open a new terminal from the Orca you want to control.'
+        'The running Karas is not the one that launched this terminal (another profile or instance took over its runtime record). Nothing was sent. Open a new terminal from the Karas you want to control.'
       )
     }
     this.verifiedRuntimeIds.add(metadata.runtimeId)
@@ -138,7 +138,7 @@ export function dropForeignTerminalHandle(
   resolveUserDataPath: () => string = getDefaultUserDataPath,
   platform: NodeJS.Platform = process.platform
 ): void {
-  if (!env.ORCA_TERMINAL_HANDLE) {
+  if (!env.KARAS_TERMINAL_HANDLE) {
     return
   }
   let userDataPath: string
@@ -149,7 +149,7 @@ export function dropForeignTerminalHandle(
     return
   }
   if (isLaunchedByAnotherRuntime(env, userDataPath, platform)) {
-    delete env.ORCA_TERMINAL_HANDLE
+    delete env.KARAS_TERMINAL_HANDLE
     foreignTerminalHandleDropped = true
   }
 }

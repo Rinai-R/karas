@@ -1,12 +1,12 @@
 import { access, constants, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  ORCAD_LAUNCHER_FILENAME,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
+  KARASD_LAUNCHER_FILENAME,
+  KARASD_NODE_RUNTIME_MARKER_FILENAME,
+  KARASD_SERVER_ENTRY_FILENAME,
   orcadNodeRuntimeRelativePath
 } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { KARASD_STANDALONE_POSIX_EXECUTABLE } from '../../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 
 /** A directory or link left in a file's place cannot run. */
@@ -29,7 +29,7 @@ export async function pinnedNodeRuntime(
   dir: string
 ): Promise<{ runtime: string; nodeSha256: string } | null> {
   const nodeSha256 = (
-    await readFile(join(dir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), 'utf8').catch(() => '')
+    await readFile(join(dir, KARASD_NODE_RUNTIME_MARKER_FILENAME), 'utf8').catch(() => '')
   ).trim()
   if (!/^[a-f0-9]{64}$/u.test(nodeSha256)) {
     return null
@@ -47,12 +47,12 @@ export type ResolvedSlotRuntime = {
   nodeSha256: string | null
 }
 
-/** Resolves either a standalone Bun `orcad` binary or a Node slot's pinned Node runtime. */
+/** Resolves either a standalone Bun `karasd` binary or a Node slot's pinned Node runtime. */
 export async function resolveOrcadSlotRuntime(
   options: { host: RemoteHostPlatform },
   dir: string
 ): Promise<ResolvedSlotRuntime | null> {
-  const standalone = join(dir, ORCAD_STANDALONE_POSIX_EXECUTABLE)
+  const standalone = join(dir, KARASD_STANDALONE_POSIX_EXECUTABLE)
   if (await isExecutableFile(standalone)) {
     return {
       isStandalone: true,
@@ -69,8 +69,8 @@ export async function resolveOrcadSlotRuntime(
   return {
     isStandalone: false,
     runtime: pinned.runtime,
-    entry: join(dir, ORCAD_SERVER_ENTRY_FILENAME),
-    launcherEntry: join(dir, ORCAD_LAUNCHER_FILENAME),
+    entry: join(dir, KARASD_SERVER_ENTRY_FILENAME),
+    launcherEntry: join(dir, KARASD_LAUNCHER_FILENAME),
     nodeSha256: pinned.nodeSha256
   }
 }
