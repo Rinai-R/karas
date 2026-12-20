@@ -180,10 +180,10 @@ function createAutoAnsweringClient(): {
             {
               worktreeId: 'wt-1',
               repoId: 'repo-1',
-              repo: 'orca',
+              repo: 'karas',
               branch: 'main',
               displayName: 'main',
-              path: '/tmp/orca',
+              path: '/tmp/karas',
               liveTerminalCount: 1,
               hasAttachedPty: false,
               unread: false,
@@ -211,7 +211,7 @@ function createAutoAnsweringClient(): {
       pending.resolve(
         rpcSuccess(id, {
           snapshotId: `repo-snap-${reqSeq}`,
-          repos: [{ id: 'repo-1', displayName: 'orca', path: '/tmp/orca' }],
+          repos: [{ id: 'repo-1', displayName: 'karas', path: '/tmp/karas' }],
           repoIconIds: { 'local|repo-1': 'icon-1' }
         })
       )

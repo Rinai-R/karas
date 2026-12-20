@@ -23,7 +23,7 @@ vi.mock(
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 vi.mock('../components/MotionPressable', () => ({ MotionPressable: 'Pressable' }))
-vi.mock('../../modules/orca-glass/src', () => ({ GlassTarget: 'View' }))
+vi.mock('../../modules/karas-glass/src', () => ({ GlassTarget: 'View' }))
 vi.mock('../components/glass/GlassSurface', () => ({ GlassSurface: 'View' }))
 vi.mock('../components/feedback/MobileStateView', () => ({ MobileStateView: () => null }))
 vi.mock('../session/native-chat/MobileNativeChatBackdrop', () => ({

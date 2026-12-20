@@ -41,7 +41,8 @@ export function xtermWebViewSource(start: {
   const shell = fontCss
     ? baseShell.replace(
         '</head>',
-        () => `<style data-orca-terminal-font="${start.fontStyle.font}">${fontCss}</style>\n</head>`
+        () =>
+          `<style data-karas-terminal-font="${start.fontStyle.font}">${fontCss}</style>\n</head>`
       )
     : baseShell
   const headValues = `${startValues}${webglInit}`

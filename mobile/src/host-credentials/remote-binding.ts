@@ -14,7 +14,7 @@ import {
 } from './pairing-keychain'
 
 type HostKey = Pick<HostProfile, 'id' | 'publicKeyB64'>
-const key = (hostId: string) => 'orca.remote-link.' + hostId
+const key = (hostId: string) => 'karas.remote-link.' + hostId
 const text = z.string().min(1)
 const peer = z.object({ deviceId: text, identityKey: text })
 const record = z.object({

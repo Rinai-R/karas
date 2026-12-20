@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Keyboard, StyleSheet, View, type HostInstance } from 'react-native'
-import { GlassTarget } from '../../modules/orca-glass/src'
+import { GlassTarget } from '../../modules/karas-glass/src'
 import { ChatGlassTargetContext } from './native-chat/chat-glass-target-context'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'

@@ -66,8 +66,8 @@ export function setupSourceLabel(
   source: string | null | undefined,
   t: Translate = translate
 ): string {
-  if (source === 'orca.yaml') {
-    return 'orca.yaml'
+  if (source === 'karas.yaml') {
+    return 'karas.yaml'
   }
   if (source === 'legacy') {
     return t('tasks.repositories.localHooks', 'local hooks')

@@ -213,7 +213,7 @@ function PairCamera({
         <View style={[styles.cameraFoot, { paddingBottom: insets.bottom + spacing.lg }]}>
           <CameraFootFade />
           <Text style={styles.cameraHint}>
-            {t('app.pairScan.pointAtCode', 'Point at the code in Orca on your computer')}
+            {t('app.pairScan.pointAtCode', 'Point at the code in Karas on your computer')}
           </Text>
           <MotionPressable
             style={({ pressed }) => [styles.cameraPaste, pressed && pressedStyle]}

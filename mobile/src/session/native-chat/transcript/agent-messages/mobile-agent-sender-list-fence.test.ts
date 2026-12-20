@@ -73,8 +73,8 @@ describe('mobile agent sender request-start list fence', () => {
   it('fences markerless list replies to request start across superseded, advancing-omission, and tab-gate races', async () => {
     const store = createMobileAgentSenderStore()
     const source = createMobileAgentMessageSource(HOST_A, WT, store)
-    const senderOld = senderOf(`orca_session_id:${SESSION_OLD}`, 'claude', SESSION_OLD)
-    const senderNew = senderOf(`orca_session_id:${SESSION_NEW}`, 'gemini', SESSION_NEW)
+    const senderOld = senderOf(`karas_session_id:${SESSION_OLD}`, 'claude', SESSION_OLD)
+    const senderNew = senderOf(`karas_session_id:${SESSION_NEW}`, 'gemini', SESSION_NEW)
     const liveTabs = [
       chatTab(SESSION_OLD, 'Old Live', 'claude'),
       chatTab(SESSION_NEW, 'New Live', 'gemini')
@@ -82,13 +82,13 @@ describe('mobile agent sender request-start list fence', () => {
     source.update(liveTabs, [], NOW)
 
     const oldAssoc: AgentSenderAssociation = {
-      identity: `orca_session_id:${SESSION_OLD}`,
+      identity: `karas_session_id:${SESSION_OLD}`,
       paneKey: chatPaneKey(SESSION_OLD),
       worktreeId: WT,
       sessionId: SESSION_OLD
     }
     const newAssoc: AgentSenderAssociation = {
-      identity: `orca_session_id:${SESSION_NEW}`,
+      identity: `karas_session_id:${SESSION_NEW}`,
       paneKey: chatPaneKey(SESSION_NEW),
       worktreeId: WT,
       sessionId: SESSION_NEW

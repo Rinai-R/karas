@@ -21,7 +21,7 @@ export const STREAMING_CHUNKS = [
 ]
 
 export function createMockTerminals(worktreeId?: string) {
-  const resolvedWorktreeId = worktreeId ?? 'repo-1::/tmp/orca-mobile-repro/orca'
+  const resolvedWorktreeId = worktreeId ?? 'repo-1::/tmp/karas-mobile-repro/karas'
   return [
     {
       handle: 'term-1',

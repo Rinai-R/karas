@@ -33,9 +33,9 @@ export type MobileStructuredMcpPanel = {
   manage: (() => void) | null
   /** The chat's agent, as the tray names it. */
   agentLabel: string
-  /** The host's list of MCP servers, which Orca checks and signs in to itself before the agent
+  /** The host's list of MCP servers, which Karas checks and signs in to itself before the agent
    *  starts; null on a host without one. */
-  orca: { client: RpcClient; agent: string; hostId: string; online: boolean } | null
+  karas: { client: RpcClient; agent: string; hostId: string; online: boolean } | null
 }
 
 type McpCommands = Pick<StructuredAgentSessionComposerOptions, 'openMcpPanel'>
@@ -123,16 +123,16 @@ export function useMobileStructuredMcpPanel<TCommands extends object>(
   const canManage = hostListsServers && !!hostId
   const agentLabel = agent ? (tuiAgentDisplayName(agent) ?? agent) : ''
   const online = session.connected
-  const orca = useMemo(
+  const karas = useMemo(
     () => (canManage && client && agent ? { client, agent, hostId: hostId ?? '', online } : null),
     [agent, canManage, client, hostId, online]
   )
   const mcpPanel = useMemo(
     () =>
       offered
-        ? { open, close, request, refreshKey, manage: canManage ? manage : null, agentLabel, orca }
+        ? { open, close, request, refreshKey, manage: canManage ? manage : null, agentLabel, karas }
         : null,
-    [agentLabel, canManage, close, manage, offered, open, orca, refreshKey, request]
+    [agentLabel, canManage, close, manage, offered, open, karas, refreshKey, request]
   )
   const mcpCommands = useMemo(
     () => ({ ...commands, openMcpPanel: offered ? show : undefined }),

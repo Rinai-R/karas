@@ -67,7 +67,7 @@ function keyNamesHost(storageKey: string, hostId: string): boolean {
   }
   try {
     const queryKey: unknown = JSON.parse(storageKey.slice(hashAt + 1))
-    return Array.isArray(queryKey) && queryKey[0] === 'orca' && queryKey[1] === hostId
+    return Array.isArray(queryKey) && queryKey[0] === 'karas' && queryKey[1] === hostId
   } catch {
     return false
   }

@@ -88,7 +88,7 @@ describe('mobile agent sender store invariants', () => {
   it('rejects malformed association, principal, and attachment rows without throwing or mutating state', () => {
     const store = createMobileAgentSenderStore()
     const source = createMobileAgentMessageSource(HOST_A, WT, store)
-    const sender = senderOf(`orca_session_id:${SESSION_OLD}`, {
+    const sender = senderOf(`karas_session_id:${SESSION_OLD}`, {
       name: 'Saved Chat',
       agent: 'claude',
       orcaSessionId: SESSION_OLD
@@ -97,7 +97,7 @@ describe('mobile agent sender store invariants', () => {
     const unsubscribe = source.subscribeFor(sender, undefined, () => {})
 
     const validRow: AgentSenderAssociation = {
-      identity: `orca_session_id:${SESSION_OLD}`,
+      identity: `karas_session_id:${SESSION_OLD}`,
       paneKey: chatPaneKey(SESSION_OLD),
       worktreeId: WT,
       sessionId: SESSION_OLD
@@ -254,7 +254,7 @@ describe('mobile agent sender store invariants', () => {
     const cardSource = createMobileAgentMessageSource(HOST_A, wtCard, store)
     const senderSource = createMobileAgentMessageSource(HOST_A, wtSender, store)
     const otherSource = createMobileAgentMessageSource(HOST_A, wtOther, store)
-    const sender = senderOf(`orca_session_id:${SESSION_OLD}`, {
+    const sender = senderOf(`karas_session_id:${SESSION_OLD}`, {
       name: 'Saved Cross-Worktree',
       agent: 'claude',
       orcaSessionId: SESSION_OLD
@@ -271,7 +271,7 @@ describe('mobile agent sender store invariants', () => {
       agentSenderAssociations: pub(
         [
           {
-            identity: `orca_session_id:${SESSION_OLD}`,
+            identity: `karas_session_id:${SESSION_OLD}`,
             paneKey: chatPaneKey(SESSION_OLD),
             worktreeId: wtSender,
             sessionId: SESSION_OLD
@@ -314,12 +314,12 @@ describe('mobile agent sender store invariants', () => {
     const owner1 = Symbol('route-1')
     const owner1Duplicate = Symbol('route-1-dup')
     const owner2 = Symbol('route-2')
-    const sender1 = senderOf(`orca_session_id:${SESSION_OLD}`, {
+    const sender1 = senderOf(`karas_session_id:${SESSION_OLD}`, {
       name: 'Saved 1',
       agent: 'claude',
       orcaSessionId: SESSION_OLD
     })
-    const sender2 = senderOf(`orca_session_id:${SESSION_NEW}`, {
+    const sender2 = senderOf(`karas_session_id:${SESSION_NEW}`, {
       name: 'Saved 2',
       agent: 'gemini',
       orcaSessionId: SESSION_NEW
@@ -334,7 +334,7 @@ describe('mobile agent sender store invariants', () => {
       agentSenderAssociations: pub(
         [
           {
-            identity: `orca_session_id:${SESSION_OLD}`,
+            identity: `karas_session_id:${SESSION_OLD}`,
             paneKey: chatPaneKey(SESSION_OLD),
             worktreeId: wt1,
             sessionId: SESSION_OLD
@@ -353,7 +353,7 @@ describe('mobile agent sender store invariants', () => {
       agentSenderAssociations: pub(
         [
           {
-            identity: `orca_session_id:${SESSION_NEW}`,
+            identity: `karas_session_id:${SESSION_NEW}`,
             paneKey: chatPaneKey(SESSION_NEW),
             worktreeId: wt2,
             sessionId: SESSION_NEW
@@ -379,7 +379,7 @@ describe('mobile agent sender store invariants', () => {
       worktree: 'repo::/unowned',
       agentSenderAssociations: pub([
         {
-          identity: `orca_session_id:${SESSION_OLD}`,
+          identity: `karas_session_id:${SESSION_OLD}`,
           paneKey: chatPaneKey(SESSION_OLD),
           worktreeId: 'repo::/unowned',
           sessionId: SESSION_OLD
@@ -429,7 +429,7 @@ describe('mobile agent sender store invariants', () => {
       worktree: wt2,
       agentSenderAssociations: pub([
         {
-          identity: `orca_session_id:${SESSION_NEW}`,
+          identity: `karas_session_id:${SESSION_NEW}`,
           paneKey: chatPaneKey(SESSION_NEW),
           worktreeId: wt2,
           sessionId: SESSION_NEW
@@ -461,7 +461,7 @@ describe('mobile agent sender store invariants', () => {
       worktree: wt1,
       agentSenderAssociations: pub([
         {
-          identity: `orca_session_id:${SESSION_OLD}`,
+          identity: `karas_session_id:${SESSION_OLD}`,
           paneKey: chatPaneKey(SESSION_OLD),
           worktreeId: wt1,
           sessionId: SESSION_OLD

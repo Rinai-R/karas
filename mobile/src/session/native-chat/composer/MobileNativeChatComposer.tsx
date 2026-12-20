@@ -113,7 +113,7 @@ export function MobileNativeChatComposer(props: Props): React.JSX.Element {
   // Only a structured chat's sends reach the host's mention context, as on the desktop.
   const mentionBots = useMobileNativeChatMentionBots(!roomMentions && structured !== null)
   const goal = useMobileNativeChatComposerGoalMode(structured, !!editSession, sendSurfaceId)
-  const orca = useMobileNativeChatOrcaCommands({
+  const karas = useMobileNativeChatOrcaCommands({
     structured,
     agent,
     sendSurfaceId,
@@ -138,12 +138,12 @@ export function MobileNativeChatComposer(props: Props): React.JSX.Element {
         recordMobileNativeChatSkillPick(sendSurfaceId, skill)
       }
     },
-    refuseCommand: editSession?.refuseCommand ?? orca.refusesPick,
-    onPickOrcaCommand: editSession ? undefined : orca.onPickCommand,
+    refuseCommand: editSession?.refuseCommand ?? karas.refusesPick,
+    onPickOrcaCommand: editSession ? undefined : karas.onPickCommand,
     editing: editSession !== undefined,
     goalMode: goal.menu,
     agent,
-    structuredCatalog: orca.catalog,
+    structuredCatalog: karas.catalog,
     interactionModeSupported:
       editSession?.interactionModeSupported ??
       sessionOptions?.controller.snapshot.some((entry) => entry.id === 'interactionMode'),
@@ -191,8 +191,8 @@ export function MobileNativeChatComposer(props: Props): React.JSX.Element {
     if (
       !canSend ||
       delivery.inFlight() ||
-      // Before goal mode too, so an Orca command never becomes an objective.
-      orca.consume(value) ||
+      // Before goal mode too, so a Karas command never becomes an objective.
+      karas.consume(value) ||
       goal.consumeBareGoal(value, () => onChangeText(''))
     ) {
       return
@@ -273,7 +273,7 @@ export function MobileNativeChatComposer(props: Props): React.JSX.Element {
       />
       <View style={styles.composerInset} testID="native-chat-composer-inset">
         {editSession ? null : <MobileNativeChatMcpTray panel={structured?.mcpPanel} />}
-        {orca.usageSheet}
+        {karas.usageSheet}
         {goal.strip}
         <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
         <GlassSurface target={glassTarget} radius={radii.floating} style={styles.barGlass}>

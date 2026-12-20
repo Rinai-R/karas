@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 
 from checks import controls
 
-APP = 'dev.orca.app'
+APP = 'dev.karas.app'
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -177,14 +177,14 @@ class Host:
         home = directory / 'home'
         home.mkdir()
         profile = directory / 'profile'
-        self.env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'ORCA_USER_DATA': str(profile),
-                    'ORCA_USER_DATA_PATH': str(profile)}
+        self.env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'KARAS_USER_DATA': str(profile),
+                    'KARAS_USER_DATA_PATH': str(profile)}
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0))
             self.port = listener.getsockname()[1]
 
     def start(self):
-        self.process = subprocess.Popen(['node', self.directory / 'orcad.js', '--bind', '127.0.0.1',
+        self.process = subprocess.Popen(['node', self.directory / 'karasd.js', '--bind', '127.0.0.1',
                                          '--port', str(self.port), '--no-pairing', '--json'],
                                         env=self.env, cwd=self.directory, stdout=subprocess.DEVNULL,
                                         stderr=subprocess.DEVNULL)
@@ -195,14 +195,14 @@ class Host:
                     return
             except ConnectionRefusedError:
                 time.sleep(.2)
-        raise RuntimeError('Isolated orcad did not start')
+        raise RuntimeError('Isolated karasd did not start')
 
     def pair(self, device):
         offer = subprocess.check_output(['node', self.directory / 'cli.js', 'pair', '--mobile',
                                          '--address', f'ws://10.0.2.2:{self.port}', '--json'],
                                         env=self.env, cwd=self.directory, timeout=30)
         link = json.loads(offer)['result']['pairingUrl']
-        assert re.fullmatch(r'orca://pair[?#][a-zA-Z0-9_=%.-]+', link)
+        assert re.fullmatch(r'karas://pair[?#][a-zA-Z0-9_=%.-]+', link)
         # Keep the single-use link out of process listings and test artifacts.
         subprocess.run([*device.adb, 'shell'], input=(f"am start --user {device.user} -a android.intent.action.VIEW -d '{link}' {APP}\n").encode(),
                        check=True, stdout=subprocess.DEVNULL, timeout=15)

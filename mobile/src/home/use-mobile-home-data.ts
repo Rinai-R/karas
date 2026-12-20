@@ -1,7 +1,7 @@
 import { useRouter, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
-import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src/index'
+import { warmUpWebShell } from '../../modules/karas-mobile-web-shell/src/index'
 import { countAgentsNeedingYouByHost, selectAgentsNeedingYou } from '../agents/agent-list-rows'
 import { homeWorktreeCountsKey } from '../host-screen/catalog/host-list-queries'
 import { useNow } from '../hooks/use-now'
