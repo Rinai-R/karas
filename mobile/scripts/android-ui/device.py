@@ -7,11 +7,24 @@ import subprocess
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from xml.etree import ElementTree
 
 from checks import controls
 
 APP = 'dev.orca.app'
 ROOT = Path(__file__).resolve().parents[3]
+
+
+def apk_version(apk):
+    xml = subprocess.check_output(['apkanalyzer', 'manifest', 'print', str(apk)], timeout=30)
+    manifest = ElementTree.fromstring(xml)
+    android = '{http://schemas.android.com/apk/res/android}'
+    if manifest.get('package') != APP:
+        raise RuntimeError(f'Expected an APK for {APP}')
+    # Android checks the long version code and, on ties, the base revision code.
+    return (int(manifest.get(android + 'versionCodeMajor', '0')),
+            int(manifest.attrib[android + 'versionCode']),
+            int(manifest.get(android + 'revisionCode', '0')))
 
 
 class Device:
@@ -78,11 +91,25 @@ class Device:
     def press(self, pattern):
         self.tap(self.wait(pattern, clickable=True)[0])
 
-    def installed_hash(self, user):
+    def installed_path(self, user):
         paths = self.shell(f'pm path --user {user} {APP}').splitlines()
         if len(paths) != 1 or not paths[0].startswith('package:'):
             raise RuntimeError('Expected a single installed APK')
-        return self.shell('sha256sum ' + paths[0].removeprefix('package:'), timeout=60).split()[0]
+        return paths[0].removeprefix('package:')
+
+    def installed_hash(self, user):
+        return self.shell('sha256sum ' + self.installed_path(user), timeout=60).split()[0]
+
+    def installed_user(self, owner):
+        # One installed user is enough to back up the code shared by all users.
+        users = re.findall(r'^\s*UserInfo\{(\d+):', self.shell('pm list users'), re.MULTILINE)
+        if str(owner) not in users:
+            raise RuntimeError('Could not enumerate Android users')
+        for user in users:
+            packages = self.shell(f'pm list packages --user {user} {APP}').splitlines()
+            if f'package:{APP}' in packages:
+                return int(user)
+        return None
 
     def replace(self, apk):
         output = self.command('install', '-r', '--user', str(self.user), str(apk), timeout=240)
@@ -95,17 +122,18 @@ class Device:
     def install(self, apk):
         # Updating an APK changes its code for all Android users. Restore the previous binary,
         # never clear the owner's storage, and only pair inside our ephemeral test user.
+        candidate = apk_version(apk)
         owner = int(self.shell('am get-current-user'))
-        paths = self.shell(f'pm list packages -f --user {owner} {APP}').splitlines()
-        package = next((p[8:-len(APP)-1] for p in paths if p.endswith('=' + APP)), None)
-        if package and len(self.shell(f'pm path --user {owner} {APP}').splitlines()) != 1:
-            raise RuntimeError('Use an emulator with a single APK, not a split install')
+        installed = self.installed_user(owner)
         backup = self.output / 'previous.apk'
-        if package:
-            self.command('pull', package, str(backup), timeout=90)
+        if installed is not None:
+            self.command('pull', self.installed_path(installed), str(backup), timeout=90)
             with backup.open('rb') as stream:
                 original = hashlib.file_digest(stream, 'sha256').hexdigest()
-            assert self.installed_hash(owner) == original, 'Incomplete backup'
+            assert self.installed_hash(installed) == original, 'Incomplete backup'
+            previous = apk_version(backup)
+            if candidate != previous:
+                raise RuntimeError(f'Cannot safely replace {previous} with {candidate}. Use a clean emulator.')
         created = self.shell('pm create-user --for-testing --ephemeral OrcaUI')
         if not created.startswith('Success:'):
             raise RuntimeError(created)
@@ -128,17 +156,17 @@ class Device:
         finally:
             try:
                 # The installer can commit even when adb times out waiting for its response.
-                if package and self.installed_hash(owner) != original:
+                if installed is not None and self.installed_hash(installed) != original:
                     self.replace(backup)
             finally:
                 self.shell(f'am switch-user -w {owner}', timeout=120)
                 self.shell('wm dismiss-keyguard')
                 assert int(self.shell('am get-current-user')) == owner
-            if package:
-                assert self.installed_hash(owner) == original, 'Original APK was not restored'
+            if installed is not None:
+                assert self.installed_hash(installed) == original, 'Original APK was not restored'
                 backup.unlink()
             else:
-                assert not self.shell(f'pm list packages --user {owner} {APP}'), 'Unexpected owner install'
+                assert self.installed_user(owner) is None, 'Unexpected persistent install'
             print('Restored emulator user and verified original package state', flush=True)
 
 

@@ -26,11 +26,9 @@ class Emulator(Device):
             return str(self.current)
         if command == 'pm list users':
             return 'Users:\n\tUserInfo{0:Owner:4c13} running\n\tUserInfo{10:Second:400}'
-        if command == f'pm list packages --user 0 {APP}':
-            return f'package:{APP}' if 0 in self.installed else ''
         for user in (0, 10, 11):
-            if command == f'pm list packages -f --user {user} {APP}':
-                return f'package:/data/base.apk={APP}' if user in self.installed else ''
+            if command == f'pm list packages --user {user} {APP}':
+                return f'package:{APP}' if user in self.installed else f'package:{APP}.dev'
             if command == f'pm path --user {user} {APP}' and user in self.installed:
                 return 'package:/data/base.apk'
         if command == 'sha256sum /data/base.apk':
@@ -89,6 +87,12 @@ class InstallTests(unittest.TestCase):
         self.device.installed = {10}
         self.candidate = manifest(code=43)
         self.assert_refused()
+
+    def test_unknown_user_list_fails_closed(self):
+        self.device.current = 12
+        with self.assertRaises(RuntimeError), self.device.install(self.apk):
+            self.fail('Unverified user list')
+        self.assertEqual(self.device.mutations, [])
 
     def test_wrong_package_even_on_empty_device(self):
         self.device.installed.clear()
