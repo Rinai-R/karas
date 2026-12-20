@@ -26,7 +26,12 @@ it('applies the new terminal surface only to new profiles and preserves explicit
     terminalThemeDark: 'Obsidian Frost',
     terminalLineHeight: 1.4,
     terminalBackgroundOpacity: 0.92,
-    terminalFontFamily: 'Maple Mono NF',
+    terminalFontFamily:
+      process.platform === 'win32'
+        ? 'Cascadia Mono'
+        : process.platform === 'linux'
+          ? 'DejaVu Sans Mono'
+          : 'SF Mono',
     windowMaterial: 'blur'
   })
   const custom = {
