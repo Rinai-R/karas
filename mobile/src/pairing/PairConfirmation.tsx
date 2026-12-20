@@ -69,7 +69,7 @@ export function PairConfirmation({
       : offer?.scope === 'runtime'
         ? t(
             'app.pairScan.runtimeAccessLink',
-            'This link is for another Orca app. Scan the code in Settings → Mobile on your computer, or run orca pair --mobile on your server.'
+            'This link is for another Karas app. Scan the code in Settings → Mobile on your computer, or run karas pair --mobile on your server.'
           )
         : !peerIdentity?.fingerprint || (remote && Platform.OS === 'web')
           ? t('connection.pairConfirmState.invalidCode', 'Not a valid pairing code')

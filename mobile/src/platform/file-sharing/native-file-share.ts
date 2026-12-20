@@ -1,4 +1,4 @@
-import { shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
+import { shareFile } from '../../../modules/karas-mobile-web-shell/src/index'
 import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
@@ -12,7 +12,7 @@ export function createNativeFileSharer(
   isFocused: () => boolean
 ) {
   const handoff = createNativeHostFileHandoff({
-    folder: 'orca-file-share',
+    folder: 'karas-file-share',
     noun: 'file',
     outdatedHostCode: 'native_file_host_outdated',
     allowEmpty: true,

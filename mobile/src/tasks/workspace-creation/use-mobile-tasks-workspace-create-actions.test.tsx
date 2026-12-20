@@ -22,7 +22,7 @@ vi.mock('../../platform/haptics/haptics', () => ({
   triggerSuccess: () => {}
 }))
 
-const TASK_URL = 'https://github.com/stablyai/orca/issues/57398'
+const TASK_URL = 'https://github.com/karas/karas/issues/57398'
 const HOST_ID = 'host-1'
 
 const DRAFT_LAUNCH_CAPABILITIES = [
@@ -50,7 +50,7 @@ const taskItem: Extract<ActionableTaskItem, { provider: 'github' }> = {
     updatedAt: '2026-12-05T00:00:00Z',
     author: null,
     repoId: 'repo-1',
-    repoName: 'orca'
+    repoName: 'karas'
   }
 }
 
@@ -95,7 +95,7 @@ function mountCreateActions(overrides: {
   const noop = () => {}
   const repo = {
     id: 'repo-1',
-    displayName: 'orca',
+    displayName: 'karas',
     ...(overrides.executionHostId ? { executionHostId: overrides.executionHostId } : {})
   }
   let actions!: ReturnType<typeof useMobileTasksWorkspaceCreateActions>
@@ -375,7 +375,7 @@ describe('useMobileTasksWorkspaceCreateActions hosted review start point', () =>
     updatedAt: '2026-12-05T00:00:00Z',
     author: null,
     repoId: 'repo-1',
-    repoName: 'orca',
+    repoName: 'karas',
     branchName: 'feature/login-fix',
     baseRefName: 'develop',
     isCrossRepository: false

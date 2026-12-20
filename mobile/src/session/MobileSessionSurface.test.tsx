@@ -64,7 +64,7 @@ vi.mock('lucide-react-native', () => ({
   PanelLeftOpen: 'Open',
   Plus: 'Plus'
 }))
-vi.mock('../../modules/orca-glass/src', () => ({ GlassTarget: 'GlassTarget' }))
+vi.mock('../../modules/karas-glass/src', () => ({ GlassTarget: 'GlassTarget' }))
 vi.mock('./mobile-session-styles', () => ({ stylesSheet: {} }))
 vi.mock('../theme/themed-styles', () => ({
   themedStyleSheet: () => ({}),

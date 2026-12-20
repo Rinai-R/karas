@@ -1,10 +1,17 @@
 // Bare expo-notifications defaults to sandbox entitlements while non-dev push-token.ts reports production, silently losing TestFlight/App Store pushes.
 // Derive APNs mode from release workflow env; Expo still supplies app.json, including Fastlane version/buildNumber rewrites, for everything else.
 const APS_ENVIRONMENT =
-  process.env.ORCA_IOS_APS_ENVIRONMENT === 'production' ? 'production' : 'development'
+  process.env.KARAS_IOS_APS_ENVIRONMENT === 'production' ? 'production' : 'development'
 
 module.exports = ({ config }) => ({
   ...config,
+  // Firebase clients are tied to a registered Android package. Supply the matching file at build time.
+  android: {
+    ...config.android,
+    ...(process.env.KARAS_GOOGLE_SERVICES_FILE
+      ? { googleServicesFile: process.env.KARAS_GOOGLE_SERVICES_FILE }
+      : {})
+  },
   // `expo run` installs a dev-client build cached for the current native fingerprint instead of
   // rebuilding; scripts/native-client.mjs populates the cache.
   buildCacheProvider: { plugin: './scripts/native-build-cache.cjs' },

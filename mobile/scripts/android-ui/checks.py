@@ -28,7 +28,7 @@ def controls(xml):
     root = ElementTree.fromstring(xml[:xml.index('</hierarchy>') + len('</hierarchy>')])
     result = []
     for node in root.iter('node'):
-        if node.get('package') != 'dev.orca.app':
+        if node.get('package') != 'dev.karas.app':
             continue
         label = node.get('content-desc') or node.get('text') or ''
         bounds = list(map(int, re.findall(r'-?\d+', node.get('bounds'))))

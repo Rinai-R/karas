@@ -10,7 +10,7 @@ import {
   type HostInstance
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { GlassTarget } from '../../modules/orca-glass/src'
+import { GlassTarget } from '../../modules/karas-glass/src'
 import { GlassSurface } from '../components/glass/GlassSurface'
 import { MotionPressable } from '../components/MotionPressable'
 import { NavBar } from '../components/nav-bar/NavBar'

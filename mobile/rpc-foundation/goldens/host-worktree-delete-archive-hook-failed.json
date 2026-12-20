@@ -165,7 +165,7 @@
               "$rpc": "null"
             },
             "setupRunPolicy": "run-by-default",
-            "source": "orca.yaml"
+            "source": "karas.yaml"
           }
         }
       }
@@ -573,7 +573,7 @@
               "$rpc": "null"
             },
             "setupRunPolicy": "run-by-default",
-            "source": "orca.yaml"
+            "source": "karas.yaml"
           }
         }
       }

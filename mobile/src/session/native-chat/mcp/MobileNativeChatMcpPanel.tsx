@@ -10,7 +10,7 @@ import {
   agentSessionMcpShownStatus,
   agentSessionMcpServerDisplayName,
   groupAgentSessionMcpServers,
-  ORCA_MCP_SOURCE
+  KARAS_MCP_SOURCE
 } from '../../../../../src/shared/agent-session/view/agent-session-mcp-server-presentation'
 import { MobileSwitch } from '../../../components/controls/MobileSwitch'
 import type { Translate } from '../../../i18n/mobile-i18n'
@@ -45,7 +45,7 @@ export type MobileNativeChatMcpPanelProps = AgentSessionMcpPanelState & {
   onManage?: (() => void) | null
   /** The chat's agent, as the header names it. */
   agentLabel: string
-  /** Opens Orca's own sign-in to a server it signs in to itself. */
+  /** Opens Karas's own sign-in to a server it signs in to itself. */
   signInWithOrca?: (server: AgentSessionMcpServer) => void
   /** The server list's cap, so the tray and composer stay on screen above the keyboard. */
   listMaxHeight: number
@@ -145,7 +145,7 @@ function McpServerList(props: MobileNativeChatMcpPanelProps & { t: Translate }) 
   const styles = useThemedStyles(stylesSheet)
   const { servers, t } = props
   const groups = groupAgentSessionMcpServers(servers)
-  const withOrca = groups.some((group) => group.source === ORCA_MCP_SOURCE)
+  const withOrca = groups.some((group) => group.source === KARAS_MCP_SOURCE)
   return (
     <ScrollView
       style={[styles.list, { maxHeight: props.listMaxHeight }]}
@@ -155,7 +155,7 @@ function McpServerList(props: MobileNativeChatMcpPanelProps & { t: Translate }) 
     >
       {groups.map((group) => (
         <View key={group.source ?? ''}>
-          {/* Servers the agent reports no source for are its own; under Orca's, say whose. */}
+          {/* Servers the agent reports no source for are its own; under Karas's, say whose. */}
           {group.source === null && !withOrca ? null : (
             <Text style={[trayStripStyles.groupLabel, styles.groupLabel]}>
               {group.source === null ? props.agentLabel : mobileMcpSourceLabel(group.source, t)}
@@ -175,7 +175,7 @@ function McpHostUpdateNotice({ t }: { t: Translate }) {
   const target = useHostUpdateNoticeTarget()
   return (
     <Notice
-      text={t('chat.mcp.needsNewerOrca', 'Update Orca on {{host}} to manage MCP servers here.', {
+      text={t('chat.mcp.needsNewerOrca', 'Update Karas on {{host}} to manage MCP servers here.', {
         host: target.name
       })}
       action={
@@ -213,7 +213,7 @@ function McpServerRow({
   const mine = pending !== null && pending.server === server.name ? pending : null
   const signingIn = signIn?.server === server.name ? signIn : null
   const busy = pending !== null
-  const withOrca = server.orca?.signsIn ? signInWithOrca : undefined
+  const withOrca = server.karas?.signsIn ? signInWithOrca : undefined
   const action =
     signingIn === null && (server.canSignIn || withOrca) && server.status === 'needs-auth'
       ? ({ action: 'signIn', server: server.name } as const)

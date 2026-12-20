@@ -15,7 +15,7 @@ export function mobileConnectionPathLabel(path: MobileConnectionPath, t: Transla
     return t('connection.connectionPathLabel.encryptedRelay', 'Encrypted relay')
   }
   if (path === 'relay') {
-    return 'Orca Relay'
+    return 'Karas Relay'
   }
   return path === 'tailscale'
     ? t('connection.connectionPathLabel.directTailscale', 'Direct · Tailscale')

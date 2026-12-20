@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react'
 import { View, Text } from 'react-native'
-import { Globe } from 'lucide-react-native'
 import Svg, { Path } from 'react-native-svg'
 import { OrcaLogo } from '../components/icons/OrcaLogo'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
@@ -19,15 +18,6 @@ function GithubIcon({ size = 16, color }: { size?: number; color?: string }) {
   )
 }
 
-function XIcon({ size = 16, color }: { size?: number; color?: string }) {
-  const colors = useMobileColors()
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill={color ?? colors.textSecondary}>
-      <Path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
-    </Svg>
-  )
-}
-
 export default function AboutScreen({
   onBack,
   openExternal,
@@ -41,7 +31,6 @@ export default function AboutScreen({
   children?: ReactNode
 }) {
   const t = useMobileTranslation()
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const [error, setError] = useState(false)
   const openLink = (url: string) => {
@@ -53,7 +42,7 @@ export default function AboutScreen({
     <SettingsScreen title={t('settings.aboutScreen.title', 'About')} onBack={onBack}>
       <View style={styles.brand}>
         <OrcaLogo size={28} />
-        <Text style={styles.brandName}>Orca</Text>
+        <Text style={styles.brandName}>Karas</Text>
         <Text style={styles.brandSub}>
           {t('settings.aboutScreen.tagline', 'Open-source agent IDE for 100x builders')}
         </Text>
@@ -61,25 +50,11 @@ export default function AboutScreen({
 
       <SettingsSection first separatorInset={LIST_LEADING_INSET}>
         <ListRow
-          key="website"
-          title="orca.dev"
-          leading={<Globe size={18} color={colors.textSecondary} />}
-          accessibilityLabel={t('settings.aboutScreen.website', 'Orca website')}
-          onPress={() => openLink('https://orca.dev')}
-        />
-        <ListRow
           key="source"
-          title="stablyai/orca"
+          title="Rinai-R/orca"
           leading={<GithubIcon size={18} />}
-          accessibilityLabel={t('settings.aboutScreen.sourceCode', 'Orca source code')}
-          onPress={() => openLink('https://github.com/stablyai/orca')}
-        />
-        <ListRow
-          key="social"
-          title="@orca_build"
-          leading={<XIcon size={18} />}
-          accessibilityLabel={t('settings.aboutScreen.socialProfile', 'Orca on X')}
-          onPress={() => openLink('https://x.com/orca_build')}
+          accessibilityLabel={t('settings.aboutScreen.sourceCode', 'Karas source code')}
+          onPress={() => openLink('https://github.com/Rinai-R/orca')}
         />
       </SettingsSection>
 

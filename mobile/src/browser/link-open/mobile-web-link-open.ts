@@ -4,7 +4,7 @@ import { isLoopbackHttpUrl } from '../../../../src/shared/workspace/ports/localh
 
 /**
  * Where a web link tapped in terminal output or chat opens. The phone's browser stands in
- * wherever no Orca browser tab can open (see useOpenUrlInOrca).
+ * wherever no Karas browser tab can open (see useOpenUrlInOrca).
  */
 export function openMobileWebLink(
   url: string,
@@ -17,7 +17,7 @@ export function openMobileWebLink(
     openInOrca(url)
   } else if (mode === 'ask') {
     ask(url)
-  } else if (mode === 'orca-browser' && openInOrca) {
+  } else if (mode === 'karas-browser' && openInOrca) {
     openInOrca(url)
   } else {
     openExternalLink(url)

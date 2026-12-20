@@ -76,7 +76,7 @@ export function MobileHomeHostList(props: {
         <Text style={styles.note}>
           {t(
             'home.computers.routing',
-            'Orca connects directly over Wi-Fi or Tailscale. If a direct connection fails, it can use a relay when your computer has one configured.'
+            'Karas connects directly over Wi-Fi or Tailscale. If a direct connection fails, it can use a relay when your computer has one configured.'
           )}
         </Text>
       </View>

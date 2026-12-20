@@ -25,6 +25,6 @@ vi.mock('react-native-reanimated', () => ({
 vi.mock('./src/platform/accessibility/use-reduced-motion', () => ({ useReduceMotion: () => false }))
 
 // The reserved-regions module is iOS-only native code; tests run as a platform without it.
-vi.mock('./modules/orca-reserved-regions/src', () => ({ OrcaReservedRegions: null }))
+vi.mock('./modules/karas-reserved-regions/src', () => ({ KarasReservedRegions: null }))
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })

@@ -115,7 +115,7 @@ export function MobileHomeBotsTab(props: {
   const header = (
     <MobileHomeTabHeader
       large
-      title={t('home.title', 'Orca')}
+      title={t('home.title', 'Karas')}
       tabTitle={tabTitle}
       subtitle={
         paired ? (

@@ -2,7 +2,7 @@ import {
   canPresentDocument,
   presentDocument,
   presentPdf
-} from '../../../modules/orca-mobile-web-shell/src/index'
+} from '../../../modules/karas-mobile-web-shell/src/index'
 import {
   documentViewParamsSchema,
   pdfViewParamsSchema
@@ -41,7 +41,7 @@ export function createNativePdfViewer(
   isFocused: () => boolean
 ) {
   const handoff = createNativeHostFileHandoff({
-    folder: 'orca-pdf',
+    folder: 'karas-pdf',
     noun: 'PDF',
     outdatedHostCode: 'native_pdf_host_outdated',
     allowEmpty: false,
@@ -66,7 +66,7 @@ export function createNativeDocumentViewer(
   isFocused: () => boolean
 ) {
   const handoff = createNativeHostFileHandoff({
-    folder: 'orca-document',
+    folder: 'karas-document',
     noun: 'document',
     outdatedHostCode: 'native_file_host_outdated',
     allowEmpty: false,

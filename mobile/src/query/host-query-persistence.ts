@@ -214,7 +214,9 @@ export function createHostQueryPersistence(
 
   function familyOf(queryKey: readonly unknown[]): string | null {
     const [scope, hostId, family] = queryKey
-    return scope === 'orca' && hostId === store.hostId && typeof family === 'string' ? family : null
+    return scope === 'karas' && hostId === store.hostId && typeof family === 'string'
+      ? family
+      : null
   }
 
   // Applied only to a key still empty: a live answer that landed first always wins. `after` is the boot

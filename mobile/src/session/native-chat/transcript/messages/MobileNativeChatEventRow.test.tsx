@@ -54,8 +54,13 @@ it('large text hides the preview until the row opens', () => {
 it('renders a green check badge for passed and a red X badge for failed', () => {
   act(() => {
     renderer = create(
-      <MobileNativeChatEventRow icon={null} badge="passed" label="CI green on orca#3" fontScale={1}>
-        CI green on orca#3
+      <MobileNativeChatEventRow
+        icon={null}
+        badge="passed"
+        label="CI green on karas#3"
+        fontScale={1}
+      >
+        CI green on karas#3
       </MobileNativeChatEventRow>
     )
   })
@@ -67,10 +72,10 @@ it('renders a green check badge for passed and a red X badge for failed', () => 
       <MobileNativeChatEventRow
         icon={null}
         badge="failed"
-        label="CI failing on orca#3"
+        label="CI failing on karas#3"
         fontScale={1}
       >
-        CI failing on orca#3
+        CI failing on karas#3
       </MobileNativeChatEventRow>
     )
   })

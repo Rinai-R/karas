@@ -4,7 +4,7 @@ import { mobileSettingsMenuGroups } from './mobile-settings-menu-items'
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
-    getItem: async (key: string) => (key === 'orca:defaultSessionView' ? 'terminal' : null)
+    getItem: async (key: string) => (key === 'karas:defaultSessionView' ? 'terminal' : null)
   }
 }))
 

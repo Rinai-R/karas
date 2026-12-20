@@ -36,7 +36,7 @@ def test(device, host):
     def check_tabs(index, name):
         _, nodes = device.wait('^设置$')
         tabs = dock(nodes, width, height, index)
-        assert any(n.top < height * .24 and n.label == ['Orca', '电脑', '自动化', '设置'][index] for n in nodes), f'Wrong page for tab {index}'
+        assert any(n.top < height * .24 and n.label == ['Karas', '电脑', '自动化', '设置'][index] for n in nodes), f'Wrong page for tab {index}'
         frame = rgb(device.snapshot(name), width, height)
         canvas(frame, width, height, .16, .87)
         selection(frame, width, tabs, index)

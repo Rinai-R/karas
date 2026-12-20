@@ -55,8 +55,8 @@ import { triggerError, triggerSelection } from '../../../platform/haptics/haptic
 type ListedCli = { row: AgentCliUpdateHostRow; updatedTo: string | undefined }
 
 /**
- * The computer's Orca version and, when the computer lets a phone update them, its agent CLIs that
- * have a newer release. With nothing to update it is the plain "Orca version" row.
+ * The computer's Karas version and, when the computer lets a phone update them, its agent CLIs that
+ * have a newer release. With nothing to update it is the plain "Karas version" row.
  */
 export function HostUpdatesSection(props: {
   hostId: string
@@ -64,7 +64,7 @@ export function HostUpdatesSection(props: {
   client: RpcClient | null
   online: boolean
   showToast: (message: string) => void
-  /** Arrived from a "needs a newer Orca" notice: open the update, or say how to update. */
+  /** Arrived from a "needs a newer Karas" notice: open the update, or say how to update. */
   openUpdate?: boolean
 }) {
   const t = useMobileTranslation()
@@ -79,10 +79,10 @@ export function HostUpdatesSection(props: {
   const [failureAgent, setFailureAgent] = useState<AgentCliUpdateAgent | null>(null)
   const connections = useRpcClientContext()
   const orcaUpdates = hostCapabilities.includes(REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY)
-  const orca = useHostOrcaUpdate(hostId)
+  const karas = useHostOrcaUpdate(hostId)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const installed = orca.snapshot?.appVersion ?? desktopAppVersion
-  const offered = offeredOrcaVersion(orca.snapshot)
+  const installed = karas.snapshot?.appVersion ?? desktopAppVersion
+  const offered = offeredOrcaVersion(karas.snapshot)
   const servers = useHostServerUpdates({
     hostId,
     client,
@@ -109,9 +109,9 @@ export function HostUpdatesSection(props: {
       }
     }, [cliUpdates, orcaUpdates, online, client, hostId])
   )
-  const updatedTo = orca.entry?.phase === 'updated' ? orca.entry.currentVersion : null
+  const updatedTo = karas.entry?.phase === 'updated' ? karas.entry.currentVersion : null
   const { showToast } = props
-  const foundCurrent = orca.entry?.phase === 'current'
+  const foundCurrent = karas.entry?.phase === 'current'
   // Found already current (another client updated it): nothing to announce, so nothing to keep once
   // the sheet is closed, whenever that check came back.
   useEffect(() => {
@@ -190,15 +190,15 @@ export function HostUpdatesSection(props: {
 
   // A sheet under way keeps its row, even once the computer stops offering the version; a failed one
   // only while the computer is still short of that version, so it never hides a newer offer.
-  const entryTarget = orca.entry?.targetVersion ?? null
+  const entryTarget = karas.entry?.targetVersion ?? null
   const entryOutstanding =
-    orca.entry !== null &&
-    orca.entry.phase !== 'updated' &&
-    orca.entry.phase !== 'current' &&
-    (orca.entry.phase !== 'failed' ||
+    karas.entry !== null &&
+    karas.entry.phase !== 'updated' &&
+    karas.entry.phase !== 'current' &&
+    (karas.entry.phase !== 'failed' ||
       (entryTarget !== null && !hasReachedAppVersion(installed ?? '', entryTarget)))
   const latest = entryOutstanding ? entryTarget : offered
-  const support = orca.snapshot?.support ?? hostUpdateSupport
+  const support = karas.snapshot?.support ?? hostUpdateSupport
   const automatic = canUpdateOrcaFromPhone(hostCapabilities, support)
   const orcaDue = latest !== null && latest !== installed
   // A finished update is settled by the toast that says so, once the sheet is closed.
@@ -207,7 +207,7 @@ export function HostUpdatesSection(props: {
     <HostOrcaUpdateSheet
       visible={sheetOpen}
       hostName={props.hostName}
-      update={orca}
+      update={karas}
       online={online}
       onClose={closeSheet}
       onDownload={() => void downloadHostOrcaUpdate(connections, hostId, props.hostName)}
@@ -217,7 +217,7 @@ export function HostUpdatesSection(props: {
   )
   const openSheet = () => {
     // A failure the computer has since moved past would hide the newer offer this row shows.
-    if (orca.entry?.phase === 'failed' && !entryOutstanding) {
+    if (karas.entry?.phase === 'failed' && !entryOutstanding) {
       discardHostOrcaUpdate(hostId)
     }
     setSheetOpen(true)
@@ -240,11 +240,11 @@ export function HostUpdatesSection(props: {
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
     (props.openUpdate &&
-    (!automatic || (!orcaDue && orca.snapshot?.status.state !== 'not-available'))
-      ? t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
+    (!automatic || (!orcaDue && karas.snapshot?.status.state !== 'not-available'))
+      ? t('host.edit.updateStepsDesktop', 'On the computer, open Karas and check for updates.')
       : null)
   if (listed.length === 0 && !orcaDue && !servers.anyDue) {
-    const upToDate = orca.snapshot?.status.state === 'not-available'
+    const upToDate = karas.snapshot?.status.state === 'not-available'
     return (
       <>
         <SettingsSection
@@ -252,7 +252,7 @@ export function HostUpdatesSection(props: {
         >
           <ListRow
             key="version"
-            title={t('host.edit.orcaVersion', 'Orca version')}
+            title={t('host.edit.orcaVersion', 'Karas version')}
             value={installed ?? undefined}
           />
         </SettingsSection>
@@ -286,7 +286,7 @@ export function HostUpdatesSection(props: {
           ) : undefined
         }
         footer={
-          // How to update Orca stays when a CLI update finishes beside it.
+          // How to update Karas stays when a CLI update finishes beside it.
           updateSteps && anyDone ? (
             <>
               <SettingsNote>{updateSteps}</SettingsNote>
@@ -301,8 +301,8 @@ export function HostUpdatesSection(props: {
       >
         {installed ? (
           <ListRow
-            key="orca"
-            title={t('host.updates.orca', 'Orca')}
+            key="karas"
+            title={t('host.updates.karas', 'Karas')}
             leading={<OrcaLogo size={13} />}
             subtitle={
               orcaDue
