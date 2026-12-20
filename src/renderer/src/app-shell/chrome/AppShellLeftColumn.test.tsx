@@ -29,7 +29,7 @@ function Host(): React.JSX.Element {
     <AppShellLeftColumn
       layout={layout}
       titlebarLeftControls={<div />}
-      rail={<div />}
+      rail={<div data-rail-probe="" />}
       list={<ListProbe />}
     />
   )
@@ -88,12 +88,17 @@ it('keeps the list instance when a list command leaves a rail page with the list
   // The Board-command case: main moves the list from a sibling into the column as the list opens.
   const container = start({ activeView: 'terminal', sidebarOpen: false })
   act(() => useAppStore.getState().openTaskPage())
+  const list = container.querySelector('[data-left-column-list] [data-list-probe]')
+  expect(list).not.toBeNull()
+  expect(container.querySelector('[data-rail-probe]')).not.toBeNull()
   act(() => {
     showWorkspaceListThen(useAppStore)
   })
   expect(useAppStore.getState()).toMatchObject({ activeView: 'terminal', sidebarOpen: true })
   expect(mounts).toBe(1)
-  expect(probeInColumn(container)).toBe(true)
+  expect(container.querySelector('[data-rail-probe]')).toBeNull()
+  expect(container.querySelector('[data-app-left-column] [data-list-probe]')).toBe(list)
+  expect(list?.closest('.w-0, .hidden, [hidden]')).toBeNull()
 })
 
 it('keeps the list instance from an active workspace to a rail page with the list saved open', () => {

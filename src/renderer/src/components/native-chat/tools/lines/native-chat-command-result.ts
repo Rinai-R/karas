@@ -1,3 +1,4 @@
+import { stripBoundedTextMarker } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { stripAnsiEscapeSequences } from '../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 
 // Match summary lines, not per-file annotations, test suite counts or prose containing a number.
@@ -9,6 +10,10 @@ const GO_PACKAGE = /^(ok|FAIL)\s+\S+\s+(?:[\d.]+s|\(cached\)|\[build failed\])$/
 const EXIT = /^(?:(?:Process|Command) exited with code|exit (?:code|status):?)\s+(-?\d+)$/i
 
 export function commandResult(output: string, exitCode: number | undefined, failed: boolean) {
+  // Saved sessions can carry a clipped prefix without a fetchable full-output ID.
+  if (stripBoundedTextMarker(output).truncated) {
+    return { exitCode, summary: null }
+  }
   let passed = 0
   let failures = 0
   let packagesPassed = 0
