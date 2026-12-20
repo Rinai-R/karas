@@ -1,6 +1,8 @@
 import { useRef, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, View, Text } from 'react-native'
-import { Edit3, Trash2, type LucideIcon } from 'lucide-react-native'
+import { ActivityIndicator, View, Text } from 'react-native'
+import { Edit3, Trash2, X, type LucideIcon } from 'lucide-react-native'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { MotionPressable } from '../MotionPressable'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -97,6 +99,7 @@ export function ActionSheetContent({
   onClose
 }: ContentProps) {
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const groups = (
     actions.some((action) => action.group !== undefined)
@@ -144,17 +147,31 @@ export function ActionSheetContent({
         </View>
       ) : (
         (title || message) && (
-          <View style={styles.header}>
-            {title ? (
-              <Text
-                style={styles.title}
-                numberOfLines={1}
-                accessibilityLabel={titleAccessibilityLabel}
+          <View style={[styles.header, styles.subjectHeader]}>
+            <View style={styles.subjectText}>
+              {title ? (
+                <Text
+                  style={styles.title}
+                  numberOfLines={2}
+                  accessibilityRole="header"
+                  accessibilityLabel={titleAccessibilityLabel}
+                >
+                  {title}
+                </Text>
+              ) : null}
+              {message ? <Text style={styles.message}>{message}</Text> : null}
+            </View>
+            {onClose && !cancelLabel ? (
+              <MotionPressable
+                accessibilityRole="button"
+                accessibilityLabel={t('common.close', 'Close')}
+                onPress={onClose}
+                hitSlop={6}
+                style={styles.close}
               >
-                {title}
-              </Text>
+                <X size={18} color={colors.textPrimary} />
+              </MotionPressable>
             ) : null}
-            {message ? <Text style={styles.message}>{message}</Text> : null}
           </View>
         )
       )}
@@ -180,8 +197,8 @@ export function ActionSheetContent({
                 leading={
                   action.renderIcon?.() ?? (
                     <Icon
-                      size={16}
-                      color={action.destructive ? colors.statusRed : colors.textSecondary}
+                      size={18}
+                      color={action.destructive ? colors.statusRed : colors.textPrimary}
                     />
                   )
                 }
@@ -190,7 +207,8 @@ export function ActionSheetContent({
                     <ActivityIndicator size="small" color={colors.textSecondary} />
                   ) : undefined
                 }
-                selected={action.checked ? true : undefined}
+                selected={action.checked}
+                emphasis="content"
                 navigates={action.navigates}
                 destructive={action.destructive}
                 disabled={action.disabled}
@@ -210,13 +228,14 @@ export function ActionSheetContent({
         <ListGroup
           style={centered ? styles.titledGroup : groups.length > 0 ? styles.laterGroup : undefined}
         >
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             onPress={onClose}
-            style={({ pressed }) => [styles.cancelRow, pressed && styles.cancelPressed]}
+            rowFill={colors.translucentFill}
+            style={styles.cancelRow}
           >
             <Text style={styles.cancelLabel}>{cancelLabel}</Text>
-          </Pressable>
+          </MotionPressable>
         </ListGroup>
       ) : null}
     </>
@@ -294,18 +313,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     paddingBottom: spacing.sm
   },
-  // Centred like an iOS action sheet's title.
-  title: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: colors.textSecondary,
-    textAlign: 'center'
-  },
-  message: {
-    fontSize: typography.metaSize,
-    color: colors.textMuted,
-    marginTop: 2,
-    textAlign: 'center'
+  title: { ...type.detailTitle, color: colors.textPrimary },
+  message: { fontSize: typography.metaSize, color: colors.textSecondary, marginTop: 2 },
+  close: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.pill,
+    backgroundColor: colors.translucentFill,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
   subjectHeader: {
     flexDirection: 'row',
@@ -335,6 +351,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   laterGroup: { marginTop: spacing.md },
   // A ListRow's 48 pt and 15 pt title, centred: the row answers the sheet rather than naming a thing.
   cancelRow: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  cancelPressed: { backgroundColor: colors.translucentFill },
   cancelLabel: { fontSize: 15, color: colors.textPrimary }
 }))

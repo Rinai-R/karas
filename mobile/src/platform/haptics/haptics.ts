@@ -6,13 +6,13 @@ import * as Haptics from 'expo-haptics'
  *
  * | role | kind | events |
  * |---|---|---|
- * | pick / toggle | selection | switch, segmented, radio/checkbox, picker row, slider step, reorder slot, session tab switch (user's own), folder expand, ask option pick |
+ * | pick / toggle | selection | switch, segmented, radio/checkbox, picker row, slider step, reorder slot, Home or session tab change, folder expand, ask option pick |
  * | send starts | selection | every host write when it actually starts (chat send/stop/answer/permission, git workflow, stage, PR writes, notes, file ops, resume/handoff, terminal create, workspace/PR create, pairing QR decode) |
  * | snap / commit | edgeBump | tabs sidebar commit, swipe-row threshold, reorder drop, dictation recording begins, scroll edge |
  * | long press / destructive confirm | mediumImpact | every long-press menu, reorder pickup, delete/discard confirm press |
  * | failure / refusal | error | every failure, incl. pairing, diff send, name sheet, copy failure |
  * | outcome | success | only PR create, PR merge, workspace/folder create, pairing complete |
- * | silent | — | copy, tap-opened menus, sheet drag-dismiss, side panel, Home tab bar, success of other writes, dictation auto-stop |
+ * | silent | — | copy, tap-opened menus, sheet drag-dismiss, side panel, success of other writes, dictation auto-stop |
  *
  * Rules: same frame as the visual (fire before the await, not after); one per semantic event;
  * never the only feedback. Prefer `useMobilePendingControl` / `MobilePendingButton` (they tick at

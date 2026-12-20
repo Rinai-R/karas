@@ -57,9 +57,6 @@ vi.mock('../../bots/MobileBotAvatar', () => ({ MobileBotAvatar: () => null }))
 vi.mock('../../bots/use-open-bot-home', () => ({ botPlaceClient: vi.fn() }))
 vi.mock('../../mobile-web-shell/MobileWebShellScreen', () => ({ MobileWebShellScreen: () => null }))
 vi.mock('../../mobile-web-shell/routing/shell-screen-route', () => ({ shellScreenRoute: vi.fn() }))
-vi.mock('../../platform/keyboard/keyboard-occlusion', () => ({
-  useSoftKeyboard: () => ({ visible: false })
-}))
 vi.mock('../../bots/MobileBotsSectionHeader', () => ({ MobileBotsListEnd: () => null }))
 vi.mock('../../components/list/ListGroup', () => ({
   ListGroup: 'View',

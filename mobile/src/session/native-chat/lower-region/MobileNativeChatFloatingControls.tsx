@@ -42,8 +42,13 @@ export function MobileNativeChatFloatingControls({
   const scale = reducedMotion ? 1 : shown.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] })
   return (
     <>
-      {/* Bottom edge fades into the canvas above the composer; top stays open so the backdrop glow never clips. */}
-      {canvasFades ? <MobileEdgeFade edge="bottom" color={colors.backdropBottom} /> : null}
+      {/* The fades fit inside the list's resting padding. Only rows scrolling through it are veiled. */}
+      {canvasFades ? (
+        <>
+          <MobileEdgeFade edge="top" color={colors.bgBase} />
+          <MobileEdgeFade edge="bottom" color={colors.bgBase} />
+        </>
+      ) : null}
       <View pointerEvents="box-none" style={styles.floatingControls}>
         <Animated.View
           pointerEvents={showJumpToTail ? 'box-none' : 'none'}
@@ -60,11 +65,9 @@ export function MobileNativeChatFloatingControls({
             disabled={!showJumpToTail}
             focusable={showJumpToTail}
             style={({ pressed }) => [styles.fab, pressed && { opacity: feedback.pressedOpacity }]}
-            // A 44 pt target around the 38 pt button.
-            hitSlop={3}
             onPress={onJumpToTail}
           >
-            <ArrowDown size={18} color={colors.textPrimary} strokeWidth={2.2} />
+            <ArrowDown size={22} color={colors.textPrimary} strokeWidth={2.2} />
           </Pressable>
         </Animated.View>
       </View>

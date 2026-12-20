@@ -1,14 +1,16 @@
 import { Platform, StyleSheet, View, type HostInstance } from 'react-native'
 import type { BotTabIcon } from '../../../../src/shared/bots/bot-tab-icons'
-import { useEffect, useState, type ComponentType, type RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
+  withSpring,
   withTiming
 } from 'react-native-reanimated'
 import { MotionPressable } from '../../components/MotionPressable'
-import { cssTransition, MotionView } from '../../components/motion/css-transition'
+import { SETTLE_SPRING } from '../../components/motion/sheet-motion-values'
+import { triggerSelection } from '../../platform/haptics/haptics'
 import { GlassSurface } from '../../components/glass/GlassSurface'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -19,9 +21,13 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_TAB_ICONS, type HomeTabIconProps } from './home-tab-icons'
 import { HOME_EASE_OUT, type HomeTabId } from './home-tabs'
 
-// The pill's height: a 44 pt tab and its padding; the round key beside it matches.
-const BAR_HEIGHT = 56
+export const BAR_HEIGHT = 56
 const BAR_PADDING = (BAR_HEIGHT - 44) / 2
+
+export const dockStyles = StyleSheet.create({
+  dock: { position: 'absolute', left: spacing.md, right: spacing.md },
+  row: { flexDirection: 'row', alignSelf: 'center', width: '88%', maxWidth: 420 }
+})
 
 /** Home's tabs, a glass pill floating over the page above the home indicator. */
 export function MobileHomeTabBar(props: {
@@ -43,7 +49,6 @@ export function MobileHomeTabBar(props: {
     settings: t('common.settings', 'Settings')
   }
   const badges: Partial<Record<HomeTabId, number>> = { bots: props.botsBadge }
-  const reduced = useReduceMotion()
   const activeIndex = props.tabs.indexOf(props.active)
   return (
     <GlassSurface
@@ -53,18 +58,7 @@ export function MobileHomeTabBar(props: {
       // Android has no 'tabbar' role and crashes on mount; iOS keeps its tab-bar trait.
       accessibilityRole={Platform.OS === 'ios' ? 'tabbar' : 'tablist'}
     >
-      <View pointerEvents="none" style={styles.track}>
-        <MotionView
-          style={[
-            styles.selection,
-            {
-              width: `${100 / props.tabs.length}%`,
-              transform: [{ translateX: `${activeIndex * 100}%` }],
-              ...cssTransition(['transform'], reduced ? 0 : 200, [0.77, 0, 0.175, 1])
-            }
-          ]}
-        />
-      </View>
+      <Selection index={activeIndex} count={props.tabs.length} />
       {props.tabs.map((tab) => (
         <TabButton
           key={tab}
@@ -73,37 +67,45 @@ export function MobileHomeTabBar(props: {
           label={labels[tab]}
           selected={tab === props.active}
           badge={badges[tab] ?? 0}
-          onPress={() => props.onSelect(tab)}
+          onPress={() => {
+            if (props.active !== tab) {
+              triggerSelection()
+            }
+            props.onSelect(tab)
+          }}
         />
       ))}
     </GlassSurface>
   )
 }
 
-/** A round key of the same glass, floating beside the tab bar. */
-export function MobileHomeTabBarKey(props: {
-  glassTarget: RefObject<HostInstance | null>
-  icon: ComponentType<{ size?: number; color?: string; strokeWidth?: number }>
-  accessibilityLabel: string
-  onPress: () => void
-}) {
-  const colors = useMobileColors()
+function Selection({ index, count }: { index: number; count: number }) {
   const styles = useThemedStyles(stylesSheet)
-  const Icon = props.icon
+  const reduced = useReduceMotion()
+  const position = useSharedValue(index)
+  const step = useSharedValue(0)
+  useEffect(() => {
+    position.set(reduced ? index : withSpring(index, SETTLE_SPRING))
+  }, [index, position, reduced])
+  const motion = useAnimatedStyle(() => {
+    const value = position.get()
+    const stretch = reduced ? 0 : Math.abs(Math.sin(value * Math.PI)) * 0.045
+    return {
+      transform: [
+        { translateX: value * step.get() },
+        { scaleX: 1 + stretch },
+        { scaleY: 1 - stretch / 2 }
+      ]
+    }
+  }, [position, step, reduced])
   return (
-    <MotionPressable
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel}
-      onPress={props.onPress}
+    <View
+      pointerEvents="none"
+      style={styles.track}
+      onLayout={(event) => step.set(event.nativeEvent.layout.width / count)}
     >
-      <GlassSurface
-        target={props.glassTarget}
-        radius={BAR_HEIGHT / 2}
-        style={[styles.floating, styles.key]}
-      >
-        <Icon size={22} color={colors.textPrimary} strokeWidth={2} />
-      </GlassSurface>
-    </MotionPressable>
+      <Animated.View style={[styles.selection, { width: `${100 / count}%` }, motion]} />
+    </View>
   )
 }
 
@@ -205,7 +207,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     padding: BAR_PADDING
   },
-  key: { width: BAR_HEIGHT, alignItems: 'center', justifyContent: 'center' },
   tab: {
     flex: 1,
     height: 44,

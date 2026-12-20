@@ -38,6 +38,7 @@ export function AutomationHeaderButton(props: {
       accessibilityState={{ disabled: props.disabled }}
       onPress={props.onPress}
       disabled={props.disabled}
+      hitSlop={2}
       style={[styles.headerButton, props.disabled && styles.disabled]}
     >
       <Icon size={back ? 21 : 22} color={colors.textPrimary} strokeWidth={1.8} />

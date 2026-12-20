@@ -666,6 +666,7 @@
     }
   },
   "diagnostics": {
+    "uploadDisabled": "Diagnostic upload is disabled in this build.",
     "connectionDiagnosticsView": {
       "stateWithAttempt": "{{state}} · attempt {{attempts}}",
       "copyReport": "Copy report",
@@ -1044,6 +1045,7 @@
     "computersOnline_one": "{{count}} computer online",
     "computersOnline_other": "{{count}} computers online",
     "addComputer": {
+      "relayUrlHint": "HTTPS address",
       "title": "Add computer",
       "remote": "Remote pairing",
       "remoteHint": "Use the pairing code from your computer",

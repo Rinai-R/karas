@@ -1,8 +1,8 @@
-import { Platform, StyleSheet } from 'react-native'
+import { StyleSheet } from 'react-native'
 import { layout, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
-export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
+export const bottomDrawerStylesSheet = themedStyleSheet((colors, scheme) => ({
   overlay: {
     ...StyleSheet.absoluteFill,
     zIndex: 1000
@@ -12,7 +12,7 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.55)'
+    backgroundColor: scheme === 'dark' ? 'rgba(3, 6, 14, 0.44)' : 'rgba(15, 23, 42, 0.22)'
   },
   backdropClear: {
     backgroundColor: 'transparent'
@@ -32,17 +32,14 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.sheetSurface,
     borderTopLeftRadius: radii.floating,
     borderTopRightRadius: radii.floating,
-    // Groups sit at Settings' inset, so row text lands at 68 and section headers at 32.
     paddingHorizontal: layout.groupInset,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: -2 },
-        shadowOpacity: 0.2,
-        shadowRadius: 10
-      },
-      android: { elevation: 8 }
-    })
+    boxShadow: '0px 8px 32px rgba(11, 21, 45, 0.16)'
+  },
+  floating: {
+    borderRadius: 28,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: 'hidden'
   },
   drawerFill: {
     // Give flex results/dock a height budget; fill height alone leaves staticContent content-sized.

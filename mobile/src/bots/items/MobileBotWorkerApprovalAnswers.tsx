@@ -5,13 +5,13 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { Text, View } from 'react-native'
 import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
 import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   useMobileWorkerApprovals,
   type MobileWorkerApproval
 } from '../../session/native-chat/input/prompts/use-mobile-worker-approvals'
-import { spacing, type } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -186,24 +186,29 @@ export function WorkerApprovalAnswers({
     }
   })
   return (
-    <View>
+    <View style={!summaryShownInRow && styles.card}>
       {!summaryShownInRow ? (
         <Text testID="needs-you-worker-approval-summary" style={styles.summary}>
           {summaryLine}
         </Text>
       ) : null}
       <NeedsYouApprovalContext consent={consent} />
-      <NeedsYouChips choices={choices} title={title} disabled={disabled} />
+      <NeedsYouChips approval choices={choices} title={title} disabled={disabled} />
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  card: {
+    marginVertical: spacing.sm,
+    paddingTop: spacing.md,
+    backgroundColor: colors.glassVeil,
+    borderRadius: radii.surface
+  },
   summary: {
-    ...type.rowSubtitle,
-    color: colors.textSecondary,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
+    ...type.body,
+    color: colors.textPrimary,
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingBottom: spacing.sm
   }
 }))

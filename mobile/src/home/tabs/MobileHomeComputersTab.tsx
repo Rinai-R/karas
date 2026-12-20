@@ -3,6 +3,8 @@ import { Laptop, LockKeyhole, Plus } from 'lucide-react-native'
 import { useCallback, useLayoutEffect, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, RefreshControl, Text, View } from 'react-native'
 import { MotionPressable } from '../../components/MotionPressable'
+import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { AutoHeight } from '../../components/motion/AutoHeight'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
@@ -14,7 +16,7 @@ import { useOpenMobileHostEdit } from '../../host-screen/identity/use-open-mobil
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
-import { layout, radii, spacing, type } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import {
@@ -161,6 +163,7 @@ export function MobileHomeComputersTab(props: {
       trailing={
         <MotionPressable
           accessibilityRole="button"
+          hitSlop={2}
           style={styles.add}
           accessibilityLabel={t('home.addComputer.title', 'Add computer')}
           onPress={onAddComputer}
@@ -184,7 +187,13 @@ export function MobileHomeComputersTab(props: {
   const main = (
     <>
       {header}
-      {!data.hostCatalogLoaded ? null : !data.hostCatalogAuthoritative ? (
+      {!data.hostCatalogLoaded ? (
+        <MobileStateView
+          loading
+          title={t('common.loading', 'Loading…')}
+          bottomInset={props.bottomInset}
+        />
+      ) : !data.hostCatalogAuthoritative ? (
         <View style={[styles.emptyWrap, wide]}>
           <MobileHomeTabEmpty
             centred
@@ -235,14 +244,16 @@ export function MobileHomeComputersTab(props: {
             />
           }
         >
-          <View style={styles.content}>
-            <MobileHomeHostList
-              data={data}
-              onOpen={openHost}
-              onOpenActions={openHostActions}
-              onPairDesktop={onAddComputer}
-            />
-          </View>
+          <AutoHeight>
+            <View style={styles.content}>
+              <MobileHomeHostList
+                data={data}
+                onOpen={openHost}
+                onOpenActions={openHostActions}
+                onPairDesktop={onAddComputer}
+              />
+            </View>
+          </AutoHeight>
         </ScrollAnimated.ScrollView>
       )}
     </>
@@ -259,6 +270,7 @@ export function MobileHomeComputersTab(props: {
             <MobileComputerDetails
               key={detailHost.id}
               host={detailHost}
+              bottomInset={props.bottomInset}
               data={data}
               onBack={() => onDetailChange(null)}
               onMore={() => openHostActions(detailHost)}
@@ -343,12 +355,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.sheetGroup,
-    borderRadius: radii.pill
+    backgroundColor: colors.glassVeil,
+    borderRadius: radii.pill,
+    borderColor: colors.cardTopRim,
+    borderWidth: 1,
+    boxShadow: '0px 4px 12px rgba(15, 28, 56, 0.06)'
   },
   dot: { width: 7, height: 7, borderRadius: radii.pill },
   summary: { ...type.footnote, color: colors.textSecondary, flexShrink: 1 },
   emptyWrap: { flex: 1, paddingHorizontal: spacing.lg },
   list: { flexGrow: 1 },
-  content: { paddingHorizontal: layout.screenInset }
+  content: { paddingHorizontal: spacing.lgx }
 }))

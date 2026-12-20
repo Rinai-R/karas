@@ -25,7 +25,6 @@ import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileWebShellScreen } from '../../mobile-web-shell/MobileWebShellScreen'
 import { shellScreenRoute } from '../../mobile-web-shell/routing/shell-screen-route'
-import { useSoftKeyboard } from '../../platform/keyboard/keyboard-occlusion'
 import { MOBILE_WEB_PAGE_VERSION_EMBEDDED_BOT_HOME } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { mobileSessionPathname } from '../../session/mobile-session-route'
 import { botConversationStyles as sheet } from './bot-conversation-styles'
@@ -158,7 +157,6 @@ export function BotConversation(props: Props) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [menu, setMenu] = useState<'switch' | 'more' | null>(null)
-  const keyboard = useSoftKeyboard().visible
   const open = (choice: 'switch' | 'more') => {
     Keyboard.dismiss()
     setMenu(choice)
@@ -175,7 +173,7 @@ export function BotConversation(props: Props) {
         ? colors.agentDone
         : colors.textMuted
   return (
-    <View style={[styles.fill, { paddingBottom: keyboard ? 0 : props.bottomInset }]}>
+    <View style={[styles.fill, { paddingBottom: props.bottomInset }]}>
       <View style={styles.header}>
         <MotionPressable
           accessibilityRole="button"

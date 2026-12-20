@@ -3,6 +3,7 @@ import type {
   RemoteTokens
 } from '../../../../src/shared/remote-runtime/remote-link/contract'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
+import { translate } from '../../i18n/mobile-i18n'
 import type { RemoteDiagnostics } from '../../../../src/shared/remote-runtime/remote-link/diagnostics'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { connect, type ConnectOptions } from '../rpc/direct-rpc-connect'
@@ -56,7 +57,10 @@ export function dialRemote(args: {
             ts: Date.now(),
             level: 'warn',
             code: 'remote-dial-failed',
-            message: 'Remote connection failed',
+            message: translate(
+              'connection.connectionPathLabel.remoteFailed',
+              'The remote connection failed.'
+            ),
             detail: terminal ? reason : undefined,
             path
           })

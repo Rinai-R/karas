@@ -125,7 +125,9 @@ export function MobileAutomationsScreen(props: { draftStore?: DeviceStore }) {
   const pageHeader = (bar: AutomationHeaderBar): ReactNode =>
     bar.page ? (
       <NavBar
-        style={styles.transparent}
+        actionFrameSize={44}
+        actionCount={1}
+        actionInset={18}
         leading={<AutomationHeaderButton action="back" onPress={bar.page.onBack} />}
         title={bar.page.title}
         trailing={bar.trailing}
@@ -183,7 +185,9 @@ export function MobileAutomationsScreen(props: { draftStore?: DeviceStore }) {
                 pageHeader(bar)
               ) : (
                 <NavBar
-                  style={styles.transparent}
+                  actionFrameSize={44}
+                  actionCount={1}
+                  actionInset={18}
                   leading={<AutomationHeaderButton action="back" onPress={back} />}
                   title={title}
                   subtitle={hostLabel}

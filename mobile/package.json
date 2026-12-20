@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node scripts/start-expo.mjs",
     "android": "expo run:android",
+    "e2e:android": "python3 -B scripts/android-ui/run.py",
     "ios": "expo run:ios",
     "native": "node scripts/native-client.mjs",
     "postinstall": "node scripts/build-terminal-webview-engine.mjs && node scripts/build-katex-page-style.mjs && node scripts/build-terminal-document-script.mjs && node scripts/build-compressed-locale-catalogs.mjs",

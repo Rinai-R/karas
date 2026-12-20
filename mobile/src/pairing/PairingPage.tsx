@@ -16,7 +16,7 @@ import { MotionPressable } from '../components/MotionPressable'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatBackdrop } from '../session/native-chat/MobileNativeChatBackdrop'
-import { layout, radii, spacing, type } from '../theme/mobile-theme'
+import { radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
@@ -32,11 +32,14 @@ export function PairingHeader({ title, onBack }: { title?: string; onBack: () =>
       </GlassTarget>
       <NavBar
         title={title}
-        style={styles.nav}
+        actionFrameSize={44}
+        actionCount={1}
+        actionInset={18}
         leading={
           <MotionPressable
             accessibilityLabel={t('common.back', 'Back')}
             accessibilityRole="button"
+            hitSlop={2}
             onPress={onBack}
           >
             <GlassSurface target={target} radius={22} style={styles.back}>
@@ -86,12 +89,6 @@ export function PairingPage(props: {
 
 export const pairingStylesSheet = themedStyleSheet((colors) => ({
   page: { flex: 1, backgroundColor: colors.groupedPage },
-  nav: {
-    backgroundColor: 'transparent',
-    borderBottomWidth: 0,
-    marginHorizontal: spacing.md,
-    paddingVertical: spacing.xs
-  },
   back: {
     width: 44,
     height: 44,
@@ -103,13 +100,15 @@ export const pairingStylesSheet = themedStyleSheet((colors) => ({
     maxWidth: 560,
     alignSelf: 'center',
     paddingTop: 48,
-    paddingHorizontal: layout.screenInset
+    paddingHorizontal: spacing.lgx
   },
   hero: {
     width: 82,
     height: 82,
     borderRadius: 28,
-    backgroundColor: colors.sheetGroup,
+    backgroundColor: colors.glassVeil,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.cardTopRim,
     alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
@@ -117,17 +116,25 @@ export const pairingStylesSheet = themedStyleSheet((colors) => ({
   },
   heading: { ...type.pageTitle, fontSize: 23, textAlign: 'center', color: colors.textPrimary },
   message: {
-    ...type.footnote,
+    ...type.rowSubtitle,
+    lineHeight: 21,
+    paddingHorizontal: spacing.md,
     textAlign: 'center',
     color: colors.textSecondary,
     marginTop: spacing.md,
     marginBottom: spacing.xl
   },
-  card: { backgroundColor: colors.sheetGroup, borderRadius: 20, paddingHorizontal: spacing.lg },
-  label: { ...type.rowTitle, color: colors.textPrimary },
+  card: {
+    backgroundColor: colors.sheetGroup,
+    borderRadius: 20,
+    paddingHorizontal: spacing.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle
+  },
+  label: { ...type.rowTitle, maxWidth: '45%', fontWeight: '500', color: colors.textPrimary },
   field: { flex: 1, minHeight: 54, ...type.body, color: colors.textPrimary, textAlign: 'right' },
   fieldRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
-  separated: { borderTopWidth: 1, borderTopColor: colors.separator },
+  separated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   identity: { paddingVertical: spacing.lg, gap: spacing.xsm, alignItems: 'center' },
   hint: { ...type.meta, color: colors.textSecondary, textAlign: 'center' },
   endpoint: {

@@ -1,26 +1,19 @@
 import type { ReactNode } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
 import { NAV_BAR_HEIGHT, useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
-import {
-  NAV_BAR_BUTTON_SIZE,
-  NAV_BAR_ICON_SIZE,
-  NavBarButtonOnSheetContext
-} from '../../components/nav-bar/NavBarButton'
-import { layout, spacing, type } from '../../theme/mobile-theme'
+import { NavBarButtonOnSheetContext } from '../../components/nav-bar/NavBarButton'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeTabComputerLine, type HomeTabComputer } from './MobileHomeTabComputer'
 
 export type MobileHomeTabTitleState = ReturnType<typeof useMobileHomeTabTitle>
-
-// Aligns a trailing NavBarButton's icon edge to the page margin, matching NavBar.
-const TRAILING_EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 /** Scroll-only hairline state shared by a Home tab's header and its scrollable list. */
 export function useMobileHomeTabTitle() {
   return useNavBarScrollDivider()
 }
 
-/** Single-row Home tab header: left-aligned 22pt title vertically centered with trailing actions. */
+/** Keep the title and trailing controls aligned as the status line changes. */
 export function MobileHomeTabHeader(props: {
   title: string
   tabTitle: MobileHomeTabTitleState
@@ -65,12 +58,12 @@ export function MobileHomeTabHeader(props: {
 const stylesSheet = themedStyleSheet((colors) => ({
   chrome: {
     backgroundColor: 'transparent',
-    paddingTop: spacing.xs,
-    paddingHorizontal: layout.screenInset,
-    paddingBottom: spacing.xsm
+    paddingTop: spacing.md,
+    paddingHorizontal: spacing.lgx,
+    paddingBottom: spacing.md
   },
   row: {
-    height: NAV_BAR_HEIGHT,
+    minHeight: NAV_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -83,30 +76,29 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   titleLarge: {
-    fontSize: 30,
-    lineHeight: 36,
+    fontSize: 29,
+    lineHeight: 37,
     fontWeight: '700',
-    letterSpacing: -0.5
+    letterSpacing: -0.7
   },
   trailing: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    flexShrink: 0,
-    marginRight: TRAILING_EDGE_OFFSET
+    flexShrink: 0
   },
   subtitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     minWidth: 0,
-    marginTop: -spacing.xs,
-    paddingBottom: spacing.xxs
+    marginTop: spacing.sm,
+    minHeight: 22
   },
   divider: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: spacing.lgx,
+    right: spacing.lgx,
     bottom: 0,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle

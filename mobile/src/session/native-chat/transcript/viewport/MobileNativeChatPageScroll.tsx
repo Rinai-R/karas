@@ -19,6 +19,7 @@ export function MobileNativeChatPageScroll({
     <ScrollView
       ref={ref}
       {...props}
+      showsVerticalScrollIndicator={false}
       style={pageScroll.endAnchored}
       contentContainerStyle={pageScroll.content}
     >
@@ -27,15 +28,17 @@ export function MobileNativeChatPageScroll({
   )
 }
 
-// RN Web passes it through to CSS; ViewStyle doesn't name it.
-type EndAnchored = ViewStyle & { overflowAnchor: 'none' }
+// RN Web passes these through to CSS. Keep drags inside the chat when the IME resizes it.
+type EndAnchored = ViewStyle & { overflowAnchor: 'none'; overscrollBehaviorY: 'none' }
 
 const pageScrollSheet = themedStyleSheet((colors) => {
   const endAnchored: EndAnchored = {
     flexDirection: 'column-reverse',
     overflowAnchor: 'none',
+    overscrollBehaviorY: 'none',
     // Opaque scroller layer: some Android GPUs draw its transparent pixels black during selection (#36553).
-    backgroundColor: colors.chatCanvas
+    // Match the session card through the header, both scroll edges and the composer.
+    backgroundColor: colors.bgBase
   }
   return {
     endAnchored,

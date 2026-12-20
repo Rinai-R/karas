@@ -5,7 +5,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { MobileSettingsMenu } from '../../settings/mobile-settings-menu'
 import { PendingCredentialCleanupCard } from '../../settings/pending-credential-cleanup-card'
-import { layout, spacing } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 
 /** Settings as a top-level Home tab: same grouped sections as /settings, with Home's large header and tab-bar clearance. */
@@ -20,8 +20,7 @@ export function MobileHomeSettingsTab(props: { bottomInset: number }) {
     : (installedAppVersion ?? undefined)
   const contentStyle = [
     {
-      paddingHorizontal: layout.screenInset,
-      paddingTop: spacing.xs,
+      paddingHorizontal: spacing.lgx,
       paddingBottom: props.bottomInset
     },
     isWideLayout && {

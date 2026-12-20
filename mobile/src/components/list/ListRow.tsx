@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import {
-  Pressable,
   Text,
   View,
   type AccessibilityActionEvent,
@@ -11,6 +10,7 @@ import { triggerMediumImpact, triggerSelection } from '../../platform/haptics/ha
 import { feedback, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { MotionPressable } from '../MotionPressable'
 import { MiddleEllipsisText } from '../text/MiddleEllipsisText'
 
 // Imported only through ListGroup, so it shares ListGroup's page chunk.
@@ -255,7 +255,8 @@ export function ListRow({
     )
   }
   return (
-    <Pressable
+    <MotionPressable
+      rowFill={colors.translucentFill}
       onPress={() => {
         // Picking a new option ticks; re-tapping the picked one or opening a screen doesn't.
         if (selected === false || checked !== undefined) {
@@ -287,10 +288,10 @@ export function ListRow({
           : { ...inertState, checked: selected, selected }
       }
       testID={testID}
-      style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
+      style={rowStyle}
     >
       {content}
-    </Pressable>
+    </MotionPressable>
   )
 }
 
@@ -325,8 +326,6 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm
   },
   rowTwoLine: { minHeight: 60 },
-  // A translucent wash: bgRaised matches sheetGroup in dark, so it would not show.
-  pressed: { backgroundColor: colors.translucentFill },
   disabled: { opacity: feedback.disabledOpacity },
   leading: { minWidth: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
   leadingTop: { alignSelf: 'flex-start', height: type.rowTitle.lineHeight },

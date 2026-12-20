@@ -1,32 +1,40 @@
-import { StyleSheet } from 'react-native'
+import { useId } from 'react'
+import { StyleSheet, View } from 'react-native'
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg'
 import { useMobileColors, useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 
 export function HomeBackdrop({ chatVisible }: { chatVisible: boolean }) {
   const colors = useMobileColors()
   const scheme = useMobileColorScheme()
+  const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  // The embedded chat document paints its own base right up to the native header.
+  if (chatVisible) {
+    return (
+      <View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgBase }]}
+      />
+    )
+  }
   return (
     <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
       <Defs>
-        <LinearGradient id="homeBg" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={colors.backdropTop} stopOpacity={1} />
-          <Stop
-            offset={chatVisible ? '0.11' : '1'}
-            stopColor={chatVisible ? colors.bgBase : colors.backdropBottom}
-            stopOpacity={1}
-          />
+        <LinearGradient id={`homeBg${id}`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0" stopColor={colors.backdropTop} />
+          <Stop offset="1" stopColor={colors.backdropBottom} />
         </LinearGradient>
-        <RadialGradient id="homeGlow" cx="25%" cy="0%" rx="90%" ry={chatVisible ? '11%' : '42%'}>
+        <RadialGradient id={`homeGlow${id}`} cx="25%" cy="0%" rx="100%" ry="100%">
           <Stop
             offset="0"
             stopColor={colors.backdropGlow}
-            stopOpacity={scheme === 'dark' ? 0.24 : 0.48}
+            stopOpacity={scheme === 'dark' ? 0.18 : 0.32}
           />
-          <Stop offset="1" stopColor={colors.backdropTop} stopOpacity={0} />
+          <Stop offset="0.5" stopColor={colors.backdropGlow} stopOpacity={0.06} />
+          <Stop offset="1" stopColor={colors.backdropGlow} stopOpacity={0} />
         </RadialGradient>
       </Defs>
-      <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeBg)" />
-      <Rect x={0} y={0} width="100%" height="100%" fill="url(#homeGlow)" />
+      <Rect x={0} y={0} width="100%" height="100%" fill={`url(#homeBg${id})`} />
+      <Rect x={0} y={0} width="100%" height="100%" fill={`url(#homeGlow${id})`} />
     </Svg>
   )
 }

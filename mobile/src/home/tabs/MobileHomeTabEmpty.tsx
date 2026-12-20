@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { StyleSheet, Text, View } from 'react-native'
+import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { MotionPressable } from '../../components/MotionPressable'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
@@ -31,8 +31,9 @@ export function MobileHomeTabEmpty(props: {
   const medallionShadow = scheme === 'dark' ? styles.shadowDark : styles.shadowLight
   if (props.action) {
     return (
-      <View
-        style={[
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
           props.centred ? styles.centredBox : styles.topBox,
           props.bottomInset !== undefined && { paddingBottom: props.bottomInset }
         ]}
@@ -54,7 +55,7 @@ export function MobileHomeTabEmpty(props: {
           ) : null}
           <Text style={styles.ctaText}>{props.action.label}</Text>
         </MotionPressable>
-      </View>
+      </ScrollView>
     )
   }
   return (
@@ -73,10 +74,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   centred: { flex: 1 },
   top: { marginTop: spacing.xxl },
   centredBox: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: spacing.xl
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg
   },
   topBox: {
     marginTop: spacing.xxl,
@@ -87,7 +89,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     width: 64,
     height: 64,
     borderRadius: 20,
-    backgroundColor: colors.sheetGroup,
+    backgroundColor: colors.glassVeil,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
     alignItems: 'center',
@@ -123,7 +125,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   cta: {
     marginTop: spacing.lgx,
-    height: 44,
+    minHeight: 48,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.xl,
     borderRadius: radii.pill,
     backgroundColor: colors.createActionFill,
@@ -133,5 +136,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.xsm
   },
   ctaPressed: { opacity: feedback.pressedOpacity },
-  ctaText: { ...type.button, color: colors.onCreateActionFill }
+  ctaText: { ...type.button, color: colors.onCreateActionFill, flexShrink: 1, textAlign: 'center' }
 }))

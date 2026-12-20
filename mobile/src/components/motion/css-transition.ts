@@ -1,3 +1,4 @@
+import { Pressable } from 'react-native'
 import Animated, { cubicBezier, type CSSTransitionProperties } from 'react-native-reanimated'
 import type { MotionCurve } from './sheet-motion-values'
 
@@ -22,3 +23,4 @@ export function cssTransition(
 /** The view `cssTransition` and `useMotionState` styles go on. */
 // Annotated so the emitted declaration names Reanimated's own type, not a path inside React Native.
 export const MotionView: typeof Animated.View = Animated.View
+export const MotionPressTarget = Animated.createAnimatedComponent(Pressable)

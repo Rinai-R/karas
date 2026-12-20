@@ -63,7 +63,7 @@ export function SheetPrimaryButton({
 export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors) => ({
   button: {
     height: 48,
-    borderRadius: radii.control,
+    borderRadius: radii.pill,
     backgroundColor: colors.textPrimary,
     flexDirection: 'row',
     gap: spacing.sm,

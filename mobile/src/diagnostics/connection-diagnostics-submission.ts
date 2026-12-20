@@ -1,4 +1,5 @@
 import { clampUtf8TextPrefix } from '../../../src/shared/text/utf8-byte-limits'
+import { translate } from '../i18n/mobile-i18n'
 
 const MAX_SUBMISSION_BYTES = 64 * 1024
 
@@ -16,7 +17,7 @@ export async function submitConnectionDiagnostics(
 ): Promise<ConnectionDiagnosticsSubmissionResult> {
   return {
     ok: false,
-    error: 'Diagnostic upload to official Orca servers is disabled in this build.'
+    error: translate('diagnostics.uploadDisabled', 'Diagnostic upload is disabled in this build.')
   }
 }
 

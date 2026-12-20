@@ -67,7 +67,12 @@ vi.mock('react-native', () => {
     View: 'View'
   }
 })
-vi.mock('lucide-react-native', () => ({ ChevronUp: 'ChevronUp', Timer: 'Timer' }))
+vi.mock('lucide-react-native', () => ({
+  ChevronUp: 'ChevronUp',
+  Timer: 'Timer',
+  ShieldCheck: 'ShieldCheck',
+  ChevronRight: 'ChevronRight'
+}))
 vi.mock('./MobileNativeChatAsk', () => ({ MobileNativeChatAsk: 'AskCard' }))
 vi.mock('./MobileNativeChatPermission', () => ({ MobileNativeChatPermission: 'PermissionCard' }))
 vi.mock('./MobileNativeChatQuestion', () => ({ MobileNativeChatQuestion: 'QuestionCard' }))

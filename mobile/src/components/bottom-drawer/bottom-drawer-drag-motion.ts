@@ -37,11 +37,12 @@ export function bottomDrawerScrim(progress: number, travel: number, sheetHeight:
   return Math.min(Math.max(visible, 0), 1)
 }
 
-/** Progress for a finger `dragOffset` pixels below the open position. */
-export function bottomDrawerDragProgress(dragOffset: number, travel: number): number {
+/** Undo the resistance before applying a new drag, so grabbing a stretched sheet never jumps. */
+export function bottomDrawerDragProgress(delta: number, travel: number, start = 0): number {
   'worklet'
+  const dragOffset = (start < 0 ? start / RUBBER_BAND_FACTOR : start) + delta
   const offset = dragOffset >= 0 ? dragOffset : dragOffset * RUBBER_BAND_FACTOR
-  return travel > 0 ? 1 - offset / travel : 1
+  return travel > 0 ? Math.max(0, 1 - offset / travel) : 1
 }
 
 export function shouldDismissBottomDrawer(
@@ -50,6 +51,9 @@ export function shouldDismissBottomDrawer(
   sheetHeight: number
 ): boolean {
   'worklet'
+  if (offset < 0 || velocityY < -FLICK_VELOCITY) {
+    return false
+  }
   if (velocityY > FLICK_VELOCITY) {
     return true
   }

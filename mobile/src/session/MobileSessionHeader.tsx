@@ -27,7 +27,7 @@ import { useNow } from '../hooks/use-now'
 import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import type { MobileSessionController } from './use-mobile-session-controller'
@@ -66,7 +66,6 @@ function SessionBar({
   connectionIssue
 }: HeaderProps & { tabs: readonly MobileSessionTabSummary[] }) {
   const styles = useThemedStyles(stylesSheet)
-  const actionStyles = useThemedStyles(actionStylesSheet)
   const glassTarget = useChatGlassTarget()
   const t = useMobileTranslation()
   const {
@@ -130,17 +129,21 @@ function SessionBar({
   const leading = (
     <>
       {revealSidebar ? (
-        <NavBarButton
-          accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
-          icon={PanelLeftOpen}
-          onPress={press(revealSidebar)}
-        />
+        <GlassSurface target={glassTarget} radius={ACTION_SIZE / 2} style={barStyles.action}>
+          <NavBarButton
+            accessibilityLabel={t('session.header.showSidebar', 'Show sidebar')}
+            icon={PanelLeftOpen}
+            onPress={press(revealSidebar)}
+          />
+        </GlassSurface>
       ) : null}
-      <NavBarButton
-        accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
-        icon={ChevronLeft}
-        onPress={press(requestLeaveSession)}
-      />
+      <GlassSurface target={glassTarget} radius={ACTION_SIZE / 2} style={barStyles.action}>
+        <NavBarButton
+          accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
+          icon={ChevronLeft}
+          onPress={press(requestLeaveSession)}
+        />
+      </GlassSurface>
     </>
   )
   // The tab is the title; with none open, the workspace is.
@@ -178,36 +181,40 @@ function SessionBar({
   }
   const trailing = (
     <>
-      {botItems ? (
-        <NavBarButton
-          icon={botItems.needsYou > 0 ? ItemsNeedYouIcon : ItemsIcon}
-          active={activePanel === 'items'}
-          accessibilityLabel={
-            botItems.needsYou > 0
-              ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
-                  count: botItems.needsYou
-                })
-              : t('session.header.items', 'Items')
-          }
-          // Docked and open, it closes again as the sidebar row does.
-          onPress={press(() =>
-            activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
-          )}
+      <GlassSurface target={glassTarget} radius={ACTION_SIZE / 2} style={barStyles.action}>
+        {botItems ? (
+          <NavBarButton
+            icon={botItems.needsYou > 0 ? ItemsNeedYouIcon : ItemsIcon}
+            active={activePanel === 'items'}
+            accessibilityLabel={
+              botItems.needsYou > 0
+                ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
+                    count: botItems.needsYou
+                  })
+                : t('session.header.items', 'Items')
+            }
+            // Docked and open, it closes again as the sidebar row does.
+            onPress={press(() =>
+              activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
+            )}
+          />
+        ) : (
+          <NavBarButton
+            ref={moreRef}
+            accessibilityLabel={t('session.header.moreActions', 'More session actions')}
+            icon={MoreHorizontal}
+            onPress={press(openMenu)}
+          />
+        )}
+      </GlassSurface>
+      <GlassSurface target={glassTarget} radius={ACTION_SIZE / 2} style={barStyles.action}>
+        <MobileSessionTabsButton
+          tabs={tabs}
+          activeTabId={activeSessionTabId}
+          active={sidebar.docked && sidebar.open}
+          onPress={press(sidebar.toggle)}
         />
-      ) : (
-        <NavBarButton
-          ref={moreRef}
-          accessibilityLabel={t('session.header.moreActions', 'More session actions')}
-          icon={MoreHorizontal}
-          onPress={press(openMenu)}
-        />
-      )}
-      <MobileSessionTabsButton
-        tabs={tabs}
-        activeTabId={activeSessionTabId}
-        active={sidebar.docked && sidebar.open}
-        onPress={press(sidebar.toggle)}
-      />
+      </GlassSurface>
     </>
   )
   return (
@@ -224,24 +231,17 @@ function SessionBar({
                 minHeight: topChrome.space.minHeight
               }
             ]}
-            edges={topChrome.space ? [] : ['top']}
+            edges={topChrome.space ? [] : ['top', 'left', 'right']}
           >
             <NavBar
-              leading={
-                <GlassSurface target={glassTarget} radius={22}>
-                  <View style={actionStyles.btnFrame}>{leading}</View>
-                </GlassSurface>
-              }
+              actionFrameSize={ACTION_SIZE}
+              leading={leading}
               center={
-                <GlassSurface target={glassTarget} radius={22}>
-                  <View style={[actionStyles.btnFrame, actionStyles.titleFrame]}>{title}</View>
+                <GlassSurface target={glassTarget} radius={ACTION_SIZE / 2} style={barStyles.title}>
+                  {title}
                 </GlassSurface>
               }
-              trailing={
-                <GlassSurface target={glassTarget} radius={22}>
-                  <View style={actionStyles.btnFrame}>{trailing}</View>
-                </GlassSurface>
-              }
+              trailing={trailing}
               style={barStyles.inChrome}
             />
             {showRefreshLine ? <NavBarRefreshLine /> : null}
@@ -257,28 +257,21 @@ function SessionBar({
   )
 }
 
+const ACTION_SIZE = 44
 const barStyles = StyleSheet.create({
-  // Transparent bar over the Glacial Slate backdrop with generous top/bottom breathing room.
-  inChrome: {
-    backgroundColor: 'transparent',
-    borderBottomWidth: 0,
-    paddingTop: 4,
-    paddingBottom: 6
-  }
-})
-
-const actionStylesSheet = themedStyleSheet(() => ({
-  btnFrame: {
-    width: 44,
-    height: 44,
-    flexDirection: 'row',
+  inChrome: { paddingBottom: 8 },
+  action: {
+    width: ACTION_SIZE,
+    height: ACTION_SIZE,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  titleFrame: {
-    width: undefined,
-    minWidth: 168,
-    height: 44,
-    paddingHorizontal: 20
+  title: {
+    width: '100%',
+    minHeight: ACTION_SIZE,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center'
   }
-}))
+})

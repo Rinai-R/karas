@@ -3,6 +3,8 @@ import { Pressable, Text, View, type HostInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { TailClippedText } from '../components/list/TailClippedText'
 import { StatusDot } from '../components/feedback/StatusDot'
+import { ArrivalFade } from '../components/motion/ArrivalFade'
+import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -49,13 +51,18 @@ export function MobileSessionTitleBlock({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reduced = useReduceMotion()
   const subtitleRow = (
-    <>
-      {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
-      <Text style={styles.subtitle} numberOfLines={1}>
-        {subtitle}
-      </Text>
-    </>
+    <View style={styles.subtitleFrame}>
+      <ArrivalFade key={status?.state ?? 'connected'} animate={!reduced}>
+        <View style={styles.subtitleRow}>
+          {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
+          <Text style={styles.subtitle} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </View>
+      </ArrivalFade>
+    </View>
   )
   const side = (row: MobileSessionTabSummary | undefined) =>
     row && {
@@ -108,11 +115,11 @@ export function MobileSessionTitleBlock({
             ) : null
           )}
         </View>
-        {showConnectionRetry ? null : <View style={styles.subtitleRow}>{subtitleRow}</View>}
+        {showConnectionRetry ? null : subtitleRow}
       </Pressable>
       {showConnectionRetry ? (
         <Pressable
-          style={({ pressed }) => [styles.subtitleRow, pressed && pressedStyle]}
+          style={({ pressed }) => [styles.retry, pressed && pressedStyle]}
           onPress={onRetry}
           accessibilityRole="button"
           accessibilityLabel={t('session.header.reconnectToDesktop', 'Reconnect to desktop')}
@@ -126,13 +133,14 @@ export function MobileSessionTitleBlock({
 
 // NavBar's title and subtitle, so the session bar reads like every other screen's.
 const stylesSheet = themedStyleSheet((colors) => ({
-  block: { maxWidth: '100%', minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  titleAction: { maxWidth: '100%', alignItems: 'center' },
+  block: { width: '100%', minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  titleAction: { width: '100%', alignItems: 'center' },
+  retry: { width: '100%', minHeight: 22, justifyContent: 'center' },
   // Without a reconnect row the title action keeps the whole 44 pt bar.
   titleActionFull: { minHeight: 44, justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: '100%' },
-  // Asks for all the room NavBar's centre allows, as a long title does, so a neighbour's title has it too.
-  track: { width: 9999, maxWidth: '100%', alignItems: 'center', overflow: 'hidden' },
+  // Every swipe uses the same track even if the next title is longer.
+  track: { width: '100%', alignItems: 'center', overflow: 'hidden' },
   fit: { maxWidth: '100%' },
   sideLayer: {
     position: 'absolute',
@@ -146,17 +154,27 @@ const stylesSheet = themedStyleSheet((colors) => ({
   leading: { flexShrink: 0 },
   title: {
     ...type.navTitle,
+    fontSize: 15,
+    lineHeight: 20,
     flexShrink: 1,
     minWidth: 0,
     color: colors.textPrimary
   },
   pathTitle: { flexShrink: 1, minWidth: 0 },
+  subtitleFrame: { width: '100%' },
   subtitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 5,
     minWidth: 0,
     maxWidth: '100%'
   },
-  subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary }
+  subtitle: {
+    ...type.navSubtitle,
+    fontSize: 11,
+    lineHeight: 15,
+    flexShrink: 1,
+    color: colors.textSecondary
+  }
 }))
