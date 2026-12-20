@@ -128,7 +128,12 @@ export function availableSidebarPanels(
         return isWorkspaceBoardAvailable(settings)
       case 'projects':
         return projectsAllowed
-      default:
+      case 'tasks':
+      case 'automations':
+      case 'artifacts':
+      case 'skills':
+      case 'activity':
+      case 'mobile':
         return true
     }
   })
