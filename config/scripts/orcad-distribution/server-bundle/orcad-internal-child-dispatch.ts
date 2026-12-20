@@ -8,7 +8,7 @@ export async function dispatchOrcadInternalMainChild(
   remainingArgs: readonly string[]
 ): Promise<void> {
   // Normalize argv so each child entry sees the standard `[execPath, entryName, ...args]` layout.
-  process.argv = [process.argv[0] ?? 'orcad', childName, ...remainingArgs]
+  process.argv = [process.argv[0] ?? 'karasd', childName, ...remainingArgs]
   switch (childName) {
     case 'daemon-entry':
       await import('../../../../src/main/daemon/daemon-entry')
@@ -34,7 +34,7 @@ export async function dispatchOrcadInternalMainChild(
     case 'run-script': {
       const scriptPath = remainingArgs[0]
       if (!scriptPath) {
-        process.stderr.write('Missing script path for --orca-internal-child run-script\n')
+        process.stderr.write('Missing script path for --karas-internal-child run-script\n')
         process.exit(1)
       }
       const resolvedPath = resolve(scriptPath)

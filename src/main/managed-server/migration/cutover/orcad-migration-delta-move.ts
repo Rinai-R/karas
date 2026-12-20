@@ -1,6 +1,6 @@
 /** Journal only additions made after conversion to the same server; retain the full journal chain and source rows. Stage conflicts leave the changed mark and source intact; uncertain outcomes keep the journal for resume. */
 import {
-  ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION,
+  KARASD_MIGRATION_SOURCE_CUTOVER_VERSION,
   type OrcadMigrationSourceCutover
 } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import type { OrcadDeltaMoveResult } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -68,11 +68,11 @@ export async function runOrcadDeltaMove(args: OrcadDeltaMoveArgs): Promise<Orcad
   // Capture baseline with the manifest before awaiting so both describe the same source.
   const planned = currentOrcadSourceFingerprint(store, target)
   if (!plan.resumes && plan.added.length === 0) {
-    return refuse('orcad_delta_nothing_new', 'An older build added nothing new to move.')
+    return refuse('karasd_delta_nothing_new', 'An older build added nothing new to move.')
   }
   if (plan.blockers.length > 0) {
     return {
-      ...refuse('orcad_migration_preflight_blocked', orcadMigrationRefusalReason(plan.blockers)),
+      ...refuse('karasd_migration_preflight_blocked', orcadMigrationRefusalReason(plan.blockers)),
       blockers: plan.blockers
     }
   }
@@ -82,7 +82,7 @@ export async function runOrcadDeltaMove(args: OrcadDeltaMoveArgs): Promise<Orcad
   }
   const terminals = await assessOrcadMigrationTerminals(store, target.id, args.censusHost)
   if (terminals.verdict !== 'exited' && terminals.verdict !== 'bridged') {
-    return refuse('orcad_migration_terminals', terminals.reason)
+    return refuse('karasd_migration_terminals', terminals.reason)
   }
   const settled: SettledTerminals = terminals
   retireProvenExitedLeases(store, target.id, terminals)
@@ -91,12 +91,12 @@ export async function runOrcadDeltaMove(args: OrcadDeltaMoveArgs): Promise<Orcad
     const changedAt = store.getSshTarget(target.id)?.orcadFence?.sourceChangedAt
     const head = findOrcadMigrationSourceCutoverForTarget(userDataPath, target.id)
     if (!changedAt || head?.migrationId !== (plan.resumes ?? plan.head).migrationId) {
-      return refuse('orcad_delta_superseded', 'Another move of this host ran first.')
+      return refuse('karasd_delta_superseded', 'Another move of this host ran first.')
     }
     // Source remains writable before fencing; edits during census must not silently become the manifest's baseline.
     if (!plan.resumes && planned !== currentOrcadSourceFingerprint(store, target)) {
       return refuse(
-        'orcad_delta_source_changed',
+        'karasd_delta_source_changed',
         'This host changed while the move was starting. Try the move again.'
       )
     }
@@ -116,7 +116,7 @@ function journalDelta(
 ): OrcadMigrationSourceCutover {
   const timestamp = now().toISOString()
   const cutover: OrcadMigrationSourceCutover = {
-    version: ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION,
+    version: KARASD_MIGRATION_SOURCE_CUTOVER_VERSION,
     migrationId: plan.manifest.migrationId,
     phase: 'source-fenced',
     startedAt: timestamp,
@@ -170,12 +170,12 @@ async function commitDelta(
   try {
     const committed = await commitOrcadMigrationDestination(context, cutover.migrationId)
     if (committed.phase !== 'destination-committed' && committed.phase !== 'source-retired') {
-      throw new Error(`orcad_migration_commit_not_proven:${committed.phase}`)
+      throw new Error(`karasd_migration_commit_not_proven:${committed.phase}`)
     }
   } catch (error) {
     const released = await releaseUncommittedDelta(args, context, cutover, changedAt)
     if (released === 'released') {
-      return refuse('orcad_delta_refused_by_server', errorMessage(error))
+      return refuse('karasd_delta_refused_by_server', errorMessage(error))
     }
     if (released === 'kept') {
       throw error
@@ -228,11 +228,11 @@ export async function keepOrcadServerVersion(args: {
   const chain = listOrcadMigrationCutoverChainForTarget(args.userDataPath, args.target.id)
   if (unfinishedOrcadDelta(chain)) {
     // Unfinished moves may already have copied rows; only commit/abort can decide.
-    throw new Error('orcad_delta_move_unfinished')
+    throw new Error('karasd_delta_move_unfinished')
   }
   const head = committedOrcadMigrationChain(chain).at(-1)
   if (!environmentId || !args.target.orcadFence?.sourceChangedAt || !head) {
-    throw new Error('orcad_delta_not_changed')
+    throw new Error('karasd_delta_not_changed')
   }
   const current = collectOrcadMigrationSourceCatalog(args.store, args.target)
   const unmoved = unmovedOrcadSourceRows(current, committedOrcadMigrationChain(chain))

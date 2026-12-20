@@ -21,7 +21,7 @@ export function registerGitHubAccountHandlers(store: Store, ipc: IpcHandleRegist
     const sourceParse = appStarSourceSchema.safeParse(source)
     const starred = await starOrca()
     if (starred && sourceParse.success) {
-      track('app_starred_orca', {
+      track('app_starred_karas', {
         source: sourceParse.data,
         ...getCohortAtEmit()
       })

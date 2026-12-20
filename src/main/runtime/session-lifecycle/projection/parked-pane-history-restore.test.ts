@@ -119,7 +119,7 @@ describe('parked terminal history restoration through the terminal host', () => 
   const priorLocalProvider = getLocalPtyProvider()
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'orca-parked-history-'))
+    tempDir = mkdtempSync(join(tmpdir(), 'karas-parked-history-'))
     testState.dir = join(tempDir, 'user-data')
     mkdirSync(testState.dir, { recursive: true })
     historyDir = join(testState.dir, 'terminal-history')

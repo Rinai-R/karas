@@ -21,7 +21,7 @@ import {
 } from '../host-catalog/runtime-environments'
 
 // Shipped builds strip unknown environment fields on routine writes; preserve newer state in this untouched sidecar.
-const SIDECAR_FILE = 'orca-environment-sidecar.json'
+const SIDECAR_FILE = 'karas-environment-sidecar.json'
 export const MAX_SIDECAR_FILE_BYTES = 1024 * 1024
 
 const SidecarBindingSchema = lazyZodSchema(() =>
@@ -41,7 +41,7 @@ const SidecarEntrySchema = lazyZodSchema(() =>
     binding: SidecarBindingSchema,
     // The store state a two-file rebind is moving to; the entry stays current through a crash between them.
     pendingBinding: SidecarBindingSchema.optional(),
-    // A verified link’s runtime ID until stored; differing IDs mean restart because orcad mints one each start (#32957).
+    // A verified link’s runtime ID until stored; differing IDs mean restart because karasd mints one each start (#32957).
     runtimeId: z.string().min(1).optional(),
     sshAccess: SidecarSshAccessSchema.optional(),
     pendingSshAccessOperation: RuntimeSshAccessOperationSchema.optional(),
@@ -81,8 +81,8 @@ export class RuntimeEnvironmentSidecarInvalidError extends Error {
   constructor(path: string, environmentId?: string) {
     super(
       environmentId === undefined
-        ? `Could not read Orca environment links at ${path}; the file is invalid.`
-        : `Could not read the Orca environment link for ${environmentId} at ${path}; it may need a newer version of Orca.`
+        ? `Could not read Karas environment links at ${path}; the file is invalid.`
+        : `Could not read the Karas environment link for ${environmentId} at ${path}; it may need a newer version of Karas.`
     )
     this.name = 'RuntimeEnvironmentSidecarInvalidError'
   }

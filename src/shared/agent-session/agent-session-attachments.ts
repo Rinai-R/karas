@@ -188,16 +188,16 @@ type AgentSessionPastedImageExtension = (typeof AGENT_SESSION_PASTED_IMAGE_EXTEN
 /** Matches the `.png`, `.jpg`… suffix of a pasted image's name. */
 export const AGENT_SESSION_PASTED_IMAGE_SUFFIX_SOURCE = `\\.(?:${AGENT_SESSION_PASTED_IMAGE_EXTENSIONS.join('|')})`
 
-/** `orca-paste-…<ext>`, the name every pasted image gets, so it reads as "Pasted image"; null leaves unidentified bytes unnamed. */
+/** `karas-paste-…<ext>`, the name every pasted image gets, so it reads as "Pasted image"; null leaves unidentified bytes unnamed. */
 export function agentSessionPastedImageName(
   now: number,
   unique: string,
   extension: AgentSessionPastedImageExtension | null = 'png'
 ): string {
-  return extension ? `orca-paste-${now}-${unique}.${extension}` : `orca-paste-${now}-${unique}`
+  return extension ? `karas-paste-${now}-${unique}.${extension}` : `karas-paste-${now}-${unique}`
 }
 
-/** `orca-paste-…txt`, the name a long text paste saved as a file gets, so it reads as "Pasted text". */
+/** `karas-paste-…txt`, the name a long text paste saved as a file gets, so it reads as "Pasted text". */
 export function agentSessionPastedTextName(now: number, unique: string): string {
-  return `orca-paste-${now}-${unique}.txt`
+  return `karas-paste-${now}-${unique}.txt`
 }

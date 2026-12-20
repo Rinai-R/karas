@@ -51,7 +51,7 @@ export abstract class UpdaterRequiredRestart extends UpdaterRemoteStatus {
     const {
       teamRestart: _restart,
       requiredByTeam: _team,
-      requiredByOrca: _orca,
+      requiredByOrca: _karas,
       ...download
     } = status
     if (this.isRequiredTeamUpdate(download.version)) {

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 
-// A backend or orcad core (ORCA_DESKTOP_CORE_OWNER=backend) loads its store here, not in main.
+// A backend or karasd core (KARAS_DESKTOP_CORE_OWNER=backend) loads its store here, not in main.
 const { runProcess, storeLoad } = vi.hoisted(() => ({
   runProcess: vi.fn(async (_request: { args: string[] }) => ({
     code: 0,
@@ -18,8 +18,8 @@ vi.mock('../../wsl/discovery/wsl-background-distro-gate', async (importOriginal)
   ...(await importOriginal<typeof DistroGate>()),
   readWslDistroRunningState: async () => 'stopped'
 }))
-vi.mock('@orca/process-host', () => ({ runProcess }))
-vi.mock('@orca/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
+vi.mock('@karas/process-host', () => ({ runProcess }))
+vi.mock('@karas/process-host/windows-system-binary', () => ({ windowsPowerShellPath: () => 'ps' }))
 vi.mock('../../wsl/discovery/wsl-installation', () => ({
   peekWslInstallation: () => 'present',
   readWslInstallation: async () => 'present',
@@ -46,7 +46,7 @@ vi.mock('./orcad-profile-state-telemetry', () => ({
 vi.mock('../orcad-served-profile', () => ({ recordOrcadServedProfile: () => {} }))
 
 const platform = process.platform
-const SHARE = '\\\\wsl.localhost\\orca-qa-own'
+const SHARE = '\\\\wsl.localhost\\karas-qa-own'
 let userData = ''
 
 beforeEach(async () => {
@@ -54,7 +54,7 @@ beforeEach(async () => {
   runProcess.mockReset()
   storeLoad.mockReset()
   Object.defineProperty(process, 'platform', { value: 'win32' })
-  userData = await mkdtemp(join(tmpdir(), 'orcad-wsl-drives-'))
+  userData = await mkdtemp(join(tmpdir(), 'karasd-wsl-drives-'))
   // Answers an earlier launch saved: L in WSL, D outside it (long enough ago to recheck).
   await writeFile(
     join(userData, 'wsl-mapped-drive-answers.json'),
@@ -73,7 +73,7 @@ afterEach(async () => {
   await rm(userData, { recursive: true, force: true })
 })
 
-describe("a backend or orcad core's store startup, on Windows", () => {
+describe("a backend or karasd core's store startup, on Windows", () => {
   it('seeds saved drive answers before the store, installs the checks, then classifies', async () => {
     const gate = await import('../../wsl/filesystem/wsl-unc-access-gate')
     const store = {
@@ -90,12 +90,12 @@ describe("a backend or orcad core's store startup, on Windows", () => {
     runProcess.mockResolvedValue({ code: 0, timedOut: false, stdout: `M||${SHARE}\nD||${SHARE}` })
     const { createOrcadProfileStateStartup } = await import('./orcad-profile-state-startup')
     await createOrcadProfileStateStartup(userData)
-    expect(seededBeforeStore).toBe('orca-qa-own')
+    expect(seededBeforeStore).toBe('karas-qa-own')
     // The store's own project drives were classified before startup returned.
-    expect(gate.wslDistroForPath('M:\\src\\app')).toBe('orca-qa-own')
+    expect(gate.wslDistroForPath('M:\\src\\app')).toBe('karas-qa-own')
     // The gate's checks are installed: a drive saved outside WSL is rechecked in the background.
     expect(gate.wslDistroForPath('D:\\src\\app')).toBeNull()
-    await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('orca-qa-own'))
+    await vi.waitFor(() => expect(gate.wslDistroForPath('D:\\src\\app')).toBe('karas-qa-own'))
   })
 
   it('still waits on project drives when the terminal tabs cannot be read', async () => {

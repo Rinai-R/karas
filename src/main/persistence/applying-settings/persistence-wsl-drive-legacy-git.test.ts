@@ -107,7 +107,7 @@ function backgroundAdmission(store: TestStore, cwd = REPO.path): Promise<void> |
 
 describe('pre-rollout WSL-drive projects keep their Git split', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-wsl-drive-legacy-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-wsl-drive-legacy-'))
   })
 
   afterEach(async () => {

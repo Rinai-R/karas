@@ -79,7 +79,7 @@ it('settles a prompt Claude dropped on Stop as unrun, never under the result fra
 })
 
 it('rebuilds retired waiters from claudeSnapshot so post-restart echoes settle handed-over sends', async () => {
-  const orcaSessionId = 'orca_session_id:00000000-0000-4000-8000-000000001387'
+  const orcaSessionId = 'karas_session_id:00000000-0000-4000-8000-000000001387'
   const db = new Database(':memory:')
   try {
     migrateJournalDomainSchema(db)

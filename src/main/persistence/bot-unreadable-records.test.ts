@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
 
 describe('unreadable bot records', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-unreadable-bots-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-unreadable-bots-'))
   })
 
   afterEach(async () => {

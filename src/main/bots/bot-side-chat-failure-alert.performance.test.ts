@@ -53,7 +53,7 @@ afterEach(() => {
 })
 
 function runAtScale(historicalFailures: number) {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-side-chat-perf-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karas-side-chat-perf-'))
   dirs.push(dir)
   const journalDb = new Database(join(dir, 'journal.sqlite'))
   migrateJournalDomainSchema(journalDb)
@@ -290,7 +290,7 @@ function runAtScale(historicalFailures: number) {
         const mailCount = Number(
           db.db
             .prepare('SELECT COUNT(*) AS count FROM messages WHERE to_handle = ?')
-            .get(`orca_session_id:${HOME}`)?.count ?? 0
+            .get(`karas_session_id:${HOME}`)?.count ?? 0
         )
         return {
           mailCount,

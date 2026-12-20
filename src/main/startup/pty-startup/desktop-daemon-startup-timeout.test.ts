@@ -69,7 +69,7 @@ describe('desktop terminal daemon startup timeout', () => {
   let userDataDir = ''
 
   beforeEach(() => {
-    userDataDir = mkdtempSync(join(os.tmpdir(), 'orca-desktop-daemon-timeout-'))
+    userDataDir = mkdtempSync(join(os.tmpdir(), 'karas-desktop-daemon-timeout-'))
     setAppEnvironment({
       isPackaged: () => false,
       getPath: () => userDataDir,

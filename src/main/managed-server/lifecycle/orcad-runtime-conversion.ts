@@ -30,7 +30,7 @@ import {
   leaveBehindClearsOrcadMigrationBlockers,
   onlyLeavableOrcadMigrationBlockers
 } from '../../ssh/targets/ssh-target-orcad-preflight'
-import { ORCAD_MIGRATION_LEAVE_BEHIND_TERMINALS_REASON } from '../../ssh/migration-source/orcad-migration-source-fence'
+import { KARASD_MIGRATION_LEAVE_BEHIND_TERMINALS_REASON } from '../../ssh/migration-source/orcad-migration-source-fence'
 import type { OrcadMigrationPaneLeasePredicate } from '../../ssh/migration-source/orcad-migration-bridged-panes'
 import { retainOrcadMigrationSource } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
 import {
@@ -85,7 +85,7 @@ export async function convertSshTargetToManagedOrcad(
     (entry) => entry.id === fenced.destinationEnvironmentId
   )
   if (!environment || !environmentMatchesManagedOrcadCutover(environment, fenced)) {
-    throw new Error('orcad_migration_destination_environment_mismatch')
+    throw new Error('karasd_migration_destination_environment_mismatch')
   }
   // Record before commit so crashes cannot allow rollback across migrated state.
   await recordManagedOrcadMigration(
@@ -134,7 +134,7 @@ export async function convertSshTargetToManagedOrcad(
     )
   })
   if (committed.phase !== 'destination-committed' && committed.phase !== 'source-retired') {
-    throw new Error(`orcad_migration_commit_not_proven:${committed.phase}`)
+    throw new Error(`karasd_migration_commit_not_proven:${committed.phase}`)
   }
   let automationsLeftDisabled = 0
   if (committed.phase === 'destination-committed') {
@@ -169,7 +169,7 @@ async function fenceOrResume(
   const { claims, targetStore } = requireManagedOrcadInfrastructure()
   const target = targetStore.getTarget(args.sshTargetId)
   if (!target) {
-    return refuse('unverifiable', 'orcad_migration_target_not_found', 'The SSH host is gone.')
+    return refuse('unverifiable', 'karasd_migration_target_not_found', 'The SSH host is gone.')
   }
   const store = targetStore.getOrcadMigrationSource()
   const censusHost = args.censusHost
@@ -197,12 +197,16 @@ async function fenceOrResume(
     (environment) => getOrcadSshDeployment(environment)?.sshTargetId === target.id
   )
   if (converted) {
-    return refuse('live', 'orcad_migration_already_managed', 'Orca already runs on this SSH host.')
+    return refuse(
+      'live',
+      'karasd_migration_already_managed',
+      'Karas already runs on this SSH host.'
+    )
   }
   // Source fencing rechecks leases after acquisition.
   const terminalProof = await source.assessTerminals()
   if (terminalProof.verdict === 'live' || terminalProof.verdict === 'unverifiable') {
-    return refuse(terminalProof.verdict, 'orcad_migration_terminals', terminalProof.reason)
+    return refuse(terminalProof.verdict, 'karasd_migration_terminals', terminalProof.reason)
   }
   source.retireProvenExitedTerminals(terminalProof)
   await args.releaseDirectSession?.(target.id)
@@ -248,7 +252,7 @@ async function fenceOrResume(
     return refuse(
       result.verdict,
       result.code,
-      `${result.reason} ${ORCAD_MIGRATION_LEAVE_BEHIND_TERMINALS_REASON}`
+      `${result.reason} ${KARASD_MIGRATION_LEAVE_BEHIND_TERMINALS_REASON}`
     )
   }
   return {
@@ -264,7 +268,7 @@ function requireJournaledCutover(
 ): OrcadMigrationSourceCutover {
   const journaled = findOrcadMigrationSourceCutoverForTarget(userDataPath, fenced.sshTargetId)
   if (journaled?.migrationId !== fenced.migrationId) {
-    throw new Error('orcad_migration_source_fence_lost')
+    throw new Error('karasd_migration_source_fence_lost')
   }
   return journaled
 }

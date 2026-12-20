@@ -1,12 +1,12 @@
-# Orca Relay
+# Karas Relay
 
-The relay that connects the Orca mobile app to a desktop host. Phones and
+The relay that connects the Karas mobile app to a desktop host. Phones and
 desktops never talk to each other directly: each opens an outbound WebSocket
 to a relay cell, the relay pairs the two sessions, and it splices frames
 between them. A director assigns hosts to cells and coordinates migrations;
 cells carry the user connections.
 
-This directory is an independent pnpm workspace inside the Orca monorepo. Run
+This directory is an independent pnpm workspace inside the Karas monorepo. Run
 its commands from `cloud/`, not the repository root. The source is covered by
 the repository's root [MIT license](../LICENSE).
 
@@ -20,7 +20,7 @@ the validation required before rolling out the updated images and host pins.
   desktop app, and the mobile app (frame shapes, close codes, admission budgets,
   splice state machine).
 - `apps/relay`: the relay server. The same image runs as a director or a cell
-  depending on `ORCA_RELAY_ROLE`.
+  depending on `KARAS_RELAY_ROLE`.
 - `apps/relay-fence-broker`: a private, IAM-only service that owns the durable
   mutation lease, the Terraform checkout, and the narrow Compute mutation used
   when a registered target is superseded. The workflow that calls it holds read
@@ -28,15 +28,15 @@ the validation required before rolling out the updated images and host pins.
 - `apps/push` and `packages/push-contract`: the mobile push gateway that holds
   the APNs key and sends to phones through APNs and FCM, and its wire contract.
   Deployment and operations are owned by the private `stablyai/orca-cloud` repository.
-- `packages/connector-contract`: the wire contract between Orca and the
+- `packages/connector-contract`: the wire contract between Karas and the
   connector service, which receives Slack, Linear and GitHub events for signed-in
-  Orcas. The hosted service is run by Orca and is not in this repository; Orca
+  Orcas. The hosted service is run by Karas and is not in this repository; Karas
   talks to it only through this contract.
 
 ## Mobile push gateway
 
 `apps/push` is a separate Cloud Run service from the relay. Phones never hold an
-Orca credential for it: the desktop host authenticates with the same X25519
+Karas credential for it: the desktop host authenticates with the same X25519
 key it uses for the relay, answering an encrypted challenge to mint a 24 hour
 session, then registers each paired phone's native push token and asks the
 gateway to push. The gateway queues each event as its own notification,
@@ -53,10 +53,10 @@ FCM notification messages are inherently collapsible while offline and have a
 small concurrent collapse-key budget, so every pending alert is not guaranteed.
 
 Storage follows the relay pattern: PostgreSQL in production, SQLite for tests
-and local development. Configure it with `ORCA_PUSH_PUBLIC_URL`, `ORCA_PUSH_FCM_PROJECT_ID`,
-`ORCA_PUSH_DATABASE_URL`, the three APNs variables (`ORCA_PUSH_APNS_KEY`,
-`ORCA_PUSH_APNS_KEY_ID`, `ORCA_PUSH_APPLE_TEAM_ID`, all three or none), and
-optionally `ORCA_PUSH_APNS_TOPIC`. The FCM credential comes from
+and local development. Configure it with `KARAS_PUSH_PUBLIC_URL`, `KARAS_PUSH_FCM_PROJECT_ID`,
+`KARAS_PUSH_DATABASE_URL`, the three APNs variables (`KARAS_PUSH_APNS_KEY`,
+`KARAS_PUSH_APNS_KEY_ID`, `KARAS_PUSH_APPLE_TEAM_ID`, all three or none), and
+optionally `KARAS_PUSH_APNS_TOPIC`. The FCM credential comes from
 the runtime service account, so no key material is configured for Android. See
 [push gateway operations](https://github.com/stablyai/orca-cloud/blob/main/cloud/docs/push-gateway.md) for deployment and recovery.
 
@@ -84,17 +84,17 @@ pnpm test
 ```
 
 `pnpm test` runs the SQLite-backed suites. Tests that need PostgreSQL run only
-when `ORCA_RELAY_TEST_POSTGRES_URL` points at a disposable PostgreSQL 16 or 17
+when `KARAS_RELAY_TEST_POSTGRES_URL` points at a disposable PostgreSQL 16 or 17
 database, for example:
 
 ```sh
-docker run --rm -d --name orca-relay-pg -e POSTGRES_HOST_AUTH_METHOD=trust \
-  -e POSTGRES_DB=orca_relay_test -p 55440:5432 postgres:16-alpine
-ORCA_RELAY_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:55440/orca_relay_test \
-  pnpm --filter @orca-cloud/relay test
-docker rm -f orca-relay-pg
+docker run --rm -d --name karas-relay-pg -e POSTGRES_HOST_AUTH_METHOD=trust \
+  -e POSTGRES_DB=karas_relay_test -p 55440:5432 postgres:16-alpine
+KARAS_RELAY_TEST_POSTGRES_URL=postgres://postgres@127.0.0.1:55440/karas_relay_test \
+  pnpm --filter @karas-cloud/relay test
+docker rm -f karas-relay-pg
 ```
 
 Configuration is read from environment variables validated in
-`apps/relay/src/config.ts`. `ORCA_RELAY_ASSIGNMENT_SIGNING_KEY` (at least 32
+`apps/relay/src/config.ts`. `KARAS_RELAY_ASSIGNMENT_SIGNING_KEY` (at least 32
 bytes) is the only required value; everything else has a local default.

@@ -4,7 +4,7 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 
 const callbackTranslate = () => getRuntimeDesktopSurface().translateNotification ?? englishTranslate
 
-export const ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS = {
+export const KARAS_CLOUD_CALLBACK_RESPONSE_HEADERS = {
   'cache-control': 'no-store',
   'content-security-policy':
     "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -133,7 +133,7 @@ export function orcaCallbackSuccessPage(heading: string, line?: string): string 
  */
 export const orcaCallbackReceivedPage = (): string => {
   const translate = callbackTranslate()
-  return `${pageStart('Orca')}${pageMain(
+  return `${pageStart('Karas')}${pageMain(
     translate('bots.toolApp.finishing', 'Finishing sign-in…'),
     null,
     'waiting',
@@ -141,7 +141,7 @@ export const orcaCallbackReceivedPage = (): string => {
   )}`
 }
 
-/** `ok: null` is no outcome yet, e.g. the tab stopped waiting while Orca still finishes. */
+/** `ok: null` is no outcome yet, e.g. the tab stopped waiting while Karas still finishes. */
 export function orcaCallbackOutcome(outcome: {
   ok: boolean | null
   heading: string
@@ -167,13 +167,13 @@ export function orcaCloudCallbackOutcomeOf(
   return { status: result.auth.state === 'connected' ? 'connected' : 'cancelled' }
 }
 
-/** How an Orca sign-in tab ends once the app has exchanged (or failed to exchange) its code. */
+/** How a Karas sign-in tab ends once the app has exchanged (or failed to exchange) its code. */
 export function orcaCloudCallbackOutcome(outcome: OrcaCloudCallbackOutcome): string {
   const translate = callbackTranslate()
   if (outcome.status === 'connected') {
     return orcaCallbackOutcome({
       ok: true,
-      heading: translate('bots.cloudSignIn.signedIn', 'Signed in to Orca'),
+      heading: translate('bots.cloudSignIn.signedIn', 'Signed in to Karas'),
       line: translate(
         'auth.callback.closeTabReturnApp',
         'You can close this tab and return to the app.'
@@ -183,19 +183,19 @@ export function orcaCloudCallbackOutcome(outcome: OrcaCloudCallbackOutcome): str
   if (outcome.status === 'cancelled') {
     return orcaCallbackOutcome({
       ok: null,
-      heading: translate('auth.callback.orcaCancelled', 'Orca sign-in was cancelled'),
+      heading: translate('auth.callback.orcaCancelled', 'Karas sign-in was cancelled'),
       line: translate(
         'auth.callback.stoppedWaiting',
-        'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
+        'Karas stopped waiting for this sign-in. Return to Karas to sign in again.'
       )
     })
   }
   return orcaCallbackOutcome({
     ok: false,
-    heading: translate('auth.callback.orcaFailed', 'Orca could not finish signing in'),
+    heading: translate('auth.callback.orcaFailed', 'Karas could not finish signing in'),
     line: translate(
       'auth.callback.tryAgainWithError',
-      'Return to Orca and try again. ({{error}})',
+      'Return to Karas and try again. ({{error}})',
       { error: outcome.error }
     )
   })

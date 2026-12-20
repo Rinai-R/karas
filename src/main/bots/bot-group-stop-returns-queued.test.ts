@@ -35,7 +35,7 @@ afterEach(async () => {
 })
 
 it('a Stop returns the queued card of a stopped turn and shows its room turn as not started', async () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-stop-return-'))
+  dir = mkdtempSync(join(tmpdir(), 'karas-stop-return-'))
   const db = new OrchestrationDb(join(dir, 'o.db'))
   const bot = {
     id: 'bot-0',
@@ -54,14 +54,14 @@ it('a Stop returns the queued card of a stopped turn and shows its room turn as 
     updateFolderWorkspace: async () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the group paths here only read these runtime ports.
-  const orca = runtime as unknown as OrcaRuntimeService
-  const groups = runtimeBotGroups(orca)
+  const karas = runtime as unknown as OrcaRuntimeService
+  const groups = runtimeBotGroups(karas)
   rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
     hostDeps: {
       assertQueuedMessageAllowed: (sessionId, messageId) =>
-        assertBotGroupQueuedMessageAllowed(orca, sessionId, messageId)
+        assertBotGroupQueuedMessageAllowed(karas, sessionId, messageId)
     }
   })
   holder.host = rig.host

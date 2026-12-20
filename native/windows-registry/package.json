@@ -1,8 +1,8 @@
 {
-  "name": "@orca/windows-registry",
+  "name": "@karas/windows-registry",
   "version": "1.0.0",
   "private": true,
-  "description": "Read-only Windows registry value enumeration for Orca",
+  "description": "Read-only Windows registry value enumeration for Karas",
   "license": "MIT",
   "files": [
     "index.js",

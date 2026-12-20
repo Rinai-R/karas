@@ -30,7 +30,7 @@ export function terminalInputSourceForClient(
     return 'programmatic'
   }
   // Paired CLI versions already declare this source; authentication and floor remain unchanged.
-  if (caller?.kind === 'paired-device' && client.type === 'desktop' && client.id === 'orca-cli') {
+  if (caller?.kind === 'paired-device' && client.type === 'desktop' && client.id === 'karas-cli') {
     return 'programmatic'
   }
   return 'desktop'

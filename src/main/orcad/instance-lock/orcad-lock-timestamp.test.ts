@@ -120,7 +120,7 @@ function acquireTrackedLock(
 }
 
 function makeRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), 'orcad-lock-ts-'))
+  const root = mkdtempSync(join(tmpdir(), 'karasd-lock-ts-'))
   roots.push(root)
   return root
 }
@@ -170,7 +170,7 @@ afterEach(async () => {
   }
 })
 
-describe('orcad lock timestamp refresh', () => {
+describe('karasd lock timestamp refresh', () => {
   it('updates the lock mtime asynchronously off the beat turn and keeps at most one refresh in flight', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
     vi.setSystemTime(HEARTBEAT_MS - 60_000)

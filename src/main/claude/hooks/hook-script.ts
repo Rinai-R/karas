@@ -54,11 +54,11 @@ export function getManagedScript(
       'setlocal DisableDelayedExpansion',
       // Permission hooks fail closed on empty stdout, including skip paths.
       'echo {}',
-      // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard reads it.
+      // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops KARAS_PANE_KEY; restore it before any guard reads it.
       ...buildWindowsScrubSafeEnvRestoreLines(),
-      // Refresh endpoint coordinates for PTYs surviving an Orca restart.
+      // Refresh endpoint coordinates for PTYs surviving a Karas restart.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      // Outside an Orca pane the caller may abandon stdin; exit before owning it (#11549).
+      // Outside a Karas pane the caller may abandon stdin; exit before owning it (#11549).
       ...buildWindowsHookEnvironmentGuardLines(),
       WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
       ...(options.skipWhenGrokImportsClaude ? buildWindowsGrokReplayGuardLines() : []),
@@ -81,7 +81,7 @@ export function getManagedScript(
     '#!/bin/sh',
     // Permission hooks fail closed on empty stdout, including skip paths.
     ...(decides ? buildPosixClaudeDecisionPreludeLines() : ['printf "{}\\n"']),
-    // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops ORCA_PANE_KEY; restore it before any guard or spool reads it.
+    // CLAUDE_CODE_SUBPROCESS_ENV_SCRUB drops KARAS_PANE_KEY; restore it before any guard or spool reads it.
     ...buildPosixScrubSafeEnvRestoreLines(),
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
     ...(decides ? buildPosixClaudeDecisionModeLines() : []),
@@ -102,11 +102,11 @@ export function getManagedScript(
     ...buildPosixHookMetadataCacheLines(),
     ...(source === 'claude' ? buildHookProcessCapture({ reuseOnToolEvents: decides }) : []),
     // Surviving PTYs need fresh endpoint coordinates; suppress errors and survive outer set -e.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  unset ORCA_AGENT_HOOK_TRANSPORT',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
+    'if [ -n "$KARAS_AGENT_HOOK_ENDPOINT" ] && [ -r "$KARAS_AGENT_HOOK_ENDPOINT" ]; then',
+    '  unset KARAS_AGENT_HOOK_TRANSPORT',
+    '  . "$KARAS_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
+    'if [ -z "$KARAS_AGENT_HOOK_PORT" ] || [ -z "$KARAS_AGENT_HOOK_TOKEN" ] || [ -z "$KARAS_PANE_KEY" ]; then',
     '  spool_hook_event',
     '  exit 0',
     'fi',
@@ -114,7 +114,7 @@ export function getManagedScript(
     ...(decides
       ? wrapPosixClaudeDecisionPost(
           buildPosixAgentHookPostCommand(source, {
-            decisionHeaderVar: 'orca_hook_decides',
+            decisionHeaderVar: 'karas_hook_decides',
             cachedMetadata: true
           })
         )

@@ -55,7 +55,7 @@ vi.mock('../../text-generation/commit-message-text-generation', () => ({
   }
 }))
 
-const BRANCH_ID = 'repo-1::/orca-test/worktrees/nautilus'
+const BRANCH_ID = 'repo-1::/karas-test/worktrees/nautilus'
 const FOLDER_ID = 'folder:folder-1'
 
 const deps: FirstWorkRetryDeps = {
@@ -63,7 +63,7 @@ const deps: FirstWorkRetryDeps = {
   getSettings: () => ({ autoRenameBranchFromWork: true, branchPrefix: 'none' }),
   getRepo: () => ({
     id: 'repo-1',
-    path: '/orca-test/repo',
+    path: '/karas-test/repo',
     displayName: 'repo',
     badgeColor: '#000000',
     addedAt: 0,
@@ -78,7 +78,7 @@ const deps: FirstWorkRetryDeps = {
   setTaskFolderMembers: () => {},
   setRenameError: () => {},
   isPendingFirstAgentMessageRename: (id) => id === FOLDER_ID,
-  getFolderWorkspacePath: (id) => (id === FOLDER_ID ? '/orca-test/notes' : undefined),
+  getFolderWorkspacePath: (id) => (id === FOLDER_ID ? '/karas-test/notes' : undefined),
   resolveWorktreeIdForTab: () => undefined,
   onRenamed: () => {},
   getWorkspaceCreatedAt: () => undefined,
@@ -109,7 +109,7 @@ async function workingTurn(id: string): Promise<unknown> {
 }
 
 beforeEach(() => {
-  vi.stubEnv('ORCA_GIT_ADMISSION_DISABLED', '1')
+  vi.stubEnv('KARAS_GIT_ADMISSION_DISABLED', '1')
   resetFirstWorkBranchRenameState()
   Object.assign(h, { stopped: false, gitExecs: 0, probes: 0, generations: 0 })
   events.length = 0

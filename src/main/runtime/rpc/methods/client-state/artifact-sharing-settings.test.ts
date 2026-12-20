@@ -8,7 +8,7 @@ import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../..
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/cli-agent-caller-capability'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { createPairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
@@ -43,7 +43,7 @@ const patch = { artifactSharingEnabled: true }
 let directory: string
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-artifact-sharing-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-artifact-sharing-'))
 })
 
 afterEach(async () => {
@@ -127,12 +127,12 @@ it('refuses publishing changes from a browser and persists paired desktop consen
       transport: 'direct',
       v2TokenCapabilities: true
     })
-    const browser = new WebSocket(connection.endpoint, { origin: 'https://orca.example.test' })
+    const browser = new WebSocket(connection.endpoint, { origin: 'https://karas.example.test' })
     const desktop = new RemoteRuntimeRequestConnection(
       connection,
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES
     )
-    // The orca CLI reaches a host with the desktop's own pairing.
+    // The karas CLI reaches a host with the desktop's own pairing.
     const cli = new RemoteRuntimeRequestConnection(connection, [CLI_AGENT_CALLER_CLIENT_CAPABILITY])
     try {
       await once(browser, 'open', { signal: AbortSignal.timeout(5_000) })
@@ -159,7 +159,7 @@ it('refuses publishing changes from a browser and persists paired desktop consen
         ok: false,
         error: {
           code: 'invalid_argument',
-          message: 'Change this setting from the Orca desktop app.'
+          message: 'Change this setting from the Karas desktop app.'
         }
       })
       await expect(cli.request('settings.update', patch, 5_000)).resolves.toMatchObject({
@@ -198,7 +198,7 @@ it('obeys the receiving host team policy before persisting consent', async () =>
     expiresAt: 2,
     identity: cloud,
     capabilities: {
-      flags: { team_settings: true, [ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing]: false },
+      flags: { team_settings: true, [KARAS_CLOUD_TEAM_POLICY_FLAGS.artifactSharing]: false },
       teamPolicy: { orgIds: ['org_1'] },
       refreshedAt: 1
     }

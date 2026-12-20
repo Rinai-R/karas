@@ -64,7 +64,7 @@ const SCOPE: BotShareCallerScope = {
 }
 const alice: BotRequestAsker = {
   kind: 'person',
-  source: 'orca',
+  source: 'karas',
   userId: 'acct-alice',
   workspaceId: null,
   role: 'member'

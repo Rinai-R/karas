@@ -22,7 +22,7 @@ import {
 import {
   assertUnique,
   boundedArray,
-  MAX_ORCAD_MIGRATION_DORMANT_NAMESPACES,
+  MAX_KARASD_MIGRATION_DORMANT_NAMESPACES,
   requiredRecord
 } from './orcad-migration-dormant-value-validation'
 import {
@@ -34,14 +34,14 @@ import {
   parseWorktreeMetaEntry
 } from './orcad-migration-dormant-state-entry-validation'
 
-export const ORCAD_MIGRATION_DORMANT_STATE_VERSION = 1 as const
+export const KARASD_MIGRATION_DORMANT_STATE_VERSION = 1 as const
 export function parseOrcadMigrationDormantState(value: unknown): OrcadMigrationDormantStatePayload {
-  const record = requiredRecord(value, 'orcad_migration_dormant_state_invalid')
-  if (record.version !== ORCAD_MIGRATION_DORMANT_STATE_VERSION) {
-    throw new Error('orcad_migration_dormant_state_version_unsupported')
+  const record = requiredRecord(value, 'karasd_migration_dormant_state_invalid')
+  if (record.version !== KARASD_MIGRATION_DORMANT_STATE_VERSION) {
+    throw new Error('karasd_migration_dormant_state_version_unsupported')
   }
   const payload: OrcadMigrationDormantStatePayload = {
-    version: ORCAD_MIGRATION_DORMANT_STATE_VERSION,
+    version: KARASD_MIGRATION_DORMANT_STATE_VERSION,
     worktreeMeta: boundedArray(record.worktreeMeta, parseWorktreeMetaEntry, 'worktree_meta'),
     worktreeLineage: boundedArray(
       record.worktreeLineage,
@@ -63,7 +63,7 @@ export function parseOrcadMigrationDormantState(value: unknown): OrcadMigrationD
       record.retiredWorktreeNamespaces,
       parseRetirementNamespace,
       'retirement_namespaces',
-      MAX_ORCAD_MIGRATION_DORMANT_NAMESPACES
+      MAX_KARASD_MIGRATION_DORMANT_NAMESPACES
     ),
     ...(record.workspaceSession === undefined
       ? {}
@@ -93,7 +93,7 @@ export function parseOrcadMigrationDormantState(value: unknown): OrcadMigrationD
       : { clientState: parseOrcadMigrationClientState(record.clientState) })
   }
   if (payload.automationRuns && payload.automationRunHistory) {
-    throw new Error('orcad_migration_dormant_automation_run_history_conflict')
+    throw new Error('karasd_migration_dormant_automation_run_history_conflict')
   }
   assertUnique(payload.worktreeMeta, (entry) => entry.worktreeId, 'worktree_meta')
   assertUnique(payload.worktreeMeta, (entry) => entry.sourceKey, 'worktree_meta_source')
@@ -126,7 +126,7 @@ export function assertOrcadMigrationDormantStateReferences(args: {
   }
   for (const entry of args.dormantState.worktreeMeta) {
     if (!owns(entry.worktreeId) || entry.meta.hostId !== 'local') {
-      throw new Error('orcad_migration_dormant_worktree_meta_scope_invalid')
+      throw new Error('karasd_migration_dormant_worktree_meta_scope_invalid')
     }
   }
   for (const entry of args.dormantState.worktreeLineage) {
@@ -135,7 +135,7 @@ export function assertOrcadMigrationDormantStateReferences(args: {
       !owns(entry.worktreeId) ||
       !owns(entry.lineage.parentWorktreeId)
     ) {
-      throw new Error('orcad_migration_dormant_worktree_lineage_scope_invalid')
+      throw new Error('karasd_migration_dormant_worktree_lineage_scope_invalid')
     }
   }
   for (const entry of args.dormantState.workspaceLineage) {
@@ -144,17 +144,17 @@ export function assertOrcadMigrationDormantStateReferences(args: {
       !owns(entry.childWorkspaceKey) ||
       !owns(entry.lineage.parentWorkspaceKey)
     ) {
-      throw new Error('orcad_migration_dormant_workspace_lineage_scope_invalid')
+      throw new Error('karasd_migration_dormant_workspace_lineage_scope_invalid')
     }
   }
   for (const preset of args.dormantState.sparsePresets) {
     if (!args.repositoryIds.has(preset.repoId)) {
-      throw new Error('orcad_migration_dormant_sparse_preset_scope_invalid')
+      throw new Error('karasd_migration_dormant_sparse_preset_scope_invalid')
     }
   }
   for (const entry of args.dormantState.retiredWorktreeNames) {
     if (!args.repositoryIds.has(entry.repoId)) {
-      throw new Error('orcad_migration_dormant_retired_names_scope_invalid')
+      throw new Error('karasd_migration_dormant_retired_names_scope_invalid')
     }
   }
   for (const entry of args.dormantState.retiredWorktreeNamespaces) {
@@ -162,7 +162,7 @@ export function assertOrcadMigrationDormantStateReferences(args: {
       !entry.namespaceKey.startsWith('local:') ||
       entry.sourceNamespaceKeys.some((key) => !key.startsWith('ssh:'))
     ) {
-      throw new Error('orcad_migration_dormant_retirement_namespace_scope_invalid')
+      throw new Error('karasd_migration_dormant_retirement_namespace_scope_invalid')
     }
   }
   if (args.dormantState.workspaceSession) {

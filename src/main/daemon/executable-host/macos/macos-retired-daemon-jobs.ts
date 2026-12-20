@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,

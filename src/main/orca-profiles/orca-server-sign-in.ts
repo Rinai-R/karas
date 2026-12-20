@@ -23,7 +23,7 @@ export type { OrcaServerSignInDeps } from './orca-server-sign-in-run'
 const DAILY_REFRESH_MS = 24 * 60 * 60 * 1000
 const MAX_ERROR_CHARS = 600
 
-/** Lets a client that can run commands on this host sign its Orca account in or out.
+/** Lets a client that can run commands on this host sign its Karas account in or out.
  * The host makes and keeps the PKCE verifier; the client only relays the one-time code. */
 export class OrcaServerSignIn {
   private readonly flows: CallerOwnedSignInFlows<
@@ -41,7 +41,7 @@ export class OrcaServerSignIn {
       (provider, channel) => runServerSignIn(this.deps, provider, channel, () => this.publish()),
       {
         acceptsPrompt: () => true,
-        // An approve-in-browser flow finishes from Orca Cloud; nothing is pasted into it.
+        // An approve-in-browser flow finishes from Karas Cloud; nothing is pasted into it.
         acceptsCode: (prompt) => prompt !== undefined && !isOrcaAccountApprovalPrompt(prompt),
         describeFailure: (message) => ({ error: ellipsizeCodeUnits(message, MAX_ERROR_CHARS) }),
         busyMessage: 'Another device is signing this server in. Finish or cancel it there first.',
@@ -122,7 +122,7 @@ export class OrcaServerSignIn {
       await this.flows.cancel(pending.owner, pending.flowId)
     }
     await this.deps.account.signOut()
-    console.info('[orca-account] Signed out')
+    console.info('[karas-account] Signed out')
     return this.publish()
   }
 
@@ -141,7 +141,7 @@ export class OrcaServerSignIn {
     }
     const result = await this.deps.account.refreshAuth().catch(() => null)
     if (result?.status === 'reconnect-required') {
-      console.info('[orca-account] Session expired; sign in again')
+      console.info('[karas-account] Session expired; sign in again')
       this.publish()
     }
   }

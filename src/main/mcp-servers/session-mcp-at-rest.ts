@@ -1,5 +1,5 @@
 // The `/mcp` tray's rows for a chat whose agent can't list its servers: before its first message,
-// or an agent with no `/mcp` of its own. Orca knows what its next launch gets from the host list,
+// or an agent with no `/mcp` of its own. Karas knows what its next launch gets from the host list,
 // and the agent's own servers from its config files.
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -14,7 +14,7 @@ import type {
   AgentSessionMcpServer,
   AgentSessionMcpServerStatus
 } from '../../shared/agent-session/options/protocol/agent-session-mcp'
-import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-mcp-server-presentation'
+import { KARAS_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { botOwnTools } from '../bots/bot-tools-file'
@@ -45,8 +45,8 @@ export type KnownMcpLaunch = {
 type RowStatus = 'not-started' | 'unreported'
 
 /**
- * The agent's answer with the rows Orca knows. An agent at rest answers `not-running` (Claude) or
- * lists only its own (Codex); one with no `/mcp` of its own lists nothing, so Orca lists what it
+ * The agent's answer with the rows Karas knows. An agent at rest answers `not-running` (Claude) or
+ * lists only its own (Codex); one with no `/mcp` of its own lists nothing, so Karas lists what it
  * launched with, none reported.
  */
 export async function withKnownSessionMcpServers(
@@ -55,7 +55,7 @@ export async function withKnownSessionMcpServers(
 ): Promise<AgentSessionMcpResult> {
   try {
     if (answer.status === 'ok') {
-      // An agent at rest lists its own config, never Orca's servers its launch would add.
+      // An agent at rest lists its own config, never Karas's servers its launch would add.
       if (launch.running) {
         return answer
       }
@@ -119,7 +119,7 @@ async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): P
     defined.PI_CODING_AGENT_DIR = join(homedir(), '.omp', 'agent')
   }
   // A non-existent folder avoids reading relative `.omp/mcp.json` when the chat's cwd is unknown.
-  const projectDir = cwd ?? join(defined.PI_CODING_AGENT_DIR, '__orca_no_project__')
+  const projectDir = cwd ?? join(defined.PI_CODING_AGENT_DIR, '__karas_no_project__')
   const servers = await readOmpMcpServers({ cwd: projectDir, env: defined, version: '18.12.6' })
   return servers.map((server) => server.name)
 }
@@ -139,14 +139,14 @@ async function knownRows(
         ...config.disabledBridged.map((name) => [name, 'disabled'] as const)
       ])
     : new Map()
-  const orca = await orcaRows(
+  const karas = await orcaRows(
     launch,
     new Set([...config.names, ...ompNames]),
     new Set(directBridged ? [] : config.bridged),
     status,
     suppressed
   )
-  // One row per file entry, Orca's own bridges left out (they show under Orca).
+  // One row per file entry, Karas's own bridges left out (they show under Karas).
   const own = new Map<string, AgentSessionMcpServer>()
   for (const entry of config.entries) {
     if (!config.orcaOwned.has(entry.name)) {
@@ -160,12 +160,12 @@ async function knownRows(
   for (const name of ompNames) {
     own.set(`omp\0${name}`, row(name, null, status))
   }
-  return [...orca, ...own.values()]
+  return [...karas, ...own.values()]
 }
 
 /**
  * The host list's servers the chat gets: those `taken` by the agent's own names are skipped, as
- * delivery skips them, and those `bridged` reach it through Orca's entries in its own files. A
+ * delivery skips them, and those `bridged` reach it through Karas's entries in its own files. A
  * running agent has what its launch delivered.
  */
 async function orcaRows(
@@ -204,14 +204,14 @@ async function orcaRows(
     servers.filter(({ name }) => shown.has(name) && !heldStatus(name)),
     folder
   )
-  // The client checks at-rest rows and signs in to Orca-OAuth rows (at rest or running), by id.
+  // The client checks at-rest rows and signs in to Karas-OAuth rows (at rest or running), by id.
   const orcaMeta = orcaMetaByName(entries, signIns)
   return names.map((name) => {
     const held = heldStatus(name)
     const signIn = signIns.get(name)
-    const orca = held ? undefined : orcaMeta.get(name)
+    const karas = held ? undefined : orcaMeta.get(name)
     const rowStatus = held ?? (signIn && signIn.state !== 'signed-in' ? 'needs-auth' : status)
-    return { ...row(name, ORCA_MCP_SOURCE, rowStatus), ...(orca ? { orca } : {}) }
+    return { ...row(name, KARAS_MCP_SOURCE, rowStatus), ...(karas ? { karas } : {}) }
   })
 }
 
@@ -275,8 +275,8 @@ function orcaMetaByName(
 }
 
 /**
- * Orca metadata (id, url, signsIn) for each host server `sessionId` got in `result`, so a running
- * chat's `/mcp` tray can offer Orca's Sign in flow directly on Orca-OAuth rows.
+ * Karas metadata (id, url, signsIn) for each host server `sessionId` got in `result`, so a running
+ * chat's `/mcp` tray can offer Karas's Sign in flow directly on Karas-OAuth rows.
  */
 export async function readRunningOrcaMcpMeta(
   sessionId: string,

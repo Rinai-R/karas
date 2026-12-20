@@ -24,7 +24,7 @@ import {
   isWatchOrHolderExit,
   noteSupervisedExit,
   newSupervised,
-  WSL_ORCAD_HEARTBEAT_MS,
+  WSL_KARASD_HEARTBEAT_MS,
   type Supervised,
   type Trigger,
   type WslOrcadLivenessDependencies,
@@ -48,7 +48,7 @@ export class WslOrcadLivenessSupervisor {
   constructor(private readonly deps: WslOrcadLivenessDependencies) {
     this.now = deps.monotonicNow ?? (() => performance.now())
     this.schedule = deps.schedule ?? defaultSchedule
-    this.heartbeatMs = deps.heartbeatMs ?? WSL_ORCAD_HEARTBEAT_MS
+    this.heartbeatMs = deps.heartbeatMs ?? WSL_KARASD_HEARTBEAT_MS
     this.unsubscribePower = subscribeWake(deps.subscribePower, (suspended) => {
       this.suspended = suspended
       if (!suspended) {
@@ -136,7 +136,7 @@ export class WslOrcadLivenessSupervisor {
     this.deps.manager.publish(entry.distro, status)
   }
 
-  /** Records who this orcad is and holds the watch; that identity anchors every later verdict. */
+  /** Records who this karasd is and holds the watch; that identity anchors every later verdict. */
   private async arm(entry: Supervised, connection: WslOrcadConnection): Promise<void> {
     const generation = entry.generation
     const identity = await this.deps.readIdentity(entry.distro, connection.pid)
@@ -145,7 +145,7 @@ export class WslOrcadLivenessSupervisor {
     }
     entry.expected = {
       distroInstance: identity?.distroInstance ?? null,
-      orcad: identity?.orcad ?? null
+      karasd: identity?.karasd ?? null
     }
     entry.state = 'ready'
     entry.verifyStreak = 0
@@ -156,7 +156,7 @@ export class WslOrcadLivenessSupervisor {
       }
       return
     }
-    // A holder that took the previous orcad's idle release just before this launch is gone now.
+    // A holder that took the previous karasd's idle release just before this launch is gone now.
     await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)
     // Do not overwrite the timer owned by a superseding connect.
     if (entry.generation === generation) {
@@ -169,7 +169,7 @@ export class WslOrcadLivenessSupervisor {
       entry,
       () => this.deps.openWatch(connection),
       (code) => this.trigger(entry, { source: 'bridge', code }),
-      // Nothing proves orcad now: bring the next full check forward to the idle period.
+      // Nothing proves karasd now: bring the next full check forward to the idle period.
       () => this.scheduleHeartbeat(entry)
     )
   }
@@ -278,9 +278,9 @@ export class WslOrcadLivenessSupervisor {
         return
       case 'distro-stopped':
         return this.onDistroStopped(entry)
-      // A restarted distro, like an exited orcad, relaunches only for visible work and never after an idle stop.
+      // A restarted distro, like an exited karasd, relaunches only for visible work and never after an idle stop.
       case 'distro-restarted':
-      case 'orcad-exited': {
+      case 'karasd-exited': {
         disarmSupervised(entry)
         const generation = entry.generation
         const visible = await revives(this.deps, entry.distro)
@@ -288,7 +288,7 @@ export class WslOrcadLivenessSupervisor {
           return
         }
         if (!visible) {
-          // Relaunch without visible demand would defeat managed orcad idle exit.
+          // Relaunch without visible demand would defeat managed karasd idle exit.
           this.publish(entry, { state: 'idle', terminals: 'unverifiable' })
           return this.deps.manager.retireListener(entry.distro)
         }

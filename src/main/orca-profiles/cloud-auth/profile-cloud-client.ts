@@ -7,7 +7,7 @@ import type {
   OrcaCloudOrgSummary,
   OrcaProfileCloudSummary
 } from '../../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_SETTINGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_SETTINGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { orcaCloudTeamPolicySchema } from '../../../shared/orca-profiles/orca-cloud-team-policy-schema'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import type { OrcaCloudAuthorizationCode } from './profile-cloud-pkce'
@@ -35,7 +35,7 @@ export class OrcaCloudRequestError extends Error {
     public readonly statusCode: number,
     public readonly errorCode?: string
   ) {
-    super(`orca_cloud_request_failed_${statusCode}`)
+    super(`karas_cloud_request_failed_${statusCode}`)
     this.name = 'OrcaCloudRequestError'
   }
 }
@@ -43,7 +43,7 @@ export class OrcaCloudRequestError extends Error {
 function assertString(value: unknown, field: string): string {
   const trimmed = optionalString(value)
   if (!trimmed) {
-    throw new Error(`invalid_orca_cloud_${field}`)
+    throw new Error(`invalid_karas_cloud_${field}`)
   }
   return trimmed
 }
@@ -54,7 +54,7 @@ function optionalString(value: unknown): string | undefined {
 
 function assertNumber(value: unknown, field: string): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
-    throw new Error(`invalid_orca_cloud_${field}`)
+    throw new Error(`invalid_karas_cloud_${field}`)
   }
   return value
 }
@@ -79,7 +79,7 @@ function normalizeCapabilities(
     for (const [key, flag] of Object.entries(rawFlags)) {
       if (typeof flag === 'boolean') {
         flags[key] = flag
-      } else if (key === ORCA_CLOUD_TEAM_SETTINGS) {
+      } else if (key === KARAS_CLOUD_TEAM_SETTINGS) {
         validFlags = false
       }
     }
@@ -89,7 +89,7 @@ function normalizeCapabilities(
       ? cleanCloudServiceOrigin(record.consoleOrigin, false)
       : null
   const teamPolicy =
-    flags[ORCA_CLOUD_TEAM_SETTINGS] === true
+    flags[KARAS_CLOUD_TEAM_SETTINGS] === true
       ? orcaCloudTeamPolicySchema.safeParse(record.teamPolicy)
       : undefined
   const receivedAt = Date.now()
@@ -134,7 +134,7 @@ function normalizeOrganizations(value: unknown): OrcaCloudOrgSummary[] | undefin
 
 function normalizeCloudSummary(value: unknown): OrcaProfileCloudSummary {
   if (!value || typeof value !== 'object') {
-    throw new Error('invalid_orca_cloud_profile')
+    throw new Error('invalid_karas_cloud_profile')
   }
   const record = value as Record<string, unknown>
   return {
@@ -156,7 +156,7 @@ function normalizeSessionResponse(
   previous?: OrcaCloudCapabilities
 ): OrcaCloudSessionExchangeResponse {
   if (!value || typeof value !== 'object') {
-    throw new Error('invalid_orca_cloud_session')
+    throw new Error('invalid_karas_cloud_session')
   }
   const record = value as Record<string, unknown>
   const wakeToken = readWakeToken(record.wakeToken)

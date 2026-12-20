@@ -70,7 +70,7 @@ export async function probeOrcadPort(
   return entry.watch?.proving() ? 'ready' : attach(connection)
 }
 
-/** What a liveness tick's running read needs to know about why it runs and what still proves orcad. */
+/** What a liveness tick's running read needs to know about why it runs and what still proves karasd. */
 export function livenessRunningTarget(
   entry: Supervised,
   trigger: Trigger
@@ -78,10 +78,10 @@ export function livenessRunningTarget(
   return { distro: entry.distro, trigger, watchProving: entry.watch?.proving() === true }
 }
 
-/** While no watch proves orcad (no desktop socket open), a full verify runs this often instead. */
-export const WSL_ORCAD_IDLE_VERIFY_MS = 30_000
+/** While no watch proves karasd (no desktop socket open), a full verify runs this often instead. */
+export const WSL_KARASD_IDLE_VERIFY_MS = 30_000
 
-/** The next liveness tick: the heartbeat while a watch proves orcad, a sooner full verify while none does. */
+/** The next liveness tick: the heartbeat while a watch proves karasd, a sooner full verify while none does. */
 export function scheduleSupervisedHeartbeat(
   entry: Supervised,
   schedule: (delayMs: number, task: () => void) => WslOrcadTimer,
@@ -93,7 +93,7 @@ export function scheduleSupervisedHeartbeat(
   entry.lastBeatMs = now()
   const delayMs = entry.watch?.proving()
     ? heartbeatMs
-    : Math.min(heartbeatMs, WSL_ORCAD_IDLE_VERIFY_MS)
+    : Math.min(heartbeatMs, WSL_KARASD_IDLE_VERIFY_MS)
   entry.timer = schedule(delayMs, () => {
     entry.timer = null
     // Long-overdue ticks imply process/VM suspension; reverify all evidence.

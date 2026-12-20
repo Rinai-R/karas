@@ -8,7 +8,7 @@ import {
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { rewriteWorktreeIdPath } from '../../../../shared/worktree/id'
 import {
-  ORCAD_MIGRATION_PATH_FIELDS,
+  KARASD_MIGRATION_PATH_FIELDS,
   type OrcadMigrationPathFieldKind,
   type OrcadMigrationPathForm
 } from './orcad-migration-path-fields'
@@ -18,7 +18,7 @@ export type OrcadMigrationPathRewriter = {
   path: (value: string, form: OrcadMigrationPathForm) => string
 }
 
-export const IDENTITY_ORCAD_MIGRATION_PATH_REWRITER: OrcadMigrationPathRewriter = {
+export const IDENTITY_KARASD_MIGRATION_PATH_REWRITER: OrcadMigrationPathRewriter = {
   path: (value) => value
 }
 
@@ -29,10 +29,10 @@ export function rewriteOrcadMigrationPayloadPaths(
 ): OrcadMigrationCatalogPayload {
   const copy = structuredClone(payload)
   // Stage/commit checks repeat identity exports; skip traversal when every path stays unchanged.
-  if (rewriter === IDENTITY_ORCAD_MIGRATION_PATH_REWRITER) {
+  if (rewriter === IDENTITY_KARASD_MIGRATION_PATH_REWRITER) {
     return copy
   }
-  for (const field of ORCAD_MIGRATION_PATH_FIELDS) {
+  for (const field of KARASD_MIGRATION_PATH_FIELDS) {
     const map = (value: string): string =>
       rewriteOrcadMigrationPathValue(value, field.kind, rewriter)
     visit(copy, parseFieldLocation(field.at), map)
@@ -101,7 +101,7 @@ function renameKeys(node: Record<string, unknown>, map: (value: string) => strin
     return
   }
   if (new Set(entries.map(([key]) => key)).size !== entries.length) {
-    throw new Error('orcad_migration_path_rewrite_key_collision')
+    throw new Error('karasd_migration_path_rewrite_key_collision')
   }
   for (const key of Object.keys(node)) {
     delete node[key]

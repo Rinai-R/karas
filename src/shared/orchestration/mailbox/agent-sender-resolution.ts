@@ -11,7 +11,7 @@ export type AgentSenderResolution<TLocation> =
   /** The host runs nothing under the identities the card saved: a closed chat, a terminal that
    *  exited or was respawned, or a sender with no identity this host can name. */
   | { kind: 'gone'; sender: 'chat' | 'terminal' | 'other' }
-  /** The host publishes nothing: an older Orca, read through its own lookup. */
+  /** The host publishes nothing: an older Karas, read through its own lookup. */
   | { kind: 'legacy' }
 
 const AMBIGUOUS: AgentSenderResolution<never> = Object.freeze({ kind: 'ambiguous' })
@@ -27,7 +27,7 @@ export function agentSenderIdentities(
   const sessionId = orcaSessionId ?? parseOrcaSessionAddress(address)
   return [
     dispatchId ? `dispatch:${dispatchId}` : undefined,
-    sessionId ? `orca_session_id:${sessionId}` : undefined,
+    sessionId ? `karas_session_id:${sessionId}` : undefined,
     terminalHandle && !terminalHandle.startsWith('dispatch:') ? terminalHandle : undefined,
     address.startsWith('dispatch:') ? address : undefined
   ].filter((identity): identity is string => Boolean(identity))
@@ -43,7 +43,7 @@ export function agentMessageActivitySender(
   }
   const session = sender.party.orcaSessionId ?? parseOrcaSessionAddress(sender.party.address)
   const address = session
-    ? `orca_session_id:${session}`
+    ? `karas_session_id:${session}`
     : dispatchId
       ? `dispatch:${dispatchId}`
       : sender.party.address.startsWith('dispatch:')
@@ -88,7 +88,7 @@ export function resolveAgentSenderAssociation<
     }
     if (location) {
       const role = address.startsWith('dispatch:') || dispatchId !== undefined
-      const stableSession = identity.startsWith('orca_session_id:')
+      const stableSession = identity.startsWith('karas_session_id:')
       if (
         (identity.startsWith('dispatch:') || (role && !stableSession)) &&
         location.dispatchActor !== true

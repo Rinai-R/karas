@@ -18,9 +18,9 @@ import {
   type OrcadUpdatePlan
 } from './orcad-activation-census'
 import { runFencedStop } from './orcad-fenced-stop'
-import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
+import { KARASD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import {
-  ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
+  KARASD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
   orcadSnapshotRoomRefusal
 } from '../host-state/orcad-snapshot-room'
 import { orcadSnapshotDirName } from '../host-state/orcad-state-snapshot'
@@ -55,7 +55,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 
 type Outcome = Extract<OrcadDeployResult, { outcome: 'installed-not-activated' }>
 
-export const ORCAD_ACTIVATION_POLICY_REFUSED_CODE = 'orcad_activation_policy_refused'
+export const KARASD_ACTIVATION_POLICY_REFUSED_CODE = 'karasd_activation_policy_refused'
 
 export async function activateInstalledOrcad(
   options: OrcadDeployOptions & { localOrcadDir: string },
@@ -80,7 +80,7 @@ export async function activateInstalledOrcad(
   }
   const refusal = options.admitRecord?.(record, fullVersion)
   if (refusal) {
-    return notActivated(ORCAD_ACTIVATION_POLICY_REFUSED_CODE, refusal)
+    return notActivated(KARASD_ACTIVATION_POLICY_REFUSED_CODE, refusal)
   }
   // Read the candidate's identity before any stop: a bundle without the Node launcher
   // (e.g. a standalone Bun build) must refuse here, while the incumbent still serves.
@@ -89,7 +89,7 @@ export async function activateInstalledOrcad(
     candidateBuildHash = computeLocalOrcadBuildHash(options.localOrcadDir)
   } catch (error) {
     return notActivated(
-      'orcad_candidate_identity_unreadable',
+      'karasd_candidate_identity_unreadable',
       `The ${fullVersion} bundle at ${options.localOrcadDir} has no readable launcher to prove ` +
         `which build a launch serves: ${errorMessage(error)} Nothing was stopped.`,
       { startCheckFailed: true }
@@ -119,8 +119,8 @@ export async function activateInstalledOrcad(
     const resolved = await resolveTransactionIncumbent(options, record.active, leaveStopped)
     if ('unverified' in resolved) {
       return notActivated(
-        'orcad_incumbent_identity_unverifiable',
-        `The active orcad ${record.active} build identity could not be verified before ` +
+        'karasd_incumbent_identity_unverifiable',
+        `The active karasd ${record.active} build identity could not be verified before ` +
           `stopping it: ${resolved.unverified} Nothing was stopped.`
       )
     }
@@ -145,7 +145,7 @@ export async function activateInstalledOrcad(
   // Scan snapshot room before recount so slow scans cannot outdate stop admission.
   const roomless = await orcadSnapshotRoomRefusal(options, record, fullVersion)
   if (roomless) {
-    return notActivated(ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE, roomless)
+    return notActivated(KARASD_SNAPSHOT_SPACE_INSUFFICIENT_CODE, roomless)
   }
 
   const startedAt = now()
@@ -179,9 +179,9 @@ export async function activateInstalledOrcad(
       prepare: () => writeOrcadActivationTransaction(options, transaction),
       stale: () =>
         notActivated(
-          'orcad_update_terminal_census_unavailable',
+          'karasd_update_terminal_census_unavailable',
           'The terminal count went stale before the current server could be stopped, so nothing ' +
-            'was stopped. Orca will try the update again.'
+            'was stopped. Karas will try the update again.'
         ),
       stop: () => {
         beginMutating()
@@ -203,8 +203,8 @@ export async function activateInstalledOrcad(
     }
     if (fenced.stopped) {
       return notActivated(
-        'orcad_outgoing_stop_incomplete',
-        `${fenced.stopped.reason} No snapshot was taken and the candidate was not started. Orca ` +
+        'karasd_outgoing_stop_incomplete',
+        `${fenced.stopped.reason} No snapshot was taken and the candidate was not started. Karas ` +
           'requires matching runtime readiness before signaling an incumbent and confirmed exit ' +
           'before snapshotting.'
       )
@@ -224,7 +224,7 @@ export async function activateInstalledOrcad(
       : ''
     throw new Error(
       `Could not snapshot ${options.userDataDir} before activating ${fullVersion}` +
-        `${reason ? `: ${reason}` : ''}. Orca's persisted state carries no schema version, so ` +
+        `${reason ? `: ${reason}` : ''}. Karas's persisted state carries no schema version, so ` +
         'without a snapshot a rollback has no way back. Refusing to activate. Fix what stops ' +
         `the copy (often a full disk or quota on ${orcadRemoteBaseDir(options.host, options.remoteHome)}), ` +
         `then reconnect.${restarted}`
@@ -257,7 +257,7 @@ export async function activateInstalledOrcad(
     })
     const located =
       `${reason} Candidate stderr is at ` +
-      `${joinRemotePath(options.host, remoteDir, ORCAD_LOG_FILENAME)}. ${restored}`
+      `${joinRemotePath(options.host, remoteDir, KARASD_LOG_FILENAME)}. ${restored}`
     return notActivated(code, await withOrcadLogTail(options, remoteDir, located), {
       startCheckFailed: true
     })

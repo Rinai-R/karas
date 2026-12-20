@@ -97,6 +97,9 @@ docs/**
 !docs/site/**
 !docs/assets/
 !docs/assets/**
+!docs/schemas/
+!docs/schemas/plugins/
+!docs/schemas/plugins/*.schema.json
 !docs/readme/
 !docs/readme/**
 !docs/bug-reproductions/
@@ -111,12 +114,12 @@ docs/**
 !docs/connectors/
 !docs/connectors/**
 
-.stably/*
-!.stably/docs/
+.karas/*
+!.karas/docs/
 .playwright-cli
 .validate-ui-screenshots/
 validation-screenshots/
-.stably-browser
+.karas-browser
 
 # Local scratch notes and PR evidence screenshots (not part of the product).
 /notes/

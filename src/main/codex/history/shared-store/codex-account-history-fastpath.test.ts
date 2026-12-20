@@ -34,7 +34,7 @@ function makeFixture(platform?: NodeJS.Platform) {
   mkdirSync(join(store, 'sessions', DAY), { recursive: true })
   mkdirSync(join(account, 'sessions', DAY), { recursive: true })
   if (!platform && process.platform === 'win32') {
-    writeFileSync(join(account, '.orca-managed-home'), 'account-1\n')
+    writeFileSync(join(account, '.karas-managed-home'), 'account-1\n')
   }
   const pending = join(root, 'index-pending')
   const warnings: unknown[] = []
@@ -66,7 +66,7 @@ describe('shareCodexAccountHistory fast-path', () => {
     const f = makeFixture()
     expect(await f.share()).toBe('shared')
 
-    const manifestPath = join(f.account, '.orca-history-cleanup.json')
+    const manifestPath = join(f.account, '.karas-history-cleanup.json')
     expect(JSON.parse(readFileSync(manifestPath, 'utf8'))).toMatchObject({ sharedPasses: 1 })
     const written = lstatSync(manifestPath, { bigint: true })
 
@@ -91,8 +91,8 @@ describe('shareCodexAccountHistory fast-path', () => {
     const f = makeFixture()
     expect(await f.share()).toBe('shared')
 
-    // Case 1: pending .orca-profile-merge folder appears -> heals and moves rollout to store.
-    const mergeDay = join(f.account, 'sessions.orca-profile-merge', DAY)
+    // Case 1: pending .karas-profile-merge folder appears -> heals and moves rollout to store.
+    const mergeDay = join(f.account, 'sessions.karas-profile-merge', DAY)
     mkdirSync(mergeDay, { recursive: true })
     writeFileSync(join(mergeDay, ROLLOUT), 'pending rollout\n')
     expect(await f.share()).toBe('shared')
@@ -120,7 +120,7 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(await f.share()).toBe('shared')
     expect(lstatSync(join(f.account, 'memories')).isSymbolicLink()).toBe(false)
     expect(readFileSync(join(f.account, 'memories', 'MEMORY.md'), 'utf8')).toBe('store memory\n')
-    expect(existsSync(join(f.account, '.orca-memories-migration'))).toBe(false)
+    expect(existsSync(join(f.account, '.karas-memories-migration'))).toBe(false)
 
     const keepsSpy = vi.spyOn(lockHelpers, 'keepsThreadLock')
     expect(await f.share()).toBe('shared')
@@ -148,26 +148,26 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(await f.share()).toBe('shared')
 
     const keepsSpy = vi.spyOn(lockHelpers, 'keepsThreadLock')
-    writeFileSync(join(f.account, '.orca-unshare-pending'), '')
+    writeFileSync(join(f.account, '.karas-unshare-pending'), '')
     expect(await f.share()).toBe('shared')
     expect(keepsSpy).toHaveBeenCalled()
 
-    rmSync(join(f.account, '.orca-unshare-pending'))
+    rmSync(join(f.account, '.karas-unshare-pending'))
 
-    // On win32, an unlinked .orca-managed-home marker must not hit the fast-path; once linked, repeat pass does.
+    // On win32, an unlinked .karas-managed-home marker must not hit the fast-path; once linked, repeat pass does.
     const win = makeFixture('win32')
-    writeFileSync(join(win.account, '.orca-managed-home'), 'account-1\n')
+    writeFileSync(join(win.account, '.karas-managed-home'), 'account-1\n')
     expect(await win.share()).toBe('shared')
-    expect(lstatSync(join(win.account, '.orca-managed-home-linked')).isFile()).toBe(true)
+    expect(lstatSync(join(win.account, '.karas-managed-home-linked')).isFile()).toBe(true)
 
     keepsSpy.mockClear()
     expect(await win.share()).toBe('shared')
     expect(keepsSpy).not.toHaveBeenCalled()
 
-    // Missing .orca-history-cleanup.json must not take the fast path; it recreates the manifest.
-    rmSync(join(f.account, '.orca-history-cleanup.json'))
+    // Missing .karas-history-cleanup.json must not take the fast path; it recreates the manifest.
+    rmSync(join(f.account, '.karas-history-cleanup.json'))
     expect(await f.share()).toBe('shared')
-    expect(lstatSync(join(f.account, '.orca-history-cleanup.json')).isFile()).toBe(true)
+    expect(lstatSync(join(f.account, '.karas-history-cleanup.json')).isFile()).toBe(true)
   })
 
   it('skips walking kept conflicts until the recheck, then shares what the store no longer holds', async () => {
@@ -175,7 +175,7 @@ describe('shareCodexAccountHistory fast-path', () => {
     writeFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'store copy\n')
     writeFileSync(join(f.account, 'sessions', DAY, ROLLOUT), 'account copy\n')
     expect(await f.share()).toBe('shared')
-    const kept = join(f.account, 'sessions.orca-profile-merge', DAY, ROLLOUT)
+    const kept = join(f.account, 'sessions.karas-profile-merge', DAY, ROLLOUT)
     expect(readFileSync(kept, 'utf8')).toBe('account copy\n')
     expect(existsSync(join(f.account, SETTLED_CONFLICTS_FILE))).toBe(true)
 
@@ -190,7 +190,7 @@ describe('shareCodexAccountHistory fast-path', () => {
     expect(await f.share()).toBe('shared')
     expect(keepsSpy).toHaveBeenCalled()
     expect(readFileSync(join(f.store, 'sessions', DAY, ROLLOUT), 'utf8')).toBe('account copy\n')
-    expect(existsSync(join(f.account, 'sessions.orca-profile-merge'))).toBe(false)
+    expect(existsSync(join(f.account, 'sessions.karas-profile-merge'))).toBe(false)
     expect(existsSync(join(f.account, SETTLED_CONFLICTS_FILE))).toBe(false)
   })
 

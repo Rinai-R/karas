@@ -1,9 +1,9 @@
-// App-side CLI probe under ELECTRON_RUN_AS_NODE: print one ORCA_SERVE_RUNTIME selection; diagnostics use stderr.
+// App-side CLI probe under ELECTRON_RUN_AS_NODE: print one KARAS_SERVE_RUNTIME selection; diagnostics use stderr.
 import { join } from 'node:path'
 import process from 'node:process'
 import {
   formatServeRuntimeSelection,
-  ORCAD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS
+  KARASD_LOCAL_SERVE_SELECTION_FLAGS as FLAGS
 } from '../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import { selectServeRuntime } from './serve-startup/orcad-local-serve-selection'
 import { pruneDesktopOrcadArtifactCache } from './artifact-slots/orcad-artifact-cache-retention'
@@ -25,22 +25,22 @@ async function run(argv: readonly string[]): Promise<void> {
     platform: process.platform,
     userDataPath,
     templateDirs: [
-      ...(process.resourcesPath ? [join(process.resourcesPath, 'orcad-template')] : []),
-      join(appRoot, 'out', 'orcad-template')
+      ...(process.resourcesPath ? [join(process.resourcesPath, 'karasd-template')] : []),
+      join(appRoot, 'out', 'karasd-template')
     ],
     bundledNodeRuntime: findAppImageNodeRuntime(process.resourcesPath)
   })
-  // orcad skips desktop startup, so bound the slot cache here too.
+  // karasd skips desktop startup, so bound the slot cache here too.
   await pruneDesktopOrcadArtifactCache(
     userDataPath,
-    selection.kind === 'orcad' ? [selection.version] : []
+    selection.kind === 'karasd' ? [selection.version] : []
   ).catch(() => [])
   process.stdout.write(`${formatServeRuntimeSelection(selection)}\n`, () => process.exit(0))
 }
 
 run(process.argv.slice(2)).catch((error: unknown) => {
-  // Selection failure falls back to Electron rather than failing orca serve.
-  const reason = `orcad selection failed: ${error instanceof Error ? error.message : String(error)}`
+  // Selection failure falls back to Electron rather than failing karas serve.
+  const reason = `karasd selection failed: ${error instanceof Error ? error.message : String(error)}`
   process.stdout.write(`${formatServeRuntimeSelection({ kind: 'electron', reason })}\n`, () =>
     process.exit(0)
   )

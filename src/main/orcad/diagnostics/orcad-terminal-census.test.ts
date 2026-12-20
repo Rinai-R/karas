@@ -57,7 +57,7 @@ afterEach(async () => {
   const teardown = [
     () => vi.restoreAllMocks(),
     () => installProviderRelayRoute(null),
-    () => discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint'),
+    () => discoverNewerProtocolHolds('/no-karas-relay-census-test-endpoint'),
     () => newerDaemonRelayClients(),
     disconnectDaemon,
     ...cleanups.splice(0)
@@ -492,8 +492,8 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
 
     // The WSL move fence routes through the same targeted liveness helper.
     const fencedUserData = join(fixture.dir, 'fenced-wsl')
-    await mkdir(join(fencedUserData, 'orcad-migration-cutovers-wsl'), { recursive: true })
-    await writeFile(join(fencedUserData, 'orcad-migration-cutovers-wsl', 'corrupt.json'), '{')
+    await mkdir(join(fencedUserData, 'karasd-migration-cutovers-wsl'), { recursive: true })
+    await writeFile(join(fencedUserData, 'karasd-migration-cutovers-wsl', 'corrupt.json'), '{')
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     loadWslMoveFence(fencedUserData)
     try {

@@ -69,7 +69,7 @@ describe('an agent a signal ends', () => {
   })
 
   beforeEach(async () => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-signal-exit-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'karas-signal-exit-'))
     server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     exits = []
@@ -182,7 +182,7 @@ describe('an agent its user quits', () => {
   const retireSavedRecord = vi.fn(() => undefined)
 
   beforeEach(async () => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-user-exit-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'karas-user-exit-'))
     server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     retireSavedRecord.mockClear()
@@ -290,7 +290,7 @@ describe('an agent ending during host or OS shutdown', () => {
   beforeEach(async () => {
     shutdownState.hostShuttingDown = false
     shutdownState.systemSessionEnding = false
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-shutdown-exit-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'karas-shutdown-exit-'))
     server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     retireSavedRecord.mockClear()

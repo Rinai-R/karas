@@ -51,7 +51,7 @@ describe('bot item reassignment', () => {
   })
 
   function openStore(): { store: BotItemsStore; dir: string } {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-item-reassign-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-item-reassign-'))
     dirs.push(dir)
     const store = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
     closers.push(() => store.dispose())
@@ -75,7 +75,7 @@ describe('bot item reassignment', () => {
         doneMeans: 'Green across 3 runs.',
         status: 'working',
         links: [
-          { kind: 'pr', ref: 'stablyai/orca#12345' },
+          { kind: 'pr', ref: 'karas/karas#12345' },
           { kind: 'dispatch', ref: 'ctx_worker_1' },
           { kind: 'file', ref: 'report.md' }
         ]
@@ -157,7 +157,7 @@ describe('bot item reassignment', () => {
     expect(store.links(uid).map((l) => `${l.kind}:${l.ref}`)).toEqual([
       `file:${resolve('/bots/a', 'report.md')}`,
       'dispatch:ctx_worker_1',
-      'pr:stablyai/orca#12345'
+      'pr:karas/karas#12345'
     ])
 
     const events = store.events(uid, 0, 20)
@@ -176,7 +176,7 @@ describe('bot item reassignment', () => {
     const wakeText = botItemChangeMail(mails[0]!.changes)
     expect(wakeText?.subject).toContain('reassigned it to you')
     expect(wakeText?.body).toContain('Release team owns this check.')
-    expect(wakeText?.body).toContain('orca bot item show 1')
+    expect(wakeText?.body).toContain('karas bot item show 1')
     store.markMailSent(mails[0]!.changes.map(({ event }) => event.id))
 
     // Old bot can no longer mutate the item; new bot can.
@@ -358,8 +358,8 @@ describe('bot item reassignment', () => {
     store.markMailSent(wakeMail!.changes.map(({ event }) => event.id))
 
     const stored = orchDb.getMessageById(botItemMailId(wakeMail!.id))
-    expect(stored?.to_handle).toBe(`orca_session_id:${BOT_B.chatSessionId}`)
-    expect(woke).toEqual([`orca_session_id:${BOT_B.chatSessionId}`])
+    expect(stored?.to_handle).toBe(`karas_session_id:${BOT_B.chatSessionId}`)
+    expect(woke).toEqual([`karas_session_id:${BOT_B.chatSessionId}`])
 
     // Subsequent owner comment also falls back to BOT_B's Home Chat, never BOT_A.
     store.ownerComment(uid, 'Checking in on the fix.', OWNER, [], 4_000)
@@ -367,8 +367,8 @@ describe('bot item reassignment', () => {
     expect(await sendBotItemMail(runtime, commentMail!)).toBe(true)
     store.markMailSent(commentMail!.changes.map(({ event }) => event.id))
     expect(woke).toEqual([
-      `orca_session_id:${BOT_B.chatSessionId}`,
-      `orca_session_id:${BOT_B.chatSessionId}`
+      `karas_session_id:${BOT_B.chatSessionId}`,
+      `karas_session_id:${BOT_B.chatSessionId}`
     ])
 
     // Same-bot chat handoff wakes the destination chat (not suppressed as a sibling-chat self-echo).
@@ -399,9 +399,9 @@ describe('bot item reassignment', () => {
     const [handoffMail] = store.owedMail(0).mails
     expect(await sendBotItemMail(runtime, handoffMail!)).toBe(true)
     expect(woke).toEqual([
-      `orca_session_id:${BOT_B.chatSessionId}`,
-      `orca_session_id:${BOT_B.chatSessionId}`,
-      `orca_session_id:${sideChat2}`
+      `karas_session_id:${BOT_B.chatSessionId}`,
+      `karas_session_id:${BOT_B.chatSessionId}`,
+      `karas_session_id:${sideChat2}`
     ])
   })
 
@@ -527,7 +527,7 @@ describe('bot item reassignment', () => {
           orchestrationCaller: {
             kind: 'session',
             sessionId: BOT_A.chatSessionId,
-            address: `orca_session_id:${BOT_A.chatSessionId}`
+            address: `karas_session_id:${BOT_A.chatSessionId}`
           }
         } as never
       )
@@ -542,7 +542,7 @@ describe('bot item reassignment', () => {
           orchestrationCaller: {
             kind: 'session',
             sessionId: BOT_A.chatSessionId,
-            address: `orca_session_id:${BOT_A.chatSessionId}`
+            address: `karas_session_id:${BOT_A.chatSessionId}`
           }
         } as never
       )

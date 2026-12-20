@@ -6,7 +6,7 @@ import { agentSessionRecordFixture } from '../../../../shared/agent-session/life
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import {
-  ORCA_JOURNAL_DISCOVERY_PAGE_SIZE,
+  KARAS_JOURNAL_DISCOVERY_PAGE_SIZE,
   readOrcaJournalDiscoveryRows
 } from './session-scanner-orca-journal-sqlite-dispatch'
 
@@ -78,10 +78,10 @@ function seedMultiPageJournal(dbPath: string, totalChats: number): void {
 
 describe('readOrcaJournalDiscoveryRows keyset paging', () => {
   it('pages across more than 256 chats and matches an unbounded single-page scan', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-page-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-journal-discover-page-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')
-    seedMultiPageJournal(dbPath, ORCA_JOURNAL_DISCOVERY_PAGE_SIZE + 80)
+    seedMultiPageJournal(dbPath, KARAS_JOURNAL_DISCOVERY_PAGE_SIZE + 80)
 
     const defaultSnapshots: number[] = []
     const defaultPaged = readOrcaJournalDiscoveryRows({
@@ -102,7 +102,7 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
     })
 
     expect(defaultPaged.issues).toEqual([])
-    expect(defaultPaged.rows.length).toBeGreaterThan(ORCA_JOURNAL_DISCOVERY_PAGE_SIZE)
+    expect(defaultPaged.rows.length).toBeGreaterThan(KARAS_JOURNAL_DISCOVERY_PAGE_SIZE)
     expect(defaultSnapshots.length).toBeGreaterThan(1)
     expect(smallSnapshots.length).toBeGreaterThan(defaultSnapshots.length)
     expect(defaultPaged.rows).toEqual(unbounded.rows)
@@ -110,7 +110,7 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
   })
 
   it('uses the partial journal_chat_ready index without a temp sort', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-plan-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-journal-discover-plan-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')
     seedMultiPageJournal(dbPath, 10)
@@ -129,7 +129,7 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
            ORDER BY c.session_id
            LIMIT ?`
         )
-        .all('', ORCA_JOURNAL_DISCOVERY_PAGE_SIZE)
+        .all('', KARAS_JOURNAL_DISCOVERY_PAGE_SIZE)
         .map((row) => String(row.detail))
       expect(plan.some((line) => line.includes('USING INDEX journal_chat_ready'))).toBe(true)
       expect(plan.some((line) => line.includes('USE TEMP B-TREE'))).toBe(false)

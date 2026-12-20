@@ -17,7 +17,7 @@ const CHAT = '11111111-1111-4111-8111-111111111111'
 let directory = ''
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-bot-first-run-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-bot-first-run-'))
   writeFileSync(join(directory, 'SOUL.md'), '# Bot\n')
   writeFileSync(join(directory, 'MEMORY.md'), '# Memory\n')
 })
@@ -111,7 +111,7 @@ it('keeps first run after a teammate opened the turn', async () => {
   expect(await rulesAfterReplyBy(pairedDesktop(TEAMMATE.accountId), [TEAMMATE])).toBe(true)
 })
 
-// #64658: a WSL, SSH or `orca serve` host has no account to compare its paired desktop's with, so the
+// #64658: a WSL, SSH or `karas serve` host has no account to compare its paired desktop's with, so the
 // rules rode every message of the owner's for hours.
 it('ends on a host with no account of its own', async () => {
   expect(await rulesAfterReplyBy(pairedDesktop('a1'))).toBe(false)

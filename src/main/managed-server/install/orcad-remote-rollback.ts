@@ -14,7 +14,7 @@ import {
   withOrcadActivationLock
 } from '../activation/orcad-activation-lock'
 import { orcadActivationFenceRefusal } from '../activation/orcad-activation-fence-hold'
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { KARASD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { rollbackOrcadLocked } from '../lifecycle/orcad-rollback-transition'
 
 export type OrcadRollbackOptions = {
@@ -51,7 +51,7 @@ export async function rollbackOrcad(input: OrcadRollbackOptions): Promise<OrcadR
     ...input,
     readinessTimeoutMs: resolveOrcadActivationReadinessTimeout(
       input.readinessTimeoutMs,
-      ORCAD_STARTUP_READINESS_TIMEOUT_MS
+      KARASD_STARTUP_READINESS_TIMEOUT_MS
     )
   }
   return logOrcadActivationOutcome(
@@ -65,7 +65,7 @@ export async function rollbackOrcad(input: OrcadRollbackOptions): Promise<OrcadR
           ) {
             return {
               outcome: 'refused',
-              code: 'orcad_rollback_record_changed',
+              code: 'karasd_rollback_record_changed',
               reason:
                 'The host activation record changed while this rollback was waiting. Refresh the ' +
                 'host state and review the new rollback target before trying again.'

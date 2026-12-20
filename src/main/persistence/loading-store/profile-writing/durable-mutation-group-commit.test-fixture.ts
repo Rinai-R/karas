@@ -79,10 +79,10 @@ export type TestHarness = {
 
 export async function createMultiPartitionStore(): Promise<TestHarness> {
   if (!appDir) {
-    appDir = mkdtempSync(join(tmpdir(), 'orca-group-commit-app-'))
+    appDir = mkdtempSync(join(tmpdir(), 'karas-group-commit-app-'))
     installFakeAppEnvironment({ getPath: () => appDir })
   }
-  const directory = mkdtempSync(join(tmpdir(), 'orca-group-commit-store-'))
+  const directory = mkdtempSync(join(tmpdir(), 'karas-group-commit-store-'))
   const dbPath = join(directory, 'profile-state.db')
   const inner = new ProfileStateSqliteAuthority(dbPath, 'group-commit-test')
   const base = buildProfileStateCutoverFixture(directory)
@@ -111,7 +111,7 @@ export async function createMultiPartitionStore(): Promise<TestHarness> {
   )
   const authority = new DelayedAuthority(inner)
   const store = new Store({
-    dataFile: join(directory, 'orca-data.json'),
+    dataFile: join(directory, 'karas-data.json'),
     profileStateAuthority: authority
   })
   cleanups.push(async () => {

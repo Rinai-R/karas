@@ -13,8 +13,8 @@ import type { OrcadMigrationBlobSource } from '../../../managed-server/migration
 import { getHistoryRootWsl } from '../../../pty/history/terminal-history-paths'
 import { hashWorktreeId } from '../../../pty/history/terminal-history-id'
 import {
-  MAX_ORCAD_MIGRATION_SHELL_HISTORY_BYTES,
-  ORCAD_MIGRATION_SHELL_HISTORY_SHELLS,
+  MAX_KARASD_MIGRATION_SHELL_HISTORY_BYTES,
+  KARASD_MIGRATION_SHELL_HISTORY_SHELLS,
   encodeOrcadMigrationShellHistoryHeader,
   orcadMigrationShellHistoryKey,
   shellHistoryFileName
@@ -58,7 +58,7 @@ export async function buildWslMoveShellHistoryBlobs(
   const blobs: ShellHistoryBlob[] = []
   for (const [destinationWorktreeId, sourceWorktreeIds] of groupByDestination(request.worktrees)) {
     let zshSent = false
-    for (const shell of ORCAD_MIGRATION_SHELL_HISTORY_SHELLS) {
+    for (const shell of KARASD_MIGRATION_SHELL_HISTORY_SHELLS) {
       const files = await desktopHistoryFiles(root, sourceWorktreeIds, shellHistoryFileName(shell))
       if (files.length === 0) {
         continue
@@ -72,9 +72,9 @@ export async function buildWslMoveShellHistoryBlobs(
       const segments = await joinHistories(header, files)
       const byteLength = segments.reduce((total, segment) => total + segmentBytes(segment), 0)
       // Refuse rather than silently dropping old commands.
-      if (byteLength > MAX_ORCAD_MIGRATION_SHELL_HISTORY_BYTES) {
+      if (byteLength > MAX_KARASD_MIGRATION_SHELL_HISTORY_BYTES) {
         throw new Error(
-          `orcad_migration_shell_history_too_large:${key}: the ${shell} history of ${destinationWorktreeId} is ${byteLength} bytes, over the ${MAX_ORCAD_MIGRATION_SHELL_HISTORY_BYTES}-byte limit`
+          `karasd_migration_shell_history_too_large:${key}: the ${shell} history of ${destinationWorktreeId} is ${byteLength} bytes, over the ${MAX_KARASD_MIGRATION_SHELL_HISTORY_BYTES}-byte limit`
         )
       }
       blobs.push({
@@ -99,7 +99,7 @@ export async function buildWslMoveShellHistoryBlobs(
       readChunk: async (requested, offset, maxBytes) => {
         const blob = byIdentity.get(orcadMigrationBlobIdentity(requested))
         if (!blob || !sameOrcadMigrationBlob(requested, blob.descriptor)) {
-          throw new Error(`orcad_migration_source_blob_changed:${requested.blobKind}`)
+          throw new Error(`karasd_migration_source_blob_changed:${requested.blobKind}`)
         }
         return readSegments(blob, offset, maxBytes)
       }
@@ -188,13 +188,13 @@ async function digestSegments(segments: readonly ShellHistorySegment[]): Promise
       end: segment.fileBytes - 1
     })) {
       if (!Buffer.isBuffer(chunk)) {
-        throw new Error('orcad_migration_shell_history_read_failed')
+        throw new Error('karasd_migration_shell_history_read_failed')
       }
       hash.update(chunk)
       read += chunk.length
     }
     if (read !== segment.fileBytes) {
-      throw new Error('orcad_migration_source_blob_changed:shell-history')
+      throw new Error('karasd_migration_source_blob_changed:shell-history')
     }
   }
   return hash.digest('hex')
@@ -228,12 +228,12 @@ async function readFileRange(file: DesktopHistoryFile, from: number, to: number)
   const handle = await open(file.path, 'r')
   try {
     if ((await handle.stat()).size !== file.fileBytes) {
-      throw new Error('orcad_migration_source_blob_changed:shell-history')
+      throw new Error('karasd_migration_source_blob_changed:shell-history')
     }
     const buffer = Buffer.alloc(to - from)
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, from)
     if (bytesRead !== buffer.length) {
-      throw new Error('orcad_migration_source_blob_changed:shell-history')
+      throw new Error('karasd_migration_source_blob_changed:shell-history')
     }
     return buffer
   } finally {

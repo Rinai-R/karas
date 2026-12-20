@@ -26,7 +26,7 @@ import {
 } from './orcad-release-archive'
 import {
   fetchWithVerifiedRedirects,
-  ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV,
+  KARASD_UPDATE_RELEASE_BASE_URL_TEST_ENV,
   parseOrcadSha256Sums,
   resolveOrcadReleaseBaseUrl,
   resolveOrcadReleaseTarget
@@ -34,20 +34,20 @@ import {
 import { streamAndHashDownload } from './orcad-release-stream'
 
 const digest = '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824'
-const asset = 'orca-server-linux-x64.tar.gz'
-const manifest = 'orca-server-sha256sums.txt'
-const publishedReleaseUrl = 'https://github.com/stablyai/orca/releases'
+const asset = 'karas-server-linux-x64.tar.gz'
+const manifest = 'karas-server-sha256sums.txt'
+const publishedReleaseUrl = 'https://github.com/Rinai-R/orca/releases'
 const servers: Server[] = []
 const tempDirs: string[] = []
 
 async function makeTempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-release-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-release-'))
   tempDirs.push(dir)
   return dir
 }
 
 async function startServer(handler: RequestListener): Promise<string> {
-  vi.stubEnv('ORCA_E2E_USER_DATA_DIR', await makeTempDir())
+  vi.stubEnv('KARAS_E2E_USER_DATA_DIR', await makeTempDir())
   const server = createServer(handler)
   servers.push(server)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -63,22 +63,22 @@ async function buildSampleTarball(
   options: { runtimeLine?: string; payload?: Buffer } = {}
 ): Promise<Buffer> {
   const dir = await makeTempDir()
-  const topName = `orca-server-1.4.300-linux-${arch}`
+  const topName = `karas-server-1.4.300-linux-${arch}`
   const topDir = join(dir, topName)
   const nodeDir = join(topDir, 'runtimes', `node-${digest}`, 'bin')
-  await mkdir(join(topDir, 'orcad'), { recursive: true })
+  await mkdir(join(topDir, 'karasd'), { recursive: true })
   await mkdir(nodeDir, { recursive: true })
   await writeFile(
     join(topDir, 'VERSION'),
-    `orca 1.4.300\norcad 0.1.0+abcdef123456\n${options.runtimeLine ?? 'node 22.14.0'}\ntarget linux-${arch}-glibc\n`
+    `karas 1.4.300\norcad 0.1.0+abcdef123456\n${options.runtimeLine ?? 'node 22.14.0'}\ntarget linux-${arch}-glibc\n`
   )
-  await writeFile(join(topDir, 'orcad', '.version'), '0.1.0+abcdef123456\n')
-  await writeFile(join(topDir, 'orcad', '.runtime-node'), `${digest}\n`)
+  await writeFile(join(topDir, 'karasd', '.version'), '0.1.0+abcdef123456\n')
+  await writeFile(join(topDir, 'karasd', '.runtime-node'), `${digest}\n`)
   await writeFile(join(nodeDir, 'node'), 'hello', { mode: 0o755 })
   // The name cannot fit in a ustar header's name field.
-  await writeFile(join(topDir, 'orcad', 'p'.repeat(120)), 'pax')
+  await writeFile(join(topDir, 'karasd', 'p'.repeat(120)), 'pax')
   if (options.payload) {
-    await writeFile(join(topDir, 'orcad', 'large.bin'), options.payload)
+    await writeFile(join(topDir, 'karasd', 'large.bin'), options.payload)
   }
   const archive = join(dir, 'package.tar.gz')
   await createTar({ file: archive, cwd: dir, gzip: true, portable: true }, [topName])
@@ -87,10 +87,10 @@ async function buildSampleTarball(
 
 async function stageFixture(bytes: Buffer, arch: 'x64' | 'arm64' = 'x64') {
   const userDataPath = await makeTempDir()
-  const remoteRoot = join(userDataPath, '.orca-remote')
+  const remoteRoot = join(userDataPath, '.karas-remote')
   await mkdir(remoteRoot)
   const baseUrlOverride = await startServer((_req, res) => res.end(bytes))
-  const assetName = `orca-server-linux-${arch}.tar.gz`
+  const assetName = `karas-server-linux-${arch}.tar.gz`
   const release = {
     version: '1.4.300',
     tag: 'v1.4.300',
@@ -122,7 +122,7 @@ async function appendTarEntry(header: Header, pax?: Pax): Promise<Buffer> {
   return gzipSync(Buffer.concat([tar.subarray(0, -1024), entry, tar.subarray(-1024)]))
 }
 
-describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
+describe.skipIf(process.platform === 'win32')('karasd release archive', () => {
   it.each(['x64', 'arm64'] as const)(
     'extracts the %s Node bundle with PAX names and executable modes intact',
     async (arch) => {
@@ -216,7 +216,7 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
     [
       'incomplete standalone-bun',
       'runtime standalone-bun',
-      /missing executable orcad\/orcad|ENOENT/
+      /missing executable karasd\/karasd|ENOENT/
     ],
     ['malformed VERSION', 'unexpected line', /invalid VERSION/]
   ] as const)('validates %s before offering a candidate', async (_label, runtimeLine, error) => {
@@ -228,7 +228,7 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
   it.each([
     ['../escaped', 'File', /unsafe release archive path/],
     ['/escaped', 'File', /unsafe release archive path/],
-    ['orca-server-1.4.300-linux-x64/VERSION', 'File', /duplicate release archive path/],
+    ['karas-server-1.4.300-linux-x64/VERSION', 'File', /duplicate release archive path/],
     ['pkg/link', 'SymbolicLink', /non-regular entry/],
     ['pkg/link', 'Link', /non-regular entry/],
     ['pkg/fifo', 'FIFO', /non-regular entry/],
@@ -316,11 +316,11 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
 
   it('sweeps interrupted staging without removing installed slots', async () => {
     const userDataPath = await makeTempDir()
-    const remoteRoot = join(userDataPath, '.orca-remote')
+    const remoteRoot = join(userDataPath, '.karas-remote')
     await mkdir(join(remoteRoot, '.staging-orphan-old'), { recursive: true })
-    await mkdir(join(remoteRoot, 'orcad-0.1.0+abcdef123456'))
+    await mkdir(join(remoteRoot, 'karasd-0.1.0+abcdef123456'))
     await cleanupStaleOrcadStagingDirs(userDataPath)
-    expect(await readdir(remoteRoot)).toEqual(['orcad-0.1.0+abcdef123456'])
+    expect(await readdir(remoteRoot)).toEqual(['karasd-0.1.0+abcdef123456'])
   })
 })
 
@@ -338,11 +338,11 @@ afterEach(async () => {
   }
 })
 
-describe('orcad release source', () => {
+describe('karasd release source', () => {
   it('requires the isolated profile even in test mode before honoring a fixture URL', async () => {
     vi.stubEnv('NODE_ENV', 'test')
-    vi.stubEnv('ORCA_E2E_USER_DATA_DIR', undefined)
-    vi.stubEnv(ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV, 'http://127.0.0.1:8080/')
+    vi.stubEnv('KARAS_E2E_USER_DATA_DIR', undefined)
+    vi.stubEnv(KARASD_UPDATE_RELEASE_BASE_URL_TEST_ENV, 'http://127.0.0.1:8080/')
     expect(resolveOrcadReleaseBaseUrl().baseUrl).toBe(publishedReleaseUrl)
     expect(resolveOrcadReleaseBaseUrl('http://127.0.0.1:8081').baseUrl).toBe(publishedReleaseUrl)
     await expect(
@@ -352,7 +352,7 @@ describe('orcad release source', () => {
       })
     ).rejects.toThrow(/isolated loopback fixture origin/)
 
-    vi.stubEnv('ORCA_E2E_USER_DATA_DIR', await makeTempDir())
+    vi.stubEnv('KARAS_E2E_USER_DATA_DIR', await makeTempDir())
     expect(resolveOrcadReleaseBaseUrl()).toEqual({
       baseUrl: 'http://127.0.0.1:8080',
       fixtureOrigin: 'http://127.0.0.1:8080'
@@ -399,7 +399,7 @@ describe('orcad release source', () => {
   it.each(['http://127.0.0.1:8081/private', 'https://github.com/asset'])(
     'refuses fixture redirects outside the configured origin to %s',
     async (location) => {
-      vi.stubEnv('ORCA_E2E_USER_DATA_DIR', await makeTempDir())
+      vi.stubEnv('KARAS_E2E_USER_DATA_DIR', await makeTempDir())
       await expect(
         fetchWithVerifiedRedirects('http://127.0.0.1:8080/asset', {
           fixtureOrigin: 'http://127.0.0.1:8080',
@@ -497,7 +497,7 @@ describe('orcad release source', () => {
           res.writeHead(302, { location: '/checksums' }).end()
           break
         case '/checksums':
-          res.end(`${'d'.repeat(64)}  orca-server-linux-arm64.tar.gz\n${digest}  ${asset}\n`)
+          res.end(`${'d'.repeat(64)}  karas-server-linux-arm64.tar.gz\n${digest}  ${asset}\n`)
           break
         case `/download/v1.4.300-rc.1/${asset}`:
           res.end('hello')
@@ -533,7 +533,7 @@ describe('orcad release source', () => {
       resolveOrcadReleaseTarget({ ...options, arch: 'arm64', targetTag: 'v1.4.300-rc.1' })
     ).resolves.toMatchObject({
       available: true,
-      release: { assetName: 'orca-server-linux-arm64.tar.gz', expectedSha256: 'd'.repeat(64) }
+      release: { assetName: 'karas-server-linux-arm64.tar.gz', expectedSha256: 'd'.repeat(64) }
     })
 
     await expect(resolveOrcadReleaseTarget(options)).resolves.toMatchObject({
@@ -587,7 +587,7 @@ describe('orcad release source', () => {
   })
 })
 
-describe('orcad release stream', () => {
+describe('karasd release stream', () => {
   it('leaves the destination alone when the host has already stopped', async () => {
     const path = join(await makeTempDir(), asset)
     await writeFile(path, 'existing bytes')

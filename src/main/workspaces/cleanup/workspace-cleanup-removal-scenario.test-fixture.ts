@@ -40,7 +40,7 @@ function createRepoWithSquashedFeature(branch: string): {
   worktreePath: string
   prHead: string
 } {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-squash-')))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'karas-cleanup-squash-')))
   tempDirs.push(root)
   const repoPath = join(root, 'repo')
   const worktreePath = join(root, 'wt')
@@ -112,7 +112,7 @@ export function makePR(overrides: Partial<PRInfo>): PRInfo {
     number: 99,
     title: 'Squash PR',
     state: 'merged',
-    url: 'https://github.com/stablyai/orca/pull/99',
+    url: 'https://github.com/karas/karas/pull/99',
     checksStatus: 'success',
     updatedAt: '2026-04-01T00:00:00Z',
     mergeable: 'MERGEABLE',

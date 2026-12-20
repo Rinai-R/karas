@@ -4,7 +4,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { orcadWindowsHostOpCommand } from '../install/orcad-remote-windows-node'
-import { ORCAD_SNAPSHOT_MEMBERS } from './orcad-state-snapshot-members'
+import { KARASD_SNAPSHOT_MEMBERS } from './orcad-state-snapshot-members'
 
 /** Print newest snapshot-member mtime or UNKNOWN; rollback treats unknown state as potentially modified. */
 export function newestStateMtimeCommand(
@@ -16,7 +16,7 @@ export function newestStateMtimeCommand(
     return orcadWindowsHostOpCommand(host, baseDir, 'state-newest-mtime', [userDataDir])
   }
   const root = quotePosixShell(userDataDir)
-  const paths = ORCAD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`).join(
+  const paths = KARASD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`).join(
     ' '
   )
   return [

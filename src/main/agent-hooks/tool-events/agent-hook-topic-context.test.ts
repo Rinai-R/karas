@@ -46,7 +46,7 @@ it('gives a due Topic note to Claude Code before its next tool call, once', asyn
   setAgentHookTopicContext({
     note: () =>
       due
-        ? { text: '[Orca Topics] 1 new', commit: () => ((due = false), told.push('note')) }
+        ? { text: '[Karas Topics] 1 new', commit: () => ((due = false), told.push('note')) }
         : null,
     personSpoke: () => told.push('prompt'),
     compacted: () => told.push('compact')
@@ -55,7 +55,7 @@ it('gives a due Topic note to Claude Code before its next tool call, once', asyn
   const first = await post('PreToolUse', true)
   expect(first.status).toBe(200)
   expect(JSON.parse(first.body)).toEqual({
-    hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: '[Orca Topics] 1 new' }
+    hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: '[Karas Topics] 1 new' }
   })
   // Told once: the next tool call carries nothing.
   expect((await post('PreToolUse', true)).status).toBe(204)

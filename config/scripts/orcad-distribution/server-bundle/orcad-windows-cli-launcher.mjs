@@ -1,18 +1,18 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { runProcessSync } from '@orca/process-host'
-import { ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { runProcessSync } from '@karas/process-host'
+import { KARASD_WINDOWS_CLI_LAUNCHER_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
 const { PE_MACHINE, describePeMachine, readPeMachine } = createRequire(import.meta.url)(
   '../../native-build/windows/windows-pe-machine.cjs'
 )
 
 export function orcadWindowsCliLauncherSource(root, arch) {
-  return join(root, '.build', 'windows-cli-launcher', arch, 'orca.exe')
+  return join(root, '.build', 'windows-cli-launcher', arch, 'karas.exe')
 }
 
-/** A Windows slot's `orca` command; a Windows build host compiles a missing one. */
+/** A Windows slot's `karas` command; a Windows build host compiles a missing one. */
 export function stageOrcadWindowsCliLauncher(
   root,
   outputDir,
@@ -28,7 +28,7 @@ export function stageOrcadWindowsCliLauncher(
   if (!existsSync(source)) {
     if (host.platform !== 'win32') {
       throw new Error(
-        `Orcad ${target} requires the native CLI launcher. On Windows, run: ` +
+        `Karasd ${target} requires the native CLI launcher. On Windows, run: ` +
           `node config/scripts/native-build/windows/build-windows-cli-launcher.mjs --arch ${arch} --output ${source}`
       )
     }
@@ -36,9 +36,9 @@ export function stageOrcadWindowsCliLauncher(
   }
   const machine = readPeMachine(source)
   if (machine !== PE_MACHINE[arch]) {
-    throw new Error(`Orcad ${target} CLI launcher has ${describePeMachine(machine)}`)
+    throw new Error(`Karasd ${target} CLI launcher has ${describePeMachine(machine)}`)
   }
-  const destination = join(outputDir, ...ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/'))
+  const destination = join(outputDir, ...KARASD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/'))
   mkdirSync(dirname(destination), { recursive: true })
   copyFileSync(source, destination)
 }

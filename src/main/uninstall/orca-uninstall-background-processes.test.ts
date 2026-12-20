@@ -18,7 +18,7 @@ vi.mock('../i18n/main-i18n', async (importOriginal) => {
 
 describe.skipIf(process.platform !== 'linux')('app uninstall background service', () => {
   const backgroundService = {
-    location: 'orca-serve.service',
+    location: 'karas-serve.service',
     state: 'present',
     detail: null
   } as const
@@ -29,11 +29,11 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
   const plan = planFor(backgroundService)
 
   function setup() {
-    const root = mkdtempSync(join('/var/tmp', 'orca-uninstall-bg-'))
+    const root = mkdtempSync(join('/var/tmp', 'karas-uninstall-bg-'))
     const home = join(root, 'home')
     const managerDir = join(root, 'manager', 'systemd', 'user')
     mkdirSync(managerDir, { recursive: true })
-    const unit = join(managerDir, 'orca-serve.service')
+    const unit = join(managerDir, 'karas-serve.service')
     writeFileSync(unit, '[Unit]\n')
     const reply = JSON.stringify({ type: 'as', data: [`${managerDir}.control`, managerDir] })
     const host = (run: ServeServiceRun) =>
@@ -102,7 +102,7 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
     try {
       const fallback = join(root, 'home', '.config', 'systemd', 'user')
       mkdirSync(fallback, { recursive: true })
-      const stale = join(fallback, 'orca-serve.service')
+      const stale = join(fallback, 'karas-serve.service')
       writeFileSync(stale, '[Unit]\n')
       let busctlCalls = 0
       const run: ServeServiceRun = async (program) => {
@@ -137,7 +137,7 @@ describe.skipIf(process.platform !== 'linux')('app uninstall background service'
     try {
       const fallback = join(root, 'home', '.config', 'systemd', 'user')
       mkdirSync(fallback, { recursive: true })
-      const unit = join(fallback, 'orca-serve.service')
+      const unit = join(fallback, 'karas-serve.service')
       writeFileSync(unit, '[Unit]\n')
       const run: ServeServiceRun = async (program) => ({
         code: program === 'busctl' ? 1 : 0,

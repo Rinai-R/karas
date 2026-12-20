@@ -1,6 +1,6 @@
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
-  AGENT_SESSION_ORCA_STOP_PRESENTATION,
+  AGENT_SESSION_KARAS_STOP_PRESENTATION,
   isAgentSessionOrcaStopCause
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
@@ -30,7 +30,7 @@ export function orcaStopRowBody(
     }),
     tone: 'error',
     ...(isAgentSessionOrcaStopCause(orcaEnd)
-      ? { presentation: AGENT_SESSION_ORCA_STOP_PRESENTATION, orcaStop: { cause: orcaEnd } }
+      ? { presentation: AGENT_SESSION_KARAS_STOP_PRESENTATION, orcaStop: { cause: orcaEnd } }
       : {})
   }
 }
@@ -70,7 +70,7 @@ export async function recordStructuredAgentSessionShutdownCut(input: {
       input.generation
     )
     await input.journal.appendShutdownCut({
-      identity: { provider: 'orca', clientMessageId },
+      identity: { provider: 'karas', clientMessageId },
       body: orcaStopRowBody(input.failureTextContext, input.trigger),
       fence: input.rowFence,
       turnItemId

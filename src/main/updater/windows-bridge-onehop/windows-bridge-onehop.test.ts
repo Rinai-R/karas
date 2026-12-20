@@ -31,7 +31,7 @@ import {
 
 const tempDirs: string[] = []
 async function makeTempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-onehop-test-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-onehop-test-'))
   tempDirs.push(dir)
   return dir
 }
@@ -62,8 +62,8 @@ function makeEligibilityInput(
 function makeUpdateInfo(version: string): UpdateInfo {
   return {
     version,
-    files: [{ url: `Orca-${version}-x64.exe`, sha512: 'abc', size: 1000 }],
-    path: `Orca-${version}-x64.exe`,
+    files: [{ url: `Karas-${version}-x64.exe`, sha512: 'abc', size: 1000 }],
+    path: `Karas-${version}-x64.exe`,
     sha512: 'abc',
     releaseDate: '2026-12-12T00:00:00.000Z'
   }
@@ -89,7 +89,7 @@ class FakeAutoUpdater extends EventEmitter implements OneHopAutoUpdater<FakeToke
   }
   checkForUpdatesImpl: () => ReturnType<OneHopAutoUpdater<FakeToken>['checkForUpdates']> =
     async () => null
-  downloadUpdateImpl: (token?: FakeToken) => Promise<string[]> = async () => ['C:\\tmp\\orca.exe']
+  downloadUpdateImpl: (token?: FakeToken) => Promise<string[]> = async () => ['C:\\tmp\\karas.exe']
   quitAndInstallImpl: (isSilent?: boolean, isForceRunAfter?: boolean) => void = () => {}
 
   checkForUpdates(): ReturnType<OneHopAutoUpdater<FakeToken>['checkForUpdates']> {
@@ -160,7 +160,7 @@ function makeRunnerHarness(overrides: Partial<OneHopRunnerDeps<FakeToken>> = {})
     prepareProxy: async () => {},
     resolveFeed: async () => ({
       kind: 'ready',
-      url: 'https://github.com/stablyai/orca/releases/download/v1.4.308',
+      url: 'https://github.com/Rinai-R/orca/releases/download/v1.4.308',
       tags: ['v1.4.308'],
       includePrerelease: false,
       delayedUpdate: null,
@@ -170,7 +170,7 @@ function makeRunnerHarness(overrides: Partial<OneHopRunnerDeps<FakeToken>> = {})
     }),
     loadAutoUpdater: () => updater,
     createUpdaterLogger: () => null,
-    resolveInstallDirectory: () => 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Orca',
+    resolveInstallDirectory: () => 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Karas',
     createFinishingWindow: () => fakeWindow.handle,
     setStartupUpdateInstallInProgress,
     armExitWatchdog,
@@ -329,19 +329,19 @@ describe('runWindowsBridgeOneHop', () => {
       h.updater.downloadUpdateImpl = async () => {
         h.updater.emit('download-progress', { percent: 0, total: 0 })
         h.updater.emit('download-progress', { percent: 42.4, total: 100_000 })
-        return ['C:\\tmp\\orca.exe']
+        return ['C:\\tmp\\karas.exe']
       }
       const result = await runWindowsBridgeOneHop(h.deps)
       expect(result).toEqual({ action: 'installing', targetVersion: '1.4.308' })
       expect(h.updater.feedOptions).toMatchObject({ provider: 'generic', channel: expectedChannel })
-      expect(h.updater.installDirectory).toBe('C:\\Users\\Alice\\AppData\\Local\\Programs\\Orca')
+      expect(h.updater.installDirectory).toBe('C:\\Users\\Alice\\AppData\\Local\\Programs\\Karas')
       expect(h.updater.receivedDownloadToken).toBe(h.token)
       expect(h.updater.quitAndInstallCalls).toEqual([[false, true]])
       expect(h.fakeWindow.progress).toEqual([
         { detail: 'Downloading update, please wait...', percent: null },
         { detail: 'Downloading update, please wait...', percent: null },
         { detail: 'Downloading update, please wait...', percent: 42 },
-        { detail: 'Installing… Orca will reopen in a moment', percent: null }
+        { detail: 'Installing… Karas will reopen in a moment', percent: null }
       ])
       expect(h.setStartupUpdateInstallInProgress).toHaveBeenCalledWith(true)
       expect(h.armExitWatchdog).toHaveBeenCalledTimes(1)
@@ -388,7 +388,7 @@ describe('runWindowsBridgeOneHop', () => {
       })
     }
     expect(slowSteady.token.cancel).not.toHaveBeenCalled()
-    slowDownload.resolve(['C:\\tmp\\orca.exe'])
+    slowDownload.resolve(['C:\\tmp\\karas.exe'])
     expect(await slowPromise).toEqual({ action: 'installing', targetVersion: '1.4.308' })
     expect(slowSteady.updater.quitAndInstallCalls).toEqual([[false, true]])
 
@@ -465,7 +465,7 @@ describe('runWindowsBridgeOneHop', () => {
       })
     }
     expect(fallback.token.cancel).not.toHaveBeenCalled()
-    fallbackDownload.resolve(['C:\\tmp\\orca.exe'])
+    fallbackDownload.resolve(['C:\\tmp\\karas.exe'])
     expect(await fallbackPromise).toEqual({ action: 'installing', targetVersion: '1.4.308' })
 
     // 6. Replay real electron-updater bug: differential _flush() emits percent=100 / total=0, then
@@ -528,7 +528,7 @@ describe('runWindowsBridgeOneHop', () => {
     })
     await vi.advanceTimersByTimeAsync(90_000)
     expect(slowVerify.token.cancel).not.toHaveBeenCalled()
-    slowVerifyDownload.resolve(['C:\\tmp\\orca.exe'])
+    slowVerifyDownload.resolve(['C:\\tmp\\karas.exe'])
     expect(await slowVerifyPromise).toEqual({ action: 'installing', targetVersion: '1.4.308' })
 
     const hungVerify = makeRunnerHarness({

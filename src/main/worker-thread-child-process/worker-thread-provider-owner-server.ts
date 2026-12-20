@@ -1,5 +1,5 @@
 import { connect, type Socket } from 'node:net'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import type {
   WorkerThreadChildErrorPayload,
   WorkerThreadChildEvent,

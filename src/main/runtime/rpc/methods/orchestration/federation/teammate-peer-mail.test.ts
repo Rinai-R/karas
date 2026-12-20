@@ -97,21 +97,21 @@ vi.mock('../messaging/recipient-routing', async (importOriginal) =>
 const DANA = 'acct-dana'
 const SHARED_ENVIRONMENT = 'env-shared-ranger'
 // On the owner's computer: Ranger's chat that asks, and Dana's Home of Ranger.
-const RANGER_ASKS = `orca_session_id:${RANGER_THREAD}`
-const DANA_HOME_OF_RANGER = `orca_session_id:${RANGER_CHAT}`
+const RANGER_ASKS = `karas_session_id:${RANGER_THREAD}`
+const DANA_HOME_OF_RANGER = `karas_session_id:${RANGER_CHAT}`
 // An agent on the owner's computer that no share names.
-const OTHER_AGENT = 'orca_session_id:55555555-5555-4555-8555-555555555555'
+const OTHER_AGENT = 'karas_session_id:55555555-5555-4555-8555-555555555555'
 // On Dana's computer: her own bot's Home.
-const DOCS_HOME = `orca_session_id:${DOCS_CHAT}`
+const DOCS_HOME = `karas_session_id:${DOCS_CHAT}`
 const DANA_AS_MEMBER = {
   kind: 'person',
-  source: 'orca',
+  source: 'karas',
   userId: DANA,
   name: 'Dana',
   workspaceId: null,
   role: 'member'
 }
-// Dana typed in her own bot's chat on her own computer, so her Orca carries her as its owner.
+// Dana typed in her own bot's chat on her own computer, so her Karas carries her as its owner.
 const DANA_TYPED = {
   kind: 'message',
   role: 'user',
@@ -132,7 +132,7 @@ function share(botId: string, deviceId: string, name: string) {
     devicePublicKeyB64: `${deviceId}-key`,
     pairedAt: 1
   }
-  // The share as Dana's Orca keeps it: the host's Relay reach and key, and her device there.
+  // The share as Dana's Karas keeps it: the host's Relay reach and key, and her device there.
   const host: SharedHost = {
     name,
     ownerName: 'Jinwoo',
@@ -174,7 +174,7 @@ const shareOf = (accountId: string, shareId: string) => ({
 type Side = { db: OrchestrationDb; runtime: OrcaRuntimeService }
 
 function sessionCaller(address: string): OrchestrationSessionCaller {
-  const id = address.slice('orca_session_id:'.length)
+  const id = address.slice('karas_session_id:'.length)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
   return {
     address,
@@ -192,7 +192,7 @@ describe("a teammate's bots and the agent shared with them", () => {
   let dir: string
   let owner: Side
   let dana: Side
-  // What the owner's Orca says it can do; an older build lacks the teammate capability.
+  // What the owner's Karas says it can do; an older build lacks the teammate capability.
   let ownerCapabilities: (capabilities: string[]) => string[]
   // Dana's kept shares: which are kept, and whether they are loaded yet (a restart reads them late).
   let kept: string[]
@@ -220,7 +220,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     return { db, runtime }
   }
 
-  /** Every call from Dana's Orca, as the owner's computer admits its share's device. */
+  /** Every call from Dana's Karas, as the owner's computer admits its share's device. */
   async function callOwner(
     selector: string,
     method: string,
@@ -272,7 +272,7 @@ describe("a teammate's bots and the agent shared with them", () => {
   }
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-teammate-peer-mail-'))
+    dir = mkdtempSync(join(tmpdir(), 'karas-teammate-peer-mail-'))
     ownerCapabilities = (capabilities) => capabilities
     setAppEnvironment({
       getPath: () => join(dir, 'dana-user-data'),
@@ -399,7 +399,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     expect(withChat.mock.calls.map(([botId, of]) => [botId, of])).toEqual([
       ['ranger', { accountId: DANA }]
     ])
-    expect(owner.db.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
+    expect(owner.db.getUnreadMessages('karas_session_id:owner-home')).toEqual([])
     const record = requestOn(owner, sent.message.id)
     expect(record.askers).toEqual([DANA_AS_MEMBER])
     expect(turnActsForOwner({ askers: record.askers })).toBe(false)
@@ -430,7 +430,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     await expect(docsAsksRanger({ to: 'bot:Vault' })).rejects.toThrow(
       'Only the agent shared with you'
     )
-    expect(owner.db.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
+    expect(owner.db.getUnreadMessages('karas_session_id:owner-home')).toEqual([])
   })
 
   /** Dana's switch for a share's host, as Settings › This computer › Messages from other computers sets it. */
@@ -470,7 +470,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     )
   }
   const rangerHears = () => owner.db.getUnreadMessages(RANGER_ASKS).map((mail) => mail.body)
-  it("lists the shared agent's host under Messages from other computers, named as Dana's Orca names it, off", async () => {
+  it("lists the shared agent's host under Messages from other computers, named as Dana's Karas names it, off", async () => {
     await vi.waitFor(async () =>
       expect(await serverRows()).toEqual([
         {
@@ -594,7 +594,7 @@ describe("a teammate's bots and the agent shared with them", () => {
 
     await expect(docsAsksRanger()).rejects.toMatchObject({
       code: 'server_mail_unsupported',
-      message: expect.stringContaining('older Orca')
+      message: expect.stringContaining('older Karas')
     })
     expect(owner.db.getUnreadMessages(DANA_HOME_OF_RANGER)).toEqual([])
     expect(withChat).not.toHaveBeenCalled()
@@ -658,7 +658,7 @@ describe("a teammate's bots and the agent shared with them", () => {
       environmentId: SHARED_ENVIRONMENT,
       state: 'allowed'
     })
-    // The pull loops start before the shared-agents owner registers (and `orca serve` never would).
+    // The pull loops start before the shared-agents owner registers (and `karas serve` never would).
     setSharedHosts(null)
     const gate = vi.mocked(sharedHostsReady)
     gate.mockClear()

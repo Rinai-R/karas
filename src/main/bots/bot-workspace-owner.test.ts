@@ -144,7 +144,7 @@ function makeInMemoryStore(init?: {
   const store = stub<RuntimeStore>({
     getSettings: () => ({
       botsEnabled: true,
-      workspaceDir: init?.workspaceDir ?? '/tmp/orca-test-ws',
+      workspaceDir: init?.workspaceDir ?? '/tmp/karas-test-ws',
       nestWorkspaces: false,
       disabledTuiAgents: []
     }),
@@ -750,7 +750,7 @@ describe('durable workspace botOwner (step 1)', () => {
   })
 
   it('createManagedWorktree persists botOwner from lineage resolution on folder and git repos', async () => {
-    const tmpRoot = mkdtempSync(join(tmpdir(), 'orca-bot-owner-create-'))
+    const tmpRoot = mkdtempSync(join(tmpdir(), 'karas-bot-owner-create-'))
     const repoPath = join(tmpRoot, 'repo')
     const wsDir = join(tmpRoot, 'workspaces')
     try {

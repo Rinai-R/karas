@@ -29,7 +29,7 @@ function bitbucketRepo(id: string, canonicalKey: string) {
 
 describe('migrateBitbucketSshProjectIds', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-bitbucket-ssh-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-bitbucket-ssh-'))
   })
 
   afterEach(async () => {

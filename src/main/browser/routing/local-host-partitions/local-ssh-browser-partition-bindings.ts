@@ -11,7 +11,7 @@ import { isBrowserRoutePartitionRetainedByAnyOwner } from '../partitions/browser
 import { releaseEvictedBrowserRoutePartitionStorage } from '../partitions/browser-route-partition-storage-dependencies'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 
-const AUTHORITY_CONNECTION_IDENTITY_TAG = 'orca-local-ssh-browser'
+const AUTHORITY_CONNECTION_IDENTITY_TAG = 'karas-local-ssh-browser'
 const AUTHORITY_CONNECTION_IDENTITY_VERSION = 1
 
 // Keep the identity stable across restarts to preserve cookies.

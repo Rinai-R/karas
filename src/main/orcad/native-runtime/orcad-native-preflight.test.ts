@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ORCAD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
+import { KARASD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
 import {
   evaluateOrcadNativePreflightReport,
   runOrcadNativePreflightVerdict
@@ -23,7 +23,7 @@ describe('evaluateOrcadNativePreflightReport', () => {
       isBunStandalone: () => true,
       checkNodePty
     })
-    expect(report).toEqual({ type: 'orcad_native_preflight', status: 'ok', reason: null })
+    expect(report).toEqual({ type: 'karasd_native_preflight', status: 'ok', reason: null })
     expect(checkNodePty).not.toHaveBeenCalled()
   })
 
@@ -35,7 +35,7 @@ describe('evaluateOrcadNativePreflightReport', () => {
       checkNodePty
     })
     expect(report).toEqual({
-      type: 'orcad_native_preflight',
+      type: 'karasd_native_preflight',
       status: 'blocked',
       reason: 'rust_pty_host_unavailable'
     })
@@ -48,7 +48,7 @@ describe('evaluateOrcadNativePreflightReport', () => {
       isBunStandalone: () => true
     })
     expect(report).toEqual({
-      type: 'orcad_native_preflight',
+      type: 'karasd_native_preflight',
       status: 'unverifiable',
       reason: 'unknown'
     })
@@ -69,7 +69,7 @@ describe('evaluateOrcadNativePreflightReport', () => {
     })
     expect(checkNodePty).toHaveBeenCalledTimes(1)
     expect(report).toEqual({
-      type: 'orcad_native_preflight',
+      type: 'karasd_native_preflight',
       status: 'blocked',
       reason: 'load_failed'
     })
@@ -97,7 +97,7 @@ describe('runOrcadNativePreflightVerdict on Bun standalone', () => {
         fail,
         exit
       })
-    ).toThrow(`exit:${ORCAD_EXIT_CONFIGURATION}`)
+    ).toThrow(`exit:${KARASD_EXIT_CONFIGURATION}`)
     expect(check).not.toHaveBeenCalled()
     expect(fail).toHaveBeenCalledWith(expect.stringContaining('rust_pty_host_unavailable'))
   })

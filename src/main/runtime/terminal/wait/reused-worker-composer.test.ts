@@ -119,7 +119,7 @@ it('accepts reused Antigravity composers on narrow wrapped and dim screens while
   let cols = 60
   let rows = 24
   const idleHint = '? for shortcuts'
-  const customFooter = '📁 orca · main'
+  const customFooter = '📁 karas · main'
   const wrappedModeHint = '> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)'
   const wrappedDraft =
     '> Dark mode: update the colors of the settings screen and check the contrast'

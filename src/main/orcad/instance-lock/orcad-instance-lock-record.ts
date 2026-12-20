@@ -15,7 +15,7 @@ const OrcadLockRecordSchema = lazyZodSchema(() =>
     acquiredAt: z.iso.datetime({ offset: true }),
     nonce: z.string().min(1).max(255),
     /** Older pre-desktop-sharing records omit role. */
-    role: z.enum(['orcad', 'desktop']).optional(),
+    role: z.enum(['karasd', 'desktop']).optional(),
     /** Shared homes require machine identity: foreign PIDs establish no local liveness. */
     machineIdentity: z.string().min(1).max(255).optional().catch(undefined),
     /** Optional legacy-compatible hostname for stale-lock reclaim hints. */
@@ -40,5 +40,5 @@ export function parseOrcadInstanceLockRecord(content: string): OrcadLockRecord |
 }
 
 export function describeLockHolder(record: OrcadLockRecord): string {
-  return record.role === 'desktop' ? 'The Orca desktop app' : 'Another orcad'
+  return record.role === 'desktop' ? 'The Karas desktop app' : 'Another karasd'
 }

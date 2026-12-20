@@ -23,7 +23,7 @@ describe('project.update members on a WSL host', () => {
   let sandbox: string
   let restore: () => void
   beforeEach(async () => {
-    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-drive-members-')))
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'karas-drive-members-')))
     await mkdir(join(sandbox, 'mnt-c', 'api'), { recursive: true })
     restore = simulateWslHostDrive(join(sandbox, 'mnt-c'))
   })

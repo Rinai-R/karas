@@ -226,7 +226,7 @@ describe('settled Run retention', () => {
 
     // Even if the Run row is remembered again before a later pass deletes it, the deleted Dispatch stays gone.
     const reboundSession = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
-    sources.rememberRun({ ...db!.getRun(run.id)!, coordinator_orca_session_id: reboundSession })
+    sources.rememberRun({ ...db!.getRun(run.id)!, coordinator_karas_session_id: reboundSession })
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(true)
 
     const versionBefore = sources.version('session_interrupted')

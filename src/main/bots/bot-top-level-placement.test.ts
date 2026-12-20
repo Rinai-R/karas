@@ -190,7 +190,7 @@ describe('explicit top-level placement from an agent home', () => {
     expect(topTarget).toEqual({ repoSelector: 'repo-demo' })
     const topWorkerRes = await controller.resolveCreate({
       noParent: true,
-      callerTerminalHandle: 'orca_session_id:sess-nova-home',
+      callerTerminalHandle: 'karas_session_id:sess-nova-home',
       callerAgentSessionId: 'sess-nova-home',
       orchestrationContext: dispatch
     })
@@ -220,7 +220,7 @@ describe('explicit top-level placement from an agent home', () => {
     const childWorkerRes = await controller.resolveCreate({
       parentWorkspace: childTarget.parentFolderWorkspace,
       noParent: false,
-      callerTerminalHandle: 'orca_session_id:sess-nova-home',
+      callerTerminalHandle: 'karas_session_id:sess-nova-home',
       callerAgentSessionId: 'sess-nova-home',
       orchestrationContext: dispatch
     })

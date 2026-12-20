@@ -1,6 +1,6 @@
 import { once } from 'node:events'
-import { spawnProcess } from '@orca/process-host'
-import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import { spawnProcess } from '@karas/process-host'
+import type { PipedProcessSpawner } from '@karas/process-host/process-spec'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import {
   commandLineLength,
@@ -21,10 +21,10 @@ import { uploadDirectoryIntoWsl, wslGuestSourcePath } from '../filesystem/wsl-di
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
 import { noteWslDistroLaunched } from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
-import { ORCAD_WSL_DISTRO_GUID_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { KARASD_WSL_DISTRO_GUID_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
-  ORCAD_IDLE_TIMEOUT_ENV,
-  WSL_ORCAD_IDLE_EXIT_TIMEOUT_MS
+  KARASD_IDLE_TIMEOUT_ENV,
+  WSL_KARASD_IDLE_EXIT_TIMEOUT_MS
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
@@ -122,17 +122,17 @@ export function createWslOrcadHostTransport(
       // The base transport owns the loops; a fenced one shares them.
       dispose: () => (fence ? undefined : loops?.dispose()),
       withCommandFence: (next) => build(next),
-      // Without systemd, nohup children die with wsl.exe; launch orcad in a new session.
+      // Without systemd, nohup children die with wsl.exe; launch karasd in a new session.
       orcadLaunchDetach: 'setsid',
       // D1b-2: bind launches to the registration the guest cannot read itself.
-      // An idle orcad alone keeps the distro running, so it exits sooner here than on SSH.
+      // An idle karasd alone keeps the distro running, so it exits sooner here than on SSH.
       orcadLaunchEnv: async () => {
         const id = await (options.readDistroRegistryId ?? readWslDistroRegistryIdShared)(
           target.distro
         )
         return [
-          ...(id ? [[ORCAD_WSL_DISTRO_GUID_ENV, id] as const] : []),
-          [ORCAD_IDLE_TIMEOUT_ENV, String(WSL_ORCAD_IDLE_EXIT_TIMEOUT_MS)]
+          ...(id ? [[KARASD_WSL_DISTRO_GUID_ENV, id] as const] : []),
+          [KARASD_IDLE_TIMEOUT_ENV, String(WSL_KARASD_IDLE_EXIT_TIMEOUT_MS)]
         ]
       },
       usesSystemSshTransport: () => false,

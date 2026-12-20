@@ -43,10 +43,10 @@ describe('automatic mobile Relay pairing persistence', () => {
     vi.useRealTimers()
   })
 
-  it('writes no pending device to orca-devices.json while Relay minting is in flight or fails, and persists the minted deviceId once Relay succeeds', async () => {
+  it('writes no pending device to karas-devices.json while Relay minting is in flight or fails, and persists the minted deviceId once Relay succeeds', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-pairing-persistence-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-relay-pairing-persistence-'))
     const server = new OrcaRuntimeRpcServer({
       runtime: new OrcaRuntimeService(),
       userDataPath,
@@ -60,7 +60,7 @@ describe('automatic mobile Relay pairing persistence', () => {
       let mintError = new Error('relay_signed_out')
       server.setMobileRelayPairingProvider({
         createPairingRelay: async () => {
-          // Simulates inspecting orca-devices.json or quitting mid-wait before Relay rejects.
+          // Simulates inspecting karas-devices.json or quitting mid-wait before Relay rejects.
           observedDevicesDuringFailure = readRegistryFile(userDataPath)
           throw mintError
         },
@@ -106,7 +106,7 @@ describe('automatic mobile Relay pairing persistence', () => {
           .map((d) => d.deviceId)
       ).toEqual([localDeviceId])
 
-      // `orca pair --mobile --relay --rotate` keeps the LAN offer too and names the real cause.
+      // `karas pair --mobile --relay --rotate` keeps the LAN offer too and names the real cause.
       mintError = new Error('relay_control_closed_4409')
       const ownerOffer = await createOwnerPairingOffer(
         server,
@@ -163,7 +163,7 @@ describe('automatic mobile Relay pairing persistence', () => {
   it('keeps a reused Relay offer across the reuse margin and never revokes a phone that pairs mid-mint', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-pairing-reuse-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-relay-pairing-reuse-'))
     const server = new OrcaRuntimeRpcServer({
       runtime: new OrcaRuntimeService(),
       userDataPath,

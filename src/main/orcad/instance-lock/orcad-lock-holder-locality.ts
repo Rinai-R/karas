@@ -60,7 +60,7 @@ export function orcadLockHolderUnverifiableError(lock: {
   holder: string
   foreign: boolean
   /** The holder runs on another machine that reports this machine-id. */
-  cloneMachine?: { role: 'orcad' | 'desktop' }
+  cloneMachine?: { role: 'karasd' | 'desktop' }
   dataRoot: string
   lockPath: string
   /** Managed hosts may lack launchers on PATH, so name this runtime/entry in reclaim hints. */
@@ -73,9 +73,9 @@ export function orcadLockHolderUnverifiableError(lock: {
       : ''
   const cloneHint = lock.cloneMachine ? ` ${orcadCloneMachineHint(lock.cloneMachine.role)}` : ''
   return new OrcadInstanceLockError(
-    'orcad_instance_lock_holder_unverifiable',
+    'karasd_instance_lock_holder_unverifiable',
     `${lock.holder} holds the data root ${lock.dataRoot}${lock.foreign || lock.cloneMachine ? ' from another machine' : ''}. ` +
-      'Orca cannot check from here whether it is still running, because this data root may be ' +
+      'Karas cannot check from here whether it is still running, because this data root may be ' +
       `shared with other machines. Stop it there. If it is not running anywhere, ${reclaim}` +
       `delete ${lock.lockPath} once you are sure.${cloneHint}`
   )

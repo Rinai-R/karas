@@ -39,7 +39,7 @@ const tabs = (id: string, count: number) =>
 beforeEach(() => {
   // Windows startup GC drops missing checkouts idle 30 days, so keep the small seeded times recent.
   vi.setSystemTime(1_000)
-  testState.dir = mkdtempSync(join(tmpdir(), 'orca-separator-startup-'))
+  testState.dir = mkdtempSync(join(tmpdir(), 'karas-separator-startup-'))
 })
 afterEach(async () => {
   vi.useRealTimers()
@@ -147,7 +147,7 @@ it('lets an automation pinned to the old id resolve the re-keyed worktree', () =
   )
 })
 
-// A runtime or orcad store is not the authority over this profile, so startup never writes to it.
+// A runtime or karasd store is not the authority over this profile, so startup never writes to it.
 it('re-keys only for the authoritative desktop store on Windows', async () => {
   const store = await upgradedStore()
 

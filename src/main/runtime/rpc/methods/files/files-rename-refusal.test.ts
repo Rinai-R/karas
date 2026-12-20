@@ -11,7 +11,7 @@ import { FILE_MUTATION_METHODS } from './files-mutation-methods'
 let root: string
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-files-rename-refusal-'))
+  root = await mkdtemp(join(tmpdir(), 'karas-files-rename-refusal-'))
 })
 
 afterEach(async () => {

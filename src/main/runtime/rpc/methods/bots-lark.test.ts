@@ -12,7 +12,7 @@ import { LarkHostService } from '../../../lark/lark-host-service'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
 import { LarkStateStore } from '../../../lark/lark-state-store'
 import type { RpcContext } from '../core'
-import { ORCA_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
+import { KARAS_CLOUD_LARK_CONNECTOR_FLAG } from '../../../../shared/orca-profiles/orca-cloud-capabilities'
 import { createDefaultLocalOrcaProfile } from '../../../../shared/orca-profiles/orca-profiles'
 import {
   initializeActiveTeamProfile,
@@ -23,7 +23,7 @@ import { BOT_LARK_METHODS } from './bots-lark'
 const APP_ID = 'cli_a1b2c3d4e5f60001'
 const APP_ID_QR = 'cli_a1b2c3d4e5f60002'
 const APP_SECRET = 'sec_never_leak_9999'
-const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const SECRET_STORE_SLOT = Symbol.for('karas.host.secretStore')
 
 async function callMethod<T>(name: string, params: unknown, ctx: RpcContext): Promise<T> {
   const method = BOT_LARK_METHODS.find((m) => m.name === name)
@@ -76,7 +76,7 @@ describe('BOT_LARK_METHODS', () => {
   let ctx: RpcContext
 
   beforeEach(() => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'orca-lark-rpc-'))
+    tmpDir = mkdtempSync(join(tmpdir(), 'karas-lark-rpc-'))
     previousSecretStore = Object.getOwnPropertyDescriptor(globalThis, SECRET_STORE_SLOT)
     setSecretStore({
       isEncryptionAvailable: () => true,
@@ -199,13 +199,13 @@ describe('BOT_LARK_METHODS', () => {
       linkedAt: 1
     }
     const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
-    initializeActiveTeamProfile('/orca', profile)
-    observeActiveTeamSession('/orca', profile.id, {
+    initializeActiveTeamProfile('/karas', profile)
+    observeActiveTeamSession('/karas', profile.id, {
       accessToken: 'access',
       refreshToken: 'refresh',
       expiresAt: 2,
       identity,
-      capabilities: { flags: { [ORCA_CLOUD_LARK_CONNECTOR_FLAG]: false }, refreshedAt: 1 }
+      capabilities: { flags: { [KARAS_CLOUD_LARK_CONNECTOR_FLAG]: false }, refreshedAt: 1 }
     })
     try {
       const sampleParams: Record<string, unknown> = {
@@ -231,7 +231,7 @@ describe('BOT_LARK_METHODS', () => {
         expect(res, method.name).toEqual({ ok: false, error: BOT_LARK_OFF })
       }
     } finally {
-      observeActiveTeamSession('/orca', profile.id, undefined)
+      observeActiveTeamSession('/karas', profile.id, undefined)
     }
   })
 

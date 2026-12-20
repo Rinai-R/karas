@@ -110,7 +110,7 @@ describe('a relayed desktop/web client on the WSL host', () => {
     ).toEqual([asPhone!.deviceId])
   })
 
-  it('is minted only by an orcad deployed in WSL; any other host drops it', () => {
+  it('is minted only by an karasd deployed in WSL; any other host drops it', () => {
     const { registry, windows, sync } = wslHost()
     const [child] = sync(windows.deviceId, [client]).devices
     wslOrcad.is = false

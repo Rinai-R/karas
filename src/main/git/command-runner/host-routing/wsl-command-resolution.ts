@@ -1,7 +1,7 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { assertWslDistroAllowed } from '@karas/process-host/wsl-distro-allowlist'
+import { resolveWindowsPathExecutable } from '@karas/process-host/windows-path-executable'
+import { windowsSystem32Binary } from '@karas/process-host/windows-system-binary'
 import { getDefaultWslDistro, listWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import type { WslUncPathInfo as WslPathInfo } from '../../../../shared/file-access/wsl-paths'
@@ -338,7 +338,7 @@ export function withWslPreparation(
       '/bin/sh',
       '-c',
       preparation.script,
-      'orca-generation',
+      'karas-generation',
       ...preparation.args,
       ...tail
     ]

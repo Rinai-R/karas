@@ -224,7 +224,7 @@ function groupRoom(): BotGroupRuntime {
 
 describe('a launch counts as taken once its agent has the prompt', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-acceptance-test-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-automations-acceptance-test-'))
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
     })

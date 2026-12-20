@@ -19,7 +19,7 @@ import {
 } from '../../../shared/file-content/node-bounded-file-reader'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 
-export const MAX_ORCAD_LOCK_BYTES = 64 * 1024
+export const MAX_KARASD_LOCK_BYTES = 64 * 1024
 // Serialize recovery so reclaimers cannot displace newly published live locks.
 const RECOVERY_DIR_SUFFIX = '.recovery'
 const RECOVERY_OWNER_FILE = 'owner'
@@ -41,7 +41,7 @@ export function reclaimAndPublish(
   return withRecoveryLock(lockPath, inspectedContents, owner, () => {
     if (readBoundedLockFile(lockPath) !== inspectedContents) {
       throw new OrcadInstanceLockError(
-        'orcad_instance_lock_held',
+        'karasd_instance_lock_held',
         `Another process took the data root ${dataRoot} while this one was reclaiming a stale lock.`
       )
     }
@@ -60,9 +60,9 @@ function renameAndPublish(
     renameSync(lockPath, claimPath)
   } catch {
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
-      `Could not reclaim the stale orcad instance lock at ${lockPath}; another process is ` +
-        'holding it. Retry, or stop the other orcad.'
+      'karasd_instance_lock_held',
+      `Could not reclaim the stale karasd instance lock at ${lockPath}; another process is ` +
+        'holding it. Retry, or stop the other karasd.'
     )
   }
   // Do not displace a contender that replaced the inspected entry after liveness checking.
@@ -70,16 +70,16 @@ function renameAndPublish(
   if (claimedContents !== inspectedContents) {
     restoreDisplacedLock(claimPath, lockPath, claimedContents)
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
-      `The orcad instance lock at ${lockPath} changed while reclaiming a stale record.`
+      'karasd_instance_lock_held',
+      `The karasd instance lock at ${lockPath} changed while reclaiming a stale record.`
     )
   }
   const published = publish()
   unlinkQuietly(claimPath)
   if (!published) {
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
-      `Another orcad took the data root ${dataRoot} while this one was reclaiming a stale lock.`
+      'karasd_instance_lock_held',
+      `Another karasd took the data root ${dataRoot} while this one was reclaiming a stale lock.`
     )
   }
 }
@@ -105,8 +105,8 @@ function withRecoveryLock<T>(
   const generation = newest === undefined ? 0 : newest + 1
   if (!free || !takeRecoveryLock(`${prefix}${generation}`, owner.record)) {
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
-      `Another process is reclaiming the stale orcad instance lock at ${lockPath}. Retry.`
+      'karasd_instance_lock_held',
+      `Another process is reclaiming the stale karasd instance lock at ${lockPath}. Retry.`
     )
   }
   try {
@@ -155,7 +155,7 @@ function takeRecoveryLock(dir: string, ownerRecord: string): boolean {
   } catch (error) {
     rmSync(staged, { recursive: true, force: true })
     throw new OrcadInstanceLockError(
-      'orcad_data_root_unusable',
+      'karasd_data_root_unusable',
       `Cannot create ${staged}: ${error instanceof Error ? error.message : String(error)}`
     )
   }
@@ -221,7 +221,7 @@ export function unlinkQuietly(path: string): void {
 
 export function readBoundedLockFile(path: string): string | null {
   try {
-    const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_ORCAD_LOCK_BYTES)
+    const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_KARASD_LOCK_BYTES)
     return stats.isFile() ? buffer.toString('utf8') : null
   } catch {
     return null
@@ -231,7 +231,7 @@ export function readBoundedLockFile(path: string): string | null {
 /** For per-beat reads on Electron main, where a slow disk stalled every window (#59246). */
 export async function readBoundedLockFileAsync(path: string): Promise<string | null> {
   try {
-    const { buffer } = await readNodeFileWithinLimit(path, MAX_ORCAD_LOCK_BYTES, {
+    const { buffer } = await readNodeFileWithinLimit(path, MAX_KARASD_LOCK_BYTES, {
       regularFileOnly: true
     })
     return buffer.toString('utf8')

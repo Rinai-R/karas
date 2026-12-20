@@ -36,7 +36,7 @@ describe('fully qualified plugin Git refs', () => {
     const node = process.execPath.replaceAll('\\', '/')
     vi.stubEnv('GIT_SSH_COMMAND', `"${node}" "${SHIM.replaceAll('\\', '/')}"`)
     vi.stubEnv('GIT_SSH_VARIANT', 'ssh')
-    vi.stubEnv('ORCA_TEST_SSH_REPOSITORIES', JSON.stringify({ '/plugin.git': server }))
+    vi.stubEnv('KARAS_TEST_SSH_REPOSITORIES', JSON.stringify({ '/plugin.git': server }))
   })
 
   afterEach(async () => {

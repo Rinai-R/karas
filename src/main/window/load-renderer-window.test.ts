@@ -82,7 +82,7 @@ describe('loadMainWindow and loadRendererWindow dev fallback', () => {
   let scratch = ''
 
   beforeEach(() => {
-    scratch = mkdtempSync(join(tmpdir(), 'orca-load-renderer-window-'))
+    scratch = mkdtempSync(join(tmpdir(), 'karas-load-renderer-window-'))
     mocks.staticHtmlDir = scratch
     mocks.isPackaged = false
     mocks.shouldUseDarkColors = true
@@ -140,7 +140,7 @@ describe('loadMainWindow and loadRendererWindow dev fallback', () => {
       vi.stubEnv('ELECTRON_RENDERER_URL', devUrl)
       const staticHtmlPath = join(scratch, 'renderer', 'index.html')
       mkdirSync(dirname(staticHtmlPath), { recursive: true })
-      writeFileSync(staticHtmlPath, '<!doctype html><title>Orca</title>')
+      writeFileSync(staticHtmlPath, '<!doctype html><title>Karas</title>')
       expect(existsSync(staticHtmlPath)).toBe(true)
 
       const win = createFakeMainWindow()

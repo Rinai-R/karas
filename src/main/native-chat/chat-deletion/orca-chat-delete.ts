@@ -21,7 +21,7 @@ import type { DeletedChatConversation } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
+import { KARAS_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import {
   dropListedProviderRelay,
@@ -264,7 +264,7 @@ export async function deleteOrcaChat(
   // What it asked agents on paired computers is withdrawn: no one is left to read the answers.
   withdrawClientAsksOf(
     runtime,
-    chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
+    chat.records.map((record) => `${KARAS_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
@@ -284,7 +284,7 @@ export async function deleteOrcaChat(
     dropListedProviderRelay(record.sessionId)
     dropMcpAppModelContext(record.sessionId)
   }
-  // Remove Orca-owned per-chat files sequentially in the background to bound filesystem concurrency.
+  // Remove Karas-owned per-chat files sequentially in the background to bound filesystem concurrency.
   void (async () => {
     for (const record of chat.records) {
       await forgetHostChatFiles(host, record).catch(() => {})

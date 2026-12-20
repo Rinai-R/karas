@@ -1,6 +1,6 @@
 import type { PtyProcessCeilingState } from '../../terminal/pty/native-process/pty-process-ceiling-state'
 import type { OrcadIdleStopRecord } from '../orcad-lifecycle/orcad-idle-exit'
-import type { ORCAD_STOP_REQUESTS_CAPABILITY } from '../orcad-lifecycle/orcad-stop-request'
+import type { KARASD_STOP_REQUESTS_CAPABILITY } from '../orcad-lifecycle/orcad-stop-request'
 import type { OrcadUnexpectedExit } from '../orcad-lifecycle/orcad-unexpected-exit'
 
 export type PairingOfferUnavailableReason =
@@ -22,7 +22,7 @@ export type OrcadProfileStateAuthoritySelection = {
   backend: 'sqlite'
   classification: 'json-only' | 'sqlite-only' | 'both' | 'neither'
   authority_mode: 'sqlite-established'
-  runtime: 'orcad'
+  runtime: 'karasd'
   migrated: boolean
 }
 
@@ -32,7 +32,7 @@ export type TerminalDaemonHealth = {
   /** New PTYs survive restart only while daemon-owned. */
   ownsFreshSessions: boolean
   pid: number | null
-  /** Live daemon build may predate orcad after an update. */
+  /** Live daemon build may predate karasd after an update. */
   buildVersion: string | null
   entryPath: string | null
   protocolVersion: number | null
@@ -60,7 +60,7 @@ export type OrcadHealth = {
   terminalDaemon: TerminalDaemonHealth
   profileStateAuthority?: OrcadProfileStateAuthoritySelection
   /** Absent on old builds that still require SIGTERM stopping. */
-  stopRequests?: typeof ORCAD_STOP_REQUESTS_CAPABILITY
+  stopRequests?: typeof KARASD_STOP_REQUESTS_CAPABILITY
   fencedManagedStop?: true
   /** Managed launches only; older/user-started builds omit prior idle-stop outcomes. */
   previousIdleStop?: OrcadIdleStopRecord | null

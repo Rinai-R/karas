@@ -36,8 +36,8 @@ function git(cwd: string, ...args: string[]): string {
 async function initRepo(repoPath: string): Promise<void> {
   await fs.mkdir(repoPath, { recursive: true })
   git(repoPath, 'init', '-b', 'main')
-  git(repoPath, 'config', 'user.email', 'test@orca.local')
-  git(repoPath, 'config', 'user.name', 'Orca Test')
+  git(repoPath, 'config', 'user.email', 'test@karas.local')
+  git(repoPath, 'config', 'user.name', 'Karas Test')
   git(repoPath, 'commit', '--allow-empty', '-m', 'init')
 }
 
@@ -50,7 +50,7 @@ async function createTaskFolder(
   remoteBasedNames: string[] = [],
   remoteBase = 'main'
 ) {
-  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-first-work-')))
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'karas-first-work-')))
   tempDirs.push(root)
   const names = ['repo-a', ...companionNames]
   await Promise.all(names.map((name) => initRepo(path.join(root, name))))
@@ -116,7 +116,7 @@ async function createTaskFolder(
   const checkout = (name: string) => path.join(taskRoot, name)
   const branchOf = (name: string) => git(checkout(name), 'branch', '--show-current')
   const manifest = async () =>
-    JSON.parse(await fs.readFile(path.join(taskRoot, '.orca-task-folder.json'), 'utf8'))
+    JSON.parse(await fs.readFile(path.join(taskRoot, '.karas-task-folder.json'), 'utf8'))
   return { root, meta, rename, checkout, branchOf, manifest, notifiedRepoIds }
 }
 

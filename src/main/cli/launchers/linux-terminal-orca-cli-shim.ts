@@ -20,7 +20,7 @@ import {
 import { buildBareOrcaCliScript } from './linux-bare-orca-dispatcher'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 
-const SHIM_DIR_NAME = 'linux-orca-cli-shim'
+const SHIM_DIR_NAME = 'linux-karas-cli-shim'
 
 export type LinuxTerminalOrcaCliShimOptions = {
   userDataPath: string
@@ -28,11 +28,11 @@ export type LinuxTerminalOrcaCliShimOptions = {
   resourcesPath?: string | null
   /** Trusted caller override; production requires the complete AppImage runtime identity. */
   appImagePath?: string | null
-  /** Test seam — defaults to $XDG_CACHE_HOME/orca/appimage. */
+  /** Test seam — defaults to $XDG_CACHE_HOME/karas/appimage. */
   appImageCacheRootPath?: string
 }
 
-// Prepend only in managed PTYs so agents' bare `orca` calls reach the CLI instead of GNOME Orca.
+// Prepend only in managed PTYs so agents' bare `karas` calls reach the CLI instead of GNOME Orca.
 export function ensureLinuxTerminalOrcaCliShimDir(
   options: LinuxTerminalOrcaCliShimOptions
 ): string | null {
@@ -153,7 +153,7 @@ launcher=${quotedLauncherPath}
 expected_runtime_identity=${expectedRuntimeIdentity}
 expected_launcher_identity=${expectedLauncherIdentity}
 fail() {
-  printf 'Orca CLI is unavailable; reopen Orca or register the CLI again.\\n' >&2
+  printf 'Karas CLI is unavailable; reopen Karas or register the CLI again.\\n' >&2
   exit 1
 }
 runtime_identity="$(stat -Lc '%d:%i:%s:%Y:%Z' -- "$runtime_root" 2>/dev/null)" || fail
@@ -171,17 +171,17 @@ function ensureShimForLauncher(userDataPath: string, launcherPath: string): stri
   return ensureShimForScript(userDataPath, script)
 }
 
-// Delegating keeps the alias current even after a downgrade to a build that only rewrites `orca`.
-const ALIAS_SCRIPT = '#!/usr/bin/env bash\nexec "${0%/*}/orca" "$@"\n'
+// Delegating keeps the alias current even after a downgrade to a build that only rewrites `karas`.
+const ALIAS_SCRIPT = '#!/usr/bin/env bash\nexec "${0%/*}/karas" "$@"\n'
 // Per-process memo keeps steady-state spawns at one read and one chmod.
 let verifiedAliasPath: string | null = null
 
 function ensureShimForScript(userDataPath: string, script: string): string | null {
   const shimDir = join(userDataPath, SHIM_DIR_NAME)
-  // Desktop launches advertise `orca-ide`; inside an AppImage that name is also the Electron binary.
+  // Desktop launches advertise `karas-ide`; inside an AppImage that name is also the Electron binary.
   const aliasPath = join(shimDir, LINUX_CLI_COMMAND_NAME)
   const shims: [string, string][] = [
-    [join(shimDir, 'orca'), script],
+    [join(shimDir, 'karas'), script],
     [aliasPath, ALIAS_SCRIPT]
   ]
   try {
@@ -193,7 +193,7 @@ function ensureShimForScript(userDataPath: string, script: string): string | nul
         mkdirSync(shimDir, { recursive: true })
         // Bash reads scripts incrementally; an in-place rewrite can run a half-old, half-new shim.
         writeFileAtomically(shimPath, content, { mode: 0o755 })
-        // A rewritten `orca` can mean the dir was recreated, so the alias needs a fresh check too.
+        // A rewritten `karas` can mean the dir was recreated, so the alias needs a fresh check too.
         verifiedAliasPath = null
       }
       chmodSync(shimPath, 0o755)

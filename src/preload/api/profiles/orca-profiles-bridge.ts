@@ -2,8 +2,8 @@ import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
-  ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
-  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
+  KARAS_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
+  KARAS_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
 } from '../../../shared/orca-profiles/orca-profile-channels'
 import type {
   OrcaCloudSignInProgress,
@@ -15,19 +15,19 @@ import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-rest
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
 export const orcaProfilesApi = {
-  initialManagedDevice: process.argv.includes('--orca-managed-device'),
+  initialManagedDevice: process.argv.includes('--karas-managed-device'),
   list: () => ipcRenderer.invoke('orcaProfiles:list'),
   authStatus: () => ipcRenderer.invoke('orcaProfiles:authStatus'),
   onAuthStatusChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    return subscribeToIpc(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(KARAS_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
   },
   onSignInProgressChanged: (
     callback: (progress: OrcaCloudSignInProgress | null) => void
   ): (() => void) => {
     const listener = (_event: unknown, progress: OrcaCloudSignInProgress | null): void =>
       callback(progress)
-    return subscribeToIpc(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(KARAS_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, listener)
   },
   createLocal: (args) => ipcRenderer.invoke('orcaProfiles:createLocal', args),
   createCloudLinked: (args) => ipcRenderer.invoke('orcaProfiles:createCloudLinked', args),

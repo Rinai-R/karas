@@ -1,4 +1,4 @@
-/** The Linux account a WSL host runs as, its orcad key, and any other account's orcad in the distro (#49180). */
+/** The Linux account a WSL host runs as, its karasd key, and any other account's karasd in the distro (#49180). */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
@@ -7,11 +7,11 @@ import { orcadPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-orcad-conf
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 
-const USER_MARKER = '__ORCA_WSL_USER__ '
-const KEY_MARKER = '__ORCA_WSL_KEY__ '
-const PEER_MARKER = '__ORCA_WSL_PEER__ '
-// Every managed orcad's argv names its entry this way; the probe's own argv runs as this account.
-const ORCAD_ARGV = '/orcad.js --json --bind '
+const USER_MARKER = '__KARAS_WSL_USER__ '
+const KEY_MARKER = '__KARAS_WSL_KEY__ '
+const PEER_MARKER = '__KARAS_WSL_PEER__ '
+// Every managed karasd's argv names its entry this way; the probe's own argv runs as this account.
+const KARASD_ARGV = '/karasd.js --json --bind '
 
 /** Test seams: where the probe reads the process list, and the /proc it falls back to. */
 type FactsSources = { processes: string; procRoot: string }
@@ -22,27 +22,27 @@ type FactsSources = { processes: string; procRoot: string }
  */
 function procProcessesFunction(procRoot: string): string {
   return (
-    `_orca_proc_processes() { for _orca_p in ${quotePosixShell(procRoot)}/[0-9]*; do _orca_u=; ` +
-    'while read -r _orca_k _orca_r _orca_e _orca_rest; do ' +
-    'if [ "$_orca_k" = Uid: ]; then _orca_u=$_orca_e; break; fi; ' +
-    'done 2>/dev/null < "$_orca_p/status"; [ -n "$_orca_u" ] || continue; ' +
-    'printf \'%s %s\\n\' "$_orca_u" "$(tr \'\\000\' \' \' 2>/dev/null < "$_orca_p/cmdline")"; done; };'
+    `_karas_proc_processes() { for _karas_p in ${quotePosixShell(procRoot)}/[0-9]*; do _karas_u=; ` +
+    'while read -r _karas_k _karas_r _karas_e _karas_rest; do ' +
+    'if [ "$_karas_k" = Uid: ]; then _karas_u=$_karas_e; break; fi; ' +
+    'done 2>/dev/null < "$_karas_p/status"; [ -n "$_karas_u" ] || continue; ' +
+    'printf \'%s %s\\n\' "$_karas_u" "$(tr \'\\000\' \' \' 2>/dev/null < "$_karas_p/cmdline")"; done; };'
   )
 }
 
-const PROCESSES = '{ ps -eo uid=,args= 2>/dev/null || _orca_proc_processes; }'
+const PROCESSES = '{ ps -eo uid=,args= 2>/dev/null || _karas_proc_processes; }'
 
-/** Account and key lines, then the first other account running a managed orcad here, if any. */
+/** Account and key lines, then the first other account running a managed karasd here, if any. */
 export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): string {
   return [
     procProcessesFunction(sources.procRoot ?? '/proc'),
-    `_orca_me=$(id -u); printf '${USER_MARKER}%s %s\\n' "$_orca_me" "$(id -un 2>/dev/null)";`,
+    `_karas_me=$(id -u); printf '${USER_MARKER}%s %s\\n' "$_karas_me" "$(id -un 2>/dev/null)";`,
     `printf '${KEY_MARKER}%s\\n' "$(${orcadPublicKeyCommand('$HOME')})";`,
     // Builtins only: minimal distros ship no awk (#65477).
-    `_orca_peer=$(${sources.processes ?? PROCESSES} | while read -r _orca_uid _orca_args; do`,
-    `[ "$_orca_uid" != "$_orca_me" ] || continue;`,
-    `case "$_orca_uid $_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) printf %s "$_orca_uid"; break;; esac; done);`,
-    `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
+    `_karas_peer=$(${sources.processes ?? PROCESSES} | while read -r _karas_uid _karas_args; do`,
+    `[ "$_karas_uid" != "$_karas_me" ] || continue;`,
+    `case "$_karas_uid $_karas_args" in (*${quotePosixShell(KARASD_ARGV)}*) printf %s "$_karas_uid"; break;; esac; done);`,
+    `printf '${PEER_MARKER}%s %s\\n' "$_karas_peer" "$([ -n "$_karas_peer" ] && getent passwd "$_karas_peer" | cut -d: -f1)"`
   ].join(' ')
 }
 
@@ -53,9 +53,9 @@ export type WslLinuxAccount = { uid: string; name: string | null }
 
 export type WslAccountFacts = {
   account?: WslLinuxAccount
-  /** This account's orcad host key, or null when it has none yet. */
+  /** This account's karasd host key, or null when it has none yet. */
   ownKey?: string | null
-  /** Another account whose managed orcad also runs in this distro (on its own port). */
+  /** Another account whose managed karasd also runs in this distro (on its own port). */
   otherServerAccount?: WslLinuxAccount
 }
 
@@ -87,13 +87,13 @@ export function readWslAccountFacts(
 
 const warnedPeers = new Set<string>()
 
-/** Each account's orcad binds its own port, so they coexist; say once that two run here. */
+/** Each account's karasd binds its own port, so they coexist; say once that two run here. */
 export function noteWslOtherAccountServer(distro: string, other: WslLinuxAccount): void {
   const key = `${distro}\0${other.uid}`
   if (!warnedPeers.has(key)) {
     warnedPeers.add(key)
     console.warn(
-      `[wsl-hosts] ${distro} also runs Orca’s server for the Linux user ${accountName(other)}; this host keeps its own account’s server and port.`
+      `[wsl-hosts] ${distro} also runs Karas’s server for the Linux user ${accountName(other)}; this host keeps its own account’s server and port.`
     )
   }
 }
@@ -132,7 +132,7 @@ export class WslHostAccountChangedError extends OrcadHostUnsupportedError {
   ) {
     // Neutral: a reset identity looks the same; only Connect's search can tell the user changed.
     super(
-      `The Orca server for ${distro}’s default Linux user (${accountName(account)}) isn’t the one ` +
+      `The Karas server for ${distro}’s default Linux user (${accountName(account)}) isn’t the one ` +
         'this desktop paired with. Click Connect to look for it under the distro’s other Linux ' +
         'users, or remove the WSL host and add it again to use this one.'
     )
@@ -145,8 +145,8 @@ export class WslHostPairedAccountMissingError extends OrcadHostUnsupportedError 
   readonly code = 'wsl_host_paired_account_missing'
   constructor(distro: string) {
     super(
-      `No Linux user in ${distro} runs the Orca server this desktop paired with (it was ` +
-        'reinstalled, its identity was reset, or Orca couldn’t look as root). Remove the WSL host ' +
+      `No Linux user in ${distro} runs the Karas server this desktop paired with (it was ` +
+        'reinstalled, its identity was reset, or Karas couldn’t look as root). Remove the WSL host ' +
         'and add it again.'
     )
     this.name = 'WslHostPairedAccountMissingError'

@@ -1,7 +1,7 @@
 // A stop's wait for a running distro: an idle stop never relaunches, and a stopped host stops asking.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { runProcess } from '@orca/process-host'
-import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { runProcess } from '@karas/process-host'
+import { UNVERIFIABLE_KARASD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { SystemPowerLifecycleListener } from '../../power/system-power-lifecycle'
 import {
   deferUntilWslDistroRunning,
@@ -16,9 +16,9 @@ import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
 import type { WslOrcadConnectOptions } from './wsl-orcad-connection'
-import { WSL_ORCAD_HEARTBEAT_MS } from './wsl-orcad-liveness-state'
+import { WSL_KARASD_HEARTBEAT_MS } from './wsl-orcad-liveness-state'
 
-vi.mock('@orca/process-host', () => ({ runProcess: vi.fn(), runProcessSync: vi.fn() }))
+vi.mock('@karas/process-host', () => ({ runProcess: vi.fn(), runProcessSync: vi.fn() }))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: vi.fn(() => 'present'),
   peekWslInstallationAndRefreshIfDue: vi.fn(() => 'present'),
@@ -58,7 +58,7 @@ function connection(distro: string, pid: number): WslOrcadConnection {
   }
 }
 
-/** A connected host whose distro then stops (or reboots) while Orca sleeps; resume re-verifies it. */
+/** A connected host whose distro then stops (or reboots) while Karas sleeps; resume re-verifies it. */
 async function hostAfterResume(
   distro: string,
   options: { idleStopped: boolean; boot: string; visible?: boolean }
@@ -84,14 +84,14 @@ async function hostAfterResume(
       retireListener: async () => {}
     },
     readRunning: async () => ({ status: 'confirmed', distros: running }),
-    readIdentity: async () => ({ distroInstance: boot, orcad: 'orcad-1' }),
+    readIdentity: async () => ({ distroInstance: boot, karasd: 'karasd-1' }),
     openWatch: async () => ({
       signal: 'ready',
       onExit: () => {},
       close: () => {},
       proving: () => true
     }),
-    collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    collectCensus: async () => UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
     wasIdleStopped: () => options.idleStopped,
     hasUserVisibleWork: () => options.visible ?? true,
     requireRunning,
@@ -104,7 +104,7 @@ async function hostAfterResume(
     // Settle and first-backoff waits fire at once; heartbeats never.
     schedule: (delayMs, task) => {
       let cancelled = false
-      if (delayMs < WSL_ORCAD_HEARTBEAT_MS) {
+      if (delayMs < WSL_KARASD_HEARTBEAT_MS) {
         queueMicrotask(() => {
           if (!cancelled) {
             clock += delayMs

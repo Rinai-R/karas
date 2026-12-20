@@ -30,7 +30,7 @@ function evalInRenderer(port, js) {
 }
 
 export class OrcaTerminal {
-  /** @param {number} cdpPort — the --remote-debugging-port used when launching Orca */
+  /** @param {number} cdpPort — the --remote-debugging-port used when launching Karas */
   constructor(cdpPort) {
     this.port = cdpPort
   }
@@ -111,7 +111,7 @@ export class OrcaTerminal {
    * @param {number} maxId — highest PTY ID to probe
    * @param {string} screenshotPath — where to save the screenshot
    */
-  probePtyIdWithScreenshot(maxId = 10, screenshotPath = tempScreenshotPath('orca-pty-probe.png')) {
+  probePtyIdWithScreenshot(maxId = 10, screenshotPath = tempScreenshotPath('karas-pty-probe.png')) {
     for (let i = 1; i <= maxId; i++) {
       evalInRenderer(this.port, `window.api.pty.write('${i}', '\\x03\\x15echo PTY_ID_${i}\\r')`)
     }
@@ -150,18 +150,18 @@ export class OrcaTerminal {
   }
 
   /**
-   * Take a screenshot of the Orca window.
+   * Take a screenshot of the Karas window.
    *
    * @param {string} path — output file path
    * @returns {string} the screenshot path
    */
-  screenshot(path = tempScreenshotPath('orca-terminal.png')) {
+  screenshot(path = tempScreenshotPath('karas-terminal.png')) {
     ab(this.port, ['screenshot', path])
     return path
   }
 
   /**
-   * Open a new terminal tab in Orca.
+   * Open a new terminal tab in Karas.
    * @returns {void}
    */
   newTerminal() {
@@ -178,7 +178,7 @@ export class OrcaTerminal {
   readLang(ptyId) {
     this.exec(ptyId, 'echo __LANG__=$LANG')
     sleep(1_000)
-    return this.screenshot(tempScreenshotPath('orca-lang-check.png'))
+    return this.screenshot(tempScreenshotPath('karas-lang-check.png'))
   }
 }
 
@@ -190,7 +190,7 @@ if (process.argv[1]?.endsWith('terminal-e2e-cdp.mjs')) {
   const command = cmdIdx !== -1 ? args[cmdIdx + 1] : null
 
   const term = new OrcaTerminal(port)
-  console.log('Connecting to Orca on CDP port', port, '...')
+  console.log('Connecting to Karas on CDP port', port, '...')
   term.connect()
   console.log('Connected.')
 

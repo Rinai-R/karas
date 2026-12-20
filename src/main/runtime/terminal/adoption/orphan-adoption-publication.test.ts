@@ -23,7 +23,7 @@ let folder: string
 afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
 it('lists a saved pane whose live terminal no publisher shows once a client adopts it', async () => {
-  folder = mkdtempSync(join(tmpdir(), 'orca-orphan-adoption-'))
+  folder = mkdtempSync(join(tmpdir(), 'karas-orphan-adoption-'))
   const session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {

@@ -1,9 +1,9 @@
-// The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
+// The user's own agent CLI on this host, as a new chat finds it; never Karas's copy.
 
 import { readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join, win32 } from 'node:path'
-import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
+import { parseWindowsCmdShim } from '@karas/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
 import { hasExplicitTuiLaunchCommand } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -88,7 +88,7 @@ export async function findOwnAgentCli(
     return null
   }
   const realPath = await installedFile(program)
-  // Orca's own copies live in its data folder and update without asking.
+  // Karas's own copies live in its data folder and update without asking.
   if (
     !realPath ||
     isPathInsideOrEqual(join(getProfileUserDataPath(), 'agent-runtimes'), realPath)

@@ -54,7 +54,7 @@ describe('daemon endpoint loss', () => {
   })
 
   it('reports host loss only for panes absent from the replacement daemon', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-respawn-'))
+    dir = mkdtempSync(join(tmpdir(), 'karas-respawn-'))
     const endpoint = { socketPath: getDaemonSocketPath(dir), tokenPath: join(dir, 'daemon.token') }
     const options = {
       ...endpoint,
@@ -104,7 +104,7 @@ describe('daemon endpoint loss', () => {
     expect(adapter.write(survivor.sessionId, 'echo ok\r')).toBe(true)
   })
 
-  // STA-23829: a daemon kept from an older Orca (no respawn) must still re-attach its panes after a drop.
+  // STA-23829: a daemon kept from an older Karas (no respawn) must still re-attach its panes after a drop.
   it.skipIf(process.platform === 'win32')('reattaches panes on a kept daemon', async () => {
     dir = mkdtempSync(join(tmpdir(), 'sta-23829-'))
     const socketPath = getDaemonSocketPath(dir)

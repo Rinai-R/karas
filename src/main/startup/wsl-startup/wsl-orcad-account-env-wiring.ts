@@ -5,7 +5,7 @@ import { getSelectedCodexAccountIdForTarget } from '../../codex-accounts/account
 import type { Store } from '../../persistence/loading-store/store'
 import { installWslOrcadAccountEnvDependencies } from '../../wsl/orcad/wsl-orcad-account-env'
 import {
-  WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
+  WSL_KARASD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import { mainProcessState as state } from '../main-process-state'
@@ -30,7 +30,7 @@ function broadcastAccountNotApplied(distro: string): void {
       continue
     }
     try {
-      window.webContents.send(WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL, event)
+      window.webContents.send(WSL_KARASD_ACCOUNT_NOT_APPLIED_CHANNEL, event)
     } catch {
       // A renderer can disappear between isDestroyed() and send().
     }
@@ -52,7 +52,7 @@ export function installWslOrcadAccountShim(store: Pick<Store, 'getSettings'>): v
       if (!runtimeHome || !getSelectedCodexAccountIdForTarget(store.getSettings(), target)) {
         return null
       }
-      // Do not install desktop relay hooks: WSL agent status belongs to that host's orcad.
+      // Do not install desktop relay hooks: WSL agent status belongs to that host's karasd.
       return runtimeHome.prepareForCodexLaunchAsync(target)
     },
     managedAccountSelected: (target) => {

@@ -121,7 +121,7 @@ const SHOW = defineMethod({
   }
 })
 
-const WORKER_REF = /^(dispatch:|orca_session_id:|term_|ctx_)/i
+const WORKER_REF = /^(dispatch:|karas_session_id:|term_|ctx_)/i
 function fail(code: BotItemError['code'], msg: string): never {
   throw new BotItemError(code, msg)
 }
@@ -139,7 +139,7 @@ async function resolveBotReassignTarget(
     requestedChat !== undefined
       ? await botChatAddress(runtime, `bot:${bot.id}`, requestedChat)
       : await botHomeMailSession(runtime, bot)
-  const sid = raw.replace(/^orca_session_id:/, '')
+  const sid = raw.replace(/^karas_session_id:/, '')
   if (requestedChat !== undefined) {
     const s = readAgentSessionRecordStore()
     const rec = s?.getRecord(sid)

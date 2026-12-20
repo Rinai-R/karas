@@ -38,7 +38,7 @@ afterEach(async () => {
 })
 
 async function createBotHarness(initial: Bot) {
-  const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-follow-'))
+  const botsRoot = await mkdtemp(join(tmpdir(), 'karas-bot-follow-'))
   tempDirs.push(botsRoot)
   let savedBot: Bot = { ...initial, folder: initial.id }
   await writeBotHome(localBotHomeFilesystem, join(botsRoot, savedBot.id), savedBot)
@@ -166,7 +166,7 @@ function trackDispatchedProviders(rig: QueuedMessageTestRig): string[] {
 }
 
 describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => {
-  it('follows saved default on callback-first worker_done and ORCA:ITEMS mail with zero old-provider turns', async () => {
+  it('follows saved default on callback-first worker_done and KARAS:ITEMS mail with zero old-provider turns', async () => {
     const initial = makeTestBot({
       id: 'bot-1',
       agent: 'claude',
@@ -198,7 +198,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       const flushesBefore = env.flushes()
       const mail = await sendMail(rig, 'owner-home', 'Worker finished task', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-1',
+        handle: 'karas_session_id:worker-1',
         type: 'worker_done'
       })
       expect(mail.ok).toBe(true)
@@ -216,7 +216,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       expect(env.bot().chatSessionId).toBe('owner-home')
       expect(env.agentChangedCalls).toHaveLength(1)
 
-      // Settle first turn, then verify ORCA:ITEMS mail after A -> B -> A round-trip follows back to claude.
+      // Settle first turn, then verify KARAS:ITEMS mail after A -> B -> A round-trip follows back to claude.
       await rig.settleAccepted(rig.dispatch.mock.calls[0]![0].clientMessageId, 'codex-1')
       await env.bots.update('bot-1', { agent: 'claude' })
       expect(env.bot().agent).toBe('claude')
@@ -269,7 +269,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       // Prequeue mail while active, then pause the bot and switch its saved default to codex.
       const queuedMail = await sendMail(rig, 'owner-home', 'Prequeued callback', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-2',
+        handle: 'karas_session_id:worker-2',
         type: 'worker_done'
       })
       expect(queuedMail.ok).toBe(true)
@@ -318,7 +318,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       await env.bots.update('bot-1', { agent: 'codex' })
       const sent = await sendMail(rig, 'owner-home-cleared', 'After clear', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-3',
+        handle: 'karas_session_id:worker-3',
         type: 'worker_done'
       })
       expect(sent.ok).toBe(true)
@@ -395,7 +395,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
 
       const follow = await sendMail(rig, 'owner-home', 'Targetless after cancel', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-4',
+        handle: 'karas_session_id:worker-4',
         type: 'worker_done'
       })
       expect(follow.ok).toBe(true)
@@ -440,7 +440,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       await env.bots.update('bot-1', { agent: 'codex' })
       const failedLookup = await sendMail(rig, 'owner-home', 'Should fail closed', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-5',
+        handle: 'karas_session_id:worker-5',
         type: 'worker_done'
       })
       expect(failedLookup.ok).toBe(true)
@@ -457,7 +457,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       await env.bots.update('bot-1', { agent: 'grok' })
       const unavailable = await sendMail(rig, 'owner-home', 'Unavailable agent', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-6',
+        handle: 'karas_session_id:worker-6',
         type: 'worker_done'
       })
       expect(unavailable.ok).toBe(true)
@@ -607,7 +607,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
     try {
       const sent = await sendMail(rig, 'owner-home', 'Race during lookup', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-7',
+        handle: 'karas_session_id:worker-7',
         type: 'worker_done'
       })
       expect(sent.ok).toBe(true)
@@ -702,7 +702,7 @@ describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => 
       await env.bots.update('bot-1', { agent: 'codex' })
       const mail = await sendMail(rig, 'owner-home', 'After restart wake', {
         kind: 'agent',
-        handle: 'orca_session_id:worker-8',
+        handle: 'karas_session_id:worker-8',
         type: 'worker_done'
       })
       expect(mail.ok).toBe(true)

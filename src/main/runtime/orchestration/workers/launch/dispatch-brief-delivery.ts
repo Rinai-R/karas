@@ -35,7 +35,7 @@ export function resolveBriefPointerCliCommand(
   cliTarget: Pick<OrchestrationCliTarget, 'cliCommand'>,
   devMode: boolean | undefined
 ): OrchestrationCliCommand {
-  return devMode ? 'orca-dev' : cliTarget.cliCommand
+  return devMode ? 'karas-dev' : cliTarget.cliCommand
 }
 
 function readRuntimeLaunchProfileSettings(
@@ -57,7 +57,7 @@ export function buildWindowsDispatchBriefPointerForTarget(
   devMode: boolean | undefined,
   runtime?: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } }
 ): string {
-  const cli = resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
+  const cli = resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'karas' }, devMode)
   const sandboxHint = resolveWindowsBriefPointerSandboxHint({
     agent: cliTarget?.agent,
     settings: readRuntimeLaunchProfileSettings(runtime)
@@ -79,11 +79,11 @@ export function buildStoredDispatchBriefPreamble(args: {
   const taskSpec =
     briefContext?.taskSpecOverride ??
     (briefContext?.extraSpec ? `${task.spec}\n\n${briefContext.extraSpec}` : task.spec)
-  const workerHandle = dispatch.assignee_orca_session_id
-    ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
+  const workerHandle = dispatch.assignee_karas_session_id
+    ? formatOrcaSessionAddress(dispatch.assignee_karas_session_id)
     : orcaSessionIdOrHandle(dispatch.assignee_handle ?? 'worker', db)
-  const coordinatorHandle = dispatch.creator_orca_session_id
-    ? formatOrcaSessionAddress(dispatch.creator_orca_session_id)
+  const coordinatorHandle = dispatch.creator_karas_session_id
+    ? formatOrcaSessionAddress(dispatch.creator_karas_session_id)
     : orcaSessionIdOrHandle(
         briefContext?.coordinatorHandle ?? dispatch.creator_handle ?? 'coordinator',
         db
@@ -146,15 +146,15 @@ export function authorizeDispatchBriefAccess(args: {
   if (caller) {
     const sessionId = caller.orcaSessionId
     if (
-      dispatch.assignee_orca_session_id === sessionId ||
+      dispatch.assignee_karas_session_id === sessionId ||
       dispatch.assignee_handle === caller.address
     ) {
       return { stampFetched: true }
     }
     const run = db.getRun(dispatch.run_id)
     if (
-      dispatch.creator_orca_session_id === sessionId ||
-      run?.coordinator_orca_session_id === sessionId
+      dispatch.creator_karas_session_id === sessionId ||
+      run?.coordinator_karas_session_id === sessionId
     ) {
       return { stampFetched: false }
     }
@@ -199,6 +199,6 @@ export function authorizeDispatchBriefAccess(args: {
     )
   }
 
-  // Shells that stripped ORCA_* env vars (e.g. cmd.exe with core env inherit) have no caller identity.
+  // Shells that stripped KARAS_* env vars (e.g. cmd.exe with core env inherit) have no caller identity.
   return { stampFetched: true }
 }

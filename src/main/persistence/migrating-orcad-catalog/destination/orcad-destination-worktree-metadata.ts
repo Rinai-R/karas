@@ -38,7 +38,7 @@ export function assertOrcadDestinationCanonicalMetadata(
         )
       })
     ) {
-      throw new Error(`orcad_migration_dormant_id_conflict:worktree_meta:${worktreeId}`)
+      throw new Error(`karasd_migration_dormant_id_conflict:worktree_meta:${worktreeId}`)
     }
   }
 }

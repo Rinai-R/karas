@@ -209,7 +209,7 @@ export class ConnectorPollClient {
       }
     }
     if (this.stopReason) {
-      console.warn(`[connector] Orca Cloud stopped this connection: ${this.stopReason}`)
+      console.warn(`[connector] Karas Cloud stopped this connection: ${this.stopReason}`)
     }
   }
 

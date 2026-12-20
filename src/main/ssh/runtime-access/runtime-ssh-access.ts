@@ -46,19 +46,19 @@ function requireTarget(claims: TargetClaims, targetId: string): SshTarget & { ge
 // Give link-specific recovery steps; bare codes and host-conversion wording are unhelpful here.
 function sshAccessBlockerMessage(targetId: string, blocker: OrcadMigrationBlocker): string {
   switch (blocker.code) {
-    case 'orcad_migration_dependent_state':
-      return `This SSH target is still used by saved Orca state: ${dependentStateSummary(blocker.dependencies)}. Remove it, or link SSH access through an SSH target with nothing saved.`
-    case 'orcad_migration_direct_ssh_repositories':
-    case 'orcad_migration_direct_ssh_folder_workspaces':
+    case 'karasd_migration_dependent_state':
+      return `This SSH target is still used by saved Karas state: ${dependentStateSummary(blocker.dependencies)}. Remove it, or link SSH access through an SSH target with nothing saved.`
+    case 'karasd_migration_direct_ssh_repositories':
+    case 'karasd_migration_direct_ssh_folder_workspaces':
       return 'This SSH target already has direct SSH projects. Remove them, or link SSH access through another SSH target.'
-    case 'orcad_migration_direct_ssh_terminal_leases':
+    case 'karasd_migration_direct_ssh_terminal_leases':
       return 'This SSH target still owns terminal sessions. Close them before linking SSH access.'
-    case 'orcad_migration_saved_port_forwards':
+    case 'karasd_migration_saved_port_forwards':
       return 'This SSH target has saved port forwards. Remove them, or link SSH access through another SSH target.'
-    case 'orcad_migration_target_not_found':
-    case 'orcad_migration_target_owned':
-    case 'orcad_migration_owner_unrecorded':
-    case 'orcad_migration_dependency_unverifiable':
+    case 'karasd_migration_target_not_found':
+    case 'karasd_migration_target_owned':
+    case 'karasd_migration_owner_unrecorded':
+    case 'karasd_migration_dependency_unverifiable':
       return orcadTargetBlockerMessage(targetId, blocker)
   }
 }
@@ -71,7 +71,7 @@ function requireAccessOnlyTarget(claims: TargetClaims, targetId: string, environ
     .blockers.filter(
       (entry) =>
         !(
-          entry.code === 'orcad_migration_target_owned' &&
+          entry.code === 'karasd_migration_target_owned' &&
           getManagedOrcadFenceEnvironmentId(target) === environmentId
         )
     )

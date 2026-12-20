@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import type { Store } from '../persistence/loading-store/store'
 import { setMainHttpClient } from '../network/http-client'
 import {
@@ -77,8 +77,8 @@ describe('local-first debloat invariants (zero official telemetry, cloud auth, o
   })
 
   it('keeps telemetry permanently disabled even when build identity and write key are set', () => {
-    vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
-    vi.stubGlobal('ORCA_POSTHOG_WRITE_KEY', 'phc_should_never_activate')
+    vi.stubGlobal('KARAS_BUILD_IDENTITY', 'stable')
+    vi.stubGlobal('KARAS_POSTHOG_WRITE_KEY', 'phc_should_never_activate')
     const store = makeStore()
     let scheduled = false
     initTelemetry(store, () => {
@@ -90,16 +90,16 @@ describe('local-first debloat invariants (zero official telemetry, cloud auth, o
     expect(track('app_opened', {})).toBe(false)
     expect(resolveConsent(store.getSettings())).toEqual({
       effective: 'disabled',
-      reason: 'orca_disabled'
+      reason: 'karas_disabled'
     })
     expect(fetchCalls).toEqual([])
   })
 
-  it('disables Orca Cloud sign-in, official push default, and managed/team feature gates', async () => {
+  it('disables Karas Cloud sign-in, official push default, and managed/team feature gates', async () => {
     expect(getOrcaCloudAuthConfig({}, true, false).configured).toBe(false)
     expect(
       getOrcaCloudAuthConfig(
-        { ORCA_CLOUD_API_URL: 'https://login.onorca.dev', ORCA_CLOUD_CLIENT_ID: 'orca-desktop' },
+        { KARAS_CLOUD_API_URL: 'https://login.onorca.dev', KARAS_CLOUD_CLIENT_ID: 'karas-desktop' },
         true,
         false
       ).configured
@@ -121,7 +121,7 @@ describe('local-first debloat invariants (zero official telemetry, cloud auth, o
         linkedAt: 1
       }
     }
-    const finish = initializeActiveTeamProfile('/orca', profile)
+    const finish = initializeActiveTeamProfile('/karas', profile)
     finish({
       accessToken: 'a',
       refreshToken: 'r',
@@ -135,8 +135,8 @@ describe('local-first debloat invariants (zero official telemetry, cloud auth, o
     })
     expect(getActiveManagedAuthGate()).toBeUndefined()
     expect(isActiveManagedAuthBlocked()).toBe(false)
-    expect(isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)).toBe(false)
-    expect(isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.bots)).toBe(false)
+    expect(isTeamFeatureBlocked(KARAS_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)).toBe(false)
+    expect(isTeamFeatureBlocked(KARAS_CLOUD_TEAM_POLICY_FLAGS.bots)).toBe(false)
   })
 
   it('never sends outbound HTTP requests for feedback, diagnostic upload, nudges, changelog, or plugin install stats', async () => {
@@ -148,16 +148,16 @@ describe('local-first debloat invariants (zero official telemetry, cloud auth, o
     })
     expect(feedbackResult.ok).toBe(false)
 
-    vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
-    vi.stubGlobal('ORCA_DIAGNOSTICS_TOKEN_URL', 'https://orca.dev/token')
-    vi.stubEnv('ORCA_DIAGNOSTICS_TOKEN_URL', 'https://orca.dev/token')
+    vi.stubGlobal('KARAS_BUILD_IDENTITY', 'stable')
+    vi.stubGlobal('KARAS_DIAGNOSTICS_TOKEN_URL', 'https://orca.dev/token')
+    vi.stubEnv('KARAS_DIAGNOSTICS_TOKEN_URL', 'https://orca.dev/token')
     expect(resolveDiagnosticTokenEndpoint()).toBeNull()
 
     expect(await fetchNudge()).toBeNull()
     expect(await fetchChangelog('1.5.0', '1.4.0')).toBeNull()
 
     const statsService = new PluginInstallStatsService({
-      pluginsDataDir: '/tmp/orca-debloat-stats-test',
+      pluginsDataDir: '/tmp/karas-debloat-stats-test',
       isFetchAllowed: () => true
     })
     expect(await statsService.getInstallCounts()).toEqual({})

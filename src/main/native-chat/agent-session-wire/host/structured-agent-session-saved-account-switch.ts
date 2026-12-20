@@ -35,7 +35,7 @@ export function agentAccountSwitchRow(
     tone: 'notice',
     presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
     providerFrame: {
-      provider: 'orca',
+      provider: 'karas',
       kind: AGENT_ACCOUNT_SWITCH_FRAME_KIND,
       payload: boundPayload(JSON.stringify(notice), PROVIDER_FRAME_PAYLOAD_LIMITS)
     }

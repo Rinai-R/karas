@@ -10,7 +10,7 @@ import {
   parseOrcadLiveness
 } from './orcad-remote-launch'
 import { writeOrcadPidAtomicallyCommand } from './orcad-remote-pid-marker'
-import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from './orcad-remote-host-support'
+import { KARASD_PID_FILENAME, KARASD_READINESS_FILENAME } from './orcad-remote-host-support'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const host = getRemoteHostPlatform('linux-x64')
@@ -25,8 +25,8 @@ function probe(prefix = ''): string {
 }
 
 function writeMarkers(pid: string): void {
-  writeFileSync(join(versionDir, ORCAD_PID_FILENAME), pid)
-  writeFileSync(join(versionDir, ORCAD_READINESS_FILENAME), '')
+  writeFileSync(join(versionDir, KARASD_PID_FILENAME), pid)
+  writeFileSync(join(versionDir, KARASD_READINESS_FILENAME), '')
 }
 
 function runSlotEntry(entry: string): void {
@@ -38,8 +38,8 @@ function runSlotEntry(entry: string): void {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orcad-markers-'))
-  versionDir = join(root, '.orca-remote', 'orcad-0.1.0+old')
+  root = mkdtempSync(join(tmpdir(), 'karasd-markers-'))
+  versionDir = join(root, '.karas-remote', 'karasd-0.1.0+old')
   mkdirSync(versionDir, { recursive: true })
 })
 
@@ -60,11 +60,11 @@ describeOnPosix('liveness of a slot whose markers name no PID', () => {
   })
 
   it('is DEAD with only a zero-byte readiness file left', () => {
-    writeFileSync(join(versionDir, ORCAD_READINESS_FILENAME), '')
+    writeFileSync(join(versionDir, KARASD_READINESS_FILENAME), '')
     expect(probe()).toBe('DEAD')
   })
 
-  it.each(['orcad.js', 'orcad-server.js'])(
+  it.each(['karasd.js', 'karasd-server.js'])(
     'stays UNKNOWN while a process still runs the slot %s',
     (entry) => {
       writeMarkers('')
@@ -81,7 +81,7 @@ describeOnPosix('liveness of a slot whose markers name no PID', () => {
         [
           '-e',
           'setTimeout(() => {}, 30000)',
-          join(root, '.orca-remote', 'orcad-0.1.0+new', 'orcad.js')
+          join(root, '.karas-remote', 'karasd-0.1.0+new', 'karasd.js')
         ],
         { stdio: 'ignore' }
       )
@@ -110,26 +110,26 @@ describeOnPosix('liveness of a slot whose markers name no PID', () => {
 
 describeOnPosix('PID marker writes', () => {
   it('leaves no PID file, not an empty one, when the write fails', () => {
-    const pidFile = join(versionDir, ORCAD_PID_FILENAME)
-    const write = writeOrcadPidAtomicallyCommand('4242', '$orcad_pid')
-    execFileSync('/bin/sh', ['-c', `orcad_pid='${pidFile}'; echo() { return 1; }; ${write} || :`])
+    const pidFile = join(versionDir, KARASD_PID_FILENAME)
+    const write = writeOrcadPidAtomicallyCommand('4242', '$karasd_pid')
+    execFileSync('/bin/sh', ['-c', `karasd_pid='${pidFile}'; echo() { return 1; }; ${write} || :`])
     expect(existsSync(pidFile)).toBe(false)
-    execFileSync('/bin/sh', ['-c', `orcad_pid='${pidFile}'; ${write}`])
+    execFileSync('/bin/sh', ['-c', `karasd_pid='${pidFile}'; ${write}`])
     expect(readFileSync(pidFile, 'utf8')).toBe('4242\n')
   })
 
   const launch = (detach: 'nohup' | 'setsid', slot: string): string => {
-    writeFileSync(join(versionDir, 'orcad.js'), slot)
+    writeFileSync(join(versionDir, 'karasd.js'), slot)
     return orcadLaunchCommand(
       host,
       {
         remoteInstallDir: versionDir,
         nodePath: process.execPath,
         fullVersion: '0.1.0+old',
-        userDataDir: join(root, '.orca'),
+        userDataDir: join(root, '.karas'),
         bindHost: '127.0.0.1',
         port: 0,
-        activationRoot: join(root, '.orca-remote')
+        activationRoot: join(root, '.karas-remote')
       },
       detach
     )
@@ -144,7 +144,7 @@ describeOnPosix('PID marker writes', () => {
   ] as const)(
     'a %s launch whose PID write fails leaves no old PID',
     (detach, prefix, failSetsid) => {
-      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '4242')
+      writeFileSync(join(versionDir, KARASD_PID_FILENAME), '4242')
       const fakeBin = join(root, 'bin')
       mkdirSync(fakeBin)
       writeFileSync(join(fakeBin, 'setsid'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
@@ -153,16 +153,16 @@ describeOnPosix('PID marker writes', () => {
         stdio: 'ignore',
         env: failSetsid ? { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` } : process.env
       })
-      expect(existsSync(join(versionDir, ORCAD_PID_FILENAME))).toBe(false)
+      expect(existsSync(join(versionDir, KARASD_PID_FILENAME))).toBe(false)
     }
   )
 
   // nohup backgrounds the launch's whole && chain; a PID removal inside it raced this write.
   it('a nohup launch keeps the PID file that names its process', async () => {
-    writeFileSync(join(versionDir, ORCAD_PID_FILENAME), '1')
+    writeFileSync(join(versionDir, KARASD_PID_FILENAME), '1')
     const command = launch(
       'nohup',
-      "process.stdout.write(JSON.stringify({ type: 'orca_server_ready' }) + '\\n'); setTimeout(() => {}, 30000)"
+      "process.stdout.write(JSON.stringify({ type: 'karas_server_ready' }) + '\\n'); setTimeout(() => {}, 30000)"
     )
     const launched = Number(
       execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' }).trim().split('\n').pop()
@@ -170,11 +170,11 @@ describeOnPosix('PID marker writes', () => {
     try {
       // The slot prints readiness only after exec, so every launch step has run by then.
       await expect
-        .poll(() => readFileSync(join(versionDir, ORCAD_READINESS_FILENAME), 'utf8'), {
+        .poll(() => readFileSync(join(versionDir, KARASD_READINESS_FILENAME), 'utf8'), {
           timeout: 10_000
         })
-        .toContain('orca_server_ready')
-      expect(readFileSync(join(versionDir, ORCAD_PID_FILENAME), 'utf8').trim()).toBe(
+        .toContain('karas_server_ready')
+      expect(readFileSync(join(versionDir, KARASD_PID_FILENAME), 'utf8').trim()).toBe(
         String(launched)
       )
       expect(probe()).toBe('LIVE')

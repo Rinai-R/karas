@@ -5,7 +5,7 @@ import { dirname } from 'node:path'
 import type { OrcadMigrationBlobKind } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import {
-  ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_KEY,
+  KARASD_MIGRATION_TERMINAL_RESTORE_HINTS_KEY,
   parseOrcadMigrationTerminalRestoreHintsText,
   type OrcadMigrationTerminalRestoreHint
 } from '../../../../shared/orcad-migration/orcad-migration-terminal-restore-hints'
@@ -68,7 +68,7 @@ export function assertOrcadMigrationBlobContentsValid(
       check({ key: descriptor.key, path, manifest })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
-      throw new Error(`orcad_migration_blob_content_invalid:${descriptor.blobKind}:${reason}`)
+      throw new Error(`karasd_migration_blob_content_invalid:${descriptor.blobKind}:${reason}`)
     }
   }
 }
@@ -159,7 +159,7 @@ function installShellHistory(install: OrcadMigrationBlobInstall): void {
 function installTerminalRestoreHints(install: OrcadMigrationBlobInstall): void {
   const path = getOrcadMigrationReceivedBlobPath(install.root, install.migration, {
     blobKind: 'terminal-restore-hints',
-    key: ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS_KEY
+    key: KARASD_MIGRATION_TERMINAL_RESTORE_HINTS_KEY
   })
   let bytes: Buffer
   try {
@@ -182,7 +182,7 @@ function installTerminalRestoreHints(install: OrcadMigrationBlobInstall): void {
       }
       // Pre-commit validation passed; damaged hints can only fall back to the default folder now.
       console.error(
-        `[orcad-migration] dropped unreadable terminal restore hints for ${install.migration.migrationId}:`,
+        `[karasd-migration] dropped unreadable terminal restore hints for ${install.migration.migrationId}:`,
         error
       )
     }
@@ -206,10 +206,10 @@ function decodeUtf8(bytes: Buffer): string {
   try {
     return UTF8.decode(bytes)
   } catch {
-    throw new Error('orcad_migration_terminal_restore_hints_not_utf8')
+    throw new Error('karasd_migration_terminal_restore_hints_not_utf8')
   }
 }
 
 function isHintFormatError(error: unknown): boolean {
-  return error instanceof Error && error.message.startsWith('orcad_migration_terminal_restore_')
+  return error instanceof Error && error.message.startsWith('karasd_migration_terminal_restore_')
 }

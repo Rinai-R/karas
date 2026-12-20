@@ -21,7 +21,7 @@ function excludedNonHomeRoots(
   const rows = runtime
     .getOrchestrationDb()
     .db.prepare(
-      'SELECT DISTINCT assignee_orca_session_id FROM dispatch_contexts WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?))'
+      'SELECT DISTINCT assignee_karas_session_id FROM dispatch_contexts WHERE assignee_karas_session_id IN (SELECT value FROM json_each(?))'
     )
     .all(JSON.stringify(nonHomeRoots))
   const excluded = new Set(

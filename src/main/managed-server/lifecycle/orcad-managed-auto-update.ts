@@ -9,7 +9,7 @@ import {
   OrcadHostUnsupportedError
 } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
-import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
+import { KARASD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
 import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
@@ -24,16 +24,16 @@ export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'failed'; reason: string }
 
 const WAITING_CODES: ReadonlySet<string> = new Set<
-  OrcadUpdateDeferCode | typeof ORCAD_ACTIVATION_FENCE_BUSY_CODE
+  OrcadUpdateDeferCode | typeof KARASD_ACTIVATION_FENCE_BUSY_CODE
 >([
-  ORCAD_ACTIVATION_FENCE_BUSY_CODE,
-  'orcad_update_terminals_running',
-  'orcad_update_terminal_census_unavailable',
-  'orcad_update_strands_live_terminals',
-  'orcad_update_daemon_protocol_unverifiable',
-  'orcad_update_ends_in_process_terminals',
-  'orcad_update_chats_running',
-  'orcad_update_chats_uncounted'
+  KARASD_ACTIVATION_FENCE_BUSY_CODE,
+  'karasd_update_terminals_running',
+  'karasd_update_terminal_census_unavailable',
+  'karasd_update_strands_live_terminals',
+  'karasd_update_daemon_protocol_unverifiable',
+  'karasd_update_ends_in_process_terminals',
+  'karasd_update_chats_running',
+  'karasd_update_chats_uncounted'
 ])
 
 /** Temporary deferrals retry on later connects; interrupted activations require recovery. */
@@ -110,7 +110,7 @@ type OrcadTarget = Parameters<typeof materializeOrcadArtifact>[0]
 // Packaged templates cannot change during this session; avoid repeated hashing.
 const bundledVersions = new Map<OrcadTarget, Promise<string | null>>()
 
-/** This build's orcad version for `target`; null when the build bundles none for it. */
+/** This build's karasd version for `target`; null when the build bundles none for it. */
 export function bundledManagedOrcadVersion(target: OrcadTarget): Promise<string | null> {
   let version = bundledVersions.get(target)
   if (!version) {

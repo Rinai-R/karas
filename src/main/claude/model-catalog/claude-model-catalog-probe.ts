@@ -220,9 +220,9 @@ export function createClaudeModelCatalogProbe(
             assertStructuredAgentResolutionCurrent(runOperation)
             signal?.throwIfAborted()
             const requests = [
-              'orca-model-discovery',
-              'orca-model-settings',
-              'orca-signin-discovery'
+              'karas-model-discovery',
+              'karas-model-settings',
+              'karas-signin-discovery'
             ]
             const settled = new Set<string>()
             const replies = new Map<string, unknown>()
@@ -232,7 +232,7 @@ export function createClaudeModelCatalogProbe(
                 command,
                 args: [...prefixArgs, ...argsFor(strictMcp, settingSources)],
                 ...(listIn ? { cwd: listIn } : {}),
-                stdin: `${CLAUDE_MODEL_LIST_STDIN}${JSON.stringify({ type: 'control_request', request_id: 'orca-model-settings', request: { subtype: 'get_settings' } })}\n${JSON.stringify({ type: 'control_request', request_id: 'orca-signin-discovery', request: { subtype: 'initialize' } })}\n`
+                stdin: `${CLAUDE_MODEL_LIST_STDIN}${JSON.stringify({ type: 'control_request', request_id: 'karas-model-settings', request: { subtype: 'get_settings' } })}\n${JSON.stringify({ type: 'control_request', request_id: 'karas-signin-discovery', request: { subtype: 'initialize' } })}\n`
               },
               {
                 site: 'claude-model-catalog-probe',
@@ -263,7 +263,7 @@ export function createClaudeModelCatalogProbe(
                   }
                   if (
                     settled.size > previous &&
-                    listedModels(replies.get('orca-model-discovery')).length > 0
+                    listedModels(replies.get('karas-model-discovery')).length > 0
                   ) {
                     const observation = readClaudeCatalogObservation(replies, env, account)
                     publish?.(observation, observation.accountKnown)

@@ -1,26 +1,26 @@
 // Build scripts load this file as raw .ts under Node, so it imports nothing but zod.
 import { z } from 'zod'
 
-export const ORCAD_PROFILE_PREFLIGHT_FLAG = '--orcad-profile-state-preflight'
-export const ORCAD_STARTUP_PREFLIGHT_FLAG = '--orcad-startup-preflight'
+export const KARASD_PROFILE_PREFLIGHT_FLAG = '--karasd-profile-state-preflight'
+export const KARASD_STARTUP_PREFLIGHT_FLAG = '--karasd-startup-preflight'
 /** Asks a profile preflight to record the slot's startup qualification; a build that predates it ignores the variable. */
-export const ORCAD_RECORD_STARTUP_QUALIFICATION_ENV = 'ORCAD_RECORD_STARTUP_QUALIFICATION'
-export const ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS = 90_000
+export const KARASD_RECORD_STARTUP_QUALIFICATION_ENV = 'KARASD_RECORD_STARTUP_QUALIFICATION'
+export const KARASD_PROFILE_PREFLIGHT_TIMEOUT_MS = 90_000
 // Server startup follows the disposable native/SQLite probe on every bundled launch.
-export const ORCAD_STARTUP_READINESS_TIMEOUT_MS = ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS + 90_000
+export const KARASD_STARTUP_READINESS_TIMEOUT_MS = KARASD_PROFILE_PREFLIGHT_TIMEOUT_MS + 90_000
 
-export const ORCAD_PREFLIGHT_RUNTIMES = ['node', 'bun'] as const
+export const KARASD_PREFLIGHT_RUNTIMES = ['node', 'bun'] as const
 
 /** The runtime the caller launched; the candidate must prove it ran under exactly this one. */
 export type OrcadPreflightRuntimeIdentity = {
-  runtime: (typeof ORCAD_PREFLIGHT_RUNTIMES)[number]
+  runtime: (typeof KARASD_PREFLIGHT_RUNTIMES)[number]
   runtimeVersion: string
 }
 
 export const orcadProfilePreflightResponseSchema = z.object({
-  type: z.literal('orca_profile_state_ready'),
+  type: z.literal('karas_profile_state_ready'),
   nonce: z.string().uuid(),
-  runtime: z.enum(ORCAD_PREFLIGHT_RUNTIMES),
+  runtime: z.enum(KARASD_PREFLIGHT_RUNTIMES),
   runtimeVersion: z.string().min(1),
   artifactVersion: z.string().regex(/^\d+\.\d+\.\d+\+[a-f0-9]{12}$/),
   sqliteVersion: z.string().min(1),

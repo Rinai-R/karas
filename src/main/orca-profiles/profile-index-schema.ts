@@ -1,5 +1,5 @@
 import {
-  ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+  KARAS_PROFILE_INDEX_SCHEMA_VERSION,
   type OrcaProfileIndex,
   type OrcaProfileSummary
 } from '../../shared/orca-profiles/orca-profiles'
@@ -47,7 +47,7 @@ export function normalizeProfileIndex(raw: unknown): OrcaProfileIndex | null {
     return null
   }
   return {
-    schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+    schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
     activeProfileId,
     profiles
   }

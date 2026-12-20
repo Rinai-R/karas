@@ -66,11 +66,11 @@ export function planOrcadUpdateForIntent(
   return planManagedOrcadAutoUpdate({ ...input, record, failedBefore: false })
 }
 
-/** Full force over an uncounted census ends terminals orcad runs itself, so it needs a confirmation, never a bare force. */
+/** Full force over an uncounted census ends terminals karasd runs itself, so it needs a confirmation, never a bare force. */
 export function managedOrcadUpdateForce(input: {
   force?: boolean
   pastLiveTerminals?: OrcadManagedPastLiveTerminals
-  /** The caller confirmed terminals orcad runs itself end, as CLI `--force --yes` does. */
+  /** The caller confirmed terminals karasd runs itself end, as CLI `--force --yes` does. */
   endInProcessTerminals?: boolean
 }): OrcadUpdateForce | undefined {
   if (input.pastLiveTerminals) {
@@ -112,11 +112,11 @@ export function orcadUpdateSkipRefusal(
   return plan.reason === 'rolled-back'
     ? `This host's server rolled back from ${candidateVersion}, so a connect does not activate ` +
         'it again; choose Update or Force to retry it.'
-    : `Orca ${record.activeAppVersion} last ran this host's server, newer than this ` +
-        `Orca (${appVersion}). Update Orca to start it.`
+    : `Karas ${record.activeAppVersion} last ran this host's server, newer than this ` +
+        `Karas (${appVersion}). Update Karas to start it.`
 }
 
-/** Content hashes cannot order updates: compare Orca versions, or for legacy hosts offer only this desktop's previously deferred build. */
+/** Content hashes cannot order updates: compare Karas versions, or for legacy hosts offer only this desktop's previously deferred build. */
 export function availableManagedOrcadUpdate(input: {
   record: OrcadActivationRecord
   candidateVersion: string | null

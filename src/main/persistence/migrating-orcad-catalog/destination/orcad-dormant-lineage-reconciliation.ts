@@ -26,7 +26,7 @@ type IncomingLineage = {
 }
 
 function conflict(childKey: string): Error {
-  return new Error(`orcad_migration_dormant_id_conflict:lineage_parent:${childKey}`)
+  return new Error(`karasd_migration_dormant_id_conflict:lineage_parent:${childKey}`)
 }
 
 const sameStamp = (left: string | null | undefined, right: string): boolean =>

@@ -22,17 +22,17 @@ export function buildWslExecArgs(
 export function buildWslLoginShellCommand(command: string): string {
   const quotedCommand = quotePosixShell(command)
   return [
-    '_orca_wsl_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)',
-    'if [ -z "$_orca_wsl_shell" ] || [ ! -x "$_orca_wsl_shell" ]; then',
-    '  _orca_wsl_shell="${SHELL:-/bin/bash}"',
+    '_karas_wsl_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)',
+    'if [ -z "$_karas_wsl_shell" ] || [ ! -x "$_karas_wsl_shell" ]; then',
+    '  _karas_wsl_shell="${SHELL:-/bin/bash}"',
     'fi',
-    'if [ -z "$_orca_wsl_shell" ] || [ ! -x "$_orca_wsl_shell" ]; then',
-    '  _orca_wsl_shell=/bin/sh',
+    'if [ -z "$_karas_wsl_shell" ] || [ ! -x "$_karas_wsl_shell" ]; then',
+    '  _karas_wsl_shell=/bin/sh',
     'fi',
-    '_orca_wsl_shell_name=$(basename "$_orca_wsl_shell" | tr "[:upper:]" "[:lower:]")',
-    'case "$_orca_wsl_shell_name" in',
-    `  sh|dash) exec "$_orca_wsl_shell" -lc ${quotedCommand} ;;`,
-    `  bash|zsh|ksh|mksh|ash) exec "$_orca_wsl_shell" -ilc ${quotedCommand} ;;`,
+    '_karas_wsl_shell_name=$(basename "$_karas_wsl_shell" | tr "[:upper:]" "[:lower:]")',
+    'case "$_karas_wsl_shell_name" in',
+    `  sh|dash) exec "$_karas_wsl_shell" -lc ${quotedCommand} ;;`,
+    `  bash|zsh|ksh|mksh|ash) exec "$_karas_wsl_shell" -ilc ${quotedCommand} ;;`,
     `  *) exec /bin/sh -lc ${quotedCommand} ;;`,
     'esac'
   ].join('\n')
@@ -61,104 +61,104 @@ export function getWslFishInitCommand(): string {
 // is a function `functions --handlers` lists: a user's HUP handler that exits is a hangup.
 const WSL_FISH_SHELL_EXIT_MARKER = `if set -q fish_pid; and not functions -q exit
     function exit
-        set -l __orca_status $status
+        set -l __karas_status $status
         if test (count $argv) -gt 1
             builtin exit $argv
             return
         end
-        set -q argv[1]; and set __orca_status $argv[1]
-        set -l __orca_handlers (functions --handlers 2>/dev/null | string replace -rf '^\\S+ (\\S+)$' '$1')
-        set -l __orca_in_handler
-        for __orca_frame in (status stack-trace | string replace -rf "^in function '([^']*)'.*" '$1')[2..-1]
-            contains -- $__orca_frame $__orca_handlers; and set __orca_in_handler 1
+        set -q argv[1]; and set __karas_status $argv[1]
+        set -l __karas_handlers (functions --handlers 2>/dev/null | string replace -rf '^\\S+ (\\S+)$' '$1')
+        set -l __karas_in_handler
+        for __karas_frame in (status stack-trace | string replace -rf "^in function '([^']*)'.*" '$1')[2..-1]
+            contains -- $__karas_frame $__karas_handlers; and set __karas_in_handler 1
         end
-        if not status is-command-substitution; and not jobs -q; and not set -q __orca_in_handler[1]
-            and string match -qr '^[0-9]+$' -- $__orca_status
-            ${wslShellExitMarkerPrintf('$__orca_status')}
+        if not status is-command-substitution; and not jobs -q; and not set -q __karas_in_handler[1]
+            and string match -qr '^[0-9]+$' -- $__karas_status
+            ${wslShellExitMarkerPrintf('$__karas_status')}
         end
-        builtin exit $__orca_status
+        builtin exit $__karas_status
     end
 end`
 
 // Mirrors the host scanner's OSC 777 ready marker; shared code cannot import the main-process constant.
-const WSL_SHELL_READY_MARKER_PRINTF = 'printf "\\033]777;orca-shell-ready\\007"'
+const WSL_SHELL_READY_MARKER_PRINTF = 'printf "\\033]777;karas-shell-ready\\007"'
 
 /**
- * When the host asks for readiness (ORCA_SHELL_FEATURES has `ready`), the bash/zsh wrapper emits the
+ * When the host asks for readiness (KARAS_SHELL_FEATURES has `ready`), the bash/zsh wrapper emits the
  * marker at its first prompt. A guest shell with no such wrapper (fish, sh, unknown shells, or a root
  * the guest cannot reach) gets the marker from this script instead, so a held startup command never
  * waits for the host's timeout: fish after its config via -C, the others right before exec.
  */
 export function buildWslInteractiveLoginShellCommand(): string {
   return [
-    '_orca_wsl_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)',
-    'if [ -z "$_orca_wsl_shell" ] || [ ! -x "$_orca_wsl_shell" ]; then',
-    '  _orca_wsl_shell="${SHELL:-/bin/bash}"',
+    '_karas_wsl_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)',
+    'if [ -z "$_karas_wsl_shell" ] || [ ! -x "$_karas_wsl_shell" ]; then',
+    '  _karas_wsl_shell="${SHELL:-/bin/bash}"',
     'fi',
-    'if [ -z "$_orca_wsl_shell" ] || [ ! -x "$_orca_wsl_shell" ]; then',
-    '  _orca_wsl_shell=/bin/sh',
+    'if [ -z "$_karas_wsl_shell" ] || [ ! -x "$_karas_wsl_shell" ]; then',
+    '  _karas_wsl_shell=/bin/sh',
     'fi',
-    '_orca_shell_ready_root=""',
+    '_karas_shell_ready_root=""',
     // Use the host-published content-addressed wrapper root, /p-translated by WSLENV. Retain userData fallback for older hosts.
-    'if [ -n "${ORCA_SHELL_READY_ROOT:-}" ]; then',
-    '  _orca_shell_ready_root="${ORCA_SHELL_READY_ROOT%/}"',
-    'elif [ -n "${ORCA_USER_DATA_PATH:-}" ]; then',
-    '  _orca_shell_ready_root="${ORCA_USER_DATA_PATH%/}/shell-ready"',
+    'if [ -n "${KARAS_SHELL_READY_ROOT:-}" ]; then',
+    '  _karas_shell_ready_root="${KARAS_SHELL_READY_ROOT%/}"',
+    'elif [ -n "${KARAS_USER_DATA_PATH:-}" ]; then',
+    '  _karas_shell_ready_root="${KARAS_USER_DATA_PATH%/}/shell-ready"',
     'fi',
-    '_orca_ready_pending=""',
-    'case ",${ORCA_SHELL_FEATURES:-}," in',
-    '  *,ready,*) _orca_ready_pending=1 ;;',
+    '_karas_ready_pending=""',
+    'case ",${KARAS_SHELL_FEATURES:-}," in',
+    '  *,ready,*) _karas_ready_pending=1 ;;',
     'esac',
-    '_orca_wsl_shell_name=$(basename "$_orca_wsl_shell" | tr "[:upper:]" "[:lower:]")',
-    'case "$_orca_wsl_shell_name" in',
+    '_karas_wsl_shell_name=$(basename "$_karas_wsl_shell" | tr "[:upper:]" "[:lower:]")',
+    'case "$_karas_wsl_shell_name" in',
     '  bash)',
-    '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -f "${_orca_shell_ready_root}/bash/rcfile" ]; then',
-    '      exec "$_orca_wsl_shell" --rcfile "${_orca_shell_ready_root}/bash/rcfile"',
+    '    if [ -n "${_karas_shell_ready_root:-}" ] && [ -f "${_karas_shell_ready_root}/bash/rcfile" ]; then',
+    '      exec "$_karas_wsl_shell" --rcfile "${_karas_shell_ready_root}/bash/rcfile"',
     '    fi',
     '    ;;',
     // A WSL fish pane gets its agent wrappers and cwd hook here, without a shell-ready wrapper.
     // fish before 2.7 rejects -C and would fail the pane; it starts plain.
     // fish 2.x prints --version to stderr, so both streams are read.
     '  fish)',
-    '    _orca_fish_version=$("$_orca_wsl_shell" --version 2>&1)',
-    '    case "${_orca_fish_version##*version }" in',
+    '    _karas_fish_version=$("$_karas_wsl_shell" --version 2>&1)',
+    '    case "${_karas_fish_version##*version }" in',
     '      [01].*|2.[0-6]|2.[0-6].*) ;;',
     '      *)',
-    '        _orca_fish_ready=""',
-    '        if [ -n "$_orca_ready_pending" ]; then',
-    `          _orca_fish_ready=${quotePosixShell(`\n${WSL_SHELL_READY_MARKER_PRINTF}\n`)}`,
-    '          unset ORCA_SHELL_FEATURES',
+    '        _karas_fish_ready=""',
+    '        if [ -n "$_karas_ready_pending" ]; then',
+    `          _karas_fish_ready=${quotePosixShell(`\n${WSL_SHELL_READY_MARKER_PRINTF}\n`)}`,
+    '          unset KARAS_SHELL_FEATURES',
     '        fi',
-    `        exec "$_orca_wsl_shell" -l -C ${quotePosixShell(getWslFishInitCommand())}"$_orca_fish_ready"`,
+    `        exec "$_karas_wsl_shell" -l -C ${quotePosixShell(getWslFishInitCommand())}"$_karas_fish_ready"`,
     '        ;;',
     '    esac',
     '    ;;',
     '  zsh)',
-    '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -d "${_orca_shell_ready_root}/zsh" ]; then',
-    '      export ZDOTDIR="${_orca_shell_ready_root}/zsh"',
-    '      _orca_ready_pending=""',
+    '    if [ -n "${_karas_shell_ready_root:-}" ] && [ -d "${_karas_shell_ready_root}/zsh" ]; then',
+    '      export ZDOTDIR="${_karas_shell_ready_root}/zsh"',
+    '      _karas_ready_pending=""',
     '    fi',
     '    ;;',
     // Why ENV: dash has no rcfile flag or prompt hook; an interactive sh reads $ENV after ~/.profile.
     // The shell expands ENV's value, so a root containing $, ` or \ is skipped, never mangled.
     '  sh|dash|ash)',
-    '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -f "${_orca_shell_ready_root}/sh/env" ]; then',
-    '      case "$_orca_shell_ready_root" in',
+    '    if [ -n "${_karas_shell_ready_root:-}" ] && [ -f "${_karas_shell_ready_root}/sh/env" ]; then',
+    '      case "$_karas_shell_ready_root" in',
     "        *'$'*|*'`'*|*'\\'*) ;;",
     '        *)',
     // If ~/.profile replaces ENV, nothing of ours runs after it to unset this; it then holds only the
     // user's own former ENV value.
-    '          if [ -n "${ENV+x}" ]; then export ORCA_WSL_USER_ENV="$ENV"; fi',
-    '          export ENV="${_orca_shell_ready_root}/sh/env"',
+    '          if [ -n "${ENV+x}" ]; then export KARAS_WSL_USER_ENV="$ENV"; fi',
+    '          export ENV="${_karas_shell_ready_root}/sh/env"',
     '          ;;',
     '      esac',
     '    fi',
     '    ;;',
     'esac',
-    'if [ -n "$_orca_ready_pending" ]; then',
-    '  unset ORCA_SHELL_FEATURES',
+    'if [ -n "$_karas_ready_pending" ]; then',
+    '  unset KARAS_SHELL_FEATURES',
     `  ${WSL_SHELL_READY_MARKER_PRINTF}`,
     'fi',
-    'exec "$_orca_wsl_shell" -l'
+    'exec "$_karas_wsl_shell" -l'
   ].join('\n')
 }

@@ -51,7 +51,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   network: 'host',
   notifications: 'host',
   orcaAccount: 'host',
-  orcad: 'host',
+  karasd: 'host',
   orchestration: 'host',
   pairing: 'host',
   plugins: 'host',

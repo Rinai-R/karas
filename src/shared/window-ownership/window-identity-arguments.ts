@@ -9,8 +9,8 @@ export type PreloadWindowKind =
   | 'dashboard'
   | 'space'
 
-const WINDOW_KEY_PREFIX = '--orca-window-key='
-const WINDOW_KIND_PREFIX = '--orca-window-kind='
+const WINDOW_KEY_PREFIX = '--karas-window-key='
+const WINDOW_KIND_PREFIX = '--karas-window-kind='
 
 const VALID_WINDOW_KINDS: ReadonlySet<string> = new Set<PreloadWindowKind>([
   'main',

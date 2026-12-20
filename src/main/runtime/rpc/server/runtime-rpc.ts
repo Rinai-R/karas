@@ -6,10 +6,10 @@ import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { peerViewEnded } from '../../../bots/team-share/teammate-peer-view-request'
 import { onTeamSharingSwitched } from '../../../bots/team-share/team-sharing-switch'
 import {
-  ORCAD_IDLE_STOP_CLOSE_CODE,
-  ORCAD_STOPPING_CLOSE_CODE,
-  ORCAD_STOPPING_CLOSE_REASON,
-  ORCAD_IDLE_STOP_CLOSE_REASON
+  KARASD_IDLE_STOP_CLOSE_CODE,
+  KARASD_STOPPING_CLOSE_CODE,
+  KARASD_STOPPING_CLOSE_REASON,
+  KARASD_IDLE_STOP_CLOSE_REASON
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 export type RuntimeRpcClientActivity = {
@@ -83,8 +83,8 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     this.idleStopFenced = true
     const clean = this.clientRequestsInFlight === 0
     this.mobileSocketWiring?.closeAllConnections(
-      clean ? ORCAD_IDLE_STOP_CLOSE_CODE : ORCAD_STOPPING_CLOSE_CODE,
-      clean ? ORCAD_IDLE_STOP_CLOSE_REASON : ORCAD_STOPPING_CLOSE_REASON
+      clean ? KARASD_IDLE_STOP_CLOSE_CODE : KARASD_STOPPING_CLOSE_CODE,
+      clean ? KARASD_IDLE_STOP_CLOSE_REASON : KARASD_STOPPING_CLOSE_REASON
     )
   }
 

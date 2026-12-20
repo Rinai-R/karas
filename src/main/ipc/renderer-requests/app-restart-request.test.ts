@@ -17,7 +17,7 @@ function fakeWindow(id: number, type: ReturnType<WebContents['getType']> = 'wind
     send,
     isDestroyed: () => destroyed,
     getType: () => type,
-    getURL: () => 'file:///orca/index.html',
+    getURL: () => 'file:///karas/index.html',
     once: vi.fn()
   }
   const win = {
@@ -62,7 +62,7 @@ afterEach(() => {
   resetAppWindowRegistryForTests()
 })
 
-it('accepts only Orca app windows, never guest content', () => {
+it('accepts only Karas app windows, never guest content', () => {
   expect(isOrcaAppWindowRenderer(main.contents)).toBe(true)
   expect(isOrcaAppWindowRenderer(space.contents)).toBe(true)
   expect(isOrcaAppWindowRenderer(popout.contents)).toBe(true)

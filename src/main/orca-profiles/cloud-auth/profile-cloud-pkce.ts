@@ -75,21 +75,21 @@ export function beginOrcaCloudPkceFlow(
       received: orcaCallbackReceivedPage(),
       pending: orcaCloudCallbackOutcome({
         status: 'failed',
-        error: 'orca_cloud_auth_response_timeout'
+        error: 'karas_cloud_auth_response_timeout'
       }),
       ms: BROWSER_RESPONSE_TIMEOUT_MS
     },
     errors: {
-      timeout: 'orca_cloud_auth_timeout',
-      cancelled: 'orca_cloud_auth_cancelled',
-      unavailable: 'orca_cloud_auth_loopback_unavailable',
-      failed: 'orca_cloud_auth_callback_failed'
+      timeout: 'karas_cloud_auth_timeout',
+      cancelled: 'karas_cloud_auth_cancelled',
+      unavailable: 'karas_cloud_auth_loopback_unavailable',
+      failed: 'karas_cloud_auth_callback_failed'
     },
     read: (url) => {
       const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
       const invalid = {
         kind: 'stray',
-        message: translate('auth.callback.invalidOrcaResponse', 'Invalid Orca sign-in response.')
+        message: translate('auth.callback.invalidOrcaResponse', 'Invalid Karas sign-in response.')
       } as const
       // Stray loopback probes must not cancel the user’s login.
       if (url.searchParams.get('state') !== state) {
@@ -100,12 +100,14 @@ export function beginOrcaCloudPkceFlow(
         return {
           kind: 'reject',
           message: cancelled
-            ? translate('auth.callback.orcaCancelledMessage', 'Orca sign-in was cancelled.')
+            ? translate('auth.callback.orcaCancelledMessage', 'Karas sign-in was cancelled.')
             : translate(
                 'auth.callback.orcaFailedTryAgain',
-                'Orca sign-in failed. Return to Orca and try again.'
+                'Karas sign-in failed. Return to Karas and try again.'
               ),
-          error: new Error(cancelled ? 'orca_cloud_auth_denied' : 'orca_cloud_auth_callback_failed')
+          error: new Error(
+            cancelled ? 'karas_cloud_auth_denied' : 'karas_cloud_auth_callback_failed'
+          )
         }
       }
       const code = url.searchParams.get('code')
@@ -133,7 +135,7 @@ export function beginOrcaCloudPkceFlow(
       try {
         await options.openBrowser(authorizeUrl.toString())
       } catch (error) {
-        throw error instanceof Error ? error : new Error('orca_cloud_auth_browser_open_failed')
+        throw error instanceof Error ? error : new Error('karas_cloud_auth_browser_open_failed')
       }
     }
   })

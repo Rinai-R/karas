@@ -20,19 +20,19 @@ export function escapeCurlConfigValueLines(
 
 export function resolveEndpointCurlConfigLines(indent: string): string[] {
   return [
-    `${indent}orca_hook_token_cfg=`,
-    `${indent}case "\${ORCA_AGENT_HOOK_ENDPOINT:-}" in (*/*)`,
-    `${indent}  orca_hook_token_cfg_cand="\${ORCA_AGENT_HOOK_ENDPOINT%/*}/${AGENT_HOOK_CURL_CONFIG_FILE_NAME}"`,
-    `${indent}  orca_hook_token_cfg_line=`,
+    `${indent}karas_hook_token_cfg=`,
+    `${indent}case "\${KARAS_AGENT_HOOK_ENDPOINT:-}" in (*/*)`,
+    `${indent}  karas_hook_token_cfg_cand="\${KARAS_AGENT_HOOK_ENDPOINT%/*}/${AGENT_HOOK_CURL_CONFIG_FILE_NAME}"`,
+    `${indent}  karas_hook_token_cfg_line=`,
     // Verify the sibling file matches the active token (handles rollbacks, mixed versions, and PTY-env fallbacks) with zero forks.
-    `${indent}  [ ! -r "$orca_hook_token_cfg_cand" ] || { IFS= read -r orca_hook_token_cfg_line; } 2>/dev/null < "$orca_hook_token_cfg_cand"`,
-    `${indent}  [ "$orca_hook_token_cfg_line" != "header = \\"X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN\\"" ] || orca_hook_token_cfg="$orca_hook_token_cfg_cand"`,
+    `${indent}  [ ! -r "$karas_hook_token_cfg_cand" ] || { IFS= read -r karas_hook_token_cfg_line; } 2>/dev/null < "$karas_hook_token_cfg_cand"`,
+    `${indent}  [ "$karas_hook_token_cfg_line" != "header = \\"X-Karas-Agent-Hook-Token: $KARAS_AGENT_HOOK_TOKEN\\"" ] || karas_hook_token_cfg="$karas_hook_token_cfg_cand"`,
     `${indent};; esac`
   ]
 }
 
 export function resolveCurlFdLine(indent: string): string {
-  return `${indent}orca_curl_fd=/dev/fd/3; [ -d /dev/fd ] || orca_curl_fd=/proc/self/fd/3`
+  return `${indent}karas_curl_fd=/dev/fd/3; [ -d /dev/fd ] || karas_curl_fd=/proc/self/fd/3`
 }
 
 export type PosixFormHookPostOptions = {
@@ -46,7 +46,7 @@ export type PosixFormHookPostOptions = {
 /** Shared POSIX form-urlencoded POST builder that keeps hook/launch tokens off curl's argv. */
 export function buildPosixFormHookPostCommand(options: PosixFormHookPostOptions): string[] {
   const curlCommand = posixCurlCommand()
-  const url = `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}${options.pathname}"`
+  const url = `"http://127.0.0.1:\${KARAS_AGENT_HOOK_PORT}${options.pathname}"`
   const suffix = options.suffix ?? ''
   const curlLines = (
     cfgFlags: readonly string[],
@@ -67,16 +67,16 @@ export function buildPosixFormHookPostCommand(options: PosixFormHookPostOptions)
     return [
       '{',
       ...resolveEndpointCurlConfigLines('  '),
-      '  if [ -n "$orca_hook_token_cfg" ] && [ -z "${ORCA_AGENT_LAUNCH_TOKEN:-}" ]; then',
-      ...curlLines(['-K "$orca_hook_token_cfg"', '--data-urlencode "launchToken="'], '    '),
+      '  if [ -n "$karas_hook_token_cfg" ] && [ -z "${KARAS_AGENT_LAUNCH_TOKEN:-}" ]; then',
+      ...curlLines(['-K "$karas_hook_token_cfg"', '--data-urlencode "launchToken="'], '    '),
       '  else',
       resolveCurlFdLine('    '),
-      ...escapeCurlConfigValueLines('orca_curl_tok', '"$ORCA_AGENT_HOOK_TOKEN"', '    '),
-      ...escapeCurlConfigValueLines('orca_curl_launch', '"${ORCA_AGENT_LAUNCH_TOKEN:-}"', '    '),
+      ...escapeCurlConfigValueLines('karas_curl_tok', '"$KARAS_AGENT_HOOK_TOKEN"', '    '),
+      ...escapeCurlConfigValueLines('karas_curl_launch', '"${KARAS_AGENT_LAUNCH_TOKEN:-}"', '    '),
       ...curlLines(
-        ['-K "$orca_curl_fd"'],
+        ['-K "$karas_curl_fd"'],
         '    ',
-        `printf 'header = "X-Orca-Agent-Hook-Token: %s"\\ndata-urlencode = "launchToken=%s"\\n' "$orca_curl_tok" "$orca_curl_launch" | { `,
+        `printf 'header = "X-Karas-Agent-Hook-Token: %s"\\ndata-urlencode = "launchToken=%s"\\n' "$karas_curl_tok" "$karas_curl_launch" | { `,
         '; } 3<&0'
       ),
       '  fi',
@@ -87,15 +87,15 @@ export function buildPosixFormHookPostCommand(options: PosixFormHookPostOptions)
   return [
     '{',
     ...resolveEndpointCurlConfigLines('  '),
-    '  if [ -n "$orca_hook_token_cfg" ]; then',
-    ...curlLines(['-K "$orca_hook_token_cfg"'], '    '),
+    '  if [ -n "$karas_hook_token_cfg" ]; then',
+    ...curlLines(['-K "$karas_hook_token_cfg"'], '    '),
     '  else',
     resolveCurlFdLine('    '),
-    ...escapeCurlConfigValueLines('orca_curl_tok', '"$ORCA_AGENT_HOOK_TOKEN"', '    '),
+    ...escapeCurlConfigValueLines('karas_curl_tok', '"$KARAS_AGENT_HOOK_TOKEN"', '    '),
     ...curlLines(
-      ['-K "$orca_curl_fd"'],
+      ['-K "$karas_curl_fd"'],
       '    ',
-      `printf 'header = "X-Orca-Agent-Hook-Token: %s"\\n' "$orca_curl_tok" | { `,
+      `printf 'header = "X-Karas-Agent-Hook-Token: %s"\\n' "$karas_curl_tok" | { `,
       '; } 3<&0'
     ),
     '  fi',

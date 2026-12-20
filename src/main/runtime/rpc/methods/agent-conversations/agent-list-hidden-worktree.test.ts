@@ -74,7 +74,7 @@ async function listAgents(
     getRepos: () => repos,
     getRepo: (id: string) => repos.find((repo) => repo.id === id),
     getSettings: () => ({
-      workspaceDir: '/home/user/orca/workspaces',
+      workspaceDir: '/home/user/karas/workspaces',
       nestWorkspaces: true,
       worktreeVisibilityDefaults: { external: 'hide' }
     }),

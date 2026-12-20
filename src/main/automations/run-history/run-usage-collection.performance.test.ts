@@ -20,7 +20,7 @@ function retainedRun(index: number): AutomationRun {
     workspaceId: 'ws-1',
     terminalSessionId: null,
     startedAt: index,
-    error: 'Cancelled before Orca saw it finish.'
+    error: 'Cancelled before Karas saw it finish.'
   } as AutomationRun
 }
 

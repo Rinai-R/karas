@@ -11,16 +11,16 @@ import {
 
 // Muse strips nonstandard environment variables from managed hooks unless allowlisted.
 export const MUSE_MANAGED_HOOK_ENV_VARS = [
-  'ORCA_AGENT_HOOK_PORT',
-  'ORCA_AGENT_HOOK_TOKEN',
-  'ORCA_AGENT_HOOK_ENV',
-  'ORCA_AGENT_HOOK_VERSION',
-  'ORCA_AGENT_HOOK_TRANSPORT',
-  'ORCA_AGENT_HOOK_ENDPOINT',
-  'ORCA_PANE_KEY',
-  'ORCA_TAB_ID',
-  'ORCA_WORKTREE_ID',
-  'ORCA_AGENT_LAUNCH_TOKEN',
+  'KARAS_AGENT_HOOK_PORT',
+  'KARAS_AGENT_HOOK_TOKEN',
+  'KARAS_AGENT_HOOK_ENV',
+  'KARAS_AGENT_HOOK_VERSION',
+  'KARAS_AGENT_HOOK_TRANSPORT',
+  'KARAS_AGENT_HOOK_ENDPOINT',
+  'KARAS_PANE_KEY',
+  'KARAS_TAB_ID',
+  'KARAS_WORKTREE_ID',
+  'KARAS_AGENT_LAUNCH_TOKEN',
   // Windows cmd AutoRun may need USERPROFILE or every hook exits 1.
   'USERPROFILE'
 ] as const
@@ -93,7 +93,7 @@ export function serializeMuseSettings(
   const existing = current?.managed_hooks_env_vars
   const listed = Array.isArray(existing) ? existing : []
   const orcaNames: readonly string[] = MUSE_MANAGED_HOOK_ENV_VARS
-  // Removal keeps only names the user added; an emptied list goes with Orca's pointer.
+  // Removal keeps only names the user added; an emptied list goes with Karas's pointer.
   const nextNames =
     managedHooksPath !== undefined
       ? [

@@ -163,7 +163,7 @@ async function setUp(
   } = {}
 ) {
   vi.useFakeTimers()
-  const db = createDatabase('orca-turn-stop-')
+  const db = createDatabase('karas-turn-stop-')
   const started = await startRuntime(
     agent,
     db,

@@ -303,13 +303,13 @@ it('refuses every call of a signed-in teammate while sharing is off, and serves 
   const r = await rig()
   const view = await otherViews(r)
   await view.ok('bots.list', {})
-  delete process.env.ORCA_TEST_TEAM_SHARING
+  delete process.env.KARAS_TEST_TEAM_SHARING
   expect(await view.call('bots.list', {})).toMatchObject({
     ok: false,
     error: { code: 'unauthorized' }
   })
   // Its device row was kept, so turning sharing back on needs no new pairing.
-  process.env.ORCA_TEST_TEAM_SHARING = '1'
+  process.env.KARAS_TEST_TEAM_SHARING = '1'
   await view.ok('bots.list', {})
 })
 

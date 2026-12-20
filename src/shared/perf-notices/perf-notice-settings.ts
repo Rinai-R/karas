@@ -1,7 +1,7 @@
 export const PERF_NOTICE_IDS = [
   'disk-almost-full',
   'hidden-browser-tabs',
-  'orca-chat-history'
+  'karas-chat-history'
 ] as const
 export type PerfNoticeId = (typeof PERF_NOTICE_IDS)[number]
 

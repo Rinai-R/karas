@@ -96,7 +96,7 @@ export function agentMessageSender(
   }
 }
 
-/** Who an address speaks as, as delivery reads it; Orca's start-outcome report reads it the same way. */
+/** Who an address speaks as, as delivery reads it; Karas's start-outcome report reads it the same way. */
 export function senderParty(
   address: string,
   db: OrchestrationDb | null,
@@ -109,7 +109,7 @@ export function senderParty(
       terminalHandle: null,
       orcaSessionId: db?.getFederatedDispatch(id)
         ? null
-        : (db?.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
+        : (db?.getDispatchContextById(id)?.assignee_karas_session_id ?? null)
     }
   }
   if (address.startsWith('run:')) {

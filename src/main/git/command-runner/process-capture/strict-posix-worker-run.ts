@@ -1,9 +1,9 @@
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import {
   DEFAULT_PROCESS_TIMEOUT_MS,
   type ProcessResult,
   type ProcessSpec
-} from '@orca/process-host/process-spec'
+} from '@karas/process-host/process-spec'
 import {
   spawnWorkerReadyNow,
   whenSpawnWorkerReady

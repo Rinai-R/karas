@@ -27,7 +27,7 @@ import { alertBotSideChatFailure } from '../../../../../bots/bot-side-chat-failu
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { KARAS_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
 
 export {
@@ -81,7 +81,7 @@ export async function settleBotRequestFailure(
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
-  // A send never handed to the agent never reached it: the request is still open, and Orca hands it
+  // A send never handed to the agent never reached it: the request is still open, and Karas hands it
   // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
   // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
   // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
@@ -99,7 +99,7 @@ export async function settleBotRequestFailure(
 }
 
 /** The open requests a send never handed to its agent carried each get their one notice. A sender
- *  Orca can't verify yet is not told now; the request stays open, so it still ends as it would. */
+ *  Karas can't verify yet is not told now; the request stays open, so it still ends as it would. */
 async function tellPendingNotStarted(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure,
@@ -251,7 +251,7 @@ async function settleBotRequests(
   }
 }
 
-/** Orca sends the chat "continue" once the limit resets, which runs the failed turn's work again.
+/** Karas sends the chat "continue" once the limit resets, which runs the failed turn's work again.
  *  Nothing else reruns a failed turn on its own: Resume releases only the mail queued behind it. */
 async function continuesAfterUsageLimit(sessionId: string): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
@@ -266,9 +266,9 @@ function ownedRunMailboxes(db: OrchestrationDb, onlyTo: string): Set<string> {
          FROM run_coordinator_handles h
          JOIN runs r ON r.id = h.run_id
         WHERE h.terminal_handle = ?
-          AND (r.coordinator_orca_session_id IS NULL OR r.coordinator_orca_session_id = ?)`
+          AND (r.coordinator_karas_session_id IS NULL OR r.coordinator_karas_session_id = ?)`
     )
-    .all(`${ORCA_SESSION_ADDRESS_PREFIX}${onlyTo}`, onlyTo)
+    .all(`${KARAS_SESSION_ADDRESS_PREFIX}${onlyTo}`, onlyTo)
   return new Set(
     rows.flatMap((row) => (typeof row.run_id === 'string' ? [`run:${row.run_id}`] : []))
   )

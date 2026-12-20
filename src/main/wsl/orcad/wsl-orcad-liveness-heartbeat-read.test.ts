@@ -1,6 +1,6 @@
 // Only a routine heartbeat may take recent proof the distro runs; an exit or re-verify must list afresh.
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { UNVERIFIABLE_KARASD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type * as DistroCatalog from '../discovery/distro-catalog'
 import { resolveRunningWslDistros } from '../discovery/wsl-running-distro-cache'
 import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
@@ -62,7 +62,7 @@ function supervise(options: {
     readIdentity: async () => {
       // Production execs `wsl.exe -d`: into a stopped distro, that boots it.
       identityReads.push(1)
-      return { distroInstance: 'boot-1', orcad: 'orcad-1' }
+      return { distroInstance: 'boot-1', karasd: 'karasd-1' }
     },
     openWatch: async () => ({
       signal: 'ready',
@@ -72,7 +72,7 @@ function supervise(options: {
       close: () => {},
       proving: () => options.proving
     }),
-    collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    collectCensus: async () => UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
     hasUserVisibleWork: () => true,
     deferUntilRunning: () => {},
     monotonicNow: () => performance.now(),
@@ -98,7 +98,7 @@ function supervise(options: {
 }
 
 describe('WSL liveness running reads', () => {
-  it('tells the running read which reads are heartbeats and whether a watch proves orcad', async () => {
+  it('tells the running read which reads are heartbeats and whether a watch proves karasd', async () => {
     const reads: RunningTarget[] = []
     const harness = supervise({
       proving: true,
@@ -149,7 +149,7 @@ describe('a heartbeat with no proving watch after an unsignalled terminate', () 
     harness.identityReads.length = 0
     harness.published.length = 0
 
-    // `wsl --terminate`, unseen by Orca; the next heartbeat lands inside the lease.
+    // `wsl --terminate`, unseen by Karas; the next heartbeat lands inside the lease.
     wsl.listed = []
     wsl.lists = 0
     await vi.advanceTimersByTimeAsync(5_000)

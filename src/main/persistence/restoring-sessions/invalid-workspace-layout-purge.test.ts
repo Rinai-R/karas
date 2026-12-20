@@ -57,7 +57,7 @@ function makeDetectedWorktree(repoId: string, path: string): DetectedWorktree {
     isPinned: false,
     sortOrder: 0,
     lastActivityAt: 0,
-    ownership: 'orca-managed',
+    ownership: 'karas-managed',
     selectedCheckout: false,
     visible: true
   }
@@ -151,14 +151,14 @@ describe('batched session owner & worktree metadata removal invariants', () => {
   })
 
   function createInMemoryStore(state: PersistedState): Store {
-    tempDir = mkdtempSync(join(tmpdir(), 'orca-batch-removal-'))
+    tempDir = mkdtempSync(join(tmpdir(), 'karas-batch-removal-'))
     installFakeAppEnvironment({ getPath: () => tempDir })
     const authority: ProfileStateAuthority = {
       readSerializedState: () => undefined,
       writeSerializedState: () => {}
     }
     const store = new Store({
-      dataFile: join(tempDir, 'orca-state.json'),
+      dataFile: join(tempDir, 'karas-state.json'),
       profileStateAuthority: authority,
       initialAuthorityState: { authority, takeParsedState: () => state },
       skipLayoutOwnerLoadRepairs: true
@@ -294,7 +294,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
   })
 
   it('removeWorkspaceSessionStateForWorktrees records a single patch delta and notifies ownership listeners for every target', () => {
-    const state = getDefaultPersistedState('/tmp/orca-batch')
+    const state = getDefaultPersistedState('/tmp/karas-batch')
     state.repos = [
       {
         id: 'repo-a',
@@ -333,7 +333,7 @@ describe('batched session owner & worktree metadata removal invariants', () => {
 
   it('removeWorktreeMetaBatch preserves sibling fencing rules and other-host identity rows', () => {
     const sshHost: ExecutionHostId = 'ssh:box-1'
-    const state = getDefaultPersistedState('/tmp/orca-meta-batch')
+    const state = getDefaultPersistedState('/tmp/karas-meta-batch')
     state.repos = [
       {
         id: 'repo-keep-sibling',

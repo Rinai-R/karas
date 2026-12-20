@@ -68,7 +68,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     }
   }
 
-  /** Streaming Unix-socket dispatch for local sidecar proxies (e.g. orcad browser.screencast). */
+  /** Streaming Unix-socket dispatch for local sidecar proxies (e.g. karasd browser.screencast). */
   protected async handleStreamingMessage(
     rawMessage: string,
     reply: (response: string) => void,
@@ -264,7 +264,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       },
       onReclaim: (previous) => {
         console.warn(
-          `[runtime] Reclaimed orca-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`
+          `[runtime] Reclaimed karas-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`
         )
       }
     })

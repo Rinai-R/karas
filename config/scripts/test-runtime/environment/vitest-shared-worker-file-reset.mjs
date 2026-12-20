@@ -6,7 +6,7 @@ import { afterAll, vi } from 'vitest'
 
 const VITEST_INTERNAL = /\/vitest\/dist\/|\/@vitest\/|vitest-virtual-/
 // Registries their owners create on first use and look up again on every access.
-const LAZY_GLOBAL_REGISTRY = /^(?:Symbol\(orca\.|__zod_global)/
+const LAZY_GLOBAL_REGISTRY = /^(?:Symbol\(karas\.|__zod_global)/
 const PROCESS_KEYS = ['platform', 'arch', 'execPath', 'argv', 'exitCode', 'env']
 
 function resetNode(node) {

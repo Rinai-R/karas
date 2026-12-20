@@ -150,7 +150,7 @@ async function botAutomationService(
 
 describe('a run that never launches', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-hang-test-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-automations-hang-test-'))
     // The step limits count awake time, which reads the monotonic clock too.
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
@@ -303,7 +303,7 @@ describe('a run that never launches', () => {
 
   it('reruns the newest unclaimed scheduled run once after a restart within Grace', async () => {
     const { store, automation } = await storeWithAutomation()
-    // Orca stopped with two occurrences queued behind a stuck launch.
+    // Karas stopped with two occurrences queued behind a stuck launch.
     const older = store.createAutomationRun(
       automation,
       new Date('2026-11-30T09:00:00Z').getTime(),
@@ -414,7 +414,7 @@ describe('a run that never launches', () => {
       vi.setSystemTime(new Date('2026-11-30T09:20:00Z'))
       const { store, automation } = await storeWithAutomation()
       vi.spyOn(store, 'getAutomationScheduleSpreadMs').mockReturnValue(spreadMs)
-      // Orca stopped after saving the 09:30 row and before moving the schedule past it.
+      // Karas stopped after saving the 09:30 row and before moving the schedule past it.
       const held = store.createAutomationRun(
         automation,
         new Date('2026-11-30T09:30:00Z').getTime(),

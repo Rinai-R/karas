@@ -35,7 +35,7 @@ function worker(userData: string, idleTeardownMs = 2_147_483_647) {
         currentWorkerEntryLayout(__dirname),
         'imessage-worker-entry.js'
       )
-      return spawnWorkerThread(path, { name: 'orca-imessage', workerData })
+      return spawnWorkerThread(path, { name: 'karas-imessage', workerData })
     },
     maxConsecutiveDeaths: 1,
     idleTeardownMs,

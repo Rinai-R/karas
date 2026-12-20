@@ -27,7 +27,7 @@ afterEach(() => {
 function relaunchedRuntime(
   listProcesses: () => Promise<{ id: string; cwd: string; title: string }[]>
 ) {
-  folder = mkdtempSync(join(tmpdir(), 'orca-wsl-move-census-'))
+  folder = mkdtempSync(join(tmpdir(), 'karas-wsl-move-census-'))
   const session: WorkspaceSessionState = {
     ...getDefaultWorkspaceSession(),
     tabsByWorktree: {

@@ -18,7 +18,7 @@ import { collapsePathEqualWorktreeRows } from '../path-equal-worktree-rows'
 import {
   MAX_CACHED_IMPORTED_PATH_REPOS,
   META_FLAG_EXISTS,
-  META_FLAG_STRONG_ORCA,
+  META_FLAG_STRONG_KARAS,
   setBoundedLruEntry,
   type BuildDetectedGitWorktreesRequest,
   type ComputedDetectedGitWorktreeRow,
@@ -78,7 +78,7 @@ export function createWorktreeCatalogWorkerProcessor() {
       const ownership = classifyWorktreeOwnership({
         repo,
         worktree: gitWorktree,
-        hasStrongOrcaMeta: ((metaFlagsById[id] ?? 0) & META_FLAG_STRONG_ORCA) !== 0,
+        hasStrongOrcaMeta: ((metaFlagsById[id] ?? 0) & META_FLAG_STRONG_KARAS) !== 0,
         settings,
         knownOrcaLayouts,
         visibilitySource

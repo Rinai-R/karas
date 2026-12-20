@@ -91,7 +91,7 @@ export class BotItemsHost {
       store: () => this.openedStore(),
       join: this.join,
       sessionOf: (dispatchId) => {
-        const session = db()?.getDispatchContextById(dispatchId)?.assignee_orca_session_id
+        const session = db()?.getDispatchContextById(dispatchId)?.assignee_karas_session_id
         return session ? deps.chatRoot(session) : null
       },
       root: deps.chatRoot,

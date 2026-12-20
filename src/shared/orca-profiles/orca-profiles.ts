@@ -1,18 +1,18 @@
 import './constants'
-import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
+import { KARAS_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostCopyCode } from '../host-copy/host-copy'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
-export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
-export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
-export const DEFAULT_LOCAL_ORCA_PROFILE_NAME = 'Personal'
+export const KARAS_PROFILE_INDEX_SCHEMA_VERSION = 1
+export const DEFAULT_LOCAL_KARAS_PROFILE_ID = 'local-default'
+export const DEFAULT_LOCAL_KARAS_PROFILE_NAME = 'Personal'
 export {
-  ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
-  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
+  KARAS_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
+  KARAS_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
 } from './orca-profile-channels'
-const LEGACY_ORCA_BROWSER_SESSION_PARTITION_PREFIX = 'persist:orca-browser-session-'
+const LEGACY_KARAS_BROWSER_SESSION_PARTITION_PREFIX = 'persist:karas-browser-session-'
 
 export type OrcaProfileAvatar = {
   kind: 'initials'
@@ -55,7 +55,7 @@ export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'rec
 export type OrcaProfileAuthStatus = {
   activeProfileId: string
   configured: boolean
-  /** Configured Orca Cloud sign-in origin (e.g. production or staging), when cloud auth is configured. */
+  /** Configured Karas Cloud sign-in origin (e.g. production or staging), when cloud auth is configured. */
   signInOrigin?: string
   state: OrcaProfileAuthState
   persistence: OrcaCloudSessionPersistence
@@ -111,7 +111,7 @@ export type SwitchOrcaProfileArgs = {
   profileId: string
 }
 
-/** A committed switch or move always quits; relaunch-failed means the user must reopen Orca. */
+/** A committed switch or move always quits; relaunch-failed means the user must reopen Karas. */
 export type OrcaProfileAppExit = 'relaunching' | 'relaunch-failed'
 
 export type SwitchOrcaProfileResult = {
@@ -261,8 +261,8 @@ export type RefreshCurrentOrcaProfileAuthResult =
 
 export function createDefaultLocalOrcaProfile(now: number): OrcaProfileSummary {
   return {
-    id: DEFAULT_LOCAL_ORCA_PROFILE_ID,
-    name: DEFAULT_LOCAL_ORCA_PROFILE_NAME,
+    id: DEFAULT_LOCAL_KARAS_PROFILE_ID,
+    name: DEFAULT_LOCAL_KARAS_PROFILE_NAME,
     avatar: { kind: 'initials', initials: 'P', color: 'neutral' },
     kind: 'local',
     createdAt: now,
@@ -286,20 +286,20 @@ export function getOrcaProfileBrowserPartitionSegment(profileId: string): string
 }
 
 export function getOrcaProfileBrowserDefaultPartition(profileId: string): string {
-  if (profileId === DEFAULT_LOCAL_ORCA_PROFILE_ID) {
-    return ORCA_BROWSER_PARTITION
+  if (profileId === DEFAULT_LOCAL_KARAS_PROFILE_ID) {
+    return KARAS_BROWSER_PARTITION
   }
-  return `persist:orca-profile-${getOrcaProfileBrowserPartitionSegment(profileId)}-browser-default`
+  return `persist:karas-profile-${getOrcaProfileBrowserPartitionSegment(profileId)}-browser-default`
 }
 
 export function getOrcaProfileBrowserSessionPartition(
   profileId: string,
   browserSessionProfileId: string
 ): string {
-  if (profileId === DEFAULT_LOCAL_ORCA_PROFILE_ID) {
-    return `${LEGACY_ORCA_BROWSER_SESSION_PARTITION_PREFIX}${browserSessionProfileId}`
+  if (profileId === DEFAULT_LOCAL_KARAS_PROFILE_ID) {
+    return `${LEGACY_KARAS_BROWSER_SESSION_PARTITION_PREFIX}${browserSessionProfileId}`
   }
-  return `persist:orca-profile-${getOrcaProfileBrowserPartitionSegment(
+  return `persist:karas-profile-${getOrcaProfileBrowserPartitionSegment(
     profileId
   )}-browser-session-${browserSessionProfileId}`
 }

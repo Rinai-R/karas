@@ -214,7 +214,7 @@ it
     if (!(await resolveRustPtyHostBinary())) {
       return
     }
-    const dir = await mkdtemp(join(tmpdir(), 'orca-chat-ho-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-chat-ho-'))
     onTestFinished(() => rm(dir, { recursive: true, force: true }))
     const interrupted = scenario === 'post-claim disconnect'
     const delayed = scenario.startsWith('delayed commit')
@@ -229,7 +229,7 @@ it
     })
     const [plainEp, legacy, current] = [ep(72), ep(73), ep(74)]
     const ledgerDir = join(dir, 'terminals')
-    const policy = () => new HostTerminalPolicy(null, { ORCA_DAEMON_MAX_HOST_TERMINALS: '2' })
+    const policy = () => new HostTerminalPolicy(null, { KARAS_DAEMON_MAX_HOST_TERMINALS: '2' })
     const writePid = (p: string, launchNonce: string) =>
       writeFile(p, JSON.stringify({ pid: process.pid, launchNonce }))
     await writePid(legacy.pidPath, 'source')

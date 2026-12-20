@@ -19,7 +19,7 @@ import { larkConversationExternalId } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
-const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
+const SECRET_STORE_SLOT = Symbol.for('karas.host.secretStore')
 
 describe('LarkHostService in-place status card updates against FakeLarkServer', () => {
   const dirs: string[] = []
@@ -246,11 +246,11 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
 
     // 2) Stop pressed, turn error, and no_answer update their status cards in place with no recall.
     const outcomes = [
-      { msgId: 'om_dm_stop', outcome: 'cancelled' as const, expectedText: 'Stopped on Orca.' },
+      { msgId: 'om_dm_stop', outcome: 'cancelled' as const, expectedText: 'Stopped on Karas.' },
       {
         msgId: 'om_dm_err',
         outcome: 'failed' as const,
-        expectedText: 'The agent on Orca stopped before it answered. Send again to retry.'
+        expectedText: 'The agent on Karas stopped before it answered. Send again to retry.'
       },
       {
         msgId: 'om_dm_empty',

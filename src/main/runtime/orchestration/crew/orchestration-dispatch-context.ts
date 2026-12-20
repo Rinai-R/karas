@@ -84,7 +84,7 @@ export function composeOrchestrationDispatch(
     sameCreatorPane
       ? (creatorPaneHandle ?? undefined)
       : undefined
-  const selfSession = dispatch.assignee_orca_session_id
+  const selfSession = dispatch.assignee_karas_session_id
   const selfPane = selfSession ? scope.resolve(selfSession) : paneKey
   const coordinatorSession =
     owningRun?.legacy === 0 ? currentRunCoordinatorOrcaSessionId(owningRun) : null
@@ -96,8 +96,8 @@ export function composeOrchestrationDispatch(
         owningRun?.legacy === 0 ? owningRun.coordinator_pane_key : null
       )
   const creatorSession =
-    dispatch.creator_orca_session_id && dispatch.creator_orca_session_id !== selfSession
-      ? dispatch.creator_orca_session_id
+    dispatch.creator_karas_session_id && dispatch.creator_karas_session_id !== selfSession
+      ? dispatch.creator_karas_session_id
       : null
   const creator: { handle?: string; paneKey?: string } | undefined = creatorSession
     ? { paneKey: scope.resolve(creatorSession) }

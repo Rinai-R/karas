@@ -39,7 +39,7 @@ describe('bots.tools.setHostMcpServers', () => {
       const { context, update } = contextFor(caller)
       await expect(
         setHostMcpServers!.handler({ botId: BOT.id, enabled: true }, context)
-      ).rejects.toThrow('Change which servers a bot gets in Orca.')
+      ).rejects.toThrow('Change which servers a bot gets in Karas.')
       expect(update).not.toHaveBeenCalled()
     }
     const { context, update } = contextFor({ kind: 'desktop' })
@@ -62,8 +62,8 @@ describe('bots.tools.setHostMcpServers', () => {
   })
 
   it('never restores a revoked host MCP relay grant from a stale bot snapshot or pre-revocation home', async () => {
-    const botFolder = join(tmpdir(), 'orca-test-bot-scout')
-    const hostFolder = join(tmpdir(), 'orca-test-host-mcp')
+    const botFolder = join(tmpdir(), 'karas-test-bot-scout')
+    const hostFolder = join(tmpdir(), 'karas-test-host-mcp')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botToolsHome reads only id, agent, folder and hostMcpServers.
     let liveBot = {
       id: 'scout',

@@ -92,7 +92,7 @@ describe('orchestration.brief RPC and CLI command', () => {
       terminalOwnership: 'created'
     })
     vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
-      cliCommand: 'orca',
+      cliCommand: 'karas',
       runsOnNativeWindows: true,
       runsInAntigravity: false
     })
@@ -133,7 +133,7 @@ describe('orchestration.brief RPC and CLI command', () => {
         coordinatorHandle: 'term_coord',
         workerHandle: 'term_worker',
         devMode: false,
-        cliCommand: 'orca',
+        cliCommand: 'karas',
         runsOnNativeWindows: true,
         runsInAntigravity: false,
         baseDrift,
@@ -209,10 +209,10 @@ describe('orchestration.brief RPC and CLI command', () => {
 
     // Foreign chat session
     const foreignSessionId = parseOrcaSessionAddress(
-      'orca_session_id:11111111-1111-4111-8111-111111111111'
+      'karas_session_id:11111111-1111-4111-8111-111111111111'
     )
     if (!foreignSessionId) {
-      throw new Error('Expected valid Orca session address')
+      throw new Error('Expected valid Karas session address')
     }
     await expect(
       callBrief(
@@ -220,7 +220,7 @@ describe('orchestration.brief RPC and CLI command', () => {
         {
           runtime,
           orchestrationCaller: {
-            address: `orca_session_id:${foreignSessionId}`,
+            address: `karas_session_id:${foreignSessionId}`,
             terminalHandle: null,
             paneKey: null,
             orcaSessionId: foreignSessionId,
@@ -253,7 +253,7 @@ describe('orchestration.brief RPC and CLI command', () => {
 
   it('allows a token-carrying terminal worker without hook attestation to fetch its own brief on handle/pane match', async () => {
     const { db, runtime, dispatch } = setupFixture()
-    // Non-hook agents (e.g. Pi, OpenCode) carry ORCA_AGENT_LAUNCH_TOKEN while verifier returns null.
+    // Non-hook agents (e.g. Pi, OpenCode) carry KARAS_AGENT_LAUNCH_TOKEN while verifier returns null.
     vi.spyOn(runtime, 'verifyOrchestrationCompatibilityCaller').mockReturnValue(null)
     const result = await callBrief(
       { dispatch: dispatch.id },
@@ -280,24 +280,24 @@ describe('orchestration.brief RPC and CLI command', () => {
 
     // Session callers (assignee stamps, coordinator does not) and same-Run peer (does not stamp).
     const coordSessionId = parseOrcaSessionAddress(
-      'orca_session_id:22222222-2222-4222-8222-222222222222'
+      'karas_session_id:22222222-2222-4222-8222-222222222222'
     )
     const workerSessionId = parseOrcaSessionAddress(
-      'orca_session_id:33333333-3333-4333-8333-333333333333'
+      'karas_session_id:33333333-3333-4333-8333-333333333333'
     )
     if (!coordSessionId || !workerSessionId) {
-      throw new Error('Expected valid Orca session addresses')
+      throw new Error('Expected valid Karas session addresses')
     }
     const sessionRun = db.createRun({
       objective: 'Session brief access run',
-      coordinatorHandle: `orca_session_id:${coordSessionId}`,
+      coordinatorHandle: `karas_session_id:${coordSessionId}`,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: coordSessionId
     })
     const sessionTask = db.createTask({ runId: sessionRun.id, spec: 'Session access spec' })
     const sessionDispatch = db.createDispatchContext({
       taskId: sessionTask.id,
-      assigneeHandle: `orca_session_id:${workerSessionId}`,
+      assigneeHandle: `karas_session_id:${workerSessionId}`,
       creator: {
         kind: 'session',
         orcaSessionId: coordSessionId
@@ -311,7 +311,7 @@ describe('orchestration.brief RPC and CLI command', () => {
       {
         runtime,
         orchestrationCaller: {
-          address: `orca_session_id:${coordSessionId}`,
+          address: `karas_session_id:${coordSessionId}`,
           terminalHandle: null,
           paneKey: null,
           orcaSessionId: coordSessionId,
@@ -351,7 +351,7 @@ describe('orchestration.brief RPC and CLI command', () => {
       {
         runtime,
         orchestrationCaller: {
-          address: `orca_session_id:${workerSessionId}`,
+          address: `karas_session_id:${workerSessionId}`,
           terminalHandle: null,
           paneKey: null,
           orcaSessionId: workerSessionId,
@@ -378,7 +378,7 @@ describe('orchestration.brief RPC and CLI command', () => {
     })
     db.recordDispatchBriefContext(existingDispatch.id, { runsInAntigravity: true })
     vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
-      cliCommand: 'orca',
+      cliCommand: 'karas',
       runsOnNativeWindows: true
     })
 

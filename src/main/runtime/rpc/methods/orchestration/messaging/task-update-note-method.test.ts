@@ -9,7 +9,7 @@ import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orch
 
 const CREATOR_SESSION = '11111111-1111-4111-8111-111111111111'
 const WORKER_SESSION = '22222222-2222-4222-8222-222222222222'
-const CREATOR_PARTY = `orca_session_id:${CREATOR_SESSION}`
+const CREATOR_PARTY = `karas_session_id:${CREATOR_SESSION}`
 const WORKER_HANDLE = 'term_worker'
 const WORKER_PANE = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const OTHER_WORKER_HANDLE = 'term_other'
@@ -783,7 +783,7 @@ describe('orchestration.taskUpdate passive --note and self-dispatch invariants',
         peerRun: {
           conversationId: 'peer_conv_1',
           runId: 'home_run_1',
-          label: 'Home Orca'
+          label: 'Home Karas'
         }
       })
       const parsedPeer = method.params?.parse({ run: peerRun.run_id, note: 'peer note' })

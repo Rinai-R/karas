@@ -1,11 +1,11 @@
 import type { OrcadMigrationStagedCatalog } from './orcad-migration-manifest'
 import {
-  ORCAD_MIGRATION_MANIFEST_VERSION,
+  KARASD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
 } from './orcad-migration-manifest-validation'
 import { isRecord } from './orcad-migration-manifest-fields'
 
-export const MAX_ORCAD_MIGRATION_STAGED_CATALOGS = 4
+export const MAX_KARASD_MIGRATION_STAGED_CATALOGS = 4
 
 export function normalizeOrcadMigrationStagedCatalogs(
   value: unknown
@@ -21,7 +21,7 @@ export function normalizeOrcadMigrationStagedCatalogs(
       if (!seen.has(entry.manifest.migrationId)) {
         seen.add(entry.manifest.migrationId)
         staged.push(entry)
-        if (staged.length === MAX_ORCAD_MIGRATION_STAGED_CATALOGS) {
+        if (staged.length === MAX_KARASD_MIGRATION_STAGED_CATALOGS) {
           break
         }
       }
@@ -37,15 +37,15 @@ export function normalizeOrcadMigrationStagedCatalogs(
 }
 
 function parseStagedCatalog(value: unknown): OrcadMigrationStagedCatalog {
-  if (!isRecord(value) || value.version !== ORCAD_MIGRATION_MANIFEST_VERSION) {
-    throw new Error('orcad_migration_staged_catalog_invalid')
+  if (!isRecord(value) || value.version !== KARASD_MIGRATION_MANIFEST_VERSION) {
+    throw new Error('karasd_migration_staged_catalog_invalid')
   }
   const stagedAt = typeof value.stagedAt === 'string' ? value.stagedAt : ''
   if (!Number.isFinite(Date.parse(stagedAt))) {
-    throw new Error('orcad_migration_staged_at_invalid')
+    throw new Error('karasd_migration_staged_at_invalid')
   }
   return {
-    version: ORCAD_MIGRATION_MANIFEST_VERSION,
+    version: KARASD_MIGRATION_MANIFEST_VERSION,
     manifest: parseOrcadMigrationManifest(value.manifest),
     stagedAt
   }

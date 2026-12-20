@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { buildRustBinary, parseGlibcFloorArg, rustBinaryFingerprint } from './rust-binary-build.mjs'
 
 const SIDECAR_SPEC = {
-  crateName: 'orca-sidecar',
+  crateName: 'karas-sidecar',
   wrapperScript: 'config/scripts/native-build/build-orca-sidecar.mjs',
   fallbackLabel: 'Node watcher'
 }
@@ -27,9 +27,9 @@ export function buildOrcaSidecar(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const binName = process.platform === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
+  const binName = process.platform === 'win32' ? 'karas-sidecar.exe' : 'karas-sidecar'
   buildOrcaSidecar(
-    resolve('native/orca-sidecar/.build', `${process.platform}-${process.arch}`, binName),
+    resolve('native/karas-sidecar/.build', `${process.platform}-${process.arch}`, binName),
     process.arch,
     { glibcFloor: parseGlibcFloorArg() }
   )

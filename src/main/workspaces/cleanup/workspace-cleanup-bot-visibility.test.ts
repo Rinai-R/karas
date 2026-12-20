@@ -45,7 +45,7 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
     ).toEqual({ action: 'keep', cause: 'no-rule-matched' })
 
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(NOW + 2 * WORKSPACE_CLEANUP_RULE_GRACE_MS)
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-bot-pr5-')))
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'karas-bot-pr5-')))
     const db = new OrchestrationDb(':memory:')
     const items = BotItemsStore.open(':memory:')
     let runner: WorkspaceCleanupRunner | undefined
@@ -69,7 +69,7 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
       g(['commit', '-m', 'init'])
       const activePath = addWorktree('bot/active', join(root, 'a'))
       const sharedPath = addWorktree('bot/shared', join(root, 's'))
-      writeFileSync(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo teardown\n')
+      writeFileSync(join(repoPath, 'karas.yaml'), 'scripts:\n  archive: echo teardown\n')
 
       const repo: Repo = { id: 'r1', path: repoPath, displayName: 'a', badgeColor: '', addedAt: 0 }
       const activeId = composeWorktreeId(repo.id, activePath)

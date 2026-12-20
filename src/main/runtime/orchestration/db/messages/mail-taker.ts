@@ -15,8 +15,8 @@ export type MailTaker =
   | { kind: 'shell' }
   /** Read by answering it. */
   | { kind: 'reply' }
-  /** Read by Orca itself: answer mail, rejections, the Run scheduler. */
-  | { kind: 'orca' }
+  /** Read by Karas itself: answer mail, rejections, the Run scheduler. */
+  | { kind: 'karas' }
   /** Never read by its receiver: a person withdrew it, or it was dropped. */
   | { kind: 'dropped'; why: string }
 
@@ -53,7 +53,7 @@ export function mailTakerKey(taker: MailTaker): string {
       return `dropped:${taker.why}`
     case 'shell':
     case 'reply':
-    case 'orca':
+    case 'karas':
       return taker.kind
   }
 }

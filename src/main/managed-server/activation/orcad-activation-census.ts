@@ -5,11 +5,11 @@ import { planOrcadUpdate, type OrcadUpdateForce } from './orcad-update-plan'
 import {
   isAnsweredOrcadTerminalCensus,
   type OrcadTerminalCensus,
-  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+  UNVERIFIABLE_KARASD_TERMINAL_CENSUS
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   censusNeedsHostDaemonProtocols,
-  CURRENT_ORCAD_DAEMON_PROTOCOL
+  CURRENT_KARASD_DAEMON_PROTOCOL
 } from './orcad-daemon-protocol-crossing'
 
 export type OrcadUpdatePlan = ReturnType<typeof planOrcadUpdate>
@@ -29,7 +29,7 @@ export function censusForLockedRecord(
   options: Pick<OrcadDeployOptions, 'censusRecord' | 'census'>,
   record: OrcadActivationRecord
 ): OrcadTerminalCensus {
-  return countedLockedRecord(options, record) ? options.census : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+  return countedLockedRecord(options, record) ? options.census : UNVERIFIABLE_KARASD_TERMINAL_CENSUS
 }
 
 /** Old hosts cannot name mixed generations, nor a dead daemon count sessions; the candidate can. */
@@ -55,7 +55,7 @@ export function awaitsCandidateDaemonProbe(
   return (
     asksCandidate &&
     plan.action === 'defer' &&
-    (plan.code === 'orcad_update_daemon_protocol_unverifiable' || census.incumbentStopped === true)
+    (plan.code === 'karasd_update_daemon_protocol_unverifiable' || census.incumbentStopped === true)
   )
 }
 
@@ -69,7 +69,7 @@ export function orcadUpdatePlanner(
       record,
       candidateVersion,
       census,
-      candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+      candidateDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL,
       ...(hostDaemonProtocols ? { hostDaemonProtocols } : {}),
       ...(force !== undefined ? { force } : {})
     })

@@ -18,7 +18,7 @@ vi.mock('../../sessions/profiles/browser-session-registry', () => ({
 }))
 
 beforeEach(async () => {
-  directory.path = mkdtempSync(join(tmpdir(), 'orca-ssh-jar-'))
+  directory.path = mkdtempSync(join(tmpdir(), 'karas-ssh-jar-'))
   const { configureBrowserRoutePartitionBindingsForOrcaProfile } =
     await import('../partitions/browser-route-partition-binding-runtime')
   configureBrowserRoutePartitionBindingsForOrcaProfile({

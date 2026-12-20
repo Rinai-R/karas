@@ -27,7 +27,7 @@ export abstract class SshConnectionSystemTransport extends SshConnectionTeardown
     // Probe before platform detection: raw echo works in POSIX, cmd and PowerShell; /bin/sh wrapping does not.
     const channel = spawnTrackedSystemSshChannel(
       this.sessionChannelHost(),
-      'echo ORCA-SYSTEM-SSH-OK',
+      'echo KARAS-SYSTEM-SSH-OK',
       {
         wrapCommand: false,
         closeStdin: true

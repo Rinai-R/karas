@@ -292,7 +292,7 @@ describe('Antigravity degraded model list recovery', () => {
   })
 
   it('recycles once when a degraded child refuses a colon-suffixed gateway variant', async () => {
-    const COLON_FAMILY = 'magpie/copilot/claude-opus-4-6'
+    const COLON_FAMILY = 'sample-provider/copilot/claude-opus-4-6'
     const COLON_LOW = `${COLON_FAMILY}:low`
     const COLON_HIGH = `${COLON_FAMILY}:high`
     const chat = await openAntigravityChat((agent, index) => {

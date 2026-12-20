@@ -27,7 +27,7 @@ describe('a Relay offer with no direct route', () => {
     // Only Date: the offer schema checks invite expiry against now; server timers stay real.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-offer-no-route-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-relay-offer-no-route-'))
     const server = new OrcaRuntimeRpcServer({
       runtime: new OrcaRuntimeService(),
       userDataPath,

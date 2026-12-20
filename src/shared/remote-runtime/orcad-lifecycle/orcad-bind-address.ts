@@ -1,27 +1,27 @@
 // SSH forwarding needs only loopback; network exposure must be an explicit operator choice.
 import { BlockList, isIP } from 'node:net'
 
-export const ORCAD_LOOPBACK_BIND_HOST = '127.0.0.1'
+export const KARASD_LOOPBACK_BIND_HOST = '127.0.0.1'
 
 const LOOPBACK_ADDRESSES = new BlockList()
 LOOPBACK_ADDRESSES.addSubnet('127.0.0.0', 8, 'ipv4')
 LOOPBACK_ADDRESSES.addAddress('::1', 'ipv6')
 
 export class OrcadBindAddressError extends Error {
-  readonly code = 'orcad_invalid_bind_address'
+  readonly code = 'karasd_invalid_bind_address'
 }
 
 /** Require literal IPs so DNS cannot silently choose a public/private bind interface. */
 export function resolveOrcadBindHost(raw?: string): string {
   if (raw === undefined) {
-    return ORCAD_LOOPBACK_BIND_HOST
+    return KARASD_LOOPBACK_BIND_HOST
   }
   const value = raw.trim()
   if (value === '') {
     throw new OrcadBindAddressError('--bind expects an address')
   }
   if (value === 'localhost') {
-    return ORCAD_LOOPBACK_BIND_HOST
+    return KARASD_LOOPBACK_BIND_HOST
   }
   if (value.includes('%')) {
     throw new OrcadBindAddressError(
@@ -40,7 +40,7 @@ export function resolveOrcadBindHost(raw?: string): string {
 
 /** BlockList canonicalizes literals, so expanded IPv6 and IPv4-mapped spellings of loopback match too. */
 export function isLoopbackBindHost(host: string): boolean {
-  // orcad validates the raw flag before resolveOrcadBindHost maps 'localhost' to 127.0.0.1.
+  // karasd validates the raw flag before resolveOrcadBindHost maps 'localhost' to 127.0.0.1.
   const value = host.trim()
   if (value.toLowerCase() === 'localhost') {
     return true
@@ -55,8 +55,8 @@ export function bindHostIsNetworkExposed(host: string): boolean {
 
 export function describeOrcadBindExposure(host: string): string {
   return bindHostIsNetworkExposed(host)
-    ? `orcad is bound to ${host} and is reachable from the network. Anything that can reach ` +
+    ? `karasd is bound to ${host} and is reachable from the network. Anything that can reach ` +
         'this port can attempt pairing.'
-    : `orcad is bound to ${host} (local only). Reach it from another machine with an SSH ` +
+    : `karasd is bound to ${host} (local only). Reach it from another machine with an SSH ` +
         'local port-forward, or re-launch with --bind to expose it.'
 }

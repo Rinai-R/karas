@@ -53,11 +53,11 @@ afterEach(() => {
 })
 
 function seedTuiPlugin(): { dir: string; entry: string; href: string } {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-opencode-hook-files-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karas-opencode-hook-files-'))
   dirs.push(dir)
-  const entry = join(dir, 'plugins', 'orca-opencode-status-tui', 'tui.js')
-  mkdirSync(join(dir, 'plugins', 'orca-opencode-status-tui'), { recursive: true })
-  writeFileSync(entry, 'process.env.ORCA_AGENT_HOOK_PORT\n')
+  const entry = join(dir, 'plugins', 'karas-opencode-status-tui', 'tui.js')
+  mkdirSync(join(dir, 'plugins', 'karas-opencode-status-tui'), { recursive: true })
+  writeFileSync(entry, 'process.env.KARAS_AGENT_HOOK_PORT\n')
   return { dir, entry, href: pathToFileURL(entry).href }
 }
 
@@ -126,7 +126,7 @@ describe('removePluginHookFiles', () => {
     expect(removal.error).toBe('ENOSPC: no space left on device, write')
     expect(readFileSync(configPath, 'utf8')).toBe(original)
     expect(readdirSync(dir).sort()).toEqual(['plugins', 'tui.jsonc'])
-    expect(readFileSync(entry, 'utf8')).toBe('process.env.ORCA_AGENT_HOOK_PORT\n')
+    expect(readFileSync(entry, 'utf8')).toBe('process.env.KARAS_AGENT_HOOK_PORT\n')
   })
 
   it.skipIf(process.platform === 'win32')(

@@ -6,13 +6,13 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import {
-  ORCAD_READINESS_FILENAME,
-  ORCAD_PID_FILENAME,
+  KARASD_READINESS_FILENAME,
+  KARASD_PID_FILENAME,
   posixProcessAliveShellFunction
 } from './orcad-remote-host-support'
 import {
-  ORCAD_STOP_REQUEST_FILENAME,
-  ORCAD_STOP_REQUESTS_CAPABILITY
+  KARASD_STOP_REQUEST_FILENAME,
+  KARASD_STOP_REQUESTS_CAPABILITY
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
 import { orcadWindowsSlotOpCommand } from './orcad-remote-windows-node'
@@ -34,18 +34,18 @@ export function stopOrcadCommand(
       options.justLaunched === true ? '1' : '0'
     ])
   }
-  const pidFile = quotePosixShell(joinRemotePath(host, remoteInstallDir, ORCAD_PID_FILENAME))
+  const pidFile = quotePosixShell(joinRemotePath(host, remoteInstallDir, KARASD_PID_FILENAME))
   const readiness = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, ORCAD_READINESS_FILENAME)
+    joinRemotePath(host, remoteInstallDir, KARASD_READINESS_FILENAME)
   )
   const requestFile = quotePosixShell(
-    joinRemotePath(host, remoteInstallDir, ORCAD_STOP_REQUEST_FILENAME)
+    joinRemotePath(host, remoteInstallDir, KARASD_STOP_REQUEST_FILENAME)
   )
   const readRuntimePid = [
     `const r = JSON.parse(require('node:fs').readFileSync(process.argv[1], 'utf8'));`,
-    `const pid = r?.type === 'orca_server_ready' ? r.health?.pid : null;`,
+    `const pid = r?.type === 'karas_server_ready' ? r.health?.pid : null;`,
     `if (!Number.isSafeInteger(pid) || pid <= 1) process.exit(1);`,
-    `const mode = r.health?.stopRequests === ${ORCAD_STOP_REQUESTS_CAPABILITY} ? 'request' : 'signal';`,
+    `const mode = r.health?.stopRequests === ${KARASD_STOP_REQUESTS_CAPABILITY} ? 'request' : 'signal';`,
     `process.stdout.write(String(pid) + ':' + mode);`
   ].join(' ')
   return [
@@ -59,19 +59,19 @@ export function stopOrcadCommand(
       : [
           `runtime_answer=$(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS BUN_BE_BUN; ` +
             `${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, options.nodePath)}; ` +
-            `if [ -f "$(dirname "$orcad_runtime")/.aot" ] && [ "$(cat "$(dirname "$orcad_runtime")/.aot" 2>/dev/null)" = "1" ]; then "$orcad_runtime" --orca-internal-child read-readiness-pid ${readiness} 2>/dev/null; ` +
-            `else BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null; fi) || { echo UNKNOWN; exit 0; };`,
+            `if [ -f "$(dirname "$karasd_runtime")/.aot" ] && [ "$(cat "$(dirname "$karasd_runtime")/.aot" 2>/dev/null)" = "1" ]; then "$karasd_runtime" --karas-internal-child read-readiness-pid ${readiness} 2>/dev/null; ` +
+            `else BUN_BE_BUN=1 "$karasd_runtime" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null; fi) || { echo UNKNOWN; exit 0; };`,
           '[ "$pid" = "${runtime_answer%%:*}" ] || { echo UNKNOWN; exit 0; };',
           'stop_mode=${runtime_answer#*:};'
         ]),
-    'orcad_alive "$pid" || { echo ALREADY_EXITED; exit 0; };',
+    'karasd_alive "$pid" || { echo ALREADY_EXITED; exit 0; };',
     'if [ "$stop_mode" = request ]; then',
     `( umask 077; : > ${requestFile} ) 2>/dev/null || { echo SIGNAL_FAILED; exit 0; };`,
     'else kill -TERM "$pid" 2>/dev/null || { echo SIGNAL_FAILED; exit 0; }; fi;',
     // Past here the stop may be under way, so a lost or unknown answer must keep the fence.
     'echo SIGNALED;',
     `i=0; while [ "$i" -lt ${options.waitSeconds} ]; do`,
-    'orcad_alive "$pid" || { echo STOPPED; exit 0; };',
+    'karasd_alive "$pid" || { echo STOPPED; exit 0; };',
     'sleep 1; i=$((i + 1)); done;',
     'echo STILL_RUNNING'
   ].join(' ')

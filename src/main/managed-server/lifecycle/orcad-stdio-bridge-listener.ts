@@ -13,8 +13,8 @@ import type {
 import { listenForPortForward } from '../../ssh/port-forwarding/ssh2-port-forward-provider'
 
 // OpenSSH defaults to 10 sessions; cap bridges at 8 to leave capacity for exec work.
-export const ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 8
-const ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
+export const KARASD_STDIO_BRIDGE_MAX_CHANNELS = 8
+const KARASD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS = 30_000
 
 type OrcadStdioBridgeChannelFactory = () => Promise<{
   channel: RemoteCommandChannel
@@ -24,7 +24,7 @@ type OrcadStdioBridgeChannelFactory = () => Promise<{
 export async function listenOrcadStdioBridge(
   options: PortForwardStartOptions,
   openChannel: OrcadStdioBridgeChannelFactory,
-  maxChannels = ORCAD_STDIO_BRIDGE_MAX_CHANNELS
+  maxChannels = KARASD_STDIO_BRIDGE_MAX_CHANNELS
 ): Promise<StartedPortForward> {
   const sockets = new Set<Socket>()
   const channels = new Set<RemoteCommandChannel>()
@@ -71,13 +71,13 @@ export async function listenOrcadStdioBridge(
     pipeSocketThroughBridge(socket, channel, mode)
   }
 
-  // Why noDelay: bridged orcad RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
+  // Why noDelay: bridged karasd RPC carries keystroke echo; Nagle would hold small writes behind an unacked segment.
   const server = createServer({ noDelay: true }, (socket) => {
     sockets.add(socket)
     socket.on('error', () => socket.destroy())
     const entry = {
       socket,
-      timer: setTimeout(() => socket.destroy(), ORCAD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS)
+      timer: setTimeout(() => socket.destroy(), KARASD_STDIO_BRIDGE_QUEUE_TIMEOUT_MS)
     }
     socket.on('close', () => {
       sockets.delete(socket)

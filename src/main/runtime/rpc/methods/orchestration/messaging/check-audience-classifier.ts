@@ -9,7 +9,7 @@ import { runtimeChatHost } from '../../../../../external-conversations/external-
 import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import { conversationMailReadAudience } from '../../../../../external-conversations/external-conversation-turn-state'
 
-export type CheckMailAudience = 'conversation' | 'orca'
+export type CheckMailAudience = 'conversation' | 'karas'
 
 export type AudienceMetaRow = MailSourceMessage & { sequence: number }
 
@@ -18,7 +18,7 @@ export const AUDIENCE_META_COLUMNS =
   'id, sequence, from_handle, run_id, type, payload, answer_sender_snapshot, created_at, thread_id'
 
 /** Audience scope for unread mail checks from a chat bound to an external conversation; null when
- *  no audience split applies (unbound chats, terminal agents, or a bot's shared Chat in an Orca turn). */
+ *  no audience split applies (unbound chats, terminal agents, or a bot's shared Chat in a Karas turn). */
 export function resolveCheckMailAudience(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined

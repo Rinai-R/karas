@@ -9,7 +9,7 @@ export async function readWorktreeIncludeFromOrcaYaml(
   repoPath: string
 ): Promise<string[] | undefined> {
   try {
-    const raw = await fs.readFile(path.join(repoPath, 'orca.yaml'), 'utf8')
+    const raw = await fs.readFile(path.join(repoPath, 'karas.yaml'), 'utf8')
     return parseOrcaYaml(raw)?.worktree?.include
   } catch {
     return undefined
@@ -101,7 +101,7 @@ export async function copyWorktreeIncludedFiles(
   return copied
 }
 
-/** Companion checkouts get the same `.worktreeinclude` copy as a regular workspace, plus the `orca.yaml` list. */
+/** Companion checkouts get the same `.worktreeinclude` copy as a regular workspace, plus the `karas.yaml` list. */
 export async function copyCompanionIncludedFiles(
   sourceRepoPath: string,
   checkoutPath: string

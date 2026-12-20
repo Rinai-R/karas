@@ -223,7 +223,7 @@ async function collectHoldingStoreLock(
     return { state: 'skipped', reason: 'runtime store inventory was unverifiable' }
   }
   const legacy = inventoryRemoteInstallDirs(inventory.dirNames)
-  const legacyDirs = [...legacy.relay, ...legacy.orcad]
+  const legacyDirs = [...legacy.relay, ...legacy.karasd]
   const plan = planRuntimeStoreGc(inventory, options.currentPins)
   const removed: string[] = []
   const kept = [...plan.kept]

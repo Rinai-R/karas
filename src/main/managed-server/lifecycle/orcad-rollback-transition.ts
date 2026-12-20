@@ -6,7 +6,7 @@ import { withRolledBackVersion } from '../activation/orcad-activation-record'
 import { writeOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { launchAndJudgeOrcadSlot } from '../activation/orcad-candidate-launch-verdict'
 import { assessOrcadRollback } from './orcad-rollback-safety'
-import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
+import { KARASD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import {
   captureOrcadStateSnapshotCommand,
   orcadRollbackRescueDirName,
@@ -112,8 +112,8 @@ export async function rollbackOrcadLocked(
   if (!snapshot || !options.record.active) {
     return {
       outcome: 'refused',
-      code: 'orcad_rollback_no_active',
-      reason: 'No orcad version is active on this host, so there is nothing to roll back from.'
+      code: 'karasd_rollback_no_active',
+      reason: 'No karasd version is active on this host, so there is nothing to roll back from.'
     }
   }
   let incumbent: OrcadSlotIdentity
@@ -125,8 +125,8 @@ export async function rollbackOrcadLocked(
     }
     return {
       outcome: 'refused',
-      code: 'orcad_rollback_active_identity_unverifiable',
-      reason: `The active orcad identity could not be verified: ${errorMessage(error)} Nothing was changed.`
+      code: 'karasd_rollback_active_identity_unverifiable',
+      reason: `The active karasd identity could not be verified: ${errorMessage(error)} Nothing was changed.`
     }
   }
 
@@ -211,7 +211,7 @@ export async function rollbackOrcadLocked(
     const recovered = await putIncumbentBack(options, lock, transaction, incumbent)
     return {
       outcome: 'failed',
-      code: 'orcad_rollback_rescue_snapshot_failed',
+      code: 'karasd_rollback_rescue_snapshot_failed',
       reason:
         'The current state could not be preserved in a rescue snapshot, so the data root was ' +
         `not replaced. ${recovered}`
@@ -236,7 +236,7 @@ export async function rollbackOrcadLocked(
     const recovered = await putIncumbentBack(options, lock, transaction, incumbent)
     return {
       outcome: 'failed',
-      code: 'orcad_rollback_restore_failed',
+      code: 'karasd_rollback_restore_failed',
       reason: `The pre-activation snapshot could not be restored (${restored}). ${recovered}`
     }
   }
@@ -264,12 +264,12 @@ export async function rollbackOrcadLocked(
     })
     return {
       outcome: 'failed',
-      code: launchError === undefined ? verdict.code : 'orcad_rollback_target_launch_failed',
+      code: launchError === undefined ? verdict.code : 'karasd_rollback_target_launch_failed',
       reason: await withOrcadLogTail(
         options,
         targetDir,
         `The rollback target ${safety.target} did not come up healthy: ${reason} ${recovered} ` +
-          `Its stderr is at ${joinRemotePath(options.host, targetDir, ORCAD_LOG_FILENAME)}.`
+          `Its stderr is at ${joinRemotePath(options.host, targetDir, KARASD_LOG_FILENAME)}.`
       )
     }
   }
@@ -304,5 +304,5 @@ async function putIncumbentBack(
     incumbent,
     restoreState: rescueVerdict(transaction)
   })
-  return failure ?? `orcad ${incumbent.version} was restored and is serving again.`
+  return failure ?? `karasd ${incumbent.version} was restored and is serving again.`
 }

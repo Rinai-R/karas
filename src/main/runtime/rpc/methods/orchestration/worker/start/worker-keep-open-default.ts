@@ -50,8 +50,8 @@ export function startedForBot(
       return false
     }
     const session =
-      context.creator_orca_session_id ??
-      (context.creator_dispatch_id ? null : db.getRun(context.run_id)?.coordinator_orca_session_id)
+      context.creator_karas_session_id ??
+      (context.creator_dispatch_id ? null : db.getRun(context.run_id)?.coordinator_karas_session_id)
     if (session && isBotChat(session)) {
       return true
     }

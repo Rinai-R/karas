@@ -48,7 +48,7 @@ function createRepoWithFeatureWorktree(): {
   worktree: Worktree
   headOid: string
 } {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-linked-pr-')))
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'karas-cleanup-linked-pr-')))
   tempDirs.push(root)
   const repoPath = join(root, 'repo')
   const checkoutPath = join(root, 'wt-feature')
@@ -441,7 +441,7 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     expect(keepMainRecordedPREntries(storeA, newerSave, storeA.getGitHubCache())).toBe(newerSave)
   })
 
-  it('scopes single-worktree backfill, delegates to orcad hostPRCache, and fails safe on errors/timeouts/aborts', async () => {
+  it('scopes single-worktree backfill, delegates to karasd hostPRCache, and fails safe on errors/timeouts/aborts', async () => {
     const hostBackfill = vi.fn(async () => undefined)
     const signal = new AbortController().signal
     await backfillWorkspaceCleanupPRCache({

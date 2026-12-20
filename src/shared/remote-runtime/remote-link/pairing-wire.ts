@@ -25,7 +25,7 @@ export function newIdentity(): RemoteIdentity {
 
 export function descriptor({ deviceId, identityKey }: RemotePeer, role: 'host' | 'client') {
   const platform = role === 'host' ? 'desktop' : 'mobile'
-  const name = role === 'host' ? 'Orca Desktop' : 'Orca Mobile'
+  const name = role === 'host' ? 'Karas Desktop' : 'Karas Mobile'
   return { deviceId, identityKey, role, name, platform, clientVersion }
 }
 

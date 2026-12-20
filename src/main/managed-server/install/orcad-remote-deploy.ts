@@ -3,7 +3,7 @@ import { logOrcadActivationOutcome } from '../activation/orcad-activation-outcom
 import { join } from 'node:path'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
-import { ORCAD_INSTALL_MODEL } from './remote-install-model'
+import { KARASD_INSTALL_MODEL } from './remote-install-model'
 import { computeRemoteInstallDir, readLocalFullVersion } from './remote-versioned-install'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
@@ -14,7 +14,7 @@ import { installOrcadBundle } from './orcad-remote-install'
 import type { InstallLockWait } from './remote-install-lock'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { KARASD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import { readOrcadBundleTarget } from './orcad-deployment-target'
 import { resolveOrcadRuntimeTarget } from '../lifecycle/orcad-runtime-target'
@@ -38,7 +38,7 @@ export type OrcadDeployOptions = {
   localOrcadDir?: string
   /** The bundle's runtime target; read from `localOrcadDir` or probed when absent. */
   target?: NodeRuntimeTarget
-  /** Where the pinned runtime archive is cached; defaults beside the orcad artifact cache. */
+  /** Where the pinned runtime archive is cached; defaults beside the karasd artifact cache. */
   runtimeCacheRoot?: string
   nodePath: string
   userDataDir: string
@@ -57,7 +57,7 @@ export type OrcadDeployOptions = {
   /** Best-effort reopen when incumbent keeps serving; admission also expires server-side. */
   releaseIncumbentAdmission: () => Promise<void>
   force?: OrcadUpdateForce
-  /** The Orca app version activating, recorded so an older client never downgrades the host. */
+  /** The Karas app version activating, recorded so an older client never downgrades the host. */
   appVersion?: string
   /** Reapply version policy under lock because peer activation/stop may land during upload. */
   admitRecord?: (record: OrcadActivationRecord, candidateVersion: string) => string | null
@@ -101,20 +101,20 @@ export async function deployOrcad(
       ? readOrcadBundleTarget(input.localOrcadDir)
       : await resolveOrcadRuntimeTarget(input))
   const runtimeCacheRoot =
-    input.runtimeCacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
+    input.runtimeCacheRoot ?? join(getAppEnvironment().getPath('userData'), 'karasd-artifacts')
   const options = {
     ...input,
     target,
     readinessTimeoutMs: resolveOrcadActivationReadinessTimeout(
       input.readinessTimeoutMs,
-      ORCAD_STARTUP_READINESS_TIMEOUT_MS
+      KARASD_STARTUP_READINESS_TIMEOUT_MS
     ),
     ...orcadNodeRuntimeInstallOptions(target, runtimeCacheRoot, input),
     localOrcadDir:
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
   const fullVersion = readLocalFullVersion(options.localOrcadDir)
-  const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
+  const remoteDir = computeRemoteInstallDir(KARASD_INSTALL_MODEL, options.remoteHome, fullVersion)
   const held = async (): Promise<OrcadDeployResult> => {
     const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')
     // Retry one cleared abandoned fence; repeated abandonment must surface to the caller.

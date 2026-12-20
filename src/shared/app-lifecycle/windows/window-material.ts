@@ -17,7 +17,7 @@ export const WINDOW_BLUR_VIBRANCIES: readonly WindowBlurVibrancy[] = [
 export const MIN_WINDOW_CHROME_OPACITY = 0.3
 export const MAX_WINDOW_CHROME_OPACITY = 1
 
-const WINDOW_MATERIAL_ARGUMENT_PREFIX = '--orca-window-material='
+const WINDOW_MATERIAL_ARGUMENT_PREFIX = '--karas-window-material='
 
 export type WindowMaterialSettings = {
   /** Main-window backdrop shown through translucent terminals; creation-time, so changes need a restart. */
@@ -67,7 +67,7 @@ export function sanitizeWindowMaterialUpdates(
   const sanitized: Partial<WindowMaterialSettings> = {}
   const windowMaterial = updates.windowMaterial
   if (windowMaterial === 'off' || windowMaterial === 'translucent' || windowMaterial === 'blur') {
-    // Mirror the legacy switch an older Orca reads after rollback.
+    // Mirror the legacy switch an older Karas reads after rollback.
     sanitized.windowBackgroundBlur = windowMaterial !== 'off'
   }
   if ('windowBlurVibrancy' in updates) {

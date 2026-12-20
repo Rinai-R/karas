@@ -1,5 +1,5 @@
-// Daemons outlive orcad; retire only after their atomic cross-generation census proves no live sessions.
-// Busy/unresponsive daemons stay up, and orcad shutdown does not wait indefinitely.
+// Daemons outlive karasd; retire only after their atomic cross-generation census proves no live sessions.
+// Busy/unresponsive daemons stay up, and karasd shutdown does not wait indefinitely.
 import {
   getDaemonProvider,
   releaseDaemonRetirementFence,
@@ -9,7 +9,7 @@ import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../daemon/protocol/daemon-
 import { listOrcadDaemonWork } from '../diagnostics/orcad-terminal-census'
 import type { DaemonIdleRetirementResult } from '../../daemon/providers/adapter/daemon-pty-runtime-state'
 import type { OrcadDaemonRetirementVerdict } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import { ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
+import { KARASD_DAEMON_RETIREMENT_TIMEOUT_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
 
 export type OrcadDaemonRetirement = {
   retirement: OrcadDaemonRetirementVerdict
@@ -120,7 +120,7 @@ export async function retireOrcadDaemonIfIdle(
     signal,
     releaseFence = releaseDaemonRetirementFence,
     countLiveSessions = countLiveOrcadDaemonSessions,
-    timeoutMs: delay = ORCAD_DAEMON_RETIREMENT_TIMEOUT_MS
+    timeoutMs: delay = KARASD_DAEMON_RETIREMENT_TIMEOUT_MS
   } = ports
   const timeoutMs = delay >= 1 && delay <= 2_147_483_647 ? Math.trunc(delay) : 1
   if (signal?.aborted) {

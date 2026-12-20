@@ -70,8 +70,8 @@ function creatorStampArgs(params: {
 
 export const DISPATCH_CONTEXT_CLAIM_SQL = `INSERT INTO dispatch_contexts (
   id, run_id, task_id, contract_version, launch_token_hash,
-  assignee_handle, assignee_pane_key, assignee_orca_session_id, process_incarnation,
-  creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
+  assignee_handle, assignee_pane_key, assignee_karas_session_id, process_incarnation,
+  creator_dispatch_id, creator_handle, creator_pane_key, creator_karas_session_id,
   creator_turn_source, creator_answer_delivery_id, status, failure_count, depth, dispatched_at, acts_for, starter_person
 )
 SELECT ?, run_id, id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'dispatched', ?, ?, datetime('now'),
@@ -102,7 +102,7 @@ WHERE id = ? AND status = 'ready'
 
 const STARTING_DISPATCH_CONTEXT_SQL = `INSERT INTO dispatch_contexts (
    id, run_id, task_id, contract_version, launch_token_hash, retry_of_dispatch_id,
-   creator_dispatch_id, creator_handle, creator_pane_key, creator_orca_session_id,
+   creator_dispatch_id, creator_handle, creator_pane_key, creator_karas_session_id,
    creator_turn_source, creator_answer_delivery_id, depth, status, failure_count, dispatched_at, follow_up_of_dispatch_id,
    origin_ref, for_message_id, chat_lineage, acts_for, starter_person
  )

@@ -146,8 +146,8 @@ describe('a window view record on a main-owned layout', () => {
   })
 
   it('reuses the already-loaded partition on large (>64 workspace) view patches and keeps row refreshes dirty-scoped', () => {
-    const prevOracle = process.env.ORCA_LAYOUT_CACHE_ORACLE
-    process.env.ORCA_LAYOUT_CACHE_ORACLE = '1'
+    const prevOracle = process.env.KARAS_LAYOUT_CACHE_ORACLE
+    process.env.KARAS_LAYOUT_CACHE_ORACLE = '1'
     try {
       // Build a 100-workspace fleet (> MAX_SLICED_WORKSPACES = 64) with non-terminal chat tabs.
       const stored: WorkspaceSessionState = {
@@ -331,9 +331,9 @@ describe('a window view record on a main-owned layout', () => {
       ).toThrow(/saved-partition-layout-cache/)
     } finally {
       if (prevOracle === undefined) {
-        delete process.env.ORCA_LAYOUT_CACHE_ORACLE
+        delete process.env.KARAS_LAYOUT_CACHE_ORACLE
       } else {
-        process.env.ORCA_LAYOUT_CACHE_ORACLE = prevOracle
+        process.env.KARAS_LAYOUT_CACHE_ORACLE = prevOracle
       }
     }
   })

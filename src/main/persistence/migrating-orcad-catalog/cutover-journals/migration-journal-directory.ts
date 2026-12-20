@@ -60,7 +60,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       options.onChange?.(userDataPath)
     } catch (error) {
       // Observer failures cannot invalidate an already-durable write.
-      console.warn('[orcad-migration] Journal change follower failed:', error)
+      console.warn('[karasd-migration] Journal change follower failed:', error)
     }
   }
   return {
@@ -110,7 +110,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
     write: (userDataPath, record) => {
       const valid = options.parse(record)
       if (!JOURNAL_FILE.test(`${valid.migrationId}.json`)) {
-        throw new Error('orcad_migration_cutover_id_invalid')
+        throw new Error('karasd_migration_cutover_id_invalid')
       }
       const dir = directory(userDataPath)
       const created = !existsSync(dir)
@@ -131,7 +131,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
     },
     remove: (userDataPath, migrationId) => {
       if (!JOURNAL_FILE.test(`${migrationId}.json`)) {
-        throw new Error('orcad_migration_cutover_id_invalid')
+        throw new Error('karasd_migration_cutover_id_invalid')
       }
       const dir = directory(userDataPath)
       rmSync(join(dir, `${migrationId}.json`), { force: true })

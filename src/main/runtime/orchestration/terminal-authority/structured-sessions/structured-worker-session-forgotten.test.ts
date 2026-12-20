@@ -9,9 +9,9 @@ import { structuredWorkerProcessIncarnation } from './structured-worker-incarnat
 
 const SESSION = '9412200c-0000-4000-8000-000000000001'
 
-const NO_ORIGINAL = mkdtempSync(join(tmpdir(), 'orca-forgotten-no-original-'))
-// An older Orca's journal no pass has absorbed: its chats may still arrive on a later launch.
-const UNABSORBED_ORIGINAL = mkdtempSync(join(tmpdir(), 'orca-forgotten-original-'))
+const NO_ORIGINAL = mkdtempSync(join(tmpdir(), 'karas-forgotten-no-original-'))
+// An older Karas's journal no pass has absorbed: its chats may still arrive on a later launch.
+const UNABSORBED_ORIGINAL = mkdtempSync(join(tmpdir(), 'karas-forgotten-original-'))
 writeFileSync(journalDatabasePath(UNABSORBED_ORIGINAL), '')
 
 // The host is process-wide: a shared test runner must not hand this partial one to the next file.
@@ -59,12 +59,12 @@ it.each([
   { name: 'open on the host', store: { open: true }, forgotten: false },
   { name: 'read from a newer build', store: { readOnly: true }, forgotten: false },
   {
-    name: 'gone while an older Orca journal may still add it',
+    name: 'gone while an older Karas journal may still add it',
     store: { olderOrcaChats: 'unabsorbed' as const },
     forgotten: false
   },
   {
-    name: 'gone but the older Orca journal state is unreadable',
+    name: 'gone but the older Karas journal state is unreadable',
     store: { olderOrcaChats: 'unreadable' as const },
     forgotten: false
   }

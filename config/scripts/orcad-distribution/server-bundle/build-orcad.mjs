@@ -6,11 +6,11 @@ import {
   buildOrcadEntry,
   buildOrcadCli,
   buildOrcadLauncher,
-  ORCAD_SERVER_BUILD_TARGET,
-  ORCAD_BUNDLE_PLUGINS,
-  ORCAD_EXTERNAL_MODULES,
-  ORCAD_CHILD_ENTRY_POINTS,
-  ORCAD_COMMONJS_MODULE_OPTIONS,
+  KARASD_SERVER_BUILD_TARGET,
+  KARASD_BUNDLE_PLUGINS,
+  KARASD_EXTERNAL_MODULES,
+  KARASD_CHILD_ENTRY_POINTS,
+  KARASD_COMMONJS_MODULE_OPTIONS,
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
 import { createRequire } from 'node:module'
@@ -38,23 +38,23 @@ import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
 import { stageOrcadWindowsRegistry } from './orcad-windows-registry.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
 import {
-  ORCAD_EMOJI_SHORTCODE_DATASET,
-  ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_CLI_PACKAGE_FILENAME,
-  ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
-  ORCAD_LAUNCHER_FILENAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
-  ORCAD_NODE_PTY_DIR,
-  ORCAD_NODE_PTY_JS_ARTIFACTS,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_PARCEL_WATCHER_ENTRY,
-  ORCAD_PARCEL_WATCHER_NATIVE,
-  ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_FILENAME,
-  ORCAD_TERMINAL_HOST_SLOT_FILE,
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_VERSION_FILENAME,
+  KARASD_EMOJI_SHORTCODE_DATASET,
+  KARASD_CLI_ENTRY_FILENAME,
+  KARASD_CLI_PACKAGE_FILENAME,
+  KARASD_COMPUTER_USE_RUNTIME_ARTIFACTS,
+  KARASD_LAUNCHER_FILENAME,
+  KARASD_SERVER_ENTRY_FILENAME,
+  KARASD_NODE_PTY_DIR,
+  KARASD_NODE_PTY_JS_ARTIFACTS,
+  KARASD_NODE_RUNTIME_MARKER_FILENAME,
+  KARASD_PARCEL_WATCHER_ENTRY,
+  KARASD_PARCEL_WATCHER_NATIVE,
+  KARASD_PROVIDER_EXEC_FILENAME,
+  KARASD_PROVIDER_EXEC_SLOT_FILE,
+  KARASD_TERMINAL_HOST_FILENAME,
+  KARASD_TERMINAL_HOST_SLOT_FILE,
+  KARASD_SERVER_TARGET_FILENAME,
+  KARASD_VERSION_FILENAME,
   orcadNodePtySlotFiles,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -72,38 +72,38 @@ import {
   agentBrowserDependencyBinaryPath,
   orcadAgentBrowserNativeName
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-agent-browser-name.ts'
-import { runProcessSync } from '@orca/process-host'
+import { runProcessSync } from '@karas/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
 import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
 
 const { darkBuildMarkers } = createRequire(import.meta.url)('../../../dark-build-switches.cjs')
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
-const OUT_DIR = process.env.ORCAD_OUT_DIR
-  ? resolve(process.env.ORCAD_OUT_DIR)
-  : join(ROOT, 'out', 'orcad')
-// Ship fork/worker entries beside orcad.js: remote deployments have no desktop out/main fallback, and a missing daemon loses terminals on restart.
+const OUT_DIR = process.env.KARASD_OUT_DIR
+  ? resolve(process.env.KARASD_OUT_DIR)
+  : join(ROOT, 'out', 'karasd')
+// Ship fork/worker entries beside karasd.js: remote deployments have no desktop out/main fallback, and a missing daemon loses terminals on restart.
 const childOutFile = (role) =>
-  join(OUT_DIR, orcadChildOutputFilename(ORCAD_CHILD_ENTRY_POINTS[role]))
+  join(OUT_DIR, orcadChildOutputFilename(KARASD_CHILD_ENTRY_POINTS[role]))
 const WATCHER_OUT_FILE = childOutFile('watcher')
 const DAEMON_OUT_FILE = childOutFile('daemon')
-const OUT_FILE = join(OUT_DIR, ORCAD_LAUNCHER_FILENAME)
-const SERVER_OUT_FILE = join(OUT_DIR, ORCAD_SERVER_ENTRY_FILENAME)
-const BUILD_TARGET = process.env.ORCAD_BUILD_TARGET
+const OUT_FILE = join(OUT_DIR, KARASD_LAUNCHER_FILENAME)
+const SERVER_OUT_FILE = join(OUT_DIR, KARASD_SERVER_ENTRY_FILENAME)
+const BUILD_TARGET = process.env.KARASD_BUILD_TARGET
 if (!BUILD_TARGET) {
-  throw new Error('ORCAD_BUILD_TARGET is required; run `pnpm build:orcad`')
+  throw new Error('KARASD_BUILD_TARGET is required; run `pnpm build:karasd`')
 }
 const [targetPlatform, targetArch] = BUILD_TARGET.split('-')
 const targetIsWindows = targetPlatform === 'win32'
 const runtimeAsset = NODE_RUNTIME_ASSETS[BUILD_TARGET]
 if (!runtimeAsset) {
-  throw new Error(`Unsupported ORCAD_BUILD_TARGET: ${BUILD_TARGET}`)
+  throw new Error(`Unsupported KARASD_BUILD_TARGET: ${BUILD_TARGET}`)
 }
 // Set only when the build host can run this target's runtime.
-const nodeRuntimePath = process.env.ORCAD_NODE_RUNTIME_PATH || null
-const PREBUILDS_DIR = process.env.ORCAD_PREBUILDS_DIR
+const nodeRuntimePath = process.env.KARASD_NODE_RUNTIME_PATH || null
+const PREBUILDS_DIR = process.env.KARASD_PREBUILDS_DIR
 if (!PREBUILDS_DIR) {
-  throw new Error('ORCAD_PREBUILDS_DIR is required; run `pnpm build:orcad`')
+  throw new Error('KARASD_PREBUILDS_DIR is required; run `pnpm build:karasd`')
 }
 const AGENT_BROWSER_LIBC = BUILD_TARGET.endsWith('-musl') ? 'musl' : 'glibc'
 const AGENT_BROWSER_NAME = orcadAgentBrowserNativeName(
@@ -126,25 +126,25 @@ async function stageParcelWatcher(target) {
   const wrapperSource = requireFromWatcher.resolve('@parcel/watcher/wrapper.js')
   mkdirSync(WATCHER_MODULE_DIR, { recursive: true })
   await build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
+    ...KARASD_COMMONJS_MODULE_OPTIONS,
     stdin: {
       contents:
         `const {createWrapper}=require(${JSON.stringify(wrapperSource)});` +
         `module.exports=createWrapper(require('./watcher.node'));`,
       resolveDir: ROOT,
-      sourcefile: 'orcad-parcel-watcher-entry.js'
+      sourcefile: 'karasd-parcel-watcher-entry.js'
     },
     bundle: true,
     platform: 'node',
-    target: ORCAD_SERVER_BUILD_TARGET,
+    target: KARASD_SERVER_BUILD_TARGET,
     format: 'cjs',
-    outfile: join(OUT_DIR, ORCAD_PARCEL_WATCHER_ENTRY),
+    outfile: join(OUT_DIR, KARASD_PARCEL_WATCHER_ENTRY),
     external: ['./watcher.node'],
     minify: true,
     sourcemap: false,
     logLevel: 'error'
   })
-  copyFileSync(nativeSource, join(OUT_DIR, ORCAD_PARCEL_WATCHER_NATIVE))
+  copyFileSync(nativeSource, join(OUT_DIR, KARASD_PARCEL_WATCHER_NATIVE))
 }
 
 /** node-pty's JS plus only this target's prebuild slot: its addons where node-pty's loader looks,
@@ -152,26 +152,26 @@ async function stageParcelWatcher(target) {
 function stagePrebuildSlot(target) {
   const problems = findSlotProblems(readManifest(PREBUILDS_DIR), PREBUILDS_DIR, [target])
   if (problems.length > 0) {
-    throw new Error(`[build-orcad] node-pty prebuild for ${target}: ${problems.join('; ')}`)
+    throw new Error(`[build-karasd] node-pty prebuild for ${target}: ${problems.join('; ')}`)
   }
   const slotFiles = Object.keys(readManifest(PREBUILDS_DIR).slots[target].files).sort()
   const expected = orcadNodePtySlotFiles(target).sort()
-  const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
-  const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
+  const providerExec = targetIsWindows ? [] : [KARASD_PROVIDER_EXEC_SLOT_FILE]
+  const terminalHost = slotNeedsTerminalHost(target) ? [KARASD_TERMINAL_HOST_SLOT_FILE] : []
   const expectedAll = [...expected, ...providerExec, ...terminalHost].sort()
   if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
-      `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
+      `[build-karasd] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
     )
   }
   const sourceDir = dirname(createRequire(import.meta.url).resolve('node-pty/package.json'))
-  for (const artifact of ORCAD_NODE_PTY_JS_ARTIFACTS) {
+  for (const artifact of KARASD_NODE_PTY_JS_ARTIFACTS) {
     const destination = join(OUT_DIR, artifact)
     mkdirSync(dirname(destination), { recursive: true })
-    copyFileSync(join(sourceDir, artifact.slice(ORCAD_NODE_PTY_DIR.length + 1)), destination)
+    copyFileSync(join(sourceDir, artifact.slice(KARASD_NODE_PTY_DIR.length + 1)), destination)
   }
   for (const file of expected) {
-    const destination = join(OUT_DIR, ORCAD_NODE_PTY_DIR, 'build', 'Release', ...file.split('/'))
+    const destination = join(OUT_DIR, KARASD_NODE_PTY_DIR, 'build', 'Release', ...file.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     if (file === 'spawn-helper') {
@@ -180,13 +180,13 @@ function stagePrebuildSlot(target) {
   }
   // Beside the server entry: the server execs every POSIX provider CLI through it.
   for (const file of providerExec) {
-    const destination = join(OUT_DIR, ...ORCAD_PROVIDER_EXEC_FILENAME.split('/'))
+    const destination = join(OUT_DIR, ...KARASD_PROVIDER_EXEC_FILENAME.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)
   }
   for (const file of terminalHost) {
-    const destination = join(OUT_DIR, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+    const destination = join(OUT_DIR, ...KARASD_TERMINAL_HOST_FILENAME.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)
@@ -195,13 +195,13 @@ function stagePrebuildSlot(target) {
 
 rmSync(OUT_DIR, { recursive: true, force: true })
 mkdirSync(OUT_DIR, { recursive: true })
-writeFileSync(join(OUT_DIR, ORCAD_SERVER_TARGET_FILENAME), `${BUILD_TARGET}\n`)
+writeFileSync(join(OUT_DIR, KARASD_SERVER_TARGET_FILENAME), `${BUILD_TARGET}\n`)
 // Outside the artifact list, so the version hash and every deploy ignore it.
 for (const marker of darkBuildMarkers()) {
   writeFileSync(join(OUT_DIR, marker.fileName), marker.text)
 }
 writeFileSync(
-  join(OUT_DIR, ORCAD_NODE_RUNTIME_MARKER_FILENAME),
+  join(OUT_DIR, KARASD_NODE_RUNTIME_MARKER_FILENAME),
   `${runtimeAsset.executableSha256}\n`
 )
 stagePrebuildSlot(BUILD_TARGET)
@@ -209,15 +209,15 @@ await stageParcelWatcher(BUILD_TARGET)
 stageOrcadWindowsProcessTree(ROOT, OUT_DIR, BUILD_TARGET)
 stageOrcadWindowsCliLauncher(ROOT, OUT_DIR, BUILD_TARGET)
 stageOrcadWindowsSecurity(ROOT, OUT_DIR, BUILD_TARGET, undefined, undefined, {
-  enabled: process.env.ORCA_REUSE_PREPARED_WINDOWS_SECURITY === 'true',
+  enabled: process.env.KARAS_REUSE_PREPARED_WINDOWS_SECURITY === 'true',
   runtimePath: nodeRuntimePath
 })
 stageOrcadWindowsRegistry(ROOT, OUT_DIR, BUILD_TARGET)
-const emojiDatasetOutput = join(OUT_DIR, ORCAD_EMOJI_SHORTCODE_DATASET)
+const emojiDatasetOutput = join(OUT_DIR, KARASD_EMOJI_SHORTCODE_DATASET)
 mkdirSync(dirname(emojiDatasetOutput), { recursive: true })
 copyFileSync(join(ROOT, 'src/shared/text/emojibase-en-shortcodes.json'), emojiDatasetOutput)
-// The desktop template omits it: ~10 MB per target, and orcad already treats it as optional.
-if (existsSync(AGENT_BROWSER_SOURCE) && process.env.ORCAD_OMIT_AGENT_BROWSER !== '1') {
+// The desktop template omits it: ~10 MB per target, and karasd already treats it as optional.
+if (existsSync(AGENT_BROWSER_SOURCE) && process.env.KARASD_OMIT_AGENT_BROWSER !== '1') {
   copyFileSync(AGENT_BROWSER_SOURCE, AGENT_BROWSER_OUTPUT)
   if (!targetIsWindows) {
     chmodSync(AGENT_BROWSER_OUTPUT, 0o755)
@@ -242,29 +242,29 @@ cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(OUT_DIR, 'ripgrep', 
 cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(OUT_DIR, 'native-chat-visuals'), {
   recursive: true
 })
-for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
+for (const artifact of KARASD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(OUT_DIR, ...artifact.split('/')))
 }
 stageOrcadMobileWebBundle(OUT_DIR)
 
-// Build children individually to land flat beside orcad.js; multi-entry outdir mirrors source directories and breaks runtime resolution.
+// Build children individually to land flat beside karasd.js; multi-entry outdir mirrors source directories and breaks runtime resolution.
 function buildForkedChild(entryPoint, outfile) {
   return build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
+    ...KARASD_COMMONJS_MODULE_OPTIONS,
     entryPoints: [entryPoint],
     bundle: true,
     platform: 'node',
-    target: ORCAD_SERVER_BUILD_TARGET,
+    target: KARASD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
-    external: ORCAD_EXTERNAL_MODULES,
-    plugins: ORCAD_BUNDLE_PLUGINS,
+    external: KARASD_EXTERNAL_MODULES,
+    plugins: KARASD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
     define: {
-      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
+      ...KARASD_COMMONJS_MODULE_OPTIONS.define,
       'process.env.NODE_ENV': '"production"'
     },
     logLevel: 'error'
@@ -272,13 +272,13 @@ function buildForkedChild(entryPoint, outfile) {
 }
 
 const childResults = await Promise.all(
-  Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entryPoint) =>
+  Object.values(KARASD_CHILD_ENTRY_POINTS).map((entryPoint) =>
     buildForkedChild(join(ROOT, entryPoint), join(OUT_DIR, orcadChildOutputFilename(entryPoint)))
   )
 )
 
 const result = await buildOrcadEntry(SERVER_OUT_FILE)
-const cliResult = await buildOrcadCli(join(OUT_DIR, ORCAD_CLI_ENTRY_FILENAME))
+const cliResult = await buildOrcadCli(join(OUT_DIR, KARASD_CLI_ENTRY_FILENAME))
 const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 // Why commit: the stamp keys one serve-supervisor snapshot per build.
 const cliPackage = {
@@ -287,7 +287,7 @@ const cliPackage = {
   version: cliVersion,
   commit: resolveBuildSourceCommit()
 }
-writeFileSync(join(OUT_DIR, ORCAD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
+writeFileSync(join(OUT_DIR, KARASD_CLI_PACKAGE_FILENAME), `${JSON.stringify(cliPackage)}\n`)
 const launcherResult = await buildOrcadLauncher(OUT_FILE)
 
 const output = Object.values(result.metafile.outputs).find(
@@ -341,27 +341,27 @@ if (sqliteImporters.size > 0) {
 }
 if (umdInputs.length > 0) {
   graphErrors.push(
-    `${umdInputs.length} UMD module(s) in the bundle; resolve their ESM build in ORCAD_BUNDLE_PLUGINS:\n${umdInputs
+    `${umdInputs.length} UMD module(s) in the bundle; resolve their ESM build in KARASD_BUNDLE_PLUGINS:\n${umdInputs
       .map((file) => `  - ${file}`)
       .join('\n')}`
   )
 }
 
 if (graphErrors.length > 0) {
-  console.error(`[build-orcad] ${graphErrors.join('\n')}`)
-  // Entry directly imports ipc/pty beyond runtime ratchet graph; add orcad as ratchet entry to prevent the measurements drifting.
+  console.error(`[build-karasd] ${graphErrors.join('\n')}`)
+  // Entry directly imports ipc/pty beyond runtime ratchet graph; add karasd as ratchet entry to prevent the measurements drifting.
   process.exitCode = 1
 } else {
   // Smoke plain-Node resolution beyond Electron-name scans: dynamic requires/natives/top-level throws can still fail.
   // Assert exit code: minified crash reports echo the whole bundle line, falsely matching any expected message.
-  const smoke = spawnSync(process.execPath, [SERVER_OUT_FILE, '--orcad-smoke-load-check'], {
+  const smoke = spawnSync(process.execPath, [SERVER_OUT_FILE, '--karasd-smoke-load-check'], {
     encoding: 'utf8',
     timeout: 60_000
   })
   const smokeOutput = `${smoke.stdout ?? ''}${smoke.stderr ?? ''}`
   if (smoke.error || smoke.signal || smoke.status !== 0) {
     console.error(
-      `[build-orcad] the bundle lost Node load compatibility.\n` +
+      `[build-karasd] the bundle lost Node load compatibility.\n` +
         `Expected a clean load-check exit, got status=${smoke.status ?? 'none'} ` +
         `signal=${smoke.signal ?? 'none'} ` +
         `error=${smoke.error?.message ?? 'none'}\n${smokeOutput.slice(0, 2000)}`
@@ -370,16 +370,16 @@ if (graphErrors.length > 0) {
   }
   const providerSmoke = runProcessSync({
     program: process.execPath,
-    args: [SERVER_OUT_FILE, '--orcad-structured-provider-load-check'],
+    args: [SERVER_OUT_FILE, '--karasd-structured-provider-load-check'],
     timeoutMs: 60_000
   })
   if (providerSmoke.code !== 0 || providerSmoke.timedOut || providerSmoke.outputTruncated) {
     console.error(
-      `[build-orcad] the packaged structured provider failed to load.\n${describeProcessFailure(providerSmoke)}`
+      `[build-karasd] the packaged structured provider failed to load.\n${describeProcessFailure(providerSmoke)}`
     )
     process.exitCode = 1
   }
-  // Load the shipped entry and check arguments through their defining owner; PTY lifecycle belongs to smoke:orcad-terminal.
+  // Load the shipped entry and check arguments through their defining owner; PTY lifecycle belongs to smoke:karasd-terminal.
   // Assert exit code because minified exception text includes unrelated bundle strings.
   const daemonSmoke = spawnSync(
     process.execPath,
@@ -393,13 +393,13 @@ if (graphErrors.length > 0) {
     {
       encoding: 'utf8',
       timeout: 60_000,
-      env: { ...process.env, ORCA_DAEMON_ENTRY_LOAD_CHECK: '1' }
+      env: { ...process.env, KARAS_DAEMON_ENTRY_LOAD_CHECK: '1' }
     }
   )
   const daemonSmokeOutput = `${daemonSmoke.stdout ?? ''}${daemonSmoke.stderr ?? ''}`
   if (daemonSmoke.error || daemonSmoke.signal || daemonSmoke.status !== 0) {
     console.error(
-      `[build-orcad] the daemon child lost Node load compatibility.\n` +
+      `[build-karasd] the daemon child lost Node load compatibility.\n` +
         `Expected a clean load check, got status=${daemonSmoke.status ?? 'none'} ` +
         `signal=${daemonSmoke.signal ?? 'none'} ` +
         `error=${daemonSmoke.error?.message ?? 'none'}\n${daemonSmokeOutput.slice(0, 2000)}`
@@ -409,7 +409,7 @@ if (graphErrors.length > 0) {
   const watcherFailure = nodeRuntimePath ? await smokeLoadWatcherChild(nodeRuntimePath) : null
   if (watcherFailure) {
     console.error(
-      `[build-orcad] the watcher child failed under the bundled runtime.\n${watcherFailure}`
+      `[build-karasd] the watcher child failed under the bundled runtime.\n${watcherFailure}`
     )
     process.exitCode = 1
   }
@@ -429,7 +429,7 @@ for (const { label, smoke } of workerSmokes) {
       await smoke(OUT_DIR, { runtimePath: nodeRuntimePath })
     }
   } catch (error) {
-    console.error(`[build-orcad] ${label} check failed:`, error)
+    console.error(`[build-karasd] ${label} check failed:`, error)
     process.exitCode = 1
   }
 }
@@ -440,15 +440,15 @@ if (process.exitCode !== 1) {
     target: BUILD_TARGET,
     agentBrowserFilename: AGENT_BROWSER_NAME
   })
-  writeFileSync(join(OUT_DIR, ORCAD_VERSION_FILENAME), fullVersion)
+  writeFileSync(join(OUT_DIR, KARASD_VERSION_FILENAME), fullVersion)
   console.log(
-    `[build-orcad] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
+    `[build-karasd] ok — ${fullVersion}, ${(output.bytes / 1024 / 1024).toFixed(2)} MB, ${Object.keys(output.inputs).length} modules, zero electron and node:sqlite imports, Node ${NODE_RUNTIME_PIN.version} referenced.`
   )
 }
 
 // Verify the shipped native watcher actually subscribes under the bundled runtime.
 async function smokeLoadWatcherChild(runtimePath) {
-  const probeDir = mkdtempSync(join(tmpdir(), 'orcad-watcher-smoke-'))
+  const probeDir = mkdtempSync(join(tmpdir(), 'karasd-watcher-smoke-'))
   const child = fork(WATCHER_OUT_FILE, [], {
     execPath: runtimePath,
     stdio: ['ignore', 'ignore', 'pipe', 'ipc'],

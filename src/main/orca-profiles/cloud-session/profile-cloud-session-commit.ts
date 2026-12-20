@@ -141,7 +141,7 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
     }
     // The index already names the new account, so finish the change; the artifact cleanup marker
     // keeps artifacts fenced until a later link completes it.
-    console.warn('[orca-account] Account change finished with its cleanup pending')
+    console.warn('[karas-account] Account change finished with its cleanup pending')
     list = published
   }
   markCloudConnectAttemptLinked(attempt)
@@ -157,7 +157,7 @@ function profileCloud(
 ): OrcaProfileCloudSummary | undefined {
   const profile = loadOrCreateProfileIndex(userDataPath).profiles.find((p) => p.id === profileId)
   if (!profile) {
-    throw new Error('unknown_orca_profile')
+    throw new Error('unknown_karas_profile')
   }
   return profile.cloud
 }
@@ -200,7 +200,7 @@ function readPublishedList(
 function revokeInBackground(config: OrcaCloudAuthConfig, session: OrcaCloudSession): void {
   void Promise.resolve()
     .then(() => revokeOrcaCloudSession(config, session))
-    .catch(() => console.warn('[orca-account] Could not revoke an unused sign-in'))
+    .catch(() => console.warn('[karas-account] Could not revoke an unused sign-in'))
 }
 
 function errorMessage(error: unknown): string {

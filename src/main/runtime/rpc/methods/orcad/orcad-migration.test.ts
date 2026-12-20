@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { KARASD_MIGRATION_MANIFEST_VERSION } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type { OrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import { computeOrcadMigrationManifestSha256 } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods, isStreamingMethod, type RpcContext } from '../../core'
 import '../rpc-method-registry'
-import { ORCAD_MIGRATION_METHODS } from './orcad-migration'
+import { KARASD_MIGRATION_METHODS } from './orcad-migration'
 
 function manifest(): OrcadMigrationManifest {
   const unsigned = {
-    version: ORCAD_MIGRATION_MANIFEST_VERSION,
+    version: KARASD_MIGRATION_MANIFEST_VERSION,
     migrationId: 'migration-1',
     createdAt: '2026-08-30T12:00:00.000Z',
     source: {
@@ -26,19 +26,19 @@ function manifest(): OrcadMigrationManifest {
 }
 
 const MIGRATION_METHOD_NAMES = [
-  'orcad.migration.stageCatalog',
-  'orcad.migration.commitCatalog',
-  'orcad.migration.stageSnapshotChunk',
-  'orcad.migration.stageBlobChunk',
-  'orcad.migration.abortCatalog',
-  'orcad.migration.abortCatalogByReference',
-  'orcad.migration.catalogState'
+  'karasd.migration.stageCatalog',
+  'karasd.migration.commitCatalog',
+  'karasd.migration.stageSnapshotChunk',
+  'karasd.migration.stageBlobChunk',
+  'karasd.migration.abortCatalog',
+  'karasd.migration.abortCatalogByReference',
+  'karasd.migration.catalogState'
 ] as const
 
 function migrationMethod(
   name: (typeof MIGRATION_METHOD_NAMES)[number] = MIGRATION_METHOD_NAMES[0]
 ) {
-  const method = eraseRpcMethods(ORCAD_MIGRATION_METHODS).find(
+  const method = eraseRpcMethods(KARASD_MIGRATION_METHODS).find(
     (candidate) => candidate.name === name
   )
   if (!method || isStreamingMethod(method)) {
@@ -61,7 +61,7 @@ function context(
   }
 }
 
-describe('orcad migration RPC', () => {
+describe('karasd migration RPC', () => {
   it('rejects malformed and tampered manifests before staging', async () => {
     const stageCatalog = vi.fn()
     const method = migrationMethod()
@@ -72,7 +72,7 @@ describe('orcad migration RPC', () => {
         method.params?.parse({ manifest: { ...input, manifestSha256: 'invalid' } }),
         context(stageCatalog)
       )
-    ).rejects.toThrow('orcad_migration_manifest_digest_invalid')
+    ).rejects.toThrow('karasd_migration_manifest_digest_invalid')
     await expect(
       method.handler(
         method.params?.parse({
@@ -80,7 +80,7 @@ describe('orcad migration RPC', () => {
         }),
         context(stageCatalog)
       )
-    ).rejects.toThrow('orcad_migration_manifest_digest_mismatch')
+    ).rejects.toThrow('karasd_migration_manifest_digest_mismatch')
     expect(stageCatalog).not.toHaveBeenCalled()
   })
 
@@ -108,12 +108,12 @@ describe('orcad migration RPC', () => {
         method.params?.parse({ manifest: { ...signed, futureField: { enabled: false } } }),
         context(stageCatalog)
       )
-    ).rejects.toThrow('orcad_migration_manifest_digest_mismatch')
+    ).rejects.toThrow('karasd_migration_manifest_digest_mismatch')
     const { futureField: __, ...stripped } = signed
     await expect(
       method.handler(method.params?.parse({ manifest: stripped }), context(stageCatalog)),
       'a peer that drops a signed field'
-    ).rejects.toThrow('orcad_migration_manifest_digest_mismatch')
+    ).rejects.toThrow('karasd_migration_manifest_digest_mismatch')
     expect(stageCatalog).toHaveBeenCalledTimes(1)
   })
 })

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Packs one target's qualified template slot, its pinned Node and a launcher into the server-only
-// tarball `orca serve` runs from on hosts without the desktop app.
-//   node pack-orcad-server-artifact.mjs --template out/orcad-template --target linux-x64-glibc [--out-dir out/orca-server]
+// tarball `karas serve` runs from on hosts without the desktop app.
+//   node pack-orcad-server-artifact.mjs --template out/karasd-template --target linux-x64-glibc [--out-dir out/karas-server]
 import { createHash } from 'node:crypto'
 import {
   chmodSync,
@@ -15,13 +15,13 @@ import {
 import { dirname, join, relative, resolve } from 'node:path'
 import { c as createTar } from 'tar'
 import {
-  ORCAD_NODE_RUNTIME_DIR_PREFIX,
-  ORCAD_RUNTIMES_DIRNAME,
-  ORCAD_SERVER_ENTRY_FILENAME,
-  ORCAD_TEMPLATE_MANIFEST_FILENAME,
-  ORCAD_TEMPLATE_TARGETS_DIR,
-  ORCAD_VERSION_FILENAME,
-  ORCAD_CLI_ENTRY_FILENAME,
+  KARASD_NODE_RUNTIME_DIR_PREFIX,
+  KARASD_RUNTIMES_DIRNAME,
+  KARASD_SERVER_ENTRY_FILENAME,
+  KARASD_TEMPLATE_MANIFEST_FILENAME,
+  KARASD_TEMPLATE_TARGETS_DIR,
+  KARASD_VERSION_FILENAME,
+  KARASD_CLI_ENTRY_FILENAME,
   isOrcadExecutableArtifact,
   orcadNodeRuntimeExecutable,
   orcadTemplateCommonFilenames,
@@ -31,7 +31,7 @@ import {
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
-import { ORCAD_LOCAL_SERVE_SELECTION_ENTRY } from '../../../../src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'
+import { KARASD_LOCAL_SERVE_SELECTION_ENTRY } from '../../../../src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'
 import {
   NODE_RUNTIME_PIN,
   nodeRuntimeExecutablePath,
@@ -49,8 +49,8 @@ import { assertNotDarkBuild } from '../../../dark-build-switches.cjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
-const SLOT_DIR = 'orcad'
-const LAUNCHER = 'bin/orca-ide'
+const SLOT_DIR = 'karasd'
+const LAUNCHER = 'bin/karas-ide'
 
 /** Published name without the libc suffix: only glibc slots are published. */
 export function orcaServerArtifactName(target) {
@@ -60,7 +60,7 @@ export function orcaServerArtifactName(target) {
       `No server-only artifact for ${target}; use linux-x64-glibc or linux-arm64-glibc`
     )
   }
-  return `orca-server-${match[1]}-${match[2]}`
+  return `karas-server-${match[1]}-${match[2]}`
 }
 
 function sha256(path) {
@@ -82,24 +82,24 @@ function copyVerified(source, destination, expectedSha256, executable) {
 /** Copies exactly the slot files the desktop deploys over SSH, each checked against the manifest. */
 function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
   const manifest = JSON.parse(
-    readFileSync(join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME), 'utf8')
+    readFileSync(join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME), 'utf8')
   )
   const validNodeSchemas = new Set([3, 4, 5])
   if (manifest.schemaVersion === 6) {
     if (manifest.runtime !== 'standalone-bun') {
       throw new Error(
-        `Invalid orcad template manifest: schemaVersion 6 requires runtime "standalone-bun", got ${String(manifest.runtime)}`
+        `Invalid karasd template manifest: schemaVersion 6 requires runtime "standalone-bun", got ${String(manifest.runtime)}`
       )
     }
   } else if (validNodeSchemas.has(manifest.schemaVersion)) {
     if (manifest.runtime !== undefined && manifest.runtime !== 'node') {
       throw new Error(
-        `Invalid orcad template manifest: schemaVersion ${String(manifest.schemaVersion)} requires runtime "node" or omitted, got ${String(manifest.runtime)}`
+        `Invalid karasd template manifest: schemaVersion ${String(manifest.schemaVersion)} requires runtime "node" or omitted, got ${String(manifest.runtime)}`
       )
     }
   } else {
     throw new Error(
-      `Unsupported orcad template manifest schemaVersion: ${String(manifest.schemaVersion)}`
+      `Unsupported karasd template manifest schemaVersion: ${String(manifest.schemaVersion)}`
     )
   }
   const standalone = manifest.schemaVersion === 6 && manifest.runtime === 'standalone-bun'
@@ -143,7 +143,7 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
       throw new Error(`Template manifest omits ${target} ${filename}`)
     }
     copyVerified(
-      join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target, ...filename.split('/')),
+      join(templateDir, KARASD_TEMPLATE_TARGETS_DIR, target, ...filename.split('/')),
       join(slotDir, ...filename.split('/')),
       expected,
       isOrcadExecutableArtifact(filename)
@@ -155,7 +155,7 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
     agentBrowserFilename: null,
     standalone
   })
-  writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
+  writeFileSync(join(slotDir, KARASD_VERSION_FILENAME), `${version}\n`)
   return { version, standalone }
 }
 
@@ -164,7 +164,7 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
 // `serve` at a desktop app this install does not have.
 function launcherScript(nodeRelativePath) {
   return `#!/bin/sh
-# Orca server-only launcher: runs the bundled Orca CLI under the bundled Node.
+# Karas server-only launcher: runs the bundled Karas CLI under the bundled Node.
 set -e
 self=$0
 if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/dev/null); then
@@ -172,16 +172,16 @@ if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/d
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
 node="$root/${nodeRelativePath}"
-unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME
+unset KARAS_APP_EXECUTABLE KARAS_SERVE_RUNTIME
 ELECTRON_RUN_AS_NODE=1
 export ELECTRON_RUN_AS_NODE
-exec "$node" "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
+exec "$node" "$root/${SLOT_DIR}/${KARASD_CLI_ENTRY_FILENAME}" "$@"
 `
 }
 
 function standaloneLauncherScript() {
   return `#!/bin/sh
-# Orca server-only launcher: dispatches compiled-in CLI for AOT slots, or BUN_BE_BUN for legacy non-AOT slots.
+# Karas server-only launcher: dispatches compiled-in CLI for AOT slots, or BUN_BE_BUN for legacy non-AOT slots.
 set -e
 self=$0
 if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/dev/null); then
@@ -189,26 +189,26 @@ if command -v readlink >/dev/null 2>&1 && resolved=$(readlink -f -- "$self" 2>/d
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$self")/.." && pwd -P)
 if [ -n "\${NODE_OPTIONS:-}" ] || [ -n "\${BUN_OPTIONS:-}" ]; then
-  ORCA_OS_CA_POLICY_SET=1
-  export ORCA_OS_CA_POLICY_SET
+  KARAS_OS_CA_POLICY_SET=1
+  export KARAS_OS_CA_POLICY_SET
 fi
-unset ORCA_APP_EXECUTABLE ORCA_SERVE_RUNTIME BUN_OPTIONS BUN_BE_BUN NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
+unset KARAS_APP_EXECUTABLE KARAS_SERVE_RUNTIME BUN_OPTIONS BUN_BE_BUN NODE_OPTIONS NODE_REPL_EXTERNAL_MODULE ELECTRON_RUN_AS_NODE
 if [ -f "$root/${SLOT_DIR}/.aot" ] && [ "$(cat "$root/${SLOT_DIR}/.aot" 2>/dev/null)" = "1" ]; then
-  exec "$root/${SLOT_DIR}/orcad" --orca-internal-child cli "$@"
+  exec "$root/${SLOT_DIR}/karasd" --karas-internal-child cli "$@"
 fi
 BUN_BE_BUN=1
 export BUN_BE_BUN
-exec "$root/${SLOT_DIR}/orcad" --config=/dev/null --no-env-file "$root/${SLOT_DIR}/${ORCAD_CLI_ENTRY_FILENAME}" "$@"
+exec "$root/${SLOT_DIR}/karasd" --config=/dev/null --no-env-file "$root/${SLOT_DIR}/${KARASD_CLI_ENTRY_FILENAME}" "$@"
 `
 }
 
 // The CLI asks `<app root>/out/main/<entry>.js` which server to run; here the answer is fixed.
 function selectionEntryScript(standalone = false) {
   const selectionExpr = standalone
-    ? `{ kind: 'orcad', runtime: join(slot, 'orcad'), entry: '', version }`
-    : `{ kind: 'orcad', runtime: process.execPath, entry: join(slot, ${JSON.stringify(ORCAD_SERVER_ENTRY_FILENAME)}), version }`
+    ? `{ kind: 'karasd', runtime: join(slot, 'karasd'), entry: '', version }`
+    : `{ kind: 'karasd', runtime: process.execPath, entry: join(slot, ${JSON.stringify(KARASD_SERVER_ENTRY_FILENAME)}), version }`
   return `'use strict'
-// Answers \`orca serve\`'s runtime question for the server-only artifact (src/shared/orcad-local-serve-selection.ts).
+// Answers \`karas serve\`'s runtime question for the server-only artifact (src/shared/orcad-local-serve-selection.ts).
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const flag = process.argv.indexOf('--app-root')
@@ -216,13 +216,13 @@ const root = flag === -1 ? join(__dirname, '..', '..', '..') : process.argv[flag
 const slot = join(root, ${JSON.stringify(SLOT_DIR)})
 let selection
 try {
-  const version = readFileSync(join(slot, ${JSON.stringify(ORCAD_VERSION_FILENAME)}), 'utf8').trim()
+  const version = readFileSync(join(slot, ${JSON.stringify(KARASD_VERSION_FILENAME)}), 'utf8').trim()
   selection = ${selectionExpr}
 } catch (error) {
-  process.stderr.write('This Orca server install is incomplete; extract the release archive again.\\n')
+  process.stderr.write('This Karas server install is incomplete; extract the release archive again.\\n')
   process.exit(1)
 }
-process.stdout.write('ORCA_SERVE_RUNTIME ' + JSON.stringify(selection) + '\\n')
+process.stdout.write('KARAS_SERVE_RUNTIME ' + JSON.stringify(selection) + '\\n')
 `
 }
 
@@ -265,7 +265,7 @@ export async function packOrcaServerArtifact({
   assertNotDarkBuild([templateDir])
   const name = orcaServerArtifactName(target)
   const { version: appVersion } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  const topDir = `orca-server-${appVersion}-${name.slice('orca-server-'.length)}`
+  const topDir = `karas-server-${appVersion}-${name.slice('karas-server-'.length)}`
   const stagingRoot = join(outDir, '.staging')
   const staging = join(stagingRoot, topDir)
   rmSync(stagingRoot, { recursive: true, force: true })
@@ -284,8 +284,8 @@ export async function packOrcaServerArtifact({
   } else {
     const runtimeAsset = pinnedNodeRuntimeAsset(target)
     const nodeRelativePath = [
-      ORCAD_RUNTIMES_DIRNAME,
-      `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${runtimeAsset.executableSha256}`,
+      KARASD_RUNTIMES_DIRNAME,
+      `${KARASD_NODE_RUNTIME_DIR_PREFIX}${runtimeAsset.executableSha256}`,
       orcadNodeRuntimeExecutable(target)
     ].join('/')
     copyVerified(
@@ -297,17 +297,17 @@ export async function packOrcaServerArtifact({
     writeFileSync(launcher, launcherScript(nodeRelativePath), { mode: 0o755 })
   }
   chmodSync(launcher, 0o755)
-  const selectionEntry = join(staging, 'out', 'main', `${ORCAD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
+  const selectionEntry = join(staging, 'out', 'main', `${KARASD_LOCAL_SERVE_SELECTION_ENTRY}.js`)
   mkdirSync(dirname(selectionEntry), { recursive: true })
   writeFileSync(selectionEntry, selectionEntryScript(standalone))
   const runtimeLine = standalone ? 'runtime standalone-bun' : `node ${NODE_RUNTIME_PIN.version}`
   writeFileSync(
     join(staging, 'VERSION'),
-    `orca ${appVersion}\norcad ${orcadVersion}\n${runtimeLine}\ntarget ${target}\n`
+    `karas ${appVersion}\norcad ${orcadVersion}\n${runtimeLine}\ntarget ${target}\n`
   )
   copyFileSync(join(root, 'LICENSE'), join(staging, 'LICENSE'))
   if (!standalone) {
-    await copyNodeLicense(target, join(staging, ORCAD_RUNTIMES_DIRNAME, 'NODE-LICENSE'))
+    await copyNodeLicense(target, join(staging, KARASD_RUNTIMES_DIRNAME, 'NODE-LICENSE'))
   }
 
   const archive = join(outDir, `${name}.tar.gz`)
@@ -350,7 +350,7 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
   const result = await packOrcaServerArtifact({
     templateDir: resolve(templateDir),
     target,
-    outDir: resolve(argument(process.argv, '--out-dir') ?? join(root, 'out', 'orca-server')),
+    outDir: resolve(argument(process.argv, '--out-dir') ?? join(root, 'out', 'karas-server')),
     expectedRuntime
   })
   process.stdout.write(`${JSON.stringify(result)}\n`)

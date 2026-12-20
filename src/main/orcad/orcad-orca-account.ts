@@ -12,7 +12,7 @@ import { orcadServedProfileId } from './orcad-served-profile'
 import type * as OrcadConnector from './orcad-connector'
 import { scheduleTeamPolicyRefresh } from '../orca-profiles/cloud-auth/team-policy-refresh'
 
-/** The daemon's relay host and its Orca account, which signs the relay in and out. */
+/** The daemon's relay host and its Karas account, which signs the relay in and out. */
 export async function installOrcadRelayAndAccount(
   runtime: Parameters<typeof installOrcadOrcaAccount>[0],
   registerCleanup: (cleanup: BackendServiceCleanup) => void
@@ -31,7 +31,7 @@ export async function installOrcadConnectorHost(
   return installOrcadConnector(...args)
 }
 
-/** orcad's Orca account: signed in only through a client that relays the code, never a browser here. */
+/** karasd's Karas account: signed in only through a client that relays the code, never a browser here. */
 export function installOrcadOrcaAccount(
   runtime: {
     bots: Pick<BotController, 'list'>
@@ -43,7 +43,7 @@ export function installOrcadOrcaAccount(
   },
   relay: Pick<OrcadRelay, 'accountChanged' | 'signOutStarted'>,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
-  /** The profile orcad serves, chosen at startup. */
+  /** The profile karasd serves, chosen at startup. */
   profileId = orcadServedProfileId()
 ): void {
   if (profileId) {
@@ -52,7 +52,7 @@ export function installOrcadOrcaAccount(
   const account = new OrcaAccountService({
     openBrowser: async () => {
       throw new Error(
-        'This server has no browser. Sign it in from a paired client or `orca auth login`.'
+        'This server has no browser. Sign it in from a paired client or `karas auth login`.'
       )
     },
     accountBoundLinks: botAccountSwitchBlocker({

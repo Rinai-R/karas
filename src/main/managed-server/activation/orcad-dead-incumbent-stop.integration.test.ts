@@ -19,13 +19,16 @@ import {
   stopTransactionIncumbent
 } from './orcad-transaction-incumbent'
 import { slotProvenStopped, stopOrcadSlot, type OrcadSlotOptions } from './orcad-recovery-slot'
-import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from '../install/orcad-remote-host-support'
+import {
+  KARASD_PID_FILENAME,
+  KARASD_READINESS_FILENAME
+} from '../install/orcad-remote-host-support'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { readWslOrcadIncumbent } from '../../wsl/orcad/wsl-orcad-incumbent'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
-import { ORCAD_BUILD_TARGET_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_BUILD_TARGET_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 let root = ''
@@ -38,7 +41,7 @@ function options(): OrcadSlotOptions {
     host: getRemoteHostPlatform('linux-x64'),
     remoteHome: root,
     nodePath: process.execPath,
-    userDataDir: join(root, '.orca'),
+    userDataDir: join(root, '.karas'),
     bindHost: '127.0.0.1',
     port: 0
   }
@@ -53,12 +56,12 @@ function deadPid(): string {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orcad-dead-incumbent-'))
-  remoteDir = join(root, '.orca-remote', 'orcad-0.1.0+old')
+  root = mkdtempSync(join(tmpdir(), 'karasd-dead-incumbent-'))
+  remoteDir = join(root, '.karas-remote', 'karasd-0.1.0+old')
   mkdirSync(remoteDir, { recursive: true })
-  mkdirSync(join(root, '.orca'), { recursive: true })
-  writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), `${deadPid()}\n`)
-  writeFileSync(join(remoteDir, ORCAD_READINESS_FILENAME), '')
+  mkdirSync(join(root, '.karas'), { recursive: true })
+  writeFileSync(join(remoteDir, KARASD_PID_FILENAME), `${deadPid()}\n`)
+  writeFileSync(join(remoteDir, KARASD_READINESS_FILENAME), '')
 })
 
 afterEach(() => {
@@ -71,7 +74,7 @@ const oldSlot = () => ({ version: '0.1.0+old', remoteDir, buildHash: 'unused' })
 describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness', () => {
   // A wake that failed before exec removed the PID file first, so the stop finds none.
   it('counts an incumbent with no PID file as stopped once liveness and owners agree', async () => {
-    unlinkSync(join(remoteDir, ORCAD_PID_FILENAME))
+    unlinkSync(join(remoteDir, KARASD_PID_FILENAME))
     expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('no-pid')
     expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toBeNull()
   })
@@ -79,10 +82,10 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
   // SSH legacy launchers recorded a waiting shell; it can die while the runtime it started serves on.
   it('refuses a dead recorded shell whose runtime still serves and holds the lock', async () => {
     writeFileSync(
-      join(remoteDir, ORCAD_READINESS_FILENAME),
-      JSON.stringify({ type: 'orca_server_ready', health: { pid: process.pid } })
+      join(remoteDir, KARASD_READINESS_FILENAME),
+      JSON.stringify({ type: 'karas_server_ready', health: { pid: process.pid } })
     )
-    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    writeFileSync(join(root, '.karas', KARASD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
     expect(await stopOrcadSlot(options(), remoteDir, false)).toBe('unknown')
     expect(await stopTransactionIncumbent(options(), oldSlot(), lockControl())).toMatchObject({
       stopMayBeUnderway: false
@@ -107,7 +110,10 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
   // An older launcher recorded a shell that died while its runtime still holds the data root.
   describe('while a live process still owns the data root', () => {
     beforeEach(() => {
-      writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+      writeFileSync(
+        join(root, '.karas', KARASD_LOCK_FILE_NAME),
+        JSON.stringify({ pid: process.pid })
+      )
     })
 
     it('does not count the incumbent as stopped', async () => {
@@ -122,9 +128,12 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
 
     it('leaves a failed wake uncounted rather than stopped', async () => {
       await expect(slotProvenStopped(options(), remoteDir)).resolves.toBe(false)
-      writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: 1 << 22 }))
+      writeFileSync(join(root, '.karas', KARASD_LOCK_FILE_NAME), JSON.stringify({ pid: 1 << 22 }))
       await expect(slotProvenStopped(options(), remoteDir)).resolves.toBe(true)
-      writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+      writeFileSync(
+        join(root, '.karas', KARASD_LOCK_FILE_NAME),
+        JSON.stringify({ pid: process.pid })
+      )
       const incumbent = await readWslOrcadIncumbent(
         {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a failed wake reads only the record and slot paths.
@@ -141,7 +150,7 @@ describeOnPosix('stopping an incumbent with a dead PID and zero-byte readiness',
         },
         {
           wake: async () => {
-            throw new Error('orcad_instance_lock_held')
+            throw new Error('karasd_instance_lock_held')
           },
           probe: vi.fn(),
           readBuildHash: vi.fn(),
@@ -169,9 +178,9 @@ describeOnPosix('rolling back past an incumbent that could not start', () => {
   })
 
   it('restores without relaunching the incumbent after the candidate fails', async () => {
-    const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
+    const candidateDir = join(root, '.karas-remote', 'karasd-0.2.0+new')
     mkdirSync(candidateDir, { recursive: true })
-    writeFileSync(join(candidateDir, ORCAD_PID_FILENAME), `${deadPid()}\n`)
+    writeFileSync(join(candidateDir, KARASD_PID_FILENAME), `${deadPid()}\n`)
     const lock = lockControl()
     const restored = await restoreAfterRejectedCandidate(options(), lock, {
       launchedDir: candidateDir,
@@ -200,14 +209,14 @@ describeOnPosix('stopping an incumbent that is serving after all', () => {
   it('reports the signal, so rollback relaunches it', async () => {
     const child = spawn(
       process.execPath,
-      ['-e', 'setTimeout(() => {}, 30000)', join(remoteDir, 'orcad.js')],
+      ['-e', 'setTimeout(() => {}, 30000)', join(remoteDir, 'karasd.js')],
       { stdio: 'ignore' }
     )
     try {
-      writeFileSync(join(remoteDir, ORCAD_PID_FILENAME), `${child.pid}\n`)
+      writeFileSync(join(remoteDir, KARASD_PID_FILENAME), `${child.pid}\n`)
       writeFileSync(
-        join(remoteDir, ORCAD_READINESS_FILENAME),
-        JSON.stringify({ type: 'orca_server_ready', health: { pid: child.pid } })
+        join(remoteDir, KARASD_READINESS_FILENAME),
+        JSON.stringify({ type: 'karas_server_ready', health: { pid: child.pid } })
       )
       const signalled = vi.fn()
       const stopped = await stopTransactionIncumbent(options(), oldSlot(), lockControl(), signalled)
@@ -231,8 +240,8 @@ describeOnPosix('stopping an incumbent that is serving after all', () => {
 describeOnPosix('proving a stop when the incumbent runtime cannot start', () => {
   it('reads the data-root owners through the candidate slot', async () => {
     // A slot that names a Bun build target but has no runtime exits 78 before reading anything.
-    writeFileSync(join(remoteDir, ORCAD_BUILD_TARGET_FILENAME), 'linux-x64')
-    const candidateDir = join(root, '.orca-remote', 'orcad-0.2.0+new')
+    writeFileSync(join(remoteDir, KARASD_BUILD_TARGET_FILENAME), 'linux-x64')
+    const candidateDir = join(root, '.karas-remote', 'karasd-0.2.0+new')
     mkdirSync(candidateDir, { recursive: true })
     expect(await slotProvenStopped(options(), remoteDir)).toBe(false)
     expect(await slotProvenStopped(options(), remoteDir, [candidateDir])).toBe(true)
@@ -240,7 +249,7 @@ describeOnPosix('proving a stop when the incumbent runtime cannot start', () => 
       await stopTransactionIncumbent(options(), oldSlot(), lockControl(), undefined, candidateDir)
     ).toBeNull()
     // A live owner read through the candidate still refuses.
-    writeFileSync(join(root, '.orca', ORCAD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
+    writeFileSync(join(root, '.karas', KARASD_LOCK_FILE_NAME), JSON.stringify({ pid: process.pid }))
     expect(await slotProvenStopped(options(), remoteDir, [candidateDir])).toBe(false)
   })
 })

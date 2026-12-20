@@ -1,4 +1,4 @@
-/** One in-memory connection per distro: C4 launch, C5 stdio bridge and loopback-rewritten pairing. Rebind when orcad moves ports; C7 persists onChange results. */
+/** One in-memory connection per distro: C4 launch, C5 stdio bridge and loopback-rewritten pairing. Rebind when karasd moves ports; C7 persists onChange results. */
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
@@ -150,7 +150,7 @@ export class WslOrcadConnectionManager {
   }
 
   /**
-   * Ends the loopback listener but keeps the published status: once orcad idled out or the distro
+   * Ends the loopback listener but keeps the published status: once karasd idled out or the distro
    * stopped, any dial to it would spawn wsl.exe and boot the distro again.
    */
   async retireListener(distro: string): Promise<void> {
@@ -196,7 +196,7 @@ export class WslOrcadConnectionManager {
     const transport =
       this.dependencies.createTransport?.(target) ?? createWslOrcadHostTransport({ target })
     const spawns = wslConnectDeploySpawns(distro, transport, this.dependencies, options)
-    // Relaunch stopped orcad on each connect so distro restarts recover.
+    // Relaunch stopped karasd on each connect so distro restarts recover.
     const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslOrcad)(distro, {
       environmentId,
       label,
@@ -269,7 +269,7 @@ export class WslOrcadConnectionManager {
         distro,
         remotePort: launch.port,
         localPort: preferredLocalPort,
-        label: `Orca server in WSL: ${label}`
+        label: `Karas server in WSL: ${label}`
       },
       this.dependencies.listen
     )

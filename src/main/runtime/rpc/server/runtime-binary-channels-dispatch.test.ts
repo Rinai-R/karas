@@ -87,7 +87,7 @@ afterEach(async () => {
 })
 
 async function connect(clientCapabilities: string[]) {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-binary-channels-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-binary-channels-'))
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     userDataPath,

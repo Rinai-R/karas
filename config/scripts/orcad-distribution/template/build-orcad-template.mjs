@@ -12,13 +12,13 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
-  ORCAD_NODE_PTY_DIR,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_TEMPLATE_MANIFEST_FILENAME,
-  ORCAD_TEMPLATE_TARGETS_DIR,
+  KARASD_NODE_PTY_DIR,
+  KARASD_NODE_RUNTIME_MARKER_FILENAME,
+  KARASD_PROVIDER_EXEC_FILENAME,
+  KARASD_PROVIDER_EXEC_SLOT_FILE,
+  KARASD_SERVER_TARGET_FILENAME,
+  KARASD_TEMPLATE_MANIFEST_FILENAME,
+  KARASD_TEMPLATE_TARGETS_DIR,
   isOrcadExecutableArtifact,
   orcadNodePtySlotFiles,
   orcadTemplateCommonFilenames,
@@ -33,17 +33,17 @@ import { orcadAgentBrowserNativeName } from '../../../../src/shared/remote-runti
 import {
   COMPAT_SERVER_TARGET_BASES,
   COMPAT_SERVER_TARGETS,
-  ORCAD_TEMPLATE_TARGETS,
+  KARASD_TEMPLATE_TARGETS,
   pinnedNodeRuntimeAsset
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
-import { ORCAD_PREBUILDS_DIR } from '../prebuilds/build-orcad-prebuilds.mjs'
+import { KARASD_PREBUILDS_DIR } from '../prebuilds/build-orcad-prebuilds.mjs'
 import {
   COMPAT_SLOT_ADDONS,
   findCompatAddonGaps,
   findSlotProblems,
   readManifest
 } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { verifyPackagedOrcadTemplate } from './verify-packaged-orcad-template.cjs'
 import { readOrcadMobileWebAssetFilenames } from '../server-bundle/orcad-mobile-web-bundle.mjs'
 import { assertNotDarkBuild, darkBuildMarkers } from '../../../dark-build-switches.cjs'
@@ -51,8 +51,8 @@ import { verifyNativeBinaryFormat } from '../../native-build/native-binary-forma
 import glibcVerification from '../../native-build/linux/verify-linux-glibc-floor.cjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
-const outputDir = join(root, 'out', 'orcad-template')
-const buildDir = join(root, 'out', '.orcad-template-build')
+const outputDir = join(root, 'out', 'karasd-template')
+const buildDir = join(root, 'out', '.karasd-template-build')
 
 function copy(source, destination, executable = false) {
   mkdirSync(dirname(destination), { recursive: true })
@@ -68,18 +68,20 @@ function sha256(path) {
 
 const isStandaloneBunMode =
   process.argv.includes('--standalone-bun') ||
-  process.env.ORCA_ORCAD_STANDALONE_BUN === '1' ||
-  process.env.ORCA_ORCAD_STANDALONE_BUN === 'true'
+  process.env.KARAS_KARASD_STANDALONE_BUN === '1' ||
+  process.env.KARAS_KARASD_STANDALONE_BUN === 'true'
 
 function prebuiltSlotsDir() {
   const index = process.argv.indexOf('--prebuilt-slots-dir')
   if (index !== -1 && process.argv[index + 1]) {
     return resolve(process.argv[index + 1])
   }
-  return process.env.ORCAD_PREBUILT_SLOTS_DIR ? resolve(process.env.ORCAD_PREBUILT_SLOTS_DIR) : null
+  return process.env.KARASD_PREBUILT_SLOTS_DIR
+    ? resolve(process.env.KARASD_PREBUILT_SLOTS_DIR)
+    : null
 }
 
-/** One full package per target; Node mode needs out/orcad-prebuilds, standalone Bun mode compiles via Bun or reuses prebuilt slots. */
+/** One full package per target; Node mode needs out/karasd-prebuilds, standalone Bun mode compiles via Bun or reuses prebuilt slots. */
 async function buildTargetPackage(target) {
   const prebuiltRoot = prebuiltSlotsDir()
   if (isStandaloneBunMode && prebuiltRoot) {
@@ -88,7 +90,7 @@ async function buildTargetPackage(target) {
       return prebuiltSlot
     }
   }
-  const packageDir = join(buildDir, target, 'orcad')
+  const packageDir = join(buildDir, target, 'karasd')
   const scriptPath = isStandaloneBunMode
     ? join(root, 'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs')
     : join(root, 'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs')
@@ -104,13 +106,16 @@ async function buildTargetPackage(target) {
     ],
     cwd: root,
     // Desktop template omits optional ~10MB browsers per target; packaging references the app's own copy instead.
-    // A checkout has no app copy, so ORCAD_OMIT_AGENT_BROWSER=0 keeps drivers for local Chromium serve.
-    env: { ...process.env, ORCAD_OMIT_AGENT_BROWSER: process.env.ORCAD_OMIT_AGENT_BROWSER ?? '1' },
+    // A checkout has no app copy, so KARASD_OMIT_AGENT_BROWSER=0 keeps drivers for local Chromium serve.
+    env: {
+      ...process.env,
+      KARASD_OMIT_AGENT_BROWSER: process.env.KARASD_OMIT_AGENT_BROWSER ?? '1'
+    },
     stdio: 'inherit',
     timeoutMs: null
   })
   if (result.code !== 0) {
-    throw new Error(`orcad ${target} package build failed with exit ${result.code ?? 'unknown'}`)
+    throw new Error(`karasd ${target} package build failed with exit ${result.code ?? 'unknown'}`)
   }
   return packageDir
 }
@@ -138,7 +143,7 @@ async function buildTargetPackagesInParallel(targets, concurrency = 4) {
 }
 
 function stageTarget(target, packageDir) {
-  const destination = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
+  const destination = join(outputDir, KARASD_TEMPLATE_TARGETS_DIR, target)
   const files = {}
   const [targetPlatform, targetArch, targetLibc] = target.split('-')
   const formatOptions = targetLibc ? { libc: targetLibc } : {}
@@ -173,13 +178,13 @@ function stageTarget(target, packageDir) {
 export function requestedTemplateTargets(argv = process.argv) {
   const index = argv.indexOf('--targets')
   if (index === -1) {
-    return ORCAD_TEMPLATE_TARGETS
+    return KARASD_TEMPLATE_TARGETS
   }
   const targets = (argv[index + 1] ?? '').split(',').filter(Boolean)
-  const unknown = targets.filter((target) => !ORCAD_TEMPLATE_TARGETS.includes(target))
+  const unknown = targets.filter((target) => !KARASD_TEMPLATE_TARGETS.includes(target))
   if (targets.length === 0 || unknown.length > 0) {
     throw new Error(
-      `--targets needs a comma-separated subset of ${ORCAD_TEMPLATE_TARGETS.join(',')}; got ${argv[index + 1] ?? 'nothing'}`
+      `--targets needs a comma-separated subset of ${KARASD_TEMPLATE_TARGETS.join(',')}; got ${argv[index + 1] ?? 'nothing'}`
     )
   }
   return [...new Set(targets)]
@@ -187,28 +192,28 @@ export function requestedTemplateTargets(argv = process.argv) {
 
 // Compat target reuses base package with slot addons/runtime marker swapped; omit missing slots so rung B reports unavailable.
 function stageCompatTarget(compat, basePackageDir) {
-  const problems = findSlotProblems(readManifest(ORCAD_PREBUILDS_DIR), ORCAD_PREBUILDS_DIR, [
+  const problems = findSlotProblems(readManifest(KARASD_PREBUILDS_DIR), KARASD_PREBUILDS_DIR, [
     compat
   ])
   if (problems.length > 0) {
     process.stdout.write(
-      `[build-orcad-template] skipping compat target ${compat}: ${problems.join('; ')}\n`
+      `[build-karasd-template] skipping compat target ${compat}: ${problems.join('; ')}\n`
     )
     return null
   }
-  const destination = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, compat)
+  const destination = join(outputDir, KARASD_TEMPLATE_TARGETS_DIR, compat)
   const slotFiles = new Map([
     ...orcadNodePtySlotFiles(compat).map((file) => [
-      `${ORCAD_NODE_PTY_DIR}/build/Release/${file}`,
-      join(ORCAD_PREBUILDS_DIR, compat, ...file.split('/'))
+      `${KARASD_NODE_PTY_DIR}/build/Release/${file}`,
+      join(KARASD_PREBUILDS_DIR, compat, ...file.split('/'))
     ]),
     ...Object.entries(COMPAT_SLOT_ADDONS).map(([file, shipped]) => [
       shipped,
-      join(ORCAD_PREBUILDS_DIR, compat, ...file.split('/'))
+      join(KARASD_PREBUILDS_DIR, compat, ...file.split('/'))
     ]),
     [
-      ORCAD_PROVIDER_EXEC_FILENAME,
-      join(ORCAD_PREBUILDS_DIR, compat, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/'))
+      KARASD_PROVIDER_EXEC_FILENAME,
+      join(KARASD_PREBUILDS_DIR, compat, ...KARASD_PROVIDER_EXEC_SLOT_FILE.split('/'))
     ]
   ])
   // Why fatal: the base binary would pass every check here and fail only on a compat host.
@@ -219,10 +224,10 @@ function stageCompatTarget(compat, basePackageDir) {
   const files = {}
   for (const filename of orcadTemplateTargetFilenames(compat)) {
     const staged = join(destination, ...filename.split('/'))
-    if (filename === ORCAD_SERVER_TARGET_FILENAME) {
+    if (filename === KARASD_SERVER_TARGET_FILENAME) {
       mkdirSync(dirname(staged), { recursive: true })
       writeFileSync(staged, `${compat}\n`)
-    } else if (filename === ORCAD_NODE_RUNTIME_MARKER_FILENAME) {
+    } else if (filename === KARASD_NODE_RUNTIME_MARKER_FILENAME) {
       mkdirSync(dirname(staged), { recursive: true })
       writeFileSync(staged, `${pinnedNodeRuntimeAsset(compat).executableSha256}\n`)
     } else {
@@ -293,7 +298,7 @@ async function main() {
         if (target.startsWith('linux-') && target.endsWith('-glibc')) {
           const [, arch] = target.split('-')
           glibcVerification.verifyLinuxGlibcFloor(
-            join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, target),
+            join(outputDir, KARASD_TEMPLATE_TARGETS_DIR, target),
             {
               targetArch: arch,
               glibcFloor: glibcVerification.SERVER_SLOT_GLIBC_FLOOR
@@ -304,9 +309,9 @@ async function main() {
     }
     if (Object.hasOwn(targets, 'linux-x64-glibc')) {
       // Alias linux-x64-glibc217 -> linux-x64-glibc only when every ELF in linux-x64-glibc passes the glibc 2.17 floor.
-      const linuxX64Dir = join(outputDir, ORCAD_TEMPLATE_TARGETS_DIR, 'linux-x64-glibc')
+      const linuxX64Dir = join(outputDir, KARASD_TEMPLATE_TARGETS_DIR, 'linux-x64-glibc')
       const compatPrebuildsPresent = existsSync(
-        join(root, 'out', 'orcad-prebuilds', 'linux-x64-glibc217')
+        join(root, 'out', 'karasd-prebuilds', 'linux-x64-glibc217')
       )
       let meetsGlibc217 = false
       try {
@@ -318,11 +323,11 @@ async function main() {
       } catch (error) {
         if (compatPrebuildsPresent) {
           throw new Error(
-            `[build-orcad-template] linux-x64-glibc standalone Bun slot failed glibc 2.17 floor despite compat prebuilds: ${error instanceof Error ? error.message : String(error)}`
+            `[build-karasd-template] linux-x64-glibc standalone Bun slot failed glibc 2.17 floor despite compat prebuilds: ${error instanceof Error ? error.message : String(error)}`
           )
         }
         process.stdout.write(
-          `[build-orcad-template] omitting linux-x64-glibc217 alias (base slot requires newer glibc): ${error instanceof Error ? error.message : String(error)}\n`
+          `[build-karasd-template] omitting linux-x64-glibc217 alias (base slot requires newer glibc): ${error instanceof Error ? error.message : String(error)}\n`
         )
       }
       if (meetsGlibc217) {
@@ -343,7 +348,7 @@ async function main() {
       }
     : { schemaVersion: 3, commonSha256, targets }
   writeFileSync(
-    join(outputDir, ORCAD_TEMPLATE_MANIFEST_FILENAME),
+    join(outputDir, KARASD_TEMPLATE_MANIFEST_FILENAME),
     `${JSON.stringify(manifestPayload, null, 2)}\n`
   )
   verifyPackagedOrcadTemplate(join(root, 'out'), templateTargets)
@@ -352,7 +357,7 @@ async function main() {
     writeFileSync(join(outputDir, marker.fileName), marker.text)
   }
   rmSync(buildDir, { recursive: true, force: true })
-  process.stdout.write(`[build-orcad-template] ok — ${Object.keys(targets).length} targets\n`)
+  process.stdout.write(`[build-karasd-template] ok — ${Object.keys(targets).length} targets\n`)
 }
 
 if (process.argv[1]?.endsWith('build-orcad-template.mjs')) {

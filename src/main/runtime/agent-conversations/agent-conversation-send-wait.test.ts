@@ -41,7 +41,7 @@ import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-trans
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
 import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
 
-const ADDRESS = `orca_session_id:${CHAT}`
+const ADDRESS = `karas_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined
 let directory: string | undefined
@@ -60,7 +60,7 @@ afterEach(async () => {
 })
 
 async function start(agent: 'codex' | 'claude' = 'codex') {
-  directory = mkdtempSync(join(tmpdir(), 'orca-agent-send-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-agent-send-'))
   const current = await createQueuedMessageTestRig({
     sessionId: CHAT,
     ...(agent === 'claude' ? { agent } : {})
@@ -98,7 +98,7 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     )
   const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
-  /** Orca quits and starts again over the same orchestration database and chat records. */
+  /** Karas quits and starts again over the same orchestration database and chat records. */
   const restart = async (): Promise<void> => {
     await current.quitRestartHostProcess()
     setStructuredAgentSessionHost(current.host)
@@ -196,7 +196,7 @@ it('refuses a terminal agent before anything is woken or written', async () => {
 
   const response = await dispatch(
     'agent.send',
-    { id: `orca_session_id:${terminalAgent}`, text: 'hello' },
+    { id: `karas_session_id:${terminalAgent}`, text: 'hello' },
     { orchestrationRequestId: REQUEST_A }
   )
 

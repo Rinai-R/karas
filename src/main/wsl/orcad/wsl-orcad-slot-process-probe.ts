@@ -1,4 +1,4 @@
-/** Whether any process runs from an orcad slot: its server, or a terminal daemon a candidate spawned there, which outlives the candidate's stop. */
+/** Whether any process runs from an karasd slot: its server, or a terminal daemon a candidate spawned there, which outlives the candidate's stop. */
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { posixProcessArgsShellFunction } from '../../managed-server/install/orcad-remote-host-support'
 import { isOrcadInstallDirLive } from '../../managed-server/install/orcad-remote-gc'
@@ -10,7 +10,7 @@ import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/s
 import type { OrcadSlotOptions } from '../../managed-server/activation/orcad-recovery-slot'
 
 // Every shell running this probe carries it in argv, so the probe never counts itself.
-const PROBE_MARKER = '__ORCA_SLOT_PROCESS_PROBE__'
+const PROBE_MARKER = '__KARAS_SLOT_PROCESS_PROBE__'
 
 /** Prints LIVE, DEAD or UNKNOWN; anything unreadable is UNKNOWN. */
 export function wslOrcadSlotProcessProbeCommand(
@@ -21,25 +21,25 @@ export function wslOrcadSlotProcessProbeCommand(
   const slot = quotePosixShell(`${slotDir.replace(/\/+$/u, '')}/`)
   const daemonDir = quotePosixShell(joinRemotePath(host, userDataDir, 'daemon'))
   const inSlot =
-    'grep -F -e "$orcad_slot" -e "$orcad_real/" | ' + `grep -vF -- ${PROBE_MARKER} | grep -q .`
+    'grep -F -e "$karasd_slot" -e "$karasd_real/" | ' + `grep -vF -- ${PROBE_MARKER} | grep -q .`
   return [
-    `orcad_slot=${slot}; orcad_ddir=${daemonDir}; : ${PROBE_MARKER};`,
+    `karasd_slot=${slot}; karasd_ddir=${daemonDir}; : ${PROBE_MARKER};`,
     // Node realpaths its entry, so a daemon behind a symlinked home names the resolved slot.
-    'orcad_real=$(cd "$orcad_slot" 2>/dev/null && pwd -P) && [ -n "$orcad_real" ] || { echo UNKNOWN; exit 0; };',
+    'karasd_real=$(cd "$karasd_slot" 2>/dev/null && pwd -P) && [ -n "$karasd_real" ] || { echo UNKNOWN; exit 0; };',
     posixProcessArgsShellFunction(),
     // A live daemon whose pid file names it must be identified, not skipped.
-    'for orcad_df in "$orcad_ddir"/daemon-v*.pid; do [ -f "$orcad_df" ] || continue;',
-    'orcad_dp=$(sed -n \'s/.*"pid":\\([0-9][0-9]*\\).*/\\1/p\' "$orcad_df" | head -n 1);',
-    '[ -n "$orcad_dp" ] || continue; kill -0 "$orcad_dp" 2>/dev/null || continue;',
-    'orcad_da=$(orcad_args "$orcad_dp") || { echo UNKNOWN; exit 0; };',
-    `printf '%s\\n' "$orcad_da" | ${inSlot} && { echo LIVE; exit 0; };`,
+    'for karasd_df in "$karasd_ddir"/daemon-v*.pid; do [ -f "$karasd_df" ] || continue;',
+    'karasd_dp=$(sed -n \'s/.*"pid":\\([0-9][0-9]*\\).*/\\1/p\' "$karasd_df" | head -n 1);',
+    '[ -n "$karasd_dp" ] || continue; kill -0 "$karasd_dp" 2>/dev/null || continue;',
+    'karasd_da=$(karasd_args "$karasd_dp") || { echo UNKNOWN; exit 0; };',
+    `printf '%s\\n' "$karasd_da" | ${inSlot} && { echo LIVE; exit 0; };`,
     'done;',
     // Capture first so the filters below never list themselves.
-    'if orcad_all=$(ps -ww -eo args= 2>/dev/null) && [ -n "$orcad_all" ]; then :;',
+    'if karasd_all=$(ps -ww -eo args= 2>/dev/null) && [ -n "$karasd_all" ]; then :;',
     'elif [ -r /proc/self/cmdline ]; then',
-    'orcad_all=$(for orcad_p in /proc/[0-9]*; do tr "\\000" " " < "$orcad_p/cmdline" 2>/dev/null; echo; done);',
+    'karasd_all=$(for karasd_p in /proc/[0-9]*; do tr "\\000" " " < "$karasd_p/cmdline" 2>/dev/null; echo; done);',
     'else echo UNKNOWN; exit 0; fi;',
-    `if printf '%s\\n' "$orcad_all" | ${inSlot}; then echo LIVE; else echo DEAD; fi`
+    `if printf '%s\\n' "$karasd_all" | ${inSlot}; then echo LIVE; else echo DEAD; fi`
   ].join(' ')
 }
 

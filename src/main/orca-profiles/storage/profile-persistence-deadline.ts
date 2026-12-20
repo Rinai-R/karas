@@ -12,7 +12,7 @@ export async function flushActiveProfileBeforeFileMutation(
     store.beginProfileMaintenance({ ...options, signal }).then(async (handle) => {
       if (signal.aborted && options.flush !== false) {
         await handle.resume()
-        throw new Error('orca_profile_persistence_timeout')
+        throw new Error('karas_profile_persistence_timeout')
       }
       return handle
     })
@@ -34,7 +34,7 @@ export async function withinProfilePersistenceDeadline<T>(
   const deadline = new Promise<never>((_resolve, reject) => {
     timeout = setTimeout(() => {
       controller.abort()
-      reject(new Error('orca_profile_persistence_timeout'))
+      reject(new Error('karas_profile_persistence_timeout'))
     }, timeoutMs)
   })
   try {

@@ -17,7 +17,7 @@ afterEach(async () => {
 })
 
 async function createTempCodexHome(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-codex-probe-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-codex-probe-'))
   tempDirs.push(dir)
   return dir
 }

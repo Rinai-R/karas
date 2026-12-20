@@ -19,7 +19,7 @@ export async function startOneLinkHostBehindCell(
   methods: readonly RpcAnyMethodDeclaration[],
   cleanups: (() => Promise<void> | void)[]
 ) {
-  const userDataPath = await mkdtemp(join(tmpdir(), 'orca-one-link-'))
+  const userDataPath = await mkdtemp(join(tmpdir(), 'karas-one-link-'))
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     userDataPath,

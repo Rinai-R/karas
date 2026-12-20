@@ -26,7 +26,7 @@ const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } =
 export default defineConfig({
   root: resolve('src/renderer'),
   cacheDir: resolve('.cache/vite/web'),
-  // Resolve assets relatively for reverse-proxy pairing prefixes such as /orca/web-index.html.
+  // Resolve assets relatively for reverse-proxy pairing prefixes such as /karas/web-index.html.
   base: './',
   plugins: [
     createDarkBuildMarkerPlugin(),
@@ -42,7 +42,7 @@ export default defineConfig({
     createViteCacheRetentionPlugin()
   ],
   define: {
-    ORCA_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
+    KARAS_BUILD_COMMIT: JSON.stringify(resolveBuildSourceCommit()),
     ...darkBuildDefines()
   },
   resolve: {

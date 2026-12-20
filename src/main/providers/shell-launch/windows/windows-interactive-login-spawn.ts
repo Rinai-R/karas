@@ -99,8 +99,8 @@ export function buildWindowsHostInteractiveLoginSpawn(
 ): WindowsHostInteractiveLoginSpawn {
   const { spawnCmd, spawnArgs } = getSpawnArgsForWindows(command, args)
   const relayId = randomUUID()
-  const pidFilePath = join(tmpdir(), `orca-interactive-login-${relayId}.pid`)
-  const exitCodeFilePath = join(tmpdir(), `orca-interactive-login-${relayId}.exit`)
+  const pidFilePath = join(tmpdir(), `karas-interactive-login-${relayId}.pid`)
+  const exitCodeFilePath = join(tmpdir(), `karas-interactive-login-${relayId}.exit`)
   const powershell = getSystem32ExePath('WindowsPowerShell\\v1.0\\powershell.exe')
   const script = buildPidRelayScript(spawnCmd, spawnArgs, pidFilePath, exitCodeFilePath)
   // EncodedCommand needs no execution-policy override, so omit noisy no-op Bypass. Keep base64: start reparses via cmd, whose guard rejects the raw script’s metacharacters.

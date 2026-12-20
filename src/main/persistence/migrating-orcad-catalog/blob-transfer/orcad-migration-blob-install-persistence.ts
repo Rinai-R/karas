@@ -1,4 +1,4 @@
-import { ORCAD_MIGRATION_BLOB_KIND_CONTRACTS } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import { KARASD_MIGRATION_BLOB_KIND_CONTRACTS } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -90,7 +90,7 @@ export class OrcadMigrationBlobInstallPersistence {
         installCommitted(context, receipt, options)
       } catch (error) {
         console.error(
-          `[orcad-migration] installing received blobs for ${receipt.migrationId} failed:`,
+          `[karasd-migration] installing received blobs for ${receipt.migrationId} failed:`,
           error
         )
       }
@@ -108,7 +108,7 @@ export class OrcadMigrationBlobInstallPersistence {
         runtime.orcadMigrationBlobRoot,
         receipt,
         'shell-history'
-      ).some((key) => ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['shell-history'].key.test(key))
+      ).some((key) => KARASD_MIGRATION_BLOB_KIND_CONTRACTS['shell-history'].key.test(key))
     )
   }
 
@@ -172,7 +172,7 @@ function queueTerminalHistoryInstall(
       await installOrcadMigrationReceivedTerminalHistory(install)
     } catch (error) {
       console.error(
-        `[orcad-migration] installing terminal history for ${install.migration.migrationId} failed:`,
+        `[karasd-migration] installing terminal history for ${install.migration.migrationId} failed:`,
         error
       )
     }

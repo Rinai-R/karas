@@ -9,7 +9,7 @@ import { getRepoRegistrationHostIds } from '../../../shared/repository/repo-host
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import { GLOBAL_WORKSPACE_SESSION_FIELDS } from '../../../shared/workspace-session/workspace-session-host-field-ownership'
 import {
-  ORCAD_MIGRATION_DEPENDENCY_KINDS,
+  KARASD_MIGRATION_DEPENDENCY_KINDS,
   type OrcadMigrationBlocker,
   type OrcadMigrationDependency,
   type OrcadMigrationDependencyKind
@@ -68,14 +68,14 @@ export function collectDependentStateBlockers(
   const blockers: OrcadMigrationBlocker[] = []
   if (dependencies.length > 0) {
     blockers.push({
-      code: 'orcad_migration_dependent_state',
+      code: 'karasd_migration_dependent_state',
       category: 'client-owned-state',
       dependencies
     })
   }
   if (unreadable.length > 0) {
     blockers.push({
-      code: 'orcad_migration_dependency_unverifiable',
+      code: 'karasd_migration_dependency_unverifiable',
       category: 'live-or-unverifiable',
       sources: unreadable
     })
@@ -84,7 +84,7 @@ export function collectDependentStateBlockers(
 }
 
 /** Kinds with their own blockers (port forwards, terminal leases) are counted elsewhere. */
-const CENSUS_DEPENDENCY_KINDS = ORCAD_MIGRATION_DEPENDENCY_KINDS.filter(
+const CENSUS_DEPENDENCY_KINDS = KARASD_MIGRATION_DEPENDENCY_KINDS.filter(
   (kind) => kind !== 'saved-port-forward' && kind !== 'terminal-lease'
 )
 
@@ -99,7 +99,7 @@ export function collectUntransferredDependentBlockers(
   } catch {
     return [
       {
-        code: 'orcad_migration_dependency_unverifiable',
+        code: 'karasd_migration_dependency_unverifiable',
         category: 'live-or-unverifiable',
         sources: [...CENSUS_DEPENDENCY_KINDS]
       }
@@ -112,7 +112,7 @@ export function collectUntransferredDependentBlockers(
     }
   )
   return dependencies.length > 0
-    ? [{ code: 'orcad_migration_dependent_state', category: 'client-owned-state', dependencies }]
+    ? [{ code: 'karasd_migration_dependent_state', category: 'client-owned-state', dependencies }]
     : []
 }
 
@@ -175,7 +175,7 @@ export function dependentStateSummary(dependencies: OrcadMigrationDependency[]):
 
 export function dependentStateMessage(dependencies: OrcadMigrationDependency[]): string {
   return (
-    'This SSH target is still referenced by saved Orca state that this host’s Orca server cannot take ' +
+    'This SSH target is still referenced by saved Karas state that this host’s Karas server cannot take ' +
     `over yet: ${dependentStateSummary(dependencies)}. Remove it, or keep this host in direct SSH mode.`
   )
 }

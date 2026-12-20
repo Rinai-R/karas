@@ -18,7 +18,7 @@ let resolveExecutionRoute: Mock<BrowserNetworkExecutionRouteResolver>
 let dispatcher: RpcDispatcher
 
 beforeEach(() => {
-  vi.stubEnv('ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE', '1')
+  vi.stubEnv('KARAS_TEST_PAIRED_DEVICE_AS_TEAMMATE', '1')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tunnel method and lease registry read only these accessors.
   hostRuntime = {
     getRuntimeId: () => 'runtime-a',

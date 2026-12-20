@@ -73,7 +73,7 @@ export function createCrewSourceInputs(db: OrchestrationDb | null, capacity = ()
         for (const key of [
           row.handle,
           row.pane ? paneKey(row.pane) : null,
-          row.session ? `orca_session_id:${row.session}` : null,
+          row.session ? `karas_session_id:${row.session}` : null,
           `dispatch:${row.id}`
         ]) {
           index(claimsByKey, key, id)

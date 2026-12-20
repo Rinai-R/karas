@@ -2,8 +2,8 @@ const { createHash } = require('node:crypto')
 const { existsSync, lstatSync, readFileSync, unlinkSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const {
-  ORCAD_TEMPLATE_MANIFEST_FILENAME,
-  ORCAD_TEMPLATE_TARGETS_DIR,
+  KARASD_TEMPLATE_MANIFEST_FILENAME,
+  KARASD_TEMPLATE_TARGETS_DIR,
   orcadRipgrepArtifact,
   orcadTemplatePackagedRipgrep
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
@@ -15,8 +15,8 @@ function sha256(path) {
 
 /** Only compact the desktop's copy; the qualified template artifact remains self-contained. */
 function compactPackagedOrcadRipgrep(resourcesDir) {
-  const templateDir = join(resourcesDir, 'orcad-template')
-  const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+  const templateDir = join(resourcesDir, 'karasd-template')
+  const manifestPath = join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME)
   verifyPackagedOrcadTemplate(resourcesDir)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   let removedBytes = 0
@@ -38,7 +38,7 @@ function compactPackagedOrcadRipgrep(resourcesDir) {
     if (sha256(shared) !== entry.files[filename]) {
       continue
     }
-    const duplicate = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target, ...filename.split('/'))
+    const duplicate = join(templateDir, KARASD_TEMPLATE_TARGETS_DIR, target, ...filename.split('/'))
     if (!existsSync(duplicate)) {
       continue
     }
@@ -59,8 +59,8 @@ function compactPackagedOrcadRipgrep(resourcesDir) {
 
 /** Reseal shared darwin ripgrep binaries after macOS codesigning rewrites them. */
 function resealSignedDarwinPackagedRipgrep(resourcesDir) {
-  const templateDir = join(resourcesDir, 'orcad-template')
-  const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+  const templateDir = join(resourcesDir, 'karasd-template')
+  const manifestPath = join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   let updated = false
   for (const [target, entry] of Object.entries(manifest.targets)) {
@@ -81,8 +81,8 @@ function resealSignedDarwinPackagedRipgrep(resourcesDir) {
 
 /** Reseal only shared binaries explicitly returned by the Windows signer. */
 function resealSignedPackagedRipgrep(resourcesDir, signedResourcePaths) {
-  const templateDir = join(resourcesDir, 'orcad-template')
-  const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+  const templateDir = join(resourcesDir, 'karasd-template')
+  const manifestPath = join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const signed = new Set(signedResourcePaths)
   for (const [target, entry] of Object.entries(manifest.targets)) {

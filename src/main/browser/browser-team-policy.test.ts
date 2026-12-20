@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
@@ -11,7 +11,7 @@ import {
   setAgentBrowserUseEnabledResolver
 } from './browser-team-policy'
 
-const ROOT = '/orca-browser-policy-test'
+const ROOT = '/karas-browser-policy-test'
 
 function setTeamBrowserUseFlag(allowed: boolean | undefined): void {
   const cloud = {
@@ -31,7 +31,7 @@ function setTeamBrowserUseFlag(allowed: boolean | undefined): void {
     capabilities: {
       flags: {
         team_settings: true,
-        ...(allowed === undefined ? {} : { [ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse]: allowed })
+        ...(allowed === undefined ? {} : { [KARAS_CLOUD_TEAM_POLICY_FLAGS.browserUse]: allowed })
       },
       teamPolicy: { orgIds: ['org_1'] },
       refreshedAt: 1

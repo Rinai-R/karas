@@ -2,8 +2,8 @@ import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-g
 import { confirmsRunning, EXIT_SETTLE_MS } from './wsl-orcad-liveness-evidence'
 import type { Supervised, WslOrcadLivenessDependencies } from './wsl-orcad-liveness-state'
 
-export const WSL_ORCAD_STOPPING_POLL_MS = 1_000
-export const WSL_ORCAD_STOPPING_WINDOW_MS = 5_000
+export const WSL_KARASD_STOPPING_POLL_MS = 1_000
+export const WSL_KARASD_STOPPING_WINDOW_MS = 5_000
 
 /**
  * After a watch or holder exit, a distro the list still names is usually stopping: read only the
@@ -21,9 +21,9 @@ export async function readRunningWhileDistroMayBeStopping(args: {
   current: () => boolean
 }): Promise<WslRunningDistrosRead> {
   let running = args.running
-  const deadline = args.now() + WSL_ORCAD_STOPPING_WINDOW_MS
+  const deadline = args.now() + WSL_KARASD_STOPPING_WINDOW_MS
   while (confirmsRunning(running, args.key) && args.now() < deadline) {
-    await new Promise<void>((resolve) => args.schedule(WSL_ORCAD_STOPPING_POLL_MS, resolve))
+    await new Promise<void>((resolve) => args.schedule(WSL_KARASD_STOPPING_POLL_MS, resolve))
     if (!args.current()) {
       break
     }

@@ -87,7 +87,7 @@ function createFeatureWorktree(branch: string): {
   worktreeId: string
   headOid: string
 } {
-  const root = makeTempDir('orca-bot-safety-')
+  const root = makeTempDir('karas-bot-safety-')
   const repoPath = join(root, 'repo')
   const worktreePath = join(root, 'wt-bot')
   execFileSync('git', ['init', '-b', 'main', repoPath], { encoding: 'utf8', env: testGitEnv() })
@@ -505,7 +505,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
         status: 'working',
         links: [
           { kind: 'dispatch', ref: 'disp-1' },
-          { kind: 'pr', ref: 'stablyai/orca#48061' },
+          { kind: 'pr', ref: 'karas/karas#48061' },
           { kind: 'file', ref: 'C:\\Users\\Bot\\WT\\notes.md' },
           { kind: 'file', ref: '\\\\wsl$\\Ubuntu\\home\\dev\\wt\\report.md' },
           { kind: 'file', ref: '/Users/Dev/WT/sub/../artifact.txt' }
@@ -521,12 +521,12 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
           data: makePR({
             number: 48061,
             state: 'merged',
-            url: 'https://github.com/stablyai/orca/pull/48061'
+            url: 'https://github.com/karas/karas/pull/48061'
           })
         }
       }
     )
-    expect(collectedPrRefs).toContain('stablyai/orca#48061')
+    expect(collectedPrRefs).toContain('karas/karas#48061')
 
     const whileOpen = await readBotItemsCleanupHolds({
       existingStore: async () => ({
@@ -540,7 +540,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
     expect(whileOpen.status).toBe('ok')
     if (whileOpen.status === 'ok') {
       expect(whileOpen.dispatches.has('disp-1')).toBe(true)
-      expect(whileOpen.prsLower.has('stablyai/orca#48061')).toBe(true)
+      expect(whileOpen.prsLower.has('karas/karas#48061')).toBe(true)
       const heldFiles = buildHeldFileWorktreeIds(
         [
           { worktreeId: 'wt-win', path: 'c:/users/bot/wt' },

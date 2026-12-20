@@ -11,13 +11,13 @@ import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
 import { pinWslHostLinuxUser, withWslHostLinuxUser } from '../orcad/wsl-orcad-host-user'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
-import { ORCAD_PUBLIC_KEY_SED } from './wsl-host-ssh-orcad-conflict'
+import { KARASD_PUBLIC_KEY_SED } from './wsl-host-ssh-orcad-conflict'
 import { E2EE_KEYPAIR_FILENAME } from '../../../shared/remote-runtime/host-store/runtime-e2ee-keypair-file'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 
 /** The scan over `passwd` lines (`getent passwd`; a test seam swaps the source). */
 function accountKeysScript(passwd: string): string {
-  return `${passwd} | while IFS=: read -r _orca_n _ _ _ _ _orca_h _; do _orca_f="$_orca_h/.orca/${E2EE_KEYPAIR_FILENAME}"; [ -n "$_orca_h" ] && [ ! -L "$_orca_h/.orca" ] && [ -f "$_orca_f" ] && [ ! -L "$_orca_f" ] || continue; _orca_k=$(head -c 4096 "$_orca_f" | ${ORCAD_PUBLIC_KEY_SED} | head -n 1); [ -n "$_orca_k" ] && printf '%s %s\\n' "$_orca_n" "$_orca_k"; done`
+  return `${passwd} | while IFS=: read -r _karas_n _ _ _ _ _karas_h _; do _karas_f="$_karas_h/.karas/${E2EE_KEYPAIR_FILENAME}"; [ -n "$_karas_h" ] && [ ! -L "$_karas_h/.karas" ] && [ -f "$_karas_f" ] && [ ! -L "$_karas_f" ] || continue; _karas_k=$(head -c 4096 "$_karas_f" | ${KARASD_PUBLIC_KEY_SED} | head -n 1); [ -n "$_karas_k" ] && printf '%s %s\\n' "$_karas_n" "$_karas_k"; done`
 }
 
 // Guest side ends itself too: an abandoned wsl.exe must not leave a root scan running.
@@ -44,7 +44,7 @@ export function accountHoldingKey(output: string, publicKeyB64: string): string 
 
 export type WslPairedAccount = { linuxUser: string; offer: PairingOffer }
 
-/** Reads only: the account whose orcad holds the saved pairing's key, or null. */
+/** Reads only: the account whose karasd holds the saved pairing's key, or null. */
 export async function findPairedWslAccount(
   userDataPath: string,
   record: WslHostDeploymentRecord,

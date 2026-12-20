@@ -1,4 +1,4 @@
-import { runProcessSync, spawnProcess } from '@orca/process-host'
+import { runProcessSync, spawnProcess } from '@karas/process-host'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { availableParallelism, totalmem } from 'node:os'
@@ -274,7 +274,7 @@ export async function runTypecheckProjects({
   parallelism = availableParallelism(),
   coordinateHostMemory = !process.env.CI &&
     spawnCompiler === spawnProcess &&
-    process.env.ORCA_TYPECHECK_HOST_COORDINATION !== '0'
+    process.env.KARAS_TYPECHECK_HOST_COORDINATION !== '0'
 } = {}) {
   const batches = typecheckBatches(projects, { compiler, bunConcurrency, memoryBytes, parallelism })
   const budgetGib = admissibleHeapGib(memoryBytes)

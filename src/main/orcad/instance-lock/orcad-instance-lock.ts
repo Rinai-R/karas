@@ -37,7 +37,7 @@ import {
   orcadPeerIsLiveCloneMachine
 } from './orcad-lock-clone-machine'
 import {
-  MAX_ORCAD_LOCK_BYTES,
+  MAX_KARASD_LOCK_BYTES,
   readBoundedLockFile,
   reclaimAndPublish,
   unlinkQuietly,
@@ -50,7 +50,7 @@ import {
 } from './orcad-instance-lock-record'
 import { holdOrcadInstanceLock, type OrcadInstanceLock } from './orcad-instance-lock-hold'
 
-export const ORCAD_LOCK_FILE_NAME = 'orcad.lock'
+export const KARASD_LOCK_FILE_NAME = 'karasd.lock'
 // Allow old torn writes time to complete before treating garbled records as abandoned.
 const GARBLED_LOCK_GRACE_MS = 10_000
 
@@ -67,8 +67,8 @@ export type OrcadInstanceLockHooks = OrcadDataRootPrivacyHooks & {
   /** Only differs can reject a live PID’s identity. */
   holderIdentity?: (record: OrcadLockRecord) => OrcadProcessIdentityVerdict
   /** Desktop callers must first hold Electron’s single-instance lock to reclaim desktop records. */
-  role?: 'orcad' | 'desktop'
-  /** Tighten and verify data-root permissions; defaults to on for the orcad role only. */
+  role?: 'karasd' | 'desktop'
+  /** Tighten and verify data-root permissions; defaults to on for the karasd role only. */
   enforcePrivateDataRoot?: boolean
   machineIdentity?: () => string | null
   /** Establishes locality for legacy machine-less records. */
@@ -111,26 +111,26 @@ export function acquireOrcadInstanceLock(
     mkdirSync(dataRoot, { recursive: true, mode: 0o700 })
   } catch (error) {
     throw new OrcadInstanceLockError(
-      'orcad_data_root_unusable',
-      `Cannot create the orcad data root ${dataRoot}: ${error instanceof Error ? error.message : String(error)}`
+      'karasd_data_root_unusable',
+      `Cannot create the karasd data root ${dataRoot}: ${error instanceof Error ? error.message : String(error)}`
     )
   }
-  // Desktop profiles retain existing permissions; orcad tightens its own roots.
-  if (hooks.enforcePrivateDataRoot ?? (hooks.role ?? 'orcad') === 'orcad') {
+  // Desktop profiles retain existing permissions; karasd tightens its own roots.
+  if (hooks.enforcePrivateDataRoot ?? (hooks.role ?? 'karasd') === 'karasd') {
     assertOrcadDataRootIsPrivate(dataRoot, hooks)
   }
 
-  const lockPath = join(dataRoot, ORCAD_LOCK_FILE_NAME)
+  const lockPath = join(dataRoot, KARASD_LOCK_FILE_NAME)
   const machineIdentity = (hooks.machineIdentity ?? profileStateAccessMachineIdentity)()
   const record: OrcadLockRecord = {
     pid: process.pid,
     startedAtMs: readStartedAt(process.pid),
     ...readIncarnation(process.pid),
     identity,
-    version: (hooks.version ?? (() => process.env.ORCA_VERSION ?? 'unknown'))(),
+    version: (hooks.version ?? (() => process.env.KARAS_VERSION ?? 'unknown'))(),
     acquiredAt: (hooks.now ?? (() => new Date()))().toISOString(),
     nonce: randomUUID(),
-    role: hooks.role ?? 'orcad',
+    role: hooks.role ?? 'karasd',
     ...(machineIdentity ? { machineIdentity } : {}),
     host: hostname()
   }
@@ -150,8 +150,8 @@ export function acquireOrcadInstanceLock(
         return false
       }
       throw new OrcadInstanceLockError(
-        'orcad_data_root_unusable',
-        `Cannot write the orcad instance lock ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
+        'karasd_data_root_unusable',
+        `Cannot write the karasd instance lock ${lockPath}: ${error instanceof Error ? error.message : String(error)}`
       )
     } finally {
       unlinkQuietly(staged)
@@ -206,10 +206,10 @@ export function acquireOrcadInstanceLock(
   if (existingContents === null) {
     // Unreadable records cannot prove their holder exited.
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_unreadable',
-      `The orcad instance lock at ${lockPath} is unreadable or larger than ` +
-        `${MAX_ORCAD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder ` +
-        'has exited. Stop orcad and remove the stale lock manually.'
+      'karasd_instance_lock_unreadable',
+      `The karasd instance lock at ${lockPath} is unreadable or larger than ` +
+        `${MAX_KARASD_LOCK_BYTES} bytes. Refusing to reclaim it without proof that its holder ` +
+        'has exited. Stop karasd and remove the stale lock manually.'
     )
   }
   const existing = parseOrcadInstanceLockRecord(existingContents)
@@ -220,16 +220,16 @@ export function acquireOrcadInstanceLock(
       return lockFor()
     }
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
-      `The orcad instance lock at ${lockPath} is still being written by another process. Retry.`
+      'karasd_instance_lock_held',
+      `The karasd instance lock at ${lockPath} is still being written by another process. Retry.`
     )
   }
   if (existing.identity !== identity) {
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_foreign_identity',
-      `The orcad data root ${dataRoot} is locked by identity ${existing.identity} (pid ` +
+      'karasd_instance_lock_foreign_identity',
+      `The karasd data root ${dataRoot} is locked by identity ${existing.identity} (pid ` +
         `${existing.pid}); this process runs as ${identity}. Two identities sharing one data ` +
-        'root corrupts it. Give each its own ORCA_USER_DATA.'
+        'root corrupts it. Give each its own KARAS_USER_DATA.'
     )
   }
   const holder = orcadLockPeer(existing, lockPath)
@@ -239,7 +239,7 @@ export function acquireOrcadInstanceLock(
       holder: `${describeLockHolder(existing)} (pid ${existing.pid}, started ${existing.acquiredAt})`,
       foreign: orcadLockHolderLocality(holder, self, dataRootIsLocal, platform) === 'foreign',
       ...(orcadPeerIsLiveCloneMachine(holder, self, dataRootIsLocal, platform)
-        ? { cloneMachine: { role: hooks.role ?? 'orcad' } }
+        ? { cloneMachine: { role: hooks.role ?? 'karasd' } }
         : {}),
       dataRoot,
       lockPath,
@@ -259,10 +259,10 @@ export function acquireOrcadInstanceLock(
   }
   if (verdict !== null && verdict !== 'differs') {
     throw new OrcadInstanceLockError(
-      'orcad_instance_lock_held',
+      'karasd_instance_lock_held',
       `${describeLockHolder(existing)} (pid ${existing.pid}, started ` +
         `${existing.acquiredAt || 'unknown'}) already owns the data root ${dataRoot}. Stop it ` +
-        'before starting another, or use a different ORCA_USER_DATA.'
+        'before starting another, or use a different KARAS_USER_DATA.'
     )
   }
   reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
@@ -275,15 +275,15 @@ function possiblyReusedPidError(
   processName: (pid: number) => string | null
 ): OrcadInstanceLockError {
   const name = processName(existing.pid)
-  const holder = existing.role === 'desktop' ? 'the Orca desktop app' : 'orcad'
+  const holder = existing.role === 'desktop' ? 'the Karas desktop app' : 'karasd'
   return new OrcadInstanceLockError(
-    'orcad_instance_lock_held',
-    `The orcad instance lock at ${lockPath} names pid ${existing.pid}, which is still running ` +
+    'karasd_instance_lock_held',
+    `The karasd instance lock at ${lockPath} names pid ${existing.pid}, which is still running ` +
       `(as ${name ? `"${name}"` : 'an unknown program'}). This lock, written by ${holder} at ` +
-      `${existing.acquiredAt}, does not record which boot it came from, so Orca cannot tell ` +
+      `${existing.acquiredAt}, does not record which boot it came from, so Karas cannot tell ` +
       `whether that process is still ${holder} or an unrelated program that reused the PID. ` +
       `If you are sure ${holder} is not running for this data root, delete ${lockPath} and ` +
-      'try again, or use a different ORCA_USER_DATA.'
+      'try again, or use a different KARAS_USER_DATA.'
   )
 }
 

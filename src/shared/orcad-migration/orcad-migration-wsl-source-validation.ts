@@ -3,8 +3,8 @@ import type {
   OrcadMigrationManifest
 } from './orcad-migration-manifest'
 import {
-  MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES,
-  MAX_ORCAD_MIGRATION_REPOSITORIES,
+  MAX_KARASD_MIGRATION_FOLDER_WORKSPACES,
+  MAX_KARASD_MIGRATION_REPOSITORIES,
   boundedStringArray,
   requiredString
 } from './orcad-migration-manifest-fields'
@@ -15,11 +15,11 @@ export function parseLocalWslSource(
 ): OrcadMigrationLocalWslManifestSource {
   // A non-SSH source naming an SSH target could only be a confused or forged manifest.
   if (value.sshTargetId !== undefined) {
-    throw new Error('orcad_migration_manifest_source_invalid')
+    throw new Error('karasd_migration_manifest_source_invalid')
   }
   const generation = value.generation
   if (!Number.isSafeInteger(generation) || Number(generation) < 1) {
-    throw new Error('orcad_migration_manifest_source_generation_invalid')
+    throw new Error('karasd_migration_manifest_source_generation_invalid')
   }
   return {
     kind: 'local-wsl',
@@ -29,12 +29,12 @@ export function parseLocalWslSource(
       : { distroGuid: requiredString(value.distroGuid, 'source.distroGuid') }),
     scopeRepoIds: boundedStringArray(
       value.scopeRepoIds,
-      MAX_ORCAD_MIGRATION_REPOSITORIES,
+      MAX_KARASD_MIGRATION_REPOSITORIES,
       'source.scopeRepoIds_invalid'
     ),
     scopeFolderWorkspaceIds: boundedStringArray(
       value.scopeFolderWorkspaceIds,
-      MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES,
+      MAX_KARASD_MIGRATION_FOLDER_WORKSPACES,
       'source.scopeFolderWorkspaceIds_invalid'
     ),
     generation: Number(generation)
@@ -60,6 +60,6 @@ export function assertLocalWslScopeMatchesPayload(manifest: OrcadMigrationManife
     !sameIds(source.scopeRepoIds, payload.repositories) ||
     !sameIds(source.scopeFolderWorkspaceIds, payload.folderWorkspaces)
   ) {
-    throw new Error('orcad_migration_manifest_source_scope_mismatch')
+    throw new Error('karasd_migration_manifest_source_scope_mismatch')
   }
 }

@@ -2,9 +2,9 @@ import { once } from 'node:events'
 import { homedir } from 'node:os'
 import { app, ipcMain, shell } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
-import { spawnDetachedWithoutInheritance } from '@orca/process-host/isolated-detached-spawn'
+import { spawnDetachedWithoutInheritance } from '@karas/process-host/isolated-detached-spawn'
 import {
-  ORCA_UNINSTALL_STEPS,
+  KARAS_UNINSTALL_STEPS,
   type OrcaUninstallFinishAction,
   type OrcaUninstallPlan,
   type OrcaUninstallRunStepArgs
@@ -66,7 +66,7 @@ async function openWindowsUninstaller(appPath: string | null): Promise<void> {
   const uninstaller =
     process.platform === 'win32' && appPath ? await findWindowsUninstaller(appPath) : null
   if (!appPath || !uninstaller) {
-    throw new Error('The Orca uninstaller was not found.')
+    throw new Error('The Karas uninstaller was not found.')
   }
   const child = spawnDetachedWithoutInheritance({ program: uninstaller, args: [], cwd: appPath })
   child.unref()
@@ -89,7 +89,7 @@ export function registerOrcaUninstallHandlers(
   ipc.handle(
     'orcaUninstall:runStep',
     async (_event, args: OrcaUninstallRunStepArgs): Promise<OrcaUninstallPlan> => {
-      if (!ORCA_UNINSTALL_STEPS.includes(args?.step)) {
+      if (!KARAS_UNINSTALL_STEPS.includes(args?.step)) {
         throw new Error(`Unknown uninstall step: ${String(args?.step)}`)
       }
       const only = Array.isArray(args.only)

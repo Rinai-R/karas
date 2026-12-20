@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ORCAD_MOBILE_WEB_MANIFEST,
-  ORCAD_VERSION,
+  KARASD_MOBILE_WEB_MANIFEST,
+  KARASD_VERSION,
   orcadArtifactFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { orcadStandaloneArtifactFilenames } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
@@ -18,7 +18,7 @@ export function computeOrcadFullVersion(
   const filenames = standalone
     ? orcadStandaloneArtifactFilenames(
         target,
-        existsSync(join(artifactDir, ORCAD_MOBILE_WEB_MANIFEST))
+        existsSync(join(artifactDir, KARASD_MOBILE_WEB_MANIFEST))
           ? readOrcadMobileWebAssetFilenames(artifactDir)
           : null
       )
@@ -30,7 +30,7 @@ export function computeOrcadFullVersion(
         ? 'src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
         : 'src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
       throw new Error(
-        `orcad declares ${filename} in ${standalone ? 'STANDALONE_COMMON_FILES' : 'ORCAD_ARTIFACTS'} ` +
+        `karasd declares ${filename} in ${standalone ? 'STANDALONE_COMMON_FILES' : 'KARASD_ARTIFACTS'} ` +
           `but never emitted it. Add the build step, or drop it from ${manifestFile}.`
       )
     }
@@ -39,5 +39,5 @@ export function computeOrcadFullVersion(
   if (agentBrowserFilename && existsSync(join(artifactDir, agentBrowserFilename))) {
     hash.update(readFileSync(join(artifactDir, agentBrowserFilename)))
   }
-  return `${ORCAD_VERSION}+${hash.digest('hex').slice(0, 12)}`
+  return `${KARASD_VERSION}+${hash.digest('hex').slice(0, 12)}`
 }

@@ -170,8 +170,8 @@ export class JsonlRpcPeer {
     }
     const id =
       options.oversizedReply === 'reject'
-        ? `orca-optional-${this.idPrefix}-${++this.nextOptionalId}`
-        : `orca-${this.idPrefix}-${++this.nextId}`
+        ? `karas-optional-${this.idPrefix}-${++this.nextOptionalId}`
+        : `karas-${this.idPrefix}-${++this.nextId}`
     const controller = new AbortController()
     return new Promise((resolve, reject) => {
       const timer =

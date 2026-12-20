@@ -1,8 +1,8 @@
 import {
-  ORCAD_UPDATE_ADMISSION_FENCE_MS,
-  ORCAD_UPDATE_ADMISSION_STOP_BY_MS,
+  KARASD_UPDATE_ADMISSION_FENCE_MS,
+  KARASD_UPDATE_ADMISSION_STOP_BY_MS,
   type OrcadTerminalCensus,
-  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+  UNVERIFIABLE_KARASD_TERMINAL_CENSUS
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { OrcadTerminalCensusRequestOptions } from '../lifecycle/orcad-terminal-census-client'
 
@@ -19,7 +19,11 @@ export function updateTerminalCounts(
   return {
     countFirst: () => count(release),
     recountCensus: (admissionFenceId) =>
-      count({ ...release, closeAdmissionForMs: ORCAD_UPDATE_ADMISSION_FENCE_MS, admissionFenceId }),
+      count({
+        ...release,
+        closeAdmissionForMs: KARASD_UPDATE_ADMISSION_FENCE_MS,
+        admissionFenceId
+      }),
     releaseIncumbentAdmission: async (admissionFenceId) => {
       await count({ closeAdmissionForMs: 0, admissionFenceId })
     }
@@ -49,13 +53,13 @@ export async function runFencedStop<Stopped, Refused>(
   fence: FencedStop<Stopped, Refused>
 ): Promise<{ refused: Refused } | { stopped: Stopped }> {
   // Start the deadline before recount so it expires before the server's admission fence.
-  const stopBy = fence.now() + ORCAD_UPDATE_ADMISSION_STOP_BY_MS
+  const stopBy = fence.now() + KARASD_UPDATE_ADMISSION_STOP_BY_MS
   const { admissionFenceId } = fence
   const reopen = (): Promise<void> =>
     fence.releaseIncumbentAdmission(admissionFenceId).catch(() => {})
   const census = await fence
     .recountCensus(admissionFenceId)
-    .catch(() => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS)
+    .catch(() => UNVERIFIABLE_KARASD_TERMINAL_CENSUS)
   const refusal = fence.refuse(census)
   if (refusal !== null) {
     await reopen()

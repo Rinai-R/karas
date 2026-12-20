@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 
 import {
   type OrcadMigrationTerminalScrollbackSnapshot,
-  MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS,
-  MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
+  MAX_KARASD_MIGRATION_SCROLLBACK_SNAPSHOTS,
+  MAX_KARASD_MIGRATION_SCROLLBACK_TOTAL_BYTES
 } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
 import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
 import { TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
@@ -83,14 +83,14 @@ export function projectOrcadMigrationSessionScrollback(
       }
       if (!ref || !bytes || bytes.length > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {
         ;(leaveBehind ? leftBehindItems : blockedItems).push(
-          `saved terminal history Orca could not read for tab ${tabId}`
+          `saved terminal history Karas could not read for tab ${tabId}`
         )
         continue
       }
       if (
         leaveBehind &&
-        (snapshots.length + 1 > MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS ||
-          totalBytes + bytes.length > MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES)
+        (snapshots.length + 1 > MAX_KARASD_MIGRATION_SCROLLBACK_SNAPSHOTS ||
+          totalBytes + bytes.length > MAX_KARASD_MIGRATION_SCROLLBACK_TOTAL_BYTES)
       ) {
         leftBehindItems.push(`saved terminal history over the move's limit for tab ${tabId}`)
         continue
@@ -115,8 +115,8 @@ export function projectOrcadMigrationSessionScrollback(
   // Route both inline stores through snapshots; a few large panes would overflow the manifest.
   delete projected.localOnlyScrollbackByTabId
   if (
-    snapshots.length > MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS ||
-    totalBytes > MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
+    snapshots.length > MAX_KARASD_MIGRATION_SCROLLBACK_SNAPSHOTS ||
+    totalBytes > MAX_KARASD_MIGRATION_SCROLLBACK_TOTAL_BYTES
   ) {
     blockedItems.push('more saved terminal history than one move carries: close some terminal tabs')
   }
@@ -137,10 +137,10 @@ export function readOrcadMigrationSourceScrollbackChunk(args: {
 }): { bytesBase64: string; totalBytes: number; eof: boolean } {
   const bytes = findSnapshotBytes(args.state, args.descriptor, args.storage, args.retained)
   if (!bytes) {
-    throw new Error('orcad_migration_source_snapshot_changed')
+    throw new Error('karasd_migration_source_snapshot_changed')
   }
   if (!Number.isSafeInteger(args.offset) || args.offset < 0 || args.offset > bytes.length) {
-    throw new Error('orcad_migration_source_snapshot_offset_invalid')
+    throw new Error('karasd_migration_source_snapshot_offset_invalid')
   }
   const end = Math.min(bytes.length, args.offset + args.length)
   return {

@@ -21,8 +21,8 @@ describe('a stopped-server deferral on a plain connect', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot is read only for a policy refusal.
       {} as never,
       {
-        code: 'orcad_update_terminal_census_unavailable',
-        reason: 'orcad v1 is not running and could not be started',
+        code: 'karasd_update_terminal_census_unavailable',
+        reason: 'karasd v1 is not running and could not be started',
         fullVersion: 'v2',
         forceable: true
       },
@@ -41,7 +41,7 @@ describe('a stopped-server deferral on a plain connect', () => {
     await expect(manager.ensure('Ubuntu')).rejects.toThrow()
     const failed = published.find((status) => status.state === 'failed')
     expect(failed?.state === 'failed' ? failed.deferredUpdate : undefined).toMatchObject({
-      code: 'orcad_update_terminal_census_unavailable',
+      code: 'karasd_update_terminal_census_unavailable',
       forceable: true,
       incumbentVersion: 'v1',
       incumbentStopped: true

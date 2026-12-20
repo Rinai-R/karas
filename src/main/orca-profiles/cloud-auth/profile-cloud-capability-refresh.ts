@@ -52,7 +52,7 @@ export async function refreshCurrentOrcaProfileAuth(
           (session.identity.userId !== cloud.userId ||
             session.identity.cloudProfileId !== cloud.cloudProfileId)
         ) {
-          throw new Error('orca_cloud_identity_changed_during_capability_refresh')
+          throw new Error('karas_cloud_identity_changed_during_capability_refresh')
         }
         // Take the ticket after refresh because refreshing may relink the session.
         ticket = takeCloudSessionTicket(active.profile.id, userDataPath)
@@ -68,7 +68,7 @@ export async function refreshCurrentOrcaProfileAuth(
       (refresh.cloud.userId !== cloud.userId ||
         refresh.cloud.cloudProfileId !== cloud.cloudProfileId)
     ) {
-      throw new Error('orca_cloud_identity_changed_during_capability_refresh')
+      throw new Error('karas_cloud_identity_changed_during_capability_refresh')
     }
     const list = commitCloudSessionCapabilities(active.profile.id, userDataPath, ticket, refresh)
     if (!list) {

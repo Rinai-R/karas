@@ -21,7 +21,7 @@ import { keptForBridgedTerminals, relayTerminalReason } from './ssh-host-server-
 import { deferred, setupFailed } from './ssh-host-server-setup-outcome'
 import {
   classifyOrcadHostUnavailable,
-  ORCAD_TUNNEL_UNAVAILABLE_REASON
+  KARASD_TUNNEL_UNAVAILABLE_REASON
 } from '../../orcad/diagnostics/orcad-host-unavailable'
 import {
   decidedEvent,
@@ -134,15 +134,15 @@ async function decide(
     } catch (error) {
       // Before staging only: once remote state exists, destination evidence must resolve it.
       if (
-        classifyOrcadHostUnavailable(error) === ORCAD_TUNNEL_UNAVAILABLE_REASON &&
+        classifyOrcadHostUnavailable(error) === KARASD_TUNNEL_UNAVAILABLE_REASON &&
         deps.isFencedBeforeStaging(target)
       ) {
         await deps.releaseUnreachableSetup(target)
-        deps.recordUnavailable(target, ORCAD_TUNNEL_UNAVAILABLE_REASON)
+        deps.recordUnavailable(target, KARASD_TUNNEL_UNAVAILABLE_REASON)
         return {
           route: 'unserved',
-          reason: 'orcad_unavailable',
-          detail: ORCAD_TUNNEL_UNAVAILABLE_REASON
+          reason: 'karasd_unavailable',
+          detail: KARASD_TUNNEL_UNAVAILABLE_REASON
         }
       }
       throw error
@@ -175,10 +175,10 @@ async function decide(
   const recorded = deps.recordedUnavailable(target)
   if (recorded) {
     trace.recorded = true
-    return { route: 'unserved', reason: 'orcad_unavailable', detail: recorded }
+    return { route: 'unserved', reason: 'karasd_unavailable', detail: recorded }
   }
   if (!deps.hasTemplate()) {
-    return { route: 'unserved', reason: 'orcad_unavailable', detail: 'artifacts_unavailable' }
+    return { route: 'unserved', reason: 'karasd_unavailable', detail: 'artifacts_unavailable' }
   }
   if (deps.isEmptyHost(target)) {
     try {
@@ -242,7 +242,7 @@ async function afterDeploy(
   if (result.outcome !== 'already-current') {
     return { route: 'managed', environmentId }
   }
-  // Another Orca version may serve it; only the now-paired server can say whether it may update.
+  // Another Karas version may serve it; only the now-paired server can say whether it may update.
   const update = await checkManagedServerUpdate(target, environmentId, deps, () =>
     deps.progress(target, 'updating')
   )
@@ -269,7 +269,7 @@ async function afterConversion(
     case 'deferred':
       return deferred(target, deps, result, false)
     case 'refused':
-      if (result.code === 'orcad_migration_terminals') {
+      if (result.code === 'karasd_migration_terminals') {
         return { route: 'unserved', reason: relayTerminalReason(result.verdict) }
       }
       return {

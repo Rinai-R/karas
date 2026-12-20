@@ -76,7 +76,7 @@ function subtractCloseIntents(
   )
   const destinationEnvironmentId = manifest.destinationEnvironmentId
   if (!destinationEnvironmentId) {
-    throw new Error('orcad_migration_source_close_intent_destination_invalid')
+    throw new Error('karasd_migration_source_close_intent_destination_invalid')
   }
   for (const intent of captured) {
     const expected = serializeOrcadMigrationValue({
@@ -95,10 +95,10 @@ function subtractCloseIntents(
       if (existing && serializeOrcadMigrationValue(existing) === expected) {
         continue
       }
-      throw new Error('orcad_migration_source_close_intent_changed')
+      throw new Error('karasd_migration_source_close_intent_changed')
     }
     if (serializeOrcadMigrationValue(sourceEntries[sourceIndex]) !== expected) {
-      throw new Error('orcad_migration_source_close_intent_changed')
+      throw new Error('karasd_migration_source_close_intent_changed')
     }
     sourceEntries.splice(sourceIndex, 1)
     if (sourceEntries.length === 0) {
@@ -108,12 +108,12 @@ function subtractCloseIntents(
     }
     if (existing) {
       if (serializeOrcadMigrationValue(existing) !== expected) {
-        throw new Error('orcad_migration_close_intent_destination_conflict')
+        throw new Error('karasd_migration_close_intent_destination_conflict')
       }
       continue
     }
     if (destinationEntries.length >= MAX_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS) {
-      throw new Error('orcad_migration_close_intent_destination_capacity_exceeded')
+      throw new Error('karasd_migration_close_intent_destination_capacity_exceeded')
     }
     destinationEntries.push({
       browserPageId: intent.browserPageId,

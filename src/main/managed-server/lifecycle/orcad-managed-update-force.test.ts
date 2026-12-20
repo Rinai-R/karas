@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { emptyOrcadActivationRecord } from '../activation/orcad-activation-record'
-import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
+import { CURRENT_KARASD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../activation/orcad-update-plan'
 import { managedOrcadUpdateForce } from './orcad-managed-update-decision'
 
-// What a released orcad answers when its daemon never started: no session or in-process count.
+// What a released karasd answers when its daemon never started: no session or in-process count.
 const OLDER_SERVER_UNCOUNTED: OrcadTerminalCensus = {
   liveSessions: null,
   startedSinceActivation: null,
@@ -18,8 +18,8 @@ function planWith(force: ReturnType<typeof managedOrcadUpdateForce>) {
     record: { ...emptyOrcadActivationRecord(), active: 'v1' },
     candidateVersion: 'v2',
     census: OLDER_SERVER_UNCOUNTED,
-    candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
-    // The candidate proved no daemon alive: the only terminals left run inside orcad.
+    candidateDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL,
+    // The candidate proved no daemon alive: the only terminals left run inside karasd.
     hostDaemonProtocols: [],
     force
   })

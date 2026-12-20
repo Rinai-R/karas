@@ -1,7 +1,7 @@
 const { execFileSync } = require('node:child_process')
 const { basename, resolve } = require('node:path')
 const {
-  ORCAD_TEMPLATE_MANIFEST_FILENAME
+  KARASD_TEMPLATE_MANIFEST_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const {
   isOrcadTemplateRequired
@@ -10,7 +10,7 @@ const {
   listOrcadTemplateResourcePaths
 } = require('../../orcad-distribution/template/verify-packaged-orcad-template.cjs')
 
-const ORCAD_TEMPLATE_MANIFEST_ARCHIVE_PATH = `resources/orcad-template/${ORCAD_TEMPLATE_MANIFEST_FILENAME}`
+const KARASD_TEMPLATE_MANIFEST_ARCHIVE_PATH = `resources/karasd-template/${KARASD_TEMPLATE_MANIFEST_FILENAME}`
 
 // Codecs compiled into nsis-resources 3.4.1's nsis7z.dll (excludes 7-Zip 23+ ARM64/RISCV).
 const NSIS_DECODABLE_7Z_CODECS = new Set([
@@ -94,7 +94,7 @@ function findUnsupportedNsis7zEntries(entries) {
   return unsupported
 }
 
-/** Computes every installer-relative `resources/...` path referenced by `orcad-template.json`. */
+/** Computes every installer-relative `resources/...` path referenced by `karasd-template.json`. */
 function expectedOrcadTemplatePayloadPaths(manifest) {
   return listOrcadTemplateResourcePaths(manifest).map((relPath) => `resources/${relPath}`)
 }
@@ -135,12 +135,12 @@ async function verifyWindowsInstallerArchive(installerPath, options = {}) {
   }
 
   const fileByPath = new Map(fileEntries.map((entry) => [entry.path, entry]))
-  const manifestEntry = fileByPath.get(ORCAD_TEMPLATE_MANIFEST_ARCHIVE_PATH)
+  const manifestEntry = fileByPath.get(KARASD_TEMPLATE_MANIFEST_ARCHIVE_PATH)
   let checkedTemplatePaths = 0
   if (!manifestEntry) {
     if (isOrcadTemplateRequired(env)) {
       throw new Error(
-        `[verify-windows-installer-archive] ${basename(installerPath)} is missing ${ORCAD_TEMPLATE_MANIFEST_ARCHIVE_PATH}`
+        `[verify-windows-installer-archive] ${basename(installerPath)} is missing ${KARASD_TEMPLATE_MANIFEST_ARCHIVE_PATH}`
       )
     }
   } else {
@@ -162,14 +162,14 @@ async function verifyWindowsInstallerArchive(installerPath, options = {}) {
         .join('\n')
       const suffix = missing.length > 10 ? `\n  ... and ${missing.length - 10} more` : ''
       throw new Error(
-        `[verify-windows-installer-archive] ${basename(installerPath)} is missing ${missing.length} file(s) listed in ${ORCAD_TEMPLATE_MANIFEST_FILENAME}:\n${sample}${suffix}`
+        `[verify-windows-installer-archive] ${basename(installerPath)} is missing ${missing.length} file(s) listed in ${KARASD_TEMPLATE_MANIFEST_FILENAME}:\n${sample}${suffix}`
       )
     }
     checkedTemplatePaths = expectedPaths.length
   }
 
   const templateNote =
-    checkedTemplatePaths > 0 ? ` and ${checkedTemplatePaths} orcad-template path(s)` : ''
+    checkedTemplatePaths > 0 ? ` and ${checkedTemplatePaths} karasd-template path(s)` : ''
   console.log(
     `[verify-windows-installer-archive] OK — verified ${fileEntries.length} NSIS payload file(s)${templateNote}`
   )

@@ -1,7 +1,7 @@
 import { access } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { forkProcess, type ForkSpec } from '@orca/process-host/fork-process'
-import { spawnProcess } from '@orca/process-host'
+import { forkProcess, type ForkSpec } from '@karas/process-host/fork-process'
+import { spawnProcess } from '@karas/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { resolveRustPtyHostBinary } from '../../pty/rust-pty-host/rust-pty-binary-path'
@@ -12,10 +12,10 @@ import {
 } from '../../../shared/runtime/bun-compiled-executable'
 import {
   deleteEnvKeys,
-  ORCA_APP_RESOURCES_PATH_ENV
+  KARAS_APP_RESOURCES_PATH_ENV
 } from '../../../shared/runtime/install-sibling-require'
 import {
-  ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV,
+  KARAS_DESKTOP_BUN_AOT_RUNTIME_ENV,
   resolveDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import {
@@ -74,7 +74,7 @@ export type DaemonChildSpawnOptions = {
   startupTimeoutMs?: number
   /** Linux: the helper that execs the outermost command with only stdio and the IPC fd. */
   fdClosingExec?: string
-  /** Resolved `orca-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
+  /** Resolved `karas-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
   rustPtyHostBin?: string
   /** Opt out of the desktop Bun AOT binary (used by fail-open fallback when AOT startup fails). */
   disableDesktopBunAot?: boolean
@@ -130,7 +130,7 @@ export async function resolveAotDaemonRustPtyHostBin(
       dirname(relocatedExecPath),
       'resources',
       'bin',
-      'orca-terminal-host.exe'
+      'karas-terminal-host.exe'
     )
     try {
       await access(relocatedBin)
@@ -202,15 +202,15 @@ export function spawnDaemonChildProcess(
     ...(isBunCompiledExecutable() && !internalChild ? { BUN_BE_BUN: '1' } : {}),
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
-    ORCA_USER_DATA_PATH: userDataPath,
-    ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
-      ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
+    KARAS_USER_DATA_PATH: userDataPath,
+    ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.KARAS_TERMINAL_HOST_BIN
+      ? { KARAS_TERMINAL_HOST_BIN: options.rustPtyHostBin }
       : {}),
-    ...(appResourcesPath && !process.env[ORCA_APP_RESOURCES_PATH_ENV]
-      ? { [ORCA_APP_RESOURCES_PATH_ENV]: appResourcesPath }
+    ...(appResourcesPath && !process.env[KARAS_APP_RESOURCES_PATH_ENV]
+      ? { [KARAS_APP_RESOURCES_PATH_ENV]: appResourcesPath }
       : {})
   }
-  deleteEnvKeys(daemonEnv, [ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV])
+  deleteEnvKeys(daemonEnv, [KARAS_DESKTOP_BUN_AOT_RUNTIME_ENV])
   if (isBunStandaloneRuntime() || desktopAotRuntime !== null) {
     deleteEnvKeys(daemonEnv, internalChild ? ['BUN_OPTIONS', 'BUN_BE_BUN'] : ['BUN_OPTIONS'])
   }
@@ -229,7 +229,7 @@ export function spawnDaemonChildProcess(
       ...childOptions,
       modulePath: forkEntryPath,
       args: scriptArgs,
-      // Keep the byte-identical Orca.exe outside the updater's kill zone.
+      // Keep the byte-identical Karas.exe outside the updater's kill zone.
       ...(relocatedExecPath ? { execPath: relocatedExecPath } : {}),
       execArgv: [...process.execArgv, ...daemonV8Flags],
       env: daemonEnv

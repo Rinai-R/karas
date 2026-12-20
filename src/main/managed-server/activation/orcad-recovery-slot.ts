@@ -2,7 +2,7 @@
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadActivationExpectation } from './orcad-activation-gate'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
+import { KARASD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import { readRemoteOrcadBuildHash } from '../install/orcad-remote-build-hash'
 import {
@@ -34,7 +34,7 @@ import {
   type OrcadInitialActivationAdmission
 } from './orcad-initial-activation-admission'
 
-export const ORCAD_SLOT_STOP_WAIT_SECONDS = 20
+export const KARASD_SLOT_STOP_WAIT_SECONDS = 20
 
 export type OrcadSlotOptions = OrcadRemoteExecTarget & {
   remoteHome: string
@@ -54,7 +54,7 @@ function expectation(identity: OrcadSlotIdentity): OrcadActivationExpectation {
 }
 
 export function orcadSlotDir(options: OrcadSlotOptions, version: string): string {
-  return computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, version)
+  return computeRemoteInstallDir(KARASD_INSTALL_MODEL, options.remoteHome, version)
 }
 
 /** Hash installed bytes so readiness must prove the same build. */
@@ -107,13 +107,13 @@ export async function ensureOrcadSlotServing(
   if (!orcadLivenessProvenExited(liveness)) {
     throw new OrcadActiveReadinessError(
       'unverifiable',
-      `orcad ${identity.version} process state is unverifiable.`
+      `karasd ${identity.version} process state is unverifiable.`
     )
   }
   return await launchOrcadSlot(options, identity)
 }
 
-/** orcad refused the data root to a live owner that still holds it, so retrying cannot succeed. Usually one this app didn't start; an orphan of ours is stopped the same way. */
+/** karasd refused the data root to a live owner that still holds it, so retrying cannot succeed. Usually one this app didn't start; an orphan of ours is stopped the same way. */
 async function withHeldDataRootCode(
   options: OrcadSlotOptions,
   identity: OrcadSlotIdentity,
@@ -127,7 +127,7 @@ async function withHeldDataRootCode(
     return error
   }
   try {
-    // orcad.log is append-only, so the refusal may predate this launch; the owner it named must still be live
+    // karasd.log is append-only, so the refusal may predate this launch; the owner it named must still be live
     // with the same start timestamp so a recycled decimal PID cannot be misattributed.
     const admission = await dataRootOwnerAdmission(options, identity.remoteDir)
     if (admission.decision !== 'defer' || admission.livePid !== owner.pid) {
@@ -155,8 +155,8 @@ export async function stopOrcadSlot(
         options.host,
         remoteDir,
         justLaunched
-          ? { waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS, justLaunched: true }
-          : { waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS, nodePath: options.nodePath }
+          ? { waitSeconds: KARASD_SLOT_STOP_WAIT_SECONDS, justLaunched: true }
+          : { waitSeconds: KARASD_SLOT_STOP_WAIT_SECONDS, nodePath: options.nodePath }
       )
     )
   )
@@ -192,7 +192,7 @@ export async function quiesceInterruptedOrcadSlot(
     if (!orcadLivenessProvenExited(other)) {
       throw new OrcadActiveReadinessError(
         'unverifiable',
-        `orcad ${version ?? 'candidate'} (${stopped}) and ${otherSlot.version} (${other}) cannot both be ` +
+        `karasd ${version ?? 'candidate'} (${stopped}) and ${otherSlot.version} (${other}) cannot both be ` +
           'ruled out as owners of the shared state; it was not replaced.'
       )
     }
@@ -203,7 +203,7 @@ export async function quiesceInterruptedOrcadSlot(
   if (!exited) {
     throw new OrcadActiveReadinessError(
       'unverifiable',
-      `orcad ${version ?? 'candidate'} could not be confirmed stopped (${stopped}); replacing its state would be unsafe.`
+      `karasd ${version ?? 'candidate'} could not be confirmed stopped (${stopped}); replacing its state would be unsafe.`
     )
   }
   return 'exited'
@@ -226,7 +226,7 @@ export async function dataRootOwnerAdmission(
   )
 }
 
-/** A dead `.orcad-pid` can name an older launcher's shell; the data-root owner records must be clear too. */
+/** A dead `.karasd-pid` can name an older launcher's shell; the data-root owner records must be clear too. */
 export async function slotProvenStopped(
   options: OrcadSlotOptions,
   remoteDir: string,

@@ -53,7 +53,7 @@ const EDGE_KINDS: Record<string, QuestionEdge['kind'] | undefined> = {
   E12: 'mail'
 }
 const STOPPED: readonly PartyState[] = ['closed', 'paused', 'deleted']
-/** The receivers' chats, by Orca session id. */
+/** The receivers' chats, by Karas session id. */
 const SESSIONS = Array.from(
   { length: RECEIVERS },
   (_, i) => `00000000-0000-4000-8000-00000000000${i}`
@@ -101,7 +101,7 @@ class World {
   }
 
   mailbox(index: number): string {
-    return `orca_session_id:${session(index)}`
+    return `karas_session_id:${session(index)}`
   }
   /** Every mailbox a receiver reads: the coordinator also reads the Run's while bound. */
   mailboxesOf(index: number): string[] {
@@ -140,7 +140,7 @@ class World {
       }
       const chat = mailbox.startsWith('dispatch:')
         ? `W-${mailbox.slice('dispatch:'.length)}`
-        : mailbox.slice('orca_session_id:'.length)
+        : mailbox.slice('karas_session_id:'.length)
       return this.receiving(chat) ? chat : null
     },
     chatHandingOver: (mailbox) => this.handing.some((mail) => mail.mailbox === mailbox),
@@ -264,7 +264,7 @@ class World {
     const row = {
       mailbox_handle: message.to_handle,
       message_id: id,
-      session_id: message.to_handle.replace(/^orca_session_id:|^dispatch:/, ''),
+      session_id: message.to_handle.replace(/^karas_session_id:|^dispatch:/, ''),
       operation_id: `op-${this.seq++}`,
       minted_at_ms: 1_700_000_000_000
     }
@@ -352,7 +352,7 @@ class World {
           depth: 1,
           record: '{}',
           message: {
-            from: 'orca_session_id:asker',
+            from: 'karas_session_id:asker',
             to: this.mailbox(op.to),
             subject: 'q',
             type: 'question'
@@ -383,7 +383,7 @@ class World {
         const to = worker
           ? `dispatch:${worker.dispatchId}`
           : this.mailbox(op.op === 'status' ? op.to % 2 : 0)
-        const mail = this.db.insertMessage({ from: 'orca_session_id:asker', to, subject: 'fyi' })
+        const mail = this.db.insertMessage({ from: 'karas_session_id:asker', to, subject: 'fyi' })
         this.pending.push({ id: mail.id, mailbox: to })
         return
       }
@@ -559,7 +559,7 @@ class World {
         }
         // A chat worker: its Dispatch names its session.
         this.db.db
-          .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+          .prepare('UPDATE dispatch_contexts SET assignee_karas_session_id = ? WHERE id = ?')
           .run(`W-${worker.dispatchId}`, worker.dispatchId)
         worker.state = 'running'
         this.db.markWorkerDispatchReady(worker.dispatchId)
@@ -592,7 +592,7 @@ class World {
         this.pending = this.pending.filter((m) => m.mailbox !== `dispatch:${worker.dispatchId}`)
         if (
           op.failed ||
-          !this.db.getDispatchContextById(worker.dispatchId)?.assignee_orca_session_id
+          !this.db.getDispatchContextById(worker.dispatchId)?.assignee_karas_session_id
         ) {
           this.db.failDispatch(worker.dispatchId, 'worker exited', { workerProcessExited: true })
         } else {

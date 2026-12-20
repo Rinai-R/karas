@@ -112,7 +112,7 @@ function makeUpgradedStore(onFlush?: () => void) {
 
 describe('migrated folder workspace startup reconciliation', () => {
   it('heals orphaned local folder sessions from real SQLite and stays idle on clean startups', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-rekey-reconcile-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-rekey-reconcile-'))
     tempDirs.push(dir)
     const seeded = await openTestAgentSessionRecordStore(dir)
     await seeded.reserveOwner({
@@ -167,7 +167,7 @@ describe('migrated folder workspace startup reconciliation', () => {
   })
 
   it('blocks upgrade pre-check when the persisted SQLite store is from a newer build', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-rekey-ro-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-rekey-ro-'))
     tempDirs.push(dir)
     const seeded = await openTestAgentSessionRecordStore(dir)
     await seeded.reserveOwner({

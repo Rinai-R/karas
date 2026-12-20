@@ -39,7 +39,7 @@ const CONNECTOR_DISPATCHES_SQL = `
     FROM json_each(?1) s
     JOIN dispatch_contexts d ON d.rowid IN (
       SELECT rowid FROM dispatch_contexts
-       WHERE creator_orca_session_id = s.value
+       WHERE creator_karas_session_id = s.value
        ORDER BY rowid DESC LIMIT ?2
     )
    WHERE d.creator_turn_source = 'connector'`

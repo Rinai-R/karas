@@ -22,7 +22,7 @@ import { ORCHESTRATION_REPLY_METHOD } from '../messaging/reply-method'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { botChat, receiveBotHomeMail } from './sending-bot-turn.test-fixture'
 
-const CHAT_ON_B = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+const CHAT_ON_B = 'karas_session_id:22222222-2222-4222-8222-222222222222'
 
 type Side = { db: OrchestrationDb; runtime: OrcaRuntimeService; dispatcher: RpcDispatcher }
 
@@ -85,7 +85,7 @@ describe('cross-machine peer replies for bot group members', () => {
   }
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-peer-mail-group-'))
+    dir = mkdtempSync(join(tmpdir(), 'karas-peer-mail-group-'))
     b = openSide('b', 'Build Box')
     a = openSide('a', "Jinwoo's Mac", transport)
   })
@@ -103,9 +103,9 @@ describe('cross-machine peer replies for bot group members', () => {
     const groupSessionId = testOrcaSessionId(
       'bot-group-member-f76d45a0-bb2f-49e8-a2b1-6614ea1ae48c'
     )
-    const groupAddress = `orca_session_id:${groupSessionId}`
+    const groupAddress = `karas_session_id:${groupSessionId}`
     const sender = botChat('Scout', groupSessionId)
-    receiveBotHomeMail(b.runtime, botChat('Docs', CHAT_ON_B.slice('orca_session_id:'.length)), {
+    receiveBotHomeMail(b.runtime, botChat('Docs', CHAT_ON_B.slice('karas_session_id:'.length)), {
       others: [sender.record]
     })
     vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
@@ -171,7 +171,7 @@ describe('cross-machine peer replies for bot group members', () => {
     const replyCaller = {
       address: CHAT_ON_B,
       terminalHandle: null,
-      orcaSessionId: CHAT_ON_B.slice('orca_session_id:'.length),
+      orcaSessionId: CHAT_ON_B.slice('karas_session_id:'.length),
       paneKey: null
     } as unknown as OrchestrationSessionCaller
     await ORCHESTRATION_REPLY_METHOD.handler(

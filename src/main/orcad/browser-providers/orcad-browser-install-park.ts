@@ -73,7 +73,7 @@ async function watchWindowsInstallLock(
   }
 }
 
-/** Open the async Windows NSIS install lock for orcad's browser sidecar; null off Windows. */
+/** Open the async Windows NSIS install lock for karasd's browser sidecar; null off Windows. */
 export function openWindowsBrowserInstallPark(input: {
   env?: NodeJS.ProcessEnv
   platform?: NodeJS.Platform
@@ -161,7 +161,7 @@ export function watchOrcadBrowserInstallPark(
 
   const run = (operation: () => Promise<void>): void => {
     inFlight = operation()
-      .catch((error: unknown) => log('[orcad] Browser install park step failed:', error))
+      .catch((error: unknown) => log('[karasd] Browser install park step failed:', error))
       .finally(() => {
         inFlight = null
         if (recheckAfterInFlight && !closed) {
@@ -259,7 +259,7 @@ export function watchOrcadBrowserInstallPark(
       return
     }
     activeTick = step()
-      .catch((error: unknown) => log('[orcad] Browser install park check failed:', error))
+      .catch((error: unknown) => log('[karasd] Browser install park check failed:', error))
       .finally(() => {
         activeTick = null
         if (pendingRecheck && !closed) {

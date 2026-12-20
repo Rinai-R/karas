@@ -21,7 +21,7 @@ type DeferredEnqueue = {
 
 const TOKEN_A = 'token-a'
 const TOKEN_B = 'token-b'
-const USER_DATA_PATH = '/tmp/orca-throttle-unit-test'
+const USER_DATA_PATH = '/tmp/karas-throttle-unit-test'
 const SELECTOR = 'env-1'
 const SUCCESS: EnvironmentStoreSuccess = { operation: 'markEnvironmentUsed', value: undefined }
 

@@ -6,9 +6,9 @@ import {
 } from '../../ssh/legacy-relay/endpoints/relay-install-artifacts'
 import {
   orcadArtifactFilenames,
-  ORCAD_INSTALL_COMPLETE_FILENAME,
-  ORCAD_RUNTIMES_DIRNAME,
-  ORCAD_VERSION_FILENAME
+  KARASD_INSTALL_COMPLETE_FILENAME,
+  KARASD_RUNTIMES_DIRNAME,
+  KARASD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneArtifactFilenames } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts'
 import {
@@ -16,7 +16,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 
-type RemoteInstallModelId = 'relay' | 'orcad'
+type RemoteInstallModelId = 'relay' | 'karasd'
 
 export type RemoteInstallModel = {
   readonly id: RemoteInstallModelId
@@ -33,32 +33,32 @@ export type RemoteInstallModel = {
 export const RELAY_INSTALL_MODEL: RemoteInstallModel = {
   id: 'relay',
   dirPrefix: 'relay',
-  nativeDepsPackageName: 'orca-relay',
+  nativeDepsPackageName: 'karas-relay',
   versionFilename: RELAY_VERSION_FILENAME,
   installCompleteFilename: RELAY_INSTALL_COMPLETE_FILENAME,
   requiredArtifacts: (host) => relayArtifactFilenames(isWindowsRemoteHost(host))
 }
 
-export const ORCAD_INSTALL_MODEL: RemoteInstallModel = {
-  id: 'orcad',
-  dirPrefix: 'orcad',
-  nativeDepsPackageName: 'orca-orcad',
-  versionFilename: ORCAD_VERSION_FILENAME,
-  installCompleteFilename: ORCAD_INSTALL_COMPLETE_FILENAME,
-  // Pass the full target when known so non-compat Linux glibc slots require bin/orca-terminal-host.
+export const KARASD_INSTALL_MODEL: RemoteInstallModel = {
+  id: 'karasd',
+  dirPrefix: 'karasd',
+  nativeDepsPackageName: 'karas-karasd',
+  versionFilename: KARASD_VERSION_FILENAME,
+  installCompleteFilename: KARASD_INSTALL_COMPLETE_FILENAME,
+  // Pass the full target when known so non-compat Linux glibc slots require bin/karas-terminal-host.
   requiredArtifacts: (host, target) =>
     orcadArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
-export const ORCAD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
-  ...ORCAD_INSTALL_MODEL,
+export const KARASD_STANDALONE_INSTALL_MODEL: RemoteInstallModel = {
+  ...KARASD_INSTALL_MODEL,
   requiredArtifacts: (host, target) =>
     orcadStandaloneArtifactFilenames(target ?? `${host.os}-${host.arch}`, [])
 }
 
 export const REMOTE_INSTALL_MODELS: readonly RemoteInstallModel[] = [
   RELAY_INSTALL_MODEL,
-  ORCAD_INSTALL_MODEL
+  KARASD_INSTALL_MODEL
 ]
 
 // This pattern also runs in awk ERE and PowerShell; use their shared [0-9] syntax.
@@ -95,7 +95,7 @@ export function remoteInstallListingRegexSource(model: RemoteInstallModel): stri
 }
 
 export function remoteInstallDirOwner(dirName: string): RemoteInstallDirOwner | null {
-  if (dirName === ORCAD_RUNTIMES_DIRNAME) {
+  if (dirName === KARASD_RUNTIMES_DIRNAME) {
     return 'runtimes'
   }
   for (const model of REMOTE_INSTALL_MODELS) {
@@ -116,7 +116,7 @@ type RemoteInstallDirOwner = RemoteInstallModelId | 'runtimes'
 type RemoteInstallInventory = Record<RemoteInstallDirOwner | 'unknown', string[]>
 
 export function inventoryRemoteInstallDirs(dirNames: readonly string[]): RemoteInstallInventory {
-  const inventory: RemoteInstallInventory = { relay: [], orcad: [], runtimes: [], unknown: [] }
+  const inventory: RemoteInstallInventory = { relay: [], karasd: [], runtimes: [], unknown: [] }
   for (const name of dirNames) {
     const owner = remoteInstallDirOwner(name)
     if (owner) {

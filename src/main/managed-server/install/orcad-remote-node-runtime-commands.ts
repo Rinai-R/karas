@@ -6,9 +6,9 @@ import {
   type NodeRuntimeTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
 import {
-  ORCAD_NODE_RUNTIME_DIR_PREFIX,
-  ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE,
-  ORCAD_RUNTIMES_DIRNAME
+  KARASD_NODE_RUNTIME_DIR_PREFIX,
+  KARASD_NODE_RUNTIME_POSIX_EXECUTABLE,
+  KARASD_RUNTIMES_DIRNAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { remoteSha256Command } from './remote-sha256-command'
@@ -41,14 +41,14 @@ export function nodeRuntimeStoreDir(
   expectedExecutableSha256?: string
 ): string {
   if (expectedExecutableSha256 !== undefined && !/^[a-f0-9]{64}$/.test(expectedExecutableSha256)) {
-    throw new Error('Invalid SHA-256 for the Orca Node runtime.')
+    throw new Error('Invalid SHA-256 for the Karas Node runtime.')
   }
   const sha256 = expectedExecutableSha256 ?? pinnedNodeRuntimeAsset(target).executableSha256
   return joinRemotePath(
     host,
     storeParent,
-    ORCAD_RUNTIMES_DIRNAME,
-    `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${sha256}`
+    KARASD_RUNTIMES_DIRNAME,
+    `${KARASD_NODE_RUNTIME_DIR_PREFIX}${sha256}`
   )
 }
 
@@ -62,7 +62,7 @@ export function remoteNodeRuntimeDir(
 }
 
 export function posixNodeRuntimeExecutable(host: RemoteHostPlatform, runtimeDir: string): string {
-  return joinRemotePath(host, runtimeDir, ...ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/'))
+  return joinRemotePath(host, runtimeDir, ...KARASD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/'))
 }
 
 /** Detect noexec stores before downloading or uploading the archive. */
@@ -72,9 +72,9 @@ export function createExecProbedStageCommand(host: RemoteHostPlatform, stageDir:
   return (
     // Upload diagnoses full disks if this probe cannot be written.
     `mkdir -p ${stage} && { if printf '#!/bin/sh\\necho ok\\n' > ${probe} 2>/dev/null && chmod 700 ${probe}; then ` +
-    `orca_x=$(${probe} 2>&1); orca_x_status=$?; rm -f ${probe}; ` +
-    `[ "$orca_x_status" = 0 ] || { echo ${REMOTE_NODE_RUNTIME_NOEXEC}; ` +
-    `echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$orca_x_status"; printf '%s\\n' "$orca_x" | head -c 2000; }; ` +
+    `karas_x=$(${probe} 2>&1); karas_x_status=$?; rm -f ${probe}; ` +
+    `[ "$karas_x_status" = 0 ] || { echo ${REMOTE_NODE_RUNTIME_NOEXEC}; ` +
+    `echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$karas_x_status"; printf '%s\\n' "$karas_x" | head -c 2000; }; ` +
     `else rm -f ${probe}; fi; }`
   )
 }
@@ -114,14 +114,14 @@ export function remoteNodeRuntimePresentCommand(
     return windowsNodeRuntimePresentCommand(runtimeDir, run)
   }
   const executable = quotePosixShell(
-    joinRemotePath(host, runtimeDir, ...ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/'))
+    joinRemotePath(host, runtimeDir, ...KARASD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/'))
   )
   const verified = quotePosixShell(joinRemotePath(host, runtimeDir, VERIFIED_MARKER))
   const ready = run
-    ? `{ orca_rt_out=$(${executable} --version 2>&1); orca_rt_status=$?; ` +
-      `if [ "$orca_rt_status" -eq 0 ] && [ "$orca_rt_out" = ${quotePosixShell(`v${expectedNodeVersion}`)} ]; then echo ${REMOTE_NODE_RUNTIME_READY}; ` +
-      `else echo ${REMOTE_NODE_RUNTIME_SELFTEST_FAILED}; echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$orca_rt_status"; ` +
-      `printf '%s\\n' "$orca_rt_out" | head -c 4000; fi; }`
+    ? `{ karas_rt_out=$(${executable} --version 2>&1); karas_rt_status=$?; ` +
+      `if [ "$karas_rt_status" -eq 0 ] && [ "$karas_rt_out" = ${quotePosixShell(`v${expectedNodeVersion}`)} ]; then echo ${REMOTE_NODE_RUNTIME_READY}; ` +
+      `else echo ${REMOTE_NODE_RUNTIME_SELFTEST_FAILED}; echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$karas_rt_status"; ` +
+      `printf '%s\\n' "$karas_rt_out" | head -c 4000; fi; }`
     : `echo ${REMOTE_NODE_RUNTIME_READY}`
   return (
     `if [ -f ${verified} ] && [ -x ${executable} ]; ` +
@@ -154,8 +154,8 @@ export function promoteRemoteNodeRuntimeCommand(
     ? quotePosixShell(joinRemotePath(host, args.stageDir, 'node'))
     : quotePosixShell(joinRemotePath(host, args.stageDir, ...member.split('/')))
   const prepareStep = args.bundledExecutablePath
-    ? `cp -- ${quotePosixShell(args.bundledExecutablePath)} ${stagedBinary} || { echo ORCA_NODE_RUNTIME_EXTRACT_FAILED; exit 1; }`
-    : `tar -xzf ${quotePosixShell(joinRemotePath(host, args.stageDir, args.archive))} ${quotePosixShell(member)} || { echo ORCA_NODE_RUNTIME_EXTRACT_FAILED; exit 1; }`
+    ? `cp -- ${quotePosixShell(args.bundledExecutablePath)} ${stagedBinary} || { echo KARAS_NODE_RUNTIME_EXTRACT_FAILED; exit 1; }`
+    : `tar -xzf ${quotePosixShell(joinRemotePath(host, args.stageDir, args.archive))} ${quotePosixShell(member)} || { echo KARAS_NODE_RUNTIME_EXTRACT_FAILED; exit 1; }`
   const binDir = quotePosixShell(joinRemotePath(host, args.runtimeDir, 'bin'))
   const temporary = quotePosixShell(
     joinRemotePath(host, args.runtimeDir, 'bin', `node.${args.token}`)
@@ -165,13 +165,13 @@ export function promoteRemoteNodeRuntimeCommand(
   return [
     `cd ${stage} || exit 1`,
     prepareStep,
-    `[ "$(${remoteSha256Command(stagedBinary)})" = ${quotePosixShell(expectedSha256)} ] || { echo ORCA_NODE_RUNTIME_HASH_MISMATCH; exit 1; }`,
+    `[ "$(${remoteSha256Command(stagedBinary)})" = ${quotePosixShell(expectedSha256)} ] || { echo KARAS_NODE_RUNTIME_HASH_MISMATCH; exit 1; }`,
     `chmod 755 ${stagedBinary}`,
     // Execution detects noexec/libc failures; exit 0 preserves loader diagnostics for classification.
-    `{ orca_rt_out=$(${stagedBinary} --version 2>&1); orca_rt_status=$?; ` +
-      `[ "$orca_rt_status" -eq 0 ] && [ "$orca_rt_out" = ${quotePosixShell(`v${expectedVersion}`)} ] || ` +
-      `{ echo ${REMOTE_NODE_RUNTIME_SELFTEST_FAILED}; echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$orca_rt_status"; ` +
-      `printf '%s\\n' "$orca_rt_out" | head -c 4000; exit 0; }; }`,
+    `{ karas_rt_out=$(${stagedBinary} --version 2>&1); karas_rt_status=$?; ` +
+      `[ "$karas_rt_status" -eq 0 ] && [ "$karas_rt_out" = ${quotePosixShell(`v${expectedVersion}`)} ] || ` +
+      `{ echo ${REMOTE_NODE_RUNTIME_SELFTEST_FAILED}; echo "${REMOTE_NODE_RUNTIME_EXIT_PREFIX}$karas_rt_status"; ` +
+      `printf '%s\\n' "$karas_rt_out" | head -c 4000; exit 0; }; }`,
     `mkdir -p ${binDir}`,
     `mv -f ${stagedBinary} ${temporary}`,
     `mv -f ${temporary} ${executable}`,

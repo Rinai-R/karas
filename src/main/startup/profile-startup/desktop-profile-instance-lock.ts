@@ -1,4 +1,4 @@
-/** Share orcad's profile lock to prevent concurrent desktop/serve writers; Electron's own instance lock cannot fence plain Node. */
+/** Share karasd's profile lock to prevent concurrent desktop/serve writers; Electron's own instance lock cannot fence plain Node. */
 import {
   ownProfileIndexInThisProcess,
   releaseProfileIndexInThisProcess
@@ -35,8 +35,8 @@ export function acquireDesktopProfileInstanceLock(
     // A holder this machine cannot judge may still be running: refusing keeps one writer.
     if (
       error instanceof OrcadInstanceLockError &&
-      (error.code === 'orcad_instance_lock_held' ||
-        error.code === 'orcad_instance_lock_holder_unverifiable')
+      (error.code === 'karasd_instance_lock_held' ||
+        error.code === 'karasd_instance_lock_holder_unverifiable')
     ) {
       writeStartupDiagnosticLine(`[single-instance] ${error.message}`, write)
       return { state: 'held', message: error.message }

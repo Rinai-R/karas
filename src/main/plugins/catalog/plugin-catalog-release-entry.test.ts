@@ -2,11 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import * as processHost from '@orca/process-host'
+import * as processHost from '@karas/process-host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { pluginCatalogReleaseForHead } from './plugin-catalog-release-entry'
 
-vi.mock('@orca/process-host', async (importOriginal) => {
+vi.mock('@karas/process-host', async (importOriginal) => {
   const actual = await importOriginal<typeof processHost>()
   return { ...actual, runProcess: vi.fn(actual.runProcess) }
 })

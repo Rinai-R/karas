@@ -1,7 +1,7 @@
 import { BrowserWindow } from 'electron'
 import {
-  ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
-  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
+  KARAS_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
+  KARAS_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL,
   type OrcaCloudSignInProgress
 } from '../../../shared/orca-profiles/orca-profiles'
 import {
@@ -26,7 +26,7 @@ function broadcast(channel: string, ...args: unknown[]): void {
 }
 
 export function broadcastOrcaProfileAuthStatusChanged(): void {
-  broadcast(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
+  broadcast(KARAS_PROFILE_AUTH_STATUS_CHANGED_CHANNEL)
 }
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -82,5 +82,5 @@ export function broadcastTeamPolicyChanges(): void {
 export function broadcastOrcaProfileSignInProgressChanged(
   progress: OrcaCloudSignInProgress | null
 ): void {
-  broadcast(ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, progress)
+  broadcast(KARAS_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL, progress)
 }

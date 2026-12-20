@@ -51,7 +51,7 @@ async function withClaudeAccounts(
     settings: ReturnType<typeof getDefaultSettings>
   }) => Promise<void>
 ) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-resolver-'))
+  const root = await mkdtemp(join(tmpdir(), 'karas-resolver-'))
   const settings = getDefaultSettings(root)
   settings.claudeManagedAccounts = ids.map((id) => ({
     id,

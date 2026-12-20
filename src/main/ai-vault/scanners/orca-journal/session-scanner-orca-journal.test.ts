@@ -45,11 +45,11 @@ import {
   seedJournalDb
 } from './session-scanner-orca-journal-seed.test-fixture'
 
-describe('Orca journal session scanner & search indexing', () => {
+describe('Karas journal session scanner & search indexing', () => {
   let root: string
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-journal-scanner-'))
+    root = await mkdtemp(join(tmpdir(), 'karas-journal-scanner-'))
     resetSessionParseCacheForTests()
     resetTranscriptConsumersForTests()
     setStructuredAgentSessionHost(null)
@@ -207,12 +207,12 @@ describe('Orca journal session scanner & search indexing', () => {
     ])
   })
 
-  it('deduplicates against native Devin transcripts and prefers Orca journal over Cursor ACP metadata-only store.db', async () => {
+  it('deduplicates against native Devin transcripts and prefers Karas journal over Cursor ACP metadata-only store.db', async () => {
     const roots = isolatedScanRoots(root)
     const worktreePath = join(root, 'repo-dedup')
     const nativeDevinId = 'devin-cli-transcript-1'
     const nativeDevin = makeRecord({
-      sessionId: 'orca-devin-native',
+      sessionId: 'karas-devin-native',
       provider: 'devin',
       workspaceId: `repo-1::${worktreePath}`,
       launchDirectory: worktreePath,
@@ -220,7 +220,7 @@ describe('Orca journal session scanner & search indexing', () => {
     })
     const cursorAcpId = 'cursor-acp-chat-1'
     const cursorChat = makeRecord({
-      sessionId: 'orca-cursor-acp',
+      sessionId: 'karas-cursor-acp',
       provider: 'cursor',
       workspaceId: `repo-1::${worktreePath}`,
       launchDirectory: worktreePath,
@@ -242,7 +242,7 @@ describe('Orca journal session scanner & search indexing', () => {
       })
     )
 
-    // Write a metadata-only Cursor ACP store.db alongside the Orca journal chat.
+    // Write a metadata-only Cursor ACP store.db alongside the Karas journal chat.
     const cursorStoreDir = join(roots.cursorProjectsDir, 'acp-sessions', cursorAcpId)
     await mkdir(cursorStoreDir, { recursive: true })
     const cursorDb = new Database(join(cursorStoreDir, 'store.db'))
@@ -545,7 +545,7 @@ describe('Orca journal session scanner & search indexing', () => {
   it('repairs previously indexed zero-count journal rows on reopen without changing mtime', async () => {
     const roots = isolatedScanRoots(root)
     const devinChat = makeRecord({
-      sessionId: 'orca-repair-devin',
+      sessionId: 'karas-repair-devin',
       provider: 'devin',
       workspaceId: `repo-repair::${join(root, 'ws-repair')}`,
       launchDirectory: join(root, 'ws-repair'),
@@ -585,7 +585,7 @@ describe('Orca journal session scanner & search indexing', () => {
         .prepare("UPDATE sessions SET message_count = 0 WHERE session_id = 'devin-repair-native-1'")
         .run()
       tamperDb
-        .prepare("DELETE FROM meta WHERE key = 'orca_journal_message_count_files_version'")
+        .prepare("DELETE FROM meta WHERE key = 'karas_journal_message_count_files_version'")
         .run()
     } finally {
       tamperDb.close()
@@ -614,16 +614,16 @@ describe('Orca journal session scanner & search indexing', () => {
     }
   })
 
-  it('suppresses unowned and unprojected Orca journal hits before relay redaction strips filePath', async () => {
+  it('suppresses unowned and unprojected Karas journal hits before relay redaction strips filePath', async () => {
     const dbPath = '/tmp/agent-sessions.sqlite'
-    const journalPath = `${dbPath}#orca-journal:orca-mobile-deleted`
+    const journalPath = `${dbPath}#karas-journal:karas-mobile-deleted`
     const nativePath = '/tmp/.claude/projects/ws/native-1.jsonl'
     const rawResponse: AiVaultSearchResponse = {
       kind: 'results',
       hits: [
         {
           agent: 'devin',
-          sessionId: 'orca-mobile-deleted',
+          sessionId: 'karas-mobile-deleted',
           title: 'Deleted journal chat',
           cwd: '/tmp/ws',
           branch: null,

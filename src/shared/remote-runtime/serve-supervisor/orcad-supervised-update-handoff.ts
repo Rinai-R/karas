@@ -1,15 +1,15 @@
-/** Files the standalone server and its `orca serve --supervise` parent exchange across a cutover. */
+/** Files the standalone server and its `karas serve --supervise` parent exchange across a cutover. */
 import { join } from 'node:path'
 import type { OrcadHealth } from '../orcad-distribution/orcad-health-types'
 
-export const ORCAD_REMOTE_DIRNAME = '.orca-remote'
-export const ORCAD_PENDING_ACTIVATION_FILENAME = 'orcad-pending-activation.json'
-export const ORCAD_UPDATE_NOTICE_FILENAME = 'orcad-update-notice.json'
+export const KARASD_REMOTE_DIRNAME = '.karas-remote'
+export const KARASD_PENDING_ACTIVATION_FILENAME = 'karasd-pending-activation.json'
+export const KARASD_UPDATE_NOTICE_FILENAME = 'karasd-update-notice.json'
 
 /** Version-stable slot files; a newer tarball's full manifest is unknown to an older supervisor. */
-export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
-  'orcad.js',
-  'orcad-server.js',
+export const KARASD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
+  'karasd.js',
+  'karasd-server.js',
   'out/cli/index.js',
   'out/package.json',
   'daemon-entry.js',
@@ -18,10 +18,10 @@ export const ORCAD_TARBALL_CORE_ARTIFACTS: readonly string[] = [
 ]
 
 /** Version-stable slot files for standalone Bun server tarballs (zero pinned Node). */
-export const ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS: readonly string[] = [
-  'orcad',
-  'bin/orca-terminal-host',
-  'bin/orca-sidecar',
+export const KARASD_STANDALONE_TARBALL_CORE_ARTIFACTS: readonly string[] = [
+  'karasd',
+  'bin/karas-terminal-host',
+  'bin/karas-sidecar',
   'bin/journal-file-lock',
   'out/cli/index.js',
   'out/package.json',
@@ -56,11 +56,11 @@ export type OrcadUpdateFailureNotice = {
 }
 
 export function orcadPendingActivationPath(userDataPath: string): string {
-  return join(userDataPath, ORCAD_REMOTE_DIRNAME, ORCAD_PENDING_ACTIVATION_FILENAME)
+  return join(userDataPath, KARASD_REMOTE_DIRNAME, KARASD_PENDING_ACTIVATION_FILENAME)
 }
 
 export function orcadUpdateNoticePath(userDataPath: string): string {
-  return join(userDataPath, ORCAD_REMOTE_DIRNAME, ORCAD_UPDATE_NOTICE_FILENAME)
+  return join(userDataPath, KARASD_REMOTE_DIRNAME, KARASD_UPDATE_NOTICE_FILENAME)
 }
 
 /** Parses the tarball's `VERSION` file; null means it is not one this build understands. */
@@ -76,8 +76,8 @@ export function parseOrcadServerTarballManifest(raw: string): OrcadServerTarball
       fields.set(match[1], match[2].trim())
     }
   }
-  const appVersion = fields.get('orca')
-  const orcadVersion = fields.get('orcad')
+  const appVersion = fields.get('karas')
+  const orcadVersion = fields.get('karasd')
   const target = fields.get('target')
   const nodeVersion = fields.get('node')
   const runtime = fields.get('runtime')
@@ -145,15 +145,15 @@ export function parseOrcadPendingActivationIntent(
 }
 
 /** Set on a foreground server child whose supervisor holds its IPC channel: losing it stops the child. */
-export const ORCA_SERVE_SUPERVISOR_IPC_ENV = 'ORCA_SERVE_SUPERVISOR_IPC'
+export const KARAS_SERVE_SUPERVISOR_IPC_ENV = 'KARAS_SERVE_SUPERVISOR_IPC'
 /** Names the cutover a candidate belongs to; it serves nothing until that cutover commits. */
-export const ORCA_SERVE_CANDIDATE_TXN_ENV = 'ORCA_SERVE_CANDIDATE_TXN'
-export const ORCAD_SUPERVISOR_IPC_VERSION = '1'
-const SUPERVISOR_MESSAGE_TYPE = 'orca:serve-supervisor'
+export const KARAS_SERVE_CANDIDATE_TXN_ENV = 'KARAS_SERVE_CANDIDATE_TXN'
+export const KARASD_SUPERVISOR_IPC_VERSION = '1'
+const SUPERVISOR_MESSAGE_TYPE = 'karas:serve-supervisor'
 
 /** What this build's preflight declares about itself as an update candidate. */
-export const ORCAD_CANDIDATE_COMMIT_PROOF = {
-  supervisorIpc: ORCAD_SUPERVISOR_IPC_VERSION,
+export const KARASD_CANDIDATE_COMMIT_PROOF = {
+  supervisorIpc: KARASD_SUPERVISOR_IPC_VERSION,
   heldIngress: true
 } as const
 
@@ -161,7 +161,7 @@ export const ORCAD_CANDIDATE_COMMIT_PROOF = {
 export function orcadCandidateAwaitsCommit(
   proof: { supervisorIpc: string; heldIngress: boolean } | undefined
 ): boolean {
-  return proof?.supervisorIpc === ORCAD_SUPERVISOR_IPC_VERSION && proof.heldIngress
+  return proof?.supervisorIpc === KARASD_SUPERVISOR_IPC_VERSION && proof.heldIngress
 }
 
 /** What a bound candidate proves privately to its supervisor before any client can see it. */

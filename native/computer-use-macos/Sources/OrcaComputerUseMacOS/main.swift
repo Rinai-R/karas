@@ -8,7 +8,7 @@ import OrcaComputerUseMacOSCore
 import ScreenCaptureKit
 import Security
 
-private let providerName = "orca-computer-use-macos"
+private let providerName = "karas-computer-use-macos"
 private let providerVersion = "1.0.0"
 private let providerProtocolVersion = 1
 
@@ -1061,7 +1061,7 @@ final class Provider {
             // Why: agents retry failed observations. Only the explicit setup flow
             // should open macOS privacy prompts/settings; runtime calls stay quiet.
             throw ProviderError.accessibilityUntrusted(
-                "Accessibility permission is required for Orca Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to Orca Computer Use, then retry."
+                "Accessibility permission is required for Karas Computer Use. Run `karas computer permissions` or open Settings > Computer Use, grant Accessibility to Karas Computer Use, then retry."
             )
         }
         let appElement = AXUIElementCreateApplication(app.pid)
@@ -1138,7 +1138,7 @@ final class Provider {
         let screenshotStatus: ScreenshotStatus = if screenshot != nil {
             .captured
         } else if includeScreenshot && !canCaptureScreenshot {
-            .failed("Screen Recording permission is required for Orca Computer Use; grant permission or pass --no-screenshot to inspect accessibility state only.")
+            .failed("Screen Recording permission is required for Karas Computer Use; grant permission or pass --no-screenshot to inspect accessibility state only.")
         } else if includeScreenshot && visibility != .onScreen {
             .failed("the window \(visibility.reason), so it has no pixels to capture; the accessibility tree is still current. Pass --no-screenshot to skip the capture.")
         } else if includeScreenshot {
@@ -2086,7 +2086,7 @@ private func focusedWindow(appElement: AXUIElement, app: AppDescriptor, inventor
         }
         var windows: CFTypeRef?
         if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .apiDisabled {
-            throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need Orca Computer Use toggled off and on again in System Settings.")
+            throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need Karas Computer Use toggled off and on again in System Settings.")
         }
     }
     let offScreen = observable.filter { $0.visibility != .onScreen && $0.element != nil }
@@ -3933,7 +3933,7 @@ private struct WindowCapture {
     }
 
     private static func captureImage(windowId: CGWindowID, bounds: CGRect) -> CapturedImage? {
-        if ProcessInfo.processInfo.environment["ORCA_COMPUTER_USE_SCK_SCREENSHOTS"] == "1",
+        if ProcessInfo.processInfo.environment["KARAS_COMPUTER_USE_SCK_SCREENSHOTS"] == "1",
            #available(macOS 14, *),
            let image = captureImageWithScreenCaptureKit(windowId: windowId, bounds: bounds) {
             return CapturedImage(image: image, engine: "screenCaptureKit")
@@ -4026,7 +4026,7 @@ private enum Input {
                 let cover = if case let .focused(other) = topmost {
                     "pid \(other.ownerPID) window \(other.windowID) covers the click point"
                 } else {
-                    "Orca can't tell which window is at the click point"
+                    "Karas can't tell which window is at the click point"
                 }
                 throw ProviderError.coded(
                     "window_not_focused",
@@ -4796,7 +4796,7 @@ private final class PermissionView: NSView {
         let target = ButtonTarget(action)
         button.target = target
         button.action = #selector(ButtonTarget.run)
-        objc_setAssociatedObject(button, "orca-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(button, "karas-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         button.translatesAutoresizingMaskIntoConstraints = false
 
         row.addSubview(iconView)
@@ -4835,7 +4835,7 @@ private final class PermissionView: NSView {
         let target = ButtonTarget(close)
         button.target = target
         button.action = #selector(ButtonTarget.run)
-        objc_setAssociatedObject(button, "orca-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(button, "karas-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         button.translatesAutoresizingMaskIntoConstraints = false
         button.widthAnchor.constraint(greaterThanOrEqualToConstant: 82).isActive = true
         button.heightAnchor.constraint(equalToConstant: 32).isActive = true
@@ -5220,7 +5220,7 @@ private final class PermissionDragAssistantView: NSView {
         let target = ButtonTarget(close)
         closeButton.target = target
         closeButton.action = #selector(ButtonTarget.run)
-        objc_setAssociatedObject(closeButton, "orca-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(closeButton, "karas-action", target, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
         let instruction = label(permission.dragInstruction(copy: copy), size: 12, weight: .semibold)
         instruction.textColor = PermissionPalette.primaryText
@@ -5305,7 +5305,7 @@ private final class DraggableAppTile: NSView, NSDraggingSource {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
 
-        let title = NSTextField(labelWithString: "Orca Computer Use")
+        let title = NSTextField(labelWithString: "Karas Computer Use")
         title.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
         title.textColor = PermissionPalette.primaryText
         title.translatesAutoresizingMaskIntoConstraints = false
@@ -5719,7 +5719,7 @@ private func runAgent(socketPath: String, token: String?) {
     let delegate = AgentRuntime(socketPath: socketPath, token: token)
     app.delegate = delegate
     // Why: SCK is reliable once this code runs as a signed app with a real TCC identity.
-    setenv("ORCA_COMPUTER_USE_SCK_SCREENSHOTS", "1", 1)
+    setenv("KARAS_COMPUTER_USE_SCK_SCREENSHOTS", "1", 1)
     app.run()
 }
 
@@ -5756,7 +5756,7 @@ private func printPermissionStatus() {
     print(permissionStatusJSON())
 }
 
-private let selfResponsibleMarker = "ORCA_COMPUTER_USE_SELF_RESPONSIBLE"
+private let selfResponsibleMarker = "KARAS_COMPUTER_USE_SELF_RESPONSIBLE"
 
 private struct ResponsibilityDisclaimAPI {
     typealias ResponsiblePid = @convention(c) (pid_t) -> pid_t
@@ -5825,7 +5825,7 @@ private func becomeSelfResponsible(required: Bool) {
     setenv(selfResponsibleMarker, "1", 1)
     var attributes: posix_spawnattr_t?
     posix_spawnattr_init(&attributes)
-    // SETEXEC replaces this image in place, so the PID Orca owns stays the helper's PID.
+    // SETEXEC replaces this image in place, so the PID Karas owns stays the helper's PID.
     posix_spawnattr_setflags(&attributes, Int16(POSIX_SPAWN_SETEXEC))
     _ = api.setDisclaim(&attributes, true)
     let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
@@ -5835,7 +5835,7 @@ private func becomeSelfResponsible(required: Bool) {
 }
 
 private func runStdio() {
-    fputs("Orca Computer Use provider must be launched by Orca in app-agent mode.\n", stderr)
+    fputs("Karas Computer Use provider must be launched by Karas in app-agent mode.\n", stderr)
     exit(13)
 }
 
@@ -5969,7 +5969,7 @@ let permissionLocale = arguments.firstIndex(of: "--locale").flatMap { index -> S
 let permissionCopy = PermissionWindowCopy(localeIdentifier: permissionLocale)
 if arguments.first == "--agent" {
     guard arguments.count >= 2 else {
-        fputs("usage: orca-computer-use-macos --agent <socket-path> --token-file <token-path>\n", stderr)
+        fputs("usage: karas-computer-use-macos --agent <socket-path> --token-file <token-path>\n", stderr)
         exit(2)
     }
     let tokenFileIndex = arguments.firstIndex(of: "--token-file")
@@ -5981,7 +5981,7 @@ if arguments.first == "--agent" {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
     guard let token, !token.isEmpty else {
-        fputs("orca-computer-use-macos --agent requires a non-empty --token-file\n", stderr)
+        fputs("karas-computer-use-macos --agent requires a non-empty --token-file\n", stderr)
         exit(2)
     }
     if shouldAgentBecomeSelfResponsible(arguments: arguments) {

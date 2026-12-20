@@ -138,7 +138,7 @@ describe('Claude profile namespace', () => {
   })
   it('refuses a data root inside the default Claude home', () => {
     const userHome = root()
-    const dataRoot = join(userHome, '.claude', 'orca')
+    const dataRoot = join(userHome, '.claude', 'karas')
     expect(() =>
       prepareClaudeProfileDirectory(dataRoot, describeClaudeProfile(dataRoot, 'a', local), userHome)
     ).toThrow('separate directories')
@@ -147,7 +147,7 @@ describe('Claude profile namespace', () => {
   it.runIf(caseInsensitive)('refuses a case-only alias of the default home', () => {
     const userHome = root()
     mkdirSync(join(userHome, '.claude'))
-    const dataRoot = join(userHome, '.CLAUDE', 'orca')
+    const dataRoot = join(userHome, '.CLAUDE', 'karas')
     expect(() =>
       prepareClaudeProfileDirectory(dataRoot, describeClaudeProfile(dataRoot, 'a', local), userHome)
     ).toThrow('separate directories')
@@ -157,9 +157,9 @@ describe('Claude profile namespace', () => {
     expect(
       readUserClaudeConfigDirAsSet(
         {
-          claude_config_dir: 'c:\\Users\\Alice\\orca\\claude-profiles\\a\\home',
-          ORCA_CLAUDE_INJECTED_CONFIG_DIR: 'C:\\Users\\Alice\\orca\\claude-profiles\\a\\home',
-          orca_claude_user_config_dir: 'C:\\Users\\Alice\\.claude-custom'
+          claude_config_dir: 'c:\\Users\\Alice\\karas\\claude-profiles\\a\\home',
+          KARAS_CLAUDE_INJECTED_CONFIG_DIR: 'C:\\Users\\Alice\\karas\\claude-profiles\\a\\home',
+          karas_claude_user_config_dir: 'C:\\Users\\Alice\\.claude-custom'
         },
         'win32'
       )

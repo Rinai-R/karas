@@ -9,7 +9,7 @@ import {
   resolveOrcadSlotIdentity,
   slotProvenStopped,
   stopOrcadSlot,
-  ORCAD_SLOT_STOP_WAIT_SECONDS,
+  KARASD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
@@ -39,8 +39,8 @@ export async function resolveTransactionIncumbent(
 }
 
 const LEFT_STOPPED = (version: string): string =>
-  `orcad ${version} was not running before this update and could not start, so it was left ` +
-  'stopped. Orca will try the update again.'
+  `karasd ${version} was not running before this update and could not start, so it was left ` +
+  'stopped. Karas will try the update again.'
 
 /** Return null on proven exit; otherwise retain the fence when a delivered stop may still change the host. */
 export async function stopTransactionIncumbent(
@@ -73,8 +73,8 @@ export async function stopTransactionIncumbent(
   }
   return {
     reason:
-      `Could not verify that orcad ${incumbent.version} exited within ` +
-      `${ORCAD_SLOT_STOP_WAIT_SECONDS}s (${stopped}).`,
+      `Could not verify that karasd ${incumbent.version} exited within ` +
+      `${KARASD_SLOT_STOP_WAIT_SECONDS}s (${stopped}).`,
     stopMayBeUnderway
   }
 }
@@ -94,10 +94,10 @@ export async function restartAfterSnapshotFailure(
   try {
     await launchOrcadSlot(withoutAbortSignal(options), incumbent)
     lock.recovered()
-    return `orcad ${incumbent.version} was restarted and is serving again.`
+    return `karasd ${incumbent.version} was restarted and is serving again.`
   } catch (error) {
     lock.retain()
-    return `restarting orcad ${incumbent.version} failed: ${errorMessage(error)} This host requires recovery.`
+    return `restarting karasd ${incumbent.version} failed: ${errorMessage(error)} This host requires recovery.`
   }
 }
 
@@ -155,7 +155,7 @@ export async function restoreAfterRejectedCandidate(
   if (stopped !== 'stopped' && stopped !== 'already-exited') {
     lock.retain()
     return (
-      `orcad ${input.launchedVersion} could not be confirmed stopped (${stopped}), so nothing ` +
+      `karasd ${input.launchedVersion} could not be confirmed stopped (${stopped}), so nothing ` +
       'was restored over state it may still own. This host requires recovery.'
     )
   }
@@ -169,7 +169,7 @@ export async function restoreAfterRejectedCandidate(
     (input.incumbent && leaveIncumbentStopped
       ? LEFT_STOPPED(input.incumbent.version)
       : input.incumbent
-        ? `orcad ${input.incumbent.version} was restarted and is serving again.`
+        ? `karasd ${input.incumbent.version} was restarted and is serving again.`
         : 'No previous version was active, so this host is now serving nothing.')
   )
 }

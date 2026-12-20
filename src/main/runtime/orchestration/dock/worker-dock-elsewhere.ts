@@ -60,7 +60,7 @@ export const WORKER_DOCK_ELSEWHERE_CANDIDATES_SQL = `SELECT d.target, d.last_at,
        JOIN worker_dock_facts f ON f.dispatch_id = c.id
          AND f.state IN ('starting', 'ready', 'stopping') AND f.source <> ?1
        JOIN worker_dispatches w ON w.dispatch_id = f.dispatch_id
-       WHERE r.legacy = 0 AND r.coordinator_orca_session_id = ?1
+       WHERE r.legacy = 0 AND r.coordinator_karas_session_id = ?1
          AND ${currentRunCoordinatorOrcaSessionIdSql('r')} = ?1
          AND c.creator_dispatch_id IS NULL`
 

@@ -77,7 +77,7 @@ describe('a host frame of a pane whose agent ended', () => {
   let userDataPath: string
 
   beforeEach(async () => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-user-quit-frame-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'karas-user-quit-frame-'))
     server = new AgentHookServer()
     await server.start({ env: 'production', userDataPath })
     probe.mockResolvedValue('live')

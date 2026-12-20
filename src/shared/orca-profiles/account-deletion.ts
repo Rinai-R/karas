@@ -1,6 +1,6 @@
 import type { OrcaProfileAuthStatus } from './orca-profiles'
 
-export const ORCA_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY = 'account.selfDelete'
+export const KARAS_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY = 'account.selfDelete'
 
 export type AccountDeletionTeamBlocker = {
   name: string | null
@@ -37,6 +37,6 @@ export function isOrcaAccountSelfDeleteAvailable(
 ): boolean {
   return (
     auth?.state === 'connected' &&
-    auth.capabilities?.flags[ORCA_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY] === true
+    auth.capabilities?.flags[KARAS_CLOUD_ACCOUNT_SELF_DELETE_CAPABILITY] === true
   )
 }

@@ -6,7 +6,7 @@ import { pinnedWslHostLinuxUser, pinWslHostLinuxUsers } from '../orcad/wsl-orcad
 import { recoverWslOrcad } from '../orcad/wsl-orcad-liveness-recovery'
 import { WslOrcadReconnectBackoff } from '../orcad/wsl-orcad-reconnect-backoff'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
-import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { UNVERIFIABLE_KARASD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { retryableConnectFailure } from './wsl-host-connect-failure'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import {
@@ -51,11 +51,11 @@ describe('a WSL host whose default account no longer serves its pairing', () => 
           attempts += 1
           throw changed
         },
-        collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+        collectCensus: async () => UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
         arm: async () => {},
         readRunning: async () => ({ status: 'confirmed', distros: ['Ubuntu-24.04'] })
       },
-      'orcad-exited'
+      'karasd-exited'
     )
     expect(attempts).toBe(1)
     expect(published.at(-1)).toMatchObject({ state: 'failed', reason: changed.message })
@@ -76,11 +76,11 @@ describe('a WSL host whose default account no longer serves its pairing', () => 
             attempts += 1
             throw error
           },
-          collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+          collectCensus: async () => UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
           arm: async () => {},
           readRunning: async () => ({ status: 'confirmed', distros: ['Ubuntu-24.04'] })
         },
-        'orcad-exited'
+        'karasd-exited'
       )
       return attempts
     }
@@ -100,7 +100,7 @@ describe('pinning the account behind an unpinned host', () => {
     expect(() => execFileSync('sh', ['-n', '-c', WSL_ACCOUNT_KEYS_COMMAND])).not.toThrow()
   })
 
-  it('pins only the one account whose orcad holds the paired key', () => {
+  it('pins only the one account whose karasd holds the paired key', () => {
     const keys = 'root AAAA\nqauser BBBB\n'
     expect(accountHoldingKey(keys, 'AAAA')).toBe('root')
     expect(accountHoldingKey(keys, 'CCCC')).toBeNull()

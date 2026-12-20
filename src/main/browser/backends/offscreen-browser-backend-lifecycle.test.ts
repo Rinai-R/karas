@@ -87,8 +87,8 @@ class MockBrowserWindow {
 vi.mock('electron', () => ({ BrowserWindow: mocks.BrowserWindow }))
 vi.mock('../sessions/profiles/browser-session-registry', () => ({
   browserSessionRegistry: {
-    getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:orca-browser' })),
-    getProfile: vi.fn((id: string) => ({ id, partition: `persist:orca-browser-${id}` })),
+    getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:karas-browser' })),
+    getProfile: vi.fn((id: string) => ({ id, partition: `persist:karas-browser-${id}` })),
     attachExtensions: vi.fn()
   }
 }))

@@ -69,7 +69,7 @@ function makeResult(overrides?: {
       letBotReact: false,
       ...overrides?.target
     },
-    sessionId: 'orca_session_id:run-session-1',
+    sessionId: 'karas_session_id:run-session-1',
     ended: overrides?.ended ?? { outcome: 'success', message: 'All green.' }
   }
 }
@@ -174,7 +174,7 @@ describe('deliverBotRunResult status table', () => {
       status: 'dispatch_failed',
       alert: true,
       homeNote: 'couldNotFinish',
-      errorMatch: /Orca Cloud isn't connected/
+      errorMatch: /Karas Cloud isn't connected/
     },
     {
       name: 'signedOut on channel',

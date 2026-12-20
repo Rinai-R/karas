@@ -34,7 +34,7 @@ import {
   watchPluginEditorTypography
 } from '../../plugins/appearance/plugin-editor-typography'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { watchTeamPluginPolicy } from './team-plugin-policy-reconciliation'
 import {
   findTeamPluginBlock,
@@ -79,7 +79,7 @@ export async function initializeMainProcessPlugins(
       // Why packaged only (like the safety list): dev and e2e runs must not reach the network unasked.
       isFetchAllowed: () =>
         store.getSettings().pluginSystemEnabled === true &&
-        (app.isPackaged || process.env.ORCA_PLUGIN_INSTALL_STATS === '1')
+        (app.isPackaged || process.env.KARAS_PLUGIN_INSTALL_STATS === '1')
     })
     core.pluginInstallStatsService = installStatsService
     const unsubscribeInstallStats = installStatsService.onChanged(() => {
@@ -147,7 +147,7 @@ export async function initializeMainProcessPlugins(
       // plugin code path runs at all.
       isPluginSystemEnabled: () =>
         store.getSettings().pluginSystemEnabled === true &&
-        getActiveTeamCapabilities()?.flags[ORCA_CLOUD_TEAM_POLICY_FLAGS.plugins] !== false,
+        getActiveTeamCapabilities()?.flags[KARAS_CLOUD_TEAM_POLICY_FLAGS.plugins] !== false,
       getDisabledPlugins: () => normalizePluginIdList(store.getSettings().disabledPlugins),
       getRequiredPlugins: getRequiredTeamPlugins,
       getCatalogManagingTeams: (source) =>
@@ -184,7 +184,7 @@ export async function initializeMainProcessPlugins(
     core.pluginAutoUpdater = pluginAutoUpdater
     core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
     // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
-    const autoUpdateScheduled = app.isPackaged || process.env.ORCA_PLUGIN_AUTO_UPDATE === '1'
+    const autoUpdateScheduled = app.isPackaged || process.env.KARAS_PLUGIN_AUTO_UPDATE === '1'
     const syncPluginAutoUpdate = (runNow: boolean): void => {
       if (!autoUpdateScheduled) {
         return

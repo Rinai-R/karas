@@ -16,7 +16,7 @@ afterEach(() => {
 describe('managedAuthRpcFence', () => {
   it('never blocks RPCs in this local-first build even when a managed policy is supplied', () => {
     const profile = createDefaultLocalOrcaProfile(1)
-    initializeActiveTeamProfile('/tmp/orca-test', profile)(undefined)
+    initializeActiveTeamProfile('/tmp/karas-test', profile)(undefined)
     setManagedPolicyStateForTests({
       status: 'active',
       policy: {

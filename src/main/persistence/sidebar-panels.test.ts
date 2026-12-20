@@ -11,7 +11,7 @@ vi.mock('electron', () => ({
 }))
 
 beforeEach(() => {
-  testState.dir = mkdtempSync(join(tmpdir(), 'orca-sidebar-panels-'))
+  testState.dir = mkdtempSync(join(tmpdir(), 'karas-sidebar-panels-'))
 })
 
 afterEach(async () => {

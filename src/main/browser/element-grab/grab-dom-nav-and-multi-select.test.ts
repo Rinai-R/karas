@@ -8,7 +8,7 @@ import { attachGrabExecutionTransport } from './testing/grab-execution-transport
 
 afterEach(() => {
   document.body.replaceChildren()
-  for (const host of document.querySelectorAll('#__orca-grab-host')) {
+  for (const host of document.querySelectorAll('#__karas-grab-host')) {
     host.remove()
   }
 })
@@ -119,7 +119,7 @@ describe('guest grab overlay DOM navigation and additive multi-select', () => {
     })
     await vi.waitFor(() => {
       expect(
-        document.querySelector('#__orca-grab-host')?.getAttribute('data-orca-grab-awaiting')
+        document.querySelector('#__karas-grab-host')?.getAttribute('data-karas-grab-awaiting')
       ).toBe('1')
     })
     window.dispatchEvent(
@@ -127,7 +127,7 @@ describe('guest grab overlay DOM navigation and additive multi-select', () => {
     )
     const firstPick = await firstPickPromise
     expect(firstPick).toMatchObject({ ok: true, value: { __orcaAdditive: true } })
-    expect(document.querySelector('#__orca-grab-host')).not.toBeNull()
+    expect(document.querySelector('#__karas-grab-host')).not.toBeNull()
 
     // Second Shift+click on a different element immediately works without re-arming.
     underPointer = second
@@ -138,7 +138,7 @@ describe('guest grab overlay DOM navigation and additive multi-select', () => {
     })
     await vi.waitFor(() => {
       expect(
-        document.querySelector('#__orca-grab-host')?.getAttribute('data-orca-grab-awaiting')
+        document.querySelector('#__karas-grab-host')?.getAttribute('data-karas-grab-awaiting')
       ).toBe('2')
     })
     window.dispatchEvent(

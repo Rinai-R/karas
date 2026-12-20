@@ -28,11 +28,11 @@ function canHostProviderSpawn(): boolean {
   if (
     process.platform !== 'darwin' ||
     process.ppid !== 1 ||
-    process.env.ORCA_PROVIDER_HOST !== '1'
+    process.env.KARAS_PROVIDER_HOST !== '1'
   ) {
     return false
   }
-  return process.execPath.endsWith('/Orca Agents.app/Contents/MacOS/Orca Agents')
+  return process.execPath.endsWith('/Karas Agents.app/Contents/MacOS/Karas Agents')
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
@@ -173,8 +173,8 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
 // Tests and build-orcad.mjs load checks import this module without starting a daemon.
 const isDirectExecution =
   !process.env.VITEST &&
-  !process.env.ORCA_DAEMON_ENTRY_LOAD_CHECK &&
-  process.env.ORCA_RELAY_ENTRY_NO_AUTOSTART !== '1'
+  !process.env.KARAS_DAEMON_ENTRY_LOAD_CHECK &&
+  process.env.KARAS_RELAY_ENTRY_NO_AUTOSTART !== '1'
 if (isDirectExecution) {
   runRelayDaemonEntry().catch((error: unknown) => {
     if (error instanceof DaemonEndpointUnavailableError && error.reason === 'occupied') {

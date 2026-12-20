@@ -1,13 +1,13 @@
 import { waitForStartupPhases } from './startup-phase-wait'
 
 /**
- * Startup phases an orcad host finishes after its first RPC could arrive. A method that needs one
+ * Startup phases an karasd host finishes after its first RPC could arrive. A method that needs one
  * declares it (`requires`); the dispatcher waits a bounded time, then refuses retryably. Hosts that
  * never install a readiness (the desktop) have every feature open.
  */
 export type OrcadFeature = 'accounts' | 'sessionSearch' | 'orchestration' | 'unshownPlacement'
 
-export const ORCAD_FEATURES: readonly OrcadFeature[] = [
+export const KARASD_FEATURES: readonly OrcadFeature[] = [
   'accounts',
   'sessionSearch',
   'orchestration',
@@ -15,7 +15,7 @@ export const ORCAD_FEATURES: readonly OrcadFeature[] = [
 ]
 
 // Long enough to ride out a cold start; short enough that a caller's own retry takes over.
-export const ORCAD_FEATURE_WAIT_MS = 10_000
+export const KARASD_FEATURE_WAIT_MS = 10_000
 
 export class OrcadFeatureReadiness {
   private readonly pending = new Map<OrcadFeature, { opened: Promise<void>; open: () => void }>()
@@ -53,16 +53,16 @@ export class OrcadFeatureReadiness {
   }
 }
 
-// One runtime per orcad process; the desktop's never installs one, so all features read open.
+// One runtime per karasd process; the desktop's never installs one, so all features read open.
 let current = new OrcadFeatureReadiness()
 
 export function orcadFeatureReadiness(): OrcadFeatureReadiness {
   return current
 }
 
-/** orcad startup: every feature starts closed and opens where its phase finishes. */
+/** karasd startup: every feature starts closed and opens where its phase finishes. */
 export function installOrcadFeatureReadiness(): OrcadFeatureReadiness {
-  current = new OrcadFeatureReadiness(ORCAD_FEATURES)
+  current = new OrcadFeatureReadiness(KARASD_FEATURES)
   return current
 }
 
@@ -91,7 +91,7 @@ export function resolveOrcadFeatureRequirement<P>(
 export function rpcMethodFeatureWait(
   requires: readonly OrcadFeature[],
   signals: readonly (AbortSignal | undefined)[] = [],
-  timeoutMs = ORCAD_FEATURE_WAIT_MS
+  timeoutMs = KARASD_FEATURE_WAIT_MS
 ): Promise<void> | null {
   if (!requires.some((feature) => !current.isOpen(feature))) {
     return null

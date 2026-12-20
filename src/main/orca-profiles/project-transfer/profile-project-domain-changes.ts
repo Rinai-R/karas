@@ -22,7 +22,7 @@ export function profileProjectDomainFingerprint(
 ): string {
   const pairs = domains.map(({ domain, hash }) => [domain, hash])
   pairs.sort(([left = ''], [right = '']) => (left < right ? -1 : left > right ? 1 : 0))
-  return hashProfileStateJson(`orca-profile-move-domains-v2:${JSON.stringify(pairs)}`)
+  return hashProfileStateJson(`karas-profile-move-domains-v2:${JSON.stringify(pairs)}`)
 }
 
 export function profileProjectDomainDigests(

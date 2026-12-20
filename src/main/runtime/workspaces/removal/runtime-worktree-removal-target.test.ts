@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, open, readFile, realpath, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -30,7 +30,7 @@ import {
 installRealWorkerThreadChildProcesses()
 
 async function initReplacementFixture() {
-  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-scoped-removal-')))
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'karas-scoped-removal-')))
   const repoPath = join(scratch, 'repo')
   const path = join(scratch, 'checkout')
   const git = async (args: string[]) => {
@@ -41,7 +41,7 @@ async function initReplacementFixture() {
   await git(['init', '-q', '-b', 'main'])
   await git([
     '-c',
-    'user.name=Orca',
+    'user.name=Karas',
     '-c',
     'user.email=test@example.invalid',
     'commit',
@@ -310,7 +310,7 @@ it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', asyn
     await gitInUnmerged(['add', 'work.txt'])
     await gitInUnmerged([
       '-c',
-      'user.name=Orca',
+      'user.name=Karas',
       '-c',
       'user.email=test@example.invalid',
       'commit',

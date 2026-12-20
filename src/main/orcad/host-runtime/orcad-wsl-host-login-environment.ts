@@ -82,9 +82,9 @@ export function adoptWslHostLoginEnvironmentLogged(): Promise<void> {
   return adoptWslHostLoginEnvironment().then(
     (names) => {
       if (names.length > 0) {
-        console.info(`[orcad] adopted login-shell variables: ${names.join(', ')}`)
+        console.info(`[karasd] adopted login-shell variables: ${names.join(', ')}`)
       }
     },
-    (error: unknown) => console.warn('[orcad] could not adopt login-shell variables:', error)
+    (error: unknown) => console.warn('[karasd] could not adopt login-shell variables:', error)
   )
 }

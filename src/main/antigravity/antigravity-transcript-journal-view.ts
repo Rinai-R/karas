@@ -196,7 +196,7 @@ export async function readAntigravityJournalView(input: {
                 input.providerSessionId,
                 namespacePrefix
               ),
-              ...(parsedId?.provider === 'orca'
+              ...(parsedId?.provider === 'karas'
                 ? { orcaClientMessageId: parsedId.clientMessageId }
                 : {})
             })
@@ -251,7 +251,7 @@ export async function readAntigravityJournalView(input: {
         }
       }
 
-      // Check bounded visited orca submissions directly so admitted-then-rejected sends are excluded.
+      // Check bounded visited karas submissions directly so admitted-then-rejected sends are excluded.
       let submissionChecks = 0
       for (const item of rootItems) {
         if (item.kind !== 'message' || !item.orcaClientMessageId) {

@@ -40,8 +40,8 @@ async function nameChat(
   inheritedEnv: NodeJS.ProcessEnv = {}
 ) {
   vi.mocked(agyCredentialPresence).mockResolvedValue(presence)
-  const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-data-'))
-  const user = await mkdtemp(join(tmpdir(), 'orca-agy-naming-user-'))
+  const dataDirectory = await mkdtemp(join(tmpdir(), 'karas-agy-naming-data-'))
+  const user = await mkdtemp(join(tmpdir(), 'karas-agy-naming-user-'))
   folders.push(dataDirectory, user)
   if (agySettings) {
     await mkdir(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
@@ -183,12 +183,12 @@ describe('Antigravity chat naming', () => {
   )
 
   it('sweeps only run homes, and never through a link', async () => {
-    const data = await mkdtemp(join(tmpdir(), 'orca-agy-naming-data-'))
-    const outside = await mkdtemp(join(tmpdir(), 'orca-agy-naming-outside-'))
+    const data = await mkdtemp(join(tmpdir(), 'karas-agy-naming-data-'))
+    const outside = await mkdtemp(join(tmpdir(), 'karas-agy-naming-outside-'))
     folders.push(data, outside)
     const run = (n: number): string => `run-0f0e0d0c-0b0a-4909-8807-06050403020${n}`
     await mkdir(join(outside, run(1)))
-    await writeFile(join(outside, 'keep'), 'not Orca’s')
+    await writeFile(join(outside, 'keep'), 'not Karas’s')
     const root = join(data, 'acp-text-task-homes', 'antigravity')
     await mkdir(join(data, 'acp-text-task-homes'))
     await symlink(outside, root, 'junction')
@@ -207,7 +207,7 @@ describe('Antigravity chat naming', () => {
     expect((await readdir(outside)).sort()).toEqual(['keep', run(1)])
   })
 
-  it("starts no agy when Orca inherited one of agy's own sign-in selectors", async () => {
+  it("starts no agy when Karas inherited one of agy's own sign-in selectors", async () => {
     const { title, children } = await nameChat('present', undefined, undefined, {
       AGY_ADC_AUTH: '1'
     })
@@ -225,8 +225,8 @@ describe('Antigravity chat naming', () => {
 
   it('starts no agy for chat naming when ~/.gemini/config/config.json configures a gateway', async () => {
     vi.mocked(agyCredentialPresence).mockResolvedValue('present')
-    const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-gw-data-'))
-    const user = await mkdtemp(join(tmpdir(), 'orca-agy-naming-gw-user-'))
+    const dataDirectory = await mkdtemp(join(tmpdir(), 'karas-agy-naming-gw-data-'))
+    const user = await mkdtemp(join(tmpdir(), 'karas-agy-naming-gw-user-'))
     folders.push(dataDirectory, user)
     await mkdir(join(user, '.gemini', 'config'), { recursive: true })
     await writeFile(

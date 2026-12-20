@@ -1,4 +1,4 @@
-// Reread readiness after unanswered tunnels: another desktop may have restarted orcad on a new port.
+// Reread readiness after unanswered tunnels: another desktop may have restarted karasd on a new port.
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import type { OrcadManagedServingCheck } from './orcad-managed-tunnel-resume'
@@ -21,7 +21,7 @@ export async function checkManagedTunnelServing(input: {
   const active = tunnels.get(environment.id)
   const target = active && input.getTarget(active.targetId)
   if (!active || !target || !input.ensureServing) {
-    return { state: 'unverifiable', detail: 'The tunnel to this host’s Orca server is not up.' }
+    return { state: 'unverifiable', detail: 'The tunnel to this host’s Karas server is not up.' }
   }
   const serving = await input.ensureServing({
     environment,

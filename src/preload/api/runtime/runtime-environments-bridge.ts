@@ -22,7 +22,7 @@ import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
 import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import {
-  WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL,
+  WSL_KARASD_ACCOUNT_NOT_APPLIED_CHANNEL,
   type WslOrcadAccountNotAppliedEvent
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-orcad-account-notice'
 import {
@@ -122,7 +122,7 @@ export const runtimeEnvironmentsApi = {
       _event: Electron.IpcRendererEvent,
       data: WslOrcadAccountNotAppliedEvent
     ): void => callback(data)
-    return subscribeToIpc(WSL_ORCAD_ACCOUNT_NOT_APPLIED_CHANNEL, listener)
+    return subscribeToIpc(WSL_KARASD_ACCOUNT_NOT_APPLIED_CHANNEL, listener)
   },
   prepareBrowserClientHostPlacement: (args) =>
     ipcRenderer.invoke('runtimeEnvironments:prepareBrowserClientHostPlacement', args),

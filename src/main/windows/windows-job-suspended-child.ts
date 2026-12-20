@@ -2,9 +2,9 @@ import type { ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { connect, type Socket } from 'node:net'
-import { resolveSpawn } from '@orca/process-host/spawn-resolution'
-import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { resolveSpawn } from '@karas/process-host/spawn-resolution'
+import { quoteWindowsArgumentLikeLibuv } from '@karas/process-host/windows-command-line'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import { detachInheritedReadable } from '../provider-process/provider-child'
 import type { WindowsJobObjectApi } from './windows-job-object'
 
@@ -24,7 +24,7 @@ export type SuspendedJobSpawn = {
   handleReleasedAtMs: () => number | null
 }
 
-// Variables libuv copies from Orca's own environment when a child's omits them.
+// Variables libuv copies from Karas's own environment when a child's omits them.
 const REQUIRED_ENV = [
   'HOMEDRIVE',
   'HOMEPATH',
@@ -223,14 +223,14 @@ class SuspendedJobChild extends EventEmitter {
   }
 }
 
-/** Starts a piped child suspended in `job` and outside Orca's own jobs, then lets it run once its
+/** Starts a piped child suspended in `job` and outside Karas's own jobs, then lets it run once its
  *  pipes are connected. Null when it can't (another stdio shape, or Windows refused), so the
  *  caller starts it the usual way. */
 export function spawnSuspendedChildInJob(
   api: WindowsJobObjectApi,
   job: unknown,
   spec: ProcessSpec,
-  pipePrefix = `\\\\.\\pipe\\orca-agent-${process.pid}-${randomUUID()}`
+  pipePrefix = `\\\\.\\pipe\\karas-agent-${process.pid}-${randomUUID()}`
 ): SuspendedJobSpawn | null {
   const { spawnSuspendedInJob, resumeSpawned, terminateSpawned } = api
   const stdio = spec.stdio ?? ['pipe', 'pipe', 'pipe']

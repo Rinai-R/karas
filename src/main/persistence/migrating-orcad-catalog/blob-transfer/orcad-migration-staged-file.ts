@@ -18,9 +18,9 @@ import { join } from 'node:path'
 import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 
-export const ORCAD_MIGRATION_STAGING_DIRECTORY = '.orcad-migration-staging'
+export const KARASD_MIGRATION_STAGING_DIRECTORY = '.karasd-migration-staging'
 
-/** Selects error codes such as orcad_migration_<channel>_offset_invalid. */
+/** Selects error codes such as karasd_migration_<channel>_offset_invalid. */
 export type OrcadMigrationStagingChannel = 'snapshot' | 'blob'
 
 export type OrcadMigrationRequestIdentity = { migrationId: string; manifestSha256: string }
@@ -42,22 +42,22 @@ export function appendOrcadMigrationStagedChunk(chunk: OrcadMigrationStagedChunk
   try {
     const size = statSync(path).size
     if (offset > size || offset + bytes.length > chunk.byteLength) {
-      throw new Error(`orcad_migration_${channel}_offset_invalid`)
+      throw new Error(`karasd_migration_${channel}_offset_invalid`)
     }
     if (offset < size) {
       if (offset + bytes.length > size) {
-        throw new Error(`orcad_migration_${channel}_offset_invalid`)
+        throw new Error(`karasd_migration_${channel}_offset_invalid`)
       }
       const existing = Buffer.alloc(bytes.length)
       const read = readSync(descriptorFd, existing, 0, existing.length, offset)
       if (read !== bytes.length || !existing.equals(bytes)) {
-        throw new Error(`orcad_migration_${channel}_retry_mismatch`)
+        throw new Error(`karasd_migration_${channel}_retry_mismatch`)
       }
       return size
     }
     const written = writeSync(descriptorFd, bytes, 0, bytes.length, offset)
     if (written !== bytes.length) {
-      throw new Error(`orcad_migration_${channel}_write_incomplete`)
+      throw new Error(`karasd_migration_${channel}_write_incomplete`)
     }
     fsyncSync(descriptorFd)
     return size + bytes.length
@@ -126,7 +126,7 @@ export function orcadMigrationStagingDirectory(
   root: string,
   manifest: OrcadMigrationManifest
 ): string {
-  return join(root, ORCAD_MIGRATION_STAGING_DIRECTORY, orcadMigrationStagingKey(manifest))
+  return join(root, KARASD_MIGRATION_STAGING_DIRECTORY, orcadMigrationStagingKey(manifest))
 }
 
 export function ensureOrcadMigrationDirectory(path: string): void {
@@ -138,7 +138,7 @@ export function removeOrcadMigrationStagingDirectory(
   manifest: OrcadMigrationManifest
 ): void {
   rmSync(orcadMigrationStagingDirectory(root, manifest), { recursive: true, force: true })
-  syncDirectoryDurablySync(join(root, ORCAD_MIGRATION_STAGING_DIRECTORY))
+  syncDirectoryDurablySync(join(root, KARASD_MIGRATION_STAGING_DIRECTORY))
 }
 
 export function pruneOrcadMigrationStagingDirectories(
@@ -146,7 +146,7 @@ export function pruneOrcadMigrationStagingDirectories(
   stagedManifests: readonly OrcadMigrationManifest[]
 ): void {
   pruneOrcadMigrationKeyedDirectories(
-    join(root, ORCAD_MIGRATION_STAGING_DIRECTORY),
+    join(root, KARASD_MIGRATION_STAGING_DIRECTORY),
     stagedManifests
   )
 }

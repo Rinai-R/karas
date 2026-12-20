@@ -61,7 +61,7 @@ async function writeCli(path: string, name: string, signedIn: boolean): Promise<
 }
 
 it('recovers a missing gh and signed-out glab on a later check on the same server', async () => {
-  const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-cli-'))
+  const binPath = await mkdtemp(join(tmpdir(), 'karas-preflight-cli-'))
   onTestFinished(() => rm(binPath, { recursive: true, force: true }))
   vi.stubEnv('PATH', binPath)
   if (process.platform !== 'win32') {
@@ -109,7 +109,7 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
 it.skipIf(process.platform === 'win32')(
   'joins an ongoing shell refresh and revalidates the ready CLI against the new PATH',
   async () => {
-    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-cli-'))
+    const binPath = await mkdtemp(join(tmpdir(), 'karas-preflight-cli-'))
     onTestFinished(() => rm(binPath, { recursive: true, force: true }))
     const healthyBin = join(binPath, 'healthy-bin')
     const newBin = join(binPath, 'new-bin')
@@ -153,7 +153,7 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   'answers within the remote budget when gh auth and the glab version probe hang',
   async () => {
-    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-timeout-'))
+    const binPath = await mkdtemp(join(tmpdir(), 'karas-preflight-timeout-'))
     const pids = async () =>
       Promise.all(
         (await readdir(binPath))

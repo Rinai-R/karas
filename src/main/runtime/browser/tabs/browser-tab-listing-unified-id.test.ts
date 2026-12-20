@@ -250,7 +250,7 @@ describe('browser tab listing unifiedTabId and alias resolution', () => {
     ])
   })
 
-  it('exposes and resolves unifiedTabId for registry-backed Orcad client pages', async () => {
+  it('exposes and resolves unifiedTabId for registry-backed Karasd client pages', async () => {
     const placement = {
       kind: 'client' as const,
       browserHostClientId: 'desk-1',

@@ -2,14 +2,14 @@
 
 `COMPAT(legacy-relay-bridge)` · revisit **2027-01-15**, decided by telemetry.
 
-Orca 1.4.224 kept SSH terminals alive inside a `relay.js --detached` process on the host.
-1.4.225 runs every SSH host on orcad and has no relay client, so this folder keeps those
-terminals working in their old tabs until each one exits. New terminals open on orcad, and
+Karas 1.4.224 kept SSH terminals alive inside a `relay.js --detached` process on the host.
+1.4.225 runs every SSH host on karasd and has no relay client, so this folder keeps those
+terminals working in their old tabs until each one exits. New terminals open on karasd, and
 nobody is prompted.
 
 **How it works**
 
-- The host converts to orcad even while relay terminals run. Converting stops nothing; the
+- The host converts to karasd even while relay terminals run. Converting stops nothing; the
   journal records those leases as `bridgedPtyIds`.
 - The bridge runs each of this target's relays' own `relay.js --connect` (POSIX sockets and
   Windows pipes) and takes the terminal-owner role, never from a client still attached. It never

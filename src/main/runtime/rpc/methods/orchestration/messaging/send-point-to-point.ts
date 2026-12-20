@@ -99,7 +99,7 @@ export function sendPointToPointMessage(args: {
         ? {
             code: 'stale_task_id',
             recipient: to,
-            message: `Task ${staleTaskId} is an earlier task of this worker; Orca read it as task ${dispatch.task_id} of Dispatch ${dispatch.id}. Use task ${dispatch.task_id} from now on.`
+            message: `Task ${staleTaskId} is an earlier task of this worker; Karas read it as task ${dispatch.task_id} of Dispatch ${dispatch.id}. Use task ${dispatch.task_id} from now on.`
           }
         : undefined
     const withReportWarnings: SendReceipt = (receipt) => {
@@ -157,7 +157,7 @@ export function sendPointToPointMessage(args: {
         // No Dispatch means no coordinator can act on it; mark it read and record the receipt
         // directly, since recordReceiptForPostCommitNudge would default a replay nudge.
         if (!dispatch) {
-          db.markAsRead([msg.id], { kind: 'orca' })
+          db.markAsRead([msg.id], { kind: 'karas' })
           recordMutationReceipt?.(receipt)
           return { receipt, nudge: () => undefined }
         }
@@ -271,7 +271,7 @@ function lifecycleRefusal(args: {
       ? {
           code: 'sender_not_assignee',
           reason:
-            'No active Dispatch belongs to this message sender. Send --type status instead; `orca orchestration gate-create` only blocks a Task in a Run you coordinate.'
+            'No active Dispatch belongs to this message sender. Send --type status instead; `karas orchestration gate-create` only blocks a Task in a Run you coordinate.'
         }
       : null
   }

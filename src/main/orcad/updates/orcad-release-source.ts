@@ -5,10 +5,10 @@ import {
 import { readFetchResponseBytesWithinLimit } from '../../../shared/network/fetch-response-body'
 import { MAIN_RELEASE_REPO, normalizeTagToVersion } from '../../../shared/updater/release-channel'
 
-export const ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'ORCA_TEST_ORCAD_UPDATE_RELEASE_BASE_URL'
+export const KARASD_UPDATE_RELEASE_BASE_URL_TEST_ENV = 'KARAS_TEST_KARASD_UPDATE_RELEASE_BASE_URL'
 
 const DEFAULT_RELEASES_BASE_URL = `https://github.com/${MAIN_RELEASE_REPO}/releases`
-const CHECKSUMS_FILENAME = 'orca-server-sha256sums.txt'
+const CHECKSUMS_FILENAME = 'karas-server-sha256sums.txt'
 const MAX_CHECKSUMS_BYTES = 64 * 1024
 const MAX_REDIRECT_HOPS = 10
 const FETCH_TIMEOUT_MS = 60_000
@@ -63,11 +63,11 @@ export type OrcadReleaseResolution =
   | { available: false; reason: 'not-published' | 'asset-missing' | 'non-stable-latest' }
 
 export function orcadLinuxServerAssetName(arch: LinuxServerArch): string {
-  return `orca-server-linux-${arch}.tar.gz`
+  return `karas-server-linux-${arch}.tar.gz`
 }
 
 function hasIsolatedProfile(): boolean {
-  return Boolean(process.env.ORCA_E2E_USER_DATA_DIR?.trim())
+  return Boolean(process.env.KARAS_E2E_USER_DATA_DIR?.trim())
 }
 
 function assertVerifiedReleaseUrl(url: URL, fixtureOrigin?: string): void {
@@ -89,7 +89,7 @@ export function resolveOrcadReleaseBaseUrl(override?: string): {
   fixtureOrigin?: string
 } {
   const trimmed = hasIsolatedProfile()
-    ? (override ?? process.env[ORCAD_UPDATE_RELEASE_BASE_URL_TEST_ENV])?.trim()
+    ? (override ?? process.env[KARASD_UPDATE_RELEASE_BASE_URL_TEST_ENV])?.trim()
     : undefined
   if (trimmed) {
     const parsed = new URL(trimmed)

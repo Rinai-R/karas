@@ -33,7 +33,7 @@ export async function settleOrcadDecommissionStop(
       return { state: 'exited', retirement: completion.retirement ?? 'unverifiable' }
     }
     verdict = completion.verdict
-    reason = `orcad ${request.version} did not exit (${completion.verdict}).`
+    reason = `karasd ${request.version} did not exit (${completion.verdict}).`
   } catch (error) {
     if (error instanceof OrcadManagedStopDispatchExpiredError) {
       return { state: 'withdrawn', verdict: 'unverifiable', reason: error.message }
@@ -50,13 +50,13 @@ export async function settleOrcadDecommissionStop(
       return {
         state: 'withdrawn',
         verdict,
-        reason: `${reason} The stop request was withdrawn; orcad keeps serving.`
+        reason: `${reason} The stop request was withdrawn; karasd keeps serving.`
       }
     }
     return {
       state: 'unsettled',
       verdict: 'live',
-      reason: `${reason} orcad already acted on the request and is still stopping.`
+      reason: `${reason} karasd already acted on the request and is still stopping.`
     }
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {

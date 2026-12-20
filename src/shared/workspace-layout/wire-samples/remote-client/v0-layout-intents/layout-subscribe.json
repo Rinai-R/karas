@@ -1,6 +1,6 @@
 {
   "capability": "layout.intents.v1",
-  "workspaceKey": "repo-1::/Users/dev/orca",
+  "workspaceKey": "repo-1::/Users/dev/karas",
   "frames": [
     {
       "type": "snapshot",
@@ -9,9 +9,9 @@
       "seq": 1,
       "workspaces": [
         {
-          "key": "repo-1::/Users/dev/orca",
+          "key": "repo-1::/Users/dev/karas",
           "layout": {
-            "worktreeId": "repo-1::/Users/dev/orca",
+            "worktreeId": "repo-1::/Users/dev/karas",
             "groups": [
               {
                 "id": "group-1",
@@ -46,7 +46,7 @@
               {
                 "id": "tab-editor-1",
                 "kind": "editor",
-                "entityId": "/Users/dev/orca/README.md",
+                "entityId": "/Users/dev/karas/README.md",
                 "executionHostId": "local",
                 "createdAt": 1700000002000,
                 "customTitle": null,
@@ -55,7 +55,7 @@
             ],
             "editorFiles": [
               {
-                "filePath": "/Users/dev/orca/README.md",
+                "filePath": "/Users/dev/karas/README.md",
                 "relativePath": "README.md",
                 "language": "markdown"
               }
@@ -71,7 +71,7 @@
       "seq": 2,
       "workspaces": [
         {
-          "key": "repo-1::/Users/dev/orca",
+          "key": "repo-1::/Users/dev/karas",
           "change": "records",
           "bindings": {
             "set": [
@@ -90,7 +90,7 @@
       "seq": 3,
       "workspaces": [
         {
-          "key": "repo-1::/Users/dev/orca",
+          "key": "repo-1::/Users/dev/karas",
           "change": "removed"
         }
       ]

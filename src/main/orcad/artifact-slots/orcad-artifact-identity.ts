@@ -4,9 +4,9 @@ import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
-  ORCAD_MOBILE_WEB_MANIFEST,
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_VERSION,
+  KARASD_MOBILE_WEB_MANIFEST,
+  KARASD_SERVER_TARGET_FILENAME,
+  KARASD_VERSION,
   orcadArtifactFilenames,
   orcadMobileWebAssetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -25,7 +25,7 @@ export async function readOrcadArtifactIdentity(directory: string): Promise<stri
       hash.update(chunk)
     }
   }
-  return `${ORCAD_VERSION}+${hash.digest('hex').slice(0, 12)}`
+  return `${KARASD_VERSION}+${hash.digest('hex').slice(0, 12)}`
 }
 
 /** The installed files the artifact identity covers, in the build's order. */
@@ -35,16 +35,16 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
       () => true,
       () => false
     )
-  const standaloneBin = (await pathExists('orcad.exe'))
-    ? 'orcad.exe'
-    : (await pathExists('orcad'))
-      ? 'orcad'
+  const standaloneBin = (await pathExists('karasd.exe'))
+    ? 'karasd.exe'
+    : (await pathExists('karasd'))
+      ? 'karasd'
       : null
   if (standaloneBin) {
-    if (await pathExists(ORCAD_SERVER_TARGET_FILENAME)) {
+    if (await pathExists(KARASD_SERVER_TARGET_FILENAME)) {
       const target = z
         .enum([...SERVER_TARGETS, ...COMPAT_SERVER_TARGETS])
-        .parse((await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim())
+        .parse((await readFile(join(directory, KARASD_SERVER_TARGET_FILENAME), 'utf8')).trim())
       const platform = target.startsWith('win32-')
         ? 'win32'
         : target.startsWith('darwin-')
@@ -55,9 +55,9 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
         target.split('-')[1] ?? '',
         target.endsWith('-musl') ? 'musl' : 'glibc'
       )
-      const mobileWebAssets = (await pathExists(ORCAD_MOBILE_WEB_MANIFEST))
+      const mobileWebAssets = (await pathExists(KARASD_MOBILE_WEB_MANIFEST))
         ? orcadMobileWebAssetFilenames(
-            await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8')
+            await readFile(join(directory, KARASD_MOBILE_WEB_MANIFEST), 'utf8')
           )
         : null
       const filenames = orcadStandaloneArtifactFilenames(target, mobileWebAssets)
@@ -69,15 +69,15 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
     const exeSuffix = standaloneBin.endsWith('.exe') ? '.exe' : ''
     const candidates = [
       standaloneBin,
-      `bin/orca-terminal-host${exeSuffix}`,
-      `bin/orca-sidecar${exeSuffix}`
+      `bin/karas-terminal-host${exeSuffix}`,
+      `bin/karas-sidecar${exeSuffix}`
     ]
     const present = await Promise.all(candidates.map(pathExists))
     return candidates.filter((_, index) => present[index])
   }
   const target = z
     .enum([...SERVER_TARGETS, ...COMPAT_SERVER_TARGETS])
-    .parse((await readFile(join(directory, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim())
+    .parse((await readFile(join(directory, KARASD_SERVER_TARGET_FILENAME), 'utf8')).trim())
   const platform = target.startsWith('win32-')
     ? 'win32'
     : target.startsWith('darwin-')
@@ -90,7 +90,9 @@ export async function listOrcadArtifactFilenames(directory: string): Promise<str
   )
   const filenames = orcadArtifactFilenames(
     target,
-    orcadMobileWebAssetFilenames(await readFile(join(directory, ORCAD_MOBILE_WEB_MANIFEST), 'utf8'))
+    orcadMobileWebAssetFilenames(
+      await readFile(join(directory, KARASD_MOBILE_WEB_MANIFEST), 'utf8')
+    )
   )
   if (existsSync(join(directory, browser))) {
     filenames.push(browser)

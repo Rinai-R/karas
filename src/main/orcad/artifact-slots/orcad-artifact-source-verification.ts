@@ -3,8 +3,8 @@ import { constants } from 'node:fs'
 import { open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
-  ORCAD_VERSION,
-  ORCAD_VERSION_FILENAME
+  KARASD_VERSION,
+  KARASD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   fileSignature,
@@ -53,7 +53,7 @@ export async function verifiedArtifactIdentity(
     })
   if (record && reusable) {
     return {
-      fullVersion: `${ORCAD_VERSION}+${record.contentDigest}`,
+      fullVersion: `${KARASD_VERSION}+${record.contentDigest}`,
       contentDigest: record.contentDigest,
       sourceHashes: new Map(record.sources.map((entry) => [entry.filename, entry.sha256])),
       signed: record.sources
@@ -66,7 +66,7 @@ export async function verifiedArtifactIdentity(
   for (const [index, source] of sources.entries()) {
     const want = expected.get(source.filename)
     if (!want) {
-      throw new Error(`Packaged orcad template manifest omits ${source.filename}`)
+      throw new Error(`Packaged karasd template manifest omits ${source.filename}`)
     }
     const hashed = await hashArtifactFile(source.path, buffer, nowMs, { combined })
     if (!hashed || hashed.sha256 !== want.sha256) {
@@ -87,7 +87,7 @@ export async function verifiedArtifactIdentity(
   }
   const contentDigest = combined.digest('hex').slice(0, 12)
   return {
-    fullVersion: `${ORCAD_VERSION}+${contentDigest}`,
+    fullVersion: `${KARASD_VERSION}+${contentDigest}`,
     contentDigest,
     sourceHashes,
     signed: signed.length === sources.length ? signed : null
@@ -163,7 +163,7 @@ export async function slotMatchesRecord(
     return false
   }
   try {
-    if ((await readFile(join(dir, ORCAD_VERSION_FILENAME), 'utf8')).trim() !== fullVersion) {
+    if ((await readFile(join(dir, KARASD_VERSION_FILENAME), 'utf8')).trim() !== fullVersion) {
       return false
     }
   } catch {
@@ -230,7 +230,7 @@ export async function verifyCompleteArtifact(
   nowMs: number
 ): Promise<Record<string, FileSignature> | null> {
   try {
-    if ((await readFile(join(dir, ORCAD_VERSION_FILENAME), 'utf8')).trim() !== fullVersion) {
+    if ((await readFile(join(dir, KARASD_VERSION_FILENAME), 'utf8')).trim() !== fullVersion) {
       return null
     }
     const buffer = Buffer.allocUnsafe(HASH_BUFFER_BYTES)

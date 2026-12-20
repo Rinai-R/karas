@@ -298,7 +298,7 @@ function hydrateAtoms(scope, values) {
 }
 
 // src/shared/plugins/declarative/runtime/declarative-error-location.ts
-var ORCA_RESERVED_PATH_PREFIX = "/__orca/";
+var KARAS_RESERVED_PATH_PREFIX = "/__orca/";
 var STACK_FRAME_URL = /([a-z][a-z0-9+.-]*:\/\/[^\s()]+):(\d+):(\d+)\)?\s*$/i;
 var LOCATED_MESSAGE = /^[^\n:]+\.[a-z]+:\d+:\d+: /i;
 function pageBase() {
@@ -311,7 +311,7 @@ function pluginFrame(stackLine, base) {
     return null;
   }
   const path = `/${url.slice(base.length).split(/[?#]/)[0] ?? ""}`;
-  if (path.startsWith(ORCA_RESERVED_PATH_PREFIX)) {
+  if (path.startsWith(KARAS_RESERVED_PATH_PREFIX)) {
     return "orca";
   }
   const generated = { line: Number(match[2]), column: Number(match[3]) };
@@ -401,7 +401,7 @@ var PLUGIN_DECLARATIVE_MESSAGES = {
   persist: "ui.persist",
   /** guest → host, `{ document, entries: [{ key, version, value? }] }`: keyed memory atoms changed. */
   retain: "ui.retain",
-  /** host → guest, `{ document }`: remember every atom's value before `orca plugin shot --act`. */
+  /** host → guest, `{ document }`: remember every atom's value before `karas plugin shot --act`. */
   snapshot: "ui.snapshot",
   /** host → guest, `{ document }`: put the atoms back to the last `ui.snapshot`. */
   restore: "ui.restore"
@@ -448,7 +448,7 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   EmptyState: ["title", "description", "icon"],
   Link: ["href", "onPress"],
   Code: ["block"],
-  // Catalog 2 (Orca 1.4.247).
+  // Catalog 2 (Karas 1.4.247).
   Textarea: [
     "label",
     "labelHidden",
@@ -526,9 +526,9 @@ var PLUGIN_DECLARATIVE_COMPONENT_PROPS = {
   KeyValue: ["label", "items"],
   Callout: ["tone", "title", "icon"],
   Skeleton: ["shape", "lines", "label"],
-  // Catalog 3 (also Orca 1.4.247).
+  // Catalog 3 (also Karas 1.4.247).
   RelativeTime: ["at", "format", "tone", "muted"],
-  // Catalog 4 (Orca 1.4.248).
+  // Catalog 4 (Karas 1.4.248).
   Box: [
     "direction",
     "gap",
@@ -579,14 +579,14 @@ function isReservedPluginDeclarativeEvent(name) {
 }
 
 // src/shared/plugins/declarative/runtime/declarative-elements.ts
-var ORCA_ELEMENT = /* @__PURE__ */ Symbol.for("orca.declarative.element");
+var KARAS_ELEMENT = /* @__PURE__ */ Symbol.for("orca.declarative.element");
 var Fragment = /* @__PURE__ */ Symbol.for("orca.declarative.fragment");
 function isOrcaElement(value) {
-  return typeof value === "object" && value !== null && "$$typeof" in value && value.$$typeof === ORCA_ELEMENT;
+  return typeof value === "object" && value !== null && "$$typeof" in value && value.$$typeof === KARAS_ELEMENT;
 }
 function createElement(type, props, key) {
   return Object.freeze({
-    $$typeof: ORCA_ELEMENT,
+    $$typeof: KARAS_ELEMENT,
     type,
     props,
     key: key === void 0 || key === null ? void 0 : String(key)
@@ -704,7 +704,7 @@ function evaluateOrcaTree(component, editsSeen = /* @__PURE__ */ new Map()) {
   function hostNode(type, props, key, parentPath, depth) {
     if (!/^[A-Z]/.test(type)) {
       throw new TypeError(
-        `<${sliceAtCodeUnitLimit(type, 64)}> is not an Orca component; panels never render DOM`
+        `<${sliceAtCodeUnitLimit(type, 64)}> is not a Karas component; panels never render DOM`
       );
     }
     const path = `${parentPath}/${key}`;
@@ -1358,7 +1358,7 @@ function hostError(code, message) {
   return Object.assign(new Error(message), { code, retryable: code === "timeout" });
 }
 function unavailable(what) {
-  return Promise.reject(hostError("unavailable", `${what} is not available in this Orca`));
+  return Promise.reject(hostError("unavailable", `${what} is not available in this Karas`));
 }
 function isComponentTag(name) {
   return Object.hasOwn(PLUGIN_DECLARATIVE_COMPONENT_PROPS, name);
@@ -1405,7 +1405,7 @@ function createOrcaSdk(source) {
     }
   });
   const env2 = Object.freeze({
-    /** Orca's UI language (BCP-47); the guest's `navigator.language` follows the OS instead. */
+    /** Karas's UI language (BCP-47); the guest's `navigator.language` follows the OS instead. */
     get locale() {
       return source.bridge()?.locale ?? "en";
     },
@@ -1436,7 +1436,7 @@ function createOrcaSdk(source) {
   const ui2 = Object.freeze({
     /** Grows with the component catalog. */
     catalog: PLUGIN_DECLARATIVE_CATALOG_VERSION,
-    /** Whether this Orca draws `component`, and accepts `prop` on it when given. */
+    /** Whether this Karas draws `component`, and accepts `prop` on it when given. */
     has(component, prop) {
       if (!isComponentTag(component)) {
         return false;
@@ -1451,7 +1451,7 @@ function createOrcaSdk(source) {
 // src/shared/plugins/declarative/runtime/declarative-data-sdk.ts
 function unavailable2(what) {
   return Promise.reject(
-    Object.assign(new Error(`${what} is not available in this Orca`), {
+    Object.assign(new Error(`${what} is not available in this Karas`), {
       code: "unavailable",
       retryable: false
     })

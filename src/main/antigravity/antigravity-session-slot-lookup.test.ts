@@ -13,7 +13,7 @@ afterEach(() => Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, f
 
 describe('cleared isolated-slot Antigravity resume & import', () => {
   it('imports, cross-slot migrates, terminal-prepares, and enforces ownership without touching siblings', async () => {
-    const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-agy-cleared-')))
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'karas-agy-cleared-')))
     dirs.push(root)
     const [dataDir, userHome] = [join(root, 'data'), join(root, 'home')]
     const geminiDir = join(userHome, '.gemini')

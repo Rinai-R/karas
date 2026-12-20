@@ -1,12 +1,12 @@
 /**
- * #43632: before WSL hosts, users reached a distro through an SSH host, which starts orcad without
+ * #43632: before WSL hosts, users reached a distro through an SSH host, which starts karasd without
  * the WSL host marker. A same-version connect reuses that server, which then refuses project
  * moves. Restart it as a WSL host only when a fenced recount proves no terminal and no native chat
  * runs on it; an SSH client still attached reconnects to the new server. Otherwise nothing stops,
  * and the host row offers "Restart as WSL host".
  */
 import {
-  ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+  KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
   type WslHostDeferredUpdate
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
@@ -42,7 +42,7 @@ const restartedThisSession = new Set<string>()
 function wslHostNotWslLaunchedDeferral(fullVersion: string, reason: string): WslHostDeferredUpdate {
   return {
     candidateVersion: fullVersion,
-    code: ORCAD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
+    code: KARASD_NOT_WSL_HOST_LAUNCH_DEFERRAL_CODE,
     reason,
     // Its own action, Restart as WSL host, ends the terminals; Force update would not help.
     forceable: false
@@ -50,7 +50,7 @@ function wslHostNotWslLaunchedDeferral(fullVersion: string, reason: string): Wsl
 }
 
 const WSL_HOST_RELAUNCH_LOST_REASON =
-  'This host’s Orca server was restarted as a WSL host, but it came back without the WSL host ' +
+  'This host’s Karas server was restarted as a WSL host, but it came back without the WSL host ' +
   'marker, likely because an SSH host started it again. Disconnect that SSH host, then restart it now.'
 
 export async function relaunchAsWslHost(args: {
@@ -84,7 +84,7 @@ export async function relaunchAsWslHost(args: {
     paired: args.paired
   })
   const { census } = incumbent
-  // An unanswered count is unknown, never zero; in-process terminals end with orcad itself.
+  // An unanswered count is unknown, never zero; in-process terminals end with karasd itself.
   if (census.liveSessions !== 0 || (census.inProcessSessions ?? 0) !== 0) {
     return deferred(terminalsRunning(census.liveSessions, census.liveRelays))
   }
@@ -118,7 +118,7 @@ export async function relaunchAsWslHost(args: {
     throw new Error(
       wake.outcome === 'recovery-refused'
         ? wake.reason
-        : `This host’s Orca server stopped to restart as a WSL host but did not start again (${wake.outcome}); connect to start it.`
+        : `This host’s Karas server stopped to restart as a WSL host but did not start again (${wake.outcome}); connect to start it.`
     )
   }
   const { readiness, launch } = await args.reprobe()
@@ -135,17 +135,17 @@ export async function relaunchAsWslHost(args: {
 function terminalsRunning(liveSessions: number | null, liveRelays?: number | null): string {
   const what =
     liveSessions === null
-      ? 'Orca could not count its terminals'
+      ? 'Karas could not count its terminals'
       : liveRelays
         ? `it still has ${describeOrcadLiveWork(liveSessions, liveRelays)}`
         : `${liveSessions} terminal${liveSessions === 1 ? ' runs' : 's run'} on it`
   return (
-    `This host’s Orca server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
-    'It restarts as a WSL host when Orca next connects with no terminals or chats running, or restart it now.'
+    `This host’s Karas server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
+    'It restarts as a WSL host when Karas next connects with no terminals or chats running, or restart it now.'
   )
 }
 
-/** A chat's provider runs inside orcad, so the stop would end its turn; an unreported count is unknown. */
+/** A chat's provider runs inside karasd, so the stop would end its turn; an unreported count is unknown. */
 function chatsRunning(census: OrcadTerminalCensus): string | null {
   const chats = census.chatSessions
   if (chats === 0) {
@@ -153,10 +153,10 @@ function chatsRunning(census: OrcadTerminalCensus): string | null {
   }
   const what =
     typeof chats !== 'number'
-      ? 'Orca could not tell whether a chat runs on it'
+      ? 'Karas could not tell whether a chat runs on it'
       : `${chats} chat${chats === 1 ? ' runs' : 's run'} on it`
   return (
-    `This host’s Orca server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
-    'It restarts as a WSL host when Orca next connects with no terminals or chats running, or restart it now.'
+    `This host’s Karas server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
+    'It restarts as a WSL host when Karas next connects with no terminals or chats running, or restart it now.'
   )
 }

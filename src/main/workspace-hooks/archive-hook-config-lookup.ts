@@ -4,12 +4,12 @@ import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
-import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
+import { MAX_KARAS_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import type { OrcaHooks } from '../../shared/workspace-setup/orca-yaml-hook-types'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { orcaYamlPath } from './hooks'
 
-const MAX_CACHED_ORCA_YAML_ENTRIES = 128
+const MAX_CACHED_KARAS_YAML_ENTRIES = 128
 
 const cachedOrcaYamlHooks = new Map<string, { fingerprint: string; hooks: OrcaHooks | null }>()
 const inFlightOrcaYamlLoads = new Map<string, Promise<OrcaHooks | null>>()
@@ -19,7 +19,7 @@ const statFingerprint = (s: Stats): string => `${s.mtimeMs}:${s.ctimeMs}:${s.siz
 function rememberOrcaYamlHooks(path: string, fingerprint: string, hooks: OrcaHooks | null): void {
   cachedOrcaYamlHooks.delete(path)
   cachedOrcaYamlHooks.set(path, { fingerprint, hooks })
-  if (cachedOrcaYamlHooks.size > MAX_CACHED_ORCA_YAML_ENTRIES) {
+  if (cachedOrcaYamlHooks.size > MAX_CACHED_KARAS_YAML_ENTRIES) {
     const oldest = cachedOrcaYamlHooks.keys().next().value
     if (oldest !== undefined) {
       cachedOrcaYamlHooks.delete(oldest)
@@ -36,7 +36,7 @@ export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null
     cachedOrcaYamlHooks.delete(yamlPath)
     return null
   }
-  if (!fileStats.isFile() || fileStats.size > MAX_ORCA_YAML_BYTES) {
+  if (!fileStats.isFile() || fileStats.size > MAX_KARAS_YAML_BYTES) {
     cachedOrcaYamlHooks.delete(yamlPath)
     return null
   }
@@ -52,7 +52,7 @@ export async function loadHooksAsync(repoPath: string): Promise<OrcaHooks | null
   if (pending) {
     return pending
   }
-  const load = readNodeFileWithinLimit(yamlPath, MAX_ORCA_YAML_BYTES, { regularFileOnly: true })
+  const load = readNodeFileWithinLimit(yamlPath, MAX_KARAS_YAML_BYTES, { regularFileOnly: true })
     .then(({ buffer, stats: readStats }) => {
       const hooks = parseOrcaYaml(buffer.toString('utf-8'))
       rememberOrcaYamlHooks(yamlPath, statFingerprint(readStats), hooks)

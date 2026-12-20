@@ -75,8 +75,8 @@ export function hasOutboundCoordinatorReport(
   )
   const dispatchCreatedAt = parseDispatchUtcMs(dispatch.created_at)
   const dispatchCompletedAt = Date.parse(dispatch.completed_at ?? '')
-  const assigneeSession = dispatch.assignee_orca_session_id
-    ? formatOrcaSessionAddress(dispatch.assignee_orca_session_id)
+  const assigneeSession = dispatch.assignee_karas_session_id
+    ? formatOrcaSessionAddress(dispatch.assignee_karas_session_id)
     : null
   return candidates.some((candidate) => {
     if (!isWorkerReportCandidate(db, dispatch.id, candidate)) {
@@ -179,8 +179,8 @@ function readWorkerOutboundCandidates(
   const handles = new Set<string>([
     `dispatch:${dispatch.id}`,
     ...(dispatch.assignee_handle ? [dispatch.assignee_handle] : []),
-    ...(dispatch.assignee_orca_session_id
-      ? [formatOrcaSessionAddress(dispatch.assignee_orca_session_id)]
+    ...(dispatch.assignee_karas_session_id
+      ? [formatOrcaSessionAddress(dispatch.assignee_karas_session_id)]
       : [])
   ])
   const byFromStmt = db.db.prepare(

@@ -74,7 +74,7 @@ function openDb(dbPath: (string & {}) | ':memory:' = ':memory:'): OrchestrationD
 }
 
 function makeTempDbPath(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-sta15763-'))
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'karas-sta15763-'))
   tempDirs.push(dir)
   return path.join(dir, 'orchestration.db')
 }
@@ -175,7 +175,7 @@ function createHarness(
     },
     unresolvedCustody: options?.unresolvedCustody,
     reportItem: options?.reportItem,
-    getCliCommand: () => 'orca',
+    getCliCommand: () => 'karas',
     senderSnapshot: () => ({ name: 'Worker', agent: null }),
     host
   })

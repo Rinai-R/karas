@@ -10,14 +10,14 @@ export type WslLivenessEvidence = {
   trigger: WslLivenessTrigger
   /**
    * A `wsl --list --running` read, never a fail-closed list. Fresh, except that a heartbeat may take
-   * a live watcher's output, or (while a held watch proves orcad) a settled list, from within the lease.
+   * a live watcher's output, or (while a held watch proves karasd) a settled list, from within the lease.
    */
   running: { status: 'confirmed'; running: boolean } | { status: 'unavailable' }
   /** Absent unless the distro was confirmed running; null when the guest could not answer. */
-  identity?: { distroInstance: string; orcad: string | null } | null
+  identity?: { distroInstance: string; karasd: string | null } | null
   /** What the connection recorded when it last reached ready. */
-  expected: { distroInstance: string | null; orcad: string | null }
-  /** A fresh bridge to orcad's port, opened only when process identity cannot decide. */
+  expected: { distroInstance: string | null; karasd: string | null }
+  /** A fresh bridge to karasd's port, opened only when process identity cannot decide. */
   orcadPort?: 'ready' | 'refused' | 'unverifiable'
 }
 
@@ -26,18 +26,18 @@ export type WslLivenessVerdict =
   | { kind: 'distro-stopped'; corroborated: boolean }
   /** Running, but a new incarnation: every process of the old one is `exited`. */
   | { kind: 'distro-restarted' }
-  /** Distro running, orcad gone: relaunch, then let the census decide about terminals. */
-  | { kind: 'orcad-exited' }
+  /** Distro running, karasd gone: relaunch, then let the census decide about terminals. */
+  | { kind: 'karasd-exited' }
   | { kind: 'live' }
   | { kind: 'unverifiable'; reason: WslLivenessUnverifiableReason }
 
 export type WslLivenessUnverifiableReason =
   | 'running-list-unavailable'
   | 'guest-unanswered'
-  | 'orcad-unanswered'
+  | 'karasd-unanswered'
 
 /** What the classifier still needs before it can decide; the supervisor gathers it in order. */
-export type WslLivenessNextProbe = 'identity' | 'orcad-port' | null
+export type WslLivenessNextProbe = 'identity' | 'karasd-port' | null
 
 export function nextWslLivenessProbe(evidence: WslLivenessEvidence): WslLivenessNextProbe {
   if (evidence.running.status !== 'confirmed' || !evidence.running.running) {
@@ -53,10 +53,10 @@ export function nextWslLivenessProbe(evidence: WslLivenessEvidence): WslLiveness
   if (expected.distroInstance !== null && identity.distroInstance !== expected.distroInstance) {
     return null
   }
-  if (expected.orcad !== null) {
+  if (expected.karasd !== null) {
     return null
   }
-  return evidence.orcadPort === undefined ? 'orcad-port' : null
+  return evidence.orcadPort === undefined ? 'karasd-port' : null
 }
 
 export function classifyWslOrcadLiveness(evidence: WslLivenessEvidence): WslLivenessVerdict {
@@ -77,16 +77,16 @@ export function classifyWslOrcadLiveness(evidence: WslLivenessEvidence): WslLive
   if (expected.distroInstance !== null && identity.distroInstance !== expected.distroInstance) {
     return { kind: 'distro-restarted' }
   }
-  if (expected.orcad !== null) {
+  if (expected.karasd !== null) {
     // Same pid and same start ticks in the same incarnation is the same process.
-    return identity.orcad === expected.orcad ? { kind: 'live' } : { kind: 'orcad-exited' }
+    return identity.karasd === expected.karasd ? { kind: 'live' } : { kind: 'karasd-exited' }
   }
-  // No process identity to compare (no pid file): orcad's own port has to answer.
+  // No process identity to compare (no pid file): karasd's own port has to answer.
   if (evidence.orcadPort === 'ready') {
     return { kind: 'live' }
   }
   if (evidence.orcadPort === 'refused') {
-    return { kind: 'orcad-exited' }
+    return { kind: 'karasd-exited' }
   }
-  return { kind: 'unverifiable', reason: 'orcad-unanswered' }
+  return { kind: 'unverifiable', reason: 'karasd-unanswered' }
 }

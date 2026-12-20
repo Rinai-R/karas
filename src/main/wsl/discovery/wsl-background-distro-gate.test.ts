@@ -62,7 +62,7 @@ describe('settledWslRunningReadAnchor', () => {
   })
 
   // Liveness anchors a read at exit + EXIT_SETTLE_MS; a larger window would be clamped short silently.
-  it('allows a settle window as long as the orcad liveness one', () => {
+  it('allows a settle window as long as the karasd liveness one', () => {
     expect(EXIT_SETTLE_MS).toBeLessThanOrEqual(WSL_STOP_SETTLE_MS)
   })
 })

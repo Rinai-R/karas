@@ -78,7 +78,7 @@ vi.mock('./observation/runtime-terminal-run-observer', () => ({
 
 describe('a launch step that timed out is withdrawn', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-automations-withdrawal-test-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-automations-withdrawal-test-'))
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'performance']
     })

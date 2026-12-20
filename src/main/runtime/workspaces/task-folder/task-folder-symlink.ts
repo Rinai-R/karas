@@ -303,7 +303,7 @@ export async function cleanupLinkedRootEntriesAndEmptyParents(
   }
 }
 
-/** Remove the manifest and empty directories only. Users can store their own files in .orca. */
+/** Remove the manifest and empty directories only. Users can store their own files in .karas. */
 export async function finalizeTaskFolderRootRemoval(
   identity: TaskFolderRootIdentity | null,
   taskFolderRoot: string,
@@ -312,7 +312,7 @@ export async function finalizeTaskFolderRootRemoval(
   if (!identity || !(await verifyTaskFolderRootIdentity(identity))) {
     return
   }
-  const orcaDir = path.join(taskFolderRoot, '.orca')
+  const orcaDir = path.join(taskFolderRoot, '.karas')
   const orcaDirStat = await fs.lstat(orcaDir).catch(() => null)
   if (orcaDirStat && !orcaDirStat.isSymbolicLink() && orcaDirStat.isDirectory()) {
     await fs.rmdir(orcaDir).catch(() => undefined)

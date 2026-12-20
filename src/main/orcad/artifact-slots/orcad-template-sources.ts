@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
 import {
-  ORCAD_TEMPLATE_TARGETS_DIR,
+  KARASD_TEMPLATE_TARGETS_DIR,
   isOrcadExecutableArtifact,
   orcadArtifactFilenames,
   orcadTemplateCommonFilenames,
@@ -28,15 +28,15 @@ export function resolveTemplateArtifactSources(
   mobileWebAssets: readonly string[]
 ): ArtifactSource[] {
   const resolvedTarget = resolveManifestTarget(manifest, target)
-  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, resolvedTarget)
+  const targetDir = join(templateDir, KARASD_TEMPLATE_TARGETS_DIR, resolvedTarget)
   const targetManifest = manifest.targets[resolvedTarget]
   if (!targetManifest) {
     if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
       throw new OrcadHostUnsupportedError(
-        'This host has Linux glibc below 2.28, which the standalone Orca server does not support (minimum glibc 2.28 required).'
+        'This host has Linux glibc below 2.28, which the standalone Karas server does not support (minimum glibc 2.28 required).'
       )
     }
-    throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)
+    throw new OrcadHostUnsupportedError(`Packaged karasd template does not support ${target}`)
   }
   const packagedRipgrep = orcadTemplatePackagedRipgrep(
     manifest.schemaVersion,
@@ -93,10 +93,10 @@ export function resolveExpectedTemplateSha256(
   if (!targetManifest) {
     if (isStandaloneBunTemplateManifest(manifest) && target === 'linux-x64-glibc217') {
       throw new OrcadHostUnsupportedError(
-        'This host has Linux glibc below 2.28, which the standalone Orca server does not support (minimum glibc 2.28 required).'
+        'This host has Linux glibc below 2.28, which the standalone Karas server does not support (minimum glibc 2.28 required).'
       )
     }
-    throw new OrcadHostUnsupportedError(`Packaged orcad template does not support ${target}`)
+    throw new OrcadHostUnsupportedError(`Packaged karasd template does not support ${target}`)
   }
   const standalone = isStandaloneBunTemplateManifest(manifest)
   const expected = new Map<string, ExpectedSha256>()
@@ -106,9 +106,9 @@ export function resolveExpectedTemplateSha256(
   for (const filename of commonFiles) {
     const sha256 = manifest.commonSha256[filename]
     if (!sha256) {
-      throw new Error(`Packaged orcad template manifest omits ${filename}`)
+      throw new Error(`Packaged karasd template manifest omits ${filename}`)
     }
-    expected.set(filename, { sha256, label: `orcad template ${filename}` })
+    expected.set(filename, { sha256, label: `karasd template ${filename}` })
   }
   const targetFiles = standalone
     ? orcadStandaloneTemplateTargetFilenames(resolvedTarget)
@@ -116,13 +116,13 @@ export function resolveExpectedTemplateSha256(
   for (const filename of targetFiles) {
     const sha256 = targetManifest.files[filename]
     if (!sha256) {
-      throw new Error(`Packaged orcad template manifest omits ${target} ${filename}`)
+      throw new Error(`Packaged karasd template manifest omits ${target} ${filename}`)
     }
     expected.set(filename, { sha256, label: `${target} ${filename}` })
   }
   if (targetManifest.browserName && targetManifest.browserSha256) {
     if (expected.has(targetManifest.browserName)) {
-      throw new Error(`Packaged orcad template ${target} browser name collides with a slot file`)
+      throw new Error(`Packaged karasd template ${target} browser name collides with a slot file`)
     }
     expected.set(targetManifest.browserName, {
       sha256: targetManifest.browserSha256,

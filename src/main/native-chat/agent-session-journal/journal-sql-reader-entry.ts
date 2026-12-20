@@ -23,7 +23,7 @@ import * as ReplyCredit from './journal-sql-reader-reply-credit'
 import { SlowSnapshotTimer } from './journal-read-snapshot-span'
 import { JournalSqlReaderWalGap } from './journal-sql-reader-wal-gap'
 
-installWorkerSendLedger('orca-journal-sql-reader')
+installWorkerSendLedger('karas-journal-sql-reader')
 
 if (
   !parentPort ||

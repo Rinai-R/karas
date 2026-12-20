@@ -17,7 +17,7 @@ export class ProfileStateWriterThread {
     }
   ) {
     this.worker = spawnWorkerThread(workerPath, {
-      name: 'orca-profile-state-writer',
+      name: 'karas-profile-state-writer',
       workerData,
       execArgv: []
     })

@@ -1,4 +1,4 @@
-// Pin Windows PE FileVersion/ProductVersion to major.minor so Orca.exe and the NSIS uninstaller stay
+// Pin Windows PE FileVersion/ProductVersion to major.minor so Karas.exe and the NSIS uninstaller stay
 // byte-identical across patch releases (and hit the SignPath signed PE cache), while app.asar,
 // latest.yml, the outer installer, and Add/Remove Programs DisplayVersion keep the full version.
 
@@ -29,7 +29,7 @@ function resolveWindowsSigningProvider(rawValue) {
   }
   if (!WINDOWS_SIGNING_PROVIDERS.has(normalized)) {
     throw new Error(
-      `Invalid ORCA_WINDOWS_SIGNING_PROVIDER "${rawValue}"; expected signpath, azure, or unsigned`
+      `Invalid KARAS_WINDOWS_SIGNING_PROVIDER "${rawValue}"; expected signpath, azure, or unsigned`
     )
   }
   return normalized
@@ -65,9 +65,9 @@ function isWindowsElectronBuilderTarget({
   const hasExplicitWinTarget = argv.some((arg) => ['--win', '-w', '--windows'].includes(arg))
   return (
     hasExplicitWinTarget ||
-    env.ORCA_WIN_HOURLY === '1' ||
-    env.ORCA_WIN_ADHOC === '1' ||
-    env.ORCA_WINDOWS_ARM64_BUILD === '1' ||
+    env.KARAS_WIN_HOURLY === '1' ||
+    env.KARAS_WIN_ADHOC === '1' ||
+    env.KARAS_WINDOWS_ARM64_BUILD === '1' ||
     platform === 'win32'
   )
 }

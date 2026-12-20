@@ -1,4 +1,4 @@
-// @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+// @karas-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,7 +46,7 @@ afterEach(async () => {
 })
 
 it('reaches old-history retirement at serving on empty profiles through both hosts, unless shutting down', async () => {
-  vi.stubEnv('ORCA_APP_VERSION', '1.0.1')
+  vi.stubEnv('KARAS_APP_VERSION', '1.0.1')
   const location = startupOpen.localAgentSessionRecordStoreLocation
   vi.spyOn(startupOpen, 'localAgentSessionRecordStoreLocation').mockImplementation((ids, bots) => ({
     ...location(ids, bots),
@@ -72,7 +72,7 @@ it('reaches old-history retirement at serving on empty profiles through both hos
     }
   ]
   const withProfile = async (run: (filename: string) => Promise<void>) => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-old-history-serving-'))
+    const root = mkdtempSync(join(tmpdir(), 'karas-old-history-serving-'))
     profile.directory = root
     const lock = acquireOrcadInstanceLock(root, {
       machineIdentity: () => 'temporary-test-machine',
@@ -145,7 +145,7 @@ it('reaches old-history retirement at serving on empty profiles through both hos
     expect(existsSync(filename)).toBe(true)
   })
 
-  const shutdownRoot = mkdtempSync(join(tmpdir(), 'orca-old-history-shutdown-'))
+  const shutdownRoot = mkdtempSync(join(tmpdir(), 'karas-old-history-shutdown-'))
   profile.directory = shutdownRoot
   try {
     markHostShuttingDown()

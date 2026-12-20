@@ -10,12 +10,12 @@ function getUserDataDir(): string {
   }
   const home = homedir()
   if (platform() === 'darwin') {
-    return join(home, 'Library', 'Application Support', 'Orca')
+    return join(home, 'Library', 'Application Support', 'Karas')
   }
   if (platform() === 'win32') {
-    return join(process.env.APPDATA?.trim() || home, 'Orca')
+    return join(process.env.APPDATA?.trim() || home, 'Karas')
   }
-  return join(home, '.config', 'Orca')
+  return join(home, '.config', 'Karas')
 }
 
 export function getLogsDirectory(): string {
@@ -27,7 +27,7 @@ export function getTraceFilePath(): string {
 }
 
 export function getOrcadTraceFilePath(): string {
-  return join(getLogsDirectory(), 'orcad.trace.ndjson')
+  return join(getLogsDirectory(), 'karasd.trace.ndjson')
 }
 
 export function getDaemonLogFilePath(): string {

@@ -11,7 +11,7 @@ export function getEphemeralVmRecipeCheckoutModeFailure(
   recipe: OrcaVmRecipe,
   result: EphemeralVmRecipeResult
 ): EphemeralVmFailure | null {
-  const configuredMode = recipe.checkoutMode ?? 'orca-worktree'
+  const configuredMode = recipe.checkoutMode ?? 'karas-worktree'
   const resultMode = getEphemeralVmRecipeResultCheckoutMode(result)
   if (configuredMode === resultMode) {
     return null

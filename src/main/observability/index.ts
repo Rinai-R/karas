@@ -1,6 +1,6 @@
 // Keep diagnostics isolated from product telemetry, including duplicated CI detection.
-// DNT/ORCA_TELEMETRY_DISABLED disable uploads but retain local logs;
-// ORCA_DIAGNOSTICS_DISABLED and CI disable both.
+// DNT/KARAS_TELEMETRY_DISABLED disable uploads but retain local logs;
+// KARAS_DIAGNOSTICS_DISABLED and CI disable both.
 
 import {
   createLocalFileSink,
@@ -42,8 +42,8 @@ export type ObservabilityConsent = {
   readonly bundleEnabled: boolean
   readonly disabledReason?:
     | 'do_not_track'
-    | 'orca_telemetry_disabled'
-    | 'orca_diagnostics_disabled'
+    | 'karas_telemetry_disabled'
+    | 'karas_diagnostics_disabled'
     | 'ci'
 }
 
@@ -62,8 +62,8 @@ function inCI(): boolean {
 
 export function resolveObservabilityConsent(): ObservabilityConsent {
   const dnt = envOn('DO_NOT_TRACK')
-  const orcaDisabled = envOn('ORCA_TELEMETRY_DISABLED')
-  const diagnosticsDisabled = envOn('ORCA_DIAGNOSTICS_DISABLED')
+  const orcaDisabled = envOn('KARAS_TELEMETRY_DISABLED')
+  const diagnosticsDisabled = envOn('KARAS_DIAGNOSTICS_DISABLED')
   const ci = inCI()
 
   if (ci) {
@@ -77,7 +77,7 @@ export function resolveObservabilityConsent(): ObservabilityConsent {
     return {
       localFileEnabled: false,
       bundleEnabled: false,
-      disabledReason: 'orca_diagnostics_disabled'
+      disabledReason: 'karas_diagnostics_disabled'
     }
   }
   if (dnt || orcaDisabled) {
@@ -85,7 +85,7 @@ export function resolveObservabilityConsent(): ObservabilityConsent {
     return {
       localFileEnabled: true,
       bundleEnabled: false,
-      disabledReason: dnt ? 'do_not_track' : 'orca_telemetry_disabled'
+      disabledReason: dnt ? 'do_not_track' : 'karas_telemetry_disabled'
     }
   }
 

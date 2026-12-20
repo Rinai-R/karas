@@ -30,7 +30,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
   })
 
   it('retires an idle daemon via the connected adoption client, retries past trailing probes, and guards live PIDs', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-idle-cleanup-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-idle-cleanup-'))
     tempDirs.push(dir)
     const socketPath = getDaemonSocketPath(dir, PROTOCOL_VERSION)
     const tokenPath = getDaemonTokenPath(dir, PROTOCOL_VERSION)

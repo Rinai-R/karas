@@ -112,7 +112,7 @@ function watchThreads(): void {
 
 describe('dispatch worker reads stay off the runtime thread', () => {
   beforeEach(() => {
-    dir = mkdtempSync(path.join(tmpdir(), 'orca-dispatch-worker-reads-'))
+    dir = mkdtempSync(path.join(tmpdir(), 'karas-dispatch-worker-reads-'))
     filename = path.join(dir, 'orchestration.db')
     db = new OrchestrationDb(filename)
   })

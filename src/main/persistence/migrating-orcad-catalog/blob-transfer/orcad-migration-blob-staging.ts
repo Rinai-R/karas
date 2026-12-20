@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
-  ORCAD_MIGRATION_BLOB_KINDS,
+  KARASD_MIGRATION_BLOB_KINDS,
   assertOrcadMigrationBlobSet,
   decodeOrcadMigrationBlobChunk,
   orcadMigrationBlobIdentity,
@@ -82,7 +82,7 @@ export function stageOrcadMigrationBlobChunk(
   const manifest = requireStagedOrcadMigrationManifest(
     args.stagedManifest,
     args.request,
-    'orcad_migration_blob_catalog_not_staged'
+    'karasd_migration_blob_catalog_not_staged'
   )
   const descriptor = parseOrcadMigrationBlobDescriptor(args.request.blob)
   const bytes = decodeOrcadMigrationBlobChunk(args.request.bytesBase64)
@@ -92,7 +92,7 @@ export function stageOrcadMigrationBlobChunk(
   )
   if (existing && !sameOrcadMigrationBlob(existing, descriptor)) {
     // Replacing staged bytes requires abort and restage.
-    throw new Error(`orcad_migration_blob_descriptor_conflict:${descriptor.blobKind}`)
+    throw new Error(`karasd_migration_blob_descriptor_conflict:${descriptor.blobKind}`)
   }
   if (!existing) {
     assertOrcadMigrationBlobSet([...staged, descriptor])
@@ -140,16 +140,16 @@ export function assertOrcadMigrationBlobsReady(
     const label = `${upload.blobKind}:${upload.key}`
     const finalStatus = inspectReceivedBlob(root, manifest, upload)
     if (finalStatus === 'conflict') {
-      throw new Error(`orcad_migration_blob_destination_conflict:${label}`)
+      throw new Error(`karasd_migration_blob_destination_conflict:${label}`)
     }
     if (upload.receivedBytes !== upload.byteLength) {
-      throw new Error(`orcad_migration_blob_incomplete:${label}`)
+      throw new Error(`karasd_migration_blob_incomplete:${label}`)
     }
     if (
       finalStatus !== 'matching' &&
       !orcadMigrationFileMatches(stagedBlobPath(root, manifest, upload), upload)
     ) {
-      throw new Error(`orcad_migration_blob_digest_mismatch:${label}`)
+      throw new Error(`karasd_migration_blob_digest_mismatch:${label}`)
     }
   }
 }
@@ -179,7 +179,7 @@ export function readOrcadMigrationBlob(
       return readFileSync(path)
     }
   }
-  throw new Error(`orcad_migration_blob_incomplete:${descriptor.blobKind}:${descriptor.key}`)
+  throw new Error(`karasd_migration_blob_incomplete:${descriptor.blobKind}:${descriptor.key}`)
 }
 
 /** Reject missing or extra blobs, including leftovers from another capture. */
@@ -200,7 +200,7 @@ export function assertOrcadMigrationBlobSetMatches(
   }
   for (const identity of receivedBlobIdentities(root, manifest)) {
     if (!wanted.has(identity)) {
-      throw new Error('orcad_migration_blob_set_mismatch')
+      throw new Error('karasd_migration_blob_set_mismatch')
     }
   }
   for (const descriptor of expected) {
@@ -224,7 +224,7 @@ export function commitOrcadMigrationBlobs(manifest: OrcadMigrationManifest, root
       stagedPath: stagedBlobPath(root, manifest, descriptor),
       finalPath,
       expected: descriptor,
-      conflictError: `orcad_migration_blob_destination_conflict:${descriptor.blobKind}:${descriptor.key}`
+      conflictError: `karasd_migration_blob_destination_conflict:${descriptor.blobKind}:${descriptor.key}`
     })
     directories.add(dirname(finalPath))
   }
@@ -253,12 +253,12 @@ export function pruneOrcadMigrationBlobStaging(
 }
 
 function blobSetMismatch(descriptor: OrcadMigrationBlobDescriptor): Error {
-  return new Error(`orcad_migration_blob_set_mismatch:${descriptor.blobKind}:${descriptor.key}`)
+  return new Error(`karasd_migration_blob_set_mismatch:${descriptor.blobKind}:${descriptor.key}`)
 }
 
 function receivedBlobIdentities(root: string, manifest: OrcadMigrationManifest): string[] {
   const received = receivedBlobsDirectory(root, manifest)
-  return ORCAD_MIGRATION_BLOB_KINDS.flatMap((blobKind) =>
+  return KARASD_MIGRATION_BLOB_KINDS.flatMap((blobKind) =>
     readDirectory(join(received, blobKind)).map((key) =>
       orcadMigrationBlobIdentity({ blobKind, key })
     )
@@ -271,7 +271,7 @@ function stagedBlobDescriptors(
 ): OrcadMigrationBlobDescriptor[] {
   const staging = orcadMigrationStagingDirectory(root, manifest)
   const descriptors: OrcadMigrationBlobDescriptor[] = []
-  for (const blobKind of ORCAD_MIGRATION_BLOB_KINDS) {
+  for (const blobKind of KARASD_MIGRATION_BLOB_KINDS) {
     for (const name of readDirectory(join(staging, blobKind))) {
       const match = STAGED_BLOB_NAME.exec(name)
       if (!match) {

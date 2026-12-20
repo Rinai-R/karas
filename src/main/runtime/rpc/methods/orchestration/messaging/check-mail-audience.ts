@@ -58,7 +58,7 @@ export function resolveRunMailboxAudienceReader(args: {
 
   const recordRows = (cache: RunMailboxAudienceCache, rows: readonly AudienceMetaRow[]): void => {
     const unseen = rows.filter(
-      (row) => !cache.conversation.entries.has(row.id) && !cache.orca.entries.has(row.id)
+      (row) => !cache.conversation.entries.has(row.id) && !cache.karas.entries.has(row.id)
     )
     if (unseen.length === 0) {
       return
@@ -78,7 +78,7 @@ export function resolveRunMailboxAudienceReader(args: {
       ;(classified.get(row.id) ? convEntries : orcaEntries).push(entry)
     }
     insertAudienceCacheEntries(args.db, cache, cache.conversation, convEntries)
-    insertAudienceCacheEntries(args.db, cache, cache.orca, orcaEntries)
+    insertAudienceCacheEntries(args.db, cache, cache.karas, orcaEntries)
   }
 
   const drainPendingRouted = (cache: RunMailboxAudienceCache): void => {

@@ -31,8 +31,8 @@ export function isSelectableDomElement(element: Element | null | undefined): ele
     return false
   }
   if (
-    element.id === '__orca-grab-host' ||
-    element.hasAttribute('data-orca-browser-annotation-overlay')
+    element.id === '__karas-grab-host' ||
+    element.hasAttribute('data-karas-browser-annotation-overlay')
   ) {
     return false
   }

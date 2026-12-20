@@ -106,14 +106,14 @@ export const BotCreate = lazyZodSchema(() =>
   })
 )
 
-/** `orca bot create --offer`: a card in the calling bot's chat proposing a new bot; Orca picks its mascot. */
+/** `karas bot create --offer`: a card in the calling bot's chat proposing a new bot; Karas picks its mascot. */
 export const BotCreateOfferRequest = lazyZodSchema(() =>
   BotProposalSchema.omit({ mascot: true, destination: true })
     .extend({
       callerSessionId: requiredString("Run this from a bot's chat."),
       on: z
         .string()
-        .refine((value) => value.trim().length > 0, 'Missing saved Orca server for --on.')
+        .refine((value) => value.trim().length > 0, 'Missing saved Karas server for --on.')
         .optional()
     })
     .refine(({ on, worktrees }) => on === undefined || !worktrees?.length, {
@@ -226,7 +226,7 @@ export const BotAccessDecide = lazyZodSchema(() =>
   })
 )
 
-/** The owner's "Review in Orca" link (orca://bot/<botId>/access-request): its single-use token, and the bot it names. */
+/** The owner's "Review in Karas" link (karas://bot/<botId>/access-request): its single-use token, and the bot it names. */
 export const BotAccessRedeem = lazyZodSchema(() =>
   z.object({
     token: z.string().regex(ACCESS_REQUEST_TOKEN_PATTERN),

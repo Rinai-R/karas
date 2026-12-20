@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { ORCA_PROFILE_INDEX_SCHEMA_VERSION } from '../../../shared/orca-profiles/orca-profiles'
+import { KARAS_PROFILE_INDEX_SCHEMA_VERSION } from '../../../shared/orca-profiles/orca-profiles'
 import type { OrcaProfileSummary } from '../../../shared/orca-profiles/orca-profiles'
 import {
   closeTestStores,
@@ -26,7 +26,7 @@ vi.mock('electron', () => ({
 // The test Store opens profile state as 'persistence-test', so the target uses that id.
 const SOURCE = 'source'
 const TARGET = 'persistence-test'
-const REPO = makeRepo({ id: 'repo-1', path: '/tmp/orca-transfer-repo' })
+const REPO = makeRepo({ id: 'repo-1', path: '/tmp/karas-transfer-repo' })
 
 function profile(id: string): OrcaProfileSummary {
   return {
@@ -58,7 +58,7 @@ const existingTarget = (settings: Record<string, unknown>) => ({
 
 async function transferThenLoad(targetRoot: unknown) {
   writeProfileIndex(getOrcaProfileIndexPath(testState.dir), {
-    schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+    schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
     activeProfileId: SOURCE,
     profiles: [profile(SOURCE), profile(TARGET)]
   })
@@ -82,7 +82,7 @@ async function transferThenLoad(targetRoot: unknown) {
 
 describe('project transfer into a profile keeps its floating workspace choice', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-floating-transfer-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-floating-transfer-'))
   })
 
   afterEach(async () => {
@@ -124,7 +124,7 @@ describe('project transfer into a profile keeps its floating workspace choice', 
       true
     ])
     rmSync(testState.dir, { recursive: true, force: true })
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-floating-transfer-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-floating-transfer-'))
     const off = await transferThenLoad(existingTarget({ floatingTerminalEnabled: false }))
     expect([off.loaded.floatingWorkspaceInSettings, off.loaded.floatingTerminalEnabled]).toEqual([
       true,

@@ -1,11 +1,11 @@
-// E9: a browser-host lease never dials a WSL host again once its Orca stopped it idle. Each dial
+// E9: a browser-host lease never dials a WSL host again once its Karas stopped it idle. Each dial
 // spawns wsl.exe through the loopback bridge, which could boot the distro with no one asking.
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { RemoteRuntimeTransportSubscriptionCallbacks } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import {
-  ORCAD_IDLE_STOP_CLOSE_CODE,
-  ORCAD_STOPPING_CLOSE_CODE,
-  ORCAD_STOPPING_CLOSE_REASON
+  KARASD_IDLE_STOP_CLOSE_CODE,
+  KARASD_STOPPING_CLOSE_CODE,
+  KARASD_STOPPING_CLOSE_REASON
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 const mocks = vi.hoisted(() => ({
@@ -66,7 +66,7 @@ beforeEach(() => {
 })
 
 it.each([true, false])(
-  'never dials a WSL host its Orca stopped idle (reconnect: %s), and ends the lease',
+  'never dials a WSL host its Karas stopped idle (reconnect: %s), and ends the lease',
   async (reconnect) => {
     mocks.idleStopped = true
     const { lease, onFailure } = connection(reconnect)
@@ -77,8 +77,8 @@ it.each([true, false])(
 )
 
 it.each([
-  [ORCAD_IDLE_STOP_CLOSE_CODE, 'orcad stopped idle'],
-  [ORCAD_STOPPING_CLOSE_CODE, ORCAD_STOPPING_CLOSE_REASON]
+  [KARASD_IDLE_STOP_CLOSE_CODE, 'karasd stopped idle'],
+  [KARASD_STOPPING_CLOSE_CODE, KARASD_STOPPING_CLOSE_REASON]
 ])('ends the lease, rather than reconnecting, on an idle-stop close (%s)', async (code, reason) => {
   const { lease, onFailure } = connection(false)
   void lease.start().catch(() => undefined)
@@ -96,6 +96,6 @@ it('still reconnects after any other close, such as a dropped link', async () =>
   const { lease, onFailure } = connection(false)
   void lease.start().catch(() => undefined)
   await vi.waitFor(() => expect(mocks.callbacks).toHaveLength(1))
-  mocks.callbacks[0]!.onClose?.(ORCAD_STOPPING_CLOSE_CODE, 'service restart')
+  mocks.callbacks[0]!.onClose?.(KARASD_STOPPING_CLOSE_CODE, 'service restart')
   expect(isRecoverableBrowserHostLeaseError(onFailure.mock.calls[0]![1])).toBe(true)
 })

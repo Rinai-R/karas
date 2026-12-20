@@ -15,12 +15,12 @@ function env(name: string): string | null {
 }
 
 export function resolveUserDataPath(): string {
-  const explicit = env('ORCA_USER_DATA')
+  const explicit = env('KARAS_USER_DATA')
   if (explicit) {
     return explicit
   }
   const xdg = env('XDG_DATA_HOME')
-  return xdg ? join(xdg, 'Orca') : join(homedir(), '.orca')
+  return xdg ? join(xdg, 'Karas') : join(homedir(), '.karas')
 }
 
 function resolveAppDataPath(): string {
@@ -38,7 +38,7 @@ export function resolveOrcadInstallRoot(scriptPath = process.argv[1]): string {
   const target = isBunCompiledExecutable(scriptPath) ? process.execPath : scriptPath
   if (!target) {
     throw new Error(
-      'orcad_install_root_unavailable — process.argv[1] is unset, so this process has no ' +
+      'karasd_install_root_unavailable — process.argv[1] is unset, so this process has no ' +
         'bundle root to resolve sibling entry points against'
     )
   }

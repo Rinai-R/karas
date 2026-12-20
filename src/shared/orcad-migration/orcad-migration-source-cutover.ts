@@ -2,21 +2,21 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
-  MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES,
-  MAX_ORCAD_MIGRATION_REPOSITORIES
+  MAX_KARASD_MIGRATION_FOLDER_WORKSPACES,
+  MAX_KARASD_MIGRATION_REPOSITORIES
 } from './orcad-migration-manifest-fields'
 import {
-  MAX_ORCAD_MIGRATION_PROJECT_GROUPS,
+  MAX_KARASD_MIGRATION_PROJECT_GROUPS,
   parseOrcadMigrationManifest
 } from './orcad-migration-manifest-validation'
 import type { OrcadMigrationManifest } from './orcad-migration-manifest'
-import { MAX_ORCAD_MIGRATION_DORMANT_ROWS } from './orcad-migration-dormant-value-validation'
+import { MAX_KARASD_MIGRATION_DORMANT_ROWS } from './orcad-migration-dormant-value-validation'
 import { isOrcadMigrationLocalWslSource } from './orcad-migration-source-kind'
 
-export const ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION = 1
-export const MAX_ORCAD_MIGRATION_SOURCE_CUTOVERS = 4
+export const KARASD_MIGRATION_SOURCE_CUTOVER_VERSION = 1
+export const MAX_KARASD_MIGRATION_SOURCE_CUTOVERS = 4
 
-export const ORCAD_MIGRATION_SOURCE_CUTOVER_PHASES = [
+export const KARASD_MIGRATION_SOURCE_CUTOVER_PHASES = [
   'source-fenced',
   'destination-staged',
   'destination-committed',
@@ -25,14 +25,14 @@ export const ORCAD_MIGRATION_SOURCE_CUTOVER_PHASES = [
 ] as const
 
 export type OrcadMigrationSourceCutoverPhase =
-  (typeof ORCAD_MIGRATION_SOURCE_CUTOVER_PHASES)[number]
+  (typeof KARASD_MIGRATION_SOURCE_CUTOVER_PHASES)[number]
 
 // Accept newer optional journal fields instead of making the whole journal unreadable.
 const CutoverRecordSchema = lazyZodSchema(() =>
   z.object({
-    version: z.literal(ORCAD_MIGRATION_SOURCE_CUTOVER_VERSION),
+    version: z.literal(KARASD_MIGRATION_SOURCE_CUTOVER_VERSION),
     migrationId: z.string().min(1).max(128),
-    phase: z.enum(ORCAD_MIGRATION_SOURCE_CUTOVER_PHASES),
+    phase: z.enum(KARASD_MIGRATION_SOURCE_CUTOVER_PHASES),
     startedAt: z.string().datetime(),
     updatedAt: z.string().datetime(),
     destinationEnvironmentId: z.string().min(1).max(256),
@@ -51,7 +51,7 @@ const CutoverRecordSchema = lazyZodSchema(() =>
     // Moved automations enabled on this desktop, still to be re-enabled on the server.
     automationsToEnableOnServer: z
       .array(z.string().min(1).max(1_024))
-      .max(MAX_ORCAD_MIGRATION_DORMANT_ROWS)
+      .max(MAX_KARASD_MIGRATION_DORMANT_ROWS)
       .optional(),
     // A delta move after an older build changed the source: the migration it extends, never merges.
     supersedesMigrationId: z.string().min(1).max(128).optional(),
@@ -60,26 +60,26 @@ const CutoverRecordSchema = lazyZodSchema(() =>
     // Source projects the server already held at the same host path: linked to its rows, not moved.
     linkedRepositoryIds: z
       .array(z.string().min(1).max(1_024))
-      .max(MAX_ORCAD_MIGRATION_REPOSITORIES)
+      .max(MAX_KARASD_MIGRATION_REPOSITORIES)
       .optional(),
     // Source project groups the server already holds, or only linked projects used: its record wins.
     linkedProjectGroupIds: z
       .array(z.string().min(1).max(1_024))
-      .max(MAX_ORCAD_MIGRATION_PROJECT_GROUPS)
+      .max(MAX_KARASD_MIGRATION_PROJECT_GROUPS)
       .optional(),
     // Source folder workspaces the server already holds under the same id and folder (#27285).
     linkedFolderWorkspaceIds: z
       .array(z.string().min(1).max(1_024))
-      .max(MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES)
+      .max(MAX_KARASD_MIGRATION_FOLDER_WORKSPACES)
       .optional(),
     // Rows the source held, no move took, when the user kept the server's version: never a change.
     keptRepositoryIds: z
       .array(z.string().min(1).max(1_024))
-      .max(MAX_ORCAD_MIGRATION_REPOSITORIES)
+      .max(MAX_KARASD_MIGRATION_REPOSITORIES)
       .optional(),
     keptFolderWorkspaceIds: z
       .array(z.string().min(1).max(1_024))
-      .max(MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES)
+      .max(MAX_KARASD_MIGRATION_FOLDER_WORKSPACES)
       .optional(),
     manifest: z.unknown()
   })
@@ -108,7 +108,7 @@ export function parseOrcadMigrationSourceCutover(value: unknown): OrcadMigration
     source.sshTargetGeneration !== record.sshTargetGeneration ||
     manifest.destinationEnvironmentId !== record.destinationEnvironmentId
   ) {
-    throw new Error('orcad_migration_cutover_binding_mismatch')
+    throw new Error('karasd_migration_cutover_binding_mismatch')
   }
   return { ...record, manifest }
 }

@@ -12,9 +12,9 @@ import {
 } from '../../shared/secure-storage/secure-file'
 import {
   createDefaultLocalOrcaProfile,
-  DEFAULT_LOCAL_ORCA_PROFILE_ID,
-  DEFAULT_LOCAL_ORCA_PROFILE_NAME,
-  ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+  DEFAULT_LOCAL_KARAS_PROFILE_ID,
+  DEFAULT_LOCAL_KARAS_PROFILE_NAME,
+  KARAS_PROFILE_INDEX_SCHEMA_VERSION,
   type CreateLocalOrcaProfileArgs,
   type CreateLocalOrcaProfileResult,
   type OrcaProfileIndex,
@@ -129,7 +129,7 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
 function createInitialProfileIndex(now = Date.now()): OrcaProfileIndex {
   const profile = createDefaultLocalOrcaProfile(now)
   return {
-    schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+    schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
     activeProfileId: profile.id,
     profiles: [profile]
   }
@@ -213,7 +213,7 @@ export function ensureActiveOrcaProfile(
     hasRetainedProfileStateAuthority = true
   }
   if (
-    activeProfile.id === DEFAULT_LOCAL_ORCA_PROFILE_ID &&
+    activeProfile.id === DEFAULT_LOCAL_KARAS_PROFILE_ID &&
     !hasOrcaProfileStateDatabase(activeProfile.id, userDataPath) &&
     !hasRetainedProfileStateAuthority
   ) {
@@ -232,7 +232,7 @@ export function ensureActiveOrcaProfile(
 }
 
 export function isDefaultLocalOrcaProfileId(profileId: string): boolean {
-  return profileId === DEFAULT_LOCAL_ORCA_PROFILE_ID
+  return profileId === DEFAULT_LOCAL_KARAS_PROFILE_ID
 }
 
 export function getOrcaProfileListState(
@@ -258,7 +258,7 @@ export function createLocalOrcaProfile(
     avatar: {
       kind: 'initials',
       initials: (
-        name.match(/[A-Za-z0-9]/)?.[0] ?? DEFAULT_LOCAL_ORCA_PROFILE_NAME[0]
+        name.match(/[A-Za-z0-9]/)?.[0] ?? DEFAULT_LOCAL_KARAS_PROFILE_NAME[0]
       ).toUpperCase(),
       color: 'neutral'
     },
@@ -299,7 +299,7 @@ export function setActiveOrcaProfile(
     }
   })
   if (!found) {
-    throw new Error('unknown_orca_profile')
+    throw new Error('unknown_karas_profile')
   }
   const nextIndex: OrcaProfileIndex = {
     ...index,

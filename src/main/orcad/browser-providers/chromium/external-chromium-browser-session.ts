@@ -18,7 +18,7 @@ import {
   readAgentBrowserScreenshot
 } from '../../../browser/agent-browser/observation/agent-browser-screenshot-arguments'
 import { AGENT_BROWSER_EXEC_TIMEOUT_MS as COMMAND_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
 
@@ -110,7 +110,7 @@ export class ExternalChromiumBrowserSession {
       .update(`${statePath}:${launch.provider}`)
       .digest('hex')
       .slice(0, 16)
-    this.sessionName = `orca-orcad-${this.identity}`
+    this.sessionName = `karas-karasd-${this.identity}`
   }
 
   private profilePath(): Promise<string> {
@@ -146,11 +146,11 @@ export class ExternalChromiumBrowserSession {
     signal?.throwIfAborted()
     const profilePath = await this.profilePath()
     signal?.throwIfAborted()
-    // A relocated snap profile sits outside orcad's private data root; it holds browser state and captures.
+    // A relocated snap profile sits outside karasd's private data root; it holds browser state and captures.
     await mkdir(profilePath, { recursive: true, mode: 0o700 })
     await chmod(profilePath, 0o700)
     signal?.throwIfAborted()
-    // Stable sessions survive orcad restarts without --cdp binding; reuse them to preserve live tabs.
+    // Stable sessions survive karasd restarts without --cdp binding; reuse them to preserve live tabs.
     const reusable = await this.readActiveTabId(signal)
     signal?.throwIfAborted()
     if (reusable) {
@@ -241,7 +241,7 @@ export class ExternalChromiumBrowserSession {
     options: {
       timeoutMs?: number
       signal?: AbortSignal
-      /** Raw CLI tokens: global options apply, so only for Orca-authored or passthrough lines. */
+      /** Raw CLI tokens: global options apply, so only for Karas-authored or passthrough lines. */
       cliArgv?: boolean
     } = {}
   ): Promise<unknown> {

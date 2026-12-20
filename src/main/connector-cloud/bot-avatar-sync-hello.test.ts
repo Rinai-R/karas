@@ -114,7 +114,7 @@ it('retries a 404 avatar upload immediately when PUT /hello succeeds through ins
     toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'],
     now: 1_800_000_000_000
   })
-  userDataPath = mkdtempSync(join(tmpdir(), 'orca-host-hello-avatar-'))
+  userDataPath = mkdtempSync(join(tmpdir(), 'karas-host-hello-avatar-'))
   state.fake = new FakeConnectorCloud()
   state.avatarAttempts = []
 

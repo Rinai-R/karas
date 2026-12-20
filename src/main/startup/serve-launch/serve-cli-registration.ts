@@ -20,7 +20,7 @@ export async function registerCliForHeadlessServe(): Promise<void> {
         appImageDescriptor: runtimeIdentity.descriptor
       })
       if (preparation.status === 'unavailable') {
-        console.warn(`[serve] orca CLI install skipped: ${preparation.reason}`)
+        console.warn(`[serve] karas CLI install skipped: ${preparation.reason}`)
         return
       }
       appImageDeadlineAt = preparation.deadlineAt
@@ -37,15 +37,15 @@ export async function registerCliForHeadlessServe(): Promise<void> {
       ...(appImageDeadlineAt === undefined ? {} : { appImageDeadlineAt })
     }).install()
     console.log(
-      `[serve] orca CLI install: ${cliStatus.state}${cliStatus.commandPath ? ` (${cliStatus.commandPath})` : ''}`
+      `[serve] karas CLI install: ${cliStatus.state}${cliStatus.commandPath ? ` (${cliStatus.commandPath})` : ''}`
     )
   } catch (error) {
     console.warn(
-      '[serve] orca CLI install skipped:',
+      '[serve] karas CLI install skipped:',
       error instanceof Error ? error.message : String(error)
     )
   }
-  // Linux installs orca-ide; Claude Team invokes bare orca, requiring a best-effort user-local dispatcher.
+  // Linux installs karas-ide; Claude Team invokes bare karas, requiring a best-effort user-local dispatcher.
   if (process.platform === 'linux' && app.isPackaged && process.resourcesPath) {
     try {
       const dispatcher = await installLinuxBareOrcaDispatcher({
@@ -53,12 +53,12 @@ export async function registerCliForHeadlessServe(): Promise<void> {
         ...(appImageDeadlineAt === undefined ? {} : { appImageDeadlineAt })
       })
       console.log(
-        `[serve] bare orca dispatcher ${dispatcher.state}: ${dispatcher.dispatcherPath}` +
+        `[serve] bare karas dispatcher ${dispatcher.state}: ${dispatcher.dispatcherPath}` +
           `${dispatcher.target ? ` -> ${dispatcher.target}` : ''}`
       )
     } catch (error) {
       console.warn(
-        '[serve] bare orca dispatcher install skipped:',
+        '[serve] bare karas dispatcher install skipped:',
         error instanceof Error ? error.message : String(error)
       )
     }

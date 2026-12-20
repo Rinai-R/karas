@@ -27,7 +27,7 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
     recordUpdateFailure: (target, reason) => {
       recordOrcadUpdateFailedThisLaunch(
         { kind: 'ssh', id: target.id },
-        { code: 'orcad_update_failed', reason }
+        { code: 'karasd_update_failed', reason }
       )
       registry.updateTarget(target.id, { managedServerUpdateFailure: { reason, appVersion } })
     },

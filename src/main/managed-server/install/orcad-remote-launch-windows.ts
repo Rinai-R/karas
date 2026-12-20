@@ -1,6 +1,6 @@
 // Win32-OpenSSH kills session jobs; require native breakaway without WMI/PowerShell, then record PID plus creation time.
 import {
-  ORCAD_WINDOWS_BREAKAWAY_CONTRACT,
+  KARASD_WINDOWS_BREAKAWAY_CONTRACT,
   parseWindowsBreakawayLaunchReport,
   WINDOWS_BREAKAWAY_ENV_FLAG,
   WINDOWS_BREAKAWAY_LAUNCH_FLAG,
@@ -16,22 +16,22 @@ import {
   readOrcadWindowsEncodedAnswer
 } from './orcad-remote-windows-node'
 import {
-  ORCAD_WINDOWS_ENTRY_MARKER,
-  ORCAD_WINDOWS_RUNTIME_MARKER
+  KARASD_WINDOWS_ENTRY_MARKER,
+  KARASD_WINDOWS_RUNTIME_MARKER
 } from '../host-state/orcad-windows-host-script'
 import {
-  ORCAD_LOG_FILENAME,
-  ORCAD_READINESS_FILENAME,
-  ORCAD_WINDOWS_PROCESS_FILENAME
+  KARASD_LOG_FILENAME,
+  KARASD_READINESS_FILENAME,
+  KARASD_WINDOWS_PROCESS_FILENAME
 } from './orcad-remote-host-support'
 import { orcadManagedLaunchEnv, type OrcadLaunchSpec } from './orcad-remote-launch'
-import { ORCAD_WINDOWS_LAUNCH_REFUSED_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
+import { KARASD_WINDOWS_LAUNCH_REFUSED_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
 
 export class OrcadWindowsLaunchRefusedError extends Error {
-  readonly code = ORCAD_WINDOWS_LAUNCH_REFUSED_CODE
+  readonly code = KARASD_WINDOWS_LAUNCH_REFUSED_CODE
   constructor(reason: string) {
     super(
-      `The Windows host refused to start orcad outside the SSH session (${reason}). orcad needs ` +
+      `The Windows host refused to start karasd outside the SSH session (${reason}). karasd needs ` +
         'a job that allows breakaway and a slot with the process-tree launcher; it never falls ' +
         'back to WMI.'
     )
@@ -39,10 +39,10 @@ export class OrcadWindowsLaunchRefusedError extends Error {
   }
 }
 
-/** The launcher reported that it could not start orcad. */
+/** The launcher reported that it could not start karasd. */
 export class OrcadWindowsLaunchFailedError extends Error {
   constructor(detail: string) {
-    super(`orcad's Windows launcher did not start the candidate: ${detail}.`)
+    super(`karasd's Windows launcher did not start the candidate: ${detail}.`)
     this.name = 'OrcadWindowsLaunchFailedError'
   }
 }
@@ -56,9 +56,9 @@ export function windowsOrcadLaunchRuntimeCommand(
 }
 
 export function readWindowsOrcadSlotRuntime(output: string): string {
-  const runtime = readOrcadWindowsEncodedAnswer(output, ORCAD_WINDOWS_RUNTIME_MARKER)
+  const runtime = readOrcadWindowsEncodedAnswer(output, KARASD_WINDOWS_RUNTIME_MARKER)
   if (!runtime) {
-    throw new Error('The Windows host did not name the runtime this orcad slot needs.')
+    throw new Error('The Windows host did not name the runtime this karasd slot needs.')
   }
   return runtime
 }
@@ -70,8 +70,8 @@ export function readWindowsOrcadSlotEntry(
   slotDir: string
 ): string {
   return (
-    readOrcadWindowsEncodedAnswer(output, ORCAD_WINDOWS_ENTRY_MARKER) ??
-    joinRemotePath(host, slotDir, 'orcad.js')
+    readOrcadWindowsEncodedAnswer(output, KARASD_WINDOWS_ENTRY_MARKER) ??
+    joinRemotePath(host, slotDir, 'karasd.js')
   )
 }
 
@@ -79,7 +79,7 @@ export function windowsOrcadLaunchCommand(
   host: RemoteHostPlatform,
   spec: OrcadLaunchSpec,
   slotRuntime: string,
-  slotEntry = joinRemotePath(host, spec.remoteInstallDir, 'orcad.js')
+  slotEntry = joinRemotePath(host, spec.remoteInstallDir, 'karasd.js')
 ): string {
   const dir = spec.remoteInstallDir
   return orcadWindowsNodeCommandLine(slotRuntime, [
@@ -87,22 +87,22 @@ export function windowsOrcadLaunchCommand(
     WINDOWS_BREAKAWAY_LAUNCH_FLAG,
     // CREATE_ALWAYS removes stale readiness before the launcher returns.
     WINDOWS_BREAKAWAY_STDOUT_FLAG,
-    joinRemotePath(host, dir, ORCAD_READINESS_FILENAME),
+    joinRemotePath(host, dir, KARASD_READINESS_FILENAME),
     WINDOWS_BREAKAWAY_STDERR_FLAG,
-    joinRemotePath(host, dir, ORCAD_LOG_FILENAME),
+    joinRemotePath(host, dir, KARASD_LOG_FILENAME),
     // Preserve previous stderr for crash diagnosis across restart.
     WINDOWS_BREAKAWAY_STDERR_KEEP_PREVIOUS_FLAG,
     WINDOWS_BREAKAWAY_PROCESS_FILE_FLAG,
-    joinRemotePath(host, dir, ORCAD_WINDOWS_PROCESS_FILENAME),
+    joinRemotePath(host, dir, KARASD_WINDOWS_PROCESS_FILENAME),
     WINDOWS_BREAKAWAY_ENV_FLAG,
-    `ORCA_VERSION=${spec.fullVersion}`,
+    `KARAS_VERSION=${spec.fullVersion}`,
     WINDOWS_BREAKAWAY_ENV_FLAG,
-    `ORCA_USER_DATA=${spec.userDataDir}`,
+    `KARAS_USER_DATA=${spec.userDataDir}`,
     ...orcadManagedLaunchEnv(spec).flatMap(([name, value]) => [
       WINDOWS_BREAKAWAY_ENV_FLAG,
       `${name}=${value}`
     ]),
-    ORCAD_WINDOWS_BREAKAWAY_CONTRACT.argsFlag,
+    KARASD_WINDOWS_BREAKAWAY_CONTRACT.argsFlag,
     '--json',
     '--bind',
     spec.bindHost,
@@ -112,12 +112,12 @@ export function windowsOrcadLaunchCommand(
 }
 
 export function hasWindowsOrcadLaunchReport(output: string): boolean {
-  return parseWindowsBreakawayLaunchReport(ORCAD_WINDOWS_BREAKAWAY_CONTRACT, output) !== null
+  return parseWindowsBreakawayLaunchReport(KARASD_WINDOWS_BREAKAWAY_CONTRACT, output) !== null
 }
 
 /** Return launched PID or surface native-breakaway refusal/failure. */
 export function readWindowsOrcadLaunchReport(output: string): number {
-  const report = parseWindowsBreakawayLaunchReport(ORCAD_WINDOWS_BREAKAWAY_CONTRACT, output)
+  const report = parseWindowsBreakawayLaunchReport(KARASD_WINDOWS_BREAKAWAY_CONTRACT, output)
   if (report?.method === 'breakaway') {
     return report.pid
   }
@@ -131,5 +131,5 @@ export function readWindowsOrcadLaunchReport(output: string): number {
       `${report.reason}${report.step ? ` at ${report.step}` : ''} (code ${String(report.code ?? 0)})`
     )
   }
-  throw new Error("orcad's Windows launcher did not start the candidate: no launch report.")
+  throw new Error("karasd's Windows launcher did not start the candidate: no launch report.")
 }

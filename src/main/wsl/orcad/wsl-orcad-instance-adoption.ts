@@ -1,5 +1,5 @@
-/** Adopt serving unrecorded orcad under the activation fence only when lock, readiness and installed build identify the same process. Never kill it without census; launching another loses the instance lock. Normal update admission handles version changes. */
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+/** Adopt serving unrecorded karasd under the activation fence only when lock, readiness and installed build identify the same process. Never kill it without census; launching another loses the instance lock. Normal update admission handles version changes. */
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import {
   parseOrcadInstanceLockRecord,
   type OrcadLockRecord
@@ -20,7 +20,7 @@ import {
   resolveOrcadSlotIdentity,
   type OrcadSlotOptions
 } from '../../managed-server/activation/orcad-recovery-slot'
-import { ORCAD_PID_FILENAME } from '../../managed-server/install/orcad-remote-host-support'
+import { KARASD_PID_FILENAME } from '../../managed-server/install/orcad-remote-host-support'
 import {
   parseOrcadReadinessWaitOutput,
   readOrcadReadinessNowCommand
@@ -28,7 +28,7 @@ import {
 import { readBoundedOrcadRemoteRecord } from '../../managed-server/install/orcad-remote-record-file'
 import { execOrcadRemote } from '../../managed-server/install/orcad-remote-runtime-control'
 import {
-  ORCAD_INSTALL_MODEL,
+  KARASD_INSTALL_MODEL,
   remoteInstallDirName,
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
@@ -42,14 +42,14 @@ import {
 import type { WslOrcadInstanceLockRead } from './wsl-orcad-connect-state-snapshot'
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
-const UNRECORDED_ORCAD_CODE = 'wsl_orcad_unrecorded_instance_unverifiable'
+const UNRECORDED_KARASD_CODE = 'wsl_karasd_unrecorded_instance_unverifiable'
 
 export type WslOrcadAdoption =
   | { outcome: 'none' }
   | { outcome: 'adopted'; version: string; pid: number; record: OrcadActivationRecord }
 
 export class WslOrcadUnrecordedInstanceError extends Error {
-  readonly code = UNRECORDED_ORCAD_CODE
+  readonly code = UNRECORDED_KARASD_CODE
   constructor(message: string) {
     super(message)
     this.name = 'WslOrcadUnrecordedInstanceError'
@@ -62,11 +62,11 @@ async function readLiveLockHolder(
   slot: OrcadSlotOptions,
   preRead?: WslOrcadInstanceLockRead
 ): Promise<LockHolder | null> {
-  const lockPath = joinRemotePath(slot.host, slot.userDataDir, ORCAD_LOCK_FILE_NAME)
+  const lockPath = joinRemotePath(slot.host, slot.userDataDir, KARASD_LOCK_FILE_NAME)
   const read =
     preRead ?? (await readBoundedOrcadRemoteRecord(slot, lockPath, LOCK_RECORD_MAX_BYTES))
   const lock = read.state === 'present' ? parseOrcadInstanceLockRecord(read.raw) : null
-  // Desktop-role or malformed locks identify no orcad to adopt.
+  // Desktop-role or malformed locks identify no karasd to adopt.
   if (!lock || lock.role === 'desktop') {
     return null
   }
@@ -108,7 +108,7 @@ async function lockHolderLiveness(
 }
 
 async function readSlotPid(slot: OrcadSlotOptions, version: string): Promise<number | null> {
-  const pidFile = joinRemotePath(slot.host, orcadSlotDir(slot, version), ORCAD_PID_FILENAME)
+  const pidFile = joinRemotePath(slot.host, orcadSlotDir(slot, version), KARASD_PID_FILENAME)
   const raw = await execOrcadRemote(slot, `cat ${quotePosixShell(pidFile)} 2>/dev/null || true`)
   const pid = Number.parseInt(raw.trim(), 10)
   return Number.isSafeInteger(pid) && pid > 0 ? pid : null
@@ -116,9 +116,9 @@ async function readSlotPid(slot: OrcadSlotOptions, version: string): Promise<num
 
 /** The holder's slot must publish readiness for this pid, from the build installed there. */
 async function proveHolderServesItsSlot(slot: OrcadSlotOptions, holder: LockHolder): Promise<void> {
-  const label = `An orcad (pid ${holder.pid}, ${holder.version}) is running in this distro but is not the recorded one`
-  const dirName = remoteInstallDirName(ORCAD_INSTALL_MODEL, holder.version)
-  if (!remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(dirName)) {
+  const label = `An karasd (pid ${holder.pid}, ${holder.version}) is running in this distro but is not the recorded one`
+  const dirName = remoteInstallDirName(KARASD_INSTALL_MODEL, holder.version)
+  if (!remoteInstallVersionDirRegex(KARASD_INSTALL_MODEL).test(dirName)) {
     throw new WslOrcadUnrecordedInstanceError(`${label}, and its version is not a slot name.`)
   }
   const target = await readRemoteOrcadManagedStopTarget(slot, holder.version)
@@ -189,24 +189,24 @@ export async function adoptUnrecordedWslOrcad(
       const current = await readOrcadActivationRecord(slot)
       if (!sameOrcadActivationRecord(current, record)) {
         throw new WslOrcadUnrecordedInstanceError(
-          'The activation record changed while an unrecorded orcad was being adopted. Retry.'
+          'The activation record changed while an unrecorded karasd was being adopted. Retry.'
         )
       }
       if (await readOrcadActivationTransaction(slot)) {
         throw new WslOrcadUnrecordedInstanceError(
-          'An interrupted activation is pending, so an unrecorded orcad cannot be adopted yet.'
+          'An interrupted activation is pending, so an unrecorded karasd cannot be adopted yet.'
         )
       }
       const again = await readLiveLockHolder(slot)
       if (again?.pid !== holder.pid || again.version !== holder.version) {
         throw new WslOrcadUnrecordedInstanceError(
-          'The unrecorded orcad changed while it was being adopted. Retry.'
+          'The unrecorded karasd changed while it was being adopted. Retry.'
         )
       }
       const pidFile = joinRemotePath(
         slot.host,
         orcadSlotDir(slot, holder.version),
-        ORCAD_PID_FILENAME
+        KARASD_PID_FILENAME
       )
       await execOrcadRemote(
         slot,
@@ -225,7 +225,7 @@ export async function adoptUnrecordedWslOrcad(
     },
     () => {
       throw new WslOrcadUnrecordedInstanceError(
-        'Another Orca is changing this distro’s server, so an unrecorded orcad cannot be adopted now.'
+        'Another Karas is changing this distro’s server, so an unrecorded karasd cannot be adopted now.'
       )
     }
   )

@@ -79,7 +79,7 @@ export const BotSlackAppSchema = lazyZodSchema(() =>
   z.object({ appId: z.string().min(1), teamId: z.string().min(1) })
 )
 
-/** The Linear workspace the bot takes requests in, through Orca's one shared Linear app. */
+/** The Linear workspace the bot takes requests in, through Karas's one shared Linear app. */
 export const BotLinearSchema = lazyZodSchema(() =>
   z.object({
     workspaceId: z.string().min(1),
@@ -89,7 +89,7 @@ export const BotLinearSchema = lazyZodSchema(() =>
   })
 )
 
-/** The bot answers on GitHub, in every installation of Orca's one shared GitHub app the owner's link can see but the removed ones. */
+/** The bot answers on GitHub, in every installation of Karas's one shared GitHub app the owner's link can see but the removed ones. */
 export const BotGitHubSchema = lazyZodSchema(() =>
   z.object({
     removedInstallationIds: z.array(z.string().min(1)).max(100).optional()
@@ -104,7 +104,7 @@ export const BotDiscordServerSchema = lazyZodSchema(() =>
   })
 )
 
-/** A local Telegram bot bound 1:1 to this Orca bot (contains zero secrets). */
+/** A local Telegram bot bound 1:1 to this Karas bot (contains zero secrets). */
 export const BotTelegramBotSchema = lazyZodSchema(() =>
   z.object({
     telegramBotId: z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN),
@@ -157,7 +157,7 @@ export const BotSchema = lazyZodSchema(() =>
     name: BotNameSchema,
     /** v1 bots live on this computer; SSH and WSL hosts come later. */
     hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
-    /** The home's name in ~/.orca/bots, reserved at create; never a path, so it cannot point outside. */
+    /** The home's name in ~/.karas/bots, reserved at create; never a path, so it cannot point outside. */
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
@@ -179,7 +179,7 @@ export const BotSchema = lazyZodSchema(() =>
     paused: z.boolean(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
-    /** On Default, by Home chat: the mode Orca last gave it, at creation or from the Settings default,
+    /** On Default, by Home chat: the mode Karas last gave it, at creation or from the Settings default,
      *  or `picked` once it was found on another mode, picked in that chat, which it keeps until a reset
      *  to Default. A Home with no entry takes the default once. Older hosts drop it. */
     homePermissionFollowed: z
@@ -191,7 +191,7 @@ export const BotSchema = lazyZodSchema(() =>
     launch: BotLaunchSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
-    shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
+    shares: BotSharesSchema.optional().catch(undefined), // Karas accounts and invites; members: Slack/GitHub/Linear-only
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
@@ -212,7 +212,7 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Whether Orca Home-chat turns mirror to the owner's Telegram DM; absent is off. */
+    /** Whether Karas Home-chat turns mirror to the owner's Telegram DM; absent is off. */
     telegramMirror: z.boolean().optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
@@ -220,7 +220,7 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
-    /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
+    /** Whether a new Slack thread's chat posts the owner's Karas messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
     /** The bot may use the Google accounts signed in on its host, for its owner's own requests. Absent is off. */

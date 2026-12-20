@@ -30,7 +30,7 @@ export class OrcadActiveReadinessError extends Error {
   }
 }
 
-/** A launched orcad that did not publish acceptable readiness; inspection failures stay the base error. */
+/** A launched karasd that did not publish acceptable readiness; inspection failures stay the base error. */
 export class OrcadLaunchReadinessError extends OrcadActiveReadinessError {
   constructor(
     verdict: OrcadReadinessFailureVerdict,
@@ -112,19 +112,19 @@ export function assertActiveOrcadLive(
   if (liveness === 'DEAD') {
     throw new OrcadActiveReadinessError(
       'exited',
-      `orcad ${expectation.fullVersion} is recorded active but its process has exited.`
+      `karasd ${expectation.fullVersion} is recorded active but its process has exited.`
     )
   }
   if (liveness === 'NEVER_LAUNCHED') {
     throw new OrcadActiveReadinessError(
       'exited',
-      `orcad ${expectation.fullVersion} is recorded active but was never started from its install directory.`
+      `karasd ${expectation.fullVersion} is recorded active but was never started from its install directory.`
     )
   }
   if (liveness !== 'LIVE') {
     throw new OrcadActiveReadinessError(
       'unverifiable',
-      `orcad ${expectation.fullVersion} process state is unverifiable.`
+      `karasd ${expectation.fullVersion} process state is unverifiable.`
     )
   }
 }
@@ -137,7 +137,7 @@ export function activeOrcadReadinessFromOutput(
   return gatedReadiness(
     parseOrcadReadinessWaitOutput(host, readinessOutput),
     expectation,
-    'The active orcad'
+    'The active karasd'
   )
 }
 
@@ -152,7 +152,7 @@ export async function launchOrcadSlotAndAwaitReadiness(
 ): Promise<ServeReadiness> {
   const parsed = await launchOrcadAndAwaitReadiness(target, spec)
   try {
-    return gatedReadiness(parsed, expectation, `orcad ${spec.fullVersion}`)
+    return gatedReadiness(parsed, expectation, `karasd ${spec.fullVersion}`)
   } catch (error) {
     if (!(error instanceof OrcadActiveReadinessError)) {
       throw error

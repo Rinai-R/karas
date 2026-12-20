@@ -66,7 +66,7 @@ const EVENT = {} as IpcMainInvokeEvent
 
 describe('profiles created over IPC inherit the creator’s Workspace board', () => {
   beforeEach(() => {
-    paths.userData = mkdtempSync(join(tmpdir(), 'orca-profile-ipc-board-'))
+    paths.userData = mkdtempSync(join(tmpdir(), 'karas-profile-ipc-board-'))
   })
 
   afterEach(() => {

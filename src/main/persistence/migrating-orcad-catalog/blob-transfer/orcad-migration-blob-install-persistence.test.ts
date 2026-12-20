@@ -12,7 +12,7 @@ import type * as NodeFsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { KARASD_MIGRATION_MANIFEST_VERSION } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type { OrcadMigrationImportReceipt } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -20,7 +20,7 @@ import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-t
 import { getDaemonHistoryDir } from '../../../daemon/launch/daemon-launch-paths'
 import { directoryFsyncSupported } from '../../../filesystem/directory-fsync-support.test-support'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
-import { ORCA_E2E_WSL_MOVE_DESTINATION_ENV } from '../../../orcad/migration/orcad-migration-wsl-destination'
+import { KARAS_E2E_WSL_MOVE_DESTINATION_ENV } from '../../../orcad/migration/orcad-migration-wsl-destination'
 import { claimMovedPaneHistorySession } from '../../../runtime/session-lifecycle/projection/moved-pane-history-claim'
 import {
   movedPaneHistorySessionId,
@@ -74,8 +74,8 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
   let root: string
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'orca-moved-history-'))
-    vi.stubEnv(ORCA_E2E_WSL_MOVE_DESTINATION_ENV, '1')
+    root = mkdtempSync(join(tmpdir(), 'karas-moved-history-'))
+    vi.stubEnv(KARAS_E2E_WSL_MOVE_DESTINATION_ENV, '1')
   })
 
   afterEach(() => {
@@ -86,7 +86,7 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
   // #53168: the history must be durable before its blob goes, and a first start must wait for it.
   it('makes the moved session durable before deleting its blob, and a first start claims it', async () => {
     const migration: OrcadMigrationImportReceipt = {
-      version: ORCAD_MIGRATION_MANIFEST_VERSION,
+      version: KARASD_MIGRATION_MANIFEST_VERSION,
       migrationId: `migration-${randomUUID()}`,
       manifestSha256: 'a'.repeat(64),
       source: {

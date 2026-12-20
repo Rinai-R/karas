@@ -29,12 +29,12 @@ import {
 } from './relayed-wsl-host-connection'
 import { subscribeRelayedWslHost } from './relayed-wsl-host-calls'
 
-// The host is the desktop's own WSL orcad, so it mints this client's runtime child.
+// The host is the desktop's own WSL karasd, so it mints this client's runtime child.
 vi.mock('../../../runtime/rpc/server/pairing/wsl-orcad-runtime-children', () => ({
   hostsRuntimeChildren: () => true
 }))
 
-const userData = mkdtempSync(join(tmpdir(), 'orca-relayed-wsl-path-app-'))
+const userData = mkdtempSync(join(tmpdir(), 'karas-relayed-wsl-path-app-'))
 setAppEnvironment({
   getPath: () => userData,
   getAppPath: () => userData,
@@ -96,7 +96,7 @@ afterEach(async () => {
 async function startServer(name: string) {
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
-    userDataPath: mkdtempSync(join(tmpdir(), `orca-relayed-wsl-path-${name}-`)),
+    userDataPath: mkdtempSync(join(tmpdir(), `karas-relayed-wsl-path-${name}-`)),
     methods: methodsFor(name),
     enableWebSocket: true,
     wsPort: 0

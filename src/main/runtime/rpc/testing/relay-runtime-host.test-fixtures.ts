@@ -60,8 +60,8 @@ export async function startHostOverRelay(
     methods?: ConstructorParameters<typeof OrcaRuntimeRpcServer>[0]['methods']
   } = {}
 ) {
-  vi.stubEnv('ORCA_TEST_RUNTIME_RELAY_PAIRING', '1')
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relay-link-'))
+  vi.stubEnv('KARAS_TEST_RUNTIME_RELAY_PAIRING', '1')
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-relay-link-'))
   const server = new OrcaRuntimeRpcServer({
     runtime: options.runtime ?? new OrcaRuntimeService(),
     userDataPath,
@@ -291,5 +291,5 @@ function withoutDirectorIf(strip: boolean, endpoint: string): string {
     return endpoint
   }
   const { directorUrl: _directorUrl, ...rest } = reach
-  return `orca-relay:${btoa(JSON.stringify(rest))}`
+  return `karas-relay:${btoa(JSON.stringify(rest))}`
 }

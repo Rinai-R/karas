@@ -9,7 +9,7 @@ import type { WslHostCopyParams } from '../../../shared/remote-runtime/wsl-hosts
 import type { WslLivenessUnverifiableReason } from './wsl-orcad-liveness-verdict'
 import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
 
-/** C7 publishes terminal verdicts proven by the distro; null leaves ownership to orcad, whose reconnect census reports surviving daemon sessions. */
+/** C7 publishes terminal verdicts proven by the distro; null leaves ownership to karasd, whose reconnect census reports surviving daemon sessions. */
 export type WslOrcadConnectionStatus =
   | {
       state: 'connecting'
@@ -22,7 +22,7 @@ export type WslOrcadConnectionStatus =
   | { state: 'ready'; census: OrcadTerminalCensus | null }
   | {
       state: 'reconnecting'
-      reason: 'orcad-exited' | 'distro-restarted' | 'distro-stopped' | 'census'
+      reason: 'karasd-exited' | 'distro-restarted' | 'distro-stopped' | 'census'
       attempt: number
       /** Until the next try; null while one runs. */
       retryInMs: number | null
@@ -39,7 +39,7 @@ export type WslOrcadConnectionStatus =
       reason: WslLivenessUnverifiableReason
       terminals: 'unverifiable'
     }
-  /** orcad stopped (crash or managed idle exit) with nothing user-visible on it; not relaunched. */
+  /** karasd stopped (crash or managed idle exit) with nothing user-visible on it; not relaunched. */
   | { state: 'idle'; terminals: 'unverifiable' }
   | {
       state: 'failed'

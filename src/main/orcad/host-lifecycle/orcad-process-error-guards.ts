@@ -1,7 +1,7 @@
 // Survive rejected tasks and known-benign exceptions; unknown exceptions require bounded shutdown.
 import process from 'node:process'
 import { isNativePtyException } from '../../daemon/pty-subprocess/daemon-native-pty-exception'
-import { ORCAD_EXIT_FAILED } from '../serve-startup/orcad-exit-code'
+import { KARASD_EXIT_FAILED } from '../serve-startup/orcad-exit-code'
 import type { OrcadShutdownTrigger } from './orcad-lifecycle'
 
 // Cap rejection storms so logging cannot stall the server.
@@ -46,7 +46,7 @@ export function installOrcadProcessErrorGuards(
     windowCount += 1
     const note = suppressed > 0 ? ` (${suppressed} more suppressed since the last report)` : ''
     suppressed = 0
-    safeLog(`[orcad] unhandled rejection; continuing${note}:`, reason)
+    safeLog(`[karasd] unhandled rejection; continuing${note}:`, reason)
   }
 
   const onUncaughtException = (error: unknown): void => {
@@ -55,23 +55,23 @@ export function installOrcadProcessErrorGuards(
     if (code === 'EPIPE' || code === 'EIO') {
       if (!stdioPipeErrorLogged) {
         stdioPipeErrorLogged = true
-        safeLog(`[orcad] ignoring ${code} from a closed output pipe; continuing:`, error)
+        safeLog(`[karasd] ignoring ${code} from a closed output pipe; continuing:`, error)
       }
       return
     }
     // An isolated native PTY failure need not terminate the host.
     if (isNativePtyException(error)) {
-      safeLog('[orcad] native PTY exception; continuing:', error)
+      safeLog('[karasd] native PTY exception; continuing:', error)
       return
     }
-    safeLog('[orcad] uncaught exception (fatal); stopping:', error)
+    safeLog('[karasd] uncaught exception (fatal); stopping:', error)
     const shutdown = requestShutdown()
     if (!shutdown) {
-      process.exit(ORCAD_EXIT_FAILED)
+      process.exit(KARASD_EXIT_FAILED)
       return
     }
-    if (!shutdown('uncaught exception', undefined, ORCAD_EXIT_FAILED)) {
-      safeLog('[orcad] a stop is already in progress; it bounds the exit')
+    if (!shutdown('uncaught exception', undefined, KARASD_EXIT_FAILED)) {
+      safeLog('[karasd] a stop is already in progress; it bounds the exit')
     }
   }
 

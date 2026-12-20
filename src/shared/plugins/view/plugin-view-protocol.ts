@@ -1,6 +1,6 @@
 /**
- * Main asks the desktop renderer to show a plugin panel or editor (`orca plugin open`) and, for
- * `orca plugin shot`, to report where the drawn panel sits so main can capture that rect. Only
+ * Main asks the desktop renderer to show a plugin panel or editor (`karas plugin open`) and, for
+ * `karas plugin shot`, to report where the drawn panel sits so main can capture that rect. Only
  * renderer state changes: nothing here shows, raises or focuses a window.
  */
 
@@ -22,7 +22,7 @@ export type PluginOpenHttpLinkRequest = { url: string; click: PluginLinkClick }
 
 export type PluginViewColorScheme = 'light' | 'dark'
 
-/** Orca's chrome a plugin draws into: the status bar, or the whole window. */
+/** Karas's chrome a plugin draws into: the status bar, or the whole window. */
 export type PluginChromeRegion = 'status-bar' | 'window'
 
 export type PluginViewCapture = {
@@ -30,7 +30,7 @@ export type PluginViewCapture = {
   guestRevision: string | null
   /** Panel width in CSS pixels for this capture only. */
   width?: number
-  /** Paint Orca in this mode for this capture only; the setting is not changed. */
+  /** Paint Karas in this mode for this capture only; the setting is not changed. */
   colorScheme?: PluginViewColorScheme
   /** Capture only if the panel is already the open right-sidebar tab; never open or switch. */
   ifShown?: boolean
@@ -71,7 +71,7 @@ export type PluginViewRequestBody =
     }
   /** `shot --scenario`: draws a validated tree in a detached preview; no plugin panel or guest. */
   | { kind: 'replay-panel'; replay: PluginViewReplay }
-  /** `shot --status-bar` / `--window`: measures that part of Orca's own chrome for a capture. */
+  /** `shot --status-bar` / `--window`: measures that part of Karas's own chrome for a capture. */
   | {
       kind: 'capture-chrome'
       region: PluginChromeRegion

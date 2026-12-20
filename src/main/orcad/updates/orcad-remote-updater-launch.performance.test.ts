@@ -49,17 +49,17 @@ afterEach(() => {
 
 /** A published Node package, or a Bun one, with a writable data root. */
 function installedPackage(runtimeLine: string) {
-  const root = mkdtempSync(join(tmpdir(), 'orcad-launch-'))
+  const root = mkdtempSync(join(tmpdir(), 'karasd-launch-'))
   roots.push(root)
-  mkdirSync(join(root, 'orca-server', 'bin'), { recursive: true })
+  mkdirSync(join(root, 'karas-server', 'bin'), { recursive: true })
   mkdirSync(join(root, 'data'))
-  writeFileSync(join(root, 'orca-server', 'bin', 'orca-ide'), '')
+  writeFileSync(join(root, 'karas-server', 'bin', 'karas-ide'), '')
   writeFileSync(
-    join(root, 'orca-server', 'VERSION'),
-    `orca 1.4.300\norcad 0.1.0+aaaaaaaaaaaa\ntarget linux-x64-glibc\n${runtimeLine}\n`
+    join(root, 'karas-server', 'VERSION'),
+    `karas 1.4.300\norcad 0.1.0+aaaaaaaaaaaa\ntarget linux-x64-glibc\n${runtimeLine}\n`
   )
   return {
-    installRoot: join(root, 'orca-server', 'orcad'),
+    installRoot: join(root, 'karas-server', 'karasd'),
     userDataPath: join(root, 'data'),
     getShutdownTrigger: () => null
   }

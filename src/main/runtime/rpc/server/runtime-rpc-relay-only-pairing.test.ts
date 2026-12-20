@@ -54,7 +54,7 @@ describe('Relay pairing without a direct address', () => {
   })
 
   it('keeps the listener on loopback through pairing, authentication and relaunch', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-runtime-rpc-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-runtime-rpc-'))
     onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
     const server = createRelayServer(userDataPath)
     await server.start()
@@ -99,7 +99,7 @@ describe('Relay pairing without a direct address', () => {
   })
 
   it('revokes a network-reach code across expiry policies while preserving LAN-only pairing', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-runtime-rpc-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-runtime-rpc-'))
     onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
     const server = createRelayServer(userDataPath)
     await server.start()
@@ -150,7 +150,7 @@ describe('Relay pairing without a direct address', () => {
   })
 
   it('only revokes the delegated caller’s stale invite on a reach change', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-runtime-rpc-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-runtime-rpc-'))
     onTestFinished(() => rmSync(userDataPath, { recursive: true, force: true }))
     const server = createRelayServer(userDataPath)
     await server.start()

@@ -43,7 +43,7 @@ const CANDIDATE: StagedOrcadCandidate = {
 
 /** A server on 1.4.300 that is offered 1.4.301, with the real terminal gate and a real intent file. */
 async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {}) {
-  const userDataPath = await mkdtemp(join(tmpdir(), 'orcad-updater-'))
+  const userDataPath = await mkdtemp(join(tmpdir(), 'karasd-updater-'))
   cleanups.push(() => rm(userDataPath, { recursive: true, force: true }))
   const admission = new TerminalUpdateAdmission(async () => [])
   bindOrcadStopTerminalAdmission(admission)
@@ -57,7 +57,7 @@ async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {
   const updater = await createOrcadRemoteUpdaterController({
     arch: 'x64',
     userDataPath,
-    installRoot: join(userDataPath, 'base', 'orcad'),
+    installRoot: join(userDataPath, 'base', 'karasd'),
     getShutdownTrigger: () => (reason) => host.stops.push(reason) > 0,
     getAppVersion: () => '1.4.300',
     resolveRelease: async ({ targetTag }) => ({
@@ -65,8 +65,8 @@ async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {
       release: {
         tag: targetTag ?? 'v1.4.301',
         version: (targetTag ?? 'v1.4.301').slice(1),
-        assetName: 'orca-server-linux-x64.tar.gz',
-        tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+        assetName: 'karas-server-linux-x64.tar.gz',
+        tarballUrl: 'https://example.invalid/karas-server-linux-x64.tar.gz',
         expectedSha256: 'a'.repeat(64)
       }
     }),
@@ -113,7 +113,7 @@ describe('terminal admission across an install', () => {
     const starting = await server.admission.admit(undefined)
 
     const installing = server.updater.install('runtime', INSTALL_PIN)
-    const refusal = expect(installing).rejects.toThrow(/inside the orcad process/)
+    const refusal = expect(installing).rejects.toThrow(/inside the karasd process/)
     // Nothing is counted while the spawn admitted before the close is still starting.
     await new Promise((resolve) => setImmediate(resolve))
     expect(server.host.censusCount).toBe(0)
@@ -336,8 +336,8 @@ describe('checking again after a download', () => {
   const release = (version: string, expectedSha256: string) => ({
     tag: `v${version}`,
     version,
-    assetName: 'orca-server-linux-x64.tar.gz',
-    tarballUrl: `https://example.invalid/v${version}/orca-server-linux-x64.tar.gz`,
+    assetName: 'karas-server-linux-x64.tar.gz',
+    tarballUrl: `https://example.invalid/v${version}/karas-server-linux-x64.tar.gz`,
     expectedSha256
   })
   const serverOffering = async (first: ReturnType<typeof release>) => {
@@ -621,21 +621,21 @@ describe('operation ownership', () => {
     'host shutdown ends a blocked install probe and its child before it returns',
     async () => {
       // The probe runs `sh` from PATH; this one starts a child and never answers.
-      const bin = await mkdtemp(join(tmpdir(), 'orcad-probe-bin-'))
+      const bin = await mkdtemp(join(tmpdir(), 'karasd-probe-bin-'))
       cleanups.push(() => rm(bin, { recursive: true, force: true }))
       const pids = join(bin, 'pids')
       // The pid file is named through the environment, so no path is spliced into the script.
       await writeFile(
         join(bin, 'sh'),
-        '#!/bin/sh\nsleep 300 &\necho "$$ $!" > "$ORCAD_TEST_PROBE_PIDS"\nwait\n',
+        '#!/bin/sh\nsleep 300 &\necho "$$ $!" > "$KARASD_TEST_PROBE_PIDS"\nwait\n',
         { mode: 0o755 }
       )
-      process.env.ORCAD_TEST_PROBE_PIDS = pids
+      process.env.KARASD_TEST_PROBE_PIDS = pids
       const path = process.env.PATH
       process.env.PATH = `${bin}:${path}`
       cleanups.push(async () => {
         process.env.PATH = path
-        delete process.env.ORCAD_TEST_PROBE_PIDS
+        delete process.env.KARASD_TEST_PROBE_PIDS
       })
       const server = await makeServer({ isSlotComplete: undefined })
       await server.download()

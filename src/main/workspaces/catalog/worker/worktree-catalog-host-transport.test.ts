@@ -17,7 +17,7 @@ import { buildDetectedGitWorktrees } from '../../../ipc/worktrees/listing/ssh-wo
 import { isCapturedRepoCurrent } from '../../../ipc/worktrees/listing/worktree-host-ownership'
 import {
   META_FLAG_EXISTS,
-  META_FLAG_STRONG_ORCA,
+  META_FLAG_STRONG_KARAS,
   type BuildDetectedGitWorktreesRequest
 } from './worktree-catalog-worker-protocol'
 import { createWorktreeCatalogWorkerProcessor } from './worktree-catalog-worker-entry'
@@ -243,7 +243,7 @@ describe('worktree-catalog-host-transport', () => {
 
     expect(workers).toHaveLength(1)
     const sent = workers[0].posted[0]
-    expect(sent.metaFlagsById[mainId]).toBe(META_FLAG_EXISTS | META_FLAG_STRONG_ORCA)
+    expect(sent.metaFlagsById[mainId]).toBe(META_FLAG_EXISTS | META_FLAG_STRONG_KARAS)
     expect(sent.metaFlagsById[externalId]).toBe(META_FLAG_EXISTS)
 
     // Compute worker reply from the pre-edit snapshot while concurrent pin/comment edits land on main.
@@ -293,7 +293,7 @@ describe('worktree-catalog-host-transport', () => {
     workers[0].emit('message', structuredClone(reply2))
     const promotedRows = await pendingPromoteListing
     expect(promotedRows).toHaveLength(2)
-    expect(promotedRows![1].ownership).toBe('orca-managed')
+    expect(promotedRows![1].ownership).toBe('karas-managed')
     expect(promotedRows![1].visible).toBe(true)
     expect(promotedRows![1].isPinned).toBe(true)
     expect(promotedRows![1].comment).toBe('promoted')
