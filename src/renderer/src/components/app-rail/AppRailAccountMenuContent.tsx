@@ -1,5 +1,6 @@
 import React from 'react'
-import { Loader2, LogIn, LogOut, Settings } from 'lucide-react'
+import { Loader2, LogIn, LogOut, Server, Settings } from 'lucide-react'
+import { openManageHostsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -16,6 +17,8 @@ import {
   type HelpMenuController,
   type SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
+import { activateRailDestination } from './app-rail-destinations'
+import { sidebarPanels } from './sidebar-panels'
 import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
@@ -63,7 +66,9 @@ export function AppRailAccountMenuContent({
       side={fromSidebar ? 'top' : 'right'}
       align={fromSidebar ? 'start' : 'end'}
       sideOffset={8}
-      className="w-52"
+      data-sidebar-device-menu={fromSidebar ? '' : undefined}
+      density={fromSidebar ? 'comfortable' : 'default'}
+      className={fromSidebar ? 'w-(--radix-dropdown-menu-trigger-width) min-w-48 max-w-64' : 'w-52'}
       onCloseAutoFocus={(event) => {
         // Why: Settings and Keyboard Shortcuts open the settings page, which focuses its search (or the deep-linked
         // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
@@ -118,6 +123,18 @@ export function AppRailAccountMenuContent({
         </DropdownMenuItem>
       ) : null}
       {account || canSignIn ? <DropdownMenuSeparator /> : null}
+      {fromSidebar ? (
+        <>
+          <DropdownMenuItem onSelect={openManageHostsSettings}>
+            <Server className="size-3.5" />
+            {t('auto.components.NewWorkspaceComposerCard.manageHosts', 'Manage hosts')}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => activateRailDestination('mobile')}>
+            <sidebarPanels.mobile.icon className="size-3.5" />
+            {sidebarPanels.mobile.label(t)}
+          </DropdownMenuItem>
+        </>
+      ) : null}
       {milestones ? <MilestonesMenuItem milestones={milestones} progress="badge" /> : null}
       <DropdownMenuItem
         onSelect={onOpenSettings}

@@ -522,7 +522,8 @@
   & [data-sidebar-more][data-state='open'] {
     background: var(--desktop-wash);
   }
-  & [data-sidebar-more-menu] {
+  & [data-sidebar-more-menu],
+  & [data-sidebar-device-menu] {
     border-radius: 11px;
     border-color: var(--desktop-line);
     box-shadow:

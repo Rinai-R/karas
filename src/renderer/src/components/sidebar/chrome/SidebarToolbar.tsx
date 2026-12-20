@@ -8,7 +8,6 @@ import { createPortal } from 'react-dom'
 import { SidebarSettingsHelpMenu, useSetupMilestones } from './SidebarSettingsHelpMenu'
 import { useHelpMenuController } from './help-menu-controller'
 import { AppRailAccountMenu } from '../../app-rail/AppRailAccountMenu'
-import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
@@ -52,7 +51,7 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
       <WorkspaceBoardToolbarButton {...boardProps} inHeader={Boolean(boardTarget)} />
     ) : null
   return (
-    <div className="mt-auto flex shrink-0 items-center justify-between gap-1 px-4 py-2 text-worktree-sidebar-foreground">
+    <div className="mx-4 mt-auto flex shrink-0 items-center gap-1 border-t border-worktree-sidebar-border pt-2.5 pb-3.5 text-worktree-sidebar-foreground">
       <SidebarDeviceMenu />
       {boardTarget === undefined ? (
         <>
@@ -72,7 +71,7 @@ function SidebarDeviceMenu(): React.JSX.Element {
   const deviceName =
     useAppStoreKey('settings', (settings) =>
       getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
-    ) || getTranslatedExecutionHostLabel(LOCAL_EXECUTION_HOST_ID, t)
+    ) ?? t('components.settings.hostScope.thisComputer', 'This computer')
   const milestones = useSetupMilestones()
   const help = useHelpMenuController(null, 'grouped')
   return (

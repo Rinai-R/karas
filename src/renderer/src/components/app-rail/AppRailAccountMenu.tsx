@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
-import { Settings } from 'lucide-react'
+import { ChevronUp, Monitor, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -150,14 +150,21 @@ export function AppRailAccountMenu({
                 <button
                   ref={triggerRef}
                   type="button"
-                  className="flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-xs font-medium hover:bg-worktree-sidebar-foreground/5 data-[state=open]:bg-worktree-sidebar-foreground/8"
+                  className="flex h-[35px] min-w-0 flex-1 cursor-pointer items-center rounded-lg px-2.5 text-[13px] hover:bg-worktree-sidebar-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-expanded:bg-worktree-sidebar-foreground/8"
+                  aria-describedby={milestones ? setupDescriptionId : undefined}
                   aria-label={`${deviceName} · ${t('sidebarPanels.accountHelp', 'Account and help')}`}
                 >
-                  <span
+                  <Monitor
                     aria-hidden
-                    className="size-1.5 shrink-0 rounded-full bg-status-success ring-2 ring-status-success/10"
+                    className="mr-2.5 size-4 shrink-0 opacity-75"
+                    strokeWidth={1.5}
                   />
                   <span className="truncate">{deviceName}</span>
+                  <ChevronUp
+                    aria-hidden
+                    className="ml-1.5 size-3.5 shrink-0 opacity-60"
+                    strokeWidth={1.5}
+                  />
                 </button>
               ) : (
                 <AppRailButton
@@ -176,7 +183,7 @@ export function AppRailAccountMenu({
             </DropdownMenuTrigger>
           </TooltipTrigger>
           <TooltipContent side={deviceName ? 'top' : 'right'} sideOffset={6}>
-            <span className="flex max-w-60 items-center gap-1.5">
+            <span className="flex max-w-60 items-center gap-1.5 wrap-anywhere">
               {deviceName ? (
                 `${deviceName} · ${t('sidebarPanels.accountHelp', 'Account and help')}`
               ) : account ? (

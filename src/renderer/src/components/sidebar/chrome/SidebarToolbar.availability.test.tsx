@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
@@ -54,6 +54,54 @@ it('keeps Reveal current and the board in the footer for an existing profile wit
   renderToolbar({ appRail: false, boardAvailable: true })
   expect(revealButton()).not.toBeNull()
   expect(boardButton()).not.toBeNull()
+})
+
+it('names the local device even when another host has a label and the local name is cleared', () => {
+  renderToolbar({ appRail: false, boardAvailable: false })
+  for (const [label, expected] of [
+    ['  Studio  ', 'Studio'],
+    ['   ', 'This computer']
+  ] as const) {
+    act(() => {
+      useAppStore.setState({
+        settings: {
+          ...getDefaultSettings('/home/test'),
+          hostSettingOverrides: {
+            local: { displayLabel: label },
+            'ssh:lab': { displayLabel: 'Lab' }
+          }
+        }
+      })
+    })
+    const device = screen.getByRole('button', { name: `${expected} · Account and help` })
+    expect(device.textContent).toBe(expected)
+  }
+})
+
+it('keeps the signed-in account and help accessible alongside host and mobile actions', async () => {
+  useAppStore.setState({
+    orcaProfileAuthStatus: {
+      activeProfileId: 'test',
+      configured: true,
+      state: 'connected',
+      persistence: 'encrypted',
+      cloud: {
+        cloudProfileId: 'profile',
+        userId: 'user',
+        displayName: 'Alex',
+        email: 'alex@example.com',
+        linkedAt: 1
+      }
+    }
+  })
+  renderToolbar({ appRail: false, boardAvailable: false })
+  vi.useRealTimers()
+  fireEvent.keyDown(screen.getByRole('button', { name: /Account and help/ }), { key: 'Enter' })
+  await screen.findByRole('menuitem', { name: 'Docs' })
+  expect(screen.getByText('alex@example.com')).toBeTruthy()
+  for (const name of ['Manage hosts', 'Mobile connection', 'Sign out', /Settings/]) {
+    expect(screen.getByRole('menuitem', { name })).toBeTruthy()
+  }
 })
 
 it('drops the board and its moved hint for a new profile', () => {

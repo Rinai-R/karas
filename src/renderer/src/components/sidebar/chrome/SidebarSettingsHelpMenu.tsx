@@ -49,18 +49,18 @@ export function SidebarSettingsHelpMenu({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            variant="ghost"
-            size="icon-xs"
+            variant="ghost-muted"
+            size="icon-sm"
             type="button"
             aria-label={
               projectScoped
                 ? t('sidebar.projectWindow.settingsOpensInMain', 'Settings (opens in main window)')
                 : t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')
             }
-            className="size-7"
+            className="size-[35px]"
             onClick={openSettingsPage}
           >
-            <Settings className="size-3.5" />
+            <Settings className="size-4" strokeWidth={1.5} aria-hidden />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4} className="flex items-center gap-1.5">
