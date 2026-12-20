@@ -92,11 +92,29 @@ it.each([
   expect(commandRow('5 passed', call).textContent).not.toContain('passed')
 })
 
-it('never treats a clipped preview as the final tally', () => {
-  expect(commandRow('5 passed', {}, { fullOutputItemId: 'full' }).textContent).not.toContain(
+const firstSuite = 'test result: ok. 5 passed; 0 failed; 0 ignored'
+
+it('counts all completed Cargo suites even with a marker inside the output', () => {
+  const output = `${firstSuite}\n… (19000 bytes)\ntest result: ok. 11 passed; 0 failed; 0 ignored`
+  expect(commandRow(output).textContent).toContain('16 passed')
+})
+
+it('never treats a fetchable preview as the final tally', () => {
+  expect(commandRow(firstSuite, {}, { fullOutputItemId: 'full' }).textContent).not.toContain(
     'passed'
   )
 })
+
+it.each(['… (19000 bytes)', '[Orca: output truncated — 19000 bytes total, digest abc123]'])(
+  'keeps the exit code and disclosure but omits partial totals for %s',
+  (marker) => {
+    const row = commandRow(`${firstSuite}\n${marker}`, { state: 'completed', exitCode: 0 })
+    expect(row.textContent).not.toContain('passed')
+    expect(row.textContent).toContain('exit 0')
+    fireEvent.click(row)
+    expect(screen.getByText(/test result: ok/).textContent).toContain(firstSuite)
+  }
+)
 
 it.each([true, false])('leaves the original output in the disclosure (compact=%s)', (compact) => {
   const row = commandRow('8 passed', { state: 'completed', exitCode: 0 }, {}, compact)
