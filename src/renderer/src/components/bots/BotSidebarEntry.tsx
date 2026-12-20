@@ -101,7 +101,8 @@ export function BotSidebarEntry({
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
   )
-  const folded = alwaysExpanded ? false : foldedInStore
+  const [pinnedOpen, setPinnedOpen] = React.useState(false)
+  const folded = !alwaysExpanded && (foldedInStore || (!isActive && !activeRoomId && !pinnedOpen))
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
@@ -164,16 +165,22 @@ export function BotSidebarEntry({
                 folded,
                 total: workspaces.length,
                 counts: countLiveBotWorkspaces(statuses.values()),
-                onToggle: () => toggleCollapsedGroup(groupKey)
+                onToggle: () => {
+                  setPinnedOpen(folded)
+                  if (foldedInStore || !folded) {
+                    toggleCollapsedGroup(groupKey)
+                  }
+                }
               }
         }
       />
       {/* Folded or popped out to another window, the bot reads nothing from its host. */}
       {!listsUnderRow ? null : (
         <div
+          data-bot-children=""
           className={cn(
             // Nested workspace rows' spacing, so a selected row's highlight clears its neighbours.
-            'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
+            'flex flex-col gap-0.5 pt-0.5 pb-1 transition-opacity duration-200 empty:hidden',
             bot.paused && 'opacity-60'
           )}
           style={{

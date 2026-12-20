@@ -87,6 +87,11 @@
   "agentPicker": {
     "searchModels": "Search models"
   },
+  "agentsSidebarIntro": {
+    "migrated": {
+      "description": "Your Agents view is now a dedicated sidebar tab. Your activity and filters are preserved."
+    }
+  },
   "aiVault": {
     "scanIssues": {
       "invalidResultsSkipped_one": "Skipped {{count}} invalid Agent Session History result entry.",
@@ -745,7 +750,11 @@
       },
       "settings": {
         "AppearancePane": {
+          "61d842eca0": "Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.",
           "657a7230a2": "IDE font",
+          "7be0027489": "Show automations button",
+          "d2b4ddbea0": "Show Orca Mobile button",
+          "e0f9902e18": "Show tasks button",
           "e90c5d745a": "Window & sidebar"
         },
         "ComputerUsePane": {
@@ -892,7 +901,21 @@
         "appearance": {
           "search": {
             "07c7c38fac": "Choose the font used by the Orca interface.",
-            "aff6e6afdf": "IDE font"
+            "0d5a74b606": "tasks",
+            "1b404ee6ad": "Show Orca Mobile button",
+            "2ee4810f38": "github",
+            "4c920ab2d1": "schedule",
+            "58f4e22fa2": "automation",
+            "682293cadf": "Show the Orca Mobile button at the top of the left sidebar.",
+            "6b846424cc": "linear",
+            "74618577c7": "mobile",
+            "7f5d534f81": "Show automations button",
+            "839fb1e3ed": "toolbox",
+            "9a248333c7": "Show the Tasks button at the top of the left sidebar.",
+            "9bc701a4d1": "Show tasks button",
+            "ae13a0d340": "Show the Automations button at the top of the left sidebar.",
+            "aff6e6afdf": "IDE font",
+            "b186f3cefb": "automations"
           }
         },
         "computerUseSummary": {
@@ -1046,6 +1069,11 @@
         "SetupScriptCodeBlock": {
           "showMore_one": "Show {{count}} more line",
           "showMore_other": "Show {{count}} more lines"
+        },
+        "SidebarNav": {
+          "0c3395fd32": "Search worktrees and browser tabs",
+          "1b5c41caee": "Orca Mobile",
+          "80611a8b10": "Search"
         },
         "SidebarRepositoryFilterSection": {
           "selectedProjects_one": "{{count}} project",
@@ -2041,6 +2069,7 @@
     "palette": {
       "scopedStatus_one": "Showing only bots. {{count}} result found.",
       "scopedStatus_other": "Showing only bots. {{count}} results found.",
+      "sidebarSearchLabel": "Search bots, workspaces, and browser tabs",
       "upNext_one": "{{count}} new suggestion",
       "upNext_other": "{{count}} new suggestions"
     },

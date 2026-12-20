@@ -223,7 +223,10 @@ export function BotRowLineView({
   trailing?: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
+    <div
+      data-bot-activity-line=""
+      className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground"
+    >
       {leading}
       {/* No title: the row's hover card shows the whole line. */}
       <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
@@ -266,12 +269,16 @@ export function BotRowLineText({
       </>
     )
   }
-  if (line?.kind === 'activity' && line.place) {
+  if (line?.kind === 'activity') {
+    const text = activityPreview(line.text)
+    if (!line.place) {
+      return <>{text}</>
+    }
     return (
       <>
         <BotRowPlaceLabel place={line.place} />
         {' · '}
-        {line.text}
+        {text}
       </>
     )
   }
@@ -279,6 +286,10 @@ export function BotRowLineText({
     return <ReplyingAtLabel place={line.place} />
   }
   return <>{line ? lineText(t, line, now) : (fallback ?? '')}</>
+}
+
+function activityPreview(text: string): string {
+  return stripInlineMarkdownForToc(text.replace(/^\s*(?:[-*+]|\d+\.|#{1,6}|>)\s+/gm, ''))
 }
 
 /** The hover card's copy of the row's line, whole and with markdown stripped. */
@@ -302,9 +313,7 @@ export function BotHoverLatestLine({
       ? formatUiRelativeTime(line.at - now, intlLocale)
       : null
   // Block markers first (list bullets, headings, quotes), then inline links and emphasis.
-  const text = stripInlineMarkdownForToc(
-    lineText(t, line, now).replace(/^\s*(?:[-*+]|\d+\.|#{1,6}|>)\s+/gm, '')
-  )
+  const text = activityPreview(lineText(t, line, now))
   return (
     <div
       className={cn(

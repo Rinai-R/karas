@@ -8,7 +8,7 @@ import { NativeChatBotKickoffContext } from './native-chat-bot-kickoff-view'
 import { NativeChatMessageTimestamp } from './messages/rows/NativeChatMessageTimestamp'
 import { useNativeChatVisualOwner } from './media/visuals/native-chat-visual-owner'
 
-/** The first setup turn shows when the chat started. Subsequent setup turns remain notices. */
+/** Retain the start time for screen readers. Subsequent setup turns remain visible notices. */
 export function NativeChatBotCreatedRow({
   messageId,
   timestamp
@@ -20,7 +20,9 @@ export function NativeChatBotCreatedRow({
   const bot = useBotForChat(useNativeChatVisualOwner())
   const firstKickoffId = useContext(NativeChatBotKickoffContext)?.firstKickoffId
   if (bot && (firstKickoffId ?? messageId) === messageId) {
-    return <NativeChatMessageTimestamp timestamp={timestamp} className="mx-auto block w-fit pb-3" />
+    return (
+      <NativeChatMessageTimestamp timestamp={timestamp} className="sr-only focus:not-sr-only" />
+    )
   }
   const label = bot
     ? t('components.native-chat.botCreated.again', '{{name}} started setting up again', {

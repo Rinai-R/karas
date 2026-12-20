@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react'
-import { FolderPlus, Plus } from 'lucide-react'
+import { ArrowLeft, FolderPlus, Plus } from 'lucide-react'
+import { ScrollToCurrentWorkspaceToolbarButton } from '../worktree-list/navigation/ScrollToCurrentWorkspaceToolbarButton'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -114,7 +115,7 @@ export function SidebarHeaderActions({
   activityOptionsTarget,
   projectScoped = false,
   windowScoped = false,
-  activityBell
+  boardTarget
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   agentsViewActive?: boolean
@@ -123,9 +124,9 @@ export function SidebarHeaderActions({
   activityOptionsTarget?: React.Ref<HTMLDivElement>
   projectScoped?: boolean
   windowScoped?: boolean
-  /** Always-visible activity bell, placed beside New workspace so hover-only controls leave no gap. */
-  activityBell?: React.ReactNode
+  boardTarget?: React.Ref<HTMLDivElement>
 }): React.JSX.Element {
+  const t = useTranslate()
   const hideAddProject = projectScoped || windowScoped
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -148,6 +149,21 @@ export function SidebarHeaderActions({
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
+      {agentsViewActive ? (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          type="button"
+          aria-label={t('appRail.workspaces', 'Workspaces')}
+          onClick={() => appStoreActions.setSidebarBody('workspaces')}
+        >
+          <ArrowLeft className="size-3.5" />
+        </Button>
+      ) : windowScoped ? null : (
+        <div className={SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS}>
+          <ScrollToCurrentWorkspaceToolbarButton />
+        </div>
+      )}
       <div
         ref={activityOptionsTarget}
         // The inbox adds Mark all read beside its options, so its slot grows with them.
@@ -186,7 +202,9 @@ export function SidebarHeaderActions({
               />
             </div>
           )}
-          {activityBell}
+          {boardTarget && !agentsViewActive ? (
+            <div ref={boardTarget} className="flex shrink-0 empty:hidden" />
+          ) : null}
           <NewWorkspaceButton
             preserveWorkspaceBoardOpen
             projectScoped={projectScoped}

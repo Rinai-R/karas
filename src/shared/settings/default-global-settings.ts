@@ -1,4 +1,10 @@
 import type { GlobalSettings } from './global-settings-types'
+import {
+  DEFAULT_TERMINAL_BACKGROUND_OPACITY,
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from '../terminal-themes/terminal-theme-defaults'
+import { SIDEBAR_BUTTON_DEFAULTS } from './sidebar-panels'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
 import { getDefaultNativeChatSettings } from './default-native-chat-settings'
@@ -38,6 +44,7 @@ export function buildDefaultSettings(args: {
 }): GlobalSettings {
   return {
     workspaceDir: args.workspaceDir,
+    nativeChatComposerDetails: false,
     worktreeVisibilityDefaults: { external: 'hide' },
     workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,
@@ -87,7 +94,9 @@ export function buildDefaultSettings(args: {
     terminalFontWeight: args.terminalFontWeight,
     terminalFontWeightWindowsRegular: args.terminalFontWeightWindowsRegular,
     terminalFontWeightBold: DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
-    terminalLineHeight: 1,
+    terminalLineHeight: 1.4,
+    terminalBackgroundOpacity: DEFAULT_TERMINAL_BACKGROUND_OPACITY,
+    windowMaterial: 'blur',
     terminalScrollSensitivity: 1.15,
     terminalFastScrollSensitivity: 5,
     terminalTuiScrollSensitivity: 1,
@@ -102,18 +111,18 @@ export function buildDefaultSettings(args: {
     terminalCursorStyle: 'block',
     terminalCursorStyleDefaultedToBlock: true,
     terminalCursorBlink: true,
-    terminalThemeDark: 'Ghostty Default Style Dark',
+    terminalThemeDark: DEFAULT_TERMINAL_THEME_DARK,
     terminalDividerColorDark: '#3f3f46',
     terminalUseSeparateLightTheme: true,
     terminalColorOverridesSplit: true,
-    terminalThemeLight: 'Builtin Tango Light',
+    terminalThemeLight: DEFAULT_TERMINAL_THEME_LIGHT,
     claudeCodeThemeSync: false,
     terminalCustomThemes: [],
     terminalDividerColorLight: '#d4d4d8',
     terminalInactivePaneOpacity: args.terminalInactivePaneOpacity,
     terminalActivePaneOpacity: 1,
     terminalPaneOpacityTransitionMs: 140,
-    terminalDividerThicknessPx: 3,
+    terminalDividerThicknessPx: 1,
     // Why: Windows paste-on-right-click matches native convention; macOS/Linux keep right-click for the context menu.
     terminalRightClickToPaste: args.terminalRightClickToPaste,
     terminalRightClickToPasteDefaultedForPlatform: true,
@@ -163,8 +172,7 @@ export function buildDefaultSettings(args: {
     prAutoRefresh: 'default',
     showTitlebarAppName: true,
     linuxTilingWindowMode: false,
-    showTasksButton: true,
-    showAutomationsButton: true,
+    ...SIDEBAR_BUTTON_DEFAULTS,
     artifactsEnabled: true,
     // New profiles only; stored profiles without the key load as false (normalizeLoadedGlobalSettings).
     artifactSharingEnabled: true,
@@ -173,11 +181,6 @@ export function buildDefaultSettings(args: {
     nestedWorkerMaxDepthDefaultedToFour: true,
     orchestrationWorkerAutoReleaseEnabled: true,
     orchestrationCoordinatorApprovalsEnabled: false,
-    showArtifactsButton: false,
-    showSkillsButton: false,
-    showPluginsButton: false,
-    // New profiles only; saved profiles without a choice keep it shown (keepMobileButtonForExistingProfiles).
-    showMobileButton: false,
     showPinnedWorktreesInGroups: false,
     ctrlTabOrderMode: 'mru',
     // Why: Orca-first keeps core shortcuts working from a focused terminal; TUI-ownership users opt in.

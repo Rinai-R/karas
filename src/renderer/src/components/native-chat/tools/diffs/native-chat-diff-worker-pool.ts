@@ -29,18 +29,29 @@ export const NATIVE_CHAT_DIFF_RENDER_OPTIONS = {
 
 const CHAT_FOREGROUND = 'var(--chat-foreground)'
 
-/** Light+/Dark+, as chat code blocks use, with default-colored text left to the chat's own foreground. */
-function withChatForeground(theme: Theme): Theme {
+// Pierre serializes CSS variable expressions as `inherit`. Provide literal
+// colors for both modes so a theme switch can reuse the tokenized lines.
+const editColors: Record<string, readonly [string, string]> = {
+  keyword: ['#963880', '#ff79c6'],
+  function: ['#09745b', '#50fa7b'],
+  type: ['#11597e', '#8be9fd'],
+  number: ['#6e46ab', '#bd93f9'],
+  string: ['#8e510e', '#f1fa8c']
+}
+
+function editTheme(theme: Theme, dark: boolean): Theme {
   const text = theme.style.text
   const syntax = Object.fromEntries(
-    Object.entries(theme.style.syntax ?? {}).map(([scope, style]) => [
-      scope,
-      style === text
-        ? CHAT_FOREGROUND
-        : typeof style !== 'string' && style.color === text
-          ? { ...style, color: CHAT_FOREGROUND }
-          : style
-    ])
+    Object.entries(theme.style.syntax ?? {}).map(([scope, style]) => {
+      const color = typeof style === 'string' ? style : style.color
+      if (!color) {
+        return [scope, style]
+      }
+      const fallback = color === text ? CHAT_FOREGROUND : color
+      const [kind] = scope.split('.', 1)
+      const value = Object.hasOwn(editColors, kind) ? editColors[kind][dark ? 1 : 0] : fallback
+      return [scope, typeof style === 'string' ? value : { ...style, color: value }]
+    })
   )
   return {
     ...theme,
@@ -52,7 +63,7 @@ for (const [name, theme] of [
   [CHAT_SYNTAX_LIGHT_THEME_ID, CHAT_SYNTAX_THEMES.light],
   [CHAT_SYNTAX_DARK_THEME_ID, CHAT_SYNTAX_THEMES.dark]
 ] as const) {
-  registerCustomTheme(name, async () => withChatForeground(theme), 'zed')
+  registerCustomTheme(name, async () => editTheme(theme, name === CHAT_SYNTAX_DARK_THEME_ID), 'zed')
 }
 
 type SharedPool = {

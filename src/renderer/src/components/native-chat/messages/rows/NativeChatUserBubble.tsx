@@ -23,7 +23,7 @@ export function NativeChatUserBubble({
     <div
       data-nc-motion={playRise ? 'bubble-rise' : undefined}
       className={cn(
-        'min-w-0 max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-sm text-chat-foreground-strong',
+        'min-w-0 max-w-[82%] rounded-2xl rounded-br-md border border-chat-user-border bg-chat-user-surface px-4 py-3 text-sm text-chat-foreground-strong',
         className
       )}
     >

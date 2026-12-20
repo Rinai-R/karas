@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import './window-tabs.css'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -114,7 +115,11 @@ export function renderTabBarSurface(
     })
 
   return (
-    <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
+    <div
+      ref={surfaceRef}
+      data-window-tabs=""
+      className="flex items-stretch h-full overflow-hidden flex-1 min-w-0"
+    >
       {pinnedCount > 0 ? (
         <PinnedHomeTabSlot sortableIds={strip.pinnedSortableIds} withStrip={strip.stripHasTabs}>
           {renderItems([{ kind: 'tabs', start: 0, end: pinnedCount }], 0)}
@@ -220,7 +225,7 @@ export function renderTabBarSurface(
         <DropdownMenuTrigger asChild>
           {/* Why: "+" hides whole rather than clip, so Tab never lands on it (rendered-tab-strip.ts). */}
           <button
-            className={`my-auto flex h-pill w-pill shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-pill-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]! ${
+            className={`my-auto flex h-pill w-pill shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-pill-hover-bg hover:text-foreground focus-visible:outline-none focus-visible:inset-ring-1 focus-visible:inset-ring-ring forced-colors:focus-visible:outline-solid! forced-colors:focus-visible:outline-2! forced-colors:focus-visible:outline-offset-1! forced-colors:focus-visible:outline-[Highlight]! ${
               !strip.stripHasTabs
                 ? 'ml-tab-strip-inset'
                 : tabStripOverflowState.hasOverflow
@@ -244,7 +249,7 @@ export function renderTabBarSurface(
               })
             }
           >
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="size-4" strokeWidth={1.75} aria-hidden />
           </button>
         </DropdownMenuTrigger>
         <TabBarNewTabMenuContentHost

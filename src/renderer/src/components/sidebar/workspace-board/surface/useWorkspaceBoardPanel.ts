@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
-import { setWorkspaceBoardOpenState } from './workspace-board-open-state'
+import {
+  setWorkspaceBoardOpenState,
+  TOGGLE_WORKSPACE_BOARD_EVENT
+} from './workspace-board-open-state'
 import { isXtermHelperTextarea } from '../../../terminal-pane/input/focus/regular-terminal-focus-ownership'
 
 const WORKSPACE_BOARD_SHEET_SELECTOR = '[data-workspace-board-sheet]'
@@ -26,7 +29,7 @@ const WORKSPACE_BOARD_ESCAPE_BLOCKING_OVERLAY_SELECTOR = [
   '[role="listbox"][data-state="open"]'
 ].join(', ')
 
-export const TOGGLE_WORKSPACE_BOARD_EVENT = 'orca:toggle-workspace-board'
+export { TOGGLE_WORKSPACE_BOARD_EVENT }
 
 export type WorkspaceBoardPanelState = {
   workspaceBoardOpen: boolean

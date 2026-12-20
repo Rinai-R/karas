@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
-import { Settings } from 'lucide-react'
+import { ChevronUp, Monitor, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -57,6 +57,7 @@ export function AppRailAccountMenu({
   milestones,
   settingsActive,
   onOpenSettings,
+  deviceName,
   tabStop
 }: {
   /** The rail's one Help owner; its dialog is rendered by the rail, not here. */
@@ -65,6 +66,7 @@ export function AppRailAccountMenu({
   milestones: SetupMilestones | null
   settingsActive: boolean
   onOpenSettings: () => void
+  deviceName?: string
   tabStop: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -144,23 +146,47 @@ export function AppRailAccountMenu({
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <AppRailButton
-                ref={triggerRef}
-                itemId="account"
-                label={label}
-                // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
-                aria-describedby={milestones ? setupDescriptionId : undefined}
-                active={settingsActive}
-                tile={!account}
-                className={account ? 'group' : undefined}
-                tabStop={tabStop}
-                icon={face}
-              />
+              {deviceName ? (
+                <button
+                  ref={triggerRef}
+                  type="button"
+                  className="flex h-[35px] min-w-0 flex-1 cursor-pointer items-center rounded-lg px-2.5 text-[13px] hover:bg-worktree-sidebar-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-expanded:bg-worktree-sidebar-foreground/8"
+                  aria-describedby={milestones ? setupDescriptionId : undefined}
+                  aria-label={`${deviceName} · ${t('sidebarPanels.accountHelp', 'Account and help')}`}
+                >
+                  <Monitor
+                    aria-hidden
+                    className="mr-2.5 size-4 shrink-0 opacity-75"
+                    strokeWidth={1.5}
+                  />
+                  <span className="truncate">{deviceName}</span>
+                  <ChevronUp
+                    aria-hidden
+                    className="ml-1.5 size-3.5 shrink-0 opacity-60"
+                    strokeWidth={1.5}
+                  />
+                </button>
+              ) : (
+                <AppRailButton
+                  ref={triggerRef}
+                  itemId="account"
+                  label={label}
+                  // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
+                  aria-describedby={milestones ? setupDescriptionId : undefined}
+                  active={settingsActive}
+                  tile={!account}
+                  className={account ? 'group' : undefined}
+                  tabStop={tabStop}
+                  icon={face}
+                />
+              )}
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={6}>
-            <span className="flex max-w-60 items-center gap-1.5">
-              {account ? (
+          <TooltipContent side={deviceName ? 'top' : 'right'} sideOffset={6}>
+            <span className="flex max-w-60 items-center gap-1.5 wrap-anywhere">
+              {deviceName ? (
+                `${deviceName} · ${t('sidebarPanels.accountHelp', 'Account and help')}`
+              ) : account ? (
                 <span className="truncate">{account.name}</span>
               ) : (
                 <SettingsTooltipLabel />
@@ -172,6 +198,7 @@ export function AppRailAccountMenu({
           <React.Suspense fallback={null}>
             <LazyAppRailAccountMenuContent
               account={account}
+              fromSidebar={Boolean(deviceName)}
               help={help}
               milestones={milestones}
               settingsActive={settingsActive}

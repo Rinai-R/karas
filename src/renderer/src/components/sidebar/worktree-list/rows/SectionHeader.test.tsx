@@ -224,23 +224,43 @@ describe('renderWorktreeSectionHeaderRow', () => {
     expect(offlineIndicator(true)).not.toBeNull()
   })
 
-  it('keeps the repo header chevron inside trailing header actions', () => {
-    const row: GroupHeaderRow = {
-      type: 'header',
-      key: 'repo:r1',
-      label: 'orca',
-      count: 1,
-      icon: { kind: 'project' },
-      repo: {
-        id: 'r1',
-        path: '/repos/orca',
-        displayName: 'orca',
-        badgeColor: '#6366f1',
-        addedAt: 0
-      }
+  const project = {
+    type: 'header',
+    key: 'repo:r1',
+    label: 'orca',
+    count: 1,
+    icon: { kind: 'project' },
+    repo: {
+      id: 'r1',
+      path: '/repos/orca',
+      displayName: 'orca',
+      badgeColor: '#6366f1',
+      addedAt: 0
     }
+  } satisfies GroupHeaderRow
 
-    const { container } = renderHeader({ row })
+  it.each([
+    ['#ef4444', '#ef4444'],
+    ['#14b8a6', '#14b8a6'],
+    ['#737373', '']
+  ])('uses the saved folder color for %s and inherits the theme for Auto', (badgeColor, color) => {
+    const { container } = renderHeader({
+      row: { ...project, repo: { ...project.repo, badgeColor } }
+    })
+    const folder = container.querySelector<SVGElement>('.lucide-folder-git-2')
+    expect(folder?.style.color).toBe(color)
+  })
+
+  it('keeps the custom project glyph and its tint in place of the folder', () => {
+    const { container } = renderHeader({
+      row: { ...project, repo: { ...project.repo, repoIcon: { type: 'lucide', name: 'Braces' } } }
+    })
+    expect(container.querySelector('.lucide-folder-git-2')).toBeNull()
+    expect(container.querySelector<SVGElement>('.lucide-braces')?.style.color).toBe('#6366f1')
+  })
+
+  it('keeps the repo header chevron inside trailing header actions', () => {
+    const { container } = renderHeader({ row: project })
 
     const actions = container.querySelector('[data-repo-header-actions]')
     const affordance = container.querySelector('[data-repo-header-collapse-affordance]')

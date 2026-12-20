@@ -1,5 +1,6 @@
 import React from 'react'
-import { EyeOff, Github, Gitlab, List } from 'lucide-react'
+import { EyeOff, Github, Gitlab } from 'lucide-react'
+import { sidebarPanels } from '../../app-rail/sidebar-panels'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import {
@@ -12,7 +13,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { cn } from '@/lib/class-names'
-import { SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
@@ -74,10 +74,6 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const activeView = useAppStoreKey('activeView')
   const repos = useAppStoreKey('repos')
   const repoMap = useRepoMap()
-  const showTasksButton = useAppStoreKey(
-    'settings',
-    (settings) => settings?.showTasksButton !== false
-  )
   const rawVisibleTaskProviders = useAppStoreKey(
     'settings',
     (settings) => settings?.visibleTaskProviders
@@ -160,9 +156,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     void updateSettings({ showTasksButton: false })
   }, [updateSettings])
 
-  if (!showTasksButton) {
-    return null
-  }
+  const TaskIcon = sidebarPanels.tasks.icon
 
   const tasksActive = activeView === 'tasks'
 
@@ -179,19 +173,14 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
             aria-current={tasksActive ? 'page' : undefined}
             data-contextual-tour-target="sidebar-tasks"
             className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
+              'flex h-[35px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px]',
               tasksActive
                 ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
-                : 'text-worktree-sidebar-foreground/60 group-hover:bg-worktree-sidebar-foreground/8'
+                : 'group-hover:bg-worktree-sidebar-foreground/5'
             )}
           >
-            <List
-              className={cn('size-4 shrink-0', !tasksActive && SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME)}
-              strokeWidth={tasksActive ? 2.25 : 1.75}
-            />
-            <span className="flex-1">
-              {t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')}
-            </span>
+            <TaskIcon className="size-4 shrink-0 opacity-75" strokeWidth={1.65} />
+            <span className="flex-1">{sidebarPanels.tasks.label(t)}</span>
           </button>
           <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover:pointer-events-auto can-hover:group-hover:opacity-100 can-hover:group-focus-within:pointer-events-auto can-hover:group-focus-within:opacity-100">
             {visibleTaskProviders.includes('github') ? (

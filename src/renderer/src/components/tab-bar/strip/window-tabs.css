@@ -1,0 +1,202 @@
+/* Keep native drag space above the tabs. The shell owns the header height and the
+   pane action budget, including when the sidebar or a split changes width. */
+[data-shell-top-strip] {
+  --window-tab-face: var(--background);
+  --window-tab-lift: clamp(5px, calc(var(--app-header-height) - 40px), 9px);
+  --window-tab-edge: var(--sidebar-border);
+  border-bottom-width: 0;
+  box-shadow: none;
+}
+
+/* The shell resolves --tab-active-base against the chat or terminal in this group.
+   Keep that color for the selected tab and expose the frame behind its siblings. */
+:root:not([data-plugin-app-theme], [data-theme-background], [data-window-material])
+  [data-shell-card]
+  [data-workspace-shell-content]:not([data-shell-card-below-header])
+  .tab-group-canvas
+  [data-tab-group-strip-id][data-shell-top-strip] {
+  background-color: transparent;
+  --window-tab-face: var(--tab-active-base);
+
+  & .terminal-tab-strip > [data-active-tab-dock] {
+    --tab-dock-fill: var(--shell-frame);
+  }
+}
+
+:root[data-plugin-app-theme] [data-shell-top-strip] {
+  --window-tab-face: var(--tab-active);
+}
+
+[data-shell-top-strip] .group\/tab-strip-row {
+  height: 100%;
+}
+
+/* The intrinsic strip width reserves a slot even for a short title. Keep the existing
+   88px overflow floor, virtual stride and separate rename budget. */
+[data-shell-top-strip]
+  [data-tab-strip-scroller]
+  > [data-tab-strip-slot]:not(:has([data-tab-rename-input])) {
+  width: 168px;
+  max-width: 168px;
+  flex: 0 1 168px;
+  container-type: inline-size scroll-state;
+  container-name: window-tab;
+}
+
+/* Only the leading slot meets the pane edge. Keep the inset between pinned
+   and scrolling tabs, and after the overflow chevron. */
+[data-shell-top-strip] [data-pinned-home-slot] {
+  flex-basis: 168px;
+  padding-inline-start: 0;
+}
+
+[data-shell-top-strip] [data-window-tabs] > :first-child > [data-tab-strip-scroller] {
+  padding-inline-start: 0;
+  & > [data-active-tab-dock] {
+    inset-inline-start: 0;
+  }
+}
+
+@container pinned-home (min-width: 114px) {
+  [data-shell-top-strip] [data-bot-home] {
+    justify-content: center;
+    & .tab-label {
+      flex: 0 1 auto;
+      margin-inline-end: 0;
+    }
+  }
+}
+
+@container window-tab (min-width: 134px) {
+  [data-window-tabs] [data-tab-strip-slot] > [data-active]:not(:has(input)) {
+    justify-content: center;
+    padding-inline: 24px;
+
+    & .tab-label {
+      flex: 0 1 auto;
+      margin-inline-end: 0;
+    }
+    & > [data-tab-close-button] {
+      position: absolute;
+      inset-inline-end: 5px;
+    }
+  }
+}
+
+[data-shell-top-strip] [data-window-tabs] [data-tab-strip-slot] > [data-active] {
+  align-self: flex-end;
+  height: calc(100% - var(--window-tab-lift));
+  padding-block-end: 2px;
+  font-size: 13px;
+  font-weight: 450;
+  line-height: 18px;
+  letter-spacing: 0;
+  border-radius: 12px 12px 0 0;
+}
+
+[data-shell-top-strip] [data-window-tabs] [data-tab-strip-slot] > [data-active='true'] {
+  background-color: var(--window-tab-face);
+  border-color: var(--window-tab-edge);
+  border-bottom-color: transparent;
+  font-weight: 550;
+  box-shadow: inset 0 1px var(--window-tab-highlight, transparent);
+}
+
+/* The slot's ::before backs a sticky tab. The tab's own pseudo-elements mark
+   drop positions. Paint both lower corners on the remaining slot pseudo-element. */
+[data-shell-top-strip] [data-window-tabs] [data-active-tab-dock]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  /* Overlap each 1px side border so it ends where the curve begins. */
+  inset-inline: calc(1px - var(--tab-strip-gap));
+  bottom: 0;
+  height: var(--tab-strip-gap);
+  background:
+    radial-gradient(
+        circle var(--tab-strip-gap) at left top,
+        transparent 84%,
+        var(--window-tab-edge) 92%,
+        var(--window-tab-face) 100%
+      )
+      left bottom,
+    radial-gradient(
+        circle var(--tab-strip-gap) at right top,
+        transparent 84%,
+        var(--window-tab-edge) 92%,
+        var(--window-tab-face) 100%
+      )
+      right bottom;
+  background-size: var(--tab-strip-gap) 100%;
+  background-repeat: no-repeat;
+}
+
+[data-shell-top-strip] [data-window-tabs] [data-tab-strip-slot]:not([data-active-tab-dock])::after {
+  height: 16px;
+  margin-block: auto;
+  translate: 0 calc((var(--window-tab-lift) - 2px) / 2);
+}
+
+[data-shell-top-strip] [data-window-tabs] [data-tab-strip-slot] > [data-active='false'] {
+  align-self: center;
+  margin-top: calc(var(--window-tab-lift) - 2px);
+  padding-block-end: 0;
+  height: calc(100% - var(--window-tab-lift));
+  background-color: transparent;
+}
+
+/* Keep both drop indicators free. The hover wash lives inside the slot, not on its edges. */
+[data-shell-top-strip]
+  [data-window-tabs]
+  [data-tab-strip-slot]:not([data-active-tab-dock]):is(:hover, :focus-within)::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--window-tab-lift) + 2px) 3px 6px;
+  border-radius: 7px;
+  pointer-events: none;
+  background: var(--window-tab-hover, var(--accent));
+}
+
+[data-shell-top-strip] [data-window-tabs] [data-active]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -3px;
+}
+
+/* Keep the same 16px advance for every state, including dirty editors. */
+[data-shell-top-strip] [data-window-tabs] [data-tab-close-button] {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  margin-inline: -3px;
+  border-radius: 6px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-shell-top-strip]
+    [data-window-tabs]
+    [data-active]:not([data-pinned='true'], :hover, :focus-within)
+    [data-tab-close-button] {
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  [data-shell-top-strip] [data-window-tabs] [data-active]:focus-visible > [data-tab-close-button] {
+    pointer-events: auto;
+    opacity: 1;
+  }
+}
+
+[data-shell-top-strip]
+  button:is(
+    [data-tab-close-button],
+    [data-contextual-tour-target='tab-create-menu'],
+    [aria-haspopup='menu']
+  ):is(:hover, [data-state='open']) {
+  color: var(--foreground);
+  background-color: var(--window-tab-hover, var(--accent));
+}
+
+[data-shell-top-strip] [data-window-tabs] [data-contextual-tour-target='tab-create-menu'] {
+  align-self: center;
+  margin-block: calc(var(--window-tab-lift) - 2px) 0;
+}

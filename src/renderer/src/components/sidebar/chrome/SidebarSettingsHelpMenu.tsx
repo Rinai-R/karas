@@ -1,5 +1,5 @@
 import React from 'react'
-import { CircleHelp, Settings } from 'lucide-react'
+import { Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -7,7 +7,6 @@ import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useSetupGuideProgress } from '../../setup-guide/use-setup-guide-progress'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SetupMilestones } from './help-menu-controller'
-import { HelpMenu } from './HelpMenu'
 import { appStoreActions } from '@/store/actions'
 
 export function SettingsTooltipLabel(): React.JSX.Element {
@@ -45,24 +44,23 @@ export function SidebarSettingsHelpMenu({
 } = {}): React.JSX.Element {
   const t = useTranslate()
   const openSettingsPage = appStoreActions.openSettingsPage
-  const milestones = useSetupMilestones()
   return (
     <div className="flex items-center gap-1">
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            variant="ghost"
-            size="icon-xs"
+            variant="ghost-muted"
+            size="icon-sm"
             type="button"
             aria-label={
               projectScoped
                 ? t('sidebar.projectWindow.settingsOpensInMain', 'Settings (opens in main window)')
                 : t('auto.components.sidebar.SidebarSettingsHelpMenu.a428c25998', 'Settings')
             }
-            className="text-muted-foreground"
+            className="size-[35px]"
             onClick={openSettingsPage}
           >
-            <Settings className="size-3.5" />
+            <Settings className="size-4" strokeWidth={1.5} aria-hidden />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4} className="flex items-center gap-1.5">
@@ -73,22 +71,6 @@ export function SidebarSettingsHelpMenu({
           )}
         </TooltipContent>
       </Tooltip>
-      <HelpMenu
-        side="top"
-        align="start"
-        milestones={milestones}
-        trigger={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            type="button"
-            aria-label={t('auto.components.sidebar.SidebarSettingsHelpMenu.2991a0106c', 'Help')}
-            className="text-muted-foreground"
-          >
-            <CircleHelp className="size-3.5" />
-          </Button>
-        }
-      />
     </div>
   )
 }

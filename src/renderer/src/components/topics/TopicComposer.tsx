@@ -241,7 +241,7 @@ export function TopicComposer({
         />
       ) : null}
 
-      <div className="rounded-2xl border border-border bg-card/85 px-3.5 pt-2.5 pb-2 shadow-xs backdrop-blur-xl transition-colors focus-within:border-ring/60">
+      <div className="rounded-2xl border border-border bg-card/85 px-3.5 pt-2.5 pb-2 shadow-xs transition-colors focus-within:border-ring/60">
         {resolvingQuestion ? (
           <div className="mb-2 flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-background px-2.5 py-1 text-2xs text-status-warning-text">
             <span className="shrink-0 font-semibold">Deciding #{resolvingQuestion.seq}</span>

@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
+import { makeBot } from '../../automations/automations-page-fixtures'
 import {
   getAccountsPaneSearchEntries,
   getAccountsZcodePlanSearchEntries
@@ -36,6 +37,85 @@ describe('Remaining settings search keywords and gates across locales', () => {
     await setRendererUiLanguage('en')
   })
 
+  it('keeps desktop tools, bot and project destinations distinct across capability changes', () => {
+    const desktop = {
+      isMac: true,
+      isWindows: false,
+      isWebClient: false,
+      isDev: true,
+      repos: ['orca', 'router'].map((id) => ({
+        id,
+        path: `/code/${id}`,
+        displayName: id,
+        badgeColor: '',
+        addedAt: 0
+      })),
+      bots: ['a', 'b', 'c', 'd'].map((id) =>
+        makeBot({ id, name: id, folderWorkspaceId: `fw-${id}` })
+      ),
+      mcpServersAvailable: true,
+      isLinearConnected: true,
+      floatingWorkspaceInSettings: true
+    }
+    const ids = buildSettingsNavigationMetadata(desktop).map((section) => section.id)
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        'general',
+        'appearance',
+        'chat',
+        'input',
+        'notifications',
+        'shortcuts',
+        'stats',
+        'agents',
+        'mcp-servers',
+        'accounts',
+        'orchestration',
+        'linear',
+        'computer-use',
+        'voice',
+        'bots',
+        'integrations',
+        'mobile',
+        'workspace-cleanup',
+        'setup-guide',
+        'bot-a',
+        'bot-b',
+        'bot-c',
+        'bot-d',
+        'automations',
+        'artifacts',
+        'share-skills',
+        'shared-links',
+        'session-history',
+        'git',
+        'tasks',
+        'terminal',
+        'quick-commands',
+        'browser',
+        'mobile-emulator',
+        'floating-workspace',
+        'ssh',
+        'servers',
+        'developer-permissions',
+        'privacy',
+        'advanced',
+        'dev',
+        'experimental',
+        'plugins',
+        'project-settings',
+        'repo-orca',
+        'repo-router'
+      ])
+    )
+    expect(new Set(ids).size).toBe(ids.length)
+    const disconnected = buildSettingsNavigationMetadata({
+      ...desktop,
+      mcpServersAvailable: false,
+      isLinearConnected: false
+    }).map((section) => section.id)
+    expect(disconnected).toEqual(ids.filter((id) => id !== 'linear' && id !== 'mcp-servers'))
+  })
   it('matches German localized keywords and English fallbacks across migrated settings', async () => {
     await setRendererUiLanguage('de')
 

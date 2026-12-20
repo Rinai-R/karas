@@ -1,5 +1,7 @@
 import { Fragment } from 'react'
-import { MessageSquarePlus, MessagesSquare, SquareSplitVertical } from 'lucide-react'
+import { GitBranch, MessageSquarePlus, MessagesSquare, SquareSplitVertical } from 'lucide-react'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -59,6 +61,8 @@ export function NativeChatPaneHeader({
     (value) => value?.find((entry) => entry.id === tabId)?.executionHostId
   )
   const bot = useBotForChatTab(worktreeId, tabHostId)
+  const worktree = useWorktreeById(worktreeId, tabHostId)
+  const identity = worktree && getWorktreeGitIdentityDisplay(worktree)
   // A bot's chats stay native chats.
   const onBotPage = bot !== null
   const homeRule = useBotHomeRuleApplies(bot)
@@ -117,6 +121,15 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
+        {identity?.kind === 'branch' && (
+          <span
+            className="mr-2 inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground @max-[480px]/bot-chat-pane:hidden"
+            title={identity.branchName}
+          >
+            <GitBranch className="size-3.5" />
+            <span className="max-w-32 truncate">{identity.branchName}</span>
+          </span>
+        )}
         {handOff && focused ? (
           <Tooltip>
             <TooltipTrigger asChild>

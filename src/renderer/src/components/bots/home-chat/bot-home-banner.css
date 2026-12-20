@@ -40,8 +40,11 @@ div[data-bot-home-banner] {
   text-overflow: ellipsis;
 }
 
-.native-chat-appearance:has(> .pane-title-bar > [data-bot-home-banner]) {
-  container: bot-chat-pane / inline-size;
+/* The live pane header can sit inside a display: contents wrapper. Preserve the
+   surface's size containment for transcript height queries. */
+.native-chat-appearance:has(.pane-title-bar > [data-bot-home-banner]) {
+  container-name: bot-chat-pane;
+  container-type: size;
 }
 
 /* The title bar has 2px padding on either side of its 260px content cutoff. */

@@ -1,0 +1,598 @@
+/* Let plugin palettes and image themes own their surfaces. Native vibrancy stays
+   on the window, with no additional blur layers inside the workspace. */
+:root:not([data-plugin-app-theme], [data-theme-background]) {
+  --desktop-frame: #edf2f9;
+  --desktop-window:
+    radial-gradient(115% 76% at 12% 0%, #dce9f9, transparent 82%),
+    linear-gradient(170deg, var(--desktop-frame), #f6f8fb 73%);
+  --desktop-tab-edge: #48648624;
+  --desktop-tab-light: #ffffffed;
+  --tab-strip-divider: #55708e38;
+  --desktop-mid: #eff3fa;
+  --desktop-tab: var(--desktop-canvas);
+  --desktop-canvas: #f9fbfe;
+  --desktop-panel: #f7faff;
+  --desktop-ink: #161e2a;
+  --desktop-secondary: #5d6b80;
+  --desktop-line: #26395515;
+  --desktop-wash: #233c620f;
+  --desktop-selection: #446da817;
+  --desktop-send: #263d55;
+  --desktop-send-ink: #fff;
+  --desktop-field: #ffffffcc;
+  --desktop-shadow: 0 5px 16px #2134520c, 0 1px 3px #21345208;
+
+  &.dark {
+    --desktop-frame: #1d2635;
+    --desktop-window:
+      radial-gradient(115% 65% at 12% 0%, #2a394f, transparent 88%),
+      linear-gradient(162deg, var(--desktop-frame), #11141b 72%);
+    --desktop-tab-edge: #c6e0ff1a;
+    --desktop-tab-light: #ffffff07;
+    --tab-strip-divider: #c0dcff38;
+    --desktop-mid: #161c27;
+    --desktop-tab: #1b2431;
+    --desktop-canvas: #151922;
+    --desktop-panel: #202937;
+    --desktop-ink: #e8eef7;
+    --desktop-secondary: #a9b6ca;
+    --desktop-line: #d6e5ff19;
+    --desktop-wash: #dce8ff12;
+    --desktop-selection: #a2c6ff20;
+    --desktop-send: #e7f3ff;
+    --desktop-send-ink: #16283b;
+    --desktop-field: #242e3df0;
+    --desktop-shadow: 0 6px 17px #0307122b, 0 1px 3px #03071219;
+  }
+
+  --background: var(--desktop-canvas);
+  --foreground: var(--desktop-ink);
+  --card: var(--desktop-panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--desktop-panel);
+  --popover-foreground: var(--foreground);
+  --muted-foreground: var(--desktop-secondary);
+  --muted: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --accent: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  --accent-foreground: var(--foreground);
+  --border: var(--desktop-line);
+  --sidebar-border: var(--desktop-line);
+  --worktree-sidebar: var(--desktop-frame);
+  --worktree-sidebar-foreground: var(--foreground);
+  --worktree-sidebar-border: var(--desktop-line);
+  --worktree-sidebar-accent: var(--desktop-selection);
+  --worktree-sidebar-accent-foreground: var(--foreground);
+  --shell-frame: var(--desktop-frame);
+  --app-canvas: var(--desktop-frame);
+  --app-header-height: 48px;
+  --shell-card-radius: 16px;
+  --shell-card-inset: 12px;
+  --tab-inactive-foreground: var(--desktop-secondary);
+  --tab-active-foreground: var(--foreground);
+  --chat-canvas-mix: 0%;
+  --sidebar-accent: var(--desktop-wash);
+  --sidebar-accent-foreground: var(--desktop-ink);
+  /* A reading surface should meet the active tab even over a dark desktop. */
+  &[data-stock-material] {
+    --desktop-page-top: var(--desktop-tab);
+    & .app-shell-frame [data-native-chat-root] {
+      background: linear-gradient(var(--desktop-page-top) 2%, var(--chat-canvas) 47%);
+    }
+  }
+  & [data-bot-sidebar-entry] [data-bot-activity-line] {
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--desktop-secondary);
+  }
+  & [data-bot-sidebar-entry] [data-worktree-card-surface] {
+    border-radius: 9px;
+    padding-block: 4px;
+    padding-inline-start: 8px;
+  }
+  @container bot-chat-pane (width > 264px) {
+    & [data-bot-home-banner] {
+      translate: none;
+      border-radius: 9px;
+      box-shadow: none;
+      background: transparent;
+      color: var(--chat-foreground-strong);
+      font-weight: 600;
+    }
+    & button[data-bot-home-banner]:hover {
+      background: var(--desktop-wash);
+    }
+    & .pane-title-bar:has(> [data-bot-home-banner]) {
+      position: relative;
+      height: 48px;
+      flex: none;
+      padding-inline: 14px;
+      & [data-bot-home-banner] {
+        position: static;
+        min-width: 0;
+        max-width: none;
+        overflow: hidden;
+      }
+      & .pane-title-actions {
+        gap: 4px;
+        color: var(--muted-foreground);
+        opacity: 0.75;
+        &:is(:hover, :focus-within) {
+          opacity: 1;
+        }
+      }
+    }
+    & .native-chat-transcript-inset {
+      padding-top: 8px;
+    }
+    & [data-native-chat-older-history] {
+      top: 0;
+    }
+    & [data-native-chat-older-history] + .native-chat-transcript-inset {
+      padding-top: calc(8px + 10 * var(--spacing));
+    }
+  }
+  @container bot-chat-pane (width < 440px) {
+    & [data-bot-home-status] {
+      display: none;
+    }
+    & [data-bot-home-banner-note] {
+      max-width: 40%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  & .app-shell-frame[data-shell-card] [data-workspace-shell-content]:has([data-shell-top-strip]) {
+    margin: 0 12px 12px 0;
+    box-shadow: none;
+    border-bottom-left-radius: 16px;
+    border-bottom-right-radius: 16px;
+    border: 0;
+    & :is([data-retained-pane-host], [data-tab-group-body-id]) {
+      overflow: clip;
+      &[data-edge-top][data-edge-left] {
+        border-top-left-radius: 0;
+      }
+      &[data-edge-top][data-edge-right] {
+        border-top-right-radius: 16px;
+      }
+      &[data-edge-bottom][data-edge-left] {
+        border-bottom-left-radius: 16px;
+      }
+      &[data-edge-bottom][data-edge-right] {
+        border-bottom-right-radius: 16px;
+      }
+    }
+    & [data-shell-top-strip] {
+      border-bottom: none;
+      box-shadow: none;
+      --window-tab-edge: var(--desktop-tab-edge);
+      --window-tab-highlight: var(--desktop-tab-light);
+      --window-tab-hover: var(--desktop-wash);
+      --tab-unfocused-active-foreground: var(--desktop-ink);
+    }
+    & .sidebar-toggle {
+      color: var(--desktop-secondary);
+      &:hover {
+        background-color: var(--desktop-wash);
+        color: var(--desktop-ink);
+      }
+    }
+    /* Retained terminals and the group body are siblings. Clip both at the
+       same square edge, without a second rounded shell behind the canvas. */
+    &:has([data-terminal-overlay-tab-id][aria-hidden='false']) {
+      margin: 0;
+      border-radius: 0;
+      &::before,
+      &::after {
+        content: none;
+      }
+      & :is([data-retained-pane-host], [data-tab-group-body-id])[data-edge-bottom],
+      & :is([data-retained-pane-host], [data-tab-group-body-id])[data-edge-top] {
+        border-radius: 0;
+      }
+    }
+    & [data-terminal-tab-id][data-terminal-layout-leaf-ids] {
+      border: none;
+    }
+    & .tab-group-split-resize-handle.is-gutter {
+      --split-divider: var(--desktop-line);
+      background: var(--desktop-tab);
+    }
+    /* Only splits that meet the window titlebar have a header above the seam.
+       The grab target keeps its full size even where the painted line stops. */
+    & .tab-group-split-resize-handle.is-gutter.is-vertical:has(+ * [data-shell-top-strip]) {
+      background: linear-gradient(
+        transparent var(--app-header-height),
+        var(--desktop-tab) var(--app-header-height)
+      );
+      & > .panel-drag-handle-band {
+        top: var(--app-header-height);
+      }
+    }
+  }
+  &
+    [data-bot-sidebar-entry]
+    [data-worktree-card-active='primary']:not(:hover, :focus-within)
+    > button:last-child::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--desktop-ink);
+  }
+  & [data-bot-sidebar-entry] {
+    & [data-worktree-card-surface] {
+      min-height: 38px;
+      height: auto;
+      border-color: transparent;
+    }
+    & [data-bot-activity-line]:not(:has(button, svg)),
+    & .text-3xs.tabular-nums {
+      display: none;
+    }
+    & [data-bot-children] {
+      border-inline-start: 1px solid var(--desktop-line);
+      padding-left: 10px;
+    }
+    & [data-home-chat]:not(:focus-within, :hover):only-child {
+      opacity: 0.65;
+    }
+  }
+  &
+    [data-worktree-sidebar]
+    [data-worktree-sticky-header]:first-child:not([data-worktree-sticky-header-active]) {
+    background: transparent;
+  }
+  & [data-slot='sidebar-topic-row'] {
+    min-height: 30px;
+    font-size: 13px;
+  }
+  &
+    [data-bot-children]:has([data-slot='sidebar-topic-row'])
+    [data-home-chat][aria-current='true']:not([aria-expanded]) {
+    display: none;
+  }
+  & [data-sidebar-section-header='projects'] {
+    padding-inline-start: 18px;
+  }
+  & [data-worktree-sticky-header-active]:first-child {
+    background: var(--desktop-mid);
+  }
+  & [data-repo-header-id] {
+    height: 34px;
+    margin-inline-start: 10px;
+    width: calc(100% - 10px);
+    padding-inline-end: 18px;
+    & .truncate.font-semibold {
+      font-weight: 400;
+    }
+    & > :first-child {
+      gap: 10px;
+    }
+    @media (hover: hover) {
+      &:not(:hover, :focus-within, :has([aria-expanded='true'][data-repo-header-action]))
+        [data-repo-header-actions] {
+        opacity: 1;
+        background: transparent;
+        right: 14px;
+        & > :not([data-repo-header-collapse-affordance]) {
+          position: absolute;
+          opacity: 0;
+        }
+      }
+    }
+  }
+  & [data-worktree-row-key]:has(> [data-project-branch]) {
+    margin-inline: 32px 6px;
+    & > [data-project-branch] {
+      display: block;
+    }
+    & [data-worktree-card-surface] {
+      padding-block: 4px;
+      & [data-worktree-card-parent-content] {
+        padding-inline-start: 28px;
+      }
+      font-size: 13px;
+      &[data-worktree-card-active]:not([data-worktree-card-selected]) {
+        background: transparent;
+        border-color: transparent;
+        box-shadow: none;
+        & [data-worktree-title-inline-rename='']::after {
+          content: '';
+          display: inline-block;
+          vertical-align: middle;
+          width: 6px;
+          height: 6px;
+          margin-inline-start: 8px;
+          background: var(--status-success);
+          border-radius: 50%;
+        }
+      }
+    }
+    @media (hover: hover) {
+      &:not(:hover, :focus-within)
+        [data-worktree-card-identity-indicator]:is(
+          :has(.lucide-house, .lucide-folder-minus),
+          [data-worktree-agent-mark-stack]
+        ) {
+        opacity: 0;
+      }
+    }
+    & [data-worktree-card-hover-trigger] {
+      position: relative;
+    }
+    &
+      [data-worktree-card-meta-row]:has(
+        > :only-child > [data-worktree-agent-mark-stack]:only-child
+      ) {
+      position: absolute;
+      inset-inline-end: 0;
+      top: 2px;
+    }
+    &
+      [data-worktree-card-hover-trigger]:has(
+        [data-worktree-card-meta-row] > :only-child > [data-worktree-agent-mark-stack]:only-child
+      )
+      > :first-child {
+      padding-inline-end: 44px;
+    }
+    & [data-worktree-card-hover-trigger]:not(:hover, :focus-within) .text-3xs.tabular-nums {
+      visibility: hidden;
+    }
+  }
+  & [data-native-chat-transcript-column] {
+    --chat-diff-added: light-dark(#19745e, #79d6b7);
+    --chat-diff-removed: light-dark(#b6414c, #ff8699);
+    & [data-native-chat-message-author='user'] [data-native-chat-find-skip]:not(:focus-within) {
+      margin-bottom: -22px;
+    }
+    & [data-native-chat-reply-actions] [data-native-chat-turn-status] {
+      font-size: 11px;
+      color: var(--desktop-secondary);
+      margin-inline-start: 6px;
+    }
+    & [data-native-chat-tool-run-members] {
+      gap: 5px;
+    }
+    &
+      :is(
+        [data-native-chat-reasoning],
+        [data-native-chat-tool-flow-card]:not([data-native-chat-tool-state='failed']),
+        [data-native-chat-diff-flow-card]
+      ) {
+      --chat-foreground: var(--desktop-secondary);
+      --chat-foreground-strong: var(--desktop-secondary);
+      --chat-foreground-faint: var(--desktop-secondary);
+      color: var(--desktop-secondary);
+    }
+    & [data-native-chat-reasoning] p,
+    & [data-native-chat-tool-state='settled'] pre[data-native-chat-code-content] {
+      color: var(--desktop-secondary);
+    }
+    & :is([data-native-chat-tool-flow-card], [data-native-chat-diff-flow-card]) {
+      & > div:first-child > button:first-child {
+        flex: 0 1 auto;
+        max-width: 100%;
+      }
+      & button > .ml-auto {
+        margin-left: 0;
+      }
+      & [data-native-chat-code-content] {
+        line-height: 1.5;
+        font-size: var(--chat-code-font-size, 12px);
+      }
+    }
+    & [data-native-chat-diff-flow-card] [data-native-chat-code-content] {
+      --chat-foreground: var(--desktop-ink);
+      --diff-added-background: light-dark(#dff2e8, #25413e);
+      --diff-removed-background: light-dark(#fbe5ea, #462d40);
+      --diff-added-gutter: var(--diff-added-background);
+      --diff-removed-gutter: var(--diff-removed-background);
+      --diff-added-emphasis: transparent;
+      --diff-removed-emphasis: transparent;
+      background: light-dark(#f0f3f8, #282a36);
+      border: 1px solid var(--desktop-line);
+      border-radius: 10px;
+    }
+  }
+  & .native-chat-composer-gutter {
+    padding-bottom: 20px;
+  }
+  & [data-native-chat-dock-pinned] {
+    padding: 9px 12px;
+  }
+  & [data-worktree-sidebar] {
+    padding-bottom: 10px;
+    scroll-padding-bottom: 10px;
+  }
+  & [data-orca-status-bar] {
+    min-height: 30px;
+    padding-inline: 18px;
+    color: var(--muted-foreground);
+    border-top-color: var(--desktop-line);
+  }
+  & [data-bot-sidebar-chat][aria-current='true'] {
+    color: var(--desktop-ink);
+    background-color: var(--desktop-selection);
+  }
+  & [data-skills-page-list] [data-skill-row],
+  & [data-plugins-page] [data-plugin-key] {
+    border-color: var(--desktop-line);
+    background-color: var(--desktop-panel);
+    box-shadow: none;
+    &:hover {
+      background-color: var(--accent);
+    }
+  }
+  & [data-settings-sidebar] {
+    background-color: var(--desktop-frame);
+  }
+  & [data-settings-sidebar] [data-current='true'],
+  & [data-slot='sidebar-topic-row'][aria-current='true'] {
+    background-color: var(--desktop-selection);
+    color: var(--desktop-ink);
+  }
+  & [data-settings-group-body],
+  & [data-slot='topic-overview-panel'] {
+    background-color: var(--desktop-panel);
+    border-color: var(--desktop-line);
+  }
+  & [data-slot='topic-header'],
+  & [data-native-chat-side-chat-banner] {
+    background-color: var(--desktop-frame);
+    border-color: var(--desktop-line);
+  }
+  & [data-slot='topic-composer'] > .rounded-2xl {
+    background: var(--desktop-field);
+    box-shadow: var(--desktop-shadow);
+  }
+
+  & .app-shell-frame {
+    color: var(--foreground);
+  }
+  &[data-window-material] .app-shell-frame[data-shell-card] {
+    /* The same gradient shows through the header, sidebar and rounded corners.
+       Exclude the terminal body so its alpha still composites over vibrancy. */
+    &:has([data-shell-top-strip]) {
+      position: relative;
+      --desktop-frame-height: 100%;
+      &:has([data-terminal-overlay-tab-id][aria-hidden='false']) {
+        --desktop-frame-height: var(--app-header-height);
+      }
+      &::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto;
+        height: var(--desktop-frame-height);
+        background: var(--desktop-window);
+        background-size: 100vw 100vh;
+        opacity: var(--desktop-chrome-opacity, 1);
+        pointer-events: none;
+        z-index: -1;
+      }
+    }
+    & [data-app-left-column]:not([data-sidebar-tinted]) {
+      position: relative;
+      border-inline-end-color: transparent;
+      &::before {
+        content: '';
+        position: absolute;
+        inset: var(--desktop-frame-height, 0px) -1px 0 0;
+        background: var(--desktop-window);
+        background-size: 100vw 100vh;
+        background-position: 0 calc(-1 * var(--desktop-frame-height, 0px));
+        opacity: var(--desktop-chrome-opacity, 1);
+        pointer-events: none;
+        z-index: -1;
+      }
+      & [data-sidebar-content-shell],
+      & .titlebar-left {
+        background: transparent;
+      }
+    }
+    & [data-shell-top-strip][data-tab-group-strip-id] {
+      background: transparent;
+      --window-tab-face: var(--desktop-canvas);
+    }
+    & [data-active-chat-surface] > [data-shell-top-strip] {
+      --window-tab-face: var(--desktop-page-top, var(--chat-pane));
+    }
+    & [data-active-terminal-surface] > [data-shell-top-strip] {
+      --window-tab-face: var(--terminal-pane-surface, light-dark(#f5f8fd, #161e2b));
+    }
+    &
+      [data-sidebar-content-shell]:not([data-sidebar-tinted])
+      [data-worktree-card-active='primary']:not(:where([data-worktree-row-key] *)) {
+      background: var(--desktop-selection);
+      box-shadow: none;
+    }
+  }
+  &[data-window-chrome-translucent] {
+    --desktop-chrome-opacity: var(--orca-window-chrome-opacity);
+  }
+  &:not([data-window-material]) .app-shell-frame[data-shell-card] {
+    background: var(--desktop-window);
+    & [data-sidebar-content-shell]:not([data-sidebar-tinted]),
+    & [data-app-left-column]:not([data-sidebar-tinted]) .titlebar-left,
+    & [data-orca-status-bar] {
+      background: transparent;
+    }
+    & [data-tab-group-body-id] {
+      border-start-end-radius: 16px;
+    }
+    &
+      [data-sidebar-content-shell]:not([data-sidebar-tinted])
+      [data-worktree-card-surface][data-worktree-card-active='primary']:not(
+        :where([data-worktree-row-key] *)
+      ) {
+      background: var(--desktop-selection);
+      border-color: var(--desktop-line);
+      box-shadow: inset 0 1px var(--desktop-line);
+    }
+    & [data-workspace-shell-content]:has([data-shell-top-strip]) {
+      border: none;
+      background: transparent;
+    }
+    & [data-workspace-shell-content] .tab-group-canvas:has([data-shell-top-strip]) {
+      background: transparent;
+    }
+    & [data-shell-top-strip][data-tab-group-strip-id] {
+      background: transparent;
+    }
+  }
+  & [data-sidebar-more][data-state='open'] {
+    background: var(--desktop-wash);
+  }
+  & [data-sidebar-more-menu],
+  & [data-sidebar-device-menu] {
+    border-radius: 11px;
+    border-color: var(--desktop-line);
+    box-shadow:
+      var(--desktop-shadow),
+      0 8px 22px #07132812;
+    & [role^='menuitem'] {
+      height: 30px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    & [data-sidebar-more-footer] [role='menuitem'] {
+      gap: 0;
+      padding-inline: 5px;
+      font-size: 11px;
+    }
+  }
+  & .native-chat-appearance {
+    --chat-composer-surface: var(--desktop-field);
+    --chat-composer-border: var(--desktop-line);
+  }
+  & [data-chat-send] {
+    background: var(--desktop-send);
+    color: var(--desktop-send-ink);
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+  }
+  & [data-composer-control='model'],
+  & [data-composer-control='context'] {
+    background: var(--desktop-wash);
+    border-radius: 99px;
+  }
+  & [data-composer-control='context']:has(+ [data-composer-control='model']) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    margin-right: -6px;
+    & + [data-composer-control='model'] {
+      border-radius: 0 99px 99px 0;
+    }
+  }
+  & [data-composer-field] [data-native-chat-dock-pinned] {
+    background-color: var(--desktop-field);
+    border-color: var(--desktop-line);
+    &:not(.rounded-t-none, .rounded-lg) {
+      border-radius: 18px;
+    }
+    box-shadow: var(--desktop-shadow);
+  }
+}

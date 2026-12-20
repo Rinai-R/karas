@@ -140,6 +140,7 @@ export default function BrowserTab({
       ref={setNodeRef}
       data-tab-id={tab.id}
       data-active={isActive ? 'true' : 'false'}
+      aria-current={isActive ? 'page' : undefined}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...listeners}

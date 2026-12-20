@@ -191,6 +191,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   ) : (
     <NativeChatComposerPrimaryButton
       data-native-chat-critical-action={stops ? 'stop' : undefined}
+      data-chat-send={stops ? undefined : ''}
       focusComposer={focusComposer}
       aria-label={
         stops
@@ -279,6 +280,15 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       : [])
   ]
   const right: NativeChatComposerControl[] = [
+    ...(contextUsage
+      ? [
+          {
+            id: 'context',
+            priority: 0,
+            content: <NativeChatContextUsageRing usage={contextUsage} />
+          }
+        ]
+      : []),
     {
       id: 'model',
       content: (
@@ -292,15 +302,6 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         />
       )
     },
-    ...(contextUsage
-      ? [
-          {
-            id: 'context',
-            priority: 0,
-            content: <NativeChatContextUsageRing usage={contextUsage} />
-          }
-        ]
-      : []),
     ...(tps
       ? [
           {

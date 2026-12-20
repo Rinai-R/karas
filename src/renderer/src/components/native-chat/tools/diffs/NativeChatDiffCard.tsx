@@ -118,7 +118,7 @@ export function NativeChatDiffCard({
               ) : null}
               <NativeChatToolFileTarget
                 path={file.path}
-                label={nativeChatEditFileBaseName(file.path)}
+                label={file.path}
                 className="min-w-0 truncate text-chat-foreground-strong"
                 openable={file.changeKind !== 'deleted'}
               />
@@ -151,7 +151,7 @@ export function NativeChatDiffCard({
         </div>
         {hasBody ? (
           <NativeChatExpandable open={expanded}>
-            <div className="mb-1.5 ml-2 mt-1 border-l border-chat-code-border pl-2">
+            <div className="mb-1.5 mt-1">
               <RecoverableRenderErrorBoundary
                 boundaryId="native-chat.diff-card-body"
                 surface="terminal-workbench"

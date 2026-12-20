@@ -1,5 +1,8 @@
 import type { DraggedWorktreeCopies } from '../drag/dragged-worktree-copies'
 import React from 'react'
+import { GitBranch, Globe, SquareTerminal } from 'lucide-react'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
 import {
@@ -21,6 +24,44 @@ import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-d
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
+
+function ProjectTabs({
+  worktree,
+  host,
+  activate
+}: {
+  worktree: Worktree
+  host: ExecutionHostId
+  activate: () => void
+}) {
+  const tabs = useAppStoreEntry('unifiedTabsByWorktree', worktree.id)
+  return tabs?.map((tab) => {
+    if (tab.executionHostId && tab.executionHostId !== host) {
+      return null
+    }
+    const Icon =
+      tab.contentType === 'terminal' ? SquareTerminal : tab.contentType === 'browser' ? Globe : null
+    if (!Icon) {
+      return null
+    }
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        className="flex h-[31px] w-full min-w-0 items-center gap-2 rounded-md pl-5 pr-4 text-[13px] hover:bg-worktree-sidebar-accent"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          activate()
+          appStoreActions.activateTab(tab.id, { worktreeId: worktree.id })
+        }}
+      >
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="truncate">{tab.customLabel || tab.label}</span>
+      </button>
+    )
+  })
+}
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
@@ -132,6 +173,14 @@ export function renderWorktreeItemRow(
         paddingRight: right || undefined
       }}
     >
+      {!isWindowMarker && ctx.groupBy === 'repo' && !itemRow.showProjectName && (
+        <GitBranch
+          aria-hidden
+          data-project-branch
+          className="pointer-events-none absolute top-2 z-10 hidden size-3.5 text-muted-foreground"
+          style={{ left: surfaceInset + 20 }}
+        />
+      )}
       <WorktreeCard
         worktree={itemRow.worktree}
         repo={itemRow.repo}
@@ -175,6 +224,16 @@ export function renderWorktreeItemRow(
           itemRow.lineageGroupKey ? ctx.getLineageToggleHandler(itemRow.lineageGroupKey) : undefined
         }
       />
+      {!isWindowMarker && ctx.groupBy === 'repo' && !itemRow.showProjectName && (
+        <ProjectTabs
+          host={resolvedHostId}
+          worktree={itemRow.worktree}
+          activate={() => {
+            ctx.onImmediateActivate(itemRow.worktree.id, itemRow.rowKey)
+            ctx.onWorktreeCardClick?.()
+          }}
+        />
+      )}
     </div>
   )
 }

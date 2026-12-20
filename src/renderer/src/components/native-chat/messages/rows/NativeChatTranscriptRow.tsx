@@ -257,6 +257,7 @@ function NativeChatTranscriptRowContent({
           inAutomationTurn={slot.inAutomationTurn === true}
           inActingTurn={slot.inActingTurn === true}
           endsResponse={slot.endsResponse}
+          completion={slot.completion}
           latestResponse={slot.latestResponse === true}
           onScrollMessageToTop={context.onScrollMessageToTop}
           deliveryNotice={deliveryNotice}

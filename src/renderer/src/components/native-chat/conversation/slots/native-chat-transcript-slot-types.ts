@@ -28,6 +28,7 @@ export type NativeChatMessageSlot = {
   receipt: NativeChatResolvedPrompt | undefined
   status: NativeChatTurnStatus | undefined
   statusAbove?: boolean
+  completion?: NativeChatTurnStatus
   barJoinsBelow?: boolean
   leaving?: 'row' | 'bar'
   folded: boolean

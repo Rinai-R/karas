@@ -149,18 +149,30 @@ export function SidebarTopicsSection({
     [ownerBotId, openTopic, submitting, title]
   )
 
+  const compact = nested && !creating && !error && topics.length === 0
   return (
     <div
       data-slot="sidebar-topics-section"
       className={cn(
         'flex flex-col gap-0.5',
-        nested ? 'py-0.5' : 'border-b border-border/60 px-1 py-1.5'
+        nested ? 'group/topics relative' : 'border-b border-border/60 px-1 py-1.5'
       )}
     >
-      <div className="flex items-center justify-between px-1.5 py-0.5">
-        <span className="text-3xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Topics
-        </span>
+      <div
+        className={cn(
+          'flex items-center justify-between',
+          compact
+            ? 'h-6 group-[:has(+_*)]/topics:absolute group-[:has(+_*)]/topics:-left-5'
+            : nested
+              ? 'absolute -left-5 top-1'
+              : 'px-1.5 py-0.5'
+        )}
+      >
+        {!nested && (
+          <span className="text-3xs font-semibold tracking-wider text-muted-foreground uppercase">
+            Topics
+          </span>
+        )}
         <button
           type="button"
           onClick={handleToggleCreate}
