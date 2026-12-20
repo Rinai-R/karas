@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next'
 import { source } from '@/lib/source'
 import { getDocLastModified } from '@/lib/docs-metadata'
 
-const siteUrl = 'https://orca.dev'
+import { docsOrigin as siteUrl } from '@/lib/docs-origin'
 
 const HIGH_PRIORITY_URLS = new Set([
   '/docs/install',

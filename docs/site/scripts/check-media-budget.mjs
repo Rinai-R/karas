@@ -46,7 +46,7 @@ for (const file of walkFiles(publicDir)) {
 
   if (FORBIDDEN_EXTENSIONS.has(ext)) {
     errors.push(
-      `Forbidden heavy media format in git: ${rel} (${(size / 1024).toFixed(1)} KB). Host videos/GIFs externally (e.g. Cloudflare R2 via NEXT_PUBLIC_DOCS_MEDIA_BASE) instead of committing them to stablyai/orca.`
+      `Forbidden heavy media format in git: ${rel} (${(size / 1024).toFixed(1)} KB). Host videos/GIFs externally (e.g. Cloudflare R2 via NEXT_PUBLIC_DOCS_MEDIA_BASE) instead of committing them to Rinai-R/orca.`
     )
     continue
   }
@@ -77,8 +77,8 @@ for (const file of walkFiles(contentDir)) {
     )
   }
 
-  if (/https?:\/\/(?:www\.)?onorca\.dev\b/i.test(text)) {
-    errors.push(`${rel}: contains legacy "onorca.dev" website URL; use "https://orca.dev".`)
+  if (/https?:\/\/(?:www\.)?(?:on)?orca\.dev\b/i.test(text)) {
+    errors.push(`${rel}: contains a retired website URL. Use a relative documentation link.`)
   }
 
   const mediaMatches = [

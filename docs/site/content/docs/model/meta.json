@@ -1,10 +1,10 @@
 {
-  "title": "The Orca Model",
+  "title": "The Karas Model",
   "defaultOpen": true,
   "pages": [
     "worktrees",
     "multi-repo-projects",
-    "orca-yaml",
+    "karas-yaml",
     "secrets-and-environment",
     "tabs-panes-splits",
     "agents-sessions",

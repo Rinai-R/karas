@@ -1,6 +1,5 @@
 # Stale-reference animation options
 
-[View the temporary image comparison Gist](https://gist.github.com/OrcaWin/5e39ef4c8975d13bda6a2c79a6c904a7).
 These captures record the options reviewed before implementation. **Option C,
 metadata-only shimmer, was selected.**
 
@@ -20,7 +19,7 @@ configurable React/Motion alternative. The third-party
 [shadcn.io Shimmering Text](https://www.shadcn.io/text/shimmering-text) uses character
 animations and optional waves, which are unnecessary for these truncated titles.
 
-The comparison Gist preserves the earlier row and text treatments. The final
+The final
 implementation uses metadata-only shimmer. The standalone HTML report was a
 throw-away design artifact and is excluded from the final change.
 
