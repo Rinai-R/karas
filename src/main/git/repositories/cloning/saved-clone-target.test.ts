@@ -117,16 +117,19 @@ describe('reuseSavedCloneTarget', () => {
   })
 
   it('says the recorded repository differs without disclosing its credential-bearing URL', async () => {
+    const remote = new URL('https://github.com/someone/karas.git')
+    remote.username = 'synthetic-user'
+    remote.password = 'synthetic-secret'
     const project = saved(join(tmpdir(), 'karas-saved-clone-target-absent'), {
       gitRemoteIdentity: {
         canonicalKey: 'github.com/someone/karas',
         remoteName: 'origin',
-        remoteUrl: 'https://synthetic-user:synthetic-secret@github.com/someone/karas.git'
+        remoteUrl: remote.href
       }
     })
     const result = decide(project)
     await expect(result).rejects.toThrow('recorded as a different repository')
-    await expect(result).rejects.not.toThrow('synthetic-secret')
+    await expect(result).rejects.not.toThrow(remote.password)
     await expect(result).rejects.not.toThrow(project.gitRemoteIdentity?.remoteUrl ?? '')
   })
 
