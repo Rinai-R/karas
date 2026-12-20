@@ -13,7 +13,7 @@ import {
 import { useAvailableStatusBarToggles } from '../../status-bar/composition/use-available-status-bar-toggles'
 import { getLayoutEntries, getFollowSymlinkedDirectoriesEntry } from './appearance-search'
 import {
-  getSidebarEntries,
+  getSidebarPanelsEntry,
   getLeftSidebarAppearanceEntry,
   getShowPinnedWorktreesInGroupsEntry
 } from './appearance-sidebar-search'
@@ -36,6 +36,10 @@ import {
   type SettingsSearchEntry
 } from '../search/settings-search'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
+import { resetSidebarPanels, setPanelShown, sidebarPanels } from '../../app-rail/sidebar-panels'
+import { useSidebarPanels } from '../../app-rail/use-sidebar-panels'
+import { Button } from '@/components/ui/button'
 
 type AppearanceWindowSidebarSectionProps = {
   settings: GlobalSettings
@@ -71,7 +75,8 @@ export function AppearanceWindowSidebarSection({
   const statusBarUsageFormat = useAppStoreKey('statusBarUsageFormat')
   const setStatusBarUsageFormat = appStoreActions.setStatusBarUsageFormat
   const leftSidebarAppearanceEntry = getLeftSidebarAppearanceEntry()
-  const sidebarEntries = getSidebarEntries()
+  const { available, shown } = useSidebarPanels()
+  const panelsEntry = getSidebarPanelsEntry()
   const layoutEntries = getLayoutEntries()
   const followSymlinkEntry = getFollowSymlinkedDirectoriesEntry(t)
   const statusBarTitle = t('auto.components.settings.AppearancePane.3a5d06686d', 'Status bar')
@@ -97,7 +102,7 @@ export function AppearanceWindowSidebarSection({
     )
   const sidebarAdvancedMatches = matchesSettingsSearch(searchQuery, [
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : []),
-    ...sidebarEntries
+    getShowPinnedWorktreesInGroupsEntry()
   ])
   const fileExplorerAdvancedMatches = matchesSettingsSearch(searchQuery, layoutEntries)
   const showStatusBarControls = !isSearching || statusBarSectionMatches || statusBarControlMatches
@@ -122,6 +127,29 @@ export function AppearanceWindowSidebarSection({
         forceVisible={forceVisiblePrimary}
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
+      </SearchableSetting>
+
+      <SearchableSetting id="sidebar-panels" {...panelsEntry} forceVisible={forceVisiblePrimary}>
+        <SettingsGroupSubsection title={panelsEntry.title}>
+          <SettingsGroupNestedRows>
+            {available.map((id) => (
+              <SettingsSwitchRow
+                key={id}
+                label={sidebarPanels[id].label(t)}
+                checked={shown.includes(id)}
+                onChange={() => setPanelShown(useAppStore.getState(), id, !shown.includes(id))}
+              />
+            ))}
+            <Button
+              variant="outline"
+              size="sm"
+              className="my-2"
+              onClick={() => resetSidebarPanels(useAppStore.getState(), available)}
+            >
+              {t('sidebarPanels.reset', 'Reset defaults')}
+            </Button>
+          </SettingsGroupNestedRows>
+        </SettingsGroupSubsection>
       </SearchableSetting>
 
       {worktreeCardStyleEntry ? (
@@ -241,70 +269,6 @@ export function AppearanceWindowSidebarSection({
                   />
                 </SearchableSetting>
               ) : null}
-
-              <SearchableSetting
-                title={t('auto.components.settings.AppearancePane.e0f9902e18', 'Show tasks button')}
-                description={sidebarEntries[0]?.description}
-                keywords={sidebarEntries[0]?.keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
-                    'auto.components.settings.AppearancePane.e0f9902e18',
-                    'Show tasks button'
-                  )}
-                  checked={settings.showTasksButton !== false}
-                  onChange={() =>
-                    updateSettings({ showTasksButton: !(settings.showTasksButton !== false) })
-                  }
-                />
-              </SearchableSetting>
-
-              <SearchableSetting
-                title={t(
-                  'auto.components.settings.AppearancePane.7be0027489',
-                  'Show automations button'
-                )}
-                description={sidebarEntries[1]?.description}
-                keywords={sidebarEntries[1]?.keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
-                    'auto.components.settings.AppearancePane.7be0027489',
-                    'Show automations button'
-                  )}
-                  checked={settings.showAutomationsButton !== false}
-                  onChange={() =>
-                    updateSettings({
-                      showAutomationsButton: !(settings.showAutomationsButton !== false)
-                    })
-                  }
-                />
-              </SearchableSetting>
-
-              <SearchableSetting
-                title={t(
-                  'auto.components.settings.AppearancePane.d2b4ddbea0',
-                  'Show Orca Mobile button'
-                )}
-                description={sidebarEntries[2]?.description}
-                keywords={sidebarEntries[2]?.keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
-                    'auto.components.settings.AppearancePane.d2b4ddbea0',
-                    'Show Orca Mobile button'
-                  )}
-                  // Explain the remaining Toolbox route so hiding the shortcut cannot imply feature removal.
-                  description={t(
-                    'auto.components.settings.AppearancePane.61d842eca0',
-                    'Show the Orca Mobile shortcut in the sidebar. It remains available from Toolbox.'
-                  )}
-                  checked={settings.showMobileButton === true}
-                  onChange={() =>
-                    updateSettings({ showMobileButton: settings.showMobileButton !== true })
-                  }
-                />
-              </SearchableSetting>
 
               <SearchableSetting
                 title={getShowPinnedWorktreesInGroupsEntry().title}

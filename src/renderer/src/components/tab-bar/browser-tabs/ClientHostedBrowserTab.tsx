@@ -40,6 +40,8 @@ export default function ClientHostedBrowserTab({
       >
         <div
           data-client-hosted-browser-row-id={row.browserPageId}
+          data-active={isActive ? 'true' : 'false'}
+          aria-current={isActive ? 'page' : undefined}
           className={`w-full group relative flex h-pill cursor-pointer select-none items-center px-2 text-xs ${getTabRootStateClasses(isActive)}`}
           onPointerDown={onActivate}
           onMouseDown={(event) => {
@@ -64,6 +66,7 @@ export default function ClientHostedBrowserTab({
           <button
             type="button"
             aria-label={t('browser.clientHosted.hostRowClose', 'Close hosted page')}
+            data-tab-close-button="true"
             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm ${
               isActive
                 ? 'text-muted-foreground hover:bg-muted hover:text-foreground'

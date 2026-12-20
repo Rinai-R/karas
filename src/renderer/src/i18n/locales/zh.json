@@ -32230,6 +32230,8 @@
       "teammateHomeDetail": "主聊天：你与此智能体的主要对话。你的请求和它给你的回复都会汇集到这里",
       "personHomeDetail": "{{name}} 的 Home：他们与此智能体的主要对话",
       "homeBanner": "打开 {{name}} 的主页",
+      "homeOnline": "在线",
+      "homePaused": "已暂停",
       "homeTitle": "主聊天"
     },
     "google": {
@@ -35115,6 +35117,25 @@
       "previous": "上个月",
       "next": "下个月"
     }
+  },
+  "sidebarPanels": {
+    "title": "侧边面板",
+    "chat": "新对话",
+    "search": "搜索与命令",
+    "projects": "项目区",
+    "showProjects": "显示项目区",
+    "mobile": "手机连接",
+    "board": "工作区看板",
+    "tools": "工具",
+    "workspace": "工作区与设备",
+    "customize": "自定义侧边面板…",
+    "back": "返回更多",
+    "done": "完成",
+    "reset": "恢复默认",
+    "appearance": "外观设置",
+    "accountHelp": "账户与帮助",
+    "boardHint": "从这里或「更多」打开工作区看板。",
+    "activityHint": "在「更多」中打开活动，也可以把它固定到侧栏。原有筛选条件已保留。"
   },
   "appRail": {
     "navigationLabel": "应用导航",

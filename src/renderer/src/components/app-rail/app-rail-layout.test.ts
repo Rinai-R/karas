@@ -19,28 +19,16 @@ describe('selectLeftColumnWidth', () => {
     expect(selectLeftColumnWidth(state({ sidebarOpen: false }))).toBe(0)
   })
 
-  it('adds the rail when it is on and not auto-hidden', () => {
+  it('uses one column on workspaces and tool pages, retaining the compact rail on collapse', () => {
+    const settings = { experimentalAppRail: true, appRailAutoHide: false }
+    expect(selectLeftColumnWidth(state({ settings }))).toBe(380)
+    expect(selectLeftColumnWidth(state({ settings, activeView: 'automations' }))).toBe(40)
+    expect(selectLeftColumnWidth(state({ settings, sidebarOpen: false }))).toBe(40)
     expect(
       selectLeftColumnWidth(
-        state({ settings: { experimentalAppRail: true, appRailAutoHide: false } })
+        state({ settings: { ...settings, appRailAutoHide: true }, sidebarOpen: false })
       )
-    ).toBe(420)
-    expect(
-      selectLeftColumnWidth(
-        state({ settings: { experimentalAppRail: true, appRailAutoHide: true } })
-      )
-    ).toBe(380)
-  })
-
-  it('drops the list when a rail page or settings hides it', () => {
-    expect(
-      selectLeftColumnWidth(
-        state({
-          activeView: 'automations',
-          settings: { experimentalAppRail: true, appRailAutoHide: false }
-        })
-      )
-    ).toBe(40)
-    expect(selectLeftColumnWidth(state({ activeView: 'settings' }))).toBe(0)
+    ).toBe(0)
+    expect(selectLeftColumnWidth(state({ settings, activeView: 'settings' }))).toBe(0)
   })
 })

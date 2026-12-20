@@ -3,6 +3,7 @@
 @source not '../**/*.spec.{ts,tsx}';
 @import 'tw-animate-css';
 @import './terminal.css';
+@import './desktop-surfaces.css';
 @import './text-shimmer.css';
 @import '../../../shared/styles/scrollbar-sleek.css';
 

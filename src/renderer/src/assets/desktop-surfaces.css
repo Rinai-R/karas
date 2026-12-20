@@ -1,0 +1,318 @@
+@font-face {
+  font-family: 'Maple Mono NF';
+  src: url('./fonts/MapleMonoNF-Regular.ttf') format('truetype');
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Maple Mono NF';
+  src: url('./fonts/MapleMonoNF-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* Let plugin palettes and image themes own their surfaces. Native vibrancy stays
+   on the window, with no additional blur layers inside the workspace. */
+:root:not([data-plugin-app-theme], [data-theme-background]) {
+  --desktop-sky: #dce9f9;
+  --desktop-frame: #edf2f9;
+  --desktop-floor: #f6f8fb;
+  --desktop-mid: #eff3fa;
+  --desktop-tab: var(--desktop-canvas);
+  --desktop-canvas: #f9fbfe;
+  --desktop-panel: #f7faff;
+  --desktop-ink: #161e2a;
+  --desktop-secondary: #5d6b80;
+  --desktop-line: #26395515;
+  --desktop-wash: #233c620f;
+  --desktop-selection: #446da817;
+  --desktop-send: #263d55;
+  --desktop-send-ink: #fff;
+  --desktop-field: #ffffffcc;
+  --desktop-shadow: 0 5px 16px #2134520c, 0 1px 3px #21345208;
+
+  &.dark {
+    --desktop-sky: #2a394f;
+    --desktop-frame: #1d2635;
+    --desktop-floor: #12161e;
+    --desktop-mid: #161c27;
+    --desktop-tab: #1b2431;
+    --desktop-canvas: #151922;
+    --desktop-panel: #202937;
+    --desktop-ink: #e8eef7;
+    --desktop-secondary: #a9b6ca;
+    --desktop-line: #d6e5ff19;
+    --desktop-wash: #dce8ff12;
+    --desktop-selection: #a2c6ff20;
+    --desktop-send: #e7f3ff;
+    --desktop-send-ink: #16283b;
+    --desktop-field: #242e3df0;
+    --desktop-shadow: 0 6px 17px #0307122b, 0 1px 3px #03071219;
+  }
+
+  --background: var(--desktop-canvas);
+  --foreground: var(--desktop-ink);
+  --card: var(--desktop-panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--desktop-panel);
+  --popover-foreground: var(--foreground);
+  --muted-foreground: var(--desktop-secondary);
+  --muted: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --accent: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  --accent-foreground: var(--foreground);
+  --border: var(--desktop-line);
+  --sidebar-border: var(--desktop-line);
+  --worktree-sidebar: var(--desktop-frame);
+  --worktree-sidebar-foreground: var(--foreground);
+  --worktree-sidebar-border: var(--desktop-line);
+  --worktree-sidebar-accent: var(--desktop-selection);
+  --worktree-sidebar-accent-foreground: var(--foreground);
+  --shell-frame: var(--desktop-frame);
+  --app-canvas: var(--desktop-frame);
+  --app-header-height: 48px;
+  --shell-card-radius: 16px;
+  --shell-card-inset: 12px;
+  --tab-inactive-foreground: var(--desktop-secondary);
+  --tab-active-foreground: var(--foreground);
+  --tab-strip-divider: color-mix(in srgb, var(--foreground) 14%, transparent);
+  --chat-canvas-mix: 0%;
+  --sidebar-accent: var(--desktop-wash);
+  --sidebar-accent-foreground: var(--desktop-ink);
+  /* A reading surface should meet the active tab even over a dark desktop. */
+  &[data-window-material][data-stock-material] {
+    --desktop-page-top: var(--desktop-tab);
+    & .app-shell-frame [data-native-chat-root] {
+      background: linear-gradient(var(--desktop-page-top), var(--chat-canvas) 80%);
+    }
+  }
+  & [data-bot-sidebar-entry] [data-bot-activity-line] {
+    font-size: 11px;
+    line-height: 14px;
+    color: var(--desktop-secondary);
+  }
+  & [data-bot-sidebar-entry] [data-worktree-card-surface] {
+    border-radius: 9px;
+    padding-block: 4px;
+    padding-inline-start: 8px;
+  }
+  @container bot-chat-pane (width > 264px) {
+    & [data-bot-home-banner] {
+      translate: none;
+      border-radius: 9px;
+      box-shadow: none;
+      background: transparent;
+      color: var(--chat-foreground-strong);
+      font-weight: 600;
+    }
+    & button[data-bot-home-banner]:hover {
+      background: var(--desktop-wash);
+    }
+    & .pane-title-bar:has(> [data-bot-home-banner]) {
+      position: relative;
+      height: 48px;
+      flex: none;
+      padding-inline: 14px;
+      & [data-bot-home-banner] {
+        position: static;
+        min-width: 0;
+        max-width: none;
+        overflow: hidden;
+      }
+      & .pane-title-actions {
+        gap: 4px;
+        color: var(--muted-foreground);
+        opacity: 0.75;
+        &:is(:hover, :focus-within) {
+          opacity: 1;
+        }
+      }
+    }
+    & .native-chat-transcript-inset {
+      padding-top: 8px;
+    }
+    & [data-native-chat-older-history] {
+      top: 0;
+    }
+    & [data-native-chat-older-history] + .native-chat-transcript-inset {
+      padding-top: calc(8px + 10 * var(--spacing));
+    }
+  }
+  @container bot-chat-pane (width < 440px) {
+    & [data-bot-home-status] {
+      display: none;
+    }
+    & [data-bot-home-banner-note] {
+      max-width: 40%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  & [data-worktree-sidebar] {
+    padding-bottom: 10px;
+    scroll-padding-bottom: 10px;
+  }
+  & [data-orca-status-bar] {
+    min-height: 30px;
+    padding-inline: 18px;
+    color: var(--muted-foreground);
+    border-top-color: var(--desktop-line);
+  }
+  & [data-bot-sidebar-chat][aria-current='true'] {
+    color: var(--desktop-ink);
+    background-color: var(--desktop-selection);
+  }
+  & [data-skills-page-list] [data-skill-row],
+  & [data-plugins-page] [data-plugin-key] {
+    border-color: var(--desktop-line);
+    background-color: var(--desktop-panel);
+    box-shadow: none;
+    &:hover {
+      background-color: var(--accent);
+    }
+  }
+  & [data-settings-sidebar] {
+    background-color: var(--desktop-frame);
+  }
+  & [data-settings-sidebar] [data-current='true'],
+  & [data-slot='sidebar-topic-row'][aria-current='true'] {
+    background-color: var(--desktop-selection);
+    color: var(--desktop-ink);
+  }
+  & [data-settings-group-body],
+  & [data-slot='topic-overview-panel'] {
+    background-color: var(--desktop-panel);
+    border-color: var(--desktop-line);
+  }
+  & [data-slot='topic-header'],
+  & [data-native-chat-side-chat-banner] {
+    background-color: var(--desktop-frame);
+    border-color: var(--desktop-line);
+  }
+  & [data-slot='topic-composer'] > .rounded-2xl {
+    background: var(--desktop-field);
+    box-shadow: var(--desktop-shadow);
+  }
+
+  & .app-shell-frame {
+    color: var(--foreground);
+  }
+  &[data-window-material][data-window-chrome-translucent] .app-shell-frame[data-shell-card] {
+    /* Tint the chrome only. The terminal already composites its own alpha over vibrancy. */
+    --desktop-chrome-opacity: calc(var(--orca-window-chrome-opacity) * 100%);
+    & [data-app-left-column]:not([data-sidebar-tinted]) {
+      background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--desktop-sky) var(--desktop-chrome-opacity), transparent),
+        color-mix(in srgb, var(--desktop-mid) var(--desktop-chrome-opacity), transparent) 56%,
+        color-mix(in srgb, var(--desktop-floor) var(--desktop-chrome-opacity), transparent) 90%
+      );
+      & [data-sidebar-content-shell],
+      & .titlebar-left {
+        background: transparent;
+      }
+    }
+    & [data-shell-top-strip][data-tab-group-strip-id] {
+      background: linear-gradient(
+        105deg,
+        color-mix(in srgb, var(--desktop-sky) var(--desktop-chrome-opacity), transparent),
+        color-mix(in srgb, var(--desktop-frame) var(--desktop-chrome-opacity), transparent) 85%
+      );
+      --window-tab-face: var(--desktop-canvas);
+    }
+    & [data-active-chat-surface] > [data-shell-top-strip] {
+      --window-tab-face: var(--desktop-page-top, var(--chat-pane));
+    }
+    & [data-active-terminal-surface] > [data-shell-top-strip] {
+      --window-tab-face: var(--terminal-pane-surface, var(--desktop-canvas));
+    }
+    &
+      [data-sidebar-content-shell]:not([data-sidebar-tinted])
+      [data-worktree-card-active='primary'] {
+      background: var(--desktop-selection);
+      box-shadow: none;
+    }
+  }
+  &:not([data-window-material]) .app-shell-frame[data-shell-card] {
+    background:
+      radial-gradient(115% 70% at 12% 0%, var(--desktop-sky), transparent 85%),
+      linear-gradient(166deg, var(--desktop-frame), var(--desktop-floor) 73%);
+    & [data-sidebar-content-shell]:not([data-sidebar-tinted]),
+    & [data-app-left-column]:not([data-sidebar-tinted]) .titlebar-left,
+    & [data-orca-status-bar] {
+      background: transparent;
+    }
+    & [data-tab-group-body-id] {
+      border-start-end-radius: 16px;
+    }
+    &
+      [data-sidebar-content-shell]:not([data-sidebar-tinted])
+      [data-worktree-card-surface][data-worktree-card-active='primary'] {
+      background: var(--desktop-selection);
+      border-color: var(--desktop-line);
+      box-shadow: inset 0 1px var(--desktop-line);
+    }
+    & [data-workspace-shell-content]:has([data-shell-top-strip]) {
+      border: none;
+      background: transparent;
+    }
+    & [data-workspace-shell-content] .tab-group-canvas:has([data-shell-top-strip]) {
+      background: transparent;
+    }
+    & [data-shell-top-strip][data-tab-group-strip-id] {
+      background: transparent;
+    }
+  }
+  & [data-sidebar-more][data-state='open'] {
+    background: var(--desktop-wash);
+  }
+  & [data-sidebar-more-menu] {
+    border-radius: 11px;
+    border-color: var(--desktop-line);
+    box-shadow:
+      var(--desktop-shadow),
+      0 8px 22px #07132812;
+    & [role^='menuitem'] {
+      height: 30px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    & [data-sidebar-more-footer] [role='menuitem'] {
+      gap: 0;
+      padding-inline: 5px;
+      font-size: 11px;
+    }
+  }
+  & .native-chat-appearance {
+    --chat-composer-surface: var(--desktop-field);
+    --chat-composer-border: var(--desktop-line);
+  }
+  & [data-chat-send] {
+    background: var(--desktop-send);
+    color: var(--desktop-send-ink);
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+  }
+  & [data-composer-control='model'],
+  & [data-composer-control='context'] {
+    background: var(--desktop-wash);
+    border-radius: 99px;
+  }
+  & [data-composer-control='context']:has(+ [data-composer-control='model']) {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    margin-right: -6px;
+    & + [data-composer-control='model'] {
+      border-radius: 0 99px 99px 0;
+    }
+  }
+  & [data-composer-field] [data-native-chat-dock-pinned] {
+    background-color: var(--desktop-field);
+    border-color: var(--desktop-line);
+    &:not(.rounded-t-none, .rounded-lg) {
+      border-radius: 18px;
+    }
+    box-shadow: var(--desktop-shadow);
+  }
+}

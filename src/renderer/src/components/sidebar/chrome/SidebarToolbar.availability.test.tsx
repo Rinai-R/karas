@@ -24,6 +24,7 @@ afterEach(() => {
 function renderToolbar(options: { appRail: boolean; boardAvailable: boolean }): HTMLElement {
   useAppStore.setState({
     settings: { ...getDefaultSettings('/home/test'), experimentalAppRail: options.appRail },
+    sidebarOpen: true,
     // Eligible for the one-time "moved" hint, so a new profile proves it never sees it.
     persistedUIReady: true,
     featureInteractions: { 'workspace-board': { firstInteractedAt: 1, interactionCount: 1 } },
@@ -63,10 +64,11 @@ it('drops the board and its moved hint for a new profile', () => {
 })
 
 it.each([true, false])(
-  'renders no footer row when the rail is on (board available: %s)',
-  (boardAvailable) => {
-    // The rail owns Settings, Help, Reveal current and the board toggle.
-    const container = renderToolbar({ appRail: true, boardAvailable })
-    expect(container.innerHTML).toBe('')
+  'keeps device, account, help and settings available in one column (rail: %s)',
+  (appRail) => {
+    renderToolbar({ appRail, boardAvailable: true })
+    expect(screen.getByRole('button', { name: /Account and help/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /notifications|activity/i })).toBeNull()
   }
 )

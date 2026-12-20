@@ -40,6 +40,11 @@ import {
   normalizeWindowChromeOpacity,
   resolveWindowBlurVibrancy
 } from '../../../../shared/app-lifecycle/windows/window-material'
+import {
+  DEFAULT_TERMINAL_BACKGROUND_OPACITY,
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from '../../../../shared/terminal-themes/terminal-theme-defaults'
 import { syncWindowBlurVibrancy } from './window-material-runtime'
 
 export function useDocumentAppearance(): void {
@@ -75,21 +80,32 @@ export function useDocumentAppearance(): void {
     'settings',
     (settings) => settings?.terminalBackgroundOpacity ?? 1
   )
+  const stockSurface = useAppStoreKey('settings', (settings) =>
+    dark || !settings?.terminalUseSeparateLightTheme
+      ? settings?.terminalThemeDark === DEFAULT_TERMINAL_THEME_DARK
+      : settings.terminalThemeLight === DEFAULT_TERMINAL_THEME_LIGHT
+  )
   const blurVibrancy = useAppStoreKey('settings', (settings) => resolveWindowBlurVibrancy(settings))
   const chromeTranslucent = useAppStoreKey(
     'settings',
     (settings) => settings?.windowChromeTranslucent !== false
   )
+  const stockMaterial =
+    stockSurface && !pluginTheme && surfaceOpacity === DEFAULT_TERMINAL_BACKGROUND_OPACITY
   const chromeOpacity = useAppStoreKey(
     'settings',
-    (settings) => normalizeWindowChromeOpacity(settings?.windowChromeOpacity) ?? surfaceOpacity
+    (settings) =>
+      normalizeWindowChromeOpacity(settings?.windowChromeOpacity) ??
+      (stockMaterial ? 0.98 : surfaceOpacity)
   )
   useEffect(() => {
     document.documentElement.style.setProperty(
       '--orca-window-surface-opacity',
       String(surfaceOpacity)
     )
-  }, [surfaceOpacity])
+    // Keep custom transparency, but give the stock terminal's translucent preset a solid chat page.
+    document.documentElement.toggleAttribute('data-stock-material', stockMaterial)
+  }, [surfaceOpacity, stockMaterial])
   useEffect(() => {
     syncWindowBlurVibrancy(blurVibrancy)
   }, [blurVibrancy])

@@ -4,7 +4,13 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { ScrollToCurrentWorkspaceToolbarButton } from '../worktree-list/navigation/ScrollToCurrentWorkspaceToolbarButton'
-import { SidebarSettingsHelpMenu } from './SidebarSettingsHelpMenu'
+import { createPortal } from 'react-dom'
+import { SidebarSettingsHelpMenu, useSetupMilestones } from './SidebarSettingsHelpMenu'
+import { useHelpMenuController } from './help-menu-controller'
+import { AppRailAccountMenu } from '../../app-rail/AppRailAccountMenu'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { selectAppRailVisible } from '@/components/app-rail/app-rail-layout'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
@@ -20,45 +26,71 @@ type WorkspaceBoardButtonProps = {
 type SidebarToolbarProps = WorkspaceBoardButtonProps & {
   /** False for profiles first loaded after the board was retired for new users. */
   workspaceBoardAvailable?: boolean
+  /** When mounted with the project section, its header owns the board and reveal controls. */
+  boardTarget?: HTMLElement | null
   projectScoped?: boolean
 }
 
 const SidebarToolbar = React.memo(function SidebarToolbar({
   workspaceBoardAvailable = true,
+  boardTarget,
   projectScoped = false,
   ...boardProps
 }: SidebarToolbarProps) {
   // Subscribe across this memo boundary so asynchronously applied locale changes relabel the toolbar and its children.
   useUiLanguageRevision()
-  // The rail owns Settings, Help, Reveal current and the Workspace board toggle when it is on,
-  // so the footer row has nothing left (and no empty bordered strip).
   const appRailVisible = useAppStore(selectAppRailVisible)
   if (appRailVisible) {
     return null
   }
+  const board =
+    workspaceBoardAvailable && !projectScoped ? (
+      <WorkspaceBoardToolbarButton {...boardProps} inHeader={Boolean(boardTarget)} />
+    ) : null
   return (
-    <div className="mt-auto shrink-0">
-      <div className="flex items-center justify-between border-t border-worktree-sidebar-border px-2 py-1.5">
-        <div className="flex min-w-0 items-center gap-1">
-          <SidebarSettingsHelpMenu projectScoped={projectScoped} />
-        </div>
-        <div className="flex items-center gap-1">
+    <div className="mt-auto flex shrink-0 items-center justify-between gap-1 px-4 py-2 text-worktree-sidebar-foreground">
+      <SidebarDeviceMenu />
+      {boardTarget === undefined ? (
+        <>
           <ScrollToCurrentWorkspaceToolbarButton />
-          {/* Unmounted for new profiles, so its one-time "moved" hint never runs either. */}
-          {workspaceBoardAvailable && !projectScoped ? (
-            <WorkspaceBoardToolbarButton {...boardProps} />
-          ) : null}
-        </div>
-      </div>
+          {board}
+        </>
+      ) : boardTarget ? (
+        createPortal(board, boardTarget)
+      ) : null}
+      <SidebarSettingsHelpMenu projectScoped={projectScoped} />
     </div>
   )
 })
 
+function SidebarDeviceMenu(): React.JSX.Element {
+  const t = useTranslate()
+  const deviceName = useAppStore((s) =>
+    selectExecutionHostDisplayLabel(s, LOCAL_EXECUTION_HOST_ID, { t })
+  )
+  const milestones = useSetupMilestones()
+  const help = useHelpMenuController(null, 'grouped')
+  return (
+    <>
+      <AppRailAccountMenu
+        deviceName={deviceName}
+        help={help}
+        milestones={milestones}
+        settingsActive={false}
+        onOpenSettings={appStoreActions.openSettingsPage}
+        tabStop
+      />
+      {help.dialog}
+    </>
+  )
+}
+
 function WorkspaceBoardToolbarButton({
+  inHeader,
   workspaceBoardOpen,
   workspaceBoardDragPreviewOpen = false,
   onWorkspaceBoardToggle
-}: WorkspaceBoardButtonProps): React.JSX.Element {
+}: WorkspaceBoardButtonProps & { inHeader: boolean }): React.JSX.Element {
   const t = useTranslate()
   const movedHint = useWorkspaceBoardMovedHint()
   const movedHintId = React.useId()
@@ -83,10 +115,12 @@ function WorkspaceBoardToolbarButton({
       labelGestureCountRef.current = labelSuppressionCountRef.current
     }
   }
-  const movedHintText = t(
-    'auto.components.sidebar.SidebarToolbar.87d0064026',
-    'Workspace board moved to the bottom bar'
-  )
+  const movedHintText = inHeader
+    ? t('sidebarPanels.boardHint', 'Open the workspace board here or from More.')
+    : t(
+        'auto.components.sidebar.SidebarToolbar.87d0064026',
+        'Workspace board moved to the bottom bar'
+      )
 
   const handleWorkspaceBoardClick = (): void => {
     movedHint.hide()

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
+export const TOGGLE_WORKSPACE_BOARD_EVENT = 'orca:toggle-workspace-board'
+
 let open = false
 const listeners = new Set<() => void>()
 

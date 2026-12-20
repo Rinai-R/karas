@@ -1,5 +1,5 @@
 import React, { Suspense, useId } from 'react'
-import { Bell } from 'lucide-react'
+import { Activity } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -19,7 +19,7 @@ const ActivityInboxUnreadMarkPruner = lazyWithRetry(
 )
 const renderNothing = (): null => null
 
-/** Activity's rail button, right under Workspaces: a bell, with the unread dot when the inbox has something. */
+/** Activity's compact shortcut and unread indicator. */
 export function ActivityRailButton({
   active,
   expanded,
@@ -43,7 +43,11 @@ export function ActivityRailButton({
         className="relative"
         icon={
           <>
-            <Bell size={APP_RAIL_ICON_SIZE} strokeWidth={APP_RAIL_ICON_STROKE_WIDTH} aria-hidden />
+            <Activity
+              size={APP_RAIL_ICON_SIZE}
+              strokeWidth={APP_RAIL_ICON_STROKE_WIDTH}
+              aria-hidden
+            />
             {/* Always mounted: with the list collapsed, the rail is the only place left to show it. */}
             <ActivityRailDot id={dotId} />
           </>
@@ -62,7 +66,7 @@ export function ActivityRailButton({
 }
 
 /** Its own leaf, so a change in what needs you re-renders only the dot and never the rail. */
-const ActivityRailDot = React.memo(function ActivityRailDot({
+export const ActivityRailDot = React.memo(function ActivityRailDot({
   id
 }: {
   id: string
@@ -92,7 +96,6 @@ const ActivityRailDot = React.memo(function ActivityRailDot({
       {hasActivity ? (
         <span
           aria-hidden
-          // The workspace cards' unread dot, ringed in the rail's color so it reads as cut out of the bell.
           className="pointer-events-none absolute top-[5px] right-[5px] size-[7px] rounded-full bg-unread ring-2 ring-worktree-sidebar"
         />
       ) : null}

@@ -34,8 +34,8 @@ export function AgentsSidebarIntroPopoverContent({
         </div>
         <p id={introDescriptionId} className="text-xs leading-relaxed text-muted-foreground">
           {t(
-            'agentsSidebarIntro.migrated.description',
-            'Your Agents view is now a dedicated sidebar tab. Your activity and filters are preserved.'
+            'sidebarPanels.activityHint',
+            'Find Activity in More or pin it to the sidebar. Your filters are preserved.'
           )}
         </p>
         <div className="flex justify-end pt-0.5">

@@ -21,6 +21,7 @@ import type { AppRailAccount } from './AppRailAccountMenu'
 
 export type AppRailAccountMenuContentProps = {
   account: AppRailAccount | null
+  fromSidebar?: boolean
   help: HelpMenuController
   milestones: SetupMilestones | null
   settingsActive: boolean
@@ -33,6 +34,7 @@ export type AppRailAccountMenuContentProps = {
 
 export function AppRailAccountMenuContent({
   account,
+  fromSidebar,
   help,
   milestones,
   settingsActive,
@@ -58,8 +60,8 @@ export function AppRailAccountMenuContent({
 
   return (
     <DropdownMenuContent
-      side="right"
-      align="end"
+      side={fromSidebar ? 'top' : 'right'}
+      align={fromSidebar ? 'start' : 'end'}
       sideOffset={8}
       className="w-52"
       onCloseAutoFocus={(event) => {

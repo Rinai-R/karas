@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
+import { sidebarBlankMenu, type SidebarMoreHandle } from './chrome/SidebarMore'
 import { ScopedWindowSidebarHost } from './chrome/TabWindowSidebarHost'
 import { SidebarResizeSeam } from './chrome/SidebarResizeSeam'
 export { WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME } from './chrome/SidebarResizeSeam'
@@ -119,6 +120,8 @@ function Sidebar({
   const [projectsCollapseTarget, setProjectsCollapseTarget] = React.useState<HTMLDivElement | null>(
     null
   )
+  const moreRef = React.useRef<SidebarMoreHandle>(null)
+  const [boardTarget, setBoardTarget] = React.useState<HTMLDivElement | null>(null)
   const [agentBadgeTarget, setAgentBadgeTarget] = React.useState<HTMLSpanElement | null>(null)
   const [agentBadgeTooltipTarget, setAgentBadgeTooltipTarget] =
     React.useState<HTMLSpanElement | null>(null)
@@ -223,8 +226,7 @@ function Sidebar({
     <React.Fragment key="projects">
       <SidebarHeader
         activityInbox={activityInbox}
-        activityBadgeTarget={setAgentBadgeTarget}
-        activityTooltipTarget={setAgentBadgeTooltipTarget}
+        boardTarget={workspaceBoardAvailable ? setBoardTarget : undefined}
         onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
         activityOptionsTarget={setAgentOptionsTarget}
         activityCountTarget={setActivityCountTarget}
@@ -307,6 +309,7 @@ function Sidebar({
         <div
           ref={sidebarRef}
           data-sidebar-content-shell=""
+          onContextMenu={setScoped ? undefined : (event) => sidebarBlankMenu(moreRef)(event)}
           // Lets the app-rail shell fill the content panel's rounded corners with the tint (main.css).
           data-sidebar-tinted={leftSidebarStyle ? '' : undefined}
           id={WORKSPACE_LIST_REGION_ID}
@@ -352,10 +355,11 @@ function Sidebar({
                     />
                   ) : (
                     <>
-                      {/* The inbox lists only what needs you; workspace search stays with Workspaces. */}
-                      {activityInbox && sidebarBody === 'agents' ? null : (
-                        <SidebarNav projectScoped={false} />
-                      )}
+                      <SidebarNav
+                        menuRef={moreRef}
+                        activityBadgeTarget={setAgentBadgeTarget}
+                        activityTooltipTarget={setAgentBadgeTooltipTarget}
+                      />
                       {sections}
                     </>
                   )}
@@ -371,6 +375,7 @@ function Sidebar({
 
                   <SidebarToolbar
                     workspaceBoardAvailable={workspaceBoardAvailable}
+                    boardTarget={boardTarget}
                     workspaceBoardOpen={workspaceBoardOpen}
                     workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
                     onWorkspaceBoardToggle={toggleWorkspaceBoard}

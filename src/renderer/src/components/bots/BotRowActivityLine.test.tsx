@@ -39,6 +39,24 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+it.each([null, { label: '#general', source: 'slack' } as const])(
+  'renders a plain one-line activity preview for %j',
+  (place) => {
+    const { container } = render(
+      <BotRowLineText
+        line={{
+          kind: 'activity',
+          place,
+          text: '**已限制为最多重试一次。**\n[详情](https://example.com)',
+          at: null
+        }}
+        now={0}
+      />
+    )
+    expect(container.textContent).toBe(`${place ? '#general · ' : ''}已限制为最多重试一次。 详情`)
+  }
+)
+
 async function switchToZh(): Promise<void> {
   await act(async () => {
     await i18n.changeLanguage('zh')

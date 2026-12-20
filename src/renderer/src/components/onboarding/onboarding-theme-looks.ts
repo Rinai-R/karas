@@ -9,7 +9,11 @@ import {
   disambiguatedContentPluginNames,
   disambiguatedPluginContentLabels
 } from '../plugins/presentation/plugin-name-disambiguation'
-import { resolveTerminalPalette } from '../../../../shared/terminal-themes/terminal-theme-selection'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT,
+  resolveTerminalPalette
+} from '../../../../shared/terminal-themes/terminal-theme-selection'
 import { TERMINAL_THEME_CATALOG } from '../../../../shared/terminal-themes/terminal-theme-catalog'
 import type { Translate } from '../../i18n/use-translate'
 import { paintableThemeColorOr } from '../../../../shared/theme/theme-color-value-policy'
@@ -137,7 +141,9 @@ function currentTerminal(
   base: ThemeLookBase
 ): ThemeLookPalette['terminal'] {
   const fallback =
-    TERMINAL_THEME_CATALOG[base === 'dark' ? 'Ghostty Default Style Dark' : 'Builtin Tango Light']
+    TERMINAL_THEME_CATALOG[
+      base === 'dark' ? DEFAULT_TERMINAL_THEME_DARK : DEFAULT_TERMINAL_THEME_LIGHT
+    ]
   return (
     terminalPalette(resolveTerminalPalette({ ...settings, theme: base }, base === 'dark').theme) ??
     terminalPalette(fallback)!

@@ -1,6 +1,58 @@
 import type { TerminalThemeMap } from './types'
+import {
+  DEFAULT_TERMINAL_THEME_DARK,
+  DEFAULT_TERMINAL_THEME_LIGHT
+} from './terminal-theme-defaults'
 
 export const DEFAULT_TERMINAL_THEMES: TerminalThemeMap = {
+  [DEFAULT_TERMINAL_THEME_LIGHT]: {
+    background: '#f5f8fd',
+    foreground: '#192c42',
+    cursor: '#2261a2',
+    cursorAccent: '#f5f8fd',
+    selectionBackground: '#b9d6fa',
+    selectionForeground: '#192c42',
+    black: '#1d2a41',
+    red: '#a12e49',
+    green: '#12634e',
+    yellow: '#805108',
+    blue: '#24569a',
+    magenta: '#71439b',
+    cyan: '#0b606e',
+    white: '#47596e',
+    brightBlack: '#526276',
+    brightRed: '#b02747',
+    brightGreen: '#006952',
+    brightYellow: '#84500a',
+    brightBlue: '#205bac',
+    brightMagenta: '#813c95',
+    brightCyan: '#00616d',
+    brightWhite: '#34465d'
+  },
+  [DEFAULT_TERMINAL_THEME_DARK]: {
+    background: '#161e2b',
+    foreground: '#e3ebf6',
+    cursor: '#92caff',
+    cursorAccent: '#161e2b',
+    selectionBackground: '#344f70',
+    selectionForeground: '#e3ebf6',
+    black: '#a4b3c6',
+    red: '#ff94a4',
+    green: '#7edbb4',
+    yellow: '#eac182',
+    blue: '#92baff',
+    magenta: '#c6a4fa',
+    cyan: '#76d1df',
+    white: '#d5dfec',
+    brightBlack: '#9daec4',
+    brightRed: '#ffafbb',
+    brightGreen: '#98e6c5',
+    brightYellow: '#f7d69a',
+    brightBlue: '#a9ceff',
+    brightMagenta: '#d7baff',
+    brightCyan: '#99e2ec',
+    brightWhite: '#f4f7ff'
+  },
   // Most colors come from Ghostty. Orca raises dark selection contrast because Ghostty's
   // original #3e4451 blends into Codex-style gray instruction blocks.
   'Ghostty Default Style Dark': {

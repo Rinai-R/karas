@@ -1,60 +1,14 @@
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
-import {
-  shouldShowArtifactsButton,
-  shouldShowAutomationsButton,
-  shouldShowMobileButton,
-  shouldShowSkillsButton
-} from '@/components/sidebar/chrome/SidebarNav'
+import { panelShown, setPanelShown, sidebarPanels } from './sidebar-panels'
 import { navigateFromRail } from './app-rail-navigation'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
 import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
 
 export { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
 
-// The same visibility preferences the list rows read.
-const DESTINATION_VISIBLE: Record<
-  AppRailDestinationId,
-  (settings: AppState['settings']) => boolean
-> = {
-  tasks: (settings) => settings?.showTasksButton !== false,
-  automations: shouldShowAutomationsButton,
-  artifacts: shouldShowArtifactsButton,
-  skills: shouldShowSkillsButton,
-  plugins: shouldShowPluginsRailPage,
-  mobile: shouldShowMobileButton
-}
-
-// The settings Settings' "Show … button" switches write, so Customize persists through the same path.
-const DESTINATION_SETTING: Record<
-  AppRailDestinationId,
-  | 'showTasksButton'
-  | 'showAutomationsButton'
-  | 'showArtifactsButton'
-  | 'showSkillsButton'
-  | 'showPluginsButton'
-  | 'showMobileButton'
-> = {
-  tasks: 'showTasksButton',
-  automations: 'showAutomationsButton',
-  artifacts: 'showArtifactsButton',
-  skills: 'showSkillsButton',
-  plugins: 'showPluginsButton',
-  mobile: 'showMobileButton'
-}
-
-/** Show or hide a rail page. Like Settings' switch, hiding the current page leaves it open; only the button goes. */
 export function setRailDestinationShown(id: AppRailDestinationId, shown: boolean): void {
-  void useAppStore.getState().updateSettings({ [DESTINATION_SETTING[id]]: shown })
-}
-
-const DESTINATION_OPEN: Record<AppRailDestinationId, (state: AppState) => void> = {
-  tasks: (state) => state.openTaskPage(),
-  automations: (state) => state.openAutomationsPage(),
-  artifacts: (state) => state.openArtifactsPage(),
-  skills: (state) => state.openSkillsPage(),
-  plugins: (state) => state.openPluginsPage(),
-  mobile: (state) => state.openMobilePage()
+  setPanelShown(useAppStore.getState(), id, shown)
 }
 
 function isRailDestinationId(value: string): value is AppRailDestinationId {
@@ -63,7 +17,9 @@ function isRailDestinationId(value: string): value is AppRailDestinationId {
 
 /** Shown destinations in rail order, joined into one string so the subscription compares a primitive. */
 export const selectShownRailDestinationsKey = (s: Pick<AppState, 'settings'>): string =>
-  APP_RAIL_DESTINATION_IDS.filter((id) => DESTINATION_VISIBLE[id](s.settings)).join(',')
+  APP_RAIL_DESTINATION_IDS.filter((id) =>
+    id === 'plugins' ? shouldShowPluginsRailPage(s.settings) : panelShown(id, s.settings)
+  ).join(',')
 
 export function shownRailDestinationsFromKey(key: string): AppRailDestinationId[] {
   const shown = key.split(',')
@@ -87,6 +43,6 @@ export function activateRailDestination(id: AppRailDestinationId): void {
     if (state.activeView === id) {
       return
     }
-    DESTINATION_OPEN[id](state)
+    sidebarPanels[id].open(state)
   })
 }

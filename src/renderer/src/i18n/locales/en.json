@@ -33623,6 +33623,8 @@
       "teammateHomeDetail": "Home: your main chat with this agent. Your requests and its replies to you land here.",
       "personHomeDetail": "{{name}}’s Home: their main chat with this agent.",
       "homeBanner": "Open {{name}}'s page",
+      "homeOnline": "Online",
+      "homePaused": "Paused",
       "homeTitle": "Home"
     },
     "settingsView": {
@@ -35203,6 +35205,25 @@
       "previous": "Previous month",
       "next": "Next month"
     }
+  },
+  "sidebarPanels": {
+    "title": "Sidebar panels",
+    "chat": "New chat",
+    "search": "Search and commands",
+    "projects": "Projects section",
+    "showProjects": "Show projects",
+    "mobile": "Mobile connection",
+    "board": "Workspace board",
+    "tools": "Tools",
+    "workspace": "Workspace and devices",
+    "customize": "Customize sidebar…",
+    "back": "Back to More",
+    "done": "Done",
+    "reset": "Reset defaults",
+    "appearance": "Appearance",
+    "accountHelp": "Account and help",
+    "boardHint": "Open the workspace board here or from More.",
+    "activityHint": "Find Activity in More or pin it to the sidebar. Your filters are preserved."
   },
   "appRail": {
     "navigationLabel": "App navigation",

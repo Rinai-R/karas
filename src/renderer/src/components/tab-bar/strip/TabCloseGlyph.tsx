@@ -1,18 +1,14 @@
 import { Pin, X } from 'lucide-react'
 
-// Why the close button's own focus, not the tab's: focusing a pinned tab must not hide its pin.
-const SHOW_CLOSE = 'group-hover:block group-has-[[data-tab-close-button]:focus-visible]:block'
-const HIDE_PIN = 'group-hover:hidden group-has-[[data-tab-close-button]:focus-visible]:hidden'
-
-/** A pinned tab's close button shows a pin at rest and × on tab hover or its own keyboard focus. */
+/** Keep the pin visible while reading the title. Only targeting Close reveals the cross. */
 export function TabCloseGlyph({ isPinned }: { isPinned: boolean }): React.JSX.Element {
   if (!isPinned) {
     return <X className="w-3 h-3" />
   }
   return (
     <>
-      <Pin className={`w-3 h-3 ${HIDE_PIN}`} />
-      <X className={`hidden w-3 h-3 ${SHOW_CLOSE}`} />
+      <Pin className="size-3 [button:hover>&]:hidden [button:focus-visible>&]:hidden" />
+      <X className="hidden size-3 [button:hover>&]:block [button:focus-visible>&]:block" />
     </>
   )
 }

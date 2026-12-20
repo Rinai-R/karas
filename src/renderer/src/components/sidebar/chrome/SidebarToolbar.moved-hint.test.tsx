@@ -403,9 +403,9 @@ function showRailPage(page: 'tasks' | 'terminal'): void {
   })
 }
 
-it('never shows the footer hint while the rail is on, since the board button lives on the rail', () => {
+it('never shows the hint on a full-width tool page', () => {
   seedEligible()
-  showRailPage('terminal')
+  showRailPage('tasks')
   render(<Harness />)
   advance(WORKSPACE_BOARD_MOVED_HINT_DURATION_MS)
   expect(hintBubble()).toBeNull()

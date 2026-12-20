@@ -57,6 +57,7 @@ export function AppRailAccountMenu({
   milestones,
   settingsActive,
   onOpenSettings,
+  deviceName,
   tabStop
 }: {
   /** The rail's one Help owner; its dialog is rendered by the rail, not here. */
@@ -65,6 +66,7 @@ export function AppRailAccountMenu({
   milestones: SetupMilestones | null
   settingsActive: boolean
   onOpenSettings: () => void
+  deviceName?: string
   tabStop: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -144,23 +146,40 @@ export function AppRailAccountMenu({
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <AppRailButton
-                ref={triggerRef}
-                itemId="account"
-                label={label}
-                // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
-                aria-describedby={milestones ? setupDescriptionId : undefined}
-                active={settingsActive}
-                tile={!account}
-                className={account ? 'group' : undefined}
-                tabStop={tabStop}
-                icon={face}
-              />
+              {deviceName ? (
+                <button
+                  ref={triggerRef}
+                  type="button"
+                  className="flex h-7 min-w-0 items-center gap-2 rounded-md px-2 text-xs font-medium hover:bg-worktree-sidebar-foreground/5 data-[state=open]:bg-worktree-sidebar-foreground/8"
+                  aria-label={`${deviceName} · ${t('sidebarPanels.accountHelp', 'Account and help')}`}
+                >
+                  <span
+                    aria-hidden
+                    className="size-1.5 shrink-0 rounded-full bg-status-success ring-2 ring-status-success/10"
+                  />
+                  <span className="truncate">{deviceName}</span>
+                </button>
+              ) : (
+                <AppRailButton
+                  ref={triggerRef}
+                  itemId="account"
+                  label={label}
+                  // Setup progress shows as the menu's Milestones row; screen readers also hear it on the button.
+                  aria-describedby={milestones ? setupDescriptionId : undefined}
+                  active={settingsActive}
+                  tile={!account}
+                  className={account ? 'group' : undefined}
+                  tabStop={tabStop}
+                  icon={face}
+                />
+              )}
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent side="right" sideOffset={6}>
+          <TooltipContent side={deviceName ? 'top' : 'right'} sideOffset={6}>
             <span className="flex max-w-60 items-center gap-1.5">
-              {account ? (
+              {deviceName ? (
+                `${deviceName} · ${t('sidebarPanels.accountHelp', 'Account and help')}`
+              ) : account ? (
                 <span className="truncate">{account.name}</span>
               ) : (
                 <SettingsTooltipLabel />
@@ -172,6 +191,7 @@ export function AppRailAccountMenu({
           <React.Suspense fallback={null}>
             <LazyAppRailAccountMenuContent
               account={account}
+              fromSidebar={Boolean(deviceName)}
               help={help}
               milestones={milestones}
               settingsActive={settingsActive}

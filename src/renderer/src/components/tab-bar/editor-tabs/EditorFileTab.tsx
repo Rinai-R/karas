@@ -211,6 +211,7 @@ export default function EditorFileTab({
       ref={setNodeRef}
       data-tab-id={file.tabId ?? file.id}
       data-active={isActive ? 'true' : 'false'}
+      aria-current={isActive ? 'page' : undefined}
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...dragListeners}

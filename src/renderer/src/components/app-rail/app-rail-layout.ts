@@ -10,12 +10,19 @@ export const APP_RAIL_WIDTH = 40
 export const WORKSPACE_LIST_REGION_ID = 'workspace-list-region'
 
 type AppRailSettingsState = {
+  sidebarOpen?: boolean
+  activeView?: TopLevelView
   settings: Pick<GlobalSettings, 'experimentalAppRail' | 'appRailAutoHide'> | null
 }
 
 export function selectAppRailVisible(state: AppRailSettingsState): boolean {
-  // Set windows (project and bot) keep a scoped sidebar without the app-wide navigation rail.
-  return isMainWindow() && state.settings?.experimentalAppRail === true
+  // Never place an icon column beside the expanded sidebar. Full-width rail pages still
+  // need the compact switcher and the existing return-to-workspaces shortcuts.
+  return (
+    isMainWindow() &&
+    state.settings?.experimentalAppRail === true &&
+    (!state.sidebarOpen || APP_RAIL_DESTINATION_IDS.some((id) => id === state.activeView))
+  )
 }
 
 /** The rail is on but hidden off the left edge; it floats back over the content on hover or keyboard focus. */
@@ -76,4 +83,4 @@ export const isWorkspaceSidebarVisible = (
 ): boolean =>
   sidebarOpen &&
   showsWorkspaceSidebarForView(activeView) &&
-  !selectRailPageHidesWorkspaceList({ activeView, settings })
+  !selectRailPageHidesWorkspaceList({ activeView, settings, sidebarOpen })

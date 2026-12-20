@@ -44,6 +44,7 @@ import { ONE_SHOT_MIGRATION_MARKERS } from './new-profile-cohort-seeds'
 import { isTaskViewPresetId } from '../../../../shared/work-items/task-preset-query'
 import { normalizeAllowedUncHosts } from '../../../../shared/file-access/unc-host'
 import { normalizePausedAccounts } from '../../../../shared/settings/paused-accounts'
+import { normalizeSidebarButtons } from '../../../../shared/settings/sidebar-panels'
 import { normalizeWorkspaceDirHistory } from '../../../../shared/worktree/paths/orca-workspace-layout'
 
 export function normalizeLoadedGlobalSettings(
@@ -143,6 +144,9 @@ export function normalizeLoadedGlobalSettings(
     ...normalizeUsageLimitAutoContinueDefaultOn(parsed.settings),
     ...migratedNestedWorkerMaxDepth,
     ...migratedTerminalCursorStyle,
+    // A missing material on older profiles delegates to the legacy blur preference.
+    windowMaterial: parsed.settings?.windowMaterial,
+    terminalBackgroundOpacity: parsed.settings?.terminalBackgroundOpacity,
     terminalLineHeight: migratedTerminalLineHeight,
     ...migratedTerminalFontWeight,
     ...migratedTerminalAttentionNotice,
@@ -193,6 +197,7 @@ export function normalizeLoadedGlobalSettings(
     ),
     terminalCustomThemes: normalizeTerminalCustomThemes(parsed.settings?.terminalCustomThemes),
     ...pluginOwnedSettings,
+    ...normalizeSidebarButtons(parsed.settings),
     ...syncLegacyMatchTerminalSidebar(
       matchTerminalSidebarInputs,
       hasLegacyMatchTerminalSidebar(matchTerminalSidebarInputs)
