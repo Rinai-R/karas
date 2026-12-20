@@ -4,7 +4,7 @@ import {
   DAEMON_CHILD_STARTUP_TIMEOUT_MS,
   resolveAotDaemonRustPtyHostBin
 } from './daemon-launched-child-spawn'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { childProcessHasExited } from '@karas/process-host/process-tree-termination'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { DaemonClient } from '../transport/client/daemon-client'
 import {

@@ -6,12 +6,12 @@ import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-aut
 import type { OrcaCloudSession, OrcaCloudSessionReadResult } from './profile-cloud-session-store'
 import type { OrcaCloudOrgSummary } from '../../../shared/orca-profiles/orca-profiles'
 
-// orcad's host-key seal gets its own tag so a data folder shared with a desktop fails clearly, not as a decrypt error.
-type SealedSessionFormat = 'electron-safe-storage-v1' | 'orcad-host-key-v1'
+// karasd's host-key seal gets its own tag so a data folder shared with a desktop fails clearly, not as a decrypt error.
+type SealedSessionFormat = 'electron-safe-storage-v1' | 'karasd-host-key-v1'
 
 export function sealedSessionFormat(secrets: SecretStore): SealedSessionFormat {
   return secrets.describeSealing?.().kind === 'host-key'
-    ? 'orcad-host-key-v1'
+    ? 'karasd-host-key-v1'
     : 'electron-safe-storage-v1'
 }
 
@@ -114,21 +114,21 @@ export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSession
       )
     }
   }
-  if (parsed.format === 'electron-safe-storage-v1' || parsed.format === 'orcad-host-key-v1') {
+  if (parsed.format === 'electron-safe-storage-v1' || parsed.format === 'karasd-host-key-v1') {
     const secrets = getSecretStore()
     if (parsed.format !== sealedSessionFormat(secrets)) {
       return {
         status: 'decrypt-failed',
         persistence: 'none',
         error:
-          parsed.format === 'orcad-host-key-v1'
+          parsed.format === 'karasd-host-key-v1'
             ? translate(
                 'orcaProfiles.session.errors.savedByHeadlessServer',
-                "This Orca account sign-in was saved by Orca's headless server. Sign in again here."
+                "This Karas account sign-in was saved by Karas's headless server. Sign in again here."
               )
             : translate(
                 'orcaProfiles.session.errors.savedByDesktopApp',
-                'This Orca account sign-in was saved by the Orca app. Sign in again on this server.'
+                'This Karas account sign-in was saved by the Karas app. Sign in again on this server.'
               )
       }
     }

@@ -27,21 +27,21 @@ async function translatorFor(
   englishResources: Record<string, unknown>,
   locale?: string
 ): Promise<OrcaI18n['translate']> {
-  const orca = createOrcaI18n({
+  const karas = createOrcaI18n({
     englishResources,
     loadCatalog: (language) =>
       language === locale ? Promise.resolve(readCatalog(language)) : undefined
   })
   if (locale) {
-    await orca.i18n.changeLanguage(locale)
+    await karas.i18n.changeLanguage(locale)
   }
-  return orca.translate
+  return karas.translate
 }
 
 let kimiHome: string
 
 beforeEach(() => {
-  kimiHome = mkdtempSync(join(tmpdir(), 'orca-kimi-expired-'))
+  kimiHome = mkdtempSync(join(tmpdir(), 'karas-kimi-expired-'))
   mkdirSync(join(kimiHome, 'credentials'))
   // Expired token: the fetcher must stop before any usage request.
   writeFileSync(
@@ -64,7 +64,7 @@ describe('Kimi expired-session shared usage copy', () => {
     [
       'host',
       null,
-      'Kimi session expired — run kimi on the computer running Orca, then retry usage.'
+      'Kimi session expired — run kimi on the computer running Karas, then retry usage.'
     ],
     [
       'wsl',
@@ -95,7 +95,7 @@ describe('Kimi expired-session shared usage copy', () => {
       }
       const localized = getProviderUsageErrorMessage(result, zh)
       expect(localized).toBe(formatKimiSessionExpired(result, zh))
-      expect(localized).not.toMatch(/running Orca|inside WSL|default distro|retry usage/)
+      expect(localized).not.toMatch(/running Karas|inside WSL|default distro|retry usage/)
       if (wslDistro) {
         expect(localized).toContain(wslDistro)
       }
@@ -105,7 +105,7 @@ describe('Kimi expired-session shared usage copy', () => {
   it('shared copy keeps generic text for other Kimi errors and raw text for unknown phrases', async () => {
     const t = await translatorFor(readCatalog('en'))
     const generic =
-      'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
+      'Run kimi in a terminal on the computer running Karas and wait for it to start, then retry usage.'
     const unknown = 'Kimi session expired — run kimi somewhere else, then retry usage.'
     const delegated = { failureKind: 'delegated-refresh-required' }
     expect(

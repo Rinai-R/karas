@@ -13,7 +13,7 @@ const {
 } = require('node:fs')
 const { extname, join } = require('node:path')
 const {
-  ORCAD_TEMPLATE_MANIFEST_FILENAME
+  KARASD_TEMPLATE_MANIFEST_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
 
@@ -82,12 +82,12 @@ function pruneEmptyDirs(dir, rootDir) {
 
 /**
  * Deduplicates byte-identical common files (`out/mobile-web/**`, `out/cli/**`, `node_modules/**`)
- * in the desktop's copy of `orcad-template` against `Resources/`. Only regular, non-symlink files
+ * in the desktop's copy of `karasd-template` against `Resources/`. Only regular, non-symlink files
  * whose SHA-256 matches the template manifest are shared.
  */
 function compactPackagedOrcadTemplate(resourcesDir) {
-  const templateDir = join(resourcesDir, 'orcad-template')
-  const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+  const templateDir = join(resourcesDir, 'karasd-template')
+  const manifestPath = join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME)
   verifyPackagedOrcadTemplate(resourcesDir)
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
 
@@ -133,7 +133,7 @@ function compactPackagedOrcadTemplate(resourcesDir) {
   verifyPackagedOrcadTemplate(resourcesDir)
   if (removedCount > 0) {
     console.log(
-      `[compact-packaged-orcad-template] OK — deduplicated ${removedCount} common file(s) (-${(removedBytes / (1024 * 1024)).toFixed(2)} MiB)`
+      `[compact-packaged-karasd-template] OK — deduplicated ${removedCount} common file(s) (-${(removedBytes / (1024 * 1024)).toFixed(2)} MiB)`
     )
   }
   return removedBytes

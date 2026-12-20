@@ -32,7 +32,7 @@ beforeEach(() => {
   for (const key of PROXY_ENVIRONMENT_KEYS) {
     vi.stubEnv(key, '')
   }
-  configDir = mkdtempSync(join(tmpdir(), 'orca-claude-usage-proxy-'))
+  configDir = mkdtempSync(join(tmpdir(), 'karas-claude-usage-proxy-'))
   managed.file = join(configDir, 'managed-settings.json')
   writeSettings(join(configDir, 'settings.json'), {
     HTTPS_PROXY: 'http://127.0.0.1:7890',
@@ -106,9 +106,9 @@ it('lets the managed settings proxy win, as it does for Claude', async () => {
   ])
 })
 
-it('follows the proxy Claude picks over the env Orca launches it with', async () => {
+it('follows the proxy Claude picks over the env Karas launches it with', async () => {
   setPlatform('linux')
-  // Orca sets both spellings and Claude reads https_proxy first, so an uppercase-only override loses.
+  // Karas sets both spellings and Claude reads https_proxy first, so an uppercase-only override loses.
   writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://127.0.0.1:7890' })
   expect(await routedProxies(orcaProxy)).toEqual([])
   writeSettings(join(configDir, 'settings.json'), { https_proxy: 'http://127.0.0.1:7890' })
@@ -120,7 +120,7 @@ it('follows the proxy Claude picks over the env Orca launches it with', async ()
   expect(await routedProxies()).toEqual([])
 })
 
-it("lets an uppercase settings proxy replace Orca's on Windows, where env names ignore case", async () => {
+it("lets an uppercase settings proxy replace Karas's on Windows, where env names ignore case", async () => {
   setPlatform('win32')
   writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://127.0.0.1:7890' })
   expect(await routedProxies(orcaProxy)).toEqual([

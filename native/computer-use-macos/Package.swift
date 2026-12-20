@@ -14,7 +14,7 @@ let package = Package(
             targets: ["OrcaComputerUseMacOSCore"]
         ),
         .executable(
-            name: "orca-computer-use-macos",
+            name: "karas-computer-use-macos",
             targets: ["OrcaComputerUseMacOS"]
         )
     ],

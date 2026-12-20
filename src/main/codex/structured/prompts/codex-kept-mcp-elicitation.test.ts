@@ -296,7 +296,7 @@ function createFakeDaemonClient(instance: string, relays: () => ProviderRelayInf
 }
 
 async function createRig(server: FakeCodexServer, sessionId: string) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-codex-elicitation-'))
+  const root = await mkdtemp(join(tmpdir(), 'karas-codex-elicitation-'))
   const workDir = join(root, 'work')
   const codexHome = join(root, 'codex-home')
   await mkdir(workDir, { recursive: true })
@@ -521,7 +521,7 @@ async function createRig(server: FakeCodexServer, sessionId: string) {
     )
   }
 
-  /** Simulates Orca quitting while the daemon keeps the Codex process alive, then relaunching. */
+  /** Simulates Karas quitting while the daemon keeps the Codex process alive, then relaunching. */
   async function restartOrcaKeepingRelay(options?: {
     nextServer?: FakeCodexServer
     beforeReopen?: () => Promise<void>
@@ -605,7 +605,7 @@ async function startPromptedRig(options: {
 }
 
 describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
-  it('keeps a single answerable Gmail-style approval card across two Orca restarts', async () => {
+  it('keeps a single answerable Gmail-style approval card across two Karas restarts', async () => {
     const sessionId = `kept-gmail-${randomUUID()}`
     const { server, rig } = await startPromptedRig({ sessionId, relayId: 'r-codex-gmail-1' })
     const before = await rig.waitForActionable(1)
@@ -635,7 +635,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     expect((await rig.host.currentWorkAtRest(sessionId))?.actionablePrompts()).toEqual([])
   })
 
-  it('keeps a single answerable MCP server form question across two Orca restarts', async () => {
+  it('keeps a single answerable MCP server form question across two Karas restarts', async () => {
     const sessionId = `kept-form-${randomUUID()}`
     const { server, rig } = await startPromptedRig({
       sessionId,
@@ -673,7 +673,7 @@ describe('Codex kept-relay MCP elicitation identity and legacy healing', () => {
     })
     await rig.host.flushStreamedEvents(sessionId)
 
-    // Seed 3 stuck legacy copies exactly as Orca 1.4.290 / 1.4.291 wrote them before upgrade.
+    // Seed 3 stuck legacy copies exactly as Karas 1.4.290 / 1.4.291 wrote them before upgrade.
     const legacyApproval = legacyApprovalBody()
     server.pending = [gmailApprovalRequest(101)]
     await rig.restartOrcaKeepingRelay({

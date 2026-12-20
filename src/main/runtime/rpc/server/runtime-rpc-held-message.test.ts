@@ -50,7 +50,7 @@ const OWN_CHAT = chatId(100)
 const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64')
 const person = (userId: string) => ({
   kind: 'person' as const,
-  source: 'orca' as const,
+  source: 'karas' as const,
   userId,
   workspaceId: null,
   role: 'member' as const
@@ -79,7 +79,7 @@ const devices: Record<string, { keys: nacl.SignKeyPair; row: BotShareDevice }> =
 
 beforeEach(async () => {
   started.count = 0
-  userDataPath = mkdtempSync(join(tmpdir(), 'orca-held-dispatch-'))
+  userDataPath = mkdtempSync(join(tmpdir(), 'karas-held-dispatch-'))
   const runtime = new OrcaRuntimeService()
   db = new OrchestrationDb(join(userDataPath, 'orchestration.db'))
   vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
@@ -164,7 +164,7 @@ async function deliverHeld(
     kind: 'share_send',
     deliveryId: `d-${clientMessageId}`,
     expiresAt: 10,
-    conversation: { source: 'orca', externalId: shareId },
+    conversation: { source: 'karas', externalId: shareId },
     shareId,
     botId: 'bot-1',
     accountId,

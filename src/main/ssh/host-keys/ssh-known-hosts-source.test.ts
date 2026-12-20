@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import '../config/ssh-g-config-resolution'
+import { parseSshGOutput } from '../config/ssh-g-config-resolution'
 import { matchKnownHosts, readHostKeyType, type KnownHostsEntry } from './ssh-known-hosts'
 import { loadKnownHostsEvidence, resolveKnownHostsFiles } from './ssh-known-hosts-source'
 
@@ -26,7 +26,7 @@ const roots: string[] = []
 const savedHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }
 
 async function createRoot(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), 'orca-known-hosts-'))
+  const root = await mkdtemp(join(tmpdir(), 'karas-known-hosts-'))
   roots.push(root)
   return root
 }
@@ -115,7 +115,7 @@ describe('a known_hosts path containing a space', () => {
   let dir: string
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), 'orca known hosts '))
+    dir = await mkdtemp(join(tmpdir(), 'karas known hosts '))
   })
 
   afterEach(async () => {
@@ -142,11 +142,13 @@ describe('a known_hosts path containing a space', () => {
     const real = join(dir, 'first')
     await writeFile(real, '', 'utf-8')
 
+    const missing = join(dir, 'missing')
     const resolved = await resolveKnownHostsFiles({
-      userKnownHostsFiles: [real, '/tmp/orca-does-not-exist-known-hosts'],
+      ...parseSshGOutput(''),
+      userKnownHostsFiles: [real, missing],
       globalKnownHostsFiles: []
-    } as never)
+    })
 
-    expect(resolved).toEqual([real, '/tmp/orca-does-not-exist-known-hosts'])
+    expect(resolved).toEqual([real, missing])
   })
 })

@@ -22,7 +22,7 @@ export type OrcadStdioBridge = {
   wrapCommand: boolean
 }
 
-const ORCAD_STDIO_BRIDGE_CHECK_TIMEOUT_MS = 20_000
+const KARASD_STDIO_BRIDGE_CHECK_TIMEOUT_MS = 20_000
 const MAX_STDERR_TAIL_CHARS = 2_000
 // POSIX shells and cmd.exe report a command they cannot find with these.
 const COMMAND_NOT_FOUND_EXITS: ReadonlySet<number | null> = new Set([127, 9009])
@@ -37,7 +37,7 @@ export async function resolveOrcadStdioBridge(
   }
   const host = await detectRemoteHostPlatform(conn)
   if (!host) {
-    throw new OrcadHostUnsupportedError('Orca’s server doesn’t support this SSH host’s platform.')
+    throw new OrcadHostUnsupportedError('Karas’s server doesn’t support this SSH host’s platform.')
   }
   if (!isWindowsRemoteHost(host)) {
     return { command: orcadPosixStdioBridgeCommand(port), mode: 'raw', wrapCommand: true }
@@ -65,11 +65,11 @@ function closeQuietly(channel: RemoteCommandChannel): void {
   } catch {}
 }
 
-/** Any sentinel proves the bridge executable, even if orcad refuses connection. Only reported command-not-found proves permanent unsupported status; other failures stay unverifiable. */
+/** Any sentinel proves the bridge executable, even if karasd refuses connection. Only reported command-not-found proves permanent unsupported status; other failures stay unverifiable. */
 export async function checkOrcadStdioBridge(
   conn: OrcadHostTransport,
   bridge: OrcadStdioBridge,
-  timeoutMs = ORCAD_STDIO_BRIDGE_CHECK_TIMEOUT_MS
+  timeoutMs = KARASD_STDIO_BRIDGE_CHECK_TIMEOUT_MS
 ): Promise<'running' | 'unverifiable'> {
   let channel: RemoteCommandChannel
   try {
@@ -100,7 +100,7 @@ export async function checkOrcadStdioBridge(
     }
     const unavailable = (detail: string): Error =>
       new OrcadStdioBridgeUnavailableError(
-        `The SSH host could not run the stdio bridge for this host’s Orca server: ${detail}`
+        `The SSH host could not run the stdio bridge for this host’s Karas server: ${detail}`
       )
     decoder.on('signal', (signal: OrcadStdioBridgeSignal) => {
       settle(signal === 'no-node' ? unavailable('no pinned Node runtime') : 'running')

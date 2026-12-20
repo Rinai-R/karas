@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process'
-import { signalProcessTree } from '@orca/process-host/process-tree-termination'
-import { inFlightWindowsTreeKill } from '@orca/process-host/windows-tree-kill'
+import { signalProcessTree } from '@karas/process-host/process-tree-termination'
+import { inFlightWindowsTreeKill } from '@karas/process-host/windows-tree-kill'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   type ClaimedCloneTarget,

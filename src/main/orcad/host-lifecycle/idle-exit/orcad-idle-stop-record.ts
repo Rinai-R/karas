@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { readNodeFileSyncWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
 import {
-  ORCAD_IDLE_STOP_RECORD_FILENAME,
+  KARASD_IDLE_STOP_RECORD_FILENAME,
   OrcadIdleStopRecordSchema,
   type OrcadIdleStopRecord
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
@@ -14,7 +14,7 @@ import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-i
 const RECORD_MAX_BYTES = 16 * 1024
 
 export function orcadIdleStopRecordPath(userDataPath: string): string {
-  return join(userDataPath, ORCAD_IDLE_STOP_RECORD_FILENAME)
+  return join(userDataPath, KARASD_IDLE_STOP_RECORD_FILENAME)
 }
 
 export function writeOrcadIdleStopRecord(
@@ -24,7 +24,7 @@ export function writeOrcadIdleStopRecord(
 ): void {
   const record: OrcadIdleStopRecord = {
     schemaVersion: 1,
-    kind: 'orcad_idle_stop',
+    kind: 'karasd_idle_stop',
     pid: process.pid,
     version,
     quietSince: new Date(evidence.quietSince).toISOString(),
@@ -32,7 +32,7 @@ export function writeOrcadIdleStopRecord(
     idleTimeoutMs: evidence.timeoutMs
   }
   if (!writeDurableSecureJsonFile(orcadIdleStopRecordPath(userDataPath), record)) {
-    throw new Error('orcad_idle_stop_record_permissions_unconfirmed')
+    throw new Error('karasd_idle_stop_record_permissions_unconfirmed')
   }
 }
 
@@ -46,7 +46,7 @@ export function consumeOrcadIdleStopRecord(userDataPath: string): OrcadIdleStopR
     if (hasErrorCode(error, 'ENOENT')) {
       return null
     }
-    console.error('[orcad] ignoring an unreadable idle-stop record:', error)
+    console.error('[karasd] ignoring an unreadable idle-stop record:', error)
   }
   rmSync(path, { force: true })
   return record

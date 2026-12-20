@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import {
   isOrcaCloudTeamFeatureBlocked,
-  ORCA_CLOUD_TEAM_POLICY_FLAGS as flags
+  KARAS_CLOUD_TEAM_POLICY_FLAGS as flags
 } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   captureAgentCliPolicy,
@@ -31,7 +31,7 @@ it('keeps membership policy on the personal account without carrying it across a
     teamPolicy: { orgIds: ['org_a'] },
     refreshedAt: 1
   }
-  const finish = initializeActiveTeamProfile('/orca', {
+  const finish = initializeActiveTeamProfile('/karas', {
     ...profile,
     cloud: { ...cloud, activeOrgId: 'org_a' }
   })
@@ -43,7 +43,7 @@ it('keeps membership policy on the personal account without carrying it across a
     capabilities
   })
 
-  observeActiveTeamProfile('/orca', profile)
+  observeActiveTeamProfile('/karas', profile)
   // Cloud team policy gates are permanently disabled in this local-first build.
   expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
   expect(
@@ -60,7 +60,7 @@ it('keeps membership policy on the personal account without carrying it across a
     )
   ).toBe(false)
 
-  observeActiveTeamProfile('/orca', { ...profile, cloud: { ...cloud, userId: 'user_b' } })
+  observeActiveTeamProfile('/karas', { ...profile, cloud: { ...cloud, userId: 'user_b' } })
   expect(isTeamFeatureBlocked(flags.mobileRelay)).toBe(false)
 })
 
@@ -73,7 +73,7 @@ it('does not block team features even when cloud policy discovery updates capabi
     linkedAt: 1
   }
   const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
-  const connect = initializeActiveTeamProfile('/orca', profile)
+  const connect = initializeActiveTeamProfile('/karas', profile)
   const session = {
     accessToken: 'access',
     refreshToken: 'refresh',
@@ -88,7 +88,7 @@ it('does not block team features even when cloud policy discovery updates capabi
     refreshedAt: 2
   }
   const refreshAuth = vi.fn<OrcaAccountService['refreshAuth']>().mockImplementation(async () => {
-    observeActiveTeamSession('/orca', profile.id, { ...session, capabilities: governed })
+    observeActiveTeamSession('/karas', profile.id, { ...session, capabilities: governed })
     return {
       status: 'refreshed',
       activeProfileId: profile.id,
@@ -123,7 +123,7 @@ it('reads an account flag as off when the session has no flags', () => {
   }
   const profile = { ...createDefaultLocalOrcaProfile(1), cloud }
   initializeActiveTeamProfile(
-    '/orca-flags',
+    '/karas-flags',
     profile
   )({
     accessToken: 'access',

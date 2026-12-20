@@ -1,6 +1,6 @@
 /** Check every blob kind against destination capabilities before uploading. Resume from staged offsets and confirm lost acknowledgements by re-reading state; never assume delivery or silently omit unsupported data. */
 import {
-  ORCAD_MIGRATION_BLOB_CHUNK_BYTES,
+  KARASD_MIGRATION_BLOB_CHUNK_BYTES,
   type OrcadMigrationBlobChunkRequest,
   type OrcadMigrationBlobChunkResult,
   type OrcadMigrationBlobDescriptor,
@@ -38,7 +38,7 @@ export function exportedOrcadMigrationBlobSource(
     readChunk: async (descriptor, offset, maxBytes) => {
       const blob = blobs.find((entry) => sameOrcadMigrationBlob(entry.descriptor, descriptor))
       if (!blob) {
-        throw new Error(`orcad_migration_source_blob_changed:${descriptor.blobKind}`)
+        throw new Error(`karasd_migration_source_blob_changed:${descriptor.blobKind}`)
       }
       return blob.bytes.subarray(offset, offset + maxBytes)
     }
@@ -75,14 +75,14 @@ export async function transferOrcadMigrationBlobs(
       const bytes = await transfer.source.readChunk(
         blob,
         offset,
-        Math.min(ORCAD_MIGRATION_BLOB_CHUNK_BYTES, blob.byteLength - offset)
+        Math.min(KARASD_MIGRATION_BLOB_CHUNK_BYTES, blob.byteLength - offset)
       )
       if (
         bytes.length === 0 ||
-        bytes.length > ORCAD_MIGRATION_BLOB_CHUNK_BYTES ||
+        bytes.length > KARASD_MIGRATION_BLOB_CHUNK_BYTES ||
         offset + bytes.length > blob.byteLength
       ) {
-        throw new Error(`orcad_migration_source_blob_changed:${blob.blobKind}`)
+        throw new Error(`karasd_migration_source_blob_changed:${blob.blobKind}`)
       }
       const request: OrcadMigrationBlobChunkRequest = {
         migrationId: transfer.manifest.migrationId,
@@ -100,7 +100,7 @@ export async function transferOrcadMigrationBlobs(
 async function readStagedState(transfer: OrcadMigrationBlobTransfer): Promise<StagedCatalogState> {
   const state = await transfer.destination.readState(transfer.manifest)
   if (state.state !== 'staged') {
-    throw new Error('orcad_migration_blob_catalog_not_staged')
+    throw new Error('karasd_migration_blob_catalog_not_staged')
   }
   return state
 }
@@ -115,7 +115,7 @@ function receivedOffsets(
     const blob = wanted.get(orcadMigrationBlobIdentity(upload))
     // A reused key with different bytes is another capture; restaging would mix them.
     if (!blob || !sameOrcadMigrationBlob(blob, upload)) {
-      throw new Error(`orcad_migration_blob_descriptor_conflict:${upload.blobKind}`)
+      throw new Error(`karasd_migration_blob_descriptor_conflict:${upload.blobKind}`)
     }
     offsets.set(orcadMigrationBlobIdentity(upload), upload.receivedBytes)
   }
@@ -126,7 +126,7 @@ function assertAllReceived(transfer: OrcadMigrationBlobTransfer, state: StagedCa
   const received = receivedOffsets(transfer, state)
   for (const blob of transfer.blobs) {
     if (received.get(orcadMigrationBlobIdentity(blob)) !== blob.byteLength) {
-      throw new Error(`orcad_migration_blob_transfer_incomplete:${blob.blobKind}`)
+      throw new Error(`karasd_migration_blob_transfer_incomplete:${blob.blobKind}`)
     }
   }
 }
@@ -139,7 +139,7 @@ async function stageChunkWithRecovery(
   try {
     const result = await transfer.destination.stageChunk(request)
     if (result.receivedBytes !== expectedOffset) {
-      throw new Error('orcad_migration_blob_ack_invalid')
+      throw new Error('karasd_migration_blob_ack_invalid')
     }
     return result.receivedBytes
   } catch (error) {

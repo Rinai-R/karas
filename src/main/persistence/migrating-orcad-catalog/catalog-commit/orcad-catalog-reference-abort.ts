@@ -34,7 +34,7 @@ export function abortOrcadMigrationCatalogByReference(
   )
   const held = committed ?? staged
   if (held && held.manifestSha256 !== reference.manifestSha256) {
-    throw new Error('orcad_migration_id_reused_with_different_manifest')
+    throw new Error('karasd_migration_id_reused_with_different_manifest')
   }
   if (committed) {
     return { ...identity, state: 'committed', aborted: false }

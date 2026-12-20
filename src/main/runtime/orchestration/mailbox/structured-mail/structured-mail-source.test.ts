@@ -76,15 +76,15 @@ describe('structured mail conversation routing', () => {
     }
   )
 
-  it('keeps mail from an Orca-started Dispatch in Orca', () => {
+  it('keeps mail from a Karas-started Dispatch in Karas', () => {
     expect(deliveredAfter('failed')).toBe(false)
   })
 })
 
-it("sends the owner's answer to an item question a thread asked back to that thread, and only Orca's item mail", () => {
+it("sends the owner's answer to an item question a thread asked back to that thread, and only Karas's item mail", () => {
   const db = new OrchestrationDb(':memory:')
-  const asker = 'orca_session_id:11111111-1111-4111-8111-111111111111'
-  const other = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+  const asker = 'karas_session_id:11111111-1111-4111-8111-111111111111'
+  const other = 'karas_session_id:22222222-2222-4222-8222-222222222222'
   try {
     const answersThere = (
       from: string,
@@ -93,7 +93,7 @@ it("sends the owner's answer to an item question a thread asked back to that thr
     ) => {
       const message = db.insertMessage({
         from,
-        ...(from === 'orca:items' ? { orcaAuthored: 'item-mail' as const } : {}),
+        ...(from === 'karas:items' ? { orcaAuthored: 'item-mail' as const } : {}),
         to: sessionId,
         subject: 'Item #4 answered',
         type: 'status',
@@ -113,10 +113,10 @@ it("sends the owner's answer to an item question a thread asked back to that thr
       return isConversationReport({ kind: 'message', role: 'user', blocks: [], from: source })
     }
 
-    expect(answersThere('orca:items', asker)).toBe(true)
-    // Another chat reading it, item mail no thread asked, and anyone else's payload stay in Orca.
-    expect(answersThere('orca:items', asker, other)).toBe(false)
-    expect(answersThere('orca:items', undefined)).toBe(false)
+    expect(answersThere('karas:items', asker)).toBe(true)
+    // Another chat reading it, item mail no thread asked, and anyone else's payload stay in Karas.
+    expect(answersThere('karas:items', asker, other)).toBe(false)
+    expect(answersThere('karas:items', undefined)).toBe(false)
     expect(answersThere(other, asker)).toBe(false)
   } finally {
     db.close()
@@ -134,7 +134,7 @@ it.each([
       const coordSession = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
       const run = db.createRun({
         objective: 'historical answer',
-        coordinatorHandle: `orca_session_id:${coordSession}`,
+        coordinatorHandle: `karas_session_id:${coordSession}`,
         coordinatorPaneKey: null,
         coordinatorOrcaSessionId: coordSession
       })
@@ -142,7 +142,7 @@ it.each([
       const dispatch = db.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_worker',
-        creator: { kind: 'terminal', handle: `orca_session_id:${coordSession}` },
+        creator: { kind: 'terminal', handle: `karas_session_id:${coordSession}` },
         maxDepth: Number.MAX_SAFE_INTEGER
       })
       const { question } = db.createQuestion({
@@ -205,13 +205,13 @@ it.each([
 describe('structured mail wake notes', () => {
   let db: OrchestrationDb
   const readerSession = testOrcaSessionId('33333333-3333-4333-8333-333333333333')
-  const readerHandle = `orca_session_id:${readerSession}`
-  const peerHandle = `orca_session_id:${testOrcaSessionId('44444444-4444-4444-8444-444444444444')}`
+  const readerHandle = `karas_session_id:${readerSession}`
+  const peerHandle = `karas_session_id:${testOrcaSessionId('44444444-4444-4444-8444-444444444444')}`
   const threadPlace = 'Slack #release-check'
   const itemAnswer =
-    "if this needs an answer, give it on the item with `orca bot item comment <n> --text '...'`, attaching any files with `--file <path>` on that comment."
-  const staysInOrca = `this mail did not come from ${threadPlace}, so your final message stays in Orca.`
-  const threadReply = `[Orca: your final message and \`orca bot reply\` (with any files) go to ${threadPlace}.]`
+    "if this needs an answer, give it on the item with `karas bot item comment <n> --text '...'`, attaching any files with `--file <path>` on that comment."
+  const staysInOrca = `this mail did not come from ${threadPlace}, so your final message stays in Karas.`
+  const threadReply = `[Karas: your final message and \`karas bot reply\` (with any files) go to ${threadPlace}.]`
 
   afterEach(() => db?.close())
 
@@ -263,7 +263,7 @@ describe('structured mail wake notes', () => {
       coordinatorOrcaSessionId: readerSession
     })
     const task = db.createTask({ runId: run.id, spec: 'check' })
-    const assigneeHandle = turnSource ? 'term_thread_worker' : 'term_orca_worker'
+    const assigneeHandle = turnSource ? 'term_thread_worker' : 'term_karas_worker'
     const dispatch = db.createDispatchContext({
       taskId: task.id,
       assigneeHandle,
@@ -314,37 +314,37 @@ describe('structured mail wake notes', () => {
       () => itemMail('commented', readerSession),
       true,
       true,
-      `[Orca: ${itemAnswer} Your final message goes to ${threadPlace} with the outcome.]`
+      `[Karas: ${itemAnswer} Your final message goes to ${threadPlace} with the outcome.]`
     ],
     [
       'item mail on a bound chat without a thread ask',
       () => itemMail('commented'),
       true,
       false,
-      `[Orca: ${itemAnswer} This mail did not come from ${threadPlace}, so your final message stays in Orca.]`
+      `[Karas: ${itemAnswer} This mail did not come from ${threadPlace}, so your final message stays in Karas.]`
     ],
     [
       'non-comment item mail (owner close) on an unbound chat',
       () => itemMail('status'),
       false,
       false,
-      `[Orca: ${itemAnswer}]`
+      `[Karas: ${itemAnswer}]`
     ],
     ['thread-routed peer answer mail', peerAnswer, true, true, threadReply],
     ['connector-started worker report', () => workerReport('connector'), true, true, threadReply],
     [
-      'Orca-started worker report on a bound chat',
+      'Karas-started worker report on a bound chat',
       () => workerReport(),
       true,
       false,
-      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: ${staysInOrca}]`
+      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Karas: ${staysInOrca}]`
     ],
     [
       'peer agent mail on a bound chat',
       peerQuestion,
       true,
       false,
-      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Orca: ${staysInOrca}]`
+      `[Agent mail. ${AGENT_STATUS_RULE}]\n[Karas: ${staysInOrca}]`
     ],
     [
       'peer agent mail on an unbound chat',
@@ -361,7 +361,7 @@ describe('structured mail wake notes', () => {
       mailboxHandle: mailboxHandle ?? readerHandle,
       dispatchId: null,
       message,
-      cliCommand: 'orca',
+      cliCommand: 'karas',
       senderSnapshot: () => ({ name: 'helper', agent: null }),
       followUp: undefined,
       sessionId: readerSession,

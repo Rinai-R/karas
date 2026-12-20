@@ -31,7 +31,7 @@ export type ProfileStateWslStartup = {
 
 let desktopCoreWslStartup: ProfileStateWslStartup | undefined
 
-/** Only the desktop backend core sets these, before activation; an orcad core never does. */
+/** Only the desktop backend core sets these, before activation; an karasd core never does. */
 export function setDesktopCoreWslStartup(steps: ProfileStateWslStartup | undefined): void {
   desktopCoreWslStartup = steps
 }
@@ -42,7 +42,7 @@ type OrcadProfileStateStartup = {
     backend: ProfileStateStoreFactoryResult['backend']
     classification: ProfileStateStoreFactoryResult['classification']
     authority_mode: 'sqlite-established'
-    runtime: 'orcad'
+    runtime: 'karasd'
     migrated: boolean
   }
 }
@@ -56,7 +56,7 @@ export async function createOrcadProfileStateStartup(
   await initializeTeamCapabilities(userDataPath, profile.profile)
   await wsl?.beforeDriveAnswers(profile.profile.id)
   // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
-  // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.
+  // before the store loads, so a backend or karasd core gates a WSL-mapped project like main.
   const { loadWslMappedDriveStartup } =
     await import('../../wsl/filesystem/wsl-mapped-drive-startup')
   const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
@@ -67,7 +67,7 @@ export async function createOrcadProfileStateStartup(
     dataFile: profile.dataFile,
     databaseFile: profile.stateDatabaseFile,
     profileId: profile.profile.id,
-    runtime: 'orcad',
+    runtime: 'karasd',
     storageAuthority: 'runtime',
     writerIdleStopMs: orcadProfileWriterIdleStopMs()
   })
@@ -75,7 +75,7 @@ export async function createOrcadProfileStateStartup(
     backend: result.backend,
     classification: result.classification,
     authority_mode: 'sqlite-established' as const,
-    runtime: 'orcad' as const,
+    runtime: 'karasd' as const,
     migrated: result.migrated
   }
   try {

@@ -121,7 +121,7 @@ describe('backend agentStatus IPC & hook intake routing', () => {
   })
 
   it('routes live hooks, observeOnly, closedMainEffectDelegate, FIFO drop/interrupt, and main-only listVerdicts', async () => {
-    tempDir = mkdtempSync(join(tmpdir(), 'orca-backend-agent-status-'))
+    tempDir = mkdtempSync(join(tmpdir(), 'karas-backend-agent-status-'))
     ipcHandles.clear()
     ipcListeners.clear()
     windows.clear()

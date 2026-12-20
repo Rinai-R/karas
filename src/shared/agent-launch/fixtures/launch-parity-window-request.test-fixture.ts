@@ -138,14 +138,14 @@ export function windowSpawnRequest(c: WindowLaunchCase): Record<string, unknown>
     cwd,
     env: {
       ...request.agentEnv,
-      ORCA_WORKSPACE_ID: worktreeId,
+      KARAS_WORKSPACE_ID: worktreeId,
       ...(workspace.kind === 'folder'
-        ? { ORCA_PROJECT_GROUP_ID: 'pg-1', ORCA_WORKSPACE_ROOT: workspace.path }
+        ? { KARAS_PROJECT_GROUP_ID: 'pg-1', KARAS_WORKSPACE_ROOT: workspace.path }
         : {}),
-      ORCA_PANE_KEY: `${LAUNCH_TAB_ID}:${LAUNCH_LEAF_ID}`,
-      ORCA_TAB_ID: LAUNCH_TAB_ID,
-      ORCA_WORKTREE_ID: worktreeId,
-      ORCA_AGENT_LAUNCH_TOKEN: LAUNCH_TOKEN
+      KARAS_PANE_KEY: `${LAUNCH_TAB_ID}:${LAUNCH_LEAF_ID}`,
+      KARAS_TAB_ID: LAUNCH_TAB_ID,
+      KARAS_WORKTREE_ID: worktreeId,
+      KARAS_AGENT_LAUNCH_TOKEN: LAUNCH_TOKEN
     },
     command: request.command,
     launchConfig: {
@@ -178,14 +178,14 @@ export function windowSpawnRequest(c: WindowLaunchCase): Record<string, unknown>
 
 // The pane identity keys the plan names; agent hook and CLI keys vary by host and are not launch facts.
 export const IDENTITY_ENV_KEYS = [
-  'ORCA_WORKSPACE_ID',
-  'ORCA_PROJECT_GROUP_ID',
-  'ORCA_WORKSPACE_ROOT',
-  'ORCA_PANE_KEY',
-  'ORCA_TAB_ID',
-  'ORCA_WORKTREE_ID',
-  'ORCA_AGENT_LAUNCH_TOKEN',
-  'ORCA_TERMINAL_HANDLE'
+  'KARAS_WORKSPACE_ID',
+  'KARAS_PROJECT_GROUP_ID',
+  'KARAS_WORKSPACE_ROOT',
+  'KARAS_PANE_KEY',
+  'KARAS_TAB_ID',
+  'KARAS_WORKTREE_ID',
+  'KARAS_AGENT_LAUNCH_TOKEN',
+  'KARAS_TERMINAL_HANDLE'
 ] as const
 
 /** What main hands the provider for a window-lane pty:spawn request (rows 2, 5 and 6). */
@@ -195,7 +195,7 @@ export function expectedWindowProvider(
   agentEnv: Record<string, string>
 ): Record<string, unknown> {
   // main adds the terminal handle to the pane's env.
-  const env = { ...(typeof request.env === 'object' ? request.env : {}), ORCA_TERMINAL_HANDLE: '' }
+  const env = { ...(typeof request.env === 'object' ? request.env : {}), KARAS_TERMINAL_HANDLE: '' }
   return {
     command: provider.command ?? request.command,
     // main normalizes the cwd to forward slashes (resolveRuntimePath).

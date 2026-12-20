@@ -19,7 +19,7 @@ import { StructuredMailAuthority } from './structured-mail-custody'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
-const COORDINATOR = `orca_session_id:${SESSION}`
+const COORDINATOR = `karas_session_id:${SESSION}`
 
 describe('folded mail conversation-routing performance contract', () => {
   const dbs: OrchestrationDb[] = []
@@ -49,8 +49,8 @@ describe('folded mail conversation-routing performance contract', () => {
     })
     const orcaDispatch = mixed
       ? db.createDispatchContext({
-          taskId: db.createTask({ runId: run.id, spec: 'orca work' }).id,
-          assigneeHandle: 'term_orca_worker',
+          taskId: db.createTask({ runId: run.id, spec: 'karas work' }).id,
+          assigneeHandle: 'term_karas_worker',
           creator: { kind: 'terminal', handle: COORDINATOR },
           maxDepth: Number.MAX_SAFE_INTEGER
         })
@@ -59,7 +59,7 @@ describe('folded mail conversation-routing performance contract', () => {
       const useOrca = mixed && index > 0
       return db.insertMessage({
         runId: run.id,
-        from: useOrca ? 'term_orca_worker' : 'term_connector_worker',
+        from: useOrca ? 'term_karas_worker' : 'term_connector_worker',
         to: mailboxHandle,
         subject: `report ${index}`,
         body: `body ${index}`,
@@ -82,7 +82,7 @@ describe('folded mail conversation-routing performance contract', () => {
         mailboxHandle,
         dispatchId: null,
         members: messages,
-        cliCommand: 'orca',
+        cliCommand: 'karas',
         senderSnapshot: () => ({ name: 'worker', agent: null }),
         sessionId: SESSION,
         conversationPlace: boundPlace
@@ -102,7 +102,7 @@ describe('folded mail conversation-routing performance contract', () => {
         mailboxHandle,
         dispatchId: null,
         members: messages.map((message) => ({ message, followUp: undefined })),
-        cliCommand: 'orca',
+        cliCommand: 'karas',
         senderSnapshot: () => ({ name: 'worker', agent: null }),
         sessionId: SESSION,
         conversationPlace: boundPlace
@@ -128,7 +128,7 @@ describe('folded mail conversation-routing performance contract', () => {
         mailboxHandle,
         dispatchId: null,
         members: messages,
-        cliCommand: 'orca',
+        cliCommand: 'karas',
         senderSnapshot: () => ({ name: 'worker', agent: null }),
         sessionId: SESSION,
         conversationPlace: boundPlace
@@ -147,7 +147,7 @@ describe('folded mail conversation-routing performance contract', () => {
         mailboxHandle,
         dispatchId: null,
         members: messages,
-        cliCommand: 'orca',
+        cliCommand: 'karas',
         senderSnapshot: () => ({ name: 'worker', agent: null }),
         sessionId: SESSION,
         conversationPlace: () => null
@@ -200,7 +200,7 @@ describe('folded mail conversation-routing performance contract', () => {
         mailboxHandle,
         dispatchId: null,
         members: messages,
-        cliCommand: 'orca',
+        cliCommand: 'karas',
         senderSnapshot,
         sessionId: SESSION,
         conversationPlace: boundPlace
@@ -243,7 +243,7 @@ describe('folded mail conversation-routing performance contract', () => {
             getDb: () => db,
             getMessageWaiters: () => undefined,
             resolveStructuredTarget: () => ({ sessionId: SESSION, dispatchId: null }),
-            getCliCommand: () => 'orca',
+            getCliCommand: () => 'karas',
             senderSnapshot,
             conversationPlace: (_sessionId, from) => boundPlace(from),
             host: {
@@ -332,7 +332,7 @@ describe('folded mail conversation-routing performance contract', () => {
             getDb: () => db,
             getMessageWaiters: () => undefined,
             resolveStructuredTarget: () => ({ sessionId: SESSION, dispatchId: null }),
-            getCliCommand: () => 'orca',
+            getCliCommand: () => 'karas',
             senderSnapshot,
             conversationPlace: (_sessionId, from) => boundPlace(from),
             host: {
@@ -388,7 +388,7 @@ describe('folded mail conversation-routing performance contract', () => {
       const coordSession = testOrcaSessionId('11111111-1111-4111-8111-111111111111')
       const run = db.createRun({
         objective: 'historical answers perf',
-        coordinatorHandle: `orca_session_id:${coordSession}`,
+        coordinatorHandle: `karas_session_id:${coordSession}`,
         coordinatorPaneKey: null,
         coordinatorOrcaSessionId: coordSession
       })
@@ -396,7 +396,7 @@ describe('folded mail conversation-routing performance contract', () => {
       const dispatch = db.createDispatchContext({
         taskId: task.id,
         assigneeHandle: 'term_worker',
-        creator: { kind: 'terminal', handle: `orca_session_id:${coordSession}` },
+        creator: { kind: 'terminal', handle: `karas_session_id:${coordSession}` },
         maxDepth: Number.MAX_SAFE_INTEGER
       })
       const mailboxHandle = `dispatch:${dispatch.id}`
@@ -423,7 +423,7 @@ describe('folded mail conversation-routing performance contract', () => {
         mailboxHandle,
         dispatchId: dispatch.id,
         members: messages,
-        cliCommand: 'orca',
+        cliCommand: 'karas',
         senderSnapshot,
         sessionId: SESSION,
         conversationPlace: boundPlace

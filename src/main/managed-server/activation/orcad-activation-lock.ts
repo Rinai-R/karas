@@ -13,7 +13,7 @@ import {
 } from '../install/remote-install-lock-commands'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
-  ORCAD_FENCE_OWNER_FILENAME,
+  KARASD_FENCE_OWNER_FILENAME,
   posixOrcadFenceOwnedTest,
   runWithOrcadFence,
   type OrcadFence
@@ -36,7 +36,7 @@ import {
   noteOrcadActivationFailure
 } from './orcad-activation-failure-note'
 
-const ORCAD_ACTIVATION_MAX_READINESS_TIMEOUT_MS = 5 * 60_000
+const KARASD_ACTIVATION_MAX_READINESS_TIMEOUT_MS = 5 * 60_000
 
 export type OrcadActivationLockOptions = OrcadRemoteExecTarget & { remoteHome: string }
 
@@ -58,17 +58,17 @@ export function resolveOrcadActivationReadinessTimeout(
   if (
     !Number.isSafeInteger(timeout) ||
     timeout <= 0 ||
-    timeout > ORCAD_ACTIVATION_MAX_READINESS_TIMEOUT_MS
+    timeout > KARASD_ACTIVATION_MAX_READINESS_TIMEOUT_MS
   ) {
     throw new Error(
-      `orcad readiness timeout must be an integer from 1 to ${ORCAD_ACTIVATION_MAX_READINESS_TIMEOUT_MS}ms`
+      `karasd readiness timeout must be an integer from 1 to ${KARASD_ACTIVATION_MAX_READINESS_TIMEOUT_MS}ms`
     )
   }
   return timeout
 }
 
 // Tolerate brief concurrent work without stalling the lifecycle queue for a full stale window.
-const ORCAD_ACTIVATION_FENCE_WAIT_MS = 5_000
+const KARASD_ACTIVATION_FENCE_WAIT_MS = 5_000
 
 /** Report held after a brief wait; token identifies this generation for subsequent recovery proof. */
 export async function withOrcadActivationLock<T>(
@@ -85,8 +85,8 @@ export async function withOrcadActivationLock<T>(
       relayGcClaim: false,
       // Unresolved state ownership cannot become safe through age alone.
       allowStaleTakeover: false,
-      waitTimeoutMs: ORCAD_ACTIVATION_FENCE_WAIT_MS,
-      owner: { fileName: ORCAD_FENCE_OWNER_FILENAME, token }
+      waitTimeoutMs: KARASD_ACTIVATION_FENCE_WAIT_MS,
+      owner: { fileName: KARASD_FENCE_OWNER_FILENAME, token }
     })
   } catch (error) {
     if (error instanceof RemoteInstallLockBusyError) {
@@ -128,7 +128,7 @@ export async function withOrcadActivationLock<T>(
             releaseActivationFence(options, fence).then(() => clearOrcadActivationFailure(options))
       ).catch((releaseError: unknown) => {
         console.warn(
-          `[orcad] Failed to release activation lock after an error: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`
+          `[karasd] Failed to release activation lock after an error: ${releaseError instanceof Error ? releaseError.message : String(releaseError)}`
         )
       })
     }
@@ -150,7 +150,7 @@ export async function withStaleOrcadActivationRecoveryLock<T>(
     relayGcClaim: false,
     allowStaleTakeover: true,
     waitTimeoutMs: 0,
-    owner: { fileName: ORCAD_FENCE_OWNER_FILENAME, token },
+    owner: { fileName: KARASD_FENCE_OWNER_FILENAME, token },
     exitedOwner: exitedOwnLockProof(options, {
       baseDir: orcadRemoteBaseDir(options.host, options.remoteHome),
       guardsStateMutation: true
@@ -208,7 +208,7 @@ async function orphanRetainedFence(
   } catch (error) {
     // Failed orphan marking keeps the fence held until its normal stale window expires.
     console.warn(
-      `[orcad] Could not mark a retained activation fence as ownerless: ${String(error)}`
+      `[karasd] Could not mark a retained activation fence as ownerless: ${String(error)}`
     )
   }
 }
@@ -253,7 +253,7 @@ async function releaseActivationFence(
   const answer = (await execOrcadRemote(target, command)).trim()
   forgetHeldOrcadFence(fence.token)
   if (answer.endsWith('SUPERSEDED')) {
-    console.warn('[orcad] A newer run had taken this activation fence over; it was left in place.')
+    console.warn('[karasd] A newer run had taken this activation fence over; it was left in place.')
   }
 }
 
@@ -277,7 +277,7 @@ export function posixReleaseFenceCommand(
     `grep -qF ${stamp} "$ja" || mv -n "$ja" ${journalPath} 2>/dev/null; rm -f "$ja"; fi;`,
     `la=${lock}.released.$$;`,
     `if mv ${lock} "$la" 2>/dev/null; then`,
-    `if [ "$(cat "$la"/${ORCAD_FENCE_OWNER_FILENAME} 2>/dev/null)" = ${quotePosixShell(fence.token)} ]; then rm -rf "$la";`,
+    `if [ "$(cat "$la"/${KARASD_FENCE_OWNER_FILENAME} 2>/dev/null)" = ${quotePosixShell(fence.token)} ]; then rm -rf "$la";`,
     `else mv -n "$la" ${lock} 2>/dev/null; fi; fi;`,
     `rmdir ${quotePosixShell(lockRoot)} 2>/dev/null; echo RELEASED`
   ].join(' ')

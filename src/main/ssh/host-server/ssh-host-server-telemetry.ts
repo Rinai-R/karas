@@ -37,13 +37,13 @@ export function hostProps(facts: SshHostPlatformFacts | null): HostProps {
 
 export function hostServerRefusal(code: string | null): RefusalCode {
   return code
-    ? pick(SSH_HOST_SERVER_REFUSAL_VALUES, code.replace(/^orcad_migration_/u, ''), 'other')
+    ? pick(SSH_HOST_SERVER_REFUSAL_VALUES, code.replace(/^karasd_migration_/u, ''), 'other')
     : 'none'
 }
 
 export function hostServerFailure(code: string | null): FailureCode {
   return code
-    ? pick(SSH_HOST_SERVER_FAILURE_VALUES, code.replace(/^orcad_/u, ''), 'other')
+    ? pick(SSH_HOST_SERVER_FAILURE_VALUES, code.replace(/^karasd_/u, ''), 'other')
     : 'other'
 }
 

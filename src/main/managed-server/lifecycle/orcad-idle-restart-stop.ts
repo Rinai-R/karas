@@ -1,5 +1,5 @@
 /**
- * The stop half of restarting an idle orcad in place: under the host lock, recount with terminal
+ * The stop half of restarting an idle karasd in place: under the host lock, recount with terminal
  * admission closed, and stop only at zero terminals, retiring the idle daemon with it. The caller
  * wakes the slot again over its own transport (an SSH restart, or a WSL host relaunch).
  */
@@ -38,7 +38,7 @@ type RestartCounts = Pick<
   refuseOtherWork?: (census: OrcadTerminalCensus) => string | null
 }
 
-/** Stops the active orcad only if a fenced recount proves zero terminals. */
+/** Stops the active karasd only if a fenced recount proves zero terminals. */
 export async function stopIdleOrcadForRestart(
   slot: OrcadSlotOptions,
   counts: RestartCounts
@@ -73,7 +73,7 @@ async function recountThenStop(
       state: 'kept',
       reason: translate(
         'settings.recoverServer.errors.noActivatedServer',
-        'This host has no activated Orca server.'
+        'This host has no activated Karas server.'
       )
     }
   }
@@ -105,7 +105,7 @@ async function recountThenStop(
           : target.fencedManagedStop && census.chatSessions !== 0
             ? translate(
                 'settings.recoverServer.errors.unverifiedRunningChats',
-                'Orca could not verify that the server has no running chats. Retry when the host answers.'
+                'Karas could not verify that the server has no running chats. Retry when the host answers.'
               )
             : null)
       return otherWork === null ? null : { state: 'kept', reason: otherWork }
@@ -155,12 +155,12 @@ async function stopRetiringIdleDaemon(
         version: request.version,
         reason: translate(
           'settings.recoverServer.errors.daemonKeptRunning',
-          'This host’s Orca server restarted, but its terminal daemon kept running because a terminal was open at the stop, so terminals may still lack local network access.'
+          'This host’s Karas server restarted, but its terminal daemon kept running because a terminal was open at the stop, so terminals may still lack local network access.'
         )
       }
     }
     case 'unsettled':
-      // Recovery must retain the fence while orcad may still be stopping.
+      // Recovery must retain the fence while karasd may still be stopping.
       lock.retain()
       return { state: 'kept', reason: barrier.reason, mayBeStopping: true }
     case 'withdrawn':

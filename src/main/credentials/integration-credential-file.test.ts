@@ -27,7 +27,7 @@ describe('integration-credential-file async secret sealing', () => {
   let syncStore: SecretStore
 
   beforeEach(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-integration-cred-'))
+    dir = mkdtempSync(join(tmpdir(), 'karas-integration-cred-'))
     const orcadStore = createOrcadSecretStore()
     await orcadStore.prepare({
       keyDir: dir,
@@ -61,7 +61,7 @@ describe('integration-credential-file async secret sealing', () => {
             throw new Error('secrets_unavailable: encryption is unavailable')
           }
           if (mode === 'disconnected') {
-            throw new Error('Orca disconnected. Try again after it reconnects.')
+            throw new Error('Karas disconnected. Try again after it reconnects.')
           }
           if (mode === 'abort') {
             const abortError = new Error('Operation cancelled')

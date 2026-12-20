@@ -228,7 +228,7 @@ export class StoreRuntimeState {
       snapshotRoot: profileSnapshotRoot,
       fallbackSnapshotRoot: legacySnapshotRoot === profileSnapshotRoot ? null : legacySnapshotRoot
     }
-    this.orcadMigrationBlobRoot = join(dirname(this.dataFile), 'orcad-migration-blobs')
+    this.orcadMigrationBlobRoot = join(dirname(this.dataFile), 'karasd-migration-blobs')
     this.orcadTerminalRestoreHints = new OrcadTerminalRestoreHintStore(this.orcadMigrationBlobRoot)
   }
 }

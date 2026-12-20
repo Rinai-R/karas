@@ -511,7 +511,7 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     expect(afterPrune.layout.workspaces[key(1)]).not.toBe(afterForget.layout.workspaces[key(1)])
   })
 
-  it('verifies unwatched WorkspaceLayoutProjection reads against the runtime context under ORCA_LAYOUT_CACHE_ORACLE=1', async () => {
+  it('verifies unwatched WorkspaceLayoutProjection reads against the runtime context under KARAS_LAYOUT_CACHE_ORACLE=1', async () => {
     vi.resetModules()
     process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
     const { WorkspaceLayoutProjection: OracleProjection } =
@@ -597,7 +597,7 @@ describe('saved-partition-layout-cache equivalence with full loadWorkspaceLayout
     }
   })
 
-  it('runs full-recompute oracle checks when ORCA_LAYOUT_CACHE_ORACLE=1 and throws if cached state drifts', async () => {
+  it('runs full-recompute oracle checks when KARAS_LAYOUT_CACHE_ORACLE=1 and throws if cached state drifts', async () => {
     vi.resetModules()
     process.env[LAYOUT_CACHE_ORACLE_ENV] = '1'
     const { readSavedPartitionLayout: readWithOracle } =

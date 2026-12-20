@@ -26,16 +26,16 @@ export async function stageRemoteOrcadMigrationSnapshotChunk(
 ): Promise<OrcadMigrationSnapshotChunkResult> {
   const pairing = parsePairingCode(pairingCode)
   if (!pairing) {
-    throw new Error('orcad_migration_pairing_code_invalid')
+    throw new Error('karasd_migration_pairing_code_invalid')
   }
   const response = await sendSupportedMigrationRequest(
     pairing,
-    'orcad.migration.stageSnapshotChunk',
+    'karasd.migration.stageSnapshotChunk',
     request,
     options
   )
   if (!response.ok) {
-    throw new Error(`orcad_migration_snapshot_failed:${response.error.message}`)
+    throw new Error(`karasd_migration_snapshot_failed:${response.error.message}`)
   }
   return parseOrcadMigrationSnapshotChunkResult(response.result, request)
 }
@@ -47,11 +47,11 @@ export async function stageRemoteOrcadMigrationBlobChunk(
 ): Promise<OrcadMigrationBlobChunkResult> {
   const pairing = parsePairingCode(pairingCode)
   if (!pairing) {
-    throw new Error('orcad_migration_pairing_code_invalid')
+    throw new Error('karasd_migration_pairing_code_invalid')
   }
   const response = await sendSupportedMigrationRequest(
     pairing,
-    'orcad.migration.stageBlobChunk',
+    'karasd.migration.stageBlobChunk',
     request,
     options,
     false,
@@ -65,7 +65,7 @@ export async function stageRemoteOrcadMigrationBlobChunk(
     }
   )
   if (!response.ok) {
-    throw new Error(`orcad_migration_blob_failed:${response.error.message}`)
+    throw new Error(`karasd_migration_blob_failed:${response.error.message}`)
   }
   return parseOrcadMigrationBlobChunkResult(response.result, request)
 }

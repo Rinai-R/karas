@@ -38,7 +38,7 @@ const ORDERED_LAYERS: readonly {
   source: ProjectConfigSource
 }[] = [
   { key: 'builtIn', source: 'default' },
-  { key: 'orcaYaml', source: 'orca.yaml' },
+  { key: 'orcaYaml', source: 'karas.yaml' },
   { key: 'hostDefaults', source: 'host' },
   { key: 'projectOverride', source: 'project' }
 ]
@@ -58,7 +58,7 @@ function mergeMcpEntry(
   }
 }
 
-/** Resolve ProjectConfig across the 4-tier inheritance chain (project > host > orca.yaml > default),
+/** Resolve ProjectConfig across the 4-tier inheritance chain (project > host > karas.yaml > default),
  * using sparse per-name merges for collections so project overrides never clobber future host additions. */
 export function resolveProjectConfig(inputs: ProjectConfigLayerInputs): ResolvedProjectConfig {
   const mcpServers: Record<string, ProjectMcpServerOverride> = {}

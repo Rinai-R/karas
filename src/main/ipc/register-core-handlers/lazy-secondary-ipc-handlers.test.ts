@@ -8,7 +8,7 @@ import { registerLazySecondaryIpcHandlers } from './lazy-secondary-ipc-handlers'
 const handlers = vi.hoisted(() => new Map<string, (event: IpcMainInvokeEvent) => unknown>())
 
 vi.mock('electron', () => ({
-  app: { getPath: () => '/tmp/orca-test' },
+  app: { getPath: () => '/tmp/karas-test' },
   BrowserWindow: { fromWebContents: () => null },
   dialog: { showOpenDialog: async () => ({ canceled: true, filePaths: [] }) },
   ipcMain: {
@@ -17,7 +17,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-// #62078: `orca serve --supervise` can host the desktop window, so window handlers must own these channels in every mode.
+// #62078: `karas serve --supervise` can host the desktop window, so window handlers must own these channels in every mode.
 it('answers the Google setup file picker from the window handlers alone', async () => {
   registerLazySecondaryIpcHandlers(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registration and the picker never read these.

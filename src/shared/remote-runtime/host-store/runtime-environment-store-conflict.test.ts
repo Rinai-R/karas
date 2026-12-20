@@ -23,7 +23,7 @@ vi.mock('../../secure-storage/secure-file', async (importOriginal) => {
 
 let userDataPath: string
 beforeEach(() => {
-  userDataPath = mkdtempSync(join(tmpdir(), 'orca-environment-conflict-'))
+  userDataPath = mkdtempSync(join(tmpdir(), 'karas-environment-conflict-'))
 })
 afterEach(async () => {
   otherProcessSaves = undefined

@@ -53,8 +53,8 @@ export function resolveTelemetryDisableEnv(): ConsentState | null {
   if (isEnvVarTruthy('DO_NOT_TRACK')) {
     return { effective: 'disabled', reason: 'do_not_track' }
   }
-  if (isEnvVarTruthy('ORCA_TELEMETRY_DISABLED')) {
-    return { effective: 'disabled', reason: 'orca_disabled' }
+  if (isEnvVarTruthy('KARAS_TELEMETRY_DISABLED')) {
+    return { effective: 'disabled', reason: 'karas_disabled' }
   }
   return null
 }
@@ -64,7 +64,7 @@ function resolveEnvOverride(): ConsentState | null {
     getActiveManagedPolicy()?.disableTelemetry === true ||
     getActiveTeamCapabilities()?.teamPolicy?.disableTelemetry === true
   ) {
-    return { effective: 'disabled', reason: 'orca_disabled' }
+    return { effective: 'disabled', reason: 'karas_disabled' }
   }
   const disabled = resolveTelemetryDisableEnv()
   if (disabled) {
@@ -84,7 +84,7 @@ export function isConsentEnvOverridden(): boolean {
 
 export function resolveConsent(_settings: Pick<GlobalSettings, 'telemetry'>): ConsentState {
   // Telemetry transmission is permanently disabled in this local-first build.
-  return { effective: 'disabled', reason: 'orca_disabled' }
+  return { effective: 'disabled', reason: 'karas_disabled' }
 }
 
 /** Opt-in update that keeps install identity and stamps the day sharing turns on from off or pending. */

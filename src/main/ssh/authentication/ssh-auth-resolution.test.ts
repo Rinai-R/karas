@@ -30,7 +30,7 @@ afterEach(() => {
 })
 
 function makeHomeWithDefaultKeys(): string {
-  const home = mkdtempSync(join(tmpdir(), 'orca-ssh-auth-'))
+  const home = mkdtempSync(join(tmpdir(), 'karas-ssh-auth-'))
   tempDirs.push(home)
   homedirMock.mockReturnValue(home)
   mkdirSync(join(home, '.ssh'), { recursive: true })

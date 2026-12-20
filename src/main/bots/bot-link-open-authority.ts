@@ -61,7 +61,7 @@ export function assertBotLinkOpenAuthority(
     structured?.sessionId ?? chatAssigneeSessionId(row?.agentTerminalHandle ?? null)
   if (
     !dispatch ||
-    dispatch.creator_orca_session_id !== guard.leadSessionId ||
+    dispatch.creator_karas_session_id !== guard.leadSessionId ||
     !row ||
     !row.agentTerminalHandle ||
     (structured &&

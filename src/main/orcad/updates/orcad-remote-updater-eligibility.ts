@@ -3,7 +3,7 @@ import { access, constants, mkdir, readFile, realpath, rm, stat } from 'node:fs/
 import { dirname, join, resolve } from 'node:path'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
-  ORCAD_REMOTE_DIRNAME,
+  KARASD_REMOTE_DIRNAME,
   orcadPendingActivationPath,
   orcadUpdateNoticePath,
   parseOrcadServerTarballManifest,
@@ -29,10 +29,10 @@ import type {
   stageAndPreflightOrcadRelease
 } from './orcad-remote-updater-staging'
 import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
-import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
+import { KARASD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
-  ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
-  ORCAD_ACTIVATION_TRANSACTION_FILENAME
+  KARASD_ACTIVATION_TRANSACTION_DIRNAME,
+  KARASD_ACTIVATION_TRANSACTION_FILENAME
 } from '../../managed-server/activation/orcad-activation-transaction'
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
@@ -48,7 +48,7 @@ export async function probeOrcadRemoteStoreWritable(
   userDataPath: string,
   signal?: AbortSignal
 ): Promise<boolean> {
-  let candidate = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
+  let candidate = resolve(join(userDataPath, KARASD_REMOTE_DIRNAME))
   for (;;) {
     signal?.throwIfAborted()
     try {
@@ -89,13 +89,13 @@ export async function classifyStandaloneOrcadInstall(
       await readFile(join(parentDir, 'VERSION'), 'utf8')
     )
     if (manifest) {
-      await stat(join(parentDir, 'bin', 'orca-ide'))
+      await stat(join(parentDir, 'bin', 'karas-ide'))
       return manifest.runtime === 'standalone-bun' ? 'standalone-bun' : 'node-tarball'
     }
   } catch {
     // Not a base tarball; it may be a slot this profile activated.
   }
-  const remoteRoot = resolve(join(userDataPath, ORCAD_REMOTE_DIRNAME))
+  const remoteRoot = resolve(join(userDataPath, KARASD_REMOTE_DIRNAME))
   // The server resolves its own install root through links; the data root keeps its configured spelling.
   const real = (path: string): Promise<string> => realpath(path).catch(() => path)
   if ((await real(parentDir)) !== (await real(remoteRoot))) {
@@ -103,8 +103,8 @@ export async function classifyStandaloneOrcadInstall(
   }
   // A first cutover boots the candidate before the activation record is committed.
   const markers = [
-    join(remoteRoot, ORCAD_ACTIVATION_FILENAME),
-    join(remoteRoot, ORCAD_ACTIVATION_TRANSACTION_DIRNAME, ORCAD_ACTIVATION_TRANSACTION_FILENAME)
+    join(remoteRoot, KARASD_ACTIVATION_FILENAME),
+    join(remoteRoot, KARASD_ACTIVATION_TRANSACTION_DIRNAME, KARASD_ACTIVATION_TRANSACTION_FILENAME)
   ]
   for (const marker of markers) {
     if (await stat(marker).catch(() => null)) {
@@ -210,7 +210,7 @@ export async function configureOrcadRemoteUpdaterForLaunch(
 }
 
 export function defaultOrcadAppVersion(): string {
-  return process.env.ORCA_APP_VERSION ?? process.env.ORCA_VERSION ?? '0.0.0-orcad'
+  return process.env.KARAS_APP_VERSION ?? process.env.KARAS_VERSION ?? '0.0.0-karasd'
 }
 
 /** Read once at startup: the supervisor's note that the last install failed, for the client still waiting on it. */

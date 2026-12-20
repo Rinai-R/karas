@@ -261,7 +261,7 @@ function buildRecipeContext(
 ): EphemeralVmRecipeContext {
   return {
     ...context,
-    instanceId: context.instanceId ?? `orca-${randomUUID()}`,
+    instanceId: context.instanceId ?? `karas-${randomUUID()}`,
     recipeId: recipe.id,
     repoPath
   }

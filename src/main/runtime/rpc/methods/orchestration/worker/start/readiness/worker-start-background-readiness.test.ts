@@ -95,7 +95,7 @@ function answeredPromptWorker(answeredAt: number) {
 
 /** A real Dispatch whose created terminal is in its custody, as placement leaves it. */
 function startingDispatch(liveIncarnation?: string) {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-never-ready-'))
+  const directory = mkdtempSync(join(tmpdir(), 'karas-never-ready-'))
   const db = new OrchestrationDb(join(directory, 'orchestration.db'))
   cleanups.push(() => {
     db.close()

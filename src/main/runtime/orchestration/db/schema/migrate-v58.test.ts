@@ -15,7 +15,7 @@ describe('v58 dispatch creator answer delivery ids', () => {
   })
 
   function seedWithoutColumn(stamp: number) {
-    const directory = mkdtempSync(join(tmpdir(), 'orca-v58-'))
+    const directory = mkdtempSync(join(tmpdir(), 'karas-v58-'))
     directories.push(directory)
     const path = join(directory, 'orchestration.db')
     const coordinatorSessionId = testOrcaSessionId('00000001')

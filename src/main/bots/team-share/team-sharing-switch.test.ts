@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_SHARING_FLAG } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import { KARAS_CLOUD_TEAM_SHARING_FLAG } from '../../../shared/orca-profiles/orca-cloud-capabilities'
 import type { SharedBotHostsState } from '../../../shared/bots/shared-bot-hosts'
 import type { BotShare } from '../../../shared/bots/bot-team-shares'
 import {
@@ -48,20 +48,20 @@ const identity = {
 }
 const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
 
-/** The signed-in session as Orca Cloud last gave it, with the sharing flag `on`. */
+/** The signed-in session as Karas Cloud last gave it, with the sharing flag `on`. */
 function session(on: boolean) {
   return {
     accessToken: 'access',
     refreshToken: 'refresh',
     expiresAt: 2,
     identity,
-    capabilities: { flags: { [ORCA_CLOUD_TEAM_SHARING_FLAG]: on }, refreshedAt: 1 }
+    capabilities: { flags: { [KARAS_CLOUD_TEAM_SHARING_FLAG]: on }, refreshedAt: 1 }
   }
 }
 
 /** Sets the flag as a refreshed session does, and lets its listeners hear it. */
 async function flag(on: boolean | null): Promise<void> {
-  observeActiveTeamSession('/orca', profile.id, on === null ? undefined : session(on))
+  observeActiveTeamSession('/karas', profile.id, on === null ? undefined : session(on))
   await Promise.resolve()
 }
 
@@ -78,14 +78,14 @@ const share: BotShare = {
 let testSwitch: string | undefined
 const dirs: string[] = []
 beforeEach(() => {
-  testSwitch = process.env.ORCA_TEST_TEAM_SHARING
-  delete process.env.ORCA_TEST_TEAM_SHARING
-  initializeActiveTeamProfile('/orca', profile)
+  testSwitch = process.env.KARAS_TEST_TEAM_SHARING
+  delete process.env.KARAS_TEST_TEAM_SHARING
+  initializeActiveTeamProfile('/karas', profile)
 })
 afterEach(async () => {
   await flag(null)
   if (testSwitch !== undefined) {
-    process.env.ORCA_TEST_TEAM_SHARING = testSwitch
+    process.env.KARAS_TEST_TEAM_SHARING = testSwitch
   }
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -104,9 +104,9 @@ it('is off before sign-in loads, signed in without the flag, and signed out', as
 
 it('is never on by the test switch in a packaged build', () => {
   // The environment slot as it was, put back after: a test process may have none installed.
-  const slot = Symbol.for('orca.host.appEnvironment')
+  const slot = Symbol.for('karas.host.appEnvironment')
   const before = Object.getOwnPropertyDescriptor(globalThis, slot)
-  process.env.ORCA_TEST_TEAM_SHARING = '1'
+  process.env.KARAS_TEST_TEAM_SHARING = '1'
   try {
     expect(teamSharingOn()).toBe(true)
     setAppEnvironment({
@@ -125,7 +125,7 @@ it('is never on by the test switch in a packaged build', () => {
       slot,
       before ?? { value: undefined, writable: true, configurable: true }
     )
-    delete process.env.ORCA_TEST_TEAM_SHARING
+    delete process.env.KARAS_TEST_TEAM_SHARING
   }
 })
 
@@ -234,8 +234,8 @@ describe('the agents shared with this account', () => {
   })
 })
 
-it('offers sharing in a rig forced on with no Orca Cloud to answer, signed out', async () => {
-  process.env.ORCA_TEST_TEAM_SHARING = '1'
+it('offers sharing in a rig forced on with no Karas Cloud to answer, signed out', async () => {
+  process.env.KARAS_TEST_TEAM_SHARING = '1'
   const dir = mkdtempSync(join(tmpdir(), 'team-sharing-rig-'))
   dirs.push(dir)
   const { registerSharedBotHostsHandlers } = await import('../../ipc/shared-bot-hosts')
@@ -250,7 +250,7 @@ it('offers sharing in a rig forced on with no Orca Cloud to answer, signed out',
     await hosts.refresh()
     expect(await handlers.get('sharedBotHosts:list')!({})).toMatchObject({ sharing: true })
   } finally {
-    delete process.env.ORCA_TEST_TEAM_SHARING
+    delete process.env.KARAS_TEST_TEAM_SHARING
     hosts.stop()
     await hosts.flushed()
   }
@@ -306,7 +306,7 @@ describe('the agents this computer shares', () => {
       kind: 'share_resolved',
       deliveryId: 'd1',
       expiresAt: 1_800_000_060_000,
-      conversation: { source: 'orca', externalId: 'share-carol' },
+      conversation: { source: 'karas', externalId: 'share-carol' },
       shareId: 'share-carol',
       botId: 'bot-1',
       email: 'carol@example.com',

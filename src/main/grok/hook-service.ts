@@ -43,7 +43,7 @@ import {
 
 function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
-  return join(resolveGrokHomeDir(), 'hooks', 'orca-status.json')
+  return join(resolveGrokHomeDir(), 'hooks', 'karas-status.json')
 }
 
 function isSymbolicLinkSync(configPath: string): boolean {
@@ -145,7 +145,7 @@ export class GrokHookService {
       }
     }
 
-    // Empty configs mean user opt-out unless explicitly re-enabled or matched to Orca's own symlink-cleanup marker.
+    // Empty configs mean user opt-out unless explicitly re-enabled or matched to Karas's own symlink-cleanup marker.
     const configIsSymlink = isSymbolicLinkSync(configPath)
     const reinstallsOwnSymlinkCleanup =
       configIsSymlink &&

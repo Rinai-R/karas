@@ -11,8 +11,8 @@ import {
   readOrcadWindowsEncodedAnswer
 } from './orcad-remote-windows-node'
 import {
-  ORCAD_RECORD_ABSENT_MARKER as ABSENT_MARKER,
-  ORCAD_RECORD_PRESENT_MARKER as PRESENT_MARKER
+  KARASD_RECORD_ABSENT_MARKER as ABSENT_MARKER,
+  KARASD_RECORD_PRESENT_MARKER as PRESENT_MARKER
 } from '../host-state/orcad-windows-host-script'
 
 /** Callers validate the schema of present records. */
@@ -21,7 +21,7 @@ type OrcadRemoteRecordRead = { state: 'absent' } | { state: 'present'; raw: stri
 function windowsBaseDir(target: OrcadRemoteExecTarget): string {
   if (!target.remoteHome) {
     throw new Error(
-      'orcad host records on Windows need the remote home to find the pinned node.exe'
+      'karasd host records on Windows need the remote home to find the pinned node.exe'
     )
   }
   return orcadRemoteBaseDir(target.host, target.remoteHome)
@@ -50,7 +50,7 @@ export async function readBoundedOrcadRemoteRecord(
     return { state: 'absent' }
   }
   if (marker !== PRESENT_MARKER) {
-    throw new Error('orcad host record read returned no verifiable answer')
+    throw new Error('karasd host record read returned no verifiable answer')
   }
   return { state: 'present', raw: newline === -1 ? '' : output.slice(newline + 1) }
 }
@@ -72,7 +72,7 @@ async function readWindowsRecord(
   }
   const raw = readOrcadWindowsEncodedAnswer(output, PRESENT_MARKER)
   if (raw === null) {
-    throw new Error('orcad host record read returned no verifiable answer')
+    throw new Error('karasd host record read returned no verifiable answer')
   }
   return { state: 'present', raw }
 }

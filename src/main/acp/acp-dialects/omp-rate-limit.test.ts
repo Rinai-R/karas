@@ -61,7 +61,7 @@ function translateOmpTurn(options: {
 }
 
 const OMP_429_ERROR = new AcpAgentError(-32603, 'Internal error: Provider request failed', {
-  provider: 'magpie',
+  provider: 'sample-provider',
   model: 'codex/gpt-6.3-astra',
   httpStatus: 429
 })

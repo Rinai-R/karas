@@ -33,13 +33,13 @@ function assertKnownProfiles(args: TransferOrcaProfileProjectArgs, userDataPath:
   const profiles = getOrcaProfileListState(userDataPath).profiles
   const ids = new Set(profiles.map((profile) => profile.id))
   if (!ids.has(args.sourceProfileId)) {
-    throw new Error('unknown_source_orca_profile')
+    throw new Error('unknown_source_karas_profile')
   }
   if (!ids.has(args.targetProfileId)) {
-    throw new Error('unknown_target_orca_profile')
+    throw new Error('unknown_target_karas_profile')
   }
   if (args.sourceProfileId === args.targetProfileId) {
-    throw new Error('matching_orca_profile_transfer')
+    throw new Error('matching_karas_profile_transfer')
   }
 }
 

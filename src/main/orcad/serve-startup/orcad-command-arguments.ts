@@ -1,19 +1,19 @@
 import type { OrcadOptions } from './orcad-start-contract'
 import { DEFAULT_WS_PORT } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
-import { ORCAD_LOOPBACK_BIND_HOST } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
+import { KARASD_LOOPBACK_BIND_HOST } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-bind-address'
 import { getServeOptionValidationError } from '../../../shared/remote-runtime/serve-supervisor/serve-option-validation'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { WEB_CLIENT_INDEX_FILENAME } from '../../../shared/web-client/bundled-web-client-root'
 
-export const ORCAD_USAGE = `orcad — the Orca runtime served without Electron.
+export const KARASD_USAGE = `karasd — the Karas runtime served without Electron.
 
-Usage: orcad [options]
+Usage: karasd [options]
 
 Options:
   --port <n>               WebSocket port, 0-65535; 0 picks a free port.
                            Defaults to ${DEFAULT_WS_PORT}, with a fallback if unavailable.
-  --bind <ip>              Literal IP to bind (default ${ORCAD_LOOPBACK_BIND_HOST}, local only).
+  --bind <ip>              Literal IP to bind (default ${KARASD_LOOPBACK_BIND_HOST}, local only).
                            Use an SSH port-forward or a network IP for remote access.
   --pairing-address <addr> Address advertised in pairing offers when different
                            from the bind address (for example, a public hostname).
@@ -35,12 +35,12 @@ Options:
   --help, -h               Print this text and exit without starting the server.
   --reclaim-stale-lock [--yes]
                            Without starting the server, check whether this data root's
-                           instance lock belongs to an orcad that stopped (same host,
+                           instance lock belongs to an karasd that stopped (same host,
                            an earlier boot, nothing answering) and, with --yes, clear it.
 
 Environment:
-  ORCA_USER_DATA           Data directory for this instance's profile and state.
-  NODE_USE_SYSTEM_CA       Set to 0 to stop orcad from adding host OS
+  KARAS_USER_DATA           Data directory for this instance's profile and state.
+  NODE_USE_SYSTEM_CA       Set to 0 to stop karasd from adding host OS
                            certificates to its own HTTPS calls (does not
                            remove the runtime's own trust).
 `
@@ -136,7 +136,7 @@ export function resolveOrcadWebClientRoot(
   }
   const root = resolve(requested)
   if (!existsSync(join(root, WEB_CLIENT_INDEX_FILENAME))) {
-    warn(`[orcad] no ${WEB_CLIENT_INDEX_FILENAME} in ${root}; serving without the browser client`)
+    warn(`[karasd] no ${WEB_CLIENT_INDEX_FILENAME} in ${root}; serving without the browser client`)
     return undefined
   }
   return root

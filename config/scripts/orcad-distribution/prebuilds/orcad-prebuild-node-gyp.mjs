@@ -27,7 +27,7 @@ export async function nodeGypRebuild({
 }) {
   const compileGypi = join(workDir, 'prebuild-compile.gypi')
   writeFileSync(compileGypi, prebuildCompileGypi({ staticCxxRuntime }))
-  const execute = runProcess ?? (await import('@orca/process-host')).runProcessSync
+  const execute = runProcess ?? (await import('@karas/process-host')).runProcessSync
   let environment = process.env
   if (process.platform === 'win32') {
     const { initializeWindowsNativeToolchain, mergeWindowsCompilerEnvironment } =
@@ -53,7 +53,7 @@ export async function nodeGypRebuild({
     timeoutMs: null
   })
   if (result.code !== 0) {
-    throw new Error(`[orcad-prebuilds] node-gyp rebuild failed (status ${result.code})`)
+    throw new Error(`[karasd-prebuilds] node-gyp rebuild failed (status ${result.code})`)
   }
   return join(stagedDir, 'build', 'Release')
 }

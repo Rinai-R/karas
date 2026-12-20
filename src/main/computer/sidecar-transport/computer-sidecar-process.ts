@@ -1,5 +1,5 @@
-import { spawnProcess } from '@orca/process-host'
-import { forkProcess } from '@orca/process-host/fork-process'
+import { spawnProcess } from '@karas/process-host'
+import { forkProcess } from '@karas/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { dirname } from 'node:path'
@@ -52,7 +52,7 @@ const IDLE_SHUTDOWN_MS = 2 * 60_000
 function ignoreStaleChildError(): void {}
 
 export function computerSidecarMissingMessage(entryPath: string): string {
-  return `Computer use isn't available on this host: its Orca install has no computer-use sidecar (${entryPath}). On an Orca server installed before computer use shipped with it, update or reprovision the server.`
+  return `Computer use isn't available on this host: its Karas install has no computer-use sidecar (${entryPath}). On a Karas server installed before computer use shipped with it, update or reprovision the server.`
 }
 
 export class ComputerSidecarProcess {
@@ -165,7 +165,7 @@ export class ComputerSidecarProcess {
 
     const baseEnv = {
       ...process.env,
-      ORCA_COMPUTER_SIDECAR: '1',
+      KARAS_COMPUTER_SIDECAR: '1',
       [COMPUTER_SIDECAR_DEV_BUILD_ENV]:
         hasAppEnvironment() && !getAppEnvironment().isPackaged() ? '1' : '0'
     }

@@ -5,7 +5,7 @@ type GitExecOptions = Parameters<typeof gitExecFileAsync>[1]
 
 /** A per-run GIT_REFLOG_ACTION, so the HEAD reflog says which rebase run moved HEAD. */
 export function newOrcaRebaseReflogAction(): string {
-  return `rebase (orca ${randomUUID().slice(0, 8)})`
+  return `rebase (karas ${randomUUID().slice(0, 8)})`
 }
 
 /**

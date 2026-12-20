@@ -135,7 +135,7 @@ function linkedUserId(): string | undefined {
 
 describe('commitExchangedCloudSession', () => {
   beforeEach(() => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-session-commit-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'karas-session-commit-'))
     installSealing({ kind: 'os-keychain' })
     client.revokeOrcaCloudSession.mockReset()
     client.revokeOrcaCloudSession.mockResolvedValue(undefined)
@@ -428,7 +428,7 @@ describe('commitExchangedCloudSession', () => {
       commit(exchangeFor('user-b', 'b-token'), { requireSealedStorage: true })
     ).resolves.toEqual({
       status: 'refused',
-      error: "Orca can't save your sign-in on this host: the keyring uses basic_text."
+      error: "Karas can't save your sign-in on this host: the keyring uses basic_text."
     })
     expect(await revokedTokens()).toEqual(['b-token'])
     expect(linkedUserId()).toBe('user-a')
@@ -476,7 +476,7 @@ describe('commitExchangedCloudSession', () => {
       status: 'cancelled'
     })
     expect(await revokedTokens()).toEqual(['b-token'])
-    expect(warn).toHaveBeenCalledWith('[orca-account] Could not revoke an unused sign-in')
+    expect(warn).toHaveBeenCalledWith('[karas-account] Could not revoke an unused sign-in')
   })
 
   it('lets the ownership guard refuse a different account before anything is saved', async () => {
@@ -500,8 +500,8 @@ describe('commitExchangedCloudSession', () => {
   })
 
   it('persists one unexpectedSignoutEventId per revocation, clears it on sign-in, and skips it on explicit sign-out', async () => {
-    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
-    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
+    vi.stubEnv('KARAS_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('KARAS_CLOUD_CLIENT_ID', 'client-sample')
 
     const expiredExchange = { ...exchangeFor('user-a', 'a-expired'), expiresAt: 1 }
     signInAs(expiredExchange)

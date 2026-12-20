@@ -22,7 +22,7 @@ import { RpcDispatcher } from '../dispatcher'
 import { BOT_METHODS } from './bots'
 
 describe("bots.roster's paired computers", () => {
-  it("gives them to this Orca's own callers and never to a paired caller", async () => {
+  it("gives them to this Karas's own callers and never to a paired caller", async () => {
     const runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime.bots, 'roster').mockResolvedValue([])
     vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
@@ -115,7 +115,7 @@ describe("bots.roster's paired computers", () => {
       pull('dev_share', 'install_both', 'Cedar', [{ id: 'share-a', name: 'Share' }], 'shared-agent')
       pull('dev_only', 'install_only', 'Maple', [{ id: 'maple-a', name: 'Maple' }], 'shared-agent')
 
-      const coordinator = `orca_session_id:${sharedAgent.chatSessionId}`
+      const coordinator = `karas_session_id:${sharedAgent.chatSessionId}`
       const run = db.createRun({
         objective: 'Shared work',
         coordinatorHandle: coordinator,
@@ -132,7 +132,7 @@ describe("bots.roster's paired computers", () => {
       }
       // 1. Structured worker with a minted handle (session id resolves to mintedHandle via host party).
       const workerSession = parseOrcaSessionAddress(
-        'orca_session_id:33333333-3333-4333-8333-333333333333'
+        'karas_session_id:33333333-3333-4333-8333-333333333333'
       )!
       structuredWorkerIdentities.register({
         handle: mintedHandle,

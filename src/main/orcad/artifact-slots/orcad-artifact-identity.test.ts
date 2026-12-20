@@ -15,7 +15,7 @@ afterEach(() => {
 })
 
 function seedStandaloneSlot(target: string): string {
-  const dir = mkdtempSync(join(tmpdir(), 'orcad-standalone-identity-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karasd-standalone-identity-'))
   dirs.push(dir)
   for (const filename of orcadStandaloneArtifactFilenames(target, null)) {
     const filePath = join(dir, filename)
@@ -25,18 +25,18 @@ function seedStandaloneSlot(target: string): string {
   return dir
 }
 
-describe('standalone orcad artifact identity without mobile-web/manifest.json', () => {
+describe('standalone karasd artifact identity without mobile-web/manifest.json', () => {
   it('enumerates CLI, workers, native helpers, and assets when mobile-web manifest is absent', async () => {
     const dir = seedStandaloneSlot('linux-x64-glibc')
     const filenames = await listOrcadArtifactFilenames(dir)
 
-    expect(filenames).toContain('orcad')
+    expect(filenames).toContain('karasd')
     expect(filenames).toContain('out/cli/index.js')
     expect(filenames).toContain('out/package.json')
     expect(filenames).toContain('daemon-entry.js')
     expect(filenames).toContain('session-scanner-service-entry.js')
-    expect(filenames).toContain('bin/orca-terminal-host')
-    expect(filenames).toContain('bin/orca-sidecar')
+    expect(filenames).toContain('bin/karas-terminal-host')
+    expect(filenames).toContain('bin/karas-sidecar')
     expect(filenames).toContain('bin/journal-file-lock')
     expect(filenames).toContain('bin/orca-provider-exec')
     expect(filenames).toContain('ripgrep/linux-x64/rg')
@@ -47,11 +47,11 @@ describe('standalone orcad artifact identity without mobile-web/manifest.json', 
     const dir = seedStandaloneSlot('win32-x64')
     const filenames = await listOrcadArtifactFilenames(dir)
 
-    expect(filenames).toContain('orcad.exe')
+    expect(filenames).toContain('karasd.exe')
     expect(filenames).toContain('windows-process-tree.node')
     expect(filenames).toContain('windows-security.node')
     expect(filenames).toContain('windows-registry.node')
-    expect(filenames).toContain('bin/orca.exe')
+    expect(filenames).toContain('bin/karas.exe')
     expect(filenames).toContain('bin/conpty/conpty.dll')
     expect(filenames).toContain('bin/conpty/OpenConsole.exe')
   })

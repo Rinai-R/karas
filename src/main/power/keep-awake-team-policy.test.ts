@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession
@@ -8,7 +8,7 @@ import {
 import { AgentAwakeService } from './agent-awake-service'
 import { isKeepAwakeBlockedByTeam } from './keep-awake-team-policy'
 
-const ROOT = '/orca-keep-awake-policy-test'
+const ROOT = '/karas-keep-awake-policy-test'
 
 function setTeamKeepAwakeFlag(allowed: boolean | undefined): void {
   const cloud = {
@@ -28,7 +28,7 @@ function setTeamKeepAwakeFlag(allowed: boolean | undefined): void {
     capabilities: {
       flags: {
         team_settings: true,
-        ...(allowed === undefined ? {} : { [ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake]: allowed })
+        ...(allowed === undefined ? {} : { [KARAS_CLOUD_TEAM_POLICY_FLAGS.keepAwake]: allowed })
       },
       teamPolicy: { orgIds: ['org_1'] },
       refreshedAt: 1

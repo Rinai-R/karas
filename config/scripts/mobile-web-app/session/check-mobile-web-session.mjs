@@ -28,9 +28,9 @@ function parseCliArgs(argv) {
   const options = {
     bundleDir: join(projectDir, 'out', 'mobile-web'),
     scenarios: null,
-    artifactsDir: process.env.ORCA_MOBILE_WEB_CHECK_ARTIFACTS_DIR ?? null,
-    browser: process.env.ORCA_MOBILE_WEB_CHECK_BROWSER ?? 'webkit',
-    executablePath: process.env.ORCA_MOBILE_WEB_CHECK_EXECUTABLE ?? null
+    artifactsDir: process.env.KARAS_MOBILE_WEB_CHECK_ARTIFACTS_DIR ?? null,
+    browser: process.env.KARAS_MOBILE_WEB_CHECK_BROWSER ?? 'webkit',
+    executablePath: process.env.KARAS_MOBILE_WEB_CHECK_EXECUTABLE ?? null
   }
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]

@@ -43,7 +43,7 @@ export async function openWslHostAutomationApi(
   const environment = await bounded(resolveEnvironment(userDataPath, environmentId))
   const pairing = parsePairingCode(encodePairingOffer(getPreferredPairingOffer(environment)))
   if (!pairing) {
-    throw new Error('orcad_migration_pairing_code_invalid')
+    throw new Error('karasd_migration_pairing_code_invalid')
   }
   const options = {
     ...(environment.runtimeId ? { expectedRuntimeId: environment.runtimeId } : {}),

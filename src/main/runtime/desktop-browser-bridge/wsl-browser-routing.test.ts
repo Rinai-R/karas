@@ -5,8 +5,8 @@ import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/cli-agent-caller-capability'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { KARASD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { KARASD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { orcadClientPageCommand } from '../../orcad/browser-providers/orcad-client-page-commands'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../browser-host/leases/browser-host-capability-selection'
@@ -174,13 +174,13 @@ describe('WSL managed host browser routing (#52523)', () => {
   it('enables the desktop browser bridge only on managed SSH hosts, never WSL or user-started servers', () => {
     expect(
       isManagedDesktopBrowserBridgeHostEnv({
-        [ORCAD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.orca/orcad'
+        [KARASD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.karas/karasd'
       })
     ).toBe(true)
     expect(
       isManagedDesktopBrowserBridgeHostEnv({
-        [ORCAD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.orca/orcad',
-        [ORCAD_WSL_HOST_ENV]: '1'
+        [KARASD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.karas/karasd',
+        [KARASD_WSL_HOST_ENV]: '1'
       })
     ).toBe(false)
     expect(isManagedDesktopBrowserBridgeHostEnv({})).toBe(false)
@@ -189,8 +189,8 @@ describe('WSL managed host browser routing (#52523)', () => {
   it('serves local WSL CLI browser commands through a connected volunteer desktop before any tab is opened', async () => {
     setDesktopBrowserBridgeHostEnabled(
       isManagedDesktopBrowserBridgeHostEnv({
-        [ORCAD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.orca/orcad',
-        [ORCAD_WSL_HOST_ENV]: '1'
+        [KARASD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.karas/karasd',
+        [KARASD_WSL_HOST_ENV]: '1'
       })
     )
     installEngineFreeOrcadCommands()
@@ -323,7 +323,7 @@ describe('WSL managed host browser routing (#52523)', () => {
   it('preserves managed SSH bridge refusals when disabled and forwards when attached', async () => {
     setDesktopBrowserBridgeHostEnabled(
       isManagedDesktopBrowserBridgeHostEnv({
-        [ORCAD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.orca/orcad'
+        [KARASD_MANAGED_ACTIVATION_ROOT_ENV]: '/home/user/.karas/karasd'
       })
     )
     installEngineFreeOrcadCommands()

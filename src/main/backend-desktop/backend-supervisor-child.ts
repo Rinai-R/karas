@@ -1,4 +1,4 @@
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
@@ -78,7 +78,7 @@ export function spawnBackendChild(args: {
       (bridge as unknown as UtilityProcess)
     : utilityProcess.fork(entry, [], {
         serviceName: BACKEND_UTILITY_PROCESS_NAME,
-        // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches ORCAD_RUNTIME_V8_FLAGS).
+        // Cap V8 young-gen semi-spaces via --js-flags (Electron utilityProcess ignores bare V8 flags): 4 MB for usage, 8 MB for runtime (matches KARASD_RUNTIME_V8_FLAGS).
         execArgv: [
           args.role === 'usage'
             ? '--js-flags=--max-semi-space-size=4'

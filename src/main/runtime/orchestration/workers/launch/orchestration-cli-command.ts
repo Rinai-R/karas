@@ -17,19 +17,19 @@ import {
   structuredWorkerSession
 } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 
-export type OrchestrationCliCommand = 'orca' | 'orca-dev' | 'orca-ide'
+export type OrchestrationCliCommand = 'karas' | 'karas-dev' | 'karas-ide'
 
-/** Dev builds run the CLI as `orca-dev`; a packaged app, or a process with no app, must not advertise it. */
+/** Dev builds run the CLI as `karas-dev`; a packaged app, or a process with no app, must not advertise it. */
 export function runtimeOrchestrationCliCommand(): OrchestrationCliCommand | undefined {
-  return hasAppEnvironment() && !getAppEnvironment().isPackaged() ? 'orca-dev' : undefined
+  return hasAppEnvironment() && !getAppEnvironment().isPackaged() ? 'karas-dev' : undefined
 }
 
 function nativeHostOrchestrationCliCommand(
   hostPlatform: NodeJS.Platform = process.platform,
   skipLinuxRename: boolean = skipsLinuxOrcaCliRename(false)
-): 'orca' | 'orca-ide' {
-  // GNOME's screen reader installs `/usr/bin/orca` on Linux desktops; headless Linux servers keep `orca`.
-  return hostPlatform === 'linux' && !skipLinuxRename ? 'orca-ide' : 'orca'
+): 'karas' | 'karas-ide' {
+  // GNOME's screen reader installs `/usr/bin/karas` on Linux desktops; headless Linux servers keep `karas`.
+  return hostPlatform === 'linux' && !skipLinuxRename ? 'karas-ide' : 'karas'
 }
 
 /** What a local, non-WSL terminal is told to run; a structured session is always one. */
@@ -54,13 +54,13 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   skipLinuxRename?: boolean
 }): OrchestrationCliCommand {
   if (args.connectionId) {
-    return 'orca'
+    return 'karas'
   }
   if (args.runtimeCliCommand) {
     return args.runtimeCliCommand
   }
   if (args.isWsl === true) {
-    return 'orca-ide'
+    return 'karas-ide'
   }
   const hostCliCommand = nativeHostOrchestrationCliCommand(args.hostPlatform, args.skipLinuxRename)
   if (args.isWsl !== null && args.isWsl !== undefined) {
@@ -68,11 +68,11 @@ export function resolveTerminalOrchestrationCliCommand(args: {
   }
   const projectRuntime = args.getProjectRuntime?.()
   if (projectRuntime?.status === 'resolved' && projectRuntime.runtime.kind === 'wsl') {
-    return 'orca-ide'
+    return 'karas-ide'
   }
 
   const worktreePath = splitWorktreeIdForFilesystem(args.worktreeId)?.worktreePath
-  return worktreePath && isWslUncPath(worktreePath) ? 'orca-ide' : hostCliCommand
+  return worktreePath && isWslUncPath(worktreePath) ? 'karas-ide' : hostCliCommand
 }
 
 export type OrchestrationCliTarget = {
@@ -200,13 +200,13 @@ export function resolveRuntimeTerminalOrchestrationCliTarget(
   const terminalAgent = pty.foregroundAgent ?? pty.launchAgent ?? pty.launchCommandAgent
   return {
     cliCommand,
-    // Native means this host, not SSH or WSL; dev builds name every pane orca-dev, so WSL is resolved without it.
+    // Native means this host, not SSH or WSL; dev builds name every pane karas-dev, so WSL is resolved without it.
     runsOnNativeWindows:
       process.platform === 'win32' &&
       !pty.connectionId &&
-      (cliCommand === 'orca-dev'
+      (cliCommand === 'karas-dev'
         ? resolveTerminalOrchestrationCliCommand(terminal)
-        : cliCommand) === 'orca',
+        : cliCommand) === 'karas',
     ...(terminalAgent
       ? { agent: terminalAgent, runsInAntigravity: terminalAgent === 'antigravity' }
       : {})

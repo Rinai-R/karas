@@ -6,13 +6,13 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
-import { runProcessSync } from '@orca/process-host'
+import { runProcessSync } from '@karas/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
 import {
-  ORCAD_PROFILE_PREFLIGHT_FLAG,
+  KARASD_PROFILE_PREFLIGHT_FLAG,
   parseOrcadProfilePreflight
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-profile-preflight.ts'
-import { ORCAD_SERVER_ENTRY_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { KARASD_SERVER_ENTRY_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 
 async function initializeFixture(directory, databasePath, profileId) {
@@ -90,8 +90,8 @@ export async function smokeProfileStateWorkers(outDir, { timeoutMs = 30_000, run
     const nonce = randomUUID()
     const result = runProcessSync({
       program: runtimePath,
-      args: [join(outDir, ORCAD_SERVER_ENTRY_FILENAME), ORCAD_PROFILE_PREFLIGHT_FLAG, nonce],
-      env: { ...process.env, ORCA_BACKGROUND_LAUNCH: '1' },
+      args: [join(outDir, KARASD_SERVER_ENTRY_FILENAME), KARASD_PROFILE_PREFLIGHT_FLAG, nonce],
+      env: { ...process.env, KARAS_BACKGROUND_LAUNCH: '1' },
       timeoutMs,
       maxOutputBytes: 64 * 1024
     })
@@ -106,7 +106,7 @@ export async function smokeProfileStateWorkers(outDir, { timeoutMs = 30_000, run
     })
     return
   }
-  const directory = mkdtempSync(join(tmpdir(), 'orca-profile-worker-smoke-'))
+  const directory = mkdtempSync(join(tmpdir(), 'karas-profile-worker-smoke-'))
   const databasePath = join(directory, 'profile.db')
   const targetPath = join(directory, 'backup.db')
   const profileId = 'build-smoke'

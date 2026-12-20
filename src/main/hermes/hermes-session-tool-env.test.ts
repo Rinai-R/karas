@@ -14,17 +14,17 @@ import {
 const execFileAsync = promisify(execFile)
 
 let home: string
-const file = () => join(home, 'orca-sessions', 'local-abc.json')
+const file = () => join(home, 'karas-sessions', 'local-abc.json')
 const publish = (token: string, live: () => boolean, bot?: { agentVersion?: string }) =>
   publishHermesSessionToolEnv({
     env: { HERMES_HOME: home },
     providerSessionId: 'local-abc',
-    values: { ORCA_AGENT_SESSION_TOOL_TOKEN: token },
+    values: { KARAS_AGENT_SESSION_TOOL_TOKEN: token },
     live,
     mustReach: bot !== undefined,
     ...(bot?.agentVersion ? { agentVersion: bot.agentVersion } : {})
   })
-const sessionsDir = () => join(home, 'orca-sessions')
+const sessionsDir = () => join(home, 'karas-sessions')
 // This test process stands in for the gateway: alive, and named by the profile's pid file.
 const markGateway = async (generation: string) => {
   await writeFile(join(home, 'gateway.pid'), JSON.stringify({ pid: process.pid }))
@@ -73,10 +73,10 @@ const writeMark = (name: string, generation: string) =>
   writeFile(join(sessionsDir(), `.loaded-${name}`), generation)
 
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'orca-hermes-session-env-'))
-  await mkdir(join(home, 'plugins', 'orca-status'), { recursive: true })
-  await writeFile(join(home, 'plugins', 'orca-status', '__init__.py'), getPluginInitSource())
-  await writeFile(join(home, 'config.yaml'), 'plugins:\n  enabled: [orca-status]\n')
+  home = await mkdtemp(join(tmpdir(), 'karas-hermes-session-env-'))
+  await mkdir(join(home, 'plugins', 'karas-status'), { recursive: true })
+  await writeFile(join(home, 'plugins', 'karas-status', '__init__.py'), getPluginInitSource())
+  await writeFile(join(home, 'config.yaml'), 'plugins:\n  enabled: [karas-status]\n')
 })
 
 afterEach(async () => {
@@ -93,7 +93,7 @@ describe('publishHermesSessionToolEnv', () => {
     await publish('late-old', () => oldLive)
     await withdrawOld()
     expect(JSON.parse(await readFile(file(), 'utf-8'))).toEqual({
-      ORCA_AGENT_SESSION_TOOL_TOKEN: 'new'
+      KARAS_AGENT_SESSION_TOOL_TOKEN: 'new'
     })
 
     await withdrawNew()
@@ -118,7 +118,7 @@ describe('publishHermesSessionToolEnv', () => {
     await markGateway(HERMES_PLUGIN_GENERATION)
     await writeFile(
       join(home, 'config.yaml'),
-      'plugins:\n  enabled: [orca-status]\n  disabled: [orca-status]\n'
+      'plugins:\n  enabled: [karas-status]\n  disabled: [karas-status]\n'
     )
     await expect(publish('bot', () => true, {})).rejects.toMatchObject({
       reason: 'botToolsNeedStatusHooks'
@@ -179,19 +179,19 @@ describe('publishHermesSessionToolEnv', () => {
     })
   })
 
-  it('isolates per-session ORCA_CHAT_SCRATCH_DIR and inline visuals prompt sections in Python', async () => {
+  it('isolates per-session KARAS_CHAT_SCRATCH_DIR and inline visuals prompt sections in Python', async () => {
     expect(HERMES_SESSION_ENV_NAMES).toEqual([
-      'ORCA_AGENT_SESSION_TOOL_TOKEN',
-      'ORCA_CLI_COMMAND',
-      'ORCA_CHAT_SCRATCH_DIR'
+      'KARAS_AGENT_SESSION_TOOL_TOKEN',
+      'KARAS_CLI_COMMAND',
+      'KARAS_CHAT_SCRATCH_DIR'
     ])
     const withdrawA = await publishHermesSessionToolEnv({
       env: { HERMES_HOME: home },
       providerSessionId: 'chat-a',
       values: {
-        ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-a',
-        ORCA_CLI_COMMAND: '/bin/orca',
-        ORCA_CHAT_SCRATCH_DIR: '/scratch/a',
+        KARAS_AGENT_SESSION_TOOL_TOKEN: 'tok-a',
+        KARAS_CLI_COMMAND: '/bin/karas',
+        KARAS_CHAT_SCRATCH_DIR: '/scratch/a',
         orcaVisualsPrompt: '## Inline visuals\nUse /scratch/a'
       },
       live: () => true,
@@ -201,19 +201,19 @@ describe('publishHermesSessionToolEnv', () => {
       env: { HERMES_HOME: home },
       providerSessionId: 'chat-b',
       values: {
-        ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-b',
-        ORCA_CLI_COMMAND: '/bin/orca',
-        ORCA_CHAT_SCRATCH_DIR: null
+        KARAS_AGENT_SESSION_TOOL_TOKEN: 'tok-b',
+        KARAS_CLI_COMMAND: '/bin/karas',
+        KARAS_CHAT_SCRATCH_DIR: null
       },
       live: () => true,
       mustReach: false
     })
     await writeFile(join(sessionsDir(), 'closed-bot.json'), JSON.stringify({ orcaBot: '1' }))
     try {
-      const pluginFile = join(home, 'plugins', 'orca-status', '__init__.py')
+      const pluginFile = join(home, 'plugins', 'karas-status', '__init__.py')
       const script = [
         'import importlib.util, json, os, sys, types',
-        'spec = importlib.util.spec_from_file_location("orca_status", sys.argv[1])',
+        'spec = importlib.util.spec_from_file_location("karas_status", sys.argv[1])',
         'mod = importlib.util.module_from_spec(spec)',
         'spec.loader.exec_module(mod)',
         'state = {}',
@@ -233,14 +233,14 @@ describe('publishHermesSessionToolEnv', () => {
         '    "mark_exists_after_prompt_error": mark_exists_after_prompt_error,',
         '    "env_a": state["env_fn"]("chat-a"),',
         '    "env_b": state["env_fn"]("chat-b"),',
-        '    "env_non_orca": state["env_fn"]("plain-cli"),',
+        '    "env_non_karas": state["env_fn"]("plain-cli"),',
         '    "env_closed_bot": state["env_fn"]("closed-bot"),',
         '    "prompt_a_proxy": state["prompt_fn"](mp({"session_id": "chat-a"})),',
         '    "prompt_a_dict": state["prompt_fn"]({"session_id": "chat-a"}),',
         '    "prompt_non_mapping": state["prompt_fn"](None),',
         '    "prompt_compacted": state["prompt_fn"](mp({"session_id": "compacted-1", "conversation_id": "chat-a"})),',
         '    "prompt_b": state["prompt_fn"](mp({"session_id": "chat-b", "conversation_id": "chat-a"})),',
-        '    "prompt_non_orca": state["prompt_fn"](mp({"session_id": "plain-cli"})),',
+        '    "prompt_non_karas": state["prompt_fn"](mp({"session_id": "plain-cli"})),',
         '    "prompt_closed_bot": state["prompt_fn"](mp({"session_id": "closed-bot", "conversation_id": "chat-a"}))',
         '}))'
       ].join('\n')
@@ -274,33 +274,37 @@ describe('publishHermesSessionToolEnv', () => {
       const [pythonBin, ...pythonArgs] = interpreter
       const { stdout } = await execFileAsync(pythonBin, [...pythonArgs, '-c', script, pluginFile])
       expect(JSON.parse(stdout)).toEqual({
-        env_names: ['ORCA_AGENT_SESSION_TOOL_TOKEN', 'ORCA_CLI_COMMAND', 'ORCA_CHAT_SCRATCH_DIR'],
-        prompt_id: 'orca.inline-visuals',
+        env_names: [
+          'KARAS_AGENT_SESSION_TOOL_TOKEN',
+          'KARAS_CLI_COMMAND',
+          'KARAS_CHAT_SCRATCH_DIR'
+        ],
+        prompt_id: 'karas.inline-visuals',
         mark_exists_after_prompt_error: true,
         env_a: {
-          ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-a',
-          ORCA_CLI_COMMAND: '/bin/orca',
-          ORCA_CHAT_SCRATCH_DIR: '/scratch/a'
+          KARAS_AGENT_SESSION_TOOL_TOKEN: 'tok-a',
+          KARAS_CLI_COMMAND: '/bin/karas',
+          KARAS_CHAT_SCRATCH_DIR: '/scratch/a'
         },
         env_b: {
-          ORCA_AGENT_SESSION_TOOL_TOKEN: 'tok-b',
-          ORCA_CLI_COMMAND: '/bin/orca',
-          ORCA_CHAT_SCRATCH_DIR: null
+          KARAS_AGENT_SESSION_TOOL_TOKEN: 'tok-b',
+          KARAS_CLI_COMMAND: '/bin/karas',
+          KARAS_CHAT_SCRATCH_DIR: null
         },
-        env_non_orca: {
-          ORCA_AGENT_SESSION_TOOL_TOKEN: null,
-          ORCA_CHAT_SCRATCH_DIR: null
+        env_non_karas: {
+          KARAS_AGENT_SESSION_TOOL_TOKEN: null,
+          KARAS_CHAT_SCRATCH_DIR: null
         },
         env_closed_bot: {
-          ORCA_AGENT_SESSION_TOOL_TOKEN: null,
-          ORCA_CHAT_SCRATCH_DIR: null
+          KARAS_AGENT_SESSION_TOOL_TOKEN: null,
+          KARAS_CHAT_SCRATCH_DIR: null
         },
         prompt_a_proxy: '## Inline visuals\nUse /scratch/a',
         prompt_a_dict: '## Inline visuals\nUse /scratch/a',
         prompt_non_mapping: '',
         prompt_compacted: '## Inline visuals\nUse /scratch/a',
         prompt_b: '',
-        prompt_non_orca: '',
+        prompt_non_karas: '',
         prompt_closed_bot: ''
       })
     } finally {

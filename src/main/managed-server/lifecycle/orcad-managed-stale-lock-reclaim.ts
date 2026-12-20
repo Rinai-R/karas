@@ -3,17 +3,17 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
-  ORCAD_RECLAIM_STALE_LOCK_FLAG,
-  ORCAD_STALE_LOCK_DATA_ROOT_FLAG,
-  ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG
+  KARASD_RECLAIM_STALE_LOCK_FLAG,
+  KARASD_STALE_LOCK_DATA_ROOT_FLAG,
+  KARASD_STALE_LOCK_EXPECT_NONCE_FLAG
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import type {
   OrcadManagedStaleLockReclaimRequest,
   OrcadManagedStaleLockReclaimResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
-  ORCAD_LAUNCHER_FILENAME,
-  ORCAD_SERVER_ENTRY_FILENAME
+  KARASD_LAUNCHER_FILENAME,
+  KARASD_SERVER_ENTRY_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { withOrcadActivationLock } from '../activation/orcad-activation-lock'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
@@ -25,7 +25,7 @@ import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recover
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { translateMain } from '../../i18n/main-i18n'
 
@@ -52,8 +52,8 @@ const ReclaimAnswerSchema = lazyZodSchema(() =>
   })
 )
 
-const RECLAIM_UNSUPPORTED_SENTINEL = 'ORCA_STALE_LOCK_RECLAIM_UNSUPPORTED'
-const RECLAIM_UNPINNED_SENTINEL = 'ORCA_STALE_LOCK_RECLAIM_UNPINNED'
+const RECLAIM_UNSUPPORTED_SENTINEL = 'KARAS_STALE_LOCK_RECLAIM_UNSUPPORTED'
+const RECLAIM_UNPINNED_SENTINEL = 'KARAS_STALE_LOCK_RECLAIM_UNPINNED'
 
 type ReclaimAnswer = Omit<z.infer<typeof ReclaimAnswerSchema>, 'status'> & {
   status: z.infer<typeof ReclaimStatusSchema>
@@ -78,7 +78,7 @@ export async function runManagedOrcadStaleLockReclaim(
         return unsupported(
           translateMain(
             'settings.recoverServer.errors.noStaleLockRecovery',
-            'This host’s Orca server has no stale-lock recovery.'
+            'This host’s Karas server has no stale-lock recovery.'
           )
         )
       }
@@ -96,7 +96,7 @@ export async function runManagedOrcadStaleLockReclaim(
         })
       )
       if (ran.status === 'unsupported') {
-        const lockPath = joinRemotePath(slot.host, slot.userDataDir, ORCAD_LOCK_FILE_NAME)
+        const lockPath = joinRemotePath(slot.host, slot.userDataDir, KARASD_LOCK_FILE_NAME)
         return { status: 'unsupported', message: ran.message, lockPath }
       }
       if (ran.status === 'unpinned') {
@@ -135,7 +135,7 @@ async function restartAfterReclaim(
         ? wake.reason
         : translateMain(
             'settings.recoverServer.errors.clearedButDidNotStartOutcome',
-            'The lock was cleared, but this host’s Orca server did not start ({{outcome}}); reconnect to start it.',
+            'The lock was cleared, but this host’s Karas server did not start ({{outcome}}); reconnect to start it.',
             { outcome: wake.outcome }
           )
     }
@@ -145,7 +145,7 @@ async function restartAfterReclaim(
     // Still return a result so callers can reconnect and clear stale notes.
     return translateMain(
       'settings.recoverServer.errors.clearedButDidNotStartDetail',
-      'The lock was cleared, but this host’s Orca server did not start: {{detail}}',
+      'The lock was cleared, but this host’s Karas server did not start: {{detail}}',
       { detail: errorMessage(error) }
     )
   }
@@ -162,28 +162,28 @@ async function runOnActiveSlot(
       status: 'unsupported',
       message: translateMain(
         'settings.recoverServer.errors.noActivatedServer',
-        'This host has no activated Orca server.'
+        'This host has no activated Karas server.'
       )
     }
   }
   const slotDir = orcadSlotDir(slot, active)
-  const standalone = joinRemotePath(slot.host, slotDir, 'orcad')
-  const entry = joinRemotePath(slot.host, slotDir, ORCAD_LAUNCHER_FILENAME)
-  const bundle = joinRemotePath(slot.host, slotDir, ORCAD_SERVER_ENTRY_FILENAME)
+  const standalone = joinRemotePath(slot.host, slotDir, 'karasd')
+  const entry = joinRemotePath(slot.host, slotDir, KARASD_LAUNCHER_FILENAME)
+  const bundle = joinRemotePath(slot.host, slotDir, KARASD_SERVER_ENTRY_FILENAME)
   const confirm = request.yes
-    ? ` ${ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG} ${quotePosixShell(request.expectNonce)} --yes`
+    ? ` ${KARASD_STALE_LOCK_EXPECT_NONCE_FLAG} ${quotePosixShell(request.expectNonce)} --yes`
     : ''
   // Check support first: old slots might start serving or reclaim an unapproved replacement lock.
   const command =
     `if [ -x ${quotePosixShell(standalone)} ]; then ` +
     `unset BUN_BE_BUN BUN_OPTIONS; ` +
-    `${quotePosixShell(standalone)} ${ORCAD_RECLAIM_STALE_LOCK_FLAG} ` +
-    `${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} ${quotePosixShell(slot.userDataDir)} --json${confirm}; ` +
-    `elif grep -qF -- ${quotePosixShell(ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG)} ${quotePosixShell(bundle)} 2>/dev/null; then ` +
+    `${quotePosixShell(standalone)} ${KARASD_RECLAIM_STALE_LOCK_FLAG} ` +
+    `${KARASD_STALE_LOCK_DATA_ROOT_FLAG} ${quotePosixShell(slot.userDataDir)} --json${confirm}; ` +
+    `elif grep -qF -- ${quotePosixShell(KARASD_STALE_LOCK_EXPECT_NONCE_FLAG)} ${quotePosixShell(bundle)} 2>/dev/null; then ` +
     `${selectOrcadSlotRuntimeCommand(slot.host, slotDir, '')} && ` +
-    `"$orcad_runtime" ${quotePosixShell(entry)} ${ORCAD_RECLAIM_STALE_LOCK_FLAG} ` +
-    `${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} ${quotePosixShell(slot.userDataDir)} --json${confirm}; ` +
-    `elif grep -qF -- ${quotePosixShell(ORCAD_RECLAIM_STALE_LOCK_FLAG)} ${quotePosixShell(bundle)} 2>/dev/null; then ` +
+    `"$karasd_runtime" ${quotePosixShell(entry)} ${KARASD_RECLAIM_STALE_LOCK_FLAG} ` +
+    `${KARASD_STALE_LOCK_DATA_ROOT_FLAG} ${quotePosixShell(slot.userDataDir)} --json${confirm}; ` +
+    `elif grep -qF -- ${quotePosixShell(KARASD_RECLAIM_STALE_LOCK_FLAG)} ${quotePosixShell(bundle)} 2>/dev/null; then ` +
     `echo ${RECLAIM_UNPINNED_SENTINEL}; else echo ${RECLAIM_UNSUPPORTED_SENTINEL}; fi`
   let output: string
   try {
@@ -200,7 +200,7 @@ async function runOnActiveSlot(
     return unsupported(
       translateMain(
         'settings.recoverServer.errors.predatesRecovery',
-        'This host’s Orca server predates the stale-lock recovery.'
+        'This host’s Karas server predates the stale-lock recovery.'
       )
     )
   }
@@ -209,7 +209,7 @@ async function runOnActiveSlot(
       status: 'unpinned',
       message: translateMain(
         'settings.recoverServer.errors.serverTooOld',
-        'This host’s Orca server is too old for Orca to clear the lock from here.'
+        'This host’s Karas server is too old for Karas to clear the lock from here.'
       )
     }
   }
@@ -220,7 +220,7 @@ async function runOnActiveSlot(
         status: 'no-answer',
         message: translateMain(
           'settings.recoverServer.errors.unreadableAnswer',
-          'This host’s Orca server gave no answer Orca understands to the stale-lock check.'
+          'This host’s Karas server gave no answer Karas understands to the stale-lock check.'
         )
       }
 }

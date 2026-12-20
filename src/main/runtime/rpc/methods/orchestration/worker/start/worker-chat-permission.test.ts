@@ -33,7 +33,7 @@ const ADDRESS = formatOrcaSessionAddress(SESSION)
 const WORKSPACE = 'repo::worktree'
 const TEAMMATE: BotRequestAsker = {
   kind: 'person',
-  source: 'orca',
+  source: 'karas',
   userId: 'acct-teammate-1',
   name: 'Teammate',
   workspaceId: null,
@@ -220,14 +220,14 @@ it.each<Case>([
     switchAfterStart: true
   },
   {
-    name: 'a paired Orca outside a chat lineage',
+    name: 'a paired Karas outside a chat lineage',
     worker: 'codex',
     global: 'full-access',
     expected: 'full-access',
     caller: 'peer'
   },
   {
-    name: "a paired Orca's chat-lineage start from a saved full-access chat",
+    name: "a paired Karas's chat-lineage start from a saved full-access chat",
     saved: 'full-access',
     worker: 'codex',
     global: 'full-access',
@@ -235,7 +235,7 @@ it.each<Case>([
     caller: 'peer-lineage'
   },
   {
-    name: "a paired Orca's chat-lineage start under global Ask",
+    name: "a paired Karas's chat-lineage start under global Ask",
     saved: 'full-access',
     worker: 'codex',
     global: 'ask',
@@ -243,7 +243,7 @@ it.each<Case>([
     caller: 'peer-lineage'
   },
   {
-    name: "a paired Orca's retry of a chat-lineage worker without the lineage claim",
+    name: "a paired Karas's retry of a chat-lineage worker without the lineage claim",
     saved: 'full-access',
     worker: 'codex',
     global: 'full-access',
@@ -251,7 +251,7 @@ it.each<Case>([
     caller: 'peer-retry'
   },
   {
-    name: "a paired Orca's follow-up of a chat-lineage worker without the lineage claim",
+    name: "a paired Karas's follow-up of a chat-lineage worker without the lineage claim",
     saved: 'full-access',
     worker: 'codex',
     global: 'full-access',
@@ -379,7 +379,7 @@ it.each<Case>([
   const from = peer?.address ?? (scenario.caller === 'terminal' ? 'term_coord' : ADDRESS)
   // Only the first start of a paired lineage carries its claim; a retry or follow-up does not.
   const claimed = peer && scenario.caller !== 'peer' ? { chatLineage: true as const } : {}
-  // A paired Orca has no workspace here to call current; it names one.
+  // A paired Karas has no workspace here to call current; it names one.
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
     const started = startWorker(

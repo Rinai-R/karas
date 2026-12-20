@@ -18,14 +18,14 @@ import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 
 const header = (agentName: string) =>
-  `<!-- Orca writes this file for ${agentName} chats in this folder; edits are replaced. -->`
+  `<!-- Karas writes this file for ${agentName} chats in this folder; edits are replaced. -->`
 
-const BLOCK_START = '<!-- orca:begin -->'
-const BLOCK_END = '<!-- orca:end -->'
+const BLOCK_START = '<!-- karas:begin -->'
+const BLOCK_END = '<!-- karas:end -->'
 
-/** Orca's own file is replaced whole; a file the user wrote keeps their text and gets Orca's block. */
+/** Karas's own file is replaced whole; a file the user wrote keeps their text and gets Karas's block. */
 function withOrcaText(existing: string | null, rawText: string, agentName: string): string {
-  const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
+  const text = rawText.replace(/<!--\s*karas:(begin|end)\s*-->/g, '')
   if (existing === null || existing.startsWith(header(agentName))) {
     return `${header(agentName)}\n\n${text}\n`
   }
@@ -40,14 +40,14 @@ function withOrcaText(existing: string | null, rawText: string, agentName: strin
 function orcaBlockRange(existing: string): { start: number; end: number } | null {
   // Only markers alone on their lines count, so text that quotes them is left alone; the last
   // pair wins, so a stray one the user wrote earlier cannot swallow their text.
-  const marks = [...existing.matchAll(/^<!-- orca:(begin|end) -->\r?$/gm)]
+  const marks = [...existing.matchAll(/^<!-- karas:(begin|end) -->\r?$/gm)]
   // Take the last begin that is followed by an end with no other begin between them.
   const start = marks.findLast((mark, i) => mark[1] === 'begin' && marks[i + 1]?.[1] === 'end')
   const end = start && marks[marks.indexOf(start) + 1]
   return start && end ? { start: start.index, end: end.index + end[0].length } : null
 }
 
-/** Writes Orca's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
+/** Writes Karas's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
  *  A symlink on the way, or a file that cannot be read as UTF-8, stays untouched. The result is readable
  *  only by this host's user, a file the user wrote included, since it now carries the bot's
  *  instructions. An inheritable ACL the user set on the folder still applies on top of that. */
@@ -81,8 +81,8 @@ export async function writeFolderContextFile(
   )
 }
 
-/** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
- *  removes only Orca's block from a file the user wrote. A symlink, or a file that cannot be
+/** Takes Karas's text back out of `cwd`'s `path`: deletes a file Karas wrote for `agentName`, or
+ *  removes only Karas's block from a file the user wrote. A symlink, or a file that cannot be
  *  read as UTF-8, stays. */
 export async function removeFolderContextFile(
   cwd: string,
@@ -100,8 +100,8 @@ export async function removeFolderContextFile(
   )
 }
 
-/** Orca's own file goes whole (null). From a file the user wrote only Orca's block goes, with the
- *  line break after it and the one blank line Orca put before it, so the user's bytes stay; with no
+/** Karas's own file goes whole (null). From a file the user wrote only Karas's block goes, with the
+ *  line break after it and the one blank line Karas put before it, so the user's bytes stay; with no
  *  block there is nothing to do (undefined). */
 function withoutOrcaText(existing: string, agentName: string): string | null | undefined {
   if (existing.startsWith(header(agentName))) {

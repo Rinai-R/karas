@@ -17,7 +17,7 @@ import {
   orcadRunFailed,
   recordOrcadPreviousUnexpectedExit
 } from './orcad-unexpected-exit'
-import { ORCAD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
+import { KARASD_BUNDLED_LAUNCHER_ENV } from '../runtime-launch/orcad-bundled-runtime'
 import { orcadCandidateUncommitted, orcadSupervisorOwnsLifetime } from './orcad-supervisor-channel'
 import { admitOrcadToProfile } from './orcad-candidate-profile-admission'
 import { resolveOrcadExitCode } from '../serve-startup/orcad-exit-code'
@@ -26,16 +26,16 @@ import { recordAgentSessionRuntimeEnd } from '../../runtime/agent-session/record
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { AgentSessionRecordStoreStartupOpen } from '../../runtime/agent-session/records/local-agent-session-record-store-startup-open'
 import {
-  ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS,
-  ORCAD_SHUTDOWN_DEADLINE_MS
+  KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS,
+  KARASD_SHUTDOWN_DEADLINE_MS
 } from './managed-stop/orcad-stop-deadlines'
 import { runBoundedOrcadStopPrepare } from './managed-stop/orcad-bounded-stop-prepare'
 import { holdOrcadTerminalAdmissionUntilExit } from './managed-stop/orcad-stop-terminal-admission'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
 import { closeRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 
-const bundledLauncherChannel = process.env[ORCAD_BUNDLED_LAUNCHER_ENV] === '1'
-delete process.env[ORCAD_BUNDLED_LAUNCHER_ENV]
+const bundledLauncherChannel = process.env[KARASD_BUNDLED_LAUNCHER_ENV] === '1'
+delete process.env[KARASD_BUNDLED_LAUNCHER_ENV]
 
 function createIdempotentOrcadCleanup(cleanup: () => Promise<void>): () => Promise<void> {
   let completion: Promise<void> | null = null
@@ -63,7 +63,7 @@ let installedShutdown: OrcadShutdownTrigger | null = null
 /** Deduplicate launcher/child signals into one bounded stop; onFailed retracts clean-stop records. */
 export function installOrcadShutdownSignals(
   stop: () => Promise<void>,
-  deadlineMs = ORCAD_SHUTDOWN_DEADLINE_MS,
+  deadlineMs = KARASD_SHUTDOWN_DEADLINE_MS,
   options?: { exit?: (code: number) => void }
 ): OrcadShutdownTrigger {
   const exit = options?.exit ?? ((code: number) => process.exit(code))
@@ -100,7 +100,7 @@ export function installOrcadShutdownSignals(
     exitCode = stoppedExitCode
     retractClean = onFailed
     const prepareBudgetMs = beforeStop
-      ? Math.max(0, beforeStop.deadlineMs ?? ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS)
+      ? Math.max(0, beforeStop.deadlineMs ?? KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS)
       : 0
     const totalDeadlineMs = deadlineMs + prepareBudgetMs
     const prepareController = beforeStop ? new AbortController() : null
@@ -122,7 +122,7 @@ export function installOrcadShutdownSignals(
     }
     const expire = (exceededMs: number): void => {
       prepareController?.abort()
-      console.error(`orcad: shutdown after ${signal} exceeded ${exceededMs}ms — exiting`)
+      console.error(`karasd: shutdown after ${signal} exceeded ${exceededMs}ms — exiting`)
       markFailed()
       finishExit(1)
     }
@@ -132,7 +132,7 @@ export function installOrcadShutdownSignals(
         await runBoundedOrcadStopPrepare(
           beforeStop.run,
           prepareBudgetMs,
-          `orcad: managed stop preparation after ${signal} exceeded ${prepareBudgetMs}ms — continuing shutdown`,
+          `karasd: managed stop preparation after ${signal} exceeded ${prepareBudgetMs}ms — continuing shutdown`,
           prepareController
         )
         if (exited) {
@@ -148,7 +148,7 @@ export function installOrcadShutdownSignals(
         finishExit(exitCode)
       })
       .catch((error) => {
-        console.error(`orcad: shutdown after ${signal} failed:`, error)
+        console.error(`karasd: shutdown after ${signal} failed:`, error)
         markFailed()
         finishExit(resolveOrcadExitCode(error))
       })
@@ -246,7 +246,7 @@ export async function startOrcadWithLifecycle<T extends object>(
       await cleanup()
     } catch (cleanupError) {
       // Preserve the startup fault while recording cleanup failures.
-      console.error('[orcad] startup cleanup failed:', cleanupError)
+      console.error('[karasd] startup cleanup failed:', cleanupError)
     }
     throw error
   }
@@ -262,7 +262,7 @@ export async function startOrcadWithHost<T extends object>(
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
     // Yield the data root to the process that took its lock; supervisors stand by on this code.
     onExclusivityLost: () => {
-      console.error('[orcad] Stopping so only one runtime writes this data root.')
+      console.error('[karasd] Stopping so only one runtime writes this data root.')
       installedShutdown?.(
         'instance lock lost',
         undefined,
@@ -274,7 +274,7 @@ export async function startOrcadWithHost<T extends object>(
   recordOrcadPreviousUnexpectedExit(previous)
   if (previous) {
     console.error(
-      `[orcad] the previous run (pid ${previous.pid}, ${previous.version}) exited without stopping cleanly`
+      `[karasd] the previous run (pid ${previous.pid}, ${previous.version}) exited without stopping cleanly`
     )
   }
   const { pid, startedAtMs, nonce } = instanceLock.record

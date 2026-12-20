@@ -30,7 +30,7 @@ export function deliverQuestionAnswer(
   }
 }
 
-const ASKED_QUESTION_NEXT = 'End your turn; Orca wakes you with the answer.'
+const ASKED_QUESTION_NEXT = 'End your turn; Karas wakes you with the answer.'
 
 /** The question is recorded and stays pending; its answer arrives as Dispatch mail. */
 export function askedQuestionReceipt(
@@ -103,7 +103,7 @@ export async function waitForQuestionAnswer(args: {
       if (current.answer_message_id) {
         args.runtime
           .getOrchestrationDb()
-          .markAsReadAndDelivered([current.answer_message_id], { kind: 'orca' })
+          .markAsReadAndDelivered([current.answer_message_id], { kind: 'karas' })
       }
       return {
         answer: current.answer_body,
@@ -120,7 +120,7 @@ export async function waitForQuestionAnswer(args: {
     // for a late answer.
     const notice = current.told ? unreadNotice(args.runtime, current) : undefined
     if (current.told && notice) {
-      args.runtime.getOrchestrationDb().markAsReadAndDelivered([notice.id], { kind: 'orca' })
+      args.runtime.getOrchestrationDb().markAsReadAndDelivered([notice.id], { kind: 'karas' })
       return {
         ...unanswered,
         notice: notice.body,

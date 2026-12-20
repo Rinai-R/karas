@@ -7,7 +7,7 @@ import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import {
   type OrcadTerminalCensus,
-  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+  UNVERIFIABLE_KARASD_TERMINAL_CENSUS
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { requestOrcadTerminalCensus } from '../../managed-server/lifecycle/orcad-terminal-census-client'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
@@ -38,7 +38,7 @@ function collectWslOrcadCensus(connection: WslOrcadConnection): Promise<OrcadTer
   const offer = parsePairingCode(connection.pairingOffer)
   return offer
     ? requestOrcadTerminalCensus(pairedRuntimeConnectionFromOffer(offer), 0)
-    : Promise.resolve(UNVERIFIABLE_ORCAD_TERMINAL_CENSUS)
+    : Promise.resolve(UNVERIFIABLE_KARASD_TERMINAL_CENSUS)
 }
 
 export function createWslOrcadLivenessSupervisor(options: {

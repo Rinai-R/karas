@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
-import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { KARASD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import { listLiveDaemonGenerations } from '../../daemon/launch/daemon-generation-liveness'
 import {
@@ -64,13 +64,13 @@ server.listen(process.argv[process.argv.indexOf('--socket') + 1], () => process.
 type Profile = Awaited<ReturnType<typeof makeProfile>>
 
 async function makeProfile() {
-  const userDataPath = await realpath(await mkdtemp(join(tmpdir(), 'orcad-stage-')))
+  const userDataPath = await realpath(await mkdtemp(join(tmpdir(), 'karasd-stage-')))
   cleanups.push(() => rm(userDataPath, { recursive: true, force: true }))
-  const remoteRoot = join(userDataPath, '.orca-remote')
+  const remoteRoot = join(userDataPath, '.karas-remote')
   const runtimeDir = daemonRuntimeDirFor(userDataPath)
   await mkdir(join(remoteRoot, 'runtimes'), { recursive: true })
   await mkdir(runtimeDir, { recursive: true })
-  const slotDir = (fullVersion: string): string => join(remoteRoot, `orcad-${fullVersion}`)
+  const slotDir = (fullVersion: string): string => join(remoteRoot, `karasd-${fullVersion}`)
   const runtimePath = (digest: string): string => join(remoteRoot, 'runtimes', `node-${digest}`)
   return {
     userDataPath,
@@ -94,7 +94,7 @@ async function makeProfile() {
     },
     async record(active: string | null, previous: string | null): Promise<void> {
       await writeFile(
-        join(remoteRoot, 'orcad-active.json'),
+        join(remoteRoot, 'karasd-active.json'),
         serializeOrcadActivationRecord({ ...emptyOrcadActivationRecord(), active, previous })
       )
     },
@@ -202,10 +202,10 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
 
   it('pins a daemon reached through a symlinked data root', async () => {
     const profile = await profileAfterTwoUpdates()
-    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))), 'data')
+    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'karasd-alias-'))), 'data')
     cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
     await symlink(profile.userDataPath, alias)
-    await profile.daemon(9001, join(alias, '.orca-remote', `orcad-${A}`, 'daemon-entry.js'))
+    await profile.daemon(9001, join(alias, '.karas-remote', `karasd-${A}`, 'daemon-entry.js'))
 
     await profile.gc()
 
@@ -215,10 +215,10 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
 
   it('still pins a daemon whose entry file is gone when it was recorded through a symlinked data root', async () => {
     const profile = await profileAfterTwoUpdates()
-    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))), 'data')
+    const alias = join(await realpath(await mkdtemp(join(tmpdir(), 'karasd-alias-'))), 'data')
     cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
     await symlink(profile.userDataPath, alias)
-    await profile.daemon(9001, join(alias, '.orca-remote', `orcad-${A}`, 'daemon-entry.js'))
+    await profile.daemon(9001, join(alias, '.karas-remote', `karasd-${A}`, 'daemon-entry.js'))
     await rm(join(profile.slotDir(A), 'daemon-entry.js'))
 
     await profile.gc()
@@ -231,7 +231,7 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     const profile = await profileAfterTwoUpdates()
     // Long enough that the daemon's socket is relocated to a directory named after this spelling.
     const alias = join(
-      await realpath(await mkdtemp(join(tmpdir(), 'orcad-alias-'))),
+      await realpath(await mkdtemp(join(tmpdir(), 'karasd-alias-'))),
       'a-data-root-spelled-long-enough-to-relocate-its-terminal-daemon-socket-somewhere-shorter'
     )
     cleanups.push(() => rm(dirname(alias), { recursive: true, force: true }))
@@ -383,7 +383,7 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
         protocolVersion: 66,
         get entryPath() {
           stop.abort(new Error('stopping'))
-          return join(profile.slotDir(C), 'orcad.js')
+          return join(profile.slotDir(C), 'karasd.js')
         }
       },
       {
@@ -455,7 +455,7 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
   it('keeps the slot of an accepted install request', async () => {
     const profile = await profileAfterTwoUpdates()
     await writeFile(
-      join(profile.remoteRoot, 'orcad-pending-activation.json'),
+      join(profile.remoteRoot, 'karasd-pending-activation.json'),
       JSON.stringify({
         schemaVersion: 1,
         candidateVersion: D,
@@ -582,7 +582,7 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
     const pidFile = join(profile.userDataPath, 'listing-pid')
     const listingSent = Promise.withResolvers<void>()
     const isSlotListing = (command: string): boolean =>
-      command.includes(`found=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name 'orcad-*'`)
+      command.includes(`found=$(find "$base" -mindepth 1 -maxdepth 1 -type d -name 'karasd-*'`)
     // The slot listing hangs the way a stuck filesystem would; only the transport can cancel it.
     const conn = observedTransport(createLocalOrcadHostTransport(), {
       work: (command) => isSlotListing(command) && listingSent.resolve(),
@@ -626,12 +626,12 @@ async function extractedRelease(
   preflightBody: string
 ): Promise<ExtractedOrcadRelease> {
   const stagingDir = await mkdtemp(join(profile.remoteRoot, '.staging-'))
-  const orcadDir = join(stagingDir, 'orca-server', 'orcad')
+  const orcadDir = join(stagingDir, 'karas-server', 'karasd')
   const node = join(stagingDir, 'node')
-  const script = `#!/bin/sh\n# ${fullVersion}\nif [ "$2" != --orcad-profile-state-preflight ]; then echo v${NODE_VERSION}; exit 0; fi\n${preflightBody}\n`
+  const script = `#!/bin/sh\n# ${fullVersion}\nif [ "$2" != --karasd-profile-state-preflight ]; then echo v${NODE_VERSION}; exit 0; fi\n${preflightBody}\n`
   await writeFile(node, script, { mode: 0o755 })
   const nodeSha256 = createHash('sha256').update(script).digest('hex')
-  for (const artifact of ORCAD_TARBALL_CORE_ARTIFACTS) {
+  for (const artifact of KARASD_TARBALL_CORE_ARTIFACTS) {
     await mkdir(dirname(join(orcadDir, artifact)), { recursive: true })
     await writeFile(join(orcadDir, artifact), artifact === 'daemon-entry.js' ? DAEMON_SOURCE : '')
   }
@@ -640,7 +640,7 @@ async function extractedRelease(
   return {
     runtime: 'node',
     stagingDir,
-    topDir: join(stagingDir, 'orca-server'),
+    topDir: join(stagingDir, 'karas-server'),
     orcadDir,
     appVersion: '1.4.301',
     fullVersion,
@@ -655,7 +655,7 @@ const answer = (
   fullVersion: string,
   commit = '"candidateCommit":{"supervisorIpc":"1","heldIngress":true},'
 ): string =>
-  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,${commit}"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
+  `printf '{"type":"karas_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,${commit}"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
 
 function stage(
   profile: Profile,
@@ -678,8 +678,8 @@ function stage(
     release: {
       tag: `v${release.appVersion}`,
       version: release.appVersion,
-      assetName: 'orca-server-linux-x64.tar.gz',
-      tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+      assetName: 'karas-server-linux-x64.tar.gz',
+      tarballUrl: 'https://example.invalid/karas-server-linux-x64.tar.gz',
       expectedSha256: sha('0')
     },
     signal,
@@ -763,7 +763,7 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
       ).rejects.toThrow(/does not support supervised updates/)
 
       expect(existsSync(profile.slotDir(D))).toBe(false)
-      expect(existsSync(join(profile.remoteRoot, 'orcad-pending-activation.json'))).toBe(false)
+      expect(existsSync(join(profile.remoteRoot, 'karasd-pending-activation.json'))).toBe(false)
       expect(existsSync(profile.slotDir(C))).toBe(true)
     }
   )
@@ -773,7 +773,7 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     await profile.slot(C, sha('c'))
     await profile.record(C, null)
     const stagingDir = join(profile.userDataPath, 'bun-staging')
-    const orcadDir = join(stagingDir, 'orcad')
+    const orcadDir = join(stagingDir, 'karasd')
     await mkdir(orcadDir, { recursive: true })
     const installBundle = vi.fn()
     const preflight = vi.fn()
@@ -787,8 +787,8 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
         release: {
           tag: 'v1.4.301',
           version: '1.4.301',
-          assetName: 'orca-server-linux-x64.tar.gz',
-          tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+          assetName: 'karas-server-linux-x64.tar.gz',
+          tarballUrl: 'https://example.invalid/karas-server-linux-x64.tar.gz',
           expectedSha256: 'a'.repeat(64)
         },
         downloadRelease: async () => ({

@@ -1,4 +1,4 @@
-export const DELETE_OLD_ORCA_CHATS_REPLY_MS = 10 * 60_000
+export const DELETE_OLD_KARAS_CHATS_REPLY_MS = 10 * 60_000
 
 export type OldOrcaChatsPreview = {
   previewId: string

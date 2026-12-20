@@ -148,16 +148,16 @@ describe('electronHttpClient cookie isolation', () => {
 
   it('preserves caller credentials on isolated fetchFromPartition sessions', async () => {
     await electronHttpClient.fetchFromPartition!(
-      'orca-cursor-rate-limit-fetch',
+      'karas-cursor-rate-limit-fetch',
       'https://cursor.com/api/usage',
       { credentials: 'include' }
     )
-    expect(partitions.get('orca-cursor-rate-limit-fetch')?.calls).toEqual([
+    expect(partitions.get('karas-cursor-rate-limit-fetch')?.calls).toEqual([
       { url: 'https://cursor.com/api/usage', credentials: 'include', auth: null }
     ])
 
     await electronHttpClient.fetchFromPartition!(
-      'orca-cursor-rate-limit-fetch-proxy',
+      'karas-cursor-rate-limit-fetch-proxy',
       'https://cursor.com/api/usage',
       { credentials: 'include' },
       { httpProxyUrl: 'http://u:p@proxy.example:8080' }

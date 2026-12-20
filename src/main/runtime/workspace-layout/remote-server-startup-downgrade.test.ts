@@ -145,7 +145,7 @@ async function seedSavedFiles(dir: string, withUnknownTab = false): Promise<void
 describe('startup downgrade before partitions.ready()', () => {
   const tempDirs: string[] = []
   const makeTempDir = (): string => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-startup-downgrade-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-startup-downgrade-'))
     tempDirs.push(dir)
     return dir
   }

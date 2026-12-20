@@ -43,7 +43,7 @@ function sendArtifactRequest(
     method: options.method ?? 'GET',
     headers: {
       authorization: `Bearer ${token}`,
-      ...(options.editToken ? { 'x-orca-edit-token': options.editToken } : {}),
+      ...(options.editToken ? { 'x-karas-edit-token': options.editToken } : {}),
       ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
       ...(options.body ? { 'content-type': 'application/json' } : {})
     },

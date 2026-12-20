@@ -1,7 +1,7 @@
 import { posix } from 'node:path'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
-import { runProcess } from '@orca/process-host'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { runProcess } from '@karas/process-host'
+import { windowsSystem32Binary } from '@karas/process-host/windows-system-binary'
 import { lstat, stat, readFile, realpath } from 'node:fs/promises'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
@@ -238,7 +238,7 @@ export async function readWslCheckoutMarkerState(
     guestCommand(
       targetPath,
       (target) =>
-        `orca_git=${target}/.git; orca_meta=$(LC_ALL=C stat -c '%F#%d:%i#%i' -- "$orca_git") && case "$orca_meta" in 'regular file#'*|'regular empty file#'*) orca_rest=\${orca_meta#*#}; orca_id=\${orca_rest%#*}; orca_ino=\${orca_rest#*#}; orca_line=$(LC_ALL=C head -n 1 "$orca_git") && orca_after=$(LC_ALL=C stat -c '%F#%d:%i' -- "$orca_git") && case "$orca_after" in 'regular file#'*|'regular empty file#'*) [ "\${orca_after#*#}" = "$orca_id" ] && printf 'file:%s\\n%s\\n' "$orca_ino" "$orca_line" || printf 'other\\n' ;; *) printf 'other\\n' ;; esac ;; *) printf 'other\\n' ;; esac`
+        `karas_git=${target}/.git; karas_meta=$(LC_ALL=C stat -c '%F#%d:%i#%i' -- "$karas_git") && case "$karas_meta" in 'regular file#'*|'regular empty file#'*) karas_rest=\${karas_meta#*#}; karas_id=\${karas_rest%#*}; karas_ino=\${karas_rest#*#}; karas_line=$(LC_ALL=C head -n 1 "$karas_git") && karas_after=$(LC_ALL=C stat -c '%F#%d:%i' -- "$karas_git") && case "$karas_after" in 'regular file#'*|'regular empty file#'*) [ "\${karas_after#*#}" = "$karas_id" ] && printf 'file:%s\\n%s\\n' "$karas_ino" "$karas_line" || printf 'other\\n' ;; *) printf 'other\\n' ;; esac ;; *) printf 'other\\n' ;; esac`
     )
   ).catch((error: unknown) => {
     if (isWslMissingPathError(error)) {

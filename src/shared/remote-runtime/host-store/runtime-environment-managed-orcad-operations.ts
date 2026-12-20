@@ -22,7 +22,7 @@ import {
 import { resolveEnvironmentFromStore } from './runtime-environment-store-operations'
 import { findCollidingEnvironmentName } from '../host-catalog/runtime-environment-name-collision'
 
-/** Registers a server Orca deployed over SSH, paired through its own loopback tunnel. */
+/** Registers a server Karas deployed over SSH, paired through its own loopback tunnel. */
 export function addManagedOrcadEnvironment(
   userDataPath: string,
   args: {
@@ -82,13 +82,13 @@ export function addManagedOrcadEnvironment(
   if (!registered?.orcadDeployment) {
     throw new RuntimeEnvironmentStoreError(
       'runtime_error',
-      'This host’s Orca server was saved without its deployment link.'
+      'This host’s Karas server was saved without its deployment link.'
     )
   }
   return registered
 }
 
-/** Remove the persisted server and deployment sidecar only once orcad is proven exited. */
+/** Remove the persisted server and deployment sidecar only once karasd is proven exited. */
 export function removeManagedOrcadEnvironment(userDataPath: string, environmentId: string): void {
   const store = readPersistedEnvironmentStore(userDataPath)
   const persisted = resolveEnvironmentFromStore(store, environmentId)
@@ -99,7 +99,7 @@ export function removeManagedOrcadEnvironment(userDataPath: string, environmentI
   writeRuntimeEnvironmentSidecarEntry(userDataPath, remaining, persisted, null)
 }
 
-/** Keeps a managed server's pairing current after its orcad changed versions. */
+/** Keeps a managed server's pairing current after its karasd changed versions. */
 export function refreshManagedOrcadPairing(
   userDataPath: string,
   environmentId: string,

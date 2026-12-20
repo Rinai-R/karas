@@ -33,7 +33,7 @@ import type { ProfileStateRuntimeAdmission } from '../persistence/profile-state/
 export type ProfileStateStartupMetadata = {
   backend: 'sqlite'
   classification: ProfileStateStorageClassification
-  runtime: 'desktop' | 'orcad'
+  runtime: 'desktop' | 'karasd'
   migrated: boolean
 }
 

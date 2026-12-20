@@ -5,15 +5,15 @@ import {
   collectNodeServerInputs
 } from '../../node-server/qualification/node-server-change-scope.mjs'
 import {
-  ORCAD_CHILD_ENTRY_POINTS,
-  ORCAD_ENTRY_POINT,
-  ORCAD_LAUNCHER_ENTRY_POINT
+  KARASD_CHILD_ENTRY_POINTS,
+  KARASD_ENTRY_POINT,
+  KARASD_LAUNCHER_ENTRY_POINT
 } from '../server-bundle/orcad-entry-build.mjs'
 
 const ENTRY_POINTS = [
-  ORCAD_ENTRY_POINT,
-  ORCAD_LAUNCHER_ENTRY_POINT,
-  ...Object.values(ORCAD_CHILD_ENTRY_POINTS),
+  KARASD_ENTRY_POINT,
+  KARASD_LAUNCHER_ENTRY_POINT,
+  ...Object.values(KARASD_CHILD_ENTRY_POINTS),
   'src/cli/index.ts',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-node.mjs',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs',
@@ -22,7 +22,7 @@ const ENTRY_POINTS = [
   'config/scripts/native-build/node-addons/rebuild-native-deps.mjs',
   'config/scripts/cli-build/verify-cli-bin.mjs',
   'config/scripts/development/setup/install-dev-cli.mjs',
-  'config/scripts/development/launch/orca-dev.mjs',
+  'config/scripts/development/launch/karas-dev.mjs',
   'config/scripts/runtime-verification/daemon-lifecycle/runtime-serve-terminal-smoke.mjs',
   'config/scripts/orcad-distribution/qualification/orcad-terminal-smoke-change-scope.mjs'
 ]
@@ -39,8 +39,8 @@ export async function classifyOrcadTerminalSmokeChanges(
     (file) =>
       ENTRY_POINTS.includes(file) ||
       file === '.github/workflows/pr.yml' ||
-      file.startsWith('config/scripts/orcad-terminal-smoke-') ||
-      file.startsWith('config/scripts/orcad-distribution/qualification/orcad-terminal-smoke-') ||
+      file.startsWith('config/scripts/karasd-terminal-smoke-') ||
+      file.startsWith('config/scripts/orcad-distribution/qualification/karasd-terminal-smoke-') ||
       file.startsWith('config/scripts/runtime-serve-terminal-smoke') ||
       file.startsWith(
         'config/scripts/runtime-verification/daemon-lifecycle/runtime-serve-terminal-smoke'

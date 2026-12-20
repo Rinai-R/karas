@@ -8,9 +8,9 @@ import { visibleFolderWorkspace } from './orcad-source-visibility'
 import { runtimeVisibleFolderWorkspace } from '../../../../runtime/workspaces/catalog/runtime-visible-catalog'
 
 // An unreadable cutover journal keeps a fenced target's retained source hidden.
-const userData = mkdtempSync(join(tmpdir(), 'orca-visibility-'))
-mkdirSync(join(userData, 'orcad-migration-cutovers'))
-writeFileSync(join(userData, 'orcad-migration-cutovers', 'unreadable.json'), 'not json')
+const userData = mkdtempSync(join(tmpdir(), 'karas-visibility-'))
+mkdirSync(join(userData, 'karasd-migration-cutovers'))
+writeFileSync(join(userData, 'karasd-migration-cutovers', 'unreadable.json'), 'not json')
 afterAll(() => rmSync(userData, { recursive: true, force: true }))
 
 const fencedTarget = (id: string): SshTarget => ({

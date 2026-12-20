@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
   readWslDistroRunningState: vi.fn()
 }))
 
-vi.mock('@orca/process-host', () => ({ spawnProcess: mocks.spawnProcess }))
+vi.mock('@karas/process-host', () => ({ spawnProcess: mocks.spawnProcess }))
 vi.mock('../../ssh/remote-exec/remote-exec-command', () => ({ execCommand: mocks.execCommand }))
 vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({
   listConfirmedRunningWslDistros: mocks.listConfirmedRunningWslDistros,
@@ -79,7 +79,7 @@ function fakeHoldChild() {
     child.emit('close', 0, null)
   })
   child.stdin.resume()
-  setImmediate(() => child.stdout.write('ORCA_WSL_SSH_UPGRADE_READY\n'))
+  setImmediate(() => child.stdout.write('KARAS_WSL_SSH_UPGRADE_READY\n'))
   return child
 }
 
@@ -94,7 +94,7 @@ function contextFor(host: string, overrides: TargetOverrides): OrcadRemoteContex
     host: { os: 'linux' },
     remoteHome: '/home/u',
     target: { id: 't1', label: 'WSL', host, port: 22, username: 'u', ...overrides },
-    userDataDir: '/home/u/.orca'
+    userDataDir: '/home/u/.karas'
   } as unknown as OrcadRemoteContext
 }
 
@@ -105,7 +105,7 @@ function runUpdate(host: string, overrides: TargetOverrides = {}, signal?: Abort
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only environment.id and deployment.remotePort are read.
     managed as unknown as Parameters<typeof runManagedOrcadUpdate>[1],
     contextFor(host, overrides),
-    { localOrcadDir: '/tmp/orcad', signal }
+    { localOrcadDir: '/tmp/karasd', signal }
   )
 }
 

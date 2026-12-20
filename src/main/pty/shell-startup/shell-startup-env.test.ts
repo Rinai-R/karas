@@ -19,7 +19,7 @@ afterEach(() => {
 
 describe('readBashStartupEnvVar', () => {
   it('joins adjacent quoted and bare parts and reads self-default words, as the shell does', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-shell-startup-env-'))
     home = dir
     const values = [
       '"$HOME/.config"',
@@ -45,7 +45,7 @@ describe('readShellStartupEnvVar', () => {
   it.skipIf(process.platform === 'win32')(
     'keeps an earlier startup file assignment over a self-default',
     () => {
-      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      const dir = mkdtempSync(join(tmpdir(), 'karas-shell-startup-env-'))
       home = dir
       writeFileSync(join(dir, '.zshenv'), 'export CODEX_HOME=$HOME/custom\n')
       writeFileSync(join(dir, '.zshrc'), 'export CODEX_HOME="${CODEX_HOME:-$HOME/.codex}"\n')

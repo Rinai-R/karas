@@ -20,14 +20,14 @@ export type DispatchCreatorLink = CreatedDispatch & {
   lastFailure: string | null
   /** Its Task's title, else display name; null for neither. */
   title: string | null
-  /** The paired server that runs it as its own (worker-start --on); null for this Orca's. */
+  /** The paired server that runs it as its own (worker-start --on); null for this Karas's. */
   serverEnvironmentId: string | null
-  /** The agent the server named for it; null for this Orca's, whose worker record names it. */
+  /** The agent the server named for it; null for this Karas's, whose worker record names it. */
   serverAgent: string | null
 }
 
-export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_orca_session_id, d.creator_pane_key,
-  d.assignee_orca_session_id, d.assignee_pane_key, COALESCE(w.worktree_id, r.worktree_id) AS worktree_id,
+export const DISPATCH_LINK_COLUMNS = `d.id, d.status, d.last_failure, d.creator_karas_session_id, d.creator_pane_key,
+  d.assignee_karas_session_id, d.assignee_pane_key, COALESCE(w.worktree_id, r.worktree_id) AS worktree_id,
   COALESCE(d.completed_at, d.created_at) AS at, d.completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
   NULL AS server_environment_id, NULL AS server_agent`
@@ -50,8 +50,8 @@ export const REMOTE_DISPATCH_LINK_COLUMNS = `rd.dispatch_id AS id,
     WHEN rd.worker_state IN ('stopped', 'abandoned') THEN rd.worker_state
     WHEN ${REMOTE_ACTIVE} AND rl.state = 'closed' THEN 'server_unlinked'
     ELSE rd.last_failure END AS last_failure,
-  rd.creator_orca_session_id, rd.creator_pane_key,
-  NULL AS assignee_orca_session_id, NULL AS assignee_pane_key, rd.worktree_id,
+  rd.creator_karas_session_id, rd.creator_pane_key,
+  NULL AS assignee_karas_session_id, NULL AS assignee_pane_key, rd.worktree_id,
   CASE WHEN ${REMOTE_LIVE} THEN rd.created_at ELSE rd.updated_at END AS at,
   CASE WHEN ${REMOTE_LIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
   COALESCE(t.task_title, t.display_name) AS title,
@@ -76,11 +76,11 @@ export function dispatchLinkRows(rows: unknown[]): DispatchCreatorLink[] {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column's CHECK constraint limits it to DispatchContextRow's statuses.
             status: ('status' in row ? row.status : 'pending') as DispatchContextRow['status'],
             creatorOrcaSessionId: textOrNull(
-              'creator_orca_session_id' in row ? row.creator_orca_session_id : null
+              'creator_karas_session_id' in row ? row.creator_karas_session_id : null
             ),
             creatorPaneKey: textOrNull('creator_pane_key' in row ? row.creator_pane_key : null),
             assigneeOrcaSessionId: textOrNull(
-              'assignee_orca_session_id' in row ? row.assignee_orca_session_id : null
+              'assignee_karas_session_id' in row ? row.assignee_karas_session_id : null
             ),
             assigneePaneKey: textOrNull('assignee_pane_key' in row ? row.assignee_pane_key : null),
             worktreeId: textOrNull('worktree_id' in row ? row.worktree_id : null),
@@ -107,10 +107,10 @@ const DISPATCH_LINKS_BY_IDS_SQL = `
 
 export const DISPATCH_LINKS_CREATED_BY_SESSIONS_SQL = `
   SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}
-  WHERE d.creator_orca_session_id IN (SELECT value FROM json_each(?1))
+  WHERE d.creator_karas_session_id IN (SELECT value FROM json_each(?1))
   UNION ALL
   SELECT ${REMOTE_DISPATCH_LINK_COLUMNS} FROM remote_dispatches rd ${REMOTE_DISPATCH_LINK_JOINS}
-  WHERE rd.creator_orca_session_id IN (SELECT value FROM json_each(?1))`
+  WHERE rd.creator_karas_session_id IN (SELECT value FROM json_each(?1))`
 
 export const DISPATCH_LINKS_CREATED_BY_PANES_SQL = `
   SELECT ${DISPATCH_LINK_COLUMNS} FROM dispatch_contexts d ${DISPATCH_LINK_JOINS}

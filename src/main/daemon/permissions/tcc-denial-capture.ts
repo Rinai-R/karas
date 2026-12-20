@@ -1,7 +1,7 @@
 // Capture macOS's verdict once per helper incarnation and folder class when a denial is confirmed.
 
 import { homedir } from 'node:os'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { join } from 'node:path'
 import type { MacTccFolderClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
 import {

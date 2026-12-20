@@ -120,7 +120,7 @@ export class CodexCliFreshnessProbeCache {
   }
   readVersion(t: CodexFreshnessProbeTarget, epoch: number, bypass = false): Promise<string | null> {
     const envEntries = Object.entries(t.env)
-      .filter(([k, v]) => v !== undefined && !/^ORCA_(?:AGENT_)?SESSION_/.test(k))
+      .filter(([k, v]) => v !== undefined && !/^KARAS_(?:AGENT_)?SESSION_/.test(k))
       .sort(([a], [b]) => a.localeCompare(b))
     const envHash = createHash('sha256').update(JSON.stringify(envEntries)).digest('hex')
     const parts = ['version', t.scopeKey, t.cwd, envHash, t.stamp ?? '', epoch]

@@ -37,7 +37,7 @@ export async function reconcileOrcadDecommission(
       return {
         outcome: 'refused',
         verdict: settlement.verdict,
-        code: 'orcad_recovery_decommission_unsettled',
+        code: 'karasd_recovery_decommission_unsettled',
         reason: settlement.reason
       }
     }
@@ -64,8 +64,8 @@ export async function reconcileOrcadDecommission(
     return {
       outcome: 'refused',
       verdict: liveness === 'LIVE' ? 'live' : 'unverifiable',
-      code: 'orcad_recovery_decommissioned_slot_not_exited',
-      reason: `orcad ${plan.version} is recorded as stopped but is ${liveness.toLowerCase()}.`
+      code: 'karasd_recovery_decommissioned_slot_not_exited',
+      reason: `karasd ${plan.version} is recorded as stopped but is ${liveness.toLowerCase()}.`
     }
   }
   if (plan.record) {

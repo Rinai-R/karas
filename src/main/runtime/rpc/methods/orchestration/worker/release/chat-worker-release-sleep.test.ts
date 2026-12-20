@@ -79,7 +79,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   let lastDispatch = ''
 
   beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), 'orca-chat-worker-sleep-'))
+    directory = mkdtempSync(join(tmpdir(), 'karas-chat-worker-sleep-'))
     db = new OrchestrationDb(join(directory, 'orchestration.db'))
     runId = db.createRun({
       objective: 'sleep',
@@ -421,7 +421,7 @@ describe('reopening a released worker chat', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the identity read that takes it is mocked.
   const db = {} as OrchestrationDb
 
-  it("keeps custody Orca's when its release left the chat asleep", async () => {
+  it("keeps custody Karas's when its release left the chat asleep", async () => {
     hostWith(true, Date.now())
     expect((await reopenWorkerChat(runtime, db, 'swk_1')).userOpened).toBe(false)
   })

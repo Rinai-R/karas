@@ -569,7 +569,7 @@ describe('ACP concurrent session/prompt steering', () => {
     const tool = (sessionUpdate: string, status: string) =>
       chat.agent.notify('session/update', {
         sessionId: SESSION,
-        update: { sessionUpdate, toolCallId: 'call-1', title: 'orca orchestration send', status }
+        update: { sessionUpdate, toolCallId: 'call-1', title: 'karas orchestration send', status }
       })
     chat.say('Handing off.')
     chat.endReply()

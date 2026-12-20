@@ -180,7 +180,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
   let traceRecords: TraceRecord[]
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'orca-move-back-rehydrate-'))
+    tempDir = mkdtempSync(join(tmpdir(), 'karas-move-back-rehydrate-'))
     testState.dir = tempDir
     ipcHandlers.clear()
     resetAppWindowRegistryForTests()

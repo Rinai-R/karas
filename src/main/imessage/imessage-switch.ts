@@ -1,11 +1,11 @@
 import { isMainThread, workerData } from 'node:worker_threads'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 
-export const IMESSAGE_CONNECTOR_ENV = 'ORCA_IMESSAGE_CONNECTOR'
+export const IMESSAGE_CONNECTOR_ENV = 'KARAS_IMESSAGE_CONNECTOR'
 
 export function imessageConnectorOn(): boolean {
   if (
-    process.env.ORCA_ORCAD_SLOT_BUNDLE === '1' ||
+    process.env.KARAS_KARASD_SLOT_BUNDLE === '1' ||
     process.platform !== 'darwin' ||
     !isMainThread ||
     !hasAppEnvironment()

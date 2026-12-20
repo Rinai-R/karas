@@ -132,7 +132,7 @@ describe('orchestration send --for <question>', () => {
     })
     if (state === 'running') {
       h.db.db
-        .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+        .prepare('UPDATE dispatch_contexts SET assignee_karas_session_id = ? WHERE id = ?')
         .run(sessionId, dispatch.id)
       h.db.markWorkerDispatchReady(dispatch.id)
       visible.add(sessionId)
@@ -332,13 +332,13 @@ describe('orchestration send --for <question>', () => {
         if (mailbox === `run:${runId}`) {
           return SESSION_X
         }
-        if (mailbox.startsWith('orca_session_id:')) {
-          const id = mailbox.slice('orca_session_id:'.length)
+        if (mailbox.startsWith('karas_session_id:')) {
+          const id = mailbox.slice('karas_session_id:'.length)
           return h.records.has(id) ? id : null
         }
         if (mailbox.startsWith('dispatch:')) {
           const id = mailbox.slice('dispatch:'.length)
-          return h.db.getDispatchContextById(id)?.assignee_orca_session_id ?? null
+          return h.db.getDispatchContextById(id)?.assignee_karas_session_id ?? null
         }
         return null
       },

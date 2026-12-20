@@ -71,12 +71,12 @@ async function beatOrcadInstanceLock(
     try {
       if (publish()) {
         console.warn(
-          `[orcad] The instance lock ${lockPath} was removed while orcad ran; restored it.`
+          `[karasd] The instance lock ${lockPath} was removed while karasd ran; restored it.`
         )
         return 'held'
       }
     } catch (error) {
-      console.warn('[orcad] could not restore the removed instance lock:', error)
+      console.warn('[karasd] could not restore the removed instance lock:', error)
       return 'unproven'
     }
     // Another starter published between the read and the restore.
@@ -88,12 +88,12 @@ async function beatOrcadInstanceLock(
   const holder = parseOrcadInstanceLockRecord(current ?? '')
   if (!holder) {
     // Starters refuse unreadable records, and torn ones show up as a new holder by the next beat.
-    console.warn(`[orcad] could not read the instance lock ${lockPath} to confirm ownership`)
+    console.warn(`[karasd] could not read the instance lock ${lockPath} to confirm ownership`)
     return 'unproven'
   }
   if (holder.nonce !== record.nonce) {
     console.error(
-      `[orcad] ${describeLockHolder(holder)} (pid ${holder.pid}) took over the instance lock ` +
+      `[karasd] ${describeLockHolder(holder)} (pid ${holder.pid}) took over the instance lock ` +
         `${lockPath}.`
     )
     return 'lost'

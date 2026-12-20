@@ -49,7 +49,7 @@ export type OrcadActivationRecoveryResult =
 
 type OrcadActivationRecoveryOptions = OrcadIncumbentRecoveryOptions
 
-export const ORCAD_RECOVERY_UNVERIFIABLE_CODE = 'orcad_recovery_unverifiable'
+export const KARASD_RECOVERY_UNVERIFIABLE_CODE = 'karasd_recovery_unverifiable'
 
 /** Both pre-fence answers, read moments ago on this connect; they only skip the same two reads. */
 export type OrcadActivationIdlePreRead = { transactionAbsent: boolean; fenceOpen: boolean }
@@ -91,14 +91,14 @@ export async function recoverInterruptedOrcadActivation(
         : ''
       return {
         outcome: 'pending',
-        code: 'orcad_recovery_transaction_still_fresh',
+        code: 'karasd_recovery_transaction_still_fresh',
         reason: `The activation fence is held by a run that may still be working. ${failed}Retry after the install lock recovery window.`
       }
     }
     return {
       outcome: 'refused',
       verdict: 'unverifiable',
-      code: ORCAD_RECOVERY_UNVERIFIABLE_CODE,
+      code: KARASD_RECOVERY_UNVERIFIABLE_CODE,
       reason:
         `The interrupted activation could not be reconciled safely: ${errorMessage(error)} ` +
         'The host remains fenced.',
@@ -127,7 +127,7 @@ async function reconcileOrcadTransaction(
       return {
         outcome: 'refused',
         verdict: stop.verdict,
-        code: 'orcad_recovery_rollback_stop_unsettled',
+        code: 'karasd_recovery_rollback_stop_unsettled',
         reason: stop.reason
       }
     }

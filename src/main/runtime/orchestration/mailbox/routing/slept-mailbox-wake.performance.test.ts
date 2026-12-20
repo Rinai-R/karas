@@ -226,7 +226,7 @@ it.each([100, 1_000])(
       const prepare = vi.spyOn(db.db, 'prepare')
 
       for (const id of ids) {
-        db.markAsRead([id], { kind: 'orca' })
+        db.markAsRead([id], { kind: 'karas' })
       }
 
       expect(

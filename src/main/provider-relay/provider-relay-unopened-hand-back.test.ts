@@ -79,7 +79,7 @@ function agentProcess() {
 }
 
 async function harness() {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-unopened-hand-back-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-unopened-hand-back-'))
   const daemonLog: { event: string; fields: Record<string, unknown> }[] = []
   let agent: ReturnType<typeof agentProcess> | null = null
   const host = new ProviderRelayHost({

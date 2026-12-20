@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -14,7 +14,7 @@ import { remoteDirname, type RemoteHostPlatform } from '../../ssh/remote-host/ss
 import {
   clearLocalInstallMarker,
   executablePermissionsCommand,
-  ORCAD_LOCAL_UPLOAD_DIR,
+  KARASD_LOCAL_UPLOAD_DIR,
   verifyLocalInstallArtifacts
 } from './orcad-install-artifacts'
 import type { OrcadHostTransport } from './orcad-host-transport'
@@ -80,7 +80,7 @@ export async function referenceLocalNodeRuntime(options: {
 }): Promise<void> {
   const { conn, ownerConn, host, source, slot, target, sha256, token, model, signal } = options
   const runtime = remoteNodeRuntimeDir(host, slot, target, sha256)
-  const marker = ORCAD_NODE_RUNTIME_MARKER_FILENAME
+  const marker = KARASD_NODE_RUNTIME_MARKER_FILENAME
   const sourceReference = await readFile(join(source, marker), 'utf8').catch(
     (error: NodeJS.ErrnoException) => {
       if (options.requireSourceMarker || error.code !== 'ENOENT') {
@@ -90,7 +90,7 @@ export async function referenceLocalNodeRuntime(options: {
     }
   )
   if (sourceReference.trim() !== sha256) {
-    throw new Error('The local Orca bundle runtime reference does not match its Node digest.')
+    throw new Error('The local Karas bundle runtime reference does not match its Node digest.')
   }
   const reference = quotePosixShell(join(slot, marker))
   const temporary = quotePosixShell(join(slot, `${marker}.${token}`))
@@ -115,7 +115,7 @@ export async function referenceLocalNodeRuntime(options: {
           `if [ "$stored" != ${digest} ]; then`,
           'case "$stored" in ""|*[!0-9a-f]*) stored=unreadable-or-invalid;; esac;',
           '[ "${#stored}" -eq 64 ] || stored=unreadable-or-invalid;',
-          `printf 'Complete Orca slot %s pins Node digest %s rather than candidate %s.\\n' ${quotePosixShell(slot)} "$stored" ${digest} >&2; exit 1;`,
+          `printf 'Complete Karas slot %s pins Node digest %s rather than candidate %s.\\n' ${quotePosixShell(slot)} "$stored" ${digest} >&2; exit 1;`,
           `fi; else rm -f -- ${complete} || exit 1; fi;`,
           `umask 077; printf '%s\\n' ${digest} > ${temporary} && mv -fT -- ${temporary} ${reference}`
         ].join(' '),
@@ -183,7 +183,7 @@ export async function publishLocalOrcadInstall(options: {
     options
   await clearLocalInstallMarker(conn, host, source, slot, model.installCompleteFilename, signal)
   // Keep private copies beside the slot so replacing a stale slot cannot redirect their writes.
-  const stage = join(dirname(slot), ORCAD_LOCAL_UPLOAD_DIR, `.local-upload-${randomUUID()}`)
+  const stage = join(dirname(slot), KARASD_LOCAL_UPLOAD_DIR, `.local-upload-${randomUUID()}`)
   const marker = `${stage}.owner`
   const lease = await lockLocalUpload(slot, marker, signal)
   let unconfirmed = false
@@ -204,7 +204,7 @@ export async function publishLocalOrcadInstall(options: {
       signal
     })
     if (pinnedNodeSha256 !== undefined) {
-      await writeFile(join(stage, ORCAD_NODE_RUNTIME_MARKER_FILENAME), `${pinnedNodeSha256}\n`, {
+      await writeFile(join(stage, KARASD_NODE_RUNTIME_MARKER_FILENAME), `${pinnedNodeSha256}\n`, {
         flag: 'wx',
         signal
       }).catch((error: NodeJS.ErrnoException) => {
@@ -214,7 +214,7 @@ export async function publishLocalOrcadInstall(options: {
       })
     }
     await verifyLocalInstallArtifacts(conn, host, stage, model, signal)
-    const runtimeMarker = quotePosixShell(ORCAD_NODE_RUNTIME_MARKER_FILENAME)
+    const runtimeMarker = quotePosixShell(KARASD_NODE_RUNTIME_MARKER_FILENAME)
     await execCommand(
       conn,
       [

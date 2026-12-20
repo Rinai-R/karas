@@ -130,7 +130,7 @@ export async function setTerminalScopeHost(
   })
 }
 
-/** Match Orca’s exact wrapper paths so an unrelated user systemd-run is not hidden. */
+/** Match Karas’s exact wrapper paths so an unrelated user systemd-run is not hidden. */
 export function isTerminalScopeWrapper(processName: string): boolean {
   return (
     active !== null &&
@@ -245,7 +245,7 @@ export function wrapPtySpawnInTerminalScope(
       managerRuntimeDir: scopes.managerEnv.XDG_RUNTIME_DIR ?? null
     },
     [
-      `--unit=orca_pty_${scopes.launchId}_${scopeCounter}.scope`,
+      `--unit=karas_pty_${scopes.launchId}_${scopeCounter}.scope`,
       ...scopes.properties.map((property) => `--property=${property}`)
     ],
     file,
@@ -262,8 +262,8 @@ export async function initializeAppProviderOwnerScope(pidPath: string | null): P
 }
 
 /**
- * Moves a native provider owner (and its agent) out of the Orca app's or daemon's cgroup on Linux,
- * so a heavy agent cannot starve Orca. The daemon reuses its terminal slice (its relayed agents end
+ * Moves a native provider owner (and its agent) out of the Karas app's or daemon's cgroup on Linux,
+ * so a heavy agent cannot starve Karas. The daemon reuses its terminal slice (its relayed agents end
  * with it anyway); the app uses an unbound slice, only once the daemon's terminal slice proves this
  * user manager accepts scopes. Terminal limits (TasksMax, memory) are not applied.
  */
@@ -302,7 +302,7 @@ export function wrapProviderOwnerInTerminalScope(
   scopeCounter += 1
   return launchInTerminalSlice(
     scopes,
-    [`--unit=orca_provider_${scopes.launchId}_${process.pid}_${scopeCounter}.scope`],
+    [`--unit=karas_provider_${scopes.launchId}_${process.pid}_${scopeCounter}.scope`],
     file,
     args,
     env

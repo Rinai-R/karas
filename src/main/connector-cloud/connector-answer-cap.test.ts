@@ -3,7 +3,8 @@ import type { ConnectorEvent } from '../../shared/connectors/connector-cloud-con
 import { answerFor } from './connector-event-wire'
 import { capAnswer } from './connector-snapshot'
 
-const NOTE = '_… cut short here. The full answer is in Orca._'
+const NOTE = '_… cut short here. The full answer is in Karas._'
+const RESERVED_BYTES = Buffer.byteLength('\n```\n\n') + Buffer.byteLength(NOTE)
 
 describe('capAnswer', () => {
   it('says an answer was cut, within the limit, never splitting a character', () => {
@@ -28,8 +29,9 @@ describe('capAnswer closing an open code block', () => {
   })
 
   it('opens no block for a line of inline code that starts with backticks', () => {
-    const capped = capAnswer(`\`\`\`code\`\`\` text\n${'word '.repeat(400)}`, 600)
-    expect(capped.endsWith(`word\n\n${NOTE}`)).toBe(true)
+    const text = `\`\`\`code\`\`\` text\n${'word '.repeat(400)}`
+    const kept = text.slice(0, 600 - RESERVED_BYTES).trimEnd()
+    expect(capAnswer(text, 600)).toBe(`${kept}\n\n${NOTE}`)
   })
 
   it('adds no fence after a block that already closed', () => {
@@ -52,8 +54,7 @@ describe('answerFor', () => {
     expect(answerFor(reply, new Set(['answers.long']))).toBe(reply)
     const cut = answerFor(reply, new Set())
     expect(cut).toMatchObject({ kind: 'reply', answerDeliveryId: 'd1' })
-    expect(cut.kind === 'reply' && cut.prose).toBe(
-      `${'a'.repeat(8_137)}\n\n_… cut short here. The full answer is in Orca._`
-    )
+    const remaining = 8_192 - RESERVED_BYTES
+    expect(cut.kind === 'reply' && cut.prose).toBe(`${'a'.repeat(remaining)}\n\n${NOTE}`)
   })
 })

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import {
-  MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES,
-  MAX_ORCAD_MIGRATION_REPOSITORIES
+  MAX_KARASD_MIGRATION_FOLDER_WORKSPACES,
+  MAX_KARASD_MIGRATION_REPOSITORIES
 } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 
 import {
@@ -89,8 +89,8 @@ export function withKeptOrcadSourceRows(
     ...unmoved.folderWorkspaceIds
   ]
   // Beyond kept-row bounds, the baseline fingerprint still records explicit reconciliation.
-  return keptRepositoryIds.length <= MAX_ORCAD_MIGRATION_REPOSITORIES &&
-    keptFolderWorkspaceIds.length <= MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES
+  return keptRepositoryIds.length <= MAX_KARASD_MIGRATION_REPOSITORIES &&
+    keptFolderWorkspaceIds.length <= MAX_KARASD_MIGRATION_FOLDER_WORKSPACES
     ? { ...head, keptRepositoryIds, keptFolderWorkspaceIds }
     : head
 }
@@ -128,7 +128,7 @@ export async function reconcileManagedOrcadSshTargets(
     await restoreFencesFromManagedServers(userDataPath, store)
     markChangedRetainedSources(userDataPath, store, now)
   } catch (error) {
-    console.warn('[ssh] Could not reconcile managed Orca server hosts:', error)
+    console.warn('[ssh] Could not reconcile managed Karas server hosts:', error)
   }
 }
 

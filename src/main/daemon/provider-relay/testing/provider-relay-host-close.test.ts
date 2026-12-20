@@ -97,7 +97,7 @@ function fakeManagedProcess(
 
 describe('ProviderRelayHost.close', () => {
   it('keeps the relay registered and returns false until both root and descendant tree are proven exited', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-close-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-relay-host-close-'))
     tempDirs.push(dir)
 
     const closeResults: ProviderProcessCloseResult[] = [
@@ -164,7 +164,7 @@ describe('ProviderRelayHost.close', () => {
   })
 
   it('removes a relay whose root had already exited before any close was attempted', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-close-dead-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-relay-host-close-dead-'))
     tempDirs.push(dir)
 
     let triggerExit = (): void => {}
@@ -225,7 +225,7 @@ describe('ProviderRelayHost.close', () => {
   })
 
   it('keeps the relay registered and returns false for both overlapping closes when reap settles unproven', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-overlap-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-relay-host-overlap-'))
     tempDirs.push(dir)
 
     let emitExit = (): void => {}
@@ -306,7 +306,7 @@ describe('ProviderRelayHost.close', () => {
   })
 
   it('reports treeCloseUnproven and refuses unopened deletion while reap is in flight after root exit', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-inflight-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-relay-host-inflight-'))
     tempDirs.push(dir)
 
     const chatKey = 'chat-inflight-reap'
@@ -558,7 +558,7 @@ describe('ProviderRelayHost.close', () => {
   it.each(['closed admission', 'missed readiness'])(
     'keeps an unproven tree indexed after %s',
     async (reason) => {
-      const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-retire-race-'))
+      const dir = await mkdtemp(join(tmpdir(), 'karas-relay-host-retire-race-'))
       tempDirs.push(dir)
 
       let accepting = true

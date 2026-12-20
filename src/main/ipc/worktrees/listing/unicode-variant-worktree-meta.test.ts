@@ -47,7 +47,7 @@ describe('worktree metadata saved under another Unicode spelling of a listed pat
   beforeEach(() => {
     // Unicode spellings are one folder only on macOS.
     Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-unicode-meta-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-unicode-meta-'))
   })
   afterEach(async () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })

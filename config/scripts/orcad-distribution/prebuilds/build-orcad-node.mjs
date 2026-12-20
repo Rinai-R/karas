@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds one orcad package for a server target and, for the build host's own target, places the
+// Builds one karasd package for a server target and, for the build host's own target, places the
 // pinned Node it references at `<out>/../runtimes/node-<sha256>/` (design D2).
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
@@ -9,10 +9,10 @@ import {
   SERVER_TARGETS
 } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import { orcadNodeRuntimeRelativePath } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
-import { ORCAD_PREBUILDS_DIR } from './build-orcad-prebuilds.mjs'
+import { KARASD_PREBUILDS_DIR } from './build-orcad-prebuilds.mjs'
 import { findSlotProblems, readManifest } from './orcad-prebuild-slot-contents.mjs'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
-import { runProcessSync } from '@orca/process-host'
+import { runProcessSync } from '@karas/process-host'
 import { currentTarget } from './server-build-target.mjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
@@ -50,12 +50,12 @@ async function placeRuntime(outputDir, target) {
   return destination
 }
 
-/** A missing host slot is built here, so `pnpm build:orcad` needs no separate prebuild step. */
+/** A missing host slot is built here, so `pnpm build:karasd` needs no separate prebuild step. */
 function ensurePrebuildSlot(target, isCurrent) {
-  if (findSlotProblems(readManifest(ORCAD_PREBUILDS_DIR), ORCAD_PREBUILDS_DIR, [target]).length) {
+  if (findSlotProblems(readManifest(KARASD_PREBUILDS_DIR), KARASD_PREBUILDS_DIR, [target]).length) {
     if (!isCurrent) {
       throw new Error(
-        `No verified node-pty prebuild for ${target} in ${ORCAD_PREBUILDS_DIR}; build it on a ${target} runner`
+        `No verified node-pty prebuild for ${target} in ${KARASD_PREBUILDS_DIR}; build it on a ${target} runner`
       )
     }
     const result = runProcessSync({
@@ -80,7 +80,7 @@ async function main() {
   if (!SERVER_TARGETS.includes(target)) {
     throw new Error(`Unsupported server target: ${target}`)
   }
-  const outputDir = resolve(argument('--out-dir') ?? join(root, 'out', 'orcad'))
+  const outputDir = resolve(argument('--out-dir') ?? join(root, 'out', 'karasd'))
   const isCurrent = target === currentTarget()
   ensurePrebuildSlot(target, isCurrent)
   const runtimePath = isCurrent ? await placeRuntime(outputDir, target) : null
@@ -93,10 +93,10 @@ async function main() {
     cwd: root,
     env: {
       ...process.env,
-      ORCAD_BUILD_TARGET: target,
-      ORCAD_OUT_DIR: outputDir,
-      ORCAD_PREBUILDS_DIR: ORCAD_PREBUILDS_DIR,
-      ...(runtimePath ? { ORCAD_NODE_RUNTIME_PATH: runtimePath } : {})
+      KARASD_BUILD_TARGET: target,
+      KARASD_OUT_DIR: outputDir,
+      KARASD_PREBUILDS_DIR: KARASD_PREBUILDS_DIR,
+      ...(runtimePath ? { KARASD_NODE_RUNTIME_PATH: runtimePath } : {})
     },
     stdio: 'inherit',
     timeoutMs: null
@@ -105,7 +105,7 @@ async function main() {
     process.exit(result.code ?? 1)
   }
   if (runtimePath && !existsSync(runtimePath)) {
-    throw new Error(`build-orcad removed the runtime at ${runtimePath}`)
+    throw new Error(`build-karasd removed the runtime at ${runtimePath}`)
   }
 }
 

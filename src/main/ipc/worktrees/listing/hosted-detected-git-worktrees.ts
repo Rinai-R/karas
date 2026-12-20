@@ -18,7 +18,7 @@ import {
 import {
   computeWorktreeListingMetaFlags,
   META_FLAG_EXISTS,
-  META_FLAG_STRONG_ORCA,
+  META_FLAG_STRONG_KARAS,
   toDetectedListingRepoSnapshot
 } from '../../../workspaces/catalog/worker/worktree-catalog-worker-protocol'
 import { mergeWorktree } from '../metadata/worktree-metadata-merge'
@@ -175,7 +175,7 @@ export async function buildDetectedGitWorktreesAsync(
       result.rows.some(
         (row, i) =>
           hasStrongOrcaMetadata(liveMetas[i]) !==
-          (((metaFlagsById[row.id] ?? 0) & META_FLAG_STRONG_ORCA) !== 0)
+          (((metaFlagsById[row.id] ?? 0) & META_FLAG_STRONG_KARAS) !== 0)
       )
     ) {
       return options.fallback()

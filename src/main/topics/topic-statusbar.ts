@@ -119,13 +119,13 @@ function eventLine(event: TopicEventRecord, you: string): string {
 
 const TOPIC_RULES = [
   'Topics are shared boards for one job across agents. Keep working in this session; post to a Topic only what others need from you: a conclusion, a blocker, a question, a decision, an artifact.',
-  "  read: orca topic read <id>   post: orca topic post <id> --digest '<one line>' [--body '<details>'] [--kind question|decision|artifact] [--mentions <member>,...] [--resolves <question #>]",
+  "  read: karas topic read <id>   post: karas topic post <id> --digest '<one line>' [--body '<details>'] [--kind question|decision|artifact] [--mentions <member>,...] [--resolves <question #>]",
   'Mentioning a member wakes it; everyone else reads when they need to.'
 ]
 
 export function topicStatusText(you: string, deltas: readonly TopicDelta[], full: boolean): string {
   const lines: string[] = [
-    '[Orca Topics] What changed in the Topics you are in since you were last told:'
+    '[Karas Topics] What changed in the Topics you are in since you were last told:'
   ]
   let budget = TOPIC_STATUS_NOTE_LINES
   for (const delta of deltas) {
@@ -150,7 +150,7 @@ export function topicStatusText(you: string, deltas: readonly TopicDelta[], full
     lines.push(...shown.map((event) => eventLine(event, you)))
     const rest = delta.unseen.length - shown.length
     if (rest > 0) {
-      lines.push(`  (${rest} more: orca topic read ${delta.topic.id})`)
+      lines.push(`  (${rest} more: karas topic read ${delta.topic.id})`)
     }
   }
   if (full) {

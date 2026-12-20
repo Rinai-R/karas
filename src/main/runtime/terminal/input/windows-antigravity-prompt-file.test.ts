@@ -61,7 +61,7 @@ afterEach(async () => {
 })
 
 async function makeTempDir(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-win-agy-prompt-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-win-agy-prompt-'))
   tempDirs.push(dir)
   return dir
 }

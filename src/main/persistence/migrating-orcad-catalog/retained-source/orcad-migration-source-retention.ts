@@ -123,7 +123,7 @@ function readCommittedCutover(userDataPath: string, migrationId: string) {
     (entry) => entry.migrationId === migrationId
   )
   if (!cutover || cutover.phase !== 'destination-committed') {
-    throw new Error('orcad_migration_retain_before_commit')
+    throw new Error('karasd_migration_retain_before_commit')
   }
   return cutover
 }

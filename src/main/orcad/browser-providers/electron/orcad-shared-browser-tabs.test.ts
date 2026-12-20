@@ -1,4 +1,4 @@
-// Shared-workspace, multi-desktop, and isolated-profile agent browser tab placement on orcad and headless Electron.
+// Shared-workspace, multi-desktop, and isolated-profile agent browser tab placement on karasd and headless Electron.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY,
@@ -43,14 +43,14 @@ function makeWorkspaceRuntime(store: unknown = null): OrcaRuntimeService {
   return runtime
 }
 
-describe('orcad shared-workspace and isolated-profile agent browser tab placement', () => {
+describe('karasd shared-workspace and isolated-profile agent browser tab placement', () => {
   it('gates streaming on browser.screencast.local-stream.v1 so older sidecars keep hidden-engine refusal', async () => {
     const bot = {
       id: 'bot-1',
       folderWorkspaceId: undefined,
       shares: [{ kind: 'account', status: 'active' }]
     }
-    const processHandle = new ElectronServeBrowserProcess('/bin/echo', '/tmp/fake-orcad')
+    const processHandle = new ElectronServeBrowserProcess('/bin/echo', '/tmp/fake-karasd')
     const sidecarCalls: { method: string; params: Record<string, unknown> }[] = []
     let nextSidecarId = 0
     processHandle['metadata'] = {
@@ -117,7 +117,7 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
       }
     )
 
-    // Older sidecar: orcad does NOT advertise screencast and still refuses --profile without --headless.
+    // Older sidecar: karasd does NOT advertise screencast and still refuses --profile without --headless.
     // A worker workspace stamped to the shared bot, not its Home: resolved by one owner lookup.
     let sharedWorkspace = true
     const runtime = makeWorkspaceRuntime({
@@ -143,7 +143,7 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
       })
     ).rejects.toThrow(/rerun.*--headless/i)
 
-    // Upgrade sidecar capability to include local-stream: now orcad advertises screencast and opens tabs on sidecar.
+    // Upgrade sidecar capability to include local-stream: now karasd advertises screencast and opens tabs on sidecar.
     processHandle['sidecarCapabilities'] = [
       'browser.headless.v1',
       BROWSER_SCREENCAST_RUNTIME_CAPABILITY,

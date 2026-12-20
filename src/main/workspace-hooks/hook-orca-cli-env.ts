@@ -1,6 +1,6 @@
 import {
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  ORCA_SCRUB_SAFE_PANE_ENV
+  KARAS_SCRUB_SAFE_LAUNCH_ENV,
+  KARAS_SCRUB_SAFE_PANE_ENV
 } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
@@ -8,19 +8,19 @@ import { prependOrcaCliDirToChildPath } from '../cli/launchers/orca-cli-child-pa
 import { getManagedWslCliDir, getWslCliCommandName } from '../cli/wsl/wsl-managed-cli'
 import { WSL_MANAGED_CLI_PATH_RESTORE } from '../wsl/execution/wsl-managed-cli-path-restore'
 
-// A hook isn't a pane: an Orca started from an Orca terminal must not lend that pane's identity.
+// A hook isn't a pane: a Karas started from a Karas terminal must not lend that pane's identity.
 const INHERITED_PANE_IDENTITY_KEYS = [
-  'ORCA_TERMINAL_HANDLE',
-  'ORCA_PANE_KEY',
-  ORCA_SCRUB_SAFE_PANE_ENV,
-  'ORCA_TAB_ID',
-  'ORCA_AGENT_LAUNCH_TOKEN',
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  'ORCA_WORKSPACE_ID',
-  'ORCA_WORKTREE_ID'
+  'KARAS_TERMINAL_HANDLE',
+  'KARAS_PANE_KEY',
+  KARAS_SCRUB_SAFE_PANE_ENV,
+  'KARAS_TAB_ID',
+  'KARAS_AGENT_LAUNCH_TOKEN',
+  KARAS_SCRUB_SAFE_LAUNCH_ENV,
+  'KARAS_WORKSPACE_ID',
+  'KARAS_WORKTREE_ID'
 ] as const
 
-/** Give an in-process hook this app's `orca` CLI, as terminals get it. */
+/** Give an in-process hook this app's `karas` CLI, as terminals get it. */
 export function applyHostHookOrcaCliEnv(env: Record<string, string | undefined>): void {
   for (const key of INHERITED_PANE_IDENTITY_KEYS) {
     delete env[key]
@@ -33,7 +33,7 @@ export function applyHostHookOrcaCliEnv(env: Record<string, string | undefined>)
   const childEnv = Object.fromEntries(
     Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
   )
-  childEnv.ORCA_USER_DATA_PATH = userDataPath
+  childEnv.KARAS_USER_DATA_PATH = userDataPath
   prependOrcaCliDirToChildPath(childEnv, {
     isPackaged: app.isPackaged(),
     userDataPath,
@@ -69,9 +69,9 @@ export function wslHookOrcaCliEnv(): { env: Record<string, string>; scriptPrefix
   return {
     env: {
       ...blankedIdentity,
-      ORCA_WSL_CLI_DIR: toLinuxPath(managedCliDir),
-      ORCA_CLI_COMMAND: getWslCliCommandName(app.isPackaged()),
-      ORCA_USER_DATA_PATH: toLinuxPath(userDataPath)
+      KARAS_WSL_CLI_DIR: toLinuxPath(managedCliDir),
+      KARAS_CLI_COMMAND: getWslCliCommandName(app.isPackaged()),
+      KARAS_USER_DATA_PATH: toLinuxPath(userDataPath)
     },
     scriptPrefix: `${WSL_MANAGED_CLI_PATH_RESTORE}\n`
   }

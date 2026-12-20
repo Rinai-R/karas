@@ -4,7 +4,7 @@ import { hostname, uptime } from 'node:os'
 import { dirname, join } from 'node:path'
 import { writeDurableSecureJsonFile } from '../../../shared/secure-storage/secure-file'
 
-export const ORCAD_HELD_FENCE_TOKENS_FILE_NAME = 'orcad-held-fence-tokens.json'
+export const KARASD_HELD_FENCE_TOKENS_FILE_NAME = 'karasd-held-fence-tokens.json'
 // Older entries are leaks from releases never confirmed; the fence went stale long ago anyway.
 const MAX_AGE_MS = 24 * 60 * 60_000
 // Boot time from uptime drifts by the clock's resolution; a reboot moves it far more.
@@ -16,7 +16,7 @@ type HeldFence = { token: string; pid: number; host: string; bootedAt: number; a
 let file: string | null = null
 
 export function initOrcadHeldFenceTokenFile(dataFile: string): void {
-  file = join(dirname(dataFile), ORCAD_HELD_FENCE_TOKENS_FILE_NAME)
+  file = join(dirname(dataFile), KARASD_HELD_FENCE_TOKENS_FILE_NAME)
 }
 
 function bootedAt(): number {
@@ -62,7 +62,7 @@ function updateHeld(change: (held: HeldFence[]) => HeldFence[] | null): void {
       writeDurableSecureJsonFile(file, next)
     }
   } catch (error) {
-    console.warn(`[orcad] Could not update the held fence token file: ${String(error)}`)
+    console.warn(`[karasd] Could not update the held fence token file: ${String(error)}`)
   }
 }
 

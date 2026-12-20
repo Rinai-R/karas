@@ -7,7 +7,7 @@ import { readHostedReviewTemplate } from './pull-request-template'
 const tempDirs: string[] = []
 
 function makeTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-pr-template-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karas-pr-template-'))
   tempDirs.push(dir)
   return dir
 }

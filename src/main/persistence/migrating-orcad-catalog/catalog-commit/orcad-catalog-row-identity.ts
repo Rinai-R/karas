@@ -41,6 +41,6 @@ export function sameOrcadRepositoryConfiguration(current: Repo, incoming: Repo):
 
 export function assertSameValue(left: unknown, right: unknown, label: string): void {
   if (serializeOrcadMigrationValue(left) !== serializeOrcadMigrationValue(right)) {
-    throw new Error(`orcad_migration_dormant_id_conflict:${label}`)
+    throw new Error(`karasd_migration_dormant_id_conflict:${label}`)
   }
 }

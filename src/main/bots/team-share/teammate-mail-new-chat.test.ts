@@ -67,7 +67,7 @@ async function mail(
   )
   expect(routed).toBe('delivered')
   const to = r.runtime.getOrchestrationDb().getMessageById(messageId)?.to_handle ?? ''
-  return to.slice('orca_session_id:'.length)
+  return to.slice('karas_session_id:'.length)
 }
 
 it("lists a teammate's `--chat new` chat as theirs, whoever else their agent was answering", async () => {
@@ -94,7 +94,7 @@ it("lists a teammate's `--chat new` chat as theirs, whoever else their agent was
   expect(readBotConversationActsFor(r.runtime, mixed)?.actsFor).toEqual([
     {
       kind: 'person',
-      source: 'orca',
+      source: 'karas',
       userId: TEAMMATE.accountId,
       name: 'Mate',
       role: 'member',
@@ -308,7 +308,7 @@ describe("closed mixed chat's fallback mail lands in the teammate's Home", () =>
         expect(owed).toBeDefined()
         expect(await sendBotItemMail(r.runtime, owed!)).toBe(true)
         const to = db.getMessageById(botItemMailId(owed!.id))?.to_handle
-        results[kind] = to?.slice('orca_session_id:'.length)
+        results[kind] = to?.slice('karas_session_id:'.length)
       }
 
       expect(results).toEqual(expectedHome)

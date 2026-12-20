@@ -130,7 +130,7 @@ export function linkOrcaProfileToCloud(
   const index = loadOrCreateProfileIndex(userDataPath)
   const current = index.profiles.find((profile) => profile.id === profileId)
   if (!current) {
-    throw new Error('unknown_orca_profile')
+    throw new Error('unknown_karas_profile')
   }
   const existing = current.cloud
   const target = cloud ?? existing
@@ -198,7 +198,7 @@ export function unlinkOrcaProfileFromCloud(
   const index = loadOrCreateProfileIndex(userDataPath)
   const currentProfile = index.profiles.find((profile) => profile.id === profileId)
   if (!currentProfile) {
-    throw new Error('unknown_orca_profile')
+    throw new Error('unknown_karas_profile')
   }
   reconcileCurrentArtifactCloudCleanup(profileId, userDataPath, currentProfile.cloud)
   const now = Date.now()
@@ -211,7 +211,7 @@ export function unlinkOrcaProfileFromCloud(
     return toLocalProfile(profile, now)
   })
   if (!found) {
-    throw new Error('unknown_orca_profile')
+    throw new Error('unknown_karas_profile')
   }
   prepareArtifactCloudCleanup(profileId, userDataPath, undefined)
   const nextIndex = {

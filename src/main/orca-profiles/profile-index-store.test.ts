@@ -16,8 +16,8 @@ import { tmpdir } from 'node:os'
 import { openProfileStateDatabase } from '../persistence/profile-state/database/profile-state-database'
 import {
   createDefaultLocalOrcaProfile,
-  DEFAULT_LOCAL_ORCA_PROFILE_ID,
-  ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+  DEFAULT_LOCAL_KARAS_PROFILE_ID,
+  KARAS_PROFILE_INDEX_SCHEMA_VERSION,
   type OrcaProfileIndex
 } from '../../shared/orca-profiles/orca-profiles'
 
@@ -37,7 +37,7 @@ function readJson(path: string): unknown {
 
 describe('profile index store', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-profile-test-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-profile-test-'))
     // Global test setup reinstalls its own fake before each test.
     installFakeAppEnvironment({ getPath: () => testState.dir })
   })
@@ -51,14 +51,14 @@ describe('profile index store', () => {
     const profileDirectory = join(testState.dir, 'profiles', profileId)
     const profileData = { schemaVersion: 1, repos: [{ id: 'profile-repo' }] }
     mkdirSync(profileDirectory, { recursive: true })
-    writeFileSync(join(profileDirectory, 'orca-data.json'), JSON.stringify(profileData), 'utf-8')
+    writeFileSync(join(profileDirectory, 'karas-data.json'), JSON.stringify(profileData), 'utf-8')
     writeFileSync(
-      join(testState.dir, 'orca-data.json'),
+      join(testState.dir, 'karas-data.json'),
       JSON.stringify({ schemaVersion: 1, repos: [{ id: 'legacy-repo' }] }),
       'utf-8'
     )
     const index: OrcaProfileIndex = {
-      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
       activeProfileId: profileId,
       profiles: [
         {
@@ -72,28 +72,28 @@ describe('profile index store', () => {
         }
       ]
     }
-    writeFileSync(join(testState.dir, 'orca-profile-index.json'), JSON.stringify(index), 'utf-8')
+    writeFileSync(join(testState.dir, 'karas-profile-index.json'), JSON.stringify(index), 'utf-8')
 
     const { ensureActiveOrcaProfile } = await loadProfileIndexStore()
     const activeProfile = ensureActiveOrcaProfile()
 
     expect(activeProfile.profile.id).toBe(profileId)
-    expect(activeProfile.dataFile).toBe(join(profileDirectory, 'orca-data.json'))
+    expect(activeProfile.dataFile).toBe(join(profileDirectory, 'karas-data.json'))
     expect(activeProfile.stateDatabaseFile).toBe(join(profileDirectory, 'profile-state.db'))
     expect(readJson(activeProfile.dataFile)).toEqual(profileData)
   })
 
   it('does not copy legacy JSON into a database-only default profile', async () => {
     writeFileSync(
-      join(testState.dir, 'orca-data.json'),
+      join(testState.dir, 'karas-data.json'),
       JSON.stringify({ settings: { theme: 'legacy' } }),
       'utf-8'
     )
-    const profileDirectory = join(testState.dir, 'profiles', DEFAULT_LOCAL_ORCA_PROFILE_ID)
+    const profileDirectory = join(testState.dir, 'profiles', DEFAULT_LOCAL_KARAS_PROFILE_ID)
     mkdirSync(profileDirectory, { recursive: true })
     const database = openProfileStateDatabase(
       join(profileDirectory, 'profile-state.db'),
-      DEFAULT_LOCAL_ORCA_PROFILE_ID
+      DEFAULT_LOCAL_KARAS_PROFILE_ID
     )
     database.db.close()
 
@@ -102,11 +102,11 @@ describe('profile index store', () => {
 
     expect(activeProfile.stateDatabaseFile).toBe(join(profileDirectory, 'profile-state.db'))
     expect(existsSync(activeProfile.dataFile)).toBe(false)
-    expect(readFileSync(join(testState.dir, 'orca-data.json'), 'utf-8')).toContain('legacy')
+    expect(readFileSync(join(testState.dir, 'karas-data.json'), 'utf-8')).toContain('legacy')
   })
 
   it.each([
-    'orca-data.json.sqlite-export.1.json',
+    'karas-data.json.sqlite-export.1.json',
     'profile-state.db.backup.1789999999999-00000000-0000-4000-8000-000000000000.db',
     'profile-state.db-wal',
     'profile-state.db-shm',
@@ -114,11 +114,11 @@ describe('profile index store', () => {
     'profile-state.db.authority'
   ])('does not seed a stale mirror when %s exists without the database', async (artifact) => {
     writeFileSync(
-      join(testState.dir, 'orca-data.json'),
+      join(testState.dir, 'karas-data.json'),
       JSON.stringify({ settings: { theme: 'legacy' } }),
       'utf-8'
     )
-    const profileDirectory = join(testState.dir, 'profiles', DEFAULT_LOCAL_ORCA_PROFILE_ID)
+    const profileDirectory = join(testState.dir, 'profiles', DEFAULT_LOCAL_KARAS_PROFILE_ID)
     mkdirSync(profileDirectory, { recursive: true })
     writeFileSync(
       join(profileDirectory, artifact),
@@ -130,7 +130,7 @@ describe('profile index store', () => {
     const activeProfile = ensureActiveOrcaProfile()
 
     expect(existsSync(activeProfile.dataFile)).toBe(false)
-    expect(readFileSync(join(testState.dir, 'orca-data.json'), 'utf-8')).toContain('legacy')
+    expect(readFileSync(join(testState.dir, 'karas-data.json'), 'utf-8')).toContain('legacy')
   })
 
   it('supersedes a sign-in still in flight before the switch is published', async () => {
@@ -150,7 +150,7 @@ describe('profile index store', () => {
     const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
     const profile = createDefaultLocalOrcaProfile(1)
     const index: OrcaProfileIndex = {
-      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
       activeProfileId: profile.id,
       profiles: [profile]
     }
@@ -182,7 +182,7 @@ describe('profile index store', () => {
     const store = await loadProfileIndexStore()
     const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
     const index: OrcaProfileIndex = {
-      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
       activeProfileId: '../../escape',
       profiles: [
         {
@@ -208,7 +208,7 @@ describe('profile index store', () => {
     const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
     const first = createDefaultLocalOrcaProfile(1)
     const firstIndex: OrcaProfileIndex = {
-      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
       activeProfileId: first.id,
       profiles: [first]
     }
@@ -240,14 +240,14 @@ describe('profile index store', () => {
       onTestFinished(() => admission.lock.release())
     }
     const initial = store.ensureActiveOrcaProfile(testState.dir)
-    expect(initial.profile.id).toBe(DEFAULT_LOCAL_ORCA_PROFILE_ID)
+    expect(initial.profile.id).toBe(DEFAULT_LOCAL_KARAS_PROFILE_ID)
     expect(existsSync(indexPath)).toBe(true)
 
     // Deleting the file underneath does not break owned reads or recreate the file.
     unlinkSync(indexPath)
-    expect(store.readProfileIndex(indexPath)?.activeProfileId).toBe(DEFAULT_LOCAL_ORCA_PROFILE_ID)
+    expect(store.readProfileIndex(indexPath)?.activeProfileId).toBe(DEFAULT_LOCAL_KARAS_PROFILE_ID)
     expect(store.getOrcaProfileListState(testState.dir).activeProfileId).toBe(
-      DEFAULT_LOCAL_ORCA_PROFILE_ID
+      DEFAULT_LOCAL_KARAS_PROFILE_ID
     )
     expect(existsSync(indexPath)).toBe(false)
 
@@ -269,7 +269,7 @@ describe('profile index store', () => {
     const unownedStore = await loadProfileIndexStore()
     const externalProfile = createDefaultLocalOrcaProfile(2)
     const externalIndex: OrcaProfileIndex = {
-      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
       activeProfileId: externalProfile.id,
       profiles: [{ ...externalProfile, name: 'External' }]
     }
@@ -290,9 +290,9 @@ describe('profile index store', () => {
     const desktopStore = await loadProfileIndexStore()
     const { acquireDesktopProfileInstanceLock } =
       await import('../startup/profile-startup/desktop-profile-instance-lock')
-    const { acquireOrcadInstanceLock, ORCAD_LOCK_FILE_NAME } =
+    const { acquireOrcadInstanceLock, KARASD_LOCK_FILE_NAME } =
       await import('../orcad/instance-lock/orcad-instance-lock')
-    const lockPath = join(testState.dir, ORCAD_LOCK_FILE_NAME)
+    const lockPath = join(testState.dir, KARASD_LOCK_FILE_NAME)
     mkdirSync(lockPath)
     expect(acquireDesktopProfileInstanceLock(testState.dir).state).toBe('unavailable')
     expect(desktopStore.getOrcaProfileListState(testState.dir).profiles).toHaveLength(1)
@@ -301,11 +301,11 @@ describe('profile index store', () => {
     const writerLock = acquireOrcadInstanceLock(testState.dir, { enforcePrivateDataRoot: false })
     onTestFinished(() => writerLock.release())
     const writerStore = await loadProfileIndexStore()
-    writerStore.createLocalOrcaProfile({ name: 'From orcad' }, testState.dir)
+    writerStore.createLocalOrcaProfile({ name: 'From karasd' }, testState.dir)
 
     expect(
       desktopStore.getOrcaProfileListState(testState.dir).profiles.map(({ name }) => name)
-    ).toContain('From orcad')
+    ).toContain('From karasd')
   })
 
   it('reads external profile writes from disk after the desktop lock is taken over', async () => {
@@ -313,7 +313,7 @@ describe('profile index store', () => {
     const { acquireDesktopProfileInstanceLock } =
       await import('../startup/profile-startup/desktop-profile-instance-lock')
     const { acquireOrcadInstanceLock } = await import('../orcad/instance-lock/orcad-instance-lock')
-    const { ORCAD_LOCK_HEARTBEAT_MS } =
+    const { KARASD_LOCK_HEARTBEAT_MS } =
       await import('../orcad/instance-lock/orcad-lock-clone-machine')
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     onTestFinished(() => {
@@ -333,7 +333,7 @@ describe('profile index store', () => {
     const writerStore = await loadProfileIndexStore()
     writerStore.createLocalOrcaProfile({ name: 'From the new owner' }, testState.dir)
 
-    vi.advanceTimersByTime(ORCAD_LOCK_HEARTBEAT_MS)
+    vi.advanceTimersByTime(KARASD_LOCK_HEARTBEAT_MS)
     await vi.waitFor(() =>
       expect(
         desktopStore.getOrcaProfileListState(testState.dir).profiles.map(({ name }) => name)
@@ -346,7 +346,7 @@ describe('profile index store', () => {
     const indexPath = (await import('./profile-storage-paths')).getOrcaProfileIndexPath()
     const profile = createDefaultLocalOrcaProfile(1)
     const validIndex: OrcaProfileIndex = {
-      schemaVersion: ORCA_PROFILE_INDEX_SCHEMA_VERSION,
+      schemaVersion: KARAS_PROFILE_INDEX_SCHEMA_VERSION,
       activeProfileId: profile.id,
       profiles: [profile]
     }

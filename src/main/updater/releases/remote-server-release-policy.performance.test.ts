@@ -201,7 +201,7 @@ describe('remote-server-release-policy perf contracts', () => {
         minReleaseAgeMs: 7 * DAY_MS,
         now: NOW,
         platform: 'linux',
-        requiredAsset: 'orca-server-sha256sums.txt',
+        requiredAsset: 'karas-server-sha256sums.txt',
         probeManifestStatus: probe,
         skipDaemonProtocolHold: true
       })

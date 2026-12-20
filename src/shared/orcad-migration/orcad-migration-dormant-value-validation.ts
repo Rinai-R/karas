@@ -6,24 +6,24 @@ import {
   nonEmptyString
 } from './orcad-migration-manifest-fields'
 
-export const MAX_ORCAD_MIGRATION_DORMANT_ROWS = 16_384
-export const MAX_ORCAD_MIGRATION_DORMANT_NAMESPACES = 256
+export const MAX_KARASD_MIGRATION_DORMANT_ROWS = 16_384
+export const MAX_KARASD_MIGRATION_DORMANT_NAMESPACES = 256
 
 export function boundedArray<T>(
   value: unknown,
   parse: (entry: unknown) => T,
   label: string,
-  maximum = MAX_ORCAD_MIGRATION_DORMANT_ROWS
+  maximum = MAX_KARASD_MIGRATION_DORMANT_ROWS
 ): T[] {
-  return boundedList(value, maximum, parse, `orcad_migration_dormant_${label}`)
+  return boundedList(value, maximum, parse, `karasd_migration_dormant_${label}`)
 }
 
-export function stringArray(value: unknown, maximum = MAX_ORCAD_MIGRATION_DORMANT_ROWS): string[] {
-  return boundedStringArray(value, maximum, 'orcad_migration_dormant_string_array_invalid')
+export function stringArray(value: unknown, maximum = MAX_KARASD_MIGRATION_DORMANT_ROWS): string[] {
+  return boundedStringArray(value, maximum, 'karasd_migration_dormant_string_array_invalid')
 }
 
 export function assertUnique<T>(values: T[], key: (value: T) => string, label: string): void {
-  assertUniqueKeys(values, key, `orcad_migration_dormant_${label}_duplicate`)
+  assertUniqueKeys(values, key, `karasd_migration_dormant_${label}_duplicate`)
 }
 
 export function requiredRecord(value: unknown, error: string): Record<string, unknown> {

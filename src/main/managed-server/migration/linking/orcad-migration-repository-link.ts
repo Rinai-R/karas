@@ -101,7 +101,7 @@ function linkedOrcadMigrationSource(
   return () => {
     const target = store.getSshTarget(cutover.sshTargetId)
     if (!target) {
-      throw new Error('orcad_migration_source_fence_lost')
+      throw new Error('karasd_migration_source_fence_lost')
     }
     return orcadSourceStoreWithout(
       store,
@@ -162,13 +162,13 @@ function assertNoRelayTerminalsIn(
   ]
   const blocked = linkedRows.find((row) => owners.includes(row.id))
   if (blocked) {
-    throw new Error(`orcad_migration_linked_project_terminals:${blocked.path}`)
+    throw new Error(`karasd_migration_linked_project_terminals:${blocked.path}`)
   }
   const moving = new Set([...repositories, ...folderWorkspaces].map((row) => row.id))
   // A lease whose project can't be told, or isn't moving, may be one a link would strand.
   if (owners.some((owner) => owner === undefined || !moving.has(owner))) {
     throw new Error(
-      `orcad_migration_linked_project_unowned_terminals:${linkedRows.map((row) => row.path).join(', ')}`
+      `karasd_migration_linked_project_unowned_terminals:${linkedRows.map((row) => row.path).join(', ')}`
     )
   }
 }
@@ -262,7 +262,7 @@ export async function linkServerHeldRepositories(args: {
   const view = linkedOrcadMigrationSource(args.store, { ...cutover, ...linkedIds })?.()
   const target = args.store.getSshTarget(cutover.sshTargetId)
   if (!view || !target) {
-    throw new Error('orcad_migration_source_fence_lost')
+    throw new Error('karasd_migration_source_fence_lost')
   }
   const manifest = createOrcadMigrationManifest(view, target, {
     migrationId: cutover.migrationId,

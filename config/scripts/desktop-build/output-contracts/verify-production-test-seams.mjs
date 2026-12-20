@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Guard that verifies shipped production JS (out/main, out/preload, out/renderer, and the orcad
+// Guard that verifies shipped production JS (out/main, out/preload, out/renderer, and the karasd
 // server bundle) contains none of the test-only seam symbols from production-test-seam-symbols.mjs.
 
 import { execFileSync } from 'node:child_process'
@@ -136,7 +136,7 @@ function verifyAllTargets(root, orcadPath) {
     { path: join(root, 'out', 'main'), label: 'out/main' },
     { path: join(root, 'out', 'preload'), label: 'out/preload', checkPreloadFold: true },
     { path: join(root, 'out', 'renderer'), label: 'out/renderer' },
-    { path: orcadPath, label: 'orcad server bundle' }
+    { path: orcadPath, label: 'karasd server bundle' }
   ]
   const failures = []
   for (const target of targets) {
@@ -156,7 +156,7 @@ function verifyAllTargets(root, orcadPath) {
 
 async function buildAndVerifyAll(root) {
   const cleanEnv = { ...process.env }
-  delete cleanEnv.ORCA_E2E_BUILD
+  delete cleanEnv.KARAS_E2E_BUILD
   delete cleanEnv.VITE_EXPOSE_STORE
 
   runNodeScript(
@@ -170,9 +170,9 @@ async function buildAndVerifyAll(root) {
     cleanEnv
   )
 
-  const tempOrcadDir = mkdtempSync(join(tmpdir(), 'orca-prod-seams-orcad-'))
+  const tempOrcadDir = mkdtempSync(join(tmpdir(), 'karas-prod-seams-karasd-'))
   try {
-    const orcadOutfile = join(tempOrcadDir, 'orcad.js')
+    const orcadOutfile = join(tempOrcadDir, 'karasd.js')
     const orcadBuildModule = pathToFileURL(
       join(root, 'config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs')
     ).href
@@ -204,7 +204,7 @@ async function main() {
     await buildAndVerifyAll(root)
     return
   }
-  const orcadPath = argumentValue(argv, '--orcad') ?? join(root, 'out', 'orcad', 'orcad.js')
+  const orcadPath = argumentValue(argv, '--karasd') ?? join(root, 'out', 'karasd', 'karasd.js')
   verifyAllTargets(root, resolve(root, orcadPath))
 }
 

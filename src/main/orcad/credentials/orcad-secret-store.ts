@@ -25,7 +25,7 @@ export function createOrcadSecretStore(
     throw new Error(
       state.kind === 'unavailable'
         ? state.message
-        : 'orcad_secret_store_not_prepared — the headless secret store has not loaded its key yet'
+        : 'karasd_secret_store_not_prepared — the headless secret store has not loaded its key yet'
     )
   }
   return {
@@ -41,7 +41,7 @@ export function createOrcadSecretStore(
         case 'plaintext':
           return state.reason
         case 'pending':
-          return "Orca's headless server has not loaded its credential key yet."
+          return "Karas's headless server has not loaded its credential key yet."
       }
     },
     describeSealing: () => {
@@ -55,7 +55,7 @@ export function createOrcadSecretStore(
         case 'pending':
           return {
             kind: 'none',
-            reason: "Orca's headless server has not loaded its credential key yet."
+            reason: "Karas's headless server has not loaded its credential key yet."
           }
       }
     },

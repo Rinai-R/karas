@@ -84,7 +84,7 @@ let directory: string
 let db: OrchestrationDb
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-group-ended-turn-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-group-ended-turn-'))
   journal.mockReset()
 })
 

@@ -21,7 +21,7 @@ describe('migratePlaintextCredentials', () => {
   }
 
   beforeEach(async () => {
-    dir = mkdtempSync(join(tmpdir(), 'orcad-credential-migration-'))
+    dir = mkdtempSync(join(tmpdir(), 'karasd-credential-migration-'))
     const orcadStore = createOrcadSecretStore()
     await orcadStore.prepare({
       keyDir: dir,
@@ -60,7 +60,7 @@ describe('migratePlaintextCredentials', () => {
 
   it('rewrites a plaintext envelope as an encrypted one', async () => {
     const path = join(dir, 'minimax-api-key.enc')
-    const prefix = 'orca-minimax-api-key:v1:'
+    const prefix = 'karas-minimax-api-key:v1:'
     writeFileSync(path, `${prefix}plaintext:${Buffer.from('mm-key').toString('base64')}`)
 
     await migratePlaintextCredentials(store, [{ path, envelopePrefix: prefix }], log)

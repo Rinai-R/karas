@@ -6,7 +6,7 @@ import {
   type OrcadActivationRecord
 } from './orcad-activation-record'
 import {
-  type ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
+  type KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
   OrcadActivationTransactionSchema
 } from './orcad-activation-transaction-schema'
 import {
@@ -23,14 +23,14 @@ import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
-export const ORCAD_ACTIVATION_TRANSACTION_FILENAME = 'transaction.json'
-export const ORCAD_ACTIVATION_TRANSACTION_DIRNAME = '.orcad-activation-transaction'
+export const KARASD_ACTIVATION_TRANSACTION_FILENAME = 'transaction.json'
+export const KARASD_ACTIVATION_TRANSACTION_DIRNAME = '.karasd-activation-transaction'
 
 export function orcadActivationTransactionRoot(
   host: RemoteHostPlatform,
   remoteHome: string
 ): string {
-  return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR, ORCAD_ACTIVATION_TRANSACTION_DIRNAME)
+  return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR, KARASD_ACTIVATION_TRANSACTION_DIRNAME)
 }
 
 export function orcadActivationFenceLockDir(host: RemoteHostPlatform, remoteHome: string): string {
@@ -48,7 +48,7 @@ export function orcadActivationTransactionPath(
   return joinRemotePath(
     host,
     orcadActivationTransactionRoot(host, remoteHome),
-    ORCAD_ACTIVATION_TRANSACTION_FILENAME
+    KARASD_ACTIVATION_TRANSACTION_FILENAME
   )
 }
 
@@ -58,7 +58,7 @@ export type OrcadSnapshotVerdict = {
 }
 
 export type OrcadActivateTransaction = {
-  schemaVersion: typeof ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION
+  schemaVersion: typeof KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION
   transactionId: string
   operation: 'activate'
   phase: 'prepared' | 'incumbent-stopped' | 'snapshot-captured' | 'candidate-ready'
@@ -75,7 +75,7 @@ export type OrcadActivateTransaction = {
 }
 
 export type OrcadRollbackTransaction = {
-  schemaVersion: typeof ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION
+  schemaVersion: typeof KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION
   transactionId: string
   operation: 'rollback'
   phase:
@@ -298,7 +298,7 @@ function recordChangedRefusal(
 ): Extract<OrcadTransactionRecoveryPlan, { action: 'refuse' }> {
   return {
     action: 'refuse',
-    code: 'orcad_recovery_activation_record_changed',
+    code: 'karasd_recovery_activation_record_changed',
     reason:
       `The activation record matches neither side of the interrupted ${transaction.operation}. ` +
       'Preserving the activation fence for operator inspection.'

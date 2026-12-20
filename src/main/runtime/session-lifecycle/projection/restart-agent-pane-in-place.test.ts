@@ -72,7 +72,7 @@ function savedLayout(savedPtyId: string, savedTabs: TerminalTab[]): WorkspaceSes
 
 /** The agent's terminal starts bound to its pane, then the saved layout changes under it. */
 function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
-  folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
+  folder = mkdtempSync(join(tmpdir(), 'karas-restart-in-place-'))
   let session = savedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const workspace = storeFolderWorkspace({
     id: 'ws',

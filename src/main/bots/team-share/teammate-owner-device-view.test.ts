@@ -139,12 +139,12 @@ it('refuses the laptop’s view while sharing is off, of a share not accepted, a
   const view = ownersLaptopViews(r)
   await view.ok('session.tabs.list', { worktree: view.worktree })
 
-  delete process.env.ORCA_TEST_TEAM_SHARING
+  delete process.env.KARAS_TEST_TEAM_SHARING
   expect(await view.call('session.tabs.list', { worktree: view.worktree })).toMatchObject({
     ok: false,
     error: { code: 'forbidden' }
   })
-  process.env.ORCA_TEST_TEAM_SHARING = '1'
+  process.env.KARAS_TEST_TEAM_SHARING = '1'
 
   // Someone the agent isn't shared with.
   const stranger = ownersLaptopViews(r, 'usr_stranger')

@@ -1,10 +1,10 @@
 // Commit receipts remain authoritative indefinitely; abandoned stages expire.
-import { MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { MAX_KARASD_MIGRATION_IMPORT_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type {
   OrcadMigrationImportReceipt,
   OrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-evicted-receipts'
+import { MAX_KARASD_MIGRATION_EVICTED_RECEIPTS } from '../../../../shared/orcad-migration/orcad-migration-evicted-receipts'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { StoreRuntimeState } from '../../loading-store/store-runtime-state'
 import {
@@ -13,7 +13,7 @@ import {
 } from '../blob-transfer/orcad-migration-staged-file'
 
 // Allow a week for clients that went offline mid-move.
-export const ORCAD_MIGRATION_STAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+export const KARASD_MIGRATION_STAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
 export function findOrcadMigrationImportReceipt(
   state: PersistedState,
@@ -49,7 +49,7 @@ export function recordOrcadMigrationImportReceipt(
   receipt: OrcadMigrationImportReceipt
 ): void {
   const receipts = [...(state.orcadMigrationImportReceipts ?? []), receipt]
-  const overflow = receipts.length - MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS
+  const overflow = receipts.length - MAX_KARASD_MIGRATION_IMPORT_RECEIPTS
   if (overflow > 0) {
     state.orcadMigrationEvictedReceipts = [
       ...(state.orcadMigrationEvictedReceipts ?? []),
@@ -58,13 +58,13 @@ export function recordOrcadMigrationImportReceipt(
         manifestSha256,
         importedAt
       }))
-    ].slice(-MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS)
+    ].slice(-MAX_KARASD_MIGRATION_EVICTED_RECEIPTS)
   }
-  state.orcadMigrationImportReceipts = receipts.slice(-MAX_ORCAD_MIGRATION_IMPORT_RECEIPTS)
+  state.orcadMigrationImportReceipts = receipts.slice(-MAX_KARASD_MIGRATION_IMPORT_RECEIPTS)
 }
 
 export function isLiveOrcadMigrationStage(stagedAt: string, now: number): boolean {
-  return now - Date.parse(stagedAt) < ORCAD_MIGRATION_STAGE_TTL_MS
+  return now - Date.parse(stagedAt) < KARASD_MIGRATION_STAGE_TTL_MS
 }
 
 export function expireOrcadMigrationStages(state: PersistedState, now: number): boolean {

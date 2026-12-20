@@ -17,8 +17,8 @@ describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () 
   })
 
   it('guards non-string resolver values without throwing in getGiteaAuthConfig, giteaApiBaseUrlForRepo, and getGiteaAuthStatus', async () => {
-    vi.stubEnv('ORCA_GITEA_API_BASE_URL', '')
-    vi.stubEnv('ORCA_GITEA_TOKEN', '')
+    vi.stubEnv('KARAS_GITEA_API_BASE_URL', '')
+    vi.stubEnv('KARAS_GITEA_TOKEN', '')
     for (const invalidValue of [123, true, {}, ['https://git.example.com']]) {
       setGiteaApiBaseUrlResolver(() => invalidValue)
       expect(getGiteaAuthConfig()).toEqual({
@@ -40,9 +40,9 @@ describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () 
     }
   })
 
-  it('reports baseUrlFromEnv accurately when ORCA_GITEA_API_BASE_URL overrides settings', async () => {
-    vi.stubEnv('ORCA_GITEA_TOKEN', '')
-    vi.stubEnv('ORCA_GITEA_API_BASE_URL', 'not-a-url')
+  it('reports baseUrlFromEnv accurately when KARAS_GITEA_API_BASE_URL overrides settings', async () => {
+    vi.stubEnv('KARAS_GITEA_TOKEN', '')
+    vi.stubEnv('KARAS_GITEA_API_BASE_URL', 'not-a-url')
     setGiteaApiBaseUrlResolver(() => 'https://settings.example.com')
 
     expect(getGiteaAuthConfig()).toEqual({
@@ -72,7 +72,7 @@ describe('Gitea auth config and settings validation (STA-21665, STA-21666)', () 
     const updates: Partial<GlobalSettings> = {}
     // A renderer or older client can send any JSON value, whatever the declared type says.
     Reflect.set(updates, 'giteaApiBaseUrl', 123)
-    reconcileSourceControlSettingsUpdate(getDefaultSettings('/home/orca'), updates)
+    reconcileSourceControlSettingsUpdate(getDefaultSettings('/home/karas'), updates)
     expect(updates.giteaApiBaseUrl).toBeNull()
   })
 })

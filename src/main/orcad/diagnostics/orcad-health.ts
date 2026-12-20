@@ -11,7 +11,7 @@ import {
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { OrcadProfileStateAuthoritySelection } from '../profile-state/orcad-profile-state-telemetry'
-import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { KARASD_STOP_REQUESTS_CAPABILITY } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import type { OrcadIdleStopRecord } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import { orcadPreviousUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit'
 import type {
@@ -130,7 +130,7 @@ export async function collectOrcadHealth(
     pid: process.pid,
     terminalDaemon: await collectTerminalDaemonHealth(),
     ...(profileStateAuthority ? { profileStateAuthority } : {}),
-    stopRequests: ORCAD_STOP_REQUESTS_CAPABILITY,
+    stopRequests: KARASD_STOP_REQUESTS_CAPABILITY,
     fencedManagedStop: true,
     ...(previousIdleStop !== undefined ? { previousIdleStop } : {}),
     previousUnexpectedExit: orcadPreviousUnexpectedExit()

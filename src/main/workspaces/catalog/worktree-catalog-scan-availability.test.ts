@@ -35,7 +35,7 @@ async function git(cwd: string, ...args: string[]): Promise<void> {
 }
 
 beforeEach(async () => {
-  scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-catalog-root-')))
+  scratch = await realpath(await mkdtemp(join(tmpdir(), 'karas-catalog-root-')))
 })
 
 afterEach(async () => {

@@ -33,7 +33,7 @@ vi.mock('../../../claude/agent-view/agent-view-service', () => ({
 
 let directory: string
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-relayed-browser-settings-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-relayed-browser-settings-'))
 })
 afterEach(async () => {
   await closeTestStores()

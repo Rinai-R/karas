@@ -52,7 +52,7 @@ it('counts only blocks this user may write, and reads no chat below the floor', 
 
 it('estimates one chat from its own bytes, so other chats and newer store chats change nothing', async () => {
   statfs.mockResolvedValue({ bsize: 4096, blocks: 1000, bfree: 300, bavail: 100 })
-  const root = mkdtempSync(join(tmpdir(), 'orca-conversion-storage-'))
+  const root = mkdtempSync(join(tmpdir(), 'karas-conversion-storage-'))
   roots.push(root)
   const filename = journalDatabasePath(root)
   olderOrcaChat(filename, 'unopened')

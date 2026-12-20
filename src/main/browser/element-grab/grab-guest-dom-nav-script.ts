@@ -13,7 +13,7 @@ export const GRAB_GUEST_DOM_NAV_SCRIPT = `  var NAV_SKIP_TAGS = { HTML: 1, BODY:
     if (!el || !pickerFrameDom.isConnected(el) || el.nodeType !== 1) return false;
     var tag = el.tagName ? el.tagName.toUpperCase() : '';
     if (NAV_SKIP_TAGS[tag]) return false;
-    if (el.id === '__orca-grab-host' || (el.hasAttribute && el.hasAttribute('data-orca-browser-annotation-overlay'))) return false;
+    if (el.id === '__karas-grab-host' || (el.hasAttribute && el.hasAttribute('data-karas-browser-annotation-overlay'))) return false;
     return true;
   }
 

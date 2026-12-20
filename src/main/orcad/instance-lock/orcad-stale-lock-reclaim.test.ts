@@ -10,7 +10,7 @@ import {
 import { createServer, type Server } from 'node:net'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ORCAD_LOCK_FILE_NAME } from './orcad-instance-lock'
+import { KARASD_LOCK_FILE_NAME } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord } from './orcad-instance-lock-record'
 import type { OrcadLockRecord } from './orcad-instance-lock-record'
 import { shortDaemonSocketDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
@@ -33,7 +33,7 @@ afterEach(() => {
 
 // Short roots keep macOS Unix sockets below the 104-byte limit.
 function makeRoot(): string {
-  const root = mkdtempSync('/tmp/orcad-reclaim-')
+  const root = mkdtempSync('/tmp/karasd-reclaim-')
   roots.push(root)
   return root
 }
@@ -50,7 +50,7 @@ function holderRecord(overrides: Partial<OrcadLockRecord> = {}): OrcadLockRecord
     version: '1.0.0',
     acquiredAt: new Date(Date.now() - 10 * 60_000).toISOString(),
     nonce: 'stale-holder',
-    role: 'orcad',
+    role: 'karasd',
     host: 'box',
     ...overrides
   }
@@ -74,7 +74,7 @@ function rebootedBox(overrides: OrcadStaleLockReclaimHooks = {}): OrcadStaleLock
 }
 
 function writeLock(root: string, record: OrcadLockRecord): string {
-  const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+  const lockPath = join(root, KARASD_LOCK_FILE_NAME)
   writeFileSync(lockPath, JSON.stringify(record), { mode: 0o600 })
   const writtenAt = new Date(record.acquiredAt)
   utimesSync(lockPath, writtenAt, writtenAt)
@@ -148,8 +148,8 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
     }
     expect(result.message).toContain('nothing answers on this machine')
     expect(result.message).toContain('cannot rule out another machine with the same host name')
-    expect(result.message).toContain('no other machine sharing this home runs Orca')
-    expect(readOrcadInstanceLockRecord(join(root, ORCAD_LOCK_FILE_NAME))?.nonce).toBe(
+    expect(result.message).toContain('no other machine sharing this home runs Karas')
+    expect(readOrcadInstanceLockRecord(join(root, KARASD_LOCK_FILE_NAME))?.nonce).toBe(
       'stale-holder'
     )
   })
@@ -172,7 +172,7 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
       exitCode: 1,
       message: expect.stringContaining('Something on this machine answers')
     })
-    expect(readOrcadInstanceLockRecord(join(root, ORCAD_LOCK_FILE_NAME))?.nonce).toBe(
+    expect(readOrcadInstanceLockRecord(join(root, KARASD_LOCK_FILE_NAME))?.nonce).toBe(
       'stale-holder'
     )
   })
@@ -197,7 +197,7 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
       status: 'refused',
       message: expect.stringContaining('Something on this machine answers')
     })
-    expect(readOrcadInstanceLockRecord(join(root, ORCAD_LOCK_FILE_NAME))?.nonce).toBe(
+    expect(readOrcadInstanceLockRecord(join(root, KARASD_LOCK_FILE_NAME))?.nonce).toBe(
       'stale-holder'
     )
   })
@@ -261,7 +261,7 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
       alive(null)
     )
     expect(refused.status).toBe('refused')
-    expect(readOrcadInstanceLockRecord(join(unreadable, ORCAD_LOCK_FILE_NAME))?.nonce).toBe(
+    expect(readOrcadInstanceLockRecord(join(unreadable, KARASD_LOCK_FILE_NAME))?.nonce).toBe(
       'stale-holder'
     )
   })
@@ -283,7 +283,7 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('newer-holder')
     expect(result.message).not.toContain(process.execPath)
     if (process.platform === 'linux') {
-      expect(result.message).toContain(`orca serve --reclaim-stale-lock --data-root ${root}`)
+      expect(result.message).toContain(`karas serve --reclaim-stale-lock --data-root ${root}`)
     }
   })
 

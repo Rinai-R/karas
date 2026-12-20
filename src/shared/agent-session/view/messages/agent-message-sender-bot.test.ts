@@ -18,7 +18,7 @@ const sender = (
   sessionId = SESSION_SIDE
 ): AgentMessageSender => ({
   party: {
-    address: `orca_session_id:${sessionId}`,
+    address: `karas_session_id:${sessionId}`,
     terminalHandle: null,
     orcaSessionId: sessionId
   },

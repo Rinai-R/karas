@@ -31,7 +31,7 @@ describe('agents-only Windows-drive folder over RPC', () => {
   let store: Store
 
   beforeEach(async () => {
-    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-wsl-drive-rpc-')))
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'karas-wsl-drive-rpc-')))
     drive = join(sandbox, 'mnt-c')
     const project = join(drive, 'app')
     await mkdir(project, { recursive: true })

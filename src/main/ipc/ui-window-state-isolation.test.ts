@@ -231,7 +231,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     mocks.onListeners.clear()
     mocks.rebuildAppMenuCalls = 0
     resetAppWindowRegistryForTests()
-    profileDir = mkdtempSync(join(tmpdir(), 'orca-mw-ui-'))
+    profileDir = mkdtempSync(join(tmpdir(), 'karas-mw-ui-'))
   })
 
   afterEach(() => {

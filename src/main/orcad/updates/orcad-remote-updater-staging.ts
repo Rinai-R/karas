@@ -2,11 +2,11 @@ import { readFile, rm } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
-  ORCAD_REMOTE_DIRNAME,
-  ORCAD_TARBALL_CORE_ARTIFACTS,
+  KARASD_REMOTE_DIRNAME,
+  KARASD_TARBALL_CORE_ARTIFACTS,
   orcadCandidateAwaitsCommit,
   orcadPendingActivationPath,
   parseOrcadPendingActivationIntent
@@ -23,7 +23,7 @@ import { gcOldOrcadVersions } from '../../managed-server/install/orcad-remote-gc
 import { installOrcadBundle } from '../../managed-server/install/orcad-remote-install'
 import { preflightInstalledOrcad } from '../../managed-server/install/orcad-remote-preflight'
 import {
-  ORCAD_INSTALL_MODEL,
+  KARASD_INSTALL_MODEL,
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
 import { gcRemoteNodeRuntimeStore } from '../../managed-server/install/remote-node-runtime-store-gc'
@@ -65,7 +65,7 @@ async function slotVersionOwning(path: string, remoteRoot: string): Promise<Slot
   if (below === '' || below === '..' || below.startsWith(`..${sep}`) || isAbsolute(below)) {
     return below === '' ? 'unknown' : 'outside'
   }
-  const version = remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).exec(below.split(sep)[0])?.[1]
+  const version = remoteInstallVersionDirRegex(KARASD_INSTALL_MODEL).exec(below.split(sep)[0])?.[1]
   return version ? { version } : 'unknown'
 }
 
@@ -77,8 +77,8 @@ async function readSlotRuntimePins(
   const pins = new Set<string>()
   for (const version of versions) {
     signal?.throwIfAborted()
-    const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, userDataPath, version, 'posix')
-    const sha = await readFile(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), {
+    const slotDir = computeRemoteInstallDir(KARASD_INSTALL_MODEL, userDataPath, version, 'posix')
+    const sha = await readFile(join(slotDir, KARASD_NODE_RUNTIME_MARKER_FILENAME), {
       encoding: 'utf8',
       signal
     }).catch(() => '')
@@ -99,7 +99,7 @@ export type StandaloneOrcadGcResult =
 export async function gcStandaloneOrcadSlots(options: {
   userDataPath: string
   host: RemoteHostPlatform
-  /** The serving build's root: a slot, or the base package's orcad directory. */
+  /** The serving build's root: a slot, or the base package's karasd directory. */
   installRoot: string
   /** Slots no record names yet, such as a staged candidate. */
   keepSlotDirs?: readonly string[]
@@ -111,7 +111,7 @@ export async function gcStandaloneOrcadSlots(options: {
   const { userDataPath, host, signal } = options
   signal?.throwIfAborted()
   const conn = cancellableTransport(options.conn, signal)
-  const remoteRoot = await canonicalPath(join(userDataPath, ORCAD_REMOTE_DIRNAME))
+  const remoteRoot = await canonicalPath(join(userDataPath, KARASD_REMOTE_DIRNAME))
   const listGenerations = options.listDaemonGenerations ?? listLiveDaemonGenerations
   const blocked = (reason: string): StandaloneOrcadGcResult => ({ state: 'blocked', reason })
   const generations = await listGenerations(daemonRuntimeDirFor(userDataPath), signal)
@@ -239,7 +239,7 @@ export async function stageAndPreflightOrcadRelease(options: {
     }
     options.onPercent(92)
     const remoteDir = computeRemoteInstallDir(
-      ORCAD_INSTALL_MODEL,
+      KARASD_INSTALL_MODEL,
       options.userDataPath,
       extracted.fullVersion,
       'posix'
@@ -255,7 +255,7 @@ export async function stageAndPreflightOrcadRelease(options: {
         bundledNodeExecutablePath: extracted.bundledNodeExecutablePath,
         expectedNodeSha256: extracted.nodeSha256,
         expectedNodeVersion: extracted.nodeVersion,
-        requiredArtifacts: ORCAD_TARBALL_CORE_ARTIFACTS,
+        requiredArtifacts: KARASD_TARBALL_CORE_ARTIFACTS,
         skipExecutableChmod: true,
         signal
       },

@@ -6,8 +6,8 @@ const { forkProcess, spawnProcess } = vi.hoisted(() => ({
   spawnProcess: vi.fn()
 }))
 
-vi.mock('@orca/process-host', () => ({ spawnProcess }))
-vi.mock('@orca/process-host/fork-process', () => ({ forkProcess }))
+vi.mock('@karas/process-host', () => ({ spawnProcess }))
+vi.mock('@karas/process-host/fork-process', () => ({ forkProcess }))
 vi.mock('node:fs/promises', () => ({ access: vi.fn(async () => undefined) }))
 vi.mock('../../../shared/runtime/desktop-bun-aot-runtime', () => ({
   resolveDesktopBunAotRuntimePath: () => '/runtime/orca-runtime'

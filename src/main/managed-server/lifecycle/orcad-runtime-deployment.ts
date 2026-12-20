@@ -9,7 +9,7 @@ import {
   redactRuntimeEnvironment
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
-  ORCAD_MANAGED_REMOTE_PORT,
+  KARASD_MANAGED_REMOTE_PORT,
   type OrcadManagedDeferral,
   type OrcadManagedDeployResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -33,7 +33,7 @@ import {
 } from '../activation/orcad-running-version-adoption'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
 
-import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
+import { KARASD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
 import { pruneManagedOrcadVersions } from './orcad-managed-version-gc'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { resolveOrcadMigrationFence } from '../../ssh/migration-source/orcad-migration-source-fence'
@@ -90,16 +90,18 @@ export async function createManagedOrcadEnvironment(
     await claims.flush(args.signal)
     const targetGeneration = claimed.generation
     if (targetGeneration === undefined) {
-      throw new Error('The SSH registration for this host’s Orca server has no durable generation.')
+      throw new Error(
+        'The SSH registration for this host’s Karas server has no durable generation.'
+      )
     }
     if (registered && getOrcadSshDeployment(registered)?.sshTargetGeneration !== targetGeneration) {
-      throw new Error('The saved Orca server for this host has a stale SSH target generation.')
+      throw new Error('The saved Karas server for this host has a stale SSH target generation.')
     }
     let environmentRegistered = false
     try {
       const connection = await connectionManager.connect(claimed)
       let context = await resolveOrcadRemoteContext(claimed, connection, args.signal)
-      const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, args.signal)
+      const slot = managedOrcadSlot(context, KARASD_MANAGED_REMOTE_PORT, args.signal)
       const recovery = await recoverInterruptedOrcadActivation(slot)
       if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
         throw new Error(recovery.reason)
@@ -112,7 +114,7 @@ export async function createManagedOrcadEnvironment(
         const current = await ensureOrcadManagedTunnel(userDataPath, registered.id)
         const activeVersion = context.activationRecord.active
         if (!activeVersion) {
-          throw new Error('This host’s Orca server has no active runtime version.')
+          throw new Error('This host’s Karas server has no active runtime version.')
         }
         return {
           outcome: 'already-current',
@@ -146,7 +148,7 @@ export async function createManagedOrcadEnvironment(
         claimed,
         connection,
         tunnel.remotePort,
-        { ...tunnel, preferredPort: ORCAD_MANAGED_REMOTE_PORT }
+        { ...tunnel, preferredPort: KARASD_MANAGED_REMOTE_PORT }
       )
       const environment = await addManagedOrcadEnvironment(userDataPath, {
         id: environmentId,
@@ -156,7 +158,7 @@ export async function createManagedOrcadEnvironment(
           sshTargetId: claimed.id,
           sshTargetGeneration: targetGeneration,
           localPort,
-          remotePort: ORCAD_MANAGED_REMOTE_PORT
+          remotePort: KARASD_MANAGED_REMOTE_PORT
         }
       })
       environmentRegistered = true
@@ -213,7 +215,7 @@ async function deployHeldOrcad(
       reason: deployResult.reason,
       forceable:
         isForceableOrcadDeferral(deployResult) ||
-        deployResult.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
+        deployResult.code === KARASD_ACTIVATION_POLICY_REFUSED_CODE
     }
   }
   if (deployResult.outcome === 'already-active') {
@@ -248,6 +250,6 @@ function assertMigrationFence(
     fence.cutover.destinationEnvironmentId !== environmentId ||
     fence.cutover.destinationName !== name
   ) {
-    throw new Error('orcad_migration_fence_required')
+    throw new Error('karasd_migration_fence_required')
   }
 }

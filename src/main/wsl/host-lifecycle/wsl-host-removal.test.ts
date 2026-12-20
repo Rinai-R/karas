@@ -46,7 +46,7 @@ function unreachableConnector(): WslHostConnector & { stopCalls: number } {
     resolveDistroName: async () => 'Ubuntu-24.04',
     stopServer: async () => {
       connector.stopCalls += 1
-      throw new Error('orcad_identity_mismatch: the server on remote port 6800 is not this host’s')
+      throw new Error('karasd_identity_mismatch: the server on remote port 6800 is not this host’s')
     },
     disconnect: async () => {},
     releaseHolder: async () => {},
@@ -57,10 +57,10 @@ function unreachableConnector(): WslHostConnector & { stopCalls: number } {
 }
 
 // #49180: a host whose server can't be reached must never be stuck listed.
-describe('removing a WSL host whose server Orca cannot reach', () => {
+describe('removing a WSL host whose server Karas cannot reach', () => {
   let userDataPath: string
   beforeEach(() => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-wsl-removal-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'karas-wsl-removal-'))
     store.removed = []
     store.pending = []
   })

@@ -199,7 +199,7 @@ async function prepare(
     }
   }
   if (!reader) {
-    throw new Error('The bundled WSL SQLite reader is missing. Reinstall Orca to repair it.')
+    throw new Error('The bundled WSL SQLite reader is missing. Reinstall Karas to repair it.')
   }
   const hasDatabase = await run({
     script: [
@@ -251,7 +251,7 @@ async function prepare(
     }
     // Reuse SSH runtime-store validation; leave legacy vault-sqlite Bun installations untouched.
     const host = getRemoteHostPlatform(arch === 'x86_64' ? 'linux-x64' : 'linux-arm64')
-    const runtimeDir = nodeRuntimeStoreDir(host, `${home}/.cache/orca`, target)
+    const runtimeDir = nodeRuntimeStoreDir(host, `${home}/.cache/karas`, target)
     executable = posixNodeRuntimeExecutable(host, runtimeDir)
     const probe = await run({
       script: probeRemoteNodeRuntimeCommand(host, runtimeDir, target),
@@ -262,7 +262,7 @@ async function prepare(
       if (!download) {
         download = materializeNodeRuntimeArchive(
           target,
-          join(app.getPath('userData'), 'orcad-artifacts'),
+          join(app.getPath('userData'), 'karasd-artifacts'),
           { signal: AbortSignal.timeout(PREPARATION_TIMEOUT_MS) }
         ).finally(() => downloads.delete(target))
         downloads.set(target, download)

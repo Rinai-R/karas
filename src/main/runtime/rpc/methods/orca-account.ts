@@ -17,7 +17,7 @@ let subscriptionSeq = 0
 async function server(): Promise<OrcaServerSignIn> {
   const installed = await resolveOrcaServerSignIn()
   if (!installed) {
-    throw new Error('Signing in to Orca is not available on this host. Update Orca on it.')
+    throw new Error('Signing in to Karas is not available on this host. Update Karas on it.')
   }
   return installed
 }
@@ -30,7 +30,7 @@ function flowOwner({ caller }: Pick<RpcContext, 'caller'>): string {
 }
 
 // `workspace`: anyone who can run commands here could run the sign-in in a terminal anyway.
-export const ORCA_ACCOUNT_METHODS = [
+export const KARAS_ACCOUNT_METHODS = [
   defineMethod({
     name: 'orcaAccount.status',
     permission: 'workspace',
@@ -94,7 +94,7 @@ export const ORCA_ACCOUNT_METHODS = [
       const account = await server()
       await new Promise<void>((resolve) => {
         const unsubscribe = account.onChanged((status) => emit({ type: 'status', status }))
-        const subscriptionId = `orca-account-${connectionId ?? 'inproc'}-${++subscriptionSeq}`
+        const subscriptionId = `karas-account-${connectionId ?? 'inproc'}-${++subscriptionSeq}`
         runtime.registerSubscriptionCleanup(
           subscriptionId,
           () => {

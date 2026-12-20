@@ -1,4 +1,4 @@
-// A server pinned to loopback (SSH-managed orcad) must pair phones through Relay without ever widening its bind (STA-2370).
+// A server pinned to loopback (SSH-managed karasd) must pair phones through Relay without ever widening its bind (STA-2370).
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ describe('pairing a loopback-pinned server', () => {
     // Only Date: the offer schema checks invite expiry against now; server timers stay real.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-loopback-pinned-pairing-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-loopback-pinned-pairing-'))
     const server = new OrcaRuntimeRpcServer({
       runtime: new OrcaRuntimeService(),
       userDataPath,

@@ -27,7 +27,7 @@ function bridge() {
     dispatchDesktopBrowserBridgeRpc(dispatcher, method, params)
   )
   const hostFiles = new DesktopBrowserBridgeHostFiles({
-    stagingRoot: path.join(tmpdir(), `orca-bridge-test-${process.pid}`),
+    stagingRoot: path.join(tmpdir(), `karas-bridge-test-${process.pid}`),
     hostLabel: () => 'host'
   })
   const execute = (method: string, signal?: AbortSignal) =>
@@ -111,7 +111,7 @@ describe('desktop browser bridge restricted dispatcher', () => {
   it('resolves a copied workspace tab id to its page id without leaking out-of-scope pages', async () => {
     const { dispatch } = bridge()
     const hostFiles = new DesktopBrowserBridgeHostFiles({
-      stagingRoot: path.join(tmpdir(), `orca-bridge-alias-test-${process.pid}`),
+      stagingRoot: path.join(tmpdir(), `karas-bridge-alias-test-${process.pid}`),
       hostLabel: () => 'host'
     })
     const seenPages: (string | null)[] = []

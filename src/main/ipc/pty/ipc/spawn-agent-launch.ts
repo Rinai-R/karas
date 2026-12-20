@@ -34,7 +34,7 @@ function withPlannedLaunch(
           env: {
             ...args.env,
             ...planned.env,
-            ...(launchToken ? { ORCA_AGENT_LAUNCH_TOKEN: launchToken } : {})
+            ...(launchToken ? { KARAS_AGENT_LAUNCH_TOKEN: launchToken } : {})
           }
         }
       : {}),

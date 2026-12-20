@@ -1,11 +1,11 @@
-export const REQUIRED_TEST_INPUTS_ENV = 'ORCA_REQUIRED_TEST_INPUTS'
+export const REQUIRED_TEST_INPUTS_ENV = 'KARAS_REQUIRED_TEST_INPUTS'
 
 export function nodeServerTestPaths() {
   return [
     'src/main/persistence/profile-state',
     'src/main/persistence/loading-store/profile-writing/profile-state',
     'src/main/sqlite',
-    // The orcad server's identity and stop path, which Windows SSH hosts rely on (W2).
+    // The karasd server's identity and stop path, which Windows SSH hosts rely on (W2).
     'src/main/orcad/instance-lock/orcad-instance-lock.test.ts',
     // The directory, not a prefix: its siblings are POSIX-host unit tests pr.yml already runs.
     'src/main/daemon/pty-subprocess/conpty-startup-input-reader.ts',

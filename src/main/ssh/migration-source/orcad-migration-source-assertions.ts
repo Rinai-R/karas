@@ -21,7 +21,7 @@ export function assertOrcadMigrationSourceUnchanged(
   const target = context.store.getSshTarget(cutover.sshTargetId)
   const fence = target ? resolveOrcadMigrationFence(context.userDataPath, target) : null
   if (!target || fence?.state !== 'fenced' || fence.cutover.migrationId !== cutover.migrationId) {
-    throw new Error('orcad_migration_source_fence_lost')
+    throw new Error('karasd_migration_source_fence_lost')
   }
   // Re-export with journaled identity/time/destination so only source changes affect comparison.
   const { manifest: current, blobs } = exportOrcadMigrationManifest(context.store, target, {
@@ -31,10 +31,10 @@ export function assertOrcadMigrationSourceUnchanged(
     inlineAutomationRuns: cutover.manifest.payload.dormantState?.automationRuns !== undefined
   })
   if (frozenSourceDigest(current) !== frozenSourceDigest(cutover.manifest)) {
-    throw new Error('orcad_migration_source_changed')
+    throw new Error('karasd_migration_source_changed')
   }
   if (collectUntransferredDependentBlockers(context.store, cutover.manifest).length > 0) {
-    throw new Error('orcad_migration_source_dependencies_present')
+    throw new Error('karasd_migration_source_dependencies_present')
   }
   const terminals = confirmOrcadMigrationTerminalsUnderFence(
     context.store,
@@ -49,7 +49,7 @@ export function assertOrcadMigrationSourceUnchanged(
       : { verdict: 'exited', provenPtyIds: cutover.provenPtyIds }
   )
   if (terminals.verdict === 'live' || terminals.verdict === 'unverifiable') {
-    throw new Error(`orcad_migration_source_terminals_${terminals.verdict}`)
+    throw new Error(`karasd_migration_source_terminals_${terminals.verdict}`)
   }
   return blobs
 }

@@ -4,7 +4,7 @@ export function profileIdFromArgs(args: unknown): string {
       ? args.profileId.trim()
       : ''
   if (!profileId) {
-    throw new Error('invalid_orca_profile_id')
+    throw new Error('invalid_karas_profile_id')
   }
   return profileId
 }

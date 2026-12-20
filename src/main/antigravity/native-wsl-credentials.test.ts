@@ -12,8 +12,8 @@ const AGY_LOGIN = 'login agy wrote during the switch'
 const OLD = credential('a', 1)
 const NEW = credential('b', 1)
 // Shim helpers: `once` fires a stand-in action a single time; `agy` writes agy's login.
-const SHIM_PRELUDE = `once() { [ ! -e "$ORCA_TEST_MARKER" ] && : > "$ORCA_TEST_MARKER"; }
-agy() { umask 077; printf '%s' '${AGY_LOGIN}' > "$ORCA_TEST_LIVE"; }`
+const SHIM_PRELUDE = `once() { [ ! -e "$KARAS_TEST_MARKER" ] && : > "$KARAS_TEST_MARKER"; }
+agy() { umask 077; printf '%s' '${AGY_LOGIN}' > "$KARAS_TEST_LIVE"; }`
 
 const homes: string[] = []
 afterEach(async () => {
@@ -22,7 +22,7 @@ afterEach(async () => {
 
 /** A fake guest HOME whose commands can be wrapped by shims, run the way wsl.exe runs scripts. */
 async function guestHome(liveBefore: string | null, shims: Record<string, string> = {}) {
-  const home = await mkdtemp(join(tmpdir(), 'orca-wsl-credentials-'))
+  const home = await mkdtemp(join(tmpdir(), 'karas-wsl-credentials-'))
   homes.push(home)
   const dir = join(home, '.gemini', 'antigravity-cli')
   const live = join(dir, 'antigravity-oauth-token')
@@ -33,7 +33,7 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
     await writeFile(live, liveBefore, { mode: 0o600 })
   }
   for (const [name, body] of Object.entries(shims)) {
-    const script = `#!/bin/sh\n${SHIM_PRELUDE}\nreal=$(PATH="$ORCA_TEST_PATH" command -v ${name})\n${body}\n`
+    const script = `#!/bin/sh\n${SHIM_PRELUDE}\nreal=$(PATH="$KARAS_TEST_PATH" command -v ${name})\n${body}\n`
     await writeFile(join(shimDir, name), script, { mode: 0o755 })
   }
   const env: NodeJS.ProcessEnv = {
@@ -41,9 +41,9 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
     HOME: home,
     AGY_UNIFIED_LOGIN: '1',
     PATH: `${shimDir}${delimiter}${process.env.PATH ?? ''}`,
-    ORCA_TEST_PATH: process.env.PATH,
-    ORCA_TEST_LIVE: live,
-    ORCA_TEST_MARKER: join(home, 'fired')
+    KARAS_TEST_PATH: process.env.PATH,
+    KARAS_TEST_LIVE: live,
+    KARAS_TEST_MARKER: join(home, 'fired')
   }
   let stdin: string | undefined
   const backend = createAntigravityWslCredentialBackend('Ubuntu', {
@@ -107,7 +107,7 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
     async (next) => {
       // The guest dies between moving the live login aside and linking the new one.
       const guest = await guestHome(OLD, {
-        mv: `"$real" "$@" || exit\n[ "$3" != "$ORCA_TEST_LIVE" ] || ! once || kill -9 $PPID`
+        mv: `"$real" "$@" || exit\n[ "$3" != "$KARAS_TEST_LIVE" ] || ! once || kill -9 $PPID`
       })
       await expect(guest.backend.write(NEW, OLD)).rejects.toMatchObject({ published: true })
 
@@ -136,7 +136,7 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
 
   it('reports a switch stopped right after the link as published', async () => {
     const guest = await guestHome(OLD, {
-      ln: `"$real" "$@" || exit\nfor a; do last=$a; done\n[ "$last" != "$ORCA_TEST_LIVE" ] || ! once || kill -TERM $PPID`
+      ln: `"$real" "$@" || exit\nfor a; do last=$a; done\n[ "$last" != "$KARAS_TEST_LIVE" ] || ! once || kill -TERM $PPID`
     })
 
     await expect(guest.backend.write(NEW, OLD)).rejects.toMatchObject({ published: true })
@@ -202,7 +202,7 @@ describe.skipIf(process.platform !== 'linux')('antigravity WSL credential write'
   it('never brings back the old login after publishing', async () => {
     // agy signs out right after the publish, before the switch cleans up its aside copy.
     const guest = await guestHome(OLD, {
-      rm: `! ls "\${ORCA_TEST_LIVE%/*}"/.*.displaced.* >/dev/null 2>&1 || ! [ -e "$ORCA_TEST_LIVE" ] || ! once || "$real" -f -- "$ORCA_TEST_LIVE"\nexec "$real" "$@"`
+      rm: `! ls "\${KARAS_TEST_LIVE%/*}"/.*.displaced.* >/dev/null 2>&1 || ! [ -e "$KARAS_TEST_LIVE" ] || ! once || "$real" -f -- "$KARAS_TEST_LIVE"\nexec "$real" "$@"`
     })
 
     await expect(guest.backend.write(NEW, OLD)).rejects.toMatchObject({ published: true })

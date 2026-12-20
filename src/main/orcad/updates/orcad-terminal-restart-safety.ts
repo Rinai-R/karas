@@ -24,7 +24,7 @@ export async function assertOrcadTerminalRestartSafe(options: {
   const inProcess = census.inProcessSessions ?? 0
   if (inProcess > 0) {
     throw new Error(
-      `${inProcess} terminal${inProcess === 1 ? ' runs' : 's run'} inside the orcad process ` +
+      `${inProcess} terminal${inProcess === 1 ? ' runs' : 's run'} inside the karasd process ` +
         'itself because its terminal daemon is degraded or not running. Any restart ends ' +
         `${inProcess === 1 ? 'it' : 'them'}. Close ${inProcess === 1 ? 'it' : 'them'}, then update.`
     )

@@ -64,7 +64,7 @@ function appendDiscoveredFiles(target: string[], source: readonly string[]): voi
 }
 
 export function getCodexSessionsDirectory(): string {
-  // The primary runtime uses an Orca-owned home regardless of ambient CODEX_HOME.
+  // The primary runtime uses a Karas-owned home regardless of ambient CODEX_HOME.
   return join(getOrcaManagedCodexHomePath(), 'sessions')
 }
 
@@ -90,7 +90,7 @@ export function getCodexSessionDirectories(): string[] {
 }
 
 function hasLegacyCopiedSessionBridgeMarkers(): boolean {
-  return existsSync(join(getOrcaManagedCodexHomePath(), '.orca-session-copies'))
+  return existsSync(join(getOrcaManagedCodexHomePath(), '.karas-session-copies'))
 }
 
 export async function listCodexSessionFiles(): Promise<string[]> {

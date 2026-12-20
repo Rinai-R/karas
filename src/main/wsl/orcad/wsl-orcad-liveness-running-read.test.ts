@@ -58,7 +58,7 @@ describe('readWslOrcadLivenessRunning', () => {
     await vi.advanceTimersByTimeAsync(WSL_UNC_RUNNING_LEASE_MS + 1_000)
   })
 
-  it('answers a heartbeat from a list another read took within the lease while a watch proves orcad', async () => {
+  it('answers a heartbeat from a list another read took within the lease while a watch proves karasd', async () => {
     await listNow(['Ubuntu'])
     await vi.advanceTimersByTimeAsync(5_000)
     wsl.lists = 0

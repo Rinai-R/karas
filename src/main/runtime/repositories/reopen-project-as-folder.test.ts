@@ -25,7 +25,7 @@ import { WORKTREE_CATALOG_METHODS } from '../rpc/methods/workspaces/worktree-cat
 let sandbox: string
 
 beforeEach(async () => {
-  sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-reopen-folder-')))
+  sandbox = await realpath(await mkdtemp(join(tmpdir(), 'karas-reopen-folder-')))
 })
 
 afterEach(async () => {

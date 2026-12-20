@@ -20,14 +20,14 @@ function copyingWalk(catalog: Record<string, unknown>, prefix = ''): [string, st
 }
 
 class CatalogNode {
-  title = 'Orca'
+  title = 'Karas'
 }
 
 const english: Record<string, unknown> = JSON.parse(
   readFileSync(resolve('src/renderer/src/i18n/locales/en.json'), 'utf8')
 )
 const nullPrototype: Record<string, unknown> = Object.assign(Object.create(null), {
-  title: 'Orca'
+  title: 'Karas'
 })
 
 it.each([

@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 // Cache retention ignores dot-prefixed records.
-export const ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME = '.verified-sources.json'
+export const KARASD_ARTIFACT_VERIFICATION_RECORD_FILENAME = '.verified-sources.json'
 
 // Coarse filesystem clocks can hide rapid edits; recently changed files must be rehashed.
 const SETTLED_AFTER_MS = 2_000n
@@ -65,7 +65,7 @@ export async function readOrcadArtifactVerificationRecord(
 ): Promise<OrcadArtifactVerificationRecord | null> {
   try {
     const raw = await readFile(
-      join(targetRoot, ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME),
+      join(targetRoot, KARASD_ARTIFACT_VERIFICATION_RECORD_FILENAME),
       'utf8'
     )
     const parsed = RecordSchema.safeParse(JSON.parse(raw))
@@ -80,7 +80,7 @@ export async function writeOrcadArtifactVerificationRecord(
   targetRoot: string,
   record: OrcadArtifactVerificationRecord
 ): Promise<void> {
-  const destination = join(targetRoot, ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME)
+  const destination = join(targetRoot, KARASD_ARTIFACT_VERIFICATION_RECORD_FILENAME)
   const temporary = `${destination}.${process.pid}-${randomUUID()}.tmp`
   try {
     await writeFile(temporary, JSON.stringify(record), { mode: 0o600 })

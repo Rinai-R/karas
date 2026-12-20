@@ -10,7 +10,7 @@ import {
 } from './terminal-scopes'
 
 /** Top-level and unbound: an agent the app launched must not stop when the daemon does. */
-export const APP_PROVIDER_SLICE = 'orca_agents.slice'
+export const APP_PROVIDER_SLICE = 'karas_agents.slice'
 
 export type ProviderOwnerScopeRuntime = Pick<
   TerminalScopeRuntime,

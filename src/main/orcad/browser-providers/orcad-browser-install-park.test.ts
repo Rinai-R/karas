@@ -26,7 +26,7 @@ function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => voi
   return { promise, resolve }
 }
 
-describe('Windows orcad browser install lock', () => {
+describe('Windows karasd browser install lock', () => {
   const dirs: string[] = []
 
   afterEach(() => {
@@ -36,9 +36,9 @@ describe('Windows orcad browser install lock', () => {
   })
 
   function makeLocalAppData(): { root: string; lockPath: string } {
-    const root = mkdtempSync(join(tmpdir(), 'orca-win-install-lock-'))
+    const root = mkdtempSync(join(tmpdir(), 'karas-win-install-lock-'))
     dirs.push(root)
-    mkdirSync(join(root, 'Orca'), { recursive: true })
+    mkdirSync(join(root, 'Karas'), { recursive: true })
     return { root, lockPath: windowsInstallLockPath(root) }
   }
 

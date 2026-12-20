@@ -89,7 +89,7 @@ async function loadedCohort(): Promise<[boolean | undefined, boolean]> {
 
 describe('floating workspace default cohort', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-floating-cohort-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-floating-cohort-'))
   })
 
   afterEach(async () => {

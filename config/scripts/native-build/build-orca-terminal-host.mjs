@@ -3,7 +3,7 @@ import { pathToFileURL } from 'node:url'
 import { buildRustBinary, parseGlibcFloorArg, rustBinaryFingerprint } from './rust-binary-build.mjs'
 
 const TERMINAL_HOST_SPEC = {
-  crateName: 'orca-terminal-host',
+  crateName: 'karas-terminal-host',
   wrapperScript: 'config/scripts/native-build/build-orca-terminal-host.mjs',
   fallbackLabel: 'Node daemon'
 }
@@ -27,9 +27,9 @@ export function buildOrcaTerminalHost(
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const binName = process.platform === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
+  const binName = process.platform === 'win32' ? 'karas-terminal-host.exe' : 'karas-terminal-host'
   buildOrcaTerminalHost(
-    resolve('native/orca-terminal-host/.build', `${process.platform}-${process.arch}`, binName),
+    resolve('native/karas-terminal-host/.build', `${process.platform}-${process.arch}`, binName),
     process.arch,
     { glibcFloor: parseGlibcFloorArg() }
   )

@@ -46,7 +46,7 @@ async function loadedAvailability(): Promise<boolean | undefined> {
 
 describe('workspace board availability cohort', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-workspace-board-cohort-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-workspace-board-cohort-'))
   })
 
   afterEach(async () => {

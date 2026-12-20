@@ -37,9 +37,9 @@ import { BUNDLED_MAIN_DEPENDENCIES } from './config/build-plugins/bundled-main-d
 import { resolveBuildSourceCommit } from './config/scripts/build-identity/build-source-commit.mjs'
 
 // Telemetry and remote diagnostic uploads are permanently disabled in this local-first build.
-const ORCA_BUILD_IDENTITY_LITERAL = 'null'
-const ORCA_POSTHOG_WRITE_KEY_LITERAL = 'null'
-const ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL = 'null'
+const KARAS_BUILD_IDENTITY_LITERAL = 'null'
+const KARAS_POSTHOG_WRITE_KEY_LITERAL = 'null'
+const KARAS_DIAGNOSTICS_TOKEN_URL_LITERAL = 'null'
 
 const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } = createRequire(
   import.meta.url
@@ -47,13 +47,13 @@ const { darkBuildDefines }: { darkBuildDefines: () => Record<string, string> } =
 const DARK_BUILD_DEFINES = darkBuildDefines()
 
 // Pin official skill installs to the bundled commit on every channel; main installs, renderer prints the command.
-const ORCA_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
+const KARAS_BUILD_COMMIT_LITERAL = JSON.stringify(resolveBuildSourceCommit())
 
 function createStartupDiagnosticsBanner(chunkName: string): string {
   return `
 ;(() => {
   const env = typeof process !== 'undefined' ? process.env : undefined
-  const mode = env?.ORCA_STARTUP_DIAGNOSTICS
+  const mode = env?.KARAS_STARTUP_DIAGNOSTICS
   if (mode !== '1' && mode !== 'trace') {
     return
   }
@@ -76,7 +76,7 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
     openSync = undefined
     writeSync = undefined
   }
-  const diagnosticFile = env?.ORCA_STARTUP_DIAGNOSTICS_FILE
+  const diagnosticFile = env?.KARAS_STARTUP_DIAGNOSTICS_FILE
   if (typeof diagnosticFile === 'string' && diagnosticFile.length > 0 && typeof openSync === 'function') {
     try {
       diagnosticFileDescriptor = openSync(diagnosticFile, 'a', 0o600)
@@ -99,8 +99,8 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
   }
   const chunkName = ${JSON.stringify(chunkName)}
   writeLine('[bootstrap] bundle-enter chunk=' + safeJson(chunkName) + ' pid=' + process.pid + ' ppid=' + process.ppid + ' execPath=' + safeJson(process.execPath) + ' argv=' + safeJson(process.argv) + ' electronRunAsNode=' + safeJson(env?.ELECTRON_RUN_AS_NODE ?? null))
-  if (!globalThis.__ORCA_BOOTSTRAP_EXIT_LOG_INSTALLED__) {
-    globalThis.__ORCA_BOOTSTRAP_EXIT_LOG_INSTALLED__ = true
+  if (!globalThis.__KARAS_BOOTSTRAP_EXIT_LOG_INSTALLED__) {
+    globalThis.__KARAS_BOOTSTRAP_EXIT_LOG_INSTALLED__ = true
     process.once('exit', (code) => {
       writeLine('[bootstrap] process-exit code=' + code)
       if (typeof closeSync === 'function' && typeof diagnosticFileDescriptor === 'number') {
@@ -120,12 +120,12 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
       writeLine('[bootstrap] unhandled-rejection error=' + safeJson(String(message)))
     })
   }
-  if (mode === 'trace' && !globalThis.__ORCA_BOOTSTRAP_REQUIRE_TRACE_INSTALLED__) {
-    globalThis.__ORCA_BOOTSTRAP_REQUIRE_TRACE_INSTALLED__ = true
+  if (mode === 'trace' && !globalThis.__KARAS_BOOTSTRAP_REQUIRE_TRACE_INSTALLED__) {
+    globalThis.__KARAS_BOOTSTRAP_REQUIRE_TRACE_INSTALLED__ = true
     try {
       const Module = require('node:module')
       const originalLoad = Module._load
-      const parsedTraceLimit = Number(env?.ORCA_STARTUP_DIAGNOSTICS_TRACE_LIMIT ?? 20000)
+      const parsedTraceLimit = Number(env?.KARAS_STARTUP_DIAGNOSTICS_TRACE_LIMIT ?? 20000)
       const traceLimit = Number.isFinite(parsedTraceLimit) && parsedTraceLimit > 0 ? parsedTraceLimit : 20000
       let traceLineCount = 0
       let traceLimitReported = false
@@ -162,7 +162,7 @@ function createStartupDiagnosticsBanner(chunkName: string): string {
 }
 
 // Dev-only unminified main bundle exposes function names in V8 profiles; releases and pnpm build never read this flag.
-const MAIN_MINIFY: 'oxc' | false = process.env.ORCA_UNMINIFIED_MAIN === '1' ? false : 'oxc'
+const MAIN_MINIFY: 'oxc' | false = process.env.KARAS_UNMINIFIED_MAIN === '1' ? false : 'oxc'
 const mainChunkGrouping = createMainChunkGrouping()
 
 export const electronViteConfig: UserConfig = {
@@ -175,7 +175,7 @@ export const electronViteConfig: UserConfig = {
       // Hidden maps omit sourceMappingURL because packaging strips them; release CI uploads maps for crash decoding.
       sourcemap: 'hidden',
       // Skip hidden maps unless explicitly opted in.
-      ...(process.env.ORCA_MAIN_SOURCEMAPS !== '1' ? { sourcemap: false } : {}),
+      ...(process.env.KARAS_MAIN_SOURCEMAPS !== '1' ? { sourcemap: false } : {}),
       // Forked daemon-entry.js must be unpacked; its Node resolver cannot reach app.asar, and startup-critical JS must survive partial Windows resource copies.
       externalizeDeps: {
         exclude: [...BUNDLED_MAIN_DEPENDENCIES]
@@ -210,10 +210,10 @@ export const electronViteConfig: UserConfig = {
       }
     },
     define: {
-      ORCA_BUILD_IDENTITY: ORCA_BUILD_IDENTITY_LITERAL,
-      ORCA_POSTHOG_WRITE_KEY: ORCA_POSTHOG_WRITE_KEY_LITERAL,
-      ORCA_DIAGNOSTICS_TOKEN_URL: ORCA_DIAGNOSTICS_TOKEN_URL_LITERAL,
-      ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      KARAS_BUILD_IDENTITY: KARAS_BUILD_IDENTITY_LITERAL,
+      KARAS_POSTHOG_WRITE_KEY: KARAS_POSTHOG_WRITE_KEY_LITERAL,
+      KARAS_DIAGNOSTICS_TOKEN_URL: KARAS_DIAGNOSTICS_TOKEN_URL_LITERAL,
+      KARAS_BUILD_COMMIT: KARAS_BUILD_COMMIT_LITERAL,
       ...DARK_BUILD_DEFINES
     },
     resolve: {
@@ -240,7 +240,7 @@ export const electronViteConfig: UserConfig = {
     // Shared node_modules installs must not share dependency optimization state across worktrees.
     cacheDir: resolve('.cache/vite/renderer'),
     define: {
-      ORCA_BUILD_COMMIT: ORCA_BUILD_COMMIT_LITERAL,
+      KARAS_BUILD_COMMIT: KARAS_BUILD_COMMIT_LITERAL,
       ...DARK_BUILD_DEFINES
     },
     resolve: {

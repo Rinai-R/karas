@@ -101,7 +101,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
   feedPRRefreshStats(core.stats, () => store.getRepos())
   const usageWorktrees = new UsageWorktreeHistory(
     store,
-    join(getCanonicalUserDataPath(), 'orca-usage-worktree-history.json')
+    join(getCanonicalUserDataPath(), 'karas-usage-worktree-history.json')
   )
   core.usageWorktreeHistory = usageWorktrees
   const usage = native.startUsageBackend(usageWorktrees)
@@ -113,7 +113,7 @@ async function sweepOrphanedAgentBrowserSessionsIfPresent(
   userDataPath: string,
   ensureBridge: () => Promise<AgentBrowserBridge | null>
 ): Promise<void> {
-  if (process.env.ORCA_DISABLE_AGENT_BROWSER_SWEEP === '1') {
+  if (process.env.KARAS_DISABLE_AGENT_BROWSER_SWEEP === '1') {
     return
   }
   const socketDir = getOwnedAgentBrowserSocketDirectory({
@@ -200,7 +200,7 @@ function startBrowserAutomation(
     }
     return response.result
   })
-  // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
+  // Only Karas-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
   runtime.setEmulatorBridgeLoader(async () => {
     const { EmulatorBridge } = await import('../emulator/emulator-bridge')
     const bridge = new EmulatorBridge()

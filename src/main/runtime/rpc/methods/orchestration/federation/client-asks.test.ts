@@ -39,7 +39,7 @@ describe('agents here messaging agents on a paired computer', () => {
   let count = 0
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-client-asks-'))
+    dir = mkdtempSync(join(tmpdir(), 'karas-client-asks-'))
     db = new OrchestrationDb(join(dir, 'server.db'))
     runtime = new OrcaRuntimeService(null)
     vi.spyOn(runtime, 'readMachineName').mockReturnValue('Build Box')
@@ -262,7 +262,7 @@ describe('agents here messaging agents on a paired computer', () => {
 
     expect(told()).toHaveLength(1)
     expect(told()[0]).toMatch(
-      /^Client A was removed from this Orca's paired computers\. Your question msg_/
+      /^Client A was removed from this Karas's paired computers\. Your question msg_/
     )
     expect(await ask()).toMatchObject({ ok: false, error: { code: 'remote_runtime_unavailable' } })
   })

@@ -66,7 +66,7 @@ vi.mock('../../git/worktrees/creation/create-event-repo-probe', () => ({
 }))
 
 const CLEAR_ENV_VARS = [
-  'ORCA_TELEMETRY_DISABLED',
+  'KARAS_TELEMETRY_DISABLED',
   'DO_NOT_TRACK',
   'CI',
   'GITHUB_ACTIONS',
@@ -169,8 +169,8 @@ describe('workspace create and multi-repo telemetry emission', () => {
   beforeEach(() => {
     vi.resetModules()
     fakeInstances.length = 0
-    vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
-    vi.stubGlobal('ORCA_POSTHOG_WRITE_KEY', 'phc_test_key')
+    vi.stubGlobal('KARAS_BUILD_IDENTITY', 'stable')
+    vi.stubGlobal('KARAS_POSTHOG_WRITE_KEY', 'phc_test_key')
     for (const envVar of CLEAR_ENV_VARS) {
       vi.stubEnv(envVar, '')
     }

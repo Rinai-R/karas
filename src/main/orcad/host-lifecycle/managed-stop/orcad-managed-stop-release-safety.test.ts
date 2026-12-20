@@ -15,9 +15,9 @@ import { completeOrcadManagedStop } from './orcad-managed-stop-completion'
 import { prepareOrcadManagedStop } from './orcad-managed-stop-admission'
 import { installOrcadStopRequestListeners } from './orcad-stop-request-listener'
 import {
-  ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS,
-  ORCAD_SHUTDOWN_DEADLINE_MS,
-  ORCAD_STOP_COMPLETION_BUDGET_MS
+  KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS,
+  KARASD_SHUTDOWN_DEADLINE_MS,
+  KARASD_STOP_COMPLETION_BUDGET_MS
 } from './orcad-stop-deadlines'
 import { installOrcadShutdownSignals } from '../orcad-lifecycle'
 import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
@@ -55,7 +55,7 @@ function makeManagedStopRequest(
       pid: process.pid,
       startedAtMs: 1_700_000_000_000,
       nonce: 'nonce-1',
-      lockPath: join(root, 'orcad.lock')
+      lockPath: join(root, 'karasd.lock')
     },
     retireIdleDaemon: true,
     ...overrides
@@ -68,7 +68,7 @@ function writeInstanceLock(request: OrcadManagedStopRequest): void {
     JSON.stringify({
       pid: request.instance.pid,
       startedAtMs: request.instance.startedAtMs,
-      identity: 'orcad-test-identity',
+      identity: 'karasd-test-identity',
       version: request.version,
       acquiredAt: '2026-11-30T00:00:00.000Z',
       nonce: request.instance.nonce
@@ -89,7 +89,7 @@ afterEach(() => {
 
 describe('managed stop admission', () => {
   it('honors a committed dispatch after staged cleanup fails and admission expires', async () => {
-    const request = makeManagedStopRequest(makeTempDir('orca-managed-stop-cleanup-'), {
+    const request = makeManagedStopRequest(makeTempDir('karas-managed-stop-cleanup-'), {
       schemaVersion: 2,
       admissionDeadline: 100
     })
@@ -128,7 +128,7 @@ describe('managed stop admission', () => {
     vi.useFakeTimers()
     const admission = new TerminalUpdateAdmission(async () => [])
     bindOrcadStopTerminalAdmission(admission)
-    const root = makeTempDir('orca-managed-stop-delayed-')
+    const root = makeTempDir('karas-managed-stop-delayed-')
     const original = makeManagedStopRequest(root, { schemaVersion: 2 })
     const request = { ...original, admissionDeadline: admission.close(100, original.transactionId) }
     writeInstanceLock(request)
@@ -307,7 +307,7 @@ function installTestRelay(
 describe('managed-stop shutdown deadline safety (STA-20129)', () => {
   it('bounds claimed-stop preparation inside shutdown lifecycle under total caller budget and ignores late completion', async () => {
     vi.useFakeTimers()
-    const root = makeTempDir('orca-managed-stop-budget-')
+    const root = makeTempDir('karas-managed-stop-budget-')
     const request = makeManagedStopRequest(root)
     const lateRetire = Promise.withResolvers<{
       retirement: 'retired'
@@ -322,7 +322,7 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
       async () => {
         stopCalled = true
       },
-      ORCAD_SHUTDOWN_DEADLINE_MS,
+      KARASD_SHUTDOWN_DEADLINE_MS,
       { exit: (code) => exits.push(code) }
     )
 
@@ -345,7 +345,7 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
                     () => {},
                     signal
                   ),
-                deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+                deadlineMs: KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS
               }
             : undefined
         ),
@@ -369,12 +369,12 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
       expect(stopCalled).toBe(false)
       expect(observedSignal?.aborted).toBe(false)
 
-      await vi.advanceTimersByTimeAsync(ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS)
+      await vi.advanceTimersByTimeAsync(KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS)
       expect(observedSignal?.aborted).toBe(true)
       expect(stopCalled).toBe(true)
       expect(exits).toEqual([0])
-      expect(ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS + ORCAD_SHUTDOWN_DEADLINE_MS).toBeLessThan(
-        ORCAD_STOP_COMPLETION_BUDGET_MS
+      expect(KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS + KARASD_SHUTDOWN_DEADLINE_MS).toBeLessThan(
+        KARASD_STOP_COMPLETION_BUDGET_MS
       )
 
       lateRetire.resolve({ retirement: 'retired', liveSessions: 0, reason: null })
@@ -395,7 +395,7 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
     let retracted = false
     const requestShutdown = installOrcadShutdownSignals(
       () => new Promise<void>(() => {}),
-      ORCAD_SHUTDOWN_DEADLINE_MS,
+      KARASD_SHUTDOWN_DEADLINE_MS,
       { exit: (code) => exits.push(code) }
     )
 
@@ -407,14 +407,14 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
       0,
       {
         run: () => new Promise<void>(() => {}),
-        deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+        deadlineMs: KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS
       }
     )
     expect(started).toBe(true)
     expect(requestShutdown('SIGTERM')).toBe(false)
 
     await vi.advanceTimersByTimeAsync(
-      ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS + ORCAD_SHUTDOWN_DEADLINE_MS
+      KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS + KARASD_SHUTDOWN_DEADLINE_MS
     )
     expect(retracted).toBe(true)
     expect(exits).toEqual([1])
@@ -426,7 +426,7 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
     let retracted = false
     const requestShutdown = installOrcadShutdownSignals(
       () => new Promise<void>(() => {}),
-      ORCAD_SHUTDOWN_DEADLINE_MS,
+      KARASD_SHUTDOWN_DEADLINE_MS,
       { exit: (code) => exits.push(code) }
     )
 
@@ -439,12 +439,12 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
         0,
         {
           run: async () => {},
-          deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+          deadlineMs: KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS
         }
       )
     ).toBe(true)
 
-    await vi.advanceTimersByTimeAsync(ORCAD_SHUTDOWN_DEADLINE_MS)
+    await vi.advanceTimersByTimeAsync(KARASD_SHUTDOWN_DEADLINE_MS)
     expect(retracted).toBe(true)
     expect(exits).toEqual([1])
   })
@@ -514,7 +514,7 @@ describe('managed-stop shutdown deadline safety (STA-20129)', () => {
 
   it('withdraws an unclaimed canceled stop request so a later transaction can claim shutdown', async () => {
     vi.useFakeTimers()
-    const root = makeTempDir('orca-managed-stop-cancel-')
+    const root = makeTempDir('karas-managed-stop-cancel-')
     const canceledRequest = makeManagedStopRequest(root, {
       transactionId: '11111111-2222-4333-8444-555555555551'
     })

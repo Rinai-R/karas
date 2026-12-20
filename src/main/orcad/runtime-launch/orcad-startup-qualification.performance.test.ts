@@ -1,7 +1,7 @@
 import type * as NodeFs from 'node:fs'
 import { readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type * as ProcessHost from '@orca/process-host'
+import type * as ProcessHost from '@karas/process-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NODE_RUNTIME_PIN } from '../../../shared/node-runtime/node-runtime-pin'
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
@@ -34,7 +34,7 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 // The disposable startup child, standing in with the same full read of the installed bytes it does.
-vi.mock('@orca/process-host', async (importOriginal) => ({
+vi.mock('@karas/process-host', async (importOriginal) => ({
   ...(await importOriginal<typeof ProcessHost>()),
   runProcess: async (spec: { args: string[] }) => ({
     code: 0,
@@ -42,7 +42,7 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
     outputTruncated: false,
     stderr: '',
     stdout: JSON.stringify({
-      type: 'orca_profile_state_ready',
+      type: 'karas_profile_state_ready',
       nonce: spec.args.at(-1),
       runtime: 'node',
       runtimeVersion: NODE_RUNTIME_PIN.version,
@@ -53,14 +53,14 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
   })
 }))
 
-const original = { script: process.argv[1], userData: process.env.ORCA_USER_DATA }
+const original = { script: process.argv[1], userData: process.env.KARAS_USER_DATA }
 const aliases: string[] = []
 afterEach(async () => {
   await Promise.all(aliases.splice(0).map((alias) => rm(alias, { force: true })))
   process.argv[1] = original.script
-  process.env.ORCA_USER_DATA = original.userData
+  process.env.KARAS_USER_DATA = original.userData
   if (original.userData === undefined) {
-    delete process.env.ORCA_USER_DATA
+    delete process.env.KARAS_USER_DATA
   }
   state.slotDir = ''
 })
@@ -78,13 +78,13 @@ describe.skipIf(process.platform === 'win32')('startup qualification read contra
       const slot = await createQualifiableOrcadSlot()
       const count = slot.artifacts.length
       state.slotDir = slot.slotDir
-      process.argv[1] = join(slot.slotDir, 'orcad-server.js')
-      process.env.ORCA_USER_DATA = slot.userDataPath
+      process.argv[1] = join(slot.slotDir, 'karasd-server.js')
+      process.env.KARAS_USER_DATA = slot.userDataPath
       if (configuredAs === 'a symlink') {
         // The server still resolves its own slot through the link.
-        process.env.ORCA_USER_DATA = `${slot.userDataPath}-alias`
-        await symlink(slot.userDataPath, process.env.ORCA_USER_DATA)
-        aliases.push(process.env.ORCA_USER_DATA)
+        process.env.KARAS_USER_DATA = `${slot.userDataPath}-alias`
+        await symlink(slot.userDataPath, process.env.KARAS_USER_DATA)
+        aliases.push(process.env.KARAS_USER_DATA)
       }
 
       // Staging: the candidate's own full check vouches for the slot it leaves behind.

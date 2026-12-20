@@ -99,13 +99,13 @@ export class SshTargetOrcadClaims {
   fenceForMigration(targetId: string, environmentId: string, generation: number): SshTarget {
     const target = this.requireTarget(targetId)
     if (target.generation !== generation) {
-      throw new Error('orcad_migration_target_generation_changed')
+      throw new Error('karasd_migration_target_generation_changed')
     }
     const holder = targetHolder(target)
     if (holder && !(holder.kind === 'managed-server' && holder.environmentId === environmentId)) {
       throw new Error(
         orcadTargetBlockerMessage(targetId, {
-          code: 'orcad_migration_target_owned',
+          code: 'karasd_migration_target_owned',
           category: 'exclusive-ownership',
           holder
         })
@@ -169,7 +169,7 @@ export function resolveOrcadPreflightTarget(
         targetId,
         targetLabel: null,
         claimable: false,
-        blockers: [{ code: 'orcad_migration_target_not_found', category: 'registration' }]
+        blockers: [{ code: 'karasd_migration_target_not_found', category: 'registration' }]
       }
     }
   }
@@ -183,7 +183,7 @@ export function resolveOrcadPreflightTarget(
           targetId,
           targetLabel: target.label,
           claimable: false,
-          blockers: [{ code: 'orcad_migration_owner_unrecorded', category: 'exclusive-ownership' }]
+          blockers: [{ code: 'karasd_migration_owner_unrecorded', category: 'exclusive-ownership' }]
         }
   }
 }
@@ -202,7 +202,11 @@ export function collectTargetCatalogBlockers(
   const blockers: OrcadMigrationBlocker[] = []
   const holder = targetHolder(target)
   if (holder) {
-    blockers.push({ code: 'orcad_migration_target_owned', category: 'exclusive-ownership', holder })
+    blockers.push({
+      code: 'karasd_migration_target_owned',
+      category: 'exclusive-ownership',
+      holder
+    })
   }
   const repositories = store
     .getRepos()
@@ -210,7 +214,7 @@ export function collectTargetCatalogBlockers(
     .map(({ id, path, displayName, kind }) => ({ id, path, displayName, kind }))
   if (repositories.length > 0) {
     blockers.push({
-      code: 'orcad_migration_direct_ssh_repositories',
+      code: 'karasd_migration_direct_ssh_repositories',
       category: 'drainable-static-state',
       repositories
     })
@@ -221,14 +225,14 @@ export function collectTargetCatalogBlockers(
     .map(({ id, name, folderPath }) => ({ id, name, folderPath }))
   if (folderWorkspaces.length > 0) {
     blockers.push({
-      code: 'orcad_migration_direct_ssh_folder_workspaces',
+      code: 'karasd_migration_direct_ssh_folder_workspaces',
       category: 'drainable-static-state',
       folderWorkspaces
     })
   }
   if (target.portForwards?.length) {
     blockers.push({
-      code: 'orcad_migration_saved_port_forwards',
+      code: 'karasd_migration_saved_port_forwards',
       category: 'client-owned-state',
       portForwards: target.portForwards.map((portForward) => ({ ...portForward }))
     })
@@ -236,10 +240,10 @@ export function collectTargetCatalogBlockers(
   return blockers
 }
 
-/** Who holds the target exclusively: a managed Orca server, or an unmigrated legacy owner. */
+/** Who holds the target exclusively: a managed Karas server, or an unmigrated legacy owner. */
 function targetHolder(
   target: SshTarget
-): Extract<OrcadMigrationBlocker, { code: 'orcad_migration_target_owned' }>['holder'] | null {
+): Extract<OrcadMigrationBlocker, { code: 'karasd_migration_target_owned' }>['holder'] | null {
   // Why: a recipe VM's runtime owns when the host is created and destroyed, not which server runs it.
   if (target.owner && !isEphemeralRuntimeSshOwner(target.owner)) {
     return { kind: 'runtime', runtimeId: target.owner.runtimeId }
@@ -253,22 +257,22 @@ export function orcadTargetBlockerMessage(
   blocker: OrcadMigrationBlocker
 ): string {
   switch (blocker.code) {
-    case 'orcad_migration_target_not_found':
+    case 'karasd_migration_target_not_found':
       return `SSH target "${targetId}" not found.`
-    case 'orcad_migration_target_owned':
+    case 'karasd_migration_target_owned':
       return 'This SSH target is already owned by another managed runtime.'
-    case 'orcad_migration_owner_unrecorded':
+    case 'karasd_migration_owner_unrecorded':
       return 'This SSH target is held for this server, but no record explains why. Recover the server before reusing the host.'
-    case 'orcad_migration_direct_ssh_repositories':
-    case 'orcad_migration_direct_ssh_folder_workspaces':
-      return 'This SSH target owns repositories or folder workspaces. Orca can only be set up on a host with no direct SSH projects yet; keep this host in direct SSH mode.'
-    case 'orcad_migration_direct_ssh_terminal_leases':
+    case 'karasd_migration_direct_ssh_repositories':
+    case 'karasd_migration_direct_ssh_folder_workspaces':
+      return 'This SSH target owns repositories or folder workspaces. Karas can only be set up on a host with no direct SSH projects yet; keep this host in direct SSH mode.'
+    case 'karasd_migration_direct_ssh_terminal_leases':
       return 'This SSH target still owns terminal sessions. Close them before converting the host.'
-    case 'orcad_migration_saved_port_forwards':
+    case 'karasd_migration_saved_port_forwards':
       return 'This SSH target has saved port forwards. Remove them before converting the host.'
-    case 'orcad_migration_dependent_state':
+    case 'karasd_migration_dependent_state':
       return dependentStateMessage(blocker.dependencies)
-    case 'orcad_migration_dependency_unverifiable':
-      return `Orca could not read its saved ${blocker.sources.join(', ')} state, so it cannot show this SSH target is unused; the target was left in direct SSH mode.`
+    case 'karasd_migration_dependency_unverifiable':
+      return `Karas could not read its saved ${blocker.sources.join(', ')} state, so it cannot show this SSH target is unused; the target was left in direct SSH mode.`
   }
 }

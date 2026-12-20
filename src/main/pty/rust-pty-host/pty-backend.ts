@@ -309,7 +309,7 @@ export async function spawnUnifiedPty(
       ? `reason=${status.reason}${status.detail ? `, detail=${status.detail}` : ''}`
       : 'reason=unknown'
     const candidates = rustPtyHostCandidates().slice(0, 6).join(', ')
-    const message = `orca-terminal-host binary is missing or failed to start under standalone Bun (${detail}; candidates=[${candidates}])`
+    const message = `karas-terminal-host binary is missing or failed to start under standalone Bun (${detail}; candidates=[${candidates}])`
     console.error(`[pty-backend] ${message}`)
     throw new Error(message)
   }

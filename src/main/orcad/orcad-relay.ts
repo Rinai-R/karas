@@ -9,7 +9,7 @@ export type OrcadRelay = Pick<RelayHost, 'accountChanged' | 'signOutStarted'> & 
 }
 
 /**
- * orcad's relay, as its own Orca account and keys, so phones reach it without a direct path.
+ * karasd's relay, as its own Karas account and keys, so phones reach it without a direct path.
  * Created before the account so its sign-in and sign-out hooks always find it.
  */
 export function createOrcadRelay(
@@ -30,14 +30,14 @@ export function createOrcadRelay(
         runtimeRpc: rpc,
         userDataPath: app.getPath('userData'),
         appVersion: app.getVersion(),
-        // orcad applies no persisted proxy.
+        // karasd applies no persisted proxy.
         whenNetworkReady: Promise.resolve(),
         isFenced: () => stopping,
         // No window shows it; the log is where an operator looks.
         onStatus: (status) => {
           if (status !== lastStatus) {
             lastStatus = status
-            console.error(`[orcad] relay ${status}`)
+            console.error(`[karasd] relay ${status}`)
           }
         }
       })

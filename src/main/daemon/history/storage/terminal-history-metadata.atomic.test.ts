@@ -24,7 +24,7 @@ describe('terminal history meta atomic write', () => {
   const metaPath = (): string => join(dir, 'meta.json')
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-history-meta-atomic-'))
+    dir = mkdtempSync(join(tmpdir(), 'karas-history-meta-atomic-'))
   })
 
   afterEach(() => {

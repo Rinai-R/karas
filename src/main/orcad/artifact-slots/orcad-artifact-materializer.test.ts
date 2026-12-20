@@ -22,12 +22,12 @@ import {
   type NodeRuntimeTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
 import {
-  ORCAD_MOBILE_WEB_MANIFEST,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_TEMPLATE_MANIFEST_FILENAME,
-  ORCAD_TEMPLATE_TARGETS_DIR,
-  ORCAD_VERSION_FILENAME,
+  KARASD_MOBILE_WEB_MANIFEST,
+  KARASD_NODE_RUNTIME_MARKER_FILENAME,
+  KARASD_SERVER_TARGET_FILENAME,
+  KARASD_TEMPLATE_MANIFEST_FILENAME,
+  KARASD_TEMPLATE_TARGETS_DIR,
+  KARASD_VERSION_FILENAME,
   orcadRipgrepArtifact,
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
@@ -51,7 +51,7 @@ import {
 } from './orcad-artifact-source-verification'
 import {
   fileSignature,
-  ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME
+  KARASD_ARTIFACT_VERIFICATION_RECORD_FILENAME
 } from './orcad-artifact-verification-record'
 
 const TARGET = 'linux-x64-glibc' as const
@@ -98,27 +98,27 @@ const ManifestSchema = z
   .passthrough()
 
 function targetContents(target: NodeRuntimeTarget, filename: string): string {
-  if (filename === ORCAD_SERVER_TARGET_FILENAME) {
+  if (filename === KARASD_SERVER_TARGET_FILENAME) {
     return `${target}\n`
   }
-  if (filename === ORCAD_NODE_RUNTIME_MARKER_FILENAME) {
+  if (filename === KARASD_NODE_RUNTIME_MARKER_FILENAME) {
     return `${pinnedNodeRuntimeAsset(target).executableSha256}\n`
   }
   return `${target}:${filename}`
 }
 
 function commonContents(filename: string): string {
-  if (filename === ORCAD_MOBILE_WEB_MANIFEST) {
+  if (filename === KARASD_MOBILE_WEB_MANIFEST) {
     return JSON.stringify({ assets: [{ path: 'index.html' }] })
   }
-  return filename === 'orcad.js' ? 'orcad-entry' : filename
+  return filename === 'karasd.js' ? 'karasd-entry' : filename
 }
 
 function createTemplate(target: NodeRuntimeTarget = TARGET): {
   templateDir: string
   cacheRoot: string
 } {
-  const root = mkdtempSync(join(tmpdir(), 'orcad-artifact-template-'))
+  const root = mkdtempSync(join(tmpdir(), 'karasd-artifact-template-'))
   temporaryDirs.push(root)
   const templateDir = join(root, 'template')
   const cacheRoot = join(root, 'cache')
@@ -127,7 +127,7 @@ function createTemplate(target: NodeRuntimeTarget = TARGET): {
     write(join(templateDir, filename), commonContents(filename))
     commonSha256[filename] = sha256(join(templateDir, filename))
   }
-  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target)
+  const targetDir = join(templateDir, KARASD_TEMPLATE_TARGETS_DIR, target)
   const files: Record<string, string> = {}
   for (const filename of orcadTemplateTargetFilenames(target)) {
     write(join(targetDir, filename), targetContents(target, filename))
@@ -135,7 +135,7 @@ function createTemplate(target: NodeRuntimeTarget = TARGET): {
   }
   write(join(targetDir, 'agent-browser-linux-x64'), 'browser')
   write(
-    join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME),
+    join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME),
     JSON.stringify({
       schemaVersion: 3,
       commonSha256,
@@ -155,7 +155,7 @@ function rewriteManifest(
   templateDir: string,
   change: (manifest: z.infer<typeof ManifestSchema>) => void
 ): void {
-  const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+  const manifestPath = join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME)
   const manifest = ManifestSchema.parse(JSON.parse(readFileSync(manifestPath, 'utf8')))
   change(manifest)
   write(manifestPath, JSON.stringify(manifest))
@@ -172,7 +172,7 @@ describe('assembleOrcadArtifact', () => {
         'node_modules/node-pty/build/Release/spawn-helper'
       ]
       for (const filename of executables) {
-        chmodSync(join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target, filename), 0o644)
+        chmodSync(join(fixture.templateDir, KARASD_TEMPLATE_TARGETS_DIR, target, filename), 0o644)
       }
       const artifactDir = await assembleOrcadArtifact({ ...fixture, target })
       for (const filename of executables) {
@@ -186,7 +186,7 @@ describe('assembleOrcadArtifact', () => {
     write(
       join(
         fixture.templateDir,
-        ORCAD_TEMPLATE_TARGETS_DIR,
+        KARASD_TEMPLATE_TARGETS_DIR,
         TARGET,
         'node_modules/node-pty/build/Release/pty.node'
       ),
@@ -214,13 +214,13 @@ describe('assembleOrcadArtifact', () => {
     const fixture = createTemplate()
     const targetPath = join(
       fixture.templateDir,
-      ORCAD_TEMPLATE_TARGETS_DIR,
+      KARASD_TEMPLATE_TARGETS_DIR,
       TARGET,
-      ORCAD_SERVER_TARGET_FILENAME
+      KARASD_SERVER_TARGET_FILENAME
     )
     write(targetPath, 'linux-x64-musl\n')
     rewriteManifest(fixture.templateDir, (manifest) => {
-      manifest.targets[TARGET]!.files[ORCAD_SERVER_TARGET_FILENAME] = sha256(targetPath)
+      manifest.targets[TARGET]!.files[KARASD_SERVER_TARGET_FILENAME] = sha256(targetPath)
     })
 
     await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
@@ -232,13 +232,13 @@ describe('assembleOrcadArtifact', () => {
     const fixture = createTemplate()
     const markerPath = join(
       fixture.templateDir,
-      ORCAD_TEMPLATE_TARGETS_DIR,
+      KARASD_TEMPLATE_TARGETS_DIR,
       TARGET,
-      ORCAD_NODE_RUNTIME_MARKER_FILENAME
+      KARASD_NODE_RUNTIME_MARKER_FILENAME
     )
     write(markerPath, `${'0'.repeat(64)}\n`)
     rewriteManifest(fixture.templateDir, (manifest) => {
-      manifest.targets[TARGET]!.files[ORCAD_NODE_RUNTIME_MARKER_FILENAME] = sha256(markerPath)
+      manifest.targets[TARGET]!.files[KARASD_NODE_RUNTIME_MARKER_FILENAME] = sha256(markerPath)
     })
 
     await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
@@ -249,22 +249,22 @@ describe('assembleOrcadArtifact', () => {
   it('repairs corrupt artifacts beside the old entry and reuses the repair', async () => {
     const fixture = createTemplate()
     const first = await assembleOrcadArtifact({ ...fixture, target: TARGET })
-    write(join(first, 'orcad.js'), 'corrupted-cache-entry')
+    write(join(first, 'karasd.js'), 'corrupted-cache-entry')
 
     const repaired = await assembleOrcadArtifact({ ...fixture, target: TARGET })
     expect(repaired).not.toBe(first)
-    expect(readFileSync(join(repaired, 'orcad.js'))).toEqual(
-      readFileSync(join(fixture.templateDir, 'orcad.js'))
+    expect(readFileSync(join(repaired, 'karasd.js'))).toEqual(
+      readFileSync(join(fixture.templateDir, 'karasd.js'))
     )
     expect(await assembleOrcadArtifact({ ...fixture, target: TARGET })).toBe(repaired)
-    expect(readFileSync(join(first, 'orcad.js'), 'utf8')).toBe('corrupted-cache-entry')
+    expect(readFileSync(join(first, 'karasd.js'), 'utf8')).toBe('corrupted-cache-entry')
   })
 
   // Desktop templates omit drivers; the app's resources copy must still reach the slot (#33846).
   it("copies the app's own driver into the slot when the template references it", async () => {
     const fixture = createTemplate()
     renameSync(
-      join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, TARGET, 'agent-browser-linux-x64'),
+      join(fixture.templateDir, KARASD_TEMPLATE_TARGETS_DIR, TARGET, 'agent-browser-linux-x64'),
       join(dirname(fixture.templateDir), 'agent-browser-linux-x64')
     )
     rewriteManifest(fixture.templateDir, (manifest) => {
@@ -305,8 +305,8 @@ describe('assembleOrcadArtifact verification record', () => {
   it('hashes again when a template file is rewritten in place at the same size', async () => {
     const fixture = createTemplate()
     await assembleUntilSlotRecorded(fixture)
-    const templateEntry = join(fixture.templateDir, 'orcad.js')
-    writeFileSync(templateEntry, 'orcad-ENTRY')
+    const templateEntry = join(fixture.templateDir, 'karasd.js')
+    writeFileSync(templateEntry, 'karasd-ENTRY')
 
     await expect(
       assembleOrcadArtifact({
@@ -315,14 +315,14 @@ describe('assembleOrcadArtifact verification record', () => {
         now: later,
         trustVerificationRecord: true
       })
-    ).rejects.toThrow('orcad template orcad.js checksum mismatch')
+    ).rejects.toThrow('karasd template karasd.js checksum mismatch')
   })
 
   it('hashes again when the manifest no longer lists the recorded digest', async () => {
     const fixture = createTemplate()
     await assembleUntilSlotRecorded(fixture)
     rewriteManifest(fixture.templateDir, (manifest) => {
-      manifest.commonSha256['orcad.js'] = 'f'.repeat(64)
+      manifest.commonSha256['karasd.js'] = 'f'.repeat(64)
     })
 
     await expect(
@@ -332,13 +332,13 @@ describe('assembleOrcadArtifact verification record', () => {
         now: later,
         trustVerificationRecord: true
       })
-    ).rejects.toThrow('orcad template orcad.js checksum mismatch')
+    ).rejects.toThrow('karasd template karasd.js checksum mismatch')
   })
 
   it('repairs a recorded slot whose file was rewritten in place at the same size', async () => {
     const fixture = createTemplate()
     const slot = await assembleUntilSlotRecorded(fixture)
-    writeFileSync(join(slot, 'orcad.js'), 'orcad-ENTRY')
+    writeFileSync(join(slot, 'karasd.js'), 'karasd-ENTRY')
 
     const repaired = await assembleOrcadArtifact({
       ...fixture,
@@ -347,15 +347,15 @@ describe('assembleOrcadArtifact verification record', () => {
       trustVerificationRecord: true
     })
     expect(repaired).toBe(`${slot}.repair-1`)
-    expect(readFileSync(join(repaired, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+    expect(readFileSync(join(repaired, 'karasd.js'), 'utf8')).toBe('karasd-entry')
   })
 
   it.skipIf(process.platform === 'win32')(
     'returns no fileSignature for a symlink so a symlink swap cannot spoof a cached slot',
     async () => {
       const fixture = createTemplate()
-      const regularFile = join(fixture.templateDir, 'orcad.js')
-      const linkPath = join(dirname(fixture.templateDir), 'orcad-link.js')
+      const regularFile = join(fixture.templateDir, 'karasd.js')
+      const linkPath = join(dirname(fixture.templateDir), 'karasd-link.js')
       symlinkSync(regularFile, linkPath)
 
       expect((await fileSignature(regularFile, later()))?.settled).toBe(true)
@@ -370,25 +370,25 @@ describe('assembleOrcadArtifact verification record', () => {
       const first = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
       expect(await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })).toBe(first)
       expect(
-        existsSync(join(fixture.cacheRoot, TARGET, ORCAD_ARTIFACT_VERIFICATION_RECORD_FILENAME))
+        existsSync(join(fixture.cacheRoot, TARGET, KARASD_ARTIFACT_VERIFICATION_RECORD_FILENAME))
       ).toBe(false)
 
       const decoy = join(dirname(fixture.templateDir), 'decoy.js')
-      writeFileSync(decoy, 'orcad-DECOY')
-      unlinkSync(join(first, 'orcad.js'))
-      symlinkSync(decoy, join(first, 'orcad.js'))
+      writeFileSync(decoy, 'karasd-DECOY')
+      unlinkSync(join(first, 'karasd.js'))
+      symlinkSync(decoy, join(first, 'karasd.js'))
 
       const repaired = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
       expect(repaired).toBe(`${first}.repair-1`)
-      expect(readFileSync(join(repaired, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+      expect(readFileSync(join(repaired, 'karasd.js'), 'utf8')).toBe('karasd-entry')
 
       // Settle the repaired slot in process memory, then rewrite in place at the same size.
       expect(await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })).toBe(repaired)
-      writeFileSync(join(repaired, 'orcad.js'), 'orcad-ENTRY')
+      writeFileSync(join(repaired, 'karasd.js'), 'karasd-ENTRY')
 
       const repairedAgain = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
       expect(repairedAgain).toBe(`${first}.repair-2`)
-      expect(readFileSync(join(repairedAgain, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+      expect(readFileSync(join(repairedAgain, 'karasd.js'), 'utf8')).toBe('karasd-entry')
     }
   )
 
@@ -397,7 +397,7 @@ describe('assembleOrcadArtifact verification record', () => {
     async () => {
       const fixture = createTemplate()
       const slot = await assembleOrcadArtifact({ ...fixture, target: TARGET, now: later })
-      const fullVersion = readFileSync(join(slot, ORCAD_VERSION_FILENAME), 'utf8').trim()
+      const fullVersion = readFileSync(join(slot, KARASD_VERSION_FILENAME), 'utf8').trim()
       const sources = [{ filename: 'out/mobile-web/index.html', path: '' }]
       const sourceHashes = new Map([
         ['out/mobile-web/index.html', sha256(join(slot, 'out/mobile-web/index.html'))]
@@ -445,13 +445,13 @@ describe('materializeOrcadArtifact cancellation', () => {
     first.abort(new Error('first cancelled'))
     await expect(one).rejects.toThrow('first cancelled')
     const artifact = await two
-    expect(readFileSync(join(artifact, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+    expect(readFileSync(join(artifact, 'karasd.js'), 'utf8')).toBe('karasd-entry')
   })
 })
 
 describe('packaged template lookup', () => {
   const originalResourcesPath = process.resourcesPath
-  const originalTemplatePath = process.env.ORCA_ORCAD_TEMPLATE_PATH
+  const originalTemplatePath = process.env.KARAS_KARASD_TEMPLATE_PATH
   let previousEnvironment: AppEnvironment | null = null
 
   afterEach(() => {
@@ -461,9 +461,9 @@ describe('packaged template lookup', () => {
       writable: true
     })
     if (originalTemplatePath === undefined) {
-      delete process.env.ORCA_ORCAD_TEMPLATE_PATH
+      delete process.env.KARAS_KARASD_TEMPLATE_PATH
     } else {
-      process.env.ORCA_ORCAD_TEMPLATE_PATH = originalTemplatePath
+      process.env.KARAS_KARASD_TEMPLATE_PATH = originalTemplatePath
     }
     if (previousEnvironment) {
       setAppEnvironment(previousEnvironment)
@@ -478,9 +478,9 @@ describe('packaged template lookup', () => {
     const root = dirname(fixture.templateDir)
     const resourcesDir = join(root, 'Resources')
     mkdirSync(resourcesDir)
-    renameSync(fixture.templateDir, join(resourcesDir, 'orcad-template'))
+    renameSync(fixture.templateDir, join(resourcesDir, 'karasd-template'))
     const userData = join(root, 'userData')
-    delete process.env.ORCA_ORCAD_TEMPLATE_PATH
+    delete process.env.KARAS_KARASD_TEMPLATE_PATH
     Object.defineProperty(process, 'resourcesPath', {
       value: resourcesDir,
       configurable: true,
@@ -499,47 +499,47 @@ describe('packaged template lookup', () => {
     return { resourcesDir, userData }
   }
 
-  it('materializes from Resources/orcad-template into userData with no explicit paths', async () => {
+  it('materializes from Resources/karasd-template into userData with no explicit paths', async () => {
     const { resourcesDir, userData } = installPackagedApp()
 
-    expect(getOrcadTemplateCandidates()[0]).toBe(join(resourcesDir, 'orcad-template'))
+    expect(getOrcadTemplateCandidates()[0]).toBe(join(resourcesDir, 'karasd-template'))
     const artifact = await materializeOrcadArtifact(TARGET)
-    expect(dirname(dirname(artifact))).toBe(join(userData, 'orcad-artifacts'))
-    expect(readFileSync(join(artifact, 'orcad.js'), 'utf8')).toBe('orcad-entry')
+    expect(dirname(dirname(artifact))).toBe(join(userData, 'karasd-artifacts'))
+    expect(readFileSync(join(artifact, 'karasd.js'), 'utf8')).toBe('karasd-entry')
   })
 
   it('materializes schemaVersion 5 deduplicated common files and darwin ripgrep from Resources/', async () => {
     const darwinTarget: NodeRuntimeTarget = 'darwin-arm64'
     const { resourcesDir } = installPackagedApp(darwinTarget)
-    const templateDir = join(resourcesDir, 'orcad-template')
-    const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
+    const templateDir = join(resourcesDir, 'karasd-template')
+    const manifestPath = join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME)
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
 
     const sharedMobileManifest = join(
       resourcesDir,
       'app.asar.unpacked',
-      ...ORCAD_MOBILE_WEB_MANIFEST.split('/')
+      ...KARASD_MOBILE_WEB_MANIFEST.split('/')
     )
     mkdirSync(dirname(sharedMobileManifest), { recursive: true })
-    renameSync(join(templateDir, ...ORCAD_MOBILE_WEB_MANIFEST.split('/')), sharedMobileManifest)
+    renameSync(join(templateDir, ...KARASD_MOBILE_WEB_MANIFEST.split('/')), sharedMobileManifest)
 
     const darwinRipgrepRel = 'ripgrep/darwin-arm64/rg'
     const sharedRipgrep = join(resourcesDir, ...darwinRipgrepRel.split('/'))
     mkdirSync(dirname(sharedRipgrep), { recursive: true })
     renameSync(
-      join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, darwinTarget, ...darwinRipgrepRel.split('/')),
+      join(templateDir, KARASD_TEMPLATE_TARGETS_DIR, darwinTarget, ...darwinRipgrepRel.split('/')),
       sharedRipgrep
     )
 
     manifest.schemaVersion = 5
     manifest.packagedCommonPaths = {
-      [ORCAD_MOBILE_WEB_MANIFEST]: `app.asar.unpacked/${ORCAD_MOBILE_WEB_MANIFEST}`
+      [KARASD_MOBILE_WEB_MANIFEST]: `app.asar.unpacked/${KARASD_MOBILE_WEB_MANIFEST}`
     }
     manifest.targets[darwinTarget].packagedRipgrep = true
     writeFileSync(manifestPath, JSON.stringify(manifest))
 
     const artifact = await materializeOrcadArtifact(darwinTarget)
-    expect(readFileSync(join(artifact, ...ORCAD_MOBILE_WEB_MANIFEST.split('/')), 'utf8')).toBe(
+    expect(readFileSync(join(artifact, ...KARASD_MOBILE_WEB_MANIFEST.split('/')), 'utf8')).toBe(
       readFileSync(sharedMobileManifest, 'utf8')
     )
     expect(readFileSync(join(artifact, ...darwinRipgrepRel.split('/')), 'utf8')).toBe(
@@ -549,11 +549,11 @@ describe('packaged template lookup', () => {
 
   it('rejects packagedCommonPaths entries outside allowed Resources/ prefixes', async () => {
     const { resourcesDir } = installPackagedApp()
-    const manifestPath = join(resourcesDir, 'orcad-template', ORCAD_TEMPLATE_MANIFEST_FILENAME)
+    const manifestPath = join(resourcesDir, 'karasd-template', KARASD_TEMPLATE_MANIFEST_FILENAME)
     const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
     manifest.schemaVersion = 5
     manifest.packagedCommonPaths = {
-      [ORCAD_MOBILE_WEB_MANIFEST]: 'app.asar.unpacked/out/mobile-web/../../secret'
+      [KARASD_MOBILE_WEB_MANIFEST]: 'app.asar.unpacked/out/mobile-web/../../secret'
     }
     writeFileSync(manifestPath, JSON.stringify(manifest))
 

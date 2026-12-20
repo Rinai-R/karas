@@ -52,7 +52,7 @@ export async function selectCloudOrg(input: {
     selected.cloud.cloudProfileId !== cloud.cloudProfileId ||
     selected.cloud.activeOrgId !== input.orgId
   ) {
-    throw new Error('orca_cloud_org_selection_identity_mismatch')
+    throw new Error('karas_cloud_org_selection_identity_mismatch')
   }
   const list = commitCloudSessionRelink(profileId, input.userDataPath, ticket, selected)
   if (!list) {

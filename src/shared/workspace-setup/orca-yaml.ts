@@ -9,8 +9,8 @@ import {
 import {
   isOrcaYamlFieldWithinLimit,
   isOrcaYamlTextWithinLimit,
-  MAX_ORCA_YAML_ALIAS_COUNT,
-  MAX_ORCA_YAML_COLLECTION_ENTRIES
+  MAX_KARAS_YAML_ALIAS_COUNT,
+  MAX_KARAS_YAML_COLLECTION_ENTRIES
 } from './orca-yaml-file-limit'
 import { parseEphemeralVmRecipeTimeoutSeconds } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-timeouts'
 import { parseRecipePassEnv } from '../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
@@ -29,8 +29,8 @@ function asTrimmedString(value: unknown): string | undefined {
   return trimmed || undefined
 }
 
-export const ORCA_VM_RECIPE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
-export const ORCA_VM_RECIPE_ID_RULE =
+export const KARAS_VM_RECIPE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/
+export const KARAS_VM_RECIPE_ID_RULE =
   'Use 1-64 lowercase letters, numbers, dots, underscores, or hyphens, starting with a letter or number.'
 
 // Bound work requested by one repository file.
@@ -77,13 +77,13 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
   if (!Array.isArray(value)) {
     return { recipes: [], diagnostics }
   }
-  if (value.length > MAX_ORCA_YAML_COLLECTION_ENTRIES) {
+  if (value.length > MAX_KARAS_YAML_COLLECTION_ENTRIES) {
     return {
       recipes: [],
       diagnostics: [
         {
-          index: MAX_ORCA_YAML_COLLECTION_ENTRIES,
-          message: `At most ${MAX_ORCA_YAML_COLLECTION_ENTRIES} environment recipes are supported.`
+          index: MAX_KARAS_YAML_COLLECTION_ENTRIES,
+          message: `At most ${MAX_KARAS_YAML_COLLECTION_ENTRIES} environment recipes are supported.`
         }
       ]
     }
@@ -107,11 +107,11 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
         diagnostics.push({ index, field: 'id', message: 'Recipe id is required.' })
         return null
       }
-      if (!ORCA_VM_RECIPE_ID_PATTERN.test(id)) {
+      if (!KARAS_VM_RECIPE_ID_PATTERN.test(id)) {
         diagnostics.push({
           index,
           field: 'id',
-          message: `Invalid recipe id "${id}". ${ORCA_VM_RECIPE_ID_RULE}`
+          message: `Invalid recipe id "${id}". ${KARAS_VM_RECIPE_ID_RULE}`
         })
         return null
       }
@@ -134,11 +134,15 @@ function normalizeVmRecipes(value: unknown): VmRecipeParseResult {
       seenIds.add(id)
       const description = asTrimmedString(record.description)
       const checkoutMode = asTrimmedString(record.checkoutMode)
-      if (checkoutMode && checkoutMode !== 'orca-worktree' && checkoutMode !== 'provisioned-root') {
+      if (
+        checkoutMode &&
+        checkoutMode !== 'karas-worktree' &&
+        checkoutMode !== 'provisioned-root'
+      ) {
         diagnostics.push({
           index,
           field: 'checkoutMode',
-          message: `Recipe "${id}" checkoutMode must be "orca-worktree" or "provisioned-root".`
+          message: `Recipe "${id}" checkoutMode must be "karas-worktree" or "provisioned-root".`
         })
         return null
       }
@@ -204,7 +208,7 @@ export function parseOrcaYaml(content: string): OrcaHooks | null {
     if (document.errors.length > 0 || !isOrcaYamlConversionWithinLimit(document)) {
       return null
     }
-    root = document.toJS({ maxAliasCount: MAX_ORCA_YAML_ALIAS_COUNT })
+    root = document.toJS({ maxAliasCount: MAX_KARAS_YAML_ALIAS_COUNT })
   } catch {
     return null
   }

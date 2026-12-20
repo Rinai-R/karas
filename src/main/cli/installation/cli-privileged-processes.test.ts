@@ -9,7 +9,7 @@ const { runProcess } = vi.hoisted(() => ({
   }))
 }))
 
-vi.mock('@orca/process-host', () => ({ runProcess }))
+vi.mock('@karas/process-host', () => ({ runProcess }))
 
 import { writeWindowsUserPath } from './cli-privileged-processes'
 

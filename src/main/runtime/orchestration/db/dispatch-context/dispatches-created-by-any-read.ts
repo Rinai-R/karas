@@ -11,17 +11,17 @@ export type CreatedDispatch = {
 // Each creator column is matched through its own index; ids arrive as one JSON array, so no variable limit.
 export const DISPATCHES_CREATED_BY_ANY_SQL = `
   WITH created AS (
-    SELECT rowid AS seq, id, status, creator_orca_session_id, creator_pane_key FROM dispatch_contexts
-    WHERE creator_orca_session_id IN (SELECT value FROM json_each(?1))
+    SELECT rowid AS seq, id, status, creator_karas_session_id, creator_pane_key FROM dispatch_contexts
+    WHERE creator_karas_session_id IN (SELECT value FROM json_each(?1))
     UNION ALL
-    SELECT rowid AS seq, id, status, creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+    SELECT rowid AS seq, id, status, creator_karas_session_id, creator_pane_key FROM dispatch_contexts
     WHERE creator_pane_key IN (SELECT value FROM json_each(?2))
-      AND (creator_orca_session_id IS NULL OR creator_orca_session_id NOT IN (SELECT value FROM json_each(?1)))
+      AND (creator_karas_session_id IS NULL OR creator_karas_session_id NOT IN (SELECT value FROM json_each(?1)))
   )
-  SELECT id, creator_orca_session_id, creator_pane_key FROM created
+  SELECT id, creator_karas_session_id, creator_pane_key FROM created
   WHERE status IN ('pending', 'dispatched')
   UNION
-  SELECT id, creator_orca_session_id, creator_pane_key FROM (
+  SELECT id, creator_karas_session_id, creator_pane_key FROM (
     SELECT * FROM created ORDER BY seq DESC LIMIT ?3
   )`
 
@@ -43,8 +43,8 @@ export function listDispatchesCreatedByAny(
           {
             id: row.id,
             creatorOrcaSessionId:
-              'creator_orca_session_id' in row && typeof row.creator_orca_session_id === 'string'
-                ? row.creator_orca_session_id
+              'creator_karas_session_id' in row && typeof row.creator_karas_session_id === 'string'
+                ? row.creator_karas_session_id
                 : null,
             creatorPaneKey:
               'creator_pane_key' in row && typeof row.creator_pane_key === 'string'

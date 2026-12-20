@@ -1,7 +1,7 @@
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   isOrcadUncountedTerminalsDeferral,
-  ORCAD_UPDATE_TERMINALS_RUNNING_CODE
+  KARASD_UPDATE_TERMINALS_RUNNING_CODE
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   getOrcadSshDeployment,
@@ -21,27 +21,27 @@ import {
 } from './orcad-managed-update-decision'
 import {
   type OrcadTerminalCensus,
-  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+  UNVERIFIABLE_KARASD_TERMINAL_CENSUS
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { probeActiveOrcadReadiness } from '../activation/orcad-active-readiness'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
-import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
+import { KARASD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
 import {
   getSshConnectionManager,
   getSshTargetRegistryStore
 } from '../../ssh/targets/ssh-target-registry'
 
-const ORCAD_BIND_HOST = '127.0.0.1'
+const KARASD_BIND_HOST = '127.0.0.1'
 
 // Pinned slots must fail on absent markers rather than silently use host Node.
-const MANAGED_ORCAD_LEGACY_NODE_PATH = ''
+const MANAGED_KARASD_LEGACY_NODE_PATH = ''
 
 export function requireManagedOrcadInfrastructure() {
   const targetStore = requireManagedOrcadTargetStore()
   const connectionManager = getSshConnectionManager()
   if (!connectionManager) {
-    throw new Error('SSH is unavailable on this client; this host’s Orca server is unverifiable.')
+    throw new Error('SSH is unavailable on this client; this host’s Karas server is unverifiable.')
   }
   return { connectionManager, targetStore, claims: targetStore.getOrcadRuntimeClaims() }
 }
@@ -49,13 +49,13 @@ export function requireManagedOrcadInfrastructure() {
 export function requireManagedOrcadTargetStore() {
   const targetStore = getSshTargetRegistryStore()
   if (!targetStore) {
-    throw new Error('SSH target state is unavailable; this host’s Orca server is unverifiable.')
+    throw new Error('SSH target state is unavailable; this host’s Karas server is unverifiable.')
   }
   return targetStore
 }
 
 export const WSL_HOST_SERVER_ACTION_MESSAGE =
-  'Orca runs this server in a WSL distro for you. To stop it, remove the WSL host in Orca; to remove the host without contacting its distro, run `orca environment forget --environment <name> --yes`.'
+  'Karas runs this server in a WSL distro for you. To stop it, remove the WSL host in Karas; to remove the host without contacting its distro, run `karas environment forget --environment <name> --yes`.'
 
 export async function requireManagedOrcadEnvironment(
   userDataPath: string,
@@ -68,7 +68,7 @@ export async function requireManagedOrcadEnvironment(
     throw new Error(WSL_HOST_SERVER_ACTION_MESSAGE)
   }
   if (!deployment || environment.connectionDependency !== 'ssh-tunnel') {
-    throw new Error('This server is not managed through an orcad SSH deployment.')
+    throw new Error('This server is not managed through an karasd SSH deployment.')
   }
   return { environment, deployment }
 }
@@ -85,7 +85,7 @@ export async function resolveLinkedOrcadContext(
     target.generation !== deployment.sshTargetGeneration ||
     getManagedOrcadFenceEnvironmentId(target) !== environment.id
   ) {
-    throw new Error('The SSH registration for this host’s Orca server is no longer valid.')
+    throw new Error('The SSH registration for this host’s Karas server is no longer valid.')
   }
   const connection = await connectionManager.connect(target)
   return resolveOrcadRemoteContext(target, connection, signal)
@@ -100,9 +100,9 @@ export function managedOrcadSlot(
     conn: context.connection,
     host: context.host,
     remoteHome: context.remoteHome,
-    nodePath: MANAGED_ORCAD_LEGACY_NODE_PATH,
+    nodePath: MANAGED_KARASD_LEGACY_NODE_PATH,
     userDataDir: context.userDataDir,
-    bindHost: ORCAD_BIND_HOST,
+    bindHost: KARASD_BIND_HOST,
     port,
     signal
   }
@@ -113,7 +113,7 @@ export function managedOrcadInstallDir(
   version: string
 ): string {
   return computeRemoteInstallDir(
-    ORCAD_INSTALL_MODEL,
+    KARASD_INSTALL_MODEL,
     context.remoteHome,
     version,
     context.host.pathFlavor
@@ -153,7 +153,7 @@ export function managedOrcadDeployPolicy(
 } {
   // Only the active daemon can count sessions; guessing zero risks restarting live terminals.
   const census: OrcadTerminalCensus = context.activationRecord.active
-    ? UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+    ? UNVERIFIABLE_KARASD_TERMINAL_CENSUS
     : { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: null }
   return {
     census,
@@ -173,7 +173,7 @@ export function managedOrcadDeployPolicy(
 // Force can override live terminal counts, and an answered uncounted census once the planner proves no daemon is running.
 export function isForceableOrcadDeferral(deferral: { code: string; forceable?: true }): boolean {
   return (
-    deferral.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE ||
+    deferral.code === KARASD_UPDATE_TERMINALS_RUNNING_CODE ||
     (deferral.forceable === true && isOrcadUncountedTerminalsDeferral(deferral.code))
   )
 }

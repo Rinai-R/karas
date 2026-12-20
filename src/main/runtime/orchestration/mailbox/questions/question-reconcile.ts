@@ -8,7 +8,7 @@ import {
   selectOrchestrationPointerSequence
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { KARAS_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 
@@ -45,7 +45,7 @@ export type QuestionNoticeWriter = (
 ) => 'told' | 'unverified' | 'sending' | 'held'
 
 // Takers that never run again: a caller with no agent behind it, or a drop.
-const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
+const NEVER_RUNS = /^(shell|reply|karas|dropped:.*)$/
 
 const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
 
@@ -137,8 +137,8 @@ function linkedWorking(db: OrchestrationDb, facts: QuestionPartyFacts, messageId
 }
 
 function mailboxChatParty(db: OrchestrationDb, toHandle: string): string | null {
-  if (toHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX)) {
-    const sessionId = toHandle.slice(ORCA_SESSION_ADDRESS_PREFIX.length)
+  if (toHandle.startsWith(KARAS_SESSION_ADDRESS_PREFIX)) {
+    const sessionId = toHandle.slice(KARAS_SESSION_ADDRESS_PREFIX.length)
     return sessionId ? mailTakerKey(sessionMailTaker(sessionId)) : null
   }
   if (toHandle.startsWith('run:')) {

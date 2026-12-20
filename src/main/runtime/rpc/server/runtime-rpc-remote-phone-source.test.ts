@@ -17,7 +17,7 @@ import { loadOrCreateE2EEKeypair } from './pairing/e2ee-keypair'
 import { desktopPairingSource } from './runtime-rpc-socket-pairing-context'
 
 async function desktop() {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-source-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-phone-source-'))
   const registry = new DeviceRegistry(userDataPath)
   const keypair = loadOrCreateE2EEKeypair(userDataPath)
   const server = new WebSocketTransport({ host: '127.0.0.1', port: 0 })

@@ -29,7 +29,7 @@ export function acceptedAnswerSender(
       return dispatch
         ? {
             terminalHandle: dispatch.assignee_handle,
-            orcaSessionId: dispatch.assignee_orca_session_id,
+            orcaSessionId: dispatch.assignee_karas_session_id,
             paneKey: dispatch.assignee_pane_key,
             generation: dispatch.consumer_generation,
             hostScope: dispatch.host_scope,

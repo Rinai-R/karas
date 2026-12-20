@@ -79,7 +79,7 @@ describe('closeFinishedBotChat', () => {
   })
 
   async function setup(sessionId: OrcaSessionId = TASK_CHAT, now?: () => number) {
-    tmpDir = mkdtempSync(join(tmpdir(), 'orca-finished-chat-'))
+    tmpDir = mkdtempSync(join(tmpdir(), 'karas-finished-chat-'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
     const r = (rig = await createQueuedMessageTestRig({
@@ -799,7 +799,7 @@ describe('closeFinishedBotChat', () => {
     async (sweep) => {
       let clock = HOST_TEST_NOW
       const [orphanChat, teammateChat, backgroundChat] = [9, 10, 11].map(testChatId)
-      const botsRoot = join(tmpdir(), 'orca-test-bots-root')
+      const botsRoot = join(tmpdir(), 'karas-test-bots-root')
       const { rig: r, runtime, bg, tabPeople } = await setup(orphanChat, () => clock)
       await r.store.pinLaunchDirectory(orphanChat, join(botsRoot, 'deleted-bot'))
       for (const id of [teammateChat, backgroundChat]) {

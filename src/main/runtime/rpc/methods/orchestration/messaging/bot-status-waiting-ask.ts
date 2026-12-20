@@ -3,7 +3,7 @@
 // whatever was replied, unless the item it is about is closed.
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { KARAS_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/bot-item-note-runs'
 import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
 import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/bot-request-card'
@@ -26,11 +26,11 @@ export function itemUidOfRequest(messageId: string | null): string | null {
 
 export function chatHandles(sessionId: string): string[] {
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-  return [...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`)
+  return [...new Set([sessionId, root])].map((id) => `karas_session_id:${id}`)
 }
 
 export function sessionMailboxes(db: OrchestrationDb, handles: readonly string[]): string[] {
-  const ids = handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
+  const ids = handles.map((handle) => handle.slice(KARAS_SESSION_ADDRESS_PREFIX.length))
   const runs = ids.flatMap((id) =>
     isOrcaSessionId(id)
       ? db
@@ -100,7 +100,7 @@ function* siblingAsks(
        FROM messages m INDEXED BY idx_messages_chat_request_pair
        CROSS JOIN bot_requests br ON br.message_id = m.id
       WHERE m.from_handle = ?2 AND m.to_handle = ?3
-        AND m.type IN ('question', 'handoff') AND substr(m.from_handle, 1, 16) = 'orca_session_id:'
+        AND m.type IN ('question', 'handoff') AND substr(m.from_handle, 1, 16) = 'karas_session_id:'
         AND m.created_at >= datetime(?4) AND (m.created_at, m.sequence) < (?5, ?6)
         AND br.from_bot_id = ?1 AND br.to_bot_id = ?1 AND br.purpose IN ('question', 'handoff')
         AND br.created_at >= datetime(?4)
@@ -186,7 +186,7 @@ export async function assertNoWaitingAsk(
     }
     throw new OrchestrationError(
       'bot_ask_waiting',
-      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`orca orchestration reply --id ${ask.id} --body '...'\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.`
+      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`karas orchestration reply --id ${ask.id} --body '...'\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.`
     )
   }
 }

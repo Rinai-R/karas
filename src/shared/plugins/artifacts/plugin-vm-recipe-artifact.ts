@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { ORCA_VM_RECIPE_ID_PATTERN, ORCA_VM_RECIPE_ID_RULE } from '../../workspace-setup/orca-yaml'
+import {
+  KARAS_VM_RECIPE_ID_PATTERN,
+  KARAS_VM_RECIPE_ID_RULE
+} from '../../workspace-setup/orca-yaml'
 import type { OrcaVmRecipe } from '../../workspace-setup/orca-yaml-hook-types'
 
 const recipeCommandSchema = lazyZodSchema(() =>
@@ -16,7 +19,7 @@ const pluginVmRecipeArtifactSchema = lazyZodSchema(() =>
   z
     .object({
       schemaVersion: z.literal(1),
-      id: z.string().regex(ORCA_VM_RECIPE_ID_PATTERN, ORCA_VM_RECIPE_ID_RULE),
+      id: z.string().regex(KARAS_VM_RECIPE_ID_PATTERN, KARAS_VM_RECIPE_ID_RULE),
       name: z.string().trim().min(1).max(128),
       description: z.string().trim().min(1).max(1024).optional(),
       checkoutMode: z.enum(['orca-worktree', 'provisioned-root']).optional(),
@@ -49,7 +52,13 @@ export function parsePluginVmRecipeArtifact(raw: string): OrcaVmRecipe {
     id: parsed.id,
     name: parsed.name,
     create: parsed.create,
-    ...(parsed.checkoutMode ? { checkoutMode: parsed.checkoutMode } : {}),
+    // The v1 plugin format names this mode independently of the host configuration.
+    ...(parsed.checkoutMode
+      ? {
+          checkoutMode:
+            parsed.checkoutMode === 'orca-worktree' ? 'karas-worktree' : parsed.checkoutMode
+        }
+      : {}),
     ...(parsed.description ? { description: parsed.description } : {}),
     ...(parsed.suspend ? { suspend: parsed.suspend } : {}),
     ...(parsed.resume ? { resume: parsed.resume } : {}),

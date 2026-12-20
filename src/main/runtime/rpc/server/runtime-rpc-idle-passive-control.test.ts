@@ -62,7 +62,7 @@ afterEach(async () => {
 })
 
 async function startHostAndDesktop() {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-idle-passive-control-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-idle-passive-control-'))
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     userDataPath,

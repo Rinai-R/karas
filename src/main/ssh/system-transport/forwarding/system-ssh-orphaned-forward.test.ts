@@ -1,4 +1,4 @@
-import { quoteWindowsArgumentLikeLibuv } from '@orca/process-host/windows-command-line'
+import { quoteWindowsArgumentLikeLibuv } from '@karas/process-host/windows-command-line'
 import { describe, expect, it } from 'vitest'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { buildSystemSshPortForwardArgs } from './system-ssh-forward-process'
@@ -76,7 +76,7 @@ function parentlessSsh(args: readonly string[], platform: NodeJS.Platform): SshF
 }
 
 describe('findOrphanedOrcaSshForward', () => {
-  it('recovers a forward Orca started before keepalives, but not one with other ServerAlive values', () => {
+  it('recovers a forward Karas started before keepalives, but not one with other ServerAlive values', () => {
     const otherKeepAliveArgs = forwardArgs(target).map((arg) =>
       arg === 'ServerAliveInterval=15' ? 'ServerAliveInterval=60' : arg
     )

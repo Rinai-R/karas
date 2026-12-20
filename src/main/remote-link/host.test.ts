@@ -23,7 +23,7 @@ import { bridgeMobileStream } from './sockets'
 import { remoteHostStorage } from './storage'
 
 async function desktop() {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-remote-'))
+  const directory = mkdtempSync(join(tmpdir(), 'karas-remote-'))
   const registry = new DeviceRegistry(directory)
   const key = loadOrCreateE2EEKeypair(directory)
   const transport = new WebSocketTransport({ host: '127.0.0.1', port: 0 })

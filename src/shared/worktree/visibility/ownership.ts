@@ -95,7 +95,7 @@ function buildWslWorkspaceLayouts(
   if (!linuxHome) {
     return []
   }
-  const root = `//wsl.localhost/${parsed.distro}${linuxHome}/orca/workspaces`
+  const root = `//wsl.localhost/${parsed.distro}${linuxHome}/karas/workspaces`
   const historicalModes = (settings.workspaceDirHistory ?? []).map(
     (layout) => layout.nestWorkspaces
   )
@@ -115,7 +115,7 @@ export function classifyWorktreeOwnership(args: {
   visibilitySource?: ReturnType<WorktreeVisibilitySourceMatcher>
 }): WorktreeOwnership {
   if (args.hasStrongOrcaMeta ?? hasStrongOrcaMetadata(args.meta)) {
-    return 'orca-managed'
+    return 'karas-managed'
   }
 
   const visibilitySource =
@@ -146,7 +146,7 @@ export function classifyWorktreeOwnership(args: {
   }
 
   if (canClassifyAsExternal(args.worktree.path, args.knownOrcaLayouts)) {
-    // An Orca-shaped path alone cannot prove creation; users can git worktree add there.
+    // A Karas-shaped path alone cannot prove creation; users can git worktree add there.
     return 'external'
   }
 
@@ -214,7 +214,7 @@ export function applyMetadataFallbackVisibility(detected: DetectedWorktree): Det
   return {
     ...detected,
     visible: true,
-    ownership: detected.ownership === 'orca-managed' ? 'orca-managed' : 'unknown-legacy'
+    ownership: detected.ownership === 'karas-managed' ? 'karas-managed' : 'unknown-legacy'
   }
 }
 

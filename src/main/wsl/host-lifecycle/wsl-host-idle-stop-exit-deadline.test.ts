@@ -1,4 +1,4 @@
-// #69749: a wake waits only what is left of the old orcad's shutdown window, measured from the
+// #69749: a wake waits only what is left of the old karasd's shutdown window, measured from the
 // first idle-stop close, not a fresh window per wake.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -19,7 +19,7 @@ function track(wait: Promise<void>): { done: () => boolean } {
   return { done: () => done }
 }
 
-describe('waiting out an idle-stopped orcad before a wake', () => {
+describe('waiting out an idle-stopped karasd before a wake', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   })
@@ -56,7 +56,7 @@ describe('waiting out an idle-stopped orcad before a wake', () => {
     expect(wait.done()).toBe(true)
   })
 
-  it('still ends early when liveness sees the old orcad exit', async () => {
+  it('still ends early when liveness sees the old karasd exit', async () => {
     noteWslHostIdleStop(ENVIRONMENT_ID)
     const wait = track(waitForIdleStoppedOrcadExit(ENVIRONMENT_ID))
     await vi.advanceTimersByTimeAsync(1_000)

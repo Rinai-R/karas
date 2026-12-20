@@ -12,7 +12,7 @@ import {
 import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile } from './daemon-spawner'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import { childProcessHasExited } from '@karas/process-host/process-tree-termination'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
 const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000

@@ -84,7 +84,7 @@ describe('mail to a chat whose Run another chat took over', () => {
     h.dispatch(
       orchestrationRequest(
         'orchestration.send',
-        { from: `orca_session_id:${from}`, to: ADDRESS_X, subject: 'Status', body: 'Done' },
+        { from: `karas_session_id:${from}`, to: ADDRESS_X, subject: 'Status', body: 'Done' },
         { sessionId: from }
       )
     )
@@ -114,7 +114,7 @@ describe('mail to a chat whose Run another chat took over', () => {
         orchestrationRequest(
           'orchestration.send',
           {
-            from: `orca_session_id:${SESSION_Y}`,
+            from: `karas_session_id:${SESSION_Y}`,
             to: 'bot:Docs',
             chat: SESSION_X,
             subject: 'Status',

@@ -49,7 +49,7 @@ afterEach(async () => {
 })
 
 async function startHost() {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-idle-browser-streams-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-idle-browser-streams-'))
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     userDataPath,

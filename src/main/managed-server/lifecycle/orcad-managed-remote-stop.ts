@@ -20,14 +20,14 @@ import {
   orcadWindowsSlotOpCommand,
   readOrcadWindowsEncodedAnswer
 } from '../install/orcad-remote-windows-node'
-import { ORCAD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { KARASD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
 import {
-  ORCAD_CANCEL_MANAGED_STOP_FLAG,
-  ORCAD_COMPLETE_MANAGED_STOP_FLAG,
-  ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG,
-  ORCAD_STOP_REQUESTS_CAPABILITY,
+  KARASD_CANCEL_MANAGED_STOP_FLAG,
+  KARASD_COMPLETE_MANAGED_STOP_FLAG,
+  KARASD_MANAGED_STOP_REQUEST_FILE_FLAG,
+  KARASD_STOP_REQUESTS_CAPABILITY,
   OrcadManagedStopCancellationSchema,
   OrcadManagedStopCompletionSchema,
   type OrcadManagedStopCancellation,
@@ -40,7 +40,7 @@ const LOCK_RECORD_MAX_BYTES = 64 * 1024
 
 export class OrcadManagedStopDispatchExpiredError extends Error {
   constructor() {
-    super('The admission fence went stale before the stop could be sent. Orcad keeps serving.')
+    super('The admission fence went stale before the stop could be sent. Karasd keeps serving.')
   }
 }
 
@@ -74,24 +74,24 @@ export async function readRemoteOrcadManagedStopTarget(
   )
   if (readiness.state !== 'ready' || !readiness.readiness.health) {
     return refused(
-      'orcad_managed_stop_readiness_unverifiable',
-      `orcad ${version} has no readable readiness record, so the running instance is unknown.`
+      'karasd_managed_stop_readiness_unverifiable',
+      `karasd ${version} has no readable readiness record, so the running instance is unknown.`
     )
   }
   const { health, runtimeId } = readiness.readiness
-  if (health.stopRequests !== ORCAD_STOP_REQUESTS_CAPABILITY) {
+  if (health.stopRequests !== KARASD_STOP_REQUESTS_CAPABILITY) {
     return refused(
-      'orcad_managed_stop_unsupported',
-      `orcad ${version} predates managed stop requests; it can only be stopped by signal.`
+      'karasd_managed_stop_unsupported',
+      `karasd ${version} predates managed stop requests; it can only be stopped by signal.`
     )
   }
-  const lockPath = joinRemotePath(options.host, options.userDataDir, ORCAD_LOCK_FILE_NAME)
+  const lockPath = joinRemotePath(options.host, options.userDataDir, KARASD_LOCK_FILE_NAME)
   const lockRead = await readBoundedOrcadRemoteRecord(options, lockPath, LOCK_RECORD_MAX_BYTES)
   const lock = lockRead.state === 'present' ? parseOrcadInstanceLockRecord(lockRead.raw) : null
   if (!lock || lock.pid !== health.pid || !runtimeId) {
     return refused(
-      'orcad_managed_stop_instance_unverifiable',
-      `The instance lock does not name the orcad ${version} that published readiness.`
+      'karasd_managed_stop_instance_unverifiable',
+      `The instance lock does not name the karasd ${version} that published readiness.`
     )
   }
   return {
@@ -127,7 +127,7 @@ export async function completeRemoteOrcadManagedStop(
       }
     })
   return OrcadManagedStopCompletionSchema.parse(
-    await runSlotCommand(options, request, ORCAD_COMPLETE_MANAGED_STOP_FLAG, beforeDispatch)
+    await runSlotCommand(options, request, KARASD_COMPLETE_MANAGED_STOP_FLAG, beforeDispatch)
   )
 }
 
@@ -136,7 +136,7 @@ export async function cancelRemoteOrcadManagedStop(
   request: OrcadManagedStopRequest
 ): Promise<OrcadManagedStopCancellation> {
   return OrcadManagedStopCancellationSchema.parse(
-    await runSlotCommand(options, request, ORCAD_CANCEL_MANAGED_STOP_FLAG)
+    await runSlotCommand(options, request, KARASD_CANCEL_MANAGED_STOP_FLAG)
   )
 }
 
@@ -155,7 +155,7 @@ async function runSlotCommand(
         `${selectOrcadSlotRuntimeCommand(options.host, slotDir, options.nodePath)} && ` +
           `${selectOrcadSlotEntryCommand(options.host, slotDir)}; ` +
           `unset BUN_BE_BUN BUN_OPTIONS; ` +
-          `"$orcad_runtime" \${orcad_entry:+"$orcad_entry"} ${flag} ${quotePosixShell(JSON.stringify(request))}`,
+          `"$karasd_runtime" \${karasd_entry:+"$karasd_entry"} ${flag} ${quotePosixShell(JSON.stringify(request))}`,
         options.signal,
         beforeDispatch
       )
@@ -164,14 +164,14 @@ async function runSlotCommand(
     .split('\n')
     .findLast((candidate) => candidate.trim().startsWith('{'))
   if (!line) {
-    throw new Error('orcad managed stop command returned no verifiable answer')
+    throw new Error('karasd managed stop command returned no verifiable answer')
   }
   const parsed: unknown = JSON.parse(line)
   if (typeof parsed !== 'object' || parsed === null) {
-    throw new Error('orcad managed stop command returned no verifiable answer')
+    throw new Error('karasd managed stop command returned no verifiable answer')
   }
   if (!('transactionId' in parsed) || parsed.transactionId !== request.transactionId) {
-    throw new Error('orcad managed stop command answered another transaction')
+    throw new Error('karasd managed stop command answered another transaction')
   }
   if (
     request.schemaVersion === 2 &&
@@ -180,14 +180,14 @@ async function runSlotCommand(
       !('admissionDeadline' in parsed) ||
       parsed.admissionDeadline !== request.admissionDeadline)
   ) {
-    throw new Error('orcad managed stop command did not confirm the admission deadline')
+    throw new Error('karasd managed stop command did not confirm the admission deadline')
   }
   if (
     request.schemaVersion === 2 &&
-    flag === ORCAD_CANCEL_MANAGED_STOP_FLAG &&
+    flag === KARASD_CANCEL_MANAGED_STOP_FLAG &&
     (!('outcome' in parsed) || (parsed.outcome !== 'canceled' && parsed.outcome !== 'dispatched'))
   ) {
-    throw new Error('orcad managed stop command did not confirm the stop decision')
+    throw new Error('karasd managed stop command did not confirm the stop decision')
   }
   return parsed
 }
@@ -204,12 +204,12 @@ async function runWindowsSlotCommand(
     options,
     orcadWindowsSlotOpCommand(options.host, slotDir, 'slot-runtime', [slotDir])
   )
-  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, ORCAD_WINDOWS_RUNTIME_MARKER)
+  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, KARASD_WINDOWS_RUNTIME_MARKER)
   if (!runtime) {
-    throw new Error('The Windows host did not name the runtime this orcad slot needs.')
+    throw new Error('The Windows host did not name the runtime this karasd slot needs.')
   }
   const entry = readWindowsOrcadSlotEntry(slotAnswer, options.host, slotDir)
-  const staged = joinRemotePath(options.host, slotDir, `.orcad-stop-command-${randomUUID()}.json`)
+  const staged = joinRemotePath(options.host, slotDir, `.karasd-stop-command-${randomUUID()}.json`)
   let removeStaged = true
   try {
     await options.conn.writeFile(staged, JSON.stringify(request), {
@@ -221,7 +221,7 @@ async function runWindowsSlotCommand(
       orcadWindowsNodeCommandLine(runtime, [
         ...(entry ? [entry] : []),
         flag,
-        ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG,
+        KARASD_MANAGED_STOP_REQUEST_FILE_FLAG,
         staged
       ]),
       options.signal,

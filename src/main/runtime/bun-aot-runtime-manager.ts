@@ -2,7 +2,7 @@ import { access, rm } from 'node:fs/promises'
 import process from 'node:process'
 import {
   getInstalledBunAotRuntimePath,
-  ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
+  KARAS_DISABLE_BUN_AOT_RUNTIME_ENV,
   resolveDesktopBunAotRuntimePath,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
@@ -66,7 +66,7 @@ export async function initializeInstalledBunAotRuntime(options: {
 }): Promise<boolean> {
   if (
     !options.enabled ||
-    process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
+    process.env[KARAS_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
     !resolveBunAotTarget()
   ) {
     setInstalledBunAotRuntimePath(null)

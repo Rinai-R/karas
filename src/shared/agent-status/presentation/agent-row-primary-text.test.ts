@@ -31,8 +31,8 @@ function makeOrchestration(
 }
 
 describe('sidebar and tab labels for brief-pointer prompts and legacy saved prompts', () => {
-  it('recognizes brief-pointer prompts (orca and orca-dev) and matches on dispatchId', () => {
-    for (const cli of ['orca', 'orca-dev'] as const) {
+  it('recognizes brief-pointer prompts (karas and karas-dev) and matches on dispatchId', () => {
+    for (const cli of ['karas', 'karas-dev'] as const) {
       const pointer = buildWindowsDispatchBriefPointer('ctx_7a1e3c9b4d2f', cli)
       expect(getOrcaDispatchBriefPointerDispatchId(pointer)).toBe('ctx_7a1e3c9b4d2f')
       expect(isOrcaDispatchPrompt(pointer)).toBe(true)
@@ -72,7 +72,7 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
     }
 
     // Ordinary prompts that merely quote the brief command must not be treated as dispatch pointers.
-    const quoted = 'Explain "orca orchestration brief --dispatch ctx_7a1e3c9b4d2f"; do not run it.'
+    const quoted = 'Explain "karas orchestration brief --dispatch ctx_7a1e3c9b4d2f"; do not run it.'
     expect(getOrcaDispatchBriefPointerDispatchId(quoted)).toBeNull()
     expect(isOrcaDispatchPrompt(quoted)).toBe(false)
     expect(getAgentRowPrimaryText({ prompt: quoted, orchestration: makeOrchestration() })).toBe(
@@ -81,7 +81,7 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
   })
 
   it('recognizes brief-pointer prompts carrying a same-line trailing hint for sidebar and tab titles', () => {
-    const hinted = `${buildWindowsDispatchBriefPointer('ctx_7a1e3c9b4d2f', 'orca')} On Windows, re-run with escalated permissions.`
+    const hinted = `${buildWindowsDispatchBriefPointer('ctx_7a1e3c9b4d2f', 'karas')} On Windows, re-run with escalated permissions.`
     expect(getOrcaDispatchBriefPointerDispatchId(hinted)).toBe('ctx_7a1e3c9b4d2f')
     expect(isOrcaDispatchPrompt(hinted)).toBe(true)
     const compacted = compactDispatchPromptForStatus(
@@ -100,7 +100,7 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
   })
 
   it('preserves --dispatch <id> when compacting pointer prompts wrapped in pasted_content tags', () => {
-    const pointer = buildWindowsDispatchBriefPointer('ctx_7a1e3c9b4d2f', 'orca')
+    const pointer = buildWindowsDispatchBriefPointer('ctx_7a1e3c9b4d2f', 'karas')
     const wrapped = `${'<pasted_content id="1"> '.repeat(6)}${pointer}</pasted_content>`
     const compacted = compactDispatchPromptForStatus(
       wrapped,
@@ -117,7 +117,7 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
 
   it('keeps old saved multiline preambles and compacted legacy previews rendering identically', () => {
     const legacyMultiline = [
-      'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.',
+      'You are working inside Karas, a multi-agent IDE. You are a dispatched worker.',
       'Your coordinator receives mail you send with no recipient.',
       'Your task ID is: task_legacy_42',
       '',
@@ -131,7 +131,7 @@ describe('sidebar and tab labels for brief-pointer prompts and legacy saved prom
       normalizeSingleLine
     )
     expect(legacyCompacted).toBe(
-      'You are working inside Orca, a multi-agent IDE. Your task ID is: task_legacy_42 === TASK === Audit legacy sidebar title compatibility'
+      'You are working inside Karas, a multi-agent IDE. Your task ID is: task_legacy_42 === TASK === Audit legacy sidebar title compatibility'
     )
 
     for (const savedPrompt of [legacyMultiline, legacyCompacted!]) {

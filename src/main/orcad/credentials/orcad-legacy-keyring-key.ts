@@ -1,8 +1,8 @@
 /** Read hourly-build keyring keys for one-time file migration without modifying the keyring. */
-import { runProcess } from '@orca/process-host'
-import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
+import { runProcess } from '@karas/process-host'
+import type { ProcessResult, ProcessSpec } from '@karas/process-host/process-spec'
 
-const SERVICE = 'orca-headless-secret-store'
+const SERVICE = 'karas-headless-secret-store'
 // Locked keychains must not hang startup.
 const KEYRING_TIMEOUT_MS = 5_000
 

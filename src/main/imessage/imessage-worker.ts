@@ -23,7 +23,7 @@ export function lockLogin(profile: string, home?: string): DatabaseSync {
   try {
     // Profiles keep their own state but must exclude other profiles on the same login too.
     if (home) {
-      const shared = join(home, 'Library', 'Caches', 'orca-imessage')
+      const shared = join(home, 'Library', 'Caches', 'karas-imessage')
       mkdirSync(shared, { recursive: true, mode: 0o700 })
       lock.prepare('ATTACH DATABASE ? AS login').run(join(shared, 'login.lock'))
     }

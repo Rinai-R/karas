@@ -59,7 +59,7 @@ export function topicAuthorOf(ctx: TopicAuthorContext): TopicAuthor {
   }
   throw new OrchestrationError(
     'forbidden',
-    'Post to a Topic from an agent session or from the Orca window; this caller has no identity a Topic can name.',
+    'Post to a Topic from an agent session or from the Karas window; this caller has no identity a Topic can name.',
     { effectsApplied: false }
   )
 }

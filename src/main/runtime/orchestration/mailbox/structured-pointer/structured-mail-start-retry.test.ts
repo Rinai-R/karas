@@ -117,7 +117,7 @@ function createHarness(db: OrchestrationDb, startRetryDelaysMs: readonly number[
       const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
       return owner ? { sessionId: owner, dispatchId: null } : null
     },
-    getCliCommand: () => 'orca',
+    getCliCommand: () => 'karas',
     senderSnapshot: () => ({ name: 'Worker', agent: null }),
     startRetryDelaysMs,
     host: {
@@ -280,7 +280,7 @@ describe('structured mail bounded start-failure retries', () => {
     const reused = options?.reuse
     const db = reused?.db ?? new OrchestrationDb(':memory:')
     openDbs.add(db)
-    const directory = mkdtempSync(join(tmpdir(), 'orca-mail-start-retry-'))
+    const directory = mkdtempSync(join(tmpdir(), 'karas-mail-start-retry-'))
     const journal = reused?.journal ?? new Database(':memory:')
     cleanups.push(() => {
       if (!reused) {
@@ -376,7 +376,7 @@ describe('structured mail bounded start-failure retries', () => {
         const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
         return owner ? { sessionId: owner, dispatchId: null } : null
       },
-      getCliCommand: () => 'orca',
+      getCliCommand: () => 'karas',
       senderSnapshot: () => ({ name: 'Worker', agent: null }),
       ...(options?.startRetryDelaysMs ? { startRetryDelaysMs: options.startRetryDelaysMs } : {}),
       host: {

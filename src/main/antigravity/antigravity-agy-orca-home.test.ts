@@ -30,7 +30,7 @@ vi.mock('./native-account-launch', () => ({
   restoreSelectedAntigravityAccount: async () => undefined
 }))
 
-// By default no key is saved in Orca's store.
+// By default no key is saved in Karas's store.
 const hasSavedKey = vi.hoisted(() => vi.fn(async () => false))
 vi.mock('./antigravity-chat-api-key-store', () => ({ hasAntigravityChatApiKey: hasSavedKey }))
 
@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 function folder(): string {
-  const path = mkdtempSync(join(tmpdir(), 'agy-orca-home-'))
+  const path = mkdtempSync(join(tmpdir(), 'agy-karas-home-'))
   folders.push(path)
   return path
 }
@@ -60,9 +60,9 @@ const args = (home: AgentSessionAccountHome) =>
 
 it.each([
   ['a Google account', { method: 'oauth-personal' }, 'own'],
-  ['Gemini Enterprise', { method: 'oauth-business', gcpProject: 'p', gcpLocation: 'l' }, 'orca'],
-  ['a Gemini API key', { method: 'gemini-api-key' }, 'orca'],
-  ['gcloud', { method: 'agent-platform', gcpProject: 'p' }, 'orca']
+  ['Gemini Enterprise', { method: 'oauth-business', gcpProject: 'p', gcpLocation: 'l' }, 'karas'],
+  ['a Gemini API key', { method: 'gemini-api-key' }, 'karas'],
+  ['gcloud', { method: 'agent-platform', gcpProject: 'p' }, 'karas']
 ])('runs new %s chats on agy, in the home the method alone picks', async (_case, auth, where) => {
   const homePath = folder()
   const stateDirectory = folder()
@@ -88,7 +88,7 @@ it.each([
   )
 })
 
-it("resumes chats Orca's retired server started on agy, where they are", () => {
+it("resumes chats Karas's retired server started on agy, where they are", () => {
   const server = { variable: 'GEMINI_HOME', path: '/data/antigravity-chat' }
   expect(args(server)).toEqual([
     'acp',
@@ -118,7 +118,7 @@ it("refuses a key chat with no key, and doesn't list for it", async () => {
 // Clients translate these Details by exact match, so they must reach the failure unaltered.
 it.each([
   ['own', '.gemini'],
-  ['orca', 'antigravity-agy-chat']
+  ['karas', 'antigravity-agy-chat']
 ])('says why a chat in the %s home cannot sign in, word for word', async (_case, homeFolder) => {
   const { account } = acpLaunchSpecForAccount(ANTIGRAVITY_LAUNCH_SPEC, {
     variable: 'GEMINI_HOME',
@@ -194,7 +194,7 @@ it("brings the user's ~/.gemini rules and skills to agy's layout in the home", a
 })
 
 it.skipIf(process.platform === 'win32')(
-  'replaces a destination symlink and never traverses a symlinked config directory outside Orca home',
+  'replaces a destination symlink and never traverses a symlinked config directory outside Karas home',
   async () => {
     const home = folder()
     const user = folder()
@@ -216,7 +216,7 @@ it.skipIf(process.platform === 'win32')(
     expect(readFileSync(dest, 'utf8')).toBe(gateway)
     expect(readFileSync(outside, 'utf8')).toBe('{"outside":true}')
 
-    // A symlinked <orca-home>/config -> ~/.gemini/config must be unlinked, never deleting ~/.gemini/config/config.json.
+    // A symlinked <karas-home>/config -> ~/.gemini/config must be unlinked, never deleting ~/.gemini/config/config.json.
     rmSync(join(home, 'config'), { recursive: true, force: true })
     symlinkSync(join(user, '.gemini', 'config'), join(home, 'config'), 'junction')
     await antigravityAgyOrcaAccount.prepare!(
@@ -226,7 +226,7 @@ it.skipIf(process.platform === 'win32')(
     expect(existsSync(join(home, 'config'))).toBe(false)
     expect(readFileSync(userConfig, 'utf8')).toBe(gateway)
 
-    // A symlinked <orca-home>/antigravity-acp/cache must not delete acp-auth-state.json outside Orca home.
+    // A symlinked <karas-home>/antigravity-acp/cache must not delete acp-auth-state.json outside Karas home.
     const outsideCache = folder()
     const outsideState = join(outsideCache, 'acp-auth-state.json')
     writeFileSync(outsideState, '{"methodId":"gemini-api-key"}')

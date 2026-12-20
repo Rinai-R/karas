@@ -12,12 +12,12 @@ export async function logOrcadActivationOutcome<T extends Unsettled>(
   try {
     result = await run()
   } catch (error) {
-    console.warn(`[orcad] ${operation} failed: ${errorMessage(error)}`)
+    console.warn(`[karasd] ${operation} failed: ${errorMessage(error)}`)
     throw error
   }
   if (!settled.includes(result.outcome)) {
     console.warn(
-      `[orcad] ${operation} ${result.outcome} (${result.code ?? 'no code'}): ${result.reason ?? ''}`
+      `[karasd] ${operation} ${result.outcome} (${result.code ?? 'no code'}): ${result.reason ?? ''}`
     )
   }
   return result

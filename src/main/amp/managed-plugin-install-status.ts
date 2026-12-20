@@ -83,7 +83,7 @@ export function statusFromState(
         state: 'partial',
         configPath: pluginPath,
         managedHooksPresent: false,
-        detail: 'Amp Orca status plugin exists but is not Orca-managed'
+        detail: 'Amp Karas status plugin exists but is not Karas-managed'
       }
     case 'error':
       return {

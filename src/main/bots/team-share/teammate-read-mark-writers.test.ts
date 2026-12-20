@@ -3,8 +3,8 @@
 // handlers; the store is an in-memory one holding one unread worker workspace.
 import { afterEach, expect, it, vi } from 'vitest'
 
-// The build where main holds the phone-session hold (`ORCA_SIDEBAR_INPUTS=main`), read at import.
-vi.hoisted(() => Reflect.set(globalThis, 'ORCA_SIDEBAR_INPUTS', 'main'))
+// The build where main holds the phone-session hold (`KARAS_SIDEBAR_INPUTS=main`), read at import.
+vi.hoisted(() => Reflect.set(globalThis, 'KARAS_SIDEBAR_INPUTS', 'main'))
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { requireSwitchedOn } from '../../runtime/construction/require-sidebar-inputs-enabled'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'

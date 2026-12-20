@@ -1,15 +1,15 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { runProcessSync } from '@orca/process-host'
-import { ORCAD_WINDOWS_REGISTRY_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { runProcessSync } from '@karas/process-host'
+import { KARASD_WINDOWS_REGISTRY_FILENAME } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { windowsRegistryAddonOutput } from '../../native-build/windows/build-windows-registry-addon.mjs'
 
 const { PE_MACHINE, describePeMachine, readPeMachine } = createRequire(import.meta.url)(
   '../../native-build/windows/windows-pe-machine.cjs'
 )
 
-// Required: without it every registry read in orcad fails (WSL install check, managed policy, PATH).
+// Required: without it every registry read in karasd fails (WSL install check, managed policy, PATH).
 export function stageOrcadWindowsRegistry(
   root,
   outputDir,
@@ -25,7 +25,7 @@ export function stageOrcadWindowsRegistry(
   if (!existsSync(source)) {
     if (host.platform !== 'win32') {
       throw new Error(
-        `Orcad ${target} requires the Windows registry addon. On Windows, run: ` +
+        `Karasd ${target} requires the Windows registry addon. On Windows, run: ` +
           `node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=${arch}`
       )
     }
@@ -33,9 +33,9 @@ export function stageOrcadWindowsRegistry(
   }
   const machine = readPeMachine(source)
   if (machine !== PE_MACHINE[arch]) {
-    throw new Error(`Orcad ${target} Windows registry addon has ${describePeMachine(machine)}`)
+    throw new Error(`Karasd ${target} Windows registry addon has ${describePeMachine(machine)}`)
   }
-  copyFileSync(source, join(outputDir, ORCAD_WINDOWS_REGISTRY_FILENAME))
+  copyFileSync(source, join(outputDir, KARASD_WINDOWS_REGISTRY_FILENAME))
 }
 
 function compileOrcadWindowsRegistry(root, arch, run = runProcessSync) {

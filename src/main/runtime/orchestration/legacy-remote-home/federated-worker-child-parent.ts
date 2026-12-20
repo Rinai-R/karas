@@ -6,12 +6,12 @@ import { getCanonicalUserDataPath } from '../../../persistence/loading-store/use
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import { supportsCrossStoreLineage } from '../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { KARAS_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 const sessionIdOf = (from: string): string | undefined =>
-  from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
-    ? from.slice(ORCA_SESSION_ADDRESS_PREFIX.length)
+  from.startsWith(KARAS_SESSION_ADDRESS_PREFIX)
+    ? from.slice(KARAS_SESSION_ADDRESS_PREFIX.length)
     : undefined
 
 /**
@@ -85,7 +85,7 @@ export async function resolveFederatedChildParent(args: {
     }
   }
   if (!supportsCrossStoreLineage(args.serverCapabilities)) {
-    return notNested(`${args.serverName} needs an Orca update to nest across machines`)
+    return notNested(`${args.serverName} needs a Karas update to nest across machines`)
   }
   const resolved = await runtime.resolveCallerParentForAnotherStore(
     {

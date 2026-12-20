@@ -21,8 +21,8 @@ afterEach(async () => {
 
 describe('classifyChromiumProfileExtensions', () => {
   it('classifies enabled Web Store MV3 extensions, filters disabled/internal entries, and resolves localized names safely', async () => {
-    const profileDir = await mkdtemp(join(tmpdir(), 'orca-ext-import-'))
-    const outsideDir = await mkdtemp(join(tmpdir(), 'orca-ext-outside-'))
+    const profileDir = await mkdtemp(join(tmpdir(), 'karas-ext-import-'))
+    const outsideDir = await mkdtemp(join(tmpdir(), 'karas-ext-outside-'))
     tempDirs.push(profileDir, outsideDir)
 
     const okId = 'cjpalhdlnbpafiamejdnhcphjbkeiagm'
@@ -167,7 +167,7 @@ describe('classifyChromiumProfileExtensions', () => {
   })
 
   it('resolves localized extension names from UTF-8 BOM-prefixed messages.json', async () => {
-    const profileDir = await mkdtemp(join(tmpdir(), 'orca-ext-import-bom-'))
+    const profileDir = await mkdtemp(join(tmpdir(), 'karas-ext-import-bom-'))
     tempDirs.push(profileDir)
 
     const bomExtId = 'abcdefghijklmnopabcdefghijklmnop'

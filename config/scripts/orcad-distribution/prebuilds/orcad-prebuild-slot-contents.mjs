@@ -4,9 +4,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
-  ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  KARASD_PROVIDER_EXEC_FILENAME,
+  KARASD_PROVIDER_EXEC_SLOT_FILE,
+  KARASD_TERMINAL_HOST_SLOT_FILE,
   orcadTargetShipsTerminalHost
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
@@ -25,7 +25,7 @@ export const COMPAT_SLOTS = Object.freeze({
   'linux-x64-glibc217': Object.freeze({ platform: 'linux', arch: 'x64', libc: 'glibc' })
 })
 
-// Map compat-built addons into orcad paths; a compat target must ship no native file from the base build.
+// Map compat-built addons into karasd paths; a compat target must ship no native file from the base build.
 export const COMPAT_SLOT_ADDONS = Object.freeze({
   'parcel-watcher/watcher.node': 'node_modules/@parcel/watcher/watcher.node'
 })
@@ -34,7 +34,7 @@ export const COMPAT_SLOT_ADDONS = Object.freeze({
 export function findCompatAddonGaps(targetFilenames, compatSources) {
   return targetFilenames.filter(
     (file) =>
-      (file.endsWith('.node') || file === ORCAD_PROVIDER_EXEC_FILENAME) && !compatSources.has(file)
+      (file.endsWith('.node') || file === KARASD_PROVIDER_EXEC_FILENAME) && !compatSources.has(file)
   )
 }
 
@@ -66,7 +66,7 @@ export function assertCompatSlotHost(slot, { platform, arch, libc }) {
     (expected.platform !== platform || expected.arch !== arch || expected.libc !== libc)
   ) {
     throw new Error(
-      `[orcad-prebuilds] ${slot} must be built on ${expected.platform}-${expected.arch}-${expected.libc}, ` +
+      `[karasd-prebuilds] ${slot} must be built on ${expected.platform}-${expected.arch}-${expected.libc}, ` +
         `not ${platform}-${arch}-${libc}`
     )
   }
@@ -142,7 +142,7 @@ export function windowsConptyRuntimeDir(nodePtyDir, arch) {
     : []
   if (versions.length !== 1) {
     throw new Error(
-      `[orcad-prebuilds] expected exactly one ConPTY payload for win10-${arch} under ${root}, found ${versions.length}`
+      `[karasd-prebuilds] expected exactly one ConPTY payload for win10-${arch} under ${root}, found ${versions.length}`
     )
   }
   return join(root, versions[0], `win10-${arch}`)
@@ -188,7 +188,7 @@ export function mergeManifest(existing, next) {
   const current = existing?.schemaVersion === MANIFEST_SCHEMA_VERSION ? existing : null
   if (current && (current.version !== next.version || current.napi !== next.napi)) {
     throw new Error(
-      `[orcad-prebuilds] refusing to merge node-pty ${next.version}/N-API ${next.napi} into a ` +
+      `[karasd-prebuilds] refusing to merge node-pty ${next.version}/N-API ${next.napi} into a ` +
         `manifest for ${current.version}/N-API ${current.napi}`
     )
   }
@@ -217,8 +217,8 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     }
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
-      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
-      ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : [])
+      ...(slotNeedsProviderExec(slot) ? [KARASD_PROVIDER_EXEC_SLOT_FILE] : []),
+      ...(slotNeedsTerminalHost(slot) ? [KARASD_TERMINAL_HOST_SLOT_FILE] : [])
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

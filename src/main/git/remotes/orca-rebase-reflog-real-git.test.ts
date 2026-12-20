@@ -9,7 +9,7 @@ type ConflictingRebaseRepo = ReturnType<typeof createConflictingRebaseRepo>
 
 describe('headMovedOnlyByRebaseRun against real git', () => {
   const tempPaths: string[] = []
-  const ACTION = 'rebase (orca 1234abcd)'
+  const ACTION = 'rebase (karas 1234abcd)'
 
   afterEach(() => {
     for (const path of tempPaths.splice(0)) {

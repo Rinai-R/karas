@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { durableWriteTempPath, writeFileDurableSync } from '../../../filesystem/durable-file-write'
 import {
-  MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS,
+  MAX_KARASD_MIGRATION_TERMINAL_RESTORE_HINTS,
   isOrcadMigrationTerminalRestoreHintCwd,
   isOrcadMigrationTerminalRestoreHintPaneKey,
   type OrcadMigrationTerminalRestoreHint
@@ -16,7 +16,7 @@ const STORE_VERSION = 2
 const INSTALLED_DIRECTORY = 'installed'
 const STORE_FILE = 'terminal-restore-hints.json'
 // Bound retention for panes never reopened after migration.
-export const ORCAD_TERMINAL_RESTORE_HINT_TTL_MS = 30 * 24 * 60 * 60 * 1000
+export const KARASD_TERMINAL_RESTORE_HINT_TTL_MS = 30 * 24 * 60 * 60 * 1000
 const MAX_INSTALLED_MIGRATIONS = 256
 
 export type OrcadTerminalRestoreHintPlacement = OrcadMigrationTerminalRestoreHint & {
@@ -95,7 +95,7 @@ export class OrcadTerminalRestoreHintStore {
     this.write(
       {
         version: STORE_VERSION,
-        hints: merged.slice(-MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS),
+        hints: merged.slice(-MAX_KARASD_MIGRATION_TERMINAL_RESTORE_HINTS),
         installedMigrationKeys: [...current.installedMigrationKeys, migration.migrationKey].slice(
           -MAX_INSTALLED_MIGRATIONS
         )
@@ -110,7 +110,7 @@ export class OrcadTerminalRestoreHintStore {
     if (!hint || hint.worktreeId !== worktreeId) {
       return null
     }
-    return now - hint.installedAt > ORCAD_TERMINAL_RESTORE_HINT_TTL_MS ? null : hint.cwd
+    return now - hint.installedAt > KARASD_TERMINAL_RESTORE_HINT_TTL_MS ? null : hint.cwd
   }
 
   /** Durably consume regardless of the hint's worktree. */
@@ -134,7 +134,7 @@ export class OrcadTerminalRestoreHintStore {
     const document = {
       ...next,
       hints: next.hints.filter(
-        (hint) => now - hint.installedAt <= ORCAD_TERMINAL_RESTORE_HINT_TTL_MS
+        (hint) => now - hint.installedAt <= KARASD_TERMINAL_RESTORE_HINT_TTL_MS
       )
     }
     ensureOrcadMigrationDirectory(this.directory)
@@ -164,7 +164,7 @@ export function dropOrcadTerminalRestoreHintsForWorktrees(
   try {
     store.dropForWorktrees(matchesWorktreeId, Date.now())
   } catch (error) {
-    console.warn('[orcad-migration] dropping terminal restore hints failed:', error)
+    console.warn('[karasd-migration] dropping terminal restore hints failed:', error)
   }
 }
 
@@ -191,6 +191,6 @@ function readStoreDocument(path: string): TerminalRestoreHintStoreDocument {
   } catch {
     // Corrupt hints only lose old cwd restoration.
   }
-  console.warn('[orcad-migration] ignoring an unreadable terminal restore hint store')
+  console.warn('[karasd-migration] ignoring an unreadable terminal restore hint store')
   return emptyDocument()
 }

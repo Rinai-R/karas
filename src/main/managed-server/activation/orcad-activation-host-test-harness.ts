@@ -17,12 +17,12 @@ const MIGRATION = '|migrated-by-new'
 export type CrashMode = 'before' | 'after'
 
 export function isReadinessRead(command: string): boolean {
-  return command.startsWith('head -c ') || command.includes('orcad_readiness_wait')
+  return command.startsWith('head -c ') || command.includes('karasd_readiness_wait')
 }
 
-const WAKE_OWNER = '.orca-fence-owner'
+const WAKE_OWNER = '.karas-fence-owner'
 const FENCE_GUARD =
-  /^\[ "\$\(cat '[^']*' 2>\/dev\/null\)" = '([^']*)' \] \|\| \{ echo (__ORCAD_FENCE_LOST__; exit 75|SUPERSEDED; exit 0); \};\s*/u
+  /^\[ "\$\(cat '[^']*' 2>\/dev\/null\)" = '([^']*)' \] \|\| \{ echo (__KARASD_FENCE_LOST__; exit 75|SUPERSEDED; exit 0); \};\s*/u
 
 export class FakeOrcadHost {
   record: string | null = null
@@ -109,7 +109,7 @@ export class FakeOrcadHost {
     this.mutate(() => {
       if (path.endsWith('transaction.json')) {
         this.journal = contents
-      } else if (path.endsWith('orcad-active.json')) {
+      } else if (path.endsWith('karasd-active.json')) {
         this.record = contents
       }
     })
@@ -145,7 +145,7 @@ export class FakeOrcadHost {
           : 'SUPERSEDED'
       }
       if (!owned) {
-        throw sshCommandExitError(command, 75, '__ORCAD_FENCE_LOST__\n')
+        throw sshCommandExitError(command, 75, '__KARASD_FENCE_LOST__\n')
       }
       return this.execInner(command.slice(guard[0].length))
     }
@@ -154,25 +154,25 @@ export class FakeOrcadHost {
       return ''
     }
     // Fence release removes its owner token; mutation heartbeats only inspect it.
-    if (command.includes(WAKE_OWNER) && !command.includes('orcad-state-mutation.lock')) {
+    if (command.includes(WAKE_OWNER) && !command.includes('karasd-state-mutation.lock')) {
       return this.wakeOwner === null || !this.fence
-        ? '__ORCAD_RECORD_ABSENT__\n'
-        : `__ORCAD_RECORD_PRESENT__\n${this.wakeOwner}`
+        ? '__KARASD_RECORD_ABSENT__\n'
+        : `__KARASD_RECORD_PRESENT__\n${this.wakeOwner}`
     }
-    const version = /\/orcad-(\d+\.\d+\.\d+\+[0-9a-f]+)/u.exec(command)?.[1] ?? null
-    const snapshot = /orcad-state-snapshots\/([A-Za-z0-9][A-Za-z0-9.+-]*)/u.exec(command)?.[1]
-    if (command.includes('__ORCAD_RECORD_PRESENT__') && command.includes('orcad.lock')) {
+    const version = /\/karasd-(\d+\.\d+\.\d+\+[0-9a-f]+)/u.exec(command)?.[1] ?? null
+    const snapshot = /karasd-state-snapshots\/([A-Za-z0-9][A-Za-z0-9.+-]*)/u.exec(command)?.[1]
+    if (command.includes('__KARASD_RECORD_PRESENT__') && command.includes('karasd.lock')) {
       const owner = [...this.alive][0]
       return owner
-        ? `__ORCAD_RECORD_PRESENT__\n${JSON.stringify(lockRecord(owner))}`
-        : '__ORCAD_RECORD_ABSENT__\n'
+        ? `__KARASD_RECORD_PRESENT__\n${JSON.stringify(lockRecord(owner))}`
+        : '__KARASD_RECORD_ABSENT__\n'
     }
     if (command.includes('-managed-stop ') && version) {
       return this.runManagedStopCommand(command, version)
     }
-    if (command.includes('__ORCAD_RECORD_PRESENT__')) {
+    if (command.includes('__KARASD_RECORD_PRESENT__')) {
       const value = command.includes('transaction.json') ? this.journal : this.record
-      return value === null ? '__ORCAD_RECORD_ABSENT__\n' : `__ORCAD_RECORD_PRESENT__\n${value}`
+      return value === null ? '__KARASD_RECORD_ABSENT__\n' : `__KARASD_RECORD_PRESENT__\n${value}`
     }
     if (command.includes('echo LOCKED || echo OPEN')) {
       return this.fence ? 'LOCKED' : 'OPEN'
@@ -184,11 +184,11 @@ export class FakeOrcadHost {
         return ''
       })
     }
-    if (command.includes('__ORCAD_BUILD_HASH__')) {
-      return `__ORCAD_BUILD_HASH__ ${BUILD_HASH}\n`
+    if (command.includes('__KARASD_BUILD_HASH__')) {
+      return `__KARASD_BUILD_HASH__ ${BUILD_HASH}\n`
     }
-    if (command.includes('orca-runtime.json')) {
-      return this.alive.size > 0 ? 'LIVE orcad.lock 1' : 'CLEAR'
+    if (command.includes('karas-runtime.json')) {
+      return this.alive.size > 0 ? 'LIVE karasd.lock 1' : 'CLEAR'
     }
     if (command.includes('echo LIVE;') && version) {
       if (this.alive.has(version)) {
@@ -233,7 +233,7 @@ export class FakeOrcadHost {
         return 'CAPTURED'
       })
     }
-    if (command.includes('.orcad-state-restore-stage') && snapshot) {
+    if (command.includes('.karasd-state-restore-stage') && snapshot) {
       return this.mutate(() => {
         const restored = this.snapshots.get(snapshot)
         if (restored === undefined) {
@@ -259,7 +259,7 @@ export class FakeOrcadHost {
     const request = JSON.parse(command.slice(command.lastIndexOf(" '{") + 2, -1))
     if (command.includes('--cancel-managed-stop')) {
       const outcome = this.dispatched.has(request.transactionId) ? 'dispatched' : 'canceled'
-      return JSON.stringify({ ...request, kind: 'orcad_managed_stop_cancellation', outcome })
+      return JSON.stringify({ ...request, kind: 'karasd_managed_stop_cancellation', outcome })
     }
     const verdict = this.mutate(() => {
       if (this.managedStop === 'exits') {
@@ -272,7 +272,7 @@ export class FakeOrcadHost {
     })
     return JSON.stringify({
       ...request,
-      kind: 'orcad_managed_stop_completion',
+      kind: 'karasd_managed_stop_completion',
       verdict,
       receiptPersisted: verdict === 'exited',
       ...(verdict === 'exited' ? { retirement: this.retirement } : {})
@@ -293,7 +293,7 @@ function lockRecord(version: string) {
 
 export function readyLine(version: string): string {
   return JSON.stringify({
-    type: 'orca_server_ready',
+    type: 'karas_server_ready',
     schemaVersion: 1,
     runtimeId: 'r1',
     boundEndpoint: 'ws://127.0.0.1:7777',

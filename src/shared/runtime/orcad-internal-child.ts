@@ -1,8 +1,8 @@
 import { basename } from 'node:path'
 
-export const ORCA_INTERNAL_CHILD_FLAG = '--orca-internal-child'
+export const KARAS_INTERNAL_CHILD_FLAG = '--karas-internal-child'
 
-export const ORCA_INTERNAL_CHILD_NAMES = [
+export const KARAS_INTERNAL_CHILD_NAMES = [
   'cli',
   'daemon-entry',
   'daemon-relay-entry',
@@ -17,9 +17,9 @@ export const ORCA_INTERNAL_CHILD_NAMES = [
   'owner-admission'
 ] as const
 
-export type OrcaInternalChildName = (typeof ORCA_INTERNAL_CHILD_NAMES)[number]
+export type OrcaInternalChildName = (typeof KARAS_INTERNAL_CHILD_NAMES)[number]
 
-const INTERNAL_CHILD_NAME_SET: ReadonlySet<string> = new Set(ORCA_INTERNAL_CHILD_NAMES)
+const INTERNAL_CHILD_NAME_SET: ReadonlySet<string> = new Set(KARAS_INTERNAL_CHILD_NAMES)
 
 const ENTRY_FILENAME_TO_CHILD_NAME: Readonly<Record<string, OrcaInternalChildName>> = {
   'cli-entry.js': 'cli',
@@ -62,5 +62,5 @@ export function buildOrcaInternalChildArgs(
   childName: OrcaInternalChildName,
   args: readonly string[] = []
 ): string[] {
-  return [ORCA_INTERNAL_CHILD_FLAG, childName, ...args]
+  return [KARAS_INTERNAL_CHILD_FLAG, childName, ...args]
 }

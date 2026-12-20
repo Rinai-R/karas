@@ -31,7 +31,7 @@ describe('agentStatus:getSnapshot after cold restart', () => {
   let userDataPath: string
 
   beforeEach(async () => {
-    userDataPath = mkdtempSync(join(tmpdir(), 'orca-snapshot-ended-'))
+    userDataPath = mkdtempSync(join(tmpdir(), 'karas-snapshot-ended-'))
     handlers.clear()
     await agentHookServer.start({ env: 'production', userDataPath })
     agentHookServer.setTerminalPaneLifecycle({

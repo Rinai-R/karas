@@ -3,10 +3,10 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 
-export const ORCAD_FENCE_OWNER_FILENAME = '.orca-fence-owner'
-export const ORCAD_FENCE_LOST_MARKER = '__ORCAD_FENCE_LOST__'
+export const KARASD_FENCE_OWNER_FILENAME = '.karas-fence-owner'
+export const KARASD_FENCE_LOST_MARKER = '__KARASD_FENCE_LOST__'
 /** EX_TEMPFAIL: this superseded generation cannot retry its step. */
-export const ORCAD_FENCE_LOST_EXIT = 75
+export const KARASD_FENCE_LOST_EXIT = 75
 
 export type OrcadFence = { lockDir: string; token: string }
 
@@ -31,13 +31,13 @@ export class OrcadFenceLostError extends Error {
 
 export function posixOrcadFenceOwnedTest(fence: OrcadFence): string {
   const owner = quotePosixShell(
-    `${fence.lockDir.replace(/\/+$/u, '')}/${ORCAD_FENCE_OWNER_FILENAME}`
+    `${fence.lockDir.replace(/\/+$/u, '')}/${KARASD_FENCE_OWNER_FILENAME}`
   )
   return `[ "$(cat ${owner} 2>/dev/null)" = ${quotePosixShell(fence.token)} ]`
 }
 
 export function posixOrcadFenceGuard(fence: OrcadFence): string {
-  return `${posixOrcadFenceOwnedTest(fence)} || { echo ${ORCAD_FENCE_LOST_MARKER}; exit ${ORCAD_FENCE_LOST_EXIT}; };`
+  return `${posixOrcadFenceOwnedTest(fence)} || { echo ${KARASD_FENCE_LOST_MARKER}; exit ${KARASD_FENCE_LOST_EXIT}; };`
 }
 
 /** Use exit status and stdout; error messages quote commands containing the marker even when no guard failed. */
@@ -46,6 +46,6 @@ export function isOrcadFenceLost(error: unknown): boolean {
     return false
   }
   // `powershell -Command` reports any nonzero native exit as 1.
-  const exited = error.exitCode === ORCAD_FENCE_LOST_EXIT || error.exitCode === 1
-  return exited && error.stdout.trim().split(/\r?\n/u).at(-1) === ORCAD_FENCE_LOST_MARKER
+  const exited = error.exitCode === KARASD_FENCE_LOST_EXIT || error.exitCode === 1
+  return exited && error.stdout.trim().split(/\r?\n/u).at(-1) === KARASD_FENCE_LOST_MARKER
 }

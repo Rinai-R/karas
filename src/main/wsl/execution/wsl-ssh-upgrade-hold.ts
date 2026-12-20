@@ -1,7 +1,7 @@
 import { addAbortListener } from 'node:events'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { spawnProcess } from '@orca/process-host'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { spawnProcess } from '@karas/process-host'
+import { windowsSystem32Binary } from '@karas/process-host/windows-system-binary'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remote-context'
@@ -14,7 +14,7 @@ import { WSL_PROBE_TIMEOUT_MS } from './wsl-exe-process'
 import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
 
 const LOOPBACK_HOSTS = new Set(['localhost', '::1', '[::1]'])
-const HOLD_READY = 'ORCA_WSL_SSH_UPGRADE_READY'
+const HOLD_READY = 'KARAS_WSL_SSH_UPGRADE_READY'
 const HOLD_SCRIPT = [
   '[ "$(cat /proc/sys/kernel/random/boot_id)" = "$1" ] || exit 1',
   '[ "$(readlink /proc/self/ns/pid)" = "$2" ] || exit 1',
@@ -39,7 +39,7 @@ export async function holdWslForSshUpgrade(
     return await tryHoldWslForSshUpgrade(context, signal)
   } catch (error) {
     signal?.throwIfAborted()
-    console.warn('[wsl] could not keep WSL running for the Orca server update', error)
+    console.warn('[wsl] could not keep WSL running for the Karas server update', error)
     return null
   }
 }
@@ -106,7 +106,7 @@ export async function startWslSshUpgradeHold(
     '/bin/sh',
     '-c',
     HOLD_SCRIPT,
-    'orca-ssh-upgrade',
+    'karas-ssh-upgrade',
     boot,
     namespace
   ])
@@ -154,7 +154,7 @@ export function waitForWslSshUpgradeHold(
     if (acknowledged && !released) {
       // The SSH update may still be healthy; only the caller's signal (user cancel) aborts it.
       console.warn(
-        '[wsl] keep-alive for the Orca server update exited early; continuing without it'
+        '[wsl] keep-alive for the Karas server update exited early; continuing without it'
       )
     }
     release()

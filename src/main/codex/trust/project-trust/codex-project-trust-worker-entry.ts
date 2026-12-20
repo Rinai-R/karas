@@ -49,7 +49,7 @@ export function handleCodexProjectTrustRequest(
 // Imported without a parent port only by its test fixture.
 const port = parentPort
 if (port) {
-  installWorkerSendLedger('orca-codex-project-trust')
+  installWorkerSendLedger('karas-codex-project-trust')
   adoptMainResourcesPath()
   port.on('message', async (request: CodexProjectTrustWorkerRequest) => {
     port.postMessage(await handleCodexProjectTrustRequest(request))

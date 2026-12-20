@@ -5,7 +5,7 @@ import {
 } from './wsl-orcad-bridge-activity'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {
-  ORCAD_STDIO_BRIDGE_DEPENDENCIES,
+  KARASD_STDIO_BRIDGE_DEPENDENCIES,
   startOrcadStdioBridge,
   type OrcadStdioBridgeDependencies
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-provider'
@@ -15,13 +15,13 @@ import { WSL_UNC_RUNNING_LEASE_MS } from '../filesystem/wsl-path-blocked-distro'
 import { assertWslUncPathRunning } from '../filesystem/wsl-unc-access-gate'
 
 // One wsl.exe per socket and no SSH MaxSessions to share; this only bounds a leaky client's spawns.
-const WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS = 64
+const WSL_KARASD_STDIO_BRIDGE_MAX_CHANNELS = 64
 
 export type WslOrcadStdioBridgeOptions = {
   environmentId: string
   /** The distro each bridge child runs in; a dial is refused while it is stopped (E9). */
   distro: string
-  /** orcad's loopback port inside the distro. */
+  /** karasd's loopback port inside the distro. */
   remotePort: number
   /** 0 picks a free one. */
   localPort: number
@@ -33,13 +33,13 @@ export type WslOrcadStdioBridgeOptions = {
 export function listenWslOrcadStdioBridge(
   transport: OrcadHostTransport,
   options: WslOrcadStdioBridgeOptions,
-  dependencies: OrcadStdioBridgeDependencies = ORCAD_STDIO_BRIDGE_DEPENDENCIES
+  dependencies: OrcadStdioBridgeDependencies = KARASD_STDIO_BRIDGE_DEPENDENCIES
 ): Promise<StartedPortForward> {
   const { distro, events } = options
   return startOrcadStdioBridge(
     transport,
     {
-      id: `wsl-orcad:${options.environmentId}`,
+      id: `wsl-karasd:${options.environmentId}`,
       connectionId: options.environmentId,
       localHost: '127.0.0.1',
       localPort: options.localPort,
@@ -61,7 +61,7 @@ export function listenWslOrcadStdioBridge(
         return events ? observeWslOrcadBridgeChannel(channel, events) : channel
       }
     },
-    WSL_ORCAD_STDIO_BRIDGE_MAX_CHANNELS
+    WSL_KARASD_STDIO_BRIDGE_MAX_CHANNELS
   )
 }
 

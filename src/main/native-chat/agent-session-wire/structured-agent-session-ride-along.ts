@@ -184,7 +184,7 @@ export function structuredAgentSessionRideAlong(
       }
       await ctx.journal.appendItem(
         {
-          provider: 'orca',
+          provider: 'karas',
           clientMessageId: `turn-context:${submission.clientMessageId}`
         },
         plan.note,

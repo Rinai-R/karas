@@ -2,7 +2,7 @@ import type { WslHostDeferredUpdate } from '../../../shared/remote-runtime/wsl-h
 import type { WslOrcadLaunch, WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
 /** D1/D2b/D8 reuse SSH installation, activation journals/fences and admission over wsl.exe. C5 pairs through the reported loopback port. */
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { KARASD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { recoverInterruptedOrcadActivation } from '../../managed-server/activation/orcad-activation-recovery'
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
@@ -88,7 +88,7 @@ async function launchOverTransport(
   // Set by the serving probe; readyLaunch reads the pid itself for any other version.
   let probed: { fullVersion: string; pid: number | null } | null = null
   const conn = withOwnBuildLaunchEnv(transport, () => ownBuildVersion)
-  // Acquire a holder before launch or WSL can idle-stop orcad's distro.
+  // Acquire a holder before launch or WSL can idle-stop karasd's distro.
   const holder = options.holder ?? createWslDistroHolder({ userDataPath: userDataPath() })
   // Read GUID alongside deploy; failure leaves the record without one.
   const distroId = (options.readRegistryId ?? readWslDistroRegistryIdShared)(name).catch(() => null)
@@ -97,7 +97,7 @@ async function launchOverTransport(
   const { connectState, launchIdentity } = first
   let context = first.context
   const hints = wslOrcadConnectStateHints(connectState, context.activationRecord)
-  const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, signal)
+  const slot = managedOrcadSlot(context, KARASD_MANAGED_REMOTE_PORT, signal)
   const recovery = await recoverInterruptedOrcadActivation(slot, connectState ?? undefined)
   if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
     throw new Error(recovery.reason)
@@ -105,7 +105,7 @@ async function launchOverTransport(
   if (recovery.outcome === 'recovered') {
     context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }
   }
-  // Adopt unrecorded orcad before deploy/wake or its instance lock blocks launch.
+  // Adopt unrecorded karasd before deploy/wake or its instance lock blocks launch.
   const adoption = await adoptUnrecordedWslOrcad(
     slot,
     context.activationRecord,
@@ -180,7 +180,7 @@ async function launchOverTransport(
     }).catch((error: unknown) => {
       if (!signal?.aborted) {
         recordWslOrcadUpdateFailure(failureHost, incumbentVersion, {
-          code: 'orcad_update_failed',
+          code: 'karasd_update_failed',
           reason: errorMessage(error)
         })
       }
@@ -240,7 +240,7 @@ async function launchOverTransport(
   if (deployed.outcome === 'already-active') {
     // A stopped distro ended the active slot with it; the one-fence deploy already woke it.
     await (woken ? null : wakeAlreadyActiveOrcad(slot))
-    // Why once more: on a distro still booting, the orcad the wake saw serving can exit before
+    // Why once more: on a distro still booting, the karasd the wake saw serving can exit before
     // the probe; that is a stopped slot to start, not a failed connect.
     readiness = await probe().catch(async (error: unknown) => {
       if (!(error instanceof OrcadActiveReadinessError) || error.verdict !== 'exited') {
@@ -296,7 +296,7 @@ async function launchOverTransport(
       outcome: 'ready',
       distro: name,
       distroId: await distroId,
-      port: orcadBoundPort(serving.readiness) ?? ORCAD_MANAGED_REMOTE_PORT,
+      port: orcadBoundPort(serving.readiness) ?? KARASD_MANAGED_REMOTE_PORT,
       fullVersion: serving.fullVersion,
       pid,
       readiness: serving.readiness,

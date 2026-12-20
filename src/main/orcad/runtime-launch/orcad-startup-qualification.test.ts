@@ -1,7 +1,7 @@
 import { readFile, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { KARASD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import {
   consumeOrcadStartupQualification,
   isQualifiableOrcadSlot,
@@ -27,43 +27,43 @@ async function rewriteInPlace(path: string): Promise<void> {
 describe('startup qualification of a standalone slot', () => {
   it('admits only a slot directly under the serving profile, or a managed one', async () => {
     const { userDataPath, slotDir } = await createQualifiableOrcadSlot()
-    const profile = { ORCA_USER_DATA: userDataPath }
+    const profile = { KARAS_USER_DATA: userDataPath }
 
     expect(await isQualifiableOrcadSlot(slotDir, profile, undefined)).toBe(true)
     expect(
       await isQualifiableOrcadSlot(
         slotDir,
-        { ORCA_USER_DATA: join(userDataPath, 'other') },
+        { KARAS_USER_DATA: join(userDataPath, 'other') },
         undefined
       )
     ).toBe(false)
     expect(
       await isQualifiableOrcadSlot(
-        join(userDataPath, '.orca-remote', 'runtimes'),
+        join(userDataPath, '.karas-remote', 'runtimes'),
         profile,
         undefined
       )
     ).toBe(false)
-    expect(await isQualifiableOrcadSlot('/opt/orca-server/orcad', profile, undefined)).toBe(false)
+    expect(await isQualifiableOrcadSlot('/opt/karas-server/karasd', profile, undefined)).toBe(false)
 
     // A data root configured through a link owns the same slots, whichever spelling the slot has.
     const alias = `${userDataPath}-alias`
     await symlink(userDataPath, alias)
     cleanups.push(() => rm(alias, { force: true }))
-    const aliased = { ORCA_USER_DATA: alias }
+    const aliased = { KARAS_USER_DATA: alias }
     expect(await isQualifiableOrcadSlot(slotDir, aliased, undefined)).toBe(true)
     expect(
       await isQualifiableOrcadSlot(
-        join(alias, '.orca-remote', basename(slotDir)),
+        join(alias, '.karas-remote', basename(slotDir)),
         profile,
         undefined
       )
     ).toBe(true)
-    expect(await isQualifiableOrcadSlot('/opt/orca-server/orcad', aliased, undefined)).toBe(false)
+    expect(await isQualifiableOrcadSlot('/opt/karas-server/karasd', aliased, undefined)).toBe(false)
     expect(
       await isQualifiableOrcadSlot(
-        '/opt/orca-server/orcad',
-        { [ORCAD_MANAGED_ACTIVATION_ROOT_ENV]: '/x' },
+        '/opt/karas-server/karasd',
+        { [KARASD_MANAGED_ACTIVATION_ROOT_ENV]: '/x' },
         undefined
       )
     ).toBe(true)
@@ -124,11 +124,11 @@ describe('startup qualification of a standalone slot', () => {
   )
 
   it.each([
-    ['ORCA_USE_RUST_PTY_HOST', { ORCA_USE_RUST_PTY_HOST: '1' }, { ORCA_USE_RUST_PTY_HOST: '0' }],
+    ['KARAS_USE_RUST_PTY_HOST', { KARAS_USE_RUST_PTY_HOST: '1' }, { KARAS_USE_RUST_PTY_HOST: '0' }],
     [
-      'ORCA_TERMINAL_HOST_BIN',
-      { ORCA_TERMINAL_HOST_BIN: '/a/orca-terminal-host' },
-      { ORCA_TERMINAL_HOST_BIN: '/b/orca-terminal-host' }
+      'KARAS_TERMINAL_HOST_BIN',
+      { KARAS_TERMINAL_HOST_BIN: '/a/karas-terminal-host' },
+      { KARAS_TERMINAL_HOST_BIN: '/b/karas-terminal-host' }
     ]
   ] as const)(
     'invalidates qualification when %s changes',

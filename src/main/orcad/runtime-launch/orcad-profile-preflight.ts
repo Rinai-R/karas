@@ -4,25 +4,25 @@ import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { preflightProfileStateRuntime } from '../../persistence/profile-state/startup/profile-state-runtime-preflight'
 import {
-  ORCAD_RECORD_STARTUP_QUALIFICATION_ENV,
-  ORCAD_STARTUP_PREFLIGHT_FLAG,
-  ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
+  KARASD_RECORD_STARTUP_QUALIFICATION_ENV,
+  KARASD_STARTUP_PREFLIGHT_FLAG,
+  KARASD_PROFILE_PREFLIGHT_TIMEOUT_MS,
   parseOrcadProfilePreflight,
   orcadProfilePreflightResponseSchema,
   type OrcadPreflightRuntimeIdentity,
   type OrcadProfilePreflightResponse
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
-import { ORCAD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
+import { KARASD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
 import {
-  ORCAD_SERVER_ENTRY_FILENAME,
-  ORCAD_VERSION_FILENAME
+  KARASD_SERVER_ENTRY_FILENAME,
+  KARASD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_CANDIDATE_COMMIT_PROOF } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import { KARASD_CANDIDATE_COMMIT_PROOF } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { KARASD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
 import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { preflightOrcadNativeRuntime } from '../native-runtime/orcad-runtime-native-preflight'
 import { orcadCompileCacheEnv } from './orcad-compile-cache'
 import {
@@ -90,7 +90,7 @@ export function forgetBundledOrcadStartupQualification(): void {
 function currentOrcadPreflightRuntimeIdentity(): OrcadPreflightRuntimeIdentity {
   return isBunCompiledExecutable()
     ? { runtime: 'bun', runtimeVersion: process.versions.bun ?? process.versions.node }
-    : ORCAD_NODE_RUNTIME_IDENTITY
+    : KARASD_NODE_RUNTIME_IDENTITY
 }
 
 async function runStartupPreflightChild(directory: string, identity: string): Promise<void> {
@@ -98,7 +98,7 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
   const compiled = isBunCompiledExecutable()
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    ORCA_BACKGROUND_LAUNCH: '1',
+    KARAS_BACKGROUND_LAUNCH: '1',
     ...orcadCompileCacheEnv(directory)
   }
   if (compiled) {
@@ -108,17 +108,17 @@ async function runStartupPreflightChild(directory: string, identity: string): Pr
   const result = await runProcess({
     program: process.execPath,
     args: compiled
-      ? [ORCAD_STARTUP_PREFLIGHT_FLAG, nonce]
-      : [join(directory, ORCAD_SERVER_ENTRY_FILENAME), ORCAD_STARTUP_PREFLIGHT_FLAG, nonce],
+      ? [KARASD_STARTUP_PREFLIGHT_FLAG, nonce]
+      : [join(directory, KARASD_SERVER_ENTRY_FILENAME), KARASD_STARTUP_PREFLIGHT_FLAG, nonce],
     // Reuse the serving runtime code cache for this identical bundle.
     env,
-    timeoutMs: ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
+    timeoutMs: KARASD_PROFILE_PREFLIGHT_TIMEOUT_MS,
     maxOutputBytes: 64 * 1024,
     terminationBarrier: true
   })
   if (result.code !== 0 || result.timedOut || result.outputTruncated) {
-    const Failure = result.code === ORCAD_EXIT_CONFIGURATION ? OrcadBundledRuntimeError : Error
-    throw new Failure(`The bundled Orca runtime failed readiness: ${result.stderr}`)
+    const Failure = result.code === KARASD_EXIT_CONFIGURATION ? OrcadBundledRuntimeError : Error
+    throw new Failure(`The bundled Karas runtime failed readiness: ${result.stderr}`)
   }
   try {
     parseOrcadProfilePreflight(
@@ -157,7 +157,7 @@ export async function runOrcadProfilePreflight(
     try {
       artifactVersion = await readOrcadArtifactIdentity(directory)
     } catch (cause) {
-      throw new OrcadBundledRuntimeError('The bundled Orca artifacts are incomplete or altered', {
+      throw new OrcadBundledRuntimeError('The bundled Karas artifacts are incomplete or altered', {
         cause
       })
     }
@@ -170,7 +170,7 @@ export async function runOrcadProfilePreflight(
   // A stager asks the candidate itself to vouch for the slot it just fully checked.
   const installed =
     options.nativeFeatures === true &&
-    process.env[ORCAD_RECORD_STARTUP_QUALIFICATION_ENV] === '1' &&
+    process.env[KARASD_RECORD_STARTUP_QUALIFICATION_ENV] === '1' &&
     process.platform !== 'win32' &&
     (await isQualifiableOrcadSlot(directory)) &&
     bundled
@@ -193,13 +193,13 @@ export async function runOrcadProfilePreflight(
       ? null
       : await readServedDaemonProbe(options.servedUserDataPath)
   const response: OrcadProfilePreflightResponse = {
-    type: 'orca_profile_state_ready',
+    type: 'karas_profile_state_ready',
     nonce: checkedNonce,
     ...runtimeIdentity,
     artifactVersion,
     ...result,
     ...(servedDaemonProbe === null ? {} : servedDaemonProbe),
-    candidateCommit: ORCAD_CANDIDATE_COMMIT_PROOF,
+    candidateCommit: KARASD_CANDIDATE_COMMIT_PROOF,
     ...(startupQualified ? { startupQualified } : {})
   }
   console.log(JSON.stringify(response))
@@ -235,11 +235,11 @@ async function readServedDaemonProbe(servedUserDataPath: string): Promise<{
 async function readInstalledVersion(directory: string): Promise<string> {
   try {
     return orcadProfilePreflightResponseSchema.shape.artifactVersion.parse(
-      (await readFile(join(directory, ORCAD_VERSION_FILENAME), 'utf8')).trim()
+      (await readFile(join(directory, KARASD_VERSION_FILENAME), 'utf8')).trim()
     )
   } catch (cause) {
     throw new OrcadBundledRuntimeError(
-      'The installed Orca artifact version is missing or invalid',
+      'The installed Karas artifact version is missing or invalid',
       {
         cause
       }

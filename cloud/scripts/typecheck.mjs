@@ -35,9 +35,9 @@ function resolveBin(pkg, binName) {
   return { executable: join(dirname(manifestPath), rel), version }
 }
 
-const requested = process.env.ORCA_CLOUD_TYPECHECK_COMPILER ?? 'auto'
+const requested = process.env.KARAS_CLOUD_TYPECHECK_COMPILER ?? 'auto'
 if (!['auto', 'tsrs', 'bun', 'native'].includes(requested)) {
-  console.error(`Unknown ORCA_CLOUD_TYPECHECK_COMPILER: ${requested}`)
+  console.error(`Unknown KARAS_CLOUD_TYPECHECK_COMPILER: ${requested}`)
   process.exit(1)
 }
 

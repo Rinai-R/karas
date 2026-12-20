@@ -40,7 +40,7 @@ async function storeWithTeammateTab() {
 }
 
 beforeEach(() => {
-  testState.dir = mkdtempSync(join(tmpdir(), 'orca-teammate-homes-'))
+  testState.dir = mkdtempSync(join(tmpdir(), 'karas-teammate-homes-'))
 })
 
 afterEach(async () => {
@@ -83,7 +83,7 @@ describe("the teammates' session partition", () => {
     expect(store.getWorkspaceSession(TEAM)).toEqual(team)
   })
 
-  it("stays behind when the profile's sessions migrate to orcad", async () => {
+  it("stays behind when the profile's sessions migrate to karasd", async () => {
     const store = await storeWithTeammateTab()
     const state = {
       workspaceSession: store.getWorkspaceSession('local'),

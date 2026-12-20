@@ -14,7 +14,7 @@ afterEach(() => {
 
 describe('assertSafeOrcadBunOutDir', () => {
   it('allows subdirectories under repo out/, tmpdir, and RUNNER_TEMP', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'orcad-out-guard-'))
+    const sandbox = mkdtempSync(join(tmpdir(), 'karasd-out-guard-'))
     dirs.push(sandbox)
     const root = join(sandbox, 'repo')
     const tmp = join(sandbox, 'tmp')
@@ -24,21 +24,21 @@ describe('assertSafeOrcadBunOutDir', () => {
     mkdirSync(runnerTemp, { recursive: true })
 
     expect(() =>
-      assertSafeOrcadBunOutDir(join(root, 'out', 'orcad-bun'), {
+      assertSafeOrcadBunOutDir(join(root, 'out', 'karasd-bun'), {
         root,
         tmpDir: tmp,
         homeDir: sandbox
       })
     ).not.toThrow()
     expect(() =>
-      assertSafeOrcadBunOutDir(join(tmp, 'orcad-bun-smoke'), {
+      assertSafeOrcadBunOutDir(join(tmp, 'karasd-bun-smoke'), {
         root,
         tmpDir: tmp,
         homeDir: sandbox
       })
     ).not.toThrow()
     expect(() =>
-      assertSafeOrcadBunOutDir(join(runnerTemp, 'bun-orcad'), {
+      assertSafeOrcadBunOutDir(join(runnerTemp, 'bun-karasd'), {
         root,
         tmpDir: tmp,
         homeDir: sandbox,
@@ -48,7 +48,7 @@ describe('assertSafeOrcadBunOutDir', () => {
   })
 
   it('refuses filesystem root, repo root, home dir, base out/ dir, and arbitrary paths', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'orcad-out-guard-'))
+    const sandbox = mkdtempSync(join(tmpdir(), 'karasd-out-guard-'))
     dirs.push(sandbox)
     const root = join(sandbox, 'repo')
     const tmp = join(sandbox, 'tmp')
@@ -74,7 +74,7 @@ describe('assertSafeOrcadBunOutDir', () => {
   })
 
   it('refuses an ancestor of the repo or home even inside an allowed root or with opt-in', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'orcad-out-guard-'))
+    const sandbox = mkdtempSync(join(tmpdir(), 'karasd-out-guard-'))
     dirs.push(sandbox)
     const work = join(sandbox, 'work')
     const root = join(work, 'repo')
@@ -86,11 +86,11 @@ describe('assertSafeOrcadBunOutDir', () => {
     // tmpDir is the sandbox, so `work` would otherwise pass as a tmp subdirectory.
     const opts = { root, tmpDir: sandbox, homeDir: home, allowUnsafe: true }
     expect(() => assertSafeOrcadBunOutDir(work, opts)).toThrow(/contains/i)
-    expect(() => assertSafeOrcadBunOutDir(join(root, 'out', 'orcad-bun'), opts)).not.toThrow()
+    expect(() => assertSafeOrcadBunOutDir(join(root, 'out', 'karasd-bun'), opts)).not.toThrow()
   })
 
   it('allows an existing directory outside out/ only with a build marker or explicit opt-in', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'orcad-out-guard-'))
+    const sandbox = mkdtempSync(join(tmpdir(), 'karasd-out-guard-'))
     dirs.push(sandbox)
     const root = join(sandbox, 'repo')
     const tmp = join(sandbox, 'tmp')
@@ -108,7 +108,7 @@ describe('assertSafeOrcadBunOutDir', () => {
   })
 
   it('canonicalizes multi-level nonexistent --out-dir paths under symlinked roots', () => {
-    const sandbox = mkdtempSync(join(tmpdir(), 'orcad-out-guard-symlink-'))
+    const sandbox = mkdtempSync(join(tmpdir(), 'karasd-out-guard-symlink-'))
     dirs.push(sandbox)
     const realTmp = join(sandbox, 'real-tmp')
     const linkTmp = join(sandbox, 'link-tmp')
@@ -119,9 +119,9 @@ describe('assertSafeOrcadBunOutDir', () => {
     symlinkSync(realTmp, linkTmp)
     symlinkSync(realRoot, linkRoot)
 
-    // Neither `stage/` nor `stage/orcad-bun` exists yet under the symlinked tmp root.
+    // Neither `stage/` nor `stage/karasd-bun` exists yet under the symlinked tmp root.
     expect(() =>
-      assertSafeOrcadBunOutDir(join(linkTmp, 'stage', 'nested', 'orcad-bun'), {
+      assertSafeOrcadBunOutDir(join(linkTmp, 'stage', 'nested', 'karasd-bun'), {
         root: realRoot,
         tmpDir: realTmp,
         homeDir: join(sandbox, 'home')
@@ -130,7 +130,7 @@ describe('assertSafeOrcadBunOutDir', () => {
 
     // `out/` does not exist yet in a fresh checkout under a symlinked repo path.
     expect(() =>
-      assertSafeOrcadBunOutDir(join(linkRoot, 'out', 'orcad-bun'), {
+      assertSafeOrcadBunOutDir(join(linkRoot, 'out', 'karasd-bun'), {
         root: realRoot,
         tmpDir: realTmp,
         homeDir: join(sandbox, 'home')

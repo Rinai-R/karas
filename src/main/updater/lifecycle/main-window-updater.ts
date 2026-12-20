@@ -120,7 +120,7 @@ function buildUpdaterSetupOptions(
           scope && {
             file: join(
               getOrcaProfileDirectory(scope.profileId, scope.root),
-              'required-orca-update.json'
+              'required-karas-update.json'
             ),
             accountId: scope.userId
           }

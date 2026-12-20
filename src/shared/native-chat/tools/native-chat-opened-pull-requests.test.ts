@@ -4,13 +4,13 @@ import {
   pullRequestsOpenedBy
 } from './native-chat-opened-pull-requests'
 
-const PR_URL = 'https://github.com/stablyai/orca/pull/42'
-const EXISTING_PR_URL = 'https://github.com/stablyai/orca/pull/12'
+const PR_URL = 'https://github.com/karas/karas/pull/42'
+const EXISTING_PR_URL = 'https://github.com/karas/karas/pull/12'
 const OPENED_PR = [
   {
     provider: 'github',
     url: PR_URL,
-    slug: { owner: 'stablyai', repo: 'orca', host: 'github.com' },
+    slug: { owner: 'karas', repo: 'karas', host: 'github.com' },
     number: 42
   }
 ]

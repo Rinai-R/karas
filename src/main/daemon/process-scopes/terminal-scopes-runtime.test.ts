@@ -11,7 +11,7 @@ import {
   type AppProviderScopeDeps
 } from './terminal-scopes-runtime'
 
-const OWNER = '/opt/orca/bin/orca-provider-exec'
+const OWNER = '/opt/karas/bin/orca-provider-exec'
 const OWNER_ARGS = [
   '--cli-input-fd7',
   '1000',
@@ -22,9 +22,9 @@ const OWNER_ARGS = [
   'claude',
   '${HOME}'
 ]
-const UNIT = 'orca-daemon-1234-abcd.scope'
+const UNIT = 'karas-daemon-1234-abcd.scope'
 const TERMINAL_SLICE_PATH =
-  '/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/orca_ptys_orca_daemon_1234_abcd.slice'
+  '/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/karas_ptys_karas_daemon_1234_abcd.slice'
 const env = { PATH: '/usr/bin', XDG_RUNTIME_DIR: '/run/user/1000', HOME: '/home/u' }
 const direct = { file: OWNER, args: OWNER_ARGS, env }
 
@@ -46,8 +46,8 @@ async function wrap(overrides: Partial<AppProviderScopeDeps> = {}) {
 
 describe('wrapProviderOwnerInTerminalScope (app side)', () => {
   it('never binds an app-launched agent to the daemon', async () => {
-    expect(APP_PROVIDER_SLICE).toBe('orca_agents.slice')
-    expect((await wrap()).args.join(' ')).not.toContain('orca_ptys_')
+    expect(APP_PROVIDER_SLICE).toBe('karas_agents.slice')
+    expect((await wrap()).args.join(' ')).not.toContain('karas_ptys_')
   })
 
   it('launches the provider owner in an unbound slice with --expand-environment=no when supported', async () => {
@@ -62,7 +62,7 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
       `--slice=${APP_PROVIDER_SLICE}`
     ])
     expect(launch.args[6]).toMatch(
-      new RegExp(`^--unit=orca_provider_orca_daemon_1234_abcd_${process.pid}_\\d+\\.scope$`)
+      new RegExp(`^--unit=karas_provider_karas_daemon_1234_abcd_${process.pid}_\\d+\\.scope$`)
     )
     // systemd-run execs in place (same pid); the owner argv follows unchanged, with no terminal limits.
     expect(launch.args.slice(launch.args.indexOf('--') + 1)).toEqual([OWNER, ...OWNER_ARGS])
@@ -94,7 +94,7 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
 
   it('ignores legacy or missing daemon scopes and a missing systemd-run', async () => {
     expect(await wrap({ readDaemonScopeUnit: async () => null })).toEqual(direct)
-    expect(await wrap({ readDaemonScopeUnit: async () => 'app-orca-42.scope' })).toEqual(direct)
+    expect(await wrap({ readDaemonScopeUnit: async () => 'app-karas-42.scope' })).toEqual(direct)
     expect(await wrap({ findExecutable: async () => null })).toEqual(direct)
   })
 
@@ -104,13 +104,13 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
 
   it('falls back to direct launch when a bound terminal slice no longer exists', () => {
     const boundScope = {
-      slice: 'orca_ptys_orca_daemon_1234_abcd.slice',
+      slice: 'karas_ptys_karas_daemon_1234_abcd.slice',
       sliceCgroupPath: TERMINAL_SLICE_PATH,
       systemdRun: '/usr/bin/systemd-run',
       envBinary: '/usr/bin/env',
       noExpandEnvironment: true,
       managerRuntimeDir: null,
-      launchId: 'orca_daemon_1234_abcd'
+      launchId: 'karas_daemon_1234_abcd'
     }
     expect(
       wrapProviderOwnerInTerminalScope(OWNER, OWNER_ARGS, env, boundScope, () => false)
@@ -138,7 +138,7 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
       supportsNoExpandEnvironment: async () => true,
       resolveManagerRuntimeDir: async () => null
     })
-    const pathWithEquals = '/opt/orca=dev/bin/orca-provider-exec'
+    const pathWithEquals = '/opt/karas=dev/bin/orca-provider-exec'
     const envWithDbus = { ...env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' }
 
     const wrappedWithEquals = wrapProviderOwnerInTerminalScope(

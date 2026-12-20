@@ -5,7 +5,7 @@ import type { MessageRow } from '../../../../orchestration/db/orchestration-reco
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { KARAS_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
@@ -157,7 +157,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (params.on !== undefined) {
       throw new OrchestrationError(
         'invalid_argument',
-        `${params.id} did not come from another server, so its reply stays on this Orca. Drop --on. No reply was sent.`,
+        `${params.id} did not come from another server, so its reply stays on this Karas. Drop --on. No reply was sent.`,
         { effectsApplied: false }
       )
     }
@@ -258,7 +258,7 @@ function refuseFinishedSenderOnUnreachable<T>(
   }
 }
 
-// The answer turn awaited: a bare sender may have taken another Orca's Task meanwhile, wherever it routed.
+// The answer turn awaited: a bare sender may have taken another Karas's Task meanwhile, wherever it routed.
 function refuseNewlyLegacyAttachedSender(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -267,7 +267,7 @@ function refuseNewlyLegacyAttachedSender(
 ): void {
   const from = original.from_handle
   // Cheap first for a terminal handle; a session address names its terminal only through the resolver.
-  const session = from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) || isOrcaSessionId(from)
+  const session = from.startsWith(KARAS_SESSION_ADDRESS_PREFIX) || isOrcaSessionId(from)
   if (!session && !legacyAttachmentRefusal(db, from, runtime.getLiveTerminalPaneKey(from))) {
     return
   }

@@ -105,7 +105,7 @@ describe('window list restore resume after cancelled quit (Row 93)', () => {
 
   beforeEach(() => {
     resetAppWindowRegistryForTests()
-    profileDir = mkdtempSync(join(tmpdir(), 'orca-window-list-resume-'))
+    profileDir = mkdtempSync(join(tmpdir(), 'karas-window-list-resume-'))
   })
 
   afterEach(() => {

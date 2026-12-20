@@ -44,7 +44,7 @@ vi.mock('../../../native-chat/agent-session-wire/host/structured-agent-session-r
 
 vi.mock('../../../codex/history/cleanup/codex-archived-rollout-discovery', () => ({
   createHostChatHistorySessionLister: () => async () => {
-    throw new Error('A selected Orca chat sweep must never list transcripts')
+    throw new Error('A selected Karas chat sweep must never list transcripts')
   }
 }))
 
@@ -57,7 +57,7 @@ afterEach(() => {
 })
 
 function selectedChatsFixture() {
-  root = mkdtempSync(join(tmpdir(), 'orca-selected-chats-'))
+  root = mkdtempSync(join(tmpdir(), 'karas-selected-chats-'))
   const workspaceDir = join(root, 'workspaces')
   const repo = { id: 'demo', path: join(root, 'demo'), kind: 'git' }
   const parent = join(workspaceDir, 'demo')
@@ -199,7 +199,7 @@ it('drops a swept chat from the status readers, so its usage-limit stop goes too
 })
 
 it('sweeps deleted-bot native chats and transcripts while keeping live bots, kept folders, recent chats, and user folders', async () => {
-  root = mkdtempSync(join(tmpdir(), 'orca-deleted-bot-chats-'))
+  root = mkdtempSync(join(tmpdir(), 'karas-deleted-bot-chats-'))
   const botsRoot = join(root, 'bots')
   const [deletedBotHome, liveBotHome, pendingBotHome, keptFolderBotHome] = [
     'deleted-bot',

@@ -1,6 +1,6 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { userInfo } from 'node:os'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import {
   parseRawManagedPolicy,
   type OrcaManagedPolicyLoadState
@@ -33,7 +33,7 @@ async function readDevOverrideManagedPolicy(
   if (packaged || env.NODE_ENV === 'production') {
     return null
   }
-  const inline = env.ORCA_MANAGED_POLICY_JSON?.trim()
+  const inline = env.KARAS_MANAGED_POLICY_JSON?.trim()
   if (inline) {
     try {
       return parseRawManagedPolicy(JSON.parse(inline), 'dev-override')
@@ -41,11 +41,11 @@ async function readDevOverrideManagedPolicy(
       return {
         status: 'invalid',
         source: 'dev-override',
-        error: 'ORCA_MANAGED_POLICY_JSON is not valid JSON.'
+        error: 'KARAS_MANAGED_POLICY_JSON is not valid JSON.'
       }
     }
   }
-  const filePath = env.ORCA_MANAGED_POLICY_FILE?.trim()
+  const filePath = env.KARAS_MANAGED_POLICY_FILE?.trim()
   if (filePath) {
     try {
       const contents = await readFile(filePath, 'utf-8')
@@ -54,7 +54,7 @@ async function readDevOverrideManagedPolicy(
       return {
         status: 'invalid',
         source: 'dev-override',
-        error: `Could not read ORCA_MANAGED_POLICY_FILE: ${error instanceof Error ? error.message : String(error)}`
+        error: `Could not read KARAS_MANAGED_POLICY_FILE: ${error instanceof Error ? error.message : String(error)}`
       }
     }
   }
@@ -172,7 +172,7 @@ function readWindowsManagedPolicyFromNativeRegistry(
   const parsed = windowsNativeRegistryValuesToPolicyRecord(values)
   if (Object.keys(parsed).length === 0) {
     return invalidWindowsPolicy(
-      'Windows Orca managed policy key is present but contains no policy values.'
+      'Windows Karas managed policy key is present but contains no policy values.'
     )
   }
   return parseRawManagedPolicy(parsed, 'windows-registry')
@@ -204,31 +204,31 @@ export async function readWindowsManagedPolicy(
       const parsed = parseWindowsRegQueryOutput(result.stdout)
       if (Object.keys(parsed).length === 0) {
         return invalidWindowsPolicy(
-          'Windows Orca managed policy key is present but contains no policy values.'
+          'Windows Karas managed policy key is present but contains no policy values.'
         )
       }
       return parseRawManagedPolicy(parsed, 'windows-registry')
     }
     if (!result.timedOut && !result.outputTruncated) {
       // Locale-independent absence check: verify HKLM\SOFTWARE\Policies is readable and neither
-      // StablyAI nor StablyAI\Orca exists as a subkey (restricted ACL on an existing key fails closed).
+      // Karas nor Karas\Karas exists as a subkey (restricted ACL on an existing key fails closed).
       const policiesRoot = await queryKey('HKLM\\SOFTWARE\\Policies')
       if (policiesRoot.code === 0 && !policiesRoot.timedOut && !policiesRoot.outputTruncated) {
-        if (!hasWindowsSubkey(policiesRoot.stdout, 'StablyAI', 'HKLM\\SOFTWARE\\Policies')) {
+        if (!hasWindowsSubkey(policiesRoot.stdout, 'Karas', 'HKLM\\SOFTWARE\\Policies')) {
           return { status: 'none' }
         }
-        const vendorKey = await queryKey('HKLM\\SOFTWARE\\Policies\\StablyAI')
+        const vendorKey = await queryKey('HKLM\\SOFTWARE\\Policies\\Karas')
         if (!vendorKey.outputTruncated) {
           if (vendorKey.code !== 0 || vendorKey.timedOut) {
             return invalidWindowsPolicy(
-              'Windows StablyAI managed policy key exists but could not be read.'
+              'Windows Karas managed policy key exists but could not be read.'
             )
           }
-          if (!hasWindowsSubkey(vendorKey.stdout, 'Orca', 'HKLM\\SOFTWARE\\Policies\\StablyAI')) {
+          if (!hasWindowsSubkey(vendorKey.stdout, 'Karas', 'HKLM\\SOFTWARE\\Policies\\Karas')) {
             return { status: 'none' }
           }
           return invalidWindowsPolicy(
-            'Windows Orca managed policy key exists but could not be read.'
+            'Windows Karas managed policy key exists but could not be read.'
           )
         }
       }

@@ -31,7 +31,7 @@ import {
   stripAgentSenderAssociations
 } from './session-tabs-mobile-sender-budget'
 
-const WORKTREE = 'repo::/Users/alice/dev/orca/worktree-fleet'
+const WORKTREE = 'repo::/Users/alice/dev/karas/worktree-fleet'
 const BRIDGE_ID = 'a'.repeat(22)
 
 type StreamEventRecord = {
@@ -64,7 +64,7 @@ function buildSenderPublication(
   for (let i = 0; i < rowCount; i += 1) {
     const id = String(i).padStart(6, '0')
     associations.push({
-      identity: `orca_session_id:session-${id}-4111-8111-111111111111`,
+      identity: `karas_session_id:session-${id}-4111-8111-111111111111`,
       paneKey: `structured-agent-session-session-${id}-4111-8111-111111111111:leaf-${id}`,
       worktreeId,
       sessionId: `session-${id}-4111-8111-111111111111`
@@ -551,7 +551,7 @@ describe('mobile session.tabs agentSenderAssociations frame budget', () => {
       remoteRpcContentBudget('req-relayed')
     )
     const runtime = new BudgetTestRuntime([buildTabsSnapshot(1, stagedSenders)])
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relayed-staged-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-relayed-staged-'))
     const oversizedMethod = defineMethod({
       name: 'worktree.list',
       permission: 'workspace',

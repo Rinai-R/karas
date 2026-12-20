@@ -13,13 +13,13 @@ export function assertOrcadMigrationStagedCatalogClaims(
   for (const entry of staged) {
     if (entry.manifest.migrationId === manifest.migrationId) {
       if (entry.manifest.manifestSha256 !== manifest.manifestSha256) {
-        throw new Error('orcad_migration_id_reused_with_different_manifest')
+        throw new Error('karasd_migration_id_reused_with_different_manifest')
       }
       continue
     }
     for (const claim of catalogClaims(entry.manifest)) {
       if (requested.has(claim)) {
-        throw new Error(`orcad_migration_staged_claim_conflict:${claim}`)
+        throw new Error(`karasd_migration_staged_claim_conflict:${claim}`)
       }
     }
   }

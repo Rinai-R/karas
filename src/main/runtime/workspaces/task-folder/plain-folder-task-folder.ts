@@ -211,7 +211,7 @@ export async function materializePlainFolderTaskFolder(args: {
       updatedAt: now
     }
     await fs.writeFile(
-      path.join(taskRootPath, '.orca-task-folder.json'),
+      path.join(taskRootPath, '.karas-task-folder.json'),
       `${JSON.stringify(record, null, 2)}\n`,
       { encoding: 'utf8', flag: 'wx' }
     )

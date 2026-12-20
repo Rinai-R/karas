@@ -18,7 +18,7 @@ export type WslMoveOwedHostAbort = {
 
 const owed = createMigrationJournalDirectory<WslMoveOwedHostAbort>({
   // Its own directory: builds without it never read it, and their stage simply expires.
-  directoryName: 'orcad-migration-wsl-owed-aborts',
+  directoryName: 'karasd-migration-wsl-owed-aborts',
   maxFileBytes: 4096,
   parse: parseOwedAbort,
   unreadable: (detail) => new Error(`wsl_move_owed_aborts_unreadable: ${detail}`)

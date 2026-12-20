@@ -1,4 +1,4 @@
-// Stop waking a managed orcad that keeps dying; an explicit Connect re-arms automatic starts.
+// Stop waking a managed karasd that keeps dying; an explicit Connect re-arms automatic starts.
 import { OrcadUnexpectedExitSchema } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type { OrcadHealth } from '../../orcad/diagnostics/orcad-health'
@@ -10,23 +10,23 @@ import { orcadSlotDir, type OrcadSlotOptions } from '../activation/orcad-recover
 import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
-import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
+import { KARASD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
 import { readBoundedOrcadRemoteRecord } from '../install/orcad-remote-record-file'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
-import { MAX_ORCAD_LOCK_BYTES } from '../../orcad/instance-lock/orcad-instance-lock-reclaim'
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { MAX_KARASD_LOCK_BYTES } from '../../orcad/instance-lock/orcad-instance-lock-reclaim'
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
 import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 
 export const MAX_FAILED_RUNS_PER_WINDOW = 3
 export const FAILED_RUN_WINDOW_MS = 10 * 60_000
 
-/** Counts starts that failed and runs the next orcad proved ended uncleanly; holds until reconnect. */
+/** Counts starts that failed and runs the next karasd proved ended uncleanly; holds until reconnect. */
 export class ManagedOrcadCrashLoopBrake {
   private readonly failures: ManagedOrcadEventWindow
   /** Engaged hosts, with the reason once read from the host. */
   private readonly engagedHosts = new Map<string, string | null>()
-  /** A failed start already counted; the next orcad's report of it must not count twice. */
+  /** A failed start already counted; the next karasd's report of it must not count twice. */
   private readonly countedFailedStarts = new Set<string>()
   // Wakes begun before an explicit reconnect must not undo its reset.
   private readonly resets = new Map<string, number>()
@@ -44,7 +44,7 @@ export class ManagedOrcadCrashLoopBrake {
     return this.resets.get(environmentId) ?? 0
   }
 
-  /** Older orcad builds omit the report, so they are never braked. */
+  /** Older karasd builds omit the report, so they are never braked. */
   noteStarted(environmentId: string, epoch: number, health: OrcadHealth | undefined): void {
     if (epoch !== this.resetEpoch(environmentId)) {
       return
@@ -163,7 +163,7 @@ type BrakedWake =
 
 const wakes = new Map<string, Promise<unknown>>()
 
-/** Every automatic wake of a managed orcad goes through here so the brake sees each start. */
+/** Every automatic wake of a managed karasd goes through here so the brake sees each start. */
 export function wakeManagedOrcadUnlessCrashLooping(
   environmentId: string,
   hostLabel: string,
@@ -244,7 +244,7 @@ async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | nu
     return null
   }
   try {
-    const lines = (await execOrcadRemote(slot, ORCAD_MACHINE_BOOT_COMMAND)).trim().split('\n')
+    const lines = (await execOrcadRemote(slot, KARASD_MACHINE_BOOT_COMMAND)).trim().split('\n')
     const [bootId, hostname, machineId, bootedAt, readAt] = lines.map((line) => line.trim())
     const seconds = (value: string | undefined): number | null =>
       value && /^\d+$/.test(value) ? Number(value) : null
@@ -259,14 +259,14 @@ async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | nu
 }
 
 /** Exported for its shell test. */
-export const ORCAD_MACHINE_BOOT_COMMAND =
+export const KARASD_MACHINE_BOOT_COMMAND =
   '{ cat /proc/sys/kernel/random/boot_id && uname -n && cat /etc/machine-id && ' +
   // Builtins: minimal distros ship no awk (#65477).
-  'while read -r orcad_key orcad_value; do if [ "$orcad_key" = btime ]; then ' +
-  'printf "%s\\n" "$orcad_value"; break; fi; done < /proc/stat && date +%s; } 2>/dev/null || :'
+  'while read -r karasd_key karasd_value; do if [ "$karasd_key" = btime ]; then ' +
+  'printf "%s\\n" "$karasd_value"; break; fi; done < /proc/stat && date +%s; } 2>/dev/null || :'
 
 /**
- * A served run releases orcad.lock on a clean exit. A reboot ends every run, but only a new boot of
+ * A served run releases karasd.lock on a clean exit. A reboot ends every run, but only a new boot of
  * the machine that answered when the brake engaged proves one: shared homes reach other machines.
  */
 async function latchedRunEndedWithoutCrash(
@@ -292,8 +292,8 @@ async function latchedRunEndedWithoutCrash(
   try {
     const lock = await readBoundedOrcadRemoteRecord(
       slot,
-      joinRemotePath(slot.host, slot.userDataDir, ORCAD_LOCK_FILE_NAME),
-      MAX_ORCAD_LOCK_BYTES
+      joinRemotePath(slot.host, slot.userDataDir, KARASD_LOCK_FILE_NAME),
+      MAX_KARASD_LOCK_BYTES
     )
     return lock.state === 'absent'
   } catch {
@@ -315,7 +315,7 @@ async function crashLoopDetail(
   const withLastFailure = (message: string): string =>
     lastFailure ? `${message}\nLast failed start: ${lastFailure}` : message
   let detail = withLastFailure(
-    crashLoopMessage(hostLabel, `the active server's ${ORCAD_LOG_FILENAME}`)
+    crashLoopMessage(hostLabel, `the active server's ${KARASD_LOG_FILENAME}`)
   )
   try {
     const active = (await readOrcadActivationRecord(slot)).active
@@ -323,13 +323,13 @@ async function crashLoopDetail(
       const slotDir = orcadSlotDir(slot, active)
       const message = crashLoopMessage(
         hostLabel,
-        joinRemotePath(slot.host, slotDir, ORCAD_LOG_FILENAME)
+        joinRemotePath(slot.host, slotDir, KARASD_LOG_FILENAME)
       )
       // The log is appended across launches, so its tail still holds the last run's error.
       detail = await withOrcadLogTail(slot, slotDir, withLastFailure(message))
     }
   } catch (error) {
-    console.warn(`[ssh] Could not read the managed Orca server's log on ${hostLabel}:`, error)
+    console.warn(`[ssh] Could not read the managed Karas server's log on ${hostLabel}:`, error)
   }
   console.warn(`[ssh] ${detail.split('\n')[0]}`)
   brake.setDetail(environmentId, detail)
@@ -338,7 +338,7 @@ async function crashLoopDetail(
 
 function crashLoopMessage(hostLabel: string, logPath: string): string {
   return (
-    `Orca stopped restarting its server on ${hostLabel}: it failed or exited unexpectedly ` +
+    `Karas stopped restarting its server on ${hostLabel}: it failed or exited unexpectedly ` +
     `${MAX_FAILED_RUNS_PER_WINDOW} times in ${FAILED_RUN_WINDOW_MS / 60_000} minutes. ` +
     `Check ${logPath} on the host, fix the cause, then disconnect and reconnect the host to try again.`
   )

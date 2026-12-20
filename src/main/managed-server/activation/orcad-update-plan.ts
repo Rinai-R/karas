@@ -1,7 +1,7 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import {
-  ORCAD_UPDATE_CHATS_RUNNING_CODE,
-  ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
+  KARASD_UPDATE_CHATS_RUNNING_CODE,
+  KARASD_UPDATE_CHATS_UNCOUNTED_CODE
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   describeOrcadLiveWork,
@@ -40,10 +40,10 @@ export function recountLostInProcessCount(
     typeof recounted.inProcessSessions !== 'number'
     ? {
         action: 'defer',
-        code: 'orcad_update_terminal_census_unavailable',
+        code: 'karasd_update_terminal_census_unavailable',
         reason:
           'The server could not count the terminals it runs itself right before the stop, so ' +
-          'nothing was stopped. Orca will try the update again.'
+          'nothing was stopped. Karas will try the update again.'
       }
     : null
 }
@@ -52,13 +52,13 @@ export function recountLostInProcessCount(
 export type OrcadUpdateForce = boolean | 'live-terminals'
 
 export type OrcadUpdateDeferCode =
-  | 'orcad_update_terminals_running'
-  | 'orcad_update_terminal_census_unavailable'
-  | 'orcad_update_strands_live_terminals'
-  | 'orcad_update_daemon_protocol_unverifiable'
-  | 'orcad_update_ends_in_process_terminals'
-  | typeof ORCAD_UPDATE_CHATS_RUNNING_CODE
-  | typeof ORCAD_UPDATE_CHATS_UNCOUNTED_CODE
+  | 'karasd_update_terminals_running'
+  | 'karasd_update_terminal_census_unavailable'
+  | 'karasd_update_strands_live_terminals'
+  | 'karasd_update_daemon_protocol_unverifiable'
+  | 'karasd_update_ends_in_process_terminals'
+  | typeof KARASD_UPDATE_CHATS_RUNNING_CODE
+  | typeof KARASD_UPDATE_CHATS_UNCOUNTED_CODE
 
 /** Defer live-session mixed-build pairs unless the operator chooses force; force cannot authorize an unsupported daemon protocol. */
 export function planOrcadUpdate(input: {
@@ -82,9 +82,9 @@ export function planOrcadUpdate(input: {
   if (inProcess > 0) {
     return {
       action: 'defer',
-      code: 'orcad_update_ends_in_process_terminals',
+      code: 'karasd_update_ends_in_process_terminals',
       reason:
-        `${inProcess} terminal${inProcess === 1 ? ' runs' : 's run'} inside the orcad process ` +
+        `${inProcess} terminal${inProcess === 1 ? ' runs' : 's run'} inside the karasd process ` +
         'itself because its terminal daemon is degraded or not running. Any restart ends ' +
         `${inProcess === 1 ? 'it' : 'them'}, and forcing the update cannot keep ` +
         `${inProcess === 1 ? 'it' : 'them'} alive. Close ${inProcess === 1 ? 'it' : 'them'}, ` +
@@ -100,10 +100,10 @@ export function planOrcadUpdate(input: {
   if (crossing.state === 'strands-live-terminals') {
     return {
       action: 'defer',
-      code: 'orcad_update_strands_live_terminals',
+      code: 'karasd_update_strands_live_terminals',
       reason:
         `A terminal daemon on this host speaks ${describeDaemonProtocols(crossing.unattachable)}, ` +
-        `which orcad ${input.candidateVersion} cannot attach to. Restarting now would leave ` +
+        `which karasd ${input.candidateVersion} cannot attach to. Restarting now would leave ` +
         'any terminals or kept chats it runs unreachable. Update when both have finished.'
     }
   }
@@ -125,8 +125,8 @@ export function planOrcadUpdate(input: {
       preservesLiveDaemon: false,
       notes: [
         input.census.inProcessSessions === 0
-          ? 'Forced while no terminal daemon is running and orcad runs no terminals itself.'
-          : 'Forced while no terminal daemon is running. This orcad cannot count the terminals ' +
+          ? 'Forced while no terminal daemon is running and karasd runs no terminals itself.'
+          : 'Forced while no terminal daemon is running. This karasd cannot count the terminals ' +
             'it runs itself, and they end with the restart.'
       ]
     }
@@ -140,7 +140,7 @@ export function planOrcadUpdate(input: {
   if (liveSessions === null && input.census.unansweredBecause && input.force !== true) {
     return {
       action: 'defer',
-      code: 'orcad_update_terminal_census_unavailable',
+      code: 'karasd_update_terminal_census_unavailable',
       reason:
         `${input.census.unansweredBecause} So this update cannot tell whether work is running ` +
         'on the host, and it waits. Retry once that clears.'
@@ -149,15 +149,15 @@ export function planOrcadUpdate(input: {
   if (input.force && crossing.state === 'unverifiable') {
     return {
       action: 'defer',
-      code: 'orcad_update_daemon_protocol_unverifiable',
+      code: 'karasd_update_daemon_protocol_unverifiable',
       ...(forceable ? { forceable: true } : {}),
       // Under full force an unwoken incumbent still names its check, not a silent daemon (#51014).
       reason: input.census.unansweredBecause
-        ? `${input.census.unansweredBecause} So this update cannot show that orcad ` +
+        ? `${input.census.unansweredBecause} So this update cannot show that karasd ` +
           `${input.candidateVersion} will reach any terminals it is forced past. Retry once ` +
           'that clears.'
         : 'The terminal daemon did not report its protocol, so this update cannot show that ' +
-          `orcad ${input.candidateVersion} will reach the terminals it is forced past. Retry ` +
+          `karasd ${input.candidateVersion} will reach the terminals it is forced past. Retry ` +
           'when the daemon answers or has stopped.'
     }
   }
@@ -165,12 +165,12 @@ export function planOrcadUpdate(input: {
     if (input.force !== true) {
       return {
         action: 'defer',
-        code: 'orcad_update_terminal_census_unavailable',
+        code: 'karasd_update_terminal_census_unavailable',
         ...(forceable ? { forceable: true } : {}),
         reason:
           'The terminal daemon did not answer a session count, so this update cannot tell ' +
           'whether work is running on the host. Retry, or force the update: it goes ahead only ' +
-          'if no terminal daemon is running, and terminals orcad runs itself end.'
+          'if no terminal daemon is running, and terminals karasd runs itself end.'
       }
     }
     return {
@@ -184,13 +184,13 @@ export function planOrcadUpdate(input: {
       ]
     }
   }
-  // A chat's provider runs inside orcad, so the restart ends its turn though terminals survive;
+  // A chat's provider runs inside karasd, so the restart ends its turn though terminals survive;
   // passing live terminals never covers that. Only full force (which accepts losses) goes on.
   const chats = input.census.chatSessions
   if (liveSessions > 0 && typeof chats === 'number' && chats > 0 && input.force !== true) {
     return {
       action: 'defer',
-      code: ORCAD_UPDATE_CHATS_RUNNING_CODE,
+      code: KARASD_UPDATE_CHATS_RUNNING_CODE,
       reason:
         `${chats} chat${chats === 1 ? ' runs' : 's run'} on this host, and restarting its server ` +
         'would end their current turns. Update when they finish.'
@@ -201,7 +201,7 @@ export function planOrcadUpdate(input: {
   if (liveSessions > 0 && typeof chats !== 'number' && input.force !== true) {
     return {
       action: 'defer',
-      code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+      code: KARASD_UPDATE_CHATS_UNCOUNTED_CODE,
       reason:
         'This host’s server did not report whether chats run on it, and restarting it would ' +
         'end their current turns. Update when the host is idle.'
@@ -210,11 +210,11 @@ export function planOrcadUpdate(input: {
   if (liveSessions > 0 && !input.force) {
     return {
       action: 'defer',
-      code: 'orcad_update_terminals_running',
+      code: 'karasd_update_terminals_running',
       reason:
         `This host has ${describeOrcadLiveWork(liveSessions, input.census.liveRelays)}. ` +
         'The restart would not kill them — the daemon is preserved — but the host would run ' +
-        `orcad ${input.candidateVersion} against a daemon forked from ` +
+        `karasd ${input.candidateVersion} against a daemon forked from ` +
         `${input.record.active ?? 'the previous build'} until they all exit. Update when the ` +
         'host is idle, or force it.'
     }

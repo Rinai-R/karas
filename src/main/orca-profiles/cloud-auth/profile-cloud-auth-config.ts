@@ -29,10 +29,10 @@ export function getOrcaCloudAuthConfig(
   _packaged: boolean = isPackagedOrcaBuild(),
   _managed: boolean = isDeviceManaged()
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
-  // Official Orca Cloud sign-in and account services are removed in this local-first build.
+  // Official Karas Cloud sign-in and account services are removed in this local-first build.
   return {
     configured: false,
-    setupMessage: 'Orca Cloud sign-in is disabled in this local-first build.'
+    setupMessage: 'Karas Cloud sign-in is disabled in this local-first build.'
   }
 }
 

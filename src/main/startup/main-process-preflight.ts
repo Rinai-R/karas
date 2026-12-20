@@ -37,8 +37,8 @@ import {
   recordSubprocessSpawn,
   startMainThreadChurnProbe
 } from '../diagnostics/main-thread-churn-probe'
-import { setSpawnObserver } from '@orca/process-host/spawn-observer'
-import { setDefaultProcessLauncher } from '@orca/process-host'
+import { setSpawnObserver } from '@karas/process-host/spawn-observer'
+import { setDefaultProcessLauncher } from '@karas/process-host'
 import { launchPlainProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
 import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
@@ -157,7 +157,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installUnhandledRejectionLogging()
   // Expose version without Electron imports for main/daemon TERM_PROGRAM_VERSION.
   const version = app.getVersion()
-  process.env.ORCA_APP_VERSION = version
+  process.env.KARAS_APP_VERSION = version
   configureRemoteServerUpdater(
     {
       getSnapshot: async (runtimeId) =>
@@ -222,7 +222,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       platform: process.platform,
       osRelease: os.release(),
       userData: app.getPath('userData'),
-      e2eUserData: Boolean(process.env.ORCA_E2E_USER_DATA_DIR)
+      e2eUserData: Boolean(process.env.KARAS_E2E_USER_DATA_DIR)
     })
     void import('./diagnostics/event-loop-stall-probe').then(({ startEventLoopStallProbe }) =>
       startEventLoopStallProbe()
@@ -241,7 +241,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     startMainThreadChurnProbe({ extraStats: () => readDiffCacheStats?.() ?? {} })
   }
   // posix_spawn blocks its caller; under memory/disk pressure a launch on main froze the window for minutes.
-  if (process.platform !== 'win32' && process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED !== '1') {
+  if (process.platform !== 'win32' && process.env.KARAS_CHILD_PROCESS_WORKER_DISABLED !== '1') {
     setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
   }
   // Lock after userData override so dev/packaged namespaces differ; concurrent dev copies also need separate profiles to avoid store corruption (#1326, #1312).
@@ -269,7 +269,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     app.exit(SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE)
     return false
   }
-  // Electron's lock fences desktops; the shared profile lock also fences orcad serve.
+  // Electron's lock fences desktops; the shared profile lock also fences karasd serve.
   if (!skip && !bypass && !acquireDesktopProfileLockOrExplain(getCanonicalUserDataPath())) {
     return false
   }

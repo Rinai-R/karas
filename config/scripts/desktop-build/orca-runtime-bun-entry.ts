@@ -1,14 +1,14 @@
 import process from 'node:process'
 import {
   isOrcaInternalChildName,
-  ORCA_INTERNAL_CHILD_FLAG
+  KARAS_INTERNAL_CHILD_FLAG
 } from '../../../src/shared/runtime/orcad-internal-child'
 
 async function runCli(args: readonly string[]): Promise<void> {
   process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...args]
   const cliCwd =
-    typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
-      ? process.env.ORCA_CLI_CWD
+    typeof process.env.KARAS_CLI_CWD === 'string' && process.env.KARAS_CLI_CWD.length > 0
+      ? process.env.KARAS_CLI_CWD
       : process.cwd()
   if (args[0] === 'mcp' && args[1] === 'stdio-bridge') {
     const { main } = await import('../../../src/cli/index')
@@ -21,11 +21,11 @@ async function runCli(args: readonly string[]): Promise<void> {
 }
 
 async function bootDesktopBunAotRuntime(): Promise<void> {
-  if (process.argv[2] === ORCA_INTERNAL_CHILD_FLAG) {
+  if (process.argv[2] === KARAS_INTERNAL_CHILD_FLAG) {
     const childName = process.argv[3] ?? ''
     const remainingArgs = process.argv.slice(4)
     if (!isOrcaInternalChildName(childName)) {
-      process.stderr.write(`Unknown internal Orca child target: ${childName}\n`)
+      process.stderr.write(`Unknown internal Karas child target: ${childName}\n`)
       process.exit(1)
     }
     if (childName === 'cli') {
@@ -38,11 +38,11 @@ async function bootDesktopBunAotRuntime(): Promise<void> {
     return
   }
 
-  // Default mode: act directly as the `orca` CLI binary.
+  // Default mode: act directly as the `karas` CLI binary.
   await runCli(process.argv.slice(2))
 }
 
 void bootDesktopBunAotRuntime().catch((error: unknown) => {
-  console.error('[orca-runtime] Fatal startup error:', error)
+  console.error('[karas-runtime] Fatal startup error:', error)
   process.exit(1)
 })

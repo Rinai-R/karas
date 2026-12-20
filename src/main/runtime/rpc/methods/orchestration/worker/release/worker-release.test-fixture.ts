@@ -81,7 +81,7 @@ export function createWorkerReleaseFixture() {
     exitCode: null
   })
   vi.spyOn(runtime, 'getTerminalOrchestrationCliTarget').mockReturnValue({
-    cliCommand: 'orca',
+    cliCommand: 'karas',
     runsOnNativeWindows: false
   })
   vi.spyOn(runtime, 'sendTerminalAgentPrompt').mockResolvedValue({

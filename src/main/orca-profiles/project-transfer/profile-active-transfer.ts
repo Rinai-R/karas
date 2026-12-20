@@ -22,7 +22,7 @@ export async function transferActiveProfileProject(
   let result: TransferOrcaProfileProjectResult
   try {
     if (profileHasPendingProjectMove(args.sourceProfileId, userDataPath)) {
-      throw new Error('active_source_orca_profile_move_requires_recovery')
+      throw new Error('active_source_karas_profile_move_requires_recovery')
     }
     result = transferOrcaProfileProject(args, userDataPath)
   } catch (error) {

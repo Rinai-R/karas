@@ -105,7 +105,7 @@ describe('workers on Runs a chat took over', () => {
       .all(NEW)
       .map((row) => String(row.detail))
     expect(plan.slice(plan.indexOf('UNION ALL') + 1)).toEqual([
-      'SEARCH r USING INDEX idx_runs_coordinator_orca_session_id (coordinator_orca_session_id=?)',
+      'SEARCH r USING INDEX idx_runs_coordinator_karas_session_id (coordinator_karas_session_id=?)',
       'SEARCH c USING INDEX idx_dispatch_run_status (run_id=? AND status=?)',
       'SEARCH f USING INDEX sqlite_autoindex_worker_dock_facts_1 (dispatch_id=?)',
       'SEARCH w USING INDEX sqlite_autoindex_worker_dispatches_1 (dispatch_id=?)'

@@ -12,8 +12,8 @@ import {
 } from './remote-install-lock-commands'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import {
-  ORCAD_INSTALL_MODEL,
-  ORCAD_STANDALONE_INSTALL_MODEL,
+  KARASD_INSTALL_MODEL,
+  KARASD_STANDALONE_INSTALL_MODEL,
   RELAY_INSTALL_MODEL
 } from './remote-install-model'
 import {
@@ -25,7 +25,7 @@ describe('Windows install commands sent inline', () => {
   // A command over the limit fails only on a real Windows host: cmd.exe refuses it.
   it('fit the line sshd hands cmd.exe under a long home folder', () => {
     const host = getRemoteHostPlatform('win32-x64')
-    const base = `C:/Users/${'u'.repeat(64)}/.orca-remote`
+    const base = `C:/Users/${'u'.repeat(64)}/.karas-remote`
     const lock = `${base}/relay-9.9.999+0123456789ab.lock`
     const owner = { fileName: '.owner-token', token: 'f'.repeat(32) }
     const exitedOwner = { ...owner, quietSeconds: 30, mutationLock: `${base}/state/.mutation` }
@@ -41,15 +41,15 @@ describe('Windows install commands sent inline', () => {
         ...RELAY_INSTALL_MODEL.requiredArtifacts(host),
         RELAY_INSTALL_MODEL.installCompleteFilename
       ]),
-      ...probeRemoteInstallCompleteCommands(host, `${base}/orcad-0.1.0+0123456789ab`, [
-        ...ORCAD_INSTALL_MODEL.requiredArtifacts(host),
-        ORCAD_INSTALL_MODEL.installCompleteFilename
+      ...probeRemoteInstallCompleteCommands(host, `${base}/karasd-0.1.0+0123456789ab`, [
+        ...KARASD_INSTALL_MODEL.requiredArtifacts(host),
+        KARASD_INSTALL_MODEL.installCompleteFilename
       ]),
-      ...probeRemoteInstallCompleteCommands(host, `${base}/orcad-0.1.0+0123456789ab`, [
-        ...ORCAD_STANDALONE_INSTALL_MODEL.requiredArtifacts(host),
-        ORCAD_STANDALONE_INSTALL_MODEL.installCompleteFilename
+      ...probeRemoteInstallCompleteCommands(host, `${base}/karasd-0.1.0+0123456789ab`, [
+        ...KARASD_STANDALONE_INSTALL_MODEL.requiredArtifacts(host),
+        KARASD_STANDALONE_INSTALL_MODEL.installCompleteFilename
       ]),
-      powerShellScriptFileCommand(`${base}/orca-script-${'0'.repeat(36)}.txt`)
+      powerShellScriptFileCommand(`${base}/karas-script-${'0'.repeat(36)}.txt`)
     ]
     expect(Math.max(...commands.map((command) => command.length))).toBeLessThanOrEqual(8_000)
   })

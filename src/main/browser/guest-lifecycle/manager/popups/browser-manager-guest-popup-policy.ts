@@ -140,7 +140,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
   }
 
   /**
-   * Answers a new-tab request as an Orca tab; false leaves opener-dependent requests to a child window.
+   * Answers a new-tab request as a Karas tab; false leaves opener-dependent requests to a child window.
    * Once Chromium has created the child, pass its `childOpener`: only a child without one becomes a tab.
    */
   openNewTabPopup(
@@ -181,7 +181,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
       ) {
         this.forwardOrQueuePopupEvent(guest.id, {
           origin: safeOrigin(url),
-          action: 'opened-in-orca'
+          action: 'opened-in-karas'
         })
       }
     }
@@ -314,7 +314,7 @@ export abstract class BrowserManagerGuestPopupPolicy extends BrowserManagerNavig
     const opened = Boolean(options.webContents || options.nativeWindow || options.loadInitialUrl)
     this.forwardOrQueuePopupEvent(openerGuest.id, {
       origin: safeOrigin(targetUrl),
-      action: opened ? 'opened-in-orca' : 'blocked'
+      action: opened ? 'opened-in-karas' : 'blocked'
     })
     const ownerTabId = this.resolveBrowserTabIdForGuestWebContentsId(openerGuest.id)
     if (opened && ownerTabId) {

@@ -17,7 +17,7 @@ import {
 vi.mock('electron', () => ({
   app: {
     getPath: () => tmpdir(),
-    getName: () => 'orca-test',
+    getName: () => 'karas-test',
     getVersion: () => '0.0.0-test',
     isPackaged: false,
     on: () => {},
@@ -41,7 +41,7 @@ const WORKTREE = 'repo::/a|b'
 
 function seed(): string {
   const dataFile = join(
-    realpathSync(mkdtempSync(join(tmpdir(), 'orca-read-mark-move-'))),
+    realpathSync(mkdtempSync(join(tmpdir(), 'karas-read-mark-move-'))),
     'state.json'
   )
   const state = getDefaultPersistedState(tmpdir())

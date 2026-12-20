@@ -2,10 +2,10 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { KARASD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   type OrcadTerminalCensus,
-  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+  UNVERIFIABLE_KARASD_TERMINAL_CENSUS
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { probeActiveOrcadReadiness } from '../../managed-server/activation/orcad-active-readiness'
@@ -51,16 +51,16 @@ type IncumbentArgs = {
 }
 
 const UNREADABLE: WslOrcadIncumbent = {
-  census: UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+  census: UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
   readiness: null,
-  recount: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+  recount: async () => UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
   releaseAdmission: async () => {}
 }
 
 /** An incumbent never woken has no daemon to ask; say which check stopped it, not that the daemon was silent. */
 function unreadableBecause(because: string): WslOrcadIncumbent {
   const census = {
-    ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    ...UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
     unansweredBecause: because
   }
   return { ...UNREADABLE, census, recount: async () => census }
@@ -72,7 +72,7 @@ function wakeBlockedReason(
 ): string | null {
   if (wake.outcome === 'unverifiable') {
     return (
-      `Orca could not tell whether orcad ${version} is still running on the host: its PID ` +
+      `Karas could not tell whether karasd ${version} is still running on the host: its PID ` +
       'check was inconclusive, or another process still runs that build.'
     )
   }
@@ -105,7 +105,7 @@ const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
       distro: target.distro,
       remotePort,
       localPort: 0,
-      label: `Orca server in WSL: ${target.label} (update check)`
+      label: `Karas server in WSL: ${target.label} (update check)`
     }),
   census: requestOrcadTerminalCensus,
   provenStopped: slotProvenStopped
@@ -161,7 +161,7 @@ async function stoppedIncumbent(
   dependencies: WslOrcadIncumbentDependencies
 ): Promise<WslOrcadIncumbent> {
   const remoteDir = managedOrcadInstallDir(args.context, version)
-  // A live data-root owner (e.g. orcad_instance_lock_held) means the incumbent survived its PID record.
+  // A live data-root owner (e.g. karasd_instance_lock_held) means the incumbent survived its PID record.
   const fallback = args.candidateVersion
     ? [managedOrcadInstallDir(args.context, args.candidateVersion)]
     : []
@@ -175,24 +175,24 @@ async function stoppedIncumbent(
     return UNREADABLE
   }
   const census: OrcadTerminalCensus = {
-    ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    ...UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
     inProcessSessions: 0,
     incumbentStopped: true,
-    unansweredBecause: `orcad ${version} is not running and could not be started: ${launchFailureSummary(error)}`
+    unansweredBecause: `karasd ${version} is not running and could not be started: ${launchFailureSummary(error)}`
   }
   return {
     census,
     readiness: null,
     // The activation recounts under its fence; another client may have started the slot since.
     recount: async () =>
-      (await provenStopped().catch(() => false)) ? census : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+      (await provenStopped().catch(() => false)) ? census : UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
     releaseAdmission: async () => {}
   }
 }
 
 const LAUNCH_FAILURE_SUMMARY_MAX_CHARS = 240
 
-/** The deferral reason reaches the UI; keep the first line, never the appended orcad.log tail. */
+/** The deferral reason reaches the UI; keep the first line, never the appended karasd.log tail. */
 export function launchFailureSummary(error: unknown): string {
   const first = errorMessage(error).split(/\r?\n/u)[0]?.trim() ?? ''
   return first.length > LAUNCH_FAILURE_SUMMARY_MAX_CHARS
@@ -211,7 +211,7 @@ async function countIncumbentTerminals(
   try {
     forward = await dependencies.listen(
       args.slot.conn,
-      orcadBoundPort(readiness) ?? ORCAD_MANAGED_REMOTE_PORT,
+      orcadBoundPort(readiness) ?? KARASD_MANAGED_REMOTE_PORT,
       args.context.target
     )
     // Use enrolled grants; startup offers would enroll a fresh device on every census.
@@ -219,7 +219,7 @@ async function countIncumbentTerminals(
       tunneledOrcadPairingCode(readiness, forward.entry.localPort, args.paired)
     )
     if (!offer) {
-      return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+      return UNVERIFIABLE_KARASD_TERMINAL_CENSUS
     }
     return await dependencies.census(
       pairedRuntimeConnectionFromOffer(offer),
@@ -228,7 +228,7 @@ async function countIncumbentTerminals(
       options
     )
   } catch {
-    return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+    return UNVERIFIABLE_KARASD_TERMINAL_CENSUS
   } finally {
     await forward?.close().catch(() => {})
   }

@@ -10,10 +10,10 @@ import {
 import { readAgentToolCall, type AgentToolCallOwner } from './agent-tool-call-reader'
 import { agentHookTopicNote, observeAgentHookTopicEvent } from './agent-hook-topic-context'
 
-/** Sent by hook scripts that print Orca's answer as Claude Code's PreToolUse decision. */
-export const AGENT_TOOL_DECISION_HEADER = 'x-orca-hook-decision'
+/** Sent by hook scripts that print Karas's answer as Claude Code's PreToolUse decision. */
+export const AGENT_TOOL_DECISION_HEADER = 'x-karas-hook-decision'
 export const CLAUDE_PRE_TOOL_USE_DECISION = 'claude-pre-tool-use-v1'
-// Why 6 s: the script waits 8 s at most, so Orca answers (or passes) before it gives up.
+// Why 6 s: the script waits 8 s at most, so Karas answers (or passes) before it gives up.
 const DECISION_BUDGET_MS = 6_000
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -26,7 +26,7 @@ function claudePreToolUse(fields: Record<string, unknown>): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', ...fields } })
 }
 
-/** Whether this post is Claude Code's PreToolUse, which prints Orca's answer to the agent. */
+/** Whether this post is Claude Code's PreToolUse, which prints Karas's answer to the agent. */
 function answersClaudePreToolUse(
   source: AgentHookSource,
   headers: IncomingHttpHeaders,
@@ -57,7 +57,7 @@ function withTopicNote(answer: string | null, owner: AgentToolCallOwner): string
 /**
  * Runs `agent.tool.before`/`.after` for one hook post. Returns Claude Code's PreToolUse answer
  * when the script asked for one (`deny`, or changed input that still goes through the person's
- * usual approval), else null: Orca then answers 204 and the agent carries on. Fails open.
+ * usual approval), else null: Karas then answers 204 and the agent carries on. Fails open.
  */
 export async function answerAgentToolPluginHooks(
   source: AgentHookSource,
@@ -113,8 +113,8 @@ export async function answerAgentToolPluginHooks(
   }
 }
 
-const TOOL_HOOKS_DISABLED_HEADERS = { 'x-orca-tool-hooks': '0' } as const
-const TOOL_HOOKS_ENABLED_HEADERS = { 'x-orca-tool-hooks': '1' } as const
+const TOOL_HOOKS_DISABLED_HEADERS = { 'x-karas-tool-hooks': '0' } as const
+const TOOL_HOOKS_ENABLED_HEADERS = { 'x-karas-tool-hooks': '1' } as const
 
 /**
  * Ends a hook post: 200 with the agent's decision when a plugin made one, else 204 as before.
@@ -147,7 +147,7 @@ export async function respondAfterAgentToolPluginHooks(
   const answer = preToolUse ? withTopicNote(pluginAnswer, owner) : pluginAnswer
   if (answer) {
     res.writeHead(200, {
-      'x-orca-tool-hooks': wantsToolHooks ? '1' : '0',
+      'x-karas-tool-hooks': wantsToolHooks ? '1' : '0',
       'content-type': 'application/json'
     })
     res.end(answer)

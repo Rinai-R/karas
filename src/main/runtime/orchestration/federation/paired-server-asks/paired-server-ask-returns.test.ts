@@ -22,7 +22,7 @@ describe('flushPairedServerReturns', () => {
   let db: OrchestrationDb
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'orca-paired-server-ask-returns-'))
+    dir = mkdtempSync(join(tmpdir(), 'karas-paired-server-ask-returns-'))
     db = new OrchestrationDb(join(dir, 'orchestration.db'))
   })
 

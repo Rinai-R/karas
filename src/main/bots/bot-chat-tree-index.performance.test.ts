@@ -128,7 +128,7 @@ it.each([10, 100, 1_000])(
       const task = db.createTask({ runId: run.id, spec: 'diff' })
       db.db.exec(`
         WITH RECURSIVE h(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM h WHERE i < ${count})
-        INSERT INTO dispatch_contexts(id, task_id, run_id, creator_orca_session_id, status, last_failure)
+        INSERT INTO dispatch_contexts(id, task_id, run_id, creator_karas_session_id, status, last_failure)
         SELECT 'prior_' || i, '${task.id}', '${run.id}', '${session}', 'failed', 'Prev' FROM h;
         INSERT INTO remote_dispatches(dispatch_id, conversation_id, run_id, environment_id, task_id, status, task_settled_here)
         SELECT 'remote_' || id, 'peer_run', run_id, 'peer', task_id, 'dispatched', 2 FROM dispatch_contexts WHERE task_id = '${task.id}';

@@ -120,7 +120,7 @@ async function readLocalOrcaYamlSecrets(
     return undefined
   }
   try {
-    const raw = await fs.readFile(path.join(repo.path, 'orca.yaml'), 'utf8')
+    const raw = await fs.readFile(path.join(repo.path, 'karas.yaml'), 'utf8')
     return parseOrcaYaml(raw)?.secrets
   } catch {
     return undefined

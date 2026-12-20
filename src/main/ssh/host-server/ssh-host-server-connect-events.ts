@@ -80,7 +80,7 @@ export function decidedEvent(
     }
     return { kind: 'decided', outcome: 'managed', reason: trace.update ?? 'connected', ...base }
   }
-  if (result.reason === 'orcad_unavailable') {
+  if (result.reason === 'karasd_unavailable') {
     // Why the detail: for this reason it is always a classified code, never a message.
     return { kind: 'decided', outcome: 'relay', reason: result.detail ?? 'other', ...base }
   }

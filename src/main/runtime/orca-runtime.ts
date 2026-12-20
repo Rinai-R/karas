@@ -16,7 +16,7 @@ import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-aut
 import { followBotPermissionDefault } from '../bots/bot-home-permission-sync'
 import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
 import { OrcaRuntimeWithWindowOwnership } from './window-ownership/orca-runtime-window-ownership'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { KARAS_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
 import type {
   AgentLaunchTabPublished,
@@ -130,12 +130,12 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     this.peerMailRelay?.stop()
   }
 
-  /** Sidebar facts are absent unless ORCA_SIDEBAR_INPUTS=main. */
+  /** Sidebar facts are absent unless KARAS_SIDEBAR_INPUTS=main. */
   get sidebarFacts() {
     return sidebarFactsRuntime(this)
   }
   // Idle without relay hosts; refresh only while a window or phone consumes sidebar state.
-  readonly pairedServerRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
+  readonly pairedServerRows = KARAS_SIDEBAR_INPUTS_IS_MAIN
     ? new PairedServerRowsProducer({
         hasDemand: () =>
           this.sidebarInputsFeed?.subscribed === true ||
@@ -151,8 +151,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
     encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
   })
-  readonly collapseWriteOrder = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null
-  readonly workspaceRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
+  readonly collapseWriteOrder = KARAS_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null
+  readonly workspaceRows = KARAS_SIDEBAR_INPUTS_IS_MAIN
     ? new WorkspaceRowsProducer({
         store: this.store,
         // Join metadata at read time so writes do not wait on Git scans.
@@ -163,7 +163,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
         onClientEvent: (listener, options) => this.onClientEvent(listener, options)
       })
     : null
-  readonly sidebarInputsFeed = ORCA_SIDEBAR_INPUTS_IS_MAIN
+  readonly sidebarInputsFeed = KARAS_SIDEBAR_INPUTS_IS_MAIN
     ? new SidebarInputsFeed(
         () =>
           sidebarInputsFeedDomains({

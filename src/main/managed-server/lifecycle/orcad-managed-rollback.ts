@@ -5,7 +5,7 @@ import {
 
 import type { OrcadManagedRollbackResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { probeActiveOrcadReadiness } from '../activation/orcad-active-readiness'
-import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
+import { CURRENT_KARASD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
 import {
   managedOrcadInstallDir,
   managedOrcadSlot,
@@ -41,7 +41,7 @@ export async function rollbackManagedOrcadEnvironment(
       if (!target) {
         return {
           outcome: 'refused',
-          code: 'orcad_rollback_no_target',
+          code: 'karasd_rollback_no_target',
           reason: 'This server has no previous version to roll back to.'
         }
       }
@@ -66,8 +66,8 @@ export async function rollbackManagedOrcadEnvironment(
           outcome: 'refused',
           code:
             census.liveSessions === null
-              ? 'orcad_rollback_census_unavailable'
-              : 'orcad_rollback_terminals_running',
+              ? 'karasd_rollback_census_unavailable'
+              : 'karasd_rollback_terminals_running',
           reason:
             census.liveSessions === null
               ? 'The server could not count its terminals and kept chats. Retry when it answers.'
@@ -81,7 +81,7 @@ export async function rollbackManagedOrcadEnvironment(
         census,
         ...recount,
         targetBuildHash,
-        targetDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL
+        targetDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL
       })
       if (result.outcome !== 'rolled-back') {
         return result
@@ -111,7 +111,7 @@ function migrationRollbackRefusal(
   if (findIncompleteManagedOrcadMigration(userDataPath, environment.id)) {
     return {
       outcome: 'refused',
-      code: 'orcad_rollback_migration_in_progress',
+      code: 'karasd_rollback_migration_in_progress',
       reason: 'A migration into this server is still running. Finish it before rolling back.'
     }
   }
@@ -119,7 +119,7 @@ function migrationRollbackRefusal(
   if (migratedAt && (activatedAt === null || Date.parse(activatedAt) < Date.parse(migratedAt))) {
     return {
       outcome: 'refused',
-      code: 'orcad_rollback_crosses_migration',
+      code: 'karasd_rollback_crosses_migration',
       reason:
         "The previous version's state predates the projects migrated onto this server; " +
         'rolling back would lose them. Deploy forward instead.'

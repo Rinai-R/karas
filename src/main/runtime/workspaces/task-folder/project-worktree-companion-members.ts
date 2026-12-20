@@ -199,7 +199,7 @@ export async function materializeCompanionMembersForWorktree(args: {
   const rollbacks: TaskFolderRollbackItem[] = []
 
   try {
-    // Also copy anchor repo's orca.yaml worktree.include files if configured.
+    // Also copy anchor repo's karas.yaml worktree.include files if configured.
     const anchorInclude = await readWorktreeIncludeFromOrcaYaml(plan.anchor.sourcePath)
     await copyWorktreeIncludedFiles(plan.anchor.sourcePath, anchorCheckoutPath, anchorInclude)
 
@@ -291,7 +291,7 @@ export async function materializeCompanionMembersForWorktree(args: {
       updatedAt: now
     }
     await fs.writeFile(
-      path.join(taskRootPath, '.orca-task-folder.json'),
+      path.join(taskRootPath, '.karas-task-folder.json'),
       JSON.stringify(record, null, 2),
       'utf8'
     )

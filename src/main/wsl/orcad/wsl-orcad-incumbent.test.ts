@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
-import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
+import { CURRENT_KARASD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { readWslOrcadIncumbent, type WslOrcadIncumbentDependencies } from './wsl-orcad-incumbent'
@@ -33,7 +33,7 @@ async function incumbentAfterWake(wake: Wake) {
   return incumbent
 }
 
-// An incumbent Orca never started has no daemon to ask; blaming the daemon hid the real check (#51014).
+// An incumbent Karas never started has no daemon to ask; blaming the daemon hid the real check (#51014).
 describe('readWslOrcadIncumbent when the incumbent cannot be woken', () => {
   it.each([false, 'live-terminals', true] as const)(
     'names the inconclusive liveness check, not a silent daemon (force %s)',
@@ -45,19 +45,19 @@ describe('readWslOrcadIncumbent when the incumbent cannot be woken', () => {
         record,
         candidateVersion: '0.1.0+new',
         census: incumbent.census,
-        candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+        candidateDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL,
         force
       })
       expect(plan).toMatchObject({
         action: 'defer',
         code:
           force === true
-            ? 'orcad_update_daemon_protocol_unverifiable'
-            : 'orcad_update_terminal_census_unavailable'
+            ? 'karasd_update_daemon_protocol_unverifiable'
+            : 'karasd_update_terminal_census_unavailable'
       })
       expect(plan).not.toHaveProperty('forceable')
       const reason = 'reason' in plan ? plan.reason : ''
-      expect(reason).toContain('could not tell whether orcad 0.1.0+old is still running')
+      expect(reason).toContain('could not tell whether karasd 0.1.0+old is still running')
       expect(reason).not.toMatch(/terminal daemon did not (answer|report)/)
       expect((await incumbent.recount()).unansweredBecause).toBe(incumbent.census.unansweredBecause)
     }
@@ -73,7 +73,7 @@ describe('readWslOrcadIncumbent when the incumbent cannot be woken', () => {
 describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
   async function failedWake(
     provenStopped: WslOrcadIncumbentDependencies['provenStopped'],
-    failure = new Error('The orcad never published an orca_server_ready line.')
+    failure = new Error('The karasd never published an karas_server_ready line.')
   ) {
     const census = vi.fn<WslOrcadIncumbentDependencies['census']>()
     const incumbent = await readWslOrcadIncumbent(
@@ -107,7 +107,7 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
       record,
       candidateVersion: '0.1.0+new',
       census,
-      candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+      candidateDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL,
       ...(daemons ? { hostDaemonProtocols: daemons } : {})
     })
 
@@ -115,7 +115,7 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
     const incumbent = await failedWake(async () => true)
     expect(incumbent.readiness).toBeNull()
     expect(incumbent.census).toMatchObject({ incumbentStopped: true, inProcessSessions: 0 })
-    expect(incumbent.census.unansweredBecause).toContain('orca_server_ready')
+    expect(incumbent.census.unansweredBecause).toContain('karas_server_ready')
     expect(plan(incumbent.census, [])).toMatchObject({
       action: 'proceed',
       preservesLiveDaemon: false
@@ -128,7 +128,7 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
     expect(incumbent.census.incumbentStopped).toBeUndefined()
     expect(plan(incumbent.census, [])).toMatchObject({
       action: 'defer',
-      code: 'orcad_update_terminal_census_unavailable'
+      code: 'karasd_update_terminal_census_unavailable'
     })
   })
 
@@ -143,12 +143,12 @@ describe('readWslOrcadIncumbent when waking the incumbent fails', () => {
     expect(plan(recounted, [])).toMatchObject({ action: 'defer' })
   })
 
-  // The launch error carries an orcad.log tail; that must not reach the deferral reason or the UI.
+  // The launch error carries an karasd.log tail; that must not reach the deferral reason or the UI.
   it('names the failed start by its first line only', async () => {
-    const tail = 'Last lines of orcad.log:\nsecret-ish log line'
+    const tail = 'Last lines of karasd.log:\nsecret-ish log line'
     const incumbent = await failedWake(async () => true, new Error(`${'x'.repeat(400)}\n${tail}`))
     const because = incumbent.census.unansweredBecause ?? ''
-    expect(because).not.toContain('orcad.log')
+    expect(because).not.toContain('karasd.log')
     expect(because.length).toBeLessThan(400)
   })
 })

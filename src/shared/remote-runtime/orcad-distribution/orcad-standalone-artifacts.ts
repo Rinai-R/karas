@@ -3,7 +3,7 @@
 
 /** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
 export function isOrcadNativeBinaryArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
+  return /(?:^|\/)(?:(?:karasd|rg|spawn-helper|orca-provider-exec|journal-file-lock|karas-terminal-host|karas-sidecar)|(?:karasd|rg|karas|karas-terminal-host|karas-sidecar|journal-file-lock)\.exe)$/.test(
     filename
   )
 }
@@ -53,7 +53,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'ripgrep/licenses/SLJIT-LICENSE',
   'ripgrep/licenses/UNLICENSE',
   'native-chat-visuals/.claude-plugin/plugin.json',
-  'native-chat-visuals/skills/orca-chat-visuals/SKILL.md',
+  'native-chat-visuals/skills/karas-chat-visuals/SKILL.md',
   'out/mobile-web/manifest.json'
 ]
 
@@ -71,9 +71,9 @@ function ripgrepArtifactForTarget(target: string): string {
 export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
   const exe = isWindowsTarget(target) ? '.exe' : ''
   const files = [
-    `orcad${exe}`,
-    `bin/orca-terminal-host${exe}`,
-    `bin/orca-sidecar${exe}`,
+    `karasd${exe}`,
+    `bin/karas-terminal-host${exe}`,
+    `bin/karas-sidecar${exe}`,
     `bin/journal-file-lock${exe}`,
     ripgrepArtifactForTarget(target)
   ]
@@ -82,7 +82,7 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
       'windows-process-tree.node',
       'windows-security.node',
       'windows-registry.node',
-      'bin/orca.exe',
+      'bin/karas.exe',
       'bin/conpty/conpty.dll',
       'bin/conpty/OpenConsole.exe'
     )

@@ -17,7 +17,7 @@ describe('Hermes chat account home', () => {
 
   beforeEach(async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    root = await mkdtemp(join(tmpdir(), 'orca-hermes-home-'))
+    root = await mkdtemp(join(tmpdir(), 'karas-hermes-home-'))
     process.env.HERMES_HOME = root
     for (const profile of ['work', 'sticky', 'ghost', 'deleted', '.deleted']) {
       await mkdir(join(root, 'profiles', profile), { recursive: true })
@@ -125,14 +125,14 @@ describe('Hermes chat account home', () => {
       spec: HERMES_LAUNCH_SPEC,
       env: {
         HERMES_HOME: root,
-        ORCA_CHAT_SCRATCH_DIR: '/orca-data/chat-scratch/abc',
-        ORCA_CHAT_VISUALS_DIR: '/orca-data/native-chat-visuals/abc'
+        KARAS_CHAT_SCRATCH_DIR: '/karas-data/chat-scratch/abc',
+        KARAS_CHAT_VISUALS_DIR: '/karas-data/native-chat-visuals/abc'
       },
       envToDelete: []
     })
-    expect(processEnv.env.ORCA_CHAT_SCRATCH_DIR).toBeUndefined()
-    expect(processEnv.env.ORCA_CHAT_VISUALS_DIR).toBeUndefined()
-    expect(processEnv.envToDelete).toContain('ORCA_CHAT_SCRATCH_DIR')
-    expect(processEnv.envToDelete).toContain('ORCA_CHAT_VISUALS_DIR')
+    expect(processEnv.env.KARAS_CHAT_SCRATCH_DIR).toBeUndefined()
+    expect(processEnv.env.KARAS_CHAT_VISUALS_DIR).toBeUndefined()
+    expect(processEnv.envToDelete).toContain('KARAS_CHAT_SCRATCH_DIR')
+    expect(processEnv.envToDelete).toContain('KARAS_CHAT_VISUALS_DIR')
   })
 })

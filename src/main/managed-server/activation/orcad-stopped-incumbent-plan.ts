@@ -1,4 +1,4 @@
-/** Plans an update past an incumbent orcad proven not running (#52171): only daemons can hold terminals then. */
+/** Plans an update past an incumbent karasd proven not running (#52171): only daemons can hold terminals then. */
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   describeDaemonProtocols,
@@ -14,14 +14,14 @@ export function planPastStoppedIncumbent(input: {
   hostDaemonProtocols?: readonly number[]
   force?: OrcadUpdateForce
 }): OrcadUpdateDecision {
-  const because = input.census.unansweredBecause ?? 'The current orcad is not running.'
+  const because = input.census.unansweredBecause ?? 'The current karasd is not running.'
   const daemons = input.hostDaemonProtocols
   if (daemons === undefined) {
     return {
       action: 'defer',
-      code: 'orcad_update_terminal_census_unavailable',
+      code: 'karasd_update_terminal_census_unavailable',
       reason:
-        `${because} Orca could not check whether a terminal daemon is still running, so this ` +
+        `${because} Karas could not check whether a terminal daemon is still running, so this ` +
         'update cannot tell whether work is running on the host. Retry.'
     }
   }
@@ -30,7 +30,7 @@ export function planPastStoppedIncumbent(input: {
       action: 'proceed',
       preservesLiveDaemon: false,
       notes: [
-        'The current orcad is not running and no terminal daemon is running, so the update ' +
+        'The current karasd is not running and no terminal daemon is running, so the update ' +
           'ends nothing.'
       ]
     }
@@ -41,21 +41,21 @@ export function planPastStoppedIncumbent(input: {
   if (unattachable.length > 0) {
     return {
       action: 'defer',
-      code: 'orcad_update_strands_live_terminals',
+      code: 'karasd_update_strands_live_terminals',
       reason:
         `${because} A terminal daemon on this host speaks ${describeDaemonProtocols(unattachable)}, ` +
-        `which orcad ${input.candidateVersion} cannot attach to. Updating now would leave any ` +
+        `which karasd ${input.candidateVersion} cannot attach to. Updating now would leave any ` +
         'terminals or kept chats it runs unreachable. Update when they have finished.'
     }
   }
-  // Either force passes: with orcad stopped nothing runs in-process, and the kept daemon's terminals survive.
+  // Either force passes: with karasd stopped nothing runs in-process, and the kept daemon's terminals survive.
   if (!input.force) {
     return {
       action: 'defer',
-      code: 'orcad_update_terminal_census_unavailable',
+      code: 'karasd_update_terminal_census_unavailable',
       forceable: true,
       reason:
-        `${because} A terminal daemon is still running, and with orcad stopped nothing can ` +
+        `${because} A terminal daemon is still running, and with karasd stopped nothing can ` +
         'count its terminals. Retry, or force the update: the daemon and its terminals are kept.'
     }
   }
@@ -64,7 +64,7 @@ export function planPastStoppedIncumbent(input: {
     // The candidate can attach the daemon, so its uncounted terminals stay alive across the start.
     preservesLiveDaemon: true,
     notes: [
-      'Forced while the current orcad is not running and a terminal daemon is. The daemon is ' +
+      'Forced while the current karasd is not running and a terminal daemon is. The daemon is ' +
         'kept, and the outgoing version directory stays pinned against GC.'
     ]
   }

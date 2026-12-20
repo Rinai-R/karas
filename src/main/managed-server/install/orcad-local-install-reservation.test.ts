@@ -3,7 +3,7 @@ import { lstat, mkdir, mkdtemp, open, readFile, readdir, rm, writeFile } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
@@ -28,10 +28,10 @@ afterEach(async () => {
 })
 
 async function installWithHeldGate(signal?: AbortSignal) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-upload-reservation-'))
+  const root = await mkdtemp(join(tmpdir(), 'karas-upload-reservation-'))
   roots.push(root)
-  const store = join(root, '.orca-remote')
-  const slot = join(store, `orcad-${version}`)
+  const store = join(root, '.karas-remote')
+  const slot = join(store, `karasd-${version}`)
   const source = join(root, 'source')
   const gate = join(store, LOCAL_INSTALL_GATE_FILENAME)
   const target = 'linux-x64-glibc'

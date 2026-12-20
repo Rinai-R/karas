@@ -4,7 +4,7 @@ import * as tls from 'node:tls'
 import type { Agent as UndiciAgent } from 'undici'
 
 // Keep in sync with src/shared/network/os-ca-policy.ts (zero relative imports so Node 24 can import directly).
-const ORCA_OS_CA_POLICY_SET_ENV = 'ORCA_OS_CA_POLICY_SET'
+const KARAS_OS_CA_POLICY_SET_ENV = 'KARAS_OS_CA_POLICY_SET'
 const CA_POLICY_FLAG_RE =
   /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
 const UNDICI_GLOBAL_DISPATCHER_SYMBOLS = [
@@ -25,12 +25,12 @@ function hasExplicitCaPolicy(env: NodeJS.ProcessEnv): boolean {
   if (
     env.NODE_USE_SYSTEM_CA !== undefined ||
     Boolean(env.NODE_EXTRA_CA_CERTS) ||
-    env[ORCA_OS_CA_POLICY_SET_ENV] === '1'
+    env[KARAS_OS_CA_POLICY_SET_ENV] === '1'
   ) {
     return true
   }
   if (
-    [env.NODE_OPTIONS, env.ORCA_NODE_OPTIONS, env.BUN_OPTIONS].some((v) =>
+    [env.NODE_OPTIONS, env.KARAS_NODE_OPTIONS, env.BUN_OPTIONS].some((v) =>
       Boolean(v && CA_POLICY_FLAG_RE.test(v.replaceAll('"', '')))
     )
   ) {
@@ -93,19 +93,19 @@ function resolveOsTrustCa(): readonly string[] | undefined {
   }
 }
 
-/** Opt Orca's headless HTTP client into per-request OS CA trust; never mutates Node TLS defaults. */
+/** Opt Karas's headless HTTP client into per-request OS CA trust; never mutates Node TLS defaults. */
 export function enableOsTrustForOrcaRequests(): void {
   if (initialized) {
     return
   }
   initialized = true
   if (!('bun' in process.versions)) {
-    // Skip process-wide if any global fetch dispatcher is already installed before Orca starts.
+    // Skip process-wide if any global fetch dispatcher is already installed before Karas starts.
     if (readGlobalDispatchers().some((value) => value !== undefined)) {
       return
     }
     // Trigger Node's built-in lazy global dispatcher so later setGlobalDispatcher() calls are detectable by identity.
-    // On any throw or rejection from a custom global fetch, fail safe and skip Orca OS trust.
+    // On any throw or rejection from a custom global fetch, fail safe and skip Karas OS trust.
     if (typeof globalThis.fetch === 'function') {
       try {
         void Promise.resolve(globalThis.fetch('data:,')).catch(() => {
@@ -120,7 +120,7 @@ export function enableOsTrustForOrcaRequests(): void {
   enabled = true
 }
 
-/** Check policy on every call and return the memoized default+system CA list for Orca's own HTTPS requests. */
+/** Check policy on every call and return the memoized default+system CA list for Karas's own HTTPS requests. */
 export function getOsTrustCa(): Promise<readonly string[] | undefined> {
   return enabled ? Promise.resolve(resolveOsTrustCa()) : Promise.resolve(undefined)
 }
@@ -148,7 +148,7 @@ function getNodeOsTrustDispatcher(ca: readonly string[]): Promise<UndiciAgent> {
   return dispatcherP
 }
 
-/** Direct fetch that attaches per-request OS CA trust on HTTPS calls when enabled for orcad. */
+/** Direct fetch that attaches per-request OS CA trust on HTTPS calls when enabled for karasd. */
 export async function directFetchWithOsTrust(
   input: string | URL,
   init?: RequestInit,

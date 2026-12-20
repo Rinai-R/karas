@@ -105,7 +105,7 @@ async function setupFleet() {
     return {}
   })
 
-  const processHandle = new ElectronServeBrowserProcess('/bin/echo', '/tmp/fake-orcad')
+  const processHandle = new ElectronServeBrowserProcess('/bin/echo', '/tmp/fake-karasd')
   await processHandle.start()
 
   setRuntimeBrowserCommandsFactory((host) => processHandle.createCommands(host), {
@@ -171,7 +171,7 @@ async function setupFleet() {
   return { runtime, workspaces, pageIdsByWorkspace }
 }
 
-describe('orcad sidecar browser tab inventory scaling (STA-28329)', () => {
+describe('karasd sidecar browser tab inventory scaling (STA-28329)', () => {
   it('indexes sidecar pages by worktree so cold full sweeps visit O(P) and single-workspace reads visit O(pages_in_workspace)', () => {
     const registry = new ElectronSidecarTabRegistry()
     for (let w = 0; w < WORKSPACE_COUNT; w += 1) {

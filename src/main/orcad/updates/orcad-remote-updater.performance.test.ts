@@ -82,9 +82,9 @@ vi.mock('node:zlib', async (importOriginal) => {
   }
 })
 
-describe('orcad remote updater performance contracts', () => {
+describe('karasd remote updater performance contracts', () => {
   it('reads and decompresses the verified gzip bytes once while extracting a real tar member', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orcad-archive-perf-'))
+    const root = await mkdtemp(join(tmpdir(), 'karasd-archive-perf-'))
     try {
       const archive = join(root, 'release.tar.gz')
       const extractDir = join(root, 'extracted')
@@ -104,7 +104,7 @@ describe('orcad remote updater performance contracts', () => {
   it.each(['release.tar.gz', 'release.tar'])(
     'stops reading %s at cancellation and waits for the reader to close',
     async (filename) => {
-      const root = await mkdtemp(join(tmpdir(), 'orcad-archive-stop-'))
+      const root = await mkdtemp(join(tmpdir(), 'karasd-archive-stop-'))
       try {
         const archive = join(root, 'release.tar.gz')
         const tar = join(root, 'release.tar')
@@ -178,14 +178,14 @@ describe('orcad remote updater performance contracts', () => {
 
   // Guards the #53574 perf finding: status is polled by every paired client and must stay in memory.
   it('answers a thousand status polls without one file call or request', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orcad-status-poll-'))
+    const root = await mkdtemp(join(tmpdir(), 'karasd-status-poll-'))
     const requests = vi.fn()
     vi.stubGlobal('fetch', requests)
     try {
       const updater = await createOrcadRemoteUpdaterController({
         arch: 'x64',
         userDataPath: root,
-        installRoot: join(root, 'orcad'),
+        installRoot: join(root, 'karasd'),
         getShutdownTrigger: () => null
       })
       fileCalls.count = 0
@@ -205,11 +205,11 @@ describe('orcad remote updater performance contracts', () => {
   it.skipIf(process.platform === 'win32')(
     'skips host process scans when idle and uses one /proc scan instead of per-process readlink when removing',
     async () => {
-      const root = await mkdtemp(join(tmpdir(), 'orcad-gc-perf-'))
+      const root = await mkdtemp(join(tmpdir(), 'karasd-gc-perf-'))
       const host = getRemoteHostPlatform('linux-x64')
       const sha = (c: string): string => c.repeat(64)
       const makeRuntime = async (c: string, mtime: number): Promise<void> => {
-        const dir = join(root, '.orca-remote', 'runtimes', `node-${sha(c)}`)
+        const dir = join(root, '.karas-remote', 'runtimes', `node-${sha(c)}`)
         await mkdir(join(dir, 'bin'), { recursive: true })
         await writeFile(join(dir, 'bin', 'node'), '#!/bin/sh\n')
         await chmod(join(dir, 'bin', 'node'), 0o755)
@@ -266,18 +266,18 @@ describe('orcad remote updater performance contracts', () => {
   )
 
   it('starts no further slot runtime-pin reads after cancellation', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'orcad-pin-cancel-'))
-    const remoteRoot = join(root, '.orca-remote')
+    const root = await mkdtemp(join(tmpdir(), 'karasd-pin-cancel-'))
+    const remoteRoot = join(root, '.karas-remote')
     const host = getRemoteHostPlatform('linux-x64')
     const versions = Array.from({ length: 10 }, (_, i) => `0.1.0+${String(i).padStart(12, '0')}`)
     try {
       for (const version of versions) {
-        const dir = join(remoteRoot, `orcad-${version}`)
+        const dir = join(remoteRoot, `karasd-${version}`)
         await mkdir(dir, { recursive: true })
         await writeFile(join(dir, '.runtime-node'), `${'a'.repeat(64)}\n`)
       }
       await writeFile(
-        join(remoteRoot, 'orcad-active.json'),
+        join(remoteRoot, 'karasd-active.json'),
         JSON.stringify({
           schemaVersion: 1,
           active: versions[0],
@@ -306,13 +306,13 @@ describe('orcad remote updater performance contracts', () => {
         gcStandaloneOrcadSlots({
           userDataPath: root,
           host,
-          installRoot: join(remoteRoot, `orcad-${versions[0]}`),
+          installRoot: join(remoteRoot, `karasd-${versions[0]}`),
           signal: controller.signal,
           listDaemonGenerations: async () =>
             versions.map((version, idx) => ({
               protocolVersion: 100 + idx,
               pid: process.pid,
-              entryPath: join(remoteRoot, `orcad-${version}`, 'daemon-entry.js')
+              entryPath: join(remoteRoot, `karasd-${version}`, 'daemon-entry.js')
             }))
         })
       ).rejects.toThrow(/stopping/)

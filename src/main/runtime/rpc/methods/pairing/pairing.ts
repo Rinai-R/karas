@@ -1,7 +1,7 @@
 import { SHARE_SELF } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { defineMethod } from '../../core'
 import {
-  DECLARE_ORCA_ACCOUNT_METHOD,
+  DECLARE_KARAS_ACCOUNT_METHOD,
   DeclareOrcaAccountParamsSchema
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-account-contract'
 import {
@@ -24,8 +24,8 @@ import {
   PairedDesktopRevokeMobileParamsSchema
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import {
-  ORCAD_DECLARE_CLIENT_METHOD,
-  ORCAD_PEER_DESKTOPS_METHOD,
+  KARASD_DECLARE_CLIENT_METHOD,
+  KARASD_PEER_DESKTOPS_METHOD,
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
 } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-peer-desktops-contract'
@@ -143,7 +143,7 @@ export const PAIRING_METHODS = [
     }
   }),
   defineMethod({
-    name: DECLARE_ORCA_ACCOUNT_METHOD,
+    name: DECLARE_KARAS_ACCOUNT_METHOD,
     permission: 'device-self',
     share: 'not-shared',
     params: DeclareOrcaAccountParamsSchema,
@@ -165,7 +165,7 @@ export const PAIRING_METHODS = [
     }
   }),
   defineMethod({
-    name: ORCAD_PEER_DESKTOPS_METHOD,
+    name: KARASD_PEER_DESKTOPS_METHOD,
     // Paired desktops lack pairing-admin; they learn only other desktops' names, never credentials.
     permission: 'workspace',
     share: 'not-shared',
@@ -178,7 +178,7 @@ export const PAIRING_METHODS = [
     }
   }),
   defineMethod({
-    name: ORCAD_DECLARE_CLIENT_METHOD,
+    name: KARASD_DECLARE_CLIENT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
     params: OrcadDeclareClientParamsSchema,

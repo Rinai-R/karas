@@ -5,7 +5,7 @@ import {
   compareOrcadStateSnapshotCommand,
   orcadSnapshotIsUnchanged
 } from '../host-state/orcad-state-snapshot'
-import { ORCAD_RECOVERY_CHANGED_STATE_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { KARASD_RECOVERY_CHANGED_STATE_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { withOrcadActivationLock } from './orcad-activation-lock'
 import { withRolledBackVersion, type OrcadActivationRecord } from './orcad-activation-record'
@@ -50,7 +50,7 @@ export async function rollBackUnchangedOrcadActivation(
       async () => {
         if (await readOrcadActivationTransaction(options)) {
           return refuse(
-            'orcad_boot_rollback_transaction_pending',
+            'karasd_boot_rollback_transaction_pending',
             'An interrupted activation must be reconciled first.',
             true
           )
@@ -58,20 +58,20 @@ export async function rollBackUnchangedOrcadActivation(
         const record = await readOrcadActivationRecordStrict(options)
         if (record.active !== input.activeVersion) {
           return refuse(
-            'orcad_boot_rollback_record_changed',
+            'karasd_boot_rollback_record_changed',
             'Another run changed the activation record.',
             true
           )
         }
         if (!record.snapshot) {
           return refuse(
-            'orcad_boot_rollback_snapshot_missing',
+            'karasd_boot_rollback_snapshot_missing',
             'The activation record names no pre-activation snapshot.'
           )
         }
         const predecessor = await input.provePredecessor(record)
         if ('refusal' in predecessor) {
-          return refuse('orcad_boot_rollback_no_safe_predecessor', predecessor.refusal)
+          return refuse('karasd_boot_rollback_no_safe_predecessor', predecessor.refusal)
         }
         const owner = parseInitialOrcadActivationAdmission(
           await execOrcadRemote(
@@ -99,7 +99,7 @@ export async function rollBackUnchangedOrcadActivation(
         ).catch(() => '')
         if (!orcadSnapshotIsUnchanged(comparison)) {
           return refuse(
-            ORCAD_RECOVERY_CHANGED_STATE_CODE,
+            KARASD_RECOVERY_CHANGED_STATE_CODE,
             `Profile state changed since the snapshot at ${snapshotDir} (or the comparison ` +
               'could not be made), so the previous build was not started against it. The ' +
               'snapshot is retained.'
@@ -110,11 +110,11 @@ export async function rollBackUnchangedOrcadActivation(
         return { outcome: 'rolled-back', record: rolledBack }
       },
       () =>
-        refuse('orcad_boot_rollback_fence_held', 'Another run holds the activation fence.', true)
+        refuse('karasd_boot_rollback_fence_held', 'Another run holds the activation fence.', true)
     )
   } catch (error) {
     return refuse(
-      'orcad_boot_rollback_unverifiable',
+      'karasd_boot_rollback_unverifiable',
       `The rollback preconditions could not be verified: ${errorMessage(error)}`
     )
   }

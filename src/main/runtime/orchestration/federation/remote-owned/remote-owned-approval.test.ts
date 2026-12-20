@@ -60,7 +60,7 @@ afterEach(async () => {
 })
 
 async function createPairedApprovalRig() {
-  const root = mkdtempSync(join(tmpdir(), 'orca-remote-approval-'))
+  const root = mkdtempSync(join(tmpdir(), 'karas-remote-approval-'))
   const remoteDir = join(root, 'remote')
   mkdirSync(remoteDir, { recursive: true })
   const localDb = new OrchestrationDb(join(root, 'local.db'))

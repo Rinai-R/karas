@@ -175,7 +175,7 @@ overrides:
 
 packageExtensionsChecksum: sha256-hD4K546rvu3DGnZW5PX8Tqqr4QjRASqsJM/FInqDNGY=
 
-pnpmfileChecksum: sha256-6l6qdgUHKyTLYIQLx/UGfGRnEiFXxIaSlGMgK4mttEw=
+pnpmfileChecksum: sha256-BSpMkw0eySVwYJi5A96qs0/mnYXd6CHoJMnwLJkah2I=
 
 patchedDependencies:
   '@radix-ui/react-collapsible@1.1.20': 0a7d7ed8025eb36c149a62238cb71a4eff052e8f159b60414d5946776e134f62
@@ -223,7 +223,7 @@ importers:
       '@noble/curves':
         specifier: 1.9.7
         version: 1.9.7
-      '@orca/process-host':
+      '@karas/process-host':
         specifier: workspace:*
         version: link:src/packages/process-host
       '@parcel/watcher':
@@ -678,13 +678,13 @@ importers:
         specifier: ^5.1.0
         version: 5.1.0(@types/react@19.3.3)(@types/use-sync-external-store@0.0.6)(react@19.3.1)(use-sync-external-store@1.6.0(@types/react@19.3.3)(react@19.3.1))
     optionalDependencies:
-      '@orca/windows-notifications':
+      '@karas/windows-notifications':
         specifier: workspace:*
         version: link:native/windows-notifications
-      '@orca/windows-registry':
+      '@karas/windows-registry':
         specifier: workspace:*
         version: link:native/windows-registry
-      '@orca/windows-security':
+      '@karas/windows-security':
         specifier: workspace:*
         version: link:native/windows-security
       '@transcribe-cpp/darwin-arm64-metal':

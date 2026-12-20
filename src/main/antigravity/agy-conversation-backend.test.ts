@@ -99,7 +99,7 @@ it('tracks MCP server name sets and triggers mcp-servers-changed when servers ar
     })
   ).toBe('mcp-servers-changed')
   expect(AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(undefined, {})).toBeUndefined()
-  // Adopted external history sessions have no Orca servers attached yet; adding current ones is additive.
+  // Adopted external history sessions have no Karas servers attached yet; adding current ones is additive.
   expect(
     AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(undefined, {
       adopted: true,
@@ -211,7 +211,7 @@ it('tracks MCP server name sets and triggers mcp-servers-changed when servers ar
   ).toBe('mcp-servers-changed')
 })
 
-it('hashes only Orca-delivered servers when orcaMcpServerNames excludes forwarded own servers', () => {
+it('hashes only Karas-delivered servers when orcaMcpServerNames excludes forwarded own servers', () => {
   const httpServer = (name: string) => ({
     type: 'http' as const,
     name,
@@ -229,7 +229,7 @@ it('hashes only Orca-delivered servers when orcaMcpServerNames excludes forwarde
     })
   ).toBeUndefined()
 
-  // Recording with a forwarded own server alongside an Orca server hashes only Orca's.
+  // Recording with a forwarded own server alongside a Karas server hashes only Karas's.
   const recorded = AGY_CONVERSATION_BACKEND.record(
     {
       mcpServers: [orcaServer, httpServer('figma')],
@@ -247,7 +247,7 @@ it('hashes only Orca-delivered servers when orcaMcpServerNames excludes forwarde
     })
   ).toBeUndefined()
 
-  // Removing Orca's server still triggers replacement even if own servers remain.
+  // Removing Karas's server still triggers replacement even if own servers remain.
   expect(
     AGY_CONVERSATION_BACKEND.replacementReasonBeforeResume?.(recorded, {
       mcpServers: [httpServer('figma')],
@@ -366,23 +366,23 @@ it('treats configOptions as authoritative over diverging legacy models while pre
         id: 'model',
         name: 'Model',
         type: 'select' as const,
-        currentValue: 'magpie/copilot/claude-opus-4-6:high',
+        currentValue: 'sample-provider/copilot/claude-opus-4-6:high',
         options: [
           { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
-          { value: 'magpie/copilot/claude-opus-4-6:high', name: 'Opus High' }
+          { value: 'sample-provider/copilot/claude-opus-4-6:high', name: 'Opus High' }
         ]
       }
     ]
   }
   const addedCursor =
-    '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
+    '{"v":1,"auth":"agy-login","model":"sample-provider/copilot/claude-opus-4-6:high","mcp":[]}'
   expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(addedCursor, addedInConfig)).toBe(false)
   expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(addedCursor, addedInConfig)).toBe(
-    'magpie/copilot/claude-opus-4-6:high'
+    'sample-provider/copilot/claude-opus-4-6:high'
   )
   expect(
     readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, addedInConfig))?.model
-  ).toBe('magpie/copilot/claude-opus-4-6:high')
+  ).toBe('sample-provider/copilot/claude-opus-4-6:high')
 
   const removedFromConfig = {
     models: {

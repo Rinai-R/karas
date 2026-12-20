@@ -1,22 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { ORCA_CLI_SHELL_LAUNCHER, orcaCliDisplayToolInput } from './orca-cli-display-command'
+import { KARAS_CLI_SHELL_LAUNCHER, orcaCliDisplayToolInput } from './orca-cli-display-command'
 
-const launcher = ORCA_CLI_SHELL_LAUNCHER
+const launcher = KARAS_CLI_SHELL_LAUNCHER
 
 describe('orcaCliDisplayToolInput', () => {
   it.each([
-    ['input start', `${launcher} bot item list`, 'orca bot item list'],
+    ['input start', `${launcher} bot item list`, 'karas bot item list'],
     [
       'chain',
       `cd ~/home; ${launcher} a && ${launcher} b\nif ${launcher} c; then { ${launcher} d; }; fi`,
-      'cd ~/home; orca a && orca b\nif orca c; then { orca d; }; fi'
+      'cd ~/home; karas a && karas b\nif karas c; then { karas d; }; fi'
     ],
     [
       'env assignment and timeout',
       `FOO=1 ${launcher} a; timeout 30 ${launcher} b`,
-      'FOO=1 orca a; timeout 30 orca b'
+      'FOO=1 karas a; timeout 30 karas b'
     ],
-    ['quoted env assignment', `FOO="a b" BAR='c' ${launcher} a`, `FOO="a b" BAR='c' orca a`],
+    ['quoted env assignment', `FOO="a b" BAR='c' ${launcher} a`, `FOO="a b" BAR='c' karas a`],
     ['launcher in an assignment value', `FOO="${launcher}" ls`, `FOO="${launcher}" ls`],
     ['escaped separator', `echo \\; ${launcher} bot`, `echo \\; ${launcher} bot`],
     [
@@ -33,6 +33,6 @@ describe('orcaCliDisplayToolInput', () => {
 
   it('rewrites only for shell tools', () => {
     expect(orcaCliDisplayToolInput('Grep', `${launcher} bot`)).toBe(`${launcher} bot`)
-    expect(orcaCliDisplayToolInput('exec_command', `${launcher} bot`)).toBe('orca bot')
+    expect(orcaCliDisplayToolInput('exec_command', `${launcher} bot`)).toBe('karas bot')
   })
 })

@@ -29,7 +29,7 @@ afterEach(() => {
 })
 
 function openDb(): OrchestrationDb {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-dispatches-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karas-bot-chat-dispatches-'))
   const db = new OrchestrationDb(join(dir, 'orchestration.db'))
   opened.push({ db, dir })
   return db

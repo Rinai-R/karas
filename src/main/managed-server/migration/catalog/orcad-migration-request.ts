@@ -2,20 +2,20 @@ import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../../../shar
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { KARASD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 /** Missing capability/method is definite refusal; other failures require catalog re-read because a lost reply may hide staged state. */
-export const ORCAD_MIGRATION_DESTINATION_UNSUPPORTED = 'orcad_migration_destination_unsupported'
+export const KARASD_MIGRATION_DESTINATION_UNSUPPORTED = 'karasd_migration_destination_unsupported'
 
 /** Refuse older destinations that would silently strip extra agent arguments. */
-export const ORCAD_MIGRATION_DESTINATION_EXTRA_AGENT_ARGS_UNSUPPORTED =
-  'orcad_migration_destination_extra_agent_args_unsupported:Update Orca on this host to use extra arguments.'
+export const KARASD_MIGRATION_DESTINATION_EXTRA_AGENT_ARGS_UNSUPPORTED =
+  'karasd_migration_destination_extra_agent_args_unsupported:Update Karas on this host to use extra arguments.'
 
 /** Unsupported source kinds are refused before any staging request. */
-export const ORCAD_MIGRATION_DESTINATION_SOURCE_KIND_UNSUPPORTED =
-  'orcad_migration_destination_source_kind_unsupported:Update Orca on this host to move this project to it.'
+export const KARASD_MIGRATION_DESTINATION_SOURCE_KIND_UNSUPPORTED =
+  'karasd_migration_destination_source_kind_unsupported:Update Karas on this host to move this project to it.'
 
 export type CatalogRequestOptions = {
   signal?: AbortSignal
@@ -43,28 +43,28 @@ export async function sendSupportedMigrationRequest(
     undefined,
     (status) => {
       if (!status.ok) {
-        throw new Error(`orcad_migration_status_failed:${status.error.message}`)
+        throw new Error(`karasd_migration_status_failed:${status.error.message}`)
       }
       if (
         options.expectedRuntimeId !== undefined &&
         status._meta?.runtimeId !== options.expectedRuntimeId
       ) {
-        throw new Error('orcad_migration_destination_runtime_mismatch')
+        throw new Error('karasd_migration_destination_runtime_mismatch')
       }
-      if (!status.result.capabilities?.includes(ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY)) {
-        throw new Error(ORCAD_MIGRATION_DESTINATION_UNSUPPORTED)
+      if (!status.result.capabilities?.includes(KARASD_MIGRATION_CATALOG_RUNTIME_CAPABILITY)) {
+        throw new Error(KARASD_MIGRATION_DESTINATION_UNSUPPORTED)
       }
       if (
         requiresExtraAgentArgs &&
         !status.result.capabilities?.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)
       ) {
-        throw new Error(ORCAD_MIGRATION_DESTINATION_EXTRA_AGENT_ARGS_UNSUPPORTED)
+        throw new Error(KARASD_MIGRATION_DESTINATION_EXTRA_AGENT_ARGS_UNSUPPORTED)
       }
       if (
         requiredSourceCapability !== null &&
         !status.result.capabilities?.includes(requiredSourceCapability)
       ) {
-        throw new Error(ORCAD_MIGRATION_DESTINATION_SOURCE_KIND_UNSUPPORTED)
+        throw new Error(KARASD_MIGRATION_DESTINATION_SOURCE_KIND_UNSUPPORTED)
       }
       assertCapabilities(status.result.capabilities ?? [])
     },
@@ -74,13 +74,13 @@ export async function sendSupportedMigrationRequest(
     undefined
   )
   if (!response.ok && response.error.code === 'method_not_found') {
-    throw new Error(ORCAD_MIGRATION_DESTINATION_UNSUPPORTED)
+    throw new Error(KARASD_MIGRATION_DESTINATION_UNSUPPORTED)
   }
   if (
     options.expectedRuntimeId !== undefined &&
     response._meta?.runtimeId !== options.expectedRuntimeId
   ) {
-    throw new Error('orcad_migration_destination_runtime_mismatch')
+    throw new Error('karasd_migration_destination_runtime_mismatch')
   }
   return response
 }

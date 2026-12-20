@@ -1,4 +1,4 @@
-// orcad's own browser engine shows its tabs to no desktop or phone, so agents reach it only by asking.
+// karasd's own browser engine shows its tabs to no desktop or phone, so agents reach it only by asking.
 import { BrowserError } from '../../browser/browser-error'
 import {
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
@@ -12,7 +12,7 @@ import {
 } from '../../runtime/browser/client-pages/browser-client-page-opening'
 
 const HEADLESS_HINT =
-  "Nothing was opened. To use this host's own headless browser, which no Orca desktop or phone shows, rerun tab create with --headless."
+  "Nothing was opened. To use this host's own headless browser, which no Karas desktop or phone shows, rerun tab create with --headless."
 
 function noVisibleBrowserMessage(): string {
   return isDesktopBrowserBridgeHostEnabled()

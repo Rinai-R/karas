@@ -12,7 +12,7 @@ export async function runBoundedOrcadStopPrepare(
     .then(
       () => 'done' as const,
       (error: unknown) => {
-        console.error('[orcad] managed stop preparation failed:', error)
+        console.error('[karasd] managed stop preparation failed:', error)
         return 'failed' as const
       }
     )

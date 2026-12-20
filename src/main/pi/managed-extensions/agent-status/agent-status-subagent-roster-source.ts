@@ -9,7 +9,7 @@ import {
 } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { AGENT_SUBAGENT_ID_MAX_LENGTH } from '../../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 
-export const PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY = 'orca-subagents'
+export const PI_NATIVE_CHAT_SUBAGENTS_STATUS_KEY = 'karas-subagents'
 export const PI_CHILD_WORK_ROSTER_MAX_BYTES = 256 * 1024
 export const PI_CHILD_WORK_ROSTER_MAX_ENTRIES = 256
 export const PI_CHILD_WORK_COMMAND_ID_PREFIX = 'command:'
@@ -79,7 +79,7 @@ export function getPiSubagentSnapshotSourceLines(): string[] {
     "let nativeChatRosterText = ''",
     'let nativeChatPublishQueued = false',
     'function captureNativeChatUi(ctx): void {',
-    '  if (process.env.ORCA_STRUCTURED_SESSION && !isOmpRuntime()) nativeChatUi = ctx?.ui ?? null',
+    '  if (process.env.KARAS_STRUCTURED_SESSION && !isOmpRuntime()) nativeChatUi = ctx?.ui ?? null',
     '}',
     // Keep native chat frames within host byte/entry caps; prioritize settling previously published ids.
     'function nativeChatRosterChanged(): void {',

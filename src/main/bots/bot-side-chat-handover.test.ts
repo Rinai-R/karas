@@ -97,7 +97,7 @@ function messagesFor(db: OrchestrationDb, sessionId: string) {
   return asStub<MsgRow[]>(
     db.db
       .prepare('SELECT * FROM messages WHERE to_handle = ? ORDER BY sequence ASC')
-      .all(`orca_session_id:${sessionId}`)
+      .all(`karas_session_id:${sessionId}`)
   )
 }
 const botLoc = (
@@ -217,7 +217,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
   })
 
   async function setupDeleteRig(sessionId: OrcaSessionId, homeThread: string) {
-    tmpDir = mkdtempSync(join(tmpdir(), 'orca-side-chat-'))
+    tmpDir = mkdtempSync(join(tmpdir(), 'karas-side-chat-'))
     const d = (db = new OrchestrationDb(join(tmpDir, 'orchestration.db')))
     const store = (itemsStore = BotItemsStore.open(join(tmpDir, 'bot-items.sqlite')))
     const botLocation = botLoc()
@@ -404,7 +404,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
   })
 
   it('hands over Runs on direct side-chat close and Home /new replacement, flushes/rolls back durable Home save, suppresses during bot delete, and blocks sender spoofing', async () => {
-    tmpDir = mkdtempSync(join(tmpdir(), 'orca-side-chat-close-replace-'))
+    tmpDir = mkdtempSync(join(tmpdir(), 'karas-side-chat-close-replace-'))
     db = new OrchestrationDb(join(tmpDir, 'orchestration.db'))
     const bot = makeBot(HOME, 'claude')
     const records = new Map<string, ReturnType<typeof agentSessionConversationView>>([
@@ -506,7 +506,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     )
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(suppressedRun.id)!)).toBeNull()
     expect(() => callerMailProvenance({ from: BOT_SIDE_CHAT_NOTICE_SENDER })).toThrow(
-      /Orca's own sender/
+      /Karas's own sender/
     )
     expect(
       callerMailProvenance({

@@ -405,9 +405,9 @@ describe('window-ownership pure model', () => {
   })
 
   it('10. W12 & W15: same repo/workspace key on two hosts stay isolated; cross-store child follows root', () => {
-    const sharedKey = 'orca::/same-path'
-    const localW = wt(sharedKey, 'orca', { hostId: 'local', instanceId: 'loc-1' })
-    const sshW = wt(sharedKey, 'orca', { hostId: 'ssh:build-box', instanceId: 'ssh-1' })
+    const sharedKey = 'karas::/same-path'
+    const localW = wt(sharedKey, 'karas', { hostId: 'local', instanceId: 'loc-1' })
+    const sshW = wt(sharedKey, 'karas', { hostId: 'ssh:build-box', instanceId: 'ssh-1' })
     const pairedChild = wt('repoB::/server-child', 'repoB', {
       hostId: 'runtime:env-1',
       runtimeOwnerEnvironmentId: 'env-1',
@@ -457,22 +457,22 @@ describe('window-ownership pure model', () => {
       [idSsh]: 'win-ws-ssh'
     })
 
-    const sshProj = assignWindowClaim([], 'win-ssh-orca', projClaim('orca', 'ssh:build-box'))
+    const sshProj = assignWindowClaim([], 'win-ssh-karas', projClaim('karas', 'ssh:build-box'))
     checkState(sshProj.windows, rows, roots, {
-      [idSsh]: 'win-ssh-orca',
+      [idSsh]: 'win-ssh-karas',
       [idLocal]: 'main',
       [idPaired]: 'main'
     })
 
     const bothProj = assignWindowClaim(
       sshProj.windows,
-      'win-local-orca',
-      projClaim('orca', 'local')
+      'win-local-karas',
+      projClaim('karas', 'local')
     )
     checkState(bothProj.windows, rows, roots, {
-      [idLocal]: 'win-local-orca',
-      [idPaired]: 'win-local-orca',
-      [idSsh]: 'win-ssh-orca'
+      [idLocal]: 'win-local-karas',
+      [idPaired]: 'win-local-karas',
+      [idSsh]: 'win-ssh-karas'
     })
   })
 

@@ -29,11 +29,11 @@ export const GOOGLE_RETURN_PAGES = {
       heading: translate('bots.google.callback.signedIn', 'Signed in to Google'),
       line: translate(
         'auth.callback.closeTabReturnOrca',
-        'You can close this tab and return to Orca.'
+        'You can close this tab and return to Karas.'
       )
     })
   },
-  /** Says why, in the same words Orca and the CLI show. */
+  /** Says why, in the same words Karas and the CLI show. */
   notSignedIn: (reason: string): string => {
     const translate = returnTranslate()
     return orcaCallbackOutcome({
@@ -50,12 +50,12 @@ export const GOOGLE_RETURN_PAGES = {
       heading: translate('bots.google.callback.cancelled', 'Google sign-in was cancelled'),
       line: translate(
         'auth.callback.stoppedWaiting',
-        'Orca stopped waiting for this sign-in. Return to Orca to sign in again.'
+        'Karas stopped waiting for this sign-in. Return to Karas to sign in again.'
       )
     })
   }
 } as const
-/** A tab whose sign-in ended without an account says what Orca and the CLI say: a silent stop wins over the step that failed. */
+/** A tab whose sign-in ended without an account says what Karas and the CLI say: a silent stop wins over the step that failed. */
 export function googleFailedReturnPage(stopped: SignInFlowStop | null, error: unknown): string {
   if (stopped === 'cancelled') {
     return GOOGLE_RETURN_PAGES.cancelled
@@ -66,7 +66,7 @@ export function googleFailedReturnPage(stopped: SignInFlowStop | null, error: un
       ? HOST_ACCOUNT_SIGN_IN_FAILURE_COPY[stopped === 'silent' ? 'ownerSilent' : 'noPrompt']
       : error instanceof Error
         ? error.message
-        : translate('auth.callback.returnAndTryAgain', 'Return to Orca and try again.')
+        : translate('auth.callback.returnAndTryAgain', 'Return to Karas and try again.')
   )
 }
 
@@ -77,7 +77,7 @@ export function googleReturnHold(): LoopbackCallbackHold {
     pending: orcaCallbackOutcome({
       ok: null,
       heading: translate('bots.toolApp.finishing', 'Finishing sign-in…'),
-      line: translate('bots.google.callback.returnToFinish', 'Return to Orca to finish.')
+      line: translate('bots.google.callback.returnToFinish', 'Return to Karas to finish.')
     }),
     ms: 15_000
   }
@@ -99,7 +99,7 @@ function notThisSignInMessage(): string {
   const translate = returnTranslate()
   return translate(
     'bots.google.callback.notThisSignIn',
-    "That address isn't from the Google sign-in Orca just started on this computer. Start again in Orca."
+    "That address isn't from the Google sign-in Karas just started on this computer. Start again in Karas."
   )
 }
 
@@ -148,7 +148,7 @@ export function googleCallbackQuery(
     throw new Error(
       translate(
         'bots.google.callback.pasteWholeAddress',
-        "That address isn't from the Google sign-in Orca just started on this computer. Start again in Orca. Paste the whole address from the browser."
+        "That address isn't from the Google sign-in Karas just started on this computer. Start again in Karas. Paste the whole address from the browser."
       )
     )
   }

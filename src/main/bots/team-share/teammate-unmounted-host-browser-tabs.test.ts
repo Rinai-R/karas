@@ -104,14 +104,14 @@ const MATRIX_TABS = [
     browserPageId: 'host-page-scratch',
     unifiedTabId: 'tab-host-scratch',
     title: 'Bot Reach Map',
-    url: 'file:///Users/owner/Library/Application%20Support/orca/chat-scratch/0123456789abcdef0123456789abcdef/bot-reach-map.html'
+    url: 'file:///Users/owner/Library/Application%20Support/karas/chat-scratch/0123456789abcdef0123456789abcdef/bot-reach-map.html'
   },
   {
     kind: 'PDF',
     browserPageId: 'host-page-pdf',
     unifiedTabId: 'tab-host-pdf',
     title: 'Architecture PDF',
-    url: 'file:///Users/owner/Library/Application%20Support/orca/chat-scratch/0123456789abcdef0123456789abcdef/architecture.pdf'
+    url: 'file:///Users/owner/Library/Application%20Support/karas/chat-scratch/0123456789abcdef0123456789abcdef/architecture.pdf'
   }
 ] as const
 

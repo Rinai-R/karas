@@ -10,7 +10,7 @@ import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-d
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
 
-/** Before the chat journal opens, so chats kept by the daemon across an orcad restart reattach. */
+/** Before the chat journal opens, so chats kept by the daemon across an karasd restart reattach. */
 export function installOrcadDaemonProviderRelayRoute(
   daemonStartup: Promise<unknown>,
   store: Pick<Store, 'getSettings' | 'getBots'>
@@ -24,7 +24,7 @@ export function installOrcadDaemonProviderRelayRoute(
   })
 }
 
-/** Wires store-backed runtime services that orcad owns once the runtime is constructed. */
+/** Wires store-backed runtime services that karasd owns once the runtime is constructed. */
 export async function attachOrcadRuntimeServices(args: {
   runtime: OrcaRuntimeService
   store: Store
@@ -33,7 +33,7 @@ export async function attachOrcadRuntimeServices(args: {
   attachAccounts: () => void
 }): Promise<OrcadRelay> {
   const { runtime, store, userDataPath, registerCleanup } = args
-  // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
+  // Agent detection answers RPC before release reclaim, and must count Karas's copies then too.
   const { provideManagedAgentDetection } =
     await import('../../runtime/rpc/methods/host-management/managed-copy-detection')
   provideManagedAgentDetection()
@@ -75,7 +75,7 @@ export async function attachOrcadRuntimeServices(args: {
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   registerCleanup(installGoogleSetupHostWatch(runtime))
-  // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
+  // A headless host dials its own paired servers; one removed by `karas environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
   registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
@@ -101,7 +101,7 @@ export async function startOrcadHostSearchAndModels(
   const { startAgentStateRulesLiveUpdates } =
     await import('../../runtime/agent-state-rules/agent-state-rules-live-update')
   startAgentStateRulesLiveUpdates(store, (rules) =>
-    console.info(`[orcad] agent state rules ${rules.version} (${rules.source})`)
+    console.info(`[karasd] agent state rules ${rules.version} (${rules.source})`)
   )
   // Paired phones dictate through this host; keep its model loaded the same way the desktop does.
   const { startSpeechModelWarmup } = await import('../../speech/speech-model-warmup')
@@ -126,7 +126,7 @@ export async function publishOrcadRuntimeGraph(runtime: OrcaRuntimeService): Pro
   publishHeadlessRuntimeGraph(runtime)
   // Only the runtime can identify running shells and install deferred migrated history.
   void runtime.installPendingOrcadMigrationShellHistory().catch((error: unknown) => {
-    console.error('[orcad-migration] installing pending shell history failed:', error)
+    console.error('[karasd-migration] installing pending shell history failed:', error)
   })
 }
 

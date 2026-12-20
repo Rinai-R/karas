@@ -1,4 +1,4 @@
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { KARASD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import {
   orcadLaunchCommand,
   parseOrcadReadinessOutput,
@@ -14,7 +14,7 @@ import {
   windowsOrcadLaunchRuntimeCommand
 } from './orcad-remote-launch-windows'
 import {
-  ORCAD_READINESS_WAIT_MAX_SECONDS,
+  KARASD_READINESS_WAIT_MAX_SECONDS,
   orcadLaunchExitedDuringWait,
   orcadReadinessWaitCommand,
   parseOrcadReadinessWaitOutput
@@ -33,7 +33,7 @@ import {
   posixOrcadFenceGuard
 } from '../activation/orcad-activation-fence-scope'
 import { orcadWindowsHomeOpCommand } from './orcad-remote-windows-node'
-import { ORCAD_WINDOWS_FENCE_ARG } from '../host-state/orcad-windows-host-fence-ops'
+import { KARASD_WINDOWS_FENCE_ARG } from '../host-state/orcad-windows-host-fence-ops'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -73,7 +73,7 @@ export async function execOrcadRemote(
       return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
     }
     // Host ops check ownership internally; other commands need a preceding check.
-    if (!command.includes(ORCAD_WINDOWS_FENCE_ARG) && target.remoteHome) {
+    if (!command.includes(KARASD_WINDOWS_FENCE_ARG) && target.remoteHome) {
       await run(orcadWindowsHomeOpCommand(target.host, target.remoteHome, 'fence-check', []))
     }
     beforeDispatch?.()
@@ -139,7 +139,7 @@ export async function launchOrcadAndAwaitReadiness(
       )
     )
   }
-  const deadline = Date.now() + (target.readinessTimeoutMs ?? ORCAD_STARTUP_READINESS_TIMEOUT_MS)
+  const deadline = Date.now() + (target.readinessTimeoutMs ?? KARASD_STARTUP_READINESS_TIMEOUT_MS)
   const sleep = target.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)))
   let last = parseOrcadReadinessOutput('')
   let lastWaitError: unknown
@@ -147,7 +147,7 @@ export async function launchOrcadAndAwaitReadiness(
   for (let first = true; first || Date.now() < deadline; first = false) {
     target.signal?.throwIfAborted()
     const waitSeconds = Math.min(
-      ORCAD_READINESS_WAIT_MAX_SECONDS,
+      KARASD_READINESS_WAIT_MAX_SECONDS,
       Math.ceil((deadline - Date.now()) / 1000)
     )
     let output: string
@@ -166,7 +166,7 @@ export async function launchOrcadAndAwaitReadiness(
       }
       // Failed reads do not prove launch failure; stopping here could kill a healthy candidate.
       lastWaitError = error
-      console.warn(`[orcad] readiness wait failed; retrying: ${errorMessage(error)}`)
+      console.warn(`[karasd] readiness wait failed; retrying: ${errorMessage(error)}`)
       await sleep(READINESS_RETRY_PAUSE_MS)
       continue
     }

@@ -1,6 +1,6 @@
 import { dirname } from 'node:path'
-import { spawnProcess } from '@orca/process-host'
-import { forkProcess } from '@orca/process-host/fork-process'
+import { spawnProcess } from '@karas/process-host'
+import { forkProcess } from '@karas/process-host/fork-process'
 import {
   isBunAotExecutable,
   isBunStandaloneRuntime
@@ -15,7 +15,7 @@ import {
   type SttWorkerProcess
 } from './stt-worker-process'
 
-/** For orcad, which has no Electron utility processes. */
+/** For karasd, which has no Electron utility processes. */
 export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerProcess {
   const modulePath = getSttWorkerPath()
   const child = isBunAotExecutable()
@@ -44,7 +44,7 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
     send: (message) => child.connected && child.send(message, () => undefined),
     kill
   })
-  // A child stuck in native code can't hear the IPC disconnect, so orcad's exit takes it down.
+  // A child stuck in native code can't hear the IPC disconnect, so karasd's exit takes it down.
   process.once('exit', kill)
   child.once('close', () => process.off('exit', kill))
   logSttWorkerStderr(child.stderr)

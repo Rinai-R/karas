@@ -20,8 +20,8 @@ import type { ConnectorWakeTokenResult } from './connector-transport'
 import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
 
 // On a share-list answer only while this desktop is in the cloud's rollout; absent, no socket.
-const WAKE_URL_HEADER = 'x-orca-wake-url'
-const MACHINE_ID_HEADER = 'x-orca-machine-id'
+const WAKE_URL_HEADER = 'x-karas-wake-url'
+const MACHINE_ID_HEADER = 'x-karas-machine-id'
 
 export type InviteWakeEvent = 'opened' | 'closed' | 'shares-changed'
 

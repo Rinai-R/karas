@@ -61,7 +61,7 @@ export async function collectImportGraph(root, files) {
       {
         name: 'main-blocking-workspace-sources',
         setup(pluginBuild) {
-          pluginBuild.onResolve({ filter: /^@orca\// }, ({ path: specifier }) => {
+          pluginBuild.onResolve({ filter: /^@karas\// }, ({ path: specifier }) => {
             const source = workspace.resolve(specifier)
             return source ? { path: source.path } : undefined
           })
@@ -126,7 +126,7 @@ function createRequireTargets(file, contents, sources) {
   return targets
 }
 
-/** Electron main, CLI, orcad and preload entries: guarded even when a worker happens to import one. */
+/** Electron main, CLI, karasd and preload entries: guarded even when a worker happens to import one. */
 export function eventLoopEntryFiles(root) {
   // Fixtures lack build config; a renamed main entry must not disable root validation in the real repo.
   const realRepo =

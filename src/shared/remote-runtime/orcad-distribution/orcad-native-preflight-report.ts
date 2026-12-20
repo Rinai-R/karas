@@ -1,7 +1,7 @@
-/** orca serve probes node-pty separately to choose Electron before handing off to an orcad that cannot start.
+/** karas serve probes node-pty separately to choose Electron before handing off to an karasd that cannot start.
  * Print one JSON line and exit 0 for every verdict. */
-export const ORCAD_NATIVE_PREFLIGHT_FLAG = '--orcad-native-preflight'
-const REPORT_TYPE = 'orcad_native_preflight'
+export const KARASD_NATIVE_PREFLIGHT_FLAG = '--karasd-native-preflight'
+const REPORT_TYPE = 'karasd_native_preflight'
 
 export type OrcadNativePreflightReport = {
   type: typeof REPORT_TYPE

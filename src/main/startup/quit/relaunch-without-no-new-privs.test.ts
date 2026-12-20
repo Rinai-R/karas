@@ -11,7 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as ProcessHost from '@orca/process-host'
+import type * as ProcessHost from '@karas/process-host'
 import { FD_CLOSING_EXEC_ARGS } from '../../daemon/launch/daemon-fd-closing-exec'
 import {
   clearDevRelaunchRequest,
@@ -37,7 +37,7 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('@orca/process-host', async (importActual) => {
+vi.mock('@karas/process-host', async (importActual) => {
   const actual = await importActual<typeof ProcessHost>()
   spawnProcess.mockImplementation((...args: Parameters<typeof actual.spawnProcess>) => {
     const child = actual.spawnProcess(...args)
@@ -65,10 +65,10 @@ function simulate(platform: NodeJS.Platform, execPath: string, env: NodeJS.Proce
 
 beforeEach(() => {
   electronApp.isPackaged = false
-  delete process.env.ORCA_DEV_RELAUNCH_REQUEST_PATH
+  delete process.env.KARAS_DEV_RELAUNCH_REQUEST_PATH
   relaunch.mockReset()
   spawnProcess.mockClear()
-  scratch = mkdtempSync(join(tmpdir(), 'orca-relaunch-without-no-new-privs-'))
+  scratch = mkdtempSync(join(tmpdir(), 'karas-relaunch-without-no-new-privs-'))
 })
 
 afterEach(() => {
@@ -92,9 +92,9 @@ afterEach(() => {
 
 it.each<[NodeJS.Platform, Electron.RelaunchOptions?]>([
   ['darwin'],
-  ['win32', { execPath: 'C:\\Orca\\Orca.exe', args: ['--admin'] }]
+  ['win32', { execPath: 'C:\\Karas\\Karas.exe', args: ['--admin'] }]
 ])('keeps app.relaunch on %s', (platform, options) => {
-  simulate(platform, `${MOUNT}/orca-ide`, { APPIMAGE: '/home/u/orca.AppImage' })
+  simulate(platform, `${MOUNT}/karas-ide`, { APPIMAGE: '/home/u/karas.AppImage' })
   relaunch.mockReturnValue(false)
 
   expect(relaunchWithoutNoNewPrivs(options)).toBe(false)
@@ -102,10 +102,10 @@ it.each<[NodeJS.Platform, Electron.RelaunchOptions?]>([
   expect(spawned).toHaveLength(0)
 })
 
-it('writes the supervised dev relaunch request instead of calling app.relaunch when ORCA_DEV_RELAUNCH_REQUEST_PATH is set', async () => {
+it('writes the supervised dev relaunch request instead of calling app.relaunch when KARAS_DEV_RELAUNCH_REQUEST_PATH is set', async () => {
   const requestPath = join(scratch, 'dev-relaunch.json')
   simulate('darwin', `${MOUNT}/Electron`, {
-    ORCA_DEV_RELAUNCH_REQUEST_PATH: requestPath,
+    KARAS_DEV_RELAUNCH_REQUEST_PATH: requestPath,
     ELECTRON_RENDERER_URL: 'http://localhost:15266'
   })
 
@@ -130,10 +130,10 @@ it('writes the supervised dev relaunch request instead of calling app.relaunch w
   expect(existsSync(requestPath)).toBe(false)
 })
 
-it('ignores ORCA_DEV_RELAUNCH_REQUEST_PATH in packaged builds and when execPath is overridden', () => {
+it('ignores KARAS_DEV_RELAUNCH_REQUEST_PATH in packaged builds and when execPath is overridden', () => {
   const requestPath = join(scratch, 'dev-relaunch.json')
-  simulate('darwin', `${MOUNT}/Orca`, {
-    ORCA_DEV_RELAUNCH_REQUEST_PATH: requestPath
+  simulate('darwin', `${MOUNT}/Karas`, {
+    KARAS_DEV_RELAUNCH_REQUEST_PATH: requestPath
   })
 
   electronApp.isPackaged = true
@@ -144,13 +144,13 @@ it('ignores ORCA_DEV_RELAUNCH_REQUEST_PATH in packaged builds and when execPath 
 
   electronApp.isPackaged = false
   expect(
-    relaunchWithoutNoNewPrivs({ execPath: '/Applications/Orca.app/Contents/MacOS/Orca' })
+    relaunchWithoutNoNewPrivs({ execPath: '/Applications/Karas.app/Contents/MacOS/Karas' })
   ).toBe(true)
   expect(relaunch).toHaveBeenCalledTimes(2)
   expect(existsSync(requestPath)).toBe(false)
 
   simulate('darwin', `${MOUNT}/Electron`, {
-    ORCA_DEV_RELAUNCH_REQUEST_PATH: '   '
+    KARAS_DEV_RELAUNCH_REQUEST_PATH: '   '
   })
   expect(relaunchWithoutNoNewPrivs()).toBe(true)
   expect(relaunch).toHaveBeenCalledTimes(3)
@@ -160,7 +160,7 @@ it('handles unwritable dev relaunch request paths without throwing or calling ap
   const unwritableDirPath = join(scratch, 'existing-dir')
   mkdirSync(unwritableDirPath)
   simulate('darwin', `${MOUNT}/Electron`, {
-    ORCA_DEV_RELAUNCH_REQUEST_PATH: unwritableDirPath
+    KARAS_DEV_RELAUNCH_REQUEST_PATH: unwritableDirPath
   })
 
   expect(relaunchWithoutNoNewPrivs()).toBe(true)
@@ -171,8 +171,8 @@ it('handles unwritable dev relaunch request paths without throwing or calling ap
 it('does not delete the dev relaunch request file when packaged', async () => {
   const requestPath = join(scratch, 'dev-relaunch.json')
   writeFileSync(requestPath, '{"version":1,"args":null}')
-  simulate('darwin', `${MOUNT}/Orca`, {
-    ORCA_DEV_RELAUNCH_REQUEST_PATH: requestPath
+  simulate('darwin', `${MOUNT}/Karas`, {
+    KARAS_DEV_RELAUNCH_REQUEST_PATH: requestPath
   })
   electronApp.isPackaged = true
 
@@ -200,11 +200,11 @@ describe.skipIf(process.platform !== 'linux')('Linux', () => {
   }
 
   beforeEach(() => {
-    appImage = join(scratch, 'orca.AppImage')
-    installed = join(scratch, 'opt', 'Orca', 'orca-ide')
+    appImage = join(scratch, 'karas.AppImage')
+    installed = join(scratch, 'opt', 'Karas', 'karas-ide')
     output = join(scratch, 'relaunched')
     thisProcessPidFile = join(scratch, 'this-process.pid')
-    // Stands in for orca-provider-exec exec'd in place in this Orca process: the helper runs as the
+    // Stands in for orca-provider-exec exec'd in place in this Karas process: the helper runs as the
     // child of a stand-in process whose own parent never reaps it, so it stays a zombie once killed.
     mkdirSync(join(scratch, 'bin'))
     fdClosingExec = join(scratch, 'bin', 'orca-provider-exec')
@@ -240,7 +240,7 @@ describe.skipIf(process.platform !== 'linux')('Linux', () => {
   }
 
   it('runs a FUSE-mounted AppImage file through the fd-closing exec with the original args and a clean env only after this process exits', async () => {
-    simulate('linux', `${MOUNT}/orca-ide`, {
+    simulate('linux', `${MOUNT}/karas-ide`, {
       APPIMAGE: appImage,
       APPDIR: MOUNT,
       PATH: `${MOUNT}/usr/bin:/usr/bin:/bin`
@@ -255,7 +255,7 @@ describe.skipIf(process.platform !== 'linux')('Linux', () => {
         '/bin/sh',
         '-c',
         expect.any(String),
-        'orca-relaunch',
+        'karas-relaunch',
         String(process.pid),
         appImage,
         ...args
@@ -275,7 +275,7 @@ describe.skipIf(process.platform !== 'linux')('Linux', () => {
   ])(
     'relaunches %s through the helper so it does not inherit NO_NEW_PRIVS',
     async (_, callerExecPath, expectedArgs) => {
-      simulate('linux', callerExecPath ? join(scratch, 'old-orca') : installed, {
+      simulate('linux', callerExecPath ? join(scratch, 'old-karas') : installed, {
         PATH: '/usr/bin:/bin'
       })
       process.argv = [process.execPath, '--open', '/home/u/repo']
@@ -296,7 +296,7 @@ describe.skipIf(process.platform !== 'linux')('Linux', () => {
     expect(relaunch).toHaveBeenCalledExactlyOnceWith(undefined)
 
     relaunch.mockClear()
-    simulate('linux', `${MOUNT}/orca-ide`, { APPIMAGE: appImage })
+    simulate('linux', `${MOUNT}/karas-ide`, { APPIMAGE: appImage })
     expect(relaunchWithoutNoNewPrivs()).toBe(false)
     expect(relaunch).not.toHaveBeenCalled()
   })

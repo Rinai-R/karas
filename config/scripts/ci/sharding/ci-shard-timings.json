@@ -118,7 +118,7 @@
       "src/main/runtime/mobile-cloud-relay/control-channel/relay-host-proof.test.ts": 122,
       "src/main/runtime/mobile-desktop-relay/relayed-phone-frames.test.ts": 1022,
       "src/main/runtime/rpc/server/pairing/mobile-pairing-userdata-path.test.ts": 171,
-      "src/main/runtime/session-lifecycle/projection/orca-runtime-mobile-markdown-tab-routes.test.ts": 8386,
+      "src/main/runtime/session-lifecycle/projection/karas-runtime-mobile-markdown-tab-routes.test.ts": 8386,
       "src/main/runtime/orchestration/db/dispatch-context/db-task-dispatch-invariant.test.ts": 1259,
       "src/main/runtime/orchestration/db/dispatch-context/db-task-dispatch-races.test.ts": 700,
       "src/main/runtime/orchestration/federation/synchronization/federation-acknowledgment-integrity.test.ts": 557,

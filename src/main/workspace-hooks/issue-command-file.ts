@@ -1,4 +1,4 @@
-// .orca/issue-command is local; orca.yaml supplies the tracked project default.
+// .karas/issue-command is local; karas.yaml supplies the tracked project default.
 import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { lstat, readFile, realpath, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, sep } from 'node:path'
@@ -18,11 +18,11 @@ import {
 
 type IssueCommandGitOptions = GitRuntimeOptions | (() => GitRuntimeOptions)
 
-const ORCA_DIR = '.orca'
+const KARAS_DIR = '.karas'
 const ISSUE_COMMAND_FILENAME = 'issue-command'
 
 export function getIssueCommandFilePath(repoPath: string): string {
-  return join(repoPath, ORCA_DIR, ISSUE_COMMAND_FILENAME)
+  return join(repoPath, KARAS_DIR, ISSUE_COMMAND_FILENAME)
 }
 
 export function getSharedIssueCommand(repoPath: string): string | null {
@@ -55,7 +55,7 @@ async function isContainedWithinRepo(repoPath: string, targetPath: string): Prom
 async function hasIssueCommandSymlink(repoPath: string): Promise<boolean> {
   try {
     const [dirStat, fileStat] = await Promise.all([
-      lstat(join(repoPath, ORCA_DIR)),
+      lstat(join(repoPath, KARAS_DIR)),
       lstat(getIssueCommandFilePath(repoPath))
     ])
     return dirStat.isSymbolicLink() || fileStat.isSymbolicLink()
@@ -64,10 +64,10 @@ async function hasIssueCommandSymlink(repoPath: string): Promise<boolean> {
   }
 }
 
-/** A submodule or nested repo at .orca commits the file in an index the outer ls-files never lists. */
+/** A submodule or nested repo at .karas commits the file in an index the outer ls-files never lists. */
 async function isOrcaDirNestedRepo(repoPath: string): Promise<boolean> {
   try {
-    await lstat(join(repoPath, ORCA_DIR, '.git'))
+    await lstat(join(repoPath, KARAS_DIR, '.git'))
     return true
   } catch (error) {
     return !(error instanceof Error && 'code' in error && error.code === 'ENOENT')
@@ -190,7 +190,7 @@ function gitWslDistro(gitOptions: IssueCommandGitOptions): string | undefined {
   }
 }
 
-/** Empty content removes the local override so the shared orca.yaml command applies. */
+/** Empty content removes the local override so the shared karas.yaml command applies. */
 export async function writeIssueCommand(
   repoPath: string,
   content: string,
@@ -205,7 +205,7 @@ export async function writeIssueCommand(
       return
     }
 
-    const orcaDir = join(repoPath, ORCA_DIR)
+    const orcaDir = join(repoPath, KARAS_DIR)
     if (!existsSync(orcaDir)) {
       mkdirSync(orcaDir, { recursive: true })
     }
@@ -231,7 +231,7 @@ async function isIssueCommandUntracked(
   repoPath: string,
   options: IssueCommandGitOptions = {}
 ): Promise<boolean> {
-  // Never auto-trust a symlinked .orca dir or issue-command file: a tracked symlink fools git ls-files.
+  // Never auto-trust a symlinked .karas dir or issue-command file: a tracked symlink fools git ls-files.
   if (
     (await hasIssueCommandSymlink(repoPath)) ||
     (await isOrcaDirNestedRepo(repoPath)) ||
@@ -240,9 +240,9 @@ async function isIssueCommandUntracked(
     return false
   }
   try {
-    // icase: macOS/Windows check a committed `.Orca/issue-command` out as this very file.
+    // icase: macOS/Windows check a committed `.Karas/issue-command` out as this very file.
     const { stdout } = await gitExecFileAsync(
-      ['ls-files', '-z', '--', `:(icase,literal)${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`],
+      ['ls-files', '-z', '--', `:(icase,literal)${KARAS_DIR}/${ISSUE_COMMAND_FILENAME}`],
       gitOptionsForWorktree(repoPath, typeof options === 'function' ? options() : options)
     )
     return stdout.split('\0').every((trackedPath) => !trackedPath)
@@ -258,7 +258,7 @@ async function isIssueCommandIgnoredByGit(
   options: IssueCommandGitOptions = {}
 ): Promise<boolean> {
   try {
-    const issueCommandPath = `${ORCA_DIR}/${ISSUE_COMMAND_FILENAME}`
+    const issueCommandPath = `${KARAS_DIR}/${ISSUE_COMMAND_FILENAME}`
     const ignored = await checkIgnoredPaths(
       repoPath,
       [issueCommandPath],
@@ -277,15 +277,15 @@ function ensureOrcaDirIgnored(repoPath: string): void {
   try {
     if (existsSync(gitignorePath)) {
       const content = readFileSync(gitignorePath, 'utf-8')
-      if (/^\.orca\/?$/m.test(content)) {
+      if (/^\.karas\/?$/m.test(content)) {
         return
       }
       const separator = content.endsWith('\n') ? '' : '\n'
-      writeFileSync(gitignorePath, `${content}${separator}.orca\n`, 'utf-8')
+      writeFileSync(gitignorePath, `${content}${separator}.karas\n`, 'utf-8')
     } else {
-      writeFileSync(gitignorePath, '.orca\n', 'utf-8')
+      writeFileSync(gitignorePath, '.karas\n', 'utf-8')
     }
   } catch {
-    console.warn('[hooks] Could not update .gitignore to exclude .orca')
+    console.warn('[hooks] Could not update .gitignore to exclude .karas')
   }
 }

@@ -1,23 +1,23 @@
 import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =
-  "Orca can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Orca reconnects to it."
-const KEPT_UNDER_NEWER_ORCA_START_DETAIL =
-  "This chat's agent may still be running under a newer version of Orca, so this version won't start a second one. Update Orca to reconnect to it."
+  "Karas can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Karas reconnects to it."
+const KEPT_UNDER_NEWER_KARAS_START_DETAIL =
+  "This chat's agent may still be running under a newer version of Karas, so this version won't start a second one. Update Karas to reconnect to it."
 const KEPT_UNROUTED_START_DETAIL =
   "This chat's agent may still be running from an earlier session. Send again once it stops."
 const KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL =
-  "This chat's previous agent exited, but Orca couldn't confirm all of its subprocesses stopped, so it won't start a second one yet. Send again in a moment. If it keeps happening, restart the terminal daemon on the computer running this chat."
+  "This chat's previous agent exited, but Karas couldn't confirm all of its subprocesses stopped, so it won't start a second one yet. Send again in a moment. If it keeps happening, restart the terminal daemon on the computer running this chat."
 
 export type KeptProviderRelayUnreachableReason =
   | 'unreachable'
-  | 'newer-orca'
+  | 'newer-karas'
   | 'unrouted'
   | 'tree-close-unproven'
   | 'held-by-other'
   | 'attach-failed'
 
-/** Chats whose run a newer Orca holds out of this build's reach; cleared with their run verdict. */
+/** Chats whose run a newer Karas holds out of this build's reach; cleared with their run verdict. */
 const underNewerOrca = new Set<string>()
 
 export function noteKeptProviderRelayUnderNewerOrca(chatKey: string, held: boolean): void {
@@ -45,14 +45,14 @@ export class KeptProviderRelayUnreachableError extends Error {
     this.code =
       reason === 'unrouted'
         ? 'unrouted'
-        : reason === 'newer-orca' || underNewerOrca.has(chatKey)
-          ? 'newer-orca'
+        : reason === 'newer-karas' || underNewerOrca.has(chatKey)
+          ? 'newer-karas'
           : reason
     this.providerDiagnostic = providerDiagnostic(
       this.code === 'unrouted'
         ? KEPT_UNROUTED_START_DETAIL
-        : this.code === 'newer-orca'
-          ? KEPT_UNDER_NEWER_ORCA_START_DETAIL
+        : this.code === 'newer-karas'
+          ? KEPT_UNDER_NEWER_KARAS_START_DETAIL
           : this.code === 'tree-close-unproven'
             ? KEPT_TREE_CLOSE_UNPROVEN_START_DETAIL
             : KEPT_UNREACHABLE_START_DETAIL,

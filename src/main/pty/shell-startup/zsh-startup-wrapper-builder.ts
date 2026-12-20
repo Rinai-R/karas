@@ -1,4 +1,4 @@
-import { ORCA_CLI_POSIX_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
+import { KARAS_CLI_POSIX_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
 import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
 /** Restore ZDOTDIR before user startup; define functions first so .zshenv emulation cannot change their parsing. */
 import { getPosixOmpShellWrapper } from './omp-shell-wrapper'
@@ -44,34 +44,34 @@ export type ZshStartupHookSpec = {
   restores: ZshWrapperRestoreSpec
 }
 
-const AGENT_TEAMS_PATH_RESTORE_BLOCK = `__orca_restore_agent_teams_path() {
-  [[ -n "\${ORCA_AGENT_TEAMS_SHIM_DIR:-}" ]] || return 0
+const AGENT_TEAMS_PATH_RESTORE_BLOCK = `__karas_restore_agent_teams_path() {
+  [[ -n "\${KARAS_AGENT_TEAMS_SHIM_DIR:-}" ]] || return 0
   case "$PATH" in
-    "\${ORCA_AGENT_TEAMS_SHIM_DIR}"|"\${ORCA_AGENT_TEAMS_SHIM_DIR}:"*) return 0 ;;
+    "\${KARAS_AGENT_TEAMS_SHIM_DIR}"|"\${KARAS_AGENT_TEAMS_SHIM_DIR}:"*) return 0 ;;
   esac
-  export PATH="\${ORCA_AGENT_TEAMS_SHIM_DIR}:$PATH"
+  export PATH="\${KARAS_AGENT_TEAMS_SHIM_DIR}:$PATH"
 }
-__orca_restore_agent_teams_path`
+__karas_restore_agent_teams_path`
 
-const OPENCODE_CONFIG_DIR_RESTORE = `[[ -n "\${ORCA_OPENCODE_CONFIG_DIR:-}" ]] && export OPENCODE_CONFIG_DIR="\${ORCA_OPENCODE_CONFIG_DIR}"`
-const MIMOCODE_CONFIG_DIR_RESTORE = `[[ -n "\${ORCA_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="\${ORCA_MIMOCODE_CONFIG_DIR}"`
-const REMOTE_CLI_BIN_DIR_RESTORE = `[[ -n "\${ORCA_REMOTE_CLI_BIN_DIR:-}" ]] && case ":$PATH:" in *:"\${ORCA_REMOTE_CLI_BIN_DIR}":*) ;; *) export PATH="\${ORCA_REMOTE_CLI_BIN_DIR}:$PATH" ;; esac`
+const OPENCODE_CONFIG_DIR_RESTORE = `[[ -n "\${KARAS_OPENCODE_CONFIG_DIR:-}" ]] && export OPENCODE_CONFIG_DIR="\${KARAS_OPENCODE_CONFIG_DIR}"`
+const MIMOCODE_CONFIG_DIR_RESTORE = `[[ -n "\${KARAS_MIMOCODE_CONFIG_DIR:-}" ]] && export MIMOCODE_CONFIG_DIR="\${KARAS_MIMOCODE_CONFIG_DIR}"`
+const REMOTE_CLI_BIN_DIR_RESTORE = `[[ -n "\${KARAS_REMOTE_CLI_BIN_DIR:-}" ]] && case ":$PATH:" in *:"\${KARAS_REMOTE_CLI_BIN_DIR}":*) ;; *) export PATH="\${KARAS_REMOTE_CLI_BIN_DIR}:$PATH" ;; esac`
 const CODEX_HOME_RESTORE = `# Restore the runtime CODEX_HOME after user rc files.
-[[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"`
+[[ -n "\${KARAS_CODEX_HOME:-}" ]] && export CODEX_HOME="\${KARAS_CODEX_HOME}"`
 
-const ZSH_OSC133_FUNCTION_BLOCK = `__orca_osc133_precmd() {
+const ZSH_OSC133_FUNCTION_BLOCK = `__karas_osc133_precmd() {
   local exit_code=$?
-  __orca_cwd_report
-  if [[ -n "\${__orca_in_command:-}" ]]; then
+  __karas_cwd_report
+  if [[ -n "\${__karas_in_command:-}" ]]; then
     builtin printf "\\033]133;D;%s\\007" "$exit_code"
-    builtin unset __orca_in_command
+    builtin unset __karas_in_command
   fi
   builtin printf "\\033]133;A\\007"
 }
-__orca_osc133_preexec() {
+__karas_osc133_preexec() {
   builtin printf "\\033]133;C\\007"
   # Declare explicitly to avoid warn_create_global output above every command.
-  builtin typeset -g __orca_in_command=1
+  builtin typeset -g __karas_in_command=1
 }`
 
 function joinBlocks(blocks: (string | null)[]): string {
@@ -90,7 +90,7 @@ function featureGuard(name: string, body: (string | null)[]): string | null {
   if (blocks.length === 0) {
     return null
   }
-  return `  if __orca_has_feature ${name}; then\n${indentBlock(joinBlocks(blocks).replace(/\n$/, ''), '    ')}\n  fi`
+  return `  if __karas_has_feature ${name}; then\n${indentBlock(joinBlocks(blocks).replace(/\n$/, ''), '    ')}\n  fi`
 }
 
 function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
@@ -109,49 +109,49 @@ function getOverlayRestoreBlocks(spec: ZshStartupHookSpec): (string | null)[] {
 function buildDeferredInit(spec: ZshStartupHookSpec): string {
   // Keep the existing hook position for OSC 133; otherwise remove the one-shot hook without leaving a name behind.
   const permanentPrecmd = spec.osc133CommandMarkers
-    ? `  if __orca_has_feature markers; then
-    precmd_functions=(\${precmd_functions:/__orca_deferred_init/__orca_osc133_precmd})
-    (( \${precmd_functions[(Ie)__orca_osc133_precmd]} )) || precmd_functions+=(__orca_osc133_precmd)
-    preexec_functions=(__orca_osc133_preexec \${preexec_functions[@]})
+    ? `  if __karas_has_feature markers; then
+    precmd_functions=(\${precmd_functions:/__karas_deferred_init/__karas_osc133_precmd})
+    (( \${precmd_functions[(Ie)__karas_osc133_precmd]} )) || precmd_functions+=(__karas_osc133_precmd)
+    preexec_functions=(__karas_osc133_preexec \${preexec_functions[@]})
   else
-    precmd_functions=(\${precmd_functions:#__orca_deferred_init})
+    precmd_functions=(\${precmd_functions:#__karas_deferred_init})
   fi`
-    : `  precmd_functions=(\${precmd_functions:#__orca_deferred_init})`
+    : `  precmd_functions=(\${precmd_functions:#__karas_deferred_init})`
   const lineInitRegistration = spec.startupCommandDelivery
-    ? `  if __orca_has_feature ready || __orca_has_feature startup; then
-    __orca_emit_ready_marker=""
-    __orca_has_feature ready && __orca_emit_ready_marker=1
+    ? `  if __karas_has_feature ready || __karas_has_feature startup; then
+    __karas_emit_ready_marker=""
+    __karas_has_feature ready && __karas_emit_ready_marker=1
 ${indentBlock(getZshShellReadyMarkerRegistrationBlock(spec.readyMarkerEscaped, true), '    ')}
   fi`
     : featureGuard('ready', [
         indentBlock(getZshShellReadyMarkerRegistrationBlock(spec.readyMarkerEscaped), '')
       ])
 
-  return `__orca_deferred_init() {
+  return `__karas_deferred_init() {
   # Reset user options: NO_UNSET can abort hooks and KSH_ARRAYS breaks the feature lookup.
   builtin emulate -L zsh
   # Startup files can invoke prompt hooks or nested editors before initialization ends.
   [[ ":$ZSH_EVAL_CONTEXT:" == *:file:* ]] && return 0
-  (( $+_orca_deferred_init_done )) && return 0
-  builtin typeset -g _orca_deferred_init_done=1
+  (( $+_karas_deferred_init_done )) && return 0
+  builtin typeset -g _karas_deferred_init_done=1
   builtin typeset -g precmd_functions
 ${ZSH_DEFERRED_LINE_INIT_RETIRE_BLOCK}
 ${permanentPrecmd}
-  if ! __orca_has_feature markers; then
-    precmd_functions=(__orca_cwd_report \${precmd_functions:#__orca_cwd_report})
-    __orca_cwd_report
+  if ! __karas_has_feature markers; then
+    precmd_functions=(__karas_cwd_report \${precmd_functions:#__karas_cwd_report})
+    __karas_cwd_report
   fi
 ${joinBlocks([
   spec.restores.managedWslCli ? indentBlock(WSL_MANAGED_CLI_PATH_RESTORE, '  ') : null,
-  indentBlock(ORCA_CLI_POSIX_PATH_RESTORE, '  ').replace(/\n$/, ''),
+  indentBlock(KARAS_CLI_POSIX_PATH_RESTORE, '  ').replace(/\n$/, ''),
   featureGuard('overlay', getOverlayRestoreBlocks(spec)),
   // A system-default Codex home has no overlay key, but still needs the launch preflight.
   indentBlock(getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction(), '  ').replace(
     /\n$/,
     ''
   ),
-  `  if [[ -n "\${_orca_histfile:-}" ]]; then
-    HISTFILE="$_orca_histfile"
+  `  if [[ -n "\${_karas_histfile:-}" ]]; then
+    HISTFILE="$_karas_histfile"
   fi`,
   lineInitRegistration,
   ZSH_WSL_SHELL_EXIT_MARKER_REGISTRATION
@@ -159,11 +159,11 @@ ${joinBlocks([
 ${
   spec.osc133CommandMarkers
     ? `  # The permanent hook was added during this sweep; run it now so the first prompt gets its mark.
-  __orca_has_feature markers && __orca_osc133_precmd\n`
+  __karas_has_feature markers && __karas_osc133_precmd\n`
     : ''
-}  builtin unset _orca_shell_features _orca_histfile
+}  builtin unset _karas_shell_features _karas_histfile
 ${ZSH_DEFERRED_LINE_INIT_CLEANUP_BLOCK}
-  builtin unfunction __orca_deferred_init __orca_has_feature __orca_arm_deferred_line_init
+  builtin unfunction __karas_deferred_init __karas_has_feature __karas_arm_deferred_line_init
 }`
 }
 

@@ -47,7 +47,7 @@ describe('Topic status notes', () => {
   it('introduces a new Topic once, then says nothing while nothing changes', () => {
     const first = take()
     expect(first).toContain('# Release')
-    expect(first).toContain('orca topic post')
+    expect(first).toContain('karas topic post')
     expect(take()).toBeNull()
     bar.personSpoke(ME)
     expect(take()).toBeNull()
@@ -80,7 +80,7 @@ describe('Topic status notes', () => {
     expect(take()).toBeNull()
     post()
     bar.forgot(ME)
-    expect(take()).toContain('orca topic post')
+    expect(take()).toContain('karas topic post')
   })
 
   it('names at most eight posts and points at the rest', () => {
@@ -91,7 +91,7 @@ describe('Topic status notes', () => {
     bar.personSpoke(ME)
     const note = take()!
     expect(note.match(/^ {2}- #/gm)).toHaveLength(8)
-    expect(note).toContain(`(4 more: orca topic read ${topicId})`)
+    expect(note).toContain(`(4 more: karas topic read ${topicId})`)
   })
 
   it('keeps a note it was not given: nothing is marked told until commit', () => {

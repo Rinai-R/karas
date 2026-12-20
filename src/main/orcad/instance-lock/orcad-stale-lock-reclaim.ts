@@ -7,13 +7,13 @@ import { join } from 'node:path'
 import process from 'node:process'
 import {
   acquireOrcadInstanceLock,
-  ORCAD_LOCK_FILE_NAME,
+  KARASD_LOCK_FILE_NAME,
   type OrcadInstanceLockHooks
 } from './orcad-instance-lock'
 import { parseOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
 import { readBoundedLockFile } from './orcad-instance-lock-reclaim'
 import { orcadLockHolderLocality } from './orcad-lock-holder-locality'
-import { ORCAD_LOCK_FRESH_MS, orcadLockPeer, orcadLockSelf } from './orcad-lock-clone-machine'
+import { KARASD_LOCK_FRESH_MS, orcadLockPeer, orcadLockSelf } from './orcad-lock-clone-machine'
 import { orcadDataRootIsOnLocalDisk } from './orcad-data-root-locality'
 import { readOrcadProcessIncarnation } from './orcad-process-start-time'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
@@ -25,10 +25,10 @@ import {
   runtimeSocketDirs
 } from '../../runtime/rpc/server/runtime-rpc-socket-metadata'
 import {
-  ORCAD_RECLAIM_STALE_LOCK_FLAG,
-  ORCAD_STALE_LOCK_DATA_ROOT_FLAG,
-  ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG,
-  ORCAD_STALE_LOCK_RECLAIM_EXIT_CODES,
+  KARASD_RECLAIM_STALE_LOCK_FLAG,
+  KARASD_STALE_LOCK_DATA_ROOT_FLAG,
+  KARASD_STALE_LOCK_EXPECT_NONCE_FLAG,
+  KARASD_STALE_LOCK_RECLAIM_EXIT_CODES,
   type OrcadReclaimHintRuntime,
   type OrcadStaleLockEvidence,
   type OrcadStaleLockReclaimStatus
@@ -67,14 +67,14 @@ export async function reclaimStaleOrcadInstanceLock(
   },
   hooks: OrcadStaleLockReclaimHooks = {}
 ): Promise<OrcadStaleLockReclaimResult> {
-  const lockPath = join(dataRoot, ORCAD_LOCK_FILE_NAME)
+  const lockPath = join(dataRoot, KARASD_LOCK_FILE_NAME)
   const result = (
     status: OrcadStaleLockReclaimStatus,
     message: string,
     evidence?: OrcadStaleLockEvidence
   ): OrcadStaleLockReclaimResult => ({
     status,
-    exitCode: ORCAD_STALE_LOCK_RECLAIM_EXIT_CODES[status],
+    exitCode: KARASD_STALE_LOCK_RECLAIM_EXIT_CODES[status],
     lockPath,
     message,
     ...(evidence ? { evidence } : {})
@@ -85,8 +85,8 @@ export async function reclaimStaleOrcadInstanceLock(
     return lockIsAbsent(lockPath)
       ? result(
           'none',
-          `No orcad instance lock at ${lockPath}. If a start reported a lock in another data ` +
-            `root, re-run with ${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} and the directory it named.`
+          `No karasd instance lock at ${lockPath}. If a start reported a lock in another data ` +
+            `root, re-run with ${KARASD_STALE_LOCK_DATA_ROOT_FLAG} and the directory it named.`
         )
       : result('refused', `The lock ${lockPath} cannot be read. Check it by hand.`)
   }
@@ -104,7 +104,7 @@ export async function reclaimStaleOrcadInstanceLock(
   }
   const { evidence } = checked
   const found =
-    `${holder.role === 'desktop' ? 'The Orca desktop app' : 'orcad'} pid ${evidence.pid} on ` +
+    `${holder.role === 'desktop' ? 'The Karas desktop app' : 'karasd'} pid ${evidence.pid} on ` +
     `host ${evidence.host} took ${lockPath} ${evidence.ageMinutes} minutes ago, in boot ` +
     `${evidence.bootId} (this machine is now in boot ${evidence.currentBootId}), and nothing ` +
     'answers on this machine at its endpoints. The host name and boot checks cannot rule out ' +
@@ -112,7 +112,7 @@ export async function reclaimStaleOrcadInstanceLock(
   if (!options.yes) {
     return result(
       'eligible',
-      `${found}\nMake sure no other machine sharing this home runs Orca for this profile, then ` +
+      `${found}\nMake sure no other machine sharing this home runs Karas for this profile, then ` +
         'run the same command again with --yes added.',
       evidence
     )
@@ -131,7 +131,7 @@ export async function reclaimStaleOrcadInstanceLock(
   } catch (error) {
     return result('refused', error instanceof Error ? error.message : String(error), evidence)
   }
-  return result('reclaimed', `${found}\nReclaimed ${lockPath}. Orca can start now.`, evidence)
+  return result('reclaimed', `${found}\nReclaimed ${lockPath}. Karas can start now.`, evidence)
 }
 
 async function checkStaleLock(
@@ -163,7 +163,7 @@ async function checkStaleLock(
   const host = (hooks.hostname ?? hostname)()
   if (!holder.host) {
     return {
-      refusal: 'The lock does not record which host wrote it (an older orcad wrote it).'
+      refusal: 'The lock does not record which host wrote it (an older karasd wrote it).'
     }
   }
   if (holder.host !== host) {
@@ -174,8 +174,8 @@ async function checkStaleLock(
   }
   const now = (hooks.now ?? Date.now)()
   const writtenMs = Math.max(Date.parse(holder.acquiredAt), statOrNull(lockPath)?.mtimeMs ?? now)
-  if (!(now - writtenMs >= ORCAD_LOCK_FRESH_MS)) {
-    return { refusal: `The lock is less than ${ORCAD_LOCK_FRESH_MS / 60_000} minutes old.` }
+  if (!(now - writtenMs >= KARASD_LOCK_FRESH_MS)) {
+    return { refusal: `The lock is less than ${KARASD_LOCK_FRESH_MS / 60_000} minutes old.` }
   }
   const endpoints = await holderEndpoints(dataRoot, holder.pid)
   if (!endpoints) {
@@ -290,14 +290,14 @@ export function printOrcadStaleLockReclaimResult(
 export async function runOrcadStaleLockReclaimCommandAndExit(argv: string[]): Promise<never> {
   const args = argv.slice(1)
   const json = args.includes('--json')
-  const valueFlags = [ORCAD_STALE_LOCK_DATA_ROOT_FLAG, ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG]
+  const valueFlags = [KARASD_STALE_LOCK_DATA_ROOT_FLAG, KARASD_STALE_LOCK_EXPECT_NONCE_FLAG]
   const valueIndexes = valueFlags.map((flag) => args.indexOf(flag)).filter((index) => index !== -1)
   const valueOf = (flag: string): string | undefined => {
     const index = args.indexOf(flag)
     return index === -1 ? undefined : (args[index + 1] ?? '')
   }
-  const dataRoot = valueOf(ORCAD_STALE_LOCK_DATA_ROOT_FLAG) ?? resolveUserDataPath()
-  const expectNonce = valueOf(ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG)
+  const dataRoot = valueOf(KARASD_STALE_LOCK_DATA_ROOT_FLAG) ?? resolveUserDataPath()
+  const expectNonce = valueOf(KARASD_STALE_LOCK_EXPECT_NONCE_FLAG)
   const unknown = args.filter(
     (arg, index) =>
       !['--yes', '--json', ...valueFlags].includes(arg) && !valueIndexes.includes(index - 1)
@@ -307,9 +307,9 @@ export async function runOrcadStaleLockReclaimCommandAndExit(argv: string[]): Pr
     value !== undefined && (!value.trim() || value.startsWith('-'))
   if (!dataRoot || badValue(dataRoot) || badValue(expectNonce) || unknown.length) {
     console.error(
-      `Usage: orcad ${ORCAD_RECLAIM_STALE_LOCK_FLAG} [${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} <dir>] [${ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG} <nonce>] [--yes] [--json]`
+      `Usage: karasd ${KARASD_RECLAIM_STALE_LOCK_FLAG} [${KARASD_STALE_LOCK_DATA_ROOT_FLAG} <dir>] [${KARASD_STALE_LOCK_EXPECT_NONCE_FLAG} <nonce>] [--yes] [--json]`
     )
-    process.exit(ORCAD_STALE_LOCK_RECLAIM_EXIT_CODES.refused)
+    process.exit(KARASD_STALE_LOCK_RECLAIM_EXIT_CODES.refused)
   }
   const result = await reclaimStaleOrcadInstanceLock(dataRoot, {
     yes: args.includes('--yes'),

@@ -1,19 +1,19 @@
-/** Stop files reach only the watching orcad; signals from stale PID records could stop an unrelated reused process. */
+/** Stop files reach only the watching karasd; signals from stale PID records could stop an unrelated reused process. */
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { openEnum } from '../../validation/zod-salvage'
 
 /** Plain request in the slot directory: the same graceful stop as SIGTERM. */
-export const ORCAD_STOP_REQUEST_FILENAME = '.orcad-stop-request'
+export const KARASD_STOP_REQUEST_FILENAME = '.karasd-stop-request'
 /** Prefix of an instance-bound request in the data root; older listeners never match it. */
-export const ORCAD_MANAGED_STOP_REQUEST_PREFIX = '.orcad-managed-stop-request'
-export const ORCAD_MANAGED_STOP_REQUEST_MAX_BYTES = 32 * 1024
-export const ORCAD_STOP_RECEIPTS_DIRNAME = 'orcad-stop-receipts'
-export const ORCAD_COMPLETE_MANAGED_STOP_FLAG = '--complete-managed-stop'
+export const KARASD_MANAGED_STOP_REQUEST_PREFIX = '.karasd-managed-stop-request'
+export const KARASD_MANAGED_STOP_REQUEST_MAX_BYTES = 32 * 1024
+export const KARASD_STOP_RECEIPTS_DIRNAME = 'karasd-stop-receipts'
+export const KARASD_COMPLETE_MANAGED_STOP_FLAG = '--complete-managed-stop'
 /** Names a staged request file instead of inline JSON; Windows hosts never put the JSON on argv. */
-export const ORCAD_MANAGED_STOP_REQUEST_FILE_FLAG = '--request-file'
+export const KARASD_MANAGED_STOP_REQUEST_FILE_FLAG = '--request-file'
 
-/** One orcad process: its PID, start time, and the instance lock record it published. */
+/** One karasd process: its PID, start time, and the instance lock record it published. */
 export const OrcadManagedStopInstanceSchema = lazyZodSchema(() =>
   z.object({
     pid: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
@@ -54,7 +54,7 @@ export function orcadManagedStopRequestKey(request: OrcadManagedStopRequest): st
   const { linuxStartTicks: _ticks, bootId: _bootId, ...bound } = instance
   return JSON.stringify({ ...rest, instance: bound })
 }
-/** What a stopping orcad must match before a managed request may stop it. */
+/** What a stopping karasd must match before a managed request may stop it. */
 export type OrcadManagedStopContext = Omit<
   OrcadManagedStopRequest,
   'schemaVersion' | 'transactionId' | 'admissionDeadline'
@@ -73,7 +73,7 @@ export const OrcadDaemonRetirementVerdictSchema = lazyZodSchema(() => z.enum(RET
 export const OrcadManagedStopCompletionSchema = lazyZodSchema(() =>
   z.object({
     ...OrcadManagedStopRequestSchema.shape,
-    kind: z.literal('orcad_managed_stop_completion'),
+    kind: z.literal('karasd_managed_stop_completion'),
     verdict: openEnum(STOP_VERDICTS, 'unverifiable'),
     receiptPersisted: z.boolean(),
     /** For a request that asked to retire the daemon, the outcome its receipt recorded. */
@@ -81,11 +81,11 @@ export const OrcadManagedStopCompletionSchema = lazyZodSchema(() =>
   })
 )
 
-/** What the stopping orcad observed about its daemon, written before it exits. */
+/** What the stopping karasd observed about its daemon, written before it exits. */
 export const OrcadDaemonRetirementRecordSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(1),
-    kind: z.literal('orcad_managed_stop_retirement'),
+    kind: z.literal('karasd_managed_stop_retirement'),
     request: OrcadManagedStopRequestSchema,
     retirement: OrcadDaemonRetirementVerdictSchema,
     liveSessions: z.number().int().nonnegative().nullable(),
@@ -96,7 +96,7 @@ export const OrcadDaemonRetirementRecordSchema = lazyZodSchema(() =>
 export const OrcadCompletedStopReceiptSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(1),
-    kind: z.literal('orcad_managed_stop_completed'),
+    kind: z.literal('karasd_managed_stop_completed'),
     request: OrcadManagedStopRequestSchema,
     exitedAt: z.iso.datetime({ offset: true }),
     /** Present only when the request asked to retire the daemon. */
@@ -110,25 +110,25 @@ export type OrcadCompletedStopReceipt = z.infer<typeof OrcadCompletedStopReceipt
 export type OrcadDaemonRetirementVerdict = z.infer<typeof OrcadDaemonRetirementVerdictSchema>
 export type OrcadDaemonRetirementRecord = z.infer<typeof OrcadDaemonRetirementRecordSchema>
 
-export const ORCAD_CANCEL_MANAGED_STOP_FLAG = '--cancel-managed-stop'
+export const KARASD_CANCEL_MANAGED_STOP_FLAG = '--cancel-managed-stop'
 /** Readiness `health.stopRequests`: this build consumes stop files and both commands above. */
-export const ORCAD_STOP_REQUESTS_CAPABILITY = 1
+export const KARASD_STOP_REQUESTS_CAPABILITY = 1
 
-/** Exclusive per-transaction creation ensures only orcad dispatch or client cancellation can win. */
+/** Exclusive per-transaction creation ensures only karasd dispatch or client cancellation can win. */
 export const OrcadManagedStopDecisionSchema = lazyZodSchema(() =>
   z.strictObject({
     schemaVersion: z.literal(1),
-    kind: z.literal('orcad_managed_stop_decision'),
+    kind: z.literal('karasd_managed_stop_decision'),
     request: OrcadManagedStopRequestSchema,
     decision: z.enum(['dispatched', 'canceled'])
   })
 )
 
-/** `dispatched` means orcad already acted on the request; the caller must await its exit. */
+/** `dispatched` means karasd already acted on the request; the caller must await its exit. */
 export const OrcadManagedStopCancellationSchema = lazyZodSchema(() =>
   z.object({
     ...OrcadManagedStopRequestSchema.shape,
-    kind: z.literal('orcad_managed_stop_cancellation'),
+    kind: z.literal('karasd_managed_stop_cancellation'),
     // Unknown degrades to `dispatched`: the caller then awaits exit rather than assume a cancel.
     outcome: openEnum(['canceled', 'dispatched'], 'dispatched')
   })

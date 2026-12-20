@@ -37,7 +37,7 @@ function createSenderEvent(
     mainFrame,
     isDestroyed: () => options.destroyed ?? false,
     getType: () => options.type ?? 'window',
-    getURL: () => 'file:///orca/index.html'
+    getURL: () => 'file:///karas/index.html'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only sender and senderFrame read by isFullTrustUIRendererMainFrame.
   return {
@@ -75,7 +75,7 @@ describe('orcaProfiles account deletion IPC security boundary', () => {
         id: TRUSTED_WEB_CONTENTS_ID,
         isDestroyed: () => false,
         getType: () => 'window' as const,
-        getURL: () => 'file:///orca/index.html'
+        getURL: () => 'file:///karas/index.html'
       })
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: registry reads only lifecycle methods and webContents on the registered window.

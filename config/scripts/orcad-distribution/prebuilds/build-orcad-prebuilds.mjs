@@ -18,8 +18,8 @@ import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import {
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_SLOT_FILE
+  KARASD_PROVIDER_EXEC_SLOT_FILE,
+  KARASD_TERMINAL_HOST_SLOT_FILE
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { buildOrcaTerminalHost } from '../../native-build/build-orca-terminal-host.mjs'
 import { buildProviderExec } from '../../native-build/posix/build-provider-exec.mjs'
@@ -45,10 +45,10 @@ import { ensurePinnedNodeExecutable, preparePinnedNodeDir } from './pinned-node-
 
 const require = createRequire(import.meta.url)
 const ROOT = join(import.meta.dirname, '../../..', '..')
-// Why outside out/orcad: build:orcad wipes that directory and copies its target's slot from here.
-export const ORCAD_PREBUILDS_DIR = join(ROOT, 'out', 'orcad-prebuilds')
-const PREBUILDS_DIR = ORCAD_PREBUILDS_DIR
-const WORK_DIR = join(ROOT, 'out', 'orcad-prebuild-work')
+// Why outside out/karasd: build:karasd wipes that directory and copies its target's slot from here.
+export const KARASD_PREBUILDS_DIR = join(ROOT, 'out', 'karasd-prebuilds')
+const PREBUILDS_DIR = KARASD_PREBUILDS_DIR
+const WORK_DIR = join(ROOT, 'out', 'karasd-prebuild-work')
 
 /** Every slot a shipped matrix must fill. The single source of truth for the matrix. */
 export const MATRIX_SLOTS = [
@@ -116,7 +116,7 @@ export function assertNodePtyPatchApplied(nodePtyDir) {
   if (missing.length > 0) {
     throw new Error(
       [
-        '[orcad-prebuilds] refusing to build: config/patches/node-pty@1.1.0.patch is not applied.',
+        '[karasd-prebuilds] refusing to build: config/patches/node-pty@1.1.0.patch is not applied.',
         ...missing.map((line) => `  - ${line}`),
         'A prebuilt compiled without it will not load on Ubuntu 20.04 (#9902).',
         'Run `pnpm install` to apply patches.'
@@ -134,14 +134,14 @@ export function bindingGypForLibc(bindingGyp, libc) {
   }
   if (!bindingGyp.includes(GLIBC_DT_NEEDED_LDFLAG)) {
     throw new Error(
-      '[orcad-prebuilds] binding.gyp no longer carries the glibc ldflag this build strips on musl'
+      '[karasd-prebuilds] binding.gyp no longer carries the glibc ldflag this build strips on musl'
     )
   }
   return bindingGyp.replace(GLIBC_DT_NEEDED_LDFLAG, '')
 }
 
 const GLIBC_SYMVER_GUARD =
-  '#if defined(__linux__)\n#  if defined(__x86_64__)\n#    define ORCA_GLIBC_COMPAT_VERSION'
+  '#if defined(__linux__)\n#  if defined(__x86_64__)\n#    define KARAS_GLIBC_COMPAT_VERSION'
 
 // Guard GLIBC symbol pins: musl has no versioned GLIBC symbols and never defines __GLIBC__.
 export function ptySourceForLibc(ptySource, libc) {
@@ -150,7 +150,7 @@ export function ptySourceForLibc(ptySource, libc) {
   }
   if (!ptySource.includes(GLIBC_SYMVER_GUARD)) {
     throw new Error(
-      '[orcad-prebuilds] pty.cc no longer carries the glibc .symver guard this build scopes on musl'
+      '[karasd-prebuilds] pty.cc no longer carries the glibc .symver guard this build scopes on musl'
     )
   }
   return ptySource.replace(
@@ -190,7 +190,7 @@ async function compileNodePty(sourceDir, slot) {
   const nodeDir = await preparePinnedNodeDir({ target: slot, workDir: join(workDir, 'nodedir') })
 
   console.log(
-    `[orcad-prebuilds] compiling patched node-pty for ${slot} against Node ${NODE_RUNTIME_PIN.version} headers, N-API ${SLOT_NAPI_VERSION} ...`
+    `[karasd-prebuilds] compiling patched node-pty for ${slot} against Node ${NODE_RUNTIME_PIN.version} headers, N-API ${SLOT_NAPI_VERSION} ...`
   )
   const buildDir = await nodeGypRebuild({
     stagedDir,
@@ -214,13 +214,13 @@ function requireSlots(slots) {
   const problems = findSlotProblems(readManifest(PREBUILDS_DIR), PREBUILDS_DIR, slots)
   if (problems.length > 0) {
     console.error(
-      `[orcad-prebuilds] matrix incomplete:\n${problems.map((p) => `  - ${p}`).join('\n')}\n` +
+      `[karasd-prebuilds] matrix incomplete:\n${problems.map((p) => `  - ${p}`).join('\n')}\n` +
         'Hosts on those slots fall back to a source build and need a C/C++ toolchain.'
     )
     process.exitCode = 1
     return
   }
-  console.log(`[orcad-prebuilds] verified ${slots.length} slot(s): ${slots.join(', ')}`)
+  console.log(`[karasd-prebuilds] verified ${slots.length} slot(s): ${slots.join(', ')}`)
 }
 
 // Always gate Linux architecture; apply glibc/libstdc++ floors only to glibc slots.
@@ -231,7 +231,7 @@ function linuxSlotRecord(slot, slotDir, libc) {
       const violation = floor.findArchViolation(binary, process.arch, slotDir)
       if (violation) {
         throw new Error(
-          `[orcad-prebuilds] ${binary} is ${violation.actual}, expected ${process.arch}`
+          `[karasd-prebuilds] ${binary} is ${violation.actual}, expected ${process.arch}`
         )
       }
     }
@@ -250,7 +250,7 @@ function linuxSlotRecord(slot, slotDir, libc) {
       )
       if (shared.length > 0) {
         throw new Error(
-          `[orcad-prebuilds] ${binary} needs ${shared.join(', ')}; the ${slot} slot must link its C++ runtime statically`
+          `[karasd-prebuilds] ${binary} needs ${shared.join(', ')}; the ${slot} slot must link its C++ runtime statically`
         )
       }
     }
@@ -272,14 +272,14 @@ async function build() {
     : []
   // Compiled here, with the slot's own toolchain, so it meets the same libc floor as its addons.
   const providerExec = slotNeedsProviderExec(slot)
-    ? [[ORCAD_PROVIDER_EXEC_SLOT_FILE, buildProviderExec({ target: slot })]]
+    ? [[KARASD_PROVIDER_EXEC_SLOT_FILE, buildProviderExec({ target: slot })]]
     : []
   const terminalHost = slotNeedsTerminalHost(slot)
     ? [
         [
-          ORCAD_TERMINAL_HOST_SLOT_FILE,
+          KARASD_TERMINAL_HOST_SLOT_FILE,
           buildOrcaTerminalHost(
-            join(ROOT, 'native', 'orca-terminal-host', '.build', slot, 'orca-terminal-host'),
+            join(ROOT, 'native', 'karas-terminal-host', '.build', slot, 'karas-terminal-host'),
             process.arch,
             { glibcFloor: 'server' }
           )
@@ -304,7 +304,7 @@ async function build() {
     ...terminalHost
   ]) {
     if (!existsSync(source)) {
-      throw new Error(`[orcad-prebuilds] ${slot} needs ${relative}, but ${source} is missing`)
+      throw new Error(`[karasd-prebuilds] ${slot} needs ${relative}, but ${source} is missing`)
     }
     const destination = join(slotDir, ...relative.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
@@ -314,11 +314,11 @@ async function build() {
       const newer = findPostBaselineNodeApiNames(readFileSync(destination))
       if (newer.length > 0) {
         throw new Error(
-          `[orcad-prebuilds] ${slot}/${relative} imports ${newer.join(', ')}, above N-API ${SLOT_NAPI_VERSION}; host Node 18 could not load it`
+          `[karasd-prebuilds] ${slot}/${relative} imports ${newer.join(', ')}, above N-API ${SLOT_NAPI_VERSION}; host Node 18 could not load it`
         )
       }
     }
-    console.log(`[orcad-prebuilds] stored ${slot}/${relative}`)
+    console.log(`[karasd-prebuilds] stored ${slot}/${relative}`)
   }
 
   const libc = detectLibc()
@@ -343,7 +343,7 @@ async function build() {
   writeFileSync(`${manifestPath}.${process.pid}.tmp`, `${JSON.stringify(manifest, null, 2)}\n`)
   renameSync(`${manifestPath}.${process.pid}.tmp`, manifestPath)
   console.log(
-    `[orcad-prebuilds] manifest: node-pty ${manifest.version}, N-API ${manifest.napi}, ` +
+    `[karasd-prebuilds] manifest: node-pty ${manifest.version}, N-API ${manifest.napi}, ` +
       `slots ${Object.keys(manifest.slots).join(', ')}`
   )
 }

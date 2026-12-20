@@ -121,7 +121,7 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
     await settled()
     expect(wake).toHaveBeenCalledTimes(3)
     db.markAsRead([first.id, beyondBatch.id, ...burst.map((message) => message.id)], {
-      kind: 'orca'
+      kind: 'karas'
     })
     const second = db.insertMessage({ runId: run.id, from: 'worker', to: mailbox, subject: 'more' })
     sleeping = { ...record, restoreOnTabOpenOnly: true }
@@ -152,7 +152,7 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
     await settled()
     expect(wake).toHaveBeenCalledTimes(5)
 
-    db.markAsRead([second.id], { kind: 'orca' })
+    db.markAsRead([second.id], { kind: 'karas' })
     const third = db.insertMessage({
       runId: run.id,
       from: 'worker',
@@ -163,7 +163,7 @@ it('wakes only the automatic sleeper owed deliverable mail, coalesces it, and re
       releaseSleep = resolve
     })
     delivery.request(mailbox)
-    db.markAsRead([third.id], { kind: 'orca' })
+    db.markAsRead([third.id], { kind: 'karas' })
     releaseSleep()
     await settled()
     expect(wake).toHaveBeenCalledTimes(5)
@@ -216,7 +216,7 @@ it('holds manual Sleep through the sender receipt and keeps its bell until mail 
       recipient: mailbox
     })
     expect(heldWorkspaces(bell)).toEqual(['folder:workspace'])
-    db.markAsRead([message.id], { kind: 'orca' })
+    db.markAsRead([message.id], { kind: 'karas' })
     runtime.withdrawStaleChatMail([mailbox])
     await settled()
     expect(heldWorkspaces(bell)).toEqual([])
@@ -266,7 +266,7 @@ it('suppresses a definitively confirmed late wake only for its obligation and re
     delivery.request(mailbox)
     await settled()
     expect(wake).toHaveBeenCalledTimes(1)
-    db.markAsRead([message.id], { kind: 'orca' })
+    db.markAsRead([message.id], { kind: 'karas' })
     delivery.refresh(mailbox)
     expect(delivery.failedToWake(retained)).toBe(false)
     expect(delivery.heldWorktrees()).toEqual([])
@@ -288,7 +288,7 @@ it('suppresses a definitively confirmed late wake only for its obligation and re
       })
       delivery.request(handle)
       await settled()
-      db.markAsRead([row.id], { kind: 'orca' })
+      db.markAsRead([row.id], { kind: 'karas' })
       delivery.refresh(handle)
     }
     expect(wake).toHaveBeenCalledTimes(21)
@@ -429,7 +429,7 @@ it('clears the original workspace hold and custody when another terminal replies
     })
     expect(heldWorkspaces(bell)).toEqual(['folder:workspace'])
     db.db.exec('BEGIN IMMEDIATE')
-    db.markAsRead([original.id], { kind: 'orca' })
+    db.markAsRead([original.id], { kind: 'karas' })
     db.db.exec('ROLLBACK')
     await settled()
     expect(await runtime.readSleepingMailHold(mailbox)).not.toBeNull()

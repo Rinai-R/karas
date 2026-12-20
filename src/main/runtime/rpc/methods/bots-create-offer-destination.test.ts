@@ -222,7 +222,7 @@ describe('a bot offering to create on a paired server', () => {
     expect(await offer({ on: alias })).toMatchObject({ ok: true, result: { offered: true } })
     const body = savedStatus()
     expect(body.providerFrame).toMatchObject({
-      provider: 'orca',
+      provider: 'karas',
       kind: 'bot-create-offer:destination.v1',
       payload: { truncated: false }
     })
@@ -245,7 +245,7 @@ describe('a bot offering to create on a paired server', () => {
     ['ambiguous', { ambiguous: true }, alias, /ambiguous/i],
     ['unavailable', { unavailable: true }, alias, /unavailable/i],
     ['older', { old: true }, alias, /support.*bot creation/i],
-    ['missing the name check', { legacyNameCheck: true }, alias, /update Orca/i],
+    ['missing the name check', { legacyNameCheck: true }, alias, /update Karas/i],
     ['replaced', { replace: true }, alias, /pairing.*changed/i],
     ['disabled', { off: true }, alias, /bots.*turned off/i],
     ['without the agent', { unavailableAgent: true }, alias, /cannot run/i],

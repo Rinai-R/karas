@@ -26,7 +26,7 @@ function meta(instanceId: string): WorktreeMeta {
 }
 
 it('reports the real branch and workspace name from a cold worktree cache', async () => {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-reference-cold-')))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'karas-reference-cold-')))
   onTestFinished(() => removeTempDirs([root]))
   const main = join(root, 'repo')
   const linked = join(root, 'b2')

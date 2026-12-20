@@ -13,7 +13,7 @@ afterEach(() => {
 })
 
 function tempRoot() {
-  const root = mkdtempSync(join(tmpdir(), 'orcad-windows-registry-'))
+  const root = mkdtempSync(join(tmpdir(), 'karasd-windows-registry-'))
   roots.push(root)
   mkdirSync(join(root, 'out'))
   return root

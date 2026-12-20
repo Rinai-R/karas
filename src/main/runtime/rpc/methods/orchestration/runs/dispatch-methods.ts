@@ -277,8 +277,8 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         }
         const workerHandle = ctx?.assignee_handle ?? 'worker'
         // Only a pre-dispatch preview may use the inspecting caller as a stand-in.
-        const coordinatorHandle = ctx?.creator_orca_session_id
-          ? formatOrcaSessionAddress(ctx.creator_orca_session_id)
+        const coordinatorHandle = ctx?.creator_karas_session_id
+          ? formatOrcaSessionAddress(ctx.creator_karas_session_id)
           : orcaSessionIdOrHandle((ctx ? ctx.creator_handle : params.from) ?? 'coordinator', db)
         const preamble = buildDispatchPreamble({
           taskId: task.id,

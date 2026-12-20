@@ -96,10 +96,10 @@ it('keeps publishing usage after a quit is cancelled', async () => {
 })
 
 it('clears any pending dev relaunch request file when quit is aborted', async () => {
-  const scratch = mkdtempSync(join(tmpdir(), 'orca-abort-quit-relaunch-'))
+  const scratch = mkdtempSync(join(tmpdir(), 'karas-abort-quit-relaunch-'))
   const requestPath = join(scratch, 'dev-relaunch.json')
   writeFileSync(requestPath, '{"version":1,"args":null}')
-  vi.stubEnv('ORCA_DEV_RELAUNCH_REQUEST_PATH', requestPath)
+  vi.stubEnv('KARAS_DEV_RELAUNCH_REQUEST_PATH', requestPath)
   try {
     abortMainProcessQuit()
     await flushPendingDevRelaunchRequest()

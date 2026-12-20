@@ -10,16 +10,16 @@ const root = join(import.meta.dirname, '../../..', '..')
 const require = createRequire(import.meta.url)
 // require avoids MODULE_TYPELESS_PACKAGE_JSON from ESM-importing TS under typeless package.json.
 const {
-  ORCAD_SERVER_ENTRY_FILENAME
+  KARASD_SERVER_ENTRY_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
 const { darkBuildDefines } = require('../../../dark-build-switches.cjs')
 
-export const ORCAD_ENTRY_POINT = 'src/main/orcad/main.ts'
-export const ORCAD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
-export const ORCAD_SERVER_BUILD_TARGET = 'node24'
-// Host entry points must load before Orca selects its bundled runtime.
-const ORCAD_COMPAT_BUILD_TARGET = 'node18'
-export const ORCAD_CHILD_ENTRY_POINTS = {
+export const KARASD_ENTRY_POINT = 'src/main/orcad/main.ts'
+export const KARASD_LAUNCHER_ENTRY_POINT = 'src/main/orcad/launcher.ts'
+export const KARASD_SERVER_BUILD_TARGET = 'node24'
+// Host entry points must load before Karas selects its bundled runtime.
+const KARASD_COMPAT_BUILD_TARGET = 'node18'
+export const KARASD_CHILD_ENTRY_POINTS = {
   environmentStore:
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
   watcher: 'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts',
@@ -61,28 +61,28 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
 }
 
-/** Each child ships flat beside orcad.js under its source basename; the runtime resolvers look there. */
+/** Each child ships flat beside karasd.js under its source basename; the runtime resolvers look there. */
 export function orcadChildOutputFilename(entryPoint) {
   return basename(entryPoint).replace(/\.ts$/, '.js')
 }
 
-export const ORCAD_EXTERNAL_MODULES = ['electron', 'node-pty', '@parcel/watcher', 'fsevents']
+export const KARASD_EXTERNAL_MODULES = ['electron', 'node-pty', '@parcel/watcher', 'fsevents']
 
 // Bundled ESM resolves from the deployed bundle, like CommonJS __filename.
-// Shipped orcad builds always fold e2e-only paths away; E2E builds pass ORCA_E2E_BUILD=1 without a release identity.
-const ORCAD_BUILD_MODE =
-  process.env.ORCA_E2E_BUILD === '1' && !process.env.ORCA_BUILD_IDENTITY ? 'e2e' : 'production'
+// Shipped karasd builds always fold e2e-only paths away; E2E builds pass KARAS_E2E_BUILD=1 without a release identity.
+const KARASD_BUILD_MODE =
+  process.env.KARAS_E2E_BUILD === '1' && !process.env.KARAS_BUILD_IDENTITY ? 'e2e' : 'production'
 
-export const ORCAD_COMMONJS_MODULE_OPTIONS = {
+export const KARASD_COMMONJS_MODULE_OPTIONS = {
   banner: {
     js: 'var __orcadModuleUrl = require("node:url").pathToFileURL(__filename).href;'
   },
   define: {
     'import.meta.url': '__orcadModuleUrl',
-    'import.meta.env.MODE': JSON.stringify(ORCAD_BUILD_MODE),
+    'import.meta.env.MODE': JSON.stringify(KARASD_BUILD_MODE),
     // Slot-only natives (the registry binding) fail closed instead of searching parent node_modules.
-    'process.env.ORCA_ORCAD_SLOT_BUNDLE': JSON.stringify('1'),
-    // Define every dark switch explicitly so shipped orcad builds fold dark-switch branches to false.
+    'process.env.KARAS_KARASD_SLOT_BUNDLE': JSON.stringify('1'),
+    // Define every dark switch explicitly so shipped karasd builds fold dark-switch branches to false.
     ...darkBuildDefines()
   },
   logOverride: { 'empty-import-meta': 'error' }
@@ -153,8 +153,8 @@ const undiciDisableNodeSqliteProbe = {
   }
 }
 
-// Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
-export const ORCAD_BUNDLE_PLUGINS = [
+// Every karasd bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
+export const KARASD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
   claudeSdkAsciiDeviceNames,
@@ -222,35 +222,35 @@ export async function buildOrcadEntry(outfile) {
   if (nonAscii) {
     const module = await nonAsciiModule(outfile)
     throw new Error(
-      `orcad server bundle has a non-ASCII character at offset ${nonAscii.offset} ` +
+      `karasd server bundle has a non-ASCII character at offset ${nonAscii.offset} ` +
         `(line ${nonAscii.line}${module ? `, from ${module}` : ''}): ...${nonAscii.excerpt}... ` +
         'Write it as a \\uXXXX escape in the source regex or String.raw template.'
     )
   }
-  if (ORCAD_BUILD_MODE === 'production') {
-    verifyProductionTestSeamsInTarget(outfile, 'orcad server bundle')
+  if (KARASD_BUILD_MODE === 'production') {
+    verifyProductionTestSeamsInTarget(outfile, 'karasd server bundle')
   }
   return result
 }
 
 function buildOrcadEntryBundle(outfile, minify) {
   return build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [join(root, ORCAD_ENTRY_POINT)],
+    ...KARASD_COMMONJS_MODULE_OPTIONS,
+    entryPoints: [join(root, KARASD_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: ORCAD_SERVER_BUILD_TARGET,
+    target: KARASD_SERVER_BUILD_TARGET,
     format: 'cjs',
     outfile,
-    external: ORCAD_EXTERNAL_MODULES,
-    plugins: ORCAD_BUNDLE_PLUGINS,
+    external: KARASD_EXTERNAL_MODULES,
+    plugins: KARASD_BUNDLE_PLUGINS,
     metafile: true,
     minify,
     // Licenses stay in the bundle as a trailing comment, which `escapeLegalCommentTail` keeps ASCII.
     legalComments: 'eof',
     sourcemap: false,
     define: {
-      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
+      ...KARASD_COMMONJS_MODULE_OPTIONS.define,
       'process.env.NODE_ENV': '"production"'
     },
     logLevel: 'error'
@@ -262,10 +262,10 @@ export function buildOrcadCli(outfile) {
     entryPoints: [join(root, 'src/cli/index.ts')],
     bundle: true,
     platform: 'node',
-    target: ORCAD_COMPAT_BUILD_TARGET,
+    target: KARASD_COMPAT_BUILD_TARGET,
     format: 'cjs',
     outfile,
-    plugins: ORCAD_BUNDLE_PLUGINS,
+    plugins: KARASD_BUNDLE_PLUGINS,
     metafile: true,
     minify: true,
     sourcemap: false,
@@ -275,22 +275,22 @@ export function buildOrcadCli(outfile) {
 
 export function buildOrcadLauncher(outfile) {
   const serverSha256 = createHash('sha256')
-    .update(readFileSync(join(dirname(outfile), ORCAD_SERVER_ENTRY_FILENAME)))
+    .update(readFileSync(join(dirname(outfile), KARASD_SERVER_ENTRY_FILENAME)))
     .digest('hex')
   return build({
-    ...ORCAD_COMMONJS_MODULE_OPTIONS,
-    entryPoints: [join(root, ORCAD_LAUNCHER_ENTRY_POINT)],
+    ...KARASD_COMMONJS_MODULE_OPTIONS,
+    entryPoints: [join(root, KARASD_LAUNCHER_ENTRY_POINT)],
     bundle: true,
     platform: 'node',
-    target: ORCAD_COMPAT_BUILD_TARGET,
+    target: KARASD_COMPAT_BUILD_TARGET,
     format: 'cjs',
     outfile,
     metafile: true,
     minify: true,
     sourcemap: false,
     define: {
-      ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
-      ORCAD_SERVER_SHA256: JSON.stringify(serverSha256)
+      ...KARASD_COMMONJS_MODULE_OPTIONS.define,
+      KARASD_SERVER_SHA256: JSON.stringify(serverSha256)
     },
     logLevel: 'error'
   })

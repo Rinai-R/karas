@@ -5,7 +5,7 @@ import { GRAB_GUEST_LABEL_PLACEMENT_SCRIPT } from './grab-guest-overlay-helpers-
 import { GRAB_GUEST_SELECTION_TRACKING_SCRIPT } from './grab-guest-selection-tracking-script'
 
 export const GRAB_GUEST_OVERLAY_SCRIPT = `  var host = document.createElement('div');
-  host.id = '__orca-grab-host';
+  host.id = '__karas-grab-host';
   host.style.cssText = 'position:fixed;top:0;left:0;width:100vw;height:100vh;z-index:2147483647;pointer-events:all;cursor:crosshair;';
   document.documentElement.appendChild(host);
 
@@ -153,7 +153,7 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
 
   // Never published on window: page code cannot swap the picker, its pick or its cleanup.
   var grab = {
-    // Orca's palette moved, resized or closed: re-place the label for the hovered element.
+    // Karas's palette moved, resized or closed: re-place the label for the hovered element.
     setLabelAvoidArea: function(area) {
       labelAvoidArea = area;
       if (currentEl && selectedEl === null) updateHighlight(currentEl);
@@ -242,7 +242,7 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
       grab.onPick = function(e) {
         grab.onPick = null;
         grab.cancelAwait = null;
-        host.removeAttribute('data-orca-grab-awaiting');
+        host.removeAttribute('data-karas-grab-awaiting');
         if (!e.__orcaKeyboardPick) lastPointer = { x: e.clientX, y: e.clientY };
         settleHover();
         var el = currentEl;
@@ -258,12 +258,12 @@ ${GRAB_GUEST_SELECTION_TRACKING_SCRIPT}
       grab.cancelAwait = function(removeOverlay) {
         grab.onPick = null;
         grab.cancelAwait = null;
-        host.removeAttribute('data-orca-grab-awaiting');
+        host.removeAttribute('data-karas-grab-awaiting');
         if (removeOverlay !== false) grab.cleanup();
         resolve({ __orcaCancelled: true, __orcaPreserveOverlay: removeOverlay === false });
       };
       // Observable readiness for automation; not an authority for anything.
-      host.setAttribute('data-orca-grab-awaiting', String(++awaitCount));
+      host.setAttribute('data-karas-grab-awaiting', String(++awaitCount));
     });
   }
 

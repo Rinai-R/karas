@@ -39,7 +39,7 @@ const clientPage = (browserPageId: string, pairedDeviceId: string) => ({
 })
 
 beforeEach(() => {
-  vi.stubEnv('ORCA_TEST_PAIRED_DEVICE_AS_TEAMMATE', '1')
+  vi.stubEnv('KARAS_TEST_PAIRED_DEVICE_AS_TEAMMATE', '1')
   const runtime = new OrcaRuntimeService()
   getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('own-page', 'desk-b'))
   getRuntimeBrowserPageRegistry(runtime).publishClientPage(clientPage('owners-page', 'desk-owner'))

@@ -15,7 +15,7 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
     daemonProtocolVersion: z.number().int().positive().nullable(),
     /** Protocol of every daemon generation owning those sessions; absent on older hosts. */
     daemonProtocolVersions: z.array(z.number().int().positive()).optional(),
-    /** In-process fallback sessions end with orcad, unlike daemon sessions; absent on older hosts. */
+    /** In-process fallback sessions end with karasd, unlike daemon sessions; absent on older hosts. */
     inProcessSessions: CountSchema.optional(),
     /** Of liveSessions, kept chats with work still owned by a daemon. */
     liveRelays: CountSchema.optional(),
@@ -31,7 +31,7 @@ export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   answered?: true
   /** Client-side, never on the wire: the check that left an unanswered census uncounted. */
   unansweredBecause?: string
-  /** Client-side, never on the wire: the incumbent orcad is proven not running, so it runs no terminals itself. */
+  /** Client-side, never on the wire: the incumbent karasd is proven not running, so it runs no terminals itself. */
   incumbentStopped?: true
 }
 
@@ -51,7 +51,7 @@ export function describeOrcadLiveWork(liveSessions: number, liveRelays?: number 
 }
 
 /** A daemon that could not answer: unknown, never zero. */
-export const UNVERIFIABLE_ORCAD_TERMINAL_CENSUS: Readonly<OrcadTerminalCensus> = Object.freeze({
+export const UNVERIFIABLE_KARASD_TERMINAL_CENSUS: Readonly<OrcadTerminalCensus> = Object.freeze({
   liveSessions: null,
   startedSinceActivation: null,
   daemonProtocolVersion: null
@@ -63,16 +63,16 @@ export function isAnsweredOrcadTerminalCensus(census: OrcadTerminalCensus): bool
 }
 
 /** The longest a census may close terminal admission; the stop that follows takes seconds. */
-export const ORCAD_TERMINAL_ADMISSION_MAX_FENCE_MS = 5 * 60_000
+export const KARASD_TERMINAL_ADMISSION_MAX_FENCE_MS = 5 * 60_000
 
 /** What an update's last census asks for; it lapses on its own if the desktop never returns. */
-export const ORCAD_UPDATE_ADMISSION_FENCE_MS = 60_000
+export const KARASD_UPDATE_ADMISSION_FENCE_MS = 60_000
 
 /** How long after its recount an update may still send the stop: the fence, less signal latency. */
-export const ORCAD_UPDATE_ADMISSION_STOP_BY_MS = ORCAD_UPDATE_ADMISSION_FENCE_MS - 15_000
+export const KARASD_UPDATE_ADMISSION_STOP_BY_MS = KARASD_UPDATE_ADMISSION_FENCE_MS - 15_000
 
-/** RPC a managed orcad answers with its census; clients call it only when advertised. */
-export const ORCAD_TERMINAL_CENSUS_METHOD = 'orcad.terminalCensus'
+/** RPC a managed karasd answers with its census; clients call it only when advertised. */
+export const KARASD_TERMINAL_CENSUS_METHOD = 'karasd.terminalCensus'
 
 export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
   z.object({
@@ -87,7 +87,7 @@ export const OrcadTerminalCensusParamsSchema = lazyZodSchema(() =>
       .number()
       .int()
       .min(0)
-      .max(ORCAD_TERMINAL_ADMISSION_MAX_FENCE_MS)
+      .max(KARASD_TERMINAL_ADMISSION_MAX_FENCE_MS)
       .optional()
   })
 )

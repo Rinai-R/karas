@@ -136,15 +136,15 @@ export async function connectCurrentOrcaProfile(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     if (
-      message === 'orca_cloud_auth_timeout' &&
+      message === 'karas_cloud_auth_timeout' &&
       connectAttempts.isNewestCloudConnectAttempt(attempt)
     ) {
       return finish({ status: 'timed-out', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }
     if (
-      message === 'orca_cloud_auth_timeout' ||
-      message === 'orca_cloud_auth_denied' ||
-      message === 'orca_cloud_auth_cancelled'
+      message === 'karas_cloud_auth_timeout' ||
+      message === 'karas_cloud_auth_denied' ||
+      message === 'karas_cloud_auth_cancelled'
     ) {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })
     }

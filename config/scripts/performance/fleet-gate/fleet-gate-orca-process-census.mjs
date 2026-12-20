@@ -1,4 +1,4 @@
-// Orca's own processes on Linux for the memory soak: which processes belong to one copy, and one trusted sample.
+// Karas's own processes on Linux for the memory soak: which processes belong to one copy, and one trusted sample.
 import fs from 'node:fs'
 
 // A process that vanished mid-read; other read errors are judged by whether the process was already counted.
@@ -59,12 +59,12 @@ export const linuxProc = {
 export class CensusUnsure extends Error {}
 
 /**
- * Orca's own processes Electron doesn't list, for one copy: those running its Electron binary (the terminal
+ * Karas's own processes Electron doesn't list, for one copy: those running its Electron binary (the terminal
  * daemon, which hosts the chat relays, and other Node children) and each chat's native provider processes
  * (the `orca-provider-exec` the app launches: supervisor and watcher). A process with one of those executables is
  * this copy's when its parent chain reaches main, or, when its parent exited or its parent pid was reused
  * mid-scan, when it carries the copy's own HOME; another copy of the same build fails both and is skipped.
- * Orca never makes its processes undumpable, so a process never counted that answers EACCES isn't Orca's
+ * Karas never makes its processes undumpable, so a process never counted that answers EACCES isn't Karas's
  * (e.g. a same-user ssh-agent) and is skipped; any other read error leaves the census unsure. So does a read
  * error on a counted process (same pid and start time), or a counted process still running but no longer
  * matched (CensusUnsure).
@@ -100,8 +100,8 @@ export class LinuxOrcaCensus {
           )
         }
       }
-      // Permission denied is how Linux answers for an undumpable process, which Orca never is; any other error
-      // could hide one of Orca's own, so it leaves the census unsure.
+      // Permission denied is how Linux answers for an undumpable process, which Karas never is; any other error
+      // could hide one of Karas's own, so it leaves the census unsure.
       if (error?.code === 'EACCES') {
         return null
       }
@@ -163,7 +163,9 @@ export class LinuxOrcaCensus {
         continue
       }
       if (this.live(pid)?.start === start) {
-        throw new CensusUnsure(`Orca process ${String(pid)} is still running but no longer matches`)
+        throw new CensusUnsure(
+          `Karas process ${String(pid)} is still running but no longer matches`
+        )
       }
       this.known.delete(pid)
     }
@@ -176,7 +178,7 @@ export class LinuxOrcaCensus {
 
 /**
  * One sample: listed processes plus the census, each read for memory and then checked to be the same process
- * (start time) as when it was found, so a pid freed and reused mid-sample can't stand in for an Orca process.
+ * (start time) as when it was found, so a pid freed and reused mid-sample can't stand in for a Karas process.
  * Null with a reason when the sample can't be trusted.
  */
 export function measureSample({ proc = linuxProc, census, mainPid, providerExe, home, metrics }) {

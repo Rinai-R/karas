@@ -141,7 +141,7 @@ describe('local project window move-in and move-back parked state preservation',
   let store: Store
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'orca-local-project-rehydrate-'))
+    tempDir = mkdtempSync(join(tmpdir(), 'karas-local-project-rehydrate-'))
     testState.dir = tempDir
     ipcHandlers.clear()
     resetAppWindowRegistryForTests()

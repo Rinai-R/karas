@@ -84,7 +84,7 @@ it("fills in a follow-up the queue recorded first from the send's answer", async
     ctx
   )
   expect(getRemoteDispatch(db, 'ctx_followup00001')).toMatchObject({
-    creator_orca_session_id: CHAT,
+    creator_karas_session_id: CHAT,
     worktree_id: 'repo::/first'
   })
 })

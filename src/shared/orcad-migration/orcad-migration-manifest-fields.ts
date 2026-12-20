@@ -1,6 +1,6 @@
 /** Catalog bounds, shared by the manifest parser and the WSL source's scope lists. */
-export const MAX_ORCAD_MIGRATION_REPOSITORIES = 1_024
-export const MAX_ORCAD_MIGRATION_FOLDER_WORKSPACES = 16_384
+export const MAX_KARASD_MIGRATION_REPOSITORIES = 1_024
+export const MAX_KARASD_MIGRATION_FOLDER_WORKSPACES = 16_384
 
 export function boundedList<T>(
   value: unknown,
@@ -23,7 +23,7 @@ export function boundedArray<T>(
   parse: (entry: unknown) => T,
   label: string
 ): T[] {
-  return boundedList(value, maximum, parse, `orcad_migration_manifest_${label}`)
+  return boundedList(value, maximum, parse, `karasd_migration_manifest_${label}`)
 }
 
 export function assertUniqueKeys<T>(values: T[], key: (value: T) => string, error: string): void {
@@ -34,7 +34,7 @@ export function assertUniqueKeys<T>(values: T[], key: (value: T) => string, erro
 }
 
 export function assertUniqueIds(values: { id: string }[], label: string): void {
-  assertUniqueKeys(values, (value) => value.id, `orcad_migration_manifest_${label}_duplicate_id`)
+  assertUniqueKeys(values, (value) => value.id, `karasd_migration_manifest_${label}_duplicate_id`)
 }
 
 export function boundedStringArray(

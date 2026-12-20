@@ -19,12 +19,12 @@ afterEach(async () => {
 
 /** A 1.4.300 server offered 1.4.301 whose download makes no progress, through the real staging entry. */
 async function serverWithStalledDownload(events: string[]) {
-  const userDataPath = await mkdtemp(join(tmpdir(), 'orcad-stop-'))
+  const userDataPath = await mkdtemp(join(tmpdir(), 'karasd-stop-'))
   roots.push(userDataPath)
   const updater = await createOrcadRemoteUpdaterController({
     arch: 'x64',
     userDataPath,
-    installRoot: join(userDataPath, 'base', 'orcad'),
+    installRoot: join(userDataPath, 'base', 'karasd'),
     getShutdownTrigger: () => null,
     getAppVersion: () => '1.4.300',
     resolveRelease: async () => ({
@@ -32,8 +32,8 @@ async function serverWithStalledDownload(events: string[]) {
       release: {
         tag: 'v1.4.301',
         version: '1.4.301',
-        assetName: 'orca-server-linux-x64.tar.gz',
-        tarballUrl: 'https://example.invalid/orca-server-linux-x64.tar.gz',
+        assetName: 'karas-server-linux-x64.tar.gz',
+        tarballUrl: 'https://example.invalid/karas-server-linux-x64.tar.gz',
         expectedSha256: 'a'.repeat(64)
       }
     }),

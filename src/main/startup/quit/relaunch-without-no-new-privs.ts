@@ -1,5 +1,5 @@
 import { rm, writeFile } from 'node:fs/promises'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import { app } from 'electron'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
 import {
@@ -9,7 +9,7 @@ import {
 import { packagedLinuxProviderExecPath } from '../../provider-process/provider-exec-path'
 import { envWithoutAppImageRuntime } from '../../pty/shell-startup/appimage-terminal-env'
 
-export const DEV_RELAUNCH_REQUEST_PATH_ENV = 'ORCA_DEV_RELAUNCH_REQUEST_PATH'
+export const DEV_RELAUNCH_REQUEST_PATH_ENV = 'KARAS_DEV_RELAUNCH_REQUEST_PATH'
 
 let devRelaunchWriteChain: Promise<void> = Promise.resolve()
 
@@ -40,7 +40,7 @@ export function relaunchWithoutNoNewPrivs(options?: Electron.RelaunchOptions): b
   if (process.platform !== 'linux') {
     return electronRelaunch(options)
   }
-  // Electron's relauncher helper sets NO_NEW_PRIVS, which the relaunched Orca would pass to its
+  // Electron's relauncher helper sets NO_NEW_PRIVS, which the relaunched Karas would pass to its
   // daemon and every terminal, breaking sudo and rootless podman (#66269). It would also rerun a
   // FUSE-mounted AppImage's binary after the mount is torn down, and the AppImage file could not
   // mount again through setuid fusermount under NO_NEW_PRIVS.
@@ -103,7 +103,7 @@ function scheduleDevRelaunchRequestWrite(
 
 function spawnRelaunchHelper(command: string[], env: NodeJS.ProcessEnv): boolean {
   try {
-    // Outermost so the relaunched Orca holds no Chromium IPC socket of this process and, for a
+    // Outermost so the relaunched Karas holds no Chromium IPC socket of this process and, for a
     // mounted AppImage, no keepalive pipe that would hold the old mount and its FUSE server.
     const helper = spawnProcess({
       program: packagedLinuxProviderExecPath(),
@@ -112,7 +112,7 @@ function spawnRelaunchHelper(command: string[], env: NodeJS.ProcessEnv): boolean
         '/bin/sh',
         '-c',
         EXEC_AFTER_PARENT_DEATH,
-        'orca-relaunch',
+        'karas-relaunch',
         String(process.pid),
         ...command
       ],

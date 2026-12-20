@@ -16,13 +16,13 @@ import {
 } from '../../ssh/remote-exec/remote-exec-command'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_INSTALL_MODEL, ORCAD_STANDALONE_INSTALL_MODEL } from './remote-install-model'
+import { KARASD_INSTALL_MODEL, KARASD_STANDALONE_INSTALL_MODEL } from './remote-install-model'
 import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
 import { LOCAL_INSTALL_OWNER_PREFIX } from './remote-install-local-gate'
 import type { InstallLockHolder } from './remote-install-lock-holder'
 import { holdInstallLock } from './orcad-wsl-install-lock'
-import { ORCAD_FENCE_OWNER_FILENAME } from '../activation/orcad-activation-fence-scope'
+import { KARASD_FENCE_OWNER_FILENAME } from '../activation/orcad-activation-fence-scope'
 import { forgetHeldOrcadFence, rememberHeldOrcadFence } from '../activation/orcad-held-fence-tokens'
 import { exitedOwnLockProof } from '../activation/orcad-exited-own-lock'
 import { orcadWindowsBaseDir } from './orcad-remote-windows-node'
@@ -109,7 +109,7 @@ export async function installOrcadBundle(
     // Existing Node slot bytes are unusable without their referenced runtime.
     await ensureNode()
   }
-  const slotModel = isStandaloneSlot ? ORCAD_STANDALONE_INSTALL_MODEL : ORCAD_INSTALL_MODEL
+  const slotModel = isStandaloneSlot ? KARASD_STANDALONE_INSTALL_MODEL : KARASD_INSTALL_MODEL
   const requiredArtifacts = options.requiredArtifacts
   const installModel = requiredArtifacts
     ? { ...slotModel, requiredArtifacts: () => [...requiredArtifacts] }
@@ -130,7 +130,7 @@ export async function installOrcadBundle(
   }
   // Persist the token so a relaunch can prove ownership of an interrupted upload lock.
   const token = `${cleanupConn ? LOCAL_INSTALL_OWNER_PREFIX : ''}${randomUUID()}`
-  const owner = { fileName: ORCAD_FENCE_OWNER_FILENAME, token }
+  const owner = { fileName: KARASD_FENCE_OWNER_FILENAME, token }
   rememberHeldOrcadFence(token)
   let waited = false
   const lockOptions = {
@@ -234,7 +234,7 @@ export async function installOrcadBundle(
     await writeRemoteInstallFile(
       conn,
       options.host,
-      joinRemotePath(options.host, remoteDir, ORCAD_INSTALL_MODEL.versionFilename),
+      joinRemotePath(options.host, remoteDir, KARASD_INSTALL_MODEL.versionFilename),
       fullVersion,
       { signal }
     )
@@ -289,11 +289,11 @@ export async function installOrcadBundle(
   }
 }
 
-/** A fenced install command found another Orca window now owns the install lock. */
+/** A fenced install command found another Karas window now owns the install lock. */
 export class OrcadInstallTakenOverError extends Error {
   constructor(cause: unknown) {
     super(
-      'Another Orca window took over installing the Orca server in this distro, so this window stopped its own install. Try connecting again.',
+      'Another Karas window took over installing the Karas server in this distro, so this window stopped its own install. Try connecting again.',
       { cause }
     )
     this.name = 'OrcadInstallTakenOverError'
@@ -304,7 +304,7 @@ export class OrcadInstallTakenOverError extends Error {
 export class OrcadInstallHolderLostError extends Error {
   constructor(cause: unknown) {
     super(
-      'Orca lost track of its own install in this distro, so it stopped. Try connecting again.',
+      'Karas lost track of its own install in this distro, so it stopped. Try connecting again.',
       { cause }
     )
     this.name = 'OrcadInstallHolderLostError'

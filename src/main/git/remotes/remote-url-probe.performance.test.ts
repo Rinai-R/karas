@@ -24,7 +24,7 @@ function git(cwd: string, args: string[]): string {
 }
 
 async function createRepo(): Promise<string> {
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'orca-remote-url-probe-perf-')))
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'karas-remote-url-probe-perf-')))
   roots.push(root)
   const repoPath = join(root, 'repo')
   execFileSync('git', ['init', '--quiet', repoPath])
@@ -64,7 +64,7 @@ function spyRemoteSpawns(): {
 }
 
 beforeEach(() => {
-  vi.stubEnv('GIT_CONFIG_GLOBAL', join(tmpdir(), `orca-no-global-gitconfig-${process.pid}`))
+  vi.stubEnv('GIT_CONFIG_GLOBAL', join(tmpdir(), `karas-no-global-gitconfig-${process.pid}`))
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   vi.useFakeTimers({ shouldAdvanceTime: true })
   _resetRemoteNameListingCache()
@@ -82,7 +82,7 @@ afterEach(async () => {
 describe('signed remote URL and stand-in probe caching', () => {
   it('reuses signed remote URL across repeated and concurrent reads and invalidates on config edit', async () => {
     const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca.git'])
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/karas/karas.git'])
 
     const spawns = spyRemoteSpawns()
 
@@ -91,17 +91,17 @@ describe('signed remote URL and stand-in probe caching', () => {
       readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'origin'),
       getRemoteUrl(repoPath)
     ])
-    expect(a?.trim()).toBe('https://github.com/stablyai/orca.git')
-    expect(b?.trim()).toBe('https://github.com/stablyai/orca.git')
-    expect(c).toBe('https://github.com/stablyai/orca.git')
+    expect(a?.trim()).toBe('https://github.com/karas/karas.git')
+    expect(b?.trim()).toBe('https://github.com/karas/karas.git')
+    expect(c).toBe('https://github.com/karas/karas.git')
 
     const d = await readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'origin')
-    expect(d?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(d?.trim()).toBe('https://github.com/karas/karas.git')
     expect(spawns.getUrlCount()).toBe(1)
 
-    git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/stablyai/orca-next.git'])
+    git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/karas/karas-next.git'])
     const updated = await getRemoteUrl(repoPath)
-    expect(updated).toBe('https://github.com/stablyai/orca-next.git')
+    expect(updated).toBe('https://github.com/karas/karas-next.git')
     expect(spawns.getUrlCount()).toBe(2)
   })
 
@@ -117,15 +117,15 @@ describe('signed remote URL and stand-in probe caching', () => {
     ).rejects.toThrow(/No such remote 'missing-remote'/)
     expect(spawns.getUrlCount()).toBe(1)
 
-    git(repoPath, ['remote', 'add', 'missing-remote', 'https://github.com/stablyai/orca.git'])
+    git(repoPath, ['remote', 'add', 'missing-remote', 'https://github.com/karas/karas.git'])
     const added = await readRemoteUrl({ repoPath }, 'missing-remote')
-    expect(added?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(added?.trim()).toBe('https://github.com/karas/karas.git')
     expect(spawns.getUrlCount()).toBe(2)
   })
 
   it('caches signed origin stand-in verbose remote probes and invalidates on remote edits', async () => {
     const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])
+    git(repoPath, ['remote', 'add', 'github', 'https://github.com/karas/karas.git'])
 
     const spawns = spyRemoteSpawns()
 
@@ -149,7 +149,7 @@ describe('signed remote URL and stand-in probe caching', () => {
 
   it('does not join an in-flight remote URL probe started under an older config signature', async () => {
     const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/stablyai/orca-old.git'])
+    git(repoPath, ['remote', 'add', 'origin', 'https://github.com/karas/karas-old.git'])
 
     const original = gitRunner.gitExecFileAsync
     const firstStarted = Promise.withResolvers<void>()
@@ -172,22 +172,22 @@ describe('signed remote URL and stand-in probe caching', () => {
     let secondRead: Promise<string | null>
     try {
       await Promise.race([firstStarted.promise, firstRead])
-      git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/stablyai/orca-new.git'])
+      git(repoPath, ['remote', 'set-url', 'origin', 'https://github.com/karas/karas-new.git'])
       secondRead = readRemoteUrl({ repoPath }, 'origin')
     } finally {
       releaseFirst.resolve()
     }
 
     const [firstUrl, secondUrl] = await Promise.all([firstRead, secondRead])
-    expect(firstUrl?.trim()).toBe('https://github.com/stablyai/orca-old.git')
-    expect(secondUrl?.trim()).toBe('https://github.com/stablyai/orca-new.git')
+    expect(firstUrl?.trim()).toBe('https://github.com/karas/karas-old.git')
+    expect(secondUrl?.trim()).toBe('https://github.com/karas/karas-new.git')
     expect(calls).toBe(2)
   })
 
   // Perf contract for #52404: unsigned (WSL/UNC) probes share one in-flight Git read.
   it('coalesces concurrent unsigned remote URL and stand-in probes without caching them', async () => {
     const repoPath = await createRepo()
-    git(repoPath, ['remote', 'add', 'github', 'https://github.com/stablyai/orca.git'])
+    git(repoPath, ['remote', 'add', 'github', 'https://github.com/karas/karas.git'])
     vi.spyOn(gitConfigSignature, 'readLocalGitConfigSignature').mockResolvedValue(undefined)
 
     const spawns = spyRemoteSpawns()
@@ -195,14 +195,14 @@ describe('signed remote URL and stand-in probe caching', () => {
       readRemoteUrl({ repoPath }, 'github'),
       readRemoteUrl({ repoPath: alternatePath(repoPath) }, 'github')
     ])
-    expect(u1?.trim()).toBe('https://github.com/stablyai/orca.git')
+    expect(u1?.trim()).toBe('https://github.com/karas/karas.git')
     expect(u2).toBe(u1)
     expect(spawns.getUrlCount()).toBe(1)
 
     // Without a config signature nothing proves the answer is still current, so the next read re-probes.
-    git(repoPath, ['remote', 'set-url', 'github', 'https://github.com/stablyai/orca-fork.git'])
+    git(repoPath, ['remote', 'set-url', 'github', 'https://github.com/karas/karas-fork.git'])
     expect((await readRemoteUrl({ repoPath }, 'github'))?.trim()).toBe(
-      'https://github.com/stablyai/orca-fork.git'
+      'https://github.com/karas/karas-fork.git'
     )
     expect(spawns.getUrlCount()).toBe(2)
 

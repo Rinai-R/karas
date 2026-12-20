@@ -192,7 +192,7 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
   })
 
   it('hands a live relayed agent back across disconnect and reattaches the same PID, while fencing new spawns on managed stop', async () => {
-    const userData = await mkdtemp(join(os.tmpdir(), 'orca-host-relay-'))
+    const userData = await mkdtemp(join(os.tmpdir(), 'karas-host-relay-'))
     tempDirs.push(userData)
     installTestAppEnv(userData)
 
@@ -384,7 +384,7 @@ describeUnix('installHostDaemonProviderRelayRoute', () => {
   })
 
   it('preserves quit handback classification when the daemon stream drops after beginProviderRelayQuit', async () => {
-    const userData = await mkdtemp(join(os.tmpdir(), 'orca-host-quit-drop-'))
+    const userData = await mkdtemp(join(os.tmpdir(), 'karas-host-quit-drop-'))
     tempDirs.push(userData)
     installTestAppEnv(userData)
 

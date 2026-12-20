@@ -35,7 +35,7 @@ afterEach(async () => {
 
 async function movedRuntime(project?: Parameters<typeof seedRecordedWslMove>[0]) {
   cleanups.push((await seedRecordedWslMove(project)).cleanup)
-  const dir = mkdtempSync(join(tmpdir(), 'orca-moved-location-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karas-moved-location-'))
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }))
   cleanups.push(closeTrackedTopologyStores)
   const store = await openTopologyStore(dir)

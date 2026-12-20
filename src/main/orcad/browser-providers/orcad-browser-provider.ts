@@ -19,9 +19,9 @@ import {
   watchOrcadBrowserInstallPark
 } from './orcad-browser-install-park'
 import { openServeBundlePark } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
-import { ORCAD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { KARASD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { KARAS_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
 export type OrcadBrowserProvider = {
   kind: 'electron' | 'chromium'
@@ -58,7 +58,10 @@ async function cleanupFailedProvider(
   try {
     await processHandle.stop()
   } catch (cleanupError) {
-    throw new OrcadBrowserCleanupError([startupError, cleanupError], 'orcad_browser_cleanup_failed')
+    throw new OrcadBrowserCleanupError(
+      [startupError, cleanupError],
+      'karasd_browser_cleanup_failed'
+    )
   }
   throw startupError
 }
@@ -93,24 +96,26 @@ export function installedElectronCandidates(
   const joinPath = platform === 'win32' ? win32.join : posix.join
   if (platform === 'darwin') {
     return [
-      '/Applications/Orca.app/Contents/MacOS/Orca',
-      joinPath(homePath, 'Applications', 'Orca.app', 'Contents', 'MacOS', 'Orca')
+      '/Applications/Karas.app/Contents/MacOS/Karas',
+      joinPath(homePath, 'Applications', 'Karas.app', 'Contents', 'MacOS', 'Karas')
     ]
   }
   if (platform === 'win32') {
     return [
       ...(environment.LOCALAPPDATA
-        ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Orca', 'Orca.exe')]
+        ? [joinPath(environment.LOCALAPPDATA, 'Programs', 'Karas', 'Karas.exe')]
         : []),
-      ...(environment.ProgramFiles ? [joinPath(environment.ProgramFiles, 'Orca', 'Orca.exe')] : [])
+      ...(environment.ProgramFiles
+        ? [joinPath(environment.ProgramFiles, 'Karas', 'Karas.exe')]
+        : [])
     ]
   }
-  const servedAppImage = environment[ORCA_SERVE_APPIMAGE_ENV]
+  const servedAppImage = environment[KARAS_SERVE_APPIMAGE_ENV]
   return [
-    joinPath(homePath, '.local', 'bin', 'orca-ide'),
-    '/usr/local/bin/orca-ide',
-    '/usr/bin/orca-ide',
-    '/opt/Orca/orca-ide',
+    joinPath(homePath, '.local', 'bin', 'karas-ide'),
+    '/usr/local/bin/karas-ide',
+    '/usr/bin/karas-ide',
+    '/opt/Karas/karas-ide',
     // Last: hosts where an installer copy already works keep it.
     ...(servedAppImage && posix.isAbsolute(servedAppImage) ? [servedAppImage] : [])
   ]
@@ -175,7 +180,7 @@ async function startElectronServeProvider(
     openWindowsBrowserInstallPark({ env: environment }) ??
     openServeBundlePark({
       executable: executablePath,
-      label: ORCAD_BROWSER_PARK_LABEL,
+      label: KARASD_BROWSER_PARK_LABEL,
       env: environment
     })
   // Launching the app while an installer replaces it fails or aborts the install; the watcher starts it once the hold ends.
@@ -254,13 +259,13 @@ export async function resolveOrcadBrowserProvider(
       if (options.signal?.aborted) {
         return null
       }
-      console.warn('[orcad] Installed Electron browser provider unavailable:', error)
+      console.warn('[karasd] Installed Electron browser provider unavailable:', error)
       electronFailure = { reason: 'electron_start_failed', detail: errorMessage(error) }
     }
   }
 
   // Read configuration before probing drivers so missing drivers cannot look like missing configuration.
-  const chromiumExecutable = environment.ORCA_BROWSER_EXECUTABLE?.trim()
+  const chromiumExecutable = environment.KARAS_BROWSER_EXECUTABLE?.trim()
   if (!chromiumExecutable) {
     return declined(electronFailure ?? { reason: 'unconfigured' })
   }
@@ -296,7 +301,7 @@ export async function resolveOrcadBrowserProvider(
     if (options.signal?.aborted) {
       return null
     }
-    console.warn('[orcad] External Chromium browser provider unavailable:', error)
+    console.warn('[karasd] External Chromium browser provider unavailable:', error)
     return declined({ reason: 'chromium_start_failed', detail: errorMessage(error) })
   }
 }
