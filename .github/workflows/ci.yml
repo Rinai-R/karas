@@ -38,7 +38,12 @@ jobs:
           pnpm run check:react-compiler-compat-ratchet
       - name: Unit tests (targeted core suites)
         run: |
-          pnpm exec vitest run --config config/vitest.config.ts \
+          export TMPDIR=/tmp/vitest-karas-rebrand
+          mkdir -p "$TMPDIR"
+          pnpm exec vitest run --maxWorkers=1 --config config/vitest.config.ts \
+            src/main/startup/profile-startup/dev-instance-identity.test.ts \
+            src/shared/remote-runtime/pairing/remote-invite.test.ts \
+            src/cli/discovery/help.test.ts \
             src/main/telemetry/local-first-debloat.test.ts \
             src/main/orca-profiles/cloud-auth/profile-cloud-auth-config.test.ts \
             src/main/orca-profiles/managed-policy/managed-policy-state.test.ts \

@@ -29,7 +29,7 @@ import {
 } from './windows-form-fixture'
 
 const isWindows = process.platform === 'win32'
-const e2eOptIn = process.env.ORCA_COMPUTER_E2E === '1'
+const e2eOptIn = process.env.KARAS_COMPUTER_E2E === '1'
 describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', () => {
   let notepadPath = ''
 
@@ -59,7 +59,7 @@ describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', (
 
   test('hotkey and Unicode paste-text replace the document selection', async () => {
     const app = getNotepadAppSelector()
-    const first = `orca-windows-first-${Date.now()}`
+    const first = `karas-windows-first-${Date.now()}`
     await focusNotepadDocument(app)
     await runOrcaCli([
       'computer',
@@ -85,7 +85,7 @@ describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', (
       '--json'
     ])
 
-    const marker = `orca-windows-replaced-café Ω 漢字 ${Date.now()}`
+    const marker = `karas-windows-replaced-café Ω 漢字 ${Date.now()}`
     await runOrcaCli([
       'computer',
       'paste-text',
@@ -156,7 +156,7 @@ describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', (
     }
     const cover = await launchWindowFixture(
       [
-        "$form.Text = 'orca-e2e-cover'",
+        "$form.Text = 'karas-e2e-cover'",
         "$form.FormBorderStyle = 'None'",
         "$form.StartPosition = 'Manual'",
         '$form.TopMost = $true',
@@ -186,16 +186,16 @@ describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', (
     // A topmost second window comes first in z-order, so Process.MainWindowHandle moves to it.
     const fixture = await launchWindowFixture(
       [
-        "$form.Text = 'orca-e2e-target'",
+        "$form.Text = 'karas-e2e-target'",
         '$button = New-Object System.Windows.Forms.Button',
         "$button.Text = 'Target press'",
-        "$button.Add_Click({ $form.Text = 'orca-e2e-pressed' })",
+        "$button.Add_Click({ $form.Text = 'karas-e2e-pressed' })",
         '$form.Controls.Add($button)',
         "$targetPath = Join-Path $PSScriptRoot 'target-window'"
       ].join('\n'),
       [
         '$second = New-Object System.Windows.Forms.Form',
-        "$second.Text = 'orca-e2e-second'",
+        "$second.Text = 'karas-e2e-second'",
         '$second.TopMost = $true',
         '$second.Show()',
         '[IO.File]::WriteAllText($targetPath, [string][int64]$form.Handle)'
@@ -220,7 +220,7 @@ describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', (
           ])
         ).stdout
       ).result
-      expect(main.snapshot.window.title).toBe('orca-e2e-second')
+      expect(main.snapshot.window.title).toBe('karas-e2e-second')
       const state = parseJsonOutput<{ result: ComputerSnapshotResult }>(
         (
           await runOrcaCli([
@@ -236,7 +236,7 @@ describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', (
         ).stdout
       ).result
       expect(state.snapshot.window.id).toBe(targetWindowId)
-      expect(state.snapshot.window.title).toBe('orca-e2e-target')
+      expect(state.snapshot.window.title).toBe('karas-e2e-target')
       const button = findRoleIndex(
         state.snapshot.treeText,
         /^\s*(\d+)\s+button Target press(?:,|$)/m
@@ -260,7 +260,7 @@ describe.skipIf(!isWindows || !e2eOptIn)('computer-use Windows e2e (Notepad)', (
       ).result
       expect(pressed.action?.path).toBe('accessibility')
       expect(pressed.snapshot.window.id).toBe(targetWindowId)
-      expect(pressed.snapshot.window.title).toBe('orca-e2e-pressed')
+      expect(pressed.snapshot.window.title).toBe('karas-e2e-pressed')
     } finally {
       await closeWindowFixture(fixture)
     }

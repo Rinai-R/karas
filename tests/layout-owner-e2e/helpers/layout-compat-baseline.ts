@@ -25,7 +25,7 @@ const BASELINE_FILE = path.join(
   'layout-compat-baselines.json'
 )
 /** Also writes each observation here, one file per scenario and platform, to record a baseline. */
-export const LAYOUT_COMPAT_REPORT_DIR_ENV = 'ORCA_LAYOUT_COMPAT_REPORT_DIR'
+export const LAYOUT_COMPAT_REPORT_DIR_ENV = 'KARAS_LAYOUT_COMPAT_REPORT_DIR'
 
 type BaselineFile = { scenarios: Record<string, Partial<Record<NodeJS.Platform, unknown>>> }
 
@@ -93,7 +93,7 @@ export function paneTreeBaseline(
 
 /** Replace the random mkdtemp repo folder name so E′ workspace-folder terminal titles compare deterministically. */
 export function normalizeRepoDirTitle(title: string): string {
-  return title.replace(/^orca-e2e-repo-[A-Za-z0-9_-]+/, '<repo>')
+  return title.replace(/^karas-e2e-repo-[A-Za-z0-9_-]+/, '<repo>')
 }
 
 /** `session.tabs.list` as every client version reads it: groups, rows, pane trees and titles. */

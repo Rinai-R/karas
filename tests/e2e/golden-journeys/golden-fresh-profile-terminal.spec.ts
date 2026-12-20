@@ -187,7 +187,7 @@ async function assertLiveHomeTerminal(electronApp: ElectronApplication, orcaPage
   await orcaPage.keyboard.press('Enter')
   await waitForTerminalOutput(orcaPage, GOLDEN_STUB_EXIT_MARKER, 30_000)
 
-  const marker = `orca-e2e-fresh-${Date.now()}`
+  const marker = `karas-e2e-fresh-${Date.now()}`
   await focusActiveTerminalInput(orcaPage)
   await orcaPage.keyboard.type(`echo ${marker}`)
   await orcaPage.keyboard.press('Enter')
@@ -197,8 +197,8 @@ async function assertLiveHomeTerminal(electronApp: ElectronApplication, orcaPage
     })
     .toBeGreaterThanOrEqual(2)
 
-  const begin = `orca-cwd-begin-${Date.now()}`
-  const end = `orca-cwd-end-${Date.now()}`
+  const begin = `karas-cwd-begin-${Date.now()}`
+  const end = `karas-cwd-end-${Date.now()}`
   const normalizePath = (value: string): string => {
     const normalized = value.trim().replaceAll('\\', '/')
     const withoutTrailingSeparator =
@@ -225,7 +225,7 @@ async function assertLiveHomeTerminal(electronApp: ElectronApplication, orcaPage
 
 for (const arm of ['control', 'treatment'] as const) {
   test.describe(arm, () => {
-    test.use({ orcaAppExtraEnv: { ORCA_E2E_ONBOARDING_AGENT_SURFACE_ARM: arm } })
+    test.use({ orcaAppExtraEnv: { KARAS_E2E_ONBOARDING_AGENT_SURFACE_ARM: arm } })
 
     test('fresh profile opens a live Home terminal @golden', async ({ electronApp, orcaPage }) => {
       await waitForSessionReady(orcaPage)

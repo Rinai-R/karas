@@ -38,7 +38,7 @@ if (!existsSync(path.join(opencodePackagePath, 'package.json'))) {
   )
 }
 
-const harnessPath = path.join(opencodePackagePath, 'orca-opencode-tui-repro.tsx')
+const harnessPath = path.join(opencodePackagePath, 'karas-opencode-tui-repro.tsx')
 
 const harnessSource = String.raw`import { BoxRenderable, createCliRenderer, RGBA, TextRenderable } from "@opentui/core"
 import { SpinnerRenderable } from "opentui-spinner"

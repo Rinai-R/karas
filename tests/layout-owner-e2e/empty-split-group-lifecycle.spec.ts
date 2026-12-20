@@ -441,7 +441,7 @@ test('a chooser outlives a window reload (main holds it), and a reloaded window 
 
 test('app relaunch drops choosers, disk profile stays clean, and released-build downgrade reads it cleanly', async (// oxlint-disable-next-line no-empty-pattern -- owns its launches
 {}, testInfo) => {
-  test.skip(packagedExecutableMissing, `${PACKAGED_EXECUTABLE_ENV} must point at a released Orca`)
+  test.skip(packagedExecutableMissing, `${PACKAGED_EXECUTABLE_ENV} must point at a released Karas`)
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
   test.skip(!repoPath || !existsSync(repoPath), 'no seeded repo')
   test.setTimeout(360_000)
@@ -533,7 +533,7 @@ test('workspace sleep/wake and workspace delete with a chooser held', async (// 
 {}, testInfo) => {
   test.setTimeout(240_000)
 
-  const folderDir = mkdtempSync(path.join(os.tmpdir(), 'orca-empty-group-folder-'))
+  const folderDir = mkdtempSync(path.join(os.tmpdir(), 'karas-empty-group-folder-'))
   writeFileSync(path.join(folderDir, 'notes.txt'), 'hello\n')
   const session = createRestartSession(testInfo)
   let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined

@@ -33,7 +33,7 @@ export async function assertNestedTerminalDestination(
   expectedSentinel: string
 ): Promise<void> {
   await focusActiveTerminalInput(client.page)
-  await client.page.keyboard.insertText('cat .orca-e2e-destination-id')
+  await client.page.keyboard.insertText('cat .karas-e2e-destination-id')
   await client.page.keyboard.press('Enter')
   await expect
     .poll(() => getTerminalContent(client.page), { timeout: 15_000 })

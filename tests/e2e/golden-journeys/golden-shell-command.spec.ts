@@ -23,7 +23,7 @@ test('seeded project terminal runs a typed shell command @golden', async ({ orca
   const ptyId = await waitForActivePanePtyId(orcaPage, 30_000)
   expect(await getTerminalContent(orcaPage)).not.toMatch(CSI_REPLY_RE)
 
-  const marker = `orca-e2e-alive-${Date.now()}`
+  const marker = `karas-e2e-alive-${Date.now()}`
   await focusActiveTerminalInput(orcaPage)
   await orcaPage.keyboard.type(`echo ${marker}`)
   await orcaPage.keyboard.press('Enter')
@@ -48,8 +48,8 @@ test('seeded project terminal runs a typed shell command @golden', async ({ orca
       const pwshAvailable = await orcaPage.evaluate(() => window.api.pwsh.isAvailable())
       expect(pwshAvailable, 'cmd.exe must not replace an available PowerShell default').toBe(false)
     }
-    const begin = 'ORCA_E2E_PATH_BEGIN'
-    const end = 'ORCA_E2E_PATH_END'
+    const begin = 'KARAS_E2E_PATH_BEGIN'
+    const end = 'KARAS_E2E_PATH_END'
     const pathCommand =
       shell === 'pwsh' || shell === 'powershell'
         ? `Write-Output ${begin}; Write-Output $env:LOCALAPPDATA; Write-Output ${end}`

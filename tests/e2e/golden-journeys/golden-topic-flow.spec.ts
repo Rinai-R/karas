@@ -8,7 +8,7 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
   test.setTimeout(120_000)
   await waitForSessionReady(orcaPage)
 
-  // Verify live topic.* RPC round-trip through the real running Electron + orcad host
+  // Verify live topic.* RPC round-trip through the real running Electron + karasd host
   const result = await orcaPage.evaluate(async () => {
     type RpcCall = (req: {
       method: string
@@ -46,7 +46,7 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
         topicId,
         kind: 'note',
         digest: 'Kick off live E2E check',
-        body: 'Verifying real Electron + orcad Topic round-trip.',
+        body: 'Verifying real Electron + karasd Topic round-trip.',
         mentions: ['worker:e2e-linux']
       }
     })

@@ -13,7 +13,7 @@ import { subscribeWindowLayout } from './workspace-layout-oracle-stream'
 import { readSavedPartitions } from './workspace-layout-oracle-views'
 import { summarizeEventLoopDelay, type EventLoopDelaySummary } from './event-loop-delay-report'
 
-export const ORACLE_REPORT_DIR_ENV = 'ORCA_LAYOUT_ORACLE_REPORT_DIR'
+export const ORACLE_REPORT_DIR_ENV = 'KARAS_LAYOUT_ORACLE_REPORT_DIR'
 
 export type OracleRun = {
   page: Page

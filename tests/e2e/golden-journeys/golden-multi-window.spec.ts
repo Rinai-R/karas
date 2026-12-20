@@ -178,7 +178,7 @@ test('@golden multi-window journey: pop out project and workspace, type, create 
       store.setRightSidebarOpen(true)
     })
     await workspacePage.getByRole('button', { name: 'Explorer' }).click()
-    const explorer = workspacePage.locator('[data-orca-explorer-shell]')
+    const explorer = workspacePage.locator('[data-karas-explorer-shell]')
     const readmeRow = explorer.locator('[data-file-explorer-row]').filter({
       has: workspacePage.getByText('README.md', { exact: true })
     })
