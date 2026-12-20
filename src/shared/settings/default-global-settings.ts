@@ -44,6 +44,7 @@ export function buildDefaultSettings(args: {
 }): GlobalSettings {
   return {
     workspaceDir: args.workspaceDir,
+    nativeChatComposerDetails: false,
     worktreeVisibilityDefaults: { external: 'hide' },
     workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules(),
     nestWorkspaces: true,

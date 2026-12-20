@@ -19,6 +19,7 @@ import {
 } from '../../markdown/code/NativeChatCodeBlock'
 import { NATIVE_CHAT_ROW_LANDING_RING } from './native-chat-row-landing-ring'
 import { NativeChatAgentControls } from '../actions/NativeChatAgentControls'
+import { NativeChatWorkingStatus } from '../../conversation/turns/NativeChatWorkingStatus'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import { NativeChatForkAction } from '../actions/NativeChatForkAction'
 import type { useNativeChatWorkRun } from '../../tools/runs/use-native-chat-work-run'
@@ -142,7 +143,18 @@ export function NativeChatAssistantMessageRow({
           messageId={message.role === 'assistant' ? message.id : undefined}
           timestamp={message.timestamp}
           onScrollToTop={scrollToTop}
-          action={fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
+          action={
+            <>
+              {fork ? <NativeChatForkAction itemId={message.id} fork={fork} /> : null}
+              {props.completion ? (
+                <NativeChatWorkingStatus
+                  startedAt={props.completion.startedAt}
+                  workedSeconds={props.completion.workedSeconds}
+                  verdict={props.completion.verdict}
+                />
+              ) : null}
+            </>
+          }
           className={cn(
             'mt-2 w-fit select-none',
             !latestResponse &&

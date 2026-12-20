@@ -42,7 +42,7 @@ export function NativeChatReasoningRow({
   markdown,
   turnIsWorking = false,
   flowMode,
-  initialOpen = true
+  initialOpen
 }: {
   message: Pick<
     NativeChatMessage,
@@ -58,13 +58,24 @@ export function NativeChatReasoningRow({
   const inFlow = drawsNativeChatToolFlowCards(flowMode)
   const baseDisclosureKey = nativeChatReasoningDisclosureKey(message.id)
   const disclosureKey = inFlow ? `${baseDisclosureKey}:${flowMode}` : baseDisclosureKey
-  const disclosure = useNativeChatDisclosure(disclosureKey, initialOpen)
+  const disclosure = useNativeChatDisclosure(
+    disclosureKey,
+    initialOpen ?? (!inFlow || turnIsWorking)
+  )
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
   const heldReveals = useNativeChatHeldReveals(baseDisclosureKey)
   if (!markdown.trim()) {
     return null
   }
   const label = t('components.native-chat.reasoning', 'Reasoning')
+  const newline = inFlow && !turnIsWorking ? markdown.indexOf('\n') : -1
+  const summary =
+    newline > 0 && newline <= 72 && markdown.slice(newline).trim()
+      ? markdown
+          .slice(0, newline)
+          .replace(/^#+\s*|\*\*/g, '')
+          .trim()
+      : ''
   const headline = translatedHeadline(
     nativeChatReasoningHeadline(message, { live: turnIsWorking }),
     t
@@ -83,7 +94,7 @@ export function NativeChatReasoningRow({
               <NativeChatToolRunIcon iconName="brain" className="text-chat-foreground-faint" />
             </span>
             <span className="min-w-0 truncate text-sm leading-relaxed text-chat-foreground-faint transition-colors group-hover/reasoning:text-chat-foreground">
-              {headline}
+              {summary || headline}
             </span>
             <NativeChatReasoningChevron />
           </button>
@@ -93,7 +104,7 @@ export function NativeChatReasoningRow({
             <div className="ml-2 border-l border-chat-code-border">
               <NativeChatReasoningBody
                 rowKey={baseDisclosureKey}
-                markdown={markdown}
+                markdown={summary ? markdown.slice(newline + 1) : markdown}
                 streaming={turnIsWorking && message.state !== 'completed'}
                 savedRevision={message.journalRevision}
               />

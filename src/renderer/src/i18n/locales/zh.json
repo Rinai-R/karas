@@ -22392,7 +22392,7 @@
         "sendAfterStop": "发送消息，在停止后运行",
         "thinking": "思考中",
         "workingFor": "已工作 {{value0}}",
-        "workedFor": "工作了 {{value0}}",
+        "workedFor": "已完成 · {{value0}}",
         "interruptedAfter": "{{value0}} 后中断",
         "failedAfter": "{{value0}} 后失败",
         "toggleDetails": "切换回合详情",

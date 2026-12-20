@@ -5,7 +5,8 @@
   --window-tab-lift: clamp(5px, calc(var(--app-header-height) - 40px), 9px);
   --window-tab-edge: var(--sidebar-border);
   border-bottom-width: 0;
-  box-shadow: inset 0 -1px var(--window-tab-edge);
+  box-shadow: none;
+  padding-inline-start: 6px;
 }
 
 /* The shell resolves --tab-active-base against the chat or terminal in this group.

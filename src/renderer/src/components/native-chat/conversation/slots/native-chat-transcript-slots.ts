@@ -267,6 +267,29 @@ export function buildNativeChatTranscript(
       slot.endsResponse = true
     }
   }
+  // Move only settled, non-folding clocks. Live, failed and expandable bars stay at the prompt.
+  if (expandedFlow && !input.inSubagentSheet) {
+    for (const slot of drawn) {
+      if (
+        slot.kind !== 'message' ||
+        !slot.turnKey ||
+        slot.status?.workedSeconds == null ||
+        slot.leaving ||
+        slot.turnFolds ||
+        !slot.drawsMessage ||
+        (slot.status.verdict && slot.status.verdict !== 'success')
+      ) {
+        continue
+      }
+      const answer = lastWordsByTurn.get(slot.turnKey)
+      if (!answer || answer === slot || answer.receipt || answer.activeTurnIsWorking) {
+        continue
+      }
+      answer.completion = slot.status
+      slot.status = undefined
+      slot.statusAbove = false
+    }
+  }
   const latestResponse = drawn.findLast(
     (slot) =>
       slot.kind === 'message' &&

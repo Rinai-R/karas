@@ -163,10 +163,12 @@ export function SidebarTopicsSection({
           'flex items-center justify-between',
           compact
             ? 'h-6 group-[:has(+_*)]/topics:absolute group-[:has(+_*)]/topics:-left-5'
-            : 'px-1.5 py-0.5'
+            : nested
+              ? 'absolute -left-5 top-1'
+              : 'px-1.5 py-0.5'
         )}
       >
-        {!compact && (
+        {!nested && (
           <span className="text-3xs font-semibold tracking-wider text-muted-foreground uppercase">
             Topics
           </span>

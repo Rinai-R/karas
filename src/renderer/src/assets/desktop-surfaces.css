@@ -148,6 +148,156 @@
       white-space: nowrap;
     }
   }
+  & .app-shell-frame[data-shell-card] [data-workspace-shell-content]:has([data-shell-top-strip]) {
+    margin: 0 12px 12px 0;
+    box-shadow: 12px 12px 0 12px var(--desktop-frame);
+    border-bottom-left-radius: 16px;
+    border-bottom-right-radius: 16px;
+    border: 0;
+    & :is([data-retained-pane-host], [data-tab-group-body-id]) {
+      overflow: clip;
+      &[data-edge-top][data-edge-left] {
+        border-top-left-radius: 12px;
+      }
+      &[data-edge-top][data-edge-right] {
+        border-top-right-radius: 16px;
+      }
+      &[data-edge-bottom][data-edge-left] {
+        border-bottom-left-radius: 16px;
+      }
+      &[data-edge-bottom][data-edge-right] {
+        border-bottom-right-radius: 16px;
+      }
+    }
+    & [data-shell-top-strip] {
+      border-bottom: none;
+      box-shadow: none;
+      --window-tab-edge: transparent;
+    }
+    & [data-terminal-tab-id][data-terminal-layout-leaf-ids] {
+      border: none;
+    }
+    & .tab-group-split-resize-handle.is-vertical:not(:hover, .is-dragging) {
+      background: linear-gradient(
+        var(--desktop-frame) var(--app-header-height),
+        var(--desktop-line) var(--app-header-height)
+      );
+    }
+  }
+  &
+    [data-bot-sidebar-entry]
+    [data-worktree-card-active='primary']:not(:hover, :focus-within)
+    > button:last-child::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--desktop-ink);
+  }
+  & [data-bot-sidebar-entry] {
+    & [data-worktree-card-surface] {
+      min-height: 38px;
+      height: auto;
+      border-color: transparent;
+    }
+    & [data-bot-activity-line]:not(:has(button, svg)),
+    & .text-3xs.tabular-nums {
+      display: none;
+    }
+    & [data-bot-children] {
+      border-inline-start: 1px solid var(--desktop-line);
+      padding-left: 10px;
+    }
+    & [data-home-chat]:not(:focus-within, :hover):only-child {
+      opacity: 0.65;
+    }
+  }
+  &
+    [data-worktree-sidebar]
+    [data-worktree-sticky-header]:first-child:not([data-worktree-sticky-header-active]) {
+    background: transparent;
+  }
+  & [data-slot='sidebar-topic-row'] {
+    min-height: 30px;
+    font-size: 13px;
+  }
+  &
+    [data-bot-children]:has([data-slot='sidebar-topic-row'])
+    [data-home-chat][aria-current='true']:not([aria-expanded]) {
+    display: none;
+  }
+  & [data-worktree-sticky-header-active]:first-child {
+    background: var(--desktop-frame);
+  }
+  & [data-repo-header-id] {
+    padding-left: 16px;
+  }
+  & [data-worktree-row-key] {
+    margin-inline: 20px 6px;
+    border-inline-start: 1px solid var(--desktop-line);
+    & [data-worktree-card-surface] {
+      padding-block: 4px;
+    }
+    & [data-worktree-card-hover-trigger] {
+      position: relative;
+    }
+    &
+      [data-worktree-card-meta-row]:has(
+        > :only-child > [data-worktree-agent-mark-stack]:only-child
+      ) {
+      position: absolute;
+      inset-inline-end: 0;
+      top: 2px;
+    }
+    &
+      [data-worktree-card-hover-trigger]:has(
+        [data-worktree-card-meta-row] > :only-child > [data-worktree-agent-mark-stack]:only-child
+      )
+      > :first-child {
+      padding-inline-end: 44px;
+    }
+    & [data-worktree-card-hover-trigger]:not(:hover, :focus-within) .text-3xs.tabular-nums {
+      visibility: hidden;
+    }
+  }
+  & [data-native-chat-transcript-column] {
+    & [data-native-chat-message-author='user'] [data-native-chat-find-skip]:not(:focus-within) {
+      margin-bottom: -22px;
+    }
+    & [data-native-chat-reply-actions] [data-native-chat-turn-status] {
+      font-size: 11px;
+      color: var(--desktop-secondary);
+      margin-inline-start: 6px;
+    }
+    & [data-native-chat-tool-run-members] {
+      gap: 5px;
+    }
+    & :is([data-native-chat-tool-flow-card], [data-native-chat-diff-flow-card]) {
+      & > div:first-child > button:first-child {
+        flex: 0 1 auto;
+        max-width: 100%;
+      }
+      & button > .ml-auto {
+        margin-left: 0;
+      }
+      & [data-native-chat-code-content] {
+        line-height: 1.5;
+        font-size: var(--chat-code-font-size, 12px);
+      }
+    }
+    & [data-native-chat-diff-flow-card] [data-native-chat-code-content] {
+      background: var(--desktop-wash);
+      border: 1px solid var(--desktop-line);
+      border-radius: 10px;
+    }
+  }
+  & .native-chat-composer-gutter {
+    padding-bottom: 20px;
+  }
+  & [data-native-chat-dock-pinned] {
+    padding: 9px 12px;
+  }
   & [data-worktree-sidebar] {
     padding-bottom: 10px;
     scroll-padding-bottom: 10px;

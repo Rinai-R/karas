@@ -330,7 +330,7 @@ export function renderWorktreeSectionHeaderRow(
                     repoHeaderColor ? 'text-muted-foreground' : headerVisual.tone
                   )}
                 >
-                  {row.repo && repoHeaderColor ? (
+                  {row.repo && row.repo.badgeColor && row.repo.repoIcon && repoHeaderColor ? (
                     // Same resolved mark as the workspace cards, so auto colors and clash boxes match.
                     <RepoMark repo={row.repo} size="md" />
                   ) : row.repo ? (

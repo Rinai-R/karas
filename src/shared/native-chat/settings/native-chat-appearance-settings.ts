@@ -54,7 +54,7 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerMarkdown?: boolean
   /** The agent's suggested next prompt in an empty composer. Absent means on. */
   nativeChatPromptSuggestions?: boolean
-  /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
+  /** Optional computer, folder, branch and sign-in row under the composer. */
   nativeChatComposerDetails?: boolean
   /** The chat header's Continue in terminal button; off for new profiles, on for older ones. */
   nativeChatContinueInTerminalButton?: boolean
