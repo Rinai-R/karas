@@ -2,22 +2,15 @@
 
 React Native companion for Karas on iOS and Android. Use the encrypted connection to monitor worktrees, review diffs and send commands from a paired phone.
 
-Local development uses two processes:
-
-- Karas desktop/Electron from the repo root. This hosts the mobile WebSocket RPC server on port `6768`.
-- Expo Metro from `mobile/`. This serves the React Native app on port `8081`.
-
-Unless a command says otherwise, run mobile app commands from the `mobile/` directory.
-
-The Node commands `pnpm rpc:diff` and `pnpm rpc:record` use a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `karas-source` condition, so these command wrappers do not require a desktop install or package build. Keep that source directory in sparse checkouts. The recording suites still need root dependencies when they exercise desktop modules. The React Native app does not import this host package.
+For everyday use, [install the Android arm64 APK](../docs/site/content/docs/android-apk.mdx) or build a native client below. A release APK connects directly to a [paired host](../docs/site/content/docs/mobile.mdx#pairing) and does not need Metro. A paired device can read files and send terminal input. Keep pairing links private.
 
 ## Prerequisites
 
-- Node.js 24+
-- pnpm
-- Xcode and/or Android Studio tooling for simulator or device builds
-- Expo Go on your phone, or a development client build when native modules are needed
-- A network path from the phone to the desktop, such as a LAN or Tailscale
+- Node.js 24, the pinned pnpm and Bun versions, and [desktop build tools](../docs/development.md#prerequisites)
+- Android Studio with an Android SDK and JDK for Android, or Xcode on macOS for iOS
+- A running emulator, iOS simulator or connected device, with a network path to the desktop
+
+Local development uses Karas desktop for agent sessions and Expo Metro for the mobile JavaScript bundle. Keep both processes running in separate terminals.
 
 ## Start Desktop Karas
 
@@ -25,33 +18,23 @@ From the repository root:
 
 ```bash
 pnpm install
+pnpm -C mobile install --frozen-lockfile
 pnpm dev
 ```
 
-Confirm the mobile RPC server is listening:
+The mobile project has a separate lockfile. Leave install scripts enabled so the desktop workspace packages and mobile assets are built. Restart `pnpm dev` after changing Electron main-process code.
 
-```bash
-lsof -nP -iTCP:6768 -sTCP:LISTEN
-```
+## Start the mobile app
 
-Restart `pnpm dev` after changing Electron main-process code. Metro hot reload only applies to the mobile JavaScript bundle.
-
-## Start The Mobile App
+In a second terminal, enter `mobile/` from the repository root. Use the native development client for the app's native modules.
 
 ```bash
 cd mobile
-pnpm install
-pnpm start
-```
-
-Scan the Expo QR code with your phone's camera on iOS, or Expo Go on Android.
-
-For a native dev-client build:
-
-```bash
-pnpm native ensure ios       # or: pnpm native ensure android [--device <name|udid|serial>]
+pnpm native ensure android   # or: pnpm native ensure ios for a booted simulator
 pnpm start --dev-client
 ```
+
+Use `--device <serial>` with `pnpm native ensure android` to select an Android device. For a physical iPhone, configure signing in Xcode and run `pnpm ios --device`. Open the development build and connect to Metro. The Metro QR code loads the development bundle. Pair with the desktop separately below.
 
 `ensure` computes the Expo fingerprint of the native inputs (native dependencies, config plugins,
 `modules/`, `patches/`, and the Expo config). On a **HIT** it installs the cached build on the booted
@@ -66,8 +49,8 @@ plain `pnpm ios` / `pnpm android` installs a cached build instead of compiling. 
 the cache, because `expo run` reuses an existing `ios/` or `android/` directory even when it was
 generated from older inputs. Expo caches iOS Simulator builds only, not physical devices.
 
-`pnpm native fingerprint` prints the current hashes. On pull requests, the `Mobile native fingerprint`
-job reports in its summary whether the PR changes them, which means dev clients need a native rebuild.
+Run `pnpm native fingerprint` in `mobile/` to print the iOS and Android hashes. If a platform's hash
+changes, run `pnpm native ensure ios` or `pnpm native ensure android` to get a matching development build.
 
 ## Pair With Desktop Karas
 
@@ -80,32 +63,9 @@ For the Android emulator, use `ws://10.0.2.2:6768`. For a physical phone, use th
 
 If the phone has a stale host entry, remove it from the app and pair again.
 
-## Development Paths
+## Development commands
 
-### Android Phone
-
-1. Install Expo Go from Google Play
-2. Run `pnpm start`, scan QR with Expo Go
-3. For native modules: `pnpm exec expo run:android`
-4. Run with `pnpm start --dev-client`
-
-### iOS Simulator
-
-1. Install Xcode from the App Store
-2. Run `pnpm start --ios` to open in iOS Simulator
-
-## Physical Phone Debugging
-
-The phone can be inspected through the connected device tooling:
-
-```bash
-karas snapshot --json
-karas click --element @e3 --json
-karas fill --element @e1 --value "ls" --json
-karas screenshot --json
-```
-
-Use `snapshot` first to find the current element refs, then click/fill those refs. After mobile file edits, Metro usually hot reloads automatically, but navigating out of and back into the session screen can be useful because it re-runs `terminal.subscribe`.
+Run the commands below from `mobile/` unless a different directory is indicated. `pnpm rpc:diff` and `pnpm rpc:record` use the linked `../src/packages/process-host` source with the `karas-source` condition. Keep that directory in sparse checkouts. Recording suites that exercise desktop modules need the root dependencies too.
 
 ## Terminal Streaming Repro Without A Phone
 
@@ -194,7 +154,7 @@ Both native apps use `dev.karas.app`. Android builds that register for push noti
 `KARAS_ANDROID_KEY_ALIAS` and `KARAS_ANDROID_KEY_PASSWORD` at build time; nothing is written into the
 project. Without them, local release builds keep Expo's debug key.
 
-Android uses `dev.karas.app`. Keep the signing key private and use the same key when updating an installed APK. Android rejects an in-place update signed with a different key. See the [Android installation guide](../docs/site/content/docs/android-apk.mdx).
+For CI, follow [Self-signed releases](../docs/development.md#self-signed-releases) to configure a persistent keystore. Without one, the release workflow generates a temporary signing key. Android rejects an in-place update signed with a different key. Uninstalling clears app data and may require pairing again.
 
 ## Protocol Version Compatibility
 
@@ -249,12 +209,6 @@ Read on every request, so behaviour can be flipped mid-session without a restart
 - `MOCK_SEND_MODE_FILE` (default `karas-mock-send-mode` in the system temporary directory) — `accept` (default) accepts the send, `error` fails it with `mobile_input_floor_unavailable`, anything else reports the send as rejected.
 - `MOCK_TERMINAL_LIST_MODE_FILE` (default `karas-mock-terminal-list-mode` in the system temporary directory) — `omit` returns an empty terminal list, `other` returns a list that omits the chat handle, anything else lists it.
 - `MOCK_TERMINAL_STREAM_MODE_FILE` (default `karas-mock-terminal-stream-mode` in the system temporary directory) — `dead` answers a subscribe with `subscribed` then `end` (a gone PTY), which is what exercises the rearm bound and terminal prune; anything else streams normally.
-
-## Connecting to Real Karas
-
-1. Start Karas desktop with WebSocket transport enabled
-2. In Karas, go to Settings > Mobile and scan the QR code with this app
-3. The QR encodes the connection endpoint, device token, and TLS fingerprint
 
 ## Project Structure
 

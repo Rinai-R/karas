@@ -46,7 +46,7 @@ for (const file of walkFiles(publicDir)) {
 
   if (FORBIDDEN_EXTENSIONS.has(ext)) {
     errors.push(
-      `Forbidden heavy media format in git: ${rel} (${(size / 1024).toFixed(1)} KB). Host videos/GIFs externally (e.g. Cloudflare R2 via NEXT_PUBLIC_DOCS_MEDIA_BASE) instead of committing them to Rinai-R/orca.`
+      `Forbidden heavy media format in git: ${rel} (${(size / 1024).toFixed(1)} KB). Host videos/GIFs externally (e.g. Cloudflare R2 via NEXT_PUBLIC_DOCS_MEDIA_BASE) instead of committing them to Rinai-R/karas.`
     )
     continue
   }

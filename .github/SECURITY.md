@@ -4,7 +4,7 @@
 
 **Please do not report exploitable vulnerabilities through public GitHub issues, pull requests, or discussions.**
 
-If [private vulnerability reporting](https://github.com/Rinai-R/orca/security) is available, use **Security → Report a vulnerability**. Otherwise, contact a maintainer privately before sharing reproduction details.
+If [private vulnerability reporting](https://github.com/Rinai-R/karas/security) is available, use **Security → Report a vulnerability**. Otherwise, contact a maintainer privately before sharing reproduction details.
 
 Reserve private reports for exploitable trust-boundary vulnerabilities where public filing would put users at risk before a fix ships. For hardening suggestions, defense-in-depth improvements, or non-security bugs, please open a normal public issue or pull request.
 

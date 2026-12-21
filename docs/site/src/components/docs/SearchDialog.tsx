@@ -279,7 +279,7 @@ export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose 
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <a
-                  href="https://github.com/Rinai-R/orca"
+                  href="https://github.com/Rinai-R/karas"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={onClose}
@@ -296,7 +296,7 @@ export default function SearchDialog({ dialogId = 'docs-search-dialog', onClose 
                   </div>
                 </a>
                 <a
-                  href="https://github.com/Rinai-R/orca/issues"
+                  href="https://github.com/Rinai-R/karas/issues"
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={onClose}

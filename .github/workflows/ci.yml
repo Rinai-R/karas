@@ -41,6 +41,7 @@ jobs:
           export TMPDIR=/tmp/vitest-karas-rebrand
           mkdir -p "$TMPDIR"
           pnpm exec vitest run --maxWorkers=1 --config config/vitest.config.ts \
+            config/scripts/release/publication/self-signed-release.test.mjs \
             src/main/startup/profile-startup/dev-instance-identity.test.ts \
             src/shared/remote-runtime/pairing/remote-invite.test.ts \
             src/cli/discovery/help.test.ts \

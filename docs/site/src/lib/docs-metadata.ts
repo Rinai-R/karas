@@ -71,7 +71,7 @@ function resolveDocFilePath(relativePath: string): string {
 }
 
 export function getDocGithubEditUrl(relativePath: string): string {
-  return `https://github.com/Rinai-R/orca/blob/main/docs/site/${docsVersioning.current.sourceDir}/${relativePath}`
+  return `https://github.com/Rinai-R/karas/blob/main/docs/site/${docsVersioning.current.sourceDir}/${relativePath}`
 }
 
 export function getDocRawMarkdownPath(slug?: string[]): string {

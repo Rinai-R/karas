@@ -1,7 +1,7 @@
 {
   "brand": {
     "name": "Karas",
-    "siteOrigin": "https://github.com/Rinai-R/orca"
+    "siteOrigin": "https://github.com/Rinai-R/karas"
   },
   "header": {
     "nav": [
@@ -17,7 +17,7 @@
       }
     ],
     "social": {
-      "github": "https://github.com/Rinai-R/orca"
+      "github": "https://github.com/Rinai-R/karas"
     }
   },
   "footer": {
@@ -47,17 +47,17 @@
         "links": [
           {
             "label": "GitHub",
-            "href": "https://github.com/Rinai-R/orca",
+            "href": "https://github.com/Rinai-R/karas",
             "external": true
           },
           {
             "label": "Issues",
-            "href": "https://github.com/Rinai-R/orca/issues",
+            "href": "https://github.com/Rinai-R/karas/issues",
             "external": true
           },
           {
             "label": "Releases",
-            "href": "https://github.com/Rinai-R/orca/releases",
+            "href": "https://github.com/Rinai-R/karas/releases",
             "external": true
           }
         ]

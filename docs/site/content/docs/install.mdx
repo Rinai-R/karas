@@ -1,27 +1,34 @@
 ---
 title: Install Karas
-description: Run the Karas desktop app from source on macOS, Windows or Linux and connect a phone.
+description: Get the self-signed Apple silicon build or run the desktop app from source on macOS, Windows or Linux.
 ---
 
-## Prepare your computer
+Repository links use the planned name `Rinai-R/karas`. Until the rename, use the current repository's **Releases** tab, clone URL and files.
 
-Use Node.js 24 and the versions of [pnpm](https://github.com/Rinai-R/orca/blob/main/package.json) and [Bun](https://github.com/Rinai-R/orca/blob/main/config/.bun-version) pinned by the repository. Native modules require Python 3 and a C++ toolchain. See [development prerequisites](https://github.com/Rinai-R/orca/blob/main/docs/development.md#prerequisites) for platform packages.
+## Apple silicon Mac
+
+1. From [Releases](https://github.com/Rinai-R/karas/releases), download `karas-macos-arm64.dmg` or `karas-macos-arm64.zip` and the matching `SHA256SUMS.txt`.
+2. In your download directory, run `shasum -a 256 karas-macos-arm64.dmg` (substitute the ZIP filename if needed). Compare the digest with the line for that file. Stop if they differ.
+3. Mount the disk image or extract the archive. Copy Karas to **Applications** and open it.
+
+These builds are self-signed and have no Apple notarization. A matching checksum verifies the download against the published file list. It does not establish who published it. If macOS blocks a build you trust, open **System Settings → Privacy & Security**, choose **Open Anyway** for Karas and confirm.
 
 ## Run from source
 
-Open a terminal at the root of the [source repository](https://github.com/Rinai-R/orca) and run
+Install Git, Node.js 24, the pinned versions of [pnpm](https://github.com/Rinai-R/karas/blob/main/package.json) and [Bun](https://github.com/Rinai-R/karas/blob/main/config/.bun-version), and the [platform build tools](https://github.com/Rinai-R/karas/blob/main/docs/development.md#prerequisites). From the repository root, run
 
 ```bash
 pnpm install
+pnpm -C mobile install --frozen-lockfile
 pnpm dev
 ```
 
+The mobile client has its own lockfile. For packaging and signing keys, see [Self-signed releases](https://github.com/Rinai-R/karas/blob/main/docs/development.md#self-signed-releases).
+
 ## First launch
 
-Choose **Add project** to open a checkout. Install and sign in to a [supported agent](/docs/agents/supported) on the computer where you want it to run, then start your [first session](/docs/first-session).
-
-For command-line access, follow the [CLI setup](/docs/cli/overview). To connect a phone, build the [mobile client](https://github.com/Rinai-R/orca/blob/main/mobile/README.md) and follow the [pairing instructions](/docs/mobile#pairing).
+Install and authenticate a [supported agent](/docs/agents/supported) on the computer that runs it. [Create a bot](/docs/bots) or [open your first project](/docs/first-session). To connect a phone, [install the Android APK](/docs/android-apk) or [build a native client](https://github.com/Rinai-R/karas/blob/main/mobile/README.md), then [pair it](/docs/mobile#pairing).
 
 ## Updates
 
-For a source checkout, stop the development process and update your checkout. Run the install and launch commands again. See [development profiles](https://github.com/Rinai-R/orca/blob/main/docs/development.md#dev-profiles-and-parallel-instances) before removing a linked worktree that contains local state.
+For self-signed builds, download and verify the new package before replacing the app. A change in signing identity may trigger a new macOS Keychain prompt. For source builds, stop the development process, update the checkout and repeat the install and launch commands.

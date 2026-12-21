@@ -8,7 +8,7 @@ import { GithubIcon } from '@/components/icons/BrandIcons'
 import { cn } from '@/lib/class-names'
 import pluginsLinkStyles from './plugins-link.module.css'
 
-const GITHUB_URL = 'https://github.com/Rinai-R/orca'
+const GITHUB_URL = 'https://github.com/Rinai-R/karas'
 
 const primaryLinks = [
   { href: '/docs/bots', label: 'Bots', internal: true },
