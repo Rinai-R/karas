@@ -64,6 +64,19 @@ it('rejects mismatched events, invalid fields and oversized UTF-8 submissions', 
   expect(openUiSubmission({ ...event, formState }, gesture, 'm', 1)).toEqual({ error: 'tooLarge' })
 })
 
+it('requires nonblank free text even without a choice list', () => {
+  const required = { ...gesture, fields: [{ name: 'notes', required: true }] }
+  for (const value of ['', ' \t\n ', 'Send details']) {
+    const formState = { plan: { notes: { value } } }
+    const result = openUiSubmission({ ...event, formState }, required, 'm', 1)
+    if (value === 'Send details') {
+      expect(result).toMatchObject({ text: expect.stringContaining('Send details') })
+    } else {
+      expect(result).toEqual({ error: 'invalid' })
+    }
+  }
+})
+
 it('locks synchronously and allows a manual retry only on explicit rejection', async () => {
   const pending = Promise.withResolvers<boolean>()
   const send = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(true)

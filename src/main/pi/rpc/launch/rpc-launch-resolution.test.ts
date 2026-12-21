@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { resolveSpawn } from '@karas/process-host/spawn-resolution'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { botOwnSkillFolders } from '../../../bots/bot-own-skills'
@@ -39,7 +40,8 @@ async function writeSkill(folder: string, name: string): Promise<void> {
 
 async function botChatLaunch(
   readOnly: ReadOnlySessionMode | null,
-  overrides: Partial<StructuredAgentLaunchSources> = {}
+  overrides: Partial<StructuredAgentLaunchSources> = {},
+  command = join(root, 'bin', 'pi')
 ) {
   const home = join(root, 'bot-home')
   await writeSkill(join(home, 'skills'), 'mac-control')
@@ -89,7 +91,7 @@ async function botChatLaunch(
     PI_RPC_AGENT,
     sources,
     piRpcLaunchPart({
-      resolveCommand: () => join(root, 'bin', 'pi'),
+      resolveCommand: () => command,
       probeVersion: async () => ({ version: '1.8.0' }),
       ensureBackgroundWorkBridge: async () => null,
       dataDirectory: join(root, 'data')
@@ -138,18 +140,44 @@ describe('Pi bot chat launch skill folders', () => {
   })
 
   it.each([true, false])(
-    'keeps OpenUI guidance when preparation fails, private prompt=%s',
+    'loads fallback OpenUI guidance through a Windows wrapper, private prompt=%s',
     async (hasOwn) => {
-      const { args } = await botChatLaunch(null, {
+      const wrapper = join(root, 'custom.cmd')
+      await writeFile(wrapper, '@echo off\r\npi.exe %*\r\n')
+      const { command, args, env } = await botChatLaunch(
+        null,
+        {
+          prepareVisuals: async () => ({ skill: null, openUi: { file: null } }),
+          resolveInstructions: async () => (hasOwn ? 'Private instructions' : null)
+        },
+        wrapper
+      )
+      const spawn = resolveSpawn({ program: command, args, env }, 'win32')
+      expect(spawn.file).toMatch(/\\cmd\.exe$/i)
+      expect(spawn.args.join(' ')).not.toContain('Private instructions')
+      expect(args).toContain('--append-system-prompt')
+      const prompt = await readFile(args[args.indexOf('--append-system-prompt') + 1], 'utf8')
+      expect(prompt).toContain('```openui\n')
+      if (hasOwn) {
+        expect(prompt).toMatch(/^Private instructions\n\n/)
+      }
+    }
+  )
+
+  it.each([true, false])(
+    'skips only optional guidance when the instructions file cannot be written, private prompt=%s',
+    async (hasOwn) => {
+      const blocked = join(root, 'data', 'acp-instructions')
+      await mkdir(join(root, 'data'))
+      await writeFile(blocked, '')
+      const launch = botChatLaunch(null, {
         prepareVisuals: async () => ({ skill: null, openUi: { file: null } }),
         resolveInstructions: async () => (hasOwn ? 'Private instructions' : null)
       })
-      const prompt = args[args.indexOf('--append-system-prompt') + 1]
-      expect(prompt).not.toContain('Private instructions')
       if (hasOwn) {
-        expect(await readFile(prompt, 'utf8')).toMatch(/^Private instructions[\s\S]*```openui/)
+        await expect(launch).rejects.toMatchObject({ path: blocked })
       } else {
-        expect(prompt).toContain('```openui')
+        expect((await launch).args).not.toContain('--append-system-prompt')
       }
     }
   )
