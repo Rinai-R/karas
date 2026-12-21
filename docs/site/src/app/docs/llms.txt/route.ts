@@ -13,7 +13,7 @@ export function GET(): Response {
     '> Karas is the open-source Agent Development Environment (ADE) for running Claude Code, Codex, Gemini CLI, Cursor CLI, and other coding agents side by side in isolated git worktrees.',
     '',
     `Canonical site: ${SITE_URL}/docs`,
-    `Source repository: https://github.com/Rinai-R/orca/tree/main/docs/site`,
+    `Source repository: https://github.com/Rinai-R/karas/tree/main/docs/site`,
     '',
     '## All documentation pages',
     ''

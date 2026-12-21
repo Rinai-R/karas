@@ -5,7 +5,7 @@ import { docsOrigin as SITE_URL } from '@/lib/docs-origin'
 const ORGANIZATION = {
   '@type': 'Organization',
   name: 'Karas',
-  url: 'https://github.com/Rinai-R/orca'
+  url: 'https://github.com/Rinai-R/karas'
 } as const
 
 export type BreadcrumbItem = {
@@ -78,7 +78,7 @@ export function buildDocJsonLd({
       operatingSystem: 'macOS, Windows, Linux',
       url: SITE_URL,
       downloadUrl: `${SITE_URL}/download`,
-      license: 'https://github.com/Rinai-R/orca/blob/main/LICENSE',
+      license: 'https://github.com/Rinai-R/karas/blob/main/LICENSE',
       description:
         'Karas is the open-source Agent Development Environment (ADE) for running Claude Code, Codex, Gemini CLI, Cursor CLI, and other coding agents in parallel across isolated git worktrees.',
       offers: {

@@ -11,7 +11,7 @@ const SITE_ORIGIN = siteChrome.brand.siteOrigin
 
 async function getGithubStars(): Promise<number | undefined> {
   try {
-    const response = await fetch('https://api.github.com/repos/Rinai-R/orca', {
+    const response = await fetch('https://api.github.com/repos/Rinai-R/karas', {
       headers: { Accept: 'application/vnd.github+json' },
       next: { revalidate: 3600 }
     })
@@ -76,7 +76,7 @@ export async function DocsHeader() {
         <div className="flex items-center gap-2.5">
           <div className="hidden items-center gap-0.5 sm:flex">
             <a
-              href="https://github.com/Rinai-R/orca"
+              href="https://github.com/Rinai-R/karas"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-white/90 transition-colors hover:bg-white/[0.05] hover:text-white"
