@@ -36,7 +36,7 @@ describe('verify-windows-azure-twin', () => {
     expect(verifyAppUpdateYmlContent(stringify(stableUpdate))).toMatchObject({
       provider: 'github',
       owner: 'Rinai-R',
-      repo: 'orca',
+      repo: 'karas',
       publisherName: ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
     })
   })
@@ -44,8 +44,8 @@ describe('verify-windows-azure-twin', () => {
   it.each([
     { provider: 'generic' },
     { owner: 'karas' },
-    { repo: 'karas' },
-    { owner: 'karas', repo: 'karas' }
+    { repo: 'orca' },
+    { owner: 'karas', repo: 'orca' }
   ])('rejects an unexpected Windows update target %j', (target) => {
     const yaml = stringify({ ...stableUpdate, ...target })
     expect(() => verifyAppUpdateYmlContent(yaml)).toThrow(/unexpected publish target/)
