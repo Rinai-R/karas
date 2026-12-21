@@ -38,7 +38,7 @@ export function verifyAppUpdateYmlContent(rawYaml) {
   if (!parsed || typeof parsed !== 'object') {
     throw new Error('resources/app-update.yml is not a YAML object')
   }
-  if (parsed.provider !== 'github' || parsed.owner !== 'karas' || parsed.repo !== 'karas') {
+  if (parsed.provider !== 'github' || parsed.owner !== 'Rinai-R' || parsed.repo !== 'orca') {
     throw new Error(`resources/app-update.yml unexpected publish target: ${JSON.stringify(parsed)}`)
   }
   if (JSON.stringify(parsed.publisherName) !== JSON.stringify(EXPECTED_BRIDGE_PUBLISHERS)) {

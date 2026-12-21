@@ -262,6 +262,6 @@ describe('freeze-windows-legacy-manifests', () => {
       join(rootDir, 'src', 'shared', 'updater', 'release-channel.ts'),
       "export const WINDOWS_ARM64_UPDATE_CHANNEL = 'latest-arm64'\n"
     )
-    expect(() => assertBridgeClientRef(rootDir)).toThrow(/Lovecast Inc\. d\/b\/a Karas/)
+    expect(() => assertBridgeClientRef(rootDir)).toThrow(/Lovecast Inc\. d\/b\/a Stably AI/)
   })
 })

@@ -1,4 +1,4 @@
 provider: github
-owner: karas
-repo: karas
+owner: Rinai-R
+repo: orca
 updaterCacheDirName: karas-updater
