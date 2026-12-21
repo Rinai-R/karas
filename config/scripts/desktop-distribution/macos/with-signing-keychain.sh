@@ -21,7 +21,10 @@ trap cleanup EXIT
 trap 'exit 1' INT TERM
 
 if [[ -n ${MAC_SELF_SIGNED_P12_BASE64:-}${MAC_SELF_SIGNED_P12_PASSWORD:-}${MAC_SELF_SIGNED_IDENTITY:-} ]]; then
-  : "${MAC_SELF_SIGNED_P12_BASE64:?Missing signing archive}" "${MAC_SELF_SIGNED_P12_PASSWORD:?Missing archive password}"
+  if [[ -z ${MAC_SELF_SIGNED_P12_BASE64:-} || -z ${MAC_SELF_SIGNED_P12_PASSWORD:-} ]]; then
+    echo 'Set both MAC_SELF_SIGNED_P12_BASE64 and MAC_SELF_SIGNED_P12_PASSWORD.' >&2
+    exit 1
+  fi
   printf '%s' "$MAC_SELF_SIGNED_P12_BASE64" | base64 -D > "$temp/signing.p12"
 else
   echo 'Using a one-time macOS signing identity. Updates can prompt for Keychain access again.'

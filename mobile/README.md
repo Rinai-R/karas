@@ -49,8 +49,8 @@ plain `pnpm ios` / `pnpm android` installs a cached build instead of compiling. 
 the cache, because `expo run` reuses an existing `ios/` or `android/` directory even when it was
 generated from older inputs. Expo caches iOS Simulator builds only, not physical devices.
 
-`pnpm native fingerprint` prints the current hashes. On pull requests, the `Mobile native fingerprint`
-job reports in its summary whether the PR changes them, which means dev clients need a native rebuild.
+Run `pnpm native fingerprint` in `mobile/` to print the iOS and Android hashes. If a platform's hash
+changes, run `pnpm native ensure ios` or `pnpm native ensure android` to get a matching development build.
 
 ## Pair With Desktop Karas
 

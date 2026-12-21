@@ -27,7 +27,9 @@ function checksum(file) {
 
 function download(dir, files) {
   mkdirSync(dir, { recursive: true })
-  for (const file of files) writeFileSync(join(dir, file), file)
+  for (const file of files) {
+    writeFileSync(join(dir, file), file)
+  }
   writeFileSync(join(dir, 'SHA256SUMS.txt'), files.map(checksum).join(''))
 }
 
@@ -37,10 +39,10 @@ function collect(cwd) {
 
 describe.skipIf(process.platform === 'win32')('self-signed releases', () => {
   // download-artifact v8 extracts a single match directly into the requested directory.
-  for (const [name, files] of [
-    ['macOS', mac],
-    ['Android', android],
-    ['both', [...mac, ...android]]
+  for (const { name, files } of [
+    { name: 'macOS', files: mac },
+    { name: 'Android', files: android },
+    { name: 'both', files: [...mac, ...android] }
   ]) {
     it(`publishes exactly the verified assets for ${name}`, (context) => {
       const cwd = workspace(context)
@@ -59,7 +61,9 @@ describe.skipIf(process.platform === 'win32')('self-signed releases', () => {
       expect(manifest.trimEnd().split('\n').sort()).toEqual(
         files.map((file) => checksum(file).trimEnd()).sort()
       )
-      for (const file of files) expect(readFileSync(join(release, file), 'utf8')).toBe(file)
+      for (const file of files) {
+        expect(readFileSync(join(release, file), 'utf8')).toBe(file)
+      }
     })
   }
 
