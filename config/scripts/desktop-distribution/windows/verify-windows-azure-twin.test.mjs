@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { stringify } from 'yaml'
 import {
   buildTwinR2Keys,
   verifyAppUpdateYmlContent,
@@ -14,6 +15,7 @@ import {
 } from '../../../../src/main/telemetry/signing-provider'
 
 const require = createRequire(import.meta.url)
+const builderConfig = require('../../../electron-builder.config.cjs')
 const { buildElectronBuilderExtraMetadata } = require('./windows-pe-short-version.cjs')
 
 const tempDirs = []
@@ -25,23 +27,33 @@ afterEach(() => {
 })
 
 describe('verify-windows-azure-twin', () => {
-  it('requires dual bridge publisherName list in packaged app-update.yml', () => {
-    const dualYaml = [
-      'owner: karas',
-      'repo: karas',
-      'provider: github',
-      'releaseType: draft',
-      'publisherName:',
-      '  - SignPath Foundation',
-      '  - Lovecast Inc. d/b/a Stably AI'
-    ].join('\n')
-    expect(verifyAppUpdateYmlContent(dualYaml).publisherName).toEqual([
-      'SignPath Foundation',
-      'Lovecast Inc. d/b/a Stably AI'
-    ])
+  const stableUpdate = {
+    ...builderConfig.publish,
+    publisherName: builderConfig.win.signtoolOptions.publisherName
+  }
 
-    const azureOnlyYaml = dualYaml.replace('  - SignPath Foundation\n', '')
-    expect(() => verifyAppUpdateYmlContent(azureOnlyYaml)).toThrow(/publisherName mismatch/)
+  it('accepts the stable Windows update target and both publishers from electron-builder', () => {
+    expect(verifyAppUpdateYmlContent(stringify(stableUpdate))).toMatchObject({
+      provider: 'github',
+      owner: 'Rinai-R',
+      repo: 'orca',
+      publisherName: ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
+    })
+  })
+
+  it.each([
+    { provider: 'generic' },
+    { owner: 'karas' },
+    { repo: 'karas' },
+    { owner: 'karas', repo: 'karas' }
+  ])('rejects an unexpected Windows update target %j', (target) => {
+    const yaml = stringify({ ...stableUpdate, ...target })
+    expect(() => verifyAppUpdateYmlContent(yaml)).toThrow(/unexpected publish target/)
+  })
+
+  it('rejects a Windows update without the SignPath bridge publisher', () => {
+    const yaml = stringify({ ...stableUpdate, publisherName: ['Lovecast Inc. d/b/a Stably AI'] })
+    expect(() => verifyAppUpdateYmlContent(yaml)).toThrow(/publisherName mismatch/)
   })
 
   it('computes isolated R2 paths and rejects non-stable release tags', () => {
