@@ -5,10 +5,10 @@ import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
   machineKeyOf,
   namedMachineHome,
-  ORCAD_MACHINE_NAME_PROBE,
+  KARASD_MACHINE_NAME_PROBE,
   parseOrcadMachineNameProbe
 } from './orcad-machine-name-home'
-import { ORCAD_ACTIVATION_FILENAME } from '../activation/orcad-activation-record'
+import { KARASD_ACTIVATION_FILENAME } from '../activation/orcad-activation-record'
 import { parseDarwinPlatformUuid } from '../../persistence/profile-state/access/profile-state-access-identity'
 import {
   joinRemotePath,
@@ -17,15 +17,15 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 
-export const ORCAD_MACHINE_CLAIM_FILENAME = 'orcad-machine.json'
-export const ORCAD_MACHINE_HOMES_DIRNAME = 'hosts'
-export const ORCAD_MACHINE_CLAIM_SCHEMA_VERSION = 1
+export const KARASD_MACHINE_CLAIM_FILENAME = 'karasd-machine.json'
+export const KARASD_MACHINE_HOMES_DIRNAME = 'hosts'
+export const KARASD_MACHINE_CLAIM_SCHEMA_VERSION = 1
 
-const SECTION = '__ORCA_MACHINE_HOME_SECTION__'
+const SECTION = '__KARAS_MACHINE_HOME_SECTION__'
 const CLAIM_ABSENT = 'ABSENT'
 const CLAIM_PRESENT = 'PRESENT'
 const RECORD_MAX_BYTES = 4096
-const ACCESS_ROOT = '.orca/.profile-state-access'
+const ACCESS_ROOT = '.karas/.profile-state-access'
 const INSTALLED = 'INSTALLED'
 // Unknown filesystem types may be shared; recognize only proven local disk types.
 const LOCAL_FILESYSTEM_TYPES = new Set([
@@ -75,7 +75,7 @@ export type OrcadMachineHomeProbe = {
   loginHomeInstalled: boolean
   /** Local disks cannot belong to another machine's live server. */
   homeOnLocalDisk: boolean
-  /** Raw ORCA_MACHINE_NAME; invalid names refuse rather than fall back silently. */
+  /** Raw KARAS_MACHINE_NAME; invalid names refuse rather than fall back silently. */
   machineName: string | null
 }
 
@@ -90,10 +90,10 @@ type OrcadMachineOwnershipUnresolvedCause = 'stopped-install' | 'unattributed-ow
 
 /** Probe home ownership once, using the same machine identity sources as profile-state access. */
 export function orcadMachineHomeProbeCommand(host: RemoteHostPlatform): string {
-  const claim = `"$HOME"/${quotePosixShell(`${RELAY_REMOTE_DIR}/${ORCAD_MACHINE_CLAIM_FILENAME}`)}`
+  const claim = `"$HOME"/${quotePosixShell(`${RELAY_REMOTE_DIR}/${KARASD_MACHINE_CLAIM_FILENAME}`)}`
   const access = `"$HOME"/${quotePosixShell(ACCESS_ROOT)}`
-  const homes = `"$HOME"/${quotePosixShell(`${RELAY_REMOTE_DIR}/${ORCAD_MACHINE_HOMES_DIRNAME}`)}`
-  const activation = `"$HOME"/${quotePosixShell(`${RELAY_REMOTE_DIR}/${ORCAD_ACTIVATION_FILENAME}`)}`
+  const homes = `"$HOME"/${quotePosixShell(`${RELAY_REMOTE_DIR}/${KARASD_MACHINE_HOMES_DIRNAME}`)}`
+  const activation = `"$HOME"/${quotePosixShell(`${RELAY_REMOTE_DIR}/${KARASD_ACTIVATION_FILENAME}`)}`
   return [
     `printf '%s\\n' "$HOME"; echo ${SECTION};`,
     host.os === 'darwin'
@@ -102,7 +102,7 @@ export function orcadMachineHomeProbeCommand(host: RemoteHostPlatform): string {
         ' /usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null; } | grep IOPlatformUUID;'
       : 'cat /etc/machine-id 2>/dev/null;',
     `echo; echo ${SECTION}; uname -n 2>/dev/null; echo;`,
-    `${ORCAD_MACHINE_NAME_PROBE} echo ${SECTION};`,
+    `${KARASD_MACHINE_NAME_PROBE} echo ${SECTION};`,
     // Full disks can leave an empty claim; publication can replace it.
     `if { [ ! -e ${claim} ] && [ ! -L ${claim} ]; } || { [ -f ${claim} ] && [ ! -s ${claim} ]; };`,
     `then echo ${CLAIM_ABSENT};`,
@@ -124,7 +124,7 @@ export function parseOrcadMachineHomeProbe(
 ): OrcadMachineHomeProbe {
   const sections = output.split(new RegExp(`^${SECTION}$`, 'mu'))
   if (sections.length !== (host.os === 'darwin' ? 8 : 9)) {
-    throw new Error('orcad machine-home probe returned no verifiable answer')
+    throw new Error('karasd machine-home probe returned no verifiable answer')
   }
   const [homeRaw, machineRaw, hostnameRaw, claimRaw, ownersRaw, homesRaw, installedRaw] = sections
   const filesystemType = host.os === 'darwin' ? '' : sections[7].trim()
@@ -139,7 +139,7 @@ export function parseOrcadMachineHomeProbe(
     identity: orcadMachineIdentity(
       host,
       machineRaw.trim(),
-      hostnameLines.find((line) => line && !line.startsWith('ORCA_')) ?? ''
+      hostnameLines.find((line) => line && !line.startsWith('KARAS_')) ?? ''
     ),
     claim: parseClaimSection(claimRaw.trim()),
     dataRootOwners: ownersRaw
@@ -200,7 +200,7 @@ export function parseOrcadMachineClaim(raw: string): OrcadMachineClaimRead {
     typeof parsed === 'object' &&
     parsed !== null &&
     'schemaVersion' in parsed &&
-    parsed.schemaVersion === ORCAD_MACHINE_CLAIM_SCHEMA_VERSION &&
+    parsed.schemaVersion === KARASD_MACHINE_CLAIM_SCHEMA_VERSION &&
     'machineKey' in parsed &&
     typeof parsed.machineKey === 'string' &&
     /^[a-f0-9]{16}$/u.test(parsed.machineKey)
@@ -266,7 +266,7 @@ export function decideOrcadMachineHome(
   }
   if (claim.state === 'unreadable') {
     throw new Error(
-      `orcad cannot tell which machine owns ${RELAY_REMOTE_DIR}/${ORCAD_MACHINE_CLAIM_FILENAME}: ${claim.reason}`
+      `karasd cannot tell which machine owns ${RELAY_REMOTE_DIR}/${KARASD_MACHINE_CLAIM_FILENAME}: ${claim.reason}`
     )
   }
   if (claim.state === 'present') {
@@ -295,14 +295,14 @@ export function orcadMachineOwnershipUnresolvedMessage(
   hostname: string | null,
   cause: OrcadMachineOwnershipUnresolvedCause = 'stopped-install'
 ): string {
-  const claim = JSON.stringify({ schemaVersion: ORCAD_MACHINE_CLAIM_SCHEMA_VERSION, machineKey })
-  const path = `~/${RELAY_REMOTE_DIR}/${ORCAD_MACHINE_CLAIM_FILENAME}`
+  const claim = JSON.stringify({ schemaVersion: KARASD_MACHINE_CLAIM_SCHEMA_VERSION, machineKey })
+  const path = `~/${RELAY_REMOTE_DIR}/${KARASD_MACHINE_CLAIM_FILENAME}`
   const why =
     cause === 'stopped-install'
       ? 'that stopped server left no record of its own'
-      : 'the older Orca server there recorded only a hostname, which does not identify its machine'
+      : 'the older Karas server there recorded only a hostname, which does not identify its machine'
   return (
-    `Orca can't tell which machine set up the Orca server in ~/${RELAY_REMOTE_DIR}: ` +
+    `Karas can't tell which machine set up the Karas server in ~/${RELAY_REMOTE_DIR}: ` +
     `this home may be shared by several machines, and ${why}. ` +
     'If another machine set it up, connect to that one and run the command shown there. ' +
     `If ${hostname ?? 'this machine'} set it up, run this on it, then reconnect: ` +
@@ -315,14 +315,14 @@ export function orcadMachineHomeDir(
   loginHome: string,
   machineKey: string
 ): string {
-  return joinRemotePath(host, loginHome, RELAY_REMOTE_DIR, ORCAD_MACHINE_HOMES_DIRNAME, machineKey)
+  return joinRemotePath(host, loginHome, RELAY_REMOTE_DIR, KARASD_MACHINE_HOMES_DIRNAME, machineKey)
 }
 
-/** Keep data roots shallow beside ~/.orca so long shared-home paths fit Unix socket limits. */
+/** Keep data roots shallow beside ~/.karas so long shared-home paths fit Unix socket limits. */
 export function orcadMachineDataRoot(
   host: RemoteHostPlatform,
   loginHome: string,
   machineKey: string
 ): string {
-  return joinRemotePath(host, loginHome, `.orca-${machineKey.slice(0, 8)}`)
+  return joinRemotePath(host, loginHome, `.karas-${machineKey.slice(0, 8)}`)
 }

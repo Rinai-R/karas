@@ -102,7 +102,7 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
           target,
           {
             kind: 'item',
-            identity: { provider: 'orca', clientMessageId: id },
+            identity: { provider: 'karas', clientMessageId: id },
             body,
             options: {
               fence: 1,
@@ -145,7 +145,7 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
         )
 
       const key = (clientMessageId: string) =>
-        agentJournalItemKey({ provider: 'orca', clientMessageId })
+        agentJournalItemKey({ provider: 'karas', clientMessageId })
       const prevTurnItemId = key('turn-prev')
       const prevResetsAt = NOW + 60_000
       const contMessageId = usageLimitContinueMessageId(
@@ -407,7 +407,7 @@ describe('bot worktree cleanup SQLite and automation-index N/10N bounds', () => 
     // 4. Verify exact SQLite VM-step constancy at N=1,000 vs 10N=10,000 via sqlite3 `.stats vmstep` on real migrated schema.
     if (spawnSync('sqlite3', ['--version'], { stdio: 'ignore' }).status === 0) {
       const measureVmSteps = (n: number): number[] => {
-        const dir = mkdtempSync(join(tmpdir(), 'orca-ul-vmstep-'))
+        const dir = mkdtempSync(join(tmpdir(), 'karas-ul-vmstep-'))
         const dbPath = join(dir, 'journal.db')
         try {
           const fileDb = new Database(dbPath)

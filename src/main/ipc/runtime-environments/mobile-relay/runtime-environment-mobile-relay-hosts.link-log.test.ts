@@ -42,7 +42,7 @@ vi.mock('./relayable-runtime-environments', () => ({
   listRelayableEnvironments: async () => []
 }))
 vi.mock('../catalog/runtime-environment-registry-root', () => ({
-  getRuntimeEnvironmentRegistryRoot: () => '/tmp/orca-relay-hosts-test'
+  getRuntimeEnvironmentRegistryRoot: () => '/tmp/karas-relay-hosts-test'
 }))
 
 import { createRuntimeEnvironmentMobileRelayHosts } from './runtime-environment-mobile-relay-hosts'

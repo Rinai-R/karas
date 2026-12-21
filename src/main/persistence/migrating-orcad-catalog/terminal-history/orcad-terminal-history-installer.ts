@@ -54,13 +54,13 @@ export function assertOrcadMigrationTerminalHistoryValid(
 ): void {
   const document = decodeDocument(readFileSync(path))
   if (orcadMigrationTerminalHistoryKey(document.paneKey) !== key) {
-    throw new Error('orcad_migration_terminal_history_key_mismatch')
+    throw new Error('karasd_migration_terminal_history_key_mismatch')
   }
   if (!isTerminalCheckpointFile(document.checkpoint)) {
-    throw new Error('orcad_migration_terminal_history_checkpoint_invalid')
+    throw new Error('karasd_migration_terminal_history_checkpoint_invalid')
   }
   if (findPaneWorktreeId(manifest, document.paneKey) === null) {
-    throw new Error('orcad_migration_terminal_history_pane_not_moved')
+    throw new Error('karasd_migration_terminal_history_pane_not_moved')
   }
 }
 
@@ -104,7 +104,7 @@ export async function installOrcadMigrationTerminalHistory(
       // The pre-commit check passed these bytes, so only a damaged file lands here; the pane
       // starts fresh rather than holding back the rest of the move.
       console.error(
-        `[orcad-migration] dropped unreadable terminal history for ${install.migration.migrationId}:`,
+        `[karasd-migration] dropped unreadable terminal history for ${install.migration.migrationId}:`,
         error
       )
     }
@@ -171,7 +171,7 @@ function decodeDocument(bytes: Uint8Array): OrcadMigrationTerminalHistoryDocumen
   try {
     text = UTF8.decode(bytes)
   } catch {
-    throw new Error('orcad_migration_terminal_history_not_utf8')
+    throw new Error('karasd_migration_terminal_history_not_utf8')
   }
   return parseOrcadMigrationTerminalHistoryText(text)
 }

@@ -28,8 +28,8 @@ import type { NativeChatStructuredViewProps } from '../../native-chat-view-types
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
 import type { NativeChatHeaderSideChat } from '../../messages/actions/use-native-chat-side-chat-desktop'
 
-const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
-  '--orca-pane-title-bg': 'var(--chat-canvas)'
+const HEADER_STYLE: React.CSSProperties & Record<'--karas-pane-title-bg', string> = {
+  '--karas-pane-title-bg': 'var(--chat-canvas)'
 }
 
 export type NativeChatHeaderHandOff = { open: () => void; disabled: boolean }

@@ -6,11 +6,11 @@ import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 export type WslGuestIdentity = {
   /** `<boot_id>:<pid 1 start ticks>`; a distro restart (or a VM restart) changes it. */
   distroInstance: string
-  /** orcad's `<pid>:<start ticks>`; null when no pid was asked for or the process is gone. */
-  orcad: string | null
+  /** karasd's `<pid>:<start ticks>`; null when no pid was asked for or the process is gone. */
+  karasd: string | null
 }
 
-const SECTION = '--orca-identity--'
+const SECTION = '--karas-identity--'
 const IDENTITY_TIMEOUT_MS = 10_000
 
 /** One exec, so a classification never mixes two distro incarnations. */
@@ -22,10 +22,10 @@ export function wslGuestIdentityCommand(orcadPid: number | null): string {
 
 /** `pidWord` is a digits-only word, literal or a shell expansion the caller has validated. */
 export function wslGuestIdentityShellCommand(pidWord: string | null): string {
-  const orcad = pidWord !== null ? `cat /proc/${pidWord}/stat 2>/dev/null; ` : ''
+  const karasd = pidWord !== null ? `cat /proc/${pidWord}/stat 2>/dev/null; ` : ''
   return [
     `cat /proc/sys/kernel/random/boot_id; echo ${SECTION}; cat /proc/1/stat; echo ${SECTION}; `,
-    `${orcad}echo ${SECTION}`
+    `${karasd}echo ${SECTION}`
   ].join('')
 }
 
@@ -64,15 +64,15 @@ export function parseWslGuestIdentity(output: string): WslGuestIdentity | null {
   const orcadTicks = orcadStat ? procStatStartTicks(orcadStat) : null
   return {
     distroInstance: `${bootId.toLowerCase()}:${initTicks}`,
-    orcad: orcadPid && orcadTicks ? `${orcadPid}:${orcadTicks}` : null
+    karasd: orcadPid && orcadTicks ? `${orcadPid}:${orcadTicks}` : null
   }
 }
 
-/** The asked-for PID's identity in the form orcad's instance lock records; null when it is gone. */
+/** The asked-for PID's identity in the form karasd's instance lock records; null when it is gone. */
 export function wslGuestOrcadIncarnation(
   identity: WslGuestIdentity
 ): OrcadProcessIncarnation | null {
-  const linuxStartTicks = identity.orcad?.split(':')[1]
+  const linuxStartTicks = identity.karasd?.split(':')[1]
   const bootId = identity.distroInstance.split(':')[0]
   return linuxStartTicks && bootId ? { linuxStartTicks, bootId } : null
 }

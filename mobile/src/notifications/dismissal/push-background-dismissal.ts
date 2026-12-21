@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications'
 import { readOrcaPushPayload } from '../payload-identity/push-payload'
 import { dismissPresentedPushNotification } from './push-tray-dismissal'
 
-const TASK_NAME = 'orca-push-dismissal'
+const TASK_NAME = 'karas-push-dismissal'
 
 TaskManager.defineTask<Notifications.NotificationTaskPayload>(
   TASK_NAME,

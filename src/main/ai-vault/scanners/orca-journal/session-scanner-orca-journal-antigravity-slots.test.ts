@@ -79,11 +79,11 @@ async function writeExternalTranscript(
   return path
 }
 
-describe('Orca journal discovery for isolated-slot Antigravity chats', () => {
+describe('Karas journal discovery for isolated-slot Antigravity chats', () => {
   let root: string
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-journal-agy-slots-'))
+    root = await mkdtemp(join(tmpdir(), 'karas-journal-agy-slots-'))
     resetSessionParseCacheForTests()
     resetTranscriptConsumersForTests()
     setStructuredAgentSessionHost(null)

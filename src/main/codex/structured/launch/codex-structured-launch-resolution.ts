@@ -83,7 +83,7 @@ export type CodexStructuredInvocationDeps = Pick<
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   /** Refresh after a missing binary; absence disables retry. */
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
-  /** Resolve relative PATH entries from the spawn directory; defaults to Orca's cwd. */
+  /** Resolve relative PATH entries from the spawn directory; defaults to Karas's cwd. */
   resolveWorkingDirectory?: () => Promise<string> | string
 }
 
@@ -197,7 +197,7 @@ export function codexStructuredLaunchPart(
     )
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
-    // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
+    // Codex merges a same-named server from Karas into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
     const offered = await basis.toolServers(
@@ -206,7 +206,7 @@ export function codexStructuredLaunchPart(
     const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
       ...(await agentOwnMcpServerNames(
         'codex',
-        { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
+        { ...environment, CODEX_HOME: codexHome, KARAS_CODEX_HOME: undefined },
         launchDirectory
       )),
       ...codexArgsMcpServerNames(args)

@@ -5,14 +5,14 @@ import {
   isValidAppVersion
 } from '../../../shared/app-lifecycle/identity/app-version'
 import {
-  ORCAD_NODE_RUNTIME_DIR_PREFIX,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE,
-  ORCAD_RUNTIMES_DIRNAME,
-  ORCAD_VERSION_FILENAME
+  KARASD_NODE_RUNTIME_DIR_PREFIX,
+  KARASD_NODE_RUNTIME_MARKER_FILENAME,
+  KARASD_NODE_RUNTIME_POSIX_EXECUTABLE,
+  KARASD_RUNTIMES_DIRNAME,
+  KARASD_VERSION_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
-  ORCAD_REMOTE_DIRNAME,
+  KARASD_REMOTE_DIRNAME,
   parseOrcadServerTarballManifest
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import {
@@ -24,7 +24,7 @@ import {
 import { streamAndHashDownload } from './orcad-release-stream'
 import { extractVerifiedOrcadTar } from './orcad-release-tar'
 
-const ORCAD_STAGING_DIR_PREFIX = '.staging-'
+const KARASD_STAGING_DIR_PREFIX = '.staging-'
 const MAX_VERSION_FILE_BYTES = 4 * 1024
 const SHA256_PATTERN = /^[a-f0-9]{64}$/
 const FULL_VERSION_PATTERN = /^\d+\.\d+\.\d+\+[a-f0-9]{12}$/
@@ -59,11 +59,11 @@ export async function cleanupStaleOrcadStagingDirs(
   signal?: AbortSignal
 ): Promise<void> {
   signal?.throwIfAborted()
-  const remoteRoot = join(userDataPath, ORCAD_REMOTE_DIRNAME)
+  const remoteRoot = join(userDataPath, KARASD_REMOTE_DIRNAME)
   const entries = await readdir(remoteRoot, { withFileTypes: true }).catch(() => [])
   for (const entry of entries) {
     signal?.throwIfAborted()
-    if (entry.isDirectory() && entry.name.startsWith(ORCAD_STAGING_DIR_PREFIX)) {
+    if (entry.isDirectory() && entry.name.startsWith(KARASD_STAGING_DIR_PREFIX)) {
       await rm(join(remoteRoot, entry.name), { recursive: true, force: true }).catch(
         () => undefined
       )
@@ -93,9 +93,9 @@ export async function downloadAndExtractOrcadRelease(options: {
   const { fixtureOrigin } = resolveOrcadReleaseBaseUrl(options.baseUrlOverride)
   const { release, signal } = options
   signal?.throwIfAborted()
-  const remoteRoot = join(options.userDataPath, ORCAD_REMOTE_DIRNAME)
+  const remoteRoot = join(options.userDataPath, KARASD_REMOTE_DIRNAME)
   await mkdir(remoteRoot, { recursive: true, mode: 0o700 })
-  const stagingDir = await mkdtemp(join(remoteRoot, ORCAD_STAGING_DIR_PREFIX))
+  const stagingDir = await mkdtemp(join(remoteRoot, KARASD_STAGING_DIR_PREFIX))
   const archivePath = join(stagingDir, 'release.tar.gz')
   const extractDir = join(stagingDir, 'extracted')
 
@@ -160,20 +160,20 @@ export async function downloadAndExtractOrcadRelease(options: {
     ) {
       throw new Error(`Release archive ${release.assetName} has incompatible target metadata.`)
     }
-    const orcadDir = join(topDir, 'orcad')
+    const orcadDir = join(topDir, 'karasd')
     const fullVersion = (
-      await readReleaseMarker(join(orcadDir, ORCAD_VERSION_FILENAME), signal)
+      await readReleaseMarker(join(orcadDir, KARASD_VERSION_FILENAME), signal)
     ).trim()
     if (fullVersion !== versionInfo.orcadVersion) {
       throw new Error(
-        `Release archive orcad/.version (${fullVersion}) does not match VERSION (${versionInfo.orcadVersion}).`
+        `Release archive karasd/.version (${fullVersion}) does not match VERSION (${versionInfo.orcadVersion}).`
       )
     }
     if (versionInfo.runtime === 'standalone-bun') {
-      for (const rel of ['orcad', 'bin/orca-terminal-host', 'bin/orca-sidecar']) {
+      for (const rel of ['karasd', 'bin/karas-terminal-host', 'bin/karas-sidecar']) {
         const entryStat = await stat(join(orcadDir, ...rel.split('/')))
         if (!entryStat.isFile() || !(entryStat.mode & 0o111)) {
-          throw new Error(`Release archive is missing executable orcad/${rel}.`)
+          throw new Error(`Release archive is missing executable karasd/${rel}.`)
         }
       }
       signal?.throwIfAborted()
@@ -192,16 +192,16 @@ export async function downloadAndExtractOrcadRelease(options: {
       )
     }
     const nodeSha256 = (
-      await readReleaseMarker(join(orcadDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), signal)
+      await readReleaseMarker(join(orcadDir, KARASD_NODE_RUNTIME_MARKER_FILENAME), signal)
     ).trim()
     if (!SHA256_PATTERN.test(nodeSha256)) {
-      throw new Error('Release archive has an invalid orcad/.runtime-node digest.')
+      throw new Error('Release archive has an invalid karasd/.runtime-node digest.')
     }
     const bundledNodeExecutablePath = join(
       topDir,
-      ORCAD_RUNTIMES_DIRNAME,
-      `${ORCAD_NODE_RUNTIME_DIR_PREFIX}${nodeSha256}`,
-      ...ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/')
+      KARASD_RUNTIMES_DIRNAME,
+      `${KARASD_NODE_RUNTIME_DIR_PREFIX}${nodeSha256}`,
+      ...KARASD_NODE_RUNTIME_POSIX_EXECUTABLE.split('/')
     )
     const bundledNode = await stat(bundledNodeExecutablePath)
     if (!bundledNode.isFile() || !(bundledNode.mode & 0o111)) {

@@ -52,8 +52,8 @@ it('keeps one passive sender row per accepted question or handoff across replay 
   const { db, runtime } = harness.setup(false)
   vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue()
   const dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
-  const from = `orca_session_id:${HOST_TEST_SESSION}`
-  const to = `orca_session_id:${recipient}`
+  const from = `karas_session_id:${HOST_TEST_SESSION}`
+  const to = `karas_session_id:${recipient}`
   const send = (requestId: string, params: Record<string, unknown>) =>
     dispatcher.dispatch({
       id: requestId,

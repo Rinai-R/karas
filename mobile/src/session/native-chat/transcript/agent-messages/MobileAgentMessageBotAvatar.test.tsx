@@ -67,7 +67,7 @@ const sessionSender = (
   extra?: Partial<AgentMessageSender>
 ): AgentMessageSender => ({
   party: {
-    address: `orca_session_id:${sessionId}`,
+    address: `karas_session_id:${sessionId}`,
     terminalHandle: null,
     orcaSessionId: sessionId
   },
@@ -118,7 +118,7 @@ function publish(
   })
 }
 const chat = (sessionId: string, worktreeId: string) => ({
-  identity: `orca_session_id:${sessionId}`,
+  identity: `karas_session_id:${sessionId}`,
   paneKey: `chat:${sessionId}`,
   worktreeId,
   sessionId

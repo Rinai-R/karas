@@ -359,7 +359,7 @@ it('bounds concurrent restored coordinator wakes when an ordinary startup repoin
       const owner = run ? currentRunCoordinatorOrcaSessionId(run) : null
       return owner ? { sessionId: owner, dispatchId: null } : null
     },
-    getCliCommand: () => 'orca',
+    getCliCommand: () => 'karas',
     senderSnapshot: () => ({ name: 'Worker', agent: null }),
     host: {
       send: async () => ({ kind: 'queued' }),

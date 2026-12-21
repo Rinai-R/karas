@@ -1,4 +1,4 @@
-// Detached terminal daemons must outlive orcad; shutting them down here would kill terminals on restart.
+// Detached terminal daemons must outlive karasd; shutting them down here would kill terminals on restart.
 import {
   disconnectDaemon,
   daemonOwnsFreshPersistentPtys,
@@ -34,7 +34,7 @@ export async function startOrcadDaemon(
   try {
     await initDaemonPtyProvider(undefined, policy).catch((error: unknown) => {
       // Retry a cold-start miss once: managed activation refuses daemonless candidates.
-      console.warn(`[orcad] The terminal daemon did not start (${errorMessage(error)}); retrying`)
+      console.warn(`[karasd] The terminal daemon did not start (${errorMessage(error)}); retrying`)
       return initDaemonPtyProvider(undefined, policy)
     })
   } catch (error) {
@@ -43,16 +43,16 @@ export async function startOrcadDaemon(
       throw new OrcadTerminalsNotDurableError(reason)
     }
     console.error(
-      `[orcad] The terminal daemon did not start: ${reason}\n` +
-        '[orcad] Terminals will run in-process and WILL NOT survive an orcad restart.'
+      `[karasd] The terminal daemon did not start: ${reason}\n` +
+        '[karasd] Terminals will run in-process and WILL NOT survive an karasd restart.'
     )
     return { state: 'unavailable', reason }
   }
   if (!daemonOwnsFreshPersistentPtys()) {
     const reason = 'daemon adopted in degraded mode; fresh terminals run on the local provider'
     console.warn(
-      `[orcad] ${reason}. Existing daemon sessions keep working, but new terminals will not ` +
-        'survive an orcad restart until the daemon is restarted.'
+      `[karasd] ${reason}. Existing daemon sessions keep working, but new terminals will not ` +
+        'survive an karasd restart until the daemon is restarted.'
     )
     return { state: 'degraded', reason }
   }

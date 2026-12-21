@@ -5,13 +5,13 @@ import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
-  ORCAD_MOBILE_WEB_DIR,
-  ORCAD_MOBILE_WEB_MANIFEST,
-  ORCAD_NODE_RUNTIME_MARKER_FILENAME,
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_TEMPLATE_MANIFEST_FILENAME,
-  ORCAD_TEMPLATE_TARGETS_DIR,
-  ORCAD_VERSION_FILENAME,
+  KARASD_MOBILE_WEB_DIR,
+  KARASD_MOBILE_WEB_MANIFEST,
+  KARASD_NODE_RUNTIME_MARKER_FILENAME,
+  KARASD_SERVER_TARGET_FILENAME,
+  KARASD_TEMPLATE_MANIFEST_FILENAME,
+  KARASD_TEMPLATE_TARGETS_DIR,
+  KARASD_VERSION_FILENAME,
   compareCodeUnits,
   isOrcadMobileWebAssetPath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -71,7 +71,7 @@ export async function materializeOrcadArtifact(
   options.signal?.throwIfAborted()
   const templateDir = options.templateDir ?? resolveOrcadTemplateDir()
   const cacheRoot =
-    options.cacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
+    options.cacheRoot ?? join(getAppEnvironment().getPath('userData'), 'karasd-artifacts')
   const trustVerificationRecord = options.trustVerificationRecord === true
   // SSH/local callers must not join fills that trust verification records.
   const key = `${templateDir}\0${cacheRoot}\0${target}\0${trustVerificationRecord}`
@@ -168,15 +168,15 @@ export async function assembleOrcadArtifact(args: {
         await chmod(destination, 0o755)
       }
     }
-    await writeFile(join(stagingDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`, { mode: 0o600 })
+    await writeFile(join(stagingDir, KARASD_VERSION_FILENAME), `${fullVersion}\n`, { mode: 0o600 })
     if (!(await verifyCompleteArtifact(stagingDir, fullVersion, sources, sourceHashes, nowMs))) {
-      throw new Error('Orcad artifact sources changed while copying')
+      throw new Error('Karasd artifact sources changed while copying')
     }
     try {
       await rename(stagingDir, targetDir)
     } catch (error) {
       if (!(await verifyCompleteArtifact(targetDir, fullVersion, sources, sourceHashes, nowMs))) {
-        throw new Error(`Orcad artifact cache entry is unavailable or corrupted: ${targetDir}`, {
+        throw new Error(`Karasd artifact cache entry is unavailable or corrupted: ${targetDir}`, {
           cause: error
         })
       }
@@ -191,23 +191,23 @@ export async function assembleOrcadArtifact(args: {
 
 /** Read asset names from the verified template manifest without extra WSL-wake file reads. */
 function templateMobileWebAssets(manifest: OrcadTemplateManifest): string[] {
-  const prefix = `${ORCAD_MOBILE_WEB_DIR}/`
+  const prefix = `${KARASD_MOBILE_WEB_DIR}/`
   const assets = Object.keys(manifest.commonSha256).filter(
-    (filename) => filename.startsWith(prefix) && filename !== ORCAD_MOBILE_WEB_MANIFEST
+    (filename) => filename.startsWith(prefix) && filename !== KARASD_MOBILE_WEB_MANIFEST
   )
   // Asset names become slot copy destinations; reject paths that escape.
   const unsafe = assets.find(
     (filename) => !isOrcadMobileWebAssetPath(filename.slice(prefix.length))
   )
   if (unsafe) {
-    throw new Error(`Packaged orcad template names an unsafe page asset: ${unsafe}`)
+    throw new Error(`Packaged karasd template names an unsafe page asset: ${unsafe}`)
   }
   return assets.sort(compareCodeUnits)
 }
 
 async function readTemplateManifest(templateDir: string): Promise<OrcadTemplateManifest> {
   return OrcadTemplateManifestSchema.parse(
-    JSON.parse(await readFile(join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME), 'utf8'))
+    JSON.parse(await readFile(join(templateDir, KARASD_TEMPLATE_MANIFEST_FILENAME), 'utf8'))
   )
 }
 
@@ -217,38 +217,38 @@ async function verifyTemplateMarkers(
   manifest: OrcadTemplateManifest
 ): Promise<void> {
   const resolvedTarget = resolveManifestTarget(manifest, target)
-  const targetDir = join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, resolvedTarget)
+  const targetDir = join(templateDir, KARASD_TEMPLATE_TARGETS_DIR, resolvedTarget)
   if (
-    (await readFile(join(targetDir, ORCAD_SERVER_TARGET_FILENAME), 'utf8')).trim() !==
+    (await readFile(join(targetDir, KARASD_SERVER_TARGET_FILENAME), 'utf8')).trim() !==
     resolvedTarget
   ) {
-    throw new Error(`Packaged orcad template target identity does not match ${resolvedTarget}`)
+    throw new Error(`Packaged karasd template target identity does not match ${resolvedTarget}`)
   }
   if (isStandaloneBunTemplateManifest(manifest)) {
     return
   }
   // Match this client’s runtime pin: it is the runtime the client will upload.
   const runtimeReference = await readFile(
-    join(targetDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME),
+    join(targetDir, KARASD_NODE_RUNTIME_MARKER_FILENAME),
     'utf8'
   )
   if (runtimeReference.trim() !== pinnedNodeRuntimeAsset(target).executableSha256) {
-    throw new Error(`Packaged orcad template ${target} does not reference the pinned Node`)
+    throw new Error(`Packaged karasd template ${target} does not reference the pinned Node`)
   }
 }
 
 export function getOrcadTemplateCandidates(): string[] {
   const candidates: string[] = []
-  if (process.env.ORCA_ORCAD_TEMPLATE_PATH) {
-    candidates.push(process.env.ORCA_ORCAD_TEMPLATE_PATH)
+  if (process.env.KARAS_KARASD_TEMPLATE_PATH) {
+    candidates.push(process.env.KARAS_KARASD_TEMPLATE_PATH)
   }
   if (process.resourcesPath) {
-    candidates.push(join(process.resourcesPath, 'orcad-template'))
+    candidates.push(join(process.resourcesPath, 'karasd-template'))
   }
   const appPath = getAppEnvironment().getAppPath()
   candidates.push(
-    join(appPath, 'out', 'orcad-template'),
-    join(appPath, 'resources', 'orcad-template')
+    join(appPath, 'out', 'karasd-template'),
+    join(appPath, 'resources', 'karasd-template')
   )
   return [...new Set(candidates)]
 }
@@ -260,7 +260,7 @@ export function hasOrcadTemplate(): boolean {
 function resolveOrcadTemplateDir(): string {
   const found = getOrcadTemplateCandidates().find((candidate) => existsSync(candidate))
   if (!found) {
-    throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
+    throw new OrcadArtifactsUnavailableError('The packaged karasd deployment template is missing')
   }
   return found
 }

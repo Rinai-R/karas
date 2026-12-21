@@ -134,7 +134,7 @@ function writeFixture(filePath, eventCount) {
 
 async function runComparison() {
   const { build, version: esbuildVersion } = await import('esbuild')
-  const { runProcessSync } = await import('@orca/process-host')
+  const { runProcessSync } = await import('@karas/process-host')
   const { describeProcessFailure } =
     await import('../../tool-invocation/process-failure-message.mjs')
   const { buildCounterbalancedSchedule } =
@@ -148,7 +148,7 @@ async function runComparison() {
       program,
       args: commandArgs,
       cwd: root,
-      env: { ...process.env, ORCA_BACKGROUND_LAUNCH: '1' },
+      env: { ...process.env, KARAS_BACKGROUND_LAUNCH: '1' },
       timeoutMs: 120000,
       maxOutputBytes: 16 * 1024 * 1024
     })
@@ -162,7 +162,7 @@ async function runComparison() {
     '--verify',
     `${argument('--baseline-ref', 'HEAD')}^{commit}`
   ]).trim()
-  const temporary = mkdtempSync(join(tmpdir(), 'orca-codex-parser-memory-'))
+  const temporary = mkdtempSync(join(tmpdir(), 'karas-codex-parser-memory-'))
   try {
     const sources = {}
     const bundles = {}
@@ -296,7 +296,7 @@ async function runComparison() {
       instrumentationSha256: Object.fromEntries(
         [
           import.meta.filename,
-          fileURLToPath(import.meta.resolve('@orca/process-host')),
+          fileURLToPath(import.meta.resolve('@karas/process-host')),
           join(import.meta.dirname, '../../tool-invocation/process-failure-message.mjs'),
           join(import.meta.dirname, '../measurement/counterbalanced-benchmark-schedule.mjs')
         ].map((path) => [relative(root, path).split(sep).join('/'), digest(readFileSync(path))])

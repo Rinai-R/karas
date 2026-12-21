@@ -25,7 +25,7 @@ vi.mock('@/components/settings/host-scope/host-settings-read', () => ({
 describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
   const originalUpdateSettingsOrThrow = useAppStore.getState().updateSettingsOrThrow
   const originalSettings = useAppStore.getState().settings
-  const baseSettings = getDefaultSettings('/home/orca')
+  const baseSettings = getDefaultSettings('/home/karas')
 
   beforeEach(() => {
     mocks.callRuntimeRpc.mockReset()
@@ -158,7 +158,7 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
       />
     )
 
-    await waitFor(() => expect(screen.getByText(/Update Orca on this host/i)).toBeTruthy())
+    await waitFor(() => expect(screen.getByText(/Update Karas on this host/i)).toBeTruthy())
     expect(screen.getByLabelText<HTMLInputElement>('Gitea server URL').disabled).toBe(true)
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true)
   })
@@ -199,9 +199,9 @@ describe('GiteaServerUrlForm (STA-21664, STA-21666)', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('shows an override indicator when ORCA_GITEA_API_BASE_URL takes precedence', () => {
+  it('shows an override indicator when KARAS_GITEA_API_BASE_URL takes precedence', () => {
     render(<GiteaServerUrlForm target={{ kind: 'local' }} envOverrideActive onSaved={vi.fn()} />)
-    expect(screen.getByText('ORCA_GITEA_API_BASE_URL')).toBeTruthy()
+    expect(screen.getByText('KARAS_GITEA_API_BASE_URL')).toBeTruthy()
     expect(screen.getByText(/overrides the URL saved in Settings/i)).toBeTruthy()
   })
 

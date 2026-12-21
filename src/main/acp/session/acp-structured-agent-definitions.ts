@@ -30,7 +30,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       : {}),
     ...(spec.dialect.steerCommand ? { liveSteerCommand: true as const } : {}),
     capabilities: {
-      // ACP has no stable rewind or goal methods: Orca rewinds into a fresh session.
+      // ACP has no stable rewind or goal methods: Karas rewinds into a fresh session.
       rewind: true,
       portableRewind: true,
       // Imported tips need native terminal evidence; Grok's importer does not observe it yet.
@@ -44,7 +44,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
       // Narrowed by each agent's advertised startup capabilities.
       imagePrompts: true,
       steering: spec.dialect.sessionSteering || spec.dialect.promptSteers ? 'inject' : 'queue',
-      approvalEnforcement: 'orca'
+      approvalEnforcement: 'karas'
     },
     ...(managedRuntime && { managedRuntime: () => managedRuntime.pin() !== null }),
     ...(isManagedAgentCli(agent) && { managedRuntime: () => managedAgentCli(agent).available() }),

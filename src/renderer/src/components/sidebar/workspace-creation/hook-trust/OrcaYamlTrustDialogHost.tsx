@@ -8,10 +8,10 @@ const OrcaYamlTrustDialog = lazy(() => import('./OrcaYamlTrustDialog'))
 export function OrcaYamlTrustDialogHost(): React.JSX.Element | null {
   const open = useAppStoreKey(
     'activeModal',
-    (activeModal) => activeModal === 'confirm-orca-yaml-hooks'
+    (activeModal) => activeModal === 'confirm-karas-yaml-hooks'
   )
   return open ? (
-    <ModalBoundary boundaryId="modal.orca-yaml-trust" resetKey>
+    <ModalBoundary boundaryId="modal.karas-yaml-trust" resetKey>
       <OrcaYamlTrustDialog />
     </ModalBoundary>
   ) : null

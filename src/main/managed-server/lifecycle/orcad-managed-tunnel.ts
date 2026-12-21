@@ -16,7 +16,7 @@ import {
   getSshTargetRegistryStore
 } from '../../ssh/targets/ssh-target-registry'
 import {
-  MANAGED_ORCAD_TUNNEL_TARGETING,
+  MANAGED_KARASD_TUNNEL_TARGETING,
   type OrcadTunnelStartChecks
 } from './orcad-managed-tunnel-target'
 import {
@@ -32,7 +32,7 @@ import {
 const managedTunnels = new OrcadManagedTunnelManager({
   getConnectionManager: getSshConnectionManager,
   getTargetStore: getSshTargetRegistryStore,
-  targeting: MANAGED_ORCAD_TUNNEL_TARGETING,
+  targeting: MANAGED_KARASD_TUNNEL_TARGETING,
   ensureServing: (input) =>
     ensureManagedOrcadServing({
       ...input,
@@ -140,7 +140,7 @@ export function disposeOrcadManagedTunnels(): void {
   managedTunnels.dispose()
 }
 
-// System SSH forwards have independent processes and can outlive Orca.
+// System SSH forwards have independent processes and can outlive Karas.
 export function shutdownOrcadManagedTunnels(): Promise<void> {
   return managedTunnels.shutdown()
 }

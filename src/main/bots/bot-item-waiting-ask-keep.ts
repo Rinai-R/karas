@@ -21,7 +21,9 @@ let keptBy: string | null = null
 
 function keptByThisBuild(): string {
   keptBy ??= `${WAITING_ASK_RULES}:${
-    typeof ORCA_BUILD_COMMIT === 'string' ? ORCA_BUILD_COMMIT : (process.env.ORCA_APP_VERSION ?? '')
+    typeof KARAS_BUILD_COMMIT === 'string'
+      ? KARAS_BUILD_COMMIT
+      : (process.env.KARAS_APP_VERSION ?? '')
   }`
   return keptBy
 }

@@ -20,7 +20,7 @@ import {
   mergeGitConfigEnvProtocol
 } from '../../../shared/git/commands/git-credential-prompt-env'
 import { TERMINAL_GIT_CREDENTIAL_GUARD_POLICY_ENV } from '../../../shared/shell/launch/terminal-git-credential-guard'
-import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
+import { KARAS_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
 import {
   expandWindowsEnvironmentVariables,
   expandWindowsPathEnvironmentVariables
@@ -29,21 +29,21 @@ import { applyScrubSafeAgentEnvAliases } from '../../../shared/agent-hook-listen
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtySubprocessOptions } from './pty-subprocess'
 import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-viewer-clipboard-env'
-import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { KARASD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
 
 const PANE_IDENTITY_ENV_KEYS = [
-  'ORCA_PANE_KEY',
-  'ORCA_TAB_ID',
-  'ORCA_WORKTREE_ID',
-  'ORCA_AGENT_LAUNCH_TOKEN',
+  'KARAS_PANE_KEY',
+  'KARAS_TAB_ID',
+  'KARAS_WORKTREE_ID',
+  'KARAS_AGENT_LAUNCH_TOKEN',
   // Not identity but equally per-spawn: an inherited copy names another launch's CLI.
-  'ORCA_WSL_CLI_DIR',
+  'KARAS_WSL_CLI_DIR',
   'JCODE_RUNTIME_DIR',
-  // Per-viewer: an Orca started from a remote viewer's pane must not mark its own local panes.
+  // Per-viewer: a Karas started from a remote viewer's pane must not mark its own local panes.
   REMOTE_VIEWER_CLIPBOARD_ENV,
-  // A server's own launch env; a user's `orcad` in this shell is not that server.
-  ...ORCAD_SERVER_LAUNCH_ENV_KEYS
+  // A server's own launch env; a user's `karasd` in this shell is not that server.
+  ...KARASD_SERVER_LAUNCH_ENV_KEYS
 ] as const
 const WINDOWS_PATH_ENV_KEY_RE = /^path$/i
 
@@ -65,29 +65,29 @@ function deleteRequestedDaemonEnvKeys(
   env: Record<string, string>,
   keys: readonly string[] | undefined
 ): void {
-  const userDataPath = process.env.ORCA_USER_DATA_PATH
+  const userDataPath = process.env.KARAS_USER_DATA_PATH
   if (userDataPath) {
     for (const key of getLegacyOpenCodeEnvKeysToDelete(env, userDataPath, {})) {
       delete env[key]
     }
   }
-  // Persistent daemon state may differ from Electron; remove CODEX_HOME only if its Orca overlay owns it.
+  // Persistent daemon state may differ from Electron; remove CODEX_HOME only if its Karas overlay owns it.
   const deleteOrcaOwnedCodexHome =
-    keys?.includes('ORCA_CODEX_HOME') === true &&
-    env.ORCA_CODEX_HOME !== undefined &&
-    env.CODEX_HOME === env.ORCA_CODEX_HOME
+    keys?.includes('KARAS_CODEX_HOME') === true &&
+    env.KARAS_CODEX_HOME !== undefined &&
+    env.CODEX_HOME === env.KARAS_CODEX_HOME
   // A merged caller config can supersede the daemon's recorded overlay source.
   if (
-    keys?.includes('ORCA_OPENCODE_CONFIG_DIR') &&
+    keys?.includes('KARAS_OPENCODE_CONFIG_DIR') &&
     (env.OPENCODE_CONFIG_DIR === undefined ||
-      env.OPENCODE_CONFIG_DIR === env.ORCA_OPENCODE_CONFIG_DIR)
+      env.OPENCODE_CONFIG_DIR === env.KARAS_OPENCODE_CONFIG_DIR)
   ) {
     restoreOrStripOverlayEnv(
       env,
       {
         primary: 'OPENCODE_CONFIG_DIR',
-        overlay: 'ORCA_OPENCODE_CONFIG_DIR',
-        source: 'ORCA_OPENCODE_SOURCE_CONFIG_DIR'
+        overlay: 'KARAS_OPENCODE_CONFIG_DIR',
+        source: 'KARAS_OPENCODE_SOURCE_CONFIG_DIR'
       },
       {}
     )
@@ -145,7 +145,7 @@ function promoteAgentTeamsShimPath(
   env: Record<string, string>,
   requestedPath: string | undefined
 ): void {
-  if (!env.ORCA_AGENT_TEAMS_TEAM_ID || !requestedPath) {
+  if (!env.KARAS_AGENT_TEAMS_TEAM_ID || !requestedPath) {
     return
   }
   const normalizedRequestedPath =
@@ -167,9 +167,12 @@ function removeInheritedDevAgentHookEndpoint(
   env: Record<string, string>,
   explicitEnv: Record<string, string> | undefined
 ): void {
-  if (explicitEnv?.ORCA_AGENT_HOOK_ENV === 'development' && !explicitEnv.ORCA_AGENT_HOOK_ENDPOINT) {
+  if (
+    explicitEnv?.KARAS_AGENT_HOOK_ENV === 'development' &&
+    !explicitEnv.KARAS_AGENT_HOOK_ENDPOINT
+  ) {
     // Preserve explicit endpoints used by hooks that scrub token-like environment variables.
-    delete env.ORCA_AGENT_HOOK_ENDPOINT
+    delete env.KARAS_AGENT_HOOK_ENDPOINT
   }
 }
 
@@ -182,12 +185,12 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
     ...mergeGitConfigEnvProtocol(inheritedEnv, opts.env),
     TERM: 'xterm-256color',
     COLORTERM: 'truecolor',
-    TERM_PROGRAM: 'Orca',
-    TERM_PROGRAM_VERSION: process.env.ORCA_APP_VERSION ?? '0.0.0-dev',
+    TERM_PROGRAM: 'Karas',
+    TERM_PROGRAM_VERSION: process.env.KARAS_APP_VERSION ?? '0.0.0-dev',
     FORCE_HYPERLINK: '1'
   } satisfies Record<string, string>
-  if (opts.env?.[ORCA_IMAGE_PROTOCOL_ENV] === undefined) {
-    delete env[ORCA_IMAGE_PROTOCOL_ENV]
+  if (opts.env?.[KARAS_IMAGE_PROTOCOL_ENV] === undefined) {
+    delete env[KARAS_IMAGE_PROTOCOL_ENV]
   }
   stripLegacyTerminalShimEnv(env, process.platform)
   stripInheritedAgentSessionEnv(env, { launchEnv: opts.env, envToDelete: opts.envToDelete })
@@ -205,8 +208,8 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
   if (opts.env?.HISTFILE === undefined) {
     dropInheritedOrcaHistFile(env)
   }
-  if (opts.env?.ORCA_HISTFILE === undefined) {
-    delete env.ORCA_HISTFILE
+  if (opts.env?.KARAS_HISTFILE === undefined) {
+    delete env.KARAS_HISTFILE
   }
   removeInheritedDevAgentHookEndpoint(env, opts.env)
   delete env.ELECTRON_RUN_AS_NODE
@@ -251,15 +254,15 @@ export function finalizeDaemonPtyEnvironment(
   for (const key of Object.keys(env)) {
     const upper = key.toUpperCase()
     if (
-      upper === 'ORCA_AGENT_HOOK_NODE' ||
-      upper === 'ORCA_TERMINAL_HOST_BIN' ||
-      upper === 'ORCA_APP_RESOURCES_PATH'
+      upper === 'KARAS_AGENT_HOOK_NODE' ||
+      upper === 'KARAS_TERMINAL_HOST_BIN' ||
+      upper === 'KARAS_APP_RESOURCES_PATH'
     ) {
       delete env[key]
     }
   }
   // A Bun AOT binary cannot run arbitrary .cjs hook scripts; let hook scripts use their Electron/Node path.
   if (process.platform === 'win32' && !isBunAotExecutable()) {
-    env.ORCA_AGENT_HOOK_NODE = process.execPath
+    env.KARAS_AGENT_HOOK_NODE = process.execPath
   }
 }

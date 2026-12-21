@@ -4,7 +4,7 @@ import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
-import { ORCAD_SNAPSHOT_FAILURE, ORCAD_SNAPSHOT_MEMBERS } from './orcad-state-snapshot-members'
+import { KARASD_SNAPSHOT_FAILURE, KARASD_SNAPSHOT_MEMBERS } from './orcad-state-snapshot-members'
 import { dfAvailableKb, formatKb } from './remote-filesystem-space'
 
 const SPACE_MARKER = 'SNAPSHOT_SPACE'
@@ -39,7 +39,7 @@ export function orcadSnapshotSpaceCommand(
     return null
   }
   const root = quotePosixShell(userDataDir)
-  const members = ORCAD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`)
+  const members = KARASD_SNAPSHOT_MEMBERS.map((member) => `${root}/${quotePosixShell(member)}`)
   // Shell arithmetic, not awk: minimal distros ship none (#65477). du -sk prints whole KiB.
   const sum =
     'total=0; while read -r kb rest; do case "$kb" in ("" | *[!0-9]*) ;; (*) total=$((total + kb));; esac; done; echo "$total"'
@@ -94,11 +94,11 @@ export function orcadSnapshotShortfallMessage(
   // A recorded active version does not prove the server is running.
   const keeps = where.active
     ? `The update left the current server (${where.active}) in place.`
-    : 'Orca cannot start its server on this host until then.'
+    : 'Karas cannot start its server on this host until then.'
   const free = formatKb(space.availableKb - space.reclaimKb)
   const reclaim =
     space.reclaimKb > 0
-      ? ` (plus ${formatKb(space.reclaimKb)} Orca would reclaim from earlier snapshots)`
+      ? ` (plus ${formatKb(space.reclaimKb)} Karas would reclaim from earlier snapshots)`
       : ''
   return (
     `Not enough disk space to snapshot ${where.userDataDir} before activating ` +
@@ -113,7 +113,7 @@ export function orcadSnapshotFailureReason(output: string): string | null {
   const line = output
     .split('\n')
     .toReversed()
-    .find((candidate) => candidate.startsWith(`${ORCAD_SNAPSHOT_FAILURE} `))
-  const reason = line?.slice(ORCAD_SNAPSHOT_FAILURE.length).trim()
+    .find((candidate) => candidate.startsWith(`${KARASD_SNAPSHOT_FAILURE} `))
+  const reason = line?.slice(KARASD_SNAPSHOT_FAILURE.length).trim()
   return reason ? reason : null
 }

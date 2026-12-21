@@ -99,7 +99,7 @@ const fetchImpl: typeof globalThis.fetch = async (input, init) => {
   if (url.pathname === MINE) {
     const headers = new Headers(init?.headers)
     const token = headers.get('authorization')?.slice('Bearer '.length) ?? null
-    cloud.mineReads.push({ token, machineId: headers.get('x-orca-machine-id') })
+    cloud.mineReads.push({ token, machineId: headers.get('x-karas-machine-id') })
     // The wake URL rides only on a read made with the sign-in token, as the rollout sends it.
     const signIn = token?.startsWith('access-') === true
     return Response.json(
@@ -107,7 +107,7 @@ const fetchImpl: typeof globalThis.fetch = async (input, init) => {
       {
         headers:
           signIn && cloud.issuesWakeTokens && cloud.sendsWakeUrl
-            ? { 'x-orca-wake-url': WAKE_URL }
+            ? { 'x-karas-wake-url': WAKE_URL }
             : {}
       }
     )
@@ -160,7 +160,7 @@ beforeEach(() => {
     now: NOW
   })
   setMainHttpClient({ fetch: fetchImpl, proxySession: () => null })
-  userDataPath = mkdtempSync(join(tmpdir(), 'orca-invite-wake-'))
+  userDataPath = mkdtempSync(join(tmpdir(), 'karas-invite-wake-'))
   setSecretStore({
     isEncryptionAvailable: () => true,
     encryptString: (value) => Buffer.from(`sealed:${value}`),
@@ -296,7 +296,7 @@ async function upAndRead() {
 }
 
 describe('the invite socket closing', () => {
-  it('closes when Orca quits, and never redials', async () => {
+  it('closes when Karas quits, and never redials', async () => {
     const { connector, hosts, quit } = await upAndRead()
     quit.fenced = true
     connector.fence()

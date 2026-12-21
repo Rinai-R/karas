@@ -37,7 +37,7 @@ afterEach(async () => {
 })
 
 async function openServer() {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-client-hosted-tabs-'))
+  const directory = mkdtempSync(join(tmpdir(), 'karas-client-hosted-tabs-'))
   directories.push(directory)
   const store = await openTopologyStore(directory, emptyTerminalSessionProfile())
   return { directory, store, runtime: new OrcaRuntimeService(store) }
@@ -100,7 +100,7 @@ async function openClientPage(runtime: OrcaRuntimeService, pageId: string, devic
 describe('unpairing a desktop', () => {
   it('removes its pages and its own tabs, re-adopted under a new pairing too, and keeps the other desktop’s', async () => {
     const { directory, store, runtime } = await openServer()
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-client-hosted-tabs-rpc-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-client-hosted-tabs-rpc-'))
     directories.push(userDataPath)
     const rpc = new OrcaRuntimeRpcServer({
       runtime,

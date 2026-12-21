@@ -1,11 +1,11 @@
 import { startOrcad } from '../host-runtime/orcad-entry'
 import process from 'node:process'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { ORCA_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
+import { KARASD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { KARAS_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { KARAS_SERVE_SUPERVISED_ENV } from '../../../shared/remote-runtime/serve-supervisor/serve-supervised-terminal-durability'
 import { resolveOrcadInstallRoot, resolveUserDataPath } from '../host-runtime/orcad-app-paths'
 import { configureOrcadRemoteUpdaterForLaunch } from '../updates/orcad-remote-updater-eligibility'
-import { ORCAD_USAGE, parseArgs } from './orcad-command-arguments'
+import { KARASD_USAGE, parseArgs } from './orcad-command-arguments'
 import {
   installOrcadShutdownSignals,
   type OrcadShutdownTrigger
@@ -13,7 +13,7 @@ import {
 import { installOrcadProcessErrorGuards } from '../host-lifecycle/orcad-process-error-guards'
 import { installOrcadStopRequestListeners } from '../host-lifecycle/managed-stop/orcad-stop-request-listener'
 import { prepareOrcadManagedStop } from '../host-lifecycle/managed-stop/orcad-managed-stop-admission'
-import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
+import { KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
 import { stopOrcadAfterStartup } from '../host-lifecycle/orcad-stop-after-startup'
 import { takeOrcadSupervisorChannel } from '../host-lifecycle/orcad-supervisor-channel'
 import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
@@ -31,9 +31,9 @@ const defaultBeforeStart = (launch: OrcadLaunch): Promise<unknown> =>
       platform: process.platform,
       arch: process.arch,
       supervisorOwned: launch.supervisorOwned,
-      supervised: process.env[ORCA_SERVE_SUPERVISED_ENV] === '1',
-      managed: Boolean(process.env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV]),
-      appImage: Boolean(process.env[ORCA_SERVE_APPIMAGE_ENV])
+      supervised: process.env[KARAS_SERVE_SUPERVISED_ENV] === '1',
+      managed: Boolean(process.env[KARASD_MANAGED_ACTIVATION_ROOT_ENV]),
+      appImage: Boolean(process.env[KARAS_SERVE_APPIMAGE_ENV])
     },
     {
       userDataPath: resolveUserDataPath(),
@@ -52,17 +52,17 @@ export function setOrcadBeforeStartHook(hook: typeof beforeStart): void {
 export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const options = parseArgs(argv)
   if (options.help) {
-    console.log(ORCAD_USAGE)
+    console.log(KARASD_USAGE)
     return
   }
   // A supervised child must be stoppable by its supervisor before it can take the profile.
   const supervisor = takeOrcadSupervisorChannel()
   if (supervisor.owned && !process.connected) {
-    console.error('orcad: the supervisor is already gone; not starting')
+    console.error('karasd: the supervisor is already gone; not starting')
     process.exit(1)
   }
   await supervisor.armed().catch((error: unknown) => {
-    console.error(`orcad: ${error instanceof Error ? error.message : String(error)}`)
+    console.error(`karasd: ${error instanceof Error ? error.message : String(error)}`)
     process.exit(1)
   })
   const installRoot = resolveOrcadInstallRoot()
@@ -72,7 +72,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     installRoot,
     getShutdownTrigger: () => shutdownTrigger
   }).catch((error: unknown) => {
-    console.warn('[orcad] A launch hook failed; starting without it', error)
+    console.warn('[karasd] A launch hook failed; starting without it', error)
   })
   // Fire-and-forget startup work can reject before its first await completes.
   installOrcadProcessErrorGuards(() => shutdownTrigger)
@@ -91,7 +91,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
           ? {
               run: (signal) =>
                 prepareOrcadManagedStop(managedStop, undefined, undefined, undefined, signal),
-              deadlineMs: ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
+              deadlineMs: KARASD_MANAGED_STOP_PREPARE_DEADLINE_MS
             }
           : undefined
       ),

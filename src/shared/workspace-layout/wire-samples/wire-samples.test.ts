@@ -61,8 +61,8 @@ function withPlacedGroupIds(recording: Recording): Recording {
   return JSON.parse(json)
 }
 
-// ORCA_RECORD_WIRE_SAMPLES=1 writes RECORDING; it refuses to touch a directory that exists.
-if (process.env.ORCA_RECORD_WIRE_SAMPLES === '1') {
+// KARAS_RECORD_WIRE_SAMPLES=1 writes RECORDING; it refuses to touch a directory that exists.
+if (process.env.KARAS_RECORD_WIRE_SAMPLES === '1') {
   const dir = join(SAMPLES_DIR, RECORDING)
   mkdirSync(dir, { recursive: false })
   const samples = live()

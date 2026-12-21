@@ -5,7 +5,7 @@ import {
   peekPendingCmdJPreviousFocus
 } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import {
-  ORCA_BROWSER_FOCUS_REQUEST_EVENT,
+  KARAS_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest
 } from '@/components/browser-pane/host-guest/input/browser-focus'
 import { captureCmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
@@ -111,7 +111,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       previousBrowserFocusTargetRef.current =
         activeTabType === 'browser' &&
         activeEl !== null &&
-        activeEl.closest('[data-orca-browser-address-bar="true"]')
+        activeEl.closest('[data-karas-browser-address-bar="true"]')
           ? 'address-bar'
           : 'webview'
       previousFocusElementRef.current = activeEl
@@ -237,7 +237,7 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
   const requestBrowserFocus = useCallback(
     (detail: { pageId: string; target: 'webview' | 'address-bar' }) => {
       queueBrowserFocusRequest(detail)
-      window.dispatchEvent(new CustomEvent(ORCA_BROWSER_FOCUS_REQUEST_EVENT, { detail }))
+      window.dispatchEvent(new CustomEvent(KARAS_BROWSER_FOCUS_REQUEST_EVENT, { detail }))
     },
     []
   )

@@ -139,7 +139,7 @@ let mailbox: string
 
 beforeEach(async () => {
   vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
-  directory = await mkdtemp(join(tmpdir(), 'orca-escalation-redrive-'))
+  directory = await mkdtemp(join(tmpdir(), 'karas-escalation-redrive-'))
   db = new OrchestrationDb(join(directory, 'orchestration.sqlite'))
   rig = await createQueuedMessageTestRig({ restartable: true })
   setStructuredAgentSessionHost(rig.host)

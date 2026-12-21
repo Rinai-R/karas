@@ -113,14 +113,14 @@ export function renderAccountsSettingsSection(
       title={t('auto.components.settings.Settings.4198aae333', 'AI provider accounts')}
       description={t(
         'auto.components.settings.Settings.21f09426ea',
-        'Optional. Orca works with your existing provider logins; add accounts only if you want Orca to help switch between them.'
+        'Optional. Karas works with your existing provider logins; add accounts only if you want Karas to help switch between them.'
       )}
       searchEntries={navigation.getSectionSearchEntries('accounts')}
     >
       {!view.isSectionMounted('accounts') ? null : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
       ) : wslHostDistro ? (
-        // A WSL host's orcad has no account services; this desktop owns its distro's accounts.
+        // A WSL host's karasd has no account services; this desktop owns its distro's accounts.
         <AccountsPane
           key={wslHostDistro ?? getProviderAccountsOwnerKey(model.settingsHostScope.target)}
           nativeAccounts={model.nativeAccounts}
@@ -166,7 +166,7 @@ export function renderOrchestrationSettingsSection(
       title={t('auto.components.settings.Settings.00c3a7950d', 'Orchestration')}
       description={t(
         'auto.components.settings.Settings.475980f53d',
-        'Coordinate multiple coding agents through Orca.'
+        'Coordinate multiple coding agents through Karas.'
       )}
       searchEntries={navigation.getSectionSearchEntries('orchestration')}
     >
@@ -192,7 +192,7 @@ export function renderLinearSettingsSection(
       title={t('auto.components.settings.Settings.linearTitle', 'Linear')}
       description={t(
         'auto.components.settings.Settings.linearDescription',
-        'How Linear works in Orca, setup checklist, agent skill, and example prompts.'
+        'How Linear works in Karas, setup checklist, agent skill, and example prompts.'
       )}
       searchEntries={navigation.getSectionSearchEntries('linear')}
     >

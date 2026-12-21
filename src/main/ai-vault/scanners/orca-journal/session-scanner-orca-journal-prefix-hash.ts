@@ -7,7 +7,7 @@ import {
   type OrcaJournalVisibleMessages
 } from './session-scanner-orca-journal-sqlite-read'
 
-const ORCA_JOURNAL_PREFIX_HASH_VERSION = 'orca-journal-prefix-v1'
+const KARAS_JOURNAL_PREFIX_HASH_VERSION = 'karas-journal-prefix-v1'
 
 export type OrcaJournalPrefixScope = OrcaJournalVisibleMessages & {
   db: SyncDatabase
@@ -36,7 +36,7 @@ export function verifyOrcaJournalPrefixHash(
 
 export function createOrcaJournalPrefixHasher(epoch: string, contextFloor: number | null): Hash {
   return createHash('sha256')
-    .update(ORCA_JOURNAL_PREFIX_HASH_VERSION)
+    .update(KARAS_JOURNAL_PREFIX_HASH_VERSION)
     .update('\0')
     .update(epoch)
     .update('\0')

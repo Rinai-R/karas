@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { authorizableScope, registrationCovers, withRegisteredScope } from './bot-tool-oauth-scope'
 
 const client = (scope?: string) => ({
-  client_id: 'orca-client',
+  client_id: 'karas-client',
   ...(scope === undefined ? {} : { scope })
 })
 

@@ -59,7 +59,7 @@ export function startOrcadManagedAgentHooks(
   const shouldHydrateShellPath = getAppEnvironment().isPackaged()
   startCodexHooks({
     pathReady: shouldHydrateShellPath ? hydrateAgentCliShellPath() : Promise.resolve(),
-    // Every orcad host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
+    // Every karasd host defers this; it pays off on WSL, where finding codex stats Windows-drive PATH.
     startAfter: published.promise,
     isEnabled: () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex'),
     resolveLaunchHome: () => null
@@ -76,7 +76,7 @@ export function startOrcadManagedAgentHooks(
   try {
     refreshInstalledOpenCodeStatusPlugins(getSettings())
   } catch (error) {
-    console.warn('[orcad] could not refresh OpenCode status plugins:', error)
+    console.warn('[karasd] could not refresh OpenCode status plugins:', error)
   }
   return { readinessPublished: () => published.resolve() }
 }

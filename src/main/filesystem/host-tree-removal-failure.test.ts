@@ -78,7 +78,7 @@ describe('blocking-directory-processes and markerless ENOTEMPTY reporting', () =
       expect(generic).toMatchObject({ code: 'ENOTEMPTY', path: '/non-wt/profile' })
       expect(generic instanceof Error ? generic.message : '').not.toContain('Git worktree')
 
-      const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-enotempty-')))
+      const scratch = await realpath(await mkdtemp(join(tmpdir(), 'karas-enotempty-')))
       const leftover = join(scratch, 'wt')
       await mkdir(join(leftover, 'sub'), { recursive: true })
       await writeFile(join(leftover, 'sub', 'vite.tmp'), 'busy\n')

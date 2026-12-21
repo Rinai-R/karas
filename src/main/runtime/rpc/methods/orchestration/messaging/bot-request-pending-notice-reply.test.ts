@@ -14,7 +14,7 @@ import { testOrcaSessionId } from '../../../../../../shared/agent-session/identi
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 // The pending notice's advice must start the failed chat's turn when its sender follows it, from
-// whichever mailbox Orca's own routing delivered the notice to.
+// whichever mailbox Karas's own routing delivered the notice to.
 
 vi.mock(
   '../../../../../bots/bot-session-tabs',
@@ -33,7 +33,7 @@ vi.mock(
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
 
-const docsChat = `orca_session_id:${DOCS_CHAT}`
+const docsChat = `karas_session_id:${DOCS_CHAT}`
 const harness = createOrchestrationRpcHarness()
 let mail: ReturnType<typeof setupBotMail>
 
@@ -47,7 +47,7 @@ afterEach(() => {
   harness.cleanup()
 })
 
-/** `sender` asks Docs, Docs's chat never starts for it, and the notice goes where Orca routes it. */
+/** `sender` asks Docs, Docs's chat never starts for it, and the notice goes where Karas routes it. */
 async function notStartedNotice(sender: string) {
   const asked = await mail.sent(sender, { to: 'bot:Docs', type: 'question', body: 'b' })
   const request = mail.db.getMessageById(asked.message.id)!
@@ -101,7 +101,7 @@ async function replyPromptsDocs(
 
 it('a chat replies to the notice in its own mailbox', async () => {
   const { request, notice } = await notStartedNotice(RANGER_THREAD)
-  expect(notice.to_handle).toBe(`orca_session_id:${RANGER_THREAD}`)
+  expect(notice.to_handle).toBe(`karas_session_id:${RANGER_THREAD}`)
   await replyPromptsDocs(RANGER_THREAD, request, notice)
 })
 

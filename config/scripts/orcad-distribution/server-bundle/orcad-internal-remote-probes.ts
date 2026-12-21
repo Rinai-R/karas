@@ -1,10 +1,10 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import process from 'node:process'
-import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { KARASD_STOP_REQUESTS_CAPABILITY } from '../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
-  ORCAD_STDIO_BRIDGE_READY,
-  ORCAD_STDIO_BRIDGE_REFUSED
+  KARASD_STDIO_BRIDGE_READY,
+  KARASD_STDIO_BRIDGE_REFUSED
 } from '../../../../src/main/managed-server/lifecycle/orcad-stdio-bridge-script'
 
 const OWNER_RECORD_MAX_BYTES = 64 * 1024
@@ -12,7 +12,7 @@ const HALF_CLOSE_GRACE_MS = 30_000
 const LINUX_MACHINE_ID_PATH = '/etc/machine-id'
 const LINUX_BOOT_ID_PATH = '/proc/sys/kernel/random/boot_id'
 
-/** Mirrors `orcadStdioBridge(port, 'raw')` for AOT `orcad` binaries without `BUN_BE_BUN=1`. */
+/** Mirrors `orcadStdioBridge(port, 'raw')` for AOT `karasd` binaries without `BUN_BE_BUN=1`. */
 export function runOrcadInternalStdioBridge(portArg: string | undefined): void {
   const port = Number(portArg)
   if (!Number.isInteger(port) || port <= 0 || port > 65535) {
@@ -26,7 +26,7 @@ export function runOrcadInternalStdioBridge(portArg: string | undefined): void {
   const socket = createConnection({ host: '127.0.0.1', port, noDelay: true })
   socket.on('error', (error: NodeJS.ErrnoException) => {
     if (!connected) {
-      out.write(`${ORCAD_STDIO_BRIDGE_REFUSED} ${String(error.code || 'ERROR')}\n`, () =>
+      out.write(`${KARASD_STDIO_BRIDGE_REFUSED} ${String(error.code || 'ERROR')}\n`, () =>
         process.exit(0)
       )
     }
@@ -38,7 +38,7 @@ export function runOrcadInternalStdioBridge(portArg: string | undefined): void {
   })
   socket.on('connect', () => {
     connected = true
-    out.write(`${ORCAD_STDIO_BRIDGE_READY}\n`)
+    out.write(`${KARASD_STDIO_BRIDGE_READY}\n`)
     const input = process.stdin
     input.on('end', () => {
       socket.end()
@@ -59,12 +59,12 @@ export function runOrcadInternalReadReadinessPid(readinessPath: string | undefin
       type?: unknown
       health?: { pid?: unknown; stopRequests?: unknown }
     } = JSON.parse(readFileSync(readinessPath, 'utf8'))
-    const pid = parsed?.type === 'orca_server_ready' ? parsed.health?.pid : null
+    const pid = parsed?.type === 'karas_server_ready' ? parsed.health?.pid : null
     if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 1) {
       process.exit(1)
     }
     const mode =
-      parsed.health?.stopRequests === ORCAD_STOP_REQUESTS_CAPABILITY ? 'request' : 'signal'
+      parsed.health?.stopRequests === KARASD_STOP_REQUESTS_CAPABILITY ? 'request' : 'signal'
     process.stdout.write(`${String(pid)}:${mode}`)
   } catch {
     process.exit(1)

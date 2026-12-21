@@ -1,6 +1,6 @@
-import { spawnProcess } from '@orca/process-host'
-import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
-import { forceTerminateProcessTree } from '@orca/process-host/process-tree-termination'
+import { spawnProcess } from '@karas/process-host'
+import { createPosixGroupTermination } from '@karas/process-host/posix-group-termination'
+import { forceTerminateProcessTree } from '@karas/process-host/process-tree-termination'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
@@ -58,7 +58,7 @@ const NAMED_METHODS = new Set(['resources/read', 'skills/get'])
 
 const CLIENT_META = {
   'io.modelcontextprotocol/protocolVersion': MCP_MODERN_PROTOCOL_VERSION,
-  'io.modelcontextprotocol/clientInfo': { name: 'orca', version: '1.0.0' },
+  'io.modelcontextprotocol/clientInfo': { name: 'karas', version: '1.0.0' },
   'io.modelcontextprotocol/clientCapabilities': { extensions: { [MCP_SKILLS_EXTENSION]: {} } }
 }
 

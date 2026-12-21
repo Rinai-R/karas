@@ -42,7 +42,7 @@ afterEach(async () => {
 })
 
 async function connect(clientCapabilities: string[]) {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-idle-channel-close-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-idle-channel-close-'))
   const server = new OrcaRuntimeRpcServer({
     runtime: new OrcaRuntimeService(),
     userDataPath,
@@ -106,7 +106,7 @@ it('counts a channel Close on a socket that is not passive', () => {
   cleanups.push(() => {
     vi.useRealTimers()
   })
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-idle-channel-close-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-idle-channel-close-'))
   cleanups.push(() => rmSync(userDataPath, { recursive: true, force: true }))
   // A closing stream on a full socket also stamps when its request ends; drive the frame alone.
   class FrameServer extends OrcaRuntimeRpcServer {

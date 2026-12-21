@@ -149,7 +149,7 @@ export async function createSupervisedHarness(options?: {
     detail?: string
   ): Promise<{ turnItemId: string; failure: StructuredAgentSessionRequestFailure }> {
     const currentFence = fence()
-    const turnKey = { provider: 'orca' as const, clientMessageId: turnId }
+    const turnKey = { provider: 'karas' as const, clientMessageId: turnId }
     const turnItemId = agentJournalItemKey(turnKey)
     await journal.appendItem(
       turnKey,
@@ -165,7 +165,7 @@ export async function createSupervisedHarness(options?: {
       { fence: currentFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
     await journal.appendItem(
-      { provider: 'orca', clientMessageId: `${turnId}-status` },
+      { provider: 'karas', clientMessageId: `${turnId}-status` },
       {
         kind: 'status',
         tone: 'error',
@@ -190,7 +190,7 @@ export async function createSupervisedHarness(options?: {
   }
 
   async function appendCompletedTurn(turnId: string): Promise<string> {
-    const turnKey = { provider: 'orca' as const, clientMessageId: turnId }
+    const turnKey = { provider: 'karas' as const, clientMessageId: turnId }
     const turnItemId = agentJournalItemKey(turnKey)
     await journal.appendItem(
       turnKey,
@@ -210,7 +210,7 @@ export async function createSupervisedHarness(options?: {
   }
 
   async function appendRunningTurn(turnId: string): Promise<string> {
-    const turnKey = { provider: 'orca' as const, clientMessageId: turnId }
+    const turnKey = { provider: 'karas' as const, clientMessageId: turnId }
     const turnItemId = agentJournalItemKey(turnKey)
     await journal.appendItem(
       turnKey,
@@ -248,7 +248,7 @@ export async function createSupervisedHarness(options?: {
 
   async function enqueueQueuedCoordinatorMail(text: string, turnId = 'turn-1') {
     await journal.appendItem(
-      { provider: 'orca', clientMessageId: turnId },
+      { provider: 'karas', clientMessageId: turnId },
       { kind: 'turn', turnId, providerTurnId: turnId, state: 'running', startedAt: clock },
       { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )

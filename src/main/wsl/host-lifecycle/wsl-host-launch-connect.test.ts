@@ -1,4 +1,4 @@
-// @orca-isolated-worker -- vi.mock replaces the environment store the launch module imports.
+// @karas-isolated-worker -- vi.mock replaces the environment store the launch module imports.
 // #49559: launch connects opted-in WSL hosts whose distro already runs, and never boots one.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
@@ -186,7 +186,7 @@ describe('connecting WSL hosts at launch', () => {
     const edge = h.deferred.get(KEY)
     h.setState(ID, 'ready')
     expect(h.cancelled).toEqual([KEY])
-    // Later Orca stops it idle while the distro stays up; a stray edge still must not dial it.
+    // Later Karas stops it idle while the distro stays up; a stray edge still must not dial it.
     noteWslHostIdleStop(ID)
     h.setState(ID, 'idle')
     await edge?.()
@@ -272,7 +272,7 @@ describe('connecting WSL hosts at launch', () => {
     expect(h.connects).toHaveLength(0)
   })
 
-  it('never re-dials a host Orca stopped idle while its distro stays up', async () => {
+  it('never re-dials a host Karas stopped idle while its distro stays up', async () => {
     const id = 'wsl:idle'
     noteWslHostIdleStop(id)
     const h = harness([record({ environmentId: id })], RUNNING)

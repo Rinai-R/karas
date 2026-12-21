@@ -1,4 +1,4 @@
-// @orca-isolated-worker -- vi.mock stands in for the deploy's distro hold, recovery and install steps.
+// @karas-isolated-worker -- vi.mock stands in for the deploy's distro hold, recovery and install steps.
 // #49559: the launch connect never installs a server, never keeps a distro held for one, and its
 // refusal is quiet so the host stays neutral.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,7 +16,7 @@ type Steps = {
 const steps = vi.hoisted((): Steps => ({
   held: 'spawned',
   active: null,
-  materialize: vi.fn(async () => '/tmp/orcad')
+  materialize: vi.fn(async () => '/tmp/karasd')
 }))
 vi.mock('./wsl-orcad-held-context', () => ({
   holdWslDistroWithContext: async () => ({

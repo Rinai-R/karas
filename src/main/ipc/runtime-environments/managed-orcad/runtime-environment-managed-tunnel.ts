@@ -20,7 +20,7 @@ import {
   OrcadCrashLoopError
 } from '../../../managed-server/lifecycle/orcad-managed-crash-loop'
 import {
-  MANAGED_ORCAD_NOT_ACTIVATED_DETAIL,
+  MANAGED_KARASD_NOT_ACTIVATED_DETAIL,
   setManagedOrcadStartListener,
   type OrcadManagedServing
 } from '../../../managed-server/lifecycle/orcad-managed-serving'
@@ -54,7 +54,7 @@ import { prepareRecipeVm } from './runtime-environment-recipe-vm-wake'
 /** `wslStart: 'never'` serves a WSL host only while it runs: a paired phone never boots a distro.
  *  `recipeVmHoldMs` bounds how long an open of a sleeping recipe VM workspace is held.
  *  `background`: a poll, no use of an idle host. `wake`: the user's call, which may boot a WSL
- *  host Orca stopped idle (nothing else does). `audience`: who a refusal is worded for, when it
+ *  host Karas stopped idle (nothing else does). `audience`: who a refusal is worded for, when it
  *  is not a phone (a paired desktop/web client relayed to the host). */
 export type ManagedRuntimeCallPreparation = {
   wslStart?: 'never'
@@ -232,7 +232,7 @@ async function forgetLaunchSessionVerdictLazily(targetId: string): Promise<void>
 }
 
 function isStoppedElsewhere(serving: OrcadManagedServing): boolean {
-  return serving.state === 'unverifiable' && serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL
+  return serving.state === 'unverifiable' && serving.detail === MANAGED_KARASD_NOT_ACTIVATED_DETAIL
 }
 
 function publishRestoreUpdate(

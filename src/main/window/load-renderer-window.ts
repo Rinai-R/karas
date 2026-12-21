@@ -90,7 +90,7 @@ export function buildDevServerUnavailableDataUrl(args: {
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>Orca Dev Server Disconnected</title>
+<title>Karas Dev Server Disconnected</title>
 <style>
   html, body {
     margin: 0;
@@ -143,7 +143,7 @@ export function buildDevServerUnavailableDataUrl(args: {
 <body>
   <main>
     <h1>Dev renderer server disconnected</h1>
-    <p>Orca could not reach <code>${escapeHtml(args.devUrl)}</code> (<code>${escapeHtml(args.errorCode)}</code>). The Vite dev server exited when the app restarted, and no static renderer build was found at <code>${escapeHtml(args.htmlPath)}</code>.</p>
+    <p>Karas could not reach <code>${escapeHtml(args.devUrl)}</code> (<code>${escapeHtml(args.errorCode)}</code>). The Vite dev server exited when the app restarted, and no static renderer build was found at <code>${escapeHtml(args.htmlPath)}</code>.</p>
     <p>Restart from your terminal with <code>pnpm run dev</code>, or build static assets with <code>pnpm run build:electron-vite</code>.</p>
   </main>
 </body>

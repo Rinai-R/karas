@@ -31,7 +31,7 @@ import {
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import {
   isOrcadFencedAutomation,
-  ORCAD_FENCED_AUTOMATION
+  KARASD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 
@@ -85,7 +85,7 @@ export async function requestAutomationDispatch(
   const readRun = (): AutomationRun => {
     if (!ctx.isActive()) {
       throw new AutomationDispatchCancelledError(
-        'Orca stopped before this automation could launch.'
+        'Karas stopped before this automation could launch.'
       )
     }
     const current = ctx.store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
@@ -96,7 +96,7 @@ export async function requestAutomationDispatch(
     }
     // A refusal row would change the fenced export; restart strands the run instead.
     if (isOrcadFencedAutomation(ctx.store, automation)) {
-      throw new AutomationDispatchCancelledError(ORCAD_FENCED_AUTOMATION)
+      throw new AutomationDispatchCancelledError(KARASD_FENCED_AUTOMATION)
     }
     return current
   }

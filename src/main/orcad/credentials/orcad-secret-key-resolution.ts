@@ -22,11 +22,11 @@ import {
   describeOrcadDisposableProfile,
   describeOrcadPlaintextOptOut,
   describeOrcadSealingUnavailable,
-  ORCAD_PLAINTEXT_SECRETS_ENV
+  KARASD_PLAINTEXT_SECRETS_ENV
 } from './orcad-secret-protection-gap'
 import {
   deriveOrcadSealingKey,
-  ORCAD_MASTER_KEY_BYTES,
+  KARASD_MASTER_KEY_BYTES,
   orcadSealingKeyCheck
 } from './orcad-secret-sealing'
 
@@ -62,7 +62,7 @@ export function orcadSecretStatePath(options: OrcadSecretStorePrepareOptions): s
 }
 
 function newFileRecord(machineId: string | null): StoredKeyState {
-  const master = randomBytes(ORCAD_MASTER_KEY_BYTES)
+  const master = randomBytes(KARASD_MASTER_KEY_BYTES)
   return {
     version: 1,
     backend: 'host-file',
@@ -151,7 +151,7 @@ async function loadStoredRecord(
 }
 
 /**
- * A host that once reported no machine ID (Windows orcad before it could read the registry) kept
+ * A host that once reported no machine ID (Windows karasd before it could read the registry) kept
  * its key under the no-machine-id name. Copy that record to this ID's name rather than mint a new
  * key, which would lose every credential it sealed. It is not host-bound, so it still derives here;
  * the old file stays for any older server sharing this home.
@@ -192,7 +192,7 @@ export async function resolveState(
 ): Promise<StoreState> {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
-  if (env[ORCAD_PLAINTEXT_SECRETS_ENV] === 'plaintext') {
+  if (env[KARASD_PLAINTEXT_SECRETS_ENV] === 'plaintext') {
     return { kind: 'plaintext', reason: describeOrcadPlaintextOptOut() }
   }
   // Disposable runs must not alter persistent keys or re-seal credentials that outlive them.

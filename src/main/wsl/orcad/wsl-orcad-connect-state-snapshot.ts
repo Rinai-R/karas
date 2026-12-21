@@ -1,6 +1,6 @@
 /**
  * One read of the activation state a WSL connect checks before its fence: the activation record,
- * the transaction journal, the activation fence and orcad's instance lock. Each consumer takes it
+ * the transaction journal, the activation fence and karasd's instance lock. Each consumer takes it
  * only as a hint that lets it skip a read whose answer would let it continue unchanged; anything
  * else, and every fenced decision, still reads the host.
  */
@@ -21,7 +21,7 @@ import {
 } from '../../managed-server/activation/orcad-activation-transaction'
 import { execOrcadRemote } from '../../managed-server/install/orcad-remote-runtime-control'
 import { probeInstallLockExistsCommand } from '../../managed-server/install/remote-install-lock-commands'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import {
   parseWslGuestIdentity,
   wslGuestIdentityShellCommand,
@@ -37,7 +37,7 @@ import {
 
 // The record stores' own caps; a larger file reads as unreadable, as theirs does.
 const RECORD_MAX_BYTES = 64 * 1024
-const SECTION_END = '__ORCA_WSL_CONNECT_STATE_END__'
+const SECTION_END = '__KARAS_WSL_CONNECT_STATE_END__'
 
 /** The guest's identity read for the pid the lock named, so liveness needs no second exec. */
 export type WslOrcadLockHolderIdentity = { pid: number; guest: WslGuestIdentity }
@@ -65,7 +65,7 @@ function snapshotPaths(host: RemoteHostPlatform, remoteHome: string, userDataDir
   return {
     activation: orcadActivationPath(host, remoteHome),
     transaction: orcadActivationTransactionPath(host, remoteHome),
-    instanceLock: joinRemotePath(host, userDataDir, ORCAD_LOCK_FILE_NAME),
+    instanceLock: joinRemotePath(host, userDataDir, KARASD_LOCK_FILE_NAME),
     fence: orcadActivationFenceLockDir(host, remoteHome)
   }
 }
@@ -88,9 +88,9 @@ export function wslOrcadConnectStateCommand(
   const lock = quotePosixShell(paths.instanceLock)
   // The pid as digits only; the parser drops the identity unless it matches the parsed lock.
   const holderIdentity =
-    `orca_lock_pid=$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' ${lock} 2>/dev/null | head -n 1); ` +
-    `if [ -n "$orca_lock_pid" ]; then printf 'PID %s\\n' "$orca_lock_pid"; ` +
-    `${wslGuestIdentityShellCommand('"$orca_lock_pid"')}; else printf '%s' NONE; fi; ` +
+    `karas_lock_pid=$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*\\([0-9][0-9]*\\).*/\\1/p' ${lock} 2>/dev/null | head -n 1); ` +
+    `if [ -n "$karas_lock_pid" ]; then printf 'PID %s\\n' "$karas_lock_pid"; ` +
+    `${wslGuestIdentityShellCommand('"$karas_lock_pid"')}; else printf '%s' NONE; fi; ` +
     `printf '\\n%s\\n' ${SECTION_END}`
   return [
     read(paths.activation),

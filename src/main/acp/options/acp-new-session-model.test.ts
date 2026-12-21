@@ -166,7 +166,7 @@ describe('a new Antigravity chat and the model in agy settings.json', () => {
   })
 
   it('reads the host settings.json for personal and Enterprise Google sign-in, not API-key or Agent Platform', async () => {
-    const home = mkdtempSync(join(tmpdir(), 'orca-agy-configured-model-'))
+    const home = mkdtempSync(join(tmpdir(), 'karas-agy-configured-model-'))
     try {
       mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
       writeFileSync(
@@ -276,7 +276,7 @@ describe('a new DSH chat and the model in DSH Desktop config', () => {
   it('applies a DSH Desktop default when session/new lists models only through config options', async () => {
     const officialFlash = '["deepseek-official","deepseek-v4-flash"]'
     const accountFlash = '["deepseek-account","deepseek-flash"]'
-    const home = mkdtempSync(join(tmpdir(), 'orca-dsh-configured-model-'))
+    const home = mkdtempSync(join(tmpdir(), 'karas-dsh-configured-model-'))
     const dshConfig = (currentValue: string): SessionConfigOption[] => [
       {
         id: 'model',

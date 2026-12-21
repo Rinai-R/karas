@@ -14,7 +14,7 @@ import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslLivenessVerdict } from './wsl-orcad-liveness-verdict'
 import type { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 
-export type WslOrcadRecoveryReason = 'orcad-exited' | 'distro-restarted' | 'distro-stopped'
+export type WslOrcadRecoveryReason = 'karasd-exited' | 'distro-restarted' | 'distro-stopped'
 
 export type WslOrcadRecoveryContext = {
   distro: string
@@ -26,7 +26,7 @@ export type WslOrcadRecoveryContext = {
   publish: (status: WslOrcadConnectionStatus) => void
   ensure: (options: WslOrcadConnectOptions) => Promise<WslOrcadConnection>
   collectCensus: (connection: WslOrcadConnection) => Promise<OrcadTerminalCensus>
-  /** Records the new orcad's identity and holds a fresh watch. */
+  /** Records the new karasd's identity and holds a fresh watch. */
   arm: (connection: WslOrcadConnection) => Promise<void>
   readRunning: () => Promise<WslRunningDistrosRead>
 }
@@ -36,7 +36,7 @@ export async function recoverWslOrcad(
   context: WslOrcadRecoveryContext,
   reason: WslOrcadRecoveryReason
 ): Promise<WslLivenessVerdict | null> {
-  const terminals = reason === 'orcad-exited' ? 'unverifiable' : 'exited'
+  const terminals = reason === 'karasd-exited' ? 'unverifiable' : 'exited'
   for (;;) {
     const decision = context.backoff.next(context.now())
     if (decision.kind === 'give-up') {
@@ -78,7 +78,7 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
-      // Recount before marking terminals; the daemon may have preserved all sessions across orcad loss.
+      // Recount before marking terminals; the daemon may have preserved all sessions across karasd loss.
       const census = await context.collectCensus(connection)
       await context.arm(connection)
       if (context.current()) {

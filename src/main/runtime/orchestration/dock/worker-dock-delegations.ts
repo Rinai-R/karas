@@ -71,7 +71,7 @@ function storedRecipient(db: OrchestrationDb, to: string): string | null {
     const id = to.slice('dispatch:'.length)
     return db.getFederatedDispatch(id)
       ? null
-      : (db.getDispatchContextById(id)?.assignee_orca_session_id ?? null)
+      : (db.getDispatchContextById(id)?.assignee_karas_session_id ?? null)
   }
   if (!to.startsWith('run:')) {
     return null
@@ -92,7 +92,7 @@ function storedRecipient(db: OrchestrationDb, to: string): string | null {
   const aliases = db.db
     .prepare(
       `SELECT rc.terminal_handle FROM run_coordinator_handles rc
-       WHERE rc.run_id = ? AND rc.terminal_handle LIKE 'orca_session_id:%' AND NOT ${workerSeatGrabSql('rc')}`
+       WHERE rc.run_id = ? AND rc.terminal_handle LIKE 'karas_session_id:%' AND NOT ${workerSeatGrabSql('rc')}`
     )
     .all(run.id)
     .flatMap((row) => parseOrcaSessionAddress(String(row.terminal_handle)) ?? [])

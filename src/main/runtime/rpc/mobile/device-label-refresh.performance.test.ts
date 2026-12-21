@@ -145,7 +145,7 @@ async function openKeyedPhoneSocket(args: {
 
 describe('phone reconnect label refresh performance contract', () => {
   it('defers registry disk I/O and skips browser-row and relay-roster fan-out on label-only refresh', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-label-refresh-perf-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-label-refresh-perf-'))
     tempDirs.push(userDataPath)
 
     // Pre-seed a keyed mobile device with a legacy date-shaped label and a recorded relayed server.

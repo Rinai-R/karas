@@ -8,7 +8,7 @@ type RunCoordinatorParams = {
   objective: string
   coordinatorHandle: string | null
   coordinatorPaneKey: string | null
-  /** The coordinator's bare Orca session id when it is a structured session; see orca-session-address. */
+  /** The coordinator's bare Karas session id when it is a structured session; see karas-session-address. */
   coordinatorOrcaSessionId?: OrcaSessionId | null
 }
 
@@ -39,8 +39,8 @@ export function insertRunRow(
   this.db
     .prepare(
       `INSERT INTO runs (
-         id, objective, coordinator_handle, coordinator_pane_key, coordinator_orca_session_id,
-         coordinator_orca_session_id_generation, consumer_generation, legacy
+         id, objective, coordinator_handle, coordinator_pane_key, coordinator_karas_session_id,
+         coordinator_karas_session_id_generation, consumer_generation, legacy
        ) VALUES (?, ?, ?, ?, ?, 1, 1, 0)`
     )
     .run(

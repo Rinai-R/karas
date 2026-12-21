@@ -17,7 +17,7 @@ afterEach(() => {
 })
 
 function seedRecipeRuntime(): string {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-recipe-removal-replacement-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-recipe-removal-replacement-'))
   tempDirs.push(userDataPath)
   upsertEphemeralVmRuntime(userDataPath, {
     id: 'rt-1',

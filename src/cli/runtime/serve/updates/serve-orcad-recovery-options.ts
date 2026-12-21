@@ -9,7 +9,7 @@ import type { OrcadHostTransport } from '../../../../main/managed-server/install
 import {
   acquireProfileStateMaintenance,
   initOrcadHeldFenceTokenFile,
-  ORCAD_HELD_FENCE_TOKENS_FILE_NAME,
+  KARASD_HELD_FENCE_TOKENS_FILE_NAME,
   orcadCandidateWasLastOwner,
   stopRecordedOrcadCandidate
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
@@ -110,5 +110,5 @@ export function reserveSupervisedProfileState(userDataPath: string): {
 
 /** Lets the next supervisor prove a killed one's fence is ownerless after three missed heartbeats (about three minutes), instead of the 20-minute stale window. */
 export function rememberSupervisorFenceTokens(userDataPath: string): void {
-  initOrcadHeldFenceTokenFile(join(userDataPath, ORCAD_HELD_FENCE_TOKENS_FILE_NAME))
+  initOrcadHeldFenceTokenFile(join(userDataPath, KARASD_HELD_FENCE_TOKENS_FILE_NAME))
 }

@@ -1,23 +1,23 @@
 // Images cloned with one /etc/machine-id look like one machine to every PID check (#32918).
 import { statSync } from 'node:fs'
 import process from 'node:process'
-import { ORCA_MACHINE_NAME_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { KARAS_MACHINE_NAME_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import type { OrcadPeerMachine } from './orcad-lock-holder-locality'
 import { currentLinuxBootStartedAtMs } from '../../persistence/profile-state/access/profile-state-access-identity'
 
 const CLONE_MACHINE_ID_HINT =
-  'Machines cloned from one image share /etc/machine-id, so Orca cannot tell them apart. If the Orca ' +
+  'Machines cloned from one image share /etc/machine-id, so Karas cannot tell them apart. If the Karas ' +
   'on the clone crashed, a normal start takes over once its lock goes 5 minutes without a heartbeat. ' +
   'On the clone, run `sudo rm /etc/machine-id && sudo systemd-machine-id-setup` and reboot it.'
 const CLONE_OWN_DATA_HINT =
-  'Or, on that machine only, give Orca its own data: for Orca-managed SSH servers set ' +
-  `${ORCA_MACHINE_NAME_ENV} where its non-interactive SSH logins read it (~/.zshenv, or above the ` +
+  'Or, on that machine only, give Karas its own data: for Karas-managed SSH servers set ' +
+  `${KARAS_MACHINE_NAME_ENV} where its non-interactive SSH logins read it (~/.zshenv, or above the ` +
   'interactive check in ~/.bashrc), guarded by a test that matches only that machine, since a ' +
-  'shared home applies it everywhere; for `orca serve` set ORCA_USER_DATA.'
+  'shared home applies it everywhere; for `karas serve` set KARAS_USER_DATA.'
 
 /** Lock heartbeats refresh the record's mtime well inside this window. */
-export const ORCAD_LOCK_HEARTBEAT_MS = 60_000
-export const ORCAD_LOCK_FRESH_MS = 5 * ORCAD_LOCK_HEARTBEAT_MS
+export const KARASD_LOCK_HEARTBEAT_MS = 60_000
+export const KARASD_LOCK_FRESH_MS = 5 * KARASD_LOCK_HEARTBEAT_MS
 
 /**
  * Images cloned with one /etc/machine-id (and often one hostname) differ only by boot. A record from
@@ -43,7 +43,7 @@ export function orcadPeerIsLiveCloneMachine(
     bootStartedAtMs !== undefined &&
     nowMs !== undefined &&
     writtenAtMs > bootStartedAtMs &&
-    nowMs - writtenAtMs < ORCAD_LOCK_FRESH_MS &&
+    nowMs - writtenAtMs < KARASD_LOCK_FRESH_MS &&
     !dataRootIsOnLocalDisk()
   )
 }
@@ -75,12 +75,12 @@ export function orcadLockSelf(
 
 /** Beat well inside the freshness window so a machine sharing this machine-id can see the holder lives. */
 export function startOrcadLockHeartbeat(beat: () => void): () => void {
-  const heartbeat = setInterval(beat, ORCAD_LOCK_HEARTBEAT_MS)
+  const heartbeat = setInterval(beat, KARASD_LOCK_HEARTBEAT_MS)
   heartbeat.unref()
   return () => clearInterval(heartbeat)
 }
 
-export function orcadCloneMachineHint(role: 'orcad' | 'desktop'): string {
+export function orcadCloneMachineHint(role: 'karasd' | 'desktop'): string {
   const ownData = role === 'desktop' ? '' : ` ${CLONE_OWN_DATA_HINT}`
   return `${CLONE_MACHINE_ID_HINT}${ownData}`
 }

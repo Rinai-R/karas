@@ -50,7 +50,7 @@ const itemMail: AgentMessageSource = {
     message: 'mail-notice',
     mailbox: 'term_agent',
     dispatchId: null,
-    messages: [{ messageId: 'msg_item_1', runId: 'r', from: 'orca:items' }]
+    messages: [{ messageId: 'msg_item_1', runId: 'r', from: 'karas:items' }]
   }
 }
 

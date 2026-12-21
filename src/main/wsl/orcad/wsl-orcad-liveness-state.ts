@@ -11,7 +11,7 @@ import type { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
 
 /** A ready connection with a held watch re-reads only the running list this often. */
-export const WSL_ORCAD_HEARTBEAT_MS = 120_000
+export const WSL_KARASD_HEARTBEAT_MS = 120_000
 
 export type WslOrcadTimer = { cancel(): void }
 
@@ -31,13 +31,13 @@ export type WslOrcadLivenessDependencies = {
     probedAfter?: number
     /** What asked. A routine heartbeat may take recent proof the distro runs instead of a fresh list. */
     trigger?: Trigger
-    /** A held watch proves orcad, so a stop since the last list would have fired it. */
+    /** A held watch proves karasd, so a stop since the last list would have fired it. */
     watchProving?: boolean
   }) => Promise<WslRunningDistrosRead>
   readIdentity: (distro: string, orcadPid: number | null) => Promise<WslGuestIdentity | null>
   openWatch: (connection: WslOrcadConnection) => Promise<WslOrcadWatch>
   collectCensus: (connection: WslOrcadConnection) => Promise<OrcadTerminalCensus>
-  /** The distro's orcad closed its sockets saying it stopped idle (#46567). */
+  /** The distro's karasd closed its sockets saying it stopped idle (#46567). */
   wasIdleStopped?: (distro: string) => boolean
   /** A WSL project or terminal the user can see is open on this distro. */
   hasUserVisibleWork: (distro: string) => boolean | Promise<boolean>
@@ -86,7 +86,7 @@ export function newSupervised(
     distro: distro.trim(),
     key,
     generation: 0,
-    expected: { distroInstance: null, orcad: null },
+    expected: { distroInstance: null, karasd: null },
     watch: null,
     timer: null,
     wakeWait: null,
@@ -121,7 +121,7 @@ export function deferSupervisedUntilRunning(
 ): void {
   entry.cancelDeferral = deps.wasIdleStopped?.(entry.distro)
     ? null
-    : (deps.deferUntilRunning(entry.distro, `wsl-orcad-liveness:${entry.key}`, verify) ?? null)
+    : (deps.deferUntilRunning(entry.distro, `wsl-karasd-liveness:${entry.key}`, verify) ?? null)
 }
 
 // Covers the exit settle and the re-read after it, with room for a slow running-list read.

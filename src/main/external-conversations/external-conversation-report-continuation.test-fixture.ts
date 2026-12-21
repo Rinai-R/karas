@@ -121,7 +121,7 @@ export function turnRecordItem(input: {
 }
 
 export function openReportContinuationStore() {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-report-continue-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karas-report-continue-'))
   const journalDb = new Database(join(dir, 'journal.db'))
   migrateJournalDomainSchema(journalDb)
   ensureAgentSessionAttachmentClaimTables(journalDb)
@@ -265,7 +265,7 @@ export function openReportContinuationStore() {
       mailboxHandle: `run:${run.id}`,
       dispatchId: null,
       message,
-      cliCommand: 'orca',
+      cliCommand: 'karas',
       senderSnapshot: () => ({ name: workerHandle, agent: 'antigravity' }),
       followUp: undefined,
       sessionId: SESSION_ID,

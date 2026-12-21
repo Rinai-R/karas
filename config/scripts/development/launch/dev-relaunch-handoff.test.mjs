@@ -15,13 +15,13 @@ const runnerPath = path.join(
   projectDir,
   'config/scripts/development/launch/run-electron-vite-dev.mjs'
 )
-const nodeExecutable = process.env.ORCA_TEST_NODE_EXECUTABLE ?? process.execPath
+const nodeExecutable = process.env.KARAS_TEST_NODE_EXECUTABLE ?? process.execPath
 
 describe('dev-relaunch-handoff helpers', () => {
   let root = ''
 
   beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), 'orca-dev-relaunch-unit-'))
+    root = mkdtempSync(path.join(tmpdir(), 'karas-dev-relaunch-unit-'))
   })
 
   afterEach(() => {
@@ -39,13 +39,13 @@ describe('dev-relaunch-handoff helpers', () => {
         '--remote-debugging-port=9527',
         '--remote-debugging-port',
         '9999',
-        '--orca-profile-state-desktop-recovery=abc'
+        '--karas-profile-state-desktop-recovery=abc'
       ])
     ).toEqual([
       'dev',
       '--remote-debugging-port=9527',
       '--',
-      '--orca-profile-state-desktop-recovery=abc'
+      '--karas-profile-state-desktop-recovery=abc'
     ])
     expect(buildDevRelaunchArgs(['dev'], ['.', '--remote-debugging-port=9527'])).toEqual([
       'dev',
@@ -67,15 +67,15 @@ describe('dev-relaunch-handoff helpers', () => {
     expect(existsSync(requestPath)).toBe(false)
   })
 
-  it('drops inherited ORCA_DEV_RELAUNCH_REQUEST_PATH across checkouts', () => {
+  it('drops inherited KARAS_DEV_RELAUNCH_REQUEST_PATH across checkouts', () => {
     const otherCheckout = path.join(root, 'other-checkout')
     const thisCheckout = path.join(root, 'this-checkout')
     const env = {
-      ORCA_DEV_REPO_ROOT: otherCheckout,
-      ORCA_DEV_RELAUNCH_REQUEST_PATH: path.join(root, 'parent-relaunch.json')
+      KARAS_DEV_REPO_ROOT: otherCheckout,
+      KARAS_DEV_RELAUNCH_REQUEST_PATH: path.join(root, 'parent-relaunch.json')
     }
     dropInheritedDevInstanceEnv(env, thisCheckout)
-    expect(env.ORCA_DEV_RELAUNCH_REQUEST_PATH).toBeUndefined()
+    expect(env.KARAS_DEV_RELAUNCH_REQUEST_PATH).toBeUndefined()
   })
 })
 
@@ -83,7 +83,7 @@ describe('run-electron-vite-dev supervised relaunch handoff', () => {
   let root = ''
 
   beforeEach(() => {
-    root = mkdtempSync(path.join(tmpdir(), 'orca-dev-relaunch-handoff-'))
+    root = mkdtempSync(path.join(tmpdir(), 'karas-dev-relaunch-handoff-'))
   })
 
   afterEach(() => {
@@ -101,12 +101,12 @@ describe('run-electron-vite-dev supervised relaunch handoff', () => {
       env: {
         ...process.env,
         TEST_LOG_PATH: logPath,
-        ORCA_ELECTRON_VITE_CLI: fakeCliPath,
-        ORCA_VITE_CLI: fakeCliPath,
-        ORCA_DEV_USER_DATA_PATH: profileDir,
-        ORCA_SKIP_DEV_CLI_PREPARE: '1',
-        ORCA_SKIP_DEV_ELECTRON_APP_PREPARE: '1',
-        ORCA_SKIP_DEV_WEB_PREPARE: '1'
+        KARAS_ELECTRON_VITE_CLI: fakeCliPath,
+        KARAS_VITE_CLI: fakeCliPath,
+        KARAS_DEV_USER_DATA_PATH: profileDir,
+        KARAS_SKIP_DEV_CLI_PREPARE: '1',
+        KARAS_SKIP_DEV_ELECTRON_APP_PREPARE: '1',
+        KARAS_SKIP_DEV_WEB_PREPARE: '1'
       },
       encoding: 'utf8',
       timeout: 15_000
@@ -126,7 +126,7 @@ describe('run-electron-vite-dev supervised relaunch handoff', () => {
       [
         "import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'",
         'const logPath = process.env.TEST_LOG_PATH',
-        'const requestPath = process.env.ORCA_DEV_RELAUNCH_REQUEST_PATH || null',
+        'const requestPath = process.env.KARAS_DEV_RELAUNCH_REQUEST_PATH || null',
         "const prior = existsSync(logPath) ? readFileSync(logPath, 'utf8').trim().split('\\n').filter(Boolean).length : 0",
         "appendFileSync(logPath, JSON.stringify({ run: prior + 1, argv: process.argv.slice(2), requestPath }) + '\\n')",
         'if (prior === 0 && requestPath) {',
@@ -147,7 +147,7 @@ describe('run-electron-vite-dev supervised relaunch handoff', () => {
     const { result, runs } = runWithFakeCli(
       [
         "import { appendFileSync } from 'node:fs'",
-        "appendFileSync(process.env.TEST_LOG_PATH, JSON.stringify({ requestPath: process.env.ORCA_DEV_RELAUNCH_REQUEST_PATH || null }) + '\\n')",
+        "appendFileSync(process.env.TEST_LOG_PATH, JSON.stringify({ requestPath: process.env.KARAS_DEV_RELAUNCH_REQUEST_PATH || null }) + '\\n')",
         'process.exit(0)'
       ].join('\n')
     )
@@ -162,7 +162,7 @@ describe('run-electron-vite-dev supervised relaunch handoff', () => {
     const { result, runs } = runWithFakeCli(
       [
         "import { appendFileSync, writeFileSync } from 'node:fs'",
-        'const requestPath = process.env.ORCA_DEV_RELAUNCH_REQUEST_PATH',
+        'const requestPath = process.env.KARAS_DEV_RELAUNCH_REQUEST_PATH',
         "appendFileSync(process.env.TEST_LOG_PATH, JSON.stringify({ requestPath }) + '\\n')",
         'if (requestPath) {',
         '  writeFileSync(requestPath, JSON.stringify({ version: 1, args: null }))',
@@ -176,11 +176,11 @@ describe('run-electron-vite-dev supervised relaunch handoff', () => {
     expect(existsSync(runs[0].requestPath)).toBe(false)
   })
 
-  it('does not pass ORCA_DEV_RELAUNCH_REQUEST_PATH when invoked with --help', () => {
+  it('does not pass KARAS_DEV_RELAUNCH_REQUEST_PATH when invoked with --help', () => {
     const { result, runs } = runWithFakeCli(
       [
         "import { appendFileSync } from 'node:fs'",
-        "appendFileSync(process.env.TEST_LOG_PATH, JSON.stringify({ requestPath: process.env.ORCA_DEV_RELAUNCH_REQUEST_PATH || null }) + '\\n')",
+        "appendFileSync(process.env.TEST_LOG_PATH, JSON.stringify({ requestPath: process.env.KARAS_DEV_RELAUNCH_REQUEST_PATH || null }) + '\\n')",
         'process.exit(0)'
       ].join('\n'),
       ['--help']

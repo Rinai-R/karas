@@ -46,7 +46,7 @@ function WindowOpacitySlider({
       if (previewDirtyRef.current) {
         previewDirtyRef.current = false
         document.documentElement.style.setProperty(
-          '--orca-window-surface-opacity',
+          '--karas-window-surface-opacity',
           String(savedValueRef.current)
         )
       }
@@ -58,7 +58,7 @@ function WindowOpacitySlider({
     }
     previewDirtyRef.current = false
     setDraft({ saved: value, current: value })
-    document.documentElement.style.setProperty('--orca-window-surface-opacity', String(value))
+    document.documentElement.style.setProperty('--karas-window-surface-opacity', String(value))
   }
   const pct = Math.round(draft.current * 100)
   return (
@@ -75,7 +75,7 @@ function WindowOpacitySlider({
             previewDirtyRef.current = true
             setDraft({ saved: value, current: next })
             document.documentElement.style.setProperty(
-              '--orca-window-surface-opacity',
+              '--karas-window-surface-opacity',
               String(next)
             )
           }

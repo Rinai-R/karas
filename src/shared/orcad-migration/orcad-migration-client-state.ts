@@ -44,7 +44,7 @@ export type OrcadMigrationClientStatePayload = {
 
 export function parseOrcadMigrationClientState(value: unknown): OrcadMigrationClientStatePayload {
   if (!isRecord(value)) {
-    throw new Error('orcad_migration_dormant_client_state_invalid')
+    throw new Error('karasd_migration_dormant_client_state_invalid')
   }
   const mobile =
     value.mobileClientTabSelectionsByDeviceId === undefined
@@ -83,13 +83,13 @@ export function assertOrcadMigrationClientStateReferences(args: {
   for (const selections of Object.values(clientState.mobileClientTabSelectionsByDeviceId ?? {})) {
     for (const worktreeId of Object.keys(selections)) {
       if (!args.owns(worktreeId)) {
-        throw new Error('orcad_migration_dormant_mobile_selection_scope_invalid')
+        throw new Error('karasd_migration_dormant_mobile_selection_scope_invalid')
       }
     }
   }
   for (const intent of clientState.clientHostedBrowserCloseIntents ?? []) {
     if (!intent.sourceEnvironmentId || !args.owns(intent.worktreeId)) {
-      throw new Error('orcad_migration_dormant_client_close_intent_scope_invalid')
+      throw new Error('karasd_migration_dormant_client_close_intent_scope_invalid')
     }
   }
   const ui = clientState.uiRouting
@@ -97,29 +97,29 @@ export function assertOrcadMigrationClientStateReferences(args: {
     return
   }
   if (ui.lastActiveRepoId && !args.repositoryIds.has(ui.lastActiveRepoId)) {
-    throw new Error('orcad_migration_dormant_ui_routing_scope_invalid')
+    throw new Error('karasd_migration_dormant_ui_routing_scope_invalid')
   }
   if (ui.lastActiveWorktreeId && !args.owns(ui.lastActiveWorktreeId)) {
-    throw new Error('orcad_migration_dormant_ui_routing_scope_invalid')
+    throw new Error('karasd_migration_dormant_ui_routing_scope_invalid')
   }
   for (const repoId of ui.filterRepoIds ?? []) {
     if (!args.repositoryIds.has(repoId)) {
-      throw new Error('orcad_migration_dormant_ui_routing_scope_invalid')
+      throw new Error('karasd_migration_dormant_ui_routing_scope_invalid')
     }
   }
   for (const ownerKey of Object.keys(ui.showDotfilesByWorktree ?? {})) {
     if (!args.owns(ownerKey)) {
-      throw new Error('orcad_migration_dormant_ui_routing_scope_invalid')
+      throw new Error('karasd_migration_dormant_ui_routing_scope_invalid')
     }
   }
   for (const repoId of ui.setupScriptPromptDismissedRepoIds ?? []) {
     if (!args.repositoryIds.has(repoId)) {
-      throw new Error('orcad_migration_dormant_ui_routing_scope_invalid')
+      throw new Error('karasd_migration_dormant_ui_routing_scope_invalid')
     }
   }
   for (const entry of ui.manualRepoOrder ?? []) {
     if (!args.repositoryIds.has(entry.repoId) || !isWorkspaceHostId(entry.hostId)) {
-      throw new Error('orcad_migration_dormant_ui_routing_scope_invalid')
+      throw new Error('karasd_migration_dormant_ui_routing_scope_invalid')
     }
   }
 }

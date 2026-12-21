@@ -293,7 +293,7 @@ function FileExplorerFiles(): React.JSX.Element {
       <div
         ref={rowScrolling.setExplorerShellRef}
         tabIndex={-1}
-        data-orca-explorer-shell
+        data-karas-explorer-shell
         data-selected-folder-include-glob={
           selectedNode?.isDirectory
             ? folderRelativePathToIncludeGlob(selectedNode.relativePath, worktreePath)

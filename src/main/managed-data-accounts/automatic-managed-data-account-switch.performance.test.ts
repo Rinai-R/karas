@@ -17,7 +17,7 @@ const CHATS = 10
 let root: string
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'orca-data-account-switch-perf-'))
+  root = mkdtempSync(join(tmpdir(), 'karas-data-account-switch-perf-'))
 })
 
 afterEach(() => {

@@ -1,6 +1,6 @@
 /** Persist journals in owner-only profile sidecars: older profile schemas drop unknown fields but retain fences, so an in-profile journal could vanish on downgrade. Unreadable journals fail closed. */
 import {
-  MAX_ORCAD_MIGRATION_SOURCE_CUTOVERS,
+  MAX_KARASD_MIGRATION_SOURCE_CUTOVERS,
   isRetainedOrcadMigrationSourceCutover,
   parseOrcadMigrationSourceCutover,
   type OrcadMigrationSourceCutover
@@ -27,7 +27,7 @@ export function setOrcadMigrationJournalChangeListener(
 }
 
 const journals = createMigrationJournalDirectory({
-  directoryName: 'orcad-migration-cutovers',
+  directoryName: 'karasd-migration-cutovers',
   // A manifest carries catalog rows and dormant session state, never scrollback bytes.
   maxFileBytes: 16 * 1024 * 1024,
   parse: parseOrcadMigrationSourceCutover,
@@ -82,9 +82,9 @@ export function writeOrcadMigrationSourceCutover(
   )
   if (
     !existing.some((entry) => entry.migrationId === parsed.migrationId) &&
-    inFlight.length >= MAX_ORCAD_MIGRATION_SOURCE_CUTOVERS
+    inFlight.length >= MAX_KARASD_MIGRATION_SOURCE_CUTOVERS
   ) {
-    throw new Error('orcad_migration_cutover_capacity_exceeded')
+    throw new Error('karasd_migration_cutover_capacity_exceeded')
   }
   journals.write(userDataPath, parsed)
 }

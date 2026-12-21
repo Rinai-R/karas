@@ -46,7 +46,7 @@ export async function reviewedStatus(
 ) {
   if (!expectedStatus) {
     throw new Error(
-      'Missing review status. Update your Orca client and review the repository again.'
+      'Missing review status. Update your Karas client and review the repository again.'
     )
   }
   await assertMemberIdentity(member)

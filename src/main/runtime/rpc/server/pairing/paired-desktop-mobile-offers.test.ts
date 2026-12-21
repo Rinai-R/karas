@@ -41,7 +41,7 @@ function mockRelayProvider(mode: 'ok' | 'signed-out') {
   return {
     createPairingRelay: async (relayDeviceId: string) => {
       if (mode === 'signed-out') {
-        throw Object.assign(new Error('Sign in to Orca to use Relay.'), {
+        throw Object.assign(new Error('Sign in to Karas to use Relay.'), {
           code: 'relay_signed_out'
         })
       }
@@ -82,7 +82,7 @@ describe('paired desktop mobile offers security boundary', () => {
   it('allows only top-level runtime pairings and isolates own-added mobile devices', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-paired-desktop-mobile-offer-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-paired-desktop-mobile-offer-'))
     const server = new TestRpcServer({
       runtime: new OrcaRuntimeService(),
       userDataPath,

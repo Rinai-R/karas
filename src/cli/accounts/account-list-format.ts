@@ -46,13 +46,13 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
     block.activeAccountIdsByRuntime?.host,
     ...Object.values(block.activeAccountIdsByRuntime?.wsl ?? {})
   ])
-  // Why the id: `orca account select --account` needs it when one email signs into several orgs.
+  // Why the id: `karas account select --account` needs it when one email signs into several orgs.
   const lines = block.accounts.map((account) => {
     const organization = getClaudeOrganizationLabel(account)
     return `  ${account.id}  ${getManagedAccountInlineLabel(account)}${
       organization ? `  ${organization}` : ''
     }${activeAccountIds.has(account.id) ? ' (active)' : ''}${
-      account.needsSignIn ? ' (sign in again in Orca Settings > AI Provider Accounts)' : ''
+      account.needsSignIn ? ' (sign in again in Karas Settings > AI Provider Accounts)' : ''
     }`
   })
   return `Managed ${label} accounts (${block.accounts.length}):\n${system}\n${lines.join('\n')}`

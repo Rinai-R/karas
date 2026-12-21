@@ -20,7 +20,7 @@ import {
   stageOrcadMigrationDestination,
   type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
-import { ORCAD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migration-request'
+import { KARASD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migration-request'
 import {
   listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
@@ -28,7 +28,7 @@ import {
 import { assertOrcadMigrationRequestFits } from '../catalog/orcad-migration-request-budget'
 import { createOrcadMigrationManifest } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
 import {
-  MAX_ORCAD_MIGRATION_MANIFEST_BYTES,
+  MAX_KARASD_MIGRATION_MANIFEST_BYTES,
   parseOrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import { assertOrcadMigrationManifestDigest } from '../../../orcad/migration/orcad-migration-manifest-digest'
@@ -54,9 +54,9 @@ afterEach(async () => {
 })
 
 async function setup() {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orcad-cutover-coordinator-'))
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karasd-cutover-coordinator-'))
   directories.push(userDataPath)
-  const store = createSqliteTestStore(Store, { dataFile: join(userDataPath, 'orca-data.json') })
+  const store = createSqliteTestStore(Store, { dataFile: join(userDataPath, 'karas-data.json') })
   store.addSshTarget(TARGET)
   store.addRepo({
     id: 'repo-1',
@@ -134,7 +134,7 @@ describe('migration cutover coordinator', () => {
     await stageOrcadMigrationDestination(h.context, h.migrationId)
     h.store.updateRepo(h.store.getRepo('repo-1')!, { displayName: 'Renamed' })
     await expect(commitOrcadMigrationDestination(h.context, h.migrationId)).rejects.toThrow(
-      'orcad_migration_source_changed'
+      'karasd_migration_source_changed'
     )
     expect(h.destination.commit).not.toHaveBeenCalled()
   })
@@ -168,7 +168,7 @@ describe('migration cutover coordinator', () => {
     await h.destination.commit(h.journal()!.manifest)
     await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).resolves.toMatchObject({
       outcome: 'refused',
-      code: 'orcad_migration_committed_source_cannot_be_released'
+      code: 'karasd_migration_committed_source_cannot_be_released'
     })
     expect(h.journal()?.phase).toBe('destination-committed')
     expect(h.owner()).toBe('env-1')
@@ -178,7 +178,7 @@ describe('migration cutover coordinator', () => {
   })
 
   it('releases on an unsupported destination only before anything was staged', async () => {
-    const unsupported = new Error(ORCAD_MIGRATION_DESTINATION_UNSUPPORTED)
+    const unsupported = new Error(KARASD_MIGRATION_DESTINATION_UNSUPPORTED)
     const fresh = await setup()
     fresh.destination.readState.mockRejectedValueOnce(unsupported)
     await expect(abortOrcadMigrationCutover(fresh.context, fresh.migrationId)).resolves.toEqual({
@@ -191,7 +191,7 @@ describe('migration cutover coordinator', () => {
     await stageOrcadMigrationDestination(staged.context, staged.migrationId)
     staged.destination.readState.mockRejectedValueOnce(unsupported)
     await expect(abortOrcadMigrationCutover(staged.context, staged.migrationId)).rejects.toThrow(
-      ORCAD_MIGRATION_DESTINATION_UNSUPPORTED
+      KARASD_MIGRATION_DESTINATION_UNSUPPORTED
     )
     expect(staged.owner()).toBe('env-1')
   })
@@ -205,7 +205,7 @@ describe('migration cutover coordinator', () => {
       stagedAt: '2026-10-01T00:00:00.000Z'
     })
     await expect(stageOrcadMigrationDestination(h.context, h.migrationId)).rejects.toThrow(
-      'orcad_migration_destination_state_mismatch'
+      'karasd_migration_destination_state_mismatch'
     )
     expect(h.journal()?.phase).toBe('source-fenced')
   })
@@ -226,11 +226,11 @@ describe('migration cutover coordinator', () => {
       const baseline = JSON.stringify(exportFor()).length
       // Under the export cap, over the sealed-frame request budget.
       h.store.updateRepo(h.store.getRepo('repo-1')!, {
-        displayName: 'x'.repeat(MAX_ORCAD_MIGRATION_MANIFEST_BYTES - 200 - baseline)
+        displayName: 'x'.repeat(MAX_KARASD_MIGRATION_MANIFEST_BYTES - 200 - baseline)
       })
       const manifest = exportFor()
       expect(() => assertOrcadMigrationRequestFits({ manifest })).toThrow(
-        /orcad_migration_manifest_too_large/
+        /karasd_migration_manifest_too_large/
       )
       writeOrcadMigrationSourceCutover(h.context.userDataPath, {
         ...cutover,
@@ -299,7 +299,7 @@ describe('migration cutover coordinator', () => {
       })
       await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).resolves.toMatchObject({
         outcome: 'refused',
-        code: 'orcad_migration_committed_source_cannot_be_released'
+        code: 'karasd_migration_committed_source_cannot_be_released'
       })
       expect(h.owner()).toBe('env-1')
     })

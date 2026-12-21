@@ -47,7 +47,7 @@ export type WhoCanAskFound = {
 export type WhoCanAskConnector = {
   key: string
   kind: BotAccessConnector
-  /** "Slack · Stably", over its list and the picker. */
+  /** "Slack · Karas", over its list and the picker. */
   title: string
   /** For the access confirm: e.g. "Slack" and its workspace. */
   workspace: string | null
@@ -76,7 +76,7 @@ function searchError(code: string, service: string, hostName: string, t: Transla
     case 'signed_out':
       return t(
         'bots.host.errors.signedOut',
-        'Sign {{host}} in to Orca Cloud to connect {{service}}.',
+        'Sign {{host}} in to Karas Cloud to connect {{service}}.',
         { host: hostName, service }
       )
     case 'rate_limited':
@@ -276,7 +276,7 @@ export function whoCanAskConnectors({
       })
     }
   }
-  // Someone no list shows (their workspace or org left outside Orca) can still be removed.
+  // Someone no list shows (their workspace or org left outside Karas) can still be removed.
   const shown = new Set(connectors.flatMap((connector) => connector.listed))
   for (const kind of ['slack', 'linear', 'github'] as const) {
     const left = botMembersFrom(bot.members, kind).filter((member) => !shown.has(member))

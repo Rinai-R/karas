@@ -26,11 +26,11 @@ const AGENT_CLI_NAMES = [
 ]
 // Real-agent opt-in suites intentionally run the installed CLIs.
 const REAL_AGENT_CLI_SWITCHES = [
-  'ORCA_REAL_CLAUDE_CLI_TEST',
-  'ORCA_REAL_CLAUDE_SUPERVISED_STOP',
-  'ORCA_CODEX_CONTRACT_BINARY',
-  'ORCA_CODEX_TRUST_CONTRACT_BINARY',
-  'ORCA_REPRO_CODEX_BINARY'
+  'KARAS_REAL_CLAUDE_CLI_TEST',
+  'KARAS_REAL_CLAUDE_SUPERVISED_STOP',
+  'KARAS_CODEX_CONTRACT_BINARY',
+  'KARAS_CODEX_TRUST_CONTRACT_BINARY',
+  'KARAS_REPRO_CODEX_BINARY'
 ]
 
 type GuardState = { dir: string; log: string }
@@ -43,7 +43,7 @@ function install(): GuardState | null {
   if (process.platform === 'win32' || REAL_AGENT_CLI_SWITCHES.some((name) => process.env[name])) {
     return null
   }
-  const dir = mkdtempSync(join(tmpdir(), 'orca-agent-cli-guard-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karas-agent-cli-guard-'))
   const log = join(dir, 'calls.log')
   writeFileSync(log, '')
   const script = [

@@ -6,7 +6,7 @@ import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storag
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
 import { isValidCdpCookie, type CdpCookie } from '../browser-cdp-cookie'
 
-const SNAPSHOT_FORMAT = 'orca-browser-session-cookies-v1'
+const SNAPSHOT_FORMAT = 'karas-browser-session-cookies-v1'
 const SNAPSHOT_DIRECTORY = 'browser-session-cookies'
 const ROUTE_SNAPSHOT_DIRECTORY = 'route-partitions'
 const MAX_ALTERNATE_SNAPSHOTS = 3
@@ -91,7 +91,7 @@ function tryUnsealBlobs(blobs: readonly string[]): UnsealBlobsResult {
 }
 
 /**
- * A missing file reads as no saved cookies, and so does one that isn't JSON: no key or later Orca
+ * A missing file reads as no saved cookies, and so does one that isn't JSON: no key or later Karas
  * can read those bytes, so live cookies may replace them. null means a file that might read on a
  * later launch (an I/O error, a newer format, mixed/unusable rows, a decrypt refused for now): it
  * must be kept. A file sealed only by other keychains starts a fresh slot when a real OS keychain
@@ -170,7 +170,7 @@ function keychainSealsAndOpens(): boolean {
     if (store.describeSealing?.().kind !== 'os-keychain' || store.mockKeychain?.() === true) {
       return false
     }
-    const probe = 'orca-browser-session-cookies-probe'
+    const probe = 'karas-browser-session-cookies-probe'
     return store.decryptString(store.encryptString(probe)) === probe
   } catch {
     return false

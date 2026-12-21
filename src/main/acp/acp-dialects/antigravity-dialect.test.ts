@@ -60,15 +60,15 @@ it('keeps a listed level id even when its family row offers that level', () => {
 it('folds colon-suffixed gateway variants with or without a base id while keeping hyphen-with-base separate', () => {
   const withBase = parseAgyModelListing(
     [
-      'magpie/copilot/gemini-4-neon\tmagpie/copilot/gemini-4-neon',
-      'magpie/copilot/gemini-4-neon:low\tmagpie/copilot/gemini-4-neon:low',
-      'magpie/copilot/gemini-4-neon:medium\tmagpie/copilot/gemini-4-neon:medium',
-      'magpie/copilot/gemini-4-neon:high\tmagpie/copilot/gemini-4-neon:high',
-      'magpie/copilot/gemini-4-neon:xhigh\tmagpie/copilot/gemini-4-neon:xhigh'
+      'sample-provider/copilot/gemini-4-neon\tsample-provider/copilot/gemini-4-neon',
+      'sample-provider/copilot/gemini-4-neon:low\tsample-provider/copilot/gemini-4-neon:low',
+      'sample-provider/copilot/gemini-4-neon:medium\tsample-provider/copilot/gemini-4-neon:medium',
+      'sample-provider/copilot/gemini-4-neon:high\tsample-provider/copilot/gemini-4-neon:high',
+      'sample-provider/copilot/gemini-4-neon:xhigh\tsample-provider/copilot/gemini-4-neon:xhigh'
     ].join('\n')
   )
   expect(withBase.map((model) => ({ id: model.id, label: model.label }))).toEqual([
-    { id: 'magpie/copilot/gemini-4-neon', label: 'magpie/copilot/gemini-4-neon' }
+    { id: 'sample-provider/copilot/gemini-4-neon', label: 'sample-provider/copilot/gemini-4-neon' }
   ])
   expect(withBase[0]?.levelVariants).toBe(true)
   expect(withBase[0]?.efforts).toEqual([
@@ -79,19 +79,22 @@ it('folds colon-suffixed gateway variants with or without a base id while keepin
   ])
   expect(
     antigravityListedFamilySelection(
-      { model: 'magpie/copilot/gemini-4-neon:high', effort: 'high' },
+      { model: 'sample-provider/copilot/gemini-4-neon:high', effort: 'high' },
       withBase
     )
-  ).toEqual({ model: 'magpie/copilot/gemini-4-neon', effort: 'high' })
+  ).toEqual({ model: 'sample-provider/copilot/gemini-4-neon', effort: 'high' })
 
   const withoutBase = parseAgyModelListing(
     [
-      'magpie/copilot/claude-opus-4-6:low\tmagpie/copilot/claude-opus-4-6:low',
-      'magpie/copilot/claude-opus-4-6:high\tmagpie/copilot/claude-opus-4-6:high'
+      'sample-provider/copilot/claude-opus-4-6:low\tsample-provider/copilot/claude-opus-4-6:low',
+      'sample-provider/copilot/claude-opus-4-6:high\tsample-provider/copilot/claude-opus-4-6:high'
     ].join('\n')
   )
   expect(withoutBase.map((model) => ({ id: model.id, label: model.label }))).toEqual([
-    { id: 'magpie/copilot/claude-opus-4-6', label: 'magpie/copilot/claude-opus-4-6' }
+    {
+      id: 'sample-provider/copilot/claude-opus-4-6',
+      label: 'sample-provider/copilot/claude-opus-4-6'
+    }
   ])
   expect(withoutBase[0]?.efforts).toEqual([
     { value: 'low', label: 'Low' },
@@ -117,21 +120,32 @@ it('folds colon-suffixed gateway variants with or without a base id while keepin
 
 it('preserves colon and hyphen separators in concrete, launch, and seed model resolution', () => {
   const state = {
-    currentModelId: 'magpie/copilot/gemini-4-neon',
+    currentModelId: 'sample-provider/copilot/gemini-4-neon',
     availableModels: [
-      { modelId: 'magpie/copilot/gemini-4-neon', name: 'magpie/copilot/gemini-4-neon' },
-      { modelId: 'magpie/copilot/gemini-4-neon:high', name: 'magpie/copilot/gemini-4-neon:high' },
+      {
+        modelId: 'sample-provider/copilot/gemini-4-neon',
+        name: 'sample-provider/copilot/gemini-4-neon'
+      },
+      {
+        modelId: 'sample-provider/copilot/gemini-4-neon:high',
+        name: 'sample-provider/copilot/gemini-4-neon:high'
+      },
       { modelId: 'gemini-4-argon-high', name: 'Gemini 4 Argon (High)' },
       { modelId: 'gemini-3.5-flash', name: 'Gemini 3.5 Flash (High)' },
       { modelId: 'gemini-3.5-flash-low', name: 'Gemini 3.5 Flash (Low)' }
     ]
   }
   expect(
-    acpConcreteModelId('magpie/copilot/gemini-4-neon', 'high', state, ANTIGRAVITY_ACP_DIALECT)
-  ).toBe('magpie/copilot/gemini-4-neon:high')
+    acpConcreteModelId(
+      'sample-provider/copilot/gemini-4-neon',
+      'high',
+      state,
+      ANTIGRAVITY_ACP_DIALECT
+    )
+  ).toBe('sample-provider/copilot/gemini-4-neon:high')
   // Another agent's `:<effort>` id beside its base is a different model, not this one's effort.
-  expect(acpConcreteModelId('magpie/copilot/gemini-4-neon', 'high', state)).toBe(
-    'magpie/copilot/gemini-4-neon'
+  expect(acpConcreteModelId('sample-provider/copilot/gemini-4-neon', 'high', state)).toBe(
+    'sample-provider/copilot/gemini-4-neon'
   )
   expect(acpConcreteModelId('gemini-4-argon', 'high', state)).toBe('gemini-4-argon-high')
   expect(acpConcreteModelId('gemini-3.5-flash', 'low', state)).toBe('gemini-3.5-flash')
@@ -141,28 +155,37 @@ it('preserves colon and hyphen separators in concrete, launch, and seed model re
       name: 'Model',
       category: 'model',
       type: 'select',
-      currentValue: 'magpie/copilot/claude-opus-4-6:high',
+      currentValue: 'sample-provider/copilot/claude-opus-4-6:high',
       options: [
-        { value: 'magpie/copilot/claude-opus-4-6:low', name: 'magpie/copilot/claude-opus-4-6:low' },
         {
-          value: 'magpie/copilot/claude-opus-4-6:high',
-          name: 'magpie/copilot/claude-opus-4-6:high'
+          value: 'sample-provider/copilot/claude-opus-4-6:low',
+          name: 'sample-provider/copilot/claude-opus-4-6:low'
+        },
+        {
+          value: 'sample-provider/copilot/claude-opus-4-6:high',
+          name: 'sample-provider/copilot/claude-opus-4-6:high'
         }
       ]
     }
   ]
   expect(
     acpConcreteModelId(
-      'magpie/copilot/claude-opus-4-6',
+      'sample-provider/copilot/claude-opus-4-6',
       'high',
       null,
       ANTIGRAVITY_ACP_DIALECT,
       configOnly
     )
-  ).toBe('magpie/copilot/claude-opus-4-6:high')
+  ).toBe('sample-provider/copilot/claude-opus-4-6:high')
   expect(
-    acpConcreteModelId('magpie/copilot/claude-opus-4-6', 'high', null, undefined, configOnly)
-  ).toBe('magpie/copilot/claude-opus-4-6')
+    acpConcreteModelId(
+      'sample-provider/copilot/claude-opus-4-6',
+      'high',
+      null,
+      undefined,
+      configOnly
+    )
+  ).toBe('sample-provider/copilot/claude-opus-4-6')
   // When both models and configOptions coexist, colon config variants resolve while hyphen models keep legacy availableModels.
   const mixedConfig: SessionConfigOption[] = [
     {
@@ -173,10 +196,13 @@ it('preserves colon and hyphen separators in concrete, launch, and seed model re
       currentValue: 'gemini-4-argon',
       options: [
         { value: 'gemini-4-argon', name: 'Gemini 4 Argon' },
-        { value: 'magpie/copilot/claude-opus-4-6:low', name: 'magpie/copilot/claude-opus-4-6:low' },
         {
-          value: 'magpie/copilot/claude-opus-4-6:high',
-          name: 'magpie/copilot/claude-opus-4-6:high'
+          value: 'sample-provider/copilot/claude-opus-4-6:low',
+          name: 'sample-provider/copilot/claude-opus-4-6:low'
+        },
+        {
+          value: 'sample-provider/copilot/claude-opus-4-6:high',
+          name: 'sample-provider/copilot/claude-opus-4-6:high'
         }
       ]
     }
@@ -186,27 +212,27 @@ it('preserves colon and hyphen separators in concrete, launch, and seed model re
   ).toBe('gemini-4-argon-high')
   expect(
     acpConcreteModelId(
-      'magpie/copilot/claude-opus-4-6',
+      'sample-provider/copilot/claude-opus-4-6',
       'high',
       state,
       ANTIGRAVITY_ACP_DIALECT,
       mixedConfig
     )
-  ).toBe('magpie/copilot/claude-opus-4-6:high')
-  expect(composeAntigravityLaunchModel('magpie/copilot/claude-opus-4-6:high', 'low')).toBe(
-    'magpie/copilot/claude-opus-4-6:high'
+  ).toBe('sample-provider/copilot/claude-opus-4-6:high')
+  expect(composeAntigravityLaunchModel('sample-provider/copilot/claude-opus-4-6:high', 'low')).toBe(
+    'sample-provider/copilot/claude-opus-4-6:high'
   )
   expect(composeAntigravityLaunchModel('gemini-4-argon-high', 'low')).toBe('gemini-4-argon')
-  expect(composeAntigravityLaunchModel('magpie/copilot/gemini-4-neon:high', 'high')).toBe(
-    'magpie/copilot/gemini-4-neon:high'
+  expect(composeAntigravityLaunchModel('sample-provider/copilot/gemini-4-neon:high', 'high')).toBe(
+    'sample-provider/copilot/gemini-4-neon:high'
   )
   expect(
     structuredLaunchModelSeedOptions(
       { agentLaunchChoices: { antigravity: { options: { effort: 'low' } } } },
       'antigravity',
-      { model: 'magpie/copilot/gemini-4-neon:high' }
+      { model: 'sample-provider/copilot/gemini-4-neon:high' }
     )
-  ).toEqual({ model: 'magpie/copilot/gemini-4-neon:high' })
+  ).toEqual({ model: 'sample-provider/copilot/gemini-4-neon:high' })
 })
 
 it('resolves unambiguous agy grouped selectors and rejects ambiguous or conflicting variants', () => {
@@ -445,17 +471,35 @@ it('collapses flat agy acp colon variants and writes effort through the model co
     { modelId: 'gemini-4-neon-low', name: 'Gemini 4 Neon (Low)' },
     { modelId: 'gemini-4-neon-medium', name: 'Gemini 4 Neon (Medium)' },
     { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
-    { modelId: 'magpie/copilot/gemini-4-neon', name: 'magpie/copilot/gemini-4-neon' },
-    { modelId: 'magpie/copilot/gemini-4-neon:low', name: 'magpie/copilot/gemini-4-neon:low' },
-    { modelId: 'magpie/copilot/gemini-4-neon:high', name: 'magpie/copilot/gemini-4-neon:high' },
-    { modelId: 'magpie/copilot/gemini-4-neon:xhigh', name: 'magpie/copilot/gemini-4-neon:xhigh' },
-    { modelId: 'magpie/copilot/claude-opus-4-6:low', name: 'magpie/copilot/claude-opus-4-6:low' },
-    { modelId: 'magpie/copilot/claude-opus-4-6:high', name: 'magpie/copilot/claude-opus-4-6:high' }
+    {
+      modelId: 'sample-provider/copilot/gemini-4-neon',
+      name: 'sample-provider/copilot/gemini-4-neon'
+    },
+    {
+      modelId: 'sample-provider/copilot/gemini-4-neon:low',
+      name: 'sample-provider/copilot/gemini-4-neon:low'
+    },
+    {
+      modelId: 'sample-provider/copilot/gemini-4-neon:high',
+      name: 'sample-provider/copilot/gemini-4-neon:high'
+    },
+    {
+      modelId: 'sample-provider/copilot/gemini-4-neon:xhigh',
+      name: 'sample-provider/copilot/gemini-4-neon:xhigh'
+    },
+    {
+      modelId: 'sample-provider/copilot/claude-opus-4-6:low',
+      name: 'sample-provider/copilot/claude-opus-4-6:low'
+    },
+    {
+      modelId: 'sample-provider/copilot/claude-opus-4-6:high',
+      name: 'sample-provider/copilot/claude-opus-4-6:high'
+    }
   ]
   const rawModelOptions = [
     { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
     ...availableModels
-      .filter((entry) => entry.modelId.startsWith('magpie/'))
+      .filter((entry) => entry.modelId.startsWith('sample-provider/'))
       .map((entry) => ({ value: entry.modelId, name: entry.name }))
   ]
   const buildConfig = (modelValue: string, effortValue?: string): SessionConfigOption[] => [
@@ -485,7 +529,7 @@ it('collapses flat agy acp colon variants and writes effort through the model co
       : [])
   ]
 
-  let currentRawModel = 'magpie/copilot/gemini-4-neon'
+  let currentRawModel = 'sample-provider/copilot/gemini-4-neon'
   let currentThoughtLevel: string | undefined
   const writes: { configId: string; value: string }[] = []
   const options = new AcpStructuredOptions(ANTIGRAVITY_ACP_DIALECT)
@@ -500,8 +544,8 @@ it('collapses flat agy acp colon variants and writes effort through the model co
   const initial = options.read()
   expect(initial.models.map((model) => model.id)).toEqual([
     'gemini-4-neon',
-    'magpie/copilot/gemini-4-neon',
-    'magpie/copilot/claude-opus-4-6'
+    'sample-provider/copilot/gemini-4-neon',
+    'sample-provider/copilot/claude-opus-4-6'
   ])
   expect(initial.models[1]?.efforts.map((effort) => effort.value)).toEqual(['low', 'high', 'xhigh'])
   expect(initial.models[2]?.efforts.map((effort) => effort.value)).toEqual(['low', 'high'])
@@ -542,28 +586,35 @@ it('collapses flat agy acp colon variants and writes effort through the model co
       () => true
     )
 
-  // Settings Model = Agent default with Reasoning effort = high applies directly to the active Magpie model.
+  // Settings Model = Agent default with Reasoning effort = high applies directly to the active sample-provider model.
   await runMessage({ effort: 'high' })
-  expect(writes).toEqual([{ configId: 'model', value: 'magpie/copilot/gemini-4-neon:high' }])
+  expect(writes).toEqual([
+    { configId: 'model', value: 'sample-provider/copilot/gemini-4-neon:high' }
+  ])
   expect(options.read().current).toMatchObject({
-    model: 'magpie/copilot/gemini-4-neon',
+    model: 'sample-provider/copilot/gemini-4-neon',
     effort: 'high',
     confirmed: ['model', 'effort']
   })
-  expect(options.concreteModelId()).toBe('magpie/copilot/gemini-4-neon:high')
+  expect(options.concreteModelId()).toBe('sample-provider/copilot/gemini-4-neon:high')
 
   // Sending the family row again keeps the running variant instead of resetting to the base id.
   writes.length = 0
-  await runMessage({ model: 'magpie/copilot/gemini-4-neon', effort: 'high' })
+  await runMessage({ model: 'sample-provider/copilot/gemini-4-neon', effort: 'high' })
   expect(writes).toEqual([])
 
   // Switching to a colon family without an unsuffixed base never writes the nonexistent bare id.
   writes.length = 0
-  await runMessage({ model: 'magpie/copilot/claude-opus-4-6', effort: 'high' })
-  expect(writes.every((write) => write.value !== 'magpie/copilot/claude-opus-4-6')).toBe(true)
-  expect(writes.at(-1)).toEqual({ configId: 'model', value: 'magpie/copilot/claude-opus-4-6:high' })
+  await runMessage({ model: 'sample-provider/copilot/claude-opus-4-6', effort: 'high' })
+  expect(writes.every((write) => write.value !== 'sample-provider/copilot/claude-opus-4-6')).toBe(
+    true
+  )
+  expect(writes.at(-1)).toEqual({
+    configId: 'model',
+    value: 'sample-provider/copilot/claude-opus-4-6:high'
+  })
   expect(options.read().current).toMatchObject({
-    model: 'magpie/copilot/claude-opus-4-6',
+    model: 'sample-provider/copilot/claude-opus-4-6',
     effort: 'high'
   })
 
@@ -581,8 +632,8 @@ it('collapses flat agy acp colon variants and writes effort through the model co
   const resumedOptions = new AcpStructuredOptions(ANTIGRAVITY_ACP_DIALECT)
   resumedOptions.adoptSession(
     {
-      models: { currentModelId: 'magpie/copilot/gemini-4-neon:xhigh', availableModels },
-      configOptions: buildConfig('magpie/copilot/gemini-4-neon:xhigh')
+      models: { currentModelId: 'sample-provider/copilot/gemini-4-neon:xhigh', availableModels },
+      configOptions: buildConfig('sample-provider/copilot/gemini-4-neon:xhigh')
     },
     'loaded'
   )
@@ -590,7 +641,7 @@ it('collapses flat agy acp colon variants and writes effort through the model co
   await applyAcpMessageOptions(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyAcpMessageOptions reads only spec and options here.
     resumedSession as unknown as Parameters<typeof applyAcpMessageOptions>[0],
-    { model: 'magpie/copilot/gemini-4-neon', effort: 'xhigh' },
+    { model: 'sample-provider/copilot/gemini-4-neon', effort: 'xhigh' },
     (key, value) =>
       applyAcpSessionOption(
         resumedSession,

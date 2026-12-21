@@ -1,13 +1,13 @@
-import { MAX_ORCAD_MIGRATION_MANIFEST_BYTES } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { MAX_KARASD_MIGRATION_MANIFEST_BYTES } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import { formatFileSize } from '../../../../shared/text/format-bytes'
 
-export const ORCAD_MIGRATION_MANIFEST_TOO_LARGE = 'orcad_migration_manifest_too_large'
+export const KARASD_MIGRATION_MANIFEST_TOO_LARGE = 'karasd_migration_manifest_too_large'
 
 /** Name the largest sections and how to trim the largest; a bare error code was unhelpful (#30126). */
 export function describeOversizedOrcadMigrationPayload(
   payload: OrcadMigrationCatalogPayload,
-  limitBytes = MAX_ORCAD_MIGRATION_MANIFEST_BYTES
+  limitBytes = MAX_KARASD_MIGRATION_MANIFEST_BYTES
 ): string {
   const dormant = payload.dormantState
   const removeProjects = 'remove projects you no longer use from this host'
@@ -51,10 +51,10 @@ export function describeOversizedOrcadMigrationPayload(
     .slice(0, 3)
   const { trim } = largest[0]
   return (
-    `This SSH host's saved state is too large to move to its Orca server (limit ` +
+    `This SSH host's saved state is too large to move to its Karas server (limit ` +
     `${formatFileSize(limitBytes)}). Largest parts: ` +
     `${largest.map(({ words, bytes }) => `${words} (${formatFileSize(bytes)})`).join(', ')}. ` +
     `${trim.charAt(0).toUpperCase()}${trim.slice(1)}, then reconnect. ` +
-    `(${ORCAD_MIGRATION_MANIFEST_TOO_LARGE})`
+    `(${KARASD_MIGRATION_MANIFEST_TOO_LARGE})`
   )
 }

@@ -61,7 +61,7 @@ export function createWslHostConnector(options: {
 }): WslHostConnector {
   const { isEnabled } = options
   const refuseUnknown = (distro: string): Error =>
-    new Error(`${distro} is no longer a WSL host; Orca will not start anything for it.`)
+    new Error(`${distro} is no longer a WSL host; Karas will not start anything for it.`)
   // Assigned below; a holder exit cannot arrive before the first ensure.
   let supervisor: WslOrcadLivenessSupervisor | null = null
   const unguardedHolder = createWslDistroHolder({
@@ -195,7 +195,7 @@ export function createWslHostConnector(options: {
         options.intent || options.freshPairing || options.requireVerifiedIdentity
       )
       if (pending && !pending.intent && !ownConnect && (noBoot || !pending.noBoot)) {
-        // While the pending connect waits out an idle-stopped orcad's exit, `get` still names the
+        // While the pending connect waits out an idle-stopped karasd's exit, `get` still names the
         // fenced server and no bridge connect runs yet: share that connect's replacement.
         if (isWslHostIdleStopped(defaultWslOrcadEnvironmentId(distro))) {
           return pending.promise
@@ -205,7 +205,7 @@ export function createWslHostConnector(options: {
           ? manager.ensure(distro, options)
           : Promise.resolve(manager.get(distro) ?? manager.ensure(distro, options))
       }
-      // Start, a due automation and a wake all wait out an idle-stopped orcad's exit (#46567).
+      // Start, a due automation and a wake all wait out an idle-stopped karasd's exit (#46567).
       const connected = waitForIdleStoppedOrcadExit(defaultWslOrcadEnvironmentId(distro))
         .then(() => {
           // A connect in flight when the switch turned off must not arm a liveness watch after

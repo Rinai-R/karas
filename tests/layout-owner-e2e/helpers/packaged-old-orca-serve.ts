@@ -47,9 +47,9 @@ export async function removePackagedProfile(userDataDir: string): Promise<void> 
 export function cleanPackagedInheritedEnv(): NodeJS.ProcessEnv {
   const {
     ELECTRON_RUN_AS_NODE: _node,
-    ORCA_LAYOUT_OWNER: _desktopOwner,
-    ORCA_SERVER_LAYOUT_OWNER: _serverOwner,
-    ORCA_LAYOUT_OWNER_RESOLVED: _resolvedOwner,
+    KARAS_LAYOUT_OWNER: _desktopOwner,
+    KARAS_SERVER_LAYOUT_OWNER: _serverOwner,
+    KARAS_LAYOUT_OWNER_RESOLVED: _resolvedOwner,
     ...cleanEnv
   } = process.env
   void [_node, _desktopOwner, _serverOwner, _resolvedOwner]
@@ -81,9 +81,9 @@ async function reserveLoopbackPort(): Promise<number> {
 export async function launchPackagedServeHost(executablePath: string): Promise<PackagedServeHost> {
   // Why /tmp on macOS: the released helper has a 103-byte Unix socket ceiling.
   const parent = process.platform === 'darwin' ? '/tmp' : os.tmpdir()
-  const userDataDir = mkdtempSync(path.join(parent, 'orca-e2e-packaged-serve-'))
+  const userDataDir = mkdtempSync(path.join(parent, 'karas-e2e-packaged-serve-'))
   writeFileSync(
-    path.join(userDataDir, 'orca-data.json'),
+    path.join(userDataDir, 'karas-data.json'),
     `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
   )
   const buildServeEnv = (nodeEnv: 'production' | 'development') =>
@@ -91,8 +91,8 @@ export async function launchPackagedServeHost(executablePath: string): Promise<P
       inheritedEnv: cleanPackagedInheritedEnv(),
       launchEnv: {
         NODE_ENV: nodeEnv,
-        ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
-        ORCA_E2E_HEADLESS: '1'
+        KARAS_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
+        KARAS_E2E_HEADLESS: '1'
       },
       extraEnv: {},
       userDataDir
@@ -114,7 +114,7 @@ export async function launchPackagedServeHost(executablePath: string): Promise<P
     useCurrentBuild = false
   ): Promise<ReadyProcess<T>> =>
     spawnUntilReady({
-      label: useCurrentBuild ? 'current orca serve' : 'packaged orca serve',
+      label: useCurrentBuild ? 'current karas serve' : 'packaged karas serve',
       program: useCurrentBuild ? resolveElectronExecutable(process.cwd()) : executablePath,
       args: [
         ...(useCurrentBuild

@@ -1,5 +1,5 @@
 // P3 baseline: pinned released desktop/CLI split and close server panes, then reconnect to current serve after restart.
-// Requires ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE (the switch-on lane's servers job downloads the pinned release).
+// Requires KARAS_CROSS_VERSION_PACKAGED_EXECUTABLE (the switch-on lane's servers job downloads the pinned release).
 import type { Page } from '@stablyai/playwright-test'
 import { expect, test } from './helpers/orca-app'
 import {
@@ -29,7 +29,7 @@ import {
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
 
 const scenario = (name: string, kind: HeadlessHostKind): string =>
-  `${name}${kind === 'orcad' ? '.orcad' : ''}.layout-owner`
+  `${name}${kind === 'karasd' ? '.karasd' : ''}.layout-owner`
 
 // Panes of the shown tab; other tabs keep theirs mounted but hidden.
 const PANE = '.pane[data-leaf-id]:visible'
@@ -40,10 +40,10 @@ const SPLIT_RIGHT = process.platform === 'darwin' ? 'Meta+d' : 'Control+Shift+D'
 
 const SERVERS: { kind: HeadlessHostKind; name: string }[] = [
   { kind: 'electron', name: 'new-server' },
-  { kind: 'orcad', name: 'orcad' }
+  { kind: 'karasd', name: 'karasd' }
 ]
 
-/** The current server, Electron serve or orcad, on a pinned port so restarts keep its clients. */
+/** The current server, Electron serve or karasd, on a pinned port so restarts keep its clients. */
 async function startServer(kind: HeadlessHostKind) {
   const host = await startHeadlessOracleHost(kind)
   return {
@@ -64,13 +64,13 @@ async function focusPane(page: Page, leafId: string): Promise<void> {
 }
 
 test.describe('layout compat: released desktop and CLI on the current server', () => {
-  test.skip(packagedExecutableMissing, `${PACKAGED_EXECUTABLE_ENV} must point at a released Orca`)
+  test.skip(packagedExecutableMissing, `${PACKAGED_EXECUTABLE_ENV} must point at a released Karas`)
 
   for (const server of SERVERS) {
     test(`old-desktop-on-${server.name}: split, close pane, server restart`, async ({
       testRepoPath
     }, testInfo) => {
-      test.skip(server.kind === 'orcad' && !orcadNodeExecutable(), 'out/orcad is not built')
+      test.skip(server.kind === 'karasd' && !orcadNodeExecutable(), 'out/karasd is not built')
       test.setTimeout(300_000)
       const host = await startServer(server.kind)
       try {
@@ -208,7 +208,7 @@ test.describe('layout compat: released desktop and CLI on the current server', (
     test(`old-cli-terminal-create on ${server.name}: the released CLI creates a terminal`, async ({
       testRepoPath
     }, testInfo) => {
-      test.skip(server.kind === 'orcad' && !orcadNodeExecutable(), 'out/orcad is not built')
+      test.skip(server.kind === 'karasd' && !orcadNodeExecutable(), 'out/karasd is not built')
       test.setTimeout(180_000)
       const host = await startServer(server.kind)
       try {

@@ -83,7 +83,7 @@ function assertRunOwnersExist(
   ])
   for (const run of incomingRuns) {
     if (!automationIds.has(run.automationId)) {
-      throw new Error(`orcad_migration_dormant_automation_run_owner_missing:${run.id}`)
+      throw new Error(`karasd_migration_dormant_automation_run_owner_missing:${run.id}`)
     }
   }
 }
@@ -100,7 +100,7 @@ function assertRunRetentionCapacity(
     ...incomingRuns
   ]) {
     if (!isFinalAutomationRunStatus(run.status)) {
-      throw new Error(`orcad_migration_dormant_automation_run_active:${run.automationId}`)
+      throw new Error(`karasd_migration_dormant_automation_run_active:${run.automationId}`)
     }
     const ids = idsByAutomation.get(run.automationId) ?? new Set<string>()
     ids.add(run.id)
@@ -108,11 +108,11 @@ function assertRunRetentionCapacity(
   }
   for (const [automationId, ids] of idsByAutomation) {
     if (ids.size > MAX_AUTOMATION_RUNS_PER_AUTOMATION) {
-      throw new Error(`orcad_migration_dormant_automation_run_capacity:${automationId}`)
+      throw new Error(`karasd_migration_dormant_automation_run_capacity:${automationId}`)
     }
   }
 }
 
 function dormantConflict(label: string): (id: string) => string {
-  return (id) => `orcad_migration_dormant_id_conflict:${label}:${id}`
+  return (id) => `karasd_migration_dormant_id_conflict:${label}:${id}`
 }

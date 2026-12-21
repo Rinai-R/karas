@@ -12,7 +12,7 @@ const SHIM = join(__dirname, '../catalog/plugin-private-marketplace-ssh-shim.cjs
 const ENV_KEYS = [
   'GIT_SSH_COMMAND',
   'GIT_SSH_VARIANT',
-  'ORCA_TEST_SSH_REPOSITORIES',
+  'KARAS_TEST_SSH_REPOSITORIES',
   'GIT_CONFIG_COUNT',
   'GIT_CONFIG_KEY_0',
   'GIT_CONFIG_VALUE_0'
@@ -30,7 +30,7 @@ function serveOverSsh(variant: 'ssh' | 'simple'): void {
   process.env.GIT_SSH_COMMAND = `"${node}" "${SHIM.replaceAll('\\', '/')}"`
   // Why: only the `ssh` variant forwards GIT_PROTOCOL, so `simple` leaves the server on protocol v0.
   process.env.GIT_SSH_VARIANT = variant
-  process.env.ORCA_TEST_SSH_REPOSITORIES = JSON.stringify({ '/catalog.git': join(root, 'server') })
+  process.env.KARAS_TEST_SSH_REPOSITORIES = JSON.stringify({ '/catalog.git': join(root, 'server') })
 }
 
 const BLOBLESS_INPUT = {

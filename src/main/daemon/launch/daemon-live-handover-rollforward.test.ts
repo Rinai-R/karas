@@ -33,7 +33,7 @@ describe.skipIf(process.platform === 'win32')(
       if (!bin) {
         return
       }
-      const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-preclaim-'))
+      const dir = await mkdtemp(join(tmpdir(), 'karas-daemon-ho-preclaim-'))
       tempDirs.push(dir)
       configureDetachedRustPtyHost(dir)
 
@@ -188,7 +188,7 @@ describe.skipIf(process.platform === 'win32')(
       if (!bin) {
         return
       }
-      const dir = await mkdtemp(join(tmpdir(), 'orca-daemon-ho-postclaim-'))
+      const dir = await mkdtemp(join(tmpdir(), 'karas-daemon-ho-postclaim-'))
       tempDirs.push(dir)
       let ownershipChecked = false
       let retired = false

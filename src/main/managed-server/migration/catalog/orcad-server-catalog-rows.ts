@@ -10,11 +10,11 @@ export async function listServerRows(
 ): Promise<unknown> {
   const pairing = parsePairingCode(pairingCode)
   if (!pairing) {
-    throw new Error('orcad_migration_pairing_code_invalid')
+    throw new Error('karasd_migration_pairing_code_invalid')
   }
   const response = await sendSupportedMigrationRequest(pairing, method, undefined, options)
   if (!response.ok) {
-    throw new Error(`orcad_migration_${rows}_failed:${response.error.message}`)
+    throw new Error(`karasd_migration_${rows}_failed:${response.error.message}`)
   }
   return response.result
 }

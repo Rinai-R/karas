@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Compile a standalone Bun `orcad` binary backed by Rust `orca-terminal-host` and `orca-sidecar`
+// Compile a standalone Bun `karasd` binary backed by Rust `karas-terminal-host` and `karas-sidecar`
 // so remote hosts need zero Node.js runtime or N-API (`node-pty` / `@parcel/watcher`) compatibility.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -20,21 +20,21 @@ import process from 'node:process'
 import { build } from 'esbuild'
 import {
   buildOrcadCli,
-  ORCAD_BUNDLE_PLUGINS,
-  ORCAD_CHILD_ENTRY_POINTS,
-  ORCAD_COMMONJS_MODULE_OPTIONS,
-  ORCAD_EXTERNAL_MODULES,
-  ORCAD_SERVER_BUILD_TARGET,
+  KARASD_BUNDLE_PLUGINS,
+  KARASD_CHILD_ENTRY_POINTS,
+  KARASD_COMMONJS_MODULE_OPTIONS,
+  KARASD_EXTERNAL_MODULES,
+  KARASD_SERVER_BUILD_TARGET,
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
 import {
-  ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_CLI_PACKAGE_FILENAME,
-  ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
-  ORCAD_EMOJI_SHORTCODE_DATASET,
-  ORCAD_SERVER_TARGET_FILENAME,
-  ORCAD_VERSION_FILENAME,
-  ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
+  KARASD_CLI_ENTRY_FILENAME,
+  KARASD_CLI_PACKAGE_FILENAME,
+  KARASD_COMPUTER_USE_RUNTIME_ARTIFACTS,
+  KARASD_EMOJI_SHORTCODE_DATASET,
+  KARASD_SERVER_TARGET_FILENAME,
+  KARASD_VERSION_FILENAME,
+  KARASD_WINDOWS_CLI_LAUNCHER_FILENAME,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
@@ -71,19 +71,19 @@ const SERVER_TARGET_TO_BUN_TARGET = {
   'win32-x64': 'bun-windows-x64-baseline'
 }
 
-const rawTarget = argValue('--target') ?? process.env.ORCAD_BUN_TARGET ?? null
+const rawTarget = argValue('--target') ?? process.env.KARASD_BUN_TARGET ?? null
 const bunTarget = rawTarget ? (SERVER_TARGET_TO_BUN_TARGET[rawTarget] ?? rawTarget) : null
-const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
-const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
+const bunExecutable = process.env.KARASD_BUN_EXECUTABLE || 'bun'
+const explicitDisableAot = argv.includes('--no-aot') || process.env.KARASD_BUN_AOT === '0'
 const explicitEnableAot =
-  !explicitDisableAot && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
-const enableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
+  !explicitDisableAot && (argv.includes('--aot') || process.env.KARASD_BUN_AOT === '1')
+const enableTrim = argv.includes('--trim') || process.env.KARASD_BUN_TRIM === '1'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
   argValue('--out-dir') ??
     argValue('--out') ??
-    process.env.ORCAD_BUN_OUT_DIR ??
-    join(ROOT, 'out', 'orcad-bun')
+    process.env.KARASD_BUN_OUT_DIR ??
+    join(ROOT, 'out', 'karasd-bun')
 )
 const shouldSmoke = argv.includes('--smoke')
 const isWindowsTarget = bunTarget ? bunTarget.includes('windows') : process.platform === 'win32'
@@ -131,12 +131,12 @@ const bunSupportsAot =
   !explicitDisableAot && isHostTarget ? detectBunAotSupport(bunExecutable) : false
 if (explicitEnableAot && !isHostTarget) {
   throw new Error(
-    `[build-orcad-bun] --aot cannot cross-compile to ${serverTarget}; run on a native ${serverTarget} host or pass --no-aot.`
+    `[build-karasd-bun] --aot cannot cross-compile to ${serverTarget}; run on a native ${serverTarget} host or pass --no-aot.`
   )
 }
 if (explicitEnableAot && !bunSupportsAot) {
   throw new Error(
-    `[build-orcad-bun] --aot was requested, but ${bunExecutable} does not support \`bun build --aot\`.`
+    `[build-karasd-bun] --aot was requested, but ${bunExecutable} does not support \`bun build --aot\`.`
   )
 }
 // Default AOT ON for native host builds when the active Bun binary supports `--aot`.
@@ -145,14 +145,14 @@ const allowAotCodeFromDisk =
   !argv.includes('--no-aot-allow-code-from-disk') &&
   (enableAot ||
     argv.includes('--aot-allow-code-from-disk') ||
-    process.env.ORCAD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1')
+    process.env.KARASD_BUN_AOT_ALLOW_CODE_FROM_DISK === '1')
 const formatOptions = targetLibc ? { libc: targetLibc } : {}
 const exeSuffix = isWindowsTarget ? '.exe' : ''
-const orcadBinPath = join(outDir, `orcad${exeSuffix}`)
+const orcadBinPath = join(outDir, `karasd${exeSuffix}`)
 
 function resolveRustBinary(crateName, binName) {
   const filename = `${binName}${exeSuffix}`
-  const explicitDir = process.env.ORCAD_RUST_BIN_DIR
+  const explicitDir = process.env.KARASD_RUST_BIN_DIR
   const targetQualified = [
     ...(explicitDir
       ? [join(explicitDir, serverTarget, filename), join(explicitDir, buildTargetKey, filename)]
@@ -166,22 +166,22 @@ function resolveRustBinary(crateName, binName) {
                 join(
                   ROOT,
                   'out',
-                  'orcad-prebuilds',
+                  'karasd-prebuilds',
                   'linux-x64-glibc217',
                   'provider-exec',
                   filename
                 )
               ]
             : []),
-          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, 'provider-exec', filename)
+          join(ROOT, 'out', 'karasd-prebuilds', serverTarget, 'provider-exec', filename)
         ]
       : []),
     ...(crateName === 'journal-file-lock'
       ? [
           ...(serverTarget === 'linux-x64-glibc'
-            ? [join(ROOT, 'out', 'orcad-prebuilds', 'linux-x64-glibc217', filename)]
+            ? [join(ROOT, 'out', 'karasd-prebuilds', 'linux-x64-glibc217', filename)]
             : []),
-          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, filename)
+          join(ROOT, 'out', 'karasd-prebuilds', serverTarget, filename)
         ]
       : [])
   ]
@@ -198,7 +198,7 @@ function resolveRustBinary(crateName, binName) {
 }
 
 const allowUnsafeOutDir =
-  argv.includes('--allow-unsafe-out-dir') || process.env.ORCAD_BUN_ALLOW_UNSAFE_OUT_DIR === '1'
+  argv.includes('--allow-unsafe-out-dir') || process.env.KARASD_BUN_ALLOW_UNSAFE_OUT_DIR === '1'
 // Generous: a first run of a fresh ~100MB binary can sit behind an AV/Gatekeeper scan on CI.
 const SMOKE_PROBE_TIMEOUT_MS = 60_000
 const SMOKE_SHUTDOWN_TIMEOUT_MS = 15_000
@@ -211,22 +211,22 @@ assertSafeOrcadBunOutDir(outDir, {
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(join(outDir, 'bin'), { recursive: true })
 
-// 1. Compile the main `orcad` executable via `bun build --compile`.
+// 1. Compile the main `karasd` executable via `bun build --compile`.
 // Disable CWD `.env` and `bunfig.toml` autoloading so an untrusted working directory cannot inject preload scripts or env vars.
-const ORCAD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
-const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
+const KARASD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
+const bunExternalModules = [...KARASD_EXTERNAL_MODULES, 'cpu-features']
 const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
 const bunArgs = [
   'build',
-  join(ROOT, ORCAD_BUN_ENTRY_POINT),
+  join(ROOT, KARASD_BUN_ENTRY_POINT),
   '--compile',
   '--minify',
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
   '--define',
-  `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
+  `__KARAS_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
   '--define',
-  `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
+  `__KARAS_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
   ...(enableAot
     ? [
         '--aot',
@@ -255,8 +255,8 @@ writeFileSync(join(outDir, '.aot'), enableAot ? '1\n' : '0\n')
 
 // 2. Stage sibling Rust & native helper binaries into `bin/`.
 for (const [crateName, binName, required] of [
-  ['orca-terminal-host', 'orca-terminal-host', true],
-  ['orca-sidecar', 'orca-sidecar', true],
+  ['karas-terminal-host', 'karas-terminal-host', true],
+  ['karas-sidecar', 'karas-sidecar', true],
   ['journal-file-lock', 'journal-file-lock', true],
   ['provider-exec', 'orca-provider-exec', !isWindowsTarget]
 ]) {
@@ -274,7 +274,7 @@ for (const [crateName, binName, required] of [
   if (!source) {
     if (required) {
       throw new Error(
-        `[build-orcad-bun] Required native binary ${binName}${exeSuffix} not found for ${serverTarget}; build native/${crateName} or set ORCAD_RUST_BIN_DIR.`
+        `[build-karasd-bun] Required native binary ${binName}${exeSuffix} not found for ${serverTarget}; build native/${crateName} or set KARASD_RUST_BIN_DIR.`
       )
     }
     continue
@@ -287,47 +287,47 @@ for (const [crateName, binName, required] of [
   verifyNativeBinaryFormat(dest, targetPlatform, targetArch, formatOptions)
 }
 
-// 3. Build child worker scripts flat beside `orcad` and the bundled `orca` CLI entry.
+// 3. Build child worker scripts flat beside `karasd` and the bundled `karas` CLI entry.
 await Promise.all([
-  ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entry) =>
+  ...Object.values(KARASD_CHILD_ENTRY_POINTS).map((entry) =>
     build({
-      ...ORCAD_COMMONJS_MODULE_OPTIONS,
+      ...KARASD_COMMONJS_MODULE_OPTIONS,
       entryPoints: [join(ROOT, entry)],
       bundle: true,
       platform: 'node',
-      target: ORCAD_SERVER_BUILD_TARGET,
+      target: KARASD_SERVER_BUILD_TARGET,
       format: 'cjs',
       outfile: join(outDir, orcadChildOutputFilename(entry)),
-      external: ORCAD_EXTERNAL_MODULES,
-      plugins: ORCAD_BUNDLE_PLUGINS,
+      external: KARASD_EXTERNAL_MODULES,
+      plugins: KARASD_BUNDLE_PLUGINS,
       minify: true,
       sourcemap: false,
       define: {
-        ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
+        ...KARASD_COMMONJS_MODULE_OPTIONS.define,
         'process.env.NODE_ENV': '"production"'
       },
       logLevel: 'error'
     })
   ),
-  buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
+  buildOrcadCli(join(outDir, KARASD_CLI_ENTRY_FILENAME))
 ])
 const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-const cliPackagePath = join(outDir, ORCAD_CLI_PACKAGE_FILENAME)
+const cliPackagePath = join(outDir, KARASD_CLI_PACKAGE_FILENAME)
 mkdirSync(dirname(cliPackagePath), { recursive: true })
 writeFileSync(
   cliPackagePath,
   `${JSON.stringify({ type: 'commonjs', private: true, version: cliVersion, commit: resolveBuildSourceCommit() })}\n`
 )
-writeFileSync(join(outDir, ORCAD_SERVER_TARGET_FILENAME), `${serverTarget}\n`)
+writeFileSync(join(outDir, KARASD_SERVER_TARGET_FILENAME), `${serverTarget}\n`)
 
-// 3b. On Windows targets, stage N-API addons, `bin/orca.exe`, and bundled ConPTY (`bin/conpty/{conpty.dll,OpenConsole.exe}`).
+// 3b. On Windows targets, stage N-API addons, `bin/karas.exe`, and bundled ConPTY (`bin/conpty/{conpty.dll,OpenConsole.exe}`).
 if (isWindowsTarget) {
   stageOrcadWindowsProcessTree(ROOT, outDir, buildTargetKey)
   stageOrcadWindowsSecurity(ROOT, outDir, buildTargetKey)
   stageOrcadWindowsRegistry(ROOT, outDir, buildTargetKey)
   stageOrcadWindowsCliLauncher(ROOT, outDir, buildTargetKey)
   verifyNativeBinaryFormat(
-    join(outDir, ...ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/')),
+    join(outDir, ...KARASD_WINDOWS_CLI_LAUNCHER_FILENAME.split('/')),
     'win32',
     targetArch
   )
@@ -350,7 +350,7 @@ if (isWindowsTarget) {
 }
 
 // 4. Stage static runtime assets (emoji shortcodes, ripgrep + licenses, computer-use runtimes, mobile-web, native-chat visuals).
-const emojiDest = join(outDir, ORCAD_EMOJI_SHORTCODE_DATASET)
+const emojiDest = join(outDir, KARASD_EMOJI_SHORTCODE_DATASET)
 mkdirSync(dirname(emojiDest), { recursive: true })
 copyFileSync(join(ROOT, 'src/shared/text/emojibase-en-shortcodes.json'), emojiDest)
 const [, ripgrepPlatform, ripgrepName] = orcadRipgrepArtifact(buildTargetKey).split('/')
@@ -365,7 +365,7 @@ const ripgrepSrc = join(
 )
 if (!existsSync(ripgrepSrc)) {
   throw new Error(
-    `[build-orcad-bun] Required ripgrep binary missing for ${serverTarget}: ${ripgrepSrc}`
+    `[build-karasd-bun] Required ripgrep binary missing for ${serverTarget}: ${ripgrepSrc}`
   )
 }
 const ripgrepDir = join(outDir, 'ripgrep', ripgrepPlatform)
@@ -382,12 +382,12 @@ cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(outDir, 'ripgrep', '
 cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(outDir, 'native-chat-visuals'), {
   recursive: true
 })
-for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
+for (const artifact of KARASD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(outDir, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(outDir, ...artifact.split('/')))
 }
 let stagedAgentBrowserFilename = null
-if (process.env.ORCAD_OMIT_AGENT_BROWSER === '0') {
+if (process.env.KARASD_OMIT_AGENT_BROWSER === '0') {
   const browserLibc = targetLibc ?? 'glibc'
   const browserName = orcadAgentBrowserNativeName(targetPlatform, targetArch, browserLibc)
   const browserSrc = join(
@@ -416,19 +416,19 @@ const fullVersion = computeOrcadFullVersion(outDir, {
   agentBrowserFilename: stagedAgentBrowserFilename,
   standalone: true
 })
-writeFileSync(join(outDir, ORCAD_VERSION_FILENAME), `${fullVersion}\n`)
+writeFileSync(join(outDir, KARASD_VERSION_FILENAME), `${fullVersion}\n`)
 
 console.log(
-  `[build-orcad-bun] Built Bun standalone orcad in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, aot=${enableAot ? 'on' : 'off'}, trim=${enableTrim ? 'on' : 'off'}, buildHash=${buildHash})`
+  `[build-karasd-bun] Built Bun standalone karasd in ${outDir} (target=${effectiveBunTarget ?? buildTargetKey}, aot=${enableAot ? 'on' : 'off'}, trim=${enableTrim ? 'on' : 'off'}, buildHash=${buildHash})`
 )
 
 // 5. Optional end-to-end smoke test (boots the compiled binary from an empty temp cwd).
 if (shouldSmoke) {
   if (!isHostTarget) {
-    console.log(`[build-orcad-bun] Skipping --smoke for non-host target ${serverTarget}.`)
+    console.log(`[build-karasd-bun] Skipping --smoke for non-host target ${serverTarget}.`)
     process.exit(0)
   }
-  const isolatedCwd = mkdtempSync(join(tmpdir(), 'orcad-bun-smoke-'))
+  const isolatedCwd = mkdtempSync(join(tmpdir(), 'karasd-bun-smoke-'))
   try {
     const expectedBuildHash = buildHash
     const hashFile = readFileSync(join(outDir, '.build-hash'), 'utf8').trim()
@@ -449,11 +449,15 @@ if (shouldSmoke) {
         `Version check failed (expected ${fullVersion}): status=${versionCheck.status} signal=${versionCheck.signal} error=${versionCheck.error?.message ?? 'none'} stdout=${versionCheck.stdout} stderr=${versionCheck.stderr}`
       )
     }
-    const cliVersionCheck = spawnSync(orcadBinPath, ['--orca-internal-child', 'cli', '--version'], {
-      cwd: isolatedCwd,
-      encoding: 'utf8',
-      timeout: SMOKE_PROBE_TIMEOUT_MS
-    })
+    const cliVersionCheck = spawnSync(
+      orcadBinPath,
+      ['--karas-internal-child', 'cli', '--version'],
+      {
+        cwd: isolatedCwd,
+        encoding: 'utf8',
+        timeout: SMOKE_PROBE_TIMEOUT_MS
+      }
+    )
     if (
       cliVersionCheck.error ||
       cliVersionCheck.status !== 0 ||
@@ -465,7 +469,7 @@ if (shouldSmoke) {
     }
     const ownerAdmissionCheck = spawnSync(
       orcadBinPath,
-      ['--orca-internal-child', 'owner-admission', '[]'],
+      ['--karas-internal-child', 'owner-admission', '[]'],
       {
         cwd: isolatedCwd,
         encoding: 'utf8',
@@ -481,7 +485,7 @@ if (shouldSmoke) {
         `Internal owner-admission check failed: status=${ownerAdmissionCheck.status} stdout=${ownerAdmissionCheck.stdout} stderr=${ownerAdmissionCheck.stderr}`
       )
     }
-    const preflight = spawnSync(orcadBinPath, ['--orcad-native-preflight'], {
+    const preflight = spawnSync(orcadBinPath, ['--karasd-native-preflight'], {
       cwd: isolatedCwd,
       encoding: 'utf8',
       timeout: SMOKE_PROBE_TIMEOUT_MS
@@ -491,7 +495,7 @@ if (shouldSmoke) {
         `Native preflight failed (status=${preflight.status} signal=${preflight.signal} error=${preflight.error?.message ?? 'none'}): ${preflight.stdout} ${preflight.stderr}`
       )
     }
-    const loadCheck = spawnSync(orcadBinPath, ['--orcad-smoke-load-check'], {
+    const loadCheck = spawnSync(orcadBinPath, ['--karasd-smoke-load-check'], {
       cwd: isolatedCwd,
       encoding: 'utf8',
       timeout: SMOKE_PROBE_TIMEOUT_MS
@@ -506,7 +510,7 @@ if (shouldSmoke) {
     await new Promise((resolveSmoke, rejectSmoke) => {
       const child = spawn(orcadBinPath, ['--port', '0', '--json', '--no-pairing'], {
         cwd: isolatedCwd,
-        env: { ...process.env, ORCA_USER_DATA: userDataDir },
+        env: { ...process.env, KARAS_USER_DATA: userDataDir },
         stdio: ['ignore', 'pipe', 'pipe']
       })
       let stdout = ''
@@ -517,16 +521,16 @@ if (shouldSmoke) {
           settled = true
           child.kill('SIGKILL')
           rejectSmoke(
-            new Error(`orcad serve readiness timed out.\nstdout: ${stdout}\nstderr: ${stderr}`)
+            new Error(`karasd serve readiness timed out.\nstdout: ${stdout}\nstderr: ${stderr}`)
           )
         }
       }, 15_000)
       child.stdout.on('data', (chunk) => {
         stdout += chunk.toString('utf8')
-        if (!settled && stdout.includes('"orca_server_ready"')) {
+        if (!settled && stdout.includes('"karas_server_ready"')) {
           settled = true
           clearTimeout(timer)
-          const readyLine = stdout.split('\n').find((line) => line.includes('"orca_server_ready"'))
+          const readyLine = stdout.split('\n').find((line) => line.includes('"karas_server_ready"'))
           const ready = readyLine ? JSON.parse(readyLine) : null
           if (ready?.health?.terminalDaemon?.state !== 'live') {
             child.kill('SIGKILL')
@@ -544,7 +548,7 @@ if (shouldSmoke) {
           }
           if (stderr.includes('entry not found') || stderr.includes('journal-database-open')) {
             child.kill('SIGKILL')
-            rejectSmoke(new Error(`Unexpected startup error during Bun orcad boot:\n${stderr}`))
+            rejectSmoke(new Error(`Unexpected startup error during Bun karasd boot:\n${stderr}`))
             return
           }
           child.kill('SIGTERM')
@@ -552,7 +556,7 @@ if (shouldSmoke) {
             child.kill('SIGKILL')
             rejectSmoke(
               new Error(
-                `orcad serve did not exit within ${SMOKE_SHUTDOWN_TIMEOUT_MS}ms after SIGTERM.\nstdout: ${stdout}\nstderr: ${stderr}`
+                `karasd serve did not exit within ${SMOKE_SHUTDOWN_TIMEOUT_MS}ms after SIGTERM.\nstdout: ${stdout}\nstderr: ${stderr}`
               )
             )
           }, SMOKE_SHUTDOWN_TIMEOUT_MS)
@@ -571,14 +575,14 @@ if (shouldSmoke) {
           clearTimeout(timer)
           rejectSmoke(
             new Error(
-              `orcad serve exited early (code=${code}).\nstdout: ${stdout}\nstderr: ${stderr}`
+              `karasd serve exited early (code=${code}).\nstdout: ${stdout}\nstderr: ${stderr}`
             )
           )
         }
       })
     })
     console.log(
-      '[build-orcad-bun] Smoke test PASSED (preflight + load-check + live `orcad serve`).'
+      '[build-karasd-bun] Smoke test PASSED (preflight + load-check + live `karasd serve`).'
     )
   } finally {
     rmSync(isolatedCwd, { recursive: true, force: true })

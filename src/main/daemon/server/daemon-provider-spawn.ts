@@ -1,6 +1,6 @@
 import { connect, type Socket } from 'node:net'
 import { basename, isAbsolute } from 'node:path'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import { hostedProviderOwners } from './hosted-provider-owners'
 import {
   HOSTED_PROVIDER_PIPE_FDS,

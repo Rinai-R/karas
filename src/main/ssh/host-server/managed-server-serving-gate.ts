@@ -1,7 +1,7 @@
 import type { HostServerUpdateOnConnect } from './managed-server-update-check'
 import {
-  MANAGED_ORCAD_FENCED_DETAIL,
-  MANAGED_ORCAD_NOT_ACTIVATED_DETAIL,
+  MANAGED_KARASD_FENCED_DETAIL,
+  MANAGED_KARASD_NOT_ACTIVATED_DETAIL,
   type OrcadManagedServing
 } from '../../managed-server/lifecycle/orcad-managed-serving'
 import type { HostServerOnConnectResult } from './ssh-host-server-on-connect'
@@ -13,7 +13,7 @@ export function unservedManagedResult(
   environmentId: string,
   serving: OrcadManagedServing
 ): ManagedRoute | null {
-  if (serving.state !== 'unverifiable' || serving.detail === MANAGED_ORCAD_NOT_ACTIVATED_DETAIL) {
+  if (serving.state !== 'unverifiable' || serving.detail === MANAGED_KARASD_NOT_ACTIVATED_DETAIL) {
     return null
   }
   // Still the managed route: a stopped server says nothing about the host's terminals.
@@ -21,7 +21,7 @@ export function unservedManagedResult(
     route: 'managed',
     environmentId,
     serving,
-    ...(serving.detail === MANAGED_ORCAD_FENCED_DETAIL ? { fenceHeld: true as const } : {})
+    ...(serving.detail === MANAGED_KARASD_FENCED_DETAIL ? { fenceHeld: true as const } : {})
   }
 }
 

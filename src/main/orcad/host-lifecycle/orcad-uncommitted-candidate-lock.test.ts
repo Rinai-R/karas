@@ -13,7 +13,7 @@ afterEach(() => {
   }
 })
 
-/** Starts and cleanly stops a server host the way `orca serve` does, under the given supervisor environment. */
+/** Starts and cleanly stops a server host the way `karas serve` does, under the given supervisor environment. */
 async function runAndStop(variables: Record<string, string>, at?: string): Promise<string> {
   vi.resetModules()
   const channel = await import('./orcad-supervisor-channel')
@@ -22,7 +22,7 @@ async function runAndStop(variables: Record<string, string>, at?: string): Promi
   channel.takeOrcadSupervisorChannel(
     Object.assign(new EventEmitter(), { env, connected: true, send: () => true })
   )
-  const root = at ?? mkdtempSync(join(tmpdir(), 'orca-candidate-lock-'))
+  const root = at ?? mkdtempSync(join(tmpdir(), 'karas-candidate-lock-'))
   roots.push(root)
   const host = await startOrcadWithHost(
     root,
@@ -30,14 +30,14 @@ async function runAndStop(variables: Record<string, string>, at?: string): Promi
     () => {}
   )
   await host.stop()
-  return join(root, 'orcad.lock')
+  return join(root, 'karasd.lock')
 }
 
 describe('a server started while the supervisor reserves the profile', () => {
-  const CANDIDATE = { ORCA_SERVE_SUPERVISOR_IPC: '1', ORCA_SERVE_CANDIDATE_TXN: TXN }
+  const CANDIDATE = { KARAS_SERVE_SUPERVISOR_IPC: '1', KARAS_SERVE_CANDIDATE_TXN: TXN }
 
   it('waits for the reservation to end when it is the candidate, and is refused otherwise', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-candidate-admission-'))
+    const root = mkdtempSync(join(tmpdir(), 'karas-candidate-admission-'))
     roots.push(root)
     const { acquireProfileStateMaintenance } =
       await import('../../persistence/profile-state/access/profile-state-access')
@@ -47,12 +47,12 @@ describe('a server started while the supervisor reserves the profile', () => {
       const candidate = runAndStop(CANDIDATE, root)
       // Holding the instance lock is what the supervisor waits for before it ends the reservation.
       await vi.waitFor(() =>
-        expect(JSON.parse(readFileSync(join(root, 'orcad.lock'), 'utf8'))).toMatchObject({
+        expect(JSON.parse(readFileSync(join(root, 'karasd.lock'), 'utf8'))).toMatchObject({
           pid: process.pid
         })
       )
       reservation.release()
-      await expect(candidate).resolves.toBe(join(root, 'orcad.lock'))
+      await expect(candidate).resolves.toBe(join(root, 'karasd.lock'))
     } finally {
       reservation.release()
     }
@@ -62,14 +62,14 @@ describe('a server started while the supervisor reserves the profile', () => {
 describe('the instance lock a stopped server leaves', () => {
   it('stays behind, naming the process, when a candidate stops before its commit', async () => {
     const lock = await runAndStop({
-      ORCA_SERVE_SUPERVISOR_IPC: '1',
-      ORCA_SERVE_CANDIDATE_TXN: TXN
+      KARAS_SERVE_SUPERVISOR_IPC: '1',
+      KARAS_SERVE_CANDIDATE_TXN: TXN
     })
     expect(JSON.parse(readFileSync(lock, 'utf8'))).toMatchObject({ pid: process.pid })
   })
 
   it('is removed by any other server that stops cleanly', async () => {
     expect(existsSync(await runAndStop({}))).toBe(false)
-    expect(existsSync(await runAndStop({ ORCA_SERVE_SUPERVISOR_IPC: '1' }))).toBe(false)
+    expect(existsSync(await runAndStop({ KARAS_SERVE_SUPERVISOR_IPC: '1' }))).toBe(false)
   })
 })

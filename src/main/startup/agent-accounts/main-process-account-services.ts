@@ -47,7 +47,7 @@ export async function initializeMainProcessAccountServices(
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
     statusBarVisibility: createDesktopStatusBarVisibilitySource(),
-    readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
+    readingsFilePath: join(getCanonicalUserDataPath(), 'karas-usage-readings.json')
   })
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome

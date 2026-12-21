@@ -1,11 +1,11 @@
 {
   "extraKnownMarketplaces": {
-    "orca-agent-plugins": {
+    "karas-agent-plugins": {
       "source": { "source": "directory", "path": "./config/agent-plugins" }
     }
   },
   "enabledPlugins": {
-    "orca-typescript@orca-agent-plugins": true,
+    "karas-typescript@karas-agent-plugins": true,
     "typescript-lsp@claude-plugins-official": false
   }
 }

@@ -20,7 +20,7 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'plugins/artifacts/plugin-content-hash',
   'plugins/artifacts/plugin-host-call-validation',
   'plugins/catalog/plugin-catalog-release-entry',
-  // `orca vm env doctor` runs its checks in the CLI process.
+  // `karas vm env doctor` runs its checks in the CLI process.
   'environment-doctor/environment-doctor',
   'environment-doctor/environment-doctor-host',
   'persistence/profile-state/access/profile-state-access',
@@ -36,6 +36,6 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'startup/network-compatibility/http1-compatibility-marker',
   // The CLI's own app environment, so main-process hook removers can resolve profile paths.
   'backend/node-service-environment',
-  // `orca mcp connect` gets the MCP SDK (a devDependency) bundled in; the packaged CLI can't resolve it.
+  // `karas mcp connect` gets the MCP SDK (a devDependency) bundled in; the packaged CLI can't resolve it.
   'mcp-servers/agent-files/mcp-connect-bridge'
 ] as const

@@ -28,7 +28,7 @@ it.each([1, 2] as const)(
   'shares the live badge and spoken state for %i messages from an off-tab worker',
   (count) => {
     const message = {
-      ...workerMailFixture(count, 'orca_session_id:67ce3f7e-0667-41d0-a430-d76829413016'),
+      ...workerMailFixture(count, 'karas_session_id:67ce3f7e-0667-41d0-a430-d76829413016'),
       agentStartDispatchId: 'review-dispatch'
     }
     const source = createMobileAgentMessageSource()

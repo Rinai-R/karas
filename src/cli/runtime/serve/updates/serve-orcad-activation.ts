@@ -1,16 +1,16 @@
 /** Cuts a supervised server over to a staged build under the activation journal, so any interruption ends on one proven slot. */
 import { randomUUID } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
+import { KARASD_STARTUP_READINESS_TIMEOUT_MS } from '../../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import type { ServeOrcaAppArgs } from '../../../../shared/remote-runtime/serve-supervisor/orcad-serve-argv'
 import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
   captureOrcadActivationSnapshot,
   computeRemoteInstallDir,
   createOrcadActivationTransaction,
-  ORCAD_INSTALL_MODEL,
+  KARASD_INSTALL_MODEL,
   orcadSnapshotDirName,
   readOrcadActivationRecordStrict,
   readOrcadCandidateProcess,
@@ -110,7 +110,7 @@ export async function executeSupervisedOrcadCutover(options: {
         }
         const recordBefore = await readOrcadActivationRecordStrict(slotOpts)
         const candidateDir = computeRemoteInstallDir(
-          ORCAD_INSTALL_MODEL,
+          KARASD_INSTALL_MODEL,
           userDataPath,
           candidateVersion
         )
@@ -213,7 +213,7 @@ export async function executeSupervisedOrcadCutover(options: {
 
         const spec = orcadServeProcessSpec(
           {
-            kind: 'orcad',
+            kind: 'karasd',
             runtime: runtime.runtime,
             // Node slots boot through the launcher (digest-verified); standalone Bun slots run their embedded server directly.
             entry: runtime.launcherEntry,
@@ -238,7 +238,7 @@ export async function executeSupervisedOrcadCutover(options: {
           expected: { buildHash: intent.buildHash, fullVersion: candidateVersion },
           timeoutMs: resolveOrcadActivationReadinessTimeout(
             options.readinessTimeoutMs,
-            ORCAD_STARTUP_READINESS_TIMEOUT_MS
+            KARASD_STARTUP_READINESS_TIMEOUT_MS
           ),
           // Journaled before the child may take the profile, so recovery can stop exactly this process.
           beforeArm: (child) =>

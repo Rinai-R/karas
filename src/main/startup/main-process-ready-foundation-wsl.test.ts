@@ -1,4 +1,4 @@
-// @orca-isolated-worker The SSH startup check needs a cold CommonJS cache.
+// @karas-isolated-worker The SSH startup check needs a cold CommonJS cache.
 import { createRequire } from 'node:module'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadSsh2 } from '../ssh/authentication/ssh2-module-load'
@@ -6,7 +6,7 @@ import { loadSsh2 } from '../ssh/authentication/ssh2-module-load'
 // Stops the foundation right after the mapped drive load, so nothing past it runs.
 const STOP = new Error('stop after the mapped drive load')
 const fixture = vi.hoisted(() => ({
-  state: { isServeMode: false, devInstanceIdentity: { appName: 'Orca', appUserModelId: 'orca' } },
+  state: { isServeMode: false, devInstanceIdentity: { appName: 'Karas', appUserModelId: 'karas' } },
   loadWslMappedDriveStartup: vi.fn()
 }))
 
@@ -108,7 +108,7 @@ describe('the ready foundation’s WSL mapped drive load', () => {
   })
 
   // The bridge offline rollout is decided there only for a desktop main that isn't serving; a
-  // missing flag reads as a backend or orcad core, which never decides it.
+  // missing flag reads as a backend or karasd core, which never decides it.
   it.each([false, true])('tells it whether this launch serves (serve: %s)', async (serve) => {
     fixture.state.isServeMode = serve
     await expect(initializeReadyFoundation()).rejects.toBe(STOP)

@@ -39,14 +39,14 @@ export type LaunchedWatcherChild = {
   canaryDir: string | null
 }
 
-// Planned stall-restart exit code shared with native/orca-sidecar/src/canary.rs and
+// Planned stall-restart exit code shared with native/karas-sidecar/src/canary.rs and
 // parcel-watcher-delivery-canary.ts; supervisor crash fuse bounds repeated restarts.
 export const WATCHER_CANARY_STALL_RESTART_EXIT_CODE = 2
 
 function forkNodeWatcherChild(entryPath: string, canaryDir: string | null): ChildProcess {
   const env = nodeModeEnv({
     ...process.env,
-    ...(canaryDir ? { ORCA_WATCHER_CANARY_DIR: canaryDir } : {})
+    ...(canaryDir ? { KARAS_WATCHER_CANARY_DIR: canaryDir } : {})
   })
   if (isBunAotExecutable()) {
     return spawn(process.execPath, buildOrcaInternalChildArgs('run-script', [entryPath]), {
@@ -89,15 +89,15 @@ export function launchWatcherChild(
           env: {
             ...process.env,
             ...(canaryDir
-              ? { ORCA_WATCHER_CANARY_DIR: canaryDir }
-              : { ORCA_WATCHER_CANARY_STATUS: 'failed' })
+              ? { KARAS_WATCHER_CANARY_DIR: canaryDir }
+              : { KARAS_WATCHER_CANARY_STATUS: 'failed' })
           },
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
         trackRustNativeDaemonLaunch({ daemon: 'file_watcher', outcome: 'launched', reason: 'ok' })
       } catch (spawnError) {
         console.error(
-          '[parcel-watcher-process] failed to spawn orca-sidecar, falling back to Node:',
+          '[parcel-watcher-process] failed to spawn karas-sidecar, falling back to Node:',
           spawnError
         )
         disableRustSidecarAfterFailure()
@@ -130,7 +130,7 @@ export function launchWatcherChild(
   child.stdout?.on('error', () => undefined)
   child.stderr?.on('error', () => undefined)
 
-  const faultHarnessPidFile = process.env.ORCA_WATCHER_CHILD_PID_FILE
+  const faultHarnessPidFile = process.env.KARAS_WATCHER_CHILD_PID_FILE
   if (faultHarnessPidFile && child.pid) {
     try {
       // Exclusive creation keeps a leaked harness path from overwriting an existing file.
@@ -155,7 +155,7 @@ export function launchWatcherChild(
         return
       }
       try {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: orca-sidecar emits the exact WatcherToHostMessage NDJSON schema.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: karas-sidecar emits the exact WatcherToHostMessage NDJSON schema.
         onMessage(child, JSON.parse(line) as WatcherToHostMessage)
       } catch (parseError) {
         console.error('[parcel-watcher-process] malformed sidecar stdout line:', parseError)

@@ -1,4 +1,4 @@
-// Signing the bot's computer in to Orca from the phone: the computer starts an approve-in-browser
+// Signing the bot's computer in to Karas from the phone: the computer starts an approve-in-browser
 // sign-in, the phone opens its page, and the computer finishes once it is approved there. The
 // desktop's startBotHostSignIn.
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -34,7 +34,7 @@ function signInOperation<Method extends 'orcaAccount.signIn.start' | 'orcaAccoun
       method,
       acceptance: 'require-result-or-throw-message',
       barrier: 'after-caller-barrier',
-      read: rpcResultVariant('orca-sign-in-flow', FlowSchema)
+      read: rpcResultVariant('karas-sign-in-flow', FlowSchema)
     })
   )
 }
@@ -47,7 +47,7 @@ const signInCancel = bindDeferredRpcOperation(
     method: 'orcaAccount.signIn.cancel',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('orca-sign-in-cancelled', z.unknown())
+    read: rpcResultVariant('karas-sign-in-cancelled', z.unknown())
   })
 )
 
@@ -60,7 +60,7 @@ export type HostOrcaSignIn =
   | { phase: 'waiting' }
   | { phase: 'failed'; error: string; errorCode?: string; errorParams?: Record<string, string> }
 
-/** "Sign in to publish": the computer's own Orca sign-in, approved in the phone's browser. */
+/** "Sign in to publish": the computer's own Karas sign-in, approved in the phone's browser. */
 export function useHostOrcaSignIn(
   client: RpcClient | null,
   onSignedIn: () => void
@@ -115,7 +115,7 @@ export function useHostOrcaSignIn(
         return
       }
       if (url && !isOrcaCloudSignInPage(url)) {
-        // Only Orca Cloud's own page: anything else the computer sends is never opened here.
+        // Only Karas Cloud's own page: anything else the computer sends is never opened here.
         flowRef.current = null
         void signInCancel.request(host, { flowId: flow.flowId }).catch(() => undefined)
         setView({ phase: 'failed', error: otherSite.current })

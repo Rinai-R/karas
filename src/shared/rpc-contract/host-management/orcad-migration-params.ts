@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
-  MAX_ORCAD_MIGRATION_BLOBS,
+  MAX_KARASD_MIGRATION_BLOBS,
   OrcadMigrationBlobDescriptorSchema
 } from '../../orcad-migration/orcad-migration-blob-transfer'
 
@@ -13,7 +13,7 @@ export const OrcadMigrationCommitCatalogParams = lazyZodSchema(() =>
   OrcadMigrationCatalogParams.extend({
     expectedBlobs: z
       .array(OrcadMigrationBlobDescriptorSchema)
-      .max(MAX_ORCAD_MIGRATION_BLOBS)
+      .max(MAX_KARASD_MIGRATION_BLOBS)
       .optional()
   })
 )

@@ -10,9 +10,9 @@ export function acpBotMcpServers(tools: SessionMcpTools): McpServer[] {
   return tools.servers.map(acpMcpServer)
 }
 
-/** A launch's servers: Orca's (none when its tools are off) beside the agent's own, Orca's winning
- *  a shared name. `toolsKey` keys only Orca's; none when the agent's own couldn't be read (`ownRead`
- *  false: their names decide which of Orca's it gets), so no launch compares an unknown set. */
+/** A launch's servers: Karas's (none when its tools are off) beside the agent's own, Karas's winning
+ *  a shared name. `toolsKey` keys only Karas's; none when the agent's own couldn't be read (`ownRead`
+ *  false: their names decide which of Karas's it gets), so no launch compares an unknown set. */
 export async function acpLaunchServers(
   tools: SessionMcpTools,
   own: readonly McpServer[],
@@ -27,7 +27,7 @@ export async function acpLaunchServers(
   }
 ): Promise<{ mcpServers: McpServer[]; orcaMcpServerNames: string[]; toolsKey?: string }> {
   const rawOrca = toolsOff ? [] : acpBotMcpServers(tools)
-  const orca = launchContext
+  const karas = launchContext
     ? await wrapAntigravityAcpMcpServers(
         launchContext.agent,
         rawOrca,
@@ -41,8 +41,8 @@ export async function acpLaunchServers(
   const ownKept = own.filter((one) => !orcaNames.has(one.name))
   const absolute = launchContext?.absoluteCommandsIn
   const deliveredOrca = absolute
-    ? await withAbsoluteMcpCommands(orca, absolute.env, absolute.cwd)
-    : orca
+    ? await withAbsoluteMcpCommands(karas, absolute.env, absolute.cwd)
+    : karas
   const deliveredOwn = absolute
     ? await withAbsoluteMcpCommands(ownKept, absolute.env, absolute.cwd)
     : ownKept
@@ -51,6 +51,6 @@ export async function acpLaunchServers(
   return {
     mcpServers,
     orcaMcpServerNames: deliveredOrca.map((server) => server.name),
-    ...(ownRead ? { toolsKey: await mcpServerSetKey(orca) } : {})
+    ...(ownRead ? { toolsKey: await mcpServerSetKey(karas) } : {})
   }
 }

@@ -4,7 +4,7 @@ import type {
 } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadAutoUpdateOutcome } from '../../managed-server/lifecycle/orcad-managed-auto-update'
 import type { HostServerUpdateReason } from './ssh-host-server-connect-events'
-import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../../managed-server/activation/orcad-activation-fence-hold'
+import { KARASD_ACTIVATION_FENCE_BUSY_CODE } from '../../managed-server/activation/orcad-activation-fence-hold'
 
 export type ManagedServerUpdateDeps = {
   autoUpdate: (
@@ -44,7 +44,7 @@ export async function checkManagedServerUpdate(
       onUpdating
     })
   } catch (error) {
-    console.warn('[ssh] Could not check the managed Orca server for an update:', error)
+    console.warn('[ssh] Could not check the managed Karas server for an update:', error)
     return {
       note: {
         state: 'check-failed',
@@ -69,7 +69,7 @@ export async function checkManagedServerUpdate(
         note: { state: 'deferred', detail: result.reason },
         reason: 'update_deferred',
         recorded: false,
-        ...(result.code === ORCAD_ACTIVATION_FENCE_BUSY_CODE ? { fenceBusy: true as const } : {})
+        ...(result.code === KARASD_ACTIVATION_FENCE_BUSY_CODE ? { fenceBusy: true as const } : {})
       }
     case 'failed':
       deps.recordUpdateFailure(target, result.reason)

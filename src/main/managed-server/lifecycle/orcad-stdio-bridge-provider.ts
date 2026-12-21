@@ -23,7 +23,7 @@ export type OrcadStdioBridgeDependencies = {
   openChannel: (conn: OrcadHostTransport, bridge: OrcadStdioBridge) => Promise<RemoteCommandChannel>
 }
 
-export const ORCAD_STDIO_BRIDGE_DEPENDENCIES: OrcadStdioBridgeDependencies = {
+export const KARASD_STDIO_BRIDGE_DEPENDENCIES: OrcadStdioBridgeDependencies = {
   resolveBridge: resolveOrcadStdioBridge,
   checkBridge: checkOrcadStdioBridge,
   openChannel: openOrcadStdioBridgeChannel
@@ -31,7 +31,7 @@ export const ORCAD_STDIO_BRIDGE_DEPENDENCIES: OrcadStdioBridgeDependencies = {
 
 export class OrcadStdioBridgePortForwardProvider implements SshPortForwardProvider {
   constructor(
-    private readonly dependencies: OrcadStdioBridgeDependencies = ORCAD_STDIO_BRIDGE_DEPENDENCIES
+    private readonly dependencies: OrcadStdioBridgeDependencies = KARASD_STDIO_BRIDGE_DEPENDENCIES
   ) {}
 
   canHandle(conn: SshConnection): boolean {
@@ -65,7 +65,7 @@ export async function startOrcadStdioBridge(
       throw error
     }
     // Lost contact does not prove bridge absence; let new sockets resolve it again.
-    console.warn('[ssh] Orca stdio bridge check was unverifiable:', error)
+    console.warn('[ssh] Karas stdio bridge check was unverifiable:', error)
   }
   return listenOrcadStdioBridge(
     options,

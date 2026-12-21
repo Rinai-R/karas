@@ -29,7 +29,7 @@ export async function addHostCreatedSplitWorktree(
   userDataDir: string
 ): Promise<FolderWorkspaceSetup> {
   const { worktreeId } = await bootstrapFirstLaunch(page, seededRepoPathOrSkip())
-  const repoPath = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-parity-setup-')))
+  const repoPath = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'karas-e2e-parity-setup-')))
   const git = (...args: string[]): void => {
     execFileSync('git', args, { cwd: repoPath, stdio: 'pipe' })
   }

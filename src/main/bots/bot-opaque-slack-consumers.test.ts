@@ -344,8 +344,8 @@ describe('opaque Slack thread consumers', () => {
         externalId: `${TEAM_ID}:${CHANNEL_ID}:${THREAD_TS}:UBOT`
       })
     ).toBe(TEAM_ID)
-    expect(workspaceOfConversation({ source: 'github', externalId: 'stablyai/orca:42' })).toBe(
-      'stablyai/orca'
+    expect(workspaceOfConversation({ source: 'github', externalId: 'karas/karas:42' })).toBe(
+      'karas/karas'
     )
     expect(
       workspaceOfConversation({ source: 'linear', externalId: 'trigger:sha256deadbeef' })

@@ -17,7 +17,7 @@ vi.mock('react-native', () => ({
 vi.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 30 }) }))
 vi.mock('../../platform/host-os', () => ({ hostOs: () => 'android' }))
 vi.mock('../../platform/keyboard/keyboard-occlusion', () => ({ useKeyboardOcclusion: () => 310 }))
-vi.mock('../../../modules/orca-glass/src', () => ({ GlassTarget: 'Target' }))
+vi.mock('../../../modules/karas-glass/src', () => ({ GlassTarget: 'Target' }))
 vi.mock('../../transport/connection/host-client-hooks', () => ({
   useHostClient: () => ({ state })
 }))

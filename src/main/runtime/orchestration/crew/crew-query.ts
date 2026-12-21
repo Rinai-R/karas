@@ -20,10 +20,10 @@ export const CrewAssignment = lazyZodSchema(() =>
     task_id: z.string(),
     assignee_handle: nullable,
     assignee_pane_key: nullable,
-    assignee_orca_session_id: nullable,
+    assignee_karas_session_id: nullable,
     creator_handle: nullable,
     creator_pane_key: nullable,
-    creator_orca_session_id: nullable,
+    creator_karas_session_id: nullable,
     creator_dispatch_id: nullable,
     status: z.string(),
     completed_at: nullable,
@@ -46,8 +46,8 @@ export type CrewAssignmentRow = z.infer<typeof CrewAssignment>
 
 // `+d.rowid`: the sort key must not steer the plan; a bare rowid makes SQLite scan for ORDER BY.
 const assignmentColumns = `+d.rowid AS ordinal, d.id, d.run_id, d.task_id,
-  d.assignee_handle, d.assignee_pane_key, d.assignee_orca_session_id,
-  d.creator_handle, d.creator_pane_key, d.creator_orca_session_id, d.creator_dispatch_id,
+  d.assignee_handle, d.assignee_pane_key, d.assignee_karas_session_id,
+  d.creator_handle, d.creator_pane_key, d.creator_karas_session_id, d.creator_dispatch_id,
   d.status, d.completed_at, t.spec, t.task_title, t.display_name, t.status AS task_status,
   r.coordinator_handle, r.coordinator_pane_key,
   ${currentRunCoordinatorOrcaSessionIdSql('r')} AS coordinator_session,
@@ -63,8 +63,8 @@ const REMOTE_DISPATCH_ACTIVE = `rd.status IN ('pending', 'dispatched')
   AND (rd.worker_state IS NULL OR rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'))
   AND COALESCE(rl.state, 'open') = 'open'`
 const remoteAssignmentColumns = `+rd.rowid AS ordinal, rd.dispatch_id AS id, rd.run_id, rd.task_id,
-  NULL AS assignee_handle, NULL AS assignee_pane_key, NULL AS assignee_orca_session_id,
-  rd.creator_handle, rd.creator_pane_key, rd.creator_orca_session_id, NULL AS creator_dispatch_id,
+  NULL AS assignee_handle, NULL AS assignee_pane_key, NULL AS assignee_karas_session_id,
+  rd.creator_handle, rd.creator_pane_key, rd.creator_karas_session_id, NULL AS creator_dispatch_id,
   CASE WHEN ${REMOTE_DISPATCH_ACTIVE} THEN rd.status
     WHEN rd.status IN ('pending', 'dispatched') THEN 'failed' ELSE rd.status END AS status,
   CASE WHEN ${REMOTE_DISPATCH_ACTIVE} THEN NULL ELSE rd.updated_at END AS completed_at,
@@ -85,12 +85,12 @@ export function readCrewAssignments(db: OrchestrationDb, now: number): CrewAssig
     db.db
       .prepare(`
     SELECT ${assignmentColumns} FROM dispatch_contexts d ${assignmentJoins}
-    WHERE d.assignee_orca_session_id IS NULL AND d.status IN ('pending', 'dispatched')
+    WHERE d.assignee_karas_session_id IS NULL AND d.status IN ('pending', 'dispatched')
     UNION ALL
     SELECT ${assignmentColumns} FROM dispatch_contexts d ${assignmentJoins}
-    WHERE d.assignee_orca_session_id IS NULL AND d.status NOT IN ('pending', 'dispatched') AND julianday(d.completed_at) >= julianday(?)
+    WHERE d.assignee_karas_session_id IS NULL AND d.status NOT IN ('pending', 'dispatched') AND julianday(d.completed_at) >= julianday(?)
       AND NOT EXISTS (SELECT 1 FROM dispatch_contexts newer WHERE newer.rowid > d.rowid
-        AND ((d.assignee_orca_session_id IS NOT NULL AND newer.assignee_orca_session_id = d.assignee_orca_session_id)
+        AND ((d.assignee_karas_session_id IS NOT NULL AND newer.assignee_karas_session_id = d.assignee_karas_session_id)
           OR (d.assignee_handle IS NOT NULL AND newer.assignee_handle = d.assignee_handle)))
     UNION ALL
     SELECT ${assignmentColumns} FROM dispatch_contexts d ${assignmentJoins}
@@ -133,7 +133,7 @@ const Traffic = lazyZodSchema(() =>
 )
 export type CrewTraffic = z.infer<typeof Traffic>
 
-// Only an agent's own words can be a row's latest line: Orca's failure notices (escalations), empty setup
+// Only an agent's own words can be a row's latest line: Karas's failure notices (escalations), empty setup
 // receipts and rejected lifecycle rewrites carry IDs or nothing. Heartbeat stays its own term so the
 // partial message indexes still match; octet_length avoids reading long bodies.
 const ADMITTED_TRAFFIC = `type <> 'heartbeat'
@@ -183,7 +183,7 @@ const WORKER_ENDED = {
 const CREW_APPROVAL_ROWS = 100
 
 /** Each worker approval's newest report to this party, oldest first: receipts are the chat's
- *  history, so they stay. Only Orca's own stop reports count, never a payload a worker sent itself. */
+ *  history, so they stay. Only Karas's own stop reports count, never a payload a worker sent itself. */
 export function readCrewApprovals(
   db: OrchestrationDb,
   aliases: string[]

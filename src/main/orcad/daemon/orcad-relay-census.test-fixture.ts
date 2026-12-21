@@ -72,7 +72,7 @@ export async function createRelayCensusDaemon(
   protocolVersion = PROTOCOL_VERSION,
   spawnSubprocess?: DaemonServerOptions['spawnSubprocess']
 ) {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-relay-census-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-relay-census-'))
   const listeners = new Set<() => Promise<void>>()
   async function start(launchNonce = randomUUID()) {
     const socketPath = getDaemonSocketPath(dir, protocolVersion)

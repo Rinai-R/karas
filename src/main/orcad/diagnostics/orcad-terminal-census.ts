@@ -23,7 +23,7 @@ import {
   listOrcadRelays
 } from '../daemon/orcad-finished-relays'
 
-export const ORCAD_DAEMON_CENSUS_BUDGET_MS = 5_000
+export const KARASD_DAEMON_CENSUS_BUDGET_MS = 5_000
 
 const UNVERIFIABLE: OrcadTerminalCensus = {
   liveSessions: null,
@@ -70,8 +70,8 @@ async function readInstalledGeneration(
 /** Read every installed generation and the relay-only clients for held newer generations. */
 export async function listOrcadDaemonWork(
   provider: DaemonProvider,
-  deadlineMs = Date.now() + ORCAD_DAEMON_CENSUS_BUDGET_MS,
-  signal = AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)
+  deadlineMs = Date.now() + KARASD_DAEMON_CENSUS_BUDGET_MS,
+  signal = AbortSignal.timeout(KARASD_DAEMON_CENSUS_BUDGET_MS)
 ) {
   if (signal.aborted || Date.now() >= deadlineMs) {
     return null
@@ -179,7 +179,7 @@ export async function collectOrcadTerminalCensus(
 ): Promise<OrcadTerminalCensus> {
   const provider = getDaemonProvider()
   const signal =
-    stopped && AbortSignal.any([stopped, AbortSignal.timeout(ORCAD_DAEMON_CENSUS_BUDGET_MS)])
+    stopped && AbortSignal.any([stopped, AbortSignal.timeout(KARASD_DAEMON_CENSUS_BUDGET_MS)])
   const [work, inProcess] = await Promise.all([
     provider ? listOrcadDaemonWork(provider, undefined, signal) : null,
     countInProcessTerminals().catch(() => null)

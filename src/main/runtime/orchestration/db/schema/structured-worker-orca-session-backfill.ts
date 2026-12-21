@@ -10,7 +10,7 @@ import {
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { currentRunCoordinatorOrcaSessionIdSql } from '../runs/run-coordinator-orca-session'
 
-const CURRENT_COORDINATOR_ORCA_SESSION_ID_SQL = currentRunCoordinatorOrcaSessionIdSql('runs')
+const CURRENT_COORDINATOR_KARAS_SESSION_ID_SQL = currentRunCoordinatorOrcaSessionIdSql('runs')
 
 // GLOB narrows by case-sensitive prefix; canonical identity predicates still decide.
 const HANDLE_GLOB = `${STRUCTURED_WORKER_HANDLE_PREFIX}*`
@@ -24,18 +24,18 @@ const RECORDED_WORKER_SESSIONS_SQL = `
   WHERE terminal_handle GLOB ? AND process_incarnation GLOB ?`
 
 // Partial indexes hold exactly the rows still to backfill, so each open reads those, not every Dispatch.
-const ASSIGNEE_PENDING_SQL = `assignee_orca_session_id IS NULL
+const ASSIGNEE_PENDING_SQL = `assignee_karas_session_id IS NULL
   AND (process_incarnation GLOB '${INCARNATION_GLOB}' OR assignee_handle GLOB '${HANDLE_GLOB}')`
-const CREATOR_PENDING_SQL = `creator_orca_session_id IS NULL AND creator_handle GLOB '${HANDLE_GLOB}'`
+const CREATOR_PENDING_SQL = `creator_karas_session_id IS NULL AND creator_handle GLOB '${HANDLE_GLOB}'`
 
 /** Backfill only unambiguous local non-WSL structured incarnation evidence, never pane identity or a current recorded id.
  * Repeat on every open because rollback writers can omit these columns after the v42 stamp; SQLite keeps
  * the partial indexes current for every writer, old builds included. */
 export function backfillStructuredWorkerOrcaSessionIds(db: Database.Database): void {
   db.exec(`
-    CREATE INDEX IF NOT EXISTS idx_dispatch_assignee_orca_session_backfill
+    CREATE INDEX IF NOT EXISTS idx_dispatch_assignee_karas_session_backfill
       ON dispatch_contexts(id) WHERE ${ASSIGNEE_PENDING_SQL};
-    CREATE INDEX IF NOT EXISTS idx_dispatch_creator_orca_session_backfill
+    CREATE INDEX IF NOT EXISTS idx_dispatch_creator_karas_session_backfill
       ON dispatch_contexts(id) WHERE ${CREATOR_PENDING_SQL};
   `)
   let recordedSessions: Map<string, Set<string>> | undefined
@@ -65,13 +65,13 @@ export function backfillStructuredWorkerOrcaSessionIds(db: Database.Database): v
   const assignees = db
     .prepare(
       `SELECT id, assignee_handle, process_incarnation
-       FROM dispatch_contexts INDEXED BY idx_dispatch_assignee_orca_session_backfill
+       FROM dispatch_contexts INDEXED BY idx_dispatch_assignee_karas_session_backfill
        WHERE ${ASSIGNEE_PENDING_SQL}`
     )
     .all()
   const setAssignee = db.prepare(
-    `UPDATE dispatch_contexts SET assignee_orca_session_id = ?
-     WHERE id = ? AND assignee_orca_session_id IS NULL`
+    `UPDATE dispatch_contexts SET assignee_karas_session_id = ?
+     WHERE id = ? AND assignee_karas_session_id IS NULL`
   )
   for (const row of assignees) {
     const orcaSessionId = orcaSessionIdFor(row.assignee_handle, row.process_incarnation)
@@ -83,13 +83,13 @@ export function backfillStructuredWorkerOrcaSessionIds(db: Database.Database): v
   const creators = db
     .prepare(
       `SELECT id, creator_handle
-       FROM dispatch_contexts INDEXED BY idx_dispatch_creator_orca_session_backfill
+       FROM dispatch_contexts INDEXED BY idx_dispatch_creator_karas_session_backfill
        WHERE ${CREATOR_PENDING_SQL}`
     )
     .all()
   const setCreator = db.prepare(
-    `UPDATE dispatch_contexts SET creator_orca_session_id = ?
-     WHERE id = ? AND creator_orca_session_id IS NULL`
+    `UPDATE dispatch_contexts SET creator_karas_session_id = ?
+     WHERE id = ? AND creator_karas_session_id IS NULL`
   )
   for (const row of creators) {
     const orcaSessionId = orcaSessionIdFor(row.creator_handle, null)
@@ -102,13 +102,13 @@ export function backfillStructuredWorkerOrcaSessionIds(db: Database.Database): v
   const coordinators = db
     .prepare(
       `SELECT id, coordinator_handle FROM runs
-       WHERE ${CURRENT_COORDINATOR_ORCA_SESSION_ID_SQL} IS NULL AND coordinator_handle GLOB ?`
+       WHERE ${CURRENT_COORDINATOR_KARAS_SESSION_ID_SQL} IS NULL AND coordinator_handle GLOB ?`
     )
     .all(HANDLE_GLOB)
   const setCoordinator = db.prepare(
-    `UPDATE runs SET coordinator_orca_session_id = ?,
-       coordinator_orca_session_id_generation = consumer_generation
-     WHERE id = ? AND ${CURRENT_COORDINATOR_ORCA_SESSION_ID_SQL} IS NULL`
+    `UPDATE runs SET coordinator_karas_session_id = ?,
+       coordinator_karas_session_id_generation = consumer_generation
+     WHERE id = ? AND ${CURRENT_COORDINATOR_KARAS_SESSION_ID_SQL} IS NULL`
   )
   for (const row of coordinators) {
     const orcaSessionId = orcaSessionIdFor(row.coordinator_handle, null)

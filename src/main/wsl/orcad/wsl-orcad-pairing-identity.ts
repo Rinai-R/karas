@@ -82,7 +82,7 @@ async function verifyWslOrcadPairing(
   }
   if (identity.verdict === 'unreachable') {
     console.warn(
-      `[wsl] Orca server in ${launch.distro} did not answer its bridge: ${identity.detail}`
+      `[wsl] Karas server in ${launch.distro} did not answer its bridge: ${identity.detail}`
     )
   }
   return pairingOffer
@@ -98,7 +98,7 @@ function servesOtherKey(
   return !served || served !== paired?.publicKeyB64
 }
 
-/** Whether the server behind a WSL bridge is the orcad that published `readiness`. */
+/** Whether the server behind a WSL bridge is the karasd that published `readiness`. */
 export async function verifyWslOrcadIdentity(
   pairingOffer: string,
   readiness: ServeReadiness
@@ -108,5 +108,5 @@ export async function verifyWslOrcadIdentity(
     ? verifyOrcadPairingIdentity(pairedRuntimeConnectionFromOffer(offer), {
         runtimeId: readiness.runtimeId || null
       })
-    : { verdict: 'foreign', detail: 'The Orca server in WSL published an invalid pairing offer.' }
+    : { verdict: 'foreign', detail: 'The Karas server in WSL published an invalid pairing offer.' }
 }

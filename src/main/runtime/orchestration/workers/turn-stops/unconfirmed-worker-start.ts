@@ -45,7 +45,7 @@ export type UnconfirmedWorkerStart =
     }
   | { surface: 'chat' }
 
-/** A start Orca could not see begin is told to its coordinator once; a turn seen later supersedes it. */
+/** A start Karas could not see begin is told to its coordinator once; a turn seen later supersedes it. */
 export function observeUnconfirmedWorkerStart(
   db: OrchestrationDb,
   dispatchId: string,
@@ -54,7 +54,7 @@ export function observeUnconfirmedWorkerStart(
 ): void {
   const dispatch = db.getDispatchContextById(dispatchId)
   const worker = db.getWorkerDispatch(dispatchId)
-  const chat = dispatch?.assignee_orca_session_id
+  const chat = dispatch?.assignee_karas_session_id
   const from =
     chat && isOrcaSessionId(chat)
       ? formatOrcaSessionAddress(canonicalOrcaSessionId(chat))
@@ -102,7 +102,7 @@ export function observeUnconfirmedWorkerStart(
   )
 }
 
-/** A resumed terminal worker whose continue prompt Orca left unsent is told to its coordinator
+/** A resumed terminal worker whose continue prompt Karas left unsent is told to its coordinator
  *  once, with the same advice as a start's; a turn seen later supersedes it. */
 export function observeWithheldRestartContinue(
   db: OrchestrationDb,
@@ -140,7 +140,7 @@ export function observeWithheldRestartContinue(
 }
 
 /** A terminal worker, local or a paired server's, whose mailbox notice stayed in its prompt after
- *  Orca's Enters is told to its coordinator once per notice; a turn seen later supersedes it. */
+ *  Karas's Enters is told to its coordinator once per notice; a turn seen later supersedes it. */
 export function observeHeldMailNotice(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,

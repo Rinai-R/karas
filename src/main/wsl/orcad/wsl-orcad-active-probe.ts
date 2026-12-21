@@ -7,7 +7,7 @@ import type { OrcadRemoteContext } from '../../managed-server/install/orcad-remo
 import { orcadLivenessProbeCommand } from '../../managed-server/install/orcad-remote-launch'
 import { readOrcadReadinessNowCommand } from '../../managed-server/install/orcad-remote-readiness-wait'
 import { execOrcadRemote } from '../../managed-server/install/orcad-remote-runtime-control'
-import { ORCAD_PID_FILENAME } from '../../managed-server/install/orcad-remote-host-support'
+import { KARASD_PID_FILENAME } from '../../managed-server/install/orcad-remote-host-support'
 import { managedOrcadInstallDir } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
   activeOrcadReadinessFromOutput,
@@ -17,16 +17,16 @@ import {
 import { computeLocalOrcadBuildHash } from '../../managed-server/install/orcad-local-build-hash'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { KARASD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 
-const SECTION_END = '__ORCA_WSL_ACTIVE_PROBE_END__'
-const WSL_HOST_LAUNCH = '__ORCA_WSL_HOST_LAUNCH__'
-const OTHER_LAUNCH = '__ORCA_OTHER_LAUNCH__'
+const SECTION_END = '__KARAS_WSL_ACTIVE_PROBE_END__'
+const WSL_HOST_LAUNCH = '__KARAS_WSL_HOST_LAUNCH__'
+const OTHER_LAUNCH = '__KARAS_OTHER_LAUNCH__'
 
 /**
- * How the serving orcad was started: by a WSL host (it carries the marker), some other way
+ * How the serving karasd was started: by a WSL host (it carries the marker), some other way
  * (usually an SSH host pointed at the distro, #43632), or unknown when its environment is unreadable.
  */
 export type WslOrcadLaunchMode = 'wsl-host' | 'other' | 'unknown'
@@ -35,7 +35,7 @@ type WslContext = OrcadRemoteContext<OrcadHostTarget>
 
 function pidFile(context: WslContext, fullVersion: string): string {
   return quotePosixShell(
-    joinRemotePath(context.host, managedOrcadInstallDir(context, fullVersion), ORCAD_PID_FILENAME)
+    joinRemotePath(context.host, managedOrcadInstallDir(context, fullVersion), KARASD_PID_FILENAME)
   )
 }
 
@@ -49,10 +49,10 @@ function pidCommand(context: WslContext, fullVersion: string): string {
  */
 function launchModeCommand(context: WslContext, fullVersion: string): string {
   return (
-    `orcad_lp=$(cat ${pidFile(context, fullVersion)} 2>/dev/null); case "$orcad_lp" in "" | *[!0-9]*) ;; ` +
-    `*) orcad_le=$(tr '\\0' '\\n' 2>/dev/null < "/proc/$orcad_lp/environ"); ` +
-    `if [ -n "$orcad_le" ]; then if printf '%s\\n' "$orcad_le" | ` +
-    `grep -qx ${quotePosixShell(`${ORCAD_WSL_HOST_ENV}=1`)}; then echo ${WSL_HOST_LAUNCH}; ` +
+    `karasd_lp=$(cat ${pidFile(context, fullVersion)} 2>/dev/null); case "$karasd_lp" in "" | *[!0-9]*) ;; ` +
+    `*) karasd_le=$(tr '\\0' '\\n' 2>/dev/null < "/proc/$karasd_lp/environ"); ` +
+    `if [ -n "$karasd_le" ]; then if printf '%s\\n' "$karasd_le" | ` +
+    `grep -qx ${quotePosixShell(`${KARASD_WSL_HOST_ENV}=1`)}; then echo ${WSL_HOST_LAUNCH}; ` +
     `else echo ${OTHER_LAUNCH}; fi; fi;; esac`
   )
 }
@@ -110,7 +110,7 @@ export async function probeWslActiveOrcad(
   if (sections.length !== 3) {
     throw new OrcadActiveReadinessError(
       'unverifiable',
-      `orcad ${fullVersion} process state is unverifiable.`
+      `karasd ${fullVersion} process state is unverifiable.`
     )
   }
   const [liveness = '', readiness = '', pid = ''] = sections

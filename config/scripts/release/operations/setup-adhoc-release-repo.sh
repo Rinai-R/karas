@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Provision stablyai/orca-adhoc for adhoc-mac-build.yml. Keep unlanded branch builds out of main’s hourly feed.
+# Provision Rinai-R/karas-adhoc for adhoc-mac-build.yml. Keep unlanded branch builds out of main’s hourly feed.
 # Reuse hourly’s App credentials; this only widens its installation.
 # Run once after setup-hourly-release-token.sh: bash config/scripts/release/operations/setup-adhoc-release-repo.sh
 set -euo pipefail
 
-ORG="stablyai"
-ADHOC_REPO="$ORG/orca-adhoc"
-MAIN_REPO="$ORG/orca"
-APP_SLUG="orca-hourly-release"
+OWNER="Rinai-R"
+ADHOC_REPO="$OWNER/karas-adhoc"
+MAIN_REPO="Rinai-R/orca"
+APP_SLUG="karas-hourly-release"
 
 fail() {
   echo "error: $*" >&2
@@ -25,7 +25,7 @@ else
   # --add-readme supplies the commit required to create a release tag in a new repo.
   gh repo create "$ADHOC_REPO" \
     --public \
-    --description "Adhoc macOS dev builds of Orca, cut from unlanded branches. Not a source repo." \
+    --description "Adhoc macOS dev builds of Karas, cut from unlanded branches. Not a source repo." \
     --add-readme \
     --disable-issues \
     --disable-wiki ||
@@ -40,8 +40,7 @@ fi
 echo
 echo "Granting $APP_SLUG access to $ADHOC_REPO..."
 
-# Org owners can widen the installation via API; other admins get a 403 and manual instructions.
-INSTALL_ID="$(gh api "orgs/$ORG/installations" --paginate \
+INSTALL_ID="$(gh api "user/installations" --paginate \
   --jq ".installations[] | select(.app_slug == \"$APP_SLUG\") | .id" 2>/dev/null || true)"
 REPO_ID="$(gh api "repos/$ADHOC_REPO" --jq '.id' 2>/dev/null || true)"
 
@@ -57,12 +56,12 @@ if [[ "$GRANTED" != "true" ]]; then
   # Ordinary gh auth tokens cannot query App repository access; use the smoke test rather than claim verification.
   cat <<EOF
 
-Could not do it from here${INSTALL_ID:+ (needs an Organization Owner)}. Do it in the browser:
+Could not do it from here${INSTALL_ID:+}. Do it in the browser:
 
-  1. Open:  https://github.com/organizations/$ORG/settings/installations
+  1. Open:  https://github.com/settings/installations
   2. Configure  ->  $APP_SLUG
   3. Repository access  ->  Only select repositories  ->  add $ADHOC_REPO
-     (keep orca-hourly selected; all dev channels use this one App)
+     (keep karas-hourly selected; all dev channels use this one App)
   4. Save.
 EOF
 fi

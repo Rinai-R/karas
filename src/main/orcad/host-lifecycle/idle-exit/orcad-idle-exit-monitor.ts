@@ -59,7 +59,7 @@ export class OrcadIdleExitMonitor {
     const now = this.now()
     if (blocker) {
       if (this.quietSince !== null || this.blocker !== blocker) {
-        this.log(`[orcad] idle exit waiting: ${blocker}`)
+        this.log(`[karasd] idle exit waiting: ${blocker}`)
       }
       this.quietSince = null
       this.blocker = blocker
@@ -68,7 +68,7 @@ export class OrcadIdleExitMonitor {
     if (this.quietSince === null) {
       this.quietSince = now
       this.blocker = null
-      this.log(`[orcad] idle; stopping after ${this.options.timeoutMs}ms unless a client returns`)
+      this.log(`[karasd] idle; stopping after ${this.options.timeoutMs}ms unless a client returns`)
     }
     const quietSince = Math.max(this.quietSince, this.options.lastClientActivityAt())
     if (now - quietSince < this.options.timeoutMs) {
@@ -110,7 +110,7 @@ export class OrcadIdleExitMonitor {
     this.timer = setTimeout(() => {
       this.timer = null
       void this.check()
-        .catch((error: unknown) => this.log(`[orcad] idle check failed: ${String(error)}`))
+        .catch((error: unknown) => this.log(`[karasd] idle check failed: ${String(error)}`))
         .finally(() => this.schedule())
     }, this.pollMs)
     this.timer.unref?.()

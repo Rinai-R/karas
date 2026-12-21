@@ -24,7 +24,7 @@ import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-
 import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
 
 const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
-export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 256
+export const KARAS_JOURNAL_DISCOVERY_PAGE_SIZE = 256
 
 export function readOrcaJournalDiscoveryRows(args: {
   dbPath: string
@@ -35,7 +35,7 @@ export function readOrcaJournalDiscoveryRows(args: {
   if (!existsSync(args.dbPath)) {
     return { rows: [], issues: [] }
   }
-  const pageSize = Math.max(1, Math.floor(args.pageSize ?? ORCA_JOURNAL_DISCOVERY_PAGE_SIZE))
+  const pageSize = Math.max(1, Math.floor(args.pageSize ?? KARAS_JOURNAL_DISCOVERY_PAGE_SIZE))
   const issues: AiVaultScanIssue[] = []
   try {
     const rows = readOpenCodeDatabase({

@@ -12,7 +12,7 @@ import { WslMappedDrivesSchema } from './wsl-mapped-drive-paths'
 import { isWorkspaceKey } from '../workspace/identity/workspace-scope'
 import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import {
-  MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS,
+  MAX_KARASD_MIGRATION_TERMINAL_RESTORE_HINTS,
   isOrcadMigrationTerminalRestoreHintCwd,
   isOrcadMigrationTerminalRestoreHintPaneKey
 } from '../orcad-migration/orcad-migration-terminal-restore-hints'
@@ -79,7 +79,7 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
           cwd: z.string().refine(isOrcadMigrationTerminalRestoreHintCwd)
         })
       )
-      .max(MAX_ORCAD_MIGRATION_TERMINAL_RESTORE_HINTS)
+      .max(MAX_KARASD_MIGRATION_TERMINAL_RESTORE_HINTS)
       .optional()
       .catch(undefined),
     // Automations the manifest carries disabled (the wire only takes disabled ones) that were on

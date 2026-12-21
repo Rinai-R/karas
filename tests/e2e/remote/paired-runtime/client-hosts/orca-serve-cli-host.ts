@@ -1,7 +1,7 @@
-// Launch the real CLI so runtime selection exercises its orcad default and Electron override/fallback.
+// Launch the real CLI so runtime selection exercises its karasd default and Electron override/fallback.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import { createElectronHomeIsolation } from '../../../desktop/electron-fixtures/electron-home-isolation'
 import { getE2ECompletedOnboardingProfile } from '../../../desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { resolveElectronExecutable } from '../../../desktop/daemon-lifecycle/daemon-generation-runtime-fixture'
@@ -20,7 +20,7 @@ export function isolatedServeProfile(
   launchEnv: NodeJS.ProcessEnv
 ): ReturnType<typeof createElectronHomeIsolation> {
   writeFileSync(
-    path.join(userDataDir, 'orca-data.json'),
+    path.join(userDataDir, 'karas-data.json'),
     `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
   )
   const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
@@ -39,17 +39,17 @@ export function cliServeProfile(parent: string): { userDataDir: string; env: Nod
   // The lock flag makes e2e builds take the profile lock this test reads, as the host helper does.
   const isolation = isolatedServeProfile(userDataDir, {
     NODE_ENV: 'development',
-    ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
-    ORCA_E2E_HEADLESS: '1'
+    KARAS_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
+    KARAS_E2E_HEADLESS: '1'
   })
   return {
     userDataDir,
     env: {
       ...isolation.env,
-      // How `orca serve` from a dev checkout finds its app (config/scripts/orca-dev.mjs).
-      ORCA_APP_EXECUTABLE: resolveElectronExecutable(process.cwd()),
-      ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT: '1',
-      ORCA_USER_DATA_PATH: userDataDir
+      // How `karas serve` from a dev checkout finds its app (config/scripts/karas-dev.mjs).
+      KARAS_APP_EXECUTABLE: resolveElectronExecutable(process.cwd()),
+      KARAS_APP_EXECUTABLE_NEEDS_APP_ROOT: '1',
+      KARAS_USER_DATA_PATH: userDataDir
     }
   }
 }
@@ -118,7 +118,7 @@ export async function startCliServe(
     }
   }
   const serve = await spawnUntilReady({
-    label: 'orca serve',
+    label: 'karas serve',
     program: process.execPath,
     args: [
       path.join(process.cwd(), 'out', 'cli', 'index.js'),
@@ -130,7 +130,7 @@ export async function startCliServe(
       '127.0.0.1'
     ],
     env: { ...profile.env, ...extraEnv },
-    // A first run may fetch and verify the pinned Node before orcad starts.
+    // A first run may fetch and verify the pinned Node before karasd starts.
     timeoutMs: 240_000,
     parseReady: parseReadiness
   }).catch(async (error: unknown) => {
@@ -150,7 +150,7 @@ export async function startCliServe(
   }
 }
 
-/** orcad prints its readiness on one line; Electron `--serve-json` pretty-prints it. */
+/** karasd prints its readiness on one line; Electron `--serve-json` pretty-prints it. */
 function parseReadiness(stdout: string): Record<string, unknown> | null {
   const start = stdout.indexOf('{')
   for (
@@ -173,7 +173,7 @@ function parseReadiness(stdout: string): Record<string, unknown> | null {
 async function killProfileLockHolder(userDataDir: string): Promise<void> {
   let pid: unknown
   try {
-    pid = JSON.parse(readFileSync(path.join(userDataDir, 'orcad.lock'), 'utf8')).pid
+    pid = JSON.parse(readFileSync(path.join(userDataDir, 'karasd.lock'), 'utf8')).pid
   } catch {
     return
   }

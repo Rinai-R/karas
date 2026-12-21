@@ -1,4 +1,4 @@
-/** Daemons outlive orcad swaps; incoming builds can attach only current/previous daemon protocols, matching config/scripts/daemon-protocol-facts.mjs canAttach. */
+/** Daemons outlive karasd swaps; incoming builds can attach only current/previous daemon protocols, matching config/scripts/daemon-protocol-facts.mjs canAttach. */
 import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
   PROTOCOL_VERSION
@@ -10,7 +10,7 @@ export type OrcadDaemonProtocolFacts = {
   previousProtocolVersions: readonly number[]
 }
 
-export const CURRENT_ORCAD_DAEMON_PROTOCOL: OrcadDaemonProtocolFacts = {
+export const CURRENT_KARASD_DAEMON_PROTOCOL: OrcadDaemonProtocolFacts = {
   protocolVersion: PROTOCOL_VERSION,
   previousProtocolVersions: PREVIOUS_DAEMON_PROTOCOL_VERSIONS
 }

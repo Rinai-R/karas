@@ -2,7 +2,7 @@
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import {
-  ORCAD_ACTIVATION_FILENAME,
+  KARASD_ACTIVATION_FILENAME,
   emptyOrcadActivationRecord,
   parseOrcadActivationRecord,
   parseOrcadActivationRecordStrict,
@@ -16,7 +16,7 @@ import {
   writeAtomicOrcadRemoteRecord
 } from '../install/orcad-remote-record-file'
 
-const ORCAD_ACTIVATION_RECORD_MAX_BYTES = 64 * 1024
+const KARASD_ACTIVATION_RECORD_MAX_BYTES = 64 * 1024
 
 type ActivationRecordTarget = {
   conn: OrcadHostTransport
@@ -26,7 +26,7 @@ type ActivationRecordTarget = {
 }
 
 export function orcadActivationPath(host: RemoteHostPlatform, remoteHome: string): string {
-  return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR, ORCAD_ACTIVATION_FILENAME)
+  return joinRemotePath(host, remoteHome, RELAY_REMOTE_DIR, KARASD_ACTIVATION_FILENAME)
 }
 
 async function readActivationRecordState(
@@ -35,7 +35,7 @@ async function readActivationRecordState(
   const read = await readBoundedOrcadRemoteRecord(
     options,
     orcadActivationPath(options.host, options.remoteHome),
-    ORCAD_ACTIVATION_RECORD_MAX_BYTES
+    KARASD_ACTIVATION_RECORD_MAX_BYTES
   )
   return read.state === 'absent' ? read : parseOrcadActivationRecord(read.raw)
 }
@@ -48,7 +48,7 @@ export async function readOrcadActivationRecord(
     return parsed.record
   }
   if (parsed.state === 'unreadable') {
-    throw new Error(`Cannot read this host's orcad activation record: ${parsed.reason}`)
+    throw new Error(`Cannot read this host's karasd activation record: ${parsed.reason}`)
   }
   return emptyOrcadActivationRecord()
 }
@@ -58,7 +58,7 @@ export async function readOrcadActivationRecordStrict(
   options: ActivationRecordTarget
 ): Promise<OrcadActivationRecord> {
   const path = orcadActivationPath(options.host, options.remoteHome)
-  const read = await readBoundedOrcadRemoteRecord(options, path, ORCAD_ACTIVATION_RECORD_MAX_BYTES)
+  const read = await readBoundedOrcadRemoteRecord(options, path, KARASD_ACTIVATION_RECORD_MAX_BYTES)
   if (read.state === 'absent') {
     return emptyOrcadActivationRecord()
   }
@@ -78,7 +78,9 @@ export async function writeOrcadActivationRecord(
 ): Promise<void> {
   const existing = await readActivationRecordState(options)
   if (existing.state === 'unreadable') {
-    throw new Error(`Refusing to overwrite this host's orcad activation record: ${existing.reason}`)
+    throw new Error(
+      `Refusing to overwrite this host's karasd activation record: ${existing.reason}`
+    )
   }
   await writeAtomicOrcadRemoteRecord(
     options,

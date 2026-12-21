@@ -262,8 +262,8 @@ function aggregateBotOrchestrationRows(
     const isBotCreator =
       meta !== undefined &&
       (meta.origin_ref?.startsWith('bot-item:') ||
-        isBotSession(meta.creator_orca_session_id) ||
-        isBotSession(meta.coordinator_orca_session_id))
+        isBotSession(meta.creator_karas_session_id) ||
+        isBotSession(meta.coordinator_karas_session_id))
     entry.hasBotDispatch ||= isBotCreator
     if (startedAt !== undefined) {
       if (entry.createdWorkerStartedAt === null || startedAt > entry.createdWorkerStartedAt) {
@@ -290,8 +290,8 @@ function aggregateBotOrchestrationRows(
     if (meta?.assignee_handle) {
       entry.handles.add(meta.assignee_handle)
     }
-    if (meta?.assignee_orca_session_id && isOrcaSessionId(meta.assignee_orca_session_id)) {
-      entry.handles.add(formatOrcaSessionAddress(meta.assignee_orca_session_id))
+    if (meta?.assignee_karas_session_id && isOrcaSessionId(meta.assignee_karas_session_id)) {
+      entry.handles.add(formatOrcaSessionAddress(meta.assignee_karas_session_id))
     }
   }
   for (const row of raw.worktreeTerminals) {

@@ -704,14 +704,14 @@ describe('Antigravity failed-turn row for a Google API error', () => {
   it('matches refused exact, hyphen, and colon variants without false-matching unrelated prefixes', () => {
     expect(
       isAntigravityUnknownModelIdError(
-        'Unknown model ID: magpie/copilot/claude-opus-4-6:low',
-        'magpie/copilot/claude-opus-4-6'
+        'Unknown model ID: sample-provider/copilot/claude-opus-4-6:low',
+        'sample-provider/copilot/claude-opus-4-6'
       )
     ).toBe(true)
     expect(
       isAntigravityUnknownModelIdError(
-        'Invalid params: Unknown model ID: magpie/copilot/claude-opus-4-6:high.',
-        'magpie/copilot/claude-opus-4-6'
+        'Invalid params: Unknown model ID: sample-provider/copilot/claude-opus-4-6:high.',
+        'sample-provider/copilot/claude-opus-4-6'
       )
     ).toBe(true)
     expect(

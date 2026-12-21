@@ -1,7 +1,7 @@
 /** Keep enough of evicted receipts to answer committed; derive the remaining receipt from its manifest. */
 import { isRecord } from './orcad-migration-manifest-fields'
 
-export const MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS = 4_096
+export const MAX_KARASD_MIGRATION_EVICTED_RECEIPTS = 4_096
 
 export type OrcadMigrationEvictedReceipt = {
   migrationId: string
@@ -31,5 +31,5 @@ export function normalizeOrcadMigrationEvictedReceipts(
       manifestSha256,
       importedAt
     }))
-    .slice(-MAX_ORCAD_MIGRATION_EVICTED_RECEIPTS)
+    .slice(-MAX_KARASD_MIGRATION_EVICTED_RECEIPTS)
 }

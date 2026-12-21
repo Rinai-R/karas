@@ -85,7 +85,7 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
     }
     const { exists: hasFile, hooks: rawYamlHooks } = await readHooksFileAsync(repo.path)
     const hooks = getEffectiveHooksFromConfig(repo, rawYamlHooks)
-    // A create's setup prompt shows the orca.yaml of the ref it checks out; unreadable falls back to the checkout.
+    // A create's setup prompt shows the karas.yaml of the ref it checks out; unreadable falls back to the checkout.
     const created =
       readCreateSourceHooks && options.createSource
         ? await readCreateSourceHooks(options.createSource)
@@ -96,15 +96,15 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
       hasHooksFile: hasFile,
       hooks,
       setupRunPolicy: getEffectiveSetupRunPolicy(repo),
-      source: hasFile ? ('orca.yaml' as const) : hooks ? ('legacy' as const) : null,
+      source: hasFile ? ('karas.yaml' as const) : hooks ? ('legacy' as const) : null,
       // Why: `hooks` drops defaultTabs, so clients gate the setup choice on this instead.
       setupConfig,
-      // Local-only setup runs the user's own script, which needs no orca.yaml trust.
+      // Local-only setup runs the user's own script, which needs no karas.yaml trust.
       setupTrust:
         setupConfig && setupConfig.source !== 'local'
           ? hookTrust(getSetupTrustContent(sharedHooks))
           : undefined,
-      // As desktop's archive prompt: only a shared orca.yaml script needs trust. null tells clients none is needed; older hosts omit it.
+      // As desktop's archive prompt: only a shared karas.yaml script needs trust. null tells clients none is needed; older hosts omit it.
       archiveTrust: archiveTrust(repo, sharedHooks)
     }
   }

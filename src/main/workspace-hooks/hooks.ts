@@ -1,5 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { windowsComSpec } from '@orca/process-host/windows-system-binary'
+import { windowsComSpec } from '@karas/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -25,8 +25,8 @@ import { spawn } from 'node:child_process'
 import {
   forceTerminateProcessTree,
   signalProcessTree
-} from '@orca/process-host/process-tree-termination'
-import { createOutputSink } from '@orca/process-host/bounded-output-sink'
+} from '@karas/process-host/process-tree-termination'
+import { createOutputSink } from '@karas/process-host/bounded-output-sink'
 import { decodeWindowsShellOutput } from '../windows/windows-shell-output-decoding'
 import {
   hookProcessError,
@@ -62,11 +62,11 @@ async function getHookShell(): Promise<string> {
 
 // A UNC drive-mount repo's file opens only through its drive path.
 export function orcaYamlPath(repoPath: string): string {
-  return windowsFsPath(join(repoPath, 'orca.yaml'))
+  return windowsFsPath(join(repoPath, 'karas.yaml'))
 }
 
 export function loadHooks(repoPath: string): OrcaHooks | null {
-  // An offline bridge project's orca.yaml is reached only over 9P (slice 10): it has no hooks now.
+  // An offline bridge project's karas.yaml is reached only over 9P (slice 10): it has no hooks now.
   if (wslBridgeOfflineDistroOfPath(repoPath)) {
     return null
   }
@@ -172,7 +172,7 @@ export async function runHook(
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
   const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
-  // A caller that already resolved the hooks passes them, so orca.yaml is read once.
+  // A caller that already resolved the hooks passes them, so karas.yaml is read once.
   const hooks = options.hooks ?? (await getEffectiveHooksAsync(repo, hooksPath))
   const script = hooks?.scripts[hookName]
 
@@ -184,7 +184,7 @@ export async function runHook(
   const wslInfo = getHookWslContext(cwd, runtimeTarget)
 
   if (wslInfo) {
-    // WSL hooks need Linux paths for ORCA_* values, including Windows UNC paths.
+    // WSL hooks need Linux paths for KARAS_* values, including Windows UNC paths.
     const envVars = getSetupEnvVars(repo, cwd, options.identity)
     const wslEnv: Record<string, string> = {}
     for (const [key, value] of Object.entries(envVars)) {

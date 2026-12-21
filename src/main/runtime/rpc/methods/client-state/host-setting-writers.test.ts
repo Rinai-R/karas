@@ -30,7 +30,7 @@ vi.mock('../../../../claude/agent-view/agent-view-service', () => ({
 let directory: string
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-host-setting-writers-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-host-setting-writers-'))
 })
 
 afterEach(async () => {
@@ -58,13 +58,13 @@ const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
 // What each transport stamps; none of it comes from request params.
 const refused: Record<string, RpcDispatchStreamingOptions> = {
-  "this host's own orca CLI": {},
-  'the orca CLI over a desktop pairing': {
+  "this host's own karas CLI": {},
+  'the karas CLI over a desktop pairing': {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
     clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
   },
-  'the orca CLI over a desktop pairing, also claiming a person': {
+  'the karas CLI over a desktop pairing, also claiming a person': {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
     clientCapabilities: [...person, CLI_AGENT_CALLER_CLIENT_CAPABILITY]
@@ -241,8 +241,8 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
   })
 
   const blocked: Record<string, RpcDispatchStreamingOptions> = {
-    "this host's own orca CLI": {},
-    'the orca CLI over a desktop pairing': {
+    "this host's own karas CLI": {},
+    'the karas CLI over a desktop pairing': {
       callerScope: paired,
       pairedDeviceId: 'desktop-1',
       clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
@@ -309,8 +309,8 @@ it('reports workspaceDir as a host-owned setting and lets only a person update i
   expect(store.getSettings().workspaceDir).toBe(browserDir)
 
   const blocked: Record<string, RpcDispatchStreamingOptions> = {
-    "this host's own orca CLI": {},
-    'the orca CLI over a desktop pairing': {
+    "this host's own karas CLI": {},
+    'the karas CLI over a desktop pairing': {
       callerScope: paired,
       pairedDeviceId: 'desktop-1',
       clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]

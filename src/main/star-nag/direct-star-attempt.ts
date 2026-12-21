@@ -13,8 +13,8 @@ export async function runStarNagDirectStarAttempt(session: StarNagPromptSession)
     return false
   }
   trackStarNagSessionOutcome(session, 'direct_star_succeeded', { mode: 'gh' })
-  // Keep app_starred_orca as cross-surface success; star_nag_outcome only accompanies the prompt funnel.
-  track('app_starred_orca', {
+  // Keep app_starred_karas as cross-surface success; star_nag_outcome only accompanies the prompt funnel.
+  track('app_starred_karas', {
     source: getStarNagAppStarSource(session.source),
     ...getCohortAtEmit()
   })

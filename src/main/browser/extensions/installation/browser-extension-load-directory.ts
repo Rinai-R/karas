@@ -34,7 +34,7 @@ import {
 import { copyPath } from '../../../../shared/copy-path'
 
 /**
- * Orca loads every extension from a folder it owns, so it can add its worker's shim loading, API shim
+ * Karas loads every extension from a folder it owns, so it can add its worker's shim loading, API shim
  * and token without touching the original: store installs in place, unpacked folders from a copy.
  */
 
@@ -63,7 +63,7 @@ export function chromeExtensionIdFromKey(base64Key: string): string {
  */
 function unpackedManifestKey(sourceDirectory: string): string {
   return createHash('sha256')
-    .update(`orca-unpacked:${resolve(sourceDirectory)}`)
+    .update(`karas-unpacked:${resolve(sourceDirectory)}`)
     .digest('base64')
 }
 
@@ -77,8 +77,8 @@ function parseManifest(text: string): Record<string, unknown> {
 
 async function writeAtomically(path: string, content: string | Buffer): Promise<void> {
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(`${path}.orca-tmp`, content)
-  await renameFileWithWindowsRetryAsync(`${path}.orca-tmp`, path)
+  await writeFile(`${path}.karas-tmp`, content)
+  await renameFileWithWindowsRetryAsync(`${path}.karas-tmp`, path)
 }
 
 // Why compare first: rewriting identical files would churn mtimes under a loaded extension.
@@ -90,8 +90,8 @@ async function writeIfChanged(path: string, content: string): Promise<void> {
 }
 
 /**
- * Runs Orca's shim before the extension's worker, which keeps its declared path. A package missing
- * its worker file still loads; the worker fails as it would without Orca.
+ * Runs Karas's shim before the extension's worker, which keeps its declared path. A package missing
+ * its worker file still loads; the worker fails as it would without Karas.
  */
 async function injectWorkerShim(
   directory: string,
@@ -166,24 +166,24 @@ export async function browserExtensionIdForUnpackedFolder(directory: string): Pr
   return chromeExtensionIdFromKey(manifestKey(original, { source: 'unpacked', path: directory }))
 }
 
-// Why: Orca writes these into the package; none of them is meant for web pages.
-const ORCA_PRIVATE_FILES = [
+// Why: Karas writes these into the package; none of them is meant for web pages.
+const KARAS_PRIVATE_FILES = [
   BROWSER_EXTENSION_WORKER_TOKEN_FILE,
   BROWSER_EXTENSION_ORIGINAL_MANIFEST_FILE
 ]
-const ORCA_ROOT_FILES = [
-  ...ORCA_PRIVATE_FILES,
+const KARAS_ROOT_FILES = [
+  ...KARAS_PRIVATE_FILES,
   BROWSER_EXTENSION_WORKER_SHIM_FILE,
   BROWSER_EXTENSION_CONTENT_SCRIPT_FILE
 ]
-const ORCA_GENERATED_FILE_NAMES = new Set([
-  ...ORCA_ROOT_FILES,
+const KARAS_GENERATED_FILE_NAMES = new Set([
+  ...KARAS_ROOT_FILES,
   BROWSER_EXTENSION_ORIGINAL_WORKER_FILE,
   BROWSER_EXTENSION_LEGACY_WORKER_WRAPPER_FILE
 ])
 
 /**
- * Refuses a package that already has a file where Orca writes its own, which would overwrite it.
+ * Refuses a package that already has a file where Karas writes its own, which would overwrite it.
  * Asks the file system rather than comparing names, so every spelling that aliases one counts.
  */
 export async function refuseOrcaFileCollisions(
@@ -202,10 +202,10 @@ export async function refuseOrcaFileCollisions(
         ...(injection.type === 'classic' ? [injection.movedWorkerPath] : [])
       ]
     : []
-  for (const path of [...ORCA_ROOT_FILES, ...workerFiles]) {
+  for (const path of [...KARAS_ROOT_FILES, ...workerFiles]) {
     const target = resolveInsideExtensionDirectory(directory, path)
     if (target && (await stat(target).catch(() => null))) {
-      throw new Error(`Orca can't load this extension: its file ${path} uses a name Orca reserves`)
+      throw new Error(`Cannot load extension: ${path} uses a name Karas reserves`)
     }
   }
 }
@@ -219,9 +219,9 @@ function fileIdentity(path: string): string | null {
   }
 }
 
-/** True for a resource that is one of Orca's private files on disk, whatever its spelling. */
+/** True for a resource that is one of Karas's private files on disk, whatever its spelling. */
 function isPrivateFileOnDisk(directory: string): (resource: string) => boolean {
-  const privateIds = new Set(ORCA_PRIVATE_FILES.map((file) => fileIdentity(join(directory, file))))
+  const privateIds = new Set(KARAS_PRIVATE_FILES.map((file) => fileIdentity(join(directory, file))))
   privateIds.delete(null)
   return (resource) => {
     const target = resolveInsideExtensionDirectory(directory, resource)
@@ -229,12 +229,12 @@ function isPrivateFileOnDisk(directory: string): (resource: string) => boolean {
   }
 }
 
-// Why skip Orca's own files: they appear only after the first load, and listing them would change
+// Why skip Karas's own files: they appear only after the first load, and listing them would change
 // the manifest on the next launch and needlessly re-register the worker.
 async function listPackageFiles(directory: string): Promise<string[]> {
   const entries = await readdir(directory, { recursive: true, withFileTypes: true })
   return entries
-    .filter((entry) => entry.isFile() && !ORCA_GENERATED_FILE_NAMES.has(entry.name))
+    .filter((entry) => entry.isFile() && !KARAS_GENERATED_FILE_NAMES.has(entry.name))
     .map((entry) => relative(directory, join(entry.parentPath, entry.name)).split(sep).join('/'))
 }
 
@@ -308,7 +308,7 @@ const pending = new Map<string, Promise<PreparedBrowserExtensionDirectory>>()
 const preparedThisRun = new Map<string, PreparedBrowserExtensionDirectory>()
 
 /**
- * A folder is prepared once per run (an Orca update, which brings a new shim, is a new run), so a
+ * A folder is prepared once per run (a Karas update, which brings a new shim, is a new run), so a
  * profile reopening later, or a second profile, reuses it. An unpacked copy is never rewritten
  * under a profile running it; `refresh` (Settings › Reload) prepares it again.
  */

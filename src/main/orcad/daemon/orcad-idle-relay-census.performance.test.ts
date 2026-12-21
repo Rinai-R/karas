@@ -319,7 +319,7 @@ it.skipIf(process.platform === 'win32')(
     } finally {
       vi.restoreAllMocks()
       consumer?.disconnect()
-      await discoverNewerProtocolHolds('/no-orca-relay-census-test-endpoint')
+      await discoverNewerProtocolHolds('/no-karas-relay-census-test-endpoint')
       newerDaemonRelayClients()
       await disconnectDaemon()
     }

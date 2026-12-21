@@ -290,7 +290,7 @@ enum { TREE_UNPROVABLE = -2 };
 // reaper_start before it is known: never provable, or not read yet (a startup read failed).
 enum { REAPER_UNPROVEN = -1, REAPER_START_UNREAD = -2 };
 // Inherited by every tool the CLI starts, so one reparented to launchd is still found on macOS.
-#define TREE_TAG_NAME "ORCA_PROVIDER_TREE"
+#define TREE_TAG_NAME "KARAS_PROVIDER_TREE"
 
 // Exact process identities kept sorted, so each lookup is a binary search.
 struct identity {
@@ -522,7 +522,7 @@ static struct proc_row *read_table(size_t *count) {
 
 // launchd names the job a process runs in, and LaunchServices runs every app as a job of its own,
 // so an app a tool opened (open -a) inherits the tag yet names an app job. The watcher's own job is
-// excluded so a tool that inherited Orca's app job name is still reaped.
+// excluded so a tool that inherited Karas's app job name is still reaped.
 #define XPC_SERVICE_ENTRY "XPC_SERVICE_NAME="
 #define XPC_APP_SERVICE_ENTRY XPC_SERVICE_ENTRY "application."
 
@@ -1175,7 +1175,7 @@ static int drop_stale_members(struct tree_scan *scan, const struct proc_row *lea
 }
 
 #if defined(__linux__)
-// Older glibc headers lack the numbers; both are the same on every architecture Orca builds.
+// Older glibc headers lack the numbers; both are the same on every architecture Karas builds.
 #if !defined(SYS_pidfd_open)
 #define SYS_pidfd_open 434
 #endif

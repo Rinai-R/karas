@@ -69,7 +69,7 @@ function snapshot(
 }
 
 it('publishes final room prose while keeping legacy archived answers in context', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-room-final-reply-'))
+  const directory = mkdtempSync(join(tmpdir(), 'karas-room-final-reply-'))
   const db = new OrchestrationDb(join(directory, 'orchestration.db'))
   onTestFinished(() => {
     db.close()

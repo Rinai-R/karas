@@ -29,10 +29,10 @@ import { sendSupportedMigrationRequest } from './orcad-migration-request'
 type OrcadCatalogMigrationOperation = 'abort' | 'commit' | 'stage' | 'state'
 
 const METHOD_BY_OPERATION: Record<OrcadCatalogMigrationOperation, string> = {
-  abort: 'orcad.migration.abortCatalog',
-  commit: 'orcad.migration.commitCatalog',
-  stage: 'orcad.migration.stageCatalog',
-  state: 'orcad.migration.catalogState'
+  abort: 'karasd.migration.abortCatalog',
+  commit: 'karasd.migration.commitCatalog',
+  stage: 'karasd.migration.stageCatalog',
+  state: 'karasd.migration.catalogState'
 }
 
 export function stageRemoteOrcadMigrationCatalog(
@@ -72,7 +72,7 @@ export async function abortRemoteOrcadMigrationCatalog(
   const parsed = parseOrcadMigrationCatalogAbortResult(result, manifest)
   // Older already-absent replies prove no durability, unlike real aborts.
   if (parsed.state === 'absent' && !parsed.aborted && parsed.durableAbsent !== true) {
-    throw new Error('orcad_migration_abort_durability_unverifiable:destination_update_required')
+    throw new Error('karasd_migration_abort_durability_unverifiable:destination_update_required')
   }
   return parsed
 }
@@ -96,7 +96,7 @@ async function request(
 ): Promise<unknown> {
   const pairing = parsePairingCode(pairingCode)
   if (!pairing) {
-    throw new Error('orcad_migration_pairing_code_invalid')
+    throw new Error('karasd_migration_pairing_code_invalid')
   }
   // Preserve exact { manifest } wire shape for blob-free and SSH moves.
   const params = expectedBlobs.length > 0 ? { manifest, expectedBlobs } : { manifest }
@@ -130,7 +130,7 @@ async function request(
         !capabilities.includes(AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY)
       ) {
         throw new Error(
-          'Update Orca on the destination host to keep automation agent launch settings.'
+          'Update Karas on the destination host to keep automation agent launch settings.'
         )
       }
       const unsupported = findUnsupportedMigrationBlobKind(requiredBlobs, capabilities)
@@ -140,7 +140,7 @@ async function request(
     }
   )
   if (!response.ok) {
-    throw new Error(`orcad_migration_${operation}_failed:${response.error.message}`)
+    throw new Error(`karasd_migration_${operation}_failed:${response.error.message}`)
   }
   return response.result
 }

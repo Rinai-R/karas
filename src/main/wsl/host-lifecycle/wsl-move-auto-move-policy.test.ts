@@ -67,7 +67,7 @@ describe('this run’s Stage 2 switch', () => {
   })
 
   it('stays off when the launch environment closed the gate', async () => {
-    vi.stubEnv('ORCA_INTERNAL_WSL_HOSTS', '0')
+    vi.stubEnv('KARAS_INTERNAL_WSL_HOSTS', '0')
     cachePolicy({ autoMoveStage2Hardened: true })
     await configureWslHostsGateFromDisk(userDataPath, '1.2.3', PACKAGED)
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
@@ -100,7 +100,7 @@ describe('this run’s Stage 2 switch', () => {
     expect(wslMoveAutoMovesBridgeProjectsForInstall(INSTALL)).toBe(false)
   })
 
-  it('buckets each install stably, and a percent takes only the installs below it', () => {
+  it('buckets each install karas, and a percent takes only the installs below it', () => {
     const bucket = wslMoveAutoMoveBucket(INSTALL)
     expect(bucket).toBe(wslMoveAutoMoveBucket(INSTALL))
     expect(bucket).toBeGreaterThanOrEqual(0)

@@ -50,7 +50,7 @@ async function launchContinuationsSettled(): Promise<void> {
 }
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-tab-authority-'))
+  root = await mkdtemp(join(tmpdir(), 'karas-tab-authority-'))
   testState.dir = root
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })

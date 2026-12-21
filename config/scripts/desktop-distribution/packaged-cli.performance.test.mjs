@@ -16,14 +16,14 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
   '%s packaged CLI',
   (platform) => {
     function fixture() {
-      const home = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cli-')))
+      const home = realpathSync(mkdtempSync(join(tmpdir(), 'karas-cli-')))
       onTestFinished(() => rmSync(home, { recursive: true, force: true }))
       const mac = platform === 'darwin'
-      const app = join(home, 'Orca.app', 'Contents')
+      const app = join(home, 'Karas.app', 'Contents')
       const resources = join(app, mac ? 'Resources' : 'resources')
-      const name = mac ? 'orca' : 'orca-ide'
+      const name = mac ? 'karas' : 'karas-ide'
       const launcher = join(resources, 'bin', name)
-      const electron = join(app, mac ? 'MacOS/Orca' : 'orca-ide')
+      const electron = join(app, mac ? 'MacOS/Karas' : 'karas-ide')
       const metadata = join(resources, 'app.asar.unpacked/out/package.json')
       for (const file of [launcher, electron, metadata]) {
         mkdirSync(dirname(file), { recursive: true })
@@ -38,8 +38,8 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
           env: {
             HOME: home,
             PATH: process.env.PATH,
-            ORCA_USER_DATA_PATH: custom,
-            ORCA_BACKGROUND_LAUNCH: '1'
+            KARAS_USER_DATA_PATH: custom,
+            KARAS_BACKGROUND_LAUNCH: '1'
           },
           encoding: 'utf8'
         })
@@ -60,16 +60,18 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
       const runtime = join(profile, 'runtime/bun-aot/1.2.3')
       mkdirSync(runtime, { recursive: true })
       writeFileSync(join(runtime, '.cli-enabled'), '1\n')
-      writeFileSync(join(runtime, 'orca-runtime'), `#!/bin/sh\necho "${output}"\n`, { mode: 0o755 })
+      writeFileSync(join(runtime, 'karas-runtime'), `#!/bin/sh\necho "${output}"\n`, {
+        mode: 0o755
+      })
     }
 
-    it('reads the version once and falls back to the capital-Orca runtime', () => {
+    it('reads the version once and falls back to the capital-Karas runtime', () => {
       const { custom, config, run } = fixture()
       mkdirSync(join(custom, 'runtime/bun-aot'), { recursive: true })
-      install(join(config, 'Orca'), '$@')
+      install(join(config, 'Karas'), '$@')
       const { stdout, stderr, status } = run()
       expect(status).toBe(0)
-      expect(stdout.trim()).toBe('--orca-internal-child cli status')
+      expect(stdout.trim()).toBe('--karas-internal-child cli status')
       expect(stderr.match(/read_packaged_version /g)).toHaveLength(1)
     })
 
@@ -83,11 +85,11 @@ describe.skipIf(process.platform === 'win32').each(['darwin', 'linux'])(
 
     it('keeps platform precedence when the default profiles are distinct', ({ skip }) => {
       const { config, run } = fixture()
-      install(join(config, 'orca'), 'lower')
-      if (existsSync(join(config, 'Orca'))) {
+      install(join(config, 'karas'), 'lower')
+      if (existsSync(join(config, 'Karas'))) {
         skip()
       }
-      install(join(config, 'Orca'), 'upper')
+      install(join(config, 'Karas'), 'upper')
       expect(run().stdout.trim()).toBe(platform === 'darwin' ? 'upper' : 'lower')
     })
   }

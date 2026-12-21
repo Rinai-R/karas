@@ -1,8 +1,8 @@
 import { join } from 'node:path'
 
-export const SERVE_UPDATE_HANDOFF_PATH_ENV = 'ORCA_SERVE_UPDATE_HANDOFF_PATH'
+export const SERVE_UPDATE_HANDOFF_PATH_ENV = 'KARAS_SERVE_UPDATE_HANDOFF_PATH'
 // The AppImage a Linux supervisor restarts from once replaced; empty when it watches none.
-export const SERVE_APPIMAGE_RELAUNCH_ENV = 'ORCA_SERVE_APPIMAGE_RELAUNCH'
+export const SERVE_APPIMAGE_RELAUNCH_ENV = 'KARAS_SERVE_APPIMAGE_RELAUNCH'
 export const SERVE_UPDATE_HANDOFF_FILE = 'serve-update-handoff.json'
 
 export type ServeUpdateHandoffState =
@@ -31,7 +31,7 @@ export type ServeUpdateHandoffState =
     }
 
 export type ServeSupervisorMessage = {
-  type: 'orca:serve-ready'
+  type: 'karas:serve-ready'
   version: string
   runtimeId: string
 }
@@ -69,7 +69,7 @@ export function parseServeSupervisorMessage(value: unknown): ServeSupervisorMess
   }
   const message = value as Record<string, unknown>
   if (
-    message.type !== 'orca:serve-ready' ||
+    message.type !== 'karas:serve-ready' ||
     typeof message.version !== 'string' ||
     message.version.length === 0 ||
     typeof message.runtimeId !== 'string' ||

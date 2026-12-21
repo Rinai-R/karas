@@ -100,7 +100,7 @@ export function useDocumentAppearance(): void {
   )
   useEffect(() => {
     document.documentElement.style.setProperty(
-      '--orca-window-surface-opacity',
+      '--karas-window-surface-opacity',
       String(surfaceOpacity)
     )
     // Keep custom transparency, but give the stock terminal's translucent preset a solid chat page.
@@ -111,7 +111,7 @@ export function useDocumentAppearance(): void {
   }, [blurVibrancy])
   useEffect(() => {
     const root = document.documentElement
-    root.style.setProperty('--orca-window-chrome-opacity', String(chromeOpacity))
+    root.style.setProperty('--karas-window-chrome-opacity', String(chromeOpacity))
     if (chromeTranslucent && chromeOpacity < 1) {
       root.dataset.windowChromeTranslucent = 'true'
     } else {

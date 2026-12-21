@@ -55,7 +55,7 @@ describe('failed processless start', () => {
   let root: string
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-failed-create-refusal-'))
+    root = await mkdtemp(join(tmpdir(), 'karas-failed-create-refusal-'))
   })
 
   afterEach(async () => {

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const session = '11111111-1111-4111-8111-111111111111'
-const party = `orca_session_id:${session}`
+const party = `karas_session_id:${session}`
 let db: OrchestrationDb
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
@@ -35,7 +35,7 @@ function worker() {
     }
   })
   db.db
-    .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
+    .prepare('UPDATE dispatch_contexts SET creator_karas_session_id = ? WHERE id = ?')
     .run(session, dispatch.id)
   return dispatch.id
 }
@@ -333,7 +333,7 @@ describe('worker dock lifecycle projection', () => {
   })
 
   it('shares 200 durable failure acknowledgments across reopen and another paired client', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'orca-dock-'))
+    const directory = mkdtempSync(join(tmpdir(), 'karas-dock-'))
     db.close()
     db = new OrchestrationDb(join(directory, 'orchestration.db'))
     let other: OrchestrationDb | undefined

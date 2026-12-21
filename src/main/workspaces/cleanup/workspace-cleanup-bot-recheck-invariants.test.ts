@@ -105,8 +105,8 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     const effects = JSON.stringify([{ kind: 'worktree', id: worktreeId, action: 'created_child' }])
     db.db
       .prepare(
-        `INSERT INTO runs (id, objective, coordinator_orca_session_id)
-         VALUES ('run-bot', 'bot', 'orca-bot'), ('run-human', 'human', 'orca-human')`
+        `INSERT INTO runs (id, objective, coordinator_karas_session_id)
+         VALUES ('run-bot', 'bot', 'karas-bot'), ('run-human', 'human', 'karas-human')`
       )
       .run()
     db.db
@@ -347,7 +347,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
     expect(ancestorKeys.has('/wt-deep')).toBe(true)
     expect(ancestorKeys.has('/wt-shallow')).toBe(true)
 
-    const dir = mkdtempSync(join(tmpdir(), 'orca-deep-file-hold-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-deep-file-hold-'))
     const botItemsStore = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
     const db = (botItemsStore as unknown as { db: Database }).db
@@ -524,7 +524,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
 
     // 4. An unrecorded scheduled pass still notifies when report() observed running: true, without persisting history,
     //    and a late report() queued right as the run finishes never returns running: true without a notification.
-    const historyDir = mkdtempSync(join(tmpdir(), 'orca-unrecorded-notify-'))
+    const historyDir = mkdtempSync(join(tmpdir(), 'karas-unrecorded-notify-'))
     openDbs.push({ close: () => rmSync(historyDir, { recursive: true, force: true }) })
     let releasePs!: () => void
     const psGate = new Promise<void>((resolve) => {
@@ -600,7 +600,7 @@ describe('bot worktree auto-cleanup recheck and freshness invariants', () => {
   })
 
   it('scopes preview repoOverride to one repo, folder siblings, and bot PR backfill without mutating saved policy', async () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-cleanup-override-')))
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'karas-cleanup-override-')))
     const g = (cwd: string, ...a: string[]) =>
       execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@e', ...a], { cwd })
     // Why: the scan ids worktrees by Git's checkout spelling (C:/… under Git for Windows), not node:path's.

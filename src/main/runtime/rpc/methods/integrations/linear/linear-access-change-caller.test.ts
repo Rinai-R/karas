@@ -17,12 +17,12 @@ const writes = [
 ] as const
 // What each transport stamps; none of it comes from request params.
 const refused: Record<string, RpcDispatchStreamingOptions> = {
-  'the orca CLI over a pairing': {
+  'the karas CLI over a pairing': {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
     clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
   },
-  'the orca CLI over a pairing, also claiming a person': {
+  'the karas CLI over a pairing, also claiming a person': {
     callerScope: paired,
     pairedDeviceId: 'desktop-1',
     clientCapabilities: [...person, CLI_AGENT_CALLER_CLIENT_CAPABILITY]
@@ -39,7 +39,7 @@ const allowed: Record<string, RpcDispatchStreamingOptions> = {
     pairedDeviceId: 'desktop-1',
     clientCapabilities: person
   },
-  "this host's own orca CLI": {}
+  "this host's own karas CLI": {}
 }
 
 it('refuses Linear access changes only from a CLI calling over a pairing', async () => {

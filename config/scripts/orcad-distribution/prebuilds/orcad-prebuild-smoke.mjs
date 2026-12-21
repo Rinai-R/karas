@@ -12,12 +12,12 @@ import {
   slotNeedsTerminalHost
 } from './orcad-prebuild-slot-contents.mjs'
 import {
-  ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_FILENAME,
-  ORCAD_TERMINAL_HOST_SLOT_FILE
+  KARASD_PROVIDER_EXEC_SLOT_FILE,
+  KARASD_TERMINAL_HOST_FILENAME,
+  KARASD_TERMINAL_HOST_SLOT_FILE
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
-import { runProcessSync } from '@orca/process-host'
+import { runProcessSync } from '@karas/process-host'
 
 const require = createRequire(import.meta.url)
 
@@ -49,10 +49,10 @@ function compatAddonPaths(slot, nodePtyDir) {
 export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
   const problems = findSlotProblems(readManifest(prebuildsDir), prebuildsDir, [slot])
   if (problems.length > 0) {
-    throw new Error(`[orcad-prebuilds] cannot smoke ${slot}: ${problems.join('; ')}`)
+    throw new Error(`[karasd-prebuilds] cannot smoke ${slot}: ${problems.join('; ')}`)
   }
   const node = await ensurePinnedNodeExecutable({ target: slot })
-  const stageDir = join(prebuildsDir, '..', 'orcad-prebuild-smoke', slot)
+  const stageDir = join(prebuildsDir, '..', 'karasd-prebuild-smoke', slot)
   const nodePtyDir = stageSmokeNodePty({
     slotDir: join(prebuildsDir, slot),
     stageDir
@@ -71,20 +71,20 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
   process.stderr.write(result.stderr)
   if (result.code !== 0) {
     throw new Error(
-      `[orcad-prebuilds] ${slot} smoke failed under pinned Node ${NODE_RUNTIME_PIN.version} (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
+      `[karasd-prebuilds] ${slot} smoke failed under pinned Node ${NODE_RUNTIME_PIN.version} (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
     )
   }
   if (slotNeedsProviderExec(slot)) {
-    smokeProviderExec(slot, join(prebuildsDir, slot, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/')))
+    smokeProviderExec(slot, join(prebuildsDir, slot, ...KARASD_PROVIDER_EXEC_SLOT_FILE.split('/')))
   }
   if (slotNeedsTerminalHost(slot)) {
     smokeTerminalHost(
-      join(prebuildsDir, slot, ...ORCAD_TERMINAL_HOST_SLOT_FILE.split('/')),
+      join(prebuildsDir, slot, ...KARASD_TERMINAL_HOST_SLOT_FILE.split('/')),
       stageDir
     )
   }
   console.log(
-    `[orcad-prebuilds] ${slot} loads and spawns under pinned Node ${NODE_RUNTIME_PIN.version}`
+    `[karasd-prebuilds] ${slot} loads and spawns under pinned Node ${NODE_RUNTIME_PIN.version}`
   )
 }
 
@@ -92,7 +92,7 @@ function smokeTerminalHost(source, stageDir) {
   const {
     verifyPackagedRustTerminalHostBoots
   } = require('../../desktop-distribution/runtime-verification/verify-packaged-rust-terminal-host.cjs')
-  const staged = join(stageDir, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+  const staged = join(stageDir, ...KARASD_TERMINAL_HOST_FILENAME.split('/'))
   mkdirSync(dirname(staged), { recursive: true })
   cpSync(source, staged)
   chmodSync(staged, 0o755)
@@ -105,7 +105,7 @@ function smokeProviderExec(slot, helper) {
   const result = runProcessSync({ program: helper, args: [], timeoutMs: 10_000 })
   if (result.code !== 64) {
     throw new Error(
-      `[orcad-prebuilds] ${slot} provider exec helper did not run (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
+      `[karasd-prebuilds] ${slot} provider exec helper did not run (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
     )
   }
 }

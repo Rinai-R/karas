@@ -28,7 +28,7 @@ import { createStructuredMailboxPointerHost } from '../../mailbox/structured-poi
 // Issue 63100: a bot chat holding other agents' mail when the app quit gets it after the restart,
 // unless its owner stopped or closed it, its workspace sleeps, or the quit cut its turn.
 const SESSION = testOrcaSessionId('6a7b8c9d-1e2f-4a3b-8c4d-5e6f7a8b9c0d')
-const MAILBOX = `orca_session_id:${SESSION}`
+const MAILBOX = `karas_session_id:${SESSION}`
 
 let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
@@ -99,7 +99,7 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
       getMessageWaiters: () => undefined,
       resolveStructuredTarget: (handle) =>
         handle === MAILBOX ? { sessionId: SESSION, dispatchId: null } : null,
-      getCliCommand: () => 'orca',
+      getCliCommand: () => 'karas',
       senderSnapshot: () => ({ name: 'Other bot', agent: null }),
       host: createStructuredMailboxPointerHost()
     })

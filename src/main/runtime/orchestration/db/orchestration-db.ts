@@ -226,7 +226,7 @@ class OrchestrationDbCore {
       const db = this as unknown as OrchestrationDb
       const sessions = new Set<string>()
       for (const id of changed) {
-        const sessionId = db.getDispatchContextById(id)?.creator_orca_session_id
+        const sessionId = db.getDispatchContextById(id)?.creator_karas_session_id
         if (sessionId) {
           sessions.add(sessionId)
         }

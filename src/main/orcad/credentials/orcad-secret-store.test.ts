@@ -40,7 +40,7 @@ describe('createOrcadSecretStore', () => {
   let keyDir: string
 
   beforeEach(() => {
-    keyDir = mkdtempSync(join(tmpdir(), 'orcad-secret-store-'))
+    keyDir = mkdtempSync(join(tmpdir(), 'karasd-secret-store-'))
   })
 
   afterEach(() => {
@@ -154,7 +154,7 @@ describe('createOrcadSecretStore', () => {
     const store = createOrcadSecretStore()
     const ready = await store.prepare({
       keyDir,
-      userDataPath: '/tmp/orcad-smoke-profile',
+      userDataPath: '/tmp/karasd-smoke-profile',
       env: {},
       legacyKeyring: null,
       machineIdentity: () => MACHINE_A

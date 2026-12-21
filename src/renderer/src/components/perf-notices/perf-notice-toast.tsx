@@ -16,7 +16,7 @@ import { setPerfNoticeOff } from './perf-notice-opt-out'
 export type PerfNotice =
   | { id: 'hidden-browser-tabs'; count: number; hours: number }
   | { id: 'disk-almost-full'; freeBytes: number }
-  | ({ id: 'orca-chat-history' } & OldOrcaChatsPreview)
+  | ({ id: 'karas-chat-history' } & OldOrcaChatsPreview)
 
 type Copy = {
   title: string
@@ -85,7 +85,7 @@ function copyFor(notice: PerfNotice): Copy {
         }
       }
     }
-    case 'orca-chat-history':
+    case 'karas-chat-history':
       return {
         title: translate(
           'perfNotices.orcaChatHistory.deletedWorkspacesTitle',
@@ -100,7 +100,7 @@ function copyFor(notice: PerfNotice): Copy {
           label: translate('perfNotices.orcaChatHistory.freeUpSpace', 'Free up space'),
           onClick: (event) => {
             event.preventDefault()
-            useAppStore.getState().openModal('delete-old-orca-chats', {
+            useAppStore.getState().openModal('delete-old-karas-chats', {
               previewId: notice.previewId,
               chats: notice.chats,
               bytes: notice.bytes
@@ -128,7 +128,7 @@ export function showPerfNotice(notice: PerfNotice, now: number): void {
     classNames: TRAILING_ACTIONS_CLASS_NAMES,
     action: copy.action,
     cancel:
-      id === 'orca-chat-history' || id === 'disk-almost-full'
+      id === 'karas-chat-history' || id === 'disk-almost-full'
         ? undefined
         : {
             label: translate('perfNotices.dontShowAgain', "Don't show again"),

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { ElectronSidecarTabRegistry } from './electron-sidecar-tab-registry'
 
-it('reports the worktree orcad tracks for sidecar tabs, popups and profile results', () => {
+it('reports the worktree karasd tracks for sidecar tabs, popups and profile results', () => {
   const tabs = new ElectronSidecarTabRegistry()
   tabs.register('sidecar-page', 'public-page', 'workspace-a')
 

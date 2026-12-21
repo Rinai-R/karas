@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 
 import {
-  ORCAD_MIGRATION_MANIFEST_VERSION,
+  KARASD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
 } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 
@@ -11,7 +11,7 @@ import type {
 } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 
 import {
-  ORCAD_MIGRATION_BLOB_KIND_CONTRACTS,
+  KARASD_MIGRATION_BLOB_KIND_CONTRACTS,
   type OrcadMigrationBlobDescriptor
 } from '../../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 
@@ -26,13 +26,13 @@ import type { Store } from '../../../loading-store/store'
 import { collectOrcadMigrationSourceCatalog } from './orcad-source-catalog'
 import { computeOrcadMigrationManifestSha256 } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import {
-  IDENTITY_ORCAD_MIGRATION_PATH_REWRITER,
+  IDENTITY_KARASD_MIGRATION_PATH_REWRITER,
   rewriteOrcadMigrationPayloadPaths,
   type OrcadMigrationPathRewriter
 } from '../../path-rewrite/orcad-migration-path-rewrite'
 
 import {
-  ORCAD_MIGRATION_MANIFEST_TOO_LARGE,
+  KARASD_MIGRATION_MANIFEST_TOO_LARGE,
   describeOversizedOrcadMigrationPayload
 } from '../../../../managed-server/migration/catalog/orcad-migration-payload-capacity'
 
@@ -86,7 +86,7 @@ export function exportOrcadMigrationManifest(
   target: SshTarget,
   options: OrcadMigrationManifestExportOptions = {}
 ): OrcadMigrationManifestExport {
-  const rewrite = options.rewrite ?? IDENTITY_ORCAD_MIGRATION_PATH_REWRITER
+  const rewrite = options.rewrite ?? IDENTITY_KARASD_MIGRATION_PATH_REWRITER
   const collected = restrictCatalog(
     collectOrcadMigrationSourceCatalog(store, target),
     options.onlyCatalog
@@ -117,7 +117,7 @@ export function exportOrcadMigrationManifest(
     ? { payload: rewritten, runHistory: null }
     : moveAutomationRunsToBlob(rewritten)
   const unsigned = {
-    version: ORCAD_MIGRATION_MANIFEST_VERSION,
+    version: KARASD_MIGRATION_MANIFEST_VERSION,
     migrationId: options.migrationId ?? randomUUID(),
     createdAt: (options.now ?? (() => new Date()))().toISOString(),
     source,
@@ -142,7 +142,7 @@ export function exportOrcadMigrationManifest(
       blobs: runHistory ? [runHistory] : []
     }
   } catch (error) {
-    if (error instanceof Error && error.message === ORCAD_MIGRATION_MANIFEST_TOO_LARGE) {
+    if (error instanceof Error && error.message === KARASD_MIGRATION_MANIFEST_TOO_LARGE) {
       throw new Error(describeOversizedOrcadMigrationPayload(payload))
     }
     throw error
@@ -163,14 +163,14 @@ function moveAutomationRunsToBlob(payload: OrcadMigrationCatalogPayload): {
     serializeOrcadMigrationAutomationRunHistory(JSON.parse(JSON.stringify(automationRuns))),
     'utf8'
   )
-  const maxBytes = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['automation-run-history'].maxBytes
+  const maxBytes = KARASD_MIGRATION_BLOB_KIND_CONTRACTS['automation-run-history'].maxBytes
   if (bytes.length > maxBytes) {
     throw new Error(
-      `This SSH host's automation run history is too large to move to its Orca server ` +
+      `This SSH host's automation run history is too large to move to its Karas server ` +
         `(${formatFileSize(bytes.length, 'up')}, limit ${formatFileSize(maxBytes, 'down')}). ` +
         `Delete automations you no longer need from this host's projects; their run history goes ` +
         `with them. Then reconnect. ` +
-        `(orcad_migration_automation_run_history_too_large)`
+        `(karasd_migration_automation_run_history_too_large)`
     )
   }
   const ref = { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length }

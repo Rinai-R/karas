@@ -42,7 +42,7 @@ function freshHistory(): RunHistory {
   return { run: dispatchedRun(), results: [] }
 }
 
-/** One Orca process: its window graph, its view of the agent's status, and the run history it writes. */
+/** One Karas process: its window graph, its view of the agent's status, and the run history it writes. */
 function startOrca(history: RunHistory) {
   let graphAvailable = true
   let quitting = false
@@ -105,7 +105,7 @@ function startOrca(history: RunHistory) {
 
 const settle = () => vi.runAllTimersAsync()
 
-describe('AutomationRunCompletionWatcher across an Orca quit', () => {
+describe('AutomationRunCompletionWatcher across a Karas quit', () => {
   beforeEach(() => {
     vi.useFakeTimers()
   })
@@ -134,25 +134,25 @@ describe('AutomationRunCompletionWatcher across an Orca quit', () => {
 
   it('leaves a run watched when the native update install closes the window long before will-quit', async () => {
     const history = freshHistory()
-    const orca = startOrca(history)
-    orca.watcher.watch(history.run)
+    const karas = startOrca(history)
+    karas.watcher.watch(history.run)
     await settle()
 
-    orca.startNativeUpdateInstall()
-    await orca.closeWindow()
+    karas.startNativeUpdateInstall()
+    await karas.closeWindow()
     await settle()
-    orca.watcher.dispose()
+    karas.watcher.dispose()
     expect(history.results).toEqual([])
     expect(history.run.status).toBe('dispatched')
   })
 
   it('fails a run whose wait broke with no quit under way', async () => {
     const history = freshHistory()
-    const orca = startOrca(history)
-    orca.watcher.watch(history.run)
+    const karas = startOrca(history)
+    karas.watcher.watch(history.run)
     await settle()
 
-    await orca.closeWindow()
+    await karas.closeWindow()
     await settle()
     expect(history.results.map((result) => result.status)).toEqual(['dispatch_failed'])
   })

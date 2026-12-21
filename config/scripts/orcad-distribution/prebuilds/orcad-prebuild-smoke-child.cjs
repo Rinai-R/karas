@@ -21,7 +21,7 @@ if (process.platform === 'win32') {
   loadNativeModule('conpty_console_list')
 }
 
-const token = 'orca-prebuild-smoke-ok'
+const token = 'karas-prebuild-smoke-ok'
 
 function smokeSpawn(backend, windowsOptions) {
   return new Promise((resolve) => {

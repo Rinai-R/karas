@@ -345,7 +345,7 @@ describe('provider relay exit and inherited pipe lifetime', () => {
   it('detaches SuspendedJobChild socket close listeners without destroying open inherited sockets', async () => {
     const pipePrefix =
       process.platform === 'win32'
-        ? `\\\\.\\pipe\\orca-test-suspended-${process.pid}-${randomUUID()}`
+        ? `\\\\.\\pipe\\karas-test-suspended-${process.pid}-${randomUUID()}`
         : join(dir, 'suspended')
     const servers = await Promise.all(
       [0, 1, 2].map(async (slot) => {

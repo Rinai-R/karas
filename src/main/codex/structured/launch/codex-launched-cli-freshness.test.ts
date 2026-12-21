@@ -12,10 +12,10 @@ import {
 
 const cleanups: (() => Promise<void>)[] = []
 afterEach(() => Promise.all(cleanups.splice(0).map((fn) => fn())))
-const ua = (version: string) => ({ userAgent: `orca_desktop/${version} (Windows 11; x86_64)` })
+const ua = (version: string) => ({ userAgent: `karas_desktop/${version} (Windows 11; x86_64)` })
 const re = (sessionId: string, relayId: string) => ({ sessionId, reattached: true, relayId })
 async function makeHarness(initialDisk: string | null) {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-codex-freshness-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-codex-freshness-'))
   cleanups.push(() => rm(dir, { recursive: true, force: true }))
   const bin = join(dir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
   await writeFile(bin, '#!/usr/bin/env node\n', { mode: 0o755 })

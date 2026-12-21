@@ -169,7 +169,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
   let traceRecords: TraceRecord[]
 
   beforeEach(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'orca-window-write-gate-'))
+    tempDir = mkdtempSync(join(tmpdir(), 'karas-window-write-gate-'))
     testState.dir = tempDir
     ipcHandlers.clear()
     resetAppWindowRegistryForTests()

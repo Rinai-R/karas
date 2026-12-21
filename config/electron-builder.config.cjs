@@ -152,27 +152,27 @@ const { generateNodeCompileCache } = require('./scripts/generate-node-compile-ca
 const WINDOWS_RELEASE_PUBLISHER_NAMES = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
-const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
-const isMacAdhoc = process.env.ORCA_MAC_ADHOC === '1'
+const isMacHourly = process.env.KARAS_MAC_HOURLY === '1'
+const isMacAdhoc = process.env.KARAS_MAC_ADHOC === '1'
 // Keep Windows/Linux dev flags separate: mac flags enable hardened runtime/notarization/global signing, which would demand an unavailable cert.
-const isWinHourly = process.env.ORCA_WIN_HOURLY === '1'
-const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
+const isWinHourly = process.env.KARAS_WIN_HOURLY === '1'
+const isWinAdhoc = process.env.KARAS_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinAdhoc
-const isLinuxHourly = process.env.ORCA_LINUX_HOURLY === '1'
-const isLinuxAdhoc = process.env.ORCA_LINUX_ADHOC === '1'
+const isLinuxHourly = process.env.KARAS_LINUX_HOURLY === '1'
+const isLinuxAdhoc = process.env.KARAS_LINUX_ADHOC === '1'
 const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
-const isMacRelease = process.env.ORCA_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
-const isLinuxArm64Release = process.env.ORCA_LINUX_ARM64_RELEASE === '1'
+const isMacRelease = process.env.KARAS_MAC_RELEASE === '1' || isMacHourly || isMacAdhoc
+const isLinuxArm64Release = process.env.KARAS_LINUX_ARM64_RELEASE === '1'
 const localBuildVersion =
   isMacRelease || isWinDevChannel || isLinuxDevChannel
     ? undefined
-    : process.env.ORCA_LOCAL_BUILD_VERSION
+    : process.env.KARAS_LOCAL_BUILD_VERSION
 const isHourlyChannel = isMacHourly || isWinHourly || isLinuxHourly
 const isAdhocChannel = isMacAdhoc || isWinAdhoc || isLinuxAdhoc
 const devChannelBuildVersion = isHourlyChannel
-  ? process.env.ORCA_HOURLY_BUILD_VERSION
+  ? process.env.KARAS_HOURLY_BUILD_VERSION
   : isAdhocChannel
-    ? process.env.ORCA_ADHOC_BUILD_VERSION
+    ? process.env.KARAS_ADHOC_BUILD_VERSION
     : undefined
 const rootPackageVersion = JSON.parse(
   readFileSync(join(__dirname, '..', 'package.json'), 'utf8')
@@ -182,11 +182,11 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
   versionOverride: devChannelBuildVersion ?? localBuildVersion,
   packageVersion: rootPackageVersion,
   isWindowsBuild,
-  windowsSigningProvider: process.env.ORCA_WINDOWS_SIGNING_PROVIDER
+  windowsSigningProvider: process.env.KARAS_WINDOWS_SIGNING_PROVIDER
 })
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
-const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
-const appId = 'com.stablyai.orca'
+const devChannelRepo = isHourlyChannel ? 'karas-hourly' : isAdhocChannel ? 'karas-adhoc' : null
+const appId = 'dev.karas.desktop'
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -216,7 +216,7 @@ const bundledPluginResources = {
   from: 'resources/plugins/launch',
   to: 'plugins/launch'
 }
-// electron-builder always drops `*.d.ts` from app files, so `orca plugin types` reads these copies.
+// electron-builder always drops `*.d.ts` from app files, so `karas plugin types` reads these copies.
 const pluginAuthorTypingsResources = {
   from: 'resources/plugins',
   to: 'plugins',
@@ -230,20 +230,20 @@ const emojiShortcodeDatasetResource = {
 }
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
-const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
-const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
+const orcaSidecarBuildDir = 'native/karas-sidecar/.build'
+const orcaTerminalHostBuildDir = 'native/karas-terminal-host/.build'
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
     {
       from: `${orcaSidecarBuildDir}/${platform}-\${arch}`,
       to: 'bin',
-      filter: [`orca-sidecar${exe}`]
+      filter: [`karas-sidecar${exe}`]
     },
     {
       from: `${orcaTerminalHostBuildDir}/${platform}-\${arch}`,
       to: 'bin',
-      filter: [`orca-terminal-host${exe}`]
+      filter: [`karas-terminal-host${exe}`]
     }
   ]
 }
@@ -266,7 +266,7 @@ const commonExtraResources = [
   emojiShortcodeDatasetResource
 ]
 // electron-builder replaces these defaults when `depends` is configured; retain
-// Electron's loader requirements alongside Orca's headless-host dependencies.
+// Electron's loader requirements alongside Karas's headless-host dependencies.
 const debElectronRuntimeDependencies = [
   'libgtk-3-0',
   'libnotify4',
@@ -313,44 +313,44 @@ const windowsRuntimeResources = existsSync(
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
 const macUsageDescriptions = {
   NSAppleEventsUsageDescription:
-    'Orca allows terminal-launched developer tools to automate local apps when you request it.',
+    'Karas allows terminal-launched developer tools to automate local apps when you request it.',
   NSBluetoothAlwaysUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
+    'Karas allows terminal-launched developer tools to access Bluetooth devices when you request it.',
   NSBluetoothPeripheralUsageDescription:
-    'Orca allows terminal-launched developer tools to access Bluetooth devices when you request it.',
+    'Karas allows terminal-launched developer tools to access Bluetooth devices when you request it.',
   NSCalendarsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
+    'Karas allows terminal-launched developer tools to access your calendars when you request it.',
   NSCalendarsFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your calendars when you request it.',
+    'Karas allows terminal-launched developer tools to access your calendars when you request it.',
   NSCameraUsageDescription: "Application requests access to the device's camera.",
   NSContactsUsageDescription:
-    'Orca allows terminal-launched developer tools to access your contacts when you request it.',
+    'Karas allows terminal-launched developer tools to access your contacts when you request it.',
   NSLocationUsageDescription:
-    'Orca allows terminal-launched developer tools to access location when you request it.',
+    'Karas allows terminal-launched developer tools to access location when you request it.',
   NSLocalNetworkUsageDescription:
-    'Orca allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
+    'Karas allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
   NSRemindersUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
+    'Karas allows terminal-launched developer tools to access your reminders when you request it.',
   NSRemindersFullAccessUsageDescription:
-    'Orca allows terminal-launched developer tools to access your reminders when you request it.',
+    'Karas allows terminal-launched developer tools to access your reminders when you request it.',
   NSAudioCaptureUsageDescription:
-    'Orca allows terminal-launched developer tools to capture desktop audio when you request it.',
+    'Karas allows terminal-launched developer tools to capture desktop audio when you request it.',
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
   ...MACOS_FOLDER_USAGE_DESCRIPTIONS
 }
 // Developer ID team that signs every release-channel mac build.
-const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
+const KARAS_MAC_TEAM_ID = '6CX3WHS9HZ'
 
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Orca',
-  protocols: [{ name: 'Orca', schemes: ['orca'] }],
+  productName: 'Karas',
+  protocols: [{ name: 'Karas', schemes: ['karas'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
-  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
-  // so Orca.exe stays byte-identical across patch releases and hits the signed PE cache.
+  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Karas.exe
+  // so Karas.exe stays byte-identical across patch releases and hits the signed PE cache.
   // Re-enable once Windows signing moves to Azure Artifact Signing.
   // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
   ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
@@ -362,11 +362,11 @@ module.exports = {
     '!**/.vscode/*',
     // Repo inputs already bundled/copied through extraResources would bloat app.asar.
     '!src{,/**/*}',
-    '!out/orcad{,/**/*}',
+    '!out/karasd{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
-    '!out/orcad-*{,/**/*}',
-    '!out/.orcad-*{,/**/*}',
-    // Why: the pinned Node a local orcad build references (~120 MB) and its download cache.
+    '!out/karasd-*{,/**/*}',
+    '!out/.karasd-*{,/**/*}',
+    // Why: the pinned Node a local karasd build references (~120 MB) and its download cache.
     '!out/runtimes{,/**/*}',
     '!out/node-runtime-cache{,/**/*}',
     '!config{,/**/*}',
@@ -411,7 +411,7 @@ module.exports = {
     // extraResources already ships relay; duplicating it in asar added 14MB and let script-heuristic quarantine gut the whole archive (#20966/#20972).
     '!out/relay{,/**/*}',
     '!electron.vite.config.{js,ts,mjs,cjs}',
-    '!{.oxlintrc.json,.oxfmtrc.json,components.json,opencode.json,orca.yaml,pnpm-workspace.yaml}',
+    '!{.oxlintrc.json,.oxfmtrc.json,components.json,opencode.json,karas.yaml,pnpm-workspace.yaml}',
     '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}',
     '!{.env,.env.*,.npmrc,pnpm-lock.yaml}',
     '!tsconfig.json',
@@ -423,7 +423,7 @@ module.exports = {
     '!resources/plugins/launch/**',
     // extraResources/afterPack copy pruned runtime deps to resources/node_modules; exclude node_modules from app.asar so CI does not duplicate unpruned deps.
     '!node_modules{,/**/*}',
-    // CLI shim belongs beside resources/bin/orca.exe; unpacking source creates a second .cmd without its executable (#7351).
+    // CLI shim belongs beside resources/bin/karas.exe; unpacking source creates a second .cmd without its executable (#7351).
     '!resources/win32{,/**/*}',
     // Platform CLI launchers/scripts and ripgrep licenses ship via extraResources, not app.asar.
     '!resources/darwin{,/**/*}',
@@ -466,12 +466,12 @@ module.exports = {
     'out/main/plugins/catalog/plugin-catalog-release-entry.js',
     'out/main/environment-doctor/environment-doctor.js',
     'out/main/environment-doctor/environment-doctor-host.js',
-    // `orca plugin test` and `orca plugin check` load the runtime, kit and hooks in Node.
+    // `karas plugin test` and `karas plugin check` load the runtime, kit and hooks in Node.
     'resources/plugins/declarative/*.mjs',
     'out/main/skills/bundled-skill-install/bundled-skill-local-host.js',
     'out/main/skills/bundled-skill-install/bundled-skill-installation.js',
     'out/main/startup/network-compatibility/http1-compatibility-marker.js',
-    // `orca agent hooks` gives main hook code an app environment in the CLI process.
+    // `karas agent hooks` gives main hook code an app environment in the CLI process.
     'out/main/backend/node-service-environment.js',
     'out/main/mcp-servers/agent-files/mcp-connect-bridge.js',
     'out/main/daemon-entry.js',
@@ -548,7 +548,7 @@ module.exports = {
       ),
       import('./scripts/native-build/build-orca-sidecar.mjs').then(({ buildOrcaSidecar }) => {
         const sidecarName =
-          context.electronPlatformName === 'win32' ? 'orca-sidecar.exe' : 'orca-sidecar'
+          context.electronPlatformName === 'win32' ? 'karas-sidecar.exe' : 'karas-sidecar'
         const arch = normalizeElectronArchitecture(context.arch)
         buildOrcaSidecar(
           join(
@@ -569,8 +569,8 @@ module.exports = {
         ({ buildOrcaTerminalHost }) => {
           const binName =
             context.electronPlatformName === 'win32'
-              ? 'orca-terminal-host.exe'
-              : 'orca-terminal-host'
+              ? 'karas-terminal-host.exe'
+              : 'karas-terminal-host'
           const arch = normalizeElectronArchitecture(context.arch)
           buildOrcaTerminalHost(
             join(
@@ -634,14 +634,14 @@ module.exports = {
         resourcesDir,
         architecture,
         'macos-menu-dead-key',
-        'orca_menu_dead_key.node'
+        'karas_menu_dead_key.node'
       )
       await signMacStandaloneHelper(menuDeadKeyAddon, 'Menu dead-key guard', context.packager)
       const historySwipeAddon = buildMacNativeAddon(
         resourcesDir,
         architecture,
         'macos-history-swipe',
-        'orca_history_swipe.node'
+        'karas_history_swipe.node'
       )
       await signMacStandaloneHelper(
         historySwipeAddon,
@@ -649,7 +649,7 @@ module.exports = {
         context.packager
       )
       const version = context.packager.appInfo.version
-      let commit = process.env.ORCA_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
+      let commit = process.env.KARAS_BUILD_COMMIT || process.env.GITHUB_SHA || 'unknown'
       if (commit === 'unknown') {
         try {
           commit = execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], {
@@ -747,7 +747,7 @@ module.exports = {
     for (const filename of agentBrowserDrivers) {
       // Upstream executable bits vary (notably darwin-x64); restore them so packaged execFile works.
       chmodSync(join(resourcesDir, filename), 0o755)
-      // The orcad template hashes this exact file next, so app signing must not rewrite it later.
+      // The karasd template hashes this exact file next, so app signing must not rewrite it later.
       if (context.electronPlatformName === 'darwin') {
         await signMacStandaloneHelper(
           join(resourcesDir, filename),
@@ -762,7 +762,7 @@ module.exports = {
       signMacBinary: (path) =>
         signMacStandaloneHelper(
           path,
-          'orcad template binary',
+          'karasd template binary',
           context.packager,
           orcadTemplateMacEntitlements(
             path,
@@ -770,7 +770,7 @@ module.exports = {
           )
         )
     })
-    // Local builds without an orcad template still need signed darwin ripgrep (ignored by outer app signIgnore).
+    // Local builds without an karasd template still need signed darwin ripgrep (ignored by outer app signIgnore).
     if (context.electronPlatformName === 'darwin' && !signedDarwinRipgrep) {
       for (const rgArch of ['darwin-x64', 'darwin-arm64']) {
         const rgPath = join(resourcesDir, 'ripgrep', rgArch, 'rg')
@@ -783,7 +783,7 @@ module.exports = {
     const packagedTerminalHostBin = join(
       resourcesDir,
       'bin',
-      context.electronPlatformName === 'win32' ? 'orca-terminal-host.exe' : 'orca-terminal-host'
+      context.electronPlatformName === 'win32' ? 'karas-terminal-host.exe' : 'karas-terminal-host'
     )
     if (!existsSync(packagedTerminalHostBin)) {
       throw new Error(`Missing required packaged binary: ${packagedTerminalHostBin}`)
@@ -794,42 +794,46 @@ module.exports = {
         'journal file lock',
         context.packager
       )
-      const orcaSidecarBin = join(resourcesDir, 'bin', 'orca-sidecar')
+      const orcaSidecarBin = join(resourcesDir, 'bin', 'karas-sidecar')
       if (existsSync(orcaSidecarBin)) {
-        await signMacStandaloneHelper(orcaSidecarBin, 'orca sidecar', context.packager)
+        await signMacStandaloneHelper(orcaSidecarBin, 'karas sidecar', context.packager)
       }
-      await signMacStandaloneHelper(packagedTerminalHostBin, 'orca terminal host', context.packager)
+      await signMacStandaloneHelper(
+        packagedTerminalHostBin,
+        'karas terminal host',
+        context.packager
+      )
       // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.
       thinMacFatResourceBinaries(resourcesDir, macSliceArch(context.arch, 'macOS binary thinning'))
-      await signMacComputerUseHelper(join(resourcesDir, 'Orca Computer Use.app'), context.packager)
-      const menuBarApp = join(resourcesDir, 'Orca Menu Bar.app')
-      if (!existsSync(join(menuBarApp, 'Contents', 'MacOS', 'orca-menu-bar'))) {
-        throw new Error('Missing Orca Menu Bar helper app')
+      await signMacComputerUseHelper(join(resourcesDir, 'Karas Computer Use.app'), context.packager)
+      const menuBarApp = join(resourcesDir, 'Karas Menu Bar.app')
+      if (!existsSync(join(menuBarApp, 'Contents', 'MacOS', 'karas-menu-bar'))) {
+        throw new Error('Missing Karas Menu Bar helper app')
       }
       await signMacStandaloneHelper(
-        join(menuBarApp, 'Contents', 'MacOS', 'orca-menu-bar'),
-        'orca-menu-bar',
+        join(menuBarApp, 'Contents', 'MacOS', 'karas-menu-bar'),
+        'karas-menu-bar',
         context.packager
       )
-      await signMacStandaloneHelper(menuBarApp, 'Orca Menu Bar app', context.packager)
+      await signMacStandaloneHelper(menuBarApp, 'Karas Menu Bar app', context.packager)
       await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-notification-status'),
-        'orca-notification-status',
-        context.packager
-      )
-      await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-keyboard-layout'),
-        'orca-keyboard-layout',
+        join(resourcesDir, '..', 'MacOS', 'karas-notification-status'),
+        'karas-notification-status',
         context.packager
       )
       await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-process-footprint'),
-        'orca-process-footprint',
+        join(resourcesDir, '..', 'MacOS', 'karas-keyboard-layout'),
+        'karas-keyboard-layout',
         context.packager
       )
       await signMacStandaloneHelper(
-        join(resourcesDir, '..', 'MacOS', 'orca-socket-owner'),
-        'orca-socket-owner',
+        join(resourcesDir, '..', 'MacOS', 'karas-process-footprint'),
+        'karas-process-footprint',
+        context.packager
+      )
+      await signMacStandaloneHelper(
+        join(resourcesDir, '..', 'MacOS', 'karas-socket-owner'),
+        'karas-socket-owner',
         context.packager
       )
       await signMacStandaloneHelper(
@@ -863,7 +867,7 @@ module.exports = {
     })
   },
   win: {
-    executableName: 'Orca',
+    executableName: 'Karas',
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
@@ -877,22 +881,22 @@ module.exports = {
       ...createPlatformRustHelperResources('win32'),
       ...windowsRuntimeResources,
       {
-        from: 'resources/win32/bin/orca.cmd',
-        to: 'bin/orca.cmd'
+        from: 'resources/win32/bin/karas.cmd',
+        to: 'bin/karas.cmd'
       },
       {
-        from: 'native/windows-cli-launcher/.build/orca.exe',
-        to: 'bin/orca.exe'
+        from: 'native/windows-cli-launcher/.build/karas.exe',
+        to: 'bin/karas.exe'
       },
       {
-        from: 'native/windows-cli-launcher/.build/orca-administrator-restart.exe',
-        to: 'bin/orca-administrator-restart.exe'
+        from: 'native/windows-cli-launcher/.build/karas-administrator-restart.exe',
+        to: 'bin/karas-administrator-restart.exe'
       },
       // Why resources/bin: SignPath signs every unsigned PE under win-unpacked, and the hook
-      // installer copies this signed file into ~/.orca/agent-hooks (#20913).
+      // installer copies this signed file into ~/.karas/agent-hooks (#20913).
       {
-        from: 'native/windows-agent-hook/.build/orca-agent-hook.exe',
-        to: 'bin/orca-agent-hook.exe'
+        from: 'native/windows-agent-hook/.build/karas-agent-hook.exe',
+        to: 'bin/karas-agent-hook.exe'
       },
       {
         from: 'node_modules/@agent-browser/cli-win32-x64-msvc/bin/agent-browser.exe',
@@ -912,7 +916,7 @@ module.exports = {
     createDesktopShortcut: 'always',
     // One NSIS include hosts update-guarded daemon cleanup and additive markdown Open With registration.
     // Avoid fileAssociations: it would steal default .md ownership; see the include’s header.
-    include: resolve(__dirname, 'nsis', 'orca-installer-hooks.nsh')
+    include: resolve(__dirname, 'nsis', 'karas-installer-hooks.nsh')
   },
   mac: {
     // Alternate rank preserves Finder’s default; one entry per extension because app-builder globs the value as a string.
@@ -944,13 +948,13 @@ module.exports = {
     signIgnore: [
       ...bundledRipgrepMacSignIgnore,
       ...orcadTemplateMacSignIgnore,
-      // afterPack signs it before the orcad template hashes it.
+      // afterPack signs it before the karasd template hashes it.
       '/Contents/Resources/agent-browser-darwin-[^/]+$',
       // afterPack signs this permission-free nested app before sealing the outer bundle.
-      '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
+      '/Contents/Resources/Karas Menu Bar\\.app(?:/|$)',
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
-      '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
-      '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
+      '/Contents/Resources/Karas Computer Use\\.app(?:/|$)',
+      '/Contents/MacOS/karas-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
       ...macTerminalHostSignIgnore
     ],
     extendInfo: macUsageDescriptions,
@@ -963,40 +967,40 @@ module.exports = {
       ...createPlatformRustHelperResources('darwin'),
       ...createPackagedRuntimeNodeModuleResources('darwin'),
       {
-        from: 'resources/darwin/bin/orca',
-        to: 'bin/orca'
+        from: 'resources/darwin/bin/karas',
+        to: 'bin/karas'
       },
       {
         from: 'node_modules/@agent-browser/cli-darwin-${arch}/bin/agent-browser',
         to: 'agent-browser-darwin-${arch}'
       },
       {
-        from: 'native/computer-use-macos/.build/release/Orca Computer Use.app',
-        to: 'Orca Computer Use.app'
+        from: 'native/computer-use-macos/.build/release/Karas Computer Use.app',
+        to: 'Karas Computer Use.app'
       },
       {
-        from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
-        to: 'Orca Menu Bar.app'
+        from: 'native/menu-bar-macos/.build/release/Karas Menu Bar.app',
+        to: 'Karas Menu Bar.app'
       },
       featureWallResources
     ],
     // macOS 26 UNUserNotificationCenter aborts helpers launched from Resources; execute from Contents/MacOS (#7929).
     extraFiles: [
       {
-        from: 'native/notification-status-macos/.build/release/orca-notification-status',
-        to: 'MacOS/orca-notification-status'
+        from: 'native/notification-status-macos/.build/release/karas-notification-status',
+        to: 'MacOS/karas-notification-status'
       },
       {
-        from: 'native/keyboard-layout-macos/.build/release/orca-keyboard-layout',
-        to: 'MacOS/orca-keyboard-layout'
+        from: 'native/keyboard-layout-macos/.build/release/karas-keyboard-layout',
+        to: 'MacOS/karas-keyboard-layout'
       },
       {
-        from: 'native/process-footprint-macos/.build/release/orca-process-footprint',
-        to: 'MacOS/orca-process-footprint'
+        from: 'native/process-footprint-macos/.build/release/karas-process-footprint',
+        to: 'MacOS/karas-process-footprint'
       },
       {
-        from: 'native/socket-owner-macos/.build/release/orca-socket-owner',
-        to: 'MacOS/orca-socket-owner'
+        from: 'native/socket-owner-macos/.build/release/karas-socket-owner',
+        to: 'MacOS/karas-socket-owner'
       },
       // Nested executables belong in Contents/MacOS, where afterPack signs them before the app.
       {
@@ -1019,23 +1023,23 @@ module.exports = {
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
   forceCodeSigning: isMacRelease,
   dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}',
+    artifactName: 'karas-macos-${arch}.${ext}',
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
     format: 'ULFO'
   },
   linux: {
     // No document MIME types: registering a handler for a subtype no other app claims (like text/markdown on stock GNOME)
-    // makes Orca the double-click default because GLib picks the first registered handler before parent-type defaults (#33916).
-    // The orca:// scheme still registers via `protocols`.
-    // Avoid GNOME Orca’s orca package and /usr/bin/orca names.
-    executableName: 'orca-ide',
+    // makes Karas the double-click default because GLib picks the first registered handler before parent-type defaults (#33916).
+    // The karas:// scheme still registers via `protocols`.
+    // Match the Linux desktop launcher installed below.
+    executableName: 'karas-ide',
     // Keep the desktop filename aligned with Electron's Wayland app_id and X11 WM_CLASS (#29171).
     syncDesktopName: true,
     // Use icns to generate hicolor sizes; some Linux docks ignore a lone 1024px PNG.
     icon: 'resources/build/icon.icns',
     desktop: {
       entry: {
-        // Why: without GenericName/Keywords, searches like "coding" or "agent" miss Orca,
+        // Why: without GenericName/Keywords, searches like "coding" or "agent" miss Karas,
         // and the bare name collides with the GNOME screen reader.
         GenericName: 'IDE',
         Keywords: 'IDE;agent;agents;AI;coding;terminal;git;worktree;'
@@ -1046,16 +1050,16 @@ module.exports = {
       ...createPlatformRustHelperResources('linux'),
       ...createPackagedRuntimeNodeModuleResources('linux'),
       {
-        from: 'native/wayland-clipboard/.build/${arch}/orca-wayland-clipboard',
-        to: 'bin/orca-wayland-clipboard'
+        from: 'native/wayland-clipboard/.build/${arch}/karas-wayland-clipboard',
+        to: 'bin/karas-wayland-clipboard'
       },
       {
         from: 'native/provider-exec/.build/linux-${arch}/orca-provider-exec',
         to: 'bin/orca-provider-exec'
       },
       {
-        from: 'resources/linux/bin/orca-ide',
-        to: 'bin/orca-ide'
+        from: 'resources/linux/bin/karas-ide',
+        to: 'bin/karas-ide'
       },
       {
         from: 'node_modules/@agent-browser/cli-linux-${arch}-gnu/bin/agent-browser',
@@ -1073,16 +1077,16 @@ module.exports = {
     ],
     // Keep local artifacts aligned with the release pipeline.
     target: ['AppImage', 'deb', 'rpm'],
-    maintainer: 'stablyai',
+    maintainer: 'karas',
     category: 'Development;IDE'
   },
   appImage: {
-    artifactName: isLinuxArm64Release ? 'orca-linux-arm64.${ext}' : 'orca-linux.${ext}'
+    artifactName: isLinuxArm64Release ? 'karas-linux-arm64.${ext}' : 'karas-linux.${ext}'
   },
   deb: {
-    packageName: 'orca-ide',
-    artifactName: 'orca-ide_${version}_${arch}.${ext}',
-    // Headless Chromium still needs display service; orca serve starts packaged Xvfb when available (ensure-virtual-display.ts).
+    packageName: 'karas-ide',
+    artifactName: 'karas-ide_${version}_${arch}.${ext}',
+    // Headless Chromium still needs display service; karas serve starts packaged Xvfb when available (ensure-virtual-display.ts).
     depends: [
       ...debElectronRuntimeDependencies,
       'python3',
@@ -1100,8 +1104,8 @@ module.exports = {
     fpm: [...appImageNodeRuntimeFpmArgs, ...appImageServeLauncherFpmArgs]
   },
   rpm: {
-    packageName: 'orca-ide',
-    artifactName: 'orca-ide-${version}.${arch}.${ext}',
+    packageName: 'karas-ide',
+    artifactName: 'karas-ide-${version}.${arch}.${ext}',
     // Why: see deb depends. RPM distros ship Xvfb as xorg-x11-server-Xvfb (there
     // is no `xvfb` package), so the name differs from the deb here.
     depends: [
@@ -1130,7 +1134,7 @@ module.exports = {
   npmRebuild: true,
   publish: {
     provider: 'github',
-    owner: 'stablyai',
+    owner: 'Rinai-R',
     repo: devChannelRepo ?? 'orca',
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
@@ -1152,7 +1156,7 @@ function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
   if (electronPlatformName === 'win32') {
     return
   }
-  for (const launcherName of ['orca', 'orca-ide']) {
+  for (const launcherName of ['karas', 'karas-ide']) {
     const launcherPath = join(resourcesDir, 'bin', launcherName)
     if (!existsSync(launcherPath)) {
       continue
@@ -1185,7 +1189,7 @@ function stripGroupWorldWritePermissions(rootDir) {
 async function signMacComputerUseHelper(helperAppPath, packager) {
   if (!existsSync(helperAppPath)) {
     if (isMacRelease) {
-      throw new Error(`Missing Orca Computer Use helper app at ${helperAppPath}`)
+      throw new Error(`Missing Karas Computer Use helper app at ${helperAppPath}`)
     }
     return
   }
@@ -1194,15 +1198,15 @@ async function signMacComputerUseHelper(helperAppPath, packager) {
       ? await packager.codeSigningInfo.value
       : null
   const identity =
-    process.env.ORCA_COMPUTER_MACOS_SIGN_IDENTITY ??
+    process.env.KARAS_COMPUTER_MACOS_SIGN_IDENTITY ??
     process.env.CSC_NAME ??
     findInstalledMacSigningIdentity(codeSigningInfo?.keychainFile) ??
     (isMacRelease ? null : '-')
   if (!identity) {
-    throw new Error('Missing signing identity for Orca Computer Use helper app')
+    throw new Error('Missing signing identity for Karas Computer Use helper app')
   }
   // Why: TCC grants attach to this nested app's code identity. Sign it before
-  // the outer Orca.app is sealed so production builds preserve that identity.
+  // the outer Karas.app is sealed so production builds preserve that identity.
   execFileSync('codesign', codesignArgs(identity, helperAppPath), { stdio: 'inherit' })
   execFileSync('codesign', ['--verify', '--deep', '--strict', helperAppPath], {
     stdio: 'inherit'
@@ -1239,7 +1243,7 @@ async function packageMacTerminalHost(appPath, context) {
     appPath,
     arch,
     usageDescriptions: macUsageDescriptions,
-    expectedTeamId: isMacRelease ? ORCA_MAC_TEAM_ID : null
+    expectedTeamId: isMacRelease ? KARAS_MAC_TEAM_ID : null
   })
 }
 

@@ -1,5 +1,5 @@
-import { runProcess } from '@orca/process-host'
-import type { ProcessResult } from '@orca/process-host/process-spec'
+import { runProcess } from '@karas/process-host'
+import type { ProcessResult } from '@karas/process-host/process-spec'
 import { readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'

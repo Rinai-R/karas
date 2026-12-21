@@ -11,12 +11,12 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { runProcessSync } from '@orca/process-host'
+import { runProcessSync } from '@karas/process-host'
 import {
   NODE_RUNTIME_ASSETS,
   type ServerTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   ensureRemoteOrcadNodeRuntime,
   installNodeRuntimeFromHostArchiveCommand,
@@ -62,7 +62,7 @@ function hostTarget(): ServerTarget | null {
 
 const target = hostTarget()
 const archive = target
-  ? [process.env.ORCA_NODE_RUNTIME_CACHE_DIR, resolve('out/node-runtime-cache')]
+  ? [process.env.KARAS_NODE_RUNTIME_CACHE_DIR, resolve('out/node-runtime-cache')]
       .filter((dir): dir is string => !!dir)
       .map((dir) => join(dir, NODE_RUNTIME_ASSETS[target].archive))
       .find((path) => existsSync(path))
@@ -70,25 +70,25 @@ const archive = target
 
 describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store', () => {
   it('names the runtime the slot selector resolves, beside the version directories', () => {
-    const root = mkdtempSync(join(tmpdir(), 'orcad-runtime-store-'))
+    const root = mkdtempSync(join(tmpdir(), 'karasd-runtime-store-'))
     directories.push(root)
     const host = getRemoteHostPlatform('linux-x64')
-    const slotDir = join(root, 'orcad-0.1.0+aaaaaaaaaaaa')
+    const slotDir = join(root, 'karasd-0.1.0+aaaaaaaaaaaa')
     const target = 'linux-x64-glibc'
     const sha = NODE_RUNTIME_ASSETS[target].executableSha256
     mkdirSync(slotDir)
-    writeFileSync(join(slotDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME), `${sha}\n`)
+    writeFileSync(join(slotDir, KARASD_NODE_RUNTIME_MARKER_FILENAME), `${sha}\n`)
     const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target)
     expect(runtimeDir).toBe(join(root, 'runtimes', `node-${sha}`))
     mkdirSync(join(runtimeDir, 'bin'), { recursive: true })
     writeFileSync(join(runtimeDir, 'bin', 'node'), '#!/bin/sh\n', { mode: 0o755 })
-    expect(sh(`${orcadNodeSlotRuntimeCommand(host, slotDir)}echo "$orcad_runtime"`)).toBe(
+    expect(sh(`${orcadNodeSlotRuntimeCommand(host, slotDir)}echo "$karasd_runtime"`)).toBe(
       join(runtimeDir, 'bin', 'node')
     )
   })
 
   it('reports a runtime whose bytes do not hash to the pin as missing', () => {
-    const root = mkdtempSync(join(tmpdir(), 'orcad-runtime-store-'))
+    const root = mkdtempSync(join(tmpdir(), 'karasd-runtime-store-'))
     directories.push(root)
     const host = getRemoteHostPlatform('linux-x64')
     const runtimeDir = join(root, 'runtimes', 'node-x')
@@ -103,10 +103,10 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
   it.skipIf(!archive)(
     'extracts, verifies, self-tests and publishes the official archive on the host',
     () => {
-      const root = mkdtempSync(join(tmpdir(), 'orcad-runtime-store-'))
+      const root = mkdtempSync(join(tmpdir(), 'karasd-runtime-store-'))
       directories.push(root)
       const host = getRemoteHostPlatform(target === 'darwin-arm64' ? 'darwin-arm64' : 'darwin-x64')
-      const slotDir = join(root, 'orcad-0.1.0+bbbbbbbbbbbb')
+      const slotDir = join(root, 'karasd-0.1.0+bbbbbbbbbbbb')
       const runtimeDir = remoteNodeRuntimeDir(host, slotDir, target!)
       const probe = probeRemoteNodeRuntimeCommand(host, runtimeDir, target!)
       expect(sh(probe)).toBe(REMOTE_NODE_RUNTIME_MISSING)
@@ -131,7 +131,7 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
   )
 
   it('removes its stage and publishes nothing when a host-readable archive fails verification', () => {
-    const root = mkdtempSync(join(tmpdir(), 'orcad-runtime-store-'))
+    const root = mkdtempSync(join(tmpdir(), 'karasd-runtime-store-'))
     directories.push(root)
     const host = getRemoteHostPlatform('linux-x64')
     const runtimeDir = nodeRuntimeStoreDir(host, root, 'linux-x64-glibc')
@@ -143,14 +143,14 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
       target: 'linux-x64-glibc',
       token: 'test'
     })
-    expect(() => sh(install, source)).toThrow('ORCA_NODE_RUNTIME_EXTRACT_FAILED')
+    expect(() => sh(install, source)).toThrow('KARAS_NODE_RUNTIME_EXTRACT_FAILED')
     expect(readdirSync(join(root, 'runtimes'))).toEqual([])
   })
 
   it.skipIf(!archive)(
     'installs from a host-readable archive into the store the probe accepts',
     () => {
-      const root = mkdtempSync(join(tmpdir(), 'orcad-runtime-store-'))
+      const root = mkdtempSync(join(tmpdir(), 'karasd-runtime-store-'))
       directories.push(root)
       const host = getRemoteHostPlatform(target === 'darwin-arm64' ? 'darwin-arm64' : 'darwin-x64')
       const runtimeDir = nodeRuntimeStoreDir(host, root, target!)
@@ -173,7 +173,7 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
 
   it('refuses a staged executable that prints the expected version and exits unsuccessfully', () => {
     const host = getRemoteHostPlatform('linux-x64')
-    const directory = mkdtempSync(join(tmpdir(), 'orcad-runtime-exit-'))
+    const directory = mkdtempSync(join(tmpdir(), 'karasd-runtime-exit-'))
     directories.push(directory)
     const stageDir = join(directory, 'stage')
     const runtimeDir = join(directory, 'runtime')
@@ -199,7 +199,7 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
   it.skipIf(process.platform !== 'linux')(
     'promotes a bundled Node runtime and checks its digest and version on reuse',
     async () => {
-      const root = mkdtempSync(join(tmpdir(), 'orca-bundled-node-'))
+      const root = mkdtempSync(join(tmpdir(), 'karas-bundled-node-'))
       directories.push(root)
       const executable = join(root, 'bundled-node')
       const body = '#!/bin/sh\necho v24.99.1\n'
@@ -207,7 +207,7 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
       const options = {
         conn: createLocalOrcadHostTransport(),
         host: getRemoteHostPlatform('linux-x64'),
-        slotDir: join(root, 'orcad-0.1.0+111111111111'),
+        slotDir: join(root, 'karasd-0.1.0+111111111111'),
         target: 'linux-x64-glibc',
         archivePath: () => Promise.reject(new Error('unexpected archive acquisition')),
         bundledNodeExecutablePath: executable,
@@ -225,7 +225,7 @@ describe.skipIf(process.platform === 'win32')('remote pinned-Node runtime store'
       ).rejects.toThrow()
       await expect(
         ensureRemoteOrcadNodeRuntime({ ...options, expectedNodeSha256: 'f'.repeat(64) })
-      ).rejects.toThrow('ORCA_NODE_RUNTIME_HASH_MISMATCH')
+      ).rejects.toThrow('KARAS_NODE_RUNTIME_HASH_MISMATCH')
       expect(
         existsSync(
           remoteNodeRuntimeDir(options.host, options.slotDir, options.target, 'f'.repeat(64))

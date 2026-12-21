@@ -20,7 +20,7 @@ export async function submitFeedback(
   return {
     ok: false,
     status: null,
-    error: 'Feedback and crash upload to official Orca servers is disabled in this build.'
+    error: 'Feedback and crash upload to official Karas servers is disabled in this build.'
   }
 }
 

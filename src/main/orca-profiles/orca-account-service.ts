@@ -50,7 +50,7 @@ export type OrcaAccountLifecycleHooks = {
 }
 
 export type OrcaAccountServicePorts = {
-  /** Hosts without a browser (orcad) never start the loopback flow, so they pass a refusing opener. */
+  /** Hosts without a browser (karasd) never start the loopback flow, so they pass a refusing opener. */
   openBrowser: (url: string) => Promise<void>
   userDataPath?: () => string
   hooks?: OrcaAccountLifecycleHooks
@@ -69,7 +69,7 @@ export type AccountBoundLinks = {
   holders?: (profileUserId: string | null) => { ownerUserIds: string[]; botNames: string[] }
 }
 
-/** One Orca account per host; Electron-free so desktop and orcad share it. */
+/** One Karas account per host; Electron-free so desktop and karasd share it. */
 export class OrcaAccountService {
   private readonly openBrowser: (url: string) => Promise<void>
   private readonly userDataPath: () => string
@@ -91,7 +91,7 @@ export class OrcaAccountService {
       return null
     }
     if (links.profileId() !== transition.profileId) {
-      return 'The Orca profile changed during sign-in. Try again.'
+      return 'The Karas profile changed during sign-in. Try again.'
     }
     return links.refusal(transition.nextUserId, transition.currentUserId)
   }
@@ -122,7 +122,7 @@ export class OrcaAccountService {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
     } else if (result.status === 'failed') {
-      console.warn('[orca-account] Sign-in failed:', result.error)
+      console.warn('[karas-account] Sign-in failed:', result.error)
     }
     return result
   }

@@ -64,10 +64,10 @@ export class ChatHistorySweepSchedule {
   }
 
   /** Which parts are on: turning on another part sweeps again, even while one already was. */
-  enabledParts(): ReadonlySet<'orca-chats' | 'transcripts'> {
+  enabledParts(): ReadonlySet<'karas-chats' | 'transcripts'> {
     const settings = this.store.getSettings()
     return new Set([
-      ...(settings.deleteOrcaChatsWithWorkspace === true ? (['orca-chats'] as const) : []),
+      ...(settings.deleteOrcaChatsWithWorkspace === true ? (['karas-chats'] as const) : []),
       ...(settings.deleteAgentTranscriptsWithWorkspace === true ? (['transcripts'] as const) : [])
     ])
   }

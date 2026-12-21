@@ -90,7 +90,7 @@ export function dispatchAssigneeCoordinatorKey(
     | 'contract_version'
     | 'assignee_handle'
     | 'assignee_pane_key'
-    | 'assignee_orca_session_id'
+    | 'assignee_karas_session_id'
     | 'process_incarnation'
   >,
   federated: () => boolean,
@@ -100,11 +100,11 @@ export function dispatchAssigneeCoordinatorKey(
   if (dispatch.contract_version !== CURRENT_CONTRACT_VERSION || federated()) {
     return undefined
   }
-  if (dispatch.assignee_orca_session_id !== null) {
+  if (dispatch.assignee_karas_session_id !== null) {
     return {
       terminalHandle: dispatch.assignee_handle,
       paneKey: null,
-      orcaSessionId: dispatch.assignee_orca_session_id
+      orcaSessionId: dispatch.assignee_karas_session_id
     }
   }
   if (dispatch.assignee_handle === null) {
@@ -239,7 +239,7 @@ export function resolveBareOrchestrationRecipient(params: {
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
    *  name a terminal agent. */
   terminalRecipient?: TerminalAgentRecipient
-  /** For mail coming home to this Orca's own sender, whose routing this refusal must not change. */
+  /** For mail coming home to this Karas's own sender, whose routing this refusal must not change. */
   keepLegacyAttachedRouting?: true
 }): BareRecipientResolution {
   const { runtime, db, terminalRecipient: terminal = null } = params

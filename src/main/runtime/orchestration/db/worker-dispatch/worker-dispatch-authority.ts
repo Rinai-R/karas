@@ -8,7 +8,7 @@ export function prepareStartingWorkerAuthority(
   params: {
     dispatchId: string
     handle: string
-    /** Both null for a chat, which its Orca session ID identifies instead. */
+    /** Both null for a chat, which its Karas session ID identifies instead. */
     paneKey: string | null
     processIncarnation: string | null
     launchTokenHash?: string
@@ -70,7 +70,7 @@ export function prepareStartingWorkerAuthority(
     const contextUpdate = this.db
       .prepare(
         `UPDATE dispatch_contexts
-         SET assignee_handle = ?, assignee_pane_key = ?, assignee_orca_session_id = ?,
+         SET assignee_handle = ?, assignee_pane_key = ?, assignee_karas_session_id = ?,
              process_incarnation = ?, host_scope = ?,
              launch_token_hash = COALESCE(launch_token_hash, ?),
              capability_revoked_at = NULL,

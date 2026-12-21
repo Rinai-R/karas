@@ -63,14 +63,14 @@ describe('resolveProjectConfig', () => {
     expect(resolved.sources.disabledSkills).toEqual({ legacy: 'project', noisy: 'host' })
 
     expect(resolved.effective.instructionsPath).toBe('AGENTS.md')
-    expect(resolved.sources.instructionsPath).toBe('orca.yaml')
+    expect(resolved.sources.instructionsPath).toBe('karas.yaml')
 
     expect(resolved.effective.secretDeclarations).toEqual([
       { name: 'DATABASE_URL', required: true, stage: 'runtime' },
       { name: 'CUSTOM_KEY', stage: 'both' }
     ])
     expect(resolved.sources.secretDeclarations).toEqual({
-      DATABASE_URL: 'orca.yaml',
+      DATABASE_URL: 'karas.yaml',
       CUSTOM_KEY: 'project'
     })
   })

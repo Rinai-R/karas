@@ -99,14 +99,14 @@ async function firstSnapshot(
 
 const SERVERS: { kind: HeadlessHostKind; name: string; scenario: string }[] = [
   { kind: 'electron', name: 'new-server', scenario: 'old-phone-on-new-server' },
-  { kind: 'orcad', name: 'orcad', scenario: 'old-phone-on-new-server.orcad' }
+  { kind: 'karasd', name: 'karasd', scenario: 'old-phone-on-new-server.karasd' }
 ]
 
 for (const server of SERVERS) {
   test(`old-phone-on-${server.name}: create, activate, rename, focus, close, open a file, reconnect`, async ({
     testRepoPath
   }, testInfo) => {
-    test.skip(server.kind === 'orcad' && !orcadNodeExecutable(), 'out/orcad is not built')
+    test.skip(server.kind === 'karasd' && !orcadNodeExecutable(), 'out/karasd is not built')
     test.setTimeout(240_000)
     const oracleHost = await startHeadlessOracleHost(server.kind, { mobilePairing: true })
     const host = {

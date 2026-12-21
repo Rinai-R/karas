@@ -21,7 +21,7 @@ import {
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
 
-const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
+const KARAS_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:createLocal',
   'orcaProfiles:switch',
   'orcaProfiles:transferProject',
@@ -35,7 +35,7 @@ const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:openCloudConsole'
 ] as const
 
-const ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS = [
+const KARAS_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS = [
   'orcaProfiles:accountDeletionPreview',
   'orcaProfiles:accountDeletionStart'
 ] as const
@@ -63,12 +63,12 @@ export function registerOrcaProfileHandlers(
   broadcastTeamPolicyChanges()
   onOrcaCloudSignInProgressChanged(broadcastOrcaProfileSignInProgressChanged)
 
-  registerLazyIpcHandleGroup(ORCA_PROFILE_ACTION_IPC_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(KARAS_PROFILE_ACTION_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaProfileActionHandlers } = await import('./orca-profile-action-handlers')
     registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
   })
 
-  registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(KARAS_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {
     const { registerOrcaProfileAccountDeletionHandlers } =
       await import('./orca-profile-account-deletion-handlers')
     registerOrcaProfileAccountDeletionHandlers(orcaAccount, ipc)

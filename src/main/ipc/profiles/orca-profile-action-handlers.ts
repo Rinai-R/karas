@@ -52,21 +52,21 @@ export type RegisterOrcaProfileHandlersOptions = {
 
 function findProjectsByPathArgsFromUnknown(args: unknown): FindOrcaProfileProjectsByPathArgs {
   if (!args || typeof args !== 'object') {
-    throw new Error('invalid_orca_profile_project_path')
+    throw new Error('invalid_karas_profile_project_path')
   }
   const candidate = args as FindOrcaProfileProjectsByPathArgs
   const path = typeof candidate.path === 'string' ? candidate.path.trim() : ''
   if (!path) {
-    throw new Error('invalid_orca_profile_project_path')
+    throw new Error('invalid_karas_profile_project_path')
   }
   let executionHostId: FindOrcaProfileProjectsByPathArgs['executionHostId'] = null
   if (candidate.executionHostId !== null && candidate.executionHostId !== undefined) {
     if (typeof candidate.executionHostId !== 'string') {
-      throw new Error('invalid_orca_profile_project_path')
+      throw new Error('invalid_karas_profile_project_path')
     }
     executionHostId = normalizeExecutionHostId(candidate.executionHostId)
     if (!executionHostId) {
-      throw new Error('invalid_orca_profile_project_path')
+      throw new Error('invalid_karas_profile_project_path')
     }
   }
   return {
@@ -83,11 +83,11 @@ function findProjectsByPathArgsFromUnknown(args: unknown): FindOrcaProfileProjec
 
 function orgIdFromUnknown(args: unknown): string {
   if (!args || typeof args !== 'object') {
-    throw new Error('invalid_orca_profile_org_selection')
+    throw new Error('invalid_karas_profile_org_selection')
   }
   const orgId = (args as SelectOrcaProfileOrgArgs).orgId?.trim()
   if (!orgId) {
-    throw new Error('invalid_orca_profile_org_selection')
+    throw new Error('invalid_karas_profile_org_selection')
   }
   return orgId
 }
@@ -114,7 +114,7 @@ async function runBeforeProfileRelaunch(
     await options.onBeforeRelaunch?.()
   } catch (error) {
     console.warn(
-      '[orca-profiles] Pre-relaunch cleanup failed; continuing profile switch:',
+      '[karas-profiles] Pre-relaunch cleanup failed; continuing profile switch:',
       error instanceof Error ? error.name : typeof error
     )
   }
@@ -178,7 +178,7 @@ export function registerOrcaProfileActionHandlers(
       const args = transferProjectArgsFromUnknown(rawArgs)
       const current = getOrcaProfileListState()
       if (args.targetProfileId === current.activeProfileId) {
-        throw new Error('active_target_orca_profile_transfer_requires_relaunch')
+        throw new Error('active_target_karas_profile_transfer_requires_relaunch')
       }
       if (args.mode === 'move' && args.sourceProfileId === current.activeProfileId) {
         // Finish transfer before relaunch side effects so validation failure cannot strand the app quitting.
@@ -270,7 +270,7 @@ export function registerOrcaProfileActionHandlers(
           ? rawArgs.section
           : undefined
       if (!isOrcaCloudConsoleSection(section)) {
-        return { status: 'failed', error: 'invalid_orca_cloud_console_section' }
+        return { status: 'failed', error: 'invalid_karas_cloud_console_section' }
       }
       return orcaAccount.openConsole(section)
     }

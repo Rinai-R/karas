@@ -17,7 +17,7 @@ export function findOrcaProfileProjectsByPath(
 ): FindOrcaProfileProjectsByPathResult {
   const path = args.path.trim()
   if (!path) {
-    throw new Error('invalid_orca_profile_project_path')
+    throw new Error('invalid_karas_profile_project_path')
   }
 
   const excludeProfileId = cleanOptionalString(args.excludeProfileId)

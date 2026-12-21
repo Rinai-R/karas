@@ -37,7 +37,7 @@ function show() {
   return save
 }
 it('keeps the paired host reminder switch editable without a policy', async () => {
-  vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+  vi.stubGlobal('__KARAS_WEB_CLIENT__', true)
   const save = show()
   expect(screen.queryByRole('radio', { name: 'Auto-update' })).toBeNull()
   expect(screen.getByRole('radio', { name: 'Update reminder', checked: true })).toBeTruthy()

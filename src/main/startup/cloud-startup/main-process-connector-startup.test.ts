@@ -212,7 +212,7 @@ let seam: ReturnType<typeof fakeSeam>
 
 beforeEach(() => {
   vi.resetModules()
-  fixture.userDataPath = mkdtempSync(join(tmpdir(), 'orca-cloud-quit-'))
+  fixture.userDataPath = mkdtempSync(join(tmpdir(), 'karas-cloud-quit-'))
   fixture.account = 'ada'
   fixture.pollSignal = null
   fixture.sharesStopped = false

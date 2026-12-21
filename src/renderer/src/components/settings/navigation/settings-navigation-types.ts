@@ -52,7 +52,7 @@ const SETTINGS_NAV_TARGETS = [
   'shared-links',
   'automations',
   'bots',
-  'orca-account',
+  'karas-account',
   'linear',
   'setup-guide',
   'servers',
@@ -64,7 +64,7 @@ const SETTINGS_NAV_TARGETS = [
 
 const SETTINGS_NAV_INTENTS = [
   'add-quick-command',
-  'add-remote-orca-server',
+  'add-remote-karas-server',
   'add-ssh-host',
   'enter-mcp-key',
   'native-accounts',

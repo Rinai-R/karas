@@ -15,7 +15,7 @@ const seams = vi.hoisted(() => {
 
 vi.mock('../../../orchestration/addressing/orchestration-party', () => ({
   resolveOrchestrationParty: (address: string) =>
-    address.startsWith('orca_session_id:')
+    address.startsWith('karas_session_id:')
       ? { address, terminalHandle: null, paneKey: null, orcaSessionId: address.slice(16) }
       : { address, terminalHandle: address, paneKey: null, orcaSessionId: null }
 }))
@@ -89,10 +89,10 @@ beforeEach(() => {
 
 describe('delivering a Topic wake', () => {
   it('opens the session host first, then mails a session whose run is live here', async () => {
-    const session = member('worker', 'orca_session_id:abc')
+    const session = member('worker', 'karas_session_id:abc')
     expect(await deliverTopicWake(runtime, event, session, mail)).toBe(true)
-    expect(stored).toEqual(['orca_session_id:abc'])
-    expect(notified).toEqual(['orca_session_id:abc'])
+    expect(stored).toEqual(['karas_session_id:abc'])
+    expect(notified).toEqual(['karas_session_id:abc'])
   })
 
   it.each(['ended', 'other-host', 'unverifiable'] as const)(
@@ -100,7 +100,7 @@ describe('delivering a Topic wake', () => {
     async (reach) => {
       seams.reach = reach
       expect(
-        await deliverTopicWake(runtime, event, member('worker', 'orca_session_id:abc'), mail)
+        await deliverTopicWake(runtime, event, member('worker', 'karas_session_id:abc'), mail)
       ).toBe(false)
       expect(stored).toEqual([])
       expect(notified).toEqual([])

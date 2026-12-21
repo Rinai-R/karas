@@ -32,7 +32,7 @@ describe('worktree metadata saved under a backslash drive path', () => {
   beforeEach(() => {
     // Windows startup GC drops missing checkouts idle 30 days, so keep the small seeded times recent.
     vi.setSystemTime(1_000)
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-separator-meta-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-separator-meta-'))
   })
   afterEach(async () => {
     vi.useRealTimers()

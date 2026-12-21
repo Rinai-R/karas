@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest'
 import {
-  ORCAD_LAUNCHER_FILENAME,
-  ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS,
-  ORCAD_RIPGREP_LICENSE_ARTIFACTS,
-  ORCAD_SERVER_ENTRY_FILENAME,
-  ORCAD_WINDOWS_REGISTRY_FILENAME,
+  KARASD_LAUNCHER_FILENAME,
+  KARASD_NATIVE_CHAT_VISUALS_ARTIFACTS,
+  KARASD_RIPGREP_LICENSE_ARTIFACTS,
+  KARASD_SERVER_ENTRY_FILENAME,
+  KARASD_WINDOWS_REGISTRY_FILENAME,
   orcadArtifactFilenames,
   orcadRipgrepArtifact,
   orcadTemplateCommonFilenames,
@@ -24,8 +24,8 @@ function rootWorkerEntries(filenames: string[]): string[] {
 // which no build emits; the bundles emit computer-sidecar.js).
 it('standalone slots ship exactly the Node slots’ worker entries', () => {
   const nodeWorkers = rootWorkerEntries(orcadTemplateCommonFilenames([])).filter(
-    // The compiled orcad binary replaces the launcher and server bundles.
-    (name) => name !== ORCAD_LAUNCHER_FILENAME && name !== ORCAD_SERVER_ENTRY_FILENAME
+    // The compiled karasd binary replaces the launcher and server bundles.
+    (name) => name !== KARASD_LAUNCHER_FILENAME && name !== KARASD_SERVER_ENTRY_FILENAME
   )
   expect(rootWorkerEntries(orcadStandaloneTemplateCommonFilenames([]))).toEqual(nodeWorkers)
 })
@@ -37,7 +37,7 @@ it('standalone slots list exactly the staged ripgrep license files', () => {
     orcadStandaloneTemplateCommonFilenames([]).filter((name) =>
       name.startsWith('ripgrep/licenses/')
     )
-  ).toEqual([...ORCAD_RIPGREP_LICENSE_ARTIFACTS])
+  ).toEqual([...KARASD_RIPGREP_LICENSE_ARTIFACTS])
 })
 
 // Same staging, same risk: the list used to declare native-chat-visuals/*.png files
@@ -47,7 +47,7 @@ it('standalone slots list exactly the staged native-chat-visuals files', () => {
     orcadStandaloneTemplateCommonFilenames([]).filter((name) =>
       name.startsWith('native-chat-visuals/')
     )
-  ).toEqual([...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS])
+  ).toEqual([...KARASD_NATIVE_CHAT_VISUALS_ARTIFACTS])
 })
 
 // Desktop packaging deduplicates ripgrep in every template; a schema-6 standalone
@@ -66,10 +66,10 @@ it('accepts packaged ripgrep references for schema 5 and standalone schema 6', (
 // Its readers (WSL install check, managed policy, PATH) only resolve the staged binding in a slot.
 it('every Windows slot carries the registry binding, so a build or install without it fails', () => {
   for (const target of ['win32-x64', 'win32-arm64']) {
-    expect(orcadArtifactFilenames(target, [])).toContain(ORCAD_WINDOWS_REGISTRY_FILENAME)
-    expect(orcadStandaloneTargetNativeArtifacts(target)).toContain(ORCAD_WINDOWS_REGISTRY_FILENAME)
+    expect(orcadArtifactFilenames(target, [])).toContain(KARASD_WINDOWS_REGISTRY_FILENAME)
+    expect(orcadStandaloneTargetNativeArtifacts(target)).toContain(KARASD_WINDOWS_REGISTRY_FILENAME)
   }
   expect(orcadArtifactFilenames('linux-x64-glibc', [])).not.toContain(
-    ORCAD_WINDOWS_REGISTRY_FILENAME
+    KARASD_WINDOWS_REGISTRY_FILENAME
   )
 })

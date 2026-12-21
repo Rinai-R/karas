@@ -21,7 +21,7 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pinnedNodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
@@ -34,7 +34,7 @@ import { fenceLocalInstall } from './orcad-local-install'
 import { installOrcadBundle } from './orcad-remote-install'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
 import { removeRemoteInstallVersionDir } from './remote-install-gc'
-import { ORCAD_INSTALL_MODEL } from './remote-install-model'
+import { KARASD_INSTALL_MODEL } from './remote-install-model'
 import { acquireInstallLock } from './remote-install-lock'
 import {
   tryCreateInstallLockCommand,
@@ -97,9 +97,9 @@ const version = '0.1.0+111111111111'
 const executableName = orcadStandaloneExecutable(target)
 
 async function stagedSources(standalone = true) {
-  const root = await makeTempDir('orca-local-install-')
+  const root = await makeTempDir('karas-local-install-')
   const source = join(root, 'source')
-  const slot = join(root, '.orca-remote', `orcad-${version}`)
+  const slot = join(root, '.karas-remote', `karasd-${version}`)
   const conn = createLocalOrcadHostTransport({ signal: new AbortController().signal })
   await mkdir(source)
   if (standalone) {
@@ -126,7 +126,7 @@ async function completeLocalSlot(
   slot: string
 ) {
   await fenceLocalInstall(options.conn, host, slot, {
-    fileName: '.orca-fence-owner',
+    fileName: '.karas-fence-owner',
     token: 'local-install-fixture'
   })
   await mkdir(slot)
@@ -152,7 +152,7 @@ async function seedRecordedRuntime(
   )
 }
 
-describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
+describe.skipIf(process.platform === 'win32')('local Karas staging', () => {
   it.skipIf(process.platform !== 'linux')(
     'waits through repeated gate contention without replaying the fenced work',
     async () => {
@@ -181,7 +181,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         withCommandFence: (fence: string) =>
           base.withCommandFence!(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${fence}`)
       }
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const owner = { fileName: '.karas-fence-owner', token: 'local-install-fixture' }
       const fenced = await fenceLocalInstall(conn, host, slot, owner)
       await acquireInstallLock(base, slot, host, { owner, waitTimeoutMs: 0 })
 
@@ -240,7 +240,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     async () => {
       const { root, slot, options } = await stagedSources()
       const base = options.conn
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const owner = { fileName: '.karas-fence-owner', token: 'local-install-fixture' }
       await fenceLocalInstall(base, host, slot, owner)
       const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
       const bin = join(root, 'bin')
@@ -275,7 +275,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     'leaves unverifiable legacy locks intact and diagnoses a stale ownerless lock',
     async () => {
       const { slot, options } = await stagedSources()
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const owner = { fileName: '.karas-fence-owner', token: 'local-install-fixture' }
       await fenceLocalInstall(options.conn, host, slot, owner)
       const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
       await mkdir(lock, { recursive: true })
@@ -288,7 +288,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       await utimes(lock, stale, stale)
       await expect(
         acquireInstallLock(options.conn, slot, host, { owner, waitTimeoutMs: 0 })
-      ).rejects.toThrow(`Cannot verify the owner of stale Orca install lock ${lock}`)
+      ).rejects.toThrow(`Cannot verify the owner of stale Karas install lock ${lock}`)
       expect((await lstat(lock)).ino).toBe(inode)
     }
   )
@@ -318,7 +318,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       }
 
       await expect(installOrcadBundle({ ...options, conn }, version, slot)).rejects.toThrow(
-        `Could not lock local Orca upload owner ${stage}.owner`
+        `Could not lock local Karas upload owner ${stage}.owner`
       )
       expect((await lstat(stage)).isDirectory()).toBe(true)
       expect((await lstat(`${stage}.owner`)).isFile()).toBe(true)
@@ -353,7 +353,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
           base.exec(`PATH=${quotePosixShell(bin)}:"$PATH"; export PATH; ${command}`, options),
         execWithClosedStdin: undefined
       }
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const owner = { fileName: '.karas-fence-owner', token: 'local-install-fixture' }
       await fenceLocalInstall(conn, host, slot, owner)
       await acquireInstallLock(conn, slot, host, { owner, waitTimeoutMs: 0 })
 
@@ -409,7 +409,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
         execWithClosedStdin: undefined
       }
       const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'ssh-contender' }
+      const owner = { fileName: '.karas-fence-owner', token: 'ssh-contender' }
       await expect(installOrcadBundle({ ...options, conn }, version, slot)).rejects.toThrow(
         'Local server update staging requires flock, ln -T and mv -T'
       )
@@ -426,19 +426,19 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     async () => {
       const { slot } = await stagedSources()
       const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const owner = { fileName: '.karas-fence-owner', token: 'local-install-fixture' }
       const conn = createLocalOrcadHostTransport()
       await fenceLocalInstall(conn, host, slot, owner)
       await mkdir(slot)
       expect((await execCommand(conn, tryCreateInstallLockCommand(host, lock, owner))).trim()).toBe(
         'OK'
       )
-      await writeFile(join(slot, ORCAD_INSTALL_MODEL.installCompleteFilename), '')
+      await writeFile(join(slot, KARASD_INSTALL_MODEL.installCompleteFilename), '')
       const aged = new Date('2000-01-01T00:00:00Z')
       await utimes(lock, aged, aged)
 
       await expect(
-        removeRemoteInstallVersionDir(conn, ORCAD_INSTALL_MODEL, slot, host, {
+        removeRemoteInstallVersionDir(conn, KARASD_INSTALL_MODEL, slot, host, {
           isDirLive: async () => false
         })
       ).resolves.toBe(true)
@@ -481,10 +481,10 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       }
       const macHost = getRemoteHostPlatform('darwin-x64')
       const remoteVersion = '0.1.1+222222222222'
-      const remoteSlot = join(slot, '..', `orcad-${remoteVersion}`)
+      const remoteSlot = join(slot, '..', `karasd-${remoteVersion}`)
       const lock = join(remoteSlot, RELAY_INSTALL_LOCK_NAME)
       await mkdir(lock, { recursive: true })
-      await writeFile(join(lock, '.orca-fence-owner'), 'old-ssh-writer')
+      await writeFile(join(lock, '.karas-fence-owner'), 'old-ssh-writer')
       const aged = new Date('2000-01-01T00:00:00Z')
       await utimes(lock, aged, aged)
 
@@ -501,7 +501,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
     async () => {
       const { slot } = await stagedSources()
       const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'local-install-fixture' }
+      const owner = { fileName: '.karas-fence-owner', token: 'local-install-fixture' }
       const conn = createLocalOrcadHostTransport()
       const fenced = await fenceLocalInstall(conn, host, slot, owner)
       await mkdir(slot)
@@ -535,7 +535,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       const { slot } = await stagedSources()
       const conn = createLocalOrcadHostTransport()
       const lock = join(slot, RELAY_INSTALL_LOCK_NAME)
-      const owner = { fileName: '.orca-fence-owner', token: 'ssh-writer' }
+      const owner = { fileName: '.karas-fence-owner', token: 'ssh-writer' }
       const contender = { ...owner, token: 'local-install-contender' }
       await fenceLocalInstall(conn, host, slot, contender)
       await mkdir(slot)
@@ -677,7 +677,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
           slot
         )
       ).rejects.toThrow(
-        `Complete Orca slot ${slot} pins Node digest ${stored} rather than candidate ${candidate}.`
+        `Complete Karas slot ${slot} pins Node digest ${stored} rather than candidate ${candidate}.`
       )
       expect(await readFile(join(slot, '.runtime-node'), 'utf8')).toBe(`${stored}\n`)
       expect(await readFile(join(slot, '.install-complete'), 'utf8')).toBe('original')
@@ -690,7 +690,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       const { source, slot, options } = await stagedSources()
       const conn = createLocalOrcadHostTransport()
       for (const artifact of [
-        ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
+        ...KARASD_INSTALL_MODEL.requiredArtifacts(host, target),
         '.install-complete'
       ]) {
         const path = join(slot, artifact)
@@ -718,22 +718,22 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   )
 
   it.skipIf(process.platform !== 'linux')(
-    'requires bin/orca-terminal-host in Linux glibc completeness probes and omits it on musl/compat',
+    'requires bin/karas-terminal-host in Linux glibc completeness probes and omits it on musl/compat',
     async () => {
       const { slot } = await stagedSources()
       const conn = createLocalOrcadHostTransport()
       const glibcTarget = 'linux-x64-glibc' as const
-      const glibcArtifacts = ORCAD_INSTALL_MODEL.requiredArtifacts(host, glibcTarget)
-      expect(glibcArtifacts).toContain('bin/orca-terminal-host')
-      expect(ORCAD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-musl')).not.toContain(
-        'bin/orca-terminal-host'
+      const glibcArtifacts = KARASD_INSTALL_MODEL.requiredArtifacts(host, glibcTarget)
+      expect(glibcArtifacts).toContain('bin/karas-terminal-host')
+      expect(KARASD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-musl')).not.toContain(
+        'bin/karas-terminal-host'
       )
-      expect(ORCAD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-glibc217')).not.toContain(
-        'bin/orca-terminal-host'
+      expect(KARASD_INSTALL_MODEL.requiredArtifacts(host, 'linux-x64-glibc217')).not.toContain(
+        'bin/karas-terminal-host'
       )
 
       for (const artifact of [...glibcArtifacts, '.install-complete']) {
-        if (artifact === 'bin/orca-terminal-host') {
+        if (artifact === 'bin/karas-terminal-host') {
           continue
         }
         const path = join(slot, artifact)
@@ -743,7 +743,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       await seedRecordedRuntime(remoteNodeRuntimeDir(host, slot, glibcTarget), conn)
       expect(await cachedOrcadSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(false)
 
-      const terminalHostPath = join(slot, 'bin/orca-terminal-host')
+      const terminalHostPath = join(slot, 'bin/karas-terminal-host')
       await mkdir(join(terminalHostPath, '..'), { recursive: true })
       await writeFile(terminalHostPath, '')
       expect(await cachedOrcadSlotInstalled({ conn, host, target: glibcTarget }, slot)).toBe(true)
@@ -751,10 +751,10 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   )
 
   it('releases the runtime-store lock and stage after aborting a running bundled Node self-test', async () => {
-    const root = await makeTempDir('orca-node-promotion-abort-')
+    const root = await makeTempDir('karas-node-promotion-abort-')
     const controller = new AbortController()
     const host = getRemoteHostPlatform('linux-x64')
-    const slotDir = join(root, '.orca-remote', 'orcad-0.1.0+111111111111')
+    const slotDir = join(root, '.karas-remote', 'karasd-0.1.0+111111111111')
     const bundledNode = join(root, 'bundled-node')
     const entered = join(root, 'self-test-entered')
     const script = `#!/bin/sh\nprintf started > ${quotePosixShell(entered)}\nexec sleep 30\n`
@@ -770,7 +770,7 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
       expectedNodeVersion: '24.99.1'
     })
     const rejected = expect(promoting).rejects.toMatchObject({ name: 'AbortError' })
-    const storeDir = join(root, '.orca-remote', 'runtimes')
+    const storeDir = join(root, '.karas-remote', 'runtimes')
     try {
       await vi.waitFor(async () => expect(await readFile(entered, 'utf8')).toBe('started'))
       expect(await readdir(storeDir)).toContain('.store-lock')
@@ -784,9 +784,9 @@ describe.skipIf(process.platform === 'win32')('local Orca staging', () => {
   it.skipIf(process.platform !== 'linux')(
     'holds the install lock until an interrupted file copy closes and can then retry',
     async () => {
-      const root = await makeTempDir('orca-local-install-abort-')
+      const root = await makeTempDir('karas-local-install-abort-')
       const source = join(root, 'source')
-      const slot = join(root, '.orca-remote', 'orcad-0.1.0+111111111111')
+      const slot = join(root, '.karas-remote', 'karasd-0.1.0+111111111111')
       const target = 'linux-x64-glibc'
       await mkdir(source)
       // A standalone fixture avoids the unrelated Node archive acquisition path.

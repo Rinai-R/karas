@@ -49,7 +49,7 @@ export function buildLarkDiagnosticsBundle(input: LarkDiagnosticsInput): LarkDia
     region: input.region,
     orcaVersion:
       input.orcaVersion ??
-      process.env.ORCA_APP_VERSION ??
+      process.env.KARAS_APP_VERSION ??
       process.env.npm_package_version ??
       'unknown',
     platform: input.platform ?? process.platform,

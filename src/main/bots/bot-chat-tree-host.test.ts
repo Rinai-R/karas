@@ -70,7 +70,7 @@ const parentChatLink: ExternalConversationLink = {
 }
 
 it("drops a deleted chat's worker from its parent chat, keeping its workspace there", async () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-tree-host-'))
+  dir = mkdtempSync(join(tmpdir(), 'karas-bot-chat-tree-host-'))
   const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
   db = orchestration
   chatWorker(orchestration, KEPT, 'wt-kept')
@@ -101,7 +101,7 @@ it("drops a deleted chat's worker from its parent chat, keeping its workspace th
 })
 
 it('tells the bot a deleted worker chat in its own workspace worked for', () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-tree-index-'))
+  dir = mkdtempSync(join(tmpdir(), 'karas-bot-chat-tree-index-'))
   const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
   db = orchestration
   chatWorker(orchestration, DELETED, 'wt-deleted')
@@ -145,7 +145,7 @@ it('tells the bot a deleted worker chat in its own workspace worked for', () => 
 })
 
 it("tells the bot when its chat's tab moves to or from the background, and not on a commit that moved none", () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-tree-index-'))
+  dir = mkdtempSync(join(tmpdir(), 'karas-bot-chat-tree-index-'))
   const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
   db = orchestration
   const bot = makeTestBot()
@@ -195,7 +195,7 @@ it("tells the bot when its chat's tab moves to or from the background, and not o
 })
 
 it('matches deduplicated home worker chats by chat title, preview, and transcript without duplicating shown chats', async () => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-bot-chat-search-'))
+  dir = mkdtempSync(join(tmpdir(), 'karas-bot-chat-search-'))
   const orchestration = new OrchestrationDb(join(dir, 'orchestration.db'))
   db = orchestration
   const bot = makeTestBot()

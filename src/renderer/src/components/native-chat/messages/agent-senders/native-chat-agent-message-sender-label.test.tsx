@@ -192,12 +192,12 @@ it('resolves a cross-machine bot sender from the paired host catalog without sub
   expect(subscribeSpy).not.toHaveBeenCalled()
 })
 
-it('maps internal orca:* system sender addresses to plain labels locally and across paired hosts', () => {
+it('maps internal karas:* system sender addresses to plain labels locally and across paired hosts', () => {
   const cases = [
-    ['orca:automations', 'Automations'],
-    ['orca:items', 'Items'],
-    ['orca:background-tasks', 'Background tasks'],
-    ['orca:side-chat', 'Side chat']
+    ['karas:automations', 'Automations'],
+    ['karas:items', 'Items'],
+    ['karas:background-tasks', 'Background tasks'],
+    ['karas:side-chat', 'Side chat']
   ] as const
   for (const [address, expected] of cases) {
     const localSender: AgentMessageSender = {

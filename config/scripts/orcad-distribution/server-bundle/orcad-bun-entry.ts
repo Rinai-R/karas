@@ -1,22 +1,22 @@
 import process from 'node:process'
 import {
   isOrcaInternalChildName,
-  ORCA_INTERNAL_CHILD_FLAG
+  KARAS_INTERNAL_CHILD_FLAG
 } from '../../../../src/shared/runtime/orcad-internal-child'
 
 async function bootOrcadBunBinary(): Promise<void> {
-  if (process.argv[2] === ORCA_INTERNAL_CHILD_FLAG) {
+  if (process.argv[2] === KARAS_INTERNAL_CHILD_FLAG) {
     const childName = process.argv[3] ?? ''
     const remainingArgs = process.argv.slice(4)
     if (!isOrcaInternalChildName(childName)) {
-      process.stderr.write(`Unknown internal Orca child target: ${childName}\n`)
+      process.stderr.write(`Unknown internal Karas child target: ${childName}\n`)
       process.exit(1)
     }
     if (childName === 'cli') {
       process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...remainingArgs]
       const cliCwd =
-        typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
-          ? process.env.ORCA_CLI_CWD
+        typeof process.env.KARAS_CLI_CWD === 'string' && process.env.KARAS_CLI_CWD.length > 0
+          ? process.env.KARAS_CLI_CWD
           : process.cwd()
       if (remainingArgs[0] === 'mcp' && remainingArgs[1] === 'stdio-bridge') {
         const { main } = await import('../../../../src/cli/index')
@@ -37,6 +37,6 @@ async function bootOrcadBunBinary(): Promise<void> {
 }
 
 void bootOrcadBunBinary().catch((error: unknown) => {
-  console.error('[orcad-bun] Fatal startup error:', error)
+  console.error('[karasd-bun] Fatal startup error:', error)
   process.exit(1)
 })

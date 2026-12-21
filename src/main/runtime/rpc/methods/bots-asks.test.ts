@@ -48,7 +48,7 @@ function journal(asks: readonly { sessionId: string; question: string; at: numbe
         { sessionId: ask.sessionId, epoch: 'epoch' },
         {
           item: {
-            itemId: agentJournalItemKey({ provider: 'orca', clientMessageId }),
+            itemId: agentJournalItemKey({ provider: 'karas', clientMessageId }),
             revision: 1,
             sequence: index + 1,
             observedAt: ask.at,

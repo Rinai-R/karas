@@ -30,7 +30,7 @@ function stubMainHttpFetch(
 }
 
 beforeEach(() => {
-  appState.userDataDir = mkdtempSync(join(tmpdir(), 'orca-scrcpy-download-'))
+  appState.userDataDir = mkdtempSync(join(tmpdir(), 'karas-scrcpy-download-'))
 })
 
 afterEach(() => {

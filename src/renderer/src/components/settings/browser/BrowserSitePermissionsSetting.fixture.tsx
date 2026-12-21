@@ -13,14 +13,14 @@ const MOCK_PROFILES: BrowserSessionProfile[] = [
   {
     id: 'default',
     scope: 'default',
-    partition: 'persist:orca-browser',
+    partition: 'persist:karas-browser',
     label: 'Default',
     source: null
   },
   {
     id: 'research-design',
     scope: 'isolated',
-    partition: 'persist:orca-browser-research-design',
+    partition: 'persist:karas-browser-research-design',
     label: 'Research and Design Team',
     source: null
   }

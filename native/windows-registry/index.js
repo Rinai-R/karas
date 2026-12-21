@@ -1,7 +1,7 @@
 'use strict'
 
 const REQUIRED_CONTRACT_VERSION = 2
-const STALE_ADDON_ERROR_CODE = 'ERR_ORCA_STALE_NATIVE_ADDON'
+const STALE_ADDON_ERROR_CODE = 'ERR_KARAS_STALE_NATIVE_ADDON'
 
 function assertAddonContract(loaded) {
   if (
@@ -10,9 +10,9 @@ function assertAddonContract(loaded) {
   ) {
     const actual = loaded && typeof loaded === 'object' ? loaded.contractVersion : undefined
     const error = new Error(
-      `Stale @orca/windows-registry native addon (contractVersion=${String(actual)}, expected ${REQUIRED_CONTRACT_VERSION}): ` +
+      `Stale @karas/windows-registry native addon (contractVersion=${String(actual)}, expected ${REQUIRED_CONTRACT_VERSION}): ` +
         'older builds return null for unreadable keys and fail open for managed policy. ' +
-        'Rebuild @orca/windows-registry.'
+        'Rebuild @karas/windows-registry.'
     )
     error.code = STALE_ADDON_ERROR_CODE
     throw error

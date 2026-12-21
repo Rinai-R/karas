@@ -1,4 +1,4 @@
-// Use the pinned packaged build named by ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE; skip locally when unavailable, fail in CI.
+// Use the pinned packaged build named by KARAS_CROSS_VERSION_PACKAGED_EXECUTABLE; skip locally when unavailable, fail in CI.
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -8,7 +8,7 @@ import {
   type Page,
   type TestInfo
 } from '@stablyai/playwright-test'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { forwardElectronProcessLogs } from './orca-app'
 import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
 import { getElectronIsolatedKeychainArgs } from './electron-launch-args'
@@ -32,7 +32,7 @@ export {
   type PackagedServeHost
 } from './packaged-old-orca-serve'
 
-export const PACKAGED_EXECUTABLE_ENV = 'ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE'
+export const PACKAGED_EXECUTABLE_ENV = 'KARAS_CROSS_VERSION_PACKAGED_EXECUTABLE'
 
 export const packagedExecutable = process.env[PACKAGED_EXECUTABLE_ENV]
 
@@ -41,7 +41,7 @@ export const packagedExecutableMissing = !packagedExecutable || !existsSync(pack
 // CI must fail rather than silently skip old-release coverage when the pinned release is absent.
 if (process.env.CI && packagedExecutableMissing) {
   throw new Error(
-    `${PACKAGED_EXECUTABLE_ENV} must point at an existing released Orca executable in CI (got ${JSON.stringify(packagedExecutable ?? '')})`
+    `${PACKAGED_EXECUTABLE_ENV} must point at an existing released Karas executable in CI (got ${JSON.stringify(packagedExecutable ?? '')})`
   )
 }
 
@@ -72,8 +72,8 @@ export async function launchPackagedDesktopOnProfile(
     env: {
       ...homeIsolation.env,
       NODE_ENV: 'production',
-      ORCA_BYPASS_SINGLE_INSTANCE_LOCK: '1',
-      ORCA_E2E_HEADLESS: '1'
+      KARAS_BYPASS_SINGLE_INSTANCE_LOCK: '1',
+      KARAS_E2E_HEADLESS: '1'
     }
   })
   forwardElectronProcessLogs(app, testInfo)
@@ -98,14 +98,14 @@ export async function launchPackagedPairedClient(args: {
   testInfo: TestInfo
   name?: string
 }): Promise<PackagedPairedClient> {
-  const userDataDir = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-packaged-client-'))
+  const userDataDir = mkdtempSync(path.join(os.tmpdir(), 'karas-e2e-packaged-client-'))
   let app: ElectronApplication | undefined
   try {
     const profile = getE2ECompletedOnboardingProfile()
     // A released build exposes no terminal handle; the DOM renderer leaves drawn rows as text.
     const settings = { ...profile.settings, terminalGpuAcceleration: 'off' }
     writeFileSync(
-      path.join(userDataDir, 'orca-data.json'),
+      path.join(userDataDir, 'karas-data.json'),
       `${JSON.stringify({ ...profile, settings }, null, 2)}\n`
     )
     const homeIsolation = createElectronHomeIsolation({
@@ -120,8 +120,8 @@ export async function launchPackagedPairedClient(args: {
       env: {
         ...homeIsolation.env,
         NODE_ENV: 'production',
-        ORCA_BYPASS_SINGLE_INSTANCE_LOCK: '1',
-        ORCA_E2E_HEADLESS: '1'
+        KARAS_BYPASS_SINGLE_INSTANCE_LOCK: '1',
+        KARAS_E2E_HEADLESS: '1'
       }
     })
     forwardElectronProcessLogs(app, args.testInfo)
@@ -154,7 +154,7 @@ export async function launchPackagedPairedClient(args: {
     ])
     // A capability check against a missing list would pass vacuously.
     if (!status.capabilities) {
-      throw new Error(`packaged Orca ${version} reported no runtime capabilities`)
+      throw new Error(`packaged Karas ${version} reported no runtime capabilities`)
     }
     const launched = app
     return {
@@ -190,7 +190,7 @@ export async function launchPackagedPairedClient(args: {
   }
 }
 
-/** The packaged build's bundled CLI entry, run the way its `bin/orca` launcher runs it. */
+/** The packaged build's bundled CLI entry, run the way its `bin/karas` launcher runs it. */
 function packagedCliEntry(executablePath: string): string {
   const resources =
     process.platform === 'darwin'
@@ -209,7 +209,7 @@ export async function runPackagedOrcaCli(
   const result = await runProcess({
     program: executablePath,
     args: [packagedCliEntry(executablePath), ...args],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', ORCA_USER_DATA_PATH: userDataDir },
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', KARAS_USER_DATA_PATH: userDataDir },
     timeoutMs,
     maxOutputBytes: 4 * 1024 * 1024
   })

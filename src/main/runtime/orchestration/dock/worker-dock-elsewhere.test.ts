@@ -247,7 +247,7 @@ describe('recording handoff mail', () => {
   it('resolves a stored dispatch recipient to its assignee chat', () => {
     const dispatch = workerBy(C)
     db.db
-      .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+      .prepare('UPDATE dispatch_contexts SET assignee_karas_session_id = ? WHERE id = ?')
       .run(B, dispatch)
     handoff(address(A), `dispatch:${dispatch}`)
     expect(relations()).toEqual([expect.objectContaining({ target: B })])
@@ -261,7 +261,7 @@ describe('recording handoff mail', () => {
     })
     db.db
       .prepare(
-        `UPDATE runs SET coordinator_orca_session_id = ?, coordinator_orca_session_id_generation = consumer_generation
+        `UPDATE runs SET coordinator_karas_session_id = ?, coordinator_karas_session_id_generation = consumer_generation
          WHERE id = ?`
       )
       .run(B, run.id)
@@ -270,7 +270,7 @@ describe('recording handoff mail', () => {
     db.db.prepare('DELETE FROM worker_dock_delegations').run()
     db.db
       .prepare(
-        `UPDATE runs SET coordinator_orca_session_id = NULL, coordinator_handle = 'term_1',
+        `UPDATE runs SET coordinator_karas_session_id = NULL, coordinator_handle = 'term_1',
          consumer_generation = consumer_generation + 1 WHERE id = ?`
       )
       .run(run.id)

@@ -100,7 +100,7 @@ it('imports the unpinned Git worktree bucket only when its path is known', async
 
 it('preserves project and profile isolation', async () => {
   const reconciler = createClaudeAtRestHistoryReconciler()
-  const profile = await mkdtemp(join(tmpdir(), 'orca-claude-profile-b-'))
+  const profile = await mkdtemp(join(tmpdir(), 'karas-claude-profile-b-'))
   extraRoots.push(profile)
   for (const options of [
     { launchDirectory: '/tmp/repo-alpha', transcriptCwd: '/tmp/repo-beta' },
@@ -224,7 +224,7 @@ it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs o
   expect(await readTexts(journal)).toContain('Done before exit')
 })
 
-it('emits one divider across consecutive external turns or rewind+forward, and a fresh one after an Orca turn', async () => {
+it('emits one divider across consecutive external turns or rewind+forward, and a fresh one after a Karas turn', async () => {
   const rows1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Ext 1', 'Ext reply 1')]
   const { transcriptPath, record, view, journal, logger } = await setup({
     rows: rows1

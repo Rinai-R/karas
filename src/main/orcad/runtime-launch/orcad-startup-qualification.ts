@@ -4,12 +4,12 @@ import { readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import process from 'node:process'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { ORCAD_REMOTE_DIRNAME } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import { KARASD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { KARASD_REMOTE_DIRNAME } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { KARASD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
-  ORCAD_INSTALL_MODEL,
+  KARASD_INSTALL_MODEL,
   remoteInstallVersionDirRegex
 } from '../../managed-server/install/remote-install-model'
 import { listOrcadArtifactFilenames } from '../artifact-slots/orcad-artifact-identity'
@@ -17,17 +17,17 @@ import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import { canonicalPath } from '../../filesystem/nearest-existing-realpath'
 import { detectNativeHostAbi } from '../native-runtime/native-host-abi'
 
-export const ORCAD_STARTUP_QUALIFIED_FILENAME = '.orcad-startup-qualified'
+export const KARASD_STARTUP_QUALIFIED_FILENAME = '.karasd-startup-qualified'
 const ARTIFACT_STAT_CONCURRENCY = 16
 
 // Launch environment that changes how Node, its native modules, PTY host selection, or temp files behave.
-const ORCAD_STARTUP_QUALIFICATION_ENV = [
+const KARASD_STARTUP_QUALIFICATION_ENV = [
   'NODE_OPTIONS',
   'LD_PRELOAD',
   'LD_LIBRARY_PATH',
   'TMPDIR',
-  'ORCA_USE_RUST_PTY_HOST',
-  'ORCA_TERMINAL_HOST_BIN'
+  'KARAS_USE_RUST_PTY_HOST',
+  'KARAS_TERMINAL_HOST_BIN'
 ] as const
 
 /**
@@ -40,14 +40,14 @@ export async function isQualifiableOrcadSlot(
   env: NodeJS.ProcessEnv = process.env,
   resourcesPath: string | undefined = process.resourcesPath
 ): Promise<boolean> {
-  const userData = env.ORCA_USER_DATA
+  const userData = env.KARAS_USER_DATA
   // The slot is seen with links resolved while the data root keeps its configured spelling.
   const profileOwned = async (): Promise<boolean> =>
     !!userData &&
-    remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(basename(directory)) &&
+    remoteInstallVersionDirRegex(KARASD_INSTALL_MODEL).test(basename(directory)) &&
     (await canonicalPath(dirname(directory))) ===
-      (await canonicalPath(join(userData, ORCAD_REMOTE_DIRNAME)))
-  if (!env[ORCAD_MANAGED_ACTIVATION_ROOT_ENV] && !(await profileOwned())) {
+      (await canonicalPath(join(userData, KARASD_REMOTE_DIRNAME)))
+  if (!env[KARASD_MANAGED_ACTIVATION_ROOT_ENV] && !(await profileOwned())) {
     return false
   }
   if (!resourcesPath) {
@@ -78,14 +78,14 @@ export async function orcadStartupQualificationKey(
     files.update(JSON.stringify([filenames[index], size, mtimeMs, ctimeMs, ino]))
   }
   const launchEnv = createHash('sha256')
-    .update(JSON.stringify(ORCAD_STARTUP_QUALIFICATION_ENV.map((name) => env[name] ?? null)))
+    .update(JSON.stringify(KARASD_STARTUP_QUALIFICATION_ENV.map((name) => env[name] ?? null)))
     .digest('hex')
   const abi = detectNativeHostAbi()
   return JSON.stringify({
     // 3: also binds the runtime file and its flags; 2 added the node-pty probe.
     schema: 3,
     artifactVersion,
-    runtime: ORCAD_NODE_RUNTIME_IDENTITY,
+    runtime: KARASD_NODE_RUNTIME_IDENTITY,
     node: process.versions.node,
     // The executable that ran: a slot re-pointed at another Node build must re-qualify.
     execPath: runtime,
@@ -107,7 +107,7 @@ export async function consumeOrcadStartupQualification(
   directory: string,
   key: string
 ): Promise<boolean> {
-  const marker = join(directory, ORCAD_STARTUP_QUALIFIED_FILENAME)
+  const marker = join(directory, KARASD_STARTUP_QUALIFIED_FILENAME)
   try {
     if ((await readFile(marker, 'utf8')) !== key) {
       return false
@@ -138,7 +138,7 @@ export async function orcadStartupQualificationUnchangedBy<T>(
 
 /** A failed preflight voids any marker, including one a concurrent launch is about to rely on. */
 export async function discardOrcadStartupQualification(directory: string): Promise<void> {
-  await unlink(join(directory, ORCAD_STARTUP_QUALIFIED_FILENAME)).catch(() => {})
+  await unlink(join(directory, KARASD_STARTUP_QUALIFIED_FILENAME)).catch(() => {})
 }
 
 /** Written only after readiness; temp + rename so a torn write never matches. Fails open. */
@@ -146,7 +146,7 @@ export async function recordOrcadStartupQualification(
   directory: string,
   key: string
 ): Promise<void> {
-  const marker = join(directory, ORCAD_STARTUP_QUALIFIED_FILENAME)
+  const marker = join(directory, KARASD_STARTUP_QUALIFIED_FILENAME)
   const temporary = `${marker}.${randomUUID()}.tmp`
   try {
     await writeFile(temporary, key, { mode: 0o600 })

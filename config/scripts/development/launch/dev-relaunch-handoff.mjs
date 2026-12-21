@@ -4,14 +4,14 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const DEV_RELAUNCH_REQUEST_PATH_ENV = 'ORCA_DEV_RELAUNCH_REQUEST_PATH'
+export const DEV_RELAUNCH_REQUEST_PATH_ENV = 'KARAS_DEV_RELAUNCH_REQUEST_PATH'
 
 export function createDevRelaunchRequestPath(
   pid = process.pid,
   suffix = randomBytes(6).toString('hex'),
   tempDir = os.tmpdir()
 ) {
-  return path.join(tempDir, `orca-dev-relaunch-${pid}-${suffix}.json`)
+  return path.join(tempDir, `karas-dev-relaunch-${pid}-${suffix}.json`)
 }
 
 export function cleanupDevRelaunchRequest(requestPath) {
@@ -186,7 +186,7 @@ export function runSupervisedElectronViteDev({
       if (!isShuttingDown && !signal && relaunchRequestPath) {
         const relaunchRequest = consumeDevRelaunchRequest(relaunchRequestPath)
         if (relaunchRequest) {
-          console.error('[orca-dev] Restarting dev session after in-app relaunch...')
+          console.error('[karas-dev] Restarting dev session after in-app relaunch...')
           startElectronVite(
             buildDevRelaunchArgs(forwardedArgs, relaunchRequest.args, process.env.ELECTRON_ENTRY)
           )

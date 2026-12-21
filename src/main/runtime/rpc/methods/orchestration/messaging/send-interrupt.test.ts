@@ -21,7 +21,7 @@ import { eraseRpcMethods } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { ORCHESTRATION_SEND_METHODS } from './send-methods'
 
-const CHAT_ASSIGNEE = `orca_session_id:${HOST_TEST_SESSION}`
+const CHAT_ASSIGNEE = `karas_session_id:${HOST_TEST_SESSION}`
 
 async function providerTurn(
   rig: QueuedMessageTestRig,
@@ -60,7 +60,7 @@ function wireStructuredDelivery(
       const custody = structuredMailboxCustody(handle, db)
       return typeof custody === 'object' ? custody : null
     },
-    getCliCommand: () => 'orca',
+    getCliCommand: () => 'karas',
     senderSnapshot: () => ({ name: null, agent: null }),
     host: createStructuredMailboxPointerHost()
   })

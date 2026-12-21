@@ -46,7 +46,7 @@ afterEach(() => {
 const key = (identity: AgentJournalItemIdentity) => agentJournalItemKey(identity)
 const codexKey = (threadId: string, turnId: string, ordinal: number) =>
   key({ provider: 'codex', threadId, turnId, ordinal })
-const orcaKey = (clientMessageId: string) => key({ provider: 'orca', clientMessageId })
+const orcaKey = (clientMessageId: string) => key({ provider: 'karas', clientMessageId })
 const commandTurnItem = structuredAgentSessionCommandTurn('cmd-1').itemId
 
 let sequence = 0
@@ -116,7 +116,7 @@ function adversarialJournal(): Database.Database {
     orcaKey('turn:a'),
     {
       kind: 'turn',
-      turnId: 'orca-turn-a',
+      turnId: 'karas-turn-a',
       state: 'completed',
       providerTurnId: 'turn-a',
       userItemId: orcaKey('send-1')
@@ -127,7 +127,7 @@ function adversarialJournal(): Database.Database {
   row(
     db,
     orcaKey('turn:b'),
-    { kind: 'turn', turnId: 'orca-turn-b', state: 'running', providerTurnId: 'turn-b' },
+    { kind: 'turn', turnId: 'karas-turn-b', state: 'running', providerTurnId: 'turn-b' },
     {},
     'future'
   )
@@ -465,9 +465,9 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
     { sequence: 13 }
   )
   db.exec(`INSERT INTO journal_submission_attempts(session_id,epoch,message_id,attempt_sequence,attempt_index,current,item_id,ordinal,submitted_at,accepted_sequence,fingerprint,dispatch_state,queued,codex_thread_id,codex_turn_id,payload_json) VALUES
- ('chat','epoch','accepted',1,0,1,'orca:accepted',1,1,4,'fp','accepted',0,'thread-1','receipt','{"clientMessageId":"accepted","providerItemId":"codex:thread-1:receipt:0","dispatchState":"accepted"}'),
- ('chat','epoch','queued',2,0,1,'orca:queued',2,1,12,'fp','pending',1,NULL,NULL,'{"clientMessageId":"queued","handoverRecorded":true,"dispatchState":"pending"}'),
- ('chat','epoch','missing',3,0,1,'orca:missing',3,1,NULL,'fp','unknown',0,NULL,NULL,'{"clientMessageId":"missing","dispatchState":"unknown"}');
+ ('chat','epoch','accepted',1,0,1,'karas:accepted',1,1,4,'fp','accepted',0,'thread-1','receipt','{"clientMessageId":"accepted","providerItemId":"codex:thread-1:receipt:0","dispatchState":"accepted"}'),
+ ('chat','epoch','queued',2,0,1,'karas:queued',2,1,12,'fp','pending',1,NULL,NULL,'{"clientMessageId":"queued","handoverRecorded":true,"dispatchState":"pending"}'),
+ ('chat','epoch','missing',3,0,1,'karas:missing',3,1,NULL,'fp','unknown',0,NULL,NULL,'{"clientMessageId":"missing","dispatchState":"unknown"}');
  INSERT INTO journal_send_receipts VALUES ('chat','epoch','accepted',8,'{}')`)
   const reads = previewJournalReads(db)
   const journal = previewHistoryJournal(reads)
@@ -475,7 +475,9 @@ it('retains receipt progress, queued prompts, nested cards and first-agent/last-
   const codex = await readCodexHistoryJournalView(journal, THREAD, signal, false, true)
   expect([...codex.known]).toEqual(['remote', 'receipt'])
   expect(codex.workingHelpers).toEqual(new Map([['nested', 'a']]))
-  expect(codex.nativePromptKeys).toEqual(new Set(['orca:accepted', 'orca:queued', 'orca:missing']))
+  expect(codex.nativePromptKeys).toEqual(
+    new Set(['karas:accepted', 'karas:queued', 'karas:missing'])
+  )
   expect([...(codex.unresolvedIds ?? [])]).toEqual(['queued', 'missing'])
   row(
     db,

@@ -33,7 +33,7 @@ export async function preflightOrcadNativeRuntime(
   if (options.nativeFeatures === false) {
     return
   }
-  // Exercises the active PTY backend (thin Rust orca-terminal-host or node-pty fallback).
+  // Exercises the active PTY backend (thin Rust karas-terminal-host or node-pty fallback).
   try {
     await probePtySpawn()
   } finally {
@@ -41,7 +41,7 @@ export async function preflightOrcadNativeRuntime(
   }
   // Ensure the async Rust sidecar probe settles before the first watcher subscribe.
   const rustSidecar = await awaitRustSidecarProbe()
-  const directory = await mkdtemp(join(tmpdir(), 'orca-native-ready-'))
+  const directory = await mkdtemp(join(tmpdir(), 'karas-native-ready-'))
   const supervisor = new WatcherProcessSupervisor({
     ...(rustSidecar
       ? {}

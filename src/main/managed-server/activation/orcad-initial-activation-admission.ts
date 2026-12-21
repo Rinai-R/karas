@@ -1,5 +1,5 @@
-/** Before first activation, rule out hand-started orcad/headless owners of the data root. Live, unreadable or unexpected PID records defer to avoid concurrent owners. */
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+/** Before first activation, rule out hand-started karasd/headless owners of the data root. Live, unreadable or unexpected PID records defer to avoid concurrent owners. */
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { PRIMARY_RUNTIME_METADATA_FILE } from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { selectOrcadSlotRuntimeCommand } from '../install/orcad-remote-runtime'
@@ -77,7 +77,7 @@ export function initialOrcadActivationAdmissionCommand(
     // Windows has no O_NOFOLLOW; the host script refuses links by lstat instead.
     return orcadWindowsSlotOpCommand(host, remoteInstallDir, 'owner-admission', [userDataDir])
   }
-  const owners = [ORCAD_LOCK_FILE_NAME, PRIMARY_RUNTIME_METADATA_FILE].map((name) => ({
+  const owners = [KARASD_LOCK_FILE_NAME, PRIMARY_RUNTIME_METADATA_FILE].map((name) => ({
     name,
     path: joinRemotePath(host, userDataDir, name)
   }))
@@ -88,8 +88,8 @@ export function initialOrcadActivationAdmissionCommand(
   return (
     `(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS BUN_BE_BUN; ` +
     `${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
-    `if [ -f "$(dirname "$orcad_runtime")/.aot" ] && [ "$(cat "$(dirname "$orcad_runtime")/.aot" 2>/dev/null)" = "1" ]; then "$orcad_runtime" --orca-internal-child owner-admission ${ownersArg}; ` +
-    `else BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(script)} ${ownersArg}; fi)`
+    `if [ -f "$(dirname "$karasd_runtime")/.aot" ] && [ "$(cat "$(dirname "$karasd_runtime")/.aot" 2>/dev/null)" = "1" ]; then "$karasd_runtime" --karas-internal-child owner-admission ${ownersArg}; ` +
+    `else BUN_BE_BUN=1 "$karasd_runtime" -e ${quotePosixShell(script)} ${ownersArg}; fi)`
   )
 }
 
@@ -104,18 +104,18 @@ export function parseInitialOrcadActivationAdmission(
   if (live) {
     return {
       decision: 'defer',
-      code: 'orcad_initial_runtime_live',
+      code: 'karasd_initial_runtime_live',
       livePid: live[2],
       ...(live[3] ? { liveStartedAt: live[3] } : {}),
       reason:
         `An unmanaged runtime owner is still live according to ${live[1]} (pid ${live[2]}). ` +
-        'Stop that Orca runtime before converting this data root to Orca’s server on the host.'
+        'Stop that Karas runtime before converting this data root to Karas’s server on the host.'
     }
   }
   const record = /^UNVERIFIABLE ([^ ]+)$/u.exec(result)?.[1] ?? 'owner record'
   return {
     decision: 'defer',
-    code: 'orcad_initial_runtime_unverifiable',
+    code: 'karasd_initial_runtime_unverifiable',
     reason:
       `The host could not safely interpret ${record}, so it cannot prove the shared data root ` +
       'is quiescent. Preserve the file, verify its owner on the host, and retry after the owner exits.'

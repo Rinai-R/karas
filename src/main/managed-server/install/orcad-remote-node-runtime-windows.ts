@@ -6,7 +6,7 @@ import {
   nodeRuntimeExecutablePath
 } from '../../../shared/node-runtime/node-runtime-pin'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_NODE_RUNTIME_WINDOWS_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   REMOTE_NODE_RUNTIME_EXIT_PREFIX,
   REMOTE_NODE_RUNTIME_MISSING,
@@ -38,7 +38,7 @@ function prelude(): string[] {
 function runtimeVariables(runtimeDir: string): string[] {
   return [
     `$runtimeDir = ${powerShellLiteral(runtimeDir)}`,
-    `$exe = ${powerShellLiteral(windowsPath(runtimeDir, ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE))}`,
+    `$exe = ${powerShellLiteral(windowsPath(runtimeDir, KARASD_NODE_RUNTIME_WINDOWS_EXECUTABLE))}`,
     `$verified = ${powerShellLiteral(windowsPath(runtimeDir, REMOTE_NODE_RUNTIME_VERIFIED_MARKER))}`
   ]
 }
@@ -129,7 +129,7 @@ export function windowsNodeRuntimePromoteScript(args: {
     '$script:code = 0',
     'function Invoke-OrcaPromote {',
     `$archiveHash = Get-OrcaSha256 $archive`,
-    `if ($archiveHash -eq '') { Write-Output 'ORCA_NODE_RUNTIME_ARCHIVE_MISSING'; $script:code = 1; return }`,
+    `if ($archiveHash -eq '') { Write-Output 'KARAS_NODE_RUNTIME_ARCHIVE_MISSING'; $script:code = 1; return }`,
     `if ($archiveHash -ne ${powerShellLiteral(asset.archiveSha256)}) { ${modified('the uploaded archive changed after it was written')}; return }`,
     SYSTEM_TAR,
     '$extractedBy = $null',
@@ -138,7 +138,7 @@ export function windowsNodeRuntimePromoteScript(args: {
     "if ($LASTEXITCODE -eq 0) { $extractedBy = 'tar' }",
     '}',
     'if ($null -eq $extractedBy) {',
-    "try { Expand-Archive -LiteralPath $archive -DestinationPath $stage -Force -ErrorAction Stop; $extractedBy = 'Expand-Archive' } catch { Write-Output ('ORCA_NODE_RUNTIME_EXTRACT_FAILED ' + $_.Exception.Message); $script:code = 1; return }",
+    "try { Expand-Archive -LiteralPath $archive -DestinationPath $stage -Force -ErrorAction Stop; $extractedBy = 'Expand-Archive' } catch { Write-Output ('KARAS_NODE_RUNTIME_EXTRACT_FAILED ' + $_.Exception.Message); $script:code = 1; return }",
     '}',
     `if (-not (Test-Path -LiteralPath $extracted -PathType Leaf)) { ${modified('node.exe vanished after extraction')}; return }`,
     `if ((Get-OrcaSha256 $extracted) -ne $pin) { ${modified('node.exe changed after extraction')}; return }`,
@@ -153,7 +153,7 @@ export function windowsNodeRuntimePromoteScript(args: {
     '}',
     `if ((Get-OrcaSha256 $extracted) -ne $pin) { ${modified('node.exe changed after it ran')}; return }`,
     '$null = New-Item -ItemType Directory -Force -Path $candidate -ErrorAction Stop',
-    `Move-Item -LiteralPath $extracted -Destination (Join-Path $candidate ${powerShellLiteral(ORCAD_NODE_RUNTIME_WINDOWS_EXECUTABLE)}) -ErrorAction Stop`,
+    `Move-Item -LiteralPath $extracted -Destination (Join-Path $candidate ${powerShellLiteral(KARASD_NODE_RUNTIME_WINDOWS_EXECUTABLE)}) -ErrorAction Stop`,
     `[IO.File]::WriteAllText((Join-Path $candidate ${powerShellLiteral(REMOTE_NODE_RUNTIME_VERIFIED_MARKER)}), '')`,
     '$null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $runtimeDir) -ErrorAction Stop',
     'if ((Test-Path -LiteralPath $runtimeDir) -and ((Get-OrcaSha256 $exe) -ne $pin)) { Remove-Item -LiteralPath $runtimeDir -Recurse -Force -ErrorAction Stop }',

@@ -5,7 +5,7 @@ import type { PushSendNotification } from './push-gateway-client'
 export type MobilePushDeliveryMode = 'full' | 'redacted' | 'disabled'
 
 export function readMobilePushDeliveryMode(): MobilePushDeliveryMode {
-  const value = process.env.ORCA_MOBILE_PUSH_MODE?.trim().toLowerCase()
+  const value = process.env.KARAS_MOBILE_PUSH_MODE?.trim().toLowerCase()
   if (!value || value === 'full') {
     return 'full'
   }
@@ -15,7 +15,7 @@ export function readMobilePushDeliveryMode(): MobilePushDeliveryMode {
   if (value === 'disabled') {
     return 'disabled'
   }
-  console.warn('[push] Invalid ORCA_MOBILE_PUSH_MODE; push delivery disabled')
+  console.warn('[push] Invalid KARAS_MOBILE_PUSH_MODE; push delivery disabled')
   return 'disabled'
 }
 
@@ -34,10 +34,10 @@ function redactedMobilePushBody(
 ): string {
   if (content.source === 'agent-task-complete') {
     return content.agentState === 'needs-input'
-      ? 'An agent needs your attention. Open Orca to view.'
-      : 'An agent finished. Open Orca to view.'
+      ? 'An agent needs your attention. Open Karas to view.'
+      : 'An agent finished. Open Karas to view.'
   }
-  return 'New notification. Open Orca to view.'
+  return 'New notification. Open Karas to view.'
 }
 
 /** Shapes the outbound push payload according to the host's privacy mode (redacted omits paths/output). */
@@ -60,7 +60,7 @@ export function buildMobilePushNotificationPayload(
       ...(event.notificationId
         ? { notificationId: redactedMobilePushNotificationId(event.notificationId) }
         : {}),
-      title: 'Orca',
+      title: 'Karas',
       body: redactedMobilePushBody(content)
     }
   }

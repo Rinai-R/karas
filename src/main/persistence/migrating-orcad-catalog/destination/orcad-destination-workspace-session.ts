@@ -91,7 +91,7 @@ function assertNoSessionRecordConflicts(
         serializeOrcadMigrationValue(current) !== serializeOrcadMigrationValue(value)
       ) {
         throw new Error(
-          `orcad_migration_dormant_id_conflict:workspace_session:${String(field)}:${key}`
+          `karasd_migration_dormant_id_conflict:workspace_session:${String(field)}:${key}`
         )
       }
     }
@@ -105,11 +105,11 @@ function assertNoSessionEntityConflicts(
   const existingOwners = collectOrcadMigrationSessionEntityOwners(existing)
   for (const [key, owner] of collectOrcadMigrationSessionEntityOwners(incoming)) {
     if (owner === '\0') {
-      throw new Error(`orcad_migration_dormant_id_conflict:workspace_session:${key}`)
+      throw new Error(`karasd_migration_dormant_id_conflict:workspace_session:${key}`)
     }
     const currentOwner = existingOwners.get(key)
     if (currentOwner !== undefined && currentOwner !== owner) {
-      throw new Error(`orcad_migration_dormant_id_conflict:workspace_session:${key}`)
+      throw new Error(`karasd_migration_dormant_id_conflict:workspace_session:${key}`)
     }
   }
 }

@@ -16,7 +16,7 @@ describe('where memories came from', () => {
     const chat = conversation('s1')
     await chat.started()
     write('- 2026-10-31 deploys at noon\n- 2026-10-01 owner fact\n')
-    await chat.ended(said('[Orca event]', { memorySource: 'Webhook deploys' }), edits('x'))
+    await chat.ended(said('[Karas event]', { memorySource: 'Webhook deploys' }), edits('x'))
 
     expect(read()).toBe(
       '- 2026-10-31 deploys at noon · from: Webhook deploys\n- 2026-10-01 owner fact\n'
@@ -174,7 +174,7 @@ describe('where memories came from', () => {
   })
 
   it('the disk write refuses a file that changed since it was read', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-bot-memory-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-bot-memory-'))
     try {
       const path = join(dir, 'MEMORY.md')
       writeFileSync(path, '- b\n')

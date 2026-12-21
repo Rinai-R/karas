@@ -17,7 +17,7 @@ export function registerContentCreationIpcBridge(
       }
       const publish = (): void => {
         window.dispatchEvent(
-          new CustomEvent('orca:emulator-auto-attach', { detail: { worktreeId, info } })
+          new CustomEvent('karas:emulator-auto-attach', { detail: { worktreeId, info } })
         )
       }
       if (openTab === false) {

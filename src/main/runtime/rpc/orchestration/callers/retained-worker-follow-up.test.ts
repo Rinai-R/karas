@@ -307,8 +307,8 @@ describe('follow-up custody for retained worker chats', () => {
     expect(h.records.get(SESSION_Y)?.permissionMode).toBe('full-access')
     expect(h.db.getDispatchContextById(newOwner)).toMatchObject({
       assignee_handle: handle,
-      assignee_orca_session_id: SESSION_Y,
-      creator_orca_session_id: SESSION_X
+      assignee_karas_session_id: SESSION_Y,
+      creator_karas_session_id: SESSION_X
     })
   })
 
@@ -335,7 +335,7 @@ describe('follow-up custody for retained worker chats', () => {
     expect(h.db.getDispatchContextById(successor)).toMatchObject({
       status: 'dispatched',
       assignee_handle: NATIVE_ADDRESS,
-      assignee_orca_session_id: NATIVE_SESSION,
+      assignee_karas_session_id: NATIVE_SESSION,
       follow_up_of_dispatch_id: dispatchId
     })
     expect(h.db.getTask(String(continued.taskId))).toMatchObject({ status: 'dispatched' })
@@ -412,7 +412,7 @@ describe('follow-up custody for retained worker chats', () => {
       change: 'closed',
       error: (dispatchId: string) => ({
         code: 'runtime_error',
-        message: expect.stringContaining(`Dispatch ${dispatchId} has no worker Orca started`)
+        message: expect.stringContaining(`Dispatch ${dispatchId} has no worker Karas started`)
       }),
       apply: () => visible.delete(NATIVE_SESSION)
     }
@@ -706,7 +706,7 @@ describe('follow-up custody for retained worker chats', () => {
       if (state === 'start_unknown') {
         h.db.markWorkerStartUnknown(dispatch.id, 'authority_attached', 'Interrupted legacy start')
       }
-      const directory = mkdtempSync(join(tmpdir(), 'orca-legacy-worker-'))
+      const directory = mkdtempSync(join(tmpdir(), 'karas-legacy-worker-'))
       try {
         const path = join(directory, 'orchestration.db')
         // Copy before the runtime's background backfill can write to this connection.

@@ -1,5 +1,5 @@
-// Bundle the files Orca ships for components panels into resources/plugins/declarative/:
-// the guest `orca` module, the `orca/testing` kit, and the Node hooks `orca plugin test` runs with.
+// Bundle the files Karas ships for components panels into resources/plugins/declarative/:
+// the guest `orca` module, the `orca/testing` kit, and the Node hooks `karas plugin test` runs with.
 // `--check` fails when a checked-in file is stale instead of rewriting it.
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -23,6 +23,24 @@ const runtimeAsSibling = {
   }
 }
 
+// Share one ESM binding per external module. The desktop ships Zod in resources/node_modules.
+const sharedNodeImports = {
+  name: 'shared-node-imports',
+  setup(builder) {
+    builder.onResolve({ filter: /^(node:|zod$)/, namespace: 'file' }, ({ path }) => ({
+      path,
+      namespace: 'shared-import'
+    }))
+    builder.onResolve({ filter: /.*/, namespace: 'shared-import' }, ({ path }) => ({
+      path,
+      external: true
+    }))
+    builder.onLoad({ filter: /.*/, namespace: 'shared-import' }, ({ path }) => ({
+      contents: `export * from ${JSON.stringify(path)}\nexport { default } from ${JSON.stringify(path)}`
+    }))
+  }
+}
+
 const BUNDLES = [
   {
     file: 'orca-runtime.mjs',
@@ -35,13 +53,14 @@ const BUNDLES = [
     entry: path.join(DECLARATIVE, 'testing', 'orca-testing.ts'),
     source: 'src/shared/plugins/declarative/testing/',
     platform: 'node',
-    plugins: [runtimeAsSibling]
+    plugins: [runtimeAsSibling, sharedNodeImports]
   },
   {
     file: 'orca-test-hooks.mjs',
     entry: path.join(TESTING, 'plugin-test-hooks.ts'),
     source: 'src/main/plugins/testing/',
-    platform: 'node'
+    platform: 'node',
+    plugins: [sharedNodeImports]
   },
   {
     file: 'orca-test-register.mjs',
@@ -60,7 +79,6 @@ async function bundle({ file, entry, source, platform, plugins = [] }) {
     target: platform === 'node' ? 'node20' : 'es2022',
     charset: 'utf8',
     legalComments: 'none',
-    // The Node files bundle zod and sucrase; minified they stay small in Git and on disk.
     minify: platform === 'node',
     plugins,
     banner: {

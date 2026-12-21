@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Provision the org-owned, non-expiring App key for hourly/adhoc releases; GITHUB_TOKEN cannot publish cross-repo.
+# Provision the account-owned, non-expiring App key for hourly/adhoc releases; GITHUB_TOKEN cannot publish cross-repo.
 # setup-adhoc-release-repo.sh widens the installation. Read the key file directly into gh secret set’s stdin,
 # never echoing it, exposing it in argv, or copying it to disk.
 # Usage: bash config/scripts/release/operations/setup-hourly-release-token.sh [path/to/key.pem]
@@ -13,8 +13,8 @@ if [[ -o xtrace ]]; then
 fi
 set +x
 
-MAIN_REPO="stablyai/orca"
-HOURLY_REPO="stablyai/orca-hourly"
+MAIN_REPO="Rinai-R/orca"
+HOURLY_REPO="Rinai-R/karas-hourly"
 APP_ID_SECRET="HOURLY_RELEASE_APP_ID"
 APP_KEY_SECRET="HOURLY_RELEASE_APP_PRIVATE_KEY"
 
@@ -37,8 +37,8 @@ cat <<EOF
 
 Create a GitHub App (one time — the key never expires)
 ──────────────────────────────────────────────────────
-  1. Open:  https://github.com/organizations/stablyai/settings/apps/new
-  2. Name ..................  orca-hourly-release
+  1. Open:  https://github.com/settings/apps/new
+  2. Name ..................  karas-hourly-release
      Homepage URL ..........  https://github.com/$HOURLY_REPO
      Webhook ...............  UNCHECK "Active"
   3. Repository permissions  ->  Contents: Read and write

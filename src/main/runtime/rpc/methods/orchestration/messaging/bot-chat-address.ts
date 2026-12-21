@@ -45,7 +45,7 @@ export async function routeBotMail(
   context: Parameters<typeof sendToBot>[0],
   input: Omit<Parameters<typeof sendToBot>[1], 'newChat' | 'chatPicked'> & {
     params: { chat?: string; item?: string; files?: string[] }
-    /** From a paired Orca: files it uploaded to this Orca's store for the item's chat. */
+    /** From a paired Karas: files it uploaded to this Karas's store for the item's chat. */
     attachments?: readonly string[]
   }
 ): Promise<{ to: string; body?: string } | { receipt: unknown }> {
@@ -135,7 +135,7 @@ async function chatForItem(
   if (record.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'invalid_argument',
-      `Item ${record.number} is not ${bot.name}'s, so pick one that \`orca bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
+      `Item ${record.number} is not ${bot.name}'s, so pick one that \`karas bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     )
   }
   return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
@@ -169,13 +169,13 @@ export async function botChatAddress(
 ): Promise<OrcaSessionAddress> {
   const bot = addressedBot(runtime, to, '--chat')
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  // `orca bot chats` prints `chat:<id>`; the bare id and a session address name it too.
+  // `karas bot chats` prints `chat:<id>`; the bare id and a session address name it too.
   const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
   const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',
-      message: `${bot.name} has no chat ${chat}, so pick one that \`orca bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
+      message: `${bot.name} has no chat ${chat}, so pick one that \`karas bot chats --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     })
   }
   return formatOrcaSessionAddress(sessionId)

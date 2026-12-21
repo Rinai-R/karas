@@ -133,8 +133,8 @@ function savedMarks(botId: string) {
 beforeEach(() => {
   // Snoozes read the clock: a fixed one, with timers left real for the stores.
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
-  testState.dir = mkdtempSync(join(tmpdir(), 'orca-bots-profile-'))
-  osHome.dir = mkdtempSync(join(tmpdir(), 'orca-bots-home-'))
+  testState.dir = mkdtempSync(join(tmpdir(), 'karas-bots-profile-'))
+  osHome.dir = mkdtempSync(join(tmpdir(), 'karas-bots-home-'))
   store = createStore()
   createGate = null
   const projectGroups = new RuntimeProjectGroupController({

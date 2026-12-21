@@ -19,7 +19,7 @@ vi.mock('../../orca-profiles/profile-storage-paths', () => ({
 let directory: string
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'orca-bot-linked-skills-'))
+  directory = await mkdtemp(join(tmpdir(), 'karas-bot-linked-skills-'))
   paths.userData = join(directory, 'user-data')
 })
 

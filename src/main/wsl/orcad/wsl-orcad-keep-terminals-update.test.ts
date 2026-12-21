@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { ORCAD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { KARASD_UPDATE_TERMINALS_RUNNING_CODE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { emptyOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
-import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
+import { CURRENT_KARASD_DAEMON_PROTOCOL } from '../../managed-server/activation/orcad-daemon-protocol-crossing'
 import { planOrcadUpdate } from '../../managed-server/activation/orcad-update-plan'
 import { planOrcadUpdateForIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
 import { wslHostConnectOptions } from '../host-lifecycle/wsl-host-connect-request'
@@ -14,7 +14,7 @@ function liveCensus(chatSessions: number | undefined): OrcadTerminalCensus {
   return {
     liveSessions: 3,
     startedSinceActivation: 0,
-    daemonProtocolVersion: CURRENT_ORCAD_DAEMON_PROTOCOL.protocolVersion,
+    daemonProtocolVersion: CURRENT_KARASD_DAEMON_PROTOCOL.protocolVersion,
     inProcessSessions: 0,
     ...(chatSessions === undefined ? {} : { chatSessions })
   }
@@ -25,7 +25,7 @@ function plan(census: OrcadTerminalCensus, force: ReturnType<typeof wslOrcadDepl
     record,
     candidateVersion: 'v2',
     census,
-    candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+    candidateDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL,
     ...(force === undefined ? {} : { force })
   })
 }
@@ -49,12 +49,12 @@ describe('Update now (terminals keep running) on a WSL host', () => {
   it('holds while chats run, since the restart would end their turns', () => {
     expect(plan(liveCensus(2), keepTerminals)).toMatchObject({
       action: 'defer',
-      code: 'orcad_update_chats_running'
+      code: 'karasd_update_chats_running'
     })
     // So the row offers no keep-terminals button while chats run either.
-    expect(plan(liveCensus(2), undefined)).toMatchObject({ code: 'orcad_update_chats_running' })
+    expect(plan(liveCensus(2), undefined)).toMatchObject({ code: 'karasd_update_chats_running' })
     expect(plan(liveCensus(0), undefined)).toMatchObject({
-      code: ORCAD_UPDATE_TERMINALS_RUNNING_CODE
+      code: KARASD_UPDATE_TERMINALS_RUNNING_CODE
     })
   })
 
@@ -63,18 +63,18 @@ describe('Update now (terminals keep running) on a WSL host', () => {
     for (const unknown of [liveCensus(undefined), { ...liveCensus(0), chatSessions: null }]) {
       expect(plan(unknown, keepTerminals)).toMatchObject({
         action: 'defer',
-        code: 'orcad_update_chats_uncounted'
+        code: 'karasd_update_chats_uncounted'
       })
       expect(plan(unknown, true)).toMatchObject({ action: 'proceed' })
     }
     // Plain Update reports the same hold, so no row offers passing terminals that loops back here.
     expect(plan(liveCensus(undefined), undefined)).toMatchObject({
       action: 'defer',
-      code: 'orcad_update_chats_uncounted'
+      code: 'karasd_update_chats_uncounted'
     })
   })
 
-  it('keeps Update admission, so a newer Orca host still refuses it', () => {
+  it('keeps Update admission, so a newer Karas host still refuses it', () => {
     // Even a request naming Force rides on Update once it passes live terminals.
     const forced = wslHostConnectOptions({
       intent: 'force',
@@ -102,7 +102,7 @@ describe('Update now (terminals keep running) on a WSL host', () => {
   })
 
   it('marks only a deferral whose census counted zero chats as safe to pass', async () => {
-    const deployed = { code: ORCAD_UPDATE_TERMINALS_RUNNING_CODE, reason: 'r', fullVersion: 'v2' }
+    const deployed = { code: KARASD_UPDATE_TERMINALS_RUNNING_CODE, reason: 'r', fullVersion: 'v2' }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot is read only for a policy refusal
     const slot = {} as never
     const defer = (census: OrcadTerminalCensus | undefined) =>
@@ -118,7 +118,7 @@ describe('Update now (terminals keep running) on a WSL host', () => {
   // The row offers Update anyway with stopped-server copy only when the census proved the server stopped (#52171).
   it('marks a deferral over a stopped incumbent', async () => {
     const deployed = {
-      code: 'orcad_update_terminal_census_unavailable',
+      code: 'karasd_update_terminal_census_unavailable',
       reason: 'r',
       fullVersion: 'v2',
       forceable: true as const
@@ -153,13 +153,13 @@ describe('Update now (terminals keep running) on a WSL host', () => {
       inProcessSessions: 0,
       incumbentStopped: true
     }
-    const attachable = [CURRENT_ORCAD_DAEMON_PROTOCOL.protocolVersion]
+    const attachable = [CURRENT_KARASD_DAEMON_PROTOCOL.protocolVersion]
     expect(
       planOrcadUpdate({
         record,
         candidateVersion: 'v2',
         census: stopped,
-        candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+        candidateDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL,
         hostDaemonProtocols: attachable,
         ...(force === undefined ? {} : { force })
       })
@@ -167,7 +167,7 @@ describe('Update now (terminals keep running) on a WSL host', () => {
     // Alive again: its in-process terminals and running chats still hold the update.
     expect(plan({ ...liveCensus(0), inProcessSessions: 2 }, force)).toMatchObject({
       action: 'defer',
-      code: 'orcad_update_ends_in_process_terminals'
+      code: 'karasd_update_ends_in_process_terminals'
     })
     expect(plan(liveCensus(2), force)).toMatchObject({ action: 'defer' })
   })

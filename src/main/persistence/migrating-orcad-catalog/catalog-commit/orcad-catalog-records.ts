@@ -41,7 +41,7 @@ export function assertSameOrcadMigrationManifest(
   requested: OrcadMigrationManifest
 ): void {
   if (staged.manifestSha256 !== requested.manifestSha256) {
-    throw new Error('orcad_migration_id_reused_with_different_manifest')
+    throw new Error('karasd_migration_id_reused_with_different_manifest')
   }
 }
 
@@ -120,12 +120,12 @@ export function assertOrcadMigrationReceiptMatchesManifest(
     folderWorkspaceIds: receipt.folderWorkspaceIds
   }
   if (serializeOrcadMigrationValue(actual) !== serializeOrcadMigrationValue(expected)) {
-    throw new Error('orcad_migration_receipt_manifest_mismatch')
+    throw new Error('karasd_migration_receipt_manifest_mismatch')
   }
 }
 
 function catalogConflict(label: string): (id: string) => string {
-  return (id) => `orcad_migration_${label}_id_conflict:${id}`
+  return (id) => `karasd_migration_${label}_id_conflict:${id}`
 }
 
 function assertNoRepositoryPathConflicts(incoming: Repo[], existing: Repo[]): void {
@@ -135,7 +135,7 @@ function assertNoRepositoryPathConflicts(incoming: Repo[], existing: Repo[]): vo
     const key = normalizeRuntimePathForComparison(repo.path)
     const priorId = incomingByPath.get(key)
     if (priorId && priorId !== repo.id) {
-      throw new Error(`orcad_migration_repository_path_conflict:${repo.path}`)
+      throw new Error(`karasd_migration_repository_path_conflict:${repo.path}`)
     }
     incomingByPath.set(key, repo.id)
   }
@@ -145,7 +145,7 @@ function assertNoRepositoryPathConflicts(incoming: Repo[], existing: Repo[]): vo
       !incomingIdSet.has(repo.id) &&
       incomingByPath.has(normalizeRuntimePathForComparison(repo.path))
     ) {
-      throw new Error(`orcad_migration_repository_path_conflict:${repo.path}`)
+      throw new Error(`karasd_migration_repository_path_conflict:${repo.path}`)
     }
   }
 }
@@ -162,17 +162,17 @@ function assertCatalogReferences(args: {
   ])
   for (const group of args.projectGroups) {
     if (group.parentGroupId && !groupIds.has(group.parentGroupId)) {
-      throw new Error(`orcad_migration_project_group_parent_missing:${group.id}`)
+      throw new Error(`karasd_migration_project_group_parent_missing:${group.id}`)
     }
   }
   for (const repo of args.repositories) {
     if (repo.projectGroupId && !groupIds.has(repo.projectGroupId)) {
-      throw new Error(`orcad_migration_repository_project_group_missing:${repo.id}`)
+      throw new Error(`karasd_migration_repository_project_group_missing:${repo.id}`)
     }
   }
   for (const workspace of args.folderWorkspaces) {
     if (!groupIds.has(workspace.projectGroupId)) {
-      throw new Error(`orcad_migration_folder_workspace_project_group_missing:${workspace.id}`)
+      throw new Error(`karasd_migration_folder_workspace_project_group_missing:${workspace.id}`)
     }
   }
 }

@@ -227,13 +227,13 @@ describe('renderWorktreeSectionHeaderRow', () => {
   const project = {
     type: 'header',
     key: 'repo:r1',
-    label: 'orca',
+    label: 'karas',
     count: 1,
     icon: { kind: 'project' },
     repo: {
       id: 'r1',
-      path: '/repos/orca',
-      displayName: 'orca',
+      path: '/repos/karas',
+      displayName: 'karas',
       badgeColor: '#6366f1',
       addedAt: 0
     }

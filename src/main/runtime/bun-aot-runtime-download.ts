@@ -67,7 +67,7 @@ export function bunAotRuntimeInstallPath(
   platform: NodeJS.Platform = process.platform
 ): string {
   const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return join(userDataPath, 'runtime', 'bun-aot', appVersion, `orca-runtime${exeSuffix}`)
+  return join(userDataPath, 'runtime', 'bun-aot', appVersion, `karas-runtime${exeSuffix}`)
 }
 
 export function bunAotCliEnabledMarkerPath(userDataPath: string, appVersion: string): string {
@@ -94,7 +94,7 @@ export function bunAotRuntimeDownloadUrl(
   platform: SupportedBunAotPlatform,
   arch: SupportedBunAotArch
 ): string {
-  const override = process.env.ORCA_BUN_AOT_RUNTIME_URL?.trim()
+  const override = process.env.KARAS_BUN_AOT_RUNTIME_URL?.trim()
   if (override) {
     return override
   }
@@ -102,7 +102,7 @@ export function bunAotRuntimeDownloadUrl(
   const repo = channel ? getReleaseRepoForChannel(channel) : MAIN_RELEASE_REPO
   const normalizedVersion = normalizeTagToVersion(appVersion)
   const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return `https://github.com/${repo}/releases/download/v${normalizedVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
+  return `https://github.com/${repo}/releases/download/v${normalizedVersion}/karas-runtime-${platform}-${arch}${exeSuffix}`
 }
 
 function throwIfAborted(signal: AbortSignal): void {
@@ -147,7 +147,7 @@ export async function downloadAndVerifyBunAotBinary(options: {
       throw new BunAotDownloadError(
         'http_error',
         response.status === 404
-          ? 'Bun AOT runtime binary is not available for this Orca release and platform (HTTP 404). Update to the latest release or continue using the standard runtime.'
+          ? 'Bun AOT runtime binary is not available for this Karas release and platform (HTTP 404). Update to the latest release or continue using the standard runtime.'
           : `HTTP ${String(response.status)} downloading Bun AOT runtime.`,
         response.status
       )

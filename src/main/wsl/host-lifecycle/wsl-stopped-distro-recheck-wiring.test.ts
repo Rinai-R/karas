@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   deferUntilWslDistroRunning,
@@ -44,7 +44,7 @@ vi.mock(
     }))
   })
 )
-vi.mock('@orca/process-host', () => ({ runProcess: vi.fn(), runProcessSync: vi.fn() }))
+vi.mock('@karas/process-host', () => ({ runProcess: vi.fn(), runProcessSync: vi.fn() }))
 vi.mock('../discovery/wsl-installation', () => ({
   peekWslInstallation: vi.fn(() => 'present'),
   peekWslInstallationAndRefreshIfDue: vi.fn(() => 'present'),
@@ -115,7 +115,7 @@ function hostPort(distro: string, options: { enabled?: boolean; ready?: number }
   return { connector, port }
 }
 
-it('re-reads a list cached since a stop, so a call reaches a distro started outside Orca', async () => {
+it('re-reads a list cached since a stop, so a call reaches a distro started outside Karas', async () => {
   noteWslDistroMayHaveStopped('Ubuntu')
   const { connector, port } = hostPort('Ubuntu')
   await connector.reachability('Ubuntu')
@@ -152,7 +152,7 @@ it('reads on focus only while a stop awaits a start, never for a switched-off pa
   }
   expect(runningReads).toBe(before)
   const verify = vi.fn()
-  deferUntilWslDistroRunning('Alpine', 'wsl-orcad-liveness:alpine', verify)
+  deferUntilWslDistroRunning('Alpine', 'wsl-karasd-liveness:alpine', verify)
   running = ['Alpine']
   clock += WSL_STOPPED_DISTRO_RECHECK_MS
   app.focus()
@@ -231,7 +231,7 @@ async function launchDeferredHosts(
   return { connector, focus, remove }
 }
 
-it('connects a launch-deferred host on focus once its distro was started outside Orca', async () => {
+it('connects a launch-deferred host on focus once its distro was started outside Karas', async () => {
   const { connector, focus } = await launchDeferredHosts(['Fedora'])
   expect(connector.connect).not.toHaveBeenCalled()
   const before = runningReads

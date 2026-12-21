@@ -345,7 +345,7 @@ it('lands a mark another device writes during the items read after the prune, so
 })
 
 it('reads the facts of only the named items of the bot', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-item-marks-'))
+  const dir = await mkdtemp(join(tmpdir(), 'karas-item-marks-'))
   const store = BotItemsStore.open(join(dir, 'items.sqlite'))
   try {
     const add = (ownerBotId: string) =>

@@ -35,7 +35,7 @@ vi.mock('react-native-safe-area-context', () => ({
   SafeAreaView: 'Safe',
   useSafeAreaInsets: () => ({ bottom: 30 })
 }))
-vi.mock('../../modules/orca-glass/src', () => ({ GlassTarget: 'Target' }))
+vi.mock('../../modules/karas-glass/src', () => ({ GlassTarget: 'Target' }))
 vi.mock('../theme/themed-styles', () => ({
   themedStyleSheet: (fn: (colors: object) => unknown) => fn({}),
   useThemedStyles: Object

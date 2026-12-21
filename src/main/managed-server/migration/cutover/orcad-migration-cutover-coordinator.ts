@@ -19,7 +19,7 @@ import type {
   OrcadMigrationSourceCutoverPhase
 } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import { resolveDurableOrcadCatalogMutation } from './orcad-catalog-durable-mutation'
-import { ORCAD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migration-request'
+import { KARASD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migration-request'
 import { orcadMigrationRequestFits } from '../catalog/orcad-migration-request-budget'
 import { computeOrcadMigrationManifestSha256 } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import {
@@ -133,7 +133,7 @@ export async function commitOrcadMigrationDestination(
     (observed) => observed.state === 'committed'
   )
   if (state.state !== 'committed') {
-    throw new Error(`orcad_migration_commit_not_committed:${state.state}`)
+    throw new Error(`karasd_migration_commit_not_committed:${state.state}`)
   }
   return recordObservedState(context, staged, state)
 }
@@ -186,7 +186,7 @@ export async function abortOrcadMigrationCutover(
     return committedRefusal()
   }
   if (state.state !== 'absent') {
-    throw new Error(`orcad_migration_abort_not_absent:${state.state}`)
+    throw new Error(`karasd_migration_abort_not_absent:${state.state}`)
   }
   await release(cutover)
   return { outcome: 'released', evidence: 'catalog-absent' }
@@ -199,7 +199,7 @@ export async function confirmDurableCommit(
 ): Promise<OrcadMigrationCatalogState> {
   const state = await destination.commit(manifest)
   if (state.state !== 'committed') {
-    throw new Error(`orcad_migration_commit_not_committed:${state.state}`)
+    throw new Error(`karasd_migration_commit_not_committed:${state.state}`)
   }
   return state
 }
@@ -218,20 +218,20 @@ function recordObservedState(
   state: OrcadMigrationCatalogState
 ): OrcadMigrationSourceCutover {
   if (state.state === 'absent') {
-    throw new Error('orcad_migration_destination_catalog_absent')
+    throw new Error('karasd_migration_destination_catalog_absent')
   }
   if (
     state.migrationId !== cutover.migrationId ||
     state.manifestSha256 !== cutover.manifestSha256
   ) {
-    throw new Error('orcad_migration_destination_state_mismatch')
+    throw new Error('karasd_migration_destination_state_mismatch')
   }
   if (
     state.state === 'committed' &&
     (state.receipt.migrationId !== cutover.migrationId ||
       state.receipt.manifestSha256 !== cutover.manifestSha256)
   ) {
-    throw new Error('orcad_migration_destination_receipt_mismatch')
+    throw new Error('karasd_migration_destination_receipt_mismatch')
   }
   const phase: OrcadMigrationSourceCutoverPhase =
     state.state === 'committed' ? 'destination-committed' : 'destination-staged'
@@ -280,7 +280,7 @@ function requireCutover(userDataPath: string, migrationId: string): OrcadMigrati
     (entry) => entry.migrationId === migrationId
   )
   if (!cutover) {
-    throw new Error('orcad_migration_source_cutover_not_found')
+    throw new Error('karasd_migration_source_cutover_not_found')
   }
   return cutover
 }
@@ -288,8 +288,8 @@ function requireCutover(userDataPath: string, migrationId: string): OrcadMigrati
 function committedRefusal(): OrcadMigrationAbortResult {
   return {
     outcome: 'refused',
-    code: 'orcad_migration_committed_source_cannot_be_released',
-    reason: 'This host’s Orca server already holds this migration; it can only move forward.'
+    code: 'karasd_migration_committed_source_cannot_be_released',
+    reason: 'This host’s Karas server already holds this migration; it can only move forward.'
   }
 }
 
@@ -299,5 +299,5 @@ function manifestDigestMatches(manifest: OrcadMigrationManifest): boolean {
 }
 
 function isDestinationUnsupported(error: unknown): boolean {
-  return error instanceof Error && error.message === ORCAD_MIGRATION_DESTINATION_UNSUPPORTED
+  return error instanceof Error && error.message === KARASD_MIGRATION_DESTINATION_UNSUPPORTED
 }

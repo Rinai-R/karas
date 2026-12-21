@@ -9,9 +9,9 @@ import {
 import { NewWorkspaceComposerProjectSection } from './NewWorkspaceComposerProjectSection'
 
 const orcaRepo: Repo = {
-  id: 'orca-local',
-  path: '/Users/alice/Projects/orca',
-  displayName: 'orca',
+  id: 'karas-local',
+  path: '/Users/alice/Projects/karas',
+  displayName: 'karas',
   badgeColor: '#8b5cf6',
   repoIcon: {
     type: 'image',
@@ -22,9 +22,9 @@ const orcaRepo: Repo = {
 }
 
 const personalOrcaRepo: Repo = {
-  id: 'personal-orca-local',
-  path: '/Users/alice/Projects/personal-orca',
-  displayName: 'orca-cloud',
+  id: 'personal-karas-local',
+  path: '/Users/alice/Projects/personal-karas',
+  displayName: 'karas-cloud',
   badgeColor: '#14b8a6',
   repoIcon: null,
   addedAt: 2
@@ -44,18 +44,18 @@ const fixtureRepos = [orcaRepo, personalOrcaRepo, apiRepo]
 const projects: NewWorkspaceProjectOption[] = [
   {
     kind: 'project',
-    id: 'orca',
-    projectId: 'orca',
-    displayName: 'orca',
+    id: 'karas',
+    projectId: 'karas',
+    displayName: 'karas',
     badgeColor: orcaRepo.badgeColor,
     repo: orcaRepo,
-    detail: 'stablyai/orca'
+    detail: 'karas/karas'
   },
   {
     kind: 'project',
-    id: 'personal-orca',
-    projectId: 'personal-orca',
-    displayName: 'orca-cloud',
+    id: 'personal-karas',
+    projectId: 'personal-karas',
+    displayName: 'karas-cloud',
     badgeColor: personalOrcaRepo.badgeColor,
     repo: personalOrcaRepo,
     detail: 'stablyai/orca-cloud'
@@ -67,7 +67,7 @@ const projects: NewWorkspaceProjectOption[] = [
     displayName: 'platform-api',
     badgeColor: apiRepo.badgeColor,
     repo: apiRepo,
-    detail: 'stablyai/platform-api'
+    detail: 'karas/platform-api'
   },
   {
     kind: 'project-group',
@@ -84,27 +84,27 @@ const hosts: ProjectHostSetupOption[] = [
   {
     kind: 'ready',
     id: 'local',
-    projectId: 'orca',
-    repoId: 'orca-local',
+    projectId: 'karas',
+    repoId: 'karas-local',
     hostId: 'local',
     label: 'MacBook Pro',
     detail: 'Local',
-    path: '/Users/alice/Projects/orca'
+    path: '/Users/alice/Projects/karas'
   },
   {
     kind: 'ready',
     id: 'remote',
-    projectId: 'orca',
-    repoId: 'orca-remote',
+    projectId: 'karas',
+    repoId: 'karas-remote',
     hostId: 'ssh:devbox',
     label: 'Dev server',
     detail: 'SSH',
-    path: '/home/alice/projects/orca'
+    path: '/home/alice/projects/karas'
   },
   {
     kind: 'needs-setup',
     id: 'windows',
-    projectId: 'orca',
+    projectId: 'karas',
     hostId: 'runtime:windows',
     label: 'Windows workstation',
     detail: 'Project location not set',
@@ -119,7 +119,7 @@ function ProjectAndHostPreview({
 }: {
   folderOnly?: boolean
 }): React.JSX.Element {
-  const [project, setProject] = useState(folderOnly ? 'folder' : 'orca')
+  const [project, setProject] = useState(folderOnly ? 'folder' : 'karas')
   const [host, setHost] = useState('local')
   return (
     <div className="space-y-4 rounded-xl border border-border bg-background p-4">
@@ -156,7 +156,7 @@ function ProjectAndHostPreview({
         onConnectSelectedRepo={async () => {}}
         sshStatusLabel="Connected"
         connectButtonLabel="Connect"
-        selectedProjectName="orca"
+        selectedProjectName="karas"
       />
     </div>
   )

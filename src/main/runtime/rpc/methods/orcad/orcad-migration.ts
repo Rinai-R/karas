@@ -11,9 +11,9 @@ import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/
 import { assertOrcadMigrationSourceServedHere } from '../../../../orcad/migration/orcad-migration-wsl-destination'
 import { defineMethod, type RpcContext } from '../../core'
 
-export const ORCAD_MIGRATION_METHODS = [
+export const KARASD_MIGRATION_METHODS = [
   defineMethod({
-    name: 'orcad.migration.stageCatalog',
+    name: 'karasd.migration.stageCatalog',
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationCatalogParams,
@@ -25,7 +25,7 @@ export const ORCAD_MIGRATION_METHODS = [
     }
   }),
   defineMethod({
-    name: 'orcad.migration.commitCatalog',
+    name: 'karasd.migration.commitCatalog',
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationCommitCatalogParams,
@@ -38,7 +38,7 @@ export const ORCAD_MIGRATION_METHODS = [
     }
   }),
   defineMethod({
-    name: 'orcad.migration.stageSnapshotChunk',
+    name: 'karasd.migration.stageSnapshotChunk',
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationSnapshotChunkRequestSchema,
@@ -50,7 +50,7 @@ export const ORCAD_MIGRATION_METHODS = [
   // A separate method, not a field on stageSnapshotChunk: an older host would strip the field and
   // stage the bytes as a snapshot.
   defineMethod({
-    name: 'orcad.migration.stageBlobChunk',
+    name: 'karasd.migration.stageBlobChunk',
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationBlobChunkRequestSchema,
@@ -60,7 +60,7 @@ export const ORCAD_MIGRATION_METHODS = [
     }
   }),
   defineMethod({
-    name: 'orcad.migration.abortCatalog',
+    name: 'karasd.migration.abortCatalog',
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationCatalogParams,
@@ -73,7 +73,7 @@ export const ORCAD_MIGRATION_METHODS = [
   }),
   // Why a reference: a source fenced on a manifest no request can carry must still be releasable.
   defineMethod({
-    name: 'orcad.migration.abortCatalogByReference',
+    name: 'karasd.migration.abortCatalogByReference',
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationCatalogReferenceParams,
@@ -85,7 +85,7 @@ export const ORCAD_MIGRATION_METHODS = [
     }
   }),
   defineMethod({
-    name: 'orcad.migration.catalogState',
+    name: 'karasd.migration.catalogState',
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadMigrationCatalogParams,
@@ -106,6 +106,6 @@ function migrationManifest(params: z.infer<typeof OrcadMigrationCatalogParams>) 
 
 function requireMigrationRuntimeClient(context: RpcContext): void {
   if (context.clientKind !== 'runtime' || !context.pairedDeviceId) {
-    throw new Error('orcad_migration_runtime_client_required')
+    throw new Error('karasd_migration_runtime_client_required')
   }
 }

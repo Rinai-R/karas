@@ -139,7 +139,7 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTer
         ...(await this.getResolvedWorktreeMap()).values()
       ]))
     ) {
-      console.warn('[orcad-migration] shell history waits: the terminal inventory did not answer')
+      console.warn('[karasd-migration] shell history waits: the terminal inventory did not answer')
       return
     }
     store.installPendingOrcadMigrationReceivedBlobs({
@@ -158,7 +158,7 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTer
           worktreeHasLiveShells: this.migrationWorktreeHasLiveShells
         })
       } catch (error) {
-        console.error('[orcad-migration] installing deferred shell history failed:', error)
+        console.error('[karasd-migration] installing deferred shell history failed:', error)
       }
     }
     return result

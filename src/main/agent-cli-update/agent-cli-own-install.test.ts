@@ -16,7 +16,7 @@ vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () =>
   resolveHostStructuredAgentLaunchEnvironment: async () => ({ PATH: '' })
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
-  getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
+  getProfileUserDataPath: () => join(tmpdir(), 'karas-profile')
 }))
 vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
 

@@ -1,5 +1,5 @@
 /**
- * The signed manifest a local WSL move carries into the distro's orcad (mover design, section 2).
+ * The signed manifest a local WSL move carries into the distro's karasd (mover design, section 2).
  *
  * Reads only. The same dormant-state collectors the SSH conversion uses, through a local-WSL scope,
  * then the UNC→Linux rewrite. Anything those collectors cannot carry comes back as a blocker: a move
@@ -18,7 +18,7 @@ import type {
   OrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import {
-  ORCAD_MIGRATION_MANIFEST_VERSION,
+  KARASD_MIGRATION_MANIFEST_VERSION,
   parseOrcadMigrationManifest
 } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import { withoutOrcadRetainedMarker } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-retained-marker'
@@ -193,7 +193,7 @@ export function exportWslMoveManifest(
   // with toJSON serializes differently), never the live objects.
   const unsigned: Omit<OrcadMigrationManifest, 'manifestSha256'> = JSON.parse(
     JSON.stringify({
-      version: ORCAD_MIGRATION_MANIFEST_VERSION,
+      version: KARASD_MIGRATION_MANIFEST_VERSION,
       migrationId: request.migrationId,
       createdAt: request.now().toISOString(),
       source,

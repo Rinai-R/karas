@@ -39,10 +39,10 @@ export function PerfNoticeToggles({ settings }: { settings: GlobalSettings }): R
         label={t('settings.notifications.perfNotices.orcaChatHistory.label', 'Large chat history')}
         description={t(
           'settings.notifications.perfNotices.orcaChatHistory.description',
-          'Suggest deleting Orca chats with their workspace when chat history grows large.'
+          'Suggest deleting Karas chats with their workspace when chat history grows large.'
         )}
-        checked={!isPerfNoticeOff(settings, 'orca-chat-history')}
-        onToggle={() => toggle('orca-chat-history')}
+        checked={!isPerfNoticeOff(settings, 'karas-chat-history')}
+        onToggle={() => toggle('karas-chat-history')}
       />
     </>
   )

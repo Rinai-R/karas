@@ -62,11 +62,11 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
   it.each([
     {
       label: 'GitHub pull request',
-      url: 'https://github.com/stablyai/orca/pull/4541',
+      url: 'https://github.com/karas/karas/pull/4541',
       beforeKind: 'GitHub pull request',
-      beforeCreate: 'Create worktree from GitHub pull request stablyai/orca#4541',
+      beforeCreate: 'Create worktree from GitHub pull request karas/karas#4541',
       afterKind: 'ZH GitHub PR',
-      afterCreate: 'ZH 创建 ZH GitHub PR stablyai/orca#4541'
+      afterCreate: 'ZH 创建 ZH GitHub PR karas/karas#4541'
     },
     {
       label: 'GitLab merge request',
@@ -78,11 +78,11 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
     },
     {
       label: 'Jira issue',
-      url: 'https://acme.atlassian.net/browse/ORCA-4541',
+      url: 'https://acme.atlassian.net/browse/KARAS-4541',
       beforeKind: 'Jira issue',
-      beforeCreate: 'Create worktree from Jira issue ORCA-4541',
+      beforeCreate: 'Create worktree from Jira issue KARAS-4541',
       afterKind: 'ZH Jira 议题',
-      afterCreate: 'ZH 创建 Jira ORCA-4541'
+      afterCreate: 'ZH 创建 Jira KARAS-4541'
     }
   ])(
     'refreshes $label preview labels when the UI language changes without remounting',
@@ -115,7 +115,7 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
   )
 
   it('refreshes preview labels when a language pack updates the active language bundle and preserves memo identity otherwise', async () => {
-    const url = 'https://github.com/stablyai/orca/pull/4541'
+    const url = 'https://github.com/karas/karas/pull/4541'
     const taskSourceUrl = requireTaskSourceUrl(url)
     const createLookupGuard = createWorktreePaletteRequestGuard()
 
@@ -136,7 +136,7 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
 
     const initialPreview = result.current.taskUrlCreatePreview
     expect(initialPreview?.kindLabel).toBe('ZH GitHub PR')
-    expect(initialPreview?.createLabel).toBe('ZH 创建 ZH GitHub PR stablyai/orca#4541')
+    expect(initialPreview?.createLabel).toBe('ZH 创建 ZH GitHub PR karas/karas#4541')
 
     rerender({ visible: false })
     expect(result.current.taskUrlCreatePreview).toBe(initialPreview)
@@ -160,7 +160,7 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
 
     expect(result.current.taskUrlCreatePreview?.kindLabel).toBe('PACK GitHub PR')
     expect(result.current.taskUrlCreatePreview?.createLabel).toBe(
-      'PACK 创建 PACK GitHub PR stablyai/orca#4541'
+      'PACK 创建 PACK GitHub PR karas/karas#4541'
     )
   })
 })

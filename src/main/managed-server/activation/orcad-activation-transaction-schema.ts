@@ -2,20 +2,20 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { OrcadManagedStopRequestSchema } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
-  ORCAD_INSTALL_MODEL,
+  KARASD_INSTALL_MODEL,
   remoteInstallDirName,
   remoteInstallVersionDirRegex
 } from '../install/remote-install-model'
 
-export const ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION = 1
+export const KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION = 1
 
 const RemoteVersionSchema = lazyZodSchema(() =>
   z
     .string()
     .refine(
       (version) =>
-        remoteInstallVersionDirRegex(ORCAD_INSTALL_MODEL).test(
-          remoteInstallDirName(ORCAD_INSTALL_MODEL, version)
+        remoteInstallVersionDirRegex(KARASD_INSTALL_MODEL).test(
+          remoteInstallDirName(KARASD_INSTALL_MODEL, version)
         ),
       'Expected a safe remote install version'
     )
@@ -34,7 +34,7 @@ const SnapshotVerdictSchema = lazyZodSchema(() =>
   })
 )
 const createOrcadActivationTransactionCommonFields = () => ({
-  schemaVersion: z.literal(ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION),
+  schemaVersion: z.literal(KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION),
   transactionId: z.uuid(),
   startedAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),

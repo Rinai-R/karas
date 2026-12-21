@@ -5,21 +5,21 @@ import type {
   OrcadMigrationManifestSource,
   OrcadMigrationSshManifestSource
 } from './orcad-migration-manifest'
-import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../remote-runtime/protocol/orcad-runtime-capabilities'
+import { KARASD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../remote-runtime/protocol/orcad-runtime-capabilities'
 
-export const ORCAD_MIGRATION_SSH_RELAY_SOURCE_KIND = 'ssh-relay' as const
+export const KARASD_MIGRATION_SSH_RELAY_SOURCE_KIND = 'ssh-relay' as const
 
 /** Non-SSH kinds and the destination capability that proves a destination parses each one. */
-export const ORCAD_MIGRATION_SOURCE_KIND_CAPABILITIES = {
-  'local-wsl': ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY
+export const KARASD_MIGRATION_SOURCE_KIND_CAPABILITIES = {
+  'local-wsl': KARASD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY
 } as const
 
-export type OrcadMigrationNonSshSourceKind = keyof typeof ORCAD_MIGRATION_SOURCE_KIND_CAPABILITIES
+export type OrcadMigrationNonSshSourceKind = keyof typeof KARASD_MIGRATION_SOURCE_KIND_CAPABILITIES
 export type OrcadMigrationSourceKind =
-  | typeof ORCAD_MIGRATION_SSH_RELAY_SOURCE_KIND
+  | typeof KARASD_MIGRATION_SSH_RELAY_SOURCE_KIND
   | OrcadMigrationNonSshSourceKind
 
-export const ORCAD_MIGRATION_SOURCE_KIND_UNKNOWN = 'orcad_migration_source_kind_unknown'
+export const KARASD_MIGRATION_SOURCE_KIND_UNKNOWN = 'karasd_migration_source_kind_unknown'
 
 /** A manifest source as it travels: this build may not know every field a newer peer signed. */
 export type OrcadMigrationWireSource = Readonly<Record<string, unknown>>
@@ -28,17 +28,17 @@ export function orcadMigrationManifestSourceKind(
   source: OrcadMigrationWireSource
 ): OrcadMigrationSourceKind {
   if (source.kind === undefined) {
-    return ORCAD_MIGRATION_SSH_RELAY_SOURCE_KIND
+    return KARASD_MIGRATION_SSH_RELAY_SOURCE_KIND
   }
   // An explicit 'ssh-relay' is refused too: SSH has exactly one encoding, so one digest.
   if (isNonSshSourceKind(source.kind)) {
     return source.kind
   }
-  throw new Error(ORCAD_MIGRATION_SOURCE_KIND_UNKNOWN)
+  throw new Error(KARASD_MIGRATION_SOURCE_KIND_UNKNOWN)
 }
 
 function isNonSshSourceKind(kind: unknown): kind is OrcadMigrationNonSshSourceKind {
-  return typeof kind === 'string' && Object.hasOwn(ORCAD_MIGRATION_SOURCE_KIND_CAPABILITIES, kind)
+  return typeof kind === 'string' && Object.hasOwn(KARASD_MIGRATION_SOURCE_KIND_CAPABILITIES, kind)
 }
 
 /** The capability a destination must advertise before it may see this source; null for SSH. */
@@ -46,9 +46,9 @@ export function requiredOrcadMigrationSourceCapability(
   source: OrcadMigrationWireSource
 ): string | null {
   const kind = orcadMigrationManifestSourceKind(source)
-  return kind === ORCAD_MIGRATION_SSH_RELAY_SOURCE_KIND
+  return kind === KARASD_MIGRATION_SSH_RELAY_SOURCE_KIND
     ? null
-    : ORCAD_MIGRATION_SOURCE_KIND_CAPABILITIES[kind]
+    : KARASD_MIGRATION_SOURCE_KIND_CAPABILITIES[kind]
 }
 
 export function isOrcadMigrationLocalWslSource(
@@ -62,7 +62,7 @@ export function requireOrcadMigrationSshSource(
   source: OrcadMigrationManifestSource
 ): OrcadMigrationSshManifestSource {
   if (isOrcadMigrationLocalWslSource(source)) {
-    throw new Error('orcad_migration_source_not_ssh')
+    throw new Error('karasd_migration_source_not_ssh')
   }
   return source
 }

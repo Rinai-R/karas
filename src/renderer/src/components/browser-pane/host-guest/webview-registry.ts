@@ -17,8 +17,8 @@ import {
 // Keep guest coordination outside React to break the store/slices → components → store cleanup cycle.
 export const webviewRegistry = new Map<string, Electron.WebviewTag>()
 export const registeredWebContentsIds = new Map<string, number>()
-export const BROWSER_GUEST_DISCARDED = 'orca-browser-guest-discarded'
-export const BROWSER_GUEST_LOST_DURING_DISCARD = 'orca-browser-guest-lost-during-discard'
+export const BROWSER_GUEST_DISCARDED = 'karas-browser-guest-discarded'
+export const BROWSER_GUEST_LOST_DURING_DISCARD = 'karas-browser-guest-lost-during-discard'
 const pendingDiscards = new WeakSet<Electron.WebviewTag>()
 
 export type BrowserWebviewMemoryProfile = {

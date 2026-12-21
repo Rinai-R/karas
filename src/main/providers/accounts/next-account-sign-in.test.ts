@@ -44,7 +44,7 @@ function subscription(workspaceAccountId: string): string {
 it.each(['provider-a', null])(
   'admits only the saved workspace when the saved provider ID is %s',
   async (providerAccountId) => {
-    const root = mkdtempSync(join(tmpdir(), 'orca-next-account-identity-'))
+    const root = mkdtempSync(join(tmpdir(), 'karas-next-account-identity-'))
     installFakeAppEnvironment({ getPath: () => root })
     try {
       const account: CodexManagedAccount = {
@@ -69,7 +69,7 @@ it.each(['provider-a', null])(
 )
 
 it('admits a System default login stored only in the launch override’s Keychain scope', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-next-account-keychain-'))
+  const root = mkdtempSync(join(tmpdir(), 'karas-next-account-keychain-'))
   const scopedHome = join(root, 'launch-override')
   const settings = getDefaultSettings(root)
   const router = new ClaudeProfileRouter({

@@ -93,7 +93,7 @@ export function discoverNodeServerTests(root = ROOT) {
 export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {}) {
   const [
     { build },
-    { externalNativeAddons, ORCAD_CHILD_ENTRY_POINTS, ORCAD_LAUNCHER_ENTRY_POINT },
+    { externalNativeAddons, KARASD_CHILD_ENTRY_POINTS, KARASD_LAUNCHER_ENTRY_POINT },
     { createWorkspaceSourceResolver }
   ] = await Promise.all([
     import('esbuild'),
@@ -115,11 +115,11 @@ export async function collectNodeServerInputs({ root = ROOT, entryPoints } = {})
       })
     }
   }
-  // General src/main/ bundle/boot regressions are covered by pr.yml's orcad terminal smoke;
+  // General src/main/ bundle/boot regressions are covered by pr.yml's karasd terminal smoke;
   // trace the launcher, child workers, build scripts, and node-server test suites here.
   const entries = entryPoints ?? [
-    ORCAD_LAUNCHER_ENTRY_POINT,
-    ...Object.values(ORCAD_CHILD_ENTRY_POINTS),
+    KARASD_LAUNCHER_ENTRY_POINT,
+    ...Object.values(KARASD_CHILD_ENTRY_POINTS),
     ...BUILD_SCRIPTS,
     ...discoverNodeServerTests(root)
   ]
@@ -185,7 +185,7 @@ export async function classifyNodeServerChanges(
     (file) =>
       ALWAYS_FILES.has(file) ||
       (ALWAYS_PREFIXES.some((prefix) => file.startsWith(prefix)) && !isSourceUnitTest(file)) ||
-      /^config\/scripts\/(?:release\/workflow-contracts\/|orcad-distribution\/qualification\/)?(?:orcad-distribution\/prebuilds\/|orcad-distribution\/template\/|orcad-distribution\/server-bundle\/|orcad-distribution\/qualification\/)?(?:test-runtime\/environment\/)?[^/]*orcad[^/]*$/.test(
+      /^config\/scripts\/(?:release\/workflow-contracts\/|karasd-distribution\/qualification\/)?(?:karasd-distribution\/prebuilds\/|karasd-distribution\/template\/|karasd-distribution\/server-bundle\/|karasd-distribution\/qualification\/)?(?:test-runtime\/environment\/)?[^/]*karasd[^/]*$/.test(
         file
       ) ||
       selectors.some((selector) => file.includes(selector))

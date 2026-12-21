@@ -45,8 +45,8 @@ export function topicWakeMail(
       ...(event.body.trim() && event.body.trim() !== event.digest.trim() ? ['', event.body] : []),
       ...unreadLines,
       '',
-      `Read more: orca topic read ${topic.id}`,
-      `Post back only what others need from you (a conclusion, a blocker, a question, a decision, an artifact); keep the work in your own session: orca topic post ${topic.id} --digest <one line> [--body <text>]${event.kind === 'question' ? ` (a decision on this: --resolves ${event.seq})` : ''}`
+      `Read more: karas topic read ${topic.id}`,
+      `Post back only what others need from you (a conclusion, a blocker, a question, a decision, an artifact); keep the work in your own session: karas topic post ${topic.id} --digest <one line> [--body <text>]${event.kind === 'question' ? ` (a decision on this: --resolves ${event.seq})` : ''}`
     ].join('\n')
   }
 }

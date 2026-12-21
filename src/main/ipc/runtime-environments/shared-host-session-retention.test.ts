@@ -102,7 +102,7 @@ async function restartWith(
 
 describe('startup cleanup of removed hosts', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-shared-host-retention-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-shared-host-retention-'))
   })
   afterEach(async () => {
     await closeTestStores()

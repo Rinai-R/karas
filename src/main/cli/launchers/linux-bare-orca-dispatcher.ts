@@ -19,15 +19,15 @@ import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
 
 // Only marked dispatchers may be replaced; user-owned commands must survive repeat starts.
-const DISPATCHER_MARKER = '# orca-serve-bare-orca-dispatcher'
+const DISPATCHER_MARKER = '# karas-serve-bare-karas-dispatcher'
 
 export type LinuxBareOrcaDispatcherOptions = {
-  /** Packaged app resources root; the bundled `orca-ide` launcher lives under it. */
+  /** Packaged app resources root; the bundled `karas-ide` launcher lives under it. */
   resourcesPath: string
   homePath?: string
   /** Trusted caller override; production requires the complete AppImage runtime identity. */
   appImagePath?: string | null
-  /** Test seam — defaults to $XDG_CACHE_HOME/orca/appimage. */
+  /** Test seam — defaults to $XDG_CACHE_HOME/karas/appimage. */
   appImageCacheRootPath?: string
   /** Test seam — defaults to running the AppImage's own `--appimage-extract`. */
   appImageExtractRunner?: (appImagePath: string, cwd: string) => Promise<void>
@@ -46,12 +46,12 @@ export type LinuxBareOrcaDispatcherResult = {
   target: string | null
 }
 
-// Team launchers invoke bare `orca`, and a login shell can drop Orca's PATH entry ahead of it.
+// Team launchers invoke bare `karas`, and a login shell can drop Karas's PATH entry ahead of it.
 // A regular file avoids the installer's legacy-symlink cleanup.
 export async function installLinuxBareOrcaDispatcher(
   options: LinuxBareOrcaDispatcherOptions
 ): Promise<LinuxBareOrcaDispatcherResult> {
-  const dispatcherPath = join(options.homePath ?? homedir(), '.local', 'bin', 'orca')
+  const dispatcherPath = join(options.homePath ?? homedir(), '.local', 'bin', 'karas')
   if (existsSync(dispatcherPath) && !(await isOwnedDispatcher(dispatcherPath))) {
     return { state: 'skipped-foreign', dispatcherPath, target: null }
   }
@@ -75,29 +75,29 @@ export function buildBareOrcaCliScript(launcherPath: string): string {
 }
 
 /**
- * Orca's own children reach this app's CLI, or a clear error once it is gone, never another `orca`
- * (GNOME's screen reader shares the name). Anyone else gets the next real `orca` on PATH first.
+ * Karas's own children reach this app's CLI, or a clear error once it is gone, never another `karas`
+ * (GNOME's screen reader shares the name). Anyone else gets the next real `karas` on PATH first.
  */
 export function buildBareOrcaDispatcherScript(launcherPath: string): string {
   return [
     '#!/usr/bin/env bash',
     `launcher=${quotePosixShellDoubleQuotedApostrophe(launcherPath)}`,
     'gone() {',
-    `  printf 'orca: Orca is no longer installed at %s. Remove %s to stop this message.\\n' "$launcher" "\${BASH_SOURCE[0]}" >&2`,
+    `  printf 'karas: Karas is no longer installed at %s. Remove %s to stop this message.\\n' "$launcher" "\${BASH_SOURCE[0]}" >&2`,
     '  exit 127',
     '}',
-    // An agent's `orca …` must never start a talking screen reader, even once Orca is gone.
-    'if [ -n "${ORCA_CLI_BIN_DIR-}${ORCA_PANE_KEY-}${ORCA_USER_DATA_PATH-}" ]; then',
+    // An agent's `karas …` must never start a talking screen reader, even once Karas is gone.
+    'if [ -n "${KARAS_CLI_BIN_DIR-}${KARAS_PANE_KEY-}${KARAS_USER_DATA_PATH-}" ]; then',
     '  [ -x "$launcher" ] && exec "$launcher" "$@"',
     '  gone',
     'fi',
-    // Skip every Orca dispatcher, not just this one, so none can hand the call back to Orca;
+    // Skip every Karas dispatcher, not just this one, so none can hand the call back to Karas;
     // the real target runs with nothing added to its environment. Relative entries depend on the
     // caller's folder, so only absolute ones count.
     'IFS=: read -r -a path_dirs <<< "${PATH-}"',
     'for dir in "${path_dirs[@]}"; do',
     '  case "$dir" in /*) ;; *) continue ;; esac',
-    '  candidate="$dir/orca"',
+    '  candidate="$dir/karas"',
     '  if [ -f "$candidate" ] && [ -x "$candidate" ] && ! [ "$candidate" -ef "${BASH_SOURCE[0]}" ]; then',
     '    marker=""',
     '    { IFS= read -r _ && IFS= read -r marker; } < "$candidate" 2>/dev/null',
@@ -112,15 +112,15 @@ export function buildBareOrcaDispatcherScript(launcherPath: string): string {
   ].join('\n')
 }
 
-/** Removes only Orca's own dispatcher; a user's `orca` at that path is left alone. */
+/** Removes only Karas's own dispatcher; a user's `karas` at that path is left alone. */
 export async function removeLinuxBareOrcaDispatcher(homePath = homedir()): Promise<boolean> {
-  const dispatcherPath = join(homePath, '.local', 'bin', 'orca')
+  const dispatcherPath = join(homePath, '.local', 'bin', 'karas')
   if (!(await isOwnedDispatcher(dispatcherPath))) {
     return false
   }
   const displacedPath = join(
     dirname(dispatcherPath),
-    `.orca-removed-dispatcher-${process.pid}-${randomUUID()}`
+    `.karas-removed-dispatcher-${process.pid}-${randomUUID()}`
   )
   try {
     await rename(dispatcherPath, displacedPath)
@@ -209,7 +209,7 @@ async function isOwnedDispatcher(dispatcherPath: string): Promise<boolean> {
 
 async function publishDispatcher(dispatcherPath: string, content: string): Promise<boolean> {
   const directoryPath = dirname(dispatcherPath)
-  const temporaryPath = join(directoryPath, `.orca-dispatcher-${process.pid}-${randomUUID()}`)
+  const temporaryPath = join(directoryPath, `.karas-dispatcher-${process.pid}-${randomUUID()}`)
   await mkdir(directoryPath, { recursive: true })
   await writeFile(temporaryPath, content, { encoding: 'utf8', flag: 'wx', mode: 0o755 })
   try {
@@ -219,7 +219,7 @@ async function publishDispatcher(dispatcherPath: string, content: string): Promi
 
     const displacedPath = join(
       directoryPath,
-      `.orca-preserved-dispatcher-${process.pid}-${randomUUID()}`
+      `.karas-preserved-dispatcher-${process.pid}-${randomUUID()}`
     )
     try {
       await rename(dispatcherPath, displacedPath)

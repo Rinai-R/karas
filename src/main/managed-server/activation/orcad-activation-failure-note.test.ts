@@ -61,13 +61,13 @@ async function busyReason(slot: ReturnType<typeof slotFor>): Promise<string> {
   const result = await recoverInterruptedOrcadActivation({
     ...slot,
     nodePath: '/usr/bin/node',
-    userDataDir: '/home/u/.orca',
+    userDataDir: '/home/u/.karas',
     bindHost: '127.0.0.1',
     port: 7777
   })
   expect(result).toMatchObject({
     outcome: 'pending',
-    code: 'orcad_recovery_transaction_still_fresh'
+    code: 'karasd_recovery_transaction_still_fresh'
   })
   return 'reason' in result ? result.reason : ''
 }

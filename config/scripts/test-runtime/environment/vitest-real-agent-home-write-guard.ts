@@ -12,7 +12,7 @@ type GuardState = { roots: string[]; violations: string[] }
 const AGENT_HOME_ENTRIES = [
   '.codex',
   '.claude',
-  '.orca',
+  '.karas',
   '.cursor',
   '.copilot',
   '.gemini',
@@ -20,21 +20,21 @@ const AGENT_HOME_ENTRIES = [
 ]
 // Guard Claude file/temp prefixes beside .claude directory, not only inside it.
 const AGENT_HOME_FILE_PREFIXES = ['.claude.json']
-// Capture live Orca/agent roots from terminal env before clearing inherited values.
+// Capture live Karas/agent roots from terminal env before clearing inherited values.
 const INHERITED_STATE_ENV = [
-  'ORCA_USER_DATA_PATH',
+  'KARAS_USER_DATA_PATH',
   'CODEX_HOME',
-  'ORCA_CODEX_HOME',
+  'KARAS_CODEX_HOME',
   'CLAUDE_CONFIG_DIR'
 ]
-// Why: an Orca terminal points this at the live app's CLI, which a test's child shell would run.
-const INHERITED_LIVE_CLI_ENV = ['ORCA_CODEX_LAUNCH_PREFLIGHT']
+// Why: a Karas terminal points this at the live app's CLI, which a test's child shell would run.
+const INHERITED_LIVE_CLI_ENV = ['KARAS_CODEX_LAUNCH_PREFLIGHT']
 // Real-agent opt-in suites intentionally use their own home and explicit switch.
 const REAL_AGENT_SUITE_SWITCHES = [
-  'ORCA_REAL_CLAUDE_SUPERVISED_STOP',
-  'ORCA_CODEX_CONTRACT_BINARY',
-  'ORCA_CODEX_TRUST_CONTRACT_BINARY',
-  'ORCA_REPRO_CODEX_BINARY'
+  'KARAS_REAL_CLAUDE_SUPERVISED_STOP',
+  'KARAS_CODEX_CONTRACT_BINARY',
+  'KARAS_CODEX_TRUST_CONTRACT_BINARY',
+  'KARAS_REPRO_CODEX_BINARY'
 ]
 const realAgentSuiteOptedIn = () => REAL_AGENT_SUITE_SWITCHES.some((name) => process.env[name])
 const foldCase = process.platform === 'darwin' || process.platform === 'win32'
@@ -66,13 +66,13 @@ function realHomes(): string[] {
   return homes.filter((home): home is string => Boolean(home))
 }
 
-/** Folder roots end in a separator so `~/.orca` never covers `~/.orca-relay`; file prefixes do not. */
+/** Folder roots end in a separator so `~/.karas` never covers `~/.karas-relay`; file prefixes do not. */
 function protectedRoots(): string[] {
   const folders = realHomes().flatMap((home) => [
     ...AGENT_HOME_ENTRIES.map((entry) => join(home, entry)),
-    join(home, 'Library', 'Application Support', 'orca'),
-    join(home, '.config', 'orca'),
-    join(home, 'AppData', 'Roaming', 'orca')
+    join(home, 'Library', 'Application Support', 'karas'),
+    join(home, '.config', 'karas'),
+    join(home, 'AppData', 'Roaming', 'karas')
   ])
   for (const name of INHERITED_STATE_ENV) {
     const value = process.env[name]
@@ -100,7 +100,7 @@ function targetPath(target: unknown): string | null {
 }
 
 function realClaudeTranscriptWriteOptedIn(path: string): boolean {
-  if (process.env.ORCA_REAL_CLAUDE_CLI_TEST !== '1') {
+  if (process.env.KARAS_REAL_CLAUDE_CLI_TEST !== '1') {
     return false
   }
   const homes = [
@@ -214,7 +214,7 @@ export function clearInheritedAgentStateEnv(): void {
     ? []
     : [...INHERITED_STATE_ENV, ...INHERITED_LIVE_CLI_ENV]
   for (const name of inheritedEnvToUnset) {
-    if (name === 'CLAUDE_CONFIG_DIR' && process.env.ORCA_REAL_CLAUDE_CLI_TEST === '1') {
+    if (name === 'CLAUDE_CONFIG_DIR' && process.env.KARAS_REAL_CLAUDE_CLI_TEST === '1') {
       continue
     }
     delete process.env[name]

@@ -1,5 +1,5 @@
 // Bringing a bot over from another app: the bots other apps keep on this host, and the plan and summary
-// cards the new bot puts in its chat (`orca bot import plan|done`).
+// cards the new bot puts in its chat (`karas bot import plan|done`).
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { botImportDoneBody, botImportPlanBody } from '../../../../shared/bots/bot-import-cards'
@@ -40,7 +40,7 @@ async function writeCard(sessionId: string, body: AgentJournalPlainStatusItem, k
   // Null for a session this host doesn't run.
   const destination = await host?.captureAgentStartDestination(sessionId)
   if (!host || !destination) {
-    throw new InvalidArgumentError('Run this from your chat in Orca.')
+    throw new InvalidArgumentError('Run this from your chat in Karas.')
   }
   await host.appendAgentStart(
     destination,

@@ -21,7 +21,7 @@ const OPENAI_SPEECH_TOKEN_FILE = 'openai-speech-token.enc'
 let cachedOpenAiSpeechApiKey: string | null = null
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return join(homedir(), '.karas')
 }
 
 async function ensureOrcaDir(): Promise<void> {
@@ -58,7 +58,7 @@ export async function hasOpenAiSpeechApiKey(): Promise<boolean> {
   )
 }
 
-/** Check host decryption: orcad may not open a desktop safeStorage key even when its file exists. */
+/** Check host decryption: karasd may not open a desktop safeStorage key even when its file exists. */
 export async function canReadOpenAiSpeechApiKey(): Promise<boolean> {
   if (!(await hasOpenAiSpeechApiKey())) {
     return false

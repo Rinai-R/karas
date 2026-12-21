@@ -7,7 +7,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { reuseSavedCloneTarget } from './saved-clone-target'
 
-const url = 'https://github.com/stablyai/orca.git'
+const url = 'https://github.com/karas/karas.git'
 const roots: string[] = []
 
 function git(cwd: string, ...args: string[]): void {
@@ -16,9 +16,9 @@ function git(cwd: string, ...args: string[]): void {
 
 // finished=false models interrupted checkout; commits=false models a finished empty clone.
 function checkout(originUrl: string, { finished = true, commits = true } = {}): string {
-  const root = mkdtempSync(join(tmpdir(), 'orca-saved-clone-target-'))
+  const root = mkdtempSync(join(tmpdir(), 'karas-saved-clone-target-'))
   roots.push(root)
-  const path = join(root, 'orca')
+  const path = join(root, 'karas')
   if (finished && !commits) {
     const source = join(root, 'empty-source')
     execFileSync('git', ['init', '-q', source])
@@ -40,7 +40,7 @@ function saved(path: string, extra: Partial<Repo> = {}): Repo {
   return {
     id: 'saved',
     path,
-    displayName: 'orca',
+    displayName: 'karas',
     badgeColor: '#fff',
     addedAt: 1,
     kind: 'git',
@@ -59,8 +59,8 @@ afterEach(() => {
 
 describe('reuseSavedCloneTarget', () => {
   it('reuses a finished clone of the same repo spelled differently', async () => {
-    const project = saved(checkout('git@github.com:stablyai/orca.git'))
-    await expect(decide(project, 'https://github.com/stablyai/orca')).resolves.toBe(project)
+    const project = saved(checkout('git@github.com:karas/karas.git'))
+    await expect(decide(project, 'https://github.com/karas/karas')).resolves.toBe(project)
   })
 
   it('reuses a finished clone of an empty repository, whose HEAD is unborn', async () => {
@@ -71,7 +71,7 @@ describe('reuseSavedCloneTarget', () => {
   it('refuses an unborn clone without tracking metadata, as Git 2.25 leaves during fetch', async () => {
     const path = checkout(url, { finished: false })
     git(path, 'symbolic-ref', 'HEAD', 'refs/heads/master')
-    await expect(decide(saved(path))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(path))).rejects.toThrow('already a Karas project')
   })
 
   it('matches the exact unborn branch when its name contains regex metacharacters', async () => {
@@ -83,19 +83,19 @@ describe('reuseSavedCloneTarget', () => {
     await expect(decide(saved(path))).resolves.toMatchObject({ path })
     git(path, 'config', '--unset', `branch.${branch}.remote`)
     git(path, 'config', 'branch.release/v1x222probe.remote', 'origin')
-    await expect(decide(saved(path))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(path))).rejects.toThrow('already a Karas project')
   })
 
   it('refuses an empty clone with duplicate origin URLs or incomplete tracking metadata', async () => {
     const path = checkout(url, { commits: false })
     git(path, 'remote', 'set-url', '--add', 'origin', url)
-    await expect(decide(saved(path))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(path))).rejects.toThrow('already a Karas project')
     git(path, 'config', '--replace-all', 'remote.origin.url', url)
     const head = execFileSync('git', ['-C', path, 'symbolic-ref', '--short', 'HEAD'], {
       encoding: 'utf8'
     }).trim()
     git(path, 'config', '--unset', `branch.${head}.merge`)
-    await expect(decide(saved(path))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(path))).rejects.toThrow('already a Karas project')
   })
 
   it('reuses a finished clone left on a detached HEAD', async () => {
@@ -106,67 +106,70 @@ describe('reuseSavedCloneTarget', () => {
   })
 
   it('does not reuse a folder nested inside a clone of an empty repository', async () => {
-    const nested = join(checkout(url, { commits: false }), 'orca')
+    const nested = join(checkout(url, { commits: false }), 'karas')
     mkdirSync(nested)
-    await expect(decide(saved(nested))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(nested))).rejects.toThrow('already a Karas project')
   })
 
   it('refuses a finished clone of a different URL with the same folder name', async () => {
-    const project = saved(checkout('https://github.com/me/orca.git'))
-    await expect(decide(project)).rejects.toThrow('"orca" is already an Orca project')
+    const project = saved(checkout('https://github.com/me/karas.git'))
+    await expect(decide(project)).rejects.toThrow('"karas" is already a Karas project')
   })
 
   it('says the recorded repository differs without disclosing its credential-bearing URL', async () => {
-    const project = saved(join(tmpdir(), 'orca-saved-clone-target-absent'), {
+    const remote = new URL('https://github.com/someone/karas.git')
+    remote.username = 'synthetic-user'
+    remote.password = 'synthetic-secret'
+    const project = saved(join(tmpdir(), 'karas-saved-clone-target-absent'), {
       gitRemoteIdentity: {
-        canonicalKey: 'github.com/someone/orca',
+        canonicalKey: 'github.com/someone/karas',
         remoteName: 'origin',
-        remoteUrl: 'https://synthetic-user:synthetic-secret@github.com/someone/orca.git'
+        remoteUrl: remote.href
       }
     })
     const result = decide(project)
     await expect(result).rejects.toThrow('recorded as a different repository')
-    await expect(result).rejects.not.toThrow('synthetic-secret')
+    await expect(result).rejects.not.toThrow(remote.password)
     await expect(result).rejects.not.toThrow(project.gitRemoteIdentity?.remoteUrl ?? '')
   })
 
   it('refuses a finished clone of a different local path, which does not normalize', async () => {
-    const project = saved(checkout('/srv/other/orca'))
-    await expect(decide(project, '/srv/mine/orca')).rejects.toThrow('already an Orca project')
+    const project = saved(checkout('/srv/other/karas'))
+    await expect(decide(project, '/srv/mine/karas')).rejects.toThrow('already a Karas project')
   })
 
   it('does not reuse a clone that was killed before it finished', async () => {
     const identity = {
-      canonicalKey: 'github.com/stablyai/orca',
+      canonicalKey: 'github.com/karas/karas',
       remoteName: 'origin',
       remoteUrl: url
     }
     const path = checkout(url, { finished: false })
-    await expect(decide(saved(path))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(path))).rejects.toThrow('already a Karas project')
     await expect(decide(saved(path, { gitRemoteIdentity: identity }))).resolves.toBeNull()
   })
 
   it('does not reuse a clone whose origin also lists another URL', async () => {
-    const path = checkout('https://github.com/me/orca.git')
+    const path = checkout('https://github.com/me/karas.git')
     git(path, 'remote', 'set-url', '--add', 'origin', url)
-    await expect(decide(saved(path))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(path))).rejects.toThrow('already a Karas project')
   })
 
   it('refuses to re-clone into a fork project whose stored identity is its upstream', async () => {
-    const path = join(tmpdir(), 'orca-saved-clone-target-deleted-fork')
+    const path = join(tmpdir(), 'karas-saved-clone-target-deleted-fork')
     const upstream = {
-      canonicalKey: 'github.com/stablyai/orca',
+      canonicalKey: 'github.com/karas/karas',
       remoteName: 'upstream',
       remoteUrl: url
     }
     await expect(decide(saved(path, { gitRemoteIdentity: upstream }))).rejects.toThrow(
-      'already an Orca project'
+      'already a Karas project'
     )
   })
 
   it('does not reuse a folder that only sits inside a clone of the URL', async () => {
-    const nested = join(checkout(url), 'orca')
+    const nested = join(checkout(url), 'karas')
     mkdirSync(nested)
-    await expect(decide(saved(nested))).rejects.toThrow('already an Orca project')
+    await expect(decide(saved(nested))).rejects.toThrow('already a Karas project')
   })
 })

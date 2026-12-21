@@ -8,7 +8,7 @@ import {
 export function parseOrcadMigrationDormantWorkspaceSession(value: unknown): WorkspaceSessionState {
   const parsed = parseWorkspaceSession(value)
   if (!parsed.ok) {
-    throw new Error(`orcad_migration_dormant_workspace_session_invalid:${parsed.error}`)
+    throw new Error(`karasd_migration_dormant_workspace_session_invalid:${parsed.error}`)
   }
   return parsed.value
 }
@@ -31,7 +31,7 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
     for (const tab of tabs) {
       assertOwner(args.owns, tab.worktreeId)
       if (tab.ptyId) {
-        throw new Error('orcad_migration_dormant_workspace_session_pty_invalid')
+        throw new Error('karasd_migration_dormant_workspace_session_pty_invalid')
       }
       addUniqueSessionId(terminalTabIds, tab.id)
     }
@@ -41,10 +41,10 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
     for (const file of files) {
       assertOwner(args.owns, file.worktreeId)
       if (file.externalSshTargetId) {
-        throw new Error('orcad_migration_dormant_workspace_session_external_file_invalid')
+        throw new Error('karasd_migration_dormant_workspace_session_external_file_invalid')
       }
       if (file.runtimeEnvironmentId) {
-        throw new Error('orcad_migration_dormant_workspace_session_file_runtime_invalid')
+        throw new Error('karasd_migration_dormant_workspace_session_file_runtime_invalid')
       }
     }
   }
@@ -64,7 +64,7 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
   }
   for (const fileId of Object.keys(session.markdownFrontmatterVisible ?? {})) {
     if (markdownFileIdCounts.get(fileId) !== 1) {
-      throw new Error('orcad_migration_dormant_workspace_session_markdown_scope_invalid')
+      throw new Error('karasd_migration_dormant_workspace_session_markdown_scope_invalid')
     }
   }
   for (const [ownerKey, workspaces] of Object.entries(session.browserTabsByWorktree ?? {})) {
@@ -72,7 +72,7 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
     for (const workspace of workspaces) {
       assertOwner(args.owns, workspace.worktreeId)
       if (workspace.sessionProfileId || workspace.sessionPartition) {
-        throw new Error('orcad_migration_dormant_workspace_session_browser_profile_invalid')
+        throw new Error('karasd_migration_dormant_workspace_session_browser_profile_invalid')
       }
       addUniqueSessionId(browserWorkspaceIds, workspace.id)
       browserWorkspaceOwnerById.set(workspace.id, ownerKey)
@@ -80,7 +80,7 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
   }
   for (const [workspaceId, pages] of Object.entries(session.browserPagesByWorkspace ?? {})) {
     if (!browserWorkspaceIds.has(workspaceId)) {
-      throw new Error('orcad_migration_dormant_workspace_session_browser_page_scope_invalid')
+      throw new Error('karasd_migration_dormant_workspace_session_browser_page_scope_invalid')
     }
     pages.forEach((page) => assertOwner(args.owns, page.worktreeId))
   }
@@ -93,7 +93,7 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
         !browserWorkspaceIds.has(page.workspaceId) ||
         browserWorkspaceOwnerById.get(page.workspaceId) !== ownerKey
       ) {
-        throw new Error('orcad_migration_dormant_workspace_session_client_page_scope_invalid')
+        throw new Error('karasd_migration_dormant_workspace_session_client_page_scope_invalid')
       }
       addUniqueSessionId(clientHostedBrowserPageIds, page.browserPageId)
       clientHostedBrowserPageOwnerById.set(page.browserPageId, ownerKey)
@@ -104,17 +104,17 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
     session.clientHostedBrowserCloseIntentsByEnvironment ?? {}
   )) {
     if (!environmentId) {
-      throw new Error('orcad_migration_dormant_workspace_session_close_intent_scope_invalid')
+      throw new Error('karasd_migration_dormant_workspace_session_close_intent_scope_invalid')
     }
     for (const intent of intents) {
       assertOwner(args.owns, intent.worktreeId)
       const ownerKey = clientHostedBrowserPageOwnerById.get(intent.browserPageId)
       if (!clientHostedBrowserPageIds.has(intent.browserPageId) || ownerKey !== intent.worktreeId) {
-        throw new Error('orcad_migration_dormant_workspace_session_close_intent_scope_invalid')
+        throw new Error('karasd_migration_dormant_workspace_session_close_intent_scope_invalid')
       }
       const key = `${environmentId}\0${intent.browserPageId}\0${intent.worktreeId}`
       if (closeIntentKeys.has(key)) {
-        throw new Error('orcad_migration_dormant_workspace_session_identity_duplicate')
+        throw new Error('karasd_migration_dormant_workspace_session_identity_duplicate')
       }
       closeIntentKeys.add(key)
     }
@@ -130,7 +130,7 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
       }
       addUniqueSessionId(unifiedTabIds, tab.id)
       if (tab.executionHostId !== undefined && tab.executionHostId !== 'local') {
-        throw new Error('orcad_migration_dormant_workspace_session_host_invalid')
+        throw new Error('karasd_migration_dormant_workspace_session_host_invalid')
       }
     }
   }
@@ -157,11 +157,11 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
       Object.keys(layout.ptyIdsByLeafId ?? {}).length > 0 ||
       Object.keys(layout.buffersByLeafId ?? {}).length > 0
     ) {
-      throw new Error('orcad_migration_dormant_workspace_session_layout_invalid')
+      throw new Error('karasd_migration_dormant_workspace_session_layout_invalid')
     }
   }
   if (session.activeRepoId !== null && !args.repositoryIds.has(session.activeRepoId)) {
-    throw new Error('orcad_migration_dormant_workspace_session_focus_scope_invalid')
+    throw new Error('karasd_migration_dormant_workspace_session_focus_scope_invalid')
   }
   if (session.activeWorktreeId !== null) {
     assertOwner(args.owns, session.activeWorktreeId)
@@ -174,10 +174,10 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
     session.activeWorkspaceExecutionHostId !== null &&
     session.activeWorkspaceExecutionHostId !== 'local'
   ) {
-    throw new Error('orcad_migration_dormant_workspace_session_host_invalid')
+    throw new Error('karasd_migration_dormant_workspace_session_host_invalid')
   }
   if (session.activeTabId !== null && !terminalTabIds.has(session.activeTabId)) {
-    throw new Error('orcad_migration_dormant_workspace_session_focus_scope_invalid')
+    throw new Error('karasd_migration_dormant_workspace_session_focus_scope_invalid')
   }
   for (const entry of Object.values(session.terminalSurfaceTombstonesByPaneKey ?? {})) {
     assertOwner(args.owns, entry.worktreeId)
@@ -188,18 +188,18 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
       record.connectionId != null ||
       ('automaticResumeBlockedBy' in record && record.automaticResumeBlockedBy !== undefined)
     ) {
-      throw new Error('orcad_migration_dormant_workspace_session_agent_authority_invalid')
+      throw new Error('karasd_migration_dormant_workspace_session_agent_authority_invalid')
     }
     if (
       (record.origin === 'quit' || record.origin === 'live') &&
       !paneBelongsToTerminalLayout(record, session, terminalTabIds)
     ) {
-      throw new Error('orcad_migration_dormant_workspace_session_agent_pane_invalid')
+      throw new Error('karasd_migration_dormant_workspace_session_agent_pane_invalid')
     }
   }
   for (const repoId of Object.keys(session.terminalTopologyRevisionByRepoId ?? {})) {
     if (!args.repositoryIds.has(repoId)) {
-      throw new Error('orcad_migration_dormant_workspace_session_topology_scope_invalid')
+      throw new Error('karasd_migration_dormant_workspace_session_topology_scope_invalid')
     }
   }
   if (
@@ -208,7 +208,7 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
     Object.keys(session.remoteSessionIdsByTabId ?? {}).length > 0 ||
     Object.keys(session.terminalPtyIncarnationsByPaneKey ?? {}).length > 0
   ) {
-    throw new Error('orcad_migration_dormant_workspace_session_live_or_client_state_invalid')
+    throw new Error('karasd_migration_dormant_workspace_session_live_or_client_state_invalid')
   }
 }
 function assertOwnerRecordKeys(
@@ -222,13 +222,13 @@ function assertOwnerRecordKeys(
 
 function assertOwner(owns: (ownerKey: string) => boolean, ownerKey: string): void {
   if (!owns(ownerKey)) {
-    throw new Error('orcad_migration_dormant_workspace_session_scope_invalid')
+    throw new Error('karasd_migration_dormant_workspace_session_scope_invalid')
   }
 }
 
 function addUniqueSessionId(ids: Set<string>, id: string): void {
   if (ids.has(id)) {
-    throw new Error('orcad_migration_dormant_workspace_session_identity_duplicate')
+    throw new Error('karasd_migration_dormant_workspace_session_identity_duplicate')
   }
   ids.add(id)
 }

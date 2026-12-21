@@ -11,7 +11,7 @@ import {
   verifyWindowsTreeKillTarget
 } from './windows-pty-root-identity'
 
-const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
+const APP_ENV_SLOT = Symbol.for('karas.host.appEnvironment')
 const originalElectronVersion = process.versions.electron
 const originalProcessType = process.type
 

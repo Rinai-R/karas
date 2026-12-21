@@ -71,7 +71,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       this.botFederatedWorkersChanged(dispatchIds)
       this.agentProjections.orchestrationReply.invalidate()
       const sessions = new Set(
-        dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
+        dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_karas_session_id ?? [])
       )
       for (const sessionId of sessions) {
         db.sessionWorkersListener?.(sessionId)

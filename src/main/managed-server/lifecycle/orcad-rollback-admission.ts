@@ -7,7 +7,7 @@ export function rollbackLiveChatRefusal(
   return (census.chatSessions ?? 0) > 0
     ? {
         outcome: 'refused',
-        code: 'orcad_rollback_chats_running',
+        code: 'karasd_rollback_chats_running',
         reason: 'Close the chats running on this server before rolling it back.'
       }
     : null
@@ -24,9 +24,9 @@ export function rollbackRecountRefusal(
   if (requireOwnedFence && (!census.admissionClosedUntil || census.chatSessions !== 0)) {
     return {
       outcome: 'refused',
-      code: 'orcad_rollback_census_unavailable',
+      code: 'karasd_rollback_census_unavailable',
       reason:
-        'Orca could not fence new launches and verify that the server has no running chats. Retry when the host answers.'
+        'Karas could not fence new launches and verify that the server has no running chats. Retry when the host answers.'
     }
   }
   const live = census.liveSessions
@@ -35,7 +35,8 @@ export function rollbackRecountRefusal(
   }
   return {
     outcome: 'refused',
-    code: live === null ? 'orcad_rollback_census_unavailable' : 'orcad_rollback_terminals_running',
+    code:
+      live === null ? 'karasd_rollback_census_unavailable' : 'karasd_rollback_terminals_running',
     reason:
       live === null
         ? 'The server could not count its terminals and kept chats. Retry when it answers.'
@@ -45,6 +46,6 @@ export function rollbackRecountRefusal(
 
 export const ROLLBACK_STALE_COUNT: OrcadRollbackResult = {
   outcome: 'refused',
-  code: 'orcad_rollback_census_unavailable',
+  code: 'karasd_rollback_census_unavailable',
   reason: 'The terminal count went stale before the server could be stopped. Retry the rollback.'
 }

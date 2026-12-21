@@ -10,7 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import {
   captureOrcadStateSnapshotCommand,
   clearOrcadStateSnapshotMembersCommand,
@@ -24,7 +24,7 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 const posix = getRemoteHostPlatform('linux-x64')
 
 // Use /bin/sh to catch dash/BusyBox builtin differences from bash.
-const SHELL = process.env.ORCA_TEST_POSIX_SHELL ?? '/bin/sh'
+const SHELL = process.env.KARAS_TEST_POSIX_SHELL ?? '/bin/sh'
 
 async function sh(command: string, env?: NodeJS.ProcessEnv): Promise<string> {
   const result = await runProcess({
@@ -42,10 +42,10 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   let remoteBase: string
 
   beforeEach(() => {
-    base = mkdtempSync(join(tmpdir(), 'orcad-snapshot-shell-'))
+    base = mkdtempSync(join(tmpdir(), 'karasd-snapshot-shell-'))
     root = join(base, 'root')
     snapshot = join(base, 'snapshots', 'pre-1')
-    remoteBase = join(base, '.orca-remote')
+    remoteBase = join(base, '.karas-remote')
     mkdirSync(join(root, 'profiles'), { recursive: true })
     mkdirSync(join(root, 'daemon'), { recursive: true })
     writeFileSync(join(root, 'profiles', 'p.json'), 'old')
@@ -74,7 +74,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
     expect(readFileSync(join(root, 'profiles', 'p.json'), 'utf8')).toBe('old')
     expect(existsSync(join(root, 'profiles', 'added.json'))).toBe(false)
     expect(readFileSync(join(root, 'daemon', 'token'), 'utf8')).toBe('rotated')
-    expect(existsSync(join(root, '.orcad-state-restore-stage'))).toBe(false)
+    expect(existsSync(join(root, '.karasd-state-restore-stage'))).toBe(false)
   })
 
   it('captures on a BusyBox before 1.30, whose timeout only takes `-t SECS`', async () => {
@@ -122,7 +122,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   it('answers busy and leaves state alone while another state mutation holds the host lock', async () => {
     await sh(captureOrcadStateSnapshotCommand(posix, root, snapshot, remoteBase))
     writeFileSync(join(root, 'profiles', 'p.json'), 'current')
-    const lock = join(remoteBase, 'orcad-state-mutation.lock')
+    const lock = join(remoteBase, 'karasd-state-mutation.lock')
     mkdirSync(lock)
     writeFileSync(join(lock, 'pid'), String(process.pid))
 
@@ -135,7 +135,7 @@ describe.skipIf(process.platform === 'win32')('snapshot commands on a real shell
   it('takes over a lock whose whole process group is gone, and releases it when done', async () => {
     await sh(captureOrcadStateSnapshotCommand(posix, root, snapshot, remoteBase))
     writeFileSync(join(root, 'profiles', 'p.json'), 'current')
-    const lock = join(remoteBase, 'orcad-state-mutation.lock')
+    const lock = join(remoteBase, 'karasd-state-mutation.lock')
     mkdirSync(lock)
     const exited = (await runProcess({ program: '/bin/sh', args: ['-c', 'echo $$'] })).stdout
     writeFileSync(join(lock, 'pid'), exited.trim())

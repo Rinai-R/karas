@@ -1,21 +1,21 @@
-// Run app-side to keep materializers out of the CLI bundle. Prefer a userData orcad slot;
+// Run app-side to keep materializers out of the CLI bundle. Prefer a userData karasd slot;
 // unsupported packaging/runtime/native conditions fall back to Electron with a diagnostic.
 import { chmodSync, copyFileSync, existsSync, linkSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 import { deleteEnvKeys } from '../../../shared/runtime/install-sibling-require'
 import {
   NODE_RUNTIME_ASSETS,
   type ServerTarget
 } from '../../../shared/node-runtime/node-runtime-pin'
 import {
-  ORCAD_SERVER_ENTRY_FILENAME,
-  ORCAD_VERSION_FILENAME,
+  KARASD_SERVER_ENTRY_FILENAME,
+  KARASD_VERSION_FILENAME,
   orcadNodeRuntimeRelativePath
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { orcadStandaloneExecutable } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
-  ORCAD_NATIVE_PREFLIGHT_FLAG,
+  KARASD_NATIVE_PREFLIGHT_FLAG,
   parseOrcadNativePreflightReport
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-native-preflight-report'
 import {
@@ -65,23 +65,23 @@ export async function selectServeRuntime(
   if (requested === SERVE_RUNTIME_ELECTRON) {
     return { kind: 'electron', reason: null }
   }
-  if (requested && requested !== 'orcad') {
-    return electron(`${SERVE_RUNTIME_ENV}=${requested} is neither orcad nor electron`)
+  if (requested && requested !== 'karasd') {
+    return electron(`${SERVE_RUNTIME_ENV}=${requested} is neither karasd nor electron`)
   }
-  // Default to Electron for SSH targets until orcad supports them; explicit orcad selection overrides.
+  // Default to Electron for SSH targets until karasd supports them; explicit karasd selection overrides.
   const sshReason = requested ? null : profileSshReason(input)
   if (sshReason) {
     return electron(sshReason)
   }
   const target = (input.hostTarget ?? (() => nativeSlotName(detectNativeHostAbi())))()
   if (!isServerTarget(target)) {
-    return electron(`no orcad build exists for this host (${target})`)
+    return electron(`no karasd build exists for this host (${target})`)
   }
   const templateDir = input.templateDirs.find((candidate) => existsSync(candidate))
   if (!templateDir) {
-    return electron('this Orca install carries no orcad template')
+    return electron('this Karas install carries no karasd template')
   }
-  const cacheRoot = join(input.userDataPath, 'orcad-artifacts')
+  const cacheRoot = join(input.userDataPath, 'karasd-artifacts')
   let slotDir: string
   let isStandalone = false
   try {
@@ -94,7 +94,7 @@ export async function selectServeRuntime(
       await placeSlotRuntime(slotDir, target, cacheRoot, input)
     }
   } catch (error) {
-    return electron(`the orcad slot for ${target} could not be prepared: ${errorMessage(error)}`)
+    return electron(`the karasd slot for ${target} could not be prepared: ${errorMessage(error)}`)
   }
   let runtime: string | null
   if (isStandalone) {
@@ -103,40 +103,40 @@ export async function selectServeRuntime(
     try {
       runtime = resolveBundledOrcadRuntime(slotDir)
     } catch (error) {
-      return electron(`the orcad slot is incomplete: ${errorMessage(error)}`)
+      return electron(`the karasd slot is incomplete: ${errorMessage(error)}`)
     }
   }
   if (!runtime) {
-    return electron('the orcad slot names no pinned runtime')
+    return electron('the karasd slot names no pinned runtime')
   }
-  const entry = isStandalone ? '' : join(slotDir, ORCAD_SERVER_ENTRY_FILENAME)
+  const entry = isStandalone ? '' : join(slotDir, KARASD_SERVER_ENTRY_FILENAME)
   const report = parseOrcadNativePreflightReport(
     await (input.nativePreflight ?? runNativePreflight)(runtime, entry).catch(() => '')
   )
   if (!report) {
-    return electron('orcad did not answer its native preflight')
+    return electron('karasd did not answer its native preflight')
   }
   if (report.status === 'blocked' || report.status === 'degraded') {
     return electron(
-      `orcad cannot run terminals here (${report.status}: ${report.reason ?? 'unknown'})`
+      `karasd cannot run terminals here (${report.status}: ${report.reason ?? 'unknown'})`
     )
   }
   return {
-    kind: 'orcad',
+    kind: 'karasd',
     runtime,
     entry,
-    version: readFileSync(join(slotDir, ORCAD_VERSION_FILENAME), 'utf8').trim()
+    version: readFileSync(join(slotDir, KARASD_VERSION_FILENAME), 'utf8').trim()
   }
 }
 
 function profileSshReason(input: ServeRuntimeSelectionInput): string | null {
   try {
     return (input.profileHasSshTargets ?? serveProfileHasSshTargets)(input.userDataPath)
-      ? 'this profile has SSH targets, which orcad cannot serve yet'
+      ? 'this profile has SSH targets, which karasd cannot serve yet'
       : null
   } catch (error) {
     // Unknown/old-schema profiles may contain saved SSH targets; preserve Electron reachability.
-    return `could not tell whether this profile has SSH targets, which orcad cannot serve yet (${errorMessage(error)})`
+    return `could not tell whether this profile has SSH targets, which karasd cannot serve yet (${errorMessage(error)})`
   }
 }
 
@@ -161,7 +161,7 @@ async function placeSlotRuntime(
       await copyVerifiedAppImageNodeRuntime(bundledNodeRuntime, destination)
       return
     } catch (error) {
-      console.error(`orca serve: not using the bundled Node (${errorMessage(error)})`)
+      console.error(`karas serve: not using the bundled Node (${errorMessage(error)})`)
     }
   }
   const cached = await materializeRuntime(target, cacheRoot, { fetcher: fetch })
@@ -181,7 +181,7 @@ async function runNativePreflight(runtime: string, entry: string): Promise<strin
   }
   const result = await runProcess({
     program: runtime,
-    args: entry ? [entry, ORCAD_NATIVE_PREFLIGHT_FLAG] : [ORCAD_NATIVE_PREFLIGHT_FLAG],
+    args: entry ? [entry, KARASD_NATIVE_PREFLIGHT_FLAG] : [KARASD_NATIVE_PREFLIGHT_FLAG],
     ...(env ? { env } : {}),
     timeoutMs: NATIVE_PREFLIGHT_TIMEOUT_MS
   })

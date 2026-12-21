@@ -79,7 +79,7 @@ describe('LinuxOrcaCensus', () => {
   })
 
   it('counts a packaged build whose provider runs from resources/bin, outside the app folder', () => {
-    const packaged = '/opt/Orca/resources/bin/orca-provider-exec'
+    const packaged = '/opt/Karas/resources/bin/orca-provider-exec'
     const proc = fakeProc()
     proc.table.set(30, { ppid: 20, exe: packaged, home: HOME, mb: 5 })
     proc.table.set(50, { ppid: 40, exe: packaged, home: HOME, mb: 5 })
@@ -170,7 +170,7 @@ describe('measureSample', () => {
 
   it('counts provider processes when a directory on the launch path is a symlink', () => {
     const proc = fakeProc()
-    const linked = '/home/me/orca-link/native/provider-exec/.build/orca-provider-exec'
+    const linked = '/home/me/karas-link/native/provider-exec/.build/orca-provider-exec'
     proc.links.set(linked, PROVIDER_EXEC)
     const result = measureSample({
       proc,

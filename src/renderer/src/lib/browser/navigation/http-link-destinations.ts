@@ -20,7 +20,7 @@ export type OpenHttpLinkOptions = {
   allowClientBrowserFallback?: boolean
   /** Unconditional: always use the system browser regardless of settings. */
   forceSystemBrowser?: boolean
-  /** Unconditional for local sources: open inside Orca regardless of settings. */
+  /** Unconditional for local sources: open inside Karas regardless of settings. */
   forceInApp?: boolean
   /** The Shift escape-hatch modifier was held; resolveModifierRouting decides what it means. */
   modifierHeld?: boolean
@@ -49,7 +49,7 @@ export type WorkspaceHttpLinkBrowserOpener = (
 
 // Keep original terminal catalog keys: their shipped translations are now shared with native chat.
 
-export type HttpLinkDestination = 'orca' | 'system'
+export type HttpLinkDestination = 'karas' | 'system'
 
 export type HttpLinkActionDestinations = {
   primary: HttpLinkDestination
@@ -73,7 +73,7 @@ export function canSourceOwnerOpenInOrca(
 }
 
 /** Which destinations a clicked link offers, primary first; a remote source that
- *  cannot reach Orca's managed browser offers only the system browser. */
+ *  cannot reach Karas's managed browser offers only the system browser. */
 export function httpLinkActionDestinationsFor(
   settings: { openLinksInApp?: boolean } | null | undefined,
   sourceOwner: HttpLinkSourceOwner,
@@ -85,8 +85,8 @@ export function httpLinkActionDestinationsFor(
     return { primary: 'system' }
   }
   return settings?.openLinksInApp === true || isRemoteLoopbackHttpLink(url, sourceOwner, worktreeId)
-    ? { primary: 'orca', alternate: 'system' }
-    : { primary: 'system', alternate: 'orca' }
+    ? { primary: 'karas', alternate: 'system' }
+    : { primary: 'system', alternate: 'karas' }
 }
 
 export function httpLinkDirectClickDestination(
@@ -100,8 +100,8 @@ export function httpLinkDestinationLabel(
   destination: HttpLinkDestination,
   t: Translate = translate
 ): string {
-  return destination === 'orca'
-    ? t('auto.components.terminal.pane.TerminalLinkActionPopover.orcaBrowser', 'Orca Browser')
+  return destination === 'karas'
+    ? t('auto.components.terminal.pane.TerminalLinkActionPopover.orcaBrowser', 'Karas Browser')
     : t('auto.components.terminal.pane.TerminalLinkActionPopover.systemBrowser', 'System Browser')
 }
 
@@ -127,7 +127,7 @@ export function buildHttpLinkActions(
   }
   const secondaryActions =
     source &&
-    (destinations?.primary === 'orca' || destinations?.alternate === 'orca') &&
+    (destinations?.primary === 'karas' || destinations?.alternate === 'karas') &&
     canHttpLinkOpenInSourceGroup(
       source.worktreeId,
       source.sourceTabId,
@@ -193,7 +193,7 @@ export function openRoutedHttpLink(url: string, deps: RoutedHttpLinkOptions): vo
       ...(linkContext ? { linkContext } : {}),
       allowRemoteInApp: true,
       worktreeId: deps.worktreeId,
-      forceInApp: deps.forceDestination === 'orca',
+      forceInApp: deps.forceDestination === 'karas',
       forceSystemBrowser: deps.forceDestination === 'system',
       sourceOwner,
       ...(deps.onBrowserOpenComplete ? { onBrowserOpenComplete: deps.onBrowserOpenComplete } : {})

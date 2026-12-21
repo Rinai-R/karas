@@ -21,7 +21,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: a trailing `--disallowedTools Agent` or `--debug` default arg would take the prompt as its value (#48072).
     argvPromptSeparator: '--',
     pasteNeedsTypedRequest: true,
-    // Native --prefill avoids paste-after-ready races (https://github.com/stablyai/orca/pull/926).
+    // Native --prefill avoids paste-after-ready races (https://github.com/Rinai-R/orca/pull/926).
     draftPromptFlag: '--prefill',
     preflightTrust: 'claude',
     // Why: CLAUDE_CODE_DISABLE_TERMINAL_TITLE drops the `✳` title tui-idle waits on (#22655).
@@ -33,14 +33,14 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     ctrlDeleteEncoding: 'esc-d'
   },
   'claude-agent-teams': {
-    // This launch mode uses Orca’s CLI wrapper rather than a separate agent binary.
-    detectCmd: 'orca',
-    detectCmdAliases: ['orca-dev', 'orca-ide'],
-    // Orca’s always-present shim alone must not report installed Agent Teams without Claude.
+    // This launch mode uses Karas’s CLI wrapper rather than a separate agent binary.
+    detectCmd: 'karas',
+    detectCmdAliases: ['karas-dev', 'karas-ide'],
+    // Karas’s always-present shim alone must not report installed Agent Teams without Claude.
     detectRequiredCommands: ['claude'],
     // Windows/WSL use Claude’s in-process fallback, not this native-pane/tmux wrapper.
     detectUnsupportedRuntimes: ['win32', 'wsl'],
-    launchCmd: 'orca claude-teams',
+    launchCmd: 'karas claude-teams',
     launchCmdByPlatform: {
       linux: `${getOrcaCliCommandNameForPlatform('linux')} claude-teams`,
       win32: `${getOrcaCliCommandNameForPlatform('win32')} claude-teams`
@@ -138,7 +138,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'pi',
     promptInjectionMode: 'argv',
     // Pi has no prefill flag; the managed extension seeds env to avoid its long startup paste race.
-    draftPromptEnvVar: 'ORCA_PI_PREFILL',
+    draftPromptEnvVar: 'KARAS_PI_PREFILL',
     // Why: until startup finishes, Pi puts a submitted prompt back in its editor, so an early Enter left the dispatch unsent (#54065).
     submitRetryBudgetMs: 20_000,
     // Why: Pi decodes CSI-u; Esc+CR submits after tool subprocesses reset live KKP state (#9703).
@@ -148,7 +148,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     detectCmd: 'omp',
     promptInjectionMode: 'argv',
     argvPromptSeparator: '--',
-    draftPromptEnvVar: 'ORCA_OMP_PREFILL',
+    draftPromptEnvVar: 'KARAS_OMP_PREFILL',
     // Why: while OMP starts it takes a pasted prompt but not the Enter written with it, so the prompt stays in its editor.
     submitRetryBudgetMs: 20_000,
     // OMP embeds Pi’s CSI-u reader; preserve newline encoding after live Kitty state resets.

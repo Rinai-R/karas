@@ -374,7 +374,7 @@ it.each([100, 1_000])(
       bell.mockClear()
 
       const mail = db.getUndeliveredUnreadMessages(owed[0]).map((row) => row.id)
-      db.markAsRead(mail, { kind: 'orca' })
+      db.markAsRead(mail, { kind: 'karas' })
       await flush()
       expect(bell.mock.calls.map(([change]) => change)).toEqual([
         { held: [], released: [records[held].worktreeId] }
@@ -385,7 +385,7 @@ it.each([100, 1_000])(
       const consume = async (mailbox: string) => {
         db.markAsRead(
           db.getUndeliveredUnreadMessages(mailbox).map((row) => row.id),
-          { kind: 'orca' }
+          { kind: 'karas' }
         )
         await flush()
       }

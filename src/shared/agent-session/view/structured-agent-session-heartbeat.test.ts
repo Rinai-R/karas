@@ -38,7 +38,7 @@ it('renders a Codex heartbeat update as Markdown and omits quiet results', () =>
     recordId: 'rec-bare'
   })
   const relayId = agentJournalItemKey({
-    provider: 'orca',
+    provider: 'karas',
     clientMessageId: 'codex-item:thread-1:relay:r1:1:msg-1'
   })
   const rows = projectStructuredItemsToNativeChat([
@@ -99,7 +99,7 @@ it('leaves non-Codex, unkeyed, special-presentation, and subagent assistant item
     sessionId: 's',
     recordId: 'r1'
   })
-  const orcaSynthetic = agentJournalItemKey({ provider: 'orca', clientMessageId: 'msg-1' })
+  const orcaSynthetic = agentJournalItemKey({ provider: 'karas', clientMessageId: 'msg-1' })
   const unkeyed = 'plain-id'
   const codexSubagent = codexKey()
   const codexPresentation = codexKey()

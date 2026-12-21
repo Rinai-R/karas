@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { ORCAD_CLI_PACKAGE_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_CLI_PACKAGE_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   setAppEnvironment,
   type AppEnvironment
@@ -25,7 +25,7 @@ function createNodeAppEnvironment(): AppEnvironment {
   const host = createNodeServiceEnvironment({
     getPath: resolveOrcadPath,
     getAppPath: () => resolveOrcadInstallRoot(),
-    getVersion: () => process.env.ORCA_VERSION ?? '0.0.0-orcad',
+    getVersion: () => process.env.KARAS_VERSION ?? '0.0.0-karasd',
     isPackaged: () => true,
     getCliLauncherPath: getOrcadCliLauncherPath
   })
@@ -40,7 +40,7 @@ export async function prepareOrcadSecretStore(
   userDataPath: string
 ): Promise<boolean> {
   if (!orcadSecretStore) {
-    throw new Error('orcad_secret_store_not_installed — call installOrcadHostAdapters() first')
+    throw new Error('karasd_secret_store_not_installed — call installOrcadHostAdapters() first')
   }
   return orcadSecretStore.prepare({ keyDir, userDataPath })
 }
@@ -49,14 +49,14 @@ export async function prepareOrcadSecretStore(
 export function stampOrcadAppVersion(installRoot: () => string = resolveOrcadInstallRoot): void {
   let version: unknown
   try {
-    const path = join(installRoot(), ...ORCAD_CLI_PACKAGE_FILENAME.split('/'))
+    const path = join(installRoot(), ...KARASD_CLI_PACKAGE_FILENAME.split('/'))
     const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
     version = parsed && typeof parsed === 'object' && 'version' in parsed ? parsed.version : null
   } catch {
     return
   }
   if (typeof version === 'string' && version.length > 0) {
-    process.env.ORCA_APP_VERSION = version
+    process.env.KARAS_APP_VERSION = version
   }
 }
 

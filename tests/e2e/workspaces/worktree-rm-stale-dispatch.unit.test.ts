@@ -49,11 +49,11 @@ afterEach(async () => {
 })
 
 async function setupFixture() {
-  vi.stubEnv('ORCA_TERMINAL_HANDLE', '')
-  vi.stubEnv('ORCA_PANE_KEY', '')
-  vi.stubEnv('ORCA_SESSION_ID', '')
+  vi.stubEnv('KARAS_TERMINAL_HANDLE', '')
+  vi.stubEnv('KARAS_PANE_KEY', '')
+  vi.stubEnv('KARAS_SESSION_ID', '')
 
-  testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'orca-stale-dispatch-rm-')))
+  testState.dir = await realpath(await mkdtemp(join(tmpdir(), 'karas-stale-dispatch-rm-')))
   const repoPath = join(testState.dir, 'repo')
   await mkdir(repoPath)
   const git = (...args: string[]): string =>
@@ -72,7 +72,7 @@ async function setupFixture() {
   runtime.setOrchestrationDb(db)
 
   const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
-  const client = new RuntimeClient(testState.dir, undefined, null, 'test-host', 'orca')
+  const client = new RuntimeClient(testState.dir, undefined, null, 'test-host', 'karas')
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
     const status = runtime.getStatus()
     if (method === 'status.get') {

@@ -108,7 +108,7 @@ export function isOwnPiReply(line: string, prefix: string | null): boolean {
   try {
     const p: unknown = JSON.parse(line)
     const id = isObj(p) && p.type === 'response' && typeof p.id === 'string' ? p.id : ''
-    return id.startsWith(`orca-${prefix}-`) || id.startsWith(`orca-optional-${prefix}-`)
+    return id.startsWith(`karas-${prefix}-`) || id.startsWith(`karas-optional-${prefix}-`)
   } catch {
     return false
   }

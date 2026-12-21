@@ -40,7 +40,7 @@ const AgentBrowserSnapshot = lazyZodSchema(() =>
 type ExternalChromiumSnapshotValue = string | { kind: string; [key: string]: unknown } | undefined
 type MainFrameDoc = { id: string; loaderId: string; url: string }
 
-const EXTERNAL_DOM_FALLBACK_WORLD_NAME = 'orca-snapshot-dom-fallback'
+const EXTERNAL_DOM_FALLBACK_WORLD_NAME = 'karas-snapshot-dom-fallback'
 const EXTERNAL_DOM_FALLBACK_TIMEOUT_MS = 500
 const EXTERNAL_DOM_FALLBACK_CDP_BUDGET_MS = 2_000
 const MAX_SNAPSHOT_CAPTURE_ATTEMPTS = 2

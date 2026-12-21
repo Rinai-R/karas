@@ -60,25 +60,25 @@ const localBot: Bot = {
 
 const SOULS = {
   [releaseBot.id]:
-    '# Bot-Release-Manager\n\nHelp Orca ship daily releases by identifying blockers, coordinating release cuts, scanning for regressions.\n'
+    '# Bot-Release-Manager\n\nHelp Karas ship daily releases by identifying blockers, coordinating release cuts, scanning for regressions.\n'
 }
 
 // The bot's home lists locally here, so its workers nest under it the simple way; the bot itself is m4's.
 const home = makeFolderWorkspace({
   id: releaseBot.folderWorkspaceId,
   name: releaseBot.name,
-  folderPath: `~/.orca/bots/${releaseBot.folder}`
+  folderPath: `~/.karas/bots/${releaseBot.folder}`
 })
 const docsHome = makeFolderWorkspace({
   id: localBot.folderWorkspaceId,
   name: localBot.name,
-  folderPath: `~/.orca/bots/${localBot.folder}`
+  folderPath: `~/.karas/bots/${localBot.folder}`
 })
 
 const repo: Repo = {
-  id: 'orca',
-  path: '/src/orca',
-  displayName: 'orca',
+  id: 'karas',
+  path: '/src/karas',
+  displayName: 'karas',
   badgeColor: '',
   addedAt: 1,
   executionHostId: 'local'
@@ -102,9 +102,9 @@ const LINES: Line[] = [
 
 const worktrees = LINES.map((line) =>
   makeWorktree({
-    id: `orca::/src/orca/${line.name}`,
+    id: `karas::/src/karas/${line.name}`,
     repoId: repo.id,
-    path: `/src/orca/${line.name}`,
+    path: `/src/karas/${line.name}`,
     branch: line.name,
     displayName: line.title
   })
@@ -133,7 +133,7 @@ const homeChat: AgentStatusEntry = {
   stateHistory: [],
   toolName: 'Bash',
   toolInput:
-    'cd ~/.orca/bots/bot-release-manager; "${ORCA_CLI_COMMAND:-orca}" orchestration dispatch --task "Cut RC 1.4.232" --worktree new --agent claude'
+    'cd ~/.karas/bots/bot-release-manager; "${KARAS_CLI_COMMAND:-karas}" orchestration dispatch --task "Cut RC 1.4.232" --worktree new --agent claude'
 }
 
 function treeChat(

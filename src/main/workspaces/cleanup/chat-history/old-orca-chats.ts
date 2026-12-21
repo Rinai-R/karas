@@ -67,9 +67,9 @@ export class OldOrcaChats {
   }
 
   hasNewEnabledParts(): boolean {
-    // The confirmation already owns the Orca backfill, including when its durable write notifies.
+    // The confirmation already owns the Karas backfill, including when its durable write notifies.
     const previous = this.enablingOrcaChatCleanup
-      ? new Set([...this.enabledParts, 'orca-chats'])
+      ? new Set([...this.enabledParts, 'karas-chats'])
       : this.enabledParts
     this.rememberEnabledParts()
     return hasNewCleanupEntry(this.enabledParts, previous)
@@ -202,7 +202,7 @@ export async function deleteOldOrcaChats(
       }
     })
   } catch (error) {
-    console.warn('[workspace-cleanup] Deleting old Orca chats stopped', error)
+    console.warn('[workspace-cleanup] Deleting old Karas chats stopped', error)
   }
   reportChatHistoryCleanupRun({
     trigger: 'settings',

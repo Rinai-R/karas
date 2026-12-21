@@ -43,7 +43,7 @@ describe('parseResumeInvocations at the `--` terminator', () => {
     ['claude', '--continue'],
     ['grok', '-c'],
     ['devin', '--resume']
-  ] as const)('reads an Orca-launched %s prompt %s as the prompt', (agent, prompt) => {
+  ] as const)('reads a Karas-launched %s prompt %s as the prompt', (agent, prompt) => {
     for (const shell of ['posix', 'powershell', 'cmd'] as const) {
       const plan = buildAgentStartupPlan({
         agent,
@@ -217,9 +217,9 @@ describe('parseResumeInvocations through resource and lock wrappers', () => {
     ['chrt -f 50 claude --resume sess-1', 'claude', 'sess-1'],
     ['chrt -o claude --resume sess-1', 'claude', 'sess-1'],
     ['chrt -U 512 -f 50 claude --resume sess-1', 'claude', 'sess-1'],
-    ['flock /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1'],
-    ['flock -w 5 /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1'],
-    ['flock --wait 5 /tmp/orca.lock claude --resume sess-1', 'claude', 'sess-1']
+    ['flock /tmp/karas.lock claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock -w 5 /tmp/karas.lock claude --resume sess-1', 'claude', 'sess-1'],
+    ['flock --wait 5 /tmp/karas.lock claude --resume sess-1', 'claude', 'sess-1']
   ] as const)('matches %s to provider %s', (command, provider, target) => {
     expect(targets(command)).toEqual([{ provider, target }])
   })
@@ -230,8 +230,8 @@ describe('parseResumeInvocations through resource and lock wrappers', () => {
     expect(targets('taskset -c 0-3 echo claude --resume sess-1')).toEqual([])
     expect(targets('chrt -f 50 echo claude --resume sess-1')).toEqual([])
     expect(targets('chrt -i echo claude --resume sess-1')).toEqual([])
-    expect(targets('flock /tmp/orca.lock echo claude --resume sess-1')).toEqual([])
-    expect(targets('flock orca=lock echo claude --resume sess-1')).toEqual([])
+    expect(targets('flock /tmp/karas.lock echo claude --resume sess-1')).toEqual([])
+    expect(targets('flock karas=lock echo claude --resume sess-1')).toEqual([])
   })
 })
 

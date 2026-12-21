@@ -137,7 +137,7 @@ function resolveDevFeatureWallAssetDir(): string {
 export function registerAppHandlers(store: Store, options: RegisterAppHandlersOptions): void {
   setBeforeRelaunchHook(options.onBeforeRelaunch)
   recordLaunchBundleIdentity()
-  if (process.env.ORCA_E2E_MENU_BAR === '1' && process.env.ORCA_E2E_USER_DATA_DIR) {
+  if (process.env.KARAS_E2E_MENU_BAR === '1' && process.env.KARAS_E2E_USER_DATA_DIR) {
     ipcMain.handle('e2e:menuBar', (event, command: unknown) => {
       if (
         !isFullTrustUIRenderer(event.sender) ||

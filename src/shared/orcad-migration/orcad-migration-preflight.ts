@@ -2,7 +2,7 @@ import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-type
 import type { Repo } from '../repository/repo-types'
 import type { SavedPortForward, SshRemotePtyLease } from '../remote-runtime/ssh/ssh-types'
 
-export const ORCAD_MIGRATION_DEPENDENCY_KINDS = [
+export const KARASD_MIGRATION_DEPENDENCY_KINDS = [
   'saved-port-forward',
   'terminal-lease',
   'terminal-recovery',
@@ -18,7 +18,7 @@ export const ORCAD_MIGRATION_DEPENDENCY_KINDS = [
   'ui-routing'
 ] as const
 
-export type OrcadMigrationDependencyKind = (typeof ORCAD_MIGRATION_DEPENDENCY_KINDS)[number]
+export type OrcadMigrationDependencyKind = (typeof KARASD_MIGRATION_DEPENDENCY_KINDS)[number]
 
 export type OrcadMigrationDependency = {
   kind: OrcadMigrationDependencyKind
@@ -36,11 +36,11 @@ export type OrcadMigrationTerminalLease = Pick<
 
 export type OrcadMigrationBlocker =
   | {
-      code: 'orcad_migration_target_not_found'
+      code: 'karasd_migration_target_not_found'
       category: 'registration'
     }
   | {
-      code: 'orcad_migration_target_owned'
+      code: 'karasd_migration_target_owned'
       category: 'exclusive-ownership'
       holder:
         | { kind: 'runtime'; runtimeId: string }
@@ -48,36 +48,36 @@ export type OrcadMigrationBlocker =
     }
   | {
       /** Owned by the asking environment, but no durable record of why. */
-      code: 'orcad_migration_owner_unrecorded'
+      code: 'karasd_migration_owner_unrecorded'
       category: 'exclusive-ownership'
     }
   | {
-      code: 'orcad_migration_direct_ssh_repositories'
+      code: 'karasd_migration_direct_ssh_repositories'
       category: 'drainable-static-state'
       repositories: OrcadMigrationRepository[]
     }
   | {
-      code: 'orcad_migration_direct_ssh_folder_workspaces'
+      code: 'karasd_migration_direct_ssh_folder_workspaces'
       category: 'drainable-static-state'
       folderWorkspaces: OrcadMigrationFolderWorkspace[]
     }
   | {
-      code: 'orcad_migration_direct_ssh_terminal_leases'
+      code: 'karasd_migration_direct_ssh_terminal_leases'
       category: 'live-or-unverifiable'
       terminalLeases: OrcadMigrationTerminalLease[]
     }
   | {
-      code: 'orcad_migration_saved_port_forwards'
+      code: 'karasd_migration_saved_port_forwards'
       category: 'client-owned-state'
       portForwards: SavedPortForward[]
     }
   | {
-      code: 'orcad_migration_dependent_state'
+      code: 'karasd_migration_dependent_state'
       category: 'client-owned-state'
       dependencies: OrcadMigrationDependency[]
     }
   | {
-      code: 'orcad_migration_dependency_unverifiable'
+      code: 'karasd_migration_dependency_unverifiable'
       category: 'live-or-unverifiable'
       sources: OrcadMigrationDependencyKind[]
     }

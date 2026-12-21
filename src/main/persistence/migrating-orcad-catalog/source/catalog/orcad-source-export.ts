@@ -1,6 +1,6 @@
 // Export copies of relay-hosted SSH state without mutating source rows.
 import {
-  ORCAD_MIGRATION_SCROLLBACK_CHUNK_BYTES,
+  KARASD_MIGRATION_SCROLLBACK_CHUNK_BYTES,
   type OrcadMigrationTerminalScrollbackSnapshot
 } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
 import type {
@@ -117,7 +117,7 @@ export class OrcadSourceExportPersistence {
     const descriptor: OrcadMigrationTerminalScrollbackSnapshot | undefined =
       manifest.payload.dormantState?.terminalScrollbackSnapshots?.find((entry) => entry.ref === ref)
     if (!descriptor) {
-      throw new Error('orcad_migration_source_snapshot_unknown')
+      throw new Error('karasd_migration_source_snapshot_unknown')
     }
     const runtime = this[orcadSourceExportContext]
     return readOrcadMigrationSourceScrollbackChunk({
@@ -127,7 +127,7 @@ export class OrcadSourceExportPersistence {
         refs.has(ref)
       ),
       offset,
-      length: ORCAD_MIGRATION_SCROLLBACK_CHUNK_BYTES,
+      length: KARASD_MIGRATION_SCROLLBACK_CHUNK_BYTES,
       storage: runtime.terminalScrollbackSnapshotStorage
     })
   }

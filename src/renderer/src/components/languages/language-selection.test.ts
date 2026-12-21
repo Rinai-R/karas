@@ -53,14 +53,14 @@ function seedSettings(
 
 function setWebClientEnvironment(enabled: boolean, readLanguage?: () => UiLanguage): void {
   if (enabled && readLanguage) {
-    Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
+    Reflect.set(window, '__KARAS_WEB_CLIENT__', true)
     Reflect.set(window, 'api', {
       settings: {
         getSync: () => ({ ...getDefaultSettings('/tmp'), uiLanguage: readLanguage() })
       }
     })
   } else {
-    Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
+    Reflect.deleteProperty(window, '__KARAS_WEB_CLIENT__')
     Reflect.deleteProperty(window, 'api')
   }
 }

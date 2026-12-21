@@ -6,7 +6,7 @@ import {
 
 type OrcadCandidatePreflightFailure = {
   // A failed preflight is remembered as host incompatibility; an unanswered one is retried next connect.
-  code: 'orcad_candidate_preflight_failed' | 'orcad_candidate_preflight_unanswered'
+  code: 'karasd_candidate_preflight_failed' | 'karasd_candidate_preflight_unanswered'
   failure: string
 }
 
@@ -30,8 +30,8 @@ export async function preflightOrcadCandidate(
     return {
       code:
         error instanceof OrcadPreflightUnansweredError
-          ? 'orcad_candidate_preflight_unanswered'
-          : 'orcad_candidate_preflight_failed',
+          ? 'karasd_candidate_preflight_unanswered'
+          : 'karasd_candidate_preflight_failed',
       failure: `Candidate profile preflight failed; the incumbent was not stopped: ${errorMessage(error)}`
     }
   }

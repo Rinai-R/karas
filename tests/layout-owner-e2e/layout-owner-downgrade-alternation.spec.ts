@@ -102,7 +102,7 @@ test('a switch-on profile opens in the last release, and survives alternating bu
 {}, testInfo) => {
   test.skip(
     packagedExecutableMissing,
-    'ORCA_CROSS_VERSION_PACKAGED_EXECUTABLE must point at a released Orca'
+    'KARAS_CROSS_VERSION_PACKAGED_EXECUTABLE must point at a released Karas'
   )
   test.setTimeout(600_000)
   const repoPath = readFileSync(TEST_REPO_PATH_FILE, 'utf8').trim()
@@ -124,8 +124,8 @@ test('a switch-on profile opens in the last release, and survives alternating bu
       env: {
         ...releaseIsolation.env,
         NODE_ENV: 'production',
-        ORCA_BYPASS_SINGLE_INSTANCE_LOCK: '1',
-        ORCA_E2E_HEADLESS: '1'
+        KARAS_BYPASS_SINGLE_INSTANCE_LOCK: '1',
+        KARAS_E2E_HEADLESS: '1'
       }
     })
   const log: Record<string, Shape | ReleaseTabs> = {}

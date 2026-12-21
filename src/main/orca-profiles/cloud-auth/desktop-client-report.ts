@@ -70,8 +70,8 @@ export function collectAuthorizedDesktopReport(
   }
   const failures = getRequiredPluginFailureHeader(identity)
   return {
-    'x-orca-client': fields.join('; '),
-    'x-orca-app-version': version,
-    ...(failures !== undefined ? { 'x-orca-required-plugin-failures': failures } : {})
+    'x-karas-client': fields.join('; '),
+    'x-karas-app-version': version,
+    ...(failures !== undefined ? { 'x-karas-required-plugin-failures': failures } : {})
   }
 }

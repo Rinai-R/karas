@@ -69,7 +69,7 @@ function harness(state: WslHostDistro['state'], options: { startFails?: boolean 
   }
   const deps: WslHostServiceDependencies = {
     // Never read: the lookup is faked and the connect ends the Add before anything is saved.
-    userDataPath: () => '/nonexistent/orca-user-data',
+    userDataPath: () => '/nonexistent/karas-user-data',
     isEnabled: () => true,
     hasServerFiles: () => true,
     publish: () => {},

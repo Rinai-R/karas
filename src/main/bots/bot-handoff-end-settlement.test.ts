@@ -48,7 +48,7 @@ vi.mock('./bot-chat-session', async (original) => ({
 }))
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
-const MAILBOX = 'orca_session_id:chat'
+const MAILBOX = 'karas_session_id:chat'
 const turnOf = (id: string) => codexTurnLifecycleIdentity('chat', id)
 const SUCCESS = { outcome: 'success' } as const
 
@@ -65,7 +65,7 @@ const scope = () => new JournalSqlScope(journalDb, 'chat', 'epoch')
 const input = vi.fn(async (operation: JournalInputRead) => readJournalSqlInput(scope(), operation))
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-bot-handoff-end-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-bot-handoff-end-'))
   journalDb = new Database(join(directory, 'journal.sqlite'))
   migrateJournalDomainSchema(journalDb)
   ensureAgentSessionAttachmentClaimTables(journalDb)
@@ -282,7 +282,7 @@ function startWorker(): string {
   }).dispatch.id
   db.db
     .prepare(
-      "UPDATE dispatch_contexts SET creator_orca_session_id = 'chat', status = 'dispatched' WHERE id = ?"
+      "UPDATE dispatch_contexts SET creator_karas_session_id = 'chat', status = 'dispatched' WHERE id = ?"
     )
     .run(id)
   return id

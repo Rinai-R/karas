@@ -18,7 +18,7 @@ export function emitOrcaCloudSessionInvalidated(): void {
       listener()
     } catch (error) {
       console.warn(
-        '[orca-profiles] Cloud session invalidation listener failed:',
+        '[karas-profiles] Cloud session invalidation listener failed:',
         error instanceof Error ? error.message : String(error)
       )
     }

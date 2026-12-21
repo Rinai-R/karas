@@ -44,13 +44,13 @@ import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
 export function systemSenderDisplayLabel(address: string, t: Translate = translate): string | null {
   const { own, suffix } = pairedLabelParts(address)
   switch (own) {
-    case 'orca:automations':
+    case 'karas:automations':
       return `${t('components.native-chat.agentMessage.automationsSender', 'Automations')}${suffix}`
-    case 'orca:items':
+    case 'karas:items':
       return `${t('components.native-chat.agentMessage.itemsSender', 'Items')}${suffix}`
-    case 'orca:background-tasks':
+    case 'karas:background-tasks':
       return `${t('components.native-chat.agentMessage.backgroundTasksSender', 'Background tasks')}${suffix}`
-    case 'orca:side-chat':
+    case 'karas:side-chat':
       return `${t('components.native-chat.agentMessage.sideChatSender', 'Side chat')}${suffix}`
     default:
       return null

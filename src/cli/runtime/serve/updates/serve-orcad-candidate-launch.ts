@@ -1,6 +1,6 @@
 /** Starts an update candidate the supervisor owns from its first instruction, and lets it serve only after a durable commit. */
 import type { ChildProcess } from 'node:child_process'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import {
   orcadSupervisorMessage,
   parseOrcadSupervisorMessage,
@@ -9,7 +9,7 @@ import {
 import type { OrcadActivationExpectation } from '../../../../main/managed-server/activation/orcad-activation-gate'
 import {
   evaluateOrcadActivation,
-  ORCAD_SHUTDOWN_DEADLINE_MS
+  KARASD_SHUTDOWN_DEADLINE_MS
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
 import {
   supervisedStopSignal,
@@ -19,7 +19,7 @@ import {
 
 /** Signal delivery and exit reporting take time; escalate only after the server's own deadline has passed. */
 const STOP_DELIVERY_MARGIN_MS = 5_000
-export const SERVE_CHILD_KILL_AFTER_MS = ORCAD_SHUTDOWN_DEADLINE_MS + STOP_DELIVERY_MARGIN_MS
+export const SERVE_CHILD_KILL_AFTER_MS = KARASD_SHUTDOWN_DEADLINE_MS + STOP_DELIVERY_MARGIN_MS
 
 type ChildExit = { code: number | null; signal: NodeJS.Signals | null }
 

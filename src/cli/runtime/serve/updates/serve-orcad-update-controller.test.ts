@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ProcessSpec } from '@orca/process-host/process-spec'
+import type { ProcessSpec } from '@karas/process-host/process-spec'
 import { superviseServeService } from '../supervision/serve-supervised-service'
 import { currentServeChild, resetSupervisedServeStop } from '../supervision/serve-supervised-stop'
 import { serveSupervisorBrakePath } from '../supervision/serve-supervisor-brake'
@@ -29,7 +29,7 @@ import {
  */
 const GENERATION = `
 const fs = require('node:fs'); const { join } = require('node:path');
-const root = process.env.ORCA_USER_DATA, order = join(root, 'order-' + process.pid);
+const root = process.env.KARAS_USER_DATA, order = join(root, 'order-' + process.pid);
 process.on('SIGTERM', () => process.exit(0)); process.on('disconnect', () => process.exit(0));
 fs.appendFileSync(join(root, 'generations'), process.pid + '\\n');
 setInterval(() => {
@@ -53,8 +53,8 @@ async function superviseProfile(
 ) {
   const profile = await createCandidateProfile()
   const { userDataPath, appRoot } = profile
-  await writeFile(join(profile.candidateDir, 'orcad-server.js'), FAKE_SERVER)
-  await writeFile(join(profile.candidateDir, 'orcad.js'), FAKE_LAUNCHER)
+  await writeFile(join(profile.candidateDir, 'karasd-server.js'), FAKE_SERVER)
+  await writeFile(join(profile.candidateDir, 'karasd.js'), FAKE_LAUNCHER)
   const script = join(userDataPath, 'generation.js')
   await writeFile(script, GENERATION)
   const served: string[] = []
@@ -70,7 +70,7 @@ async function superviseProfile(
   }
   const env = {
     ...process.env,
-    ORCA_USER_DATA: userDataPath,
+    KARAS_USER_DATA: userDataPath,
     FAKE_CANDIDATE: candidate,
     FAKE_INTENT: profile.paths.intent
   }
@@ -240,7 +240,7 @@ describe.skipIf(process.platform === 'win32')('supervised server generations', (
       held-- > 0
         ? {
             kind: 'blocked',
-            code: 'orcad_boot_fence_held',
+            code: 'karasd_boot_fence_held',
             slot: null,
             retry: true,
             diagnostic: 'Another run holds the activation fence.'

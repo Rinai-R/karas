@@ -33,7 +33,7 @@ function modeConfig(value: string) {
 
 it('auto-approves only unclaimed agy permissions while running in full-access', async () => {
   const orcaHomeSpec = ANTIGRAVITY_LAUNCH_SPEC.hostBackend.specFor(
-    antigravityAgyOrcaAccountHome('/tmp/orca-state')
+    antigravityAgyOrcaAccountHome('/tmp/karas-state')
   )!
   for (const spec of [ANTIGRAVITY_LAUNCH_SPEC, orcaHomeSpec]) {
     const options = new AcpStructuredOptions(spec.dialect)

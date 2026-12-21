@@ -273,26 +273,26 @@ describe('Antigravity backend-changed model restoration', () => {
           category: 'model',
           name: 'Model',
           type: 'select' as const,
-          currentValue: 'magpie/copilot/gemini-3.1-pro:high',
+          currentValue: 'sample-provider/copilot/gemini-3.1-pro:high',
           options: [
             {
-              value: 'magpie/copilot/gemini-3.1-pro:high',
-              name: 'magpie/copilot/gemini-3.1-pro:high'
+              value: 'sample-provider/copilot/gemini-3.1-pro:high',
+              name: 'sample-provider/copilot/gemini-3.1-pro:high'
             },
             {
-              value: 'magpie/copilot/gemini-4-neon:medium',
-              name: 'magpie/copilot/gemini-4-neon:medium'
+              value: 'sample-provider/copilot/gemini-4-neon:medium',
+              name: 'sample-provider/copilot/gemini-4-neon:medium'
             },
             {
-              value: 'magpie/copilot/gemini-4-neon:high',
-              name: 'magpie/copilot/gemini-4-neon:high'
+              value: 'sample-provider/copilot/gemini-4-neon:high',
+              name: 'sample-provider/copilot/gemini-4-neon:high'
             }
           ]
         }
       ]
     }
     const retiredCursor =
-      '{"v":1,"auth":"agy-login","model":"magpie/copilot/gemini-4-neon:low","mcp":[]}'
+      '{"v":1,"auth":"agy-login","model":"sample-provider/copilot/gemini-4-neon:low","mcp":[]}'
 
     const { opened, writes } = await runSignInReplacement({
       cursor: retiredCursor,
@@ -300,15 +300,15 @@ describe('Antigravity backend-changed model restoration', () => {
       response: colonResponse
     })
     expect(writes).toEqual([
-      ['model', 'magpie/copilot/gemini-4-neon:medium'],
-      ['model', 'magpie/copilot/gemini-4-neon:high']
+      ['model', 'sample-provider/copilot/gemini-4-neon:medium'],
+      ['model', 'sample-provider/copilot/gemini-4-neon:high']
     ])
     expect(opened.reportedOptions).toMatchObject({
-      model: 'magpie/copilot/gemini-4-neon',
+      model: 'sample-provider/copilot/gemini-4-neon',
       effort: 'high'
     })
     expect(opened.link?.handle.resumeCursor).toBe(
-      '{"v":1,"auth":"gemini-api-key","model":"magpie/copilot/gemini-4-neon:high","mcp":[]}'
+      '{"v":1,"auth":"gemini-api-key","model":"sample-provider/copilot/gemini-4-neon:high","mcp":[]}'
     )
 
     const withoutEffort = await runSignInReplacement({
@@ -321,7 +321,7 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(withoutEffort.fact).toEqual({
       kind: 'modelUnavailable',
-      detail: { text: 'magpie/copilot/gemini-4-neon:low', audience: 'log' }
+      detail: { text: 'sample-provider/copilot/gemini-4-neon:low', audience: 'log' }
     })
   })
 

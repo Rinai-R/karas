@@ -58,7 +58,7 @@ export type PairedWebClient = {
   dispose: () => Promise<void>
 }
 
-const DIRECT_SSH_PROBE_CANARY_TARGET_ID = '__orca_e2e_direct_ssh_probe_canary__'
+const DIRECT_SSH_PROBE_CANARY_TARGET_ID = '__karas_e2e_direct_ssh_probe_canary__'
 
 function readDirectSshAttemptTargetIds(probePath: string): string[] {
   try {
@@ -184,7 +184,7 @@ export async function launchPairedElectronClient(
 ): Promise<PairedElectronClient> {
   const reusedProfile = options.reuseUserDataDir !== undefined
   const userDataDir =
-    options.reuseUserDataDir ?? mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-paired-desktop-'))
+    options.reuseUserDataDir ?? mkdtempSync(path.join(os.tmpdir(), 'karas-e2e-paired-desktop-'))
   const directSshProbePath = path.join(userDataDir, 'forbidden-local-ssh-connects.jsonl')
   if (!reusedProfile) {
     const completed = getE2ECompletedOnboardingProfile()
@@ -196,7 +196,10 @@ export async function launchPairedElectronClient(
       ...completed,
       ui: { ...completed.ui, contextualToursSeenIds: seenContextualTourIds }
     }
-    writeFileSync(path.join(userDataDir, 'orca-data.json'), `${JSON.stringify(profile, null, 2)}\n`)
+    writeFileSync(
+      path.join(userDataDir, 'karas-data.json'),
+      `${JSON.stringify(profile, null, 2)}\n`
+    )
   }
   const { ELECTRON_RUN_AS_NODE: _unused, ...cleanEnv } = process.env
   void _unused
@@ -207,7 +210,7 @@ export async function launchPairedElectronClient(
     userDataDir
   })
   const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
-  const recordVideoDir = process.env.ORCA_E2E_RECORD_VIDEO === '1' ? testInfo.outputDir : null
+  const recordVideoDir = process.env.KARAS_E2E_RECORD_VIDEO === '1' ? testInfo.outputDir : null
   if (recordVideoDir) {
     mkdirSync(recordVideoDir, { recursive: true })
   }
@@ -219,8 +222,8 @@ export async function launchPairedElectronClient(
     env: {
       ...homeIsolation.env,
       NODE_ENV: 'development',
-      ORCA_E2E_HEADLESS: '1',
-      ORCA_E2E_FORBID_LOCAL_SSH_CONNECT_PROBE: directSshProbePath
+      KARAS_E2E_HEADLESS: '1',
+      KARAS_E2E_FORBID_LOCAL_SSH_CONNECT_PROBE: directSshProbePath
     }
   })
 

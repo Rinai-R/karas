@@ -12,7 +12,7 @@ vi.mock('../../antigravity/antigravity-chat-route', () => ({
 let directory: string
 
 beforeEach(async () => {
-  directory = await mkdtemp(join(tmpdir(), 'orca-antigravity-plugins-'))
+  directory = await mkdtemp(join(tmpdir(), 'karas-antigravity-plugins-'))
 })
 
 afterEach(async () => {
@@ -137,8 +137,8 @@ describe('Antigravity plugin skill discovery', () => {
     ).toEqual(['valid-skill'])
   })
 
-  // Orca's server and agy on Orca's home get skill folders linked in, not `~/.gemini`'s plugins.
-  it('lists none while chats run in a home Orca owns', async () => {
+  // Karas's server and agy on Karas's home get skill folders linked in, not `~/.gemini`'s plugins.
+  it('lists none while chats run in a home Karas owns', async () => {
     await writePlugin('on', ['plugin.json'])
     route.runsInOrcaHome = true
 

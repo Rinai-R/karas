@@ -10,7 +10,7 @@ import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-s
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
-const MAILBOX = `orca_session_id:${SESSION}`
+const MAILBOX = `karas_session_id:${SESSION}`
 
 describe('working-chat mail hold performance contract', () => {
   let db: OrchestrationDb
@@ -36,7 +36,7 @@ describe('working-chat mail hold performance contract', () => {
         handle === MAILBOX ? { sessionId: SESSION, dispatchId: null } : null,
       mailboxEnded: () => false,
       unresolvedCustody: () => 'elsewhere',
-      getCliCommand: () => 'orca',
+      getCliCommand: () => 'karas',
       senderSnapshot: () => ({ name: 'peer', agent: null }),
       reportItem: async (_db, message) => {
         const turns = slowReads ? reads.size : 0
@@ -79,7 +79,7 @@ describe('working-chat mail hold performance contract', () => {
   })
 
   const send = (subject: string, body = subject) =>
-    db.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject, body }).id
+    db.insertMessage({ from: 'karas_session_id:peer', to: MAILBOX, subject, body }).id
   const drain = async () => {
     for (let turn = 0; turn < 10; turn++) {
       await new Promise<void>((resolve) => setImmediate(resolve))

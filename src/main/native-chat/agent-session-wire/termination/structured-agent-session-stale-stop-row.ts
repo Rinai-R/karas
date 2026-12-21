@@ -28,17 +28,17 @@ export function staleStopRow(
   cutBy: (item: AgentJournalRenderItem) => StaleCut
 ): {
   kind: 'item'
-  identity: { provider: 'orca'; clientMessageId: string }
+  identity: { provider: 'karas'; clientMessageId: string }
   body: AgentJournalStatusItem
 } | null {
   const cuts = items.map(cutBy)
   const evidence = input.deathEvidence
-  // Death diagnostics stay in logs; show only provider stop and associated Orca shutdown cause.
+  // Death diagnostics stay in logs; show only provider stop and associated Karas shutdown cause.
   if (evidence && cuts.some((cut) => cut?.by === 'death')) {
     return {
       kind: 'item',
       identity: {
-        provider: 'orca',
+        provider: 'karas',
         clientMessageId: `${STALE_SESSION_ROW_PREFIX}${input.sessionId}:death-${evidence.ownerFence ?? 'unowned'}-${evidence.observedAt}`
       },
       body: orcaStopRowBody(input.failureTextContext, evidence.runtimeEnd)
@@ -54,7 +54,7 @@ export function staleStopRow(
     kind: 'item',
     // Stable owner identity lets later runtimes find the same notice.
     identity: {
-      provider: 'orca',
+      provider: 'karas',
       clientMessageId: `${STALE_SESSION_ROW_PREFIX}${input.sessionId}:replaced-${fence}`
     },
     body: orcaStopRowBody(

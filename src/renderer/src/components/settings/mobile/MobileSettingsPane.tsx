@@ -20,8 +20,8 @@ import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotic
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 
-const ORCA_IOS_APP_STORE_URL = 'https://apps.apple.com/app/orca-ide/id6766130217'
-const ORCA_ANDROID_APK_URL = 'https://orca.dev/download/android'
+const IOS_SETUP_URL = 'https://github.com/Rinai-R/orca/blob/main/mobile/README.md'
+const KARAS_ANDROID_APK_URL = 'https://github.com/Rinai-R/orca/releases'
 
 export function MobileSettingsPane({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE
@@ -55,20 +55,19 @@ export function MobileSettingsPane({
             <p>
               {t(
                 'auto.components.settings.MobileSettingsPane.installIntro',
-                'Install Orca Mobile from the'
+                'Install Karas Mobile from the'
               )}{' '}
               <button
                 type="button"
-                onClick={(event) => openAppHttpLink(ORCA_IOS_APP_STORE_URL, { event })}
+                onClick={(event) => openAppHttpLink(IOS_SETUP_URL, { event })}
                 className="cursor-pointer underline underline-offset-2 hover:text-foreground"
               >
-                {t('auto.components.settings.MobileSettingsPane.b5a2ed83ff', 'App Store')}
+                {t('auto.components.settings.MobileSettingsPane.b5a2ed83ff', 'iOS setup')}
               </button>
               {' · '}
               <button
                 type="button"
-                // Link the pinned release APK until Android distribution moves to Google Play.
-                onClick={(event) => openAppHttpLink(ORCA_ANDROID_APK_URL, { event })}
+                onClick={(event) => openAppHttpLink(KARAS_ANDROID_APK_URL, { event })}
                 className="cursor-pointer underline underline-offset-2 hover:text-foreground"
               >
                 {t('auto.components.settings.MobileSettingsPane.androidApkLabel', 'Android APK')}
@@ -82,11 +81,11 @@ export function MobileSettingsPane({
         <SearchableSetting
           title={t(
             'auto.components.settings.MobileSettingsPane.49089c92b3',
-            'Show Orca Mobile button'
+            'Show Karas Mobile button'
           )}
           description={t(
             'auto.components.settings.MobileSettingsPane.682293cadf',
-            'Show the Orca Mobile button at the top of the left sidebar.'
+            'Show the Karas Mobile button at the top of the left sidebar.'
           )}
           keywords={getMobileSidebarShortcutSearchEntry().keywords}
         >
@@ -94,11 +93,11 @@ export function MobileSettingsPane({
           <SettingsSwitchRow
             label={t(
               'auto.components.settings.MobileSettingsPane.49089c92b3',
-              'Show Orca Mobile button'
+              'Show Karas Mobile button'
             )}
             description={t(
               'auto.components.settings.MobileSettingsPane.d4f2b65f30',
-              'Show the Orca Mobile shortcut in the sidebar.'
+              'Show the Karas Mobile shortcut in the sidebar.'
             )}
             checked={showMobileButton}
             onChange={() => updateSettings({ showMobileButton: !showMobileButton })}

@@ -11,14 +11,14 @@ import {
 import { RuntimeClientError } from './connection/types'
 
 export function getExecutableAppArgs(executable: string): string[] {
-  const args = process.env.ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT === '1' ? [resolveAppRoot()] : []
+  const args = process.env.KARAS_APP_EXECUTABLE_NEEDS_APP_ROOT === '1' ? [resolveAppRoot()] : []
   if (needsElectronNoSandbox(executable)) {
     args.push('--no-sandbox')
   }
-  if (process.env.ORCA_DISABLE_GPU === '1') {
+  if (process.env.KARAS_DISABLE_GPU === '1') {
     args.push('--disable-gpu')
   }
-  const extraArgs = process.env.ORCA_ELECTRON_ARGS?.trim()
+  const extraArgs = process.env.KARAS_ELECTRON_ARGS?.trim()
   if (extraArgs) {
     for (const token of extraArgs.split(/\s+/)) {
       if (token.startsWith('--') && token.length > 2 && !args.includes(token)) {
@@ -54,7 +54,7 @@ export function resolveAppChildCwd(userDataPath: string): string {
 }
 
 export function resolveForegroundOrcaExecutable(): string {
-  const overrideExecutable = process.env.ORCA_APP_EXECUTABLE
+  const overrideExecutable = process.env.KARAS_APP_EXECUTABLE
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
     return overrideExecutable
   }
@@ -82,7 +82,7 @@ export function stripElectronRunAsNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEn
 /** The WSL CLI bridge sets these for one call; app terminals that inherit them misread their caller. */
 export function appLaunchEnv(): NodeJS.ProcessEnv {
   const env = stripElectronRunAsNode(process.env)
-  delete env.ORCA_CLI_CWD
-  delete env.ORCA_CLI_WSL_DISTRO
+  delete env.KARAS_CLI_CWD
+  delete env.KARAS_CLI_WSL_DISTRO
   return env
 }

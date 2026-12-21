@@ -120,7 +120,7 @@ async function openChat(options: OpenOptions = {}) {
   const spec = { ...base, resumePreference: 'resume' as const }
   const agents: AcpScriptedAgent[] = []
   let getHost: (() => StructuredAgentSessionHost) | undefined
-  const appDataDir = await mkdtemp(join(tmpdir(), 'orca-acp-close-verdict-agy-'))
+  const appDataDir = await mkdtemp(join(tmpdir(), 'karas-acp-close-verdict-agy-'))
   disposals.push(() => rm(appDataDir, { recursive: true, force: true }))
   const launch = async (input?: {
     identity?: { providerHandle?: { nativeId: string } | null }

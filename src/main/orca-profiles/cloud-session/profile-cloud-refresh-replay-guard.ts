@@ -40,7 +40,7 @@ function pruneAmbiguousRefreshAttempts(now: number, preserveKey?: string): void 
 
 export class AmbiguousRefreshReplayBlockedError extends Error {
   constructor() {
-    super('orca_cloud_refresh_replay_blocked')
+    super('karas_cloud_refresh_replay_blocked')
     this.name = 'AmbiguousRefreshReplayBlockedError'
   }
 }

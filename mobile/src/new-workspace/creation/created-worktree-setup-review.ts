@@ -82,7 +82,7 @@ export async function runReviewedCreatedSetup(
       ? {
           text: translate(
             'newWorkspace.createdSetupReview.changedAgain',
-            "Setup didn't run: this workspace's orca.yaml changed again since you reviewed it."
+            "Setup didn't run: this workspace's karas.yaml changed again since you reviewed it."
           )
         }
       : undefined

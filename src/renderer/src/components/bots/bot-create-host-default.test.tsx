@@ -104,7 +104,7 @@ it('opens on this computer when the default host is stopped or offline', () => {
 })
 
 it('keeps this computer in a paired web window', () => {
-  vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
+  vi.stubGlobal('__KARAS_WEB_CLIENT__', true)
   const { result } = renderHook(() => useBotCreateHost(true))
   expect(result.current.host.hostId).toBe(LOCAL_EXECUTION_HOST_ID)
 })

@@ -27,7 +27,7 @@ const ubuntuRuntime: PublicKnownRuntimeEnvironment = {
 
 const multiHostStore = {
   settings: {
-    ...getDefaultSettings('/Users/alice/orca'),
+    ...getDefaultSettings('/Users/alice/karas'),
     experimentalWslHosts: true
   },
   hostLabelOverrides: new Map([['local', 'Local Mac']] as const),
@@ -67,11 +67,11 @@ const multiHostStore = {
 const composerProjects: NewWorkspaceProjectOption[] = [
   {
     kind: 'project',
-    id: 'orca',
-    projectId: 'orca',
-    displayName: 'orca',
+    id: 'karas',
+    projectId: 'karas',
+    displayName: 'karas',
     badgeColor: 'var(--muted-foreground)',
-    detail: 'stablyai/orca'
+    detail: 'Rinai-R/orca'
   },
   {
     kind: 'project',
@@ -79,7 +79,7 @@ const composerProjects: NewWorkspaceProjectOption[] = [
     projectId: 'platform-api',
     displayName: 'platform-api',
     badgeColor: 'var(--muted-foreground)',
-    detail: 'stablyai/platform-api'
+    detail: 'karas/platform-api'
   }
 ]
 
@@ -87,22 +87,22 @@ const composerHosts: ProjectHostSetupOption[] = [
   {
     kind: 'ready',
     id: 'setup-local',
-    projectId: 'orca',
-    repoId: 'orca-local',
+    projectId: 'karas',
+    repoId: 'karas-local',
     hostId: 'local',
     label: 'Local Mac',
     detail: 'Local',
-    path: '/Users/alice/orca'
+    path: '/Users/alice/karas'
   },
   {
     kind: 'ready',
     id: 'setup-ubuntu',
-    projectId: 'orca',
-    repoId: 'orca-ubuntu',
+    projectId: 'karas',
+    repoId: 'karas-ubuntu',
     hostId: 'runtime:wsl-ubuntu',
     label: 'Ubuntu-24.04',
     detail: 'WSL',
-    path: '/home/alice/orca'
+    path: '/home/alice/karas'
   }
 ]
 
@@ -119,7 +119,7 @@ function SidebarHeaderFrame(): React.JSX.Element {
 
 function ComposerRunOnUbuntuFrame({
   projectOptions = composerProjects,
-  selectedProjectId = 'orca'
+  selectedProjectId = 'karas'
 }: {
   projectOptions?: NewWorkspaceProjectOption[]
   selectedProjectId?: string | null
@@ -243,7 +243,7 @@ const manyComposerProjects: NewWorkspaceProjectOption[] = Array.from({ length: 2
   projectId: `project-${i + 1}`,
   displayName: `project-${i + 1}`,
   badgeColor: 'var(--muted-foreground)',
-  detail: `stablyai/project-${i + 1}`
+  detail: `karas/project-${i + 1}`
 }))
 
 export const composerComboboxCascade = defineFixture({
@@ -273,7 +273,7 @@ export const composerComboboxSingleCascade = defineFixture({
   render: () => (
     <ComposerRunOnUbuntuFrame
       projectOptions={composerProjects.slice(0, 1)}
-      selectedProjectId="orca"
+      selectedProjectId="karas"
     />
   ),
   interact: openComboboxCascade

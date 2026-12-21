@@ -22,7 +22,7 @@ describe('nativeChatLanguageFromPath', () => {
 
 describe('nativeChatToolWorkdir', () => {
   it('shortens home paths and deep nested directories', () => {
-    expect(nativeChatToolWorkdir({ workdir: '/Users/rinai/project/orca' })).toBe('~/project/orca')
+    expect(nativeChatToolWorkdir({ workdir: '/Users/rinai/project/karas' })).toBe('~/project/karas')
     expect(
       nativeChatToolWorkdir({
         cwd: '/Users/rinai/workspace/very/deep/nested/directory/packages/renderer'

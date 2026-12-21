@@ -1,5 +1,5 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
-import { ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION } from './orcad-activation-transaction-schema'
+import { KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION } from './orcad-activation-transaction-schema'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import type {
   OrcadActivateTransaction,
@@ -16,7 +16,7 @@ export function createOrcadActivationTransaction(options: {
 }): OrcadActivateTransaction {
   const timestamp = options.now.toISOString()
   return {
-    schemaVersion: ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
+    schemaVersion: KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
     transactionId: options.transactionId,
     operation: 'activate',
     phase: 'prepared',
@@ -86,7 +86,7 @@ export function createOrcadRollbackTransaction(options: {
 }): OrcadRollbackTransaction {
   const timestamp = options.now.toISOString()
   return {
-    schemaVersion: ORCAD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
+    schemaVersion: KARASD_ACTIVATION_TRANSACTION_SCHEMA_VERSION,
     transactionId: options.transactionId,
     operation: 'rollback',
     phase: 'prepared',

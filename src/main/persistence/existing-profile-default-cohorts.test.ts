@@ -36,7 +36,7 @@ vi.mock('electron', () => ({
 
 describe('existing-profile default cohorts', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-default-cohorts-'))
   })
 
   afterEach(async () => {
@@ -253,7 +253,7 @@ describe('existing-profile default cohorts', () => {
     })
   })
 
-  it('deletes Orca chats with their workspace only for new profiles or an earlier opt-in', async () => {
+  it('deletes Karas chats with their workspace only for new profiles or an earlier opt-in', async () => {
     expect(createStore().getSettings().deleteOrcaChatsWithWorkspace).toBe(true)
     await closeTestStores()
 
@@ -851,7 +851,7 @@ describe('existing-profile default cohorts', () => {
 
     // Existing profile with setting off: eligible for the tip.
     rmSync(testState.dir, { recursive: true, force: true })
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-default-cohorts-'))
     writePersistedStateJson(dataFile(), JSON.stringify(legacyProfile({ theme: 'dark' })))
     const existingOff = createStore()
     expect(existingOff.getSettings()).toMatchObject({
@@ -867,7 +867,7 @@ describe('existing-profile default cohorts', () => {
 
     // Existing profile with combined setting already on: never eligible.
     rmSync(testState.dir, { recursive: true, force: true })
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-default-cohorts-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-default-cohorts-'))
     writePersistedStateJson(
       dataFile(),
       JSON.stringify(legacyProfile({ deleteChatHistoryWithWorkspace: true }))

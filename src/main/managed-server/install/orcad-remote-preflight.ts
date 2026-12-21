@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { ORCAD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
-import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { KARASD_NODE_RUNTIME_IDENTITY } from '../../../shared/remote-runtime/orcad-distribution/orcad-node-runtime-identity'
+import { KARASD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { KARASD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import {
-  ORCAD_PROFILE_PREFLIGHT_FLAG,
-  ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
-  ORCAD_RECORD_STARTUP_QUALIFICATION_ENV,
+  KARASD_PROFILE_PREFLIGHT_FLAG,
+  KARASD_PROFILE_PREFLIGHT_TIMEOUT_MS,
+  KARASD_RECORD_STARTUP_QUALIFICATION_ENV,
   parseOrcadProfilePreflight,
   type OrcadPreflightRuntimeIdentity,
   type OrcadProfilePreflightResponse
@@ -17,7 +17,7 @@ import {
   readOrcadWindowsEncodedAnswer
 } from './orcad-remote-windows-node'
 import { readWindowsOrcadSlotEntry } from './orcad-remote-launch-windows'
-import { ORCAD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
+import { KARASD_WINDOWS_RUNTIME_MARKER } from '../host-state/orcad-windows-host-script'
 import { orcadNodeSlotRuntimeCommand, selectOrcadSlotEntryCommand } from './orcad-remote-runtime'
 import { execCommand, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { SYSTEM_SSH_TRANSPORT_EXIT_CODE } from '../../ssh/system-transport/system-ssh-operation-lifecycle'
@@ -47,23 +47,23 @@ export function orcadProfilePreflightCommand(
 ): string {
   assertPosixOrcadHost(host)
   const standalone = quotePosixShell(
-    joinRemotePath(host, directory, ORCAD_STANDALONE_POSIX_EXECUTABLE)
+    joinRemotePath(host, directory, KARASD_STANDALONE_POSIX_EXECUTABLE)
   )
   // New candidates use either a standalone binary or pinned Node; host Node fallback could mask an incomplete slot.
   const marker = quotePosixShell(
-    joinRemotePath(host, directory, ORCAD_NODE_RUNTIME_MARKER_FILENAME)
+    joinRemotePath(host, directory, KARASD_NODE_RUNTIME_MARKER_FILENAME)
   )
   const launch = [
-    'ORCA_BACKGROUND_LAUNCH=1',
-    ...(recordStartupQualification ? [`${ORCAD_RECORD_STARTUP_QUALIFICATION_ENV}=1`] : []),
-    '"$orcad_runtime"',
-    '${orcad_entry:+"$orcad_entry"}',
-    ORCAD_PROFILE_PREFLIGHT_FLAG,
+    'KARAS_BACKGROUND_LAUNCH=1',
+    ...(recordStartupQualification ? [`${KARASD_RECORD_STARTUP_QUALIFICATION_ENV}=1`] : []),
+    '"$karasd_runtime"',
+    '${karasd_entry:+"$karasd_entry"}',
+    KARASD_PROFILE_PREFLIGHT_FLAG,
     quotePosixShell(nonce),
     ...(probeDaemonsUnder === undefined ? [] : [quotePosixShell(probeDaemonsUnder)])
   ].join(' ')
   return (
-    `if [ -x ${standalone} ]; then orcad_runtime=${standalone}; orcad_entry=; ` +
+    `if [ -x ${standalone} ]; then karasd_runtime=${standalone}; karasd_entry=; ` +
     `elif [ -e ${marker} ]; then ${orcadNodeSlotRuntimeCommand(host, directory)}${selectOrcadSlotEntryCommand(host, directory)}; ` +
     `else exit 78; fi; unset BUN_BE_BUN BUN_OPTIONS; ${launch}`
   )
@@ -94,14 +94,14 @@ export async function preflightInstalledOrcad(options: {
       )
   const output = await execPreflightCommand(options.conn, command, {
     signal: options.signal,
-    timeoutMs: ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
+    timeoutMs: KARASD_PROFILE_PREFLIGHT_TIMEOUT_MS,
     wrapCommand: !isWindowsRemoteHost(options.host)
   })
   return parseOrcadProfilePreflight(
     output,
     nonce,
     options.expectedRuntimeIdentity ?? [
-      ORCAD_NODE_RUNTIME_IDENTITY,
+      KARASD_NODE_RUNTIME_IDENTITY,
       { runtime: 'bun', runtimeVersion: '*' }
     ],
     options.fullVersion
@@ -128,7 +128,7 @@ async function execPreflightCommand(
   }
 }
 
-// Windows uses plain argv; orcad opens no window and needs no background-launch environment.
+// Windows uses plain argv; karasd opens no window and needs no background-launch environment.
 async function windowsOrcadProfilePreflightCommand(
   options: {
     conn: OrcadHostTransport
@@ -145,14 +145,14 @@ async function windowsOrcadProfilePreflightCommand(
     orcadWindowsSlotOpCommand(host, remoteInstallDir, 'slot-runtime', [remoteInstallDir]),
     { signal: options.signal, wrapCommand: false }
   )
-  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, ORCAD_WINDOWS_RUNTIME_MARKER)
+  const runtime = readOrcadWindowsEncodedAnswer(slotAnswer, KARASD_WINDOWS_RUNTIME_MARKER)
   if (!runtime) {
-    throw new Error('The Windows host did not name the runtime this orcad slot needs.')
+    throw new Error('The Windows host did not name the runtime this karasd slot needs.')
   }
   const slotEntry = readWindowsOrcadSlotEntry(slotAnswer, host, remoteInstallDir)
   return orcadWindowsNodeCommandLine(runtime, [
     ...(slotEntry ? [slotEntry] : []),
-    ORCAD_PROFILE_PREFLIGHT_FLAG,
+    KARASD_PROFILE_PREFLIGHT_FLAG,
     nonce,
     ...(options.probeDaemonsUnder === undefined ? [] : [options.probeDaemonsUnder])
   ])

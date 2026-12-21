@@ -20,8 +20,8 @@ import { formatMessageBanner } from '../formatting/message-formatting'
 const ASKER_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000201')
 const HOME_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000202')
 const OTHER_SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000203')
-const HOME_MAILBOX = `orca_session_id:${HOME_SESSION}`
-const OTHER_MAILBOX = `orca_session_id:${OTHER_SESSION}`
+const HOME_MAILBOX = `karas_session_id:${HOME_SESSION}`
+const OTHER_MAILBOX = `karas_session_id:${OTHER_SESSION}`
 
 class Harness {
   dir = mkdtempSync(path.join(tmpdir(), 'passed-on-question-'))
@@ -74,8 +74,8 @@ class Harness {
       liveSession: (root) => root,
       chatRunning: async (sessionId) => this.running.has(sessionId),
       chatReceiving: (mailbox) => {
-        const sessionId = mailbox.startsWith('orca_session_id:')
-          ? mailbox.slice('orca_session_id:'.length)
+        const sessionId = mailbox.startsWith('karas_session_id:')
+          ? mailbox.slice('karas_session_id:'.length)
           : null
         return sessionId && this.receiving.has(sessionId) ? sessionId : null
       },
@@ -261,9 +261,9 @@ describe('question passed to another chat of the same agent', () => {
     const forward = harness.db.getMessageById(forwardId)!
     const banner = formatMessageBanner(forward, { peerMail: harness.db })
     expect(banner).toContain(
-      `[Reply: orca orchestration reply --id ${forwardId} --from ${OTHER_MAILBOX} --body '...']`
+      `[Reply: karas orchestration reply --id ${forwardId} --from ${OTHER_MAILBOX} --body '...']`
     )
-    expect(forward.payload).toContain(`orca orchestration reply --id ${forwardId}`)
+    expect(forward.payload).toContain(`karas orchestration reply --id ${forwardId}`)
   })
 
   it('keeps the reply hint on the forwarded mail for side questions and original handoffs', async () => {

@@ -1,8 +1,8 @@
 import { prepareRendererForAppRestart } from '../../../../shared/app-lifecycle/shutdown/renderer-restart-preparation'
-import { ORCA_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import { KARAS_RENDERER_UNLOAD_PREVENTED_EVENT } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import {
-  ORCA_APP_RESTART_ABORTED_EVENT,
-  ORCA_APP_RESTART_STARTED_EVENT
+  KARAS_APP_RESTART_ABORTED_EVENT,
+  KARAS_APP_RESTART_STARTED_EVENT
 } from '../../../../shared/updater/updater-renderer-events'
 
 // Bare reloads are vetoed by dirty tabs; restart preparation backs them up first.
@@ -42,7 +42,7 @@ function waitForRefusedNavigation(win: Window): RefusedNavigationWait {
       clearTimeout(graceTimer)
       graceTimer = undefined
     }
-    win.removeEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, onUnloadPrevented)
+    win.removeEventListener(KARAS_RENDERER_UNLOAD_PREVENTED_EVENT, onUnloadPrevented)
   }
   const outcome = new Promise<'unload-vetoed' | 'never-landed'>((resolve) => {
     const settle = (result: 'unload-vetoed' | 'never-landed'): void => {
@@ -50,7 +50,7 @@ function waitForRefusedNavigation(win: Window): RefusedNavigationWait {
       resolve(result)
     }
     onUnloadPrevented = () => settle('unload-vetoed')
-    win.addEventListener(ORCA_RENDERER_UNLOAD_PREVENTED_EVENT, onUnloadPrevented)
+    win.addEventListener(KARAS_RENDERER_UNLOAD_PREVENTED_EVENT, onUnloadPrevented)
     graceTimer = setTimeout(() => settle('never-landed'), RELOAD_SETTLE_GRACE_MS)
   })
   return { outcome, cancel }
@@ -125,8 +125,8 @@ export async function requestLazyChunkRecoveryReload(
   }
   try {
     await prepareRendererForAppRestart(win, {
-      startedEventName: ORCA_APP_RESTART_STARTED_EVENT,
-      abortedEventName: ORCA_APP_RESTART_ABORTED_EVENT,
+      startedEventName: KARAS_APP_RESTART_STARTED_EVENT,
+      abortedEventName: KARAS_APP_RESTART_ABORTED_EVENT,
       awaitCheckpoint
     })
   } catch {
@@ -140,7 +140,7 @@ export async function requestLazyChunkRecoveryReload(
     // Re-check before reload() in case an installer swapped app.asar while awaitCheckpoint() waited.
     if (await isInstalledBundleReplaced(win)) {
       shouldUnwindReloadPreparation = false
-      win.dispatchEvent(new Event(ORCA_APP_RESTART_ABORTED_EVENT))
+      win.dispatchEvent(new Event(KARAS_APP_RESTART_ABORTED_EVENT))
       return await requestInstalledBundleRestart(win, canRecover, hooks)
     }
     if (canRecover?.() === false) {
@@ -157,7 +157,7 @@ export async function requestLazyChunkRecoveryReload(
     cancelRefusalWait()
     if (shouldUnwindReloadPreparation) {
       // A surviving document must not retain the restart latch.
-      win.dispatchEvent(new Event(ORCA_APP_RESTART_ABORTED_EVENT))
+      win.dispatchEvent(new Event(KARAS_APP_RESTART_ABORTED_EVENT))
     }
   }
 }

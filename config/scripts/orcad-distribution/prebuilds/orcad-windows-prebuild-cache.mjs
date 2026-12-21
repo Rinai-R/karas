@@ -20,7 +20,7 @@ const root = resolve(import.meta.dirname, '../../../..')
 const ownership = require('../../native-build/node-addons/node-pty-job-ownership.cjs')
 // The locked node-pty and node-gyp closures stand in for pnpm-lock.yaml and package.json.
 export const WINDOWS_PREBUILD_LOCKED_PACKAGES = ['node-pty', 'node-gyp']
-const WINDOWS_PREBUILD_PACKAGE_SCRIPTS = ['build:orcad-prebuilds', 'build:packages']
+const WINDOWS_PREBUILD_PACKAGE_SCRIPTS = ['build:karasd-prebuilds', 'build:packages']
 export const WINDOWS_PREBUILD_CACHE_INPUTS = [
   '.github/actions/prepare-orcad-prebuilds/action.yml',
   'native/journal-file-lock/main.c',
@@ -98,8 +98,8 @@ export function windowsPrebuildCacheIdentity({
   }
   return {
     slot,
-    key: `orcad-windows-prebuild-v2-${slot}-${digest.digest('hex')}`,
-    path: join(repository, 'out', 'orcad-prebuilds')
+    key: `karasd-windows-prebuild-v2-${slot}-${digest.digest('hex')}`,
+    path: join(repository, 'out', 'karasd-prebuilds')
   }
 }
 
@@ -116,7 +116,7 @@ function filesBelow(directory, prefix = '') {
 }
 
 export function validateWindowsPrebuildCache({
-  prebuildsDir = join(root, 'out', 'orcad-prebuilds'),
+  prebuildsDir = join(root, 'out', 'karasd-prebuilds'),
   sourceDir = dirname(require.resolve('node-pty/package.json')),
   platform = process.platform,
   arch = process.arch
@@ -201,7 +201,7 @@ if (process.argv[1]?.endsWith('orcad-windows-prebuild-cache.mjs')) {
     }
     console.log(JSON.stringify(identity))
   } else if (process.argv.includes('--validate')) {
-    console.log(`[orcad-prebuilds] validated cached ${validateWindowsPrebuildCache()}`)
+    console.log(`[karasd-prebuilds] validated cached ${validateWindowsPrebuildCache()}`)
   } else {
     throw new Error('Usage: orcad-windows-prebuild-cache.mjs --fingerprint | --validate')
   }

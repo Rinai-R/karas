@@ -186,7 +186,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
           onClose()
         }
         const signedOut = Boolean(signOutResult && signOutResult.auth.state !== 'connected')
-        toast.success(t('settings.deleteAccount.toast.title', 'Deleting your Orca account'), {
+        toast.success(t('settings.deleteAccount.toast.title', 'Deleting your Karas account'), {
           description: signedOut
             ? t('settings.deleteAccount.toast.description', 'You’re signed out.')
             : t(
@@ -211,7 +211,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
             {
               description: t(
                 'settings.deleteAccount.error.afterFreezeToast',
-                'We’ve been notified. Contact help@stably.ai if you need help.'
+                'Contact your server administrator.'
               )
             }
           )
@@ -255,7 +255,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
         </div>
         <DialogHeader>
           <DialogTitle>
-            {t('settings.deleteAccount.dialogTitle', 'Delete your Orca account?')}
+            {t('settings.deleteAccount.dialogTitle', 'Delete your Karas account?')}
           </DialogTitle>
           <DialogDescription>
             {isTeamBlocked ? (
@@ -272,14 +272,14 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
               <Trans
                 i18n={i18n}
                 i18nKey="settings.deleteAccount.dialogDescription"
-                defaults="This permanently deletes your Orca account (<email>{{email}}</email>) and its cloud data. You can’t undo it."
+                defaults="This permanently deletes your Karas account (<email>{{email}}</email>) and its cloud data. You can’t undo it."
                 values={{ email: displayEmail }}
                 components={{ email: <span className="font-medium text-foreground" /> }}
               />
             ) : (
               t(
                 'settings.deleteAccount.dialogDescriptionNoEmail',
-                'This permanently deletes your Orca account and its cloud data. You can’t undo it.'
+                'This permanently deletes your Karas account and its cloud data. You can’t undo it.'
               )
             )}
           </DialogDescription>
@@ -299,7 +299,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
 
         {phase.kind === 'ready' ? (
           <form
-            id="orca-delete-account-form"
+            id="karas-delete-account-form"
             className="space-y-3.5"
             onSubmit={(event) => {
               event.preventDefault()
@@ -359,7 +359,7 @@ function DeleteAccountDialogSession({ onClose }: { onClose: () => void }): React
           {phase.kind === 'ready' ? (
             <Button
               type="submit"
-              form="orca-delete-account-form"
+              form="karas-delete-account-form"
               variant="destructive"
               size="sm"
               disabled={!canDelete}

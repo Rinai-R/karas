@@ -38,13 +38,13 @@ export function claimOrcadManagedStopDecision(
   const staged = `${path}.${process.pid}.${randomUUID()}.staged`
   const record: OrcadManagedStopDecision = {
     schemaVersion: 1,
-    kind: 'orcad_managed_stop_decision',
+    kind: 'karasd_managed_stop_decision',
     request,
     decision
   }
   if (!writeDurableSecureJsonFile(staged, record)) {
     rmSync(staged, { force: true })
-    throw new Error('orcad_managed_stop_decision_permissions_unconfirmed')
+    throw new Error('karasd_managed_stop_decision_permissions_unconfirmed')
   }
   try {
     const canClaim = mayClaim?.() ?? true
@@ -61,14 +61,14 @@ export function claimOrcadManagedStopDecision(
     // Expiration prevents a new claim. A committed decision still owns the stop.
     const standing = readOrcadManagedStopDecision(request)
     if (!standing && canClaim) {
-      throw new Error('orcad_managed_stop_decision_unverifiable')
+      throw new Error('karasd_managed_stop_decision_unverifiable')
     }
     return standing
   } finally {
     try {
       rmSync(staged, { force: true })
     } catch (error) {
-      console.warn('[orcad] could not remove staged managed-stop decision:', error)
+      console.warn('[karasd] could not remove staged managed-stop decision:', error)
     }
   }
 }

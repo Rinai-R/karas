@@ -116,7 +116,7 @@ type FrameAsset = {
 }
 
 /**
- * Serves `orca-plugin-frame://<key>/<path>` from the plugin root with the same containment and
+ * Serves `karas-plugin-frame://<key>/<path>` from the plugin root with the same containment and
  * content-integrity checks as panel entries. Anything else, including `__orca/`, is 404.
  */
 export function createPluginFrameRequestHandler(
@@ -280,7 +280,7 @@ export function createPluginFrameRequestHandler(
   }
 }
 
-/** `__orca/*`: only files Orca ships, never the plugin's own files under that name. */
+/** `__orca/*`: only files Karas ships, never the plugin's own files under that name. */
 async function readOrcaFile(
   dependencies: PluginFrameProtocolDependencies,
   plugin: ValidDiscoveredPlugin,

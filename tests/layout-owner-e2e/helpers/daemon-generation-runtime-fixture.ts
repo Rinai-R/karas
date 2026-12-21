@@ -12,7 +12,7 @@ import path from 'node:path'
 import { build } from 'esbuild'
 import type { TestInfo } from '@playwright/test'
 
-const TEMP_PREFIX = 'orca-9749-dg-'
+const TEMP_PREFIX = 'karas-9749-dg-'
 
 type DiagnosticGeneration = {
   label: string
@@ -54,24 +54,24 @@ function knownOrcaUserDataDirs(): string[] {
   if (process.platform === 'darwin') {
     const appSupport = path.join(homedir(), 'Library', 'Application Support')
     return [
-      path.join(appSupport, 'orca'),
-      path.join(appSupport, 'orca-dev'),
-      path.join(appSupport, 'orca-dev-wt')
+      path.join(appSupport, 'karas'),
+      path.join(appSupport, 'karas-dev'),
+      path.join(appSupport, 'karas-dev-wt')
     ]
   }
   if (process.platform === 'win32') {
     const roaming = process.env.APPDATA ?? path.join(homedir(), 'AppData', 'Roaming')
     return [
-      path.join(roaming, 'orca'),
-      path.join(roaming, 'orca-dev'),
-      path.join(roaming, 'orca-dev-wt')
+      path.join(roaming, 'karas'),
+      path.join(roaming, 'karas-dev'),
+      path.join(roaming, 'karas-dev-wt')
     ]
   }
   const config = process.env.XDG_CONFIG_HOME ?? path.join(homedir(), '.config')
   return [
-    path.join(config, 'orca'),
-    path.join(config, 'orca-dev'),
-    path.join(config, 'orca-dev-wt')
+    path.join(config, 'karas'),
+    path.join(config, 'karas-dev'),
+    path.join(config, 'karas-dev-wt')
   ]
 }
 
@@ -85,7 +85,7 @@ function assertDisposableRoot(rootDir: string): void {
   }
   for (const userDataDir of knownOrcaUserDataDirs()) {
     if (isEqualToOrInside(rootDir, userDataDir)) {
-      throw new Error('Refusing daemon-generation fixture inside real Orca user data')
+      throw new Error('Refusing daemon-generation fixture inside real Karas user data')
     }
   }
 }

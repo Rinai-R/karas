@@ -2,7 +2,7 @@ import type { z } from 'zod'
 import { defineMethod } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
-  ORCAD_TERMINAL_CENSUS_METHOD,
+  KARASD_TERMINAL_CENSUS_METHOD,
   OrcadTerminalCensusParamsSchema,
   type OrcadTerminalCensus
 } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
@@ -14,9 +14,9 @@ const UNVERIFIABLE: OrcadTerminalCensus = {
   daemonProtocolVersion: null
 }
 
-export const ORCAD_TERMINAL_CENSUS_METHODS = [
+export const KARASD_TERMINAL_CENSUS_METHODS = [
   defineMethod({
-    name: ORCAD_TERMINAL_CENSUS_METHOD,
+    name: KARASD_TERMINAL_CENSUS_METHOD,
     permission: 'host-admin',
     share: 'not-shared',
     params: OrcadTerminalCensusParamsSchema,
@@ -36,7 +36,7 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
   })
 ]
 
-/** Chats are not terminals, but their providers run inside orcad and end with its stop. */
+/** Chats are not terminals, but their providers run inside karasd and end with its stop. */
 function withChatSessions(census: OrcadTerminalCensus): OrcadTerminalCensus {
   let chatSessions: number | null
   try {

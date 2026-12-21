@@ -239,19 +239,19 @@ describe('mid-session ACP resumeCursor sync', () => {
         currentValue,
         options: [
           {
-            value: 'magpie/copilot/claude-opus-4-6:low',
-            name: 'magpie/copilot/claude-opus-4-6:low'
+            value: 'sample-provider/copilot/claude-opus-4-6:low',
+            name: 'sample-provider/copilot/claude-opus-4-6:low'
           },
           {
-            value: 'magpie/copilot/claude-opus-4-6:high',
-            name: 'magpie/copilot/claude-opus-4-6:high'
+            value: 'sample-provider/copilot/claude-opus-4-6:high',
+            name: 'sample-provider/copilot/claude-opus-4-6:high'
           }
         ]
       }
     ]
     const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
     options.adoptSession(
-      { configOptions: configOptionsFor('magpie/copilot/claude-opus-4-6:low') },
+      { configOptions: configOptionsFor('sample-provider/copilot/claude-opus-4-6:low') },
       'new'
     )
     const session: {
@@ -279,9 +279,9 @@ describe('mid-session ACP resumeCursor sync', () => {
       options,
       lane: { translator: { providerSessionId: 'native-colon' } },
       resumeCursor:
-        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low","mcp":[]}',
+        '{"v":1,"auth":"agy-login","model":"sample-provider/copilot/claude-opus-4-6:low","mcp":[]}',
       persistedResumeCursor:
-        '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:low","mcp":[]}',
+        '{"v":1,"auth":"agy-login","model":"sample-provider/copilot/claude-opus-4-6:low","mcp":[]}',
       connection: {
         setConfigOption: async (_configId, value) => ({ configOptions: configOptionsFor(value) }),
         setModel: async () => ({})
@@ -309,12 +309,12 @@ describe('mid-session ACP resumeCursor sync', () => {
     await session.resumeCursorWrite
 
     expect(persisted).toEqual([
-      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
+      '{"v":1,"auth":"agy-login","model":"sample-provider/copilot/claude-opus-4-6:high","mcp":[]}'
     ])
 
     // Cold resume against the same config-only response keeps the provider conversation.
     const resumedResponse = {
-      configOptions: configOptionsFor('magpie/copilot/claude-opus-4-6:high')
+      configOptions: configOptionsFor('sample-provider/copilot/claude-opus-4-6:high')
     }
     expect(
       ANTIGRAVITY_LAUNCH_SPEC.conversationBackend?.movedAfterResume?.(
@@ -410,7 +410,7 @@ describe('mid-session ACP resumeCursor sync', () => {
     expect(opened.link?.handle.nativeId).toBe('native-colon')
     expect(opened.link?.origin).toBe('resumed')
     expect(opened.link?.handle.resumeCursor).toBe(
-      '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
+      '{"v":1,"auth":"agy-login","model":"sample-provider/copilot/claude-opus-4-6:high","mcp":[]}'
     )
   })
 

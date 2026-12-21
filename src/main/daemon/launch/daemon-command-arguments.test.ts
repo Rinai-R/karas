@@ -10,24 +10,24 @@ import { buildDaemonScriptArgs } from './daemon-launched-child-spawn'
 import { liveHandoverDeclineReason } from './daemon-live-handover'
 import { takeOrcadSupervisorChannel } from '../../orcad/host-lifecycle/orcad-supervisor-channel'
 import {
-  ORCA_SERVE_CANDIDATE_TXN_ENV,
-  ORCA_SERVE_SUPERVISOR_IPC_ENV,
-  ORCAD_SUPERVISOR_IPC_VERSION
+  KARAS_SERVE_CANDIDATE_TXN_ENV,
+  KARAS_SERVE_SUPERVISOR_IPC_ENV,
+  KARASD_SUPERVISOR_IPC_VERSION
 } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 
 describe('daemon command arguments', () => {
   const baseOptions = {
     entryPath: '/app/out/main/daemon-entry.js',
-    userDataPath: '/tmp/orca-user-data',
-    socketPath: '/tmp/orca-runtime/.ho-1234abcd.sock',
-    tokenPath: '/tmp/orca-runtime/.ho-1234abcd.tok',
-    pidPath: '/tmp/orca-runtime/.ho-1234abcd.pid',
+    userDataPath: '/tmp/karas-user-data',
+    socketPath: '/tmp/karas-runtime/.ho-1234abcd.sock',
+    tokenPath: '/tmp/karas-runtime/.ho-1234abcd.tok',
+    pidPath: '/tmp/karas-runtime/.ho-1234abcd.pid',
     launchNonce: 'nonce-handover-1',
     macosLoginSessionWatch: false
   }
 
   it('round-trips staged handover launch arguments through buildDaemonScriptArgs and parseArgs', () => {
-    const argv = buildDaemonScriptArgs(baseOptions, '/app/orca')
+    const argv = buildDaemonScriptArgs(baseOptions, '/app/karas')
     const parsed = parseArgs(argv)
 
     expect(parsed.socketPath).toBe(baseOptions.socketPath)
@@ -35,21 +35,21 @@ describe('daemon command arguments', () => {
     expect(parsed.pidPath).toBe(baseOptions.pidPath)
     expect(parsed.launchNonce).toBe(baseOptions.launchNonce)
     expect(parsed.entryPath).toBe(baseOptions.entryPath)
-    expect(parsed.spawnerExecPath).toBe('/app/orca')
+    expect(parsed.spawnerExecPath).toBe('/app/karas')
   })
 
   it('rejects empty pidPath or launchNonce in buildDaemonScriptArgs', () => {
-    expect(() => buildDaemonScriptArgs({ ...baseOptions, pidPath: '' }, '/app/orca')).toThrow(
+    expect(() => buildDaemonScriptArgs({ ...baseOptions, pidPath: '' }, '/app/karas')).toThrow(
       /pidPath/
     )
-    expect(() => buildDaemonScriptArgs({ ...baseOptions, pidPath: '   ' }, '/app/orca')).toThrow(
+    expect(() => buildDaemonScriptArgs({ ...baseOptions, pidPath: '   ' }, '/app/karas')).toThrow(
       /pidPath/
     )
-    expect(() => buildDaemonScriptArgs({ ...baseOptions, launchNonce: '' }, '/app/orca')).toThrow(
+    expect(() => buildDaemonScriptArgs({ ...baseOptions, launchNonce: '' }, '/app/karas')).toThrow(
       /launchNonce/
     )
     expect(() =>
-      buildDaemonScriptArgs({ ...baseOptions, launchNonce: '   ' }, '/app/orca')
+      buildDaemonScriptArgs({ ...baseOptions, launchNonce: '   ' }, '/app/karas')
     ).toThrow(/launchNonce/)
   })
 
@@ -116,7 +116,7 @@ describe('daemon command arguments', () => {
   })
 
   it('derives the Linux handover gate from host and daemon cgroups for both cross-protocol and same-protocol', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-handover-gate-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-handover-gate-'))
     try {
       const runtimeDir = join(dir, 'runtime')
       const procRoot = join(dir, 'proc')
@@ -154,10 +154,10 @@ describe('daemon command arguments', () => {
         })
       ).toMatch(/scope/)
 
-      // Host in orca-daemon-* scope (v1.4.292-299 or fallback) -> declined.
+      // Host in karas-daemon-* scope (v1.4.292-299 or fallback) -> declined.
       writeFileSync(
         join(procRoot, '4242', 'cgroup'),
-        '0::/user.slice/user-1000.slice/user@1000.service/orca-daemon-old.scope\n'
+        '0::/user.slice/user-1000.slice/user@1000.service/karas-daemon-old.scope\n'
       )
       expect(
         await liveHandoverDeclineReason('cross-protocol', {
@@ -168,10 +168,10 @@ describe('daemon command arguments', () => {
         })
       ).toMatch(/daemon scope/)
 
-      // Host in its own orca-terminal-host-* scope -> allowed for both same-protocol and cross-protocol.
+      // Host in its own karas-terminal-host-* scope -> allowed for both same-protocol and cross-protocol.
       writeFileSync(
         join(procRoot, '4242', 'cgroup'),
-        '0::/user.slice/user-1000.slice/user@1000.service/orca-terminal-host-abc.scope\n'
+        '0::/user.slice/user-1000.slice/user@1000.service/karas-terminal-host-abc.scope\n'
       )
       expect(
         await liveHandoverDeclineReason('same-protocol', {
@@ -190,12 +190,12 @@ describe('daemon command arguments', () => {
         })
       ).toBeNull()
 
-      // Unscoped host adopted by a scoped daemon (orca-daemon-*) -> declined (F2).
+      // Unscoped host adopted by a scoped daemon (karas-daemon-*) -> declined (F2).
       writeFileSync(join(procRoot, '4242', 'cgroup'), '0::/user.slice/session-1.scope\n')
       writeFileSync(daemonPidPath, JSON.stringify({ pid: 4141 }))
       writeFileSync(
         join(procRoot, '4141', 'cgroup'),
-        '0::/user.slice/user-1000.slice/user@1000.service/orca-daemon-new.scope\n'
+        '0::/user.slice/user-1000.slice/user@1000.service/karas-daemon-new.scope\n'
       )
       expect(
         await liveHandoverDeclineReason('cross-protocol', {
@@ -231,11 +231,11 @@ describe('daemon command arguments', () => {
       expect(await liveHandoverDeclineReason('same-protocol', { platform: 'darwin' })).toBeNull()
       expect(await liveHandoverDeclineReason('cross-protocol', { platform: 'darwin' })).toBeNull()
 
-      // An uncommitted orcad update candidate must never migrate or retire the incumbent daemon.
+      // An uncommitted karasd update candidate must never migrate or retire the incumbent daemon.
       takeOrcadSupervisorChannel({
         env: {
-          [ORCA_SERVE_SUPERVISOR_IPC_ENV]: ORCAD_SUPERVISOR_IPC_VERSION,
-          [ORCA_SERVE_CANDIDATE_TXN_ENV]: 'txn-uncommitted'
+          [KARAS_SERVE_SUPERVISOR_IPC_ENV]: KARASD_SUPERVISOR_IPC_VERSION,
+          [KARAS_SERVE_CANDIDATE_TXN_ENV]: 'txn-uncommitted'
         },
         connected: true,
         send: () => true,
@@ -268,7 +268,7 @@ describe('daemon command arguments', () => {
   })
 
   it('preserves running automatic-work marker across rebind, counts adopted sessions in growth and gate', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-handover-invariants-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-handover-invariants-'))
     try {
       const boot = { bootTimeMs: 1_000, bootId: 'boot-1' }
       const canonical = join(dir, 'daemon.automatic-work-run.json')

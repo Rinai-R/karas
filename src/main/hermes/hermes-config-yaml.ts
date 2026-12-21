@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from 'node:util'
 import { parse } from 'yaml'
 
-import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
+import { KARAS_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import {
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  ORCA_SCRUB_SAFE_PANE_ENV
+  KARAS_SCRUB_SAFE_LAUNCH_ENV,
+  KARAS_SCRUB_SAFE_PANE_ENV
 } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   RUNTIME_SOURCE_ID_ENV,
@@ -19,22 +19,22 @@ export type HermesConfig = Record<string, unknown>
 // Hermes' shared gateway binds only these client env names to a session; KEY/TOKEN names never travel.
 // Names missing here fall back to the gateway's copy, which belongs to whichever process started it.
 export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
-  ORCA_SCRUB_SAFE_PANE_ENV,
-  ORCA_SCRUB_SAFE_LAUNCH_ENV,
-  'ORCA_TERMINAL_HANDLE',
+  KARAS_SCRUB_SAFE_PANE_ENV,
+  KARAS_SCRUB_SAFE_LAUNCH_ENV,
+  'KARAS_TERMINAL_HANDLE',
   RUNTIME_SOURCE_ID_ENV,
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV,
-  ORCA_STRUCTURED_SESSION_ENV,
-  'ORCA_CLI_COMMAND',
-  'ORCA_CLI_BIN_DIR',
-  'ORCA_USER_DATA_PATH',
-  'ORCA_TAB_ID',
-  'ORCA_WORKSPACE_ID',
-  'ORCA_WORKTREE_ID',
-  'ORCA_AGENT_HOOK_ENDPOINT',
-  'ORCA_AGENT_HOOK_ENV',
-  'ORCA_AGENT_HOOK_VERSION'
+  KARAS_STRUCTURED_SESSION_ENV,
+  'KARAS_CLI_COMMAND',
+  'KARAS_CLI_BIN_DIR',
+  'KARAS_USER_DATA_PATH',
+  'KARAS_TAB_ID',
+  'KARAS_WORKSPACE_ID',
+  'KARAS_WORKTREE_ID',
+  'KARAS_AGENT_HOOK_ENDPOINT',
+  'KARAS_AGENT_HOOK_ENV',
+  'KARAS_AGENT_HOOK_VERSION'
 ]
 
 export type ConfigParseResult = { ok: true; config: HermesConfig } | { ok: false; detail: string }
@@ -197,7 +197,7 @@ export function getConfigEnablement(config: HermesConfig): {
   }
 }
 
-/** A named profile's passthrough, refreshed only while the user keeps orca-status enabled there; a
+/** A named profile's passthrough, refreshed only while the user keeps karas-status enabled there; a
  *  profile Hermes runs (`wanted`) also gets it enabled unless the user disabled it. Null skips the profile. */
 export function refreshProfileOrcaStatusContent(
   content: string | null,

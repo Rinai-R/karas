@@ -23,12 +23,12 @@ export async function prepareWindowsOrcadHost(options: {
     conn: options.conn,
     host: options.host,
     // The runtime store is a sibling of slots; only this synthetic slot's parent is used.
-    slotDir: joinRemotePath(options.host, baseDir, 'orcad-host'),
+    slotDir: joinRemotePath(options.host, baseDir, 'karasd-host'),
     target: options.serverTarget,
     archivePath: () =>
       materializeNodeRuntimeArchive(
         options.serverTarget,
-        join(getAppEnvironment().getPath('userData'), 'orcad-artifacts'),
+        join(getAppEnvironment().getPath('userData'), 'karasd-artifacts'),
         { signal: options.signal }
       ),
     signal: options.signal

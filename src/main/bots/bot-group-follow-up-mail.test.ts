@@ -93,7 +93,7 @@ function start(followUpOf?: string): string {
 }
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-room-follow-up-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-room-follow-up-'))
 })
 afterEach(() => {
   retryDelay.mockReset()
@@ -757,7 +757,7 @@ describe("a room worker's follow-up reports", () => {
     const mail = db.insertMessage({
       runId,
       from: `dispatch:${start(first)}`,
-      to: `orca_session_id:${SESSION}`,
+      to: `karas_session_id:${SESSION}`,
       subject: 'done after stop',
       type: 'worker_done'
     })
@@ -791,17 +791,17 @@ describe("a room worker's follow-up reports", () => {
     const conversation = db.openHomePeerMailConversation({
       environmentId: 'env_remote',
       peerFingerprint: 'fp-remote',
-      localParty: `orca_session_id:${SESSION}`,
+      localParty: `karas_session_id:${SESSION}`,
       localPaneKey: null
     })
     groups.store.bindPeerMail('msg_ask_1', 'op-1')
     const { message: reply } = db.insertPeerMailMessage({
       conversationId: conversation.conversation_id,
-      remoteParty: 'orca_session_id:remote-bot',
+      remoteParty: 'karas_session_id:remote-bot',
       message: {
         id: 'msg_reply_1',
         from: 'RemoteBot on Mac mini',
-        to: `orca_session_id:${SESSION}`,
+        to: `karas_session_id:${SESSION}`,
         subject: 'Re: Spec',
         body: 'Here is the spec.',
         threadId: 'thread-spec',

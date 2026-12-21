@@ -16,7 +16,7 @@ import type * as NodeFs from 'node:fs'
 import type * as NodeFsPromises from 'node:fs/promises'
 import {
   acquireOrcadInstanceLock,
-  ORCAD_LOCK_FILE_NAME,
+  KARASD_LOCK_FILE_NAME,
   type OrcadInstanceLockHooks
 } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord, type OrcadLockRecord } from './orcad-instance-lock-record'
@@ -31,13 +31,13 @@ vi.mock('node:fs', async (importOriginal) => {
   return {
     ...actual,
     renameSync: (from: NodeFs.PathLike, to: NodeFs.PathLike) => {
-      if (afterLockRename.failNext && String(from).endsWith('orcad.lock')) {
+      if (afterLockRename.failNext && String(from).endsWith('karasd.lock')) {
         afterLockRename.failNext = false
         throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' })
       }
       actual.renameSync(from, to)
       const contender = afterLockRename.next
-      if (contender && String(from).endsWith('orcad.lock')) {
+      if (contender && String(from).endsWith('karasd.lock')) {
         afterLockRename.next = null
         contender()
       }
@@ -62,7 +62,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 const roots: string[] = []
 
 function makeRoot(): string {
-  const root = mkdtempSync(join(tmpdir(), 'orcad-lock-'))
+  const root = mkdtempSync(join(tmpdir(), 'karasd-lock-'))
   roots.push(root)
   return root
 }
@@ -106,7 +106,7 @@ describe('acquireOrcadInstanceLock', () => {
     const root = makeRoot()
     const incarnation = { linuxStartTicks: '1234', bootId: 'boot-a' }
     writeFileSync(
-      join(root, ORCAD_LOCK_FILE_NAME),
+      join(root, KARASD_LOCK_FILE_NAME),
       JSON.stringify(persistedRecord({ startedAtMs: 1_000, ...incarnation }))
     )
     const drifted = {
@@ -116,7 +116,7 @@ describe('acquireOrcadInstanceLock', () => {
       incarnation: () => incarnation
     }
     expect(() => acquireOrcadInstanceLock(root, hooks(drifted))).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_held' })
+      expect.objectContaining({ code: 'karasd_instance_lock_held' })
     )
     const reused = { ...drifted, incarnation: () => ({ ...incarnation, linuxStartTicks: '9' }) }
     expect(acquireOrcadInstanceLock(root, hooks(reused)).record.nonce).not.toBe('stale')
@@ -124,7 +124,7 @@ describe('acquireOrcadInstanceLock', () => {
 
   it('does not displace a successor published between stale inspection and reclaim', () => {
     const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const lockPath = join(root, KARASD_LOCK_FILE_NAME)
     const successor = persistedRecord({ pid: 777, startedAtMs: 2, nonce: 'successor' })
     writeFileSync(lockPath, JSON.stringify(persistedRecord()))
     let raced = false
@@ -142,7 +142,7 @@ describe('acquireOrcadInstanceLock', () => {
     })
 
     expect(() => acquireOrcadInstanceLock(root, lockHooks)).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_held' })
+      expect.objectContaining({ code: 'karasd_instance_lock_held' })
     )
     expect(JSON.parse(readFileSync(lockPath, 'utf8')).nonce).toBe('successor')
   })
@@ -150,11 +150,11 @@ describe('acquireOrcadInstanceLock', () => {
   it('never reclaims a lock held by a different identity, even a dead one', () => {
     const root = makeRoot()
     writeFileSync(
-      join(root, ORCAD_LOCK_FILE_NAME),
+      join(root, KARASD_LOCK_FILE_NAME),
       JSON.stringify(persistedRecord({ identity: 'uid-2000', nonce: 'other' }))
     )
     expect(() => acquireOrcadInstanceLock(root, hooks({ processIsAlive: () => false }))).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_foreign_identity' })
+      expect.objectContaining({ code: 'karasd_instance_lock_foreign_identity' })
     )
   })
 
@@ -170,20 +170,20 @@ describe('acquireOrcadInstanceLock', () => {
   })
   it('fails closed when the existing lock is not a regular file', () => {
     const root = makeRoot()
-    mkdirSync(join(root, ORCAD_LOCK_FILE_NAME))
+    mkdirSync(join(root, KARASD_LOCK_FILE_NAME))
 
     expect(() => acquireOrcadInstanceLock(root, hooks())).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_unreadable' })
+      expect.objectContaining({ code: 'karasd_instance_lock_unreadable' })
     )
   })
 
   it('fails closed without reading an oversized lock into memory', () => {
     const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const lockPath = join(root, KARASD_LOCK_FILE_NAME)
     writeFileSync(lockPath, 'x'.repeat(64 * 1024 + 1))
 
     expect(() => acquireOrcadInstanceLock(root, hooks())).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_unreadable' })
+      expect.objectContaining({ code: 'karasd_instance_lock_unreadable' })
     )
     expect(statSync(lockPath).size).toBe(64 * 1024 + 1)
   })
@@ -204,7 +204,7 @@ describe('acquireOrcadInstanceLock', () => {
     () => {
       const root = makeRoot()
       expect(() => acquireOrcadInstanceLock('/tmp', hooks())).toThrow(
-        expect.objectContaining({ code: 'orcad_data_root_wrong_owner' })
+        expect.objectContaining({ code: 'karasd_data_root_wrong_owner' })
       )
       expect(acquireOrcadInstanceLock(root, hooks()).record.identity).toBe('uid-1000')
     }
@@ -212,19 +212,19 @@ describe('acquireOrcadInstanceLock', () => {
 
   it('never judges a holder on another machine by a PID this machine issued', () => {
     const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const lockPath = join(root, KARASD_LOCK_FILE_NAME)
     const remote = persistedRecord({ nonce: 'machine-b', machineIdentity: 'machine-b' })
     writeFileSync(lockPath, JSON.stringify(remote))
-    for (const role of ['orcad', 'desktop'] as const) {
+    for (const role of ['karasd', 'desktop'] as const) {
       expect(() => acquireOrcadInstanceLock(root, hooks({ role }))).toThrow(
         expect.objectContaining({
-          code: 'orcad_instance_lock_holder_unverifiable',
+          code: 'karasd_instance_lock_holder_unverifiable',
           message: expect.stringContaining('from another machine')
         })
       )
     }
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('machine-b')
-    expect(readdirSync(root)).toEqual([ORCAD_LOCK_FILE_NAME])
+    expect(readdirSync(root)).toEqual([KARASD_LOCK_FILE_NAME])
 
     writeFileSync(lockPath, JSON.stringify({ ...remote, machineIdentity: 'machine-a' }))
     const lock = acquireOrcadInstanceLock(root, hooks())
@@ -236,25 +236,25 @@ describe('acquireOrcadInstanceLock', () => {
 
   it('never lets a confirmed reclaim take a lock another machine id holds', () => {
     const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const lockPath = join(root, KARASD_LOCK_FILE_NAME)
     writeFileSync(lockPath, JSON.stringify(persistedRecord({ machineIdentity: 'machine-b' })))
     expect(() => acquireOrcadInstanceLock(root, hooks({ reclaimConfirmed: () => true }))).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' })
+      expect.objectContaining({ code: 'karasd_instance_lock_holder_unverifiable' })
     )
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('stale')
   })
 
   it('reclaims a record naming no machine only when it is provably from this one', () => {
     const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const lockPath = join(root, KARASD_LOCK_FILE_NAME)
     writeFileSync(lockPath, JSON.stringify(persistedRecord({ bootId: 'boot-1' })))
     const shared = { dataRootIsOnLocalDisk: () => false }
     expect(() => acquireOrcadInstanceLock(root, hooks(shared))).toThrow(
-      expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' })
+      expect.objectContaining({ code: 'karasd_instance_lock_holder_unverifiable' })
     )
     expect(() =>
       acquireOrcadInstanceLock(root, hooks({ ...shared, machineIdentity: () => null }))
-    ).toThrow(expect.objectContaining({ code: 'orcad_instance_lock_holder_unverifiable' }))
+    ).toThrow(expect.objectContaining({ code: 'karasd_instance_lock_holder_unverifiable' }))
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe('stale')
 
     const sameBoot = hooks({
@@ -268,7 +268,7 @@ describe('acquireOrcadInstanceLock', () => {
 
   it('admits one owner when reclaimers of the same stale lock interleave', () => {
     const root = makeRoot()
-    const lockPath = join(root, ORCAD_LOCK_FILE_NAME)
+    const lockPath = join(root, KARASD_LOCK_FILE_NAME)
     writeFileSync(lockPath, JSON.stringify(persistedRecord()))
     const owners: { record: OrcadLockRecord }[] = []
     const failures: unknown[] = []
@@ -296,8 +296,8 @@ describe('acquireOrcadInstanceLock', () => {
 
     expect(owners).toHaveLength(1)
     expect(readOrcadInstanceLockRecord(lockPath)?.nonce).toBe(owners[0]?.record.nonce)
-    expect(failures).toEqual([expect.objectContaining({ code: 'orcad_instance_lock_held' })])
-    expect(readdirSync(root)).toEqual([ORCAD_LOCK_FILE_NAME])
+    expect(failures).toEqual([expect.objectContaining({ code: 'karasd_instance_lock_held' })])
+    expect(readdirSync(root)).toEqual([KARASD_LOCK_FILE_NAME])
   })
 
   it.runIf(process.platform !== 'win32')(
@@ -349,7 +349,7 @@ describe('instance lock heartbeat', () => {
         expect(readOrcadInstanceLockRecord(lock.path)?.nonce).toBe(lock.record.nonce)
       )
       expect(() => acquireOrcadInstanceLock(root, hooks({ processIsAlive: () => true }))).toThrow(
-        expect.objectContaining({ code: 'orcad_instance_lock_held' })
+        expect.objectContaining({ code: 'karasd_instance_lock_held' })
       )
       expect(onExclusivityLost).not.toHaveBeenCalled()
       lock.release()

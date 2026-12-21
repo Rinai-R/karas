@@ -54,7 +54,7 @@ export function toConnectorEvent(
         : null
     case 'prompt':
       if (
-        event.prompt.raisedBy === 'orca' &&
+        event.prompt.raisedBy === 'karas' &&
         !cloudFeatures.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE)
       ) {
         return null

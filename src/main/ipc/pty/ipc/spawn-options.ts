@@ -12,7 +12,7 @@ export async function buildPtyIpcSpawnOptions(ctx: PtyIpcSpawnState): Promise<vo
   const settings = ctx.deps.getSettings?.()
   const deletions = assemblePtySpawnEnvDeletions({
     env: ctx.preAllocatedHandle
-      ? { ...ctx.env, ORCA_TERMINAL_HANDLE: ctx.preAllocatedHandle }
+      ? { ...ctx.env, KARAS_TERMINAL_HANDLE: ctx.preAllocatedHandle }
       : ctx.env,
     callerEnvToDelete: args.envToDelete,
     agentTeamsEnvToDelete: ctx.agentTeamsEnvToDelete ?? [],

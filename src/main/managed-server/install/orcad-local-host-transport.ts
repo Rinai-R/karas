@@ -3,11 +3,11 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { Duplex } from 'node:stream'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import {
   forceTerminateProcessTree,
   signalProcessTree
-} from '@orca/process-host/process-tree-termination'
+} from '@karas/process-host/process-tree-termination'
 import { copyPath } from '../../../shared/copy-path'
 import {
   createSshOperationAbortError,
@@ -21,7 +21,7 @@ const USE_DETACHED_PROCESS_GROUP = process.platform !== 'win32'
 
 const DEFAULT_LOCAL_TARGET: LocalOrcadHostTarget = {
   kind: 'local',
-  id: 'local-orcad',
+  id: 'local-karasd',
   label: 'local'
 }
 
@@ -128,7 +128,7 @@ function wrapLocalCommandProcess(child: ChildProcessWithoutNullStreams): RemoteC
   })
 }
 
-/** Local Linux OrcadHostTransport using @orca/process-host sh -c and async node:fs/promises. */
+/** Local Linux OrcadHostTransport using @karas/process-host sh -c and async node:fs/promises. */
 export function createLocalOrcadHostTransport(
   options: LocalOrcadHostTransportOptions = {}
 ): OrcadHostTransport {

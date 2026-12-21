@@ -1,20 +1,20 @@
 // Chinese phrase fixes from high-visibility UI audit round 5.
 export const ZH_PHRASE_FIXES_ROUND5 = [
-  { pattern: /Orca集成开发环境/g, replacement: 'Orca IDE', whenEnIncludes: 'Orca IDE' },
-  { pattern: /Orca第一/g, replacement: 'Orca 优先', whenEnIncludes: 'Orca first' },
-  { pattern: /Orca移动/g, replacement: 'Orca Mobile', whenEnIncludes: 'Orca Mobile' },
-  { pattern: /Orca标志/g, replacement: 'Orca 标志', whenEnIncludes: 'Orca logo' },
-  { pattern: /喜欢Orca/g, replacement: '喜欢 Orca', whenEnIncludes: 'Enjoying Orca' },
-  { pattern: /认识Orca/g, replacement: '了解 Orca', whenEnIncludes: 'Get to know Orca' },
-  { pattern: /支持Orca/g, replacement: '支持 Orca', whenEnIncludes: 'Support Orca' },
-  { pattern: /展开Orca/g, replacement: '展开 Orca', whenEnIncludes: 'Expand Orca' },
-  { pattern: /来自Orca/g, replacement: '来自 Orca', whenEnIncludes: 'from Orca' },
+  { pattern: /Karas集成开发环境/g, replacement: 'Karas IDE', whenEnIncludes: 'Karas IDE' },
+  { pattern: /Karas第一/g, replacement: 'Karas 优先', whenEnIncludes: 'Karas first' },
+  { pattern: /Karas移动/g, replacement: 'Karas Mobile', whenEnIncludes: 'Karas Mobile' },
+  { pattern: /Karas标志/g, replacement: 'Karas 标志', whenEnIncludes: 'Karas logo' },
+  { pattern: /喜欢Karas/g, replacement: '喜欢 Karas', whenEnIncludes: 'Enjoying Karas' },
+  { pattern: /认识Karas/g, replacement: '了解 Karas', whenEnIncludes: 'Get to know Karas' },
+  { pattern: /支持Karas/g, replacement: '支持 Karas', whenEnIncludes: 'Support Karas' },
+  { pattern: /展开Karas/g, replacement: '展开 Karas', whenEnIncludes: 'Expand Karas' },
+  { pattern: /来自Karas/g, replacement: '来自 Karas', whenEnIncludes: 'from Karas' },
   {
-    pattern: /正在重新启动Orca/g,
-    replacement: '正在重启 Orca',
-    whenEnIncludes: 'Restarting Orca'
+    pattern: /正在重新启动Karas/g,
+    replacement: '正在重启 Karas',
+    whenEnIncludes: 'Restarting Karas'
   },
-  { pattern: /Orca([\u4e00-\u9fff])/g, replacement: 'Orca $1', whenEnIncludes: 'Orca' },
+  { pattern: /Karas([\u4e00-\u9fff])/g, replacement: 'Karas $1', whenEnIncludes: 'Karas' },
   { pattern: /Linear([\u4e00-\u9fff])/g, replacement: 'Linear $1', whenEnIncludes: 'Linear' },
   { pattern: /Codex([\u4e00-\u9fff])/g, replacement: 'Codex $1', whenEnIncludes: 'Codex' },
   { pattern: /Claude([\u4e00-\u9fff])/g, replacement: 'Claude $1', whenEnIncludes: 'Claude' },
@@ -49,8 +49,8 @@ export const ZH_PHRASE_FIXES_ROUND5 = [
     whenEnIncludes: 'actionable issues'
   },
   {
-    pattern: /显示 Orca 移动按钮/g,
-    replacement: '显示 Orca Mobile 按钮',
-    whenEnIncludes: 'Show Orca Mobile Button'
+    pattern: /显示 Karas 移动按钮/g,
+    replacement: '显示 Karas Mobile 按钮',
+    whenEnIncludes: 'Show Karas Mobile Button'
   }
 ]

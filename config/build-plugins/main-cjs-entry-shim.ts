@@ -4,8 +4,8 @@ import { createInheritedOrcaIdentityDropBanner } from './inherited-orca-identity
 const MAIN_RUNTIME_FILE_NAME = 'main-runtime.js'
 const MAIN_RUNTIME_MAP_FILE_NAME = `${MAIN_RUNTIME_FILE_NAME}.map`
 const MAIN_COMPILE_CACHE_DIRNAME = 'node-compile-cache'
-const GENERATE_COMPILE_CACHE_ENV = 'ORCA_GENERATE_COMPILE_CACHE'
-const MACOS_COMPILE_CACHE_APP_ID = 'com.stablyai.orca'
+const GENERATE_COMPILE_CACHE_ENV = 'KARAS_GENERATE_COMPILE_CACHE'
+const MACOS_COMPILE_CACHE_APP_ID = 'dev.karas.desktop'
 
 /** Enable the shipped portable compile cache beside app.asar, or per-user cache on macOS, before requiring main-runtime.js. */
 export function createMainCompileCacheEnableBanner(): string {
@@ -57,7 +57,7 @@ export function createMainCompileCacheEnableBanner(): string {
       }
       return
     }
-    if (mac) Reflect.set(globalThis, Symbol.for('orca.mainCompileCacheBuild'), true)
+    if (mac) Reflect.set(globalThis, Symbol.for('karas.mainCompileCacheBuild'), true)
     if (!generating) {
       const fs = require('node:fs')
       const prefix = process.version + '-' + process.arch + '-'
@@ -95,7 +95,7 @@ export function createMainCompileCacheEnableBanner(): string {
  */
 export function createMainCjsEntryShimPlugin(): Plugin {
   return {
-    name: 'orca-main-cjs-entry-shim',
+    name: 'karas-main-cjs-entry-shim',
     generateBundle(_options, bundle) {
       const entry = bundle['index.js']
       if (!entry || entry.type !== 'chunk') {

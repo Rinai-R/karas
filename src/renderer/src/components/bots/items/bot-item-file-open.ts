@@ -1,4 +1,4 @@
-// An item's file link uses Orca's standard file-link action popover, confined to its bot's folder:
+// An item's file link uses Karas's standard file-link action popover, confined to its bot's folder:
 // a bot wrote the path, so unlike a chat link a click is no grant to read elsewhere or open a folder.
 import type { MouseEvent as ReactMouseEvent } from 'react'
 import { toast } from 'sonner'
@@ -248,8 +248,8 @@ export function openRoutedBotItemFile(
   const destination: Partial<TerminalFileOpenDeps> =
     target.destination === 'editor'
       ? { explicitDestination: 'editor' }
-      : target.destination === 'orca-browser'
-        ? { browserDestination: 'orca' }
+      : target.destination === 'karas-browser'
+        ? { browserDestination: 'karas' }
         : {}
   if (!target.confined) {
     const link = resolveNativeChatFileLink(

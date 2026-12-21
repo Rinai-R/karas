@@ -5,7 +5,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { AGENT_SEND_WAIT_HANDLERS } from './agent-send-wait'
 
 const SESSION = '3540ecf3-47c3-4876-b825-81bf5d6b3595'
-const ID = `orca_session_id:${SESSION}`
+const ID = `karas_session_id:${SESSION}`
 
 function acceptingHost(environmentSelector: string) {
   const call = vi.fn(async () => ({
@@ -51,7 +51,7 @@ it('an older host is refused by name, with nothing sent and no other route tried
   await expect(
     AGENT_SEND_WAIT_HANDLERS['agent send']!({ flags, client, cwd: '/', json: true })
   ).rejects.toThrow(
-    "This Orca host doesn't have `orca agent send` yet. Update Orca on build-box. Nothing was sent."
+    "This Karas host doesn't have `karas agent send` yet. Update Karas on build-box. Nothing was sent."
   )
   expect(call).toHaveBeenCalledTimes(1)
   expect(call.mock.calls[0]?.[0]).toBe('agent.send')
@@ -91,7 +91,7 @@ it('a wait on an older host says nothing about the send', async () => {
   })
 
   await expect(refused).rejects.toThrow(
-    "This Orca host doesn't have `orca agent wait` yet. Update Orca on build-box."
+    "This Karas host doesn't have `karas agent wait` yet. Update Karas on build-box."
   )
   await expect(refused).rejects.not.toThrow(/sent/)
   expect(call).toHaveBeenCalledTimes(1)

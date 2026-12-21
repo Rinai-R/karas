@@ -1,5 +1,5 @@
 // The hello says this machine takes share deliveries, and carries the key held messages are sealed to
-// as soon as the RPC server has one, even when the connector said hello before it started (orca serve).
+// as soon as the RPC server has one, even when the connector said hello before it started (karas serve).
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +23,7 @@ function helloOf(hostKey: (() => string | null) | null): Record<string, unknown>
 describe('the hello and held messages', () => {
   it('lists bots.shares, and a hostKey only once the RPC server has started', async () => {
     const runtime = new OrcaRuntimeService()
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-hello-share-key-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-hello-share-key-'))
     const server = new OrcaRuntimeRpcServer({
       runtime,
       userDataPath,

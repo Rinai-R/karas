@@ -29,7 +29,7 @@ export const PR_CHECK_JOBS = [
   'typecheck',
   'xterm_patch_sync',
   'test',
-  'orcad_browser',
+  'karasd_browser',
   'mobile_web_app',
   'cross-version-wire',
   'managed_hook_node18',
@@ -57,7 +57,7 @@ const GLOBAL_FORCE_PREFIXES = [
 
 const GLOBAL_FORCE_FILES = new Set(['package.json', 'pnpm-lock.yaml'])
 
-const ORCAD_BROWSER_PREFIXES = [
+const KARASD_BROWSER_PREFIXES = [
   'src/main/orcad/browser-providers/chromium/external-chromium-',
   'src/main/orcad/browser-providers/orcad-browser-provider',
   'src/main/orcad/browser-providers/orcad-agent-browser-binary',
@@ -109,7 +109,7 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/scripts/mobile-lag-scenario.ts',
   'mobile/package.json',
   'mobile/pnpm-lock.yaml',
-  'mobile/modules/orca-mobile-web-shell/',
+  'mobile/modules/karas-mobile-web-shell/',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
   'src/shared/native-chat/visuals/'
 ]
@@ -440,8 +440,8 @@ function jobDetector(job) {
   switch (job) {
     case 'xterm_patch_sync':
       return (files) => files.some((file) => matchesPrefix(file, XTERM_PREFIXES))
-    case 'orcad_browser':
-      return (files) => files.some((file) => matchesPrefix(file, ORCAD_BROWSER_PREFIXES))
+    case 'karasd_browser':
+      return (files) => files.some((file) => matchesPrefix(file, KARASD_BROWSER_PREFIXES))
     // Handle inside map too: default detector otherwise runs this job on every desktop-relevant PR.
     case 'mobile_web_app':
       return changesMobileWebApp

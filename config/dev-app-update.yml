@@ -1,4 +1,4 @@
 provider: github
-owner: stablyai
+owner: Rinai-R
 repo: orca
-updaterCacheDirName: orca-updater
+updaterCacheDirName: karas-updater

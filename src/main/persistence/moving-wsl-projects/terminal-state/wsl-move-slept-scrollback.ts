@@ -10,10 +10,10 @@ import { join } from 'node:path'
 
 import {
   type OrcadMigrationBlobDescriptor,
-  ORCAD_MIGRATION_BLOB_KIND_CONTRACTS
+  KARASD_MIGRATION_BLOB_KIND_CONTRACTS
 } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
 import {
-  ORCAD_MIGRATION_TERMINAL_HISTORY_VERSION,
+  KARASD_MIGRATION_TERMINAL_HISTORY_VERSION,
   type OrcadMigrationTerminalHistoryDocument
 } from '../../../../shared/orcad-migration/orcad-migration-terminal-history'
 import {
@@ -48,7 +48,7 @@ export type WslMoveSleptScrollback = {
 }
 
 export const WSL_MOVE_SLEPT_SPOOL_DIR = 'wsl-move-slept-scrollback'
-const MAX_HISTORY_BYTES = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['terminal-history'].maxBytes
+const MAX_HISTORY_BYTES = KARASD_MIGRATION_BLOB_KIND_CONTRACTS['terminal-history'].maxBytes
 
 export function emptyWslMoveSleptScrollback(): WslMoveSleptScrollback {
   return { buffers: new Map(), problems: [], dispose: () => {} }
@@ -73,7 +73,7 @@ export async function readSleptScrollback(
       console.warn('[wsl-move] Slept terminal history unreadable:', error)
       return {
         ...emptyWslMoveSleptScrollback(),
-        problems: ['saved terminal history Orca could not read']
+        problems: ['saved terminal history Karas could not read']
       }
     })
 }
@@ -148,7 +148,7 @@ export function wslMoveTerminalHistoryBlobs(
       readChunk: async (requested, offset, maxBytes) => {
         const entry = byKey.get(requested.key)
         if (!entry || entry.sha256 !== requested.sha256) {
-          throw new Error(`orcad_migration_source_blob_changed:${requested.blobKind}`)
+          throw new Error(`karasd_migration_source_blob_changed:${requested.blobKind}`)
         }
         const length = Math.max(0, Math.min(maxBytes, entry.byteLength - offset))
         const chunk = Buffer.alloc(length)
@@ -204,7 +204,7 @@ export async function readWslMoveSleptScrollbackFromHistory(
       // A checkpoint behind an unreadable log is older than the pane: moving it would lose the rest.
       if (detection.status === 'unreadable' || detection.hasUnreadableRecovery) {
         problems.push(
-          `saved terminal history Orca could not fully read for the tab ${tabName(leaf.tabId)}`
+          `saved terminal history Karas could not fully read for the tab ${tabName(leaf.tabId)}`
         )
         continue
       }
@@ -212,7 +212,7 @@ export async function readWslMoveSleptScrollbackFromHistory(
       const cwd =
         shellCwd ?? wslMoveHostLinuxCwd(detection.restoreInfo.cwd, pane, distro, mappedDrives)
       const document: OrcadMigrationTerminalHistoryDocument = {
-        version: ORCAD_MIGRATION_TERMINAL_HISTORY_VERSION,
+        version: KARASD_MIGRATION_TERMINAL_HISTORY_VERSION,
         paneKey: pane.paneKey,
         cwd,
         cols: detection.restoreInfo.cols,

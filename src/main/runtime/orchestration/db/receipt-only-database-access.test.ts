@@ -25,7 +25,7 @@ import {
 import type { OrchestrationDb } from './orchestration-db'
 
 const CHAT = testOrcaSessionId('6f1c2d3e-4a5b-4c6d-8e7f-9a0b1c2d3e4f')
-const ADDRESS = `orca_session_id:${CHAT}`
+const ADDRESS = `karas_session_id:${CHAT}`
 const REQUEST_A = '11111111-1111-4111-8111-111111111111'
 const h = createOrchestrationRpcHarness()
 let rig: QueuedMessageTestRig | undefined
@@ -67,7 +67,7 @@ afterEach(async () => {
 })
 
 it('keeps OrchestrationDbMaintenance stopped across cold agent.send, chat callbacks, and agent.wait while preserving off-main WAL backstop', async () => {
-  directory = mkdtempSync(join(tmpdir(), 'orca-receipt-db-'))
+  directory = mkdtempSync(join(tmpdir(), 'karas-receipt-db-'))
   const dbPath = join(directory, 'orchestration.sqlite')
   const current = await createQueuedMessageTestRig({ sessionId: CHAT })
   rig = current

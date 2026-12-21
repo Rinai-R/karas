@@ -2,7 +2,7 @@ import type { OrcaDefaultTabTemplate, OrcaProjectCommand } from './orca-yaml-hoo
 import type { ProjectSecretDeclaration, ProjectSecretStage } from '../project/project-config-types'
 import {
   isOrcaYamlFieldWithinLimit,
-  MAX_ORCA_YAML_COLLECTION_ENTRIES
+  MAX_KARAS_YAML_COLLECTION_ENTRIES
 } from './orca-yaml-file-limit'
 
 const MAX_SECRET_DECLARATIONS = 100
@@ -26,7 +26,7 @@ function asTrimmedString(value: unknown): string | undefined {
 }
 
 export function normalizeDefaultTabs(value: unknown): OrcaDefaultTabTemplate[] {
-  if (!Array.isArray(value) || value.length > MAX_ORCA_YAML_COLLECTION_ENTRIES) {
+  if (!Array.isArray(value) || value.length > MAX_KARAS_YAML_COLLECTION_ENTRIES) {
     return []
   }
   return value
@@ -52,7 +52,7 @@ export function normalizeDefaultTabs(value: unknown): OrcaDefaultTabTemplate[] {
 }
 
 export function normalizeProjectCommands(value: unknown): OrcaProjectCommand[] {
-  if (!Array.isArray(value) || value.length > MAX_ORCA_YAML_COLLECTION_ENTRIES) {
+  if (!Array.isArray(value) || value.length > MAX_KARAS_YAML_COLLECTION_ENTRIES) {
     return []
   }
   const seenNames = new Set<string>()
@@ -88,7 +88,7 @@ export function normalizeProjectCommands(value: unknown): OrcaProjectCommand[] {
   return commands
 }
 
-/** Parse names-only secret declarations from orca.yaml; raw values and vault references are ignored by design. */
+/** Parse names-only secret declarations from karas.yaml; raw values and vault references are ignored by design. */
 export function normalizeSecretDeclarations(value: unknown): ProjectSecretDeclaration[] {
   if (!Array.isArray(value)) {
     return []

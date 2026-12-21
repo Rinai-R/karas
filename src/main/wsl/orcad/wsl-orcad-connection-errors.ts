@@ -5,7 +5,7 @@ import { confirmsRunning } from './wsl-orcad-liveness-evidence'
 
 type WslOrcadDeferredLaunch = Extract<WslOrcadLaunch, { outcome: 'deferred' }>
 
-/** orcad installed an update it may not activate yet (live terminals); nothing is listening. */
+/** karasd installed an update it may not activate yet (live terminals); nothing is listening. */
 export class WslOrcadLaunchDeferredError extends Error {
   constructor(readonly launch: WslOrcadDeferredLaunch) {
     super(launch.reason)
@@ -17,7 +17,7 @@ export class WslOrcadLaunchDeferredError extends Error {
 export class WslDistroNotRunningError extends Error {
   constructor(distro: string) {
     super(
-      `The WSL distro ${distro} isn’t running, so Orca didn’t start it for a background request.`
+      `The WSL distro ${distro} isn’t running, so Karas didn’t start it for a background request.`
     )
     this.name = 'WslDistroNotRunningError'
   }
@@ -27,7 +27,7 @@ export class WslDistroNotRunningError extends Error {
 export class WslDistroUnverifiableConnectError extends Error {
   constructor(distro: string) {
     super(
-      `WSL didn’t answer whether ${distro} is running, so Orca didn’t start anything there yet.`
+      `WSL didn’t answer whether ${distro} is running, so Karas didn’t start anything there yet.`
     )
     this.name = 'WslDistroUnverifiableConnectError'
   }
@@ -70,7 +70,7 @@ export async function assertWslDistroMayStart(
 /** A launch connect (#49559) found no server installed: only the user's own Connect installs one. */
 export class WslOrcadNotInstalledError extends Error {
   constructor(distro: string) {
-    super(`Orca's server isn't installed in ${distro}; connect it to install it.`)
+    super(`Karas's server isn't installed in ${distro}; connect it to install it.`)
     this.name = 'WslOrcadNotInstalledError'
   }
 }

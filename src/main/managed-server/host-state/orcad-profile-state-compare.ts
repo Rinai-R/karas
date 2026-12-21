@@ -2,7 +2,7 @@ import { PROFILE_STATE_DATABASE_FILE_NAME } from '../../../shared/orca-profiles/
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { PROFILE_STATE_BACKUP_ID_PATTERN } from '../../persistence/profile-state/backup/profile-state-backup-path'
 
-export const ORCAD_PROFILE_BACKUP_PREFIX = `${PROFILE_STATE_DATABASE_FILE_NAME}.backup.`
+export const KARASD_PROFILE_BACKUP_PREFIX = `${PROFILE_STATE_DATABASE_FILE_NAME}.backup.`
 
 /** The backup id's `<n>-<uuid>` as shell globs; refuses a pattern this no longer describes. */
 function backupIdGlobs(): { uuid: string } {
@@ -22,7 +22,7 @@ function backupIdGlobs(): { uuid: string } {
 const BACKUP_ID = backupIdGlobs()
 
 // Builtins only: this guards rollback and incumbent recovery, and minimal distros ship no awk (#65477).
-export const ORCAD_POSIX_PROFILE_STATE_COMPARE = `
+export const KARASD_POSIX_PROFILE_STATE_COMPARE = `
 compare_profile_state() (
   # Byte-wise globs, as awk ran under LC_ALL=C.
   LC_ALL=C; export LC_ALL
@@ -31,7 +31,7 @@ compare_profile_state() (
   if [ "$status" -eq 0 ]; then [ -z "$changes" ]; exit; fi
   [ "$status" -eq 1 ] && [ -n "$changes" ] || exit 1
   origin="Only in $1/"
-  prefix=${quotePosixShell(ORCAD_PROFILE_BACKUP_PREFIX)}
+  prefix=${quotePosixShell(KARASD_PROFILE_BACKUP_PREFIX)}
   backups=$(printf '%s\\n' "$changes" | while IFS= read -r line; do
     case "$line" in ("$origin"*) ;; (*) exit 1;; esac
     entry=\${line#"$origin"}

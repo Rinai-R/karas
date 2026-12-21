@@ -144,7 +144,7 @@ function barFixture(uiLanguage: 'en' | 'zh', width: number) {
         {rows.map((providers) => (
           <div
             key={providers.length}
-            data-orca-status-bar=""
+            data-karas-status-bar=""
             className="flex h-6 items-center gap-3.5 overflow-clip whitespace-nowrap bg-background px-3.5 text-xs"
           >
             <UsageUnitLabel display="used" />

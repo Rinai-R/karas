@@ -95,7 +95,7 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
     db.db
       .prepare(
         `INSERT INTO remote_dispatches
-           (dispatch_id, conversation_id, run_id, environment_id, task_id, status, creator_orca_session_id, creator_pane_key)
+           (dispatch_id, conversation_id, run_id, environment_id, task_id, status, creator_karas_session_id, creator_pane_key)
          VALUES (?, 'conv-1', ?, 'env-1', ?, 'dispatched', ?, ?)`
       )
       .run(remoteBothId, run.id, remoteTask.id, session1, 'tab-1:leaf-1')
@@ -187,7 +187,7 @@ describe('listDispatchLinksCreatedByAny performance contract', () => {
     )
     expect(paneOnly.sql.match(/UNION ALL/g)).toHaveLength(1)
     expect(paneOnly.sql).not.toContain('NOT IN (SELECT value FROM json_each')
-    expect(paneOnly.sql).not.toContain('d.creator_orca_session_id IN')
+    expect(paneOnly.sql).not.toContain('d.creator_karas_session_id IN')
 
     expect(db.listDispatchLinksCreatedByAny({ orcaSessionIds: [], paneKeys: [] })).toEqual([])
   })

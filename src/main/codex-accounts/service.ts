@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
+import { windowsSystem32Binary } from '@karas/process-host/windows-system-binary'
+import { assertWslDistroAllowed } from '@karas/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
 import type { CodexRateLimitAccountsState } from '../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -171,7 +171,7 @@ export class CodexAccountService {
     this.pendingLoginUrlListeners.add(listener)
   }
 
-  /** The desktop supplies a WSL link opener; orcad leaves it unset. */
+  /** The desktop supplies a WSL link opener; karasd leaves it unset. */
   setWslLoginUrlOpener(opener: ((url: string) => void) | null): void {
     this.openWslLoginUrl = opener
   }

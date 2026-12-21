@@ -111,7 +111,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   private readonly dismissalWatched = new WeakSet<object>()
 
   /** Once per start, after restored terminal authority: tell coordinators about workers that
-   *  stopped while Orca was down, or that this start did not continue. */
+   *  stopped while Karas was down, or that this start did not continue. */
   reportWorkerStopsAcrossRestartOnce(): Promise<void> {
     // Restored terminals are placed: workers held for a restart resume reopen now.
     this.terminalWorkerRestartResume.settleStartup()
@@ -196,7 +196,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
     }
   }
 
-  /** Tells the coordinator once about a start whose turn Orca never saw begin, live or after a
+  /** Tells the coordinator once about a start whose turn Karas never saw begin, live or after a
    *  restart; a terminal's screen shows whether its brief still waits in the prompt. */
   async reportUnconfirmedWorkerStart(
     dispatchId: string,
@@ -213,7 +213,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
     }
     const dispatch = db.getDispatchContextById(dispatchId)
     // A chat's Dispatch names its session; only a terminal worker has a screen to read.
-    const handle = dispatch?.assignee_orca_session_id ? null : dispatch?.assignee_handle
+    const handle = dispatch?.assignee_karas_session_id ? null : dispatch?.assignee_handle
     const start: UnconfirmedWorkerStart =
       handle && isTerminalHandle(handle) && !isStructuredWorkerHandle(handle)
         ? {

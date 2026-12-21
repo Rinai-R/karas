@@ -105,13 +105,13 @@ describe('migrateUiHostScopeSshTargetId', () => {
 describe('migrateProjectGroupingOverridesSshTargetId', () => {
   it('re-keys overrides from the old target to the new one', () => {
     const overrides = {
-      [`ssh:${OLD_ID}\0/home/me/orca`]: 'separate' as const,
-      'local\0/Users/me/orca': 'repository' as const
+      [`ssh:${OLD_ID}\0/home/me/karas`]: 'separate' as const,
+      'local\0/Users/me/karas': 'repository' as const
     }
 
     expect(migrateProjectGroupingOverridesSshTargetId(overrides, OLD_ID, NEW_ID)).toEqual({
-      [`ssh:${NEW_ID}\0/home/me/orca`]: 'separate',
-      'local\0/Users/me/orca': 'repository'
+      [`ssh:${NEW_ID}\0/home/me/karas`]: 'separate',
+      'local\0/Users/me/karas': 'repository'
     })
   })
 })

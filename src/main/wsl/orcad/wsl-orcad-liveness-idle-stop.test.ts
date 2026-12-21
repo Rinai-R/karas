@@ -1,6 +1,6 @@
-// #46567: an orcad that said it stopped idle stays down under visible work; a crash still relaunches.
+// #46567: an karasd that said it stopped idle stays down under visible work; a crash still relaunches.
 import { describe, expect, it, vi } from 'vitest'
-import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { UNVERIFIABLE_KARASD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
@@ -46,8 +46,8 @@ async function exitOrcad(idleStopped: boolean) {
       }
     },
     readRunning: async () => ({ status: 'confirmed', distros: [DISTRO] }),
-    // Same distro boot; orcad's pid changes once it exits.
-    readIdentity: async () => ({ distroInstance: 'boot-1', orcad: `orcad-${pid}` }),
+    // Same distro boot; karasd's pid changes once it exits.
+    readIdentity: async () => ({ distroInstance: 'boot-1', karasd: `karasd-${pid}` }),
     openWatch: async () => ({
       signal: 'ready',
       onExit: (listener) => {
@@ -56,7 +56,7 @@ async function exitOrcad(idleStopped: boolean) {
       close: () => {},
       proving: () => true
     }),
-    collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+    collectCensus: async () => UNVERIFIABLE_KARASD_TERMINAL_CENSUS,
     wasIdleStopped: () => idleStopped,
     hasUserVisibleWork: () => true,
     deferUntilRunning: () => {},
@@ -84,8 +84,8 @@ async function exitOrcad(idleStopped: boolean) {
   return { published, launches }
 }
 
-describe('WSL liveness after orcad exits with its workspace still open', () => {
-  it('leaves an idle-stopped orcad down', async () => {
+describe('WSL liveness after karasd exits with its workspace still open', () => {
+  it('leaves an idle-stopped karasd down', async () => {
     const { published, launches } = await exitOrcad(true)
     expect(new Set(published)).toEqual(new Set(['idle']))
     expect(launches).toEqual([])

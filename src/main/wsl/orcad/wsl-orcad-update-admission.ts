@@ -1,7 +1,7 @@
 /** Reuse SSH update admission: keep newer, rolled-back or launch-rejected incumbents serving; fenced activation replans before committing. */
 import {
-  ORCAD_HOST_NEWER_DEFERRAL_CODE,
-  ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE,
+  KARASD_HOST_NEWER_DEFERRAL_CODE,
+  KARASD_UPDATE_WSL_MOVE_RUNNING_CODE,
   type WslHostDeferredUpdate,
   type WslHostPastLiveTerminals
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
@@ -24,7 +24,7 @@ import {
   type OrcadUpdateFailure,
   type OrcadUpdateFailureHost
 } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
-import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
+import { KARASD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
 import {
   orcadSlotDir,
   slotProvenStopped,
@@ -113,7 +113,7 @@ export async function admitWslOrcadUpdate(args: {
         : heldForMove
           ? {
               candidateVersion,
-              code: ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE,
+              code: KARASD_UPDATE_WSL_MOVE_RUNNING_CODE,
               reason:
                 'A project is moving to this WSL host; its server updates once the move finishes.',
               forceable: false
@@ -166,7 +166,7 @@ function skippedUpdateHint(
   return refusal
     ? {
         candidateVersion,
-        code: ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
+        code: KARASD_ACTIVATION_POLICY_REFUSED_CODE,
         reason: refusal,
         forceable: true
       }
@@ -189,23 +189,23 @@ export function wslOrcadDeferralFailure(deployed: {
   reason: string
 }): OrcadUpdateFailure | null {
   return isWaitingOrcadUpdateDeferral(deployed.code) ||
-    deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
+    deployed.code === KARASD_ACTIVATION_POLICY_REFUSED_CODE
     ? null
     : { code: deployed.code, reason: deployed.reason }
 }
 
-/** A policy refusal over a host a newer Orca runs gets its own code: an Update cannot pass it. */
+/** A policy refusal over a host a newer Karas runs gets its own code: an Update cannot pass it. */
 export async function wslOrcadDeferralCode(
   slot: OrcadSlotOptions,
   deployed: { code: string; fullVersion: string },
   appVersion: string
 ): Promise<string> {
-  if (deployed.code !== ORCAD_ACTIVATION_POLICY_REFUSED_CODE) {
+  if (deployed.code !== KARASD_ACTIVATION_POLICY_REFUSED_CODE) {
     return deployed.code
   }
   const record = await readOrcadActivationRecord(slot).catch(() => null)
   return record && refuseOrcadHostDowngrade(record, deployed.fullVersion, appVersion)
-    ? ORCAD_HOST_NEWER_DEFERRAL_CODE
+    ? KARASD_HOST_NEWER_DEFERRAL_CODE
     : deployed.code
 }
 
@@ -223,7 +223,7 @@ export async function readRestoredWslOrcadRecord(
 }
 
 /**
- * Passing live terminals stays an Update (its admission keeps refusing a newer Orca's host) and
+ * Passing live terminals stays an Update (its admission keeps refusing a newer Karas's host) and
  * passes only a counted census; only a confirmed Update anyway passes an uncounted one, and plain
  * Force defers that back to the confirm.
  */
@@ -260,7 +260,7 @@ export async function wslOrcadDeferredUpdate(
     reason: deployed.reason,
     incumbentVersion: incumbent.version,
     forceable:
-      isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
+      isForceableOrcadDeferral(deployed) || deployed.code === KARASD_ACTIVATION_POLICY_REFUSED_CODE,
     // Only a counted zero lets passing live terminals proceed; older servers report no chat count.
     ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {}),
     ...(incumbent.census?.incumbentStopped ? { incumbentStopped: true as const } : {})

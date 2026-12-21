@@ -4,7 +4,7 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '../../../../../../shared/orca-account-runtime-capabilities'
+import { KARAS_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY } from '../../../../../../shared/orca-account-runtime-capabilities'
 import type { OrcaAccountServerStatus } from '../../../../../../shared/orca-account-server-sign-in'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -116,7 +116,7 @@ export function WslHostOrcaAccountNoticeView(
     (p.updateRequired
       ? t(
           'components.settings.wslHosts.account.updateFirst',
-          'Update Orca to sign in for direct phone access.'
+          'Update Karas to sign in for direct phone access.'
         )
       : t(
           'components.settings.wslHosts.account.signedOutDetail',
@@ -132,7 +132,7 @@ export function WslHostOrcaAccountNoticeView(
       : p.updateRequired
         ? t(
             'components.settings.wslHosts.account.mobileSingleUpdateFirst',
-            'needs an Orca update for direct phone access.'
+            'needs a Karas update for direct phone access.'
           )
         : expired
           ? t(
@@ -146,7 +146,7 @@ export function WslHostOrcaAccountNoticeView(
   const mobileGroupStatus =
     cantSaveCopy ??
     (p.updateRequired
-      ? t('components.settings.wslHosts.account.mobileUpdateFirstShort', 'Update Orca first')
+      ? t('components.settings.wslHosts.account.mobileUpdateFirstShort', 'Update Karas first')
       : expired
         ? t('components.settings.wslHosts.account.mobileExpiredShort', 'Sign-in expired')
         : t('components.settings.wslHosts.account.mobileSignedOutShort', 'Signed out'))
@@ -174,7 +174,7 @@ export function WslHostOrcaAccountNoticeView(
                   ? t('components.settings.wslHosts.account.expiredHeading', 'Sign-in expired')
                   : t(
                       'components.settings.wslHosts.account.signedOutHeading',
-                      'Signed out of Orca'
+                      'Signed out of Karas'
                     )}
               </p>
               <p className="text-muted-foreground">{rowDetail}</p>
@@ -224,7 +224,7 @@ export function WslHostLiveOrcaAccountNotice(p: {
   const t = useTranslate()
   const signIn = useBotHostSignIn(p.hostId)
   const verified = useBotHostVerified(p.hostId)
-  const approves = useBotHostHas(p.hostId, ORCA_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
+  const approves = useBotHostHas(p.hostId, KARAS_ACCOUNT_APPROVE_IN_BROWSER_RUNTIME_CAPABILITY)
   return (
     <WslHostOrcaAccountNoticeView
       account={p.account}

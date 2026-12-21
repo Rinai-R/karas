@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { afterEach } from 'vitest'
 import { nodeRuntimeAsset } from '../../../../shared/node-runtime/node-runtime-pin'
 import {
-  ORCAD_MOBILE_WEB_MANIFEST,
+  KARASD_MOBILE_WEB_MANIFEST,
   orcadNodeRuntimeRelativePath
 } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
@@ -26,9 +26,9 @@ export async function createQualifiableOrcadSlot(): Promise<{
   version: string
   artifacts: string[]
 }> {
-  const userDataPath = await realpath(await mkdtemp(join(tmpdir(), 'orcad-qualify-')))
+  const userDataPath = await realpath(await mkdtemp(join(tmpdir(), 'karasd-qualify-')))
   roots.push(userDataPath)
-  const slotDir = join(userDataPath, '.orca-remote', 'orcad-0.1.0+aaaaaaaaaaaa')
+  const slotDir = join(userDataPath, '.karas-remote', 'karasd-0.1.0+aaaaaaaaaaaa')
   const digest = nodeRuntimeAsset(TARGET)!.executableSha256
   const write = async (filename: string, contents: string): Promise<void> => {
     await mkdir(dirname(join(slotDir, filename)), { recursive: true })
@@ -36,7 +36,7 @@ export async function createQualifiableOrcadSlot(): Promise<{
   }
   await write('.server-target', `${TARGET}\n`)
   await write('.runtime-node', `${digest}\n`)
-  await write(ORCAD_MOBILE_WEB_MANIFEST, JSON.stringify({ assets: [{ path: 'index.html' }] }))
+  await write(KARASD_MOBILE_WEB_MANIFEST, JSON.stringify({ assets: [{ path: 'index.html' }] }))
   const artifacts = await listOrcadArtifactFilenames(slotDir)
   for (const filename of artifacts) {
     if (!existsSync(join(slotDir, filename))) {

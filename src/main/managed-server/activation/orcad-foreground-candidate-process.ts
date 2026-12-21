@@ -12,7 +12,7 @@ import {
   START_TIME_TOLERANCE_MS,
   startTimesWithinTolerance
 } from '../../daemon/endpoint/identity/daemon-process-start-time'
-import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
+import { KARASD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { parseOrcadInstanceLockRecord } from '../../orcad/instance-lock/orcad-instance-lock-record'
 import type { OrcadRecordedIdentity } from '../../orcad/instance-lock/orcad-process-start-time'
 
@@ -84,7 +84,7 @@ export async function orcadCandidateWasLastOwner(
   candidate: OrcadCandidateProcess
 ): Promise<boolean> {
   const lock = parseOrcadInstanceLockRecord(
-    await readFile(join(dataRoot, ORCAD_LOCK_FILE_NAME), 'utf8').catch(() => '')
+    await readFile(join(dataRoot, KARASD_LOCK_FILE_NAME), 'utf8').catch(() => '')
   )
   return lock !== null && lock.pid === candidate.pid && sameProcess(lock, candidate)
 }

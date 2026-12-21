@@ -5,12 +5,12 @@ import { readCallerStoreInstallationId } from '../../hosts/platform-probe/host-d
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-types'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { KARAS_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { resolveDispatchCallerWorktreeId } from '../../rpc/methods/orchestration/orchestration-caller-workspace'
 
 const sessionIdOf = (from: string): string | undefined =>
-  from.startsWith(ORCA_SESSION_ADDRESS_PREFIX)
-    ? from.slice(ORCA_SESSION_ADDRESS_PREFIX.length)
+  from.startsWith(KARAS_SESSION_ADDRESS_PREFIX)
+    ? from.slice(KARAS_SESSION_ADDRESS_PREFIX.length)
     : undefined
 
 /** Durable `botOwner` for the actor on this machine starting a worker on a paired server. */

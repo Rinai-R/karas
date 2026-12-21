@@ -1,10 +1,10 @@
 {
-  "name": "orca-agent-plugins",
-  "owner": { "name": "Orca" },
-  "description": "Repository-local plugins for coding agents working in Orca",
+  "name": "karas-agent-plugins",
+  "owner": { "name": "Karas" },
+  "description": "Repository-local plugins for coding agents working in Karas",
   "plugins": [
     {
-      "name": "orca-typescript",
+      "name": "karas-typescript",
       "source": "./orca-typescript",
       "description": "TypeScript 7 diagnostics and code navigation from the repo's own compiler"
     }

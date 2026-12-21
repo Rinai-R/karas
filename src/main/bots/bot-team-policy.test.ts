@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { BotsDisabledError } from '../../shared/bots-switch'
 import {
   initializeActiveTeamProfile,
@@ -14,7 +14,7 @@ import {
   botsBlockedByTeam
 } from './bot-team-policy'
 
-const ROOT = '/orca-bots-policy-test'
+const ROOT = '/karas-bots-policy-test'
 
 function setTeamBotsFlag(allowed: boolean | undefined): void {
   const cloud = {
@@ -34,7 +34,7 @@ function setTeamBotsFlag(allowed: boolean | undefined): void {
     capabilities: {
       flags: {
         team_settings: true,
-        ...(allowed === undefined ? {} : { [ORCA_CLOUD_TEAM_POLICY_FLAGS.bots]: allowed })
+        ...(allowed === undefined ? {} : { [KARAS_CLOUD_TEAM_POLICY_FLAGS.bots]: allowed })
       },
       teamPolicy: { orgIds: ['org_1'] },
       refreshedAt: 1

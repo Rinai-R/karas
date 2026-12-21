@@ -38,7 +38,7 @@ function formatAuthStatusError(err: unknown): string {
   return (
     readIpcErrorDetail(err) ??
     translate(
-      'auto.store.slices.orca.profiles.authStatusFailed',
+      'auto.store.slices.karas.profiles.authStatusFailed',
       'Could not verify your organization sign-in status.'
     )
   )
@@ -74,7 +74,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
         orcaProfilesLoading: false
       })
     } catch (err) {
-      console.error('Failed to fetch Orca profiles:', err)
+      console.error('Failed to fetch Karas profiles:', err)
       set({
         orcaProfilesLoading: false,
         ...(get().orcaProfileAuthStatus === null
@@ -90,7 +90,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       set({ orcaProfileAuthStatus: authStatus, orcaProfileAuthStatusError: null })
       return authStatus
     } catch (err) {
-      console.error('Failed to fetch Orca profile auth status:', err)
+      console.error('Failed to fetch Karas profile auth status:', err)
       set({ orcaProfileAuthStatusError: formatAuthStatusError(err) })
       return null
     }
@@ -106,9 +106,9 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       void get().fetchOrcaProfileAuthStatus()
       return state.profile
     } catch (err) {
-      console.error('Failed to create Orca profile:', err)
+      console.error('Failed to create Karas profile:', err)
       toast.error(
-        translate('auto.store.slices.orca.profiles.612f7f6861', 'Failed to create profile'),
+        translate('auto.store.slices.karas.profiles.612f7f6861', 'Failed to create profile'),
         {
           description: readIpcErrorDetail(err) ?? String(err)
         }
@@ -132,10 +132,10 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       }
       return result
     } catch (err) {
-      console.error('Failed to switch Orca profile:', err)
+      console.error('Failed to switch Karas profile:', err)
       set({ orcaProfileSwitching: false })
       toast.error(
-        translate('auto.store.slices.orca.profiles.7d4bc516ee', 'Failed to switch profile'),
+        translate('auto.store.slices.karas.profiles.7d4bc516ee', 'Failed to switch profile'),
         {
           description: readIpcErrorDetail(err) ?? String(err)
         }
@@ -150,7 +150,7 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       if (result.status === 'duplicate-target') {
         toast.error(
           translate(
-            'auto.store.slices.orca.profiles.f518e89aa5',
+            'auto.store.slices.karas.profiles.f518e89aa5',
             'Project already exists in that profile'
           )
         )
@@ -160,9 +160,9 @@ export const createOrcaProfilesSlice: StateCreator<AppState, [], [], OrcaProfile
       }
       return result
     } catch (err) {
-      console.error('Failed to transfer Orca profile project:', err)
+      console.error('Failed to transfer Karas profile project:', err)
       toast.error(
-        translate('auto.store.slices.orca.profiles.f03ae7f27b', 'Failed to transfer project'),
+        translate('auto.store.slices.karas.profiles.f03ae7f27b', 'Failed to transfer project'),
         {
           description: readIpcErrorDetail(err) ?? String(err)
         }

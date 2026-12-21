@@ -54,7 +54,7 @@ export type LegacyRelayBridgeHost = {
   onReplay: (ptyId: string, replay: string) => void
   onExit: (ptyId: string, code: number) => void
   report: (targetId: string, phase: ReportPhase, terminals: number) => void
-  /** Absent: relay-era `orca` commands are refused, as before this host served them. */
+  /** Absent: relay-era `karas` commands are refused, as before this host served them. */
   remoteCli?: {
     runtime: () => OrcaRuntimeService | null
     /** The per-host browser-control switch (DESKTOP_BROWSER_BRIDGE_SETTING_LABEL). */
@@ -105,7 +105,7 @@ function bridgeFor(targetId: string): LegacyRelayTargetBridge | null {
     return existing ?? null
   }
   const installed = host
-  const clientInstanceId = `orca-legacy-relay-bridge:${targetId}`
+  const clientInstanceId = `karas-legacy-relay-bridge:${targetId}`
   const connection = (): SshConnection => {
     const conn = installed.connection(targetId)
     if (!conn) {

@@ -222,7 +222,7 @@ function makeSessionWithTerminal(
 describe('PR 4: pure-client runtime:* freeze, cache exclusion, and display-only last-seen store', () => {
   const tempDirs: string[] = []
   const makeTempDir = (): string => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-pr4-last-seen-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-pr4-last-seen-'))
     tempDirs.push(dir)
     return dir
   }

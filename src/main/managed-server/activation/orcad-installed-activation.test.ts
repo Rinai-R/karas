@@ -21,7 +21,7 @@ import { FakeOrcadHost } from './orcad-activation-host-test-harness'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
-import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
+import { KARASD_INSTALL_MODEL } from '../install/remote-install-model'
 import { NODE_RUNTIME_PIN } from '../../../shared/node-runtime/node-runtime-pin'
 
 // The preflight artifactVersion schema demands 12 hex digits, unlike the harness's short versions.
@@ -37,10 +37,10 @@ afterEach(() => {
 })
 
 /** A bundle with no launcher artifact at all (`.version` only): since #54890 a standalone Bun
- * bundle's compiled `orcad` binary proves its identity, so only a bundle missing every launcher
+ * bundle's compiled `karasd` binary proves its identity, so only a bundle missing every launcher
  * candidate is unreadable. */
 function launcherlessBundleDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'orcad-launcherless-bundle-'))
+  const dir = mkdtempSync(join(tmpdir(), 'karasd-launcherless-bundle-'))
   dirs.push(dir)
   writeFileSync(join(dir, '.version'), `${CANDIDATE}\n`)
   return dir
@@ -58,12 +58,12 @@ function servingHost(): FakeOrcadHost {
 
 function scriptHost(host: FakeOrcadHost): void {
   remote.exec = (command: string): string => {
-    if (command.includes('--orcad-profile-state-preflight')) {
+    if (command.includes('--karasd-profile-state-preflight')) {
       const nonce = /[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}/.exec(
         command
       )?.[0]
       return JSON.stringify({
-        type: 'orca_profile_state_ready',
+        type: 'karas_profile_state_ready',
         nonce,
         runtime: 'node',
         runtimeVersion: NODE_RUNTIME_PIN.version,
@@ -77,7 +77,7 @@ function scriptHost(host: FakeOrcadHost): void {
 }
 
 // STA-21755: hashing the candidate used to run after the incumbent stop and throw on a
-// launcher-less bundle, stranding the host with no serving orcad until separate recovery.
+// launcher-less bundle, stranding the host with no serving karasd until separate recovery.
 describe('activating a bundle whose build identity is unreadable', () => {
   it('refuses before the incumbent is stopped', async () => {
     const host = servingHost()
@@ -96,7 +96,7 @@ describe('activating a bundle whose build identity is unreadable', () => {
         remoteHome: '/home/u',
         localOrcadDir: launcherlessBundleDir(),
         nodePath: '/usr/bin/node',
-        userDataDir: '/home/u/.orca',
+        userDataDir: '/home/u/.karas',
         bindHost: '127.0.0.1',
         port: 7777,
         census,
@@ -105,12 +105,12 @@ describe('activating a bundle whose build identity is unreadable', () => {
         now: () => new Date('2026-02-02T00:00:00.000Z')
       },
       CANDIDATE,
-      computeRemoteInstallDir(ORCAD_INSTALL_MODEL, '/home/u', CANDIDATE),
+      computeRemoteInstallDir(KARASD_INSTALL_MODEL, '/home/u', CANDIDATE),
       { retainOnError: () => {}, retain: () => {}, recovered: () => {} }
     )
     expect(result).toMatchObject({
       outcome: 'installed-not-activated',
-      code: 'orcad_candidate_identity_unreadable',
+      code: 'karasd_candidate_identity_unreadable',
       startCheckFailed: true
     })
     // The incumbent was never signaled and still serves.

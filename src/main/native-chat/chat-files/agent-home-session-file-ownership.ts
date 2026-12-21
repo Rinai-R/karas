@@ -1,10 +1,10 @@
-// Ownership classification for Orca-written per-chat session files inside agent homes.
+// Ownership classification for Karas-written per-chat session files inside agent homes.
 
 import { constants } from 'node:fs'
 import { lstat, open } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
 import {
-  ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
+  KARAS_AGENT_SESSION_TOOL_TOKEN_ENV,
   SHARED_TOOL_PROCESS_BOT_FIELD,
   SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -61,7 +61,7 @@ function parseOrcaSessionObject(text: string): Record<string, string | null> | n
       if (
         (k !== SHARED_TOOL_PROCESS_BOT_FIELD &&
           k !== SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD &&
-          !k.startsWith('ORCA_')) ||
+          !k.startsWith('KARAS_')) ||
         (typeof v !== 'string' && v !== null)
       ) {
         return null
@@ -92,8 +92,8 @@ export async function isRemovableOrcaSessionFile(
       return nowMs - file.mtimeMs >= CLOSED_BOT_MARK_MS
     }
   }
-  const fileUserData = record.ORCA_USER_DATA_PATH
-  const rawToken = record[ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]
+  const fileUserData = record.KARAS_USER_DATA_PATH
+  const rawToken = record[KARAS_AGENT_SESSION_TOOL_TOKEN_ENV]
   return (
     typeof fileUserData === 'string' &&
     fileUserData.trim().length > 0 &&

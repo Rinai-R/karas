@@ -1,5 +1,5 @@
-/** orcad prints this before a startup error, so clients can read its verdict from orcad.log. */
-export const ORCAD_STARTUP_FAILURE_PREFIX = 'orcad: failed to start:'
+/** karasd prints this before a startup error, so clients can read its verdict from karasd.log. */
+export const KARASD_STARTUP_FAILURE_PREFIX = 'karasd: failed to start:'
 
 // Bounded so a hostile log tail cannot backtrack quadratically.
 const HELD_DATA_ROOT_OWNER =
@@ -10,15 +10,15 @@ export type HeldDataRootOwner = {
   startedAt: string | null
 }
 
-/** The pid and acquiredAt timestamp orcad named when the log's last startup failure refused a held data root. */
+/** The pid and acquiredAt timestamp karasd named when the log's last startup failure refused a held data root. */
 export function heldDataRootOwnerFromOrcadLog(log: string): HeldDataRootOwner | null {
-  const last = log.lastIndexOf(ORCAD_STARTUP_FAILURE_PREFIX)
+  const last = log.lastIndexOf(KARASD_STARTUP_FAILURE_PREFIX)
   if (last === -1) {
     return null
   }
   const failure = log.slice(last)
   // Node prints the refusal's own `code` property after its stack; transient lock_held races name no owner.
-  if (!failure.includes("code: 'orcad_instance_lock_held'")) {
+  if (!failure.includes("code: 'karasd_instance_lock_held'")) {
     return null
   }
   const match = HELD_DATA_ROOT_OWNER.exec(failure)

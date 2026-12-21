@@ -44,8 +44,8 @@ export function handOverCoordinatorChatRuns(
       db.db
         .prepare(
           `UPDATE runs
-           SET coordinator_handle = NULL, coordinator_pane_key = NULL, coordinator_orca_session_id = ?,
-               coordinator_orca_session_id_generation = consumer_generation + 1,
+           SET coordinator_handle = NULL, coordinator_pane_key = NULL, coordinator_karas_session_id = ?,
+               coordinator_karas_session_id_generation = consumer_generation + 1,
                consumer_generation = consumer_generation + 1,
                updated_at = datetime('now')
            WHERE id = ?`

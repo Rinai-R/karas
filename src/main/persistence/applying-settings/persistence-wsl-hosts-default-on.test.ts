@@ -35,7 +35,7 @@ function writeProfileSettings(settings: Record<string, unknown>): void {
 
 describe('WSL hosts default-on rollout', () => {
   beforeEach(() => {
-    testState.dir = mkdtempSync(join(tmpdir(), 'orca-wsl-hosts-default-'))
+    testState.dir = mkdtempSync(join(tmpdir(), 'karas-wsl-hosts-default-'))
   })
 
   afterEach(async () => {

@@ -34,7 +34,7 @@ export const getWindowGlassEntries = createLocalizedCatalog((): SettingsSearchEn
     title: translate('settings.windowGlass.backgroundOpacity', 'Window background opacity'),
     description: translate(
       'settings.windowGlass.backgroundOpacityDescription',
-      'Controls translucency for chat, terminals, and the window canvas. Lower values reveal the desktop or blur behind Orca.'
+      'Controls translucency for chat, terminals, and the window canvas. Lower values reveal the desktop or blur behind Karas.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.46d99ef4bb', 'opacity'),

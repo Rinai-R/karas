@@ -13,9 +13,9 @@ import {
 import { structuredWorkerProcessIncarnation } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { createWorkerReleaseFixture } from './worker-release.test-fixture'
 
-const NO_ORIGINAL = mkdtempSync(join(tmpdir(), 'orca-release-no-original-'))
-// An older Orca's journal whose absorb failed: the next launch retries it.
-const UNABSORBED_ORIGINAL = mkdtempSync(join(tmpdir(), 'orca-release-original-'))
+const NO_ORIGINAL = mkdtempSync(join(tmpdir(), 'karas-release-no-original-'))
+// An older Karas's journal whose absorb failed: the next launch retries it.
+const UNABSORBED_ORIGINAL = mkdtempSync(join(tmpdir(), 'karas-release-original-'))
 writeFileSync(journalDatabasePath(UNABSORBED_ORIGINAL), '')
 
 // The host is process-wide: a shared test runner must not hand this partial one to the next file.
@@ -118,7 +118,7 @@ describe('releasing a settled chat worker whose chat record is gone', () => {
     })
   })
 
-  it('stays unresolved while an older Orca journal may still add the chat on a later launch', async () => {
+  it('stays unresolved while an older Karas journal may still add the chat on a later launch', async () => {
     const { db, call, dispatchId, resourceId, loadRecords } = settledChatWorkerWithoutRecord()
     loadRecords({ olderOrcaChatsUnabsorbed: true })
 

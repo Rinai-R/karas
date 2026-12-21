@@ -31,13 +31,13 @@ import { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { connectPhone, pair, TARGET } from './mobile-desktop-relay-phone.test-fixture'
 
-// The host is this desktop's own WSL orcad, so it mints the client's runtime child.
+// The host is this desktop's own WSL karasd, so it mints the client's runtime child.
 vi.mock('../rpc/server/pairing/wsl-orcad-runtime-children', () => ({
   hostsRuntimeChildren: () => true
 }))
 
 // The relaying desktop names its installation from userData when it syncs delegated devices.
-const userData = mkdtempSync(join(tmpdir(), 'orca-relayed-lanes-app-'))
+const userData = mkdtempSync(join(tmpdir(), 'karas-relayed-lanes-app-'))
 setAppEnvironment({
   getPath: () => userData,
   getAppPath: () => userData,
@@ -93,7 +93,7 @@ describe('relayed binary lanes: client -> desktop -> WSL host', () => {
   async function startServer() {
     const server = new OrcaRuntimeRpcServer({
       runtime: new OrcaRuntimeService(),
-      userDataPath: mkdtempSync(join(tmpdir(), 'orca-relayed-lanes-')),
+      userDataPath: mkdtempSync(join(tmpdir(), 'karas-relayed-lanes-')),
       methods: [
         ...STATUS_METHODS,
         ...PAIRING_METHODS,

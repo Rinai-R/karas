@@ -68,7 +68,7 @@ export async function resolveStructuredSessionOpenSource(
         ? source
         : source.fallback
   const address =
-    source.kind === 'sender' ? source.party.address : `orca_session_id:${seed?.sessionId}`
+    source.kind === 'sender' ? source.party.address : `karas_session_id:${seed?.sessionId}`
   let found: Located
   try {
     found = await locate(address, source.kind === 'sender' ? source.messageIds : [])

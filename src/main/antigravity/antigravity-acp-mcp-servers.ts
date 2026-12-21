@@ -1,6 +1,6 @@
-// Scopes Orca-delivered Antigravity ACP MCP servers to unique names per bot/config so concurrent
+// Scopes Karas-delivered Antigravity ACP MCP servers to unique names per bot/config so concurrent
 // sessions on the shared `agy acp` process never collide on un-suffixed global names, and wraps
-// direct stdio servers behind `orca mcp stdio-bridge` so Windows `.cmd` and Unix launchers stay safe.
+// direct stdio servers behind `karas mcp stdio-bridge` so Windows `.cmd` and Unix launchers stay safe.
 import { createHash } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
@@ -11,7 +11,7 @@ import { relayToolPath } from '../bots/tool-relay/bot-tool-relay-grants'
 import { isStdioMcpServer } from '../acp/launch/acp-mcp-server'
 
 const STDIO_BRIDGE_ARGS = ['mcp', 'stdio-bridge'] as const
-const MCP_STDIO_TARGET_ENV = 'ORCA_MCP_STDIO_TARGET'
+const MCP_STDIO_TARGET_ENV = 'KARAS_MCP_STDIO_TARGET'
 /** Keep each env entry well below Linux's 128 KiB `MAX_ARG_STRLEN` (and cmd.exe's 8,191-char limit). */
 const MAX_ENV_CHUNK_BYTES = 64 * 1024
 const MAX_CMD_ENV_CHUNK_BYTES = 4_096
@@ -139,7 +139,7 @@ export function scopeAntigravityAcpMcpServers(
   }))
 }
 
-/** Scopes all Antigravity ACP MCP servers and wraps stdio entries behind `orca mcp stdio-bridge`. */
+/** Scopes all Antigravity ACP MCP servers and wraps stdio entries behind `karas mcp stdio-bridge`. */
 export async function wrapAntigravityAcpMcpServers(
   agent: string,
   servers: readonly McpServer[],

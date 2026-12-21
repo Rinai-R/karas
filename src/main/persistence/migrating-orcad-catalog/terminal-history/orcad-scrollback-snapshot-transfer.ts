@@ -36,7 +36,7 @@ export function stageOrcadMigrationSnapshotChunk(args: {
   const manifest = requireStagedOrcadMigrationManifest(
     args.stagedManifest,
     args.request,
-    'orcad_migration_snapshot_catalog_not_staged'
+    'karasd_migration_snapshot_catalog_not_staged'
   )
   const descriptor = requireDescriptor(manifest, args.request.ref)
   const bytes = decodeOrcadMigrationSnapshotChunk(args.request.bytesBase64)
@@ -83,17 +83,17 @@ export function assertOrcadMigrationSnapshotsReady(
   for (const upload of inspectOrcadMigrationSnapshotUploads(manifest, storage) ?? []) {
     const finalStatus = inspectFinalSnapshot(storage, upload)
     if (finalStatus === 'conflict') {
-      throw new Error(`orcad_migration_snapshot_destination_conflict:${upload.ref}`)
+      throw new Error(`karasd_migration_snapshot_destination_conflict:${upload.ref}`)
     }
     if (upload.receivedBytes !== upload.byteLength) {
-      throw new Error(`orcad_migration_snapshot_incomplete:${upload.ref}`)
+      throw new Error(`karasd_migration_snapshot_incomplete:${upload.ref}`)
     }
     const path =
       finalStatus === 'matching'
         ? getTerminalScrollbackSnapshotPath(upload.ref, storage)
         : stagedSnapshotPath(storage, manifest, upload)
     if (!path || !orcadMigrationFileMatches(path, upload)) {
-      throw new Error(`orcad_migration_snapshot_digest_mismatch:${upload.ref}`)
+      throw new Error(`karasd_migration_snapshot_digest_mismatch:${upload.ref}`)
     }
   }
 }
@@ -109,13 +109,13 @@ export function commitOrcadMigrationSnapshots(
   for (const descriptor of snapshots) {
     const finalPath = getTerminalScrollbackSnapshotPath(descriptor.ref, storage)
     if (!finalPath) {
-      throw new Error('orcad_migration_snapshot_ref_invalid')
+      throw new Error('karasd_migration_snapshot_ref_invalid')
     }
     linkOrcadMigrationStagedFile({
       stagedPath: stagedSnapshotPath(storage, manifest, descriptor),
       finalPath,
       expected: descriptor,
-      conflictError: `orcad_migration_snapshot_destination_conflict:${descriptor.ref}`
+      conflictError: `karasd_migration_snapshot_destination_conflict:${descriptor.ref}`
     })
   }
   syncDirectoryDurablySync(root)
@@ -144,7 +144,7 @@ function requireDescriptor(
     (entry) => entry.ref === ref
   )
   if (!descriptor) {
-    throw new Error('orcad_migration_snapshot_unknown')
+    throw new Error('karasd_migration_snapshot_unknown')
   }
   return descriptor
 }

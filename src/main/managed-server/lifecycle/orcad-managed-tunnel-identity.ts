@@ -4,7 +4,7 @@ import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { KARASD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
@@ -28,13 +28,13 @@ export type OrcadTunnelIdentity =
   /** `sealed`: the pinned key's handshake itself refused (close 4001/4003), not a guess from an odd answer. */
   | { verdict: 'foreign' | 'unreachable' | 'unpaired'; detail: string; sealed?: true }
 
-export const ORCAD_IDENTITY_MISMATCH_CODE = 'orcad_identity_mismatch'
+export const KARASD_IDENTITY_MISMATCH_CODE = 'karasd_identity_mismatch'
 
 /** `foreign-port`: another process answered; `replaced-server`: the host's own slot serves another key. */
 export type OrcadIdentityMismatchKind = 'foreign-port' | 'replaced-server'
 
 export class OrcadManagedIdentityError extends Error {
-  readonly code = ORCAD_IDENTITY_MISMATCH_CODE
+  readonly code = KARASD_IDENTITY_MISMATCH_CODE
   private constructor(
     readonly kind: OrcadIdentityMismatchKind,
     explanation: string,
@@ -44,7 +44,7 @@ export class OrcadManagedIdentityError extends Error {
     /** A pinned WSL host's server now holds another key; already WSL-worded, never wrapped twice. */
     readonly wslHostKeyChanged = false
   ) {
-    super(`${ORCAD_IDENTITY_MISMATCH_CODE}: ${explanation}: ${detail}`)
+    super(`${KARASD_IDENTITY_MISMATCH_CODE}: ${explanation}: ${detail}`)
     this.name = 'OrcadManagedIdentityError'
   }
 
@@ -55,8 +55,8 @@ export class OrcadManagedIdentityError extends Error {
   ): OrcadManagedIdentityError {
     return new OrcadManagedIdentityError(
       'foreign-port',
-      `the server on remote port ${remotePort} is not this host’s Orca server ` +
-        '(another Orca may be using that port)',
+      `the server on remote port ${remotePort} is not this host’s Karas server ` +
+        '(another Karas may be using that port)',
       detail,
       sealed
     )
@@ -72,11 +72,11 @@ export class OrcadManagedIdentityError extends Error {
     const selector = quotePosixShellUnlessPlain(environment.id)
     return new OrcadManagedIdentityError(
       'replaced-server',
-      `${environmentName} is not the Orca server this desktop paired with (Orca now connects ` +
+      `${environmentName} is not the Karas server this desktop paired with (Karas now connects ` +
         'to the host as a different SSH user, or the server was reinstalled), so reconnecting ' +
         `won’t restore access. To pair with the host’s current server, open the ⋯ menu on ` +
-        `${environmentName} in Settings › Remote Orca Servers and choose Forget… (or run ` +
-        `\`orca environment forget --environment ${selector} --yes\`), then click ` +
+        `${environmentName} in Settings › Remote Karas Servers and choose Forget… (or run ` +
+        `\`karas environment forget --environment ${selector} --yes\`), then click ` +
         'Connect on the SSH host',
       detail
     )
@@ -90,7 +90,7 @@ export class OrcadManagedIdentityError extends Error {
     if (refused.wslHostKeyChanged) {
       return refused
     }
-    const detail = refused.message.replace(`${ORCAD_IDENTITY_MISMATCH_CODE}: `, '')
+    const detail = refused.message.replace(`${KARASD_IDENTITY_MISMATCH_CODE}: `, '')
     return new OrcadManagedIdentityError(
       refused.kind,
       wslHostServerExplanation(distro),
@@ -113,7 +113,7 @@ export class OrcadManagedIdentityError extends Error {
 
 function wslHostServerExplanation(distro: string): string {
   return (
-    `the Orca server in ${distro} is not the one this desktop paired with (it was ` +
+    `the Karas server in ${distro} is not the one this desktop paired with (it was ` +
     'reinstalled or its identity was reset), so reconnecting won’t restore access. Remove ' +
     'the WSL host and add it again'
   )
@@ -132,13 +132,13 @@ export function managedOrcadRefusalNeedingUserCode(error: unknown): string | nul
   return error instanceof OrcadManagedPairingRepairFailedError ? 'unauthorized' : null
 }
 
-export const ORCAD_PAIRING_REJECTED_CODE = 'orcad_pairing_rejected'
+export const KARASD_PAIRING_REJECTED_CODE = 'karasd_pairing_rejected'
 
 export class OrcadManagedPairingRejectedError extends Error {
-  readonly code = ORCAD_PAIRING_REJECTED_CODE
+  readonly code = KARASD_PAIRING_REJECTED_CODE
   constructor(detail: string) {
     super(
-      `${ORCAD_PAIRING_REJECTED_CODE}: this host’s Orca server no longer accepts ` +
+      `${KARASD_PAIRING_REJECTED_CODE}: this host’s Karas server no longer accepts ` +
         `this desktop's pairing (its saved devices were reset, or this desktop was removed ` +
         `there), so reconnecting alone won't restore access: ${detail}`
     )
@@ -208,10 +208,10 @@ export function deployedOrcadTunnelChecks(
   let readiness = initial
   return {
     readiness: () => readiness,
-    remotePort: orcadBoundPort(initial) ?? ORCAD_MANAGED_REMOTE_PORT,
+    remotePort: orcadBoundPort(initial) ?? KARASD_MANAGED_REMOTE_PORT,
     rereadRemotePort: async () => {
       readiness = await rereadReadiness()
-      return orcadBoundPort(readiness) ?? ORCAD_MANAGED_REMOTE_PORT
+      return orcadBoundPort(readiness) ?? KARASD_MANAGED_REMOTE_PORT
     },
     verify: async (localPort: number): Promise<OrcadTunnelIdentity> => {
       const pairing = parsePairingCode(tunneledOrcadPairingCode(readiness, localPort))
@@ -219,7 +219,7 @@ export function deployedOrcadTunnelChecks(
         ? verifyOrcadPairingIdentity(pairedRuntimeConnectionFromOffer(pairing), {
             runtimeId: readiness.runtimeId || null
           })
-        : { verdict: 'foreign', detail: 'This host’s Orca server published an invalid pairing.' }
+        : { verdict: 'foreign', detail: 'This host’s Karas server published an invalid pairing.' }
     }
   }
 }

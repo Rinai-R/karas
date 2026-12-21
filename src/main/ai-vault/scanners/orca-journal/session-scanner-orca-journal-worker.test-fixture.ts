@@ -14,9 +14,9 @@ export function realOrcaJournalWorker(actual: typeof OrcaJournalWorker): typeof 
     client ??= new actual.OrcaJournalSqliteWorkerClient({
       workerFactory: () =>
         spawnWorkerThread(`require(${JSON.stringify(loader)}); require(${JSON.stringify(entry)})`, {
-          name: 'orca-foreign-sqlite-reader',
+          name: 'karas-foreign-sqlite-reader',
           eval: true,
-          execArgv: ['--conditions=orca-source']
+          execArgv: ['--conditions=karas-source']
         })
     })
     return client

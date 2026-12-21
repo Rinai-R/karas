@@ -109,9 +109,9 @@ export async function activateBackendRuntime(
 
   const runtimeUserDataPath = getAppEnvironment().getPath('userData')
   const { startEventLoopDelayProbe } = await import('../diagnostics/event-loop-delay-probe')
-  startEventLoopDelayProbe('orcad', runtimeUserDataPath)
+  startEventLoopDelayProbe('karasd', runtimeUserDataPath)
   await timed('cli-launcher', () => host.prepareCliLauncher()).catch((error: unknown) => {
-    console.warn('[orcad] Could not prepare the profile CLI launcher', error)
+    console.warn('[karasd] Could not prepare the profile CLI launcher', error)
   })
   const idleExitStartup = beginOrcadIdleExit(runtimeUserDataPath)
   const { applyOrcadSessionScannerIdleTimeout } =
@@ -309,7 +309,7 @@ export async function activateBackendRuntime(
   connector.connect()
   relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)
-  console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  console.error(`[karasd] ${describeOrcadBindExposure(bindHost)}`)
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,

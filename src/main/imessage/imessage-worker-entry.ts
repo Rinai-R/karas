@@ -15,7 +15,7 @@ if (!port || typeof userData !== 'string') {
   throw new Error('IMESSAGE_INVALID_WORKER')
 }
 
-installWorkerSendLedger('orca-imessage')
+installWorkerSendLedger('karas-imessage')
 function start(directory: string) {
   const home = userInfo().homedir
   const lock = lockLogin(directory, home)

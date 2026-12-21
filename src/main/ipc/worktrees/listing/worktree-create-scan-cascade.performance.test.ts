@@ -1,5 +1,5 @@
 // Perf contracts from the internal desktop-catalog storm report, following #55593's shared catalog
-// owner and #56368: an Orca create's trailing watcher echoes (the .git watcher mid-add and at add
+// owner and #56368: a Karas create's trailing watcher echoes (the .git watcher mid-add and at add
 // end, then the base marker poller a poll later) collapse into one `git worktree list`, plus one for
 // the create's own immediate notice; a prepared burst's rearm joins that release; workspace-cleanup
 // listings share the sidebar's owner instead of running their own.
@@ -83,7 +83,7 @@ async function git(args: string[], cwd: string): Promise<void> {
 
 beforeEach(async () => {
   setWorktreeCatalogRouteResolver(null)
-  scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'orca-create-cascade-')))
+  scratchDir = await realpath(await mkdtemp(join(tmpdir(), 'karas-create-cascade-')))
   const repoPath = join(scratchDir, 'repo')
   await mkdir(repoPath, { recursive: true })
   await git(['init', '-q', '-b', 'main'], repoPath)
@@ -197,7 +197,7 @@ function rendererHarness() {
   }
 }
 
-it('lists once per Orca create while watcher echoes of the add arrive', async () => {
+it('lists once per Karas create while watcher echoes of the add arrive', async () => {
   const { gitCommon, notice, settle, rendererLists } = rendererHarness()
   await listDetectedGitWorktrees(store, repo)
   const before = worktreeListRuns.count
@@ -310,7 +310,7 @@ async function listedPreparations(): Promise<number> {
   const { stdout } = await execFileAsync('git', ['worktree', 'list', '--porcelain'], {
     cwd: repo.path
   })
-  return stdout.match(/^locked orca-create-preparation/gm)?.length ?? 0
+  return stdout.match(/^locked karas-create-preparation/gm)?.length ?? 0
 }
 
 async function preparedDesktopCreate(name: string, harness: ReturnType<typeof rendererHarness>) {
@@ -370,7 +370,7 @@ it('lists once for a prepared create, and a burst rearm joins its echoes', async
   expect(worktreeListRuns.count - burst).toBe(3)
 })
 
-it('delivers an external add that lands among the echoes of an Orca create', async () => {
+it('delivers an external add that lands among the echoes of a Karas create', async () => {
   const { gitCommon, notice, settle, rendererLists } = rendererHarness()
   await listDetectedGitWorktrees(store, repo)
   await runOrcaWorktreeMutation(repo.id, () =>

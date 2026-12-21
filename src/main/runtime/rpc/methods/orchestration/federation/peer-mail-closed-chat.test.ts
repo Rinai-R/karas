@@ -19,7 +19,7 @@ let db: OrchestrationDb
 let runtime: OrcaRuntimeService
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), 'orca-peer-closed-chat-'))
+  dir = mkdtempSync(join(tmpdir(), 'karas-peer-closed-chat-'))
   db = new OrchestrationDb(join(dir, 'b.db'))
   runtime = new OrcaRuntimeService(null)
   runtime.setOrchestrationDb(db)
@@ -69,7 +69,7 @@ it("takes a room's question for a bot's closed chat in its Home Chat, not in the
   )
   expect(delivered).toMatchObject({ ok: true })
   expect(db.getUnreadMessages(`run:${run.id}`)).toEqual([])
-  expect(db.getUnreadMessages(`orca_session_id:${HOME}`)).toMatchObject([
+  expect(db.getUnreadMessages(`karas_session_id:${HOME}`)).toMatchObject([
     { id: 'msg_bbbbbbbbbbbb' }
   ])
 })
@@ -101,7 +101,7 @@ it('does not divert homeOnceClosed mail to Home Chat when the chat record is mis
     }
   )
   expect(delivered).toMatchObject({ ok: false })
-  expect(db.getUnreadMessages(`orca_session_id:${HOME}`)).toEqual([])
+  expect(db.getUnreadMessages(`karas_session_id:${HOME}`)).toEqual([])
 })
 
 it('does not divert homeOnceClosed mail to Home Chat when lineage is unverifiable', async () => {
@@ -148,5 +148,5 @@ it('does not divert homeOnceClosed mail to Home Chat when lineage is unverifiabl
     }
   )
   expect(delivered).toMatchObject({ ok: false })
-  expect(db.getUnreadMessages(`orca_session_id:${HOME}`)).toEqual([])
+  expect(db.getUnreadMessages(`karas_session_id:${HOME}`)).toEqual([])
 })

@@ -8,7 +8,7 @@ import {
   NEW,
   OLD
 } from '../activation/orcad-activation-host-test-harness'
-import { CURRENT_ORCAD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
+import { CURRENT_KARASD_DAEMON_PROTOCOL } from '../activation/orcad-daemon-protocol-crossing'
 import { parseOrcadActivationTransaction } from '../activation/orcad-activation-transaction'
 import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
@@ -50,7 +50,7 @@ const slot = {
   host: getRemoteHostPlatform('linux-x64'),
   remoteHome: '/home/u',
   nodePath: '/usr/bin/node',
-  userDataDir: '/home/u/.orca',
+  userDataDir: '/home/u/.karas',
   bindHost: '127.0.0.1',
   port: 7777
 }
@@ -123,7 +123,7 @@ it('restores prepared intent after a stale journal write and releases only its a
     }
   })
 
-  expect(stop).toMatchObject({ outcome: 'refused', code: 'orcad_decommission_census_stale' })
+  expect(stop).toMatchObject({ outcome: 'refused', code: 'karasd_decommission_census_stale' })
   expect(phases).toEqual(['prepared', 'stop-dispatched', 'prepared'])
   expect(host.activeVersion()).toBe(OLD)
   expect(host.alive.has(OLD)).toBe(true)
@@ -180,15 +180,15 @@ const rollbackOptions = {
   ...slot,
   record: FakeOrcadHost.newRecord(),
   targetBuildHash: BUILD_HASH,
-  targetDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
+  targetDaemonProtocol: CURRENT_KARASD_DAEMON_PROTOCOL,
   now: () => new Date(2_000)
 }
 
 it.each([
-  [1, 0, 62_000, 'orcad_rollback_chats_running'],
-  [0, 1, 62_000, 'orcad_rollback_chats_running'],
-  [0, null, 62_000, 'orcad_rollback_census_unavailable'],
-  [0, 0, undefined, 'orcad_rollback_census_unavailable']
+  [1, 0, 62_000, 'karasd_rollback_chats_running'],
+  [0, 1, 62_000, 'karasd_rollback_chats_running'],
+  [0, null, 62_000, 'karasd_rollback_census_unavailable'],
+  [0, 0, undefined, 'karasd_rollback_census_unavailable']
 ])(
   'leaves a modern incumbent and its state serving when chat proof fails (%s, %s, %s)',
   async (initial, final, deadline, code) => {

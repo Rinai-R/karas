@@ -12,7 +12,7 @@ describe('readOrcaChatHistoryDiskUsage', () => {
   })
 
   async function makeDir(): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-chat-usage-'))
+    const dir = await mkdtemp(join(tmpdir(), 'karas-chat-usage-'))
     dirs.push(dir)
     return dir
   }

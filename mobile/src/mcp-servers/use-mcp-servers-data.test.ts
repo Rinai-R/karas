@@ -106,7 +106,7 @@ async function mountAndSettle(outcomes: {
 }
 
 describe('useMcpServersData workspacesLoaded', () => {
-  const sampleRepo = { id: 'r1', displayName: 'orca', path: '/tmp/orca' }
+  const sampleRepo = { id: 'r1', displayName: 'karas', path: '/tmp/karas' }
   const sampleFolder = { id: 'f1', name: 'Notes', folderPath: '/tmp/notes' }
 
   it('keeps workspacesLoaded false when repo catalog read fails', async () => {

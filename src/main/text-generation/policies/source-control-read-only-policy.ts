@@ -49,8 +49,8 @@ async function recipeFile(
     const result = await runWslProcess({
       distro,
       loginPath: 'preferred',
-      ...(home !== undefined ? { env: { ORCA_TEXT_TASK_HOME: home } } : {}),
-      script: `${prelude}cd ${words[0]} || exit 1; set -- ${words[1]}; if [ "\${ORCA_TEXT_TASK_HOME+x}" ]; then HOME=$ORCA_TEXT_TASK_HOME; fi; case "$1" in "~/"*) file=$HOME/\${1#??} ;; *) file=$1 ;; esac; cat -- "$file"`,
+      ...(home !== undefined ? { env: { KARAS_TEXT_TASK_HOME: home } } : {}),
+      script: `${prelude}cd ${words[0]} || exit 1; set -- ${words[1]}; if [ "\${KARAS_TEXT_TASK_HOME+x}" ]; then HOME=$KARAS_TEXT_TASK_HOME; fi; case "$1" in "~/"*) file=$HOME/\${1#??} ;; *) file=$1 ;; esac; cat -- "$file"`,
       timeoutMs: 10_000,
       maxOutputBytes: 1024 * 1024
     })
@@ -77,7 +77,9 @@ function dshPolicy(
   const patch = JSON.stringify([
     { id: 'tools', config: { mode: 'native' } },
     {
-      insert: [{ id: 'orca-text-read-policy', name: `${TEXT_TASK_DIRECTORY}/text-task-policy.mjs` }]
+      insert: [
+        { id: 'karas-text-read-policy', name: `${TEXT_TASK_DIRECTORY}/text-task-policy.mjs` }
+      ]
     },
     { id: 'headless-runner', inject: ['headlessStartup', 'orcaTextReadPolicy'] }
   ])

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 
 export type SavedCredentialUnreadable =
-  /** Desktop safeStorage and orcad host keys cannot decrypt each other's files in ~/.orca. */
+  /** Desktop safeStorage and karasd host keys cannot decrypt each other's files in ~/.karas. */
   'sealed-elsewhere' | 'unreadable'
 
 export type SavedCredentialFile = {
@@ -12,13 +12,13 @@ export type SavedCredentialFile = {
   legacyRaw?: boolean
 }
 
-// Orcad can report encryption available before its host key is loaded; probe actual use.
+// Karasd can report encryption available before its host key is loaded; probe actual use.
 function secretStoreWorks(): boolean {
   try {
     const store = getSecretStore()
     return (
-      store.decryptString(store.encryptString('orca-secret-store-probe')) ===
-      'orca-secret-store-probe'
+      store.decryptString(store.encryptString('karas-secret-store-probe')) ===
+      'karas-secret-store-probe'
     )
   } catch {
     return false
@@ -69,9 +69,9 @@ export async function savedCredentialUnreadable(
   }
 }
 
-/** Prevent paired clients from overwriting credentials sealed by another local Orca app. */
+/** Prevent paired clients from overwriting credentials sealed by another local Karas app. */
 export function refuseCredentialSealedElsewhere(credentialName: string): never {
   throw new Error(
-    `The ${credentialName} on this computer was saved by another Orca app here, which this one cannot read. Change it in that app, or forget it here first.`
+    `The ${credentialName} on this computer was saved by another Karas app here, which this one cannot read. Change it in that app, or forget it here first.`
   )
 }

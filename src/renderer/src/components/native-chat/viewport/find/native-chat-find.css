@@ -3,7 +3,7 @@
 }
 
 .native-chat-appearance:has(> .pane-title-bar) {
-  --native-chat-find-top-inset: var(--orca-pane-title-height);
+  --native-chat-find-top-inset: var(--karas-pane-title-height);
 }
 
 /* Electron inherits find colors from the root. Firefox needs a match on each descendant. */

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Node-mode CLI code cannot read the package metadata inside app.asar.
-declare const __ORCA_CLI_VERSION__: string | undefined
+declare const __KARAS_CLI_VERSION__: string | undefined
 
 export function readOrcaCliVersion(runtimeDir = __dirname): string | null {
   try {
@@ -15,7 +15,7 @@ export function readOrcaCliVersion(runtimeDir = __dirname): string | null {
   } catch {
     // Standalone AOT builds embed the version at compile time when no sibling package.json exists.
   }
-  return typeof __ORCA_CLI_VERSION__ === 'string' && __ORCA_CLI_VERSION__.length > 0
-    ? __ORCA_CLI_VERSION__
+  return typeof __KARAS_CLI_VERSION__ === 'string' && __KARAS_CLI_VERSION__.length > 0
+    ? __KARAS_CLI_VERSION__
     : null
 }

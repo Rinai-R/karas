@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Installs a server-only tarball the documented way, starts `orca serve --recipe-json`, then pairs a
+// Installs a server-only tarball the documented way, starts `karas serve --recipe-json`, then pairs a
 // second CLI profile with the printed code. Uses only node: builtins so the archive's own Node can run it
 // on an image that has nothing else.
-//   node smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz
+//   node smoke-orcad-server-artifact.mjs --archive out/karas-server/karas-server-linux-x64.tar.gz
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -22,16 +22,16 @@ import { basename, join, resolve } from 'node:path'
 const argv = process.argv.slice(2)
 const archiveArg = argv[argv.indexOf('--archive') + 1]
 if (!argv.includes('--archive') || !archiveArg) {
-  fail('Usage: smoke-orcad-server-artifact.mjs --archive <orca-server-*.tar.gz>')
+  fail('Usage: smoke-orcad-server-artifact.mjs --archive <karas-server-*.tar.gz>')
 }
 const archive = resolve(archiveArg)
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'karas-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
 const serverProfile = join(work, 'server-profile')
 const clientProfile = join(work, 'client-profile')
-// Linux names the CLI orca-ide, like the desktop package.
-const orca = join(install, 'bin', 'orca-ide')
+// Linux names the CLI karas-ide, like the desktop package.
+const karas = join(install, 'bin', 'karas-ide')
 
 try {
   verifyChecksum()
@@ -41,17 +41,17 @@ try {
   execFileSync('tar', ['-xzf', archive, '-C', install, '--strip-components=1'], {
     stdio: 'inherit'
   })
-  const version = run([orca, '--version'], serverProfile)
-  assert(version.status === 0, `orca --version failed:\n${version.stderr}`)
+  const version = run([karas, '--version'], serverProfile)
+  assert(version.status === 0, `karas --version failed:\n${version.stderr}`)
   console.log(`installed ${version.stdout.trim()}`)
 
-  const serverTargetPath = join(install, 'orcad', '.server-target')
+  const serverTargetPath = join(install, 'karasd', '.server-target')
   const serverTarget = existsSync(serverTargetPath)
     ? readFileSync(serverTargetPath, 'utf8').trim()
     : ''
   const expectsTerminalHost =
-    /^linux-.*-glibc$/.test(serverTarget) || existsSync(join(install, 'orcad', '.build-hash'))
-  const terminalHost = join(install, 'orcad', 'bin', 'orca-terminal-host')
+    /^linux-.*-glibc$/.test(serverTarget) || existsSync(join(install, 'karasd', '.build-hash'))
+  const terminalHost = join(install, 'karasd', 'bin', 'karas-terminal-host')
   if (expectsTerminalHost) {
     const hostVersion = spawnSync(terminalHost, ['--version'], {
       encoding: 'utf8',
@@ -59,15 +59,15 @@ try {
     })
     assert(
       hostVersion.status === 0 &&
-        /^orca-terminal-host \d+\.\d+\.\d+/.test((hostVersion.stdout ?? '').trim()),
-      `orca-terminal-host --version failed (status=${hostVersion.status}): ${hostVersion.stdout}${hostVersion.stderr}`
+        /^karas-terminal-host \d+\.\d+\.\d+/.test((hostVersion.stdout ?? '').trim()),
+      `karas-terminal-host --version failed (status=${hostVersion.status}): ${hostVersion.stdout}${hostVersion.stderr}`
     )
     console.log(`PASS ${hostVersion.stdout.trim()}`)
   }
 
   const started = Date.now()
   const serve = run(
-    [orca, 'serve', '--recipe-json', '--project-root', projectRoot, '--port', '0'],
+    [karas, 'serve', '--recipe-json', '--project-root', projectRoot, '--port', '0'],
     serverProfile,
     { timeout: 120_000 }
   )
@@ -84,7 +84,7 @@ try {
   )
   console.log(`PASS serve --recipe-json printed a pairing code in ${Date.now() - started} ms`)
 
-  const status = run([orca, '--pairing-code', pairingCode, 'status', '--json'], clientProfile, {
+  const status = run([karas, '--pairing-code', pairingCode, 'status', '--json'], clientProfile, {
     timeout: 60_000
   })
   assert(status.status === 0, `paired status failed:\n${status.stderr}\n${status.stdout}`)
@@ -99,7 +99,7 @@ try {
 
   const added = run(
     [
-      orca,
+      karas,
       '--pairing-code',
       pairingCode,
       'repo',
@@ -116,7 +116,7 @@ try {
   assert(added.status === 0, `repo add failed:\n${added.stderr}\n${added.stdout}`)
   const term = run(
     [
-      orca,
+      karas,
       '--pairing-code',
       pairingCode,
       'terminal',
@@ -133,8 +133,8 @@ try {
   assert(typeof handle === 'string' && handle.length > 0, `no terminal handle: ${term.stdout}`)
   if (expectsTerminalHost && process.platform === 'linux') {
     const hostPid = findRunningTerminalHostPid(terminalHost)
-    assert(hostPid !== null, `no running orca-terminal-host under ${install}`)
-    console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
+    assert(hostPid !== null, `no running karas-terminal-host under ${install}`)
+    console.log(`PASS smoke terminal ${handle} running on karas-terminal-host pid ${hostPid}`)
   }
 } finally {
   stopServersFrom(install)
@@ -158,9 +158,9 @@ function run(command, profile, { timeout = 30_000 } = {}) {
   const log = join(work, `${basename(profile)}.stderr.log`)
   const fd = openSync(log, 'a')
   try {
-    const env = { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
-    delete env.ORCA_TERMINAL_HOST_BIN
-    delete env.ORCA_USE_RUST_PTY_HOST
+    const env = { ...process.env, KARAS_USER_DATA_PATH: profile, KARAS_BACKGROUND_LAUNCH: '1' }
+    delete env.KARAS_TERMINAL_HOST_BIN
+    delete env.KARAS_USE_RUST_PTY_HOST
     const result = spawnSync(program, args, {
       cwd: projectRoot,
       encoding: 'utf8',

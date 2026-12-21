@@ -92,17 +92,17 @@ describe('the MCP servers a chat launches with', () => {
         })
       ).tools.servers.map((server) => server.name)
 
-    expect(await names('claude', 'repo-1::/work/orca')).toEqual([
+    expect(await names('claude', 'repo-1::/work/karas')).toEqual([
       'linear',
       'postgres',
       'notion',
       'sentry'
     ])
-    expect(await names('codex', 'repo-1::/work/orca')).toEqual(['postgres', 'notion', 'sentry'])
+    expect(await names('codex', 'repo-1::/work/karas')).toEqual(['postgres', 'notion', 'sentry'])
     expect(await names('claude', 'repo-2::/work/docs')).toEqual(['linear', 'notion', 'sentry'])
     expect(await names('claude', 'folder:scratch')).toEqual(['linear', 'notion', 'sentry'])
 
-    // A server Orca holds the values for goes through the relay under the host's token, never a bot's.
+    // A server Karas holds the values for goes through the relay under the host's token, never a bot's.
     const chat = await sessionMcpLaunchTools(null, session('claude', 'repo-2::/d'), '/d', {
       relay,
       hostFolder
@@ -111,9 +111,9 @@ describe('the MCP servers a chat launches with', () => {
       name: 'sentry',
       url: 'http://127.0.0.1:4100/mcp-servers/cred-sentry-1/mcp',
       transport: 'http',
-      headers: { authorization: 'Bearer ${ORCA_MCP_TOKEN}' }
+      headers: { authorization: 'Bearer ${KARAS_MCP_TOKEN}' }
     })
-    expect(chat.tools.env).toEqual({ ORCA_MCP_TOKEN: 'the-token' })
+    expect(chat.tools.env).toEqual({ KARAS_MCP_TOKEN: 'the-token' })
 
     const botFolder = tempDir('bot-home-')
     const own = { name: 'notion', command: 'npx', args: ['bot-notion'] }
@@ -138,7 +138,7 @@ describe('the MCP servers a chat launches with', () => {
     // The bot's folder is named nowhere, so it follows `later`: repo-1-only postgres is excluded; its own notion wins.
     expect(opted.tools.servers.map((server) => server.name)).toEqual(['notion', 'linear', 'sentry'])
     expect(opted.tools.servers[0]).toEqual(own)
-    expect(opted.tools.env).toEqual({ ORCA_BOT_TOOLS_TOKEN: 'the-token' })
+    expect(opted.tools.env).toEqual({ KARAS_BOT_TOOLS_TOKEN: 'the-token' })
   })
 
   it('scopes host servers to each bot’s home folder and ignores spoofed workspace claims', async () => {
@@ -262,15 +262,15 @@ describe('the MCP servers a chat launches with', () => {
       listRepos: () => [
         {
           id: 'repo-1',
-          displayName: 'Orca',
-          path: '/work/orca',
+          displayName: 'Karas',
+          path: '/work/karas',
           badgeColor: '#000000',
           addedAt: 0
         },
         {
           id: 'ssh-repo',
           displayName: 'Remote',
-          path: '/remote/orca',
+          path: '/remote/karas',
           badgeColor: '#000000',
           addedAt: 0,
           connectionId: 'ssh-host'
@@ -279,7 +279,7 @@ describe('the MCP servers a chat launches with', () => {
       listProjects: () => [
         {
           id: 'proj-1',
-          displayName: 'Orca Project',
+          displayName: 'Karas Project',
           badgeColor: '#000000',
           sourceRepoIds: ['repo-1'],
           createdAt: 0,
@@ -396,7 +396,7 @@ describe('the MCP servers a chat launches with', () => {
       throw new Error('expected host launch tools')
     }
     const kept = await deliverHostMcpServers('grok-session-1', 'grok', tools, async () => ({
-      own: ['notion', 'linear-orca-abc123'],
+      own: ['notion', 'linear-karas-abc123'],
       bridged: ['linear']
     }))
     // Bridged `linear` is excluded from direct launch args so Grok doesn't load it twice.
@@ -477,7 +477,7 @@ describe('the MCP servers a chat launches with', () => {
 
   it('excludes disabled and tool-restricted synced bridge aliases under directBridgedMcp while keeping non-direct behavior', async () => {
     const root = tempDir('mcp-direct-bridged-')
-    const userDataPath = join(root, 'orca-data')
+    const userDataPath = join(root, 'karas-data')
     const hostFolder = await hostList(join(userDataPath, 'mcp-servers'))
     const chatHome = join(root, 'antigravity-agy-chat')
     mkdirSync(join(chatHome, 'config'), { recursive: true })
@@ -495,7 +495,7 @@ describe('the MCP servers a chat launches with', () => {
 
     const bridge = (id: string) =>
       mcpAgentFileEntry(
-        { userDataPath, launcher: '/usr/local/bin/orca' },
+        { userDataPath, launcher: '/usr/local/bin/karas' },
         id,
         'antigravity',
         'linux'
@@ -526,8 +526,8 @@ describe('the MCP servers a chat launches with', () => {
 
     const { tools } = await sessionMcpLaunchTools(
       null,
-      session('antigravity', 'repo-1::/work/orca'),
-      '/work/orca',
+      session('antigravity', 'repo-1::/work/karas'),
+      '/work/karas',
       { relay, hostFolder }
     )
     const direct = await loadAcpLaunchMcpInputs(
@@ -538,7 +538,7 @@ describe('the MCP servers a chat launches with', () => {
         toolServers: async () => tools
       },
       {
-        cwd: '/work/orca',
+        cwd: '/work/karas',
         env: { GEMINI_HOME: chatHome },
         envToDelete: [],
         inherited: {},
@@ -551,8 +551,8 @@ describe('the MCP servers a chat launches with', () => {
     const trayLaunch = (running: boolean) => ({
       sessionId: 'agy-direct-1',
       agent: 'antigravity',
-      workspaceId: 'repo-1::/work/orca',
-      cwd: async () => '/work/orca',
+      workspaceId: 'repo-1::/work/karas',
+      cwd: async () => '/work/karas',
       accountHome: { variable: 'GEMINI_HOME', path: chatHome },
       running,
       manages: false
@@ -564,24 +564,24 @@ describe('the MCP servers a chat launches with', () => {
     const atRest = await withKnownSessionMcpServers({ status: 'unsupported' }, trayLaunch(false))
     expect(atRest.status).toBe('not-running')
     expect(summarize(atRest)).toEqual([
-      { name: 'linear', source: 'orca', status: 'not-started' },
-      { name: 'postgres', source: 'orca', status: 'disabled' },
-      { name: 'notion', source: 'orca', status: 'not-started' },
-      { name: 'sentry', source: 'orca', status: 'not-started' }
+      { name: 'linear', source: 'karas', status: 'not-started' },
+      { name: 'postgres', source: 'karas', status: 'disabled' },
+      { name: 'notion', source: 'karas', status: 'not-started' },
+      { name: 'sentry', source: 'karas', status: 'not-started' }
     ])
     const running = await withKnownSessionMcpServers({ status: 'unsupported' }, trayLaunch(true))
     expect(running.status).toBe('ok')
     expect(summarize(running)).toEqual([
-      { name: 'linear', source: 'orca', status: 'unreported' },
-      { name: 'postgres', source: 'orca', status: 'disabled' },
-      { name: 'notion', source: 'orca', status: 'unreported' },
-      { name: 'sentry', source: 'orca', status: 'unreported' }
+      { name: 'linear', source: 'karas', status: 'unreported' },
+      { name: 'postgres', source: 'karas', status: 'disabled' },
+      { name: 'notion', source: 'karas', status: 'unreported' },
+      { name: 'sentry', source: 'karas', status: 'unreported' }
     ])
 
     const nonDirect = await deliverHostMcpServersBesideConfig(
       { record: { sessionId: 'agy-non-direct-1' }, toolServers: async () => tools },
       'antigravity',
-      { env: { GEMINI_HOME: chatHome }, cwd: '/work/orca', directBridged: false }
+      { env: { GEMINI_HOME: chatHome }, cwd: '/work/karas', directBridged: false }
     )
     expect(nonDirect.servers.map((server) => server.name)).toEqual([])
     expect(sessionHostMcpDelivered('agy-non-direct-1')).toEqual(
@@ -589,7 +589,7 @@ describe('the MCP servers a chat launches with', () => {
     )
   })
 
-  it('marks hostMcpConfigAbsent only when the non-bot host config file and .orca folder are absent', async () => {
+  it('marks hostMcpConfigAbsent only when the non-bot host config file and .karas folder are absent', async () => {
     const neverConfigured = tempDir('mcp-host-absent-')
     const workspace = tempDir('mcp-workspace-')
     const absent = await sessionMcpLaunchTools(
@@ -622,9 +622,9 @@ describe('the MCP servers a chat launches with', () => {
     )
     expect(afterClear.tools.hostMcpConfigAbsent).toBe(false)
 
-    // Even if bot-tools.json was manually deleted, the .orca folder remains -> fail closed.
+    // Even if bot-tools.json was manually deleted, the .karas folder remains -> fail closed.
     const deletedFile = tempDir('mcp-host-deleted-file-')
-    mkdirSync(join(deletedFile, '.orca'), { recursive: true })
+    mkdirSync(join(deletedFile, '.karas'), { recursive: true })
     const afterDelete = await sessionMcpLaunchTools(
       null,
       session('antigravity', `repo-1::${workspace}`),
@@ -660,11 +660,11 @@ describe('the MCP servers a chat launches with', () => {
     )
     expect(orphanedBot.tools.hostMcpConfigAbsent).toBe(false)
 
-    // A symlinked (including dangling) workspace `.orca` component fails closed.
-    const symlinkedWorkspace = tempDir('mcp-symlinked-orca-')
+    // A symlinked (including dangling) workspace `.karas` component fails closed.
+    const symlinkedWorkspace = tempDir('mcp-symlinked-karas-')
     symlinkSync(
       join(symlinkedWorkspace, 'missing-target'),
-      join(symlinkedWorkspace, '.orca'),
+      join(symlinkedWorkspace, '.karas'),
       'junction'
     )
     const symlinked = await sessionMcpLaunchTools(
@@ -677,8 +677,8 @@ describe('the MCP servers a chat launches with', () => {
 
     // An unreadable or corrupt host list also fails closed.
     const corrupt = tempDir('mcp-host-corrupt-')
-    mkdirSync(join(corrupt, '.orca'), { recursive: true })
-    writeFileSync(join(corrupt, '.orca', 'bot-tools.json'), '{not-json')
+    mkdirSync(join(corrupt, '.karas'), { recursive: true })
+    writeFileSync(join(corrupt, '.karas', 'bot-tools.json'), '{not-json')
     const failed = await sessionMcpLaunchTools(
       null,
       session('antigravity', `repo-1::${workspace}`),

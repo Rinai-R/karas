@@ -17,7 +17,7 @@ import {
 } from '../../runtime/orchestration/terminal-authority/views/worker-terminal-redaction'
 import { WORKER_MODEL_WAIT_MS } from '../../runtime/orchestration/workers/turn-stops/worker-model-wait-report'
 
-export const AUTOMATION_RUN_OWNER_NOTICE_SENDER = 'orca:automations'
+export const AUTOMATION_RUN_OWNER_NOTICE_SENDER = 'karas:automations'
 export const AUTOMATION_RUN_QUIET_MS = WORKER_MODEL_WAIT_MS
 
 const NOTICE_WHAT_MAX_CHARS = 160
@@ -100,8 +100,8 @@ export function hasAutomationRunBackgroundWork(
 
 function automationCommands(automationId: string, runId: string): string {
   return [
-    `Check status: orca automations runs --id ${automationId}`,
-    `Cancel run: orca automations cancel-run --id ${automationId} --run ${runId}`
+    `Check status: karas automations runs --id ${automationId}`,
+    `Cancel run: karas automations cancel-run --id ${automationId} --run ${runId}`
   ].join('\n')
 }
 

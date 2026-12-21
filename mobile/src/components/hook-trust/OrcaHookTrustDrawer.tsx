@@ -36,7 +36,7 @@ type Props = {
   onClose: () => void
 }
 
-// Prompt before untrusted repo-owned orca.yaml setup or archive runs; caller retains async persistence and the action.
+// Prompt before untrusted repo-owned karas.yaml setup or archive runs; caller retains async persistence and the action.
 export function OrcaHookTrustDrawer({
   visible,
   prompt,
@@ -73,7 +73,7 @@ export function OrcaHookTrustDrawer({
             <Text style={styles.trustScope}>
               {t(
                 'components.setupHookTrustDrawer.alwaysTrustScope',
-                'Always trust runs future orca.yaml changes in {{repoName}} without asking.',
+                'Always trust runs future karas.yaml changes in {{repoName}} without asking.',
                 { repoName: prompt.repoName }
               )}
             </Text>
@@ -156,7 +156,7 @@ function hookTrustCopy(
       ),
       description: t(
         'components.setupHookTrustDrawer.branchDiffersDescription',
-        "The workspace was created, but its setup didn't run: its branch's orca.yaml differs from what you approved. Run it in this workspace only if you trust this repository."
+        "The workspace was created, but its setup didn't run: its branch's karas.yaml differs from what you approved. Run it in this workspace only if you trust this repository."
       ),
       scriptLabel: t('components.setupHookTrustDrawer.branchSetupLabel', "Branch's setup script")
     }
@@ -194,7 +194,7 @@ function hookTrustCopy(
         ),
     description: t(
       'components.setupHookTrustDrawer.description',
-      "This repository's orca.yaml runs before the workspace starts. Only run it if you trust this repository."
+      "This repository's karas.yaml runs before the workspace starts. Only run it if you trust this repository."
     ),
     scriptLabel: changed
       ? t('components.setupHookTrustDrawer.newScriptLabel', 'New setup script')
@@ -274,17 +274,17 @@ function archiveDescription(t: Translate, sharedFolder: string | null | undefine
   if (sharedFolder === undefined) {
     return t(
       'components.setupHookTrustDrawer.archiveDescription',
-      "This repository's orca.yaml runs before the workspace is deleted. Only run it if you trust this repository."
+      "This repository's karas.yaml runs before the workspace is deleted. Only run it if you trust this repository."
     )
   }
   return sharedFolder === null
     ? t(
         'components.setupHookTrustDrawer.archiveSharedFolderUnnamedDescription',
-        "Every workspace in this project shares one folder. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project."
+        "Every workspace in this project shares one folder. This project's karas.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project."
       )
     : t(
         'components.setupHookTrustDrawer.archiveSharedFolderDescription',
-        "Every workspace in this project shares the folder {{folder}}. This project's orca.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
+        "Every workspace in this project shares the folder {{folder}}. This project's karas.yaml archive script runs there before the workspace is deleted. Only run it if you trust this project.",
         { folder: sharedFolder }
       )
 }

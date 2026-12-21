@@ -33,7 +33,7 @@ function seedSingleDevinSession(dbPath: string, workspaceDir: string): void {
     const workspaceId = `repo-preserve::${workspaceDir}`
     const record = {
       ...base,
-      sessionId: 'orca-preserve-fts-1',
+      sessionId: 'karas-preserve-fts-1',
       provider: 'devin' as const,
       location: {
         ...base.location,
@@ -44,7 +44,7 @@ function seedSingleDevinSession(dbPath: string, workspaceDir: string): void {
       providerHandleChain: [
         {
           ...base.providerHandleChain[0]!,
-          linkId: 'link-orca-preserve-fts-1',
+          linkId: 'link-karas-preserve-fts-1',
           handle: {
             kind: 'acp' as const,
             provider: 'devin' as const,
@@ -91,11 +91,11 @@ function seedSingleDevinSession(dbPath: string, workspaceDir: string): void {
   }
 }
 
-describe('Orca journal FTS preservation on skipped or non-ENOENT discovery failures', () => {
+describe('Karas journal FTS preservation on skipped or non-ENOENT discovery failures', () => {
   let root = ''
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), 'orca-journal-fts-preserve-'))
+    root = await mkdtemp(join(tmpdir(), 'karas-journal-fts-preserve-'))
   })
 
   afterEach(async () => {

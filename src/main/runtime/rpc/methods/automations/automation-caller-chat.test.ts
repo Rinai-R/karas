@@ -32,7 +32,7 @@ type WaitParams = {
 }
 
 it('saves a caller-bound wait by the stable chat ID using only keyed record reads', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'orca-automation-caller-chat-'))
+  const directory = await mkdtemp(join(tmpdir(), 'karas-automation-caller-chat-'))
   const db = new OrchestrationDb(':memory:')
   const bot: Pick<Bot, 'id' | 'name' | 'folderWorkspaceId' | 'chatSessionId'> = {
     id: 'bot-1',

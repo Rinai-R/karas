@@ -3,7 +3,7 @@
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { nodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_LOCK_FILE_NAME } from '../instance-lock/orcad-instance-lock'
+import { KARASD_LOCK_FILE_NAME } from '../instance-lock/orcad-instance-lock'
 import { readOrcadInstanceLockRecord } from '../instance-lock/orcad-instance-lock-record'
 import { orcadPeerPidIsJudgeableHere } from '../instance-lock/orcad-lock-holder-locality'
 import { materializedOrcadArtifactVersions } from './orcad-artifact-materializer'
@@ -16,7 +16,7 @@ import {
 } from './orcad-daemon-slot-pins'
 
 /** In-use slot plus two others, or the newest three when none is in use. */
-const ORCAD_ARTIFACT_CACHE_KEEP = 3
+const KARASD_ARTIFACT_CACHE_KEEP = 3
 
 type OrcadArtifactCachePruneOptions = {
   keep?: number
@@ -29,7 +29,7 @@ export async function pruneOrcadArtifactCache(
   cacheRoot: string,
   options: OrcadArtifactCachePruneOptions = {}
 ): Promise<string[]> {
-  const keep = options.keep ?? ORCAD_ARTIFACT_CACHE_KEEP
+  const keep = options.keep ?? KARASD_ARTIFACT_CACHE_KEEP
   const inUse = options.inUseVersions ?? new Set<string>()
   const removed: string[] = []
   for (const target of await listNames(cacheRoot)) {
@@ -63,7 +63,7 @@ export async function pruneOrcadArtifactCache(
         await rm(path, { recursive: true, force: true })
         removed.push(path)
       } catch (error) {
-        console.warn(`[orcad-artifacts] could not evict ${path}:`, error)
+        console.warn(`[karasd-artifacts] could not evict ${path}:`, error)
       }
     }
   }
@@ -74,7 +74,7 @@ export function pruneDesktopOrcadArtifactCache(
   userDataPath: string,
   alsoInUse: readonly string[] = []
 ): Promise<string[]> {
-  const cacheRoot = join(userDataPath, 'orcad-artifacts')
+  const cacheRoot = join(userDataPath, 'karasd-artifacts')
   const judge = defaultOrcadSlotPeerJudge()
   const daemonSlots = liveDaemonOrcadSlots(userDataPath, cacheRoot, isProcessAlive, judge)
   if (!daemonSlots) {
@@ -98,7 +98,7 @@ export function liveLocalOrcadServeVersion(
   isAlive: (pid: number) => boolean = isProcessAlive,
   judge: OrcadSlotPeerJudge = defaultOrcadSlotPeerJudge()
 ): string | null {
-  const record = readOrcadInstanceLockRecord(join(userDataPath, ORCAD_LOCK_FILE_NAME))
+  const record = readOrcadInstanceLockRecord(join(userDataPath, KARASD_LOCK_FILE_NAME))
   if (!record || record.role === 'desktop') {
     return null
   }

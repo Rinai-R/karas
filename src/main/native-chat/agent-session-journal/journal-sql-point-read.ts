@@ -203,7 +203,7 @@ function read(
     case 'usage-limit-cut':
     case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':
-    case 'orca-stop-cut': {
+    case 'karas-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
       if (operation.kind === 'usage-limit-cut-bounded') {
         return {
@@ -216,7 +216,7 @@ function read(
       }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
-        : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
+        : { kind: 'karas-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
     }
     case 'input-read':
       return { kind: 'input-read', result: readJournalSqlInput(scope, operation.operation) }

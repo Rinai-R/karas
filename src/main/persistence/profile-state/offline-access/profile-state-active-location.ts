@@ -11,7 +11,7 @@ export function getActiveProfileStateLocation(
   userDataPath: string,
   selectedProfileId?: string
 ): ProfileStateOfflineLocation | undefined {
-  const indexPath = join(userDataPath, 'orca-profile-index.json')
+  const indexPath = join(userDataPath, 'karas-profile-index.json')
   let foundIndex = false
   for (const candidate of [indexPath, `${indexPath}.bak`]) {
     if (!existsSync(candidate)) {

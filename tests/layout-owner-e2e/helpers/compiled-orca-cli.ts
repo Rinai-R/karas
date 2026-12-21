@@ -1,6 +1,6 @@
 // Run the bundled CLI as a separate process discovering this E2E runtime through its user-data directory.
 import path from 'node:path'
-import { runProcess } from '@orca/process-host'
+import { runProcess } from '@karas/process-host'
 
 export type OrcaCliResult = {
   args: string[]
@@ -25,8 +25,8 @@ export async function runCompiledOrcaCli(
     args: [path.join(process.cwd(), 'out', 'cli', 'index.js'), ...args],
     env: {
       ...process.env,
-      ORCA_USER_DATA_PATH: userDataDir,
-      ORCA_DEV_CLI_INVOCATION: '1'
+      KARAS_USER_DATA_PATH: userDataDir,
+      KARAS_DEV_CLI_INVOCATION: '1'
     },
     timeoutMs,
     maxOutputBytes: 4 * 1024 * 1024
@@ -55,7 +55,7 @@ export async function orcaCliResult<T>(
   const run = await runCompiledOrcaCli(userDataDir, [...args, '--json'], timeoutMs)
   if (run.code !== 0 || !run.json?.ok) {
     throw new Error(
-      `orca ${args.join(' ')} exited ${run.code}: ${run.stdout.slice(0, 2_000)} ${run.stderr.slice(0, 2_000)}`
+      `karas ${args.join(' ')} exited ${run.code}: ${run.stdout.slice(0, 2_000)} ${run.stderr.slice(0, 2_000)}`
     )
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers name the shape the CLI's --json envelope documents for that command; tests assert on it.

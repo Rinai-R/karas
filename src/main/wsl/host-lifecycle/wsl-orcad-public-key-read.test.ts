@@ -17,16 +17,16 @@ const LAYOUTS = {
   'single-line': JSON.stringify(keypair)
 }
 
-// Every snippet that reads an orcad key file must print the public key and nothing else (#49180).
-describe.skipIf(process.platform === 'win32')('reading an orcad key file in the distro', () => {
+// Every snippet that reads an karasd key file must print the public key and nothing else (#49180).
+describe.skipIf(process.platform === 'win32')('reading an karasd key file in the distro', () => {
   const dirs: string[] = []
   afterEach(async () => await removeTempDirs(dirs.splice(0)))
 
   function home(contents: string): string {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-key-'))
+    const dir = mkdtempSync(join(tmpdir(), 'karas-wsl-key-'))
     dirs.push(dir)
-    mkdirSync(join(dir, '.orca'))
-    writeFileSync(join(dir, '.orca', E2EE_KEYPAIR_FILENAME), contents)
+    mkdirSync(join(dir, '.karas'))
+    writeFileSync(join(dir, '.karas', E2EE_KEYPAIR_FILENAME), contents)
     return dir
   }
 

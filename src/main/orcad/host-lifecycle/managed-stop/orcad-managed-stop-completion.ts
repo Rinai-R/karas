@@ -29,8 +29,8 @@ import {
   readOrcadManagedStopRequest
 } from './orcad-managed-stop-request'
 import {
-  ORCAD_STOP_COMPLETION_POLL_ATTEMPTS,
-  ORCAD_STOP_COMPLETION_POLL_MS
+  KARASD_STOP_COMPLETION_POLL_ATTEMPTS,
+  KARASD_STOP_COMPLETION_POLL_MS
 } from './orcad-stop-deadlines'
 
 type OrcadProcessProbe = (pid: number) => 'alive' | 'missing' | 'unverifiable'
@@ -96,9 +96,9 @@ export async function completeOrcadManagedStop(
   options: OrcadManagedStopCompletionOptions = {}
 ): Promise<OrcadManagedStopVerdict> {
   const request = OrcadManagedStopRequestSchema.parse(input)
-  const attempts = options.attempts ?? ORCAD_STOP_COMPLETION_POLL_ATTEMPTS
+  const attempts = options.attempts ?? KARASD_STOP_COMPLETION_POLL_ATTEMPTS
   if (!Number.isSafeInteger(attempts) || attempts < 1 || attempts > 240) {
-    throw new Error('orcad_managed_stop_invalid_attempts')
+    throw new Error('karasd_managed_stop_invalid_attempts')
   }
   const completed = (): 'exited' => {
     persistOrcadCompletedStopReceipt(request, (options.now ?? (() => new Date()))())
@@ -121,7 +121,7 @@ export async function completeOrcadManagedStop(
     return 'unverifiable'
   }
   if (!writeDurableSecureJsonFile(requestPath, request)) {
-    throw new Error('orcad_managed_stop_request_permissions_unconfirmed')
+    throw new Error('karasd_managed_stop_request_permissions_unconfirmed')
   }
   // A cancel between the first check and write had no request file to remove.
   if (readOrcadManagedStopDecision(request) === 'canceled') {
@@ -129,7 +129,7 @@ export async function completeOrcadManagedStop(
     return 'live'
   }
   for (let attempt = 0; attempt < attempts; attempt++) {
-    await (options.sleep ?? (() => delay(ORCAD_STOP_COMPLETION_POLL_MS)))()
+    await (options.sleep ?? (() => delay(KARASD_STOP_COMPLETION_POLL_MS)))()
     verdict = await observeInstance(request.instance, recorded, options)
     if (verdict !== 'live') {
       return verdict === 'exited' ? completed() : verdict

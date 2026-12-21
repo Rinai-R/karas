@@ -6,7 +6,7 @@ import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstra
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { spawnProcess } from '@orca/process-host'
+import type { spawnProcess } from '@karas/process-host'
 import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
@@ -160,7 +160,7 @@ export class ElectronServeBrowserProcess {
     if (profile && !profile.persistent) {
       // Windows helpers may briefly hold this temp profile; cleanup failure must not strand the instance lock.
       await removeTree(profile.path).catch((error: unknown) =>
-        console.warn('[orcad] Electron browser sidecar data was not removed:', error)
+        console.warn('[karasd] Electron browser sidecar data was not removed:', error)
       )
     }
   }

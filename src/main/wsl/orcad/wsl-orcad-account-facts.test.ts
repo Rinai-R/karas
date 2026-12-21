@@ -16,9 +16,9 @@ import {
 } from './wsl-orcad-held-context'
 import { withWslHostLinuxUser } from './wsl-orcad-host-user'
 
-// A managed orcad's argv as `ps -eo uid=,args=` prints it; it listens on 6800 or the next free port.
+// A managed karasd's argv as `ps -eo uid=,args=` prints it; it listens on 6800 or the next free port.
 const ROOT_ORCAD =
-  '    0 /root/.orca-remote/1.4.274/node /root/.orca-remote/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768'
+  '    0 /root/.karas-remote/1.4.274/node /root/.karas-remote/1.4.274/karasd.js --json --bind 127.0.0.1 --port 6768'
 
 function run(command: string): ReturnType<typeof readWslAccountFacts> {
   const [userLine = '', keyLine = '', peerLine = ''] = execFileSync('sh', ['-c', command], {
@@ -31,7 +31,7 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
   const dirs: string[] = []
   afterEach(async () => await removeTempDirs(dirs.splice(0)))
 
-  // The probe's own shell carries the orcad argv it scans for, under this account: never a peer.
+  // The probe's own shell carries the karasd argv it scans for, under this account: never a peer.
   it('names this account and no other server', () => {
     const facts = run(WSL_ACCOUNT_FACTS_COMMAND)
     expect(facts?.account?.uid).toBe(String(process.getuid?.()))
@@ -45,8 +45,8 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     expect(readWslHostFacts(output)?.account?.uid).toBe(String(process.getuid?.()))
   })
 
-  it("names another account's managed orcad", () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+  it("names another account's managed karasd", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'karas-wsl-facts-'))
     dirs.push(dir)
     writeFileSync(join(dir, 'ps'), `${ROOT_ORCAD}\n`)
     const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
@@ -57,22 +57,22 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
   it.each([
     ['with awk and ps', ''],
     ['without awk or ps', 'awk() { return 127; }; ps() { return 127; };']
-  ])("names another account's managed orcad %s", (_label, shadow) => {
-    const proc = mkdtempSync(join(tmpdir(), 'orca-wsl-proc-'))
+  ])("names another account's managed karasd %s", (_label, shadow) => {
+    const proc = mkdtempSync(join(tmpdir(), 'karas-wsl-proc-'))
     dirs.push(proc)
     const me = String(process.getuid?.())
-    const orcad = (home: string): string[] => [
+    const karasd = (home: string): string[] => [
       'node',
-      `${home}/.orca-remote/1.4.274/orcad.js`,
+      `${home}/.karas-remote/1.4.274/karasd.js`,
       '--json',
       '--bind',
       '127.0.0.1'
     ]
     const processes: [string, string, string[]][] = [
-      // This account's own orcad is never a peer, and an argv without the entry never matches.
-      ['200', me, orcad('/home/me')],
+      // This account's own karasd is never a peer, and an argv without the entry never matches.
+      ['200', me, karasd('/home/me')],
       ['300', '1002', ['node', '/srv/app.js', '--json']],
-      ['400', '0', orcad('/root')]
+      ['400', '0', karasd('/root')]
     ]
     const ps = processes.map(([, uid, argv]) => `${uid} ${argv.join(' ')}`)
     mkdirSync(join(proc, 'self'))
@@ -97,19 +97,19 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
 describe('WSL account facts parsing', () => {
   it("refuses output that isn't the probe's, and reads a missing key as none", () => {
     expect(
-      readWslAccountFacts('Welcome to Ubuntu', '__ORCA_WSL_KEY__ ', '__ORCA_WSL_PEER__  ')
+      readWslAccountFacts('Welcome to Ubuntu', '__KARAS_WSL_KEY__ ', '__KARAS_WSL_PEER__  ')
     ).toBeNull()
     expect(
       readWslAccountFacts(
-        '__ORCA_WSL_USER__ 1001 qauser',
-        '__ORCA_WSL_KEY__ ',
-        '__ORCA_WSL_PEER__  '
+        '__KARAS_WSL_USER__ 1001 qauser',
+        '__KARAS_WSL_KEY__ ',
+        '__KARAS_WSL_PEER__  '
       )
     ).toEqual({ account: { uid: '1001', name: 'qauser' }, ownKey: null })
   })
 })
 
-// #49180 repro: after the default user became qauser, Orca deployed a new server for it and then
+// #49180 repro: after the default user became qauser, Karas deployed a new server for it and then
 // refused it as foreign. The check runs on the facts, before anything is deployed.
 describe('an unpinned host whose default account lacks the paired key', () => {
   const qauser = { account: { uid: '1001', name: 'qauser' }, ownKey: 'QQQQ' }

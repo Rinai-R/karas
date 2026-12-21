@@ -1,6 +1,6 @@
-import { MAX_ORCAD_MIGRATION_STAGED_CATALOGS } from '../../../shared/orcad-migration/orcad-migration-staged-catalog-validation'
-import { ORCAD_CATALOG_COMMIT_DOMAINS } from './catalog-commit/orcad-catalog-commit-domains'
-import { ORCAD_MIGRATION_MANIFEST_VERSION } from '../../../shared/orcad-migration/orcad-migration-manifest-validation'
+import { MAX_KARASD_MIGRATION_STAGED_CATALOGS } from '../../../shared/orcad-migration/orcad-migration-staged-catalog-validation'
+import { KARASD_CATALOG_COMMIT_DOMAINS } from './catalog-commit/orcad-catalog-commit-domains'
+import { KARASD_MIGRATION_MANIFEST_VERSION } from '../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import type {
   OrcadMigrationCatalogAbortResult,
   OrcadMigrationCatalogReference,
@@ -113,14 +113,14 @@ export class OrcadCatalogImportPersistence {
       return current
     }
     const staged = context.runtime.state.orcadMigrationStagedCatalogs ?? []
-    if (staged.length >= MAX_ORCAD_MIGRATION_STAGED_CATALOGS) {
-      throw new Error('orcad_migration_staging_capacity_exceeded')
+    if (staged.length >= MAX_KARASD_MIGRATION_STAGED_CATALOGS) {
+      throw new Error('karasd_migration_staging_capacity_exceeded')
     }
     const stagedAt = now().toISOString()
     context.runtime.state.orcadMigrationStagedCatalogs = [
       ...staged,
       {
-        version: ORCAD_MIGRATION_MANIFEST_VERSION,
+        version: KARASD_MIGRATION_MANIFEST_VERSION,
         manifest: structuredClone(manifest),
         stagedAt
       }
@@ -168,7 +168,7 @@ export class OrcadCatalogImportPersistence {
       return current
     }
     if (current.state !== 'staged') {
-      throw new Error('orcad_migration_catalog_not_staged')
+      throw new Error('karasd_migration_catalog_not_staged')
     }
     const blobRoot = context.runtime.orcadMigrationBlobRoot
     assertOrcadMigrationSnapshotsReady(manifest, context.runtime.terminalScrollbackSnapshotStorage)
@@ -185,7 +185,7 @@ export class OrcadCatalogImportPersistence {
     commitOrcadMigrationBlobs(manifest, blobRoot)
     const receipt = commitPreparedCatalog(context, manifest, prepared, options.now)
     const generationBefore = context.runtime.writeGeneration
-    scheduleSave(context.scheduling, ORCAD_CATALOG_COMMIT_DOMAINS)
+    scheduleSave(context.scheduling, KARASD_CATALOG_COMMIT_DOMAINS)
     recordOrcadMigrationCommitWriteGeneration(context.runtime, manifest, generationBefore)
     return committedCatalogState(receipt)
   }
@@ -239,7 +239,7 @@ function commitPreparedCatalog(
 ): OrcadMigrationImportReceipt {
   applyPreparedOrcadMigrationCatalog(prepared, context.runtime.state, context.repos)
   const receipt: OrcadMigrationImportReceipt = {
-    version: ORCAD_MIGRATION_MANIFEST_VERSION,
+    version: KARASD_MIGRATION_MANIFEST_VERSION,
     migrationId: manifest.migrationId,
     manifestSha256: manifest.manifestSha256,
     source: structuredClone(manifest.source),
@@ -281,7 +281,7 @@ function assertCommittedReceipt(
   manifest: OrcadMigrationManifest
 ): void {
   if (receipt.manifestSha256 !== manifest.manifestSha256) {
-    throw new Error('orcad_migration_id_reused_with_different_manifest')
+    throw new Error('karasd_migration_id_reused_with_different_manifest')
   }
   assertOrcadMigrationReceiptMatchesManifest(receipt, manifest)
 }

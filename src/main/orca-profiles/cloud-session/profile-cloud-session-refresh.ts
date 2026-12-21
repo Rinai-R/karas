@@ -99,7 +99,7 @@ function warnIfPossibleRefreshReplay(
     return
   }
   console.warn(
-    '[orca-cloud] orca_cloud_refresh_possible_replay: refresh rejected 401 for a token whose earlier attempt never answered'
+    '[karas-cloud] karas_cloud_refresh_possible_replay: refresh rejected 401 for a token whose earlier attempt never answered'
   )
 }
 

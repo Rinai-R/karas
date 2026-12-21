@@ -8,10 +8,10 @@ import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 
-// The partial idx_dispatch_active_creator_orca_session holds only running dispatches, keyed by
+// The partial idx_dispatch_active_creator_karas_session holds only running dispatches, keyed by
 // creator: the check seeks this chat's own, reading neither its finished ones nor other chats'.
-export const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_orca_session
-  WHERE creator_orca_session_id IN (?, ?) AND status IN ('pending', 'dispatched') LIMIT 1`
+export const ACTIVE_DISPATCH_SQL = `SELECT 1 FROM dispatch_contexts INDEXED BY idx_dispatch_active_creator_karas_session
+  WHERE creator_karas_session_id IN (?, ?) AND status IN ('pending', 'dispatched') LIMIT 1`
 
 /** Something the chat started still runs: its workers' reports wake it again on its requests.
  *  A turn after /clear runs as the successor session, but its workers' creator is the /clear root. */

@@ -68,7 +68,7 @@ const { getWorktreeListingMocks } = vi.hoisted(() => {
 
 describe('OrcaRuntimeRpcServer', () => {
   it('rejects requests with the wrong auth token', async () => {
-    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-runtime-rpc-'))
+    const userDataPath = mkdtempSync(join(tmpdir(), 'karas-runtime-rpc-'))
     const runtime = new OrcaRuntimeService()
     const server = new OrcaRuntimeRpcServer({ runtime, methods, userDataPath })
 

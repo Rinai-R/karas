@@ -1,6 +1,6 @@
 import { spawn as spawnChild } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
+import type { PipedProcessSpawner } from '@karas/process-host/process-spec'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import { pinWslHostLinuxUsers } from './wsl-orcad-host-user'
 

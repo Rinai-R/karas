@@ -151,7 +151,7 @@ export const browserPageInteractionAndSessionsApi = {
       _event: Electron.IpcRendererEvent,
       data: { browserPageId: string; url: string; activate?: boolean }
     ) => callback(data)
-    return subscribeToIpc('browser:open-link-in-orca-tab', listener)
+    return subscribeToIpc('browser:open-link-in-karas-tab', listener)
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
     ipcRenderer.invoke('browser:cancelDownload', args),

@@ -13,7 +13,7 @@ import {
 } from './orcad-stdio-bridge-script'
 import { OrcadStdioBridgeBase64Encoder, OrcadStdioBridgeDecoder } from './orcad-stdio-bridge-stream'
 import { spawnLocalBridgeChannel, startEchoServer } from './orcad-stdio-bridge-test-channel'
-import { ORCAD_WINDOWS_HOST_SCRIPT } from '../host-state/orcad-windows-host-script'
+import { KARASD_WINDOWS_HOST_SCRIPT } from '../host-state/orcad-windows-host-script'
 
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 
@@ -23,7 +23,7 @@ let scratch: string
 
 beforeAll(async () => {
   echo = await startEchoServer()
-  scratch = mkdtempSync(join(tmpdir(), 'orcad-stdio-bridge-'))
+  scratch = mkdtempSync(join(tmpdir(), 'karasd-stdio-bridge-'))
 })
 
 afterAll(() => {
@@ -63,7 +63,7 @@ async function roundTrip(
 function posixHome(withRuntime: boolean): string {
   const home = mkdtempSync(join(scratch, 'home-'))
   if (withRuntime) {
-    const bin = join(home, '.orca-remote', 'runtimes', 'node-abc', 'bin')
+    const bin = join(home, '.karas-remote', 'runtimes', 'node-abc', 'bin')
     mkdirSync(bin, { recursive: true })
     symlinkSync(process.execPath, join(bin, 'node'))
   }
@@ -71,7 +71,7 @@ function posixHome(withRuntime: boolean): string {
 }
 
 describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
-  it('pipes every byte to orcad and back on the store’s pinned Node', async () => {
+  it('pipes every byte to karasd and back on the store’s pinned Node', async () => {
     const home = posixHome(true)
     const channel = spawnLocalBridgeChannel(
       '/bin/sh',
@@ -87,12 +87,12 @@ describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
   it('runs on a machine home’s Node, skipping a store runtime that cannot start here', async () => {
     const home = posixHome(false)
     // Another machine's runtime on the shared home, e.g. built for another architecture.
-    const foreign = join(home, '.orca-remote', 'runtimes', 'node-abc', 'bin')
+    const foreign = join(home, '.karas-remote', 'runtimes', 'node-abc', 'bin')
     mkdirSync(foreign, { recursive: true })
     writeFileSync(join(foreign, 'node'), '#!/bin/sh\nexit 126\n', {
       mode: 0o755
     })
-    const own = join(home, '.orca-remote', 'hosts', '0123456789abcdef', '.orca-remote')
+    const own = join(home, '.karas-remote', 'hosts', '0123456789abcdef', '.karas-remote')
     const bin = join(own, 'runtimes', 'node-def', 'bin')
     mkdirSync(bin, { recursive: true })
     symlinkSync(process.execPath, join(bin, 'node'))
@@ -107,8 +107,8 @@ describe.runIf(POSIX)('the POSIX stdio bridge command', () => {
 
 describe('the Windows host script’s stdio-bridge op', () => {
   it('frames every byte as base64 lines both ways', async () => {
-    const script = join(scratch, 'orcad-host-script.js')
-    writeFileSync(script, ORCAD_WINDOWS_HOST_SCRIPT)
+    const script = join(scratch, 'karasd-host-script.js')
+    writeFileSync(script, KARASD_WINDOWS_HOST_SCRIPT)
     const channel = spawnLocalBridgeChannel(process.execPath, [
       script,
       'stdio-bridge',
@@ -136,7 +136,7 @@ describe('reading a bridge channel', () => {
     const decoder = new OrcadStdioBridgeDecoder('base64')
     const out: Buffer[] = []
     decoder.on('data', (chunk: Buffer) => out.push(chunk))
-    decoder.end(Buffer.from('ORCA-STDIO-BRIDGE READY\r\nAAE=\r\n\r\n/w==\r\n'))
+    decoder.end(Buffer.from('KARAS-STDIO-BRIDGE READY\r\nAAE=\r\n\r\n/w==\r\n'))
     await new Promise((resolve) => decoder.on('end', resolve))
     expect(Buffer.concat(out)).toEqual(Buffer.from([0, 1, 0xff]))
   })

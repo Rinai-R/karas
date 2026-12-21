@@ -19,26 +19,26 @@ import {
   getAppEnvironment,
   hasAppEnvironment,
   setAppEnvironment
-} from '@orca/test-host/shared/app-lifecycle/app-environment'
-import type { Bot } from '@orca/test-host/shared/bot-types'
-import { parsePairingCode } from '@orca/test-host/shared/remote-runtime/pairing/pairing'
-import type { GlobalSettings } from '@orca/test-host/shared/settings/global-settings-types'
-import type { StructuredAgentSessionHost } from '@orca/test-host/main/native-chat/agent-session-wire/host/structured-agent-session-host'
-import { setStructuredAgentSessionHost } from '@orca/test-host/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RuntimeStore } from '@orca/test-host/main/runtime/construction/runtime-store-contract'
-import { OrcaRuntimeService } from '@orca/test-host/main/runtime/orca-runtime'
-import { CLIENT_UI_METHODS } from '@orca/test-host/main/runtime/rpc/methods/client-state/client-ui'
-import { RUNTIME_CLIENT_CAPABILITY_METHODS } from '@orca/test-host/main/runtime/rpc/methods/client-events/runtime-client-capabilities'
-import { STATUS_METHODS } from '@orca/test-host/main/runtime/rpc/methods/host-management/status'
-import { OrcaRuntimeRpcServer } from '@orca/test-host/main/runtime/rpc/server/runtime-rpc'
+} from '@karas/test-host/shared/app-lifecycle/app-environment'
+import type { Bot } from '@karas/test-host/shared/bot-types'
+import { parsePairingCode } from '@karas/test-host/shared/remote-runtime/pairing/pairing'
+import type { GlobalSettings } from '@karas/test-host/shared/settings/global-settings-types'
+import type { StructuredAgentSessionHost } from '@karas/test-host/main/native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '@karas/test-host/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { RuntimeStore } from '@karas/test-host/main/runtime/construction/runtime-store-contract'
+import { OrcaRuntimeService } from '@karas/test-host/main/runtime/orca-runtime'
+import { CLIENT_UI_METHODS } from '@karas/test-host/main/runtime/rpc/methods/client-state/client-ui'
+import { RUNTIME_CLIENT_CAPABILITY_METHODS } from '@karas/test-host/main/runtime/rpc/methods/client-events/runtime-client-capabilities'
+import { STATUS_METHODS } from '@karas/test-host/main/runtime/rpc/methods/host-management/status'
+import { OrcaRuntimeRpcServer } from '@karas/test-host/main/runtime/rpc/server/runtime-rpc'
 import {
   createBridgePortPair,
   disposeBridgePortPair
-} from '@orca/test-mobile/mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness'
-import { useMobileStructuredSelectionController } from '@orca/test-mobile/session/native-chat/input/session-options/use-mobile-structured-selection-controller'
-import { createStableLogicalRpcClient } from '@orca/test-mobile/transport/connection/stable-logical-rpc-client'
-import { connect } from '@orca/test-mobile/transport/rpc/direct-rpc-connect'
-import type { RpcClient } from '@orca/test-mobile/transport/rpc/rpc-client-contract'
+} from '@karas/test-mobile/mobile-web-shell/bridge/test-support/bridge-port-pair-test-harness'
+import { useMobileStructuredSelectionController } from '@karas/test-mobile/session/native-chat/input/session-options/use-mobile-structured-selection-controller'
+import { createStableLogicalRpcClient } from '@karas/test-mobile/transport/connection/stable-logical-rpc-client'
+import { connect } from '@karas/test-mobile/transport/rpc/direct-rpc-connect'
+import type { RpcClient } from '@karas/test-mobile/transport/rpc/rpc-client-contract'
 
 const BOT_HOME_WORKSPACE_ID = 'bot-home-1'
 const BOT_SESSION_ID = 'bot-session-1'
@@ -74,10 +74,10 @@ function makeBot(model: string): Bot {
 }
 
 async function startDesktop(initial: { globalModel: string; botModel: string }) {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-option-picks-'))
-  const previousUserDataDir = process.env.ORCA_USER_DATA_DIR
+  const userDataPath = mkdtempSync(join(tmpdir(), 'karas-phone-option-picks-'))
+  const previousUserDataDir = process.env.KARAS_USER_DATA_DIR
   const previousAppEnv = hasAppEnvironment() ? getAppEnvironment() : null
-  process.env.ORCA_USER_DATA_DIR = userDataPath
+  process.env.KARAS_USER_DATA_DIR = userDataPath
   setAppEnvironment({
     getPath: (name) => (name === 'userData' ? userDataPath : join(userDataPath, name)),
     getAppPath: () => userDataPath,
@@ -146,9 +146,9 @@ async function startDesktop(initial: { globalModel: string; botModel: string }) 
       setAppEnvironment(previousAppEnv)
     }
     if (previousUserDataDir === undefined) {
-      delete process.env.ORCA_USER_DATA_DIR
+      delete process.env.KARAS_USER_DATA_DIR
     } else {
-      process.env.ORCA_USER_DATA_DIR = previousUserDataDir
+      process.env.KARAS_USER_DATA_DIR = previousUserDataDir
     }
     rmSync(userDataPath, { recursive: true, force: true })
   })

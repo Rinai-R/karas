@@ -10,7 +10,7 @@ import {
   type ViewProps,
   type ViewStyle
 } from 'react-native'
-import { GlassBackdrop, type GlassLevel } from '../../../modules/orca-glass/src'
+import { GlassBackdrop, type GlassLevel } from '../../../modules/karas-glass/src'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 // Little blur, so what passes under stays recognisable; saturated, and bent only in a band at the rim.

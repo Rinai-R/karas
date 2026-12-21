@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:net'
 import { Duplex } from 'node:stream'
-import { spawnProcess } from '@orca/process-host'
+import { spawnProcess } from '@karas/process-host'
 import type { RemoteCommandChannel } from '../install/remote-install-transport'
 
 export function spawnLocalBridgeChannel(

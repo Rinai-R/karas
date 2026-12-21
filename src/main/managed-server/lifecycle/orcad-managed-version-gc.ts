@@ -51,7 +51,7 @@ export async function pruneManagedOrcadVersions(args: ManagedOrcadPruneArgs): Pr
     })
   } catch (error) {
     // Cleanup must not fail completed deploys; later connects retry.
-    console.warn('[orcad-gc] Pruning old orcad versions failed:', error)
+    console.warn('[karasd-gc] Pruning old karasd versions failed:', error)
     return false
   }
 }
@@ -71,7 +71,7 @@ export async function pruneSupersededOrcadCandidates(
     readiness = await probeOrcadSlotReadiness(slot, active)
   } catch (error) {
     // Without the incumbent's daemon version a staged tree may still be executing.
-    console.warn('[orcad-gc] Skipped pruning staged orcad versions:', error)
+    console.warn('[karasd-gc] Skipped pruning staged karasd versions:', error)
     return
   }
   await pruneManagedOrcadVersions({
@@ -83,7 +83,7 @@ export async function pruneSupersededOrcadCandidates(
   })
 }
 
-/** Readiness of the orcad serving `version`, which names its live terminal daemon's build. */
+/** Readiness of the karasd serving `version`, which names its live terminal daemon's build. */
 export async function probeOrcadSlotReadiness(
   slot: OrcadSlotOptions,
   version: string

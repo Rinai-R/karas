@@ -73,7 +73,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,
-      // orcad lists its engine's profiles, but a desktop-hosted page can only take Default (orcadBrowserProfileId refuses the rest).
+      // karasd lists its engine's profiles, but a desktop-hosted page can only take Default (orcadBrowserProfileId refuses the rest).
       limitsClientPagesToDefaultProfile: true,
       isAvailable: engineAvailable
     }
@@ -88,7 +88,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       (error: unknown) => {
         startupError = error
         if (!controller.signal.aborted) {
-          console.warn('[orcad] Browser startup failed:', error)
+          console.warn('[karasd] Browser startup failed:', error)
         }
       }
     )

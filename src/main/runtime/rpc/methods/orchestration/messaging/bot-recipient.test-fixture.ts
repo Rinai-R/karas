@@ -101,11 +101,11 @@ export function recipientRoutingMock(actual: typeof RecipientRouting): typeof Re
   return {
     ...actual,
     resolveBareOrchestrationRecipient: (params) =>
-      params.handle.startsWith('orca_session_id:')
+      params.handle.startsWith('karas_session_id:')
         ? { ok: true, to: params.handle, runId: params.senderRunId }
         : actual.resolveBareOrchestrationRecipient(params),
     resolveReplyRecipient: (params) =>
-      params.originalFrom.startsWith('orca_session_id:')
+      params.originalFrom.startsWith('karas_session_id:')
         ? { to: params.originalFrom, runId: params.originalRunId }
         : actual.resolveReplyRecipient(params)
   }
@@ -134,10 +134,10 @@ export function askedBy(userId: string, name: string, role: 'owner' | 'member' =
 }
 
 export function caller(sessionId: string): OrchestrationSessionCaller {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixed UUID test ids are Orca session ids.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixed UUID test ids are Karas session ids.
   const id = sessionId as OrchestrationSessionCaller['sessionId']
   return {
-    address: `orca_session_id:${sessionId}`,
+    address: `karas_session_id:${sessionId}`,
     terminalHandle: null,
     paneKey: null,
     orcaSessionId: id,
@@ -193,7 +193,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   const send = (from: string, params: Record<string, unknown>) =>
     h.call(
       'orchestration.send',
-      { subject: 'update the install docs', from: `orca_session_id:${from}`, ...params },
+      { subject: 'update the install docs', from: `karas_session_id:${from}`, ...params },
       context(from)
     )
   // A receipt as JSON, so its fields read without a cast.
@@ -242,7 +242,7 @@ export function dispatchWorker(db: OrchestrationDb) {
   const task = db.createTask({ runId: run.id, spec: 'ask Docs' })
   return db.createDispatchContext({
     taskId: task.id,
-    assigneeHandle: `orca_session_id:${WORKER}`,
+    assigneeHandle: `karas_session_id:${WORKER}`,
     creator: { kind: 'system' },
     maxDepth: Number.MAX_SAFE_INTEGER
   })

@@ -1,7 +1,7 @@
-// E9: `orca status` on a relayed WSL host may wake a host Orca stopped idle at most once per
+// E9: `karas status` on a relayed WSL host may wake a host Karas stopped idle at most once per
 // interval. The desktop's own grant syncs for that CLI (on open, and again when it disconnects)
 // are bookkeeping, not a person's call: they must not reset that allowance, or every status probe
-// wakes the host again (QA: woken at 9 and 7 minute intervals by `orca status` alone).
+// wakes the host again (QA: woken at 9 and 7 minute intervals by `karas status` alone).
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,7 +71,7 @@ const bridge: WslOrcadConnection = {
 
 /** The Windows desktop relaying its WSL host to a paired Mac CLI, with the real phone gate. */
 function windowsDesktop() {
-  const userData = mkdtempSync(join(tmpdir(), 'orca-relayed-status-probe-'))
+  const userData = mkdtempSync(join(tmpdir(), 'karas-relayed-status-probe-'))
   dirs.push(userData)
   const registry = new DeviceRegistry(userData)
   const mac = registry.addDevice('Mac', 'runtime')
@@ -81,7 +81,7 @@ function windowsDesktop() {
   const gate = new WslHostPhoneGate({
     statuses: () => [],
     records: () => [{ environmentId: ENVIRONMENT_ID, distro: 'Ubuntu' }],
-    // Its bridge serves while the host runs (its orcad's close on idle stop takes it down).
+    // Its bridge serves while the host runs (its karasd's close on idle stop takes it down).
     connector: {
       get: () => (isWslHostIdleStopped(ENVIRONMENT_ID) ? null : bridge),
       reachability: async () => 'available'
@@ -148,7 +148,7 @@ function windowsDesktop() {
     phoneConnectionMode: () => 'automatic'
   })
 
-  /** One `orca status` run: a fresh CLI connection sends the probe, reads its answer and exits. */
+  /** One `karas status` run: a fresh CLI connection sends the probe, reads its answer and exits. */
   async function orcaStatus(connectionId: string): Promise<unknown> {
     const replies: string[] = []
     const syncsBefore = syncs.length
@@ -201,7 +201,7 @@ function windowsDesktop() {
   return { relay, wakes, syncs, orcaStatus }
 }
 
-describe('`orca status` on a relayed WSL host Orca stopped idle', () => {
+describe('`karas status` on a relayed WSL host Karas stopped idle', () => {
   it('wakes it at most once per interval, whatever the desktop syncs for the CLI', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-12-12T22:32:00Z'))
@@ -213,7 +213,7 @@ describe('`orca status` on a relayed WSL host Orca stopped idle', () => {
     // The CLI was synced in when its link opened, and out again when it disconnected.
     expect(desktop.syncs).toEqual([1, 0])
 
-    // Five idle minutes later orcad stops the host again; the next probe comes at 22:41.
+    // Five idle minutes later karasd stops the host again; the next probe comes at 22:41.
     noteWslHostIdleStop(ENVIRONMENT_ID)
     vi.setSystemTime(new Date('2026-12-12T22:41:00Z'))
     const refused = await desktop.orcaStatus('cli-2')

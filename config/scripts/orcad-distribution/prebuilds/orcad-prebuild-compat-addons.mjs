@@ -18,7 +18,7 @@ export async function compileCompatAddons({ slot, workDir, nodeDir }) {
   for (const relative of Object.keys(COMPAT_SLOT_ADDONS)) {
     const builder = BUILDERS[relative]
     if (!builder) {
-      throw new Error(`[orcad-prebuilds] no builder for compat addon ${relative}`)
+      throw new Error(`[karasd-prebuilds] no builder for compat addon ${relative}`)
     }
     built.push([relative, await builder({ slot, workDir, nodeDir })])
   }
@@ -36,7 +36,7 @@ async function compileParcelWatcher({ slot, workDir, nodeDir }) {
   }
   stageNodeAddonApi(sourceDir, stagedDir)
   console.log(
-    `[orcad-prebuilds] compiling @parcel/watcher for ${slot} against Node ${NODE_RUNTIME_PIN.version} headers, N-API ${SLOT_NAPI_VERSION} ...`
+    `[karasd-prebuilds] compiling @parcel/watcher for ${slot} against Node ${NODE_RUNTIME_PIN.version} headers, N-API ${SLOT_NAPI_VERSION} ...`
   )
   const buildDir = await nodeGypRebuild({
     stagedDir,

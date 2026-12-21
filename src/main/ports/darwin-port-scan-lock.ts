@@ -27,7 +27,7 @@ export function openDarwinPortScanLock(operation: DarwinPortScanOperation): numb
   if (!filesystemTypeIsLocalDisk('darwin', filesystem.type, () => statfsSync('/').type)) {
     return null
   }
-  const directory = `${root}/orca-port-scan-${uid}`
+  const directory = `${root}/karas-port-scan-${uid}`
   mkdirSync(directory, { mode: 0o700, recursive: true })
   const dir = lstatSync(directory)
   if (

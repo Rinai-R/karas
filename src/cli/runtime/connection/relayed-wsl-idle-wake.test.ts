@@ -1,5 +1,5 @@
 // The relay judges each link by the request that opens it (wsl-host-phone-reach.ts): a status read
-// may wake a host Orca stopped idle only once per interval, a person's call always may. An explicit
+// may wake a host Karas stopped idle only once per interval, a person's call always may. An explicit
 // CLI call must still wake the host after a status-only wake used up that allowance.
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -116,8 +116,8 @@ vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', (
   listEnvironments: async () => [{ id: 'windows', name: 'Windows' }]
 }))
 
-describe('a CLI command naming a relayed WSL host Orca stopped idle', () => {
-  it('wakes it after a status-only wake used up that allowance, while `orca status` never does', async () => {
+describe('a CLI command naming a relayed WSL host Karas stopped idle', () => {
+  it('wakes it after a status-only wake used up that allowance, while `karas status` never does', async () => {
     const [{ phoneWakeFor, WslHostPhoneGate }, idle] = await loadDesktop()
     const { isWslHostIdleStopped, noteWslHostIdleStop, wakeWslHostAfterIdleStop } = idle
     relay.wakeFor = phoneWakeFor
@@ -149,7 +149,7 @@ describe('a CLI command naming a relayed WSL host Orca stopped idle', () => {
     await statusOnlyWake()
     expect(wakeIdleStopped).toHaveBeenCalledTimes(1)
 
-    // `orca status` and `orca open` are probes: they report the host idle or stopped and leave it asleep.
+    // `karas status` and `karas open` are probes: they report the host idle or stopped and leave it asleep.
     for (const probe of [() => cli().getCliStatus({ probe: true }), () => cli().openOrca()]) {
       await expect(probe()).rejects.toMatchObject({
         code: 'remote_runtime_unavailable',
@@ -177,7 +177,7 @@ describe('a CLI command naming a relayed WSL host Orca stopped idle', () => {
     expect(isWslHostIdleStopped(HOST)).toBe(false)
   })
 
-  it('never wakes it for `orca status` or `orca open`, even with the status allowance unused', async () => {
+  it('never wakes it for `karas status` or `karas open`, even with the status allowance unused', async () => {
     const [{ phoneWakeFor, WslHostPhoneGate }, idle] = await loadDesktop()
     const { isWslHostIdleStopped, noteWslHostIdleStop, wakeWslHostAfterIdleStop } = idle
     relay.wakeFor = phoneWakeFor

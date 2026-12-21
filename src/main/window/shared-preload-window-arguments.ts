@@ -1,6 +1,6 @@
 import {
   BACKEND_OWNER_ARGUMENT,
-  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND
+  KARAS_DESKTOP_CORE_OWNER_IS_BACKEND
 } from '../../shared/backend/desktop-core-owner-switch'
 import { mainProcessState as state } from '../startup/main-process-state'
 import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
@@ -9,6 +9,6 @@ import { wslHostsWindowArguments } from '../wsl/host-lifecycle/wsl-host-gate'
 export function sharedPreloadWindowArguments(): string[] {
   return [
     ...wslHostsWindowArguments(),
-    ...(ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode ? [BACKEND_OWNER_ARGUMENT] : [])
+    ...(KARAS_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode ? [BACKEND_OWNER_ARGUMENT] : [])
   ]
 }

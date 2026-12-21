@@ -12,7 +12,7 @@ import { requestPluginInstallCounts } from '@/store/plugins/installation/plugin-
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getOrcaCloudTeamCapabilities,
-  ORCA_CLOUD_TEAM_POLICY_FLAGS as flags
+  KARAS_CLOUD_TEAM_POLICY_FLAGS as flags
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 
 /** A plugin page's manifest read; a failure means nothing is known, not "nothing needed". */

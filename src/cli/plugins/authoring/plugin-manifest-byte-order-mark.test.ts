@@ -79,7 +79,7 @@ it('prints no catalog release entry for a committed manifest with a UTF-8 BOM', 
   expect(report.note).toContain('without BOM')
 })
 
-// Why both: Orca reads these files, but `orca plugin validate` still rejects them for older releases.
+// Why both: Karas reads these files, but `karas plugin validate` still rejects them for older releases.
 it('validates a theme saved with a UTF-8 BOM as an error but reads it at runtime', async () => {
   const dir = await pluginFromTemplate('theme')
   await addByteOrderMark(join(dir, 'themes', 'dark.json'))
@@ -102,7 +102,13 @@ it('validates a VM recipe saved with a UTF-8 BOM as an error but reads it at run
   manifest.execution = 'declarative'
   manifest.contributes.vmRecipes = [{ path: 'cloud.json' }]
   await writeFile(manifestPath, JSON.stringify(manifest))
-  const recipe = { schemaVersion: 1, id: 'cloud', name: 'Cloud', create: 'create' }
+  const recipe = {
+    schemaVersion: 1,
+    id: 'cloud',
+    name: 'Cloud',
+    create: 'create',
+    checkoutMode: 'orca-worktree'
+  }
   await writeFile(join(dir, 'cloud.json'), `\uFEFF${JSON.stringify(recipe)}`)
 
   const report = await validatePluginTarget(dir)
@@ -111,5 +117,8 @@ it('validates a VM recipe saved with a UTF-8 BOM as an error but reads it at run
     expect.stringMatching(/^contributes\.vmRecipes \(cloud\.json\): .*without BOM/)
   ])
   const text = await readContainedPluginArtifactText(dir, 'cloud.json', PLUGIN_VM_RECIPE_MAX_BYTES)
-  expect(parsePluginVmRecipeArtifact(text).id).toBe('cloud')
+  expect(parsePluginVmRecipeArtifact(text)).toMatchObject({
+    id: 'cloud',
+    checkoutMode: 'karas-worktree'
+  })
 })

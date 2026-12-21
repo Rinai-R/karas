@@ -31,7 +31,7 @@ describe('pr-e2e-source-routing', () => {
     }
   })
 
-  it('routes downgrade-alternation and serve-restart without orcad or oracle on profile-state schema persistence', () => {
+  it('routes downgrade-alternation and serve-restart without karasd or oracle on profile-state schema persistence', () => {
     const schema = 'src/main/persistence/profile-state/database/profile-state-database-schema.ts'
     expect(existsSync(resolve(REPO_ROOT, schema))).toBe(true)
     expect(selectPrE2eSpecs([schema])).toEqual([
@@ -42,7 +42,7 @@ describe('pr-e2e-source-routing', () => {
     expect(needsOrcadForPrE2e([schema])).toBe(false)
   })
 
-  it('keeps pure pty changes off workspace-layout-oracle, old-release, and orcad', () => {
+  it('keeps pure pty changes off workspace-layout-oracle, old-release, and karasd', () => {
     const changed = ['src/main/pty/shell-startup/build-mode-env.ts']
     expect(existsSync(resolve(REPO_ROOT, changed[0]))).toBe(true)
     expect(selectPrE2eSpecs(changed)).toEqual([
@@ -156,7 +156,7 @@ describe('pr-e2e-source-routing', () => {
       expect(needsOldReleaseForPrE2e([file])).toBe(true)
     }
 
-    // Remote-client and shared-control reconnect changes run this focused spec without paying the orcad build.
+    // Remote-client and shared-control reconnect changes run this focused spec without paying the karasd build.
     const focusedOnly = [
       'src/main/runtime/client/runtime-client-state.ts',
       'src/shared/remote-runtime/control/remote-runtime-shared-control-reconnect.ts',
@@ -167,7 +167,7 @@ describe('pr-e2e-source-routing', () => {
       expect(needsOrcadForPrE2e([file])).toBe(false)
     }
 
-    // Unrelated client settings, managed-orcad, and non-paired changes do not trigger this spec.
+    // Unrelated client settings, managed-karasd, and non-paired changes do not trigger this spec.
     const unrelated = [
       'src/main/runtime/client/settings/runtime-client-source-control-ai-projection.ts',
       'src/main/ipc/runtime-environments/managed-orcad/managed-orcad-actions.ts',
