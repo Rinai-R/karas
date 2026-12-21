@@ -1,0 +1,202 @@
+name: Self-signed release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      macos:
+        description: Build macOS (Apple silicon)
+        type: boolean
+        default: true
+      android:
+        description: Build Android (arm64)
+        type: boolean
+        default: true
+      publish:
+        description: Create a GitHub Release
+        type: boolean
+        default: false
+      version:
+        description: Version (defaults to package.json, for example 1.5.0 or 1.5.0-rc.1)
+        type: string
+        required: false
+      prerelease:
+        description: Mark as a prerelease (automatic for versions with a suffix)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: package.json
+          sparse-checkout-cone-mode: false
+      - id: plan
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease || false }}
+          SELECTED: ${{ github.event_name == 'push' || inputs.macos || inputs.android }}
+        run: |
+          if [[ $SELECTED != true ]]; then echo 'Select at least one platform.' >&2; exit 1; fi
+          if [[ $GITHUB_EVENT_NAME == push ]]; then VERSION=$GITHUB_REF_NAME; fi
+          version=${VERSION:-$(jq -r .version package.json)}
+          version=${version#v}
+          number='(0|[1-9][0-9]*)'
+          id="($number|[0-9]*[A-Za-z-][A-Za-z0-9-]*)"
+          if [[ ! $version =~ ^$number\.$number\.$number(-$id(\.$id)*)?$ ]]; then
+            echo 'Expected x.y.z or x.y.z-prerelease.' >&2
+            exit 1
+          fi
+          if [[ $version == *-* ]]; then PRERELEASE=true; fi
+          printf 'version=%s\nprerelease=%s\n' "$version" "$PRERELEASE" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: prepare
+    if: github.event_name == 'push' || inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      KARAS_CLI_BUILD_COMPILER: tsrs
+      KARAS_LOCAL_BUILD_VERSION: ${{ needs.prepare.outputs.version }}
+      KARAS_MAC_RELEASE: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: electron
+      - uses: ./.github/actions/install-mobile-dependencies
+      - name: Build native helpers, CLI, desktop, web manifest and mobile web
+        run: pnpm run build:release
+      - name: Sign and package for Apple silicon
+        env:
+          KARAS_SIGNING_RUNNER: ${{ runner.environment }}
+          MAC_SELF_SIGNED_P12_BASE64: ${{ secrets.MAC_SELF_SIGNED_P12_BASE64 }}
+          MAC_SELF_SIGNED_P12_PASSWORD: ${{ secrets.MAC_SELF_SIGNED_P12_PASSWORD }}
+          MAC_SELF_SIGNED_IDENTITY: ${{ secrets.MAC_SELF_SIGNED_IDENTITY }}
+        run: |
+          export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          bash config/scripts/desktop-distribution/macos/with-signing-keychain.sh \
+            pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac dmg zip --arm64 --publish never -c.mac.notarize=false -c.forceCodeSigning=true \
+            '-c.artifactName=karas-macos-${arch}.${ext}'
+      - name: Verify application and archives
+        shell: bash
+        run: |
+          app=dist/mac-arm64/Karas.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test "$(stat -f %z "$app/Contents/Resources/app.asar")" -gt 1048576
+          mkdir -p artifacts
+          for file in dist/karas-macos-arm64.{dmg,zip}; do
+            test "$(stat -f %z "$file")" -gt 52428800
+            mv "$file" artifacts/
+          done
+          cd artifacts
+          shasum -a 256 *.dmg *.zip > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: karas-macos-arm64
+          path: artifacts/
+          if-no-files-found: error
+          compression-level: 0
+
+  android:
+    needs: prepare
+    if: github.event_name == 'push' || inputs.android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/install-mobile-dependencies
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install React Native build tools
+        run: sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+      - name: Generate Android project
+        working-directory: mobile
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          node -e 'const app = require("./app.json"); app.expo.version = process.env.VERSION; require("node:fs").writeFileSync("app.json", JSON.stringify(app))'
+          pnpm exec expo prebuild --platform android --no-install
+      - name: Sign and verify arm64 release APK
+        env:
+          KARAS_ANDROID_KEYSTORE_BASE64: ${{ secrets.KARAS_ANDROID_KEYSTORE_BASE64 }}
+          KARAS_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.KARAS_ANDROID_KEYSTORE_PASSWORD }}
+          KARAS_ANDROID_KEY_ALIAS: ${{ secrets.KARAS_ANDROID_KEY_ALIAS }}
+          KARAS_ANDROID_KEY_PASSWORD: ${{ secrets.KARAS_ANDROID_KEY_PASSWORD }}
+        run: |
+          bash mobile/scripts/build-release-apk.sh
+          cd artifacts
+          sha256sum karas-android-arm64.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: karas-android-arm64
+          path: artifacts/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [prepare, macos, android]
+    if: >-
+      !cancelled() && !failure() && (github.event_name == 'push' || inputs.publish) &&
+      (needs.macos.result == 'success' || needs.android.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: karas-*-arm64
+          path: packages
+      - name: Verify and combine checksums
+        shell: bash
+        run: |
+          mkdir release
+          for folder in packages/*; do
+            (cd "$folder" && sha256sum --check SHA256SUMS.txt)
+            cat "$folder/SHA256SUMS.txt" >> release/SHA256SUMS.txt
+            find "$folder" -type f \( -name '*.zip' -o -name '*.dmg' -o -name '*.apk' \) -exec mv {} release/ \;
+          done
+          cd release
+          sha256sum --check SHA256SUMS.txt
+      - name: Create release for this commit
+        working-directory: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.prepare.outputs.version }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$refs"; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Karas $TAG" --prerelease="$PRERELEASE" --notes-file - ./* <<'NOTES'
+          These builds are self-signed. Compare your download with `SHA256SUMS.txt` before installing.
+
+          **macOS (Apple silicon)** — The app has no Apple notarization. Copy Karas.app to Applications. Try Control-click → Open or use System Settings → Privacy & Security → Open Anyway after the first launch attempt. Only for a verified copy you trust, you can remove its quarantine with `xattr -dr com.apple.quarantine /Applications/Karas.app`.
+
+          **Android (arm64)** — Install the APK on a compatible device. An update requires the same signing key. Uninstalling removes local data and pairing.
+          NOTES
