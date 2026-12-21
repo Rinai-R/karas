@@ -35,9 +35,8 @@ import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-ac
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
-  /** Which list the sidebar body shows. Navigator-only; does not change the active view. */
+  /** Legacy profiles can still contain agents. Hydration always restores workspaces. */
   sidebarBody: 'workspaces' | 'agents'
-  setSidebarBody: (body: UISlicePreferences['sidebarBody']) => void
   groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
   setGroupBy: (g: UISlicePreferences['groupBy']) => void
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'

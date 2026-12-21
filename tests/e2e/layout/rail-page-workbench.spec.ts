@@ -273,7 +273,7 @@ for (const layout of layouts) {
     await expect(
       toolbar.locator('[data-contextual-tour-target="tasks-search-presets"]')
     ).toBeVisible()
-    await expect(header.getByRole('button', { name: 'Close tasks' })).toBeHidden()
+    await expect(header.getByRole('button', { name: 'Close tasks' })).toBeVisible()
     const search = toolbar.getByRole('textbox')
     await orcaPage.keyboard.press('ControlOrMeta+f')
     await expect(search).toBeFocused()
@@ -294,7 +294,7 @@ for (const layout of layouts) {
       await toolbar.getByRole('button', { name: 'Search', exact: true }).click()
     }
     await expect(search).toHaveValue(/is:open/)
-    await rail(orcaPage, 'workspaces').click()
+    await header.locator('[data-rail-page-close]').click()
     await expect(root).toBeHidden()
   })
 }
@@ -701,7 +701,7 @@ test('Narrow Tasks keeps Linear search composition and keyboard Clear usable', a
   }
 })
 
-test('The rail still respects an unsaved Settings draft', async ({ orcaPage }) => {
+test('Leaving Settings respects an unsaved draft before opening a tool', async ({ orcaPage }) => {
   await orcaPage.setViewportSize({ width: 1280, height: 800 })
   await waitForSessionReady(orcaPage)
   await orcaPage.evaluate(async () => {
@@ -714,12 +714,13 @@ test('The rail still respects an unsaved Settings draft', async ({ orcaPage }) =
   await expect(commandTemplate).toBeVisible()
   const original = await commandTemplate.inputValue()
   await commandTemplate.fill('Print the example label')
-  await rail(orcaPage, 'tasks').click()
+  await orcaPage.getByText('Back to app', { exact: true }).click()
   const confirmation = orcaPage.getByRole('dialog', { name: 'Discard unsaved AI settings?' })
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(commandTemplate).toHaveValue('Print the example label')
   await commandTemplate.fill(original)
+  await orcaPage.getByText('Back to app', { exact: true }).click()
   await rail(orcaPage, 'tasks').click()
   await expect(bands(orcaPage).header.getByRole('heading', { name: 'Tasks' })).toBeVisible()
 })
@@ -758,7 +759,7 @@ test('The floating terminal and editor keep Find when Tasks is open', async ({ o
   await orcaPage.getByRole('button', { name: 'Edit file in Karas', exact: true }).click()
   const editor = panel.locator('.monaco-editor').first()
   await expect(editor).toBeVisible()
-  await rail(orcaPage, 'tasks').click()
+  await orcaPage.getByText('Back to app', { exact: true }).click()
   await expect(toolbar).toBeVisible()
   await editor.locator('.view-lines').click()
   await orcaPage.keyboard.press('ControlOrMeta+f')

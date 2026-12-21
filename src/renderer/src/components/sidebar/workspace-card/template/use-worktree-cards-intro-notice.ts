@@ -14,7 +14,6 @@ import {
   selectOnboardingSettled,
   selectProactiveSurfaceBusy
 } from '@/store/onboarding/onboarding-settled-gate'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 import type { WorktreeCardsIntroChoice } from '@/store/slices/ui/ui-slice-contract-contextual'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { trackWorktreeCardsIntroAction } from './worktree-card-style-telemetry'
@@ -61,10 +60,6 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     ['persistedUIReady', 'onboardingSettled'],
     selectOnboardingSettled
   )
-  const hiddenByRailPage = useAppStoreFields(
-    ['settings', 'activeView'],
-    selectRailPageHidesWorkspaceList
-  )
   const proactiveSurfaceBusy = useAppStoreFields(
     ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
     selectProactiveSurfaceBusy
@@ -76,7 +71,6 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
       canSwitchCardStyle === false &&
       onboardingSettled &&
       hasRanAgent &&
-      !hiddenByRailPage &&
       !proactiveSurfaceBusy,
     ['folderWorkspaces', 'worktreesByRepo'],
     ({ folderWorkspaces, worktreesByRepo }) => {
@@ -110,7 +104,6 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
       savedStyle === null ||
       canSwitchCardStyle === null ||
       isPairedWebClientWindow() ||
-      hiddenByRailPage ||
       proactiveSurfaceBusy
     ) {
       return
@@ -185,7 +178,6 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     hasRanAgent,
     onboardingSettled,
     hasTwoWorkspaces,
-    hiddenByRailPage,
     proactiveSurfaceBusy
   ])
 
@@ -208,7 +200,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     }
   }, [minimalDisplayOpen, savedStyle, canSwitchCardStyle])
 
-  if (savedStyle === null || hiddenByRailPage || proactiveSurfaceBusy) {
+  if (savedStyle === null || proactiveSurfaceBusy) {
     return null
   }
   if (savedStyle === 'v2') {

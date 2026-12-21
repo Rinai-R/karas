@@ -6,7 +6,7 @@ import { availableSidebarPanels, panelShown } from './sidebar-panels'
 export function useSidebarPanels() {
   const settings = useAppStoreKey('settings')
   const projectsAllowed = useAppStoreFields(
-    ['sidebarBody', 'settings', 'orcaProfileAuthStatus'],
+    ['settings', 'orcaProfileAuthStatus'],
     selectSidebarBotsShown
   )
   const projectsHidden = useAppStoreKey(

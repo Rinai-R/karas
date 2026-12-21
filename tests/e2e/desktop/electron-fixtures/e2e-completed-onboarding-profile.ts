@@ -15,9 +15,17 @@ const SEEN_FIRST_RUN_CONTEXTUAL_TOUR_IDS = [
 ] as const
 const SEEN_FIRST_RUN_FEATURE_INTERACTION_TIMESTAMP = Date.parse('2026-01-01T00:00:00.000Z')
 
-export function getE2ECompletedOnboardingProfile() {
+export function getE2ECompletedOnboardingProfile(windowMaterial?: 'blur' | 'translucent' | 'off') {
   return {
     settings: {
+      ...(windowMaterial
+        ? {
+            windowMaterial,
+            terminalBackgroundOpacity: 0.55,
+            windowChromeOpacity: 0.7,
+            reduceVisualEffects: false
+          }
+        : {}),
       telemetry: {
         optedIn: true,
         installId: '00000000-0000-4000-8000-000000000000',

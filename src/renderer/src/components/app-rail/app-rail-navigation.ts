@@ -3,7 +3,7 @@ import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
-import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
+import { APP_RAIL_DESTINATION_IDS } from './app-rail-layout'
 
 type PageCloseActions = Pick<
   UISlice,
@@ -76,69 +76,26 @@ export function returnToTerminalView(store: RailNavigationStore): void {
   }
 }
 
-export function isWorkspacesRailItemActive(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'>
-): boolean {
-  return state.activeView === 'terminal' && (state.sidebarBody ?? 'workspaces') === 'workspaces'
-}
-
-/** The list column's two rail items: Workspaces shows the workspace list, Activity the inbox. */
-export type ListRailItemId = 'workspaces' | 'activity'
-
-function listRailItemBody(item: ListRailItemId): UISlice['sidebarBody'] {
-  return item === 'activity' ? 'agents' : 'workspaces'
-}
-
-export function isListRailItemActive(
-  state: Pick<UISlice, 'activeView' | 'sidebarBody'>,
-  item: ListRailItemId
-): boolean {
-  return (
-    state.activeView === 'terminal' &&
-    (state.sidebarBody ?? 'workspaces') === listRailItemBody(item)
-  )
-}
-
-/**
- * Re-clicking an active list item (Workspaces or Activity) toggles the list; from anywhere else it returns to the
- * list showing that body and never collapses it.
- */
-export function activateListRailItem(store: RailNavigationStore, item: ListRailItemId): void {
+export function activateWorkspacesRailItem(store: RailNavigationStore): void {
   const { getState } = store
-  if (isListRailItemActive(getState(), item)) {
+  if (getState().activeView === 'terminal') {
     getState().toggleSidebar()
     return
   }
   returnToTerminalView(store)
-  getState().setSidebarBody(listRailItemBody(item))
   if (!getState().sidebarOpen) {
     getState().setSidebarOpen(true)
   }
 }
 
-/** Re-clicking an active Workspaces toggles the list; from anywhere else it returns to the list and never collapses it. */
-export function activateWorkspacesRailItem(store: RailNavigationStore): void {
-  activateListRailItem(store, 'workspaces')
-}
-
-/**
- * On a rail page (rail on), commands about the workspace list (the sidebar toggle, Cmd+B, the Agent Dashboard and the
- * Workspace Board) go to Workspaces with the list showing, then run `action`. Returns false anywhere else, so the
- * caller does what it always did. The store writes land before `action`, so a board or drawer it opens commits with
- * the list already showing and never sees the collapsed list close it.
- */
-export function showWorkspaceListThen(store: RailNavigationStore, action?: () => void): boolean {
-  if (!selectRailPageHidesWorkspaceList(store.getState())) {
+/** Board and dashboard commands open over a workspace. Sidebar toggles stay on the current page. */
+export function showWorkspaceListThen(store: RailNavigationStore, action: () => void): boolean {
+  if (!APP_RAIL_DESTINATION_IDS.some((id) => id === store.getState().activeView)) {
     return false
   }
   activateWorkspacesRailItem(store)
-  action?.()
+  action()
   return true
-}
-
-/** A rail page is hiding the (still mounted) workspace list: the list's own shortcuts must not act on hidden rows. */
-export function listHiddenByRailPage(): boolean {
-  return selectRailPageHidesWorkspaceList(useAppStore.getState())
 }
 
 /** Every rail exit from Settings goes through Settings' discard check; Cancel leaves everything as it was. */

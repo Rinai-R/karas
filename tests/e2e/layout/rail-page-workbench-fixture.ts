@@ -9,8 +9,10 @@ import { waitForSessionReady } from '../desktop/renderer-probes/store'
 
 type Destination = 'artifacts' | 'automations' | 'skills' | 'tasks'
 
-export function rail(page: Page, destination: Destination | 'workspaces') {
-  return page.locator(`[data-app-rail-item="${destination}"]`)
+export function rail(page: Page, destination: Destination) {
+  return page
+    .locator('[data-contextual-tour-target="sidebar-navigation"]')
+    .getByRole('button', { name: new RegExp(`^${destination}$`, 'i') })
 }
 
 export function bands(page: Page) {

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import SidebarHeader from '@/components/sidebar/chrome/SidebarHeader'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
@@ -110,12 +109,11 @@ function ActivityHeader({
   const [actionsTarget, setActionsTarget] = useState<HTMLDivElement | null>(null)
   return (
     <div className="shrink-0 bg-worktree-sidebar pb-1" style={{ width }}>
-      <SidebarHeader
-        activityInbox
-        onWorkspaceBoardMenuOpenChange={() => {}}
-        activityOptionsTarget={setActionsTarget}
-        activityCountTarget={setCountTarget}
-      />
+      <div className="flex items-center">
+        Activity
+        <span ref={setCountTarget} />
+        <div ref={setActionsTarget} />
+      </div>
       {!showCount ? null : (
         <ActivityInboxHeaderCount
           rows={fakeEntries(count, gone, openedOnly, botItemState)}

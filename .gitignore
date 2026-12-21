@@ -20,6 +20,8 @@ dist/
 # The declarative sample ships its prebuilt bundle so it installs without a build step.
 !examples/plugins/hello-components/dist/
 dist-electron/
+/dist-*/
+/.cache/e2e-*.png
 out/
 /build/
 release/

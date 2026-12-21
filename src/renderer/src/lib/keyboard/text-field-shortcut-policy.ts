@@ -24,13 +24,17 @@ type TextKeyEvent = {
   getModifierState?: (key: string) => boolean
 }
 
-export function fileSearchClaimsTextKey(event: TextKeyEvent): boolean {
+export function fileSearchClaimsTextKey(
+  event: TextKeyEvent,
+  actionId?: KeybindingActionId
+): boolean {
   if (!isEditableTarget(event.target)) {
     return false
   }
   if (
     !(event.target instanceof HTMLInputElement) ||
-    !event.target.hasAttribute('data-file-search-input')
+    (!event.target.hasAttribute('data-file-search-input') &&
+      !(actionId === 'sidebar.left.toggle' && event.target.closest('[data-rail-page-search]')))
   ) {
     return true
   }
@@ -81,7 +85,7 @@ export function textFieldClaimsActionKey(
       isNativeChatPaneTarget(event.target)
     )
   }
-  if (!fileSearchClaimsTextKey(event)) {
+  if (!fileSearchClaimsTextKey(event, actionId)) {
     return false
   }
   const platform = getShortcutPlatform()

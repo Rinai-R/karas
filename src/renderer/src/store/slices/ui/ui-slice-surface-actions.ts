@@ -151,36 +151,27 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
 
     pendingRevealWorktree: null,
     pendingRevealSidebarRow: null,
-    // Activity view unmounts workspaces; incidental activation must not switch bodies or queue a surprise reveal.
     revealWorktreeInSidebar: (worktreeId, options) =>
-      set((state) =>
-        state.sidebarBody === 'agents'
-          ? state
-          : {
-              pendingRevealSidebarRow: null,
-              pendingRevealWorktree: {
-                worktreeId,
-                ...(options?.rowKey ? { rowKey: options.rowKey } : {}),
-                ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
-                behavior: options?.behavior ?? 'smooth',
-                ...(options?.highlight ? { highlight: true } : {}),
-                ...(options?.beginRename ? { beginRename: true } : {})
-              }
-            }
-      ),
+      set({
+        pendingRevealSidebarRow: null,
+        pendingRevealWorktree: {
+          worktreeId,
+          ...(options?.rowKey ? { rowKey: options.rowKey } : {}),
+          ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
+          behavior: options?.behavior ?? 'smooth',
+          ...(options?.highlight ? { highlight: true } : {}),
+          ...(options?.beginRename ? { beginRename: true } : {})
+        }
+      }),
     revealSidebarRow: (rowKey, options) =>
-      set((state) =>
-        state.sidebarBody === 'agents'
-          ? state
-          : {
-              pendingRevealWorktree: null,
-              pendingRevealSidebarRow: {
-                rowKey,
-                behavior: options?.behavior ?? 'smooth',
-                ...(options?.highlight === false ? {} : { highlight: true })
-              }
-            }
-      ),
+      set({
+        pendingRevealWorktree: null,
+        pendingRevealSidebarRow: {
+          rowKey,
+          behavior: options?.behavior ?? 'smooth',
+          ...(options?.highlight === false ? {} : { highlight: true })
+        }
+      }),
     clearPendingRevealWorktreeId: (expected) =>
       set((state) =>
         expected !== undefined && state.pendingRevealWorktree !== expected

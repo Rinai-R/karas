@@ -1,16 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { ArrowLeft, ArrowRight, LogIn, MoreHorizontal } from 'lucide-react'
 import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import logo from '../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
-import {
-  ContextMenu,
-  ContextMenuContent,
-  ContextMenuItem,
-  ContextMenuTrigger
-} from '@/components/ui/context-menu'
 import { shouldShowWorktreeHistoryControls } from './titlebar-worktree-history-controls'
 import {
   canGoBackWorktreeHistory,
@@ -18,15 +12,12 @@ import {
 } from '@/store/slices/ui/workspace-navigation-history'
 import { useShortcutLabel } from '../../lib/keyboard/useShortcutLabel'
 import { useAppStore } from '../../store/index'
-import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
-import { selectAppRailVisible } from '../../components/app-rail/app-rail-layout'
 import { hasCustomTitleBar, hasMacTrafficLights } from './app-window-chrome'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 import {
   registerTitlebarSidebarToggle,
   unregisterTitlebarSidebarToggle
 } from './titlebar-sidebar-toggle-ref'
-import { useLatchedOpen } from '../root-surfaces/use-latched-open'
 import {
   isSecondaryAppWindow,
   isTabWindow,
@@ -76,9 +67,6 @@ function useTitlebarControlFocusHandoff(controlsRef: React.RefObject<TitlebarCon
     liveTitlebarControls.add(controls)
     return () => {
       liveTitlebarControls.delete(controls)
-      if (!selectAppRailVisible(useAppStore.getState())) {
-        return
-      }
       // Why: a removed subtree's layout cleanups run before its nodes leave the DOM, so focus is still readable.
       const active = document.activeElement
       const role = TITLEBAR_CONTROL_ROLES.find(
@@ -99,7 +87,6 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const isSecondaryWindow = isSecondaryAppWindow()
   const { movingBack, moveBack } = useMoveBackAction()
   const moveBackLabel = useMoveBackDestinationLabel()
-  const updateSettings = appStoreActions.updateSettings
   // Pass the subscribed snapshot into the history selectors so they stay pure across ownership moves (W28, LOW 11).
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const canGoBackWorktree = useAppStore((s) => canGoBackWorktreeHistory(s, ownershipSnapshot))
@@ -107,8 +94,6 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const leftSidebarShortcutLabel = useShortcutLabel('sidebar.left.toggle')
   const historyBackShortcutLabel = useShortcutLabel('worktree.history.back')
   const historyForwardShortcutLabel = useShortcutLabel('worktree.history.forward')
-  const [appNameMenuOpen, setAppNameMenuOpen] = useState(false)
-  const hasOpenedAppNameMenu = useLatchedOpen(appNameMenuOpen)
   // Owned reference for focus fallbacks (the app rail), instead of a shared CSS-class query.
   const registeredToggleRef = useRef<HTMLButtonElement | null>(null)
   const controlsRef = useRef<TitlebarControls>({
@@ -142,12 +127,11 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
     leftTitlebarChromeLayout,
     isFullScreen,
     showSidebar,
-    showTitlebarAppName,
     activeView
   } = layout
 
   return (
-    // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
+    // Measure the whole row for tab-strip spacing. w-max keeps floating controls at their intrinsic width.
     <div
       ref={titlebarLeftControlsRef}
       className={`flex h-full shrink-0 items-center${
@@ -181,29 +165,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             </Tooltip>
           </>
         ) : (
-          // With a docked rail, the top header row sits on the frame (cardBelowHeader), so full-screen / web-client
-          // controls stay aligned with rail pages and the open sidebar.
           <div className="pl-2" />
-        )}
-        {showSidebar && !hasCustomTitleBar && showTitlebarAppName && !isSecondaryWindow && (
-          <ContextMenu onOpenChange={setAppNameMenuOpen}>
-            <ContextMenuTrigger asChild>
-              <div className="titlebar-app-name" aria-label={t('auto.App.5096cbbc86', 'Karas')}>
-                <span className="titlebar-app-name-main">{t('auto.App.5096cbbc86', 'Karas')}</span>
-              </div>
-            </ContextMenuTrigger>
-            {hasOpenedAppNameMenu ? (
-              <ContextMenuContent>
-                <ContextMenuItem
-                  onSelect={() => {
-                    void updateSettings({ showTitlebarAppName: false })
-                  }}
-                >
-                  {t('auto.App.e81217c1b7', 'Hide App Name')}
-                </ContextMenuItem>
-              </ContextMenuContent>
-            ) : null}
-          </ContextMenu>
         )}
         {showSidebar && (
           <Tooltip>
@@ -211,11 +173,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
               <button
                 ref={sidebarToggleRef}
                 className="sidebar-toggle"
-                onClick={() => {
-                  if (!showWorkspaceListThen(useAppStore)) {
-                    toggleSidebar()
-                  }
-                }}
+                onClick={toggleSidebar}
                 {...keepPaneFocusPressProps}
                 aria-label={t('auto.App.e4b9e7dff7', 'Toggle sidebar')}
               >
@@ -251,8 +209,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
       </div>
       {/* Show shared workspace/page history wherever its shortcut is available. */}
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
-        // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.
-        <div className="ml-auto mr-3 flex items-center pl-2">
+        <div className="mr-3 flex items-center gap-0.5 pl-1">
           <Tooltip>
             <TooltipTrigger asChild>
               <button
@@ -262,7 +219,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
                 ref={backButtonRef}
                 aria-label={t('auto.App.064bd07810', 'Go back')}
               >
-                <ArrowLeft size={12} />
+                <ArrowLeft size={14} />
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>
@@ -280,7 +237,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
                 ref={forwardButtonRef}
                 aria-label={t('auto.App.cf9099fe98', 'Go forward')}
               >
-                <ArrowRight size={12} />
+                <ArrowRight size={14} />
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={6}>

@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from 'react'
-import { ArrowLeft, FolderPlus, Plus } from 'lucide-react'
+import { FolderPlus, Plus } from 'lucide-react'
 import { ScrollToCurrentWorkspaceToolbarButton } from '../worktree-list/navigation/ScrollToCurrentWorkspaceToolbarButton'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
@@ -110,23 +110,15 @@ function NewWorkspaceButton({
 
 export function SidebarHeaderActions({
   onWorkspaceBoardMenuOpenChange,
-  agentsViewActive = false,
-  inboxShowing = false,
-  activityOptionsTarget,
   projectScoped = false,
   windowScoped = false,
   boardTarget
 }: {
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  agentsViewActive?: boolean
-  /** Rail on with Activity open: the header is Activity's alone, so the project controls leave. */
-  inboxShowing?: boolean
-  activityOptionsTarget?: React.Ref<HTMLDivElement>
   projectScoped?: boolean
   windowScoped?: boolean
   boardTarget?: React.Ref<HTMLDivElement>
 }): React.JSX.Element {
-  const t = useTranslate()
   const hideAddProject = projectScoped || windowScoped
   const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
@@ -149,69 +141,44 @@ export function SidebarHeaderActions({
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
-      {agentsViewActive ? (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          type="button"
-          aria-label={t('appRail.workspaces', 'Workspaces')}
-          onClick={() => appStoreActions.setSidebarBody('workspaces')}
-        >
-          <ArrowLeft className="size-3.5" />
-        </Button>
-      ) : windowScoped ? null : (
+      {windowScoped ? null : (
         <div className={SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS}>
           <ScrollToCurrentWorkspaceToolbarButton />
         </div>
       )}
       <div
-        ref={activityOptionsTarget}
-        // The inbox adds Mark all read beside its options, so its slot grows with them.
-        className={
-          inboxShowing
-            ? 'flex h-6 shrink-0 items-center gap-1'
-            : cn(
-                'flex size-6 shrink-0 items-center',
-                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-                // The kept-cards hint points at this button, so it stays shown while the hint is up.
-                (optionsOpen || keptHintOpen) && 'can-hover:opacity-100'
-              )
-        }
-      >
-        {agentsViewActive ? null : (
-          <SidebarWorkspaceOptionsMenu
-            preserveWorkspaceBoardOpen
-            onMenuOpenChange={(open) => updateMenuOpen('options', open)}
-          />
+        className={cn(
+          'flex size-6 shrink-0 items-center',
+          SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+          // The kept-cards hint points at this button, so it stays shown while the hint is up.
+          (optionsOpen || keptHintOpen) && 'can-hover:opacity-100'
         )}
+      >
+        <SidebarWorkspaceOptionsMenu
+          preserveWorkspaceBoardOpen
+          onMenuOpenChange={(open) => updateMenuOpen('options', open)}
+        />
       </div>
-      {inboxShowing ? null : (
-        <>
-          {/* The activity view lists agents, not projects. */}
-          {hideAddProject || agentsViewActive ? null : (
-            <div
-              className={cn(
-                'flex shrink-0 items-center',
-                SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
-                addProjectOpen && 'can-hover:opacity-100'
-              )}
-            >
-              <AddProjectButton
-                preserveWorkspaceBoardOpen
-                onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-              />
-            </div>
+      {hideAddProject ? null : (
+        <div
+          className={cn(
+            'flex shrink-0 items-center',
+            SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS,
+            addProjectOpen && 'can-hover:opacity-100'
           )}
-          {boardTarget && !agentsViewActive ? (
-            <div ref={boardTarget} className="flex shrink-0 empty:hidden" />
-          ) : null}
-          <NewWorkspaceButton
+        >
+          <AddProjectButton
             preserveWorkspaceBoardOpen
-            projectScoped={projectScoped}
-            windowScoped={windowScoped}
+            onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
           />
-        </>
+        </div>
       )}
+      {boardTarget ? <div ref={boardTarget} className="flex shrink-0 empty:hidden" /> : null}
+      <NewWorkspaceButton
+        preserveWorkspaceBoardOpen
+        projectScoped={projectScoped}
+        windowScoped={windowScoped}
+      />
     </div>
   )
 }

@@ -2,8 +2,7 @@ import React from 'react'
 import { Kanban } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { Button } from '@/components/ui/button'
-import { selectAppRailWidth } from '@/components/app-rail/app-rail-layout'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { WorkspaceBoardMovedHint } from './WorkspaceBoardMovedHint'
 
 // A label wider than the sidebar, as a long translation would be, to exercise the left-edge clamp.
@@ -56,7 +55,7 @@ export const longLabelNoRail = defineFixture({
 
 function LiveRailShell(): React.JSX.Element {
   // The rail follows the real app setting, so toggling it moves this mounted sidebar without a resize.
-  const railWidth = useAppStore(selectAppRailWidth)
+  const railWidth = useAppStoreKey('settings')?.experimentalAppRail ? 40 : 0
   return <ShellWithHint railWidth={railWidth} label={LONG_LABEL} />
 }
 

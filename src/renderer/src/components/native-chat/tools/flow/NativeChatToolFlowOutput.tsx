@@ -36,6 +36,7 @@ function CodeSegment({
         <div className="flex min-w-full w-max items-stretch">
           <div
             aria-hidden="true"
+            data-tool-line-numbers
             className="shrink-0 select-none py-1.5 pl-2 pr-3 text-right font-mono text-chat-code leading-relaxed whitespace-pre tabular-nums text-chat-foreground-faint/80"
           >
             {lineNumbers.join('\n')}
@@ -118,7 +119,7 @@ export function NativeChatToolFlowOutput({
   const isElided = elided.elided && !showAllLines
 
   return (
-    <div className="min-w-0">
+    <div data-tool-output className="min-w-0">
       {isElided ? (
         <>
           <CodeSegment

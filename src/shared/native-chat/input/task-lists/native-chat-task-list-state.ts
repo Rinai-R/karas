@@ -1,18 +1,30 @@
-import { normalizeNativeChatTaskList, type NativeChatTaskList } from './native-chat-task-list'
+import {
+  nativeChatTaskListTool,
+  normalizeNativeChatTaskList,
+  type NativeChatTaskList
+} from './native-chat-task-list'
 import { removedTaskListPlanId } from './native-chat-task-list-frames'
 import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
 import { pairToolBlocks } from '../../tools/native-chat-tool-pairs'
 
 // Folding copies messages but keeps their blocks, so each call normalizes once and keeps identity.
-const callSnapshots = new WeakMap<NativeChatToolCallBlock, NativeChatTaskList | null>()
+const callSnapshots = new WeakMap<
+  NativeChatToolCallBlock,
+  { output?: string; list: NativeChatTaskList | null }
+>()
 
 export function nativeChatTaskListFromCall(
-  call: NativeChatToolCallBlock
+  call: NativeChatToolCallBlock,
+  output?: string
 ): NativeChatTaskList | null {
-  if (!callSnapshots.has(call)) {
-    callSnapshots.set(call, normalizeNativeChatTaskList(call.name, call.input))
+  const cached = callSnapshots.get(call)
+  // A predecessor carries only the call identity. Reuse the last paired snapshot.
+  if (cached && (output === undefined || cached.output === output)) {
+    return cached.list
   }
-  return callSnapshots.get(call) ?? null
+  const list = normalizeNativeChatTaskList(call.name, call.input, output)
+  callSnapshots.set(call, { output, list })
+  return list
 }
 
 type DockEntry = { list: NativeChatTaskList; running: boolean }
@@ -26,10 +38,15 @@ function messageSnapshots(message: NativeChatMessage): DockEntry[] {
   const entries: DockEntry[] = []
   if (message.role === 'assistant') {
     for (const { call, result } of pairToolBlocks(message.blocks)) {
-      if (!call || call.state === 'failed' || result?.isError) {
+      if (
+        !call ||
+        call.state === 'failed' ||
+        result?.isError ||
+        !nativeChatTaskListTool(call.name)
+      ) {
         continue
       }
-      const list = nativeChatTaskListFromCall(call)
+      const list = nativeChatTaskListFromCall(call, result?.output)
       if (list) {
         entries.push({ list, running: call.state === 'running' })
       }

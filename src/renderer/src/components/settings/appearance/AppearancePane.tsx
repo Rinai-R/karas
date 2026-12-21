@@ -29,7 +29,6 @@ import {
   getStatusBarEntries,
   getThemeEntries,
   getTilingWindowModeEntry,
-  getTitlebarEntries,
   getZoomEntries
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
@@ -142,7 +141,6 @@ export function AppearancePane({
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
-    ...getTitlebarEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
     ...getAppIconEntries()

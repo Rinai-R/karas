@@ -1,5 +1,4 @@
 import {
-  Activity,
   Clock3,
   Columns3,
   FolderGit2,
@@ -76,14 +75,6 @@ export const sidebarPanels = {
     setting: 'showPluginsButton',
     open: (s) => s.openPluginsPage()
   },
-  activity: {
-    kind: 'link',
-    group: 'tools',
-    icon: Activity,
-    label: (t) => t('appRail.activity', 'Activity'),
-    setting: 'showActivityButton',
-    open: (s) => s.setSidebarBody(s.sidebarBody === 'agents' ? 'workspaces' : 'agents')
-  },
   projects: {
     kind: 'section',
     group: 'workspace',
@@ -106,7 +97,7 @@ export const sidebarPanels = {
     setting: 'showMobileButton',
     open: (s) => s.openMobilePage()
   }
-} satisfies Record<AppRailDestinationId | 'board' | 'activity', PanelLink> & {
+} satisfies Record<AppRailDestinationId | 'board', PanelLink> & {
   projects: PanelView & { kind: 'section' }
 }
 
@@ -132,7 +123,6 @@ export function availableSidebarPanels(
       case 'automations':
       case 'artifacts':
       case 'skills':
-      case 'activity':
       case 'mobile':
         return true
     }

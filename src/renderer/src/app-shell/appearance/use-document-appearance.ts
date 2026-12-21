@@ -94,9 +94,7 @@ export function useDocumentAppearance(): void {
     stockSurface && !pluginTheme && surfaceOpacity === DEFAULT_TERMINAL_BACKGROUND_OPACITY
   const chromeOpacity = useAppStoreKey(
     'settings',
-    (settings) =>
-      normalizeWindowChromeOpacity(settings?.windowChromeOpacity) ??
-      (stockMaterial ? 0.98 : surfaceOpacity)
+    (settings) => normalizeWindowChromeOpacity(settings?.windowChromeOpacity) ?? surfaceOpacity
   )
   useEffect(() => {
     document.documentElement.style.setProperty(

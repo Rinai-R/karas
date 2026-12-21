@@ -11,9 +11,8 @@ import { AppRailAccountMenu } from '../../app-rail/AppRailAccountMenu'
 import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
-import { selectAppRailVisible } from '@/components/app-rail/app-rail-layout'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { WorkspaceBoardMovedHint } from './WorkspaceBoardMovedHint'
 import { useWorkspaceBoardMovedHint } from './use-workspace-board-moved-hint'
 
@@ -39,13 +38,6 @@ const SidebarToolbar = React.memo(function SidebarToolbar({
 }: SidebarToolbarProps) {
   // Subscribe across this memo boundary so asynchronously applied locale changes relabel the toolbar and its children.
   useUiLanguageRevision()
-  const appRailVisible = useAppStoreFields(
-    ['settings', 'sidebarOpen', 'activeView'],
-    selectAppRailVisible
-  )
-  if (appRailVisible) {
-    return null
-  }
   const board =
     workspaceBoardAvailable && !projectScoped ? (
       <WorkspaceBoardToolbarButton {...boardProps} inHeader={Boolean(boardTarget)} />

@@ -118,7 +118,7 @@ export function NativeChatDiffCard({
               ) : null}
               <NativeChatToolFileTarget
                 path={file.path}
-                label={file.path}
+                label={file.path.replace(/^\/(?:private\/)?var\/folders\/[^/]+\/[^/]+\/T\//, '…/')}
                 className="min-w-0 truncate text-chat-foreground-strong"
                 openable={file.changeKind !== 'deleted'}
               />

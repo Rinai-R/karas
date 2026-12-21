@@ -48,7 +48,6 @@ function fixture(customize: boolean, all = false) {
                 showSkillsButton: all,
                 showArtifactsButton: all,
                 showMobileButton: all,
-                showActivityButton: all,
                 showPluginsButton: all,
                 showWorkspaceBoardButton: all
               }

@@ -3,10 +3,6 @@ import { Check, ChevronLeft, ChevronRight, Ellipsis, SlidersHorizontal } from 'l
 import { useTranslate } from '@/i18n/use-translate'
 import { useMenuHeldInPlace } from '../../app-rail/app-rail-menu-focus'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { Popover, PopoverAnchor } from '@/components/ui/popover'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { cn } from '@/lib/class-names'
 import {
   DropdownMenu,
@@ -23,14 +19,6 @@ import {
   sidebarPanels,
   type SidebarPanelId
 } from '../../app-rail/sidebar-panels'
-
-const Intro = lazyWithRetry(
-  () =>
-    import('./AgentsSidebarIntroPopoverContent').then((m) => ({
-      default: m.AgentsSidebarIntroPopoverContent
-    })),
-  { reloadKey: 'agents-sidebar-intro-popover-content' }
-)
 
 export type SidebarMoreHandle = { customize: () => void }
 
@@ -62,14 +50,12 @@ export function SidebarMore({
   available,
   shown,
   onActivate,
-  menuRef,
-  children
+  menuRef
 }: {
   available: SidebarPanelId[]
   shown: SidebarPanelId[]
   onActivate: (id: SidebarPanelId) => void
   menuRef?: React.Ref<SidebarMoreHandle>
-  children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const [page, setPage] = useState<'more' | 'edit' | null>(null)
@@ -94,18 +80,6 @@ export function SidebarMore({
   const ids = editing ? available : morePanelIds(available, shown)
   const more = t('appRail.more', 'More')
   const title = t('sidebarPanels.title', 'Sidebar panels')
-  const intro = useAppStoreKey(
-    'settings',
-    (settings) =>
-      settings?.agentsSidebarMigratedFromExperimental === true &&
-      !settings.agentsSidebarIntroShown &&
-      !selectActivityInboxEnabled({ settings })
-  )
-  const introTitleId = React.useId()
-  const introDescriptionId = React.useId()
-  const dismiss = (): void => {
-    void useAppStore.getState().updateSettings({ agentsSidebarIntroShown: true })
-  }
   React.useImperativeHandle(
     menuRef,
     () => ({
@@ -135,40 +109,19 @@ export function SidebarMore({
       open={page !== null}
       onOpenChange={(open) => setPage(open ? 'more' : null)}
     >
-      <Popover
-        open={intro && !page}
-        onOpenChange={(open) => {
-          if (!open) {
-            dismiss()
-          }
-        }}
-      >
-        <PopoverAnchor asChild>
-          <DropdownMenuTrigger asChild>
-            <button
-              ref={trigger}
-              type="button"
-              aria-label={more}
-              data-sidebar-more=""
-              className="relative flex h-[35px] w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] hover:bg-worktree-sidebar-foreground/5 data-[state=open]:bg-worktree-sidebar-foreground/8"
-            >
-              <Ellipsis className="size-4 opacity-75" />
-              {more}
-              {children}
-              <ChevronRight className="ml-auto size-3.5 opacity-65" />
-            </button>
-          </DropdownMenuTrigger>
-        </PopoverAnchor>
-        {intro ? (
-          <React.Suspense fallback={null}>
-            <Intro
-              introTitleId={introTitleId}
-              introDescriptionId={introDescriptionId}
-              onAcknowledge={dismiss}
-            />
-          </React.Suspense>
-        ) : null}
-      </Popover>
+      <DropdownMenuTrigger asChild>
+        <button
+          ref={trigger}
+          type="button"
+          aria-label={more}
+          data-sidebar-more=""
+          className="relative flex h-[35px] w-full items-center gap-2.5 rounded-lg px-2.5 text-[13px] hover:bg-worktree-sidebar-foreground/5 data-[state=open]:bg-worktree-sidebar-foreground/8"
+        >
+          <Ellipsis className="size-4 opacity-75" />
+          {more}
+          <ChevronRight className="ml-auto size-3.5 opacity-65" />
+        </button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent
         aria-label={editing ? title : more}
         data-sidebar-more-menu=""

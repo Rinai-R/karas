@@ -48,10 +48,15 @@
 }
 
 .native-chat-appearance :is(.font-mono, code, pre) {
-  font-family: var(--chat-code-font-family, var(--chat-font-family, var(--font-sans)));
+  font-family: var(--chat-code-font-family, var(--font-mono));
+  font-style: normal;
   font-feature-settings:
     'calt' 1,
     'liga' 1;
+}
+
+:root[data-theme-background] {
+  --chat-backdrop-opacity: max(var(--karas-theme-background-surface-opacity, 1), 0.8);
 }
 
 /* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
@@ -112,13 +117,7 @@
   background-color: color-mix(
     in srgb,
     var(--chat-canvas)
-      calc(
-        max(
-            var(--karas-theme-background-surface-opacity, var(--karas-window-surface-opacity, 1)),
-            0.8
-          ) *
-          100%
-      ),
+      calc(var(--chat-backdrop-opacity, var(--karas-window-surface-opacity, 1)) * 100%),
     transparent
   );
 }

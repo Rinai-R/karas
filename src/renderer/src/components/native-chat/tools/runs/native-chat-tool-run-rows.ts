@@ -6,6 +6,7 @@ import type {
 import { pairNativeChatToolResults } from '../../../../../../shared/native-chat/tools/native-chat-tool-pairing'
 import { nativeChatToolLineIdentity } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-identity'
 import { buildEditCards } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
+import { companionDiffCallId } from '../../../../../../shared/native-chat/tools/native-chat-companion-diff'
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import {
   buildNativeChatTaskListRows,
@@ -66,6 +67,15 @@ export function buildNativeChatToolRunRows({
   })
   const { editCards, consumedResults } = buildEditCards(blocks)
   const { resultByCall, pairedResults } = pairNativeChatToolResults(headerBlocks)
+  // When an ACP edit/write call has a landed companion Diff card in the same run, hide the raw call row.
+  let companionDiffOwners: Set<string> | undefined
+  for (const card of editCards.keys()) {
+    const owner = card.type === 'tool-call' && companionDiffCallId(card)
+    if (owner) {
+      companionDiffOwners ??= new Set()
+      companionDiffOwners.add(owner)
+    }
+  }
   const seen = new Map<string, number>()
   const rows: NativeChatToolRunRow[] = []
   const pushAsides = (elements: readonly React.JSX.Element[] | undefined): void => {
@@ -108,6 +118,15 @@ export function buildNativeChatToolRunRows({
     }
     // A result its call now owns is drawn by that call's line, not as a row of its own.
     if (consumedResults.has(block) || pairedResults.has(block)) {
+      continue
+    }
+    if (
+      block.type === 'tool-call' &&
+      block.state === 'completed' &&
+      block.callId !== undefined &&
+      companionDiffOwners?.has(block.callId) &&
+      !resultByCall.get(block)?.isError
+    ) {
       continue
     }
     const lineIdentity = nativeChatToolLineIdentity(block, seen)

@@ -27,8 +27,6 @@ import { returnToTerminalView } from '../../app-rail/app-rail-navigation'
 import { setPanelShown, sidebarPanels, type SidebarPanelId } from '../../app-rail/sidebar-panels'
 import { useSidebarPanels } from '../../app-rail/use-sidebar-panels'
 import { useWorkspaceBoardOpenState } from '../workspace-board/surface/workspace-board-open-state'
-import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
-import { ActivityRailDot } from '../../app-rail/ActivityRailButton'
 import { SidebarMore, type SidebarMoreHandle } from './SidebarMore'
 
 const AgentDashboardSidebarEntry = lazyWithRetry(
@@ -131,36 +129,15 @@ function SidebarNewChat(): React.JSX.Element {
 type SidebarNavProps = {
   projectScoped?: boolean
   menuRef?: React.Ref<SidebarMoreHandle>
-  activityBadgeTarget?: React.Ref<HTMLSpanElement>
-  activityTooltipTarget?: React.Ref<HTMLSpanElement>
 }
 
-function SidebarLinks({
-  menuRef,
-  activityBadgeTarget,
-  activityTooltipTarget
-}: SidebarNavProps): React.JSX.Element {
+function SidebarLinks({ menuRef }: SidebarNavProps): React.JSX.Element {
   const t = useTranslate()
   const { available, shown } = useSidebarPanels()
   const activeView = useAppStoreKey('activeView')
-  const activityActive = useAppStoreKey('sidebarBody') === 'agents'
-  const inbox = useAppStoreKey('settings', (settings) => selectActivityInboxEnabled({ settings }))
   const boardOpen = useWorkspaceBoardOpenState()
   const dashboard = useAppStoreKey('settings', (s) => s?.experimentalAgentDashboardPopout === true)
   const mobileBadge = useMobileSidebarOnboardingBadge(shown.includes('mobile'))
-  const badgeId = React.useId()
-  const activityBadge = (
-    <span className="relative ml-auto size-4" id={badgeId}>
-      {inbox ? (
-        <ActivityRailDot id={`${badgeId}-inbox`} />
-      ) : (
-        <>
-          <span ref={activityBadgeTarget} className="absolute inset-0" />
-          <span ref={activityTooltipTarget} className="sr-only" />
-        </>
-      )}
-    </span>
-  )
   const activate = (id: SidebarPanelId): void => {
     const state = useAppStore.getState()
     if (id === 'projects') {
@@ -177,8 +154,8 @@ function SidebarLinks({
       }
       return
     }
-    if (id === 'activity' || id === 'board') {
-      sidebarPanels[id].open(state)
+    if (id === 'board') {
+      sidebarPanels.board.open()
       return
     }
     if (id === 'mobile') {
@@ -211,8 +188,7 @@ function SidebarLinks({
           )
         }
         const { icon: Icon, label } = sidebarPanels[id]
-        const active =
-          id === 'activity' ? activityActive : id === 'board' ? boardOpen : activeView === id
+        const active = id === 'board' ? boardOpen : activeView === id
         return (
           <ContextMenu key={id}>
             <ContextMenuTrigger asChild>
@@ -225,14 +201,12 @@ function SidebarLinks({
                 onClick={() => activate(id)}
                 aria-label={label(t)}
                 aria-current={active ? 'page' : undefined}
-                aria-describedby={id === 'activity' ? badgeId : undefined}
                 data-workspace-board-trigger={id === 'board' ? '' : undefined}
               >
                 <Icon className="size-4 shrink-0 opacity-75" strokeWidth={1.65} />
                 <span className="truncate">{label(t)}</span>
-                {id === 'activity' ? activityBadge : null}
                 {id === 'mobile' && mobileBadge.visible ? (
-                  <span className="ml-auto rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">
+                  <span className="ml-auto rounded-full bg-sidebar-accent px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                     {t('auto.components.sidebar.SidebarNav.c86d83b5c3', 'New')}
                   </span>
                 ) : null}
@@ -242,9 +216,7 @@ function SidebarLinks({
           </ContextMenu>
         )
       })}
-      <SidebarMore menuRef={menuRef} available={available} shown={shown} onActivate={activate}>
-        {shown.includes('activity') ? null : activityBadge}
-      </SidebarMore>
+      <SidebarMore menuRef={menuRef} available={available} shown={shown} onActivate={activate} />
       <SetupGuideSidebarEntry />
       {dashboard ? (
         <React.Suspense fallback={null}>

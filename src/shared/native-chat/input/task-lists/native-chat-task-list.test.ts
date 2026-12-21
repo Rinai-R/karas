@@ -15,6 +15,27 @@ const msg = (
   blocks: NativeChatMessage['blocks']
 ): NativeChatMessage => ({ id, role, source: 'transcript', timestamp: 1, blocks })
 
+it('keeps the full OMP plan across messages and rejects partial updates', () => {
+  const input = { op: 'done', task: 'Read' }
+  const initial = { op: 'init', list: [{ items: ['Read'] }, { items: ['Edit'] }] }
+  const first = msg('a', 'assistant', [{ type: 'tool-call', name: 'todo', input: initial }])
+  const call: NativeChatToolCallBlock = { type: 'tool-call', name: 'todo', input, callId: 'b' }
+  const output = 'Overall: 1/2 done, 1 open.\n  - [X] Read\n  - [ ] Edit (in progress)'
+  const second = msg('b', 'assistant', [call, { type: 'tool-result', callId: 'b', output }])
+  const history = nativeChatTaskListPredecessors([first, second])
+  const row = buildNativeChatTaskListRows(second.blocks, history.get('b')).rows.get(call)!
+  expect(diffNativeChatTaskLists(row.previous!, row.list).map((change) => change.kind)).toEqual([
+    'completed',
+    'started'
+  ])
+  expect(nativeChatDockedTaskList([first, second])?.tasks).toEqual([
+    { content: 'Read', status: 'completed' },
+    { content: 'Edit', status: 'in_progress' }
+  ])
+  expect(normalizeNativeChatTaskList('todo', input)).toBeNull()
+  expect(normalizeNativeChatTaskList('todo', input, 'Overall: 1/2 done\n- [X] Read')).toBeNull()
+})
+
 function stepCall(
   id: string,
   input: unknown,

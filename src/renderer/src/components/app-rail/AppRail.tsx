@@ -7,16 +7,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-controller'
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
-import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import { WORKSPACE_LIST_REGION_ID } from './app-rail-layout'
 import { AppRailFrame } from './AppRailFrame'
 import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
-import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
-import {
-  decodeRailListState,
-  selectRailListState,
-  selectRevealCurrentShown
-} from './app-rail-list-state'
-import { ActivityRailButton } from './ActivityRailButton'
+import { activateWorkspacesRailItem, navigateFromRail } from './app-rail-navigation'
+import { selectRevealCurrentShown } from './app-rail-list-state'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
@@ -56,14 +51,12 @@ export function AppRail({
   style?: React.CSSProperties
 }): React.JSX.Element {
   const t = useTranslate()
-  const railListState = useAppStore(selectRailListState)
-  const { workspacesActive, activityActive, listShowsWorkspaces, activityInbox } =
-    decodeRailListState(railListState)
+  const workspacesActive = useAppStoreKey('activeView', (view) => view === 'terminal')
   const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
   const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
     isWorkspaceBoardAvailable(settings)
   )
-  const autoHide = useAppStore(selectAppRailAutoHide)
+  const autoHide = useAppStoreKey('settings', (settings) => settings?.appRailAutoHide === true)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
   const listRegionPresent = useWorkspaceListRegionPresent()
@@ -106,9 +99,7 @@ export function AppRail({
         // nothing on the rail, so it is not sampled (an unconsumed sample could later pull focus back to the rail).
         if (
           toolbarRef.current &&
-          (shownChanged ||
-            selectRevealCurrentShown(state) !== selectRevealCurrentShown(prev) ||
-            selectRailListState(state) !== selectRailListState(prev))
+          (shownChanged || selectRevealCurrentShown(state) !== selectRevealCurrentShown(prev))
         ) {
           // A second change before the commit must not drop the owner the first one sampled.
           transitionOwnerRef.current =
@@ -120,12 +111,11 @@ export function AppRail({
   // Hidden destinations are left out before partitioning; hidden is never folded.
   const shownDestinations = shownRailDestinationsFromKey(shownDestinationsKey)
   // Reveal current sits above the account button only while the Workspaces list is in front (its rows are what it
-  // scrolls to). Like Activity, it never folds, so each takes one slot before partitioning.
+  // scrolls to).
   const revealCurrentShown = workspacesActive && listVisible
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
-  const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+  const fixedExtraSlots = (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -136,7 +126,6 @@ export function AppRail({
 
   const renderedItems: AppRailItemId[] = [
     'workspaces',
-    ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
@@ -147,15 +136,13 @@ export function AppRail({
     currentDestination && shownDestinations.includes(currentDestination) ? currentDestination : null
   const activeItem: AppRailItemId | null = workspacesActive
     ? 'workspaces'
-    : activityActive
-      ? 'activity'
-      : shownCurrentDestination
-        ? railDestinations.includes(shownCurrentDestination)
-          ? shownCurrentDestination
-          : 'more'
-        : settingsActive
-          ? 'account'
-          : null
+    : shownCurrentDestination
+      ? railDestinations.includes(shownCurrentDestination)
+        ? shownCurrentDestination
+        : 'more'
+      : settingsActive
+        ? 'account'
+        : null
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
     lastFocusedItem && renderedItems.includes(lastFocusedItem)
@@ -199,7 +186,7 @@ export function AppRail({
     return () => cancelAnimationFrame(frame)
     // The shown set and the list state are deps so a sample taken for a change that moved nothing on the rail is
     // consumed, not kept for a later unrelated transition.
-  }, [renderedKey, shownDestinationsKey, railListState])
+  }, [renderedKey, shownDestinationsKey, workspacesActive])
 
   // Turning the experiment off unmounts the rail (cleanup runs before its nodes leave the DOM): if a rail button or a
   // menu opened from one has focus, hand it to the titlebar's sidebar toggle, else blur. Other focus is untouched.
@@ -328,27 +315,12 @@ export function AppRail({
               label={workspacesLabel}
               active={workspacesActive}
               // Expansion describes only the content actually in the list column.
-              aria-expanded={listShowsWorkspaces ? listVisible : undefined}
-              aria-controls={
-                listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
-              }
+              aria-expanded={listVisible}
+              aria-controls={listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined}
               tabStop={tabStopItem === 'workspaces'}
-              onClick={() =>
-                navigateFromRail(() => activateListRailItem(useAppStore, 'workspaces'))
-              }
+              onClick={() => navigateFromRail(() => activateWorkspacesRailItem(useAppStore))}
             />
           </RailItem>
-          {activityInbox ? (
-            <ActivityRailButton
-              active={activityActive}
-              expanded={listShowsWorkspaces ? undefined : listVisible}
-              controls={
-                !listShowsWorkspaces && listRegionPresent ? WORKSPACE_LIST_REGION_ID : undefined
-              }
-              tabStop={tabStopItem === 'activity'}
-              onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
-            />
-          ) : null}
           {railDestinations.map((id) => (
             <RailItem key={id} tooltip={destinationLabel(id)}>
               <AppRailButton

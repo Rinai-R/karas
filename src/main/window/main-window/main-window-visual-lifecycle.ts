@@ -96,9 +96,9 @@ export function installMacosVisibilityRepaint(window: BrowserWindow): void {
   })
 }
 
-// Center is 18 CSS px × zoom; 12px traffic lights start 6px above it.
+// The header scales with zoom, but native buttons stay 14pt on Tahoe and 12pt on older macOS.
 export const TITLEBAR_CSS_CENTER = 18
-export const TRAFFIC_LIGHT_RADIUS = 6
+export const TRAFFIC_LIGHT_RADIUS = isMacosTahoeOrNewer() ? 7 : 6
 export const TRAFFIC_LIGHT_X = 16
 export const MIN_WIDTH = 600
 export const MIN_HEIGHT = 400

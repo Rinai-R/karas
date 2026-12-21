@@ -74,7 +74,6 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
     activateAndRevealWorkspace(target.id, {
       navigationIntent: 'user-open',
       // Why: the digit addresses a workspace-list row, so show the list it acted on.
-      showWorkspaceList: true,
       ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
     })
   }

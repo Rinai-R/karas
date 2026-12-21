@@ -1,6 +1,6 @@
 import {
   Bot,
-  Brain,
+  createLucideIcon,
   Eye,
   Folder,
   Globe,
@@ -20,6 +20,10 @@ import {
   type NativeChatToolIconName
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
 
+const Reasoning = createLucideIcon('Reasoning', [
+  ['path', { d: 'M3 17C8 17 15 11 15 6C15 1 7 5 7 13C7 21 14 21 21 11', key: 'loop' }]
+])
+
 const NATIVE_CHAT_TOOL_GLYPHS: Record<NativeChatToolIconName, LucideIcon> = {
   eye: Eye,
   search: Search,
@@ -32,7 +36,7 @@ const NATIVE_CHAT_TOOL_GLYPHS: Record<NativeChatToolIconName, LucideIcon> = {
   'list-checks': ListChecks,
   wrench: Wrench,
   'message-square-more': MessageSquareMore,
-  brain: Brain
+  brain: Reasoning
 }
 
 /** Use the same fixed glyph slot for known and unknown categories to align rows: the transcript's

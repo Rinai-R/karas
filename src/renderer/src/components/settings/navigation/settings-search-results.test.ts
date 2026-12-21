@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
+import { getAppearancePaneSearchEntries } from '../appearance/appearance-search'
 import { buildSettingsNavigationMetadata } from './useSettingsNavigationMetadata'
 import {
   buildSettingsSearchResults,
@@ -8,6 +9,11 @@ import {
 } from './settings-search-results'
 import { scoreSettingsSearch, SETTINGS_SEARCH_QUERY_MAX_BYTES } from '../search/settings-search'
 
+it('keeps appearance search free of the removed titlebar name preference', async () => {
+  await setRendererUiLanguage('en')
+  const titles = getAppearancePaneSearchEntries().map((entry) => entry.title)
+  expect(titles).not.toContain('Titlebar app name')
+})
 // zh ships translated provider titles, so English queries only match through English keywords.
 describe('Settings search with the shipped Chinese catalog', () => {
   beforeAll(async () => {

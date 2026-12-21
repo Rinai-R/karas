@@ -2232,15 +2232,22 @@ body[data-modal-overlay-open]
     [data-sidebar-content-shell],
     [data-app-left-column] :not([data-app-rail-auto-hide]) > nav,
     [data-app-left-column] .titlebar-left:not(.titlebar-left-floating),
-    [data-shell-card] .settings-view-shell:has(> [data-settings-sidebar])
+    [data-shell-card] [data-settings-sidebar]
   ) {
   background-color: var(--karas-sidebar-fill);
 }
 
-:root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
-  [data-shell-card]
-  [data-settings-sidebar] {
+:root[data-window-material]:not([data-theme-background]) [data-shell-card] .settings-view-shell {
   background-color: transparent;
+}
+
+:root[data-window-material]:not([data-theme-background])
+  :is([data-settings-card], [data-slot='topic-view']) {
+  background-color: color-mix(
+    in srgb,
+    var(--background) calc(var(--karas-window-surface-opacity, 1) * 100%),
+    transparent
+  );
 }
 
 :root[data-window-material][data-window-chrome-translucent]:not([data-theme-background])
@@ -2947,36 +2954,6 @@ html.native-shell .app-layout {
 .sidebar-toggle:disabled:hover {
   background: none;
   color: var(--muted-foreground);
-}
-
-.titlebar-app-name {
-  -webkit-app-region: no-drag;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  max-width: min(280px, 32vw);
-  margin-left: 2px;
-  margin-right: 4px;
-  padding: 0 6px;
-  border-radius: 4px;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 24px;
-  white-space: nowrap;
-  overflow: hidden;
-  cursor: pointer;
-}
-
-/* Why: when the app name sits inside the worktree sidebar header, it should
-   inherit that panel's contrast instead of the generic titlebar text color. */
-.titlebar-left:not(.titlebar-left-floating) .titlebar-app-name {
-  color: var(--worktree-sidebar-foreground);
-}
-
-.titlebar-app-name-main {
-  flex: 0 0 auto;
 }
 
 .titlebar-icon-button {

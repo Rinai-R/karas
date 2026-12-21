@@ -25,7 +25,7 @@ test('@golden clears the GitHub Tasks search on the first pointer click', async 
     })
   })
 
-  await orcaPage.locator('[data-app-rail-item="tasks"]').click()
+  await orcaPage.locator('[data-contextual-tour-target="sidebar-tasks"]').click()
   const search = orcaPage.locator('[data-github-items-search-input]')
   await expect(search).toHaveValue('assignee:@me is:issue is:open')
   await orcaPage.getByRole('button', { name: 'Clear search', exact: true }).click()

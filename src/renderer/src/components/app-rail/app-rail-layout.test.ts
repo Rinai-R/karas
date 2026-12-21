@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { selectLeftColumnWidth } from './app-rail-layout'
+import { APP_RAIL_DESTINATION_IDS, selectLeftColumnWidth } from './app-rail-layout'
 
 type LayoutState = Parameters<typeof selectLeftColumnWidth>[0]
 
@@ -19,16 +19,13 @@ describe('selectLeftColumnWidth', () => {
     expect(selectLeftColumnWidth(state({ sidebarOpen: false }))).toBe(0)
   })
 
-  it('uses one column on workspaces and tool pages, retaining the compact rail on collapse', () => {
+  it('uses one column on workspaces and tool pages, reclaiming its full width on collapse', () => {
     const settings = { experimentalAppRail: true, appRailAutoHide: false }
     expect(selectLeftColumnWidth(state({ settings }))).toBe(380)
-    expect(selectLeftColumnWidth(state({ settings, activeView: 'automations' }))).toBe(40)
-    expect(selectLeftColumnWidth(state({ settings, sidebarOpen: false }))).toBe(40)
-    expect(
-      selectLeftColumnWidth(
-        state({ settings: { ...settings, appRailAutoHide: true }, sidebarOpen: false })
-      )
-    ).toBe(0)
+    for (const activeView of APP_RAIL_DESTINATION_IDS) {
+      expect(selectLeftColumnWidth(state({ settings, activeView }))).toBe(380)
+      expect(selectLeftColumnWidth(state({ settings, activeView, sidebarOpen: false }))).toBe(0)
+    }
     expect(selectLeftColumnWidth(state({ settings, activeView: 'settings' }))).toBe(0)
   })
 })

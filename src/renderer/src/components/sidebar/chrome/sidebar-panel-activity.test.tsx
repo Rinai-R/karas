@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -14,10 +14,11 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-it('keeps Activity reachable without a project header and preserves the current workspace view when pinning it', async () => {
+it('ignores a retired activity shortcut even in a legacy profile', async () => {
   const settings = {
     ...getDefaultSettings('/home/test'),
     experimentalAppRail: false,
+    showActivityButton: true,
     showTasksButton: false
   }
   useAppStore.setState({ settings, activeView: 'terminal', sidebarBody: 'workspaces' })
@@ -28,15 +29,8 @@ it('keeps Activity reachable without a project header and preserves the current 
   )
   const more = screen.getByRole('button', { name: 'More' })
   fireEvent.keyDown(more, { key: 'Enter' })
-  fireEvent.click(await screen.findByRole('menuitem', { name: 'Activity' }))
-  expect(useAppStore.getState().sidebarBody).toBe('agents')
-  act(() => useAppStore.setState({ settings: { ...settings, showActivityButton: true } }))
-  expect(useAppStore.getState().sidebarBody).toBe('agents')
-  fireEvent.click(screen.getByRole('button', { name: 'Activity' }))
-  expect(useAppStore.getState()).toMatchObject({
-    activeView: 'terminal',
-    sidebarBody: 'workspaces'
-  })
+  await screen.findByRole('menuitem', { name: 'Tasks' })
+  expect(screen.queryByText('Activity')).toBeNull()
 })
 
 it('lists only hidden tools and falls back to every available shortcut when all are shown', () => {
@@ -48,7 +42,6 @@ it('lists only hidden tools and falls back to every available shortcut when all 
     'artifacts',
     'skills',
     'plugins',
-    'activity',
     'board',
     'mobile'
   ])
@@ -58,14 +51,13 @@ it('lists only hidden tools and falls back to every available shortcut when all 
     'artifacts',
     'skills',
     'plugins',
-    'activity',
     'projects',
     'board',
     'mobile'
   ])
   expect(
     availableSidebarPanels({ ...settings, workspaceBoardAvailable: false }, true, false)
-  ).toEqual(['tasks', 'automations', 'artifacts', 'skills', 'activity', 'mobile'])
+  ).toEqual(['tasks', 'automations', 'artifacts', 'skills', 'mobile'])
 })
 
 it('synchronizes customization with Appearance, preserves an active page, and restores projects independently of folds', async () => {
@@ -100,7 +92,8 @@ it('synchronizes customization with Appearance, preserves an active page, and re
   const more = screen.getByRole('button', { name: 'More' })
   fireEvent.keyDown(more, { key: 'Enter' })
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Customize sidebar…' }))
-  expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(9)
+  expect(screen.queryByRole('menuitemcheckbox', { name: 'Activity' })).toBeNull()
+  expect(screen.queryByRole('switch', { name: 'Activity' })).toBeNull()
   const automations = screen.getByRole('menuitemcheckbox', { name: 'Automations' })
   fireEvent.click(automations)
   expect(automations.getAttribute('aria-checked')).toBe('false')
@@ -118,11 +111,10 @@ it('synchronizes customization with Appearance, preserves an active page, and re
   await waitFor(() => expect(document.activeElement).toBe(more))
   fireEvent.keyDown(more, { key: 'ArrowDown' })
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Customize sidebar…' }))
-  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Activity' }))
+  fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Skills' }))
   fireEvent.click(screen.getByRole('menuitem', { name: 'Reset defaults' }))
   expect(useAppStore.getState().settings).toMatchObject({
     showTasksButton: true,
-    showActivityButton: false,
     experimentalAppRail: false,
     workspaceBoardAvailable: true
   })

@@ -403,13 +403,14 @@ function showRailPage(page: 'tasks' | 'terminal'): void {
   })
 }
 
-it('never shows the hint on a full-width tool page', () => {
+it('shows the hint while the sidebar stays visible on the tasks page', () => {
   seedEligible()
   showRailPage('tasks')
   render(<Harness />)
+  expect(hintShowing()).toBe(true)
   advance(WORKSPACE_BOARD_MOVED_HINT_DURATION_MS)
   expect(hintBubble()).toBeNull()
-  expect(seenKey()).toBeNull()
+  expect(seenKey()).toBe('true')
 })
 
 it('never shows to a first-time user who opens the board and then remounts the sidebar', () => {

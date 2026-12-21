@@ -1,8 +1,6 @@
 import React from 'react'
-import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 
 export const WORKSPACE_BOARD_MOVED_HINT_STORAGE_KEY = 'karas.workspaceBoardMovedHintSeen.v1'
 export const WORKSPACE_BOARD_MOVED_HINT_DURATION_MS = 12000
@@ -52,7 +50,7 @@ export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   const boardUsedBeforeLaunch = useAppStoreKey('workspaceBoardUsedBeforeLaunch')
   const windowFocused = useOrcaWindowForegroundFocused(phase === 'idle')
-  const listVisible = !useAppStore(selectRailPageHidesWorkspaceList)
+  const listVisible = useAppStoreKey('sidebarOpen')
 
   React.useEffect(() => {
     phaseRef.current = phase

@@ -305,7 +305,6 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
         showTasksButton: settings.showTasksButton !== false,
         showAutomationsButton: settings.showAutomationsButton !== false,
         showMobileButton: settings.showMobileButton === true,
-        showTitlebarAppName: settings.showTitlebarAppName !== false,
         statusBarVisible: isFocusedWindowStatusBarVisible(ui.statusBarVisible !== false)
       }
     },
