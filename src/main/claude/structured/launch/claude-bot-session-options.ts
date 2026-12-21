@@ -11,6 +11,7 @@ import {
   type ClaudeReadOnlyOptions,
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
+import { nativeChatOpenUiSection } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
@@ -23,7 +24,11 @@ export async function claudeBotSessionOptions(
   },
   linked: readonly LinkedSkillProject[],
   tools: SessionMcpTools,
-  { refused, mcpServersDelivery }: Pick<ClaudeLaunchFlags, 'refused' | 'mcpServersDelivery'>
+  {
+    refused,
+    mcpServersDelivery,
+    visuals
+  }: Pick<ClaudeLaunchFlags, 'refused' | 'mcpServersDelivery' | 'visuals'>
 ): Promise<
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
     ClaudeReadOnlyOptions
@@ -34,11 +39,14 @@ export async function claudeBotSessionOptions(
   const toolsOff = tools.servers.length > 0 && refused.mcpConfig
   // Only a bot's own tools are announced off; the host list's go quietly (its settings page says why).
   const ownOff = toolsOff && tools.servers.length > tools.hostNames.size
-  const instructions = ownOff
-    ? [own, botToolsOffInstruction("your organization's Claude Code managed settings refuse them")]
-        .filter(Boolean)
-        .join('\n\n')
-    : own
+  const instructions = [
+    own,
+    ownOff &&
+      botToolsOffInstruction("your organization's Claude Code managed settings refuse them"),
+    !basis.readOnly && nativeChatOpenUiSection(visuals?.visuals, Boolean(visuals?.pluginDir))
+  ]
+    .filter(Boolean)
+    .join('\n\n')
   return {
     ...(instructions
       ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }

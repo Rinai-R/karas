@@ -22,6 +22,8 @@ export const ACP_OPTION_WRITE_TIMEOUT_MS = 30_000
 
 export type AcpStructuredSessionAdapterDeps = {
   spec: AcpLaunchSpec
+  /** Reread when an ordinary prompt reaches the wire, including after a settings change. */
+  openUiEnabled?: (sessionId: string) => boolean
   textTaskLaunch?: AcpLaunchInvocationDeps
   atRestCommands?: StructuredAgentSessionAtRestCommands
   /** Sealed with the reservation's spawn token. */

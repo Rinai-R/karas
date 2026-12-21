@@ -167,7 +167,7 @@ export function codexStructuredLaunchPart(
     const resumeThreadId = head?.handle.nativeId ?? null
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.
     const model = record.options?.model
-    const visuals = await basis.visuals()
+    const visuals = basis.readOnly || basis.toolFree ? null : await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
     const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
     const preparedAccount: CodexPreparedLaunchAccount | null =
@@ -281,7 +281,7 @@ export function codexStructuredLaunchPart(
       commandEnv: tools.commandEnv,
       // Clear inherited scratch paths that may belong to another chat.
       inheritedEnvToDelete: [
-        ...(visuals ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
+        ...(visuals?.folder ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
         LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
       ],
       cliRuntimeCommand: command

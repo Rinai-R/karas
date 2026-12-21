@@ -37,7 +37,11 @@ import {
 import { noteClaudeMcpConfigRefused } from '../../../mcp-servers/mcp-agent-problems'
 import type { ClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
-import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import {
+  LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  withNativeChatVisualsEnv
+} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   claudeLastLaunchedHome,
   claudeLaunchResumesTranscript
@@ -167,7 +171,10 @@ export function claudeStructuredLaunchPart(
       )
     }
     const launchFlags = resolveClaudeLaunchFlags(
-      { ...deps, prepareVisuals: basis.visuals },
+      {
+        ...deps,
+        prepareVisuals: basis.readOnly || basis.toolFree ? undefined : () => basis.visuals()
+      },
       record.sessionId,
       probeLaunch
     )
@@ -302,7 +309,11 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
-      inheritedEnvToDelete: refused.envToDelete,
+      inheritedEnvToDelete: [
+        ...refused.envToDelete,
+        ...(visuals?.visuals.folder ? [] : [NATIVE_CHAT_SCRATCH_DIR_ENV]),
+        LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+      ],
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command
     }

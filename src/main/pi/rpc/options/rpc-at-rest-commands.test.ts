@@ -6,6 +6,10 @@ import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-se
 import { createStructuredAgentSessionCommandReads } from '../../../native-chat/agent-session-wire/options/structured-agent-session-command-reads'
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
+import {
+  bindAtRestCommandContexts,
+  retireAtRestCommandSettings
+} from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { PiAtRestCommandCatalog, type PiAtRestCommandDeps } from './rpc-at-rest-commands'
 
 const piRecord = (sessionId = 'pi-chat') =>
@@ -67,6 +71,39 @@ afterEach(async () => {
 })
 
 describe('PiAtRestCommandCatalog', () => {
+  it('reloads the selected skills after a settings change and never passes scratch access', async () => {
+    const record = piRecord()
+    let openUi = true
+    const { catalog, launches } = rig({
+      resolveEnvironment: async () => ({
+        PATH: '/bin',
+        KARAS_CHAT_SCRATCH_DIR: '/other-chat',
+        KARAS_CHAT_VISUALS_DIR: '/legacy'
+      }),
+      resolveVisualsSkill: async ({ sessionId }) =>
+        openUi && sessionId === record.sessionId
+          ? { pluginDir: '/selected', skillsRoot: '/selected/skills' }
+          : null
+    })
+    const unbind = bindAtRestCommandContexts([catalog])
+    try {
+      await catalog.settled(record, 5_000, true)
+      expect(launches[0].args).toContain('/selected/skills')
+      expect(launches[0].env).not.toHaveProperty('KARAS_CHAT_SCRATCH_DIR')
+      expect(launches[0].env).not.toHaveProperty('KARAS_CHAT_VISUALS_DIR')
+      expect(launches[0].envToDelete).toEqual(
+        expect.arrayContaining(['KARAS_CHAT_SCRATCH_DIR', 'KARAS_CHAT_VISUALS_DIR'])
+      )
+      openUi = false
+      retireAtRestCommandSettings(['nativeChatOpenUi'])
+      await catalog.settled(record, 5_000, true)
+      expect(launches[1].args).not.toContain('--skill')
+    } finally {
+      unbind()
+      await catalog.closeAll()
+    }
+  })
+
   it('reports extension commands to an explicit read without a prompt or session', async () => {
     const { catalog, launches, requests, closed } = rig()
     const commands = await catalog.settled(piRecord(), 5_000, true)

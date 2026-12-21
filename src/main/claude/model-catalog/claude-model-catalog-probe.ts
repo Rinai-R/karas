@@ -1,4 +1,4 @@
-import { claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
+import { claudeListingEnv, claudeModelCatalogInputStamp } from './claude-model-catalog-inputs'
 import { withOrcaClaudeChatEntrypoint } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
@@ -19,7 +19,6 @@ import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structur
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 import { AgentModelCatalogListingStoppedError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
 import { claudeLoginRenewalDue } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
-import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
   envWithPathRelativeTo,
   catalogListingDirectory
@@ -80,10 +79,9 @@ export async function runClaudeListing(
 ): Promise<string> {
   // Explicitly pinning the default directory changes the CLI's Keychain identity.
   const { command, prefixArgs, env } = await waitForPromiseWithSignal(
-    resolveClaudeStructuredInvocation({ ...deps, signal: request.signal }, (base) => ({
-      ...base,
-      ...claudeConfigDirEnvPatch(request.accountHomePath, { env: base })
-    })),
+    resolveClaudeStructuredInvocation({ ...deps, signal: request.signal }, (base) =>
+      claudeListingEnv(base, request.accountHomePath)
+    ),
     request.signal
   )
   const discoveryArgs = request.discovery
@@ -175,7 +173,7 @@ export function createClaudeModelCatalogProbe(
     const configDir = requireLegacyAgentSessionAccountHome(accountHome).path
     const { command, prefixArgs, env, account } = await resolveClaudeStructuredInvocation(
       launchDeps,
-      (base) => ({ ...base, ...claudeConfigDirEnvPatch(configDir, { env: base }) }),
+      (base) => claudeListingEnv(base, configDir),
       sources
     )
     assertStructuredAgentResolutionCurrent(operation)

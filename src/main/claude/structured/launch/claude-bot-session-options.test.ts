@@ -1,11 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import { createNativeChatVisualsDelivery } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { createClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { resolveClaudeLaunchFlags } from './claude-structured-launch-flags'
@@ -55,6 +56,73 @@ it.each([
   expect(options.mcpServers).toHaveProperty('docs')
   expect(options.mcpServersDelivery).toBe(delivery)
 })
+
+it.each([true, false])(
+  'uses OpenUI with Claude plugin support=%s and no scratch access',
+  async (supported) => {
+    const root = mkdtempSync(join(tmpdir(), 'claude-openui-'))
+    roots.push(root)
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'claude',
+      providerHandleChain: [],
+      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: join(root, 'account') }
+    }
+    const prepare = createNativeChatVisualsDelivery({
+      settings: () => ({ html: false, openUi: true }),
+      stateDirectory: root,
+      logger: { warn: vi.fn(), error: vi.fn() }
+    })
+    const visuals = await prepare(record.sessionId)
+    const { launch, env, inheritedEnvToDelete } = await claudeStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      resolveCommand: () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
+      resolveAuthPolicy: () => ({ account: 'system', env: {} }),
+      cliFlags: { check: async () => (supported ? 'supported' : 'unknown') }
+    })(
+      {
+        record,
+        launchDirectory: async () => root,
+        baseEnvironment: async () => ({ KARAS_CHAT_SCRATCH_DIR: '/other' }),
+        launchEnv: () => ({ KARAS_CHAT_VISUALS_DIR: '/legacy' }),
+        environment: async () => ({}),
+        visuals: async () => visuals,
+        instructions: async () => 'Keep these instructions.',
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly: null,
+        toolFree: false
+      },
+      {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: 'claude',
+        providerHandle: null
+      }
+    )
+    expect(launch.options.additionalDirectories).toEqual([])
+    expect(env).not.toHaveProperty('KARAS_CHAT_SCRATCH_DIR')
+    expect(env).not.toHaveProperty('KARAS_CHAT_VISUALS_DIR')
+    expect(inheritedEnvToDelete).toEqual(
+      expect.arrayContaining(['KARAS_CHAT_SCRATCH_DIR', 'KARAS_CHAT_VISUALS_DIR'])
+    )
+    if (supported) {
+      expect(launch.options.plugins).toEqual([{ type: 'local', path: visuals!.skill!.pluginDir }])
+      expect(launch.options.systemPrompt).toMatchObject({ append: 'Keep these instructions.' })
+    } else {
+      expect(launch.options.plugins).toBeUndefined()
+      expect(launch.options.systemPrompt).toMatchObject({
+        append: expect.stringMatching(
+          /^Keep these instructions\.[\s\S]*```openui[\s\S]*karas-openui/
+        )
+      })
+    }
+  }
+)
 
 it('keeps look-around runs ephemeral in Claude without stripping tools and still resumes legacy transcripts', async () => {
   const root = mkdtempSync(join(tmpdir(), 'claude-look-around-'))

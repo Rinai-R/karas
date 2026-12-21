@@ -34,6 +34,7 @@ import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
 import { acpSessionOpenFields } from '../../launch/acp-session-meta'
 import { withAcpSessionOpen } from '../../launch/acp-instructions'
+import { acpOpenUiPrompt } from '../../launch/acp-visuals-instructions'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import { AcpStructuredTurns } from '../../turns/acp-structured-turns'
 import type { AcpStructuredTurnsDeps } from '../../turns/acp-turn-dispatch-contract'
@@ -273,6 +274,8 @@ export async function initializeAcpStructuredSession(
   }
   assertStarting()
   child.resumed = started.kind !== 'new'
+  const takePrompt = acpOpenUiPrompt(launch, sessionMetaRefused, sessionId, deps.openUiEnabled)
+  child.takeOpenUiPrompt = takePrompt
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)

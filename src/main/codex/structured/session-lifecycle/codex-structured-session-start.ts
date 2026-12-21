@@ -108,7 +108,7 @@ export async function openCodexStructuredSession(
   current()
   const commandEnv = {
     ...launch.commandEnv,
-    ...(launch.visuals ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
+    ...(launch.visuals?.folder ? { [NATIVE_CHAT_SCRATCH_DIR_ENV]: launch.visuals.folder } : {})
   }
   const opened = await wait(
     codexBotTools.openCodexThreadFitted(
@@ -225,7 +225,7 @@ export async function openCodexStructuredSession(
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
       launchSandboxIntact: true,
       cwd: launch.cwd,
-      ...(launch.visuals ? { visualsFolder: launch.visuals.folder } : {})
+      ...(launch.visuals?.folder ? { visualsFolder: launch.visuals.folder } : {})
     },
     // A kept turn still running is Stop's to interrupt, as when it started live.
     activeTurnIds: new Set(

@@ -31,7 +31,10 @@ function scriptedAppServer(options: { syncDuringFirstList?: boolean; roots?: str
   const catalog = createCodexAtRestSkillCatalog({
     resolveWorkspacePath: async () => workspace,
     resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
-    resolveEnvironment: async () => ({}),
+    resolveEnvironment: async () => ({
+      KARAS_CHAT_SCRATCH_DIR: '/other-chat',
+      KARAS_CHAT_VISUALS_DIR: '/legacy'
+    }),
     resolveLaunchArgs: () => [],
     ...(options.roots ? { skillRoots: async () => options.roots ?? [] } : {}),
     sleep: () => new Promise(() => {}),
@@ -64,7 +67,7 @@ function scriptedAppServer(options: { syncDuringFirstList?: boolean; roots?: str
     synced = true
     invocation?.onNotification?.('skills/changed')
   }
-  return { catalog, lists, skillsChanged }
+  return { catalog, lists, skillsChanged, invocation: () => invocation }
 }
 
 const record = agentSessionRecordFixture({
@@ -77,6 +80,20 @@ const skillNames = (commands: { name: string; kind: string }[] | undefined): str
   (commands ?? []).filter((command) => command.kind === 'skill').map((command) => command.name)
 
 describe('codex at-rest skills probe', () => {
+  it('does not pass scratch access to a skills probe', async () => {
+    const { catalog, invocation } = scriptedAppServer({ roots: ['/cards/skills'] })
+    try {
+      await catalog.settled(record, 5_000, true)
+      expect(invocation()?.env).not.toHaveProperty('KARAS_CHAT_SCRATCH_DIR')
+      expect(invocation()?.env).not.toHaveProperty('KARAS_CHAT_VISUALS_DIR')
+      expect(invocation()?.envToDelete).toEqual(
+        expect.arrayContaining(['KARAS_CHAT_SCRATCH_DIR', 'KARAS_CHAT_VISUALS_DIR'])
+      )
+    } finally {
+      catalog.dispose()
+    }
+  })
+
   it('re-lists a folder when Codex reports skills/changed after its first list', async () => {
     const { catalog, lists, skillsChanged } = scriptedAppServer()
     try {

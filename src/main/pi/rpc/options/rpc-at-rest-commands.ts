@@ -1,4 +1,6 @@
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { NativeChatSkillRoot } from '../../../native-chat/native-chat-skill-roots'
 import {
   isLegacyAgentSessionAccountHome,
   requireLegacyAgentSessionAccountHome
@@ -22,6 +24,7 @@ import {
 import { readPiRpcCommands } from './rpc-options'
 
 export type PiAtRestCommandDeps = {
+  resolveVisualsSkill?: (record: AgentSessionRecord) => Promise<NativeChatSkillRoot | null>
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
@@ -91,12 +94,18 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
             if (!isCurrent()) {
               throw new Error('Pi command context retired')
             }
+            const skill = await deps.resolveVisualsSkill?.(record)
+            signal.throwIfAborted()
+            if (!isCurrent()) {
+              throw new Error('Pi command context retired')
+            }
             admitted()
             const launch = buildPiRpcLaunch({
               command,
               prefixArgs,
               cwd,
               ...piRpcSessionlessEnvironment(env),
+              ...(skill ? { skillDirs: [skill.skillsRoot] } : {}),
               fullAccess: true
             })
             const result = await runAgentModelCatalogSession(

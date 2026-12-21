@@ -3,6 +3,7 @@ import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
 import { ChatNamingSetting } from './ChatNamingSetting'
 import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting'
+import { NativeChatOpenUiSetting } from './NativeChatOpenUiSetting'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
@@ -110,11 +111,18 @@ export function ChatSettingsSection({
             ])}
           />
           {showDesktopOnlySettings ? (
-            <NativeChatInlineVisualsSetting
-              settings={settings}
-              updateSettings={updateSettings}
-              forceVisible={matchesSettingsSearch(query, [{ title }])}
-            />
+            <>
+              <NativeChatInlineVisualsSetting
+                settings={settings}
+                updateSettings={updateSettings}
+                forceVisible={matchesSettingsSearch(query, [{ title }])}
+              />
+              <NativeChatOpenUiSetting
+                settings={settings}
+                updateSettings={updateSettings}
+                forceVisible={matchesSettingsSearch(query, [{ title }])}
+              />
+            </>
           ) : null}
           {showDesktopOnlySettings ? (
             <ChatNamingSetting

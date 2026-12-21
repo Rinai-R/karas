@@ -5,7 +5,8 @@ import {
   AtRestCommandCatalog,
   type AtRestCommandScan
 } from '../../native-chat/agent-session-wire/options/at-rest-command-catalog'
-import { resolveNativeChatVisualsSkillLocation } from '../../native-chat/conversation-files/native-chat-visuals-skill-location'
+import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AgentCliVersionReader } from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
@@ -14,7 +15,8 @@ import { KARAS_AGENT_SESSION_CALLER_ENV_KEYS } from '../../ipc/pty/host-env/spaw
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  withNativeChatVisualsEnv
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { acpListingDependsOnRelease, acpModelListingForRelease } from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
@@ -45,7 +47,7 @@ export type AcpAtRestCommandDeps = AcpLaunchInvocationDeps & {
     launch: ProviderProcessLaunch,
     options: AcpAgentConnectionOptions
   ) => AcpDiscoveryConnection
-  resolveVisualsSkill?: typeof resolveNativeChatVisualsSkillLocation
+  resolveVisualsSkill?: (record: AgentSessionRecord) => Promise<NativeChatSkillRoot | null>
   logger?: StructuredAgentSessionLogger
   isWindowsProcessStartTimeAvailable?: () => boolean
 }
@@ -142,7 +144,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
             const launch = {
               ...invocation,
               cwd: await acpProcessCwd({ spec: launchSpec, cwd, env: invocation.env }),
-              env: { ...invocation.env },
+              env: withNativeChatVisualsEnv(invocation.env, null),
               envToDelete: [
                 ...invocation.envToDelete,
                 ...STRUCTURED_CHILD_ENV_TO_DELETE,
@@ -169,12 +171,10 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               answer({ commands: undefined, fromAgent: false })
               return
             }
-            const location = launchSpec.skillRoots
-              ? await awaitAcpDiscovery(
-                  (deps.resolveVisualsSkill ?? resolveNativeChatVisualsSkillLocation)(),
-                  signal
-                )
-              : null
+            const location =
+              launchSpec.skillRoots && deps.resolveVisualsSkill
+                ? await awaitAcpDiscovery(deps.resolveVisualsSkill(record), signal)
+                : null
             check()
             const skill =
               location && launchSpec.skillRoots

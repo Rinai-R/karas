@@ -87,7 +87,7 @@ export type StructuredAgentLaunchBasis = {
   /** The base environment with the user's overlay laid over it. */
   environment(): Promise<Record<string, string>>
   /** Null when the chat gets no visuals. */
-  visuals(): Promise<NativeChatVisualsLaunch | null>
+  visuals(allowHtml?: boolean): Promise<NativeChatVisualsLaunch | null>
   /** Null when there are none. A resumed conversation keeps the ones it started with, in both agents. */
   instructions(linkedSkills?: string | null): Promise<string | null>
   /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
@@ -198,8 +198,8 @@ async function composedPart<L>(
     launchEnv,
     environment: () => environments.agent(),
     // A read-only session gets no visuals folder, which is a place it could write.
-    visuals: once(async () =>
-      readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
+    visuals: once(async (allowHtml = true) =>
+      readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId, allowHtml)) ?? null)
     ),
     // A launch asks once; the section is the first call's.
     instructions: (() => {
@@ -362,7 +362,7 @@ export function structuredAgentLaunchSources(
           prepareVisuals: createNativeChatVisualsDelivery({
             stateDirectory: deps.stateDirectory,
             logger: deps.logger,
-            isEnabled: deps.nativeChatVisuals.isEnabled
+            settings: deps.nativeChatVisuals
           })
         }
       : {})

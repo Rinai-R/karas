@@ -8,7 +8,8 @@ import {
 import { codexStructuredLaunchArgs } from '../launch/codex-structured-launch-args'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
-  NATIVE_CHAT_SCRATCH_DIR_ENV
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  withNativeChatVisualsEnv
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import {
   AtRestCommandCatalog,
@@ -182,7 +183,10 @@ export async function probe(
       // skills/list takes the folder per request; a settling probe in it blocks Windows worktree removal (#33174).
       cwd: resolveHiddenProbeCwd(),
       cliPath: pool.command,
-      env: { ...pool.environment, CODEX_HOME: pool.accountHomePath },
+      env: withNativeChatVisualsEnv(
+        { ...pool.environment, CODEX_HOME: pool.accountHomePath },
+        null
+      ),
       envToDelete: [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV],
       // The last request can start just before the grace ends.
       timeoutMs: CODEX_SKILLS_PROBE_SETTLE_MS + 2 * ANSWER_TIMEOUT_MS,

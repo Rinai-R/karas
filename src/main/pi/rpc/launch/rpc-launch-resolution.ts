@@ -30,6 +30,7 @@ import { isWindowsProcessStartTimeAvailable } from '../../../windows/windows-pro
 import { sessionIdFromFileName } from '../../../ai-vault/parsing/session-scanner-accumulator'
 import {
   withPiVisualsEnv,
+  piPromptOptions,
   piToolLimit,
   withoutPiCallerEnv,
   type PiRpcLaunchOptions
@@ -41,7 +42,6 @@ import {
 import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
-import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
 import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -199,23 +199,21 @@ export function piRpcLaunchPart(
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld('pi', launchVersion)
     }
-    const visuals = await basis.visuals()
+    const visuals = basis.readOnly || basis.toolFree ? null : await basis.visuals()
     const linked = await basis.linkedSkills()
     // Only a folder with skills; Pi loads every SKILL.md under it, links included.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
     // A bot's own skills too: Pi skips its home's .agents/skills links until the user trusts the
     // folder, and drops a skill it reaches both ways because both resolve to the same file.
     const skillDirs = [
-      ...(visuals ? [visuals.skill.skillsRoot] : []),
+      ...(visuals?.skill ? [visuals.skill.skillsRoot] : []),
       ...(await basis.ownSkills()),
       ...(linkedRoot ? [linkedRoot.skillsRoot] : [])
     ]
-    const instructions = await basis.instructions(
+    const own = await basis.instructions(
       linkedSkillsSection(linked.projects, linkedRoot ? [] : linked.projects)
     )
-    const instructionsFile = instructions
-      ? await writeAcpInstructionsFile(deps.dataDirectory, identity.sessionId, instructions)
-      : undefined
+    const prompt = await piPromptOptions(deps.dataDirectory, identity.sessionId, own, visuals)
     const tools = piToolLimit(basis.readOnly, launchVersion)
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
@@ -247,7 +245,7 @@ export function piRpcLaunchPart(
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
         ...(backgroundWork ? { backgroundWork } : {}),
-        ...(instructionsFile ? { instructionsFile } : {}),
+        ...prompt,
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
         ...(botServers

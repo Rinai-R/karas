@@ -26,7 +26,7 @@ export function childEnvironmentView(
   return view
 }
 
-/** Loading failures leave the chat without visuals and its linked skills in its instructions. */
+/** A failed load leaves linked skills and visual guidance to alternate instruction channels. */
 export async function loadAcpSkillRoots(
   spec: AcpLaunchSpec,
   deps: AcpLaunchVisualsDeps,
@@ -52,7 +52,7 @@ export async function loadAcpSkillRoots(
       env: childEnvironmentView(input.env, input.inherited, input.envToDelete)
     })
     if (input.visualsRoot && !launch?.loaded.includes(input.visualsRoot)) {
-      deps.logger?.warn(`${spec.agent} cannot load the visuals skill; the chat has no visuals`, {
+      deps.logger?.warn(`${spec.agent} cannot load the visuals skill`, {
         scope: 'nativeChatVisuals.acp',
         sessionId: input.sessionId,
         version: input.version
