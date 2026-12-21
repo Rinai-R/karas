@@ -51,10 +51,10 @@ export default function AboutScreen({
       <SettingsSection first separatorInset={LIST_LEADING_INSET}>
         <ListRow
           key="source"
-          title="Rinai-R/orca"
+          title="Rinai-R/karas"
           leading={<GithubIcon size={18} />}
           accessibilityLabel={t('settings.aboutScreen.sourceCode', 'Karas source code')}
-          onPress={() => openLink('https://github.com/Rinai-R/orca')}
+          onPress={() => openLink('https://github.com/Rinai-R/karas')}
         />
       </SettingsSection>
 

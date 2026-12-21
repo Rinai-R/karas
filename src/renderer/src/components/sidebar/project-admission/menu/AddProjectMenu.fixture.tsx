@@ -71,7 +71,7 @@ const composerProjects: NewWorkspaceProjectOption[] = [
     projectId: 'karas',
     displayName: 'karas',
     badgeColor: 'var(--muted-foreground)',
-    detail: 'Rinai-R/orca'
+    detail: 'Rinai-R/karas'
   },
   {
     kind: 'project',

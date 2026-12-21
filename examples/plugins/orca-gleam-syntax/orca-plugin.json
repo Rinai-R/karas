@@ -1,5 +1,5 @@
 {
-  "$schema": "https://raw.githubusercontent.com/Rinai-R/orca/main/docs/schemas/plugins/karas-plugin.v2.schema.json",
+  "$schema": "https://raw.githubusercontent.com/Rinai-R/karas/main/docs/schemas/plugins/karas-plugin.v2.schema.json",
   "manifestVersion": 2,
   "execution": "data",
   "id": "orca-gleam-syntax",

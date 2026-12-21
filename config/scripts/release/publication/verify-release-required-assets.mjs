@@ -272,7 +272,7 @@ async function main() {
   if (!token) {
     throw new Error('GH_TOKEN or GITHUB_TOKEN must be set')
   }
-  const repo = process.env.GITHUB_REPOSITORY || 'Rinai-R/orca'
+  const repo = process.env.GITHUB_REPOSITORY || 'Rinai-R/karas'
   const requireFreshWindowsArm64 =
     requireFreshFlag || process.env.REQUIRE_FRESH_WINDOWS_ARM64 === 'true'
   const result = await verifyRequiredReleaseAssets({

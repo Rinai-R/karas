@@ -15,7 +15,7 @@ import { openHelpLink } from './help-link-open'
 import type { HelpMenuDividers, SetupMilestones } from './help-menu-controller'
 import { appStoreActions } from '@/store/actions'
 
-const GITHUB_URL = 'https://github.com/Rinai-R/orca'
+const GITHUB_URL = 'https://github.com/Rinai-R/karas'
 const NO_UPDATE_CHECK_MODIFIERS = {
   altKey: false,
   ctrlKey: false,

@@ -20,8 +20,8 @@ import { MobileRelayBetaNotice } from '../../mobile/pairing/MobileRelayBetaNotic
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
 
-const IOS_SETUP_URL = 'https://github.com/Rinai-R/orca/blob/main/mobile/README.md'
-const KARAS_ANDROID_APK_URL = 'https://github.com/Rinai-R/orca/releases'
+const IOS_SETUP_URL = 'https://github.com/Rinai-R/karas/blob/main/mobile/README.md'
+const KARAS_ANDROID_APK_URL = 'https://github.com/Rinai-R/karas/releases'
 
 export function MobileSettingsPane({
   hostScope = LOCAL_SETTINGS_HOST_SCOPE

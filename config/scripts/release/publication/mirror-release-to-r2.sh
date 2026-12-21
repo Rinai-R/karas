@@ -26,7 +26,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO="${REPO:-Rinai-R/orca}"
+REPO="${REPO:-Rinai-R/karas}"
 BUCKET="${BUCKET:-karas-downloads}"
 PUBLIC_BASE="${PUBLIC_BASE:-s3://$BUCKET}"
 WEBSITE_ASSETS=(karas-macos-arm64.dmg karas-macos-x64.dmg karas-windows-setup.exe karas-windows-setup-arm64.exe karas-linux.AppImage)

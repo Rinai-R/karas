@@ -65,7 +65,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-01.poster.jpg',
     recordedAtPath: 'tile-01.recorded-at.json',
     owner: 'worktree-orchestration',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/model/worktrees.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/model/worktrees.mdx'
   },
   {
     id: 'tile-02',
@@ -77,7 +77,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-02.poster.jpg',
     recordedAtPath: 'tile-02.recorded-at.json',
     owner: 'terminal',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/terminal.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/terminal.mdx'
   },
   {
     id: 'tile-03',
@@ -89,7 +89,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-03.poster.jpg',
     recordedAtPath: 'tile-03.recorded-at.json',
     owner: 'task-integrations',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/review/linear.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/review/linear.mdx'
   },
   {
     id: 'tile-04',
@@ -101,7 +101,8 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-04.poster.jpg',
     recordedAtPath: 'tile-04.recorded-at.json',
     owner: 'agent-integrations',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/agents/supported.mdx'
+    docsUrl:
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/agents/supported.mdx'
   },
   {
     id: 'tile-05',
@@ -114,7 +115,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     recordedAtPath: 'tile-05.recorded-at.json',
     owner: 'browser-experience',
     docsUrl:
-      'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/browser/design-mode.mdx'
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/browser/design-mode.mdx'
   },
   {
     id: 'tile-06',
@@ -126,7 +127,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-06.poster.jpg',
     recordedAtPath: 'tile-06.recorded-at.json',
     owner: 'ssh-workspaces',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/ssh.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/ssh.mdx'
   },
   {
     id: 'tile-07',
@@ -140,7 +141,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     recordedAtPath: 'tile-07.recorded-at.json',
     owner: 'editor',
     docsUrl:
-      'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/editing/file-explorer.mdx'
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/editing/file-explorer.mdx'
   },
   {
     id: 'tile-08',
@@ -153,7 +154,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     recordedAtPath: 'tile-08.recorded-at.json',
     owner: 'diff-review',
     docsUrl:
-      'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/review/annotate-ai-diff.mdx'
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/review/annotate-ai-diff.mdx'
   },
   {
     id: 'tile-09',
@@ -164,7 +165,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-09.poster.jpg',
     recordedAtPath: 'tile-09.recorded-at.json',
     owner: 'karas-cli',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/cli/overview.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/cli/overview.mdx'
   },
   {
     id: 'tile-10',
@@ -176,7 +177,8 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-10.poster.jpg',
     recordedAtPath: 'tile-10.recorded-at.json',
     owner: 'keyboard-ux',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/model/quick-open.mdx'
+    docsUrl:
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/model/quick-open.mdx'
   },
   {
     id: 'tile-11',
@@ -189,7 +191,7 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     recordedAtPath: 'tile-11.recorded-at.json',
     owner: 'usage-rate-limits',
     docsUrl:
-      'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/agents/usage-tracking.mdx'
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/agents/usage-tracking.mdx'
   },
   {
     id: 'tile-12',
@@ -201,6 +203,6 @@ export const FEATURE_WALL_TILES: readonly FeatureWallTile[] = [
     posterPath: 'tile-12.poster.jpg',
     recordedAtPath: 'tile-12.recorded-at.json',
     owner: 'file-preview',
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/editing/viewers.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/editing/viewers.mdx'
   }
 ] as const

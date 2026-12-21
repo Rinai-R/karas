@@ -28,7 +28,7 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 // Do not deep-link to /stargazers: GitHub 404s that page for users without repo write access.
-const KARAS_GITHUB_URL = 'https://github.com/Rinai-R/orca'
+const KARAS_GITHUB_URL = 'https://github.com/Rinai-R/karas'
 
 type StarButtonProps = {
   hasRepos: boolean

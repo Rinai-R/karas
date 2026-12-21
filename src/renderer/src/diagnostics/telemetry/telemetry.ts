@@ -12,7 +12,7 @@ import '../../../../shared/agent-status/identity/agent-kind'
 
 // Single source-of-truth for the privacy doc URL so FirstLaunchBanner and PrivacyPane can't drift.
 export const PRIVACY_URL =
-  'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/telemetry.mdx'
+  'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/telemetry.mdx'
 
 let lastTerminalUserInputAt: number | null = null
 

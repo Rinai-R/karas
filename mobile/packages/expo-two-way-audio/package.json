@@ -9,15 +9,15 @@
     "expo-two-way-audio",
     "react-native"
   ],
-  "homepage": "https://github.com/Rinai-R/orca/tree/main/mobile/packages/expo-two-way-audio",
+  "homepage": "https://github.com/Rinai-R/karas/tree/main/mobile/packages/expo-two-way-audio",
   "bugs": {
-    "url": "https://github.com/Rinai-R/orca/issues"
+    "url": "https://github.com/Rinai-R/karas/issues"
   },
   "license": "MIT",
   "author": "Karas contributors",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Rinai-R/orca.git",
+    "url": "git+https://github.com/Rinai-R/karas.git",
     "directory": "mobile/packages/expo-two-way-audio"
   },
   "main": "src/index.ts",

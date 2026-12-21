@@ -22,7 +22,7 @@
 //          `stable-arm64.yml`.
 //        - Run this script to materialize frozen `latest.yml` and `latest-arm64.yml` whose
 //          `version` stays at `vB` and whose `files[].url` and `path` point to `vB`'s
-//          SignPath-signed installers via immutable absolute `Rinai-R/orca` GitHub Release URLs:
+//          SignPath-signed installers via immutable absolute `Rinai-R/karas` GitHub Release URLs:
 //            node config/scripts/release/publication/freeze-windows-legacy-manifests.mjs \
 //              --bridge-tag vB --out-dir dist --verify-source-dir .
 //          electron-updater resolves manifest URLs with `new URL(url, base)` and honors
@@ -66,7 +66,7 @@ import {
 } from './windows-arm64-manifest.mjs'
 
 const API_VERSION = '2022-11-28'
-export const CANONICAL_RELEASE_REPO = 'Rinai-R/orca'
+export const CANONICAL_RELEASE_REPO = 'Rinai-R/karas'
 const AZURE_PUBLISHER_CN = 'Lovecast Inc. d/b/a Stably AI'
 
 const LEGACY_WINDOWS_MANIFEST_TARGETS = [
@@ -189,7 +189,7 @@ function rewriteManifestUrlLines(manifestText, { expectedInstaller, absoluteUrl 
 
 /**
  * Rewrites a bridge release's `latest.yml` or `latest-arm64.yml` so its download URLs point
- * immutably at `bridgeTag` via absolute `Rinai-R/orca` GitHub Release URLs, preserving checksums
+ * immutably at `bridgeTag` via absolute `Rinai-R/karas` GitHub Release URLs, preserving checksums
  * and metadata.
  *
  * Requires `manifest.version === bridgeTag` so an older carried-forward pre-bridge ARM64

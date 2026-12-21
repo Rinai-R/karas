@@ -6,7 +6,7 @@ Karas 是面向 macOS、Windows 和 Linux 的多智能体编程工作台。把�
 
 ## 下载安装
 
-[GitHub Releases](https://github.com/Rinai-R/karas/releases) 链接使用计划中的仓库名 `Rinai-R/karas`。更名前请从当前仓库的 **Releases** 页面下载，克隆时使用当前仓库的地址。已有的本地目录无需改名。
+从 [GitHub Releases](https://github.com/Rinai-R/karas/releases) 下载适合你设备的安装包。
 
 | 平台                   | 自签名安装包                                       |
 | ---------------------- | -------------------------------------------------- |

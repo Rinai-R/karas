@@ -79,7 +79,7 @@ describe('freeze-windows-legacy-manifests', () => {
     })
 
     expect(expectedUrl).toBe(
-      'https://github.com/Rinai-R/orca/releases/download/v1.4.310/karas-windows-setup.exe'
+      'https://github.com/Rinai-R/karas/releases/download/v1.4.310/karas-windows-setup.exe'
     )
     expect(frozen.includes('\r\n')).toBe(true)
 
@@ -93,7 +93,7 @@ describe('freeze-windows-legacy-manifests', () => {
     expect(readManifestDaemonProtocolVersion(parsed)).toBe(65)
 
     // electron-updater resolves file URLs with new URL(file.url, baseUrl); absolute URL overrides base tag.
-    const newerFeedBase = new URL('https://github.com/Rinai-R/orca/releases/download/v1.4.320/')
+    const newerFeedBase = new URL('https://github.com/Rinai-R/karas/releases/download/v1.4.320/')
     expect(new URL(parsed.files[0].url, newerFeedBase).href).toBe(expectedUrl)
     expect(extractManifestAssetNames(frozen)).toEqual(['karas-windows-setup.exe'])
 
@@ -157,7 +157,7 @@ describe('freeze-windows-legacy-manifests', () => {
         bridgeTag: 'v1.4.310',
         expectedInstaller: 'karas-windows-setup.exe'
       }).url
-    ).toBe('https://github.com/Rinai-R/orca/releases/download/v1.4.310/karas-windows-setup.exe')
+    ).toBe('https://github.com/Rinai-R/karas/releases/download/v1.4.310/karas-windows-setup.exe')
     expect(
       validateFrozenWindowsLegacyManifest(
         readFileSync(join(outLocalDir, 'latest-arm64.yml'), 'utf8'),
@@ -167,7 +167,7 @@ describe('freeze-windows-legacy-manifests', () => {
         }
       ).url
     ).toBe(
-      'https://github.com/Rinai-R/orca/releases/download/v1.4.310/karas-windows-setup-arm64.exe'
+      'https://github.com/Rinai-R/karas/releases/download/v1.4.310/karas-windows-setup-arm64.exe'
     )
 
     const fetchImpl = async (url) => {
@@ -240,14 +240,14 @@ describe('freeze-windows-legacy-manifests', () => {
   })
 
   it('rejects non-canonical release repos and verifies the bridge client source ref', () => {
-    expect(CANONICAL_RELEASE_REPO).toBe('Rinai-R/orca')
+    expect(CANONICAL_RELEASE_REPO).toBe('Rinai-R/karas')
     expect(() =>
       buildFrozenWindowsInstallerUrl({
-        repo: 'Rinai-R/orca-private',
+        repo: 'Rinai-R/karas-private',
         bridgeTag: 'v1.4.310',
         installerName: 'karas-windows-setup.exe'
       })
-    ).toThrow(/Rinai-R\/orca/)
+    ).toThrow(/Rinai-R\/karas/)
 
     expect(() => assertBridgeClientRef(process.cwd())).not.toThrow()
 

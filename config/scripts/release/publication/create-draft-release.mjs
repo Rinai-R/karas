@@ -446,7 +446,7 @@ export async function createDraftRelease({
 async function main() {
   const tag = process.argv[2]
   const token = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
-  const repo = process.env.GITHUB_REPOSITORY || 'Rinai-R/orca'
+  const repo = process.env.GITHUB_REPOSITORY || 'Rinai-R/karas'
   const targetCommitish = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
   const sourceSha = process.env.SOURCE_SHA
   const releaseWindowsArm64 = process.env.RELEASE_WINDOWS_ARM64 === 'true'

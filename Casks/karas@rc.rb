@@ -5,13 +5,13 @@ cask "karas@rc" do
   sha256 arm:   "563b6b14323fc9d5489299c82442d514bc12cabffc9d06d3964ed572af4b3955",
          intel: "457088c7021f07de1a419197f7b2bd00092741ad4727d4fef3d86af38a6831e7"
 
-  url "https://github.com/Rinai-R/orca/releases/download/v#{version}/karas-macos-#{arch}.dmg"
+  url "https://github.com/Rinai-R/karas/releases/download/v#{version}/karas-macos-#{arch}.dmg"
   name "Karas RC"
   desc "IDE for orchestrating AI coding agents across terminals and worktrees"
-  homepage "https://github.com/Rinai-R/orca"
+  homepage "https://github.com/Rinai-R/karas"
 
   livecheck do
-    url "https://github.com/Rinai-R/orca"
+    url "https://github.com/Rinai-R/karas"
     regex(/^v?(\d+(?:\.\d+)+-rc\.\d+)$/i)
     strategy :github_releases do |json, regex|
       json.map do |release|

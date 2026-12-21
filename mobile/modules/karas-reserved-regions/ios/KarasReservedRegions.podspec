@@ -5,8 +5,8 @@ Pod::Spec.new do |s|
   s.description = s.summary
   s.license = { :type => 'MIT' }
   s.author = 'Karas'
-  s.homepage = 'https://github.com/Rinai-R/orca'
-  s.source = { :git => 'https://github.com/Rinai-R/orca.git' }
+  s.homepage = 'https://github.com/Rinai-R/karas'
+  s.source = { :git => 'https://github.com/Rinai-R/karas.git' }
   s.platforms = { :ios => '16.4' }
   s.swift_version = '5.9'
   s.static_framework = true

@@ -61,7 +61,7 @@ export function LinkRoutingPreferenceDialogProvider({
     void requestPreference({
       openLinksInAppDefault: previewDefault === 'karas',
       preview: true,
-      url: 'https://github.com/Rinai-R/orca/pull/1234'
+      url: 'https://github.com/Rinai-R/karas/pull/1234'
     })
   }, [requestPreference])
 

@@ -37,7 +37,7 @@ export const NEW_SOURCE: BundledSkillSource = {
 }
 export const NPX_LOCK = JSON.stringify({
   version: 3,
-  skills: { [NAME]: { source: 'Rinai-R/orca', skillFolderHash: 'b59f2737' } }
+  skills: { [NAME]: { source: 'Rinai-R/karas', skillFolderHash: 'b59f2737' } }
 })
 
 export type SkillHome = {

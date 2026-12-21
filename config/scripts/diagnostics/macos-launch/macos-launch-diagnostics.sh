@@ -6,7 +6,7 @@
 #   bash config/scripts/diagnostics/macos-launch/macos-launch-diagnostics.sh --tag v1.4.42-rc.1
 set -euo pipefail
 
-REPO="${KARAS_DIAGNOSTIC_REPO:-Rinai-R/orca}"
+REPO="${KARAS_DIAGNOSTIC_REPO:-Rinai-R/karas}"
 TAG="${KARAS_DIAGNOSTIC_TAG:-}"
 KEEP=0
 

@@ -14,7 +14,7 @@ import {
 import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
-const KARAS_FEATURE_REQUEST_URL = 'https://github.com/Rinai-R/orca/issues/new'
+const KARAS_FEATURE_REQUEST_URL = 'https://github.com/Rinai-R/karas/issues/new'
 
 export function ProjectViewTabStrip({
   views,
