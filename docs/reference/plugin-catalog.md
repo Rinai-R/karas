@@ -4,7 +4,7 @@
 
 The orca-catalog.json file that lists installable plugins and their releases.
 
-Add `"$schema": "https://raw.githubusercontent.com/Rinai-R/orca/main/docs/schemas/plugins/karas-catalog.v2.schema.json"` to `orca-catalog.json` for completion and inline errors in your editor.
+Add `"$schema": "https://raw.githubusercontent.com/Rinai-R/karas/main/docs/schemas/plugins/karas-catalog.v2.schema.json"` to `orca-catalog.json` for completion and inline errors in your editor.
 `Since` is the first Karas release that reads the field. Older releases ignore fields they do not know.
 
 ## Fields

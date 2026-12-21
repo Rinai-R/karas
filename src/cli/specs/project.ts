@@ -23,7 +23,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     ],
     examples: [
       'karas project setups',
-      'karas project setups --project github:Rinai-R/orca',
+      'karas project setups --project github:Rinai-R/karas',
       'karas project setups --host local',
       'karas project setups --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3'
     ]
@@ -41,8 +41,8 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
       "--project takes a project id or an existing project's name. A remote-backed Git folder's project id usually comes from its remote: github:owner/repo, github:<host>/owner/repo for GitHub Enterprise, or git:<host>/<path> for other remotes."
     ],
     examples: [
-      'karas project setup-existing-folder --project github:Rinai-R/orca --host local --path ~/karas',
-      'karas project setup-existing-folder --project github:Rinai-R/orca --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --path /home/me/karas --kind git --json'
+      'karas project setup-existing-folder --project github:Rinai-R/karas --host local --path ~/karas',
+      'karas project setup-existing-folder --project github:Rinai-R/karas --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --path /home/me/karas --kind git --json'
     ]
   },
   {
@@ -66,8 +66,8 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
       'SSH targets are cloned through the desktop UI because the desktop client owns SSH connections.'
     ],
     examples: [
-      'karas project setup-clone --project github:Rinai-R/orca --host local --url https://github.com/Rinai-R/orca.git --destination ~/src',
-      'karas project setup-clone --project github:Rinai-R/orca --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --url https://github.com/Rinai-R/orca.git --destination /srv --json'
+      'karas project setup-clone --project github:Rinai-R/karas --host local --url https://github.com/Rinai-R/karas.git --destination ~/src',
+      'karas project setup-clone --project github:Rinai-R/karas --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --url https://github.com/Rinai-R/karas.git --destination /srv --json'
     ]
   },
   {
@@ -94,7 +94,7 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
       'Use setup-existing-folder when Karas should import and manage an actual checkout path now.'
     ],
     examples: [
-      'karas project setup-create --project github:Rinai-R/orca --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --state setting-up --method provisioned --json'
+      'karas project setup-create --project github:Rinai-R/karas --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --state setting-up --method provisioned --json'
     ]
   },
   {
@@ -120,8 +120,8 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
       'Path and availability state changes are only supported for independent setup records.'
     ],
     examples: [
-      'karas project setup-update --setup github:Rinai-R/orca::gpu --display-name "GPU VM"',
-      'karas project setup-update --setup github:Rinai-R/orca::gpu --path /srv/karas --state ready --json'
+      'karas project setup-update --setup github:Rinai-R/karas::gpu --display-name "GPU VM"',
+      'karas project setup-update --setup github:Rinai-R/karas::gpu --path /srv/karas --state ready --json'
     ]
   },
   {
@@ -135,6 +135,6 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
       'Repo-backed setups remove the registered repo compatibility record.',
       'Refuses while the project has open terminals or saved workspace details; --force removes it anyway.'
     ],
-    examples: ['karas project setup-delete --setup github:Rinai-R/orca::gpu --json']
+    examples: ['karas project setup-delete --setup github:Rinai-R/karas::gpu --json']
   }
 ]

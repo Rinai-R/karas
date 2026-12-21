@@ -80,7 +80,7 @@ export function mobileSettingsMenuGroups({
         external: true,
         onPress: () =>
           openExternal(
-            'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/telemetry.mdx'
+            'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/telemetry.mdx'
           )
       },
       {
@@ -88,7 +88,7 @@ export function mobileSettingsMenuGroups({
         label: t('settings.menuScreen.support', 'Support'),
         icon: CircleHelp,
         external: true,
-        onPress: () => openExternal('https://github.com/Rinai-R/orca/issues')
+        onPress: () => openExternal('https://github.com/Rinai-R/karas/issues')
       },
       {
         id: 'about',

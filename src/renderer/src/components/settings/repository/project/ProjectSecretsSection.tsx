@@ -28,7 +28,7 @@ import { ProjectSecretRow } from './ProjectSecretRow'
 import { useProjectSecretsState } from './use-project-secrets-state'
 
 const SECRETS_DOCS_URL =
-  'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/model/secrets-and-environment.mdx'
+  'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/model/secrets-and-environment.mdx'
 
 type ProjectSecretsSectionProps = {
   project: Project | null

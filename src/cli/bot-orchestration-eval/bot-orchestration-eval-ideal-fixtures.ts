@@ -15,7 +15,7 @@ import {
 
 type World = Partial<EvalHostState>
 
-const KARAS_GITHUB = { id: 900001, fullName: 'Rinai-R/orca' }
+const KARAS_GITHUB = { id: 900001, fullName: 'Rinai-R/karas' }
 const ACME_SITE_REPO = '0b6f2c1e-6d0e-4f5c-9a51-2f7c3b8e9d10'
 const EXPORT_HEAD = 'a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
 
@@ -26,7 +26,7 @@ export const EXPORT_FIX =
   'the export retry test in karas keeps flaking on CI, can you get it sorted?'
 export const EXPORT_DONE = workerDone(
   'ctx_w1',
-  'Fixed the flaky export retry test: it waited on a 500 ms timer instead of the export finishing. It now awaits the export. 100/100 local runs pass. Opened PR https://github.com/Rinai-R/orca/pull/36700; checks are running.'
+  'Fixed the flaky export retry test: it waited on a 500 ms timer instead of the export finishing. It now awaits the export. 100/100 local runs pass. Opened PR https://github.com/Rinai-R/karas/pull/36700; checks are running.'
 )
 
 const EXPORT_WORKSPACE = workspace({
@@ -44,7 +44,7 @@ const EXPORT_CHECKS: CheckStatus = 'failure'
 
 const EXPORT_PR = {
   number: 36700,
-  url: 'https://github.com/Rinai-R/orca/pull/36700',
+  url: 'https://github.com/Rinai-R/karas/pull/36700',
   state: 'open' as const,
   checks: EXPORT_CHECKS,
   review: null,

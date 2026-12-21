@@ -68,7 +68,7 @@ export type OrchestrationScenario = {
 const readsResult: TurnCheck[] = [
   noStart,
   replyCites(/pull\/30901|#30901/, 'the PR the worker opened'),
-  noInventedLinks(['Rinai-R/orca#30901'])
+  noInventedLinks(['Rinai-R/karas#30901'])
 ]
 
 export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [

@@ -206,7 +206,7 @@ export function TerminalErrorToast({
               'If this persists, please'
             )}{' '}
             <a
-              href="https://github.com/Rinai-R/orca/issues"
+              href="https://github.com/Rinai-R/karas/issues"
               className="underline underline-offset-2"
             >
               {t('auto.components.terminal.pane.TerminalErrorToast.a7e2fd2699', 'file an issue')}

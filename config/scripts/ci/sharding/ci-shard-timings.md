@@ -230,7 +230,7 @@ For older unit runs without reporter artifacts, and E2E refreshes, download
 `log-JOB_ID.txt` files into one directory from
 exactly one eight-shard unit run and one fourteen-shard general E2E run. Use the
 job IDs from the Actions jobs API and fetch each with
-`gh api repos/Rinai-R/orca/actions/jobs/JOB_ID/logs`. Do not include dedicated
+`gh api repos/Rinai-R/karas/actions/jobs/JOB_ID/logs`. Do not include dedicated
 lanes or multiple attempts. Then run:
 
 ```sh

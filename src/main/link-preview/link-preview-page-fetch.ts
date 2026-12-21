@@ -14,7 +14,8 @@ import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
 
 const MAX_REDIRECTS = 4
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
-const USER_AGENT = 'Mozilla/5.0 (compatible; OrcaLinkPreview/1.0; +https://github.com/Rinai-R/orca)'
+const USER_AGENT =
+  'Mozilla/5.0 (compatible; OrcaLinkPreview/1.0; +https://github.com/Rinai-R/karas)'
 
 export type LinkPreviewResource = {
   /** The URL that answered, after redirects. */

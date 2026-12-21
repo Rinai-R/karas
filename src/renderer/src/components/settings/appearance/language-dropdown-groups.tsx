@@ -15,7 +15,7 @@ import type {
 } from '../form-controls/SettingsSearchableSelect'
 
 const COMMUNITY_TRANSLATIONS_URL =
-  'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/plugins/overview.mdx'
+  'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/plugins/overview.mdx'
 
 /** Prefix for a catalog pack's dropdown value: choosing it installs, not switches. */
 export const INSTALL_LANGUAGE_VALUE_PREFIX = 'install-language:'

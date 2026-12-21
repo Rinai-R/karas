@@ -304,7 +304,7 @@ describe('windows-arm64-carry-forward', () => {
     }
 
     const result = await downloadCarryForwardWindowsArm64Assets({
-      repo: 'Rinai-R/orca',
+      repo: 'Rinai-R/karas',
       targetTag: 'v1.4.306',
       destDir: rootDir,
       token: 'test-token',
@@ -373,7 +373,7 @@ describe('windows-arm64-carry-forward', () => {
     if (url.endsWith(`/git/commits/${commitSha}`)) {
       return makeMockResponse({ sha: commitSha, parents: [{ sha: sourceSha }] }, { isJson: true })
     }
-    if (url.endsWith('/repos/Rinai-R/orca')) {
+    if (url.endsWith('/repos/Rinai-R/karas')) {
       return makeMockResponse({ default_branch: 'main' }, { isJson: true })
     }
     if (url.endsWith('/releases/generate-notes')) {
@@ -430,7 +430,7 @@ describe('windows-arm64-carry-forward', () => {
     }
 
     const baseArgs = {
-      repo: 'Rinai-R/orca',
+      repo: 'Rinai-R/karas',
       tag: 'v1.4.306',
       token: 'test-token',
       targetCommitish: commitSha,
@@ -527,7 +527,7 @@ describe('windows-arm64-carry-forward', () => {
         getManifestFetches: () => manifestFetches,
         create: () =>
           createDraftRelease({
-            repo: 'Rinai-R/orca',
+            repo: 'Rinai-R/karas',
             tag: 'v1.4.306',
             token: 'test-token',
             targetCommitish: commitSha,
@@ -558,7 +558,7 @@ describe('windows-arm64-carry-forward', () => {
     wrongExe[0] ^= 0xff
     const verify = (triple, opts) =>
       verifyDraftWindowsArm64Triple({
-        repo: 'Rinai-R/orca',
+        repo: 'Rinai-R/karas',
         targetTag: 'v1.4.306',
         token: 'test-token',
         fetchImpl: runRecoveryWithDraftTriple(triple, opts).fetchImpl

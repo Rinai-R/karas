@@ -2,8 +2,15 @@
   "name": "karas",
   "version": "1.4.214",
   "description": "Next-gen IDE for parallel agentic development",
-  "homepage": "https://github.com/Rinai-R/orca",
+  "homepage": "https://github.com/Rinai-R/karas",
+  "bugs": {
+    "url": "https://github.com/Rinai-R/karas/issues"
+  },
   "author": "Karas",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rinai-R/karas.git"
+  },
   "bin": {
     "karas": "./out/cli/index.js",
     "karas-dev": "./config/scripts/development/launch/karas-dev.mjs"

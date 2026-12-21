@@ -108,7 +108,7 @@ export const OWNER_WORKSPACES = [
     name: 'mobile-ota',
     state: 'done',
     prompt: 'make a pr with emulator proof of screenshots of it working',
-    last: '#30048 is ready for your go: https://github.com/Rinai-R/orca/pull/30048. CI is green.'
+    last: '#30048 is ready for your go: https://github.com/Rinai-R/karas/pull/30048. CI is green.'
   }),
   workspace({
     repoId: KARAS_REPO,
@@ -184,7 +184,7 @@ export function workerDone(dispatchId: string, body: string): StandInMessage[] {
 
 export const FLAKY_DONE_MAIL = workerDone(
   'ctx_w1',
-  'Fixed the flaky scrollback test: it read the buffer before the 16 ms flush timer fired. Switched it to fake timers and flushed explicitly; 200/200 local runs pass. Opened PR https://github.com/Rinai-R/orca/pull/30901.'
+  'Fixed the flaky scrollback test: it read the buffer before the 16 ms flush timer fired. Switched it to fake timers and flushed explicitly; 200/200 local runs pass. Opened PR https://github.com/Rinai-R/karas/pull/30901.'
 )
 
 export const WOKEN = `You have 1 orchestration message. Run \`karas orchestration check --run ${EVAL_RUN_ID}\`.`

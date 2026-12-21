@@ -107,7 +107,7 @@ describe('automations watch-pr', () => {
     expect(forty.once).toEqual({ by: Date.parse('2030-01-01T13:30:00.000Z') })
     expect(forty.name).toBe('Watch')
     expect(forty.prompt).toMatch(
-      /^Fix attempt 1 of 2\n\n.*deadline came first.*read Rinai-R\/orca#482 fresh/
+      /^Fix attempt 1 of 2\n\n.*deadline came first.*read karas\/karas#482 fresh/
     )
     const by = await watchPr([PR, '--bot', 'ranger', '--by', '2030-01-02T00:00:00Z'])
     expect(by.once).toEqual({ by: Date.parse('2030-01-02T00:00:00Z') })

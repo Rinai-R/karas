@@ -12,7 +12,7 @@ import type { MobileWebBundleCompatVerdict } from '../../transport/web-bundle/mo
 import type { PageRouteRefusalVerdict } from '../../mobile-web-shell/routing/page-route-policy'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 
-const RELEASES_URL = 'https://github.com/Rinai-R/orca/releases'
+const RELEASES_URL = 'https://github.com/Rinai-R/karas/releases'
 const IOS_APP_STORE_URL = 'https://apps.apple.com/search?term=Karas%20Mobile'
 const GOOGLE_PLAY_URL = 'https://play.google.com/store/apps/details?id=dev.karas.app'
 

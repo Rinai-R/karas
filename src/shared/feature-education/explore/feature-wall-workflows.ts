@@ -30,7 +30,7 @@ export const FEATURE_WALL_WORKFLOWS: readonly FeatureWallWorkflow[] = [
     lede: 'Karas splits each task into an isolated workspace so agents can run in parallel.',
     primaryTileId: 'tile-01',
     relatedTileIds: ['tile-10'],
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/model/worktrees.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/model/worktrees.mdx'
   },
   {
     id: 'tasks',
@@ -39,7 +39,7 @@ export const FEATURE_WALL_WORKFLOWS: readonly FeatureWallWorkflow[] = [
     lede: 'Start work directly from GitHub or Linear.',
     primaryTileId: 'tile-03',
     relatedTileIds: [],
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/review/linear.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/review/linear.mdx'
   },
   {
     id: 'agents-orchestration',
@@ -48,7 +48,8 @@ export const FEATURE_WALL_WORKFLOWS: readonly FeatureWallWorkflow[] = [
     lede: 'Run several agents at once, track their progress, and let automation drive Karas when it helps.',
     primaryTileId: 'tile-04',
     relatedTileIds: ['tile-11', 'tile-09'],
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/agents/supported.mdx'
+    docsUrl:
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/agents/supported.mdx'
   },
   {
     id: 'workbench',
@@ -57,7 +58,7 @@ export const FEATURE_WALL_WORKFLOWS: readonly FeatureWallWorkflow[] = [
     lede: 'Bring your terminal setup into Karas, then split panes to keep servers, tests, logs, and agents running side by side.',
     primaryTileId: 'tile-02',
     relatedTileIds: ['tile-07', 'tile-05', 'tile-12'],
-    docsUrl: 'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/terminal.mdx'
+    docsUrl: 'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/terminal.mdx'
   },
   {
     id: 'review',
@@ -67,7 +68,7 @@ export const FEATURE_WALL_WORKFLOWS: readonly FeatureWallWorkflow[] = [
     primaryTileId: 'tile-08',
     relatedTileIds: [],
     docsUrl:
-      'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/review/annotate-ai-diff.mdx'
+      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/review/annotate-ai-diff.mdx'
   }
 ] as const
 

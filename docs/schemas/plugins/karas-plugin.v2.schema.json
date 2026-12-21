@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://raw.githubusercontent.com/Rinai-R/orca/main/docs/schemas/plugins/karas-plugin.v2.schema.json",
+  "$id": "https://raw.githubusercontent.com/Rinai-R/karas/main/docs/schemas/plugins/karas-plugin.v2.schema.json",
   "title": "Karas plugin manifest",
   "description": "The orca-plugin.json file at the root of a Karas plugin (manifest format 2).",
   "type": "object",

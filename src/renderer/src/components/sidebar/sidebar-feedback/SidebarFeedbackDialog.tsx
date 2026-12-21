@@ -36,7 +36,7 @@ import { openHelpLink } from '../chrome/help-link-open'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
 
-const GITHUB_ISSUES_URL = 'https://github.com/Rinai-R/orca/issues/'
+const GITHUB_ISSUES_URL = 'https://github.com/Rinai-R/karas/issues/'
 
 type SubmitIdentity = {
   githubLogin: string | null

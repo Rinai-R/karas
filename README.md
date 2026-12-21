@@ -6,7 +6,7 @@ Karas is a desktop workspace for coding agents on macOS, Windows and Linux. Give
 
 ## Get Karas
 
-[GitHub Releases](https://github.com/Rinai-R/karas/releases) uses the planned repository name `Rinai-R/karas`. Until the rename, use the **Releases** tab and clone URL on the current repository. Existing checkouts can keep their directory name.
+Download the package for your platform from [GitHub Releases](https://github.com/Rinai-R/karas/releases).
 
 | Platform                | Self-signed package                                |
 | ----------------------- | -------------------------------------------------- |

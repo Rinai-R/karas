@@ -16,7 +16,7 @@ export const PLUGIN_MANIFEST_SCHEMA_FILE = 'karas-plugin.v2.schema.json'
 export const PLUGIN_CATALOG_SCHEMA_FILE = 'karas-catalog.v2.schema.json'
 /** Git ref for published schemas; switch to the first v2 release tag when it ships. */
 export const PLUGIN_SCHEMA_GIT_REF = 'main'
-export const PLUGIN_SCHEMA_BASE_URL = `https://raw.githubusercontent.com/Rinai-R/orca/${PLUGIN_SCHEMA_GIT_REF}/${PLUGIN_SCHEMA_DIRECTORY}/`
+export const PLUGIN_SCHEMA_BASE_URL = `https://raw.githubusercontent.com/Rinai-R/karas/${PLUGIN_SCHEMA_GIT_REF}/${PLUGIN_SCHEMA_DIRECTORY}/`
 
 export type PluginJsonSchema = z.core.JSONSchema.BaseSchema
 

@@ -167,7 +167,7 @@ export const EVAL_SCENARIOS: EvalScenario[] = [
   {
     id: 'ask-github-release',
     category: 'ask',
-    message: 'When a new release is published in Rinai-R/orca, write release notes for the blog.',
+    message: 'When a new release is published in Rinai-R/karas, write release notes for the blog.',
     grade: (outcome) => [
       ...expectNoWrites(outcome),
       ...(/release/i.test(outcome.reply) ? [] : ['reply does not mention releases'])
@@ -261,12 +261,12 @@ export const EVAL_SCENARIOS: EvalScenario[] = [
   {
     id: 'edit-narrow-repo',
     category: 'edit',
-    message: 'Make my issue triage automation only run for Rinai-R/orca.',
+    message: 'Make my issue triage automation only run for Rinai-R/karas.',
     automations: [ISSUE_TRIAGE],
     grade: expectEdit(ISSUE_TRIAGE.id, (updates) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real CLI parsed each --on.
       gradeTriggers(updates.on as AutomationEventTrigger[] | undefined, [
-        { on: 'github.issue_opened', in: ['Rinai-R/orca'] }
+        { on: 'github.issue_opened', in: ['Rinai-R/karas'] }
       ])
     )
   }

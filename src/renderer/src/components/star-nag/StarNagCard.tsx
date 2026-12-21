@@ -4,7 +4,7 @@ import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
 import type { StarNagMode } from './StarNagCardBody'
 
-const KARAS_REPO_URL = 'https://github.com/Rinai-R/orca'
+const KARAS_REPO_URL = 'https://github.com/Rinai-R/karas'
 
 const LazyStarNagCardBody = lazyWithRetry(
   () => import('./StarNagCardBody').then((module) => ({ default: module.StarNagCardBody })),

@@ -6,7 +6,7 @@ set -euo pipefail
 
 OWNER="Rinai-R"
 ADHOC_REPO="$OWNER/karas-adhoc"
-MAIN_REPO="Rinai-R/orca"
+MAIN_REPO="Rinai-R/karas"
 APP_SLUG="karas-hourly-release"
 
 fail() {

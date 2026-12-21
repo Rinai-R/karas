@@ -17,7 +17,7 @@ sudo apt-get install -y build-essential python3 xvfb libgtk-3-0 libnss3 libgbm1 
 
 ## Start a development session
 
-Clone [Karas](https://github.com/Rinai-R/karas). Until the rename, use the clone URL from **Code** in the current repository. Run these commands from the repository root.
+Clone [Karas](https://github.com/Rinai-R/karas) and run these commands from the repository root.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -70,7 +70,7 @@ With no secrets for a platform, each run creates and discards a new key. Configu
 - macOS ties Keychain access to the app's designated requirement. Reusing the certificate and bundle ID helps preserve access across updates. A new certificate can cause new prompts.
 - Android requires a matching signing key and package ID for in-place updates. Switching keys can require an uninstall, which removes local data and pairing. Back up the keystore and passwords separately.
 
-Use a private directory outside the checkout. Never commit keys, paste encoded archives in logs, or upload them as workflow artifacts. Base64 is reversible. The following Bash examples use an authenticated `gh` CLI. Set `REPO` to the current repository slug until the rename. You can also enter the same names in **Settings → Secrets and variables → Actions → Repository secrets**.
+Use a private directory outside the checkout. Never commit keys, paste encoded archives in logs, or upload them as workflow artifacts. Base64 is reversible. The following Bash examples use an authenticated `gh` CLI. You can also enter the same names in **Settings → Secrets and variables → Actions → Repository secrets**.
 
 ```bash
 umask 077

@@ -203,7 +203,7 @@ describe('bot item close guard', () => {
     ).rejects.toMatchObject({
       code: 'item_has_open_work',
       message: expect.stringMatching(
-        /Rinai-R\/orca#54340 \(draft\)[\s\S]*Live worker: dispatch:[\s\S]*Active wait: automation:auto_1[\s\S]*--force --reason/
+        /karas\/karas#54340 \(draft\)[\s\S]*Live worker: dispatch:[\s\S]*Active wait: automation:auto_1[\s\S]*--force --reason/
       )
     })
     expect(store.getStatus(item.uid)).toBe('working')

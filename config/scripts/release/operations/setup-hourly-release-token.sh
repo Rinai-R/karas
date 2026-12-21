@@ -13,7 +13,7 @@ if [[ -o xtrace ]]; then
 fi
 set +x
 
-MAIN_REPO="Rinai-R/orca"
+MAIN_REPO="Rinai-R/karas"
 HOURLY_REPO="Rinai-R/karas-hourly"
 APP_ID_SECRET="HOURLY_RELEASE_APP_ID"
 APP_KEY_SECRET="HOURLY_RELEASE_APP_PRIVATE_KEY"

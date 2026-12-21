@@ -147,7 +147,7 @@ const PULLS: EvalGithubThread[] = [
 
 const ADOPTION_GITHUB = {
   repos: GITHUB.repos.map((repo) =>
-    repo.fullName === 'Rinai-R/orca' ? { ...repo, threads: [...repo.threads, ...PULLS] } : repo
+    repo.fullName === 'Rinai-R/karas' ? { ...repo, threads: [...repo.threads, ...PULLS] } : repo
   )
 }
 

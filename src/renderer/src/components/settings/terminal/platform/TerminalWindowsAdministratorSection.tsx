@@ -205,7 +205,7 @@ export function TerminalWindowsAdministratorSection(): React.JSX.Element {
                   size="inline"
                   onClick={(event) =>
                     openAppHttpLink(
-                      'https://github.com/Rinai-R/orca/blob/main/docs/site/content/docs/terminal.mdx#windows-administrator-mode',
+                      'https://github.com/Rinai-R/karas/blob/main/docs/site/content/docs/terminal.mdx#windows-administrator-mode',
                       {
                         event
                       }

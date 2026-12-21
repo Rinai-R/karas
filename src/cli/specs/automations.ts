@@ -124,8 +124,8 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'The name defaults to "PR <owner/repo#n>". Without --prompt, the run reads the pull request and says what it needs next.'
     ],
     examples: [
-      'karas automations watch-pr Rinai-R/orca#482 --bot ranger --prompt "Fix what fails, then say when it is ready to merge"',
-      'karas automations watch-pr https://github.com/Rinai-R/orca/pull/482 --bot ranger --for 45m'
+      'karas automations watch-pr Rinai-R/karas#482 --bot ranger --prompt "Fix what fails, then say when it is ready to merge"',
+      'karas automations watch-pr https://github.com/Rinai-R/karas/pull/482 --bot ranger --for 45m'
     ]
   },
   {
