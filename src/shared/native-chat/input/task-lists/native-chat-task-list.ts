@@ -63,6 +63,9 @@ function parseOmpTodoOutput(output: string | undefined): NativeChatTaskList | nu
   if (!output) {
     return null
   }
+  if (output.trim() === 'Remaining items: none.') {
+    return { tasks: [] }
+  }
   const tasks: NativeChatTask[] = []
   for (const rawLine of output.split('\n')) {
     const match = /^\s*-\s+\[([ Xx~-])\]\s+(.+?)\s*$/.exec(rawLine)

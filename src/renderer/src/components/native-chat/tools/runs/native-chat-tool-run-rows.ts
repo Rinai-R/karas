@@ -7,6 +7,7 @@ import { pairNativeChatToolResults } from '../../../../../../shared/native-chat/
 import { nativeChatToolLineIdentity } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-identity'
 import { buildEditCards } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
 import { companionDiffCallId } from '../../../../../../shared/native-chat/tools/native-chat-companion-diff'
+import { nativeChatToolCategory } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
 import type { NativeChatEditFile } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import {
   buildNativeChatTaskListRows,
@@ -125,7 +126,8 @@ export function buildNativeChatToolRunRows({
       block.state === 'completed' &&
       block.callId !== undefined &&
       companionDiffOwners?.has(block.callId) &&
-      !resultByCall.get(block)?.isError
+      !resultByCall.get(block)?.isError &&
+      nativeChatToolCategory(block.name, block.mcpIdentity, block.input) === 'fileChange'
     ) {
       continue
     }
