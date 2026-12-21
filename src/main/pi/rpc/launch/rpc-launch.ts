@@ -46,20 +46,26 @@ const CALLER_ENV_TO_DELETE = [
   KARAS_AGENT_SESSION_SPAWN_TOKEN_ENV
 ]
 
-/** Pi accepts the short public example literally if the plugin couldn't be written.
- * Private instructions must stay off argv. */
+/** Keep private text and multiline examples off argv. Windows cmd wrappers reject line breaks. */
 export async function piPromptOptions(
   dataDirectory: string,
   sessionId: string,
   own: string | null | undefined,
   visuals: NativeChatVisualsLaunch | null
-): Promise<Pick<PiRpcLaunchOptions, 'instructionsFile' | 'extraArgs'>> {
+): Promise<Pick<PiRpcLaunchOptions, 'instructionsFile'>> {
   const fallback = nativeChatOpenUiSection(visuals, Boolean(visuals?.skill))
-  if (!own) {
-    return fallback ? { extraArgs: ['--append-system-prompt', fallback] } : {}
+  const text = own && fallback ? `${own}\n\n${fallback}` : own || fallback
+  if (!text) {
+    return {}
   }
-  const text = fallback ? `${own}\n\n${fallback}` : own
-  return { instructionsFile: await writeAcpInstructionsFile(dataDirectory, sessionId, text) }
+  try {
+    return { instructionsFile: await writeAcpInstructionsFile(dataDirectory, sessionId, text) }
+  } catch (error) {
+    if (own) {
+      throw error
+    }
+    return {}
+  }
 }
 
 /** This chat's own scratch folder, if it has one; an inherited one belongs to another chat. */
