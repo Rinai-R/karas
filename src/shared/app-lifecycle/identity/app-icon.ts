@@ -1,7 +1,8 @@
 export const APP_ICON_OPTIONS = [
-  { id: 'classic', label: 'Classic Karas' },
-  { id: 'watercolor', label: 'Watercolor Karas' },
-  { id: 'blue', label: 'Blue Karas' }
+  { id: 'classic', label: 'Charcoal Silver' },
+  { id: 'white', label: 'Ink White' },
+  { id: 'watercolor', label: 'Titanium' },
+  { id: 'sunset', label: 'Indigo' }
 ] as const
 
 export type BuiltInAppIconId = (typeof APP_ICON_OPTIONS)[number]['id']
@@ -18,6 +19,9 @@ function isAppIconId(value: unknown): value is AppIconId {
 }
 
 export function normalizeAppIconId(value: unknown): AppIconId {
+  if (value === 'blue') {
+    return 'sunset'
+  }
   return isAppIconId(value) ? value : DEFAULT_APP_ICON_ID
 }
 

@@ -130,6 +130,13 @@ export function AppIconSelector({ value, onChange }: AppIconSelectorProps): Reac
   const showsCustom = normalized === CUSTOM_APP_ICON_ID && customPreviewUrl !== null
   const selected = showsCustom ? CUSTOM_APP_ICON_ID : builtInSelection
   const selectedUrl = showsCustom ? customPreviewUrl : APP_ICON_URLS[builtInSelection]
+  const selectedName = {
+    classic: t('settings.appearance.appIcon.classicName', 'Charcoal Silver'),
+    white: t('settings.appearance.appIcon.whiteName', 'Ink White'),
+    watercolor: t('settings.appearance.appIcon.watercolorName', 'Titanium'),
+    sunset: t('settings.appearance.appIcon.sunsetName', 'Indigo'),
+    custom: t('settings.appearance.appIcon.customName', 'Custom')
+  }[selected]
 
   const importCustomIcon = async (): Promise<void> => {
     try {
@@ -180,6 +187,9 @@ export function AppIconSelector({ value, onChange }: AppIconSelectorProps): Reac
           <ChevronRight className="size-4" />
         </IconCycleButton>
       </div>
+      <span className="text-sm text-muted-foreground" aria-live="polite">
+        {selectedName}
+      </span>
       {canUseCustomIcon ? (
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => void importCustomIcon()}>

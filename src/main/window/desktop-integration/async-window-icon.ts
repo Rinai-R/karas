@@ -5,7 +5,10 @@ import classicDevIcon from '../../../../resources/icon-dev.png?asset'
 import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'
 import watercolorIcon from '../../../../resources/app-icons/orca-watercolor.png?asset'
 import watercolorMacIcon from '../../../../resources/app-icons/orca-watercolor-mac.png?asset'
-import blueIcon from '../../../../resources/app-icons/orca-blue.png?asset'
+import whiteIcon from '../../../../resources/app-icons/orca-white.png?asset'
+import whiteMacIcon from '../../../../resources/app-icons/orca-white-mac.png?asset'
+import sunsetIcon from '../../../../resources/app-icons/orca-sunset.png?asset'
+import sunsetMacIcon from '../../../../resources/app-icons/orca-sunset-mac.png?asset'
 import {
   CUSTOM_APP_ICON_ID,
   normalizeAppIconId,
@@ -19,7 +22,8 @@ function builtinIconPath(iconId: BuiltInAppIconId): string {
   const paths: Record<BuiltInAppIconId, string> = {
     classic: app?.isPackaged ? classicIcon : isMac ? classicDevMacIcon : classicDevIcon,
     watercolor: isMac ? watercolorMacIcon : watercolorIcon,
-    blue: blueIcon
+    white: isMac ? whiteMacIcon : whiteIcon,
+    sunset: isMac ? sunsetMacIcon : sunsetIcon
   }
   return paths[iconId]
 }
