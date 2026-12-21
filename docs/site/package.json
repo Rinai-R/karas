@@ -2,7 +2,7 @@
   "name": "@karas/docs",
   "version": "0.1.0",
   "private": true,
-  "description": "Open-source Karas product documentation site (https://github.com/Rinai-R/orca/tree/main/docs/site/content/docs)",
+  "description": "Open-source Karas product documentation site (https://github.com/Rinai-R/karas/tree/main/docs/site/content/docs)",
   "scripts": {
     "dev": "next dev --port 3004",
     "build": "next build",

@@ -19,16 +19,16 @@ Karas ships **skills** that agents install into their skill directories. Public 
 
 Use `npx skills add` with the public Karas repo and the skill name. Default agent setup usually installs `karas-cli`, `karas-computer-use`, and `orchestration`.
 
-| Skill                                                 | Install                                                                                   | Use it for                                                    |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| [`karas-cli`](#karas-cli)                             | `npx skills add https://github.com/Rinai-R/orca --skill karas-cli --global`               | Worktrees, terminals, files, automations, embedded browser.   |
-| [`orchestration`](#orchestration)                     | `npx skills add https://github.com/Rinai-R/orca --skill orchestration --global`           | Multi-agent Runs, tasks, supervised workers, messages, gates. |
-| [`karas-computer-use`](#karas-computer-use)           | `npx skills add https://github.com/Rinai-R/orca --skill karas-computer-use --global`      | Desktop apps via accessibility trees and safe UI actions.     |
-| [`karas-linear`](#karas-linear)                       | `npx skills add https://github.com/Rinai-R/orca --skill karas-linear --global`            | Linear ticket read/write through `karas linear`.              |
-| [`karas-emulator`](#karas-emulator)                   | `npx skills add https://github.com/Rinai-R/orca --skill karas-emulator --global`          | iOS Simulator control.                                        |
-| [`karas-emulator-android`](#karas-emulator-android)   | `npx skills add https://github.com/Rinai-R/orca --skill karas-emulator-android --global`  | Android emulator/device via adb.                              |
-| [`karas-per-workspace-env`](#karas-per-workspace-env) | `npx skills add https://github.com/Rinai-R/orca --skill karas-per-workspace-env --global` | Per-workspace environment recipes (`karas.yaml`).             |
-| [`karas-plugin-authoring`](#karas-plugin-authoring)   | `npx skills add https://github.com/Rinai-R/orca --skill karas-plugin-authoring --global`  | Build, debug and publish Karas plugins.                       |
+| Skill                                                 | Install                                                                                    | Use it for                                                    |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------- |
+| [`karas-cli`](#karas-cli)                             | `npx skills add https://github.com/Rinai-R/karas --skill karas-cli --global`               | Worktrees, terminals, files, automations, embedded browser.   |
+| [`orchestration`](#orchestration)                     | `npx skills add https://github.com/Rinai-R/karas --skill orchestration --global`           | Multi-agent Runs, tasks, supervised workers, messages, gates. |
+| [`karas-computer-use`](#karas-computer-use)           | `npx skills add https://github.com/Rinai-R/karas --skill karas-computer-use --global`      | Desktop apps via accessibility trees and safe UI actions.     |
+| [`karas-linear`](#karas-linear)                       | `npx skills add https://github.com/Rinai-R/karas --skill karas-linear --global`            | Linear ticket read/write through `karas linear`.              |
+| [`karas-emulator`](#karas-emulator)                   | `npx skills add https://github.com/Rinai-R/karas --skill karas-emulator --global`          | iOS Simulator control.                                        |
+| [`karas-emulator-android`](#karas-emulator-android)   | `npx skills add https://github.com/Rinai-R/karas --skill karas-emulator-android --global`  | Android emulator/device via adb.                              |
+| [`karas-per-workspace-env`](#karas-per-workspace-env) | `npx skills add https://github.com/Rinai-R/karas --skill karas-per-workspace-env --global` | Per-workspace environment recipes (`karas.yaml`).             |
+| [`karas-plugin-authoring`](#karas-plugin-authoring)   | `npx skills add https://github.com/Rinai-R/karas --skill karas-plugin-authoring --global`  | Build, debug and publish Karas plugins.                       |
 
 ## Hybrid stubs vs the live guide
 
@@ -104,7 +104,7 @@ karas skills share --skill frontend --skill testing --bundle-name "Team Toolkit"
 ## karas-cli
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill karas-cli --global
+npx skills add https://github.com/Rinai-R/karas --skill karas-cli --global
 ```
 
 After install, load the version-matched command guide with `karas skills get karas-cli`. See [Karas CLI](/docs/cli/overview).
@@ -112,7 +112,7 @@ After install, load the version-matched command guide with `karas skills get kar
 ## orchestration
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill orchestration --global
+npx skills add https://github.com/Rinai-R/karas --skill orchestration --global
 ```
 
 Use this when an agent should coordinate other agents through Runs, tasks, supervised workers, and decision gates. See [Orchestration](/docs/cli/orchestration). Always load `karas skills get orchestration --full` before mutating orchestration state — the legacy `orchestration run` command is retired.
@@ -122,7 +122,7 @@ Use this when an agent should coordinate other agents through Runs, tasks, super
 ## karas-computer-use
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill karas-computer-use --global
+npx skills add https://github.com/Rinai-R/karas --skill karas-computer-use --global
 ```
 
 Use this when an agent needs to inspect and operate local desktop app windows. See [Computer use](/docs/cli/computer-use).
@@ -130,7 +130,7 @@ Use this when an agent needs to inspect and operate local desktop app windows. S
 ## karas-linear
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill karas-linear --global
+npx skills add https://github.com/Rinai-R/karas --skill karas-linear --global
 ```
 
 Agents should load `karas skills get karas-linear` before mutating tickets. Covers `issue --full`, `save-issue`, `list-issues`, relations, completion attach+comment flow, and untrusted-ticket rules. Existing `linear-tickets` installs still resolve. See [CLI reference → Linear](/docs/cli/reference#linear).
@@ -138,7 +138,7 @@ Agents should load `karas skills get karas-linear` before mutating tickets. Cove
 ## karas-emulator
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill karas-emulator --global
+npx skills add https://github.com/Rinai-R/karas --skill karas-emulator --global
 ```
 
 Use this when an agent should control an iOS Simulator from inside Karas through `karas emulator` commands.
@@ -146,7 +146,7 @@ Use this when an agent should control an iOS Simulator from inside Karas through
 ## karas-emulator-android
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill karas-emulator-android --global
+npx skills add https://github.com/Rinai-R/karas --skill karas-emulator-android --global
 ```
 
 Use for adb-connected Android AVDs/devices: list/boot, tap/swipe/type, hardware buttons, install/launch, permissions, accessibility tree, logcat. Load details with `karas skills get karas-emulator-android`.
@@ -154,7 +154,7 @@ Use for adb-connected Android AVDs/devices: list/boot, tap/swipe/type, hardware 
 ## karas-per-workspace-env
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill karas-per-workspace-env --global
+npx skills add https://github.com/Rinai-R/karas --skill karas-per-workspace-env --global
 ```
 
 Use when setting up or debugging per-workspace environment recipes in `karas.yaml`. See [Ways to run Karas](/docs/ways-to-run#4-cloud-vms-per-workspace-environments).
@@ -164,7 +164,7 @@ Use when setting up or debugging per-workspace environment recipes in `karas.yam
 For a hands-on example, [build a theme and publish it in a custom catalog](/docs/plugins/publish).
 
 ```bash
-npx skills add https://github.com/Rinai-R/orca --skill karas-plugin-authoring --global
+npx skills add https://github.com/Rinai-R/karas --skill karas-plugin-authoring --global
 ```
 
 Use when an agent should make, debug, test or publish a Karas plugin: themes, syntaxes, custom editors, TSX components panels and worker commands. Load it with `karas skills get karas-plugin-authoring`; its references (components, host API, events, manifest fields, CLI) are generated from the running Karas.

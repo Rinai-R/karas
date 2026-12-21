@@ -1,13 +1,20 @@
 ---
 title: Karas
-description: Run coding agents in separate Git worktrees, coordinate bots in Topics and review work from your phone.
+description: Coordinate coding agents in Topic group chats, run tasks in Git worktrees and review changes on desktop or phone.
 ---
 
-Karas puts agent chats, terminals and diffs in one desktop workspace. Start with [setup](/docs/install), then open a project and follow the [first session guide](/docs/first-session).
+[Install Karas](/docs/install) and set up an agent on the computer that will run your tasks. Karas uses a local profile. Your agent may send prompts and code to its configured provider. See [Privacy and telemetry](/docs/telemetry).
 
-## Choose a workflow
+## Start with a bot
 
-- Run [supported agents](/docs/agents/supported) side by side in [Git worktrees](/docs/model/worktrees). Review changes and [send feedback on individual lines](/docs/review/annotate-ai-diff).
-- Give a [bot](/docs/bots) a job or schedule and use **Topics** to follow decisions and open questions.
-- Connect to an [SSH host](/docs/ssh) or a [remote server](/docs/remote-servers) that you control. [Pair a phone](/docs/mobile#pairing) for encrypted access over a LAN or Tailscale.
-- Automate work through the [CLI](/docs/cli/overview) or configure a repository with [karas.yaml](/docs/model/karas-yaml).
+[Create a bot](/docs/bots) for a recurring job, such as reviewing changes before a release. Start a [Topic group chat](/docs/bots#start-a-topic) under a local bot to collect questions and record decisions. Schedule repeat work once you've checked the result.
+
+## Work on code
+
+- [Start a session](/docs/first-session) with Claude Code, Codex, OMP, Pi or another [supported agent](/docs/agents/supported). Karas also connects to agents such as Kiro over the Agent Client Protocol (ACP).
+- Use [NativeChat](/docs/agents/native-chat) to follow tool calls and view inline HTML diagrams. Interactive OpenUI cards need a separate integration. For terminal sessions, the default light and dark themes are Glacier Slate and Obsidian Frost.
+- Give parallel tasks separate [worktrees](/docs/model/worktrees), then [comment on changed lines](/docs/review/annotate-ai-diff) and send feedback to the agent.
+
+## Connect your tools
+
+[Pair a phone](/docs/mobile#pairing) for replies and diff review, [choose a host](/docs/ways-to-run) for agent processes or use the [Karas CLI](/docs/cli/overview) to manage worktrees from scripts. To package your own build, see [self-signed releases](https://github.com/Rinai-R/karas/blob/main/docs/development.md#self-signed-releases).

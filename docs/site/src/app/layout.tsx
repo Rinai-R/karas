@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     'Product documentation for Karas — the open-source Agent Development Environment (ADE) for running Claude Code, Codex, Gemini CLI, Cursor CLI, and other AI coding agents across isolated git worktrees.',
   metadataBase: new URL(siteUrl),
   applicationName: 'Karas',
-  authors: [{ name: 'Karas', url: 'https://github.com/Rinai-R/orca' }],
+  authors: [{ name: 'Karas', url: 'https://github.com/Rinai-R/karas' }],
   creator: 'Karas',
   publisher: 'Karas',
   category: 'Developer Tools',

@@ -3,7 +3,7 @@ title: Remote Karas Servers
 description: Run Karas on a desktop or headless server with karas serve, connect over Tailscale, manage paired devices, and keep agent sessions alive.
 ---
 
-import { Callout, ImagePlaceholder } from '@/components/docs/prose'
+import { Callout } from '@/components/docs/prose'
 
 A Remote Karas Server lets one computer do the work while another computer provides the UI. The server keeps the projects, worktrees, terminals, tabs, provider accounts, and agent sessions. Your laptop connects to that running Karas instance.
 
@@ -69,11 +69,6 @@ On the computer that should keep the sessions running:
 
 If the Tailscale address is missing, confirm Tailscale is connected and click the refresh button beside **Address**.
 
-<ImagePlaceholder
-  src="/docs/remote-server-share-desktop.png"
-  caption="Share a Karas desktop runtime with another client over a private network."
-/>
-
 <Callout title="Keep the access link private">
   The pairing URL grants access to this Karas runtime. Treat it like a password and send it only to
   the client you intend to pair.
@@ -91,11 +86,6 @@ On the computer you want to use as the client:
 1. If the saved server shows **Disconnected**, click **Connect**.
 
 You can also add it from the sidebar: in the add-project menu, open the project host picker and choose **Add remote host… → Add remote server**. That dialog requires a **Name in Karas**. Paste the same link into **Access link** and click **Save**.
-
-<ImagePlaceholder
-  src="/docs/remote-server-add-client.png"
-  caption="On the client: name the server, paste its access link, and add it. The pairing code is redacted in this example."
-/>
 
 Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Karas Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 

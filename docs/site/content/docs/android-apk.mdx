@@ -1,14 +1,15 @@
 ---
 title: Install Karas on Android
-description: Build an Android client from source or install an APK you built yourself.
+description: Install or update the arm64 companion and pair it with a running Karas desktop.
 ---
 
-## Build a development client
+1. Download `karas-android-arm64.apk` and `SHA256SUMS.txt` from the same [release](https://github.com/Rinai-R/karas/releases). Until the repository rename, open **Releases** in the current repository.
+2. Check the APK against the matching SHA-256 entry. On macOS, run `shasum -a 256 karas-android-arm64.apk`. On Linux, use `sha256sum karas-android-arm64.apk`. Stop if the digest differs.
+3. Transfer the verified file to your arm64 device, open it in **Files** and allow that app to install the APK. Revoke the install permission afterward.
+4. Keep Karas running on the computer and [pair the phone](/docs/mobile#pairing).
 
-Follow the [mobile build instructions](https://github.com/Rinai-R/orca/blob/main/mobile/README.md) with Android Studio and a connected device or emulator. Start the desktop app, then [pair the phone](/docs/mobile#pairing).
+## Updates and pairing
 
-## Install a local APK
+Android requires the same package name and signing key for an in-place update. A build signed with a fresh temporary key cannot replace an installation signed with a different key. Uninstalling clears local app data and may require pairing again.
 
-If you built an APK separately, transfer it to your device and open it in **Files**. Grant installation permission only to the app opening the APK and revoke that permission after installation.
-
-Android requires a matching package name and signing key for an in-place update. Keep your signing key secure. Uninstalling the app to switch keys removes local app data and may require you to pair again.
+To keep a stable signing key across builds, configure a [persistent keystore](https://github.com/Rinai-R/karas/blob/main/docs/development.md#self-signed-releases). For a development client or emulator, follow the [mobile build instructions](https://github.com/Rinai-R/karas/blob/main/mobile/README.md).

@@ -30,7 +30,7 @@ Fixes #
 
 - [ ] I manually tested these changes locally
 - [ ] Automated tests added/updated, or explained why not below
-- [ ] Every added test fails without this change and avoids the [test anti-patterns](https://github.com/Rinai-R/orca/blob/main/docs/agents-md-refs/test-antipatterns.md)
+- [ ] Every added test fails without this change and avoids the [test anti-patterns](https://github.com/Rinai-R/karas/blob/main/docs/agents-md-refs/test-antipatterns.md)
 
 ## Performance
 
@@ -76,4 +76,4 @@ Ensure no issues in: Security, Cross-platform support (Linux, Windows, Mac), Rem
 - [ ] Self-reviewed for correctness, security, and performance
 - [ ] Cross-platform, SSH/remote, and path/shortcut impact considered (or N/A)
 - [ ] `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass (or CI will cover; local preferred)
-- [ ] (Outside contributors) I've read the [Community PRs](https://github.com/Rinai-R/orca/blob/main/.github/CONTRIBUTING.md#community-prs) note
+- [ ] (Outside contributors) I've read the [Community PRs](https://github.com/Rinai-R/karas/blob/main/.github/CONTRIBUTING.md#community-prs) note

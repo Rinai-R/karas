@@ -33,14 +33,14 @@ Add a project, select an installed and authenticated agent, and [start a session
 
 Linked worktrees use separate profiles and ports. The main checkout uses `karas-dev`. Read `KARAS_DEV_INSTANCE` in the startup log or `out/dev-instance.json` for the profile directory, renderer port, and CDP port. Back up any state you need before removing a worktree. A later launch can clean up unused worktree profiles.
 
-| Goal | Command or environment variable |
-| --- | --- |
-| Use the shared profile | `pnpm dev --shared-profile` |
-| Isolate the main checkout | `pnpm dev --worktree-profile` |
-| Set a profile directory | `KARAS_DEV_USER_DATA_PATH` |
-| Pin the renderer or CDP port | `KARAS_DEV_RENDERER_PORT` or `REMOTE_DEBUGGING_PORT` |
-| Seed an empty profile from an existing one | `pnpm dev --seed-profile=<directory>` |
-| Start with temporary data | `pnpm dev:fresh` |
+| Goal                                       | Command or environment variable                      |
+| ------------------------------------------ | ---------------------------------------------------- |
+| Use the shared profile                     | `pnpm dev --shared-profile`                          |
+| Isolate the main checkout                  | `pnpm dev --worktree-profile`                        |
+| Set a profile directory                    | `KARAS_DEV_USER_DATA_PATH`                           |
+| Pin the renderer or CDP port               | `KARAS_DEV_RENDERER_PORT` or `REMOTE_DEBUGGING_PORT` |
+| Seed an empty profile from an existing one | `pnpm dev --seed-profile=<directory>`                |
+| Start with temporary data                  | `pnpm dev:fresh`                                     |
 
 Seed only from a profile you trust. Projects, settings, and SSH targets can contain private information. Development builds may need fresh credentials for secrets encrypted by an installed app.
 
@@ -56,10 +56,10 @@ Open **Actions → Self-signed release → Run workflow**. Select macOS, Android
 
 The version defaults to the root package version for manual runs. Enter `1.5.0` or `v1.5.0` to override it. A tag supplies the version on push. A suffix such as `-rc.1` marks the release as a prerelease. You can also check **Mark as a prerelease**. The workflow sets the desktop version and Android version name in the build checkout. Increase `expo.android.versionCode` in [`mobile/app.json`](../mobile/app.json) before distributing Android updates. An existing release cannot be overwritten by rerunning the job.
 
-| Platform | Files |
-| --- | --- |
+| Platform               | Files                                            |
+| ---------------------- | ------------------------------------------------ |
 | macOS on Apple silicon | `karas-macos-arm64.dmg`, `karas-macos-arm64.zip` |
-| Android arm64 | `karas-android-arm64.apk` |
+| Android arm64          | `karas-android-arm64.apk`                        |
 
 Each job includes `SHA256SUMS.txt`. Publication verifies each bundle and combines the checksums. In a directory containing all the release assets, run `shasum -a 256 -c SHA256SUMS.txt`. For a single file, run `shasum -a 256 <file>` and compare its line. Follow the [installation guide](site/content/docs/install.mdx) for the first macOS launch. Apple has not notarized these builds.
 

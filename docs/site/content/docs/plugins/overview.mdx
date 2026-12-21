@@ -3,17 +3,7 @@ title: Install and manage plugins
 description: Find Karas plugins, install a theme, add a plugin from Git or a local folder, review permissions, and manage updates or roll back a release.
 ---
 
-import { ImagePlaceholder } from '@/components/docs/prose'
-
 Plugins can change how Karas looks, add syntax highlighting, or bring tools like a spreadsheet editor or a task panel into your workspace. Open **Settings → Plugins** to browse. If plugins are off, select **Turn on plugins**.
-
-<ImagePlaceholder
-  src="/docs/plugins/browse.webp"
-  width={2016}
-  height={1220}
-  alt="Karas's Plugins page with search, install filters, and theme cards."
-  caption="Search by name or select a category like Themes. Each card shows the publisher and an Install button."
-/>
 
 ## Try a theme
 
@@ -32,15 +22,6 @@ If someone sent you a repository, check which file is at its root. A single plug
 1. Choose **Add plugin → From a Git URL…**.
 2. Paste a release or tag URL to install that version. You can also paste a repository URL and append `#` followed by a tag (such as `#v0.1.0`) or a full 40-character commit SHA. A repository URL alone selects the latest version tag, falling back to the default branch if there are no version tags.
 3. Choose **Continue**, check the resolved version and commit, then choose **Install**. Review any access prompt and check the plugin's switch under **Installed**.
-
-<ImagePlaceholder
-  src="/docs/plugins/direct.webp"
-  width={1248}
-  height={752}
-  maxWidth={624}
-  alt="Install plugin dialog with the Git URL tab selected and a repository ending in #v0.1.0."
-  caption="Replace the example URL with your plugin's repository and tag."
-/>
 
 ### From a folder
 
