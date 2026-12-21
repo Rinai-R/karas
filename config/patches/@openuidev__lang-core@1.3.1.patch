@@ -1,0 +1,24 @@
+diff --git a/dist/shared-CZb2dxkE.cjs b/dist/shared-CZb2dxkE.cjs
+--- a/dist/shared-CZb2dxkE.cjs
++++ b/dist/shared-CZb2dxkE.cjs
+@@ -99,6 +99,6 @@
+ 	return value === "1" || value?.toLowerCase() === "true";
+ }
+-function isTelemetryDisabled(env) {
+-	return isTruthyEnv(env?.["OPENUI_TELEMETRY_DISABLED"]) || isTruthyEnv(env?.["DO_NOT_TRACK"]);
++function isTelemetryDisabled() {
++	return true;
+ }
+ /** Runtime telemetry is opt-in: it requires explicit consent and honors the disable flags. */
+diff --git a/dist/shared-Cab1YwoC.mjs b/dist/shared-Cab1YwoC.mjs
+--- a/dist/shared-Cab1YwoC.mjs
++++ b/dist/shared-Cab1YwoC.mjs
+@@ -99,6 +99,6 @@
+ 	return value === "1" || value?.toLowerCase() === "true";
+ }
+-function isTelemetryDisabled(env) {
+-	return isTruthyEnv(env?.["OPENUI_TELEMETRY_DISABLED"]) || isTruthyEnv(env?.["DO_NOT_TRACK"]);
++function isTelemetryDisabled() {
++	return true;
+ }
+ /** Runtime telemetry is opt-in: it requires explicit consent and honors the disable flags. */

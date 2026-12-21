@@ -1,5 +1,5 @@
 import React, { useId, useMemo, useRef, useState } from 'react'
-import { ChevronUp, Monitor, Settings } from 'lucide-react'
+import { Monitor, Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -150,7 +150,7 @@ export function AppRailAccountMenu({
                 <button
                   ref={triggerRef}
                   type="button"
-                  className="flex h-[35px] min-w-0 flex-1 cursor-pointer items-center rounded-lg px-2.5 text-[13px] hover:bg-worktree-sidebar-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-expanded:bg-worktree-sidebar-foreground/8"
+                  className="group/device flex h-[35px] min-w-0 flex-1 cursor-pointer items-center rounded-lg px-2.5 text-[13px] hover:bg-worktree-sidebar-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none aria-expanded:bg-worktree-sidebar-foreground/8"
                   aria-describedby={milestones ? setupDescriptionId : undefined}
                   aria-label={`${deviceName} · ${t('sidebarPanels.accountHelp', 'Account and help')}`}
                 >
@@ -159,12 +159,19 @@ export function AppRailAccountMenu({
                     className="mr-2.5 size-4 shrink-0 opacity-75"
                     strokeWidth={1.5}
                   />
-                  <span className="truncate">{deviceName}</span>
-                  <ChevronUp
+                  <span className="mr-2 truncate">{deviceName}</span>
+                  <svg
                     aria-hidden
-                    className="ml-1.5 size-3.5 shrink-0 opacity-60"
-                    strokeWidth={1.5}
-                  />
+                    viewBox="0 0 12 12"
+                    className="ml-auto size-3 shrink-0 opacity-60 group-aria-expanded/device:-scale-y-100 group-aria-expanded/device:opacity-90 motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={1.6}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="m2 8 4-4 4 4" />
+                  </svg>
                 </button>
               ) : (
                 <AppRailButton

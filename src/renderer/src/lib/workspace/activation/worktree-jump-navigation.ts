@@ -58,7 +58,6 @@ export function jumpToWorktreeFromSidebar(
   // Workspace dispatch owns folder/worktree routing and folder path-status guards.
   const activated = activateAndRevealWorkspace(worktreeId, {
     navigationIntent: 'user-open',
-    showWorkspaceList: true,
     ...(hiddenBeforeActivation ? { revealInSidebar: false, clearSidebarFilters: false } : {}),
     ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {})
   })

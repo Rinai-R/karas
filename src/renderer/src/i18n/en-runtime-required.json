@@ -89,7 +89,9 @@
   },
   "agentsSidebarIntro": {
     "migrated": {
-      "description": "Your Agents view is now a dedicated sidebar tab. Your activity and filters are preserved."
+      "description": "Your Agents view is now a dedicated sidebar tab. Your activity and filters are preserved.",
+      "dismiss": "Got it",
+      "title": "Agents are easier to find"
     }
   },
   "aiVault": {
@@ -123,6 +125,9 @@
       "wslTranscriptFsProcessFailed": "WSL transcript files are temporarily unavailable because the filesystem helper process failed ({{detail}}). Try again shortly or restart Karas if the issue continues.",
       "wslTranscriptFsSlow": "WSL transcript files are temporarily unavailable because filesystem access is taking too long. Try again shortly or restart Karas if the issue continues."
     }
+  },
+  "appRail": {
+    "activityNew": "New activity"
   },
   "auto": {
     "components": {
@@ -454,6 +459,14 @@
           }
         }
       },
+      "mobile": {
+        "MobilePageToolbar": {
+          "c669abcf8f": "Hide from sidebar",
+          "e1c7b4a92d": "Configure in Settings > Mobile.",
+          "f3d8e5b71a": "Adds the shortcut back to the sidebar.",
+          "fb5f28330e": "Show in sidebar"
+        }
+      },
       "onboarding": {
         "AgentStep": {
           "showMoreAgents": "Show {{value0}} more agents →",
@@ -766,6 +779,24 @@
         "EditorFontFamilySetting": {
           "458ec82128": "Editor font family"
         },
+        "ExperimentalPane": {
+          "activityCenter": {
+            "confirmAppRailCancel": "Cancel",
+            "confirmAppRailConfirm": "Turn on both",
+            "confirmAppRailDescription": "Activity Center lives on the app rail. Turning it on will also turn on the App rail experimental feature.",
+            "confirmAppRailTitle": "Turn on App rail for Activity Center?",
+            "copy": "Adds an Activity inbox to the app rail for agents waiting on you, unread completions, and bot requests. Requires App rail.",
+            "description": "Unified inbox on the app rail for agents and bots that need your attention.",
+            "title": "Activity Center",
+            "toggleLabel": "Toggle Activity Center"
+          },
+          "appRail": {
+            "copy": "Adds an icon bar to the left of the workspace list. Workspaces, Settings, and Help move onto it, and it stays visible when the list is collapsed.",
+            "description": "Icon bar on the left edge for switching between workspaces and other pages.",
+            "title": "App rail",
+            "toggleLabel": "Toggle app rail"
+          }
+        },
         "McpConfigSection": {
           "detectedServers_one": "{{detected}} detected · {{count}} server",
           "detectedServers_other": "{{detected}} detected · {{count}} servers"
@@ -921,12 +952,35 @@
             "9bc701a4d1": "Show tasks button",
             "ae13a0d340": "Show the Automations button at the top of the left sidebar.",
             "aff6e6afdf": "IDE font",
-            "b186f3cefb": "automations"
+            "b186f3cefb": "automations",
+            "f586abfa35": "blue"
           }
         },
         "computerUseSummary": {
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",
           "permissionsRequired_other": "{{value0}} permissions required before agents can operate app windows."
+        },
+        "experimental": {
+          "search": {
+            "activityCenter": {
+              "activity": "activity",
+              "activityCenter": "activity center",
+              "agents": "agents",
+              "bots": "bots",
+              "description": "Unified inbox on the app rail for agents and bots that need your attention.",
+              "inbox": "inbox",
+              "notifications": "notifications",
+              "title": "Activity Center"
+            },
+            "appRail": {
+              "description": "Icon bar on the left edge for switching between workspaces and other pages.",
+              "icons": "icons",
+              "navigation": "navigation",
+              "rail": "rail",
+              "sidebar": "sidebar",
+              "title": "App rail"
+            }
+          }
         },
         "general": {
           "search": {
@@ -3009,7 +3063,8 @@
       "taskList": {
         "progress": "{{completed}} of {{total}} tasks completed",
         "progress_one": "{{completed}} of {{count}} task completed",
-        "progress_other": "{{completed}} of {{count}} tasks completed"
+        "progress_other": "{{completed}} of {{count}} tasks completed",
+        "showAll": "Full task list"
       },
       "tidyUp": {
         "changes_one": "{{count}} change",
@@ -4039,6 +4094,9 @@
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs."
       }
     }
+  },
+  "sidebarPanels": {
+    "activityHint": "Find Activity in More or pin it to the sidebar. Your filters are preserved."
   },
   "sourceControl": {
     "branchPicker": {

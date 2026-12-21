@@ -67,6 +67,8 @@ export type AcpInstructionsDelivery = {
 
 type AcpInstructionsLaunchInput = (input: {
   text: string
+  /** Visual guidance alone must not trigger cleanup of a bot's workspace instructions. */
+  visualsOnly?: boolean
   /** Writes the text to a file only this host's user can read, and returns its path. */
   file: () => Promise<string>
   /** Writes `content` at `path` inside a folder of this chat's own that only this host's user can
@@ -112,10 +114,12 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
 // agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
 // in a new process too (checked live on 1.5.20).
 export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
-  ...keptWithSession(async ({ text, cwd }) => {
+  ...keptWithSession(async ({ text, cwd, visualsOnly }) => {
     // agy also reads the folder's GEMINI.md, where a bot that ran on Gemini CLI before moving to
     // Antigravity left Karas's copy of these instructions.
-    await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
+    if (!visualsOnly) {
+      await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
+    }
     return {
       sessionMeta: { antigravity: { systemPrompt: { append: text } } },
       takesSessionMeta: antigravityTakesSystemPrompt
@@ -366,6 +370,7 @@ export async function acpLaunchInstructions(
   input: {
     sessionId: string
     text: string | null
+    visualsOnly?: boolean
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
@@ -377,6 +382,7 @@ export async function acpLaunchInstructions(
   }
   const delivered = await spec.instructions?.launch({
     text,
+    visualsOnly: input.visualsOnly,
     env: input.env,
     cwd: input.cwd,
     file: () => writeAcpInstructionsFile(dataDirectory, input.sessionId, text),

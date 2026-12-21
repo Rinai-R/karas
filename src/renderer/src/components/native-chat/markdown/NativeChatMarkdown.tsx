@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
+import { useNativeChatOpenUiExtension } from './openui/native-chat-openui-extension'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import {
   useNativeChatFileLinkExists,
@@ -338,7 +339,7 @@ export function NativeChatMarkdown({
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
-  const extension = useMemo(
+  const imageExtension = useMemo(
     () =>
       createNativeChatImageExtension(
         visualExtension,
@@ -360,6 +361,13 @@ export function NativeChatMarkdown({
       variant,
       visualExtension
     ]
+  )
+  const { extension, renderCodeBlock } = useNativeChatOpenUiExtension(
+    imageExtension,
+    variant === 'document' ? visualMessageId : undefined,
+    props.renderCodeBlock,
+    onLinkClick,
+    renderImages
   )
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
@@ -396,6 +404,7 @@ export function NativeChatMarkdown({
           }
           math
           extension={extension}
+          renderCodeBlock={renderCodeBlock}
           fileLinkExists={fileLinkExists}
           fileLinkWindowsHost={fileLinkWindowsHost}
           fileLinkRootName={fileLinkRootName}

@@ -115,13 +115,12 @@ export function SharedBotPendingPageHost(): React.JSX.Element | null {
 export function RightSidebarLoadingFallback({
   layout
 }: {
-  layout: Pick<AppChromeLayout, 'appRailWidth' | 'showSidebar' | 'sidebarOpen' | 'sidebarWidth'>
+  layout: Pick<AppChromeLayout, 'showSidebar' | 'sidebarOpen' | 'sidebarWidth'>
 }): React.JSX.Element {
   const savedWidth = useAppStoreKey('rightSidebarWidth')
   const activityBarPosition = useAppStoreKey('activityBarPosition')
   const activityBarWidth = selectRightSidebarActivityBarWidth({ activityBarPosition })
-  const leftColumnWidth =
-    layout.appRailWidth + (layout.showSidebar && layout.sidebarOpen ? layout.sidebarWidth : 0)
+  const leftColumnWidth = layout.showSidebar && layout.sidebarOpen ? layout.sidebarWidth : 0
   const panelWidth = clampRightSidebarPanelWidth(
     savedWidth,
     typeof window !== 'undefined' ? window.innerWidth : null,

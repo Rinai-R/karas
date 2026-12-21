@@ -176,10 +176,46 @@ export function NativeChatTaskList({
     )
   }
   const changes = previous ? diffNativeChatTaskLists(previous, list) : null
+  if (changes) {
+    const primaryChange = changes[0]
+    const summaryText = primaryChange
+      ? changeLabel(primaryChange, t)
+      : t('components.native-chat.taskList.unchanged', 'Tasks unchanged')
+    return (
+      <div className="py-0.5 text-xs text-chat-foreground-faint">
+        <Collapsible open={fullList.open} onOpenChange={fullList.setOpen}>
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              className="group flex w-full items-center gap-1.5 rounded-md py-0.5 text-left text-xs text-chat-foreground-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <ListChecks aria-hidden className="size-3.5 shrink-0 opacity-75" />
+              <span className="min-w-0 truncate">{summaryText}</span>
+              <span
+                className="ml-1 shrink-0 tabular-nums opacity-80"
+                aria-label={taskProgressLabel(completed, list.tasks.length, t)}
+              >
+                {completed}/{list.tasks.length}
+              </span>
+              <ChevronRight
+                aria-hidden
+                className="size-3 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+              />
+            </button>
+          </CollapsibleTrigger>
+          <CollapsibleContent animation="height">
+            <div className="pl-5 pt-1 text-xs text-chat-foreground-faint">
+              <Checklist list={list} />
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
+    )
+  }
   return (
     <div className="space-y-1 py-1 text-sm text-chat-foreground-faint">
       <div className="flex items-center gap-1.5 text-xs text-chat-foreground-faint">
-        <ListChecks aria-hidden className="size-4 shrink-0" />
+        <ListChecks aria-hidden className="size-3.5 shrink-0" />
         <span className="font-medium">{t('components.native-chat.taskList.title', 'Tasks')}</span>
         <span
           className="tabular-nums"
@@ -188,44 +224,7 @@ export function NativeChatTaskList({
           {completed}/{list.tasks.length}
         </span>
       </div>
-      {changes ? (
-        <>
-          {changes.length > 0 ? (
-            <ul className="space-y-1 py-1">
-              {changes.map((change, index) => (
-                <TaskRow
-                  key={`${change.kind}:${index}`}
-                  task={change.task}
-                  label={changeLabel(change, t)}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-chat-foreground-faint">
-              {t('components.native-chat.taskList.unchanged', 'Tasks unchanged')}
-            </p>
-          )}
-          <Collapsible open={fullList.open} onOpenChange={fullList.setOpen}>
-            <CollapsibleTrigger asChild>
-              <button
-                type="button"
-                className="group flex items-center gap-1 rounded py-0.5 text-xs text-chat-foreground-faint hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {t('components.native-chat.taskList.showAll', 'Full task list')}
-                <ChevronRight
-                  aria-hidden
-                  className="size-3.5 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
-                />
-              </button>
-            </CollapsibleTrigger>
-            <CollapsibleContent animation="height">
-              <Checklist list={list} />
-            </CollapsibleContent>
-          </Collapsible>
-        </>
-      ) : (
-        <Checklist list={list} />
-      )}
+      <Checklist list={list} />
       {list.explanation ? (
         <p className="whitespace-pre-wrap break-words text-xs text-chat-foreground-faint">
           {list.explanation}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import '@/assets/mobile-page.css'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Platform, StepIndex } from './MobileHero'
 import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { translate } from '@/i18n/i18n'
@@ -76,10 +76,6 @@ export default function MobilePage(): React.JSX.Element {
   const networkInterfacesRequestIdRef = useRef(0)
   const mountedRef = useMountedRef()
   const closeMobilePage = appStoreActions.closeMobilePage
-  const showMobileButton = useAppStoreKey(
-    'settings',
-    (settings) => settings?.showMobileButton === true
-  )
   const updateSettings = appStoreActions.updateSettings
   const {
     devices,
@@ -327,19 +323,6 @@ export default function MobilePage(): React.JSX.Element {
     }
   }
 
-  const toggleMobileSidebarButton = useCallback(() => {
-    const nextShowMobileButton = !showMobileButton
-    void updateSettings({ showMobileButton: nextShowMobileButton })
-    if (!nextShowMobileButton) {
-      toast.message(
-        translate(
-          'auto.components.mobile.MobilePageToolbar.e1c7b4a92d',
-          'Configure in Settings > Mobile.'
-        )
-      )
-    }
-  }, [showMobileButton, updateSettings])
-
   useMobilePageEscape(closeMobilePage)
 
   // Show address waiting as busy separately from pairLoading, or a mode switch could regenerate before address resolution.
@@ -389,11 +372,9 @@ export default function MobilePage(): React.JSX.Element {
       revokingDeviceIds={revokingDeviceIds}
       selectedAddress={selectedAddress}
       setPlatform={setPlatform}
-      showMobileButton={showMobileButton}
       showPairedDevices={showPairedDevices}
       stage={stage}
       stepIdx={stepIdx}
-      toggleMobileSidebarButton={toggleMobileSidebarButton}
     />
   )
 }

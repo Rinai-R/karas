@@ -193,8 +193,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       idleCompaction: {
         enabled: () => context.requireStore().getSettings().nativeChatIdleCompaction !== false
       },
-      nativeChatVisuals: {
-        isEnabled: () => context.requireStore().getSettings().nativeChatInlineVisuals !== false
+      nativeChatVisuals: () => {
+        const settings = context.requireStore().getSettings()
+        return {
+          html: settings.nativeChatInlineVisuals !== false,
+          openUi: settings.nativeChatOpenUi === true
+        }
       },
       ...structuredAgentSettingGates(() => context.requireStore().getSettings()),
       workspaceTrust: {

@@ -1,6 +1,5 @@
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { AcpAtRestCommandCatalog } from '../../../acp/discovery/acp-at-rest-commands'
-import { resolveNativeChatVisualsSkillLocation } from '../../../native-chat/conversation-files/native-chat-visuals-skill-location'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
 import { codexStructuredLaunchPart } from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
@@ -19,7 +18,11 @@ import {
   acpConversationTitleSyncDeps,
   nameChatFromClaudeRename
 } from '../naming/claude-user-rename'
-import { claudeAtRestDiscovery, codexAtRestSkillRoots } from './structured-agent-at-rest-discovery'
+import {
+  claudeAtRestDiscovery,
+  codexAtRestSkillRoots,
+  visualsSkill
+} from './structured-agent-at-rest-discovery'
 import { acpListsCommandsAtRest } from '../../../acp/discovery/acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
@@ -200,6 +203,8 @@ function createAcpAdapter(
       logger: deps.logger
     })
     return new AcpStructuredSessionAdapter({
+      openUiEnabled: (sessionId) =>
+        !deps.readOnlySession?.(sessionId) && deps.nativeChatVisuals?.().openUi === true,
       spec,
       textTaskLaunch: {
         resolveEnvironment: sources.resolveBaseEnvironment,
@@ -220,10 +225,7 @@ function createAcpAdapter(
               resolveLaunchEnv: deps.resolveAgentLaunchEnv,
               resolveCommandSettings: deps.resolveAgentCommandSettings,
               dataDirectory: deps.stateDirectory,
-              resolveVisualsSkill: () =>
-                deps.nativeChatVisuals && deps.nativeChatVisuals.isEnabled?.() !== false
-                  ? resolveNativeChatVisualsSkillLocation()
-                  : Promise.resolve(null),
+              resolveVisualsSkill: (record) => visualsSkill(deps, record),
               logger: deps.logger
             })
           }

@@ -1,5 +1,15 @@
 import { join } from 'node:path'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
+import { withClaudeConfigDirEnv } from '../structured/launch/claude-config-dir-pin'
+import { withNativeChatVisualsEnv } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
+
+/** A listing runs outside any chat, even when its shell environment came from one. */
+export function claudeListingEnv(
+  base: Record<string, string>,
+  configDir: string
+): Record<string, string> {
+  return withClaudeConfigDirEnv(withNativeChatVisualsEnv(base, null), configDir)
+}
 
 export async function claudeModelCatalogInputStamp(
   input: Pick<

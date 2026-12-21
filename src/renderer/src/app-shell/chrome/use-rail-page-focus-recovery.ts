@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
-import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
-import { takeRailPageListFocusLoss } from '@/components/app-rail/rail-page-list-focus-loss'
+import { selectCurrentRailDestination } from '@/components/app-rail/app-rail-destinations'
 import { subscribeOverlayCloses } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 
@@ -86,15 +85,11 @@ function focusPageColumn(column: HTMLElement): void {
 }
 
 /**
- * With the rail on, a rail page can leave keyboard focus on the body: its open removed the focused list row before the
- * (lazy) page had any control, or an overlay that held focus closed back to a node that is gone. Move focus into the page once it has
- * mounted. Anything that takes focus meanwhile wins, and nothing moves while an overlay is open. Automations moves
- * focus to its own title on open, so only the overlay case applies there.
+ * A closing overlay can strand keyboard focus on the body. Recover only if nothing else took focus.
  */
 export function useRailPageFocusRecovery(pageColumnRef: React.RefObject<HTMLElement | null>): void {
-  const railPage = useAppStore((s) => (selectRailPageHidesWorkspaceList(s) ? s.activeView : null))
+  const railPage = useAppStore(selectCurrentRailDestination)
   useEffect(() => {
-    const lostFromList = takeRailPageListFocusLoss()
     if (!railPage) {
       return
     }
@@ -165,9 +160,6 @@ export function useRailPageFocusRecovery(pageColumnRef: React.RefObject<HTMLElem
         arm()
       }
     })
-    if (lostFromList && railPage !== 'automations') {
-      arm()
-    }
     return () => {
       disarm()
       unsubscribe()

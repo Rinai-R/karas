@@ -155,9 +155,7 @@ export function createAppCommandHandlers(
       'sidebar.left.toggle',
       () =>
         claim('sidebar.left.toggle', () => {
-          if (!showWorkspaceListThen(useAppStore)) {
-            actions.toggleSidebar()
-          }
+          actions.toggleSidebar()
         })
     ],
     [

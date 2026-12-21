@@ -45,6 +45,7 @@ function WindowOpacitySlider({
     return () => {
       if (previewDirtyRef.current) {
         previewDirtyRef.current = false
+        document.documentElement.removeAttribute('data-opacity-preview')
         document.documentElement.style.setProperty(
           '--karas-window-surface-opacity',
           String(savedValueRef.current)
@@ -57,6 +58,7 @@ function WindowOpacitySlider({
       return
     }
     previewDirtyRef.current = false
+    document.documentElement.removeAttribute('data-opacity-preview')
     setDraft({ saved: value, current: value })
     document.documentElement.style.setProperty('--karas-window-surface-opacity', String(value))
   }
@@ -73,6 +75,7 @@ function WindowOpacitySlider({
         onValueChange={([next]) => {
           if (typeof next === 'number') {
             previewDirtyRef.current = true
+            document.documentElement.setAttribute('data-opacity-preview', '')
             setDraft({ saved: value, current: next })
             document.documentElement.style.setProperty(
               '--karas-window-surface-opacity',
@@ -83,6 +86,7 @@ function WindowOpacitySlider({
         onValueCommit={([next]) => {
           if (typeof next === 'number') {
             previewDirtyRef.current = false
+            document.documentElement.removeAttribute('data-opacity-preview')
             const clamped = clampNumber(Math.round(next * 100) / 100, 0, 1)
             setDraft({ saved: clamped, current: clamped })
             onChange(clamped)

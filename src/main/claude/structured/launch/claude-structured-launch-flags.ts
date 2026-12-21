@@ -84,10 +84,18 @@ export async function claudeTakesPluginDirs(
   cliFlags: Pick<ClaudeCliFlagSupport, 'check'> | undefined,
   launch: ClaudeCliLaunch
 ): Promise<boolean> {
-  return (
-    (await cliFlags?.check(CLAUDE_PLUGIN_DIR_FLAG, launch, CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS)) ===
-    'supported'
-  )
+  try {
+    return (
+      (await cliFlags?.check(
+        CLAUDE_PLUGIN_DIR_FLAG,
+        launch,
+        CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
+      )) === 'supported'
+    )
+  } catch {
+    // A failed probe leaves the optional plugin out of both discovery and the chat launch.
+    return false
+  }
 }
 
 export async function resolveClaudeLaunchFlags(
@@ -111,8 +119,8 @@ export async function resolveClaudeLaunchFlags(
   const [thinksFirst, visuals, loadsPlugins] = await Promise.all([
     thinking(),
     preparedVisuals,
-    preparedVisuals.then(async (visuals) =>
-      visuals ? await claudeTakesPluginDirs(deps.cliFlags, launch) : false
+    preparedVisuals.then((visuals) =>
+      visuals?.skill ? claudeTakesPluginDirs(deps.cliFlags, launch) : false
     )
   ])
   // Reuse any version learned by the plugin check without starting a new probe.
@@ -141,6 +149,8 @@ export async function resolveClaudeLaunchFlags(
     mcpServersDelivery,
     promptSuggestions: suggests,
     thinkingDisplayArgs: thinks ? THINKING_DISPLAY_ARGS : {},
-    visuals: visuals ? { visuals, pluginDir: loadsPlugins ? visuals.skill.pluginDir : null } : null
+    visuals: visuals
+      ? { visuals, pluginDir: loadsPlugins && visuals.skill ? visuals.skill.pluginDir : null }
+      : null
   }
 }

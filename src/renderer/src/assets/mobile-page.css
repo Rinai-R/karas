@@ -3,25 +3,12 @@
 .mobile-page-root .mp-page-toolbar {
   position: absolute;
   top: 12px;
-  left: 12px;
   right: 12px;
   z-index: 3;
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
-}
-
-.mobile-page-root .mp-page-toolbar-primary {
-  max-width: min(100%, 22rem);
-}
-
-.mobile-page-root .mp-sidebar-toggle-btn {
-  max-width: 100%;
-  justify-content: flex-start;
-  font-weight: 600;
-  text-align: left;
-  white-space: normal;
 }
 
 .mobile-page-root .mp-page-toolbar-close {
@@ -1159,8 +1146,8 @@
 }
 
 .mobile-page-root .mp-app-brand .mp-karas-logo {
-  width: 28px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   color: var(--m-text-primary);
 }
 

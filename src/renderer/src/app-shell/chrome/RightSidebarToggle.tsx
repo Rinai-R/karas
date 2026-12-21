@@ -25,7 +25,7 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
   const rightSidebarShortcutLabel = useShortcutLabel('sidebar.right.toggle')
   const open = useAppStoreKey('rightSidebarOpen')
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
-  // A bot page's closed panel badges what needs the owner (the open panel's Activity tab counts it); it never opens by itself.
+  // Keep the count available in the closed panel's tooltip and accessible name.
   const shown = open ? null : bot
   const needsYou = usePublishedBotNeedsYou(shown) ?? 0
   const needsYouLabel =
@@ -53,14 +53,6 @@ export const RightSidebarToggle = memo(function RightSidebarToggle(): React.JSX.
           aria-label={needsYouLabel ?? t('auto.App.9e0b441a91', 'Toggle right sidebar')}
         >
           <SidebarToggleIcon side="right" size={16} />
-          {needsYouLabel ? (
-            <span
-              aria-hidden
-              className="absolute -right-0.5 -top-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-agent-question px-1 text-3xs font-semibold leading-none text-white tabular-nums ring-2 ring-background"
-            >
-              {needsYou}
-            </span>
-          ) : null}
         </button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>

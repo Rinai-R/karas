@@ -4,6 +4,7 @@ import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../../runtime/agent-session/e
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
+  nativeChatOpenUiSection,
   withNativeChatVisualsEnv,
   type NativeChatVisualsLaunch
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
@@ -15,6 +16,7 @@ import { AgentCliInstallationError } from '../../../native-chat/agent-launch/age
 import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
 import { PI_BACKGROUND_WORK_DIR_ENV } from '../background-work/rpc-background-work-bridge-source'
 import { PI_BOT_TOOLS_ENV } from '../../../bots/bot-tools-pi'
+import { writeAcpInstructionsFile } from '../../../acp/launch/acp-instructions'
 
 export type PiRpcLaunchOptions = {
   command: string
@@ -44,6 +46,28 @@ const CALLER_ENV_TO_DELETE = [
   KARAS_AGENT_SESSION_SPAWN_TOKEN_ENV
 ]
 
+/** Keep private text and multiline examples off argv. Windows cmd wrappers reject line breaks. */
+export async function piPromptOptions(
+  dataDirectory: string,
+  sessionId: string,
+  own: string | null | undefined,
+  visuals: NativeChatVisualsLaunch | null
+): Promise<Pick<PiRpcLaunchOptions, 'instructionsFile'>> {
+  const fallback = nativeChatOpenUiSection(visuals, Boolean(visuals?.skill))
+  const text = own && fallback ? `${own}\n\n${fallback}` : own || fallback
+  if (!text) {
+    return {}
+  }
+  try {
+    return { instructionsFile: await writeAcpInstructionsFile(dataDirectory, sessionId, text) }
+  } catch (error) {
+    if (own) {
+      throw error
+    }
+    return {}
+  }
+}
+
 /** This chat's own scratch folder, if it has one; an inherited one belongs to another chat. */
 export function withPiVisualsEnv(
   env: Record<string, string>,
@@ -51,7 +75,7 @@ export function withPiVisualsEnv(
 ): { env: Record<string, string>; inheritedEnvToDelete: readonly string[] } {
   return {
     env: withNativeChatVisualsEnv(env, visuals),
-    inheritedEnvToDelete: visuals
+    inheritedEnvToDelete: visuals?.folder
       ? [LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV]
       : [NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV]
   }
@@ -71,9 +95,16 @@ export function piRpcSessionlessEnvironment(env: Readonly<Record<string, string>
   env: Record<string, string>
   envToDelete: readonly string[]
 } {
+  const clean = withPiVisualsEnv(withoutPiCallerEnv(env), null)
   return {
-    env: withoutPiCallerEnv(env),
-    envToDelete: [...new Set([...STRUCTURED_CHILD_ENV_TO_DELETE, ...CALLER_ENV_TO_DELETE])]
+    env: clean.env,
+    envToDelete: [
+      ...new Set([
+        ...STRUCTURED_CHILD_ENV_TO_DELETE,
+        ...CALLER_ENV_TO_DELETE,
+        ...clean.inheritedEnvToDelete
+      ])
+    ]
   }
 }
 

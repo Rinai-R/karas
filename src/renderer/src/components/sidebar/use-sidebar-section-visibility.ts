@@ -21,7 +21,7 @@ export function useSidebarSectionVisibility({
   const setProjectsFirst = appStoreActions.setSidebarProjectsFirst
   // One reading with the workspace shortcut, which must know a Projects fold applies before Bots mounts.
   const botsShown = useAppStoreFields(
-    ['sidebarBody', 'settings', 'orcaProfileAuthStatus'],
+    ['settings', 'orcaProfileAuthStatus'],
     (s) => !setScoped && selectSidebarBotsShown(s)
   )
   const hideProjectsSection = useAppStoreKey(

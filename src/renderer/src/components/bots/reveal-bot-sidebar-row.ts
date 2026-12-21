@@ -127,7 +127,6 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
   return (
     state.sidebarOpen &&
     !state.collapsedGroups.has(BOTS_GROUP_KEY) &&
-    (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     readBotsEnabled() &&
     !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
     !(

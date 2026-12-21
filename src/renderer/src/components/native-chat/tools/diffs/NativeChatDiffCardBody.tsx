@@ -24,7 +24,10 @@ const DIFF_OPTIONS = {
   parseDiffOptions: { preferredDiffLib: '@pierre/patches' },
   // Rows take the chat's diff tints as they are; the library otherwise fades them toward the surface.
   unsafeCSS:
-    '[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}pre,code,[data-line]{font-feature-settings:"calt" 1,"liga" 1}'
+    '[data-line],[data-no-newline],[data-gutter-buffer],[data-column-number]{--mix-light:0%;--mix-dark:0%}pre,code,[data-line]{font-feature-settings:"calt" 1,"liga" 1}' +
+    // Classic scrollbars otherwise reserve an empty strip even for short lines.
+    '[data-diff] [data-code][data-unified]{overflow-x:auto;scrollbar-gutter:auto}' +
+    '[data-diff] [data-line]{padding-inline-start:3.25ch}'
 } as const satisfies FileDiffOptions<undefined, undefined>
 
 /** Chat tokens for the diff's shadow root; custom properties and color-scheme inherit across it. */
@@ -33,7 +36,7 @@ const DIFF_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   '--diffs-font-family': 'var(--chat-code-font-family, var(--chat-font-family, var(--font-sans)))',
   '--diffs-header-font-family': 'inherit',
   '--diffs-font-size': 'var(--text-chat-code)',
-  '--diffs-line-height': 'calc(var(--text-chat-code) * 1.625)',
+  '--diffs-line-height': 'calc(var(--text-chat-code) * 1.8)',
   '--diffs-tab-size': '4',
   // The card box pads and paints the code surface; a second translucent layer inside would darken it.
   '--diffs-gap-block': '0px',

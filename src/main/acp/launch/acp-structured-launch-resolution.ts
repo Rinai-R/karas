@@ -207,11 +207,12 @@ export function acpStructuredLaunchPart(
     const { env, envToDelete, command, prefixArgs, spec, antigravityChatAuth, version } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
-    const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
+    const visuals =
+      basis.readOnly || basis.toolFree ? null : await basis.visuals(canLoadAcpVisuals(spec, basis))
     const linked = await basis.linkedSkills()
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
-    const roots = [...(visuals ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
+    const roots = [...(visuals?.skill ? [visuals.skill] : []), ...(linkedRoot ? [linkedRoot] : [])]
     // PATH may have changed since chat creation; a kept-only reattach never runs the program.
     const versioned = await resolveAcpVersionedSpec(
       invocation,
@@ -237,7 +238,7 @@ export function acpStructuredLaunchPart(
       inherited
     })
     const loaded = skill?.loaded ?? []
-    const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
+    const skillLoaded = Boolean(visuals?.skill && loaded.includes(visuals.skill))
     const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
       cwd,
@@ -259,11 +260,10 @@ export function acpStructuredLaunchPart(
         cwd,
         version: probedVersion
       },
-      visuals && !skillLoaded ? visuals : null
+      visuals,
+      skillLoaded
     )
     const instructions = delivered.launch
-    const visualsLoaded =
-      skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
     const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
     const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
       spec,
@@ -275,7 +275,7 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
+    const visualsPack = acpVisualsLaunch(spec, delivered, visuals, skillLoaded)
     const { cliDirs: additionalDirs } = visualsPack
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),

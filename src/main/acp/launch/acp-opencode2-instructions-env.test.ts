@@ -5,6 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
+import {
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  type NativeChatVisualsLaunch
+} from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { providerRelaySpawnSpec } from '../../provider-relay/provider-relay-spawn-request'
 import { overlayLaunchEnvironment } from '../../../shared/shell/launch/environment-overlay'
@@ -87,6 +91,7 @@ describe('opencode2 ACP launch OPENCODE_CONFIG_DIR delivery', () => {
   async function resolveOpenCode2Launch(options: {
     sessionId: string
     instructions: string | null
+    visuals?: NativeChatVisualsLaunch
     inheritedEnv?: NodeJS.ProcessEnv
     launchEnv?: Record<string, string>
   }) {
@@ -108,6 +113,7 @@ describe('opencode2 ACP launch OPENCODE_CONFIG_DIR delivery', () => {
       }),
       ...(options.launchEnv ? { resolveLaunchEnv: () => options.launchEnv! } : {}),
       resolveInstructions: async () => options.instructions,
+      prepareVisuals: async () => options.visuals ?? null,
       savedSession: { hasProviderTurn: async () => false, hasRecordedItem: async () => false },
       resolveCommand: (command) => `/usr/local/bin/${command}`,
       inheritedEnv: options.inheritedEnv ?? {},
@@ -125,6 +131,49 @@ describe('opencode2 ACP launch OPENCODE_CONFIG_DIR delivery', () => {
       spawnToken: TEST_SPAWN_TOKEN
     })
   }
+
+  it('adds inline OpenUI guidance to existing instructions when there is no skill or scratch folder', async () => {
+    const launch = await resolveOpenCode2Launch({
+      sessionId: 'chat-openui-inline',
+      instructions: PREAMBLE,
+      visuals: { skill: null, openUi: { file: null } },
+      inheritedEnv: { [NATIVE_CHAT_SCRATCH_DIR_ENV]: '/another/chat' }
+    })
+    try {
+      const env = resolveProviderChildEnv(launch, {
+        [NATIVE_CHAT_SCRATCH_DIR_ENV]: '/another/chat'
+      })
+      const text = await readFile(join(env.OPENCODE_CONFIG_DIR!, 'AGENTS.md'), 'utf8')
+      expect(text).toContain(PREAMBLE)
+      expect(text.match(/```openui\nroot = Card\(/g)).toHaveLength(1)
+      expect(text).not.toContain('HTML')
+      expect(env[NATIVE_CHAT_SCRATCH_DIR_ENV]).toBeUndefined()
+      expect(launch.additionalDirectories).toBeUndefined()
+    } finally {
+      await launch.release?.()
+    }
+  })
+
+  it('uses the loaded OpenUI skill without duplicating the instructions or granting a directory', async () => {
+    const skillsRoot = join(dataDirectory, 'skills')
+    const launch = await resolveOpenCode2Launch({
+      sessionId: 'chat-openui-skill',
+      instructions: null,
+      visuals: {
+        skill: { pluginDir: dataDirectory, skillsRoot },
+        openUi: { file: join(skillsRoot, 'openui', 'SKILL.md') }
+      }
+    })
+    try {
+      expect(JSON.parse(launch.env.OPENCODE_CONFIG_CONTENT!)).toMatchObject({
+        skills: { paths: [skillsRoot] }
+      })
+      expect(launch.env.OPENCODE_CONFIG_DIR).toBeUndefined()
+      expect(launch.additionalDirectories).toBeUndefined()
+    } finally {
+      await launch.release?.()
+    }
+  })
 
   it('delivers OPENCODE_CONFIG_DIR through both direct and relayed spawn paths when the host has no user-set value', async () => {
     const leakedHookOverlay = join(root, 'leaked-terminal-hook-overlay')

@@ -140,7 +140,7 @@ export async function prepareCodexThreadSkills(
 }> {
   const { visuals } = launch
   const roots = codexSkillRoots({
-    ...(visuals ? { visualsSkillsRoot: visuals.skill.skillsRoot } : {}),
+    ...(visuals?.skill ? { visualsSkillsRoot: visuals.skill.skillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
   if (roots.length === 0) {
@@ -154,7 +154,7 @@ export async function prepareCodexThreadSkills(
     })
   const [rootsTaken, writable] = await Promise.all([
     setSkillRoots(connection, roots, report),
-    !visuals || launch.permissionPolicy?.sandbox === 'danger-full-access'
+    !visuals?.folder || launch.permissionPolicy?.sandbox === 'danger-full-access'
       ? { threadConfig: null }
       : writableRootsConfig(connection, { cwd: launch.cwd, folder: visuals.folder }, report)
   ])

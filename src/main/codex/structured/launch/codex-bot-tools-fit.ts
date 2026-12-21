@@ -5,6 +5,7 @@ import {
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { openCodexThread, type CodexOpenedThread } from '../threads/codex-structured-thread-open'
+import { nativeChatOpenUiSection } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { prepareCodexThreadSkills } from './codex-structured-skill-roots'
 
 type Connection = Pick<CodexAppServerConnection, 'request'>
@@ -33,6 +34,7 @@ export async function withCodexBotToolsAndSkills<
     cwd: string
     threadConfig?: Record<string, unknown>
     linkedSkillsRefused?: () => void
+    developerInstructions?: string
   } & Parameters<typeof prepareCodexThreadSkills>[1]
 >(connection: Connection, launch: T, log: Log): Promise<T> {
   const skills = await prepareCodexThreadSkills(connection, launch, log)
@@ -45,9 +47,18 @@ export async function withCodexBotToolsAndSkills<
     warnLeftOut(log, fitted.leftOut)
     threadConfig = fitted.threadConfig
   }
-  return threadConfig === launch.threadConfig && !skills.threadConfig
-    ? launch
-    : { ...launch, threadConfig: { ...threadConfig, ...skills.threadConfig } }
+  // Only thread/start sends developerInstructions. A resume keeps its own preamble.
+  const fallback = nativeChatOpenUiSection(launch.visuals, skills.rootsTaken)
+  const fitted =
+    threadConfig === launch.threadConfig && !skills.threadConfig
+      ? launch
+      : { ...launch, threadConfig: { ...threadConfig, ...skills.threadConfig } }
+  return fallback
+    ? {
+        ...fitted,
+        developerInstructions: [launch.developerInstructions, fallback].filter(Boolean).join('\n\n')
+      }
+    : fitted
 }
 
 /** Bounds the one `config/read` after a refused open, as the skill setup's read is bounded. */

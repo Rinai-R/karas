@@ -62,7 +62,6 @@ export function TitleBarOverlaySync({
   layout: AppChromeLayout
   nativeControls: WindowControlsOverlayState
 }): null {
-  const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
   const surface = resolveTitleBarOverlaySurface({
     leadingOnly: nativeControls.leading > 0 && nativeControls.trailing === 0,
     showSidebar: layout.showSidebar,
@@ -71,7 +70,7 @@ export function TitleBarOverlaySync({
     rightSidebarOpen: layout.rightSidebarOpen,
     workspaceChromeActive: layout.workspaceChromeActive,
     creationLayoutActive: layout.creationLayoutActive,
-    cardBelowHeader,
+    cardBelowHeader: false,
     stackedSidebarOpen: layout.stackedSidebarOpen
   })
   const tabStripKey = useAppStore((state) =>

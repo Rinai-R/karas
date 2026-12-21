@@ -2,7 +2,6 @@ import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-pol
 import React, { useCallback, useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { listHiddenByRailPage } from '@/components/app-rail/app-rail-navigation'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -193,7 +192,7 @@ export function useWorktreeListKeyboardNavigation({
     }
     const handleKeyDown = (e: KeyboardEvent) => {
       // Why the rail check: a rail page hides the list (still mounted); its shortcuts must not act on hidden rows.
-      if (e.defaultPrevented || e.isComposing || activeModal !== 'none' || listHiddenByRailPage()) {
+      if (e.defaultPrevented || e.isComposing || activeModal !== 'none') {
         return
       }
 

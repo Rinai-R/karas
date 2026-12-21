@@ -1,48 +1,56 @@
 /* Let plugin palettes and image themes own their surfaces. Native vibrancy stays
    on the window, with no additional blur layers inside the workspace. */
 :root:not([data-plugin-app-theme], [data-theme-background]) {
-  --desktop-frame: #edf2f9;
-  --desktop-window:
-    radial-gradient(115% 76% at 12% 0%, #dce9f9, transparent 82%),
-    linear-gradient(170deg, var(--desktop-frame), #f6f8fb 73%);
-  --desktop-tab-edge: #48648624;
+  --desktop-frame: #e8ebf1;
+  --desktop-window: linear-gradient(180deg, #eef1f6, #e2e7ee);
+  --desktop-tab-edge: #23375416;
   --desktop-tab-light: #ffffffed;
-  --tab-strip-divider: #55708e38;
-  --desktop-mid: #eff3fa;
-  --desktop-tab: var(--desktop-canvas);
-  --desktop-canvas: #f9fbfe;
-  --desktop-panel: #f7faff;
-  --desktop-ink: #161e2a;
-  --desktop-secondary: #5d6b80;
-  --desktop-line: #26395515;
-  --desktop-wash: #233c620f;
-  --desktop-selection: #446da817;
-  --desktop-send: #263d55;
-  --desktop-send-ink: #fff;
-  --desktop-field: #ffffffcc;
-  --desktop-shadow: 0 5px 16px #2134520c, 0 1px 3px #21345208;
+  --tab-strip-divider: #2236501a;
+  --desktop-mid: #eef1f6;
+  --desktop-tab: #ffffffed;
+  --desktop-canvas: #ffffff;
+  --desktop-panel: #f6f8fb;
+  --desktop-ink: #19202c;
+  --desktop-secondary: #515e70;
+  --desktop-line: #182c481c;
+  --desktop-wash: #2339570d;
+  --desktop-selection: #325e9e1c;
+  --desktop-send: #223046;
+  --desktop-send-ink: white;
+  --desktop-field: #ffffffeb;
+  --desktop-shadow: 0 8px 24px #18284510, 0 2px 4px #1828450a, inset 0 1px white;
 
   &.dark {
-    --desktop-frame: #1d2635;
-    --desktop-window:
-      radial-gradient(115% 65% at 12% 0%, #2a394f, transparent 88%),
-      linear-gradient(162deg, var(--desktop-frame), #11141b 72%);
-    --desktop-tab-edge: #c6e0ff1a;
-    --desktop-tab-light: #ffffff07;
-    --tab-strip-divider: #c0dcff38;
-    --desktop-mid: #161c27;
-    --desktop-tab: #1b2431;
-    --desktop-canvas: #151922;
-    --desktop-panel: #202937;
-    --desktop-ink: #e8eef7;
-    --desktop-secondary: #a9b6ca;
-    --desktop-line: #d6e5ff19;
-    --desktop-wash: #dce8ff12;
-    --desktop-selection: #a2c6ff20;
-    --desktop-send: #e7f3ff;
-    --desktop-send-ink: #16283b;
-    --desktop-field: #242e3df0;
-    --desktop-shadow: 0 6px 17px #0307122b, 0 1px 3px #03071219;
+    --desktop-frame: #171a21;
+    --desktop-window: linear-gradient(180deg, #1c1f27, #14171d);
+    --desktop-tab-edge: #ebefff17;
+    --desktop-tab-light: #ffffff21;
+    --tab-strip-divider: #e3ecff21;
+    --desktop-mid: #1b1e25;
+    --desktop-tab: #eef2ff23;
+    --desktop-canvas: #0e1015;
+    --desktop-panel: #1c1f26;
+    --desktop-ink: #f1f3f7;
+    --desktop-secondary: #b4bac6;
+    --desktop-line: #e3e9fa1c;
+    --desktop-wash: #e6edff0d;
+    --desktop-selection: #c7daff24;
+    --desktop-send: #eff3fa;
+    --desktop-send-ink: #171a21;
+    --desktop-field: #252933ec;
+    --desktop-shadow: 0 8px 22px #00030b30, 0 2px 4px #00030b24, inset 0 1px #ffffff14;
+
+    /* Offset the light from the blurred desktop in the tint alone. The window
+       opacity still controls how much of the desktop shows through. */
+    &[data-window-material='blur']:is(:not([data-stock-material]), [data-opacity-preview])
+      .native-chat-appearance {
+      --chat-user-message: #cadcff18;
+      --chat-source-background: color-mix(
+        in srgb,
+        #00030c min(100%, calc((1 - var(--karas-window-surface-opacity, 1)) * 220%)),
+        var(--desktop-canvas)
+      );
+    }
   }
 
   --background: var(--desktop-canvas);
@@ -64,20 +72,25 @@
   --worktree-sidebar-accent-foreground: var(--foreground);
   --shell-frame: var(--desktop-frame);
   --app-canvas: var(--desktop-frame);
-  --app-header-height: 48px;
-  --shell-card-radius: 16px;
-  --shell-card-inset: 12px;
+  --shell-card-radius: 12px;
+  --shell-card-inset: 8px;
   --tab-inactive-foreground: var(--desktop-secondary);
   --tab-active-foreground: var(--foreground);
   --chat-canvas-mix: 0%;
   --sidebar-accent: var(--desktop-wash);
   --sidebar-accent-foreground: var(--desktop-ink);
-  /* A reading surface should meet the active tab even over a dark desktop. */
-  &[data-stock-material] {
-    --desktop-page-top: var(--desktop-tab);
+  /* Keep stock-material reading surface solid (alpha=255) without muddy top gradient. */
+  &[data-stock-material]:not([data-opacity-preview]) {
+    --desktop-page-top: var(--desktop-canvas);
     & .app-shell-frame [data-native-chat-root] {
-      background: linear-gradient(var(--desktop-page-top) 2%, var(--chat-canvas) 47%);
+      background: var(--chat-canvas);
     }
+  }
+  /* Match the navigation's 16px insets after the card's 4px start margin
+     and the list's reserved 8px scrollbar. Children share the trailing edge. */
+  & [data-bot-sidebar-list],
+  & [data-bot-sidebar-search] > .bot-sidebar-scrollbar {
+    padding-inline: 12px 8px;
   }
   & [data-bot-sidebar-entry] [data-bot-activity-line] {
     font-size: 11px;
@@ -85,50 +98,45 @@
     color: var(--desktop-secondary);
   }
   & [data-bot-sidebar-entry] [data-worktree-card-surface] {
-    border-radius: 9px;
+    border-radius: var(--radius-lg);
     padding-block: 4px;
-    padding-inline-start: 8px;
+    padding-inline: 5px 10px;
+    & > span:first-child {
+      margin-inline-end: 6px;
+    }
   }
   @container bot-chat-pane (width > 264px) {
-    & [data-bot-home-banner] {
-      translate: none;
-      border-radius: 9px;
-      box-shadow: none;
-      background: transparent;
-      color: var(--chat-foreground-strong);
-      font-weight: 600;
-    }
-    & button[data-bot-home-banner]:hover {
-      background: var(--desktop-wash);
-    }
+    /* The active window tab already displays the Bot's avatar and name; hide the
+       redundant 48px banner and float pane actions quietly in the top-right corner. */
     & .pane-title-bar:has(> [data-bot-home-banner]) {
-      position: relative;
-      height: 48px;
-      flex: none;
-      padding-inline: 14px;
-      & [data-bot-home-banner] {
-        position: static;
-        min-width: 0;
-        max-width: none;
-        overflow: hidden;
+      position: absolute;
+      inset: 6px 12px auto auto;
+      height: 30px;
+      width: auto;
+      padding: 0;
+      background: transparent;
+      pointer-events: none;
+      & > [data-bot-home-banner] {
+        display: none;
       }
       & .pane-title-actions {
-        gap: 4px;
+        pointer-events: auto;
+        gap: 3px;
         color: var(--muted-foreground);
-        opacity: 0.75;
+        opacity: 0.65;
         &:is(:hover, :focus-within) {
           opacity: 1;
         }
       }
     }
     & .native-chat-transcript-inset {
-      padding-top: 8px;
+      padding-top: 16px;
     }
     & [data-native-chat-older-history] {
-      top: 0;
+      top: 4px;
     }
     & [data-native-chat-older-history] + .native-chat-transcript-inset {
-      padding-top: calc(8px + 10 * var(--spacing));
+      padding-top: calc(16px + 10 * var(--spacing));
     }
   }
   @container bot-chat-pane (width < 440px) {
@@ -143,29 +151,18 @@
     }
   }
   & .app-shell-frame[data-shell-card] [data-workspace-shell-content]:has([data-shell-top-strip]) {
-    margin: 0 12px 12px 0;
+    margin: 0;
     box-shadow: none;
-    border-bottom-left-radius: 16px;
-    border-bottom-right-radius: 16px;
+    border-radius: 0;
     border: 0;
     & :is([data-retained-pane-host], [data-tab-group-body-id]) {
       overflow: clip;
-      &[data-edge-top][data-edge-left] {
-        border-top-left-radius: 0;
-      }
-      &[data-edge-top][data-edge-right] {
-        border-top-right-radius: 16px;
-      }
-      &[data-edge-bottom][data-edge-left] {
-        border-bottom-left-radius: 16px;
-      }
-      &[data-edge-bottom][data-edge-right] {
-        border-bottom-right-radius: 16px;
-      }
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
     }
     & [data-shell-top-strip] {
-      border-bottom: none;
-      box-shadow: none;
+      --window-tab-face: var(--desktop-tab);
       --window-tab-edge: var(--desktop-tab-edge);
       --window-tab-highlight: var(--desktop-tab-light);
       --window-tab-hover: var(--desktop-wash);
@@ -180,7 +177,11 @@
     }
     /* Retained terminals and the group body are siblings. Clip both at the
        same square edge, without a second rounded shell behind the canvas. */
-    &:has([data-terminal-overlay-tab-id][aria-hidden='false']) {
+    &:has([data-terminal-overlay-tab-id][aria-hidden='false']),
+    &:is(
+      :root[data-window-material]:not([data-stock-material]) *,
+      :root[data-window-material][data-opacity-preview] *
+    ) {
       margin: 0;
       border-radius: 0;
       &::before,
@@ -233,11 +234,23 @@
       display: none;
     }
     & [data-bot-children] {
-      border-inline-start: 1px solid var(--desktop-line);
-      padding-left: 10px;
+      padding-left: 11px;
+      /* Leave a break in the guide for the nested New topic button. */
+      --guide-start: 0px;
+      &:has(> [data-slot='sidebar-topics-section']) {
+        --guide-start: 28px;
+        & > [data-slot='sidebar-topics-section']:has(+ *) > div:first-child.h-6 {
+          height: 33px;
+        }
+      }
+      background: linear-gradient(var(--desktop-line), var(--desktop-line)) 0 bottom / 1px
+        calc(100% - var(--guide-start)) no-repeat;
     }
-    & [data-home-chat]:not(:focus-within, :hover):only-child {
-      opacity: 0.65;
+    & [data-bot-sidebar-chat] {
+      min-height: 29px;
+      padding-inline: 8px 5px;
+      font-size: 12.5px;
+      border-radius: 7px;
     }
   }
   &
@@ -248,11 +261,6 @@
   & [data-slot='sidebar-topic-row'] {
     min-height: 30px;
     font-size: 13px;
-  }
-  &
-    [data-bot-children]:has([data-slot='sidebar-topic-row'])
-    [data-home-chat][aria-current='true']:not([aria-expanded]) {
-    display: none;
   }
   & [data-sidebar-section-header='projects'] {
     padding-inline-start: 18px;
@@ -342,6 +350,10 @@
       visibility: hidden;
     }
   }
+  /* Retain the focus-ring inset in narrow panes. A centered lane has its own clearance. */
+  & .native-chat-transcript-inset > [data-native-chat-transcript-column] {
+    padding-inline: clamp(0px, calc((var(--chat-content-max-width) + 10px - 100cqi) / 2), 5px);
+  }
   & [data-native-chat-transcript-column] {
     --chat-diff-added: light-dark(#19745e, #79d6b7);
     --chat-diff-removed: light-dark(#b6414c, #ff8699);
@@ -353,9 +365,6 @@
       color: var(--desktop-secondary);
       margin-inline-start: 6px;
     }
-    & [data-native-chat-tool-run-members] {
-      gap: 5px;
-    }
     &
       :is(
         [data-native-chat-reasoning],
@@ -363,7 +372,11 @@
         [data-native-chat-diff-flow-card]
       ) {
       --chat-foreground: var(--desktop-secondary);
-      --chat-foreground-strong: var(--desktop-secondary);
+      --chat-foreground-strong: color-mix(
+        in srgb,
+        var(--desktop-ink) 72%,
+        var(--desktop-secondary)
+      );
       --chat-foreground-faint: var(--desktop-secondary);
       color: var(--desktop-secondary);
     }
@@ -384,24 +397,111 @@
         font-size: var(--chat-code-font-size, 12px);
       }
     }
+    & [data-native-chat-plan] {
+      & ul:has(> li > input[type='checkbox'], > li > p > input[type='checkbox']) {
+        margin-block: 0;
+        padding-inline-start: 21px;
+      }
+      & li:has(> input[type='checkbox'], > p > input[type='checkbox']) {
+        list-style: none;
+        padding: 0;
+        margin-block: 2px;
+        line-height: 1.65;
+      }
+      & input[type='checkbox']:disabled {
+        appearance: none;
+        display: inline-grid;
+        place-items: center;
+        width: 14px;
+        height: 14px;
+        margin: 0 4px 0 -21px;
+        vertical-align: middle;
+        position: relative;
+        top: -1px;
+        border-radius: 50%;
+        border: 1px solid var(--desktop-secondary);
+        opacity: 1;
+        &:checked {
+          color: var(--chat-diff-added);
+          background: color-mix(in srgb, currentColor 14%, transparent);
+          border-color: transparent;
+        }
+        &:checked::after {
+          content: '';
+          width: 7px;
+          height: 4px;
+          border: solid currentColor;
+          border-width: 0 0 1.5px 1.5px;
+          transform: translateY(-1px) rotate(-45deg);
+        }
+      }
+    }
+    & [data-tool-detail],
     & [data-native-chat-diff-flow-card] [data-native-chat-code-content] {
       --chat-foreground: var(--desktop-ink);
-      --diff-added-background: light-dark(#dff2e8, #25413e);
-      --diff-removed-background: light-dark(#fbe5ea, #462d40);
+      background: light-dark(#ffffff75, #10131ab3);
+      border-radius: 7px;
+      box-shadow: inset 0 0 0 1px var(--desktop-line);
+    }
+    & [data-tool-detail] {
+      margin-inline-start: 0;
+      padding: 3px 0;
+      min-width: 0;
+      & [data-native-chat-code-content],
+      & [data-tool-line-numbers] {
+        font-size: var(--text-chat-code);
+        line-height: 1.7;
+      }
+    }
+    & [data-native-chat-tool-state='settled'] [data-tool-detail] {
+      border-left: 0;
+      & pre[data-native-chat-code-content] {
+        color: var(--desktop-ink);
+      }
+    }
+    & [data-tool-detail='command'] {
+      & [data-native-chat-code-content] {
+        padding-inline: 14px;
+      }
+      & [data-native-chat-code-content]:not([data-tool-output] *) {
+        filter: saturate(0.5);
+        border-bottom: 0;
+      }
+      & [data-tool-output] pre[data-native-chat-code-content] {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: light-dark(#37465a08, #dce7ff0a);
+        &:not(.text-destructive) {
+          color: var(--desktop-secondary);
+        }
+      }
+    }
+    & [data-tool-detail='read'] {
+      & [data-tool-line-numbers] {
+        min-width: 3.5em;
+        border-inline-end: 1px solid var(--desktop-line);
+        color: var(--desktop-secondary);
+      }
+      & [data-tool-line-numbers] + pre {
+        padding-inline: 14px;
+      }
+    }
+    & [data-native-chat-diff-flow-card] [data-native-chat-code-content] {
+      --diff-added-background: light-dark(#147c5310, #72d5ab10);
+      --diff-removed-background: light-dark(#c4425310, #ff899810);
       --diff-added-gutter: var(--diff-added-background);
       --diff-removed-gutter: var(--diff-removed-background);
-      --diff-added-emphasis: transparent;
-      --diff-removed-emphasis: transparent;
-      background: light-dark(#f0f3f8, #282a36);
-      border: 1px solid var(--desktop-line);
-      border-radius: 10px;
+      --diff-added-emphasis: light-dark(#147c5324, #72d5ab24);
+      --diff-removed-emphasis: light-dark(#c4425324, #ff899824);
+      border: 0;
+      padding-block: 5px;
     }
   }
-  & .native-chat-composer-gutter {
-    padding-bottom: 20px;
+  & .native-chat-composer-gutter:not([data-native-chat-composer-tray-gutter]) {
+    padding-bottom: 18px;
   }
   & [data-native-chat-dock-pinned] {
-    padding: 9px 12px;
+    padding: 11px 13px;
   }
   & [data-worktree-sidebar] {
     padding-bottom: 10px;
@@ -413,9 +513,26 @@
     color: var(--muted-foreground);
     border-top-color: var(--desktop-line);
   }
+  /* Paint the rule inside both 36px strips. A border would shift their controls
+     up half a pixel, and a shadow on each retained pane doubles the line. */
+  &
+    .app-shell-frame[data-shell-card]:has([data-shell-top-strip])
+    :is([data-shell-top-strip], [data-right-sidebar-panel-column] > .right-sidebar-header-drag) {
+    border-bottom: none;
+    box-shadow: inset 0 -1px var(--desktop-line);
+  }
   & [data-bot-sidebar-chat][aria-current='true'] {
     color: var(--desktop-ink);
     background-color: var(--desktop-selection);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+  /* When a child chat under a Bot is selected, keep the parent crisp in ink without a competing gray slab. */
+  &
+    [data-bot-sidebar-entry]:has([data-bot-sidebar-chat][aria-current='true'])
+    [data-worktree-card-surface][data-worktree-card-active='primary'] {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
   }
   & [data-skills-page-list] [data-skill-row],
   & [data-plugins-page] [data-plugin-key] {
@@ -449,16 +566,52 @@
     box-shadow: var(--desktop-shadow);
   }
 
+  &
+    .app-shell-frame:is(
+      [data-app-view='automations'],
+      [data-app-view='tasks'],
+      [data-app-view='mobile'],
+      [data-app-view='plugins'],
+      [data-app-view='artifacts'],
+      [data-app-view='skills']
+    ) {
+    --shell-card-inset: 0px;
+    & [data-workspace-shell-content] {
+      margin: 0;
+      border: none;
+      border-radius: 0;
+      background: transparent;
+    }
+    & [data-app-page-column] {
+      background-color: color-mix(
+        in srgb,
+        var(--desktop-canvas) calc(var(--karas-window-surface-opacity, 1) * 100%),
+        transparent
+      );
+    }
+    & [data-task-page],
+    & [data-rail-page] {
+      background: transparent;
+    }
+    & .titlebar {
+      height: var(--app-header-height);
+      border: 0;
+      background: transparent;
+    }
+  }
   & .app-shell-frame {
     color: var(--foreground);
   }
   &[data-window-material] .app-shell-frame[data-shell-card] {
     /* The same gradient shows through the header, sidebar and rounded corners.
-       Exclude the terminal body so its alpha still composites over vibrancy. */
-    &:has([data-shell-top-strip]) {
+       Only stock reading surfaces can have a full-height backing. */
+    &:has([data-shell-top-strip]),
+    &:has([data-rail-page], .mobile-page-root) {
       position: relative;
       --desktop-frame-height: 100%;
-      &:has([data-terminal-overlay-tab-id][aria-hidden='false']) {
+      &:not([data-app-view='terminal']):has([data-rail-page], .mobile-page-root),
+      &:has([data-terminal-overlay-tab-id][aria-hidden='false']),
+      &:is(:root:not([data-stock-material]) *, :root[data-opacity-preview] *) {
         --desktop-frame-height: var(--app-header-height);
       }
       &::before {
@@ -472,6 +625,18 @@
         pointer-events: none;
         z-index: -1;
       }
+    }
+    /* The stock frame already fills the window. With a custom canvas it
+       covers only the titlebar. Never paint two layers of glass. */
+    &:has([data-shell-top-strip])
+      :is([data-right-sidebar-panel-column], .side-activity-bar-windows-inset) {
+      background: linear-gradient(
+        transparent var(--desktop-frame-height),
+        var(--karas-chrome-fill, var(--shell-frame)) var(--desktop-frame-height)
+      );
+    }
+    & [data-bot-panel-sticky-header]:not([data-scrolled-under])::before {
+      background-color: transparent;
     }
     & [data-app-left-column]:not([data-sidebar-tinted]) {
       position: relative;
@@ -494,18 +659,26 @@
     }
     & [data-shell-top-strip][data-tab-group-strip-id] {
       background: transparent;
-      --window-tab-face: var(--desktop-canvas);
+      --window-tab-face: var(--desktop-tab);
     }
     & [data-active-chat-surface] > [data-shell-top-strip] {
-      --window-tab-face: var(--desktop-page-top, var(--chat-pane));
+      --window-tab-face: var(--desktop-tab);
     }
     & [data-active-terminal-surface] > [data-shell-top-strip] {
-      --window-tab-face: var(--terminal-pane-surface, light-dark(#f5f8fd, #161e2b));
+      --window-tab-face: var(--desktop-tab);
     }
     &
       [data-sidebar-content-shell]:not([data-sidebar-tinted])
       [data-worktree-card-active='primary']:not(:where([data-worktree-row-key] *)) {
       background: var(--desktop-selection);
+      box-shadow: none;
+    }
+    &
+      [data-sidebar-content-shell]:not([data-sidebar-tinted])
+      [data-bot-sidebar-entry]:has([data-bot-sidebar-chat][aria-current='true'])
+      [data-worktree-card-active='primary']:not(:where([data-worktree-row-key] *)) {
+      background: transparent;
+      border-color: transparent;
       box-shadow: none;
     }
   }
@@ -519,9 +692,6 @@
     & [data-karas-status-bar] {
       background: transparent;
     }
-    & [data-tab-group-body-id] {
-      border-start-end-radius: 16px;
-    }
     &
       [data-sidebar-content-shell]:not([data-sidebar-tinted])
       [data-worktree-card-surface][data-worktree-card-active='primary']:not(
@@ -530,6 +700,16 @@
       background: var(--desktop-selection);
       border-color: var(--desktop-line);
       box-shadow: inset 0 1px var(--desktop-line);
+    }
+    &
+      [data-sidebar-content-shell]:not([data-sidebar-tinted])
+      [data-bot-sidebar-entry]:has([data-bot-sidebar-chat][aria-current='true'])
+      [data-worktree-card-surface][data-worktree-card-active='primary']:not(
+        :where([data-worktree-row-key] *)
+      ) {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
     }
     & [data-workspace-shell-content]:has([data-shell-top-strip]) {
       border: none;
@@ -576,10 +756,15 @@
   }
   & [data-composer-control='model'],
   & [data-composer-control='context'] {
+    align-items: center;
+    min-height: 28px;
     background: var(--desktop-wash);
     border-radius: 99px;
   }
-  & [data-composer-control='context']:has(+ [data-composer-control='model']) {
+  &
+    [data-composer-control='context']:not([aria-hidden]):has(
+      + [data-composer-control='model']:not([aria-hidden])
+    ) {
     border-start-end-radius: 0;
     border-end-end-radius: 0;
     margin-right: -6px;
@@ -587,12 +772,48 @@
       border-radius: 0 99px 99px 0;
     }
   }
+  & [data-native-chat-composer-tray-frame] {
+    background-color: color-mix(in srgb, var(--desktop-panel) 72%, transparent);
+    border-color: var(--desktop-line);
+  }
   & [data-composer-field] [data-native-chat-dock-pinned] {
     background-color: var(--desktop-field);
-    border-color: var(--desktop-line);
+    border-color: var(--desktop-tab-edge);
+    --chat-hint: color-mix(in srgb, var(--desktop-secondary) 85%, transparent);
     &:not(.rounded-t-none, .rounded-lg) {
-      border-radius: 18px;
+      border-radius: 17px;
     }
     box-shadow: var(--desktop-shadow);
+  }
+  & [data-native-chat-transcript-column] .native-chat-markdown table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--desktop-line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: light-dark(#ffffff80, #1a1e2773);
+    & thead th {
+      background: var(--desktop-wash);
+      font-size: var(--text-xs);
+      font-weight: 550;
+      color: var(--desktop-secondary);
+      padding: 7px 14px;
+      border-top: 0;
+      border-bottom: 1px solid var(--desktop-line);
+    }
+    & tbody td {
+      padding: 6px 14px;
+      border-bottom: 1px solid color-mix(in srgb, var(--desktop-line) 68%, transparent);
+    }
+    & tbody tr:last-child td {
+      border-bottom: 0;
+    }
+    & td code {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      color: var(--chat-foreground-strong);
+    }
   }
 }

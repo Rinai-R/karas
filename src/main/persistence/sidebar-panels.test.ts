@@ -32,7 +32,8 @@ it('applies the new terminal surface only to new profiles and preserves explicit
         : process.platform === 'linux'
           ? 'DejaVu Sans Mono'
           : 'SF Mono',
-    windowMaterial: 'blur'
+    windowMaterial: 'blur',
+    windowChromeOpacity: 0.7
   })
   const custom = {
     terminalFontFamily: 'Menlo',
@@ -41,12 +42,36 @@ it('applies the new terminal surface only to new profiles and preserves explicit
     terminalThemeDark: 'Dracula',
     terminalThemeLight: 'Builtin Tango Light',
     terminalBackgroundOpacity: 1,
-    windowMaterial: 'off'
+    windowMaterial: 'off',
+    windowChromeOpacity: 1,
+    windowChromeTranslucent: false
   } as const
   store.updateSettings(custom)
   await store.flushAsync()
   await closeTestStores()
   expect(createStore().getSettings()).toMatchObject(custom)
+})
+
+it.each([
+  [0.92, undefined, 0.7],
+  [0.92, 0.98, 0.98],
+  [0.55, undefined, undefined],
+  [1, undefined, undefined]
+] as const)('loads blurred canvas %s with saved sidebar %s', (canvas, chrome, expected) => {
+  writeDataFile({
+    schemaVersion: 1,
+    repos: [],
+    worktreeMeta: {},
+    settings: {
+      windowMaterial: 'blur',
+      terminalBackgroundOpacity: canvas,
+      windowChromeOpacity: chrome
+    },
+    ui: {},
+    githubCache: { pr: {}, issue: {} },
+    workspaceSession: {}
+  })
+  expect(createStore().getSettings().windowChromeOpacity).toBe(expected)
 })
 
 it('keeps legacy panel choices, project visibility and independent folds across restart', async () => {
@@ -57,23 +82,23 @@ it('keeps legacy panel choices, project visibility and independent folds across 
     settings: {
       showTasksButton: false,
       showSkillsButton: true,
-      showActivityButton: 'false',
+      showActivityButton: true,
       showWorkspaceBoardButton: 1
     },
-    ui: {},
+    ui: { sidebarBody: 'agents' },
     githubCache: { pr: {}, issue: {} },
     workspaceSession: {}
   })
   const store = createStore()
+  expect(store.getSettings()).not.toHaveProperty('showActivityButton')
   expect(store.getSettings()).toMatchObject({
     showTasksButton: false,
     showSkillsButton: true,
     showAutomationsButton: true,
-    showActivityButton: false,
     showWorkspaceBoardButton: false,
     showMobileButton: true
   })
-  store.updateSettings({ showActivityButton: true, showWorkspaceBoardButton: true })
+  store.updateSettings({ showWorkspaceBoardButton: true })
   store.updateUI({
     botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, hideProjectsSection: true },
     collapsedGroups: ['projects']
@@ -82,7 +107,6 @@ it('keeps legacy panel choices, project visibility and independent folds across 
   await closeTestStores()
   const reopened = createStore()
   expect(reopened.getSettings()).toMatchObject({
-    showActivityButton: true,
     showWorkspaceBoardButton: true,
     showTasksButton: false,
     showSkillsButton: true

@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { TerminalPluginPalette } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
+import { DEFAULT_TERMINAL_THEMES } from '../../../../../../shared/terminal-themes/defaults'
+import { DEFAULT_TERMINAL_THEME_DARK } from '../../../../../../shared/terminal-themes/terminal-theme-defaults'
 import { useAppStore } from '@/store/index'
 import { TerminalWindowSection } from './TerminalWindowSection'
 
@@ -56,6 +58,8 @@ describe('TerminalWindowSection color override swatches', () => {
     ['the plugin system is off', { pluginSystemEnabled: false }],
     ['the selected plugin is disabled', { disabledPlugins: [PLUGIN_KEY] }]
   ])('shows the default dark theme color when %s', (_case, settings) => {
-    expect(renderSelectionBackgroundSwatch(settings)).toBe('#5a7898')
+    expect(renderSelectionBackgroundSwatch(settings)).toBe(
+      DEFAULT_TERMINAL_THEMES[DEFAULT_TERMINAL_THEME_DARK].selectionBackground
+    )
   })
 })

@@ -15,7 +15,7 @@ import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat
 import type { NativeChatEditPatch } from '../native-chat-types'
 
 // NotebookEdit has only new cell text; diff cards would falsely mark unchanged cells added. Keep the generic view.
-const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
+const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'edit', 'MultiEdit', 'Write', 'str_replace'])
 /** Codex rollouts drop the success flag of these command results, so only apply_patch's own
  * success line in their output proves the patch landed. */
 const LANDED_PATCH_OUTPUT_TOOLS = new Set(['exec_command', 'shell_command'])

@@ -147,6 +147,13 @@ export function normalizeLoadedGlobalSettings(
     // A missing material on older profiles delegates to the legacy blur preference.
     windowMaterial: parsed.settings?.windowMaterial,
     terminalBackgroundOpacity: parsed.settings?.terminalBackgroundOpacity,
+    // Older custom surfaces without a separate chrome value follow the canvas.
+    windowChromeOpacity:
+      parsed.settings?.windowChromeOpacity ??
+      (parsed.settings?.windowMaterial === 'blur' &&
+      parsed.settings.terminalBackgroundOpacity === defaults.settings.terminalBackgroundOpacity
+        ? defaults.settings.windowChromeOpacity
+        : undefined),
     terminalLineHeight: migratedTerminalLineHeight,
     ...migratedTerminalFontWeight,
     ...migratedTerminalAttentionNotice,

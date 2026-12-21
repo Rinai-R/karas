@@ -76,14 +76,19 @@ export function sendAcpTurnPrompt(
     settled = true
     handlers.onError(error)
   }
+  // Keep provider-only guidance out of journal messages and command/steer detection.
+  const guidance = earlier ? undefined : entry.send.takeOpenUiPrompt?.()
+  const prompt = guidance
+    ? [{ type: 'text' as const, text: `${guidance}\n\n` }, ...entry.send.prompt]
+    : entry.send.prompt
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
   const answered = earlier
     ? deps.dialect?.promptSteers
       ? earlier(onResult, onError)
       : earlier()
     : deps.dialect?.promptSteers
-      ? deps.connection.prompt(entry.send.prompt, meta, onResult, onError)
-      : deps.connection.prompt(entry.send.prompt, meta)
+      ? deps.connection.prompt(prompt, meta, onResult, onError)
+      : deps.connection.prompt(prompt, meta)
   entry.sent = true
   answered.then(onResult, onError)
 }

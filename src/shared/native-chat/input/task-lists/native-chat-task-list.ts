@@ -17,11 +17,13 @@ export type NativeChatTaskListTool = 'todowrite' | 'update_plan'
 
 type TaskListFormat =
   | { tool: 'todowrite'; entries: 'todos'; label: 'content' }
+  | { tool: 'todowrite'; entries: 'omp_todo'; label: 'content' }
   | { tool: 'update_plan'; entries: 'plan'; label: 'step' }
   | { tool: 'update_plan'; entries: 'steps'; label: 'title' }
 
 const TASK_LIST_FORMATS = new Map<string, TaskListFormat>([
   ['todowrite', { tool: 'todowrite', entries: 'todos', label: 'content' }],
+  ['todo', { tool: 'todowrite', entries: 'omp_todo', label: 'content' }],
   ['update_plan', { tool: 'update_plan', entries: 'plan', label: 'step' }],
   ['update_steps', { tool: 'update_plan', entries: 'steps', label: 'title' }]
 ])
@@ -56,13 +58,57 @@ function parseTaskStatus(status: unknown, format: TaskListFormat): NativeChatTas
   return 'pending'
 }
 
+/** Parse OMP `todo` tool's full checklist from its result output (`- [X] ...`, `- [ ] ... (in progress)`). */
+function parseOmpTodoOutput(output: string | undefined): NativeChatTaskList | null {
+  if (!output) {
+    return null
+  }
+  if (output.trim() === 'Remaining items: none.') {
+    return { tasks: [] }
+  }
+  const tasks: NativeChatTask[] = []
+  for (const rawLine of output.split('\n')) {
+    const match = /^\s*-\s+\[([ Xx~-])\]\s+(.+?)\s*$/.exec(rawLine)
+    if (!match) {
+      continue
+    }
+    const marker = match[1]
+    let content = match[2]!.trim()
+    let status: NativeChatTaskStatus = 'pending'
+    if (marker === 'X' || marker === 'x') {
+      status = 'completed'
+    } else if (marker === '~' || marker === '-') {
+      status = 'skipped'
+    } else if (content.endsWith('(in progress)')) {
+      status = 'in_progress'
+      content = content.slice(0, -'(in progress)'.length).trim()
+    }
+    if (content) {
+      tasks.push({ content, status })
+    }
+  }
+  // A bounded preview can end mid-list. Treating it as a snapshot invents removals.
+  const total = /^Overall: \d+\/(\d+) done/m.exec(output)?.[1]
+  if (total !== undefined && tasks.length !== Number(total)) {
+    return null
+  }
+  return tasks.length || total === '0' ? { tasks } : null
+}
+
 export function normalizeNativeChatTaskList(
   name: string,
-  input: unknown
+  input: unknown,
+  output?: string
 ): NativeChatTaskList | null {
   const format = taskListFormat(name)
   if (!format) {
     return null
+  }
+  if (format.entries === 'omp_todo') {
+    const snapshot = parseOmpTodoOutput(output)
+    if (snapshot) {
+      return snapshot
+    }
   }
   if (typeof input === 'string') {
     try {
@@ -72,6 +118,25 @@ export function normalizeNativeChatTaskList(
     }
   }
   const value = record(input)
+  if (format.entries === 'omp_todo') {
+    // Only init carries the whole plan. A done/start/append input is a delta.
+    if (value?.op !== 'init') {
+      return null
+    }
+    const tasks: NativeChatTask[] = []
+    for (const phase of Array.isArray(value.list) ? value.list : [value]) {
+      const items = record(phase)?.items
+      if (Array.isArray(items)) {
+        for (const item of items) {
+          const content = nonemptyString(item)
+          if (content) {
+            tasks.push({ content, status: 'pending' })
+          }
+        }
+      }
+    }
+    return tasks.length ? { tasks } : null
+  }
   let entries: unknown = value?.[format.entries]
   // Antigravity transcripts can store `steps` as JSON-encoded text.
   if (format.entries === 'steps' && typeof entries === 'string') {

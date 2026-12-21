@@ -6,8 +6,8 @@
 1 src/renderer/src/app-shell/chrome/HistorySwipeIndicator.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/RightSidebarToggle.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/TitleBarOverlaySync.tsx:wildcard
-3 src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx:wildcard
-6 src/renderer/src/app-shell/chrome/use-app-chrome-layout.ts:wildcard
+2 src/renderer/src/app-shell/chrome/TitlebarLeftControls.tsx:wildcard
+3 src/renderer/src/app-shell/chrome/use-app-chrome-layout.ts:wildcard
 1 src/renderer/src/app-shell/chrome/use-rail-page-focus-recovery.ts:wildcard
 2 src/renderer/src/app-shell/chrome/window-move-back-action.ts:wildcard
 1 src/renderer/src/app-shell/root-surfaces/AppNotificationCards.tsx:wildcard
@@ -33,7 +33,7 @@
 2 src/renderer/src/components/agent/launch-menu/use-agent-menu-detection.ts:wildcard
 1 src/renderer/src/components/agent/launch-menu/use-agent-menu-settings-subscription.ts:wildcard
 2 src/renderer/src/components/agent/launch-menu/use-new-tab-agent-menu-rows.ts:wildcard
-7 src/renderer/src/components/app-rail/AppRail.tsx:wildcard
+4 src/renderer/src/components/app-rail/AppRail.tsx:wildcard
 1 src/renderer/src/components/automations/authoring/AutomationAgentLaunchPicker.tsx:wildcard
 1 src/renderer/src/components/automations/authoring/AutomationEditorDialog.tsx:wildcard
 1 src/renderer/src/components/automations/runs/AutomationRunFolderWorkspace.fixture.tsx:wildcard
@@ -102,7 +102,7 @@
 1 src/renderer/src/components/cmd-j/palette-live-status.tsx:tabsByWorktree
 1 src/renderer/src/components/cmd-j/palette-live-status.tsx:terminalLayoutsByTabId
 1 src/renderer/src/components/cmd-j/palette-live-status.tsx:wildcard
-2 src/renderer/src/components/dashboard/AgentDashboardDrawer.tsx:wildcard
+1 src/renderer/src/components/dashboard/AgentDashboardDrawer.tsx:wildcard
 1 src/renderer/src/components/dashboard/popout-bridge/useDashboardPopoutBridge.ts:wildcard
 5 src/renderer/src/components/dashboard/rows/use-agent-row-conversation-name.ts:wildcard
 1 src/renderer/src/components/dashboard/rows/use-claude-agent-row-view.ts:wildcard
@@ -217,7 +217,6 @@
 1 src/renderer/src/components/pull-request-page/conversation/tab.tsx:wildcard
 1 src/renderer/src/components/pull-request-page/edit/section.tsx:wildcard
 1 src/renderer/src/components/pull-request-page/reviewers/panel.tsx:wildcard
-1 src/renderer/src/components/rail-page/RailPageHeader.tsx:wildcard
 1 src/renderer/src/components/repo/toolchain/LocalGitToolchainScanBanner.tsx:wildcard
 2 src/renderer/src/components/right-sidebar/RightSidebar.tsx:wildcard
 5 src/renderer/src/components/right-sidebar/activity-bar/use-right-sidebar-activity-items.ts:wildcard
@@ -328,13 +327,9 @@
 1 src/renderer/src/components/sidebar/AttachedWorktreeCards.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/SidebarTaskNavButton.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/TabWindowSidebarHost.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/WorkspaceBoardMovedHint.fixture.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/WorkspaceBoardMovedHint.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/use-workspace-board-moved-hint.ts:wildcard
 1 src/renderer/src/components/sidebar/hidden-projects/HiddenProjectsSectionSurface.tsx:wildcard
 2 src/renderer/src/components/sidebar/host-lifecycle/HostRemoveDialogSurface.tsx:wildcard
-3 src/renderer/src/components/sidebar/index.tsx:wildcard
-1 src/renderer/src/components/sidebar/sidebar-activity-body.tsx:wildcard
+1 src/renderer/src/components/sidebar/index.tsx:wildcard
 1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard
@@ -349,7 +344,6 @@
 1 src/renderer/src/components/sidebar/workspace-actions/sleep/WorkspaceVmLifecycleMenuItems.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/sleep/workspace-sleep-follower.ts:wildcard
 2 src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanDrawerContent.tsx:wildcard
-1 src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanSheet.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:ptyIdsByTabId
 1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:runtimeStatusByEnvironmentId
 3 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:wildcard
@@ -510,7 +504,6 @@
 1 src/renderer/src/components/wsl-move/wsl-move-entry.ts:wildcard
 1 src/renderer/src/components/wsl-move/wsl-move-orchestrator-status.ts:wildcard
 1 src/renderer/src/hooks/app-commands/agent-dashboard-command.ts:wildcard
-1 src/renderer/src/hooks/app-commands/settings-sidebar-ipc-bridge.ts:wildcard
 1 src/renderer/src/hooks/app-commands/use-global-keybindings.ts:wildcard
 1 src/renderer/src/hooks/app-commands/workspace-shortcut-ipc-bridge.ts:wildcard
 2 src/renderer/src/hooks/composer-state/workspace-target/composer-target-store.ts:wildcard
@@ -542,7 +535,7 @@
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
 5 src/renderer/src/lib/agent-session/tab-identity/use-tab-agent.ts:wildcard
-2 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
+1 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
 2 src/renderer/src/lib/bot-catalog.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
 1 src/renderer/src/lib/browser-return-watch.ts:wildcard

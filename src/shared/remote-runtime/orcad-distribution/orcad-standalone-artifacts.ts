@@ -54,6 +54,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'ripgrep/licenses/UNLICENSE',
   'native-chat-visuals/.claude-plugin/plugin.json',
   'native-chat-visuals/skills/karas-chat-visuals/SKILL.md',
+  'native-chat-visuals/skills/karas-openui/SKILL.md',
   'out/mobile-web/manifest.json'
 ]
 

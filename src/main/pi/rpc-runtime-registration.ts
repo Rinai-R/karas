@@ -8,6 +8,7 @@ import {
   composeStructuredLaunch,
   structuredAgentLaunchSources
 } from '../runtime/agent-session/launch/structured-agent-launch-composition'
+import { visualsSkill } from '../runtime/agent-session/installation/structured-agent-at-rest-discovery'
 import { PI_RPC_AGENT } from './rpc-agent-definition'
 import { PiAtRestCommandCatalog } from './rpc/options/rpc-at-rest-commands'
 import { piRpcLaunchPart } from './rpc/launch/rpc-launch-resolution'
@@ -48,6 +49,7 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
       }
     },
     atRestCommands: new PiAtRestCommandCatalog({
+      resolveVisualsSkill: (record) => visualsSkill(deps, record),
       resolveWorkspacePath: deps.resolveWorkspacePath,
       resolveEnvironment: () => context.environment.resolveAgentEnvironment('pi'),
       refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,

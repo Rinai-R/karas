@@ -61,7 +61,12 @@ export function readJournalDomainLatestTaskList(scope: JournalSqlScope): NativeC
     const { body } = scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json)
     const list =
       body.kind === 'tool-call' && body.state !== 'failed'
-        ? normalizeNativeChatTaskList(body.name, body.input)
+        ? normalizeNativeChatTaskList(
+            body.name,
+            body.input,
+            // Other tools can have large, lazily compressed output. Only OMP needs it here.
+            body.name.trim().toLowerCase() === 'todo' ? body.output?.head : undefined
+          )
         : null
     if (
       !list ||

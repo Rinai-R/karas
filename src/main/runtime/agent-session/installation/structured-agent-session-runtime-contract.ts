@@ -51,13 +51,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Which version-gated flags a Claude CLI takes; absent never passes one. */
   claudeCliFlags?: ClaudeCliFlagSupport
-  /** Gives each chat a scratch folder and the visuals skill that teaches it, and sweeps folders
-   *  whose chat is gone. Wired by the real hosts only, so a test runtime never loads the bundled
-   *  skill. */
-  nativeChatVisuals?: {
-    /** Read this host's preference when a chat starts a provider process. */
-    isEnabled: () => boolean
-  }
+  /** One execution-host snapshot per launch or discovery request. */
+  nativeChatVisuals?: () => { html: boolean; openUi: boolean }
   /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
   nativeChatClaudeArtifactTool?: () => boolean
   /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */

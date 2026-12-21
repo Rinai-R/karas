@@ -33,6 +33,7 @@ type OrcaTestFixtures = {
   orcaPage: Page
   // Dismiss pointer-blocking onboarding by default; onboarding specs explicitly opt out.
   dismissOnboarding: boolean
+  initialWindowMaterial: 'blur' | 'translucent' | 'off' | undefined
   // Seed a ready project unless a first-run golden needs the zero-project path.
   seedTestRepo: boolean
   seededRepoPath: string
@@ -138,6 +139,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
   electronApp: async (
     {
       dismissOnboarding,
+      initialWindowMaterial,
       launchEnv,
       orcaAppExtraEnv,
       orcaAppExtraArgs,
@@ -153,9 +155,10 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
 
     if (dismissOnboarding) {
       // Seed completed onboarding; an empty profile implies an existing-user cohort and can show a telemetry overlay.
+      const profile = getE2ECompletedOnboardingProfile(initialWindowMaterial)
       writeFileSync(
         path.join(userDataDir, 'karas-data.json'),
-        `${JSON.stringify(getE2ECompletedOnboardingProfile(), null, 2)}\n`
+        `${JSON.stringify(profile, null, 2)}\n`
       )
     }
     const headful = shouldLaunchHeadful(testInfo)
@@ -204,6 +207,7 @@ export const test = base.extend<OrcaTestFixtures, OrcaWorkerFixtures>({
   },
 
   dismissOnboarding: [true, { option: true }],
+  initialWindowMaterial: [undefined, { option: true }],
   seedTestRepo: [true, { option: true }],
   // Test-scoped so generation scenarios can isolate Git indexes and remotes.
   seededRepoPath: async ({ testRepoPath }, provideFixture) => {

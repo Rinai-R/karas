@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import type { NativeChatMessage, NativeChatToolCallBlock } from '../../native-chat-types'
 import { foldToolMessages } from '../../tools/native-chat-tool-fold'
+import { formatAgentSessionHandoffState } from '../../transcript/agent-session-handoff-state'
 import { diffNativeChatTaskLists, normalizeNativeChatTaskList } from './native-chat-task-list'
 import { projectNativeChatTaskListFrames } from './native-chat-task-list-frames'
 import {
@@ -14,6 +15,73 @@ const msg = (
   role: NativeChatMessage['role'],
   blocks: NativeChatMessage['blocks']
 ): NativeChatMessage => ({ id, role, source: 'transcript', timestamp: 1, blocks })
+
+it('keeps the full OMP plan across messages and rejects partial updates', () => {
+  const input = { op: 'done', task: 'Read' }
+  const initial = { op: 'init', list: [{ items: ['Read'] }, { items: ['Edit'] }] }
+  const first = msg('a', 'assistant', [{ type: 'tool-call', name: 'todo', input: initial }])
+  const call: NativeChatToolCallBlock = { type: 'tool-call', name: 'todo', input, callId: 'b' }
+  const output = 'Overall: 1/2 done, 1 open.\n  - [X] Read\n  - [ ] Edit (in progress)'
+  const second = msg('b', 'assistant', [call, { type: 'tool-result', callId: 'b', output }])
+  const history = nativeChatTaskListPredecessors([first, second])
+  const row = buildNativeChatTaskListRows(second.blocks, history.get('b')).rows.get(call)!
+  expect(diffNativeChatTaskLists(row.previous!, row.list).map((change) => change.kind)).toEqual([
+    'completed',
+    'started'
+  ])
+  expect(nativeChatDockedTaskList([first, second])?.tasks).toEqual([
+    { content: 'Read', status: 'completed' },
+    { content: 'Edit', status: 'in_progress' }
+  ])
+  expect(normalizeNativeChatTaskList('todo', input)).toBeNull()
+  expect(normalizeNativeChatTaskList('todo', input, 'Overall: 1/2 done\n- [X] Read')).toBeNull()
+})
+
+function ompPlanAfterDone(output: string) {
+  return [
+    msg('init', 'assistant', [
+      {
+        type: 'tool-call',
+        name: 'todo',
+        input: { op: 'init', items: ['Read'] },
+        state: 'completed'
+      }
+    ]),
+    msg('done', 'assistant', [
+      {
+        type: 'tool-call',
+        name: 'todo',
+        input: { op: 'done', task: 'Read' },
+        state: 'completed',
+        callId: 'done'
+      },
+      { type: 'tool-result', callId: 'done', output }
+    ]),
+    msg('next', 'user', [{ type: 'text', text: 'Next turn' }])
+  ]
+}
+
+it.each(['Remaining items: none.', '  Remaining items: none.\r\n'])(
+  'clears a finished OMP plan from the dock and handoff on %j',
+  (output) => {
+    const messages = ompPlanAfterDone(output)
+    expect.soft(nativeChatDockedTaskList(messages)).toBeNull()
+    expect.soft(formatAgentSessionHandoffState({ goal: null, messages })).toBe('')
+  }
+)
+
+it.each(['Remaining items: none', 'Remaining items: Read', 'Remaining items: none.txt'])(
+  'keeps the last OMP plan in the dock and handoff on partial or nonempty output %j',
+  (output) => {
+    const messages = ompPlanAfterDone(output)
+    expect(nativeChatDockedTaskList(messages)?.tasks).toEqual([
+      { content: 'Read', status: 'pending' }
+    ])
+    expect(formatAgentSessionHandoffState({ goal: null, messages })).toContain(
+      'Task list: [ ] Read'
+    )
+  }
+)
 
 function stepCall(
   id: string,

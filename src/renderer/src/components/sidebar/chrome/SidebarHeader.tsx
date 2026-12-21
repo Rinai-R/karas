@@ -7,12 +7,8 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/s
 import { appStoreActions } from '@/store/actions'
 
 type SidebarHeaderProps = {
-  activityInbox?: boolean
   boardTarget?: React.Ref<HTMLDivElement>
   onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  activityOptionsTarget?: React.Ref<HTMLDivElement>
-  /** Rail on: Activity portals its row count here, after the title. */
-  activityCountTarget?: React.Ref<HTMLSpanElement>
   /** Only with Bots present in main, or in popped-out windows where the header stays visible when folded. */
   collapsible?: boolean
   /** Enables dragging to reorder top-level sections; defaults to `collapsible`. */
@@ -27,11 +23,8 @@ type SidebarHeaderProps = {
 }
 
 const SidebarHeader = React.memo(function SidebarHeader({
-  activityInbox = false,
   boardTarget,
   onWorkspaceBoardMenuOpenChange,
-  activityOptionsTarget,
-  activityCountTarget,
   collapsible = false,
   reorderable,
   flushTop = false,
@@ -41,20 +34,14 @@ const SidebarHeader = React.memo(function SidebarHeader({
 }: SidebarHeaderProps) {
   const t = useTranslate()
   const scopedWindow = projectScoped || windowScoped
-  const sidebarBody = useAppStoreKey('sidebarBody', (sidebarBody) =>
-    scopedWindow ? 'workspaces' : (sidebarBody ?? 'workspaces')
-  )
   const groupBy = useAppStoreKey('groupBy')
-  const agentsViewActive = sidebarBody === 'agents'
   const projectsCollapsed = useAppStoreKey(
     'collapsedGroups',
     (collapsedGroups) => collapsible && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
-  const sidebarTitle = agentsViewActive
-    ? t('appRail.activity', 'Activity')
-    : groupBy === 'repo'
+  const sidebarTitle =
+    groupBy === 'repo'
       ? t('dashboard.sidebar.projects', 'Projects')
       : t('dashboard.sidebar.workspaces', 'Workspaces')
   const fold = collapsible
@@ -72,11 +59,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
   return (
     <SidebarSectionHeader
       title={sidebarTitle}
-      sectionId={inboxShowing ? 'activity' : groupBy === 'repo' ? 'projects' : 'workspaces'}
+      sectionId={groupBy === 'repo' ? 'projects' : 'workspaces'}
       reorderable={reorderable ?? collapsible}
       flushTop={flushTop}
       fold={fold}
-      tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
+      tourTarget={groupBy === 'repo' ? 'projects-collapse-all' : undefined}
       // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
       titleAccessory={
         <div
@@ -84,17 +71,9 @@ const SidebarHeader = React.memo(function SidebarHeader({
           className="relative flex shrink-0 items-center empty:hidden"
         />
       }
-      summary={
-        inboxShowing ? (
-          <span ref={activityCountTarget} className="flex shrink-0 items-center empty:hidden" />
-        ) : undefined
-      }
       actions={
         <SidebarHeaderActions
           onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-          agentsViewActive={agentsViewActive}
-          inboxShowing={inboxShowing}
-          activityOptionsTarget={activityOptionsTarget}
           projectScoped={projectScoped}
           windowScoped={scopedWindow}
           boardTarget={boardTarget}

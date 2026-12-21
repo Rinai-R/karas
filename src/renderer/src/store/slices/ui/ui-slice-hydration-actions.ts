@@ -100,6 +100,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         const statusBarItemsWithGrok = hydrateStatusBarItems(ui)
         const web = isWebClientLocation()
         const hydrated = {
+          sidebarBody: 'workspaces' as const,
           // Why: persisted widths may be stale/corrupt/hand-edited; clamp during hydration so invalid values can't break layout.
           sidebarWidth: sanitizePersistedSidebarWidth(
             ui.sidebarWidth,

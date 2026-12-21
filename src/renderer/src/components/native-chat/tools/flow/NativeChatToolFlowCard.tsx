@@ -369,7 +369,10 @@ export function NativeChatToolFlowCard({
           held visible after it ended opens with its settle, not before. */}
       <NativeChatExpandable open={expanded && hasBodyContent && !(showsRunning && !isRunning)}>
         {hasBodyContent ? (
-          <div className={cn('mb-1.5 ml-2 mt-1 rounded-r-md border-l pl-2', railBorderClass)}>
+          <div
+            data-tool-detail={isCommand ? 'command' : showLineNumbers ? 'read' : undefined}
+            className={cn('mb-1.5 ml-2 mt-1 rounded-r-md border-l pl-2', railBorderClass)}
+          >
             <FlowCardBody
               block={block}
               body={body}

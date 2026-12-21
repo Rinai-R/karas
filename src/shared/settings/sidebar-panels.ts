@@ -1,6 +1,4 @@
-/** Navigation only. Existing inbox and board capabilities remain independent. */
 export type SidebarNavigationSettings = {
-  showActivityButton?: boolean
   showWorkspaceBoardButton?: boolean
 }
 
@@ -11,7 +9,6 @@ export const SIDEBAR_BUTTON_DEFAULTS = {
   showArtifactsButton: false,
   showSkillsButton: false,
   showPluginsButton: false,
-  showActivityButton: false,
   showWorkspaceBoardButton: false,
   showMobileButton: false
 }

@@ -17,6 +17,7 @@ export type AcpStructuredChild = Pick<
   | 'spec'
   | 'cwd'
   | 'visualsScratchFolder'
+  | 'takeOpenUiPrompt'
   | 'permissionModes'
   | 'permission'
   | 'launchArgsGrantFullAccess'

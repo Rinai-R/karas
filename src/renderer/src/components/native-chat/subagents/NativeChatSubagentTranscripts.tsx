@@ -29,6 +29,7 @@ import {
 } from './native-chat-open-subagent'
 import { NativeChatSubagentSheet } from './NativeChatSubagentSheet'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
+import { NativeChatOpenUiSessionId } from '../markdown/openui/openui-session-id'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
 
 /** Where focus goes once the sheet closes: what opened it, else its roster entry or strip row, else the composer. */
@@ -185,13 +186,19 @@ export function NativeChatSubagentTranscripts({
         <NativeChatSlackPeopleContext value={slackPeople}>
           {/* A sheet opened over an open image viewer takes the focus the viewer gives up. */}
           <NativeChatGalleryCoveredFocusContext value={sheetView}>
-            <NativeChatMessageList
-              {...props}
-              session={mainSession}
-              journalItems={mainItems}
-              isVisible={isVisible && shown === null}
-              subagentView={main}
-            />
+            <NativeChatOpenUiSessionId
+              value={
+                isVisible && !shown && !props.awaitingInput ? (mainSession.sessionId ?? null) : null
+              }
+            >
+              <NativeChatMessageList
+                {...props}
+                session={mainSession}
+                journalItems={mainItems}
+                isVisible={isVisible && shown === null}
+                subagentView={main}
+              />
+            </NativeChatOpenUiSessionId>
           </NativeChatGalleryCoveredFocusContext>
         </NativeChatSlackPeopleContext>
       </div>

@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { resolveSpawn } from '@karas/process-host/spawn-resolution'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { botOwnSkillFolders } from '../../../bots/bot-own-skills'
+import { createNativeChatVisualsDelivery } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import {
   composeStructuredLaunchRead,
@@ -36,7 +38,11 @@ async function writeSkill(folder: string, name: string): Promise<void> {
   )
 }
 
-async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<string[]> {
+async function botChatLaunch(
+  readOnly: ReadOnlySessionMode | null,
+  overrides: Partial<StructuredAgentLaunchSources> = {},
+  command = join(root, 'bin', 'pi')
+) {
   const home = join(root, 'bot-home')
   await writeSkill(join(home, 'skills'), 'mac-control')
   const record = agentSessionRecordFixture({
@@ -78,13 +84,14 @@ async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<s
           ]
         }
       ]
-    })
+    }),
+    ...overrides
   }
   const read = composeStructuredLaunchRead(
     PI_RPC_AGENT,
     sources,
     piRpcLaunchPart({
-      resolveCommand: () => join(root, 'bin', 'pi'),
+      resolveCommand: () => command,
       probeVersion: async () => ({ version: '1.8.0' }),
       ensureBackgroundWorkBridge: async () => null,
       dataDirectory: join(root, 'data')
@@ -97,11 +104,84 @@ async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<s
     agent: 'pi',
     providerHandle: null
   })
-  const { args } = buildPiRpcLaunch(launch)
+  return buildPiRpcLaunch(launch)
+}
+
+async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<string[]> {
+  const { args } = await botChatLaunch(readOnly)
   return args.flatMap((arg, index) => (args[index - 1] === '--skill' ? [arg] : []))
 }
 
 describe('Pi bot chat launch skill folders', () => {
+  it('loads the selected OpenUI root without a scratch directory or repeated prompt', async () => {
+    const launch = await botChatLaunch(null, {
+      prepareVisuals: createNativeChatVisualsDelivery({
+        stateDirectory: root,
+        settings: () => ({ html: false, openUi: true }),
+        logger: { warn: vi.fn(), error: vi.fn() }
+      }),
+      resolveAgentEnvironment: async () => ({
+        PATH: '',
+        KARAS_CHAT_SCRATCH_DIR: '/other-chat',
+        KARAS_CHAT_VISUALS_DIR: '/legacy'
+      }),
+      resolveInstructions: async () => 'Private instructions'
+    })
+    const { args } = launch
+    expect(await readdir(args[args.indexOf('--skill') + 1])).toEqual(['karas-openui'])
+    expect(await readFile(args[args.indexOf('--append-system-prompt') + 1], 'utf8')).toBe(
+      'Private instructions'
+    )
+    expect(launch.env).not.toHaveProperty('KARAS_CHAT_SCRATCH_DIR')
+    expect(launch.env).not.toHaveProperty('KARAS_CHAT_VISUALS_DIR')
+    expect(launch.envToDelete).toEqual(
+      expect.arrayContaining(['KARAS_CHAT_SCRATCH_DIR', 'KARAS_CHAT_VISUALS_DIR'])
+    )
+  })
+
+  it.each([true, false])(
+    'loads fallback OpenUI guidance through a Windows wrapper, private prompt=%s',
+    async (hasOwn) => {
+      const wrapper = join(root, 'custom.cmd')
+      await writeFile(wrapper, '@echo off\r\npi.exe %*\r\n')
+      const { command, args, env } = await botChatLaunch(
+        null,
+        {
+          prepareVisuals: async () => ({ skill: null, openUi: { file: null } }),
+          resolveInstructions: async () => (hasOwn ? 'Private instructions' : null)
+        },
+        wrapper
+      )
+      const spawn = resolveSpawn({ program: command, args, env }, 'win32')
+      expect(spawn.file).toMatch(/\\cmd\.exe$/i)
+      expect(spawn.args.join(' ')).not.toContain('Private instructions')
+      expect(args).toContain('--append-system-prompt')
+      const prompt = await readFile(args[args.indexOf('--append-system-prompt') + 1], 'utf8')
+      expect(prompt).toContain('```openui\n')
+      if (hasOwn) {
+        expect(prompt).toMatch(/^Private instructions\n\n/)
+      }
+    }
+  )
+
+  it.each([true, false])(
+    'skips only optional guidance when the instructions file cannot be written, private prompt=%s',
+    async (hasOwn) => {
+      const blocked = join(root, 'data', 'acp-instructions')
+      await mkdir(join(root, 'data'))
+      await writeFile(blocked, '')
+      const launch = botChatLaunch(null, {
+        prepareVisuals: async () => ({ skill: null, openUi: { file: null } }),
+        resolveInstructions: async () => (hasOwn ? 'Private instructions' : null)
+      })
+      if (hasOwn) {
+        await expect(launch).rejects.toMatchObject({ path: blocked })
+      } else {
+        expect((await launch).args).not.toContain('--append-system-prompt')
+      }
+    }
+  )
+
   it("passes each of the bot's own skills/<name> folders between the visuals and linked roots", async () => {
     expect(await botChatSkillArgs(null)).toEqual([
       join(root, 'visuals/skills'),

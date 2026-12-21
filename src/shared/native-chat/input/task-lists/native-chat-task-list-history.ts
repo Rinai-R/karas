@@ -17,8 +17,11 @@ export type NativeChatTaskListPredecessors = Partial<
 >
 export type NativeChatTaskListRow = { list: NativeChatTaskList; previous?: NativeChatTaskList }
 
-function taskListFromCall(call: NativeChatToolCallBlock): NativeChatTaskList | null {
-  return call.state === 'failed' ? null : nativeChatTaskListFromCall(call)
+function taskListFromCall(
+  call: NativeChatToolCallBlock,
+  output?: string
+): NativeChatTaskList | null {
+  return call.state === 'failed' ? null : nativeChatTaskListFromCall(call, output)
 }
 
 function planKey(tool: NativeChatTaskListTool, list: NativeChatTaskList): string {
@@ -39,7 +42,7 @@ function taskCalls(message: NativeChatMessage): readonly AcceptedTaskCall[] {
   }
   const calls = pairToolBlocks(message.blocks).flatMap(({ call, result }) => {
     const tool = call && nativeChatTaskListTool(call.name)
-    const list = call && tool && !result?.isError ? taskListFromCall(call) : null
+    const list = call && tool && !result?.isError ? taskListFromCall(call, result?.output) : null
     return call && tool && list ? [{ tool, key: planKey(tool, list), call }] : []
   })
   acceptedTaskCalls.set(message, calls)
@@ -107,8 +110,11 @@ export function buildNativeChatTaskListRows(
       continue
     }
     const tool = nativeChatTaskListTool(call.name)
-    const list = taskListFromCall(call)
-    if (!tool || !list) {
+    if (!tool) {
+      continue
+    }
+    const list = taskListFromCall(call, result?.output)
+    if (!list) {
       continue
     }
     const key = planKey(tool, list)

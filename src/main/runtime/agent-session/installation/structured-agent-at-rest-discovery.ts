@@ -3,7 +3,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
-import { enabledNativeChatVisualsSkill } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { enabledNativeChatVisualsSkill } from '../../../native-chat/conversation-files/native-chat-visuals-skill-set'
 import type { ClaudeCliLaunch } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import {
   claudeDiscoveryArgs,
@@ -29,10 +29,13 @@ async function linkedSkills(deps: AtRestDiscoveryDeps, record: AgentSessionRecor
 }
 
 /** The visuals skill a launch would load: none for a read-only chat, or with visuals off. */
-async function visualsSkill(deps: AtRestDiscoveryDeps, record: AgentSessionRecord) {
+export async function visualsSkill(
+  deps: Pick<AtRestDiscoveryDeps, 'stateDirectory' | 'nativeChatVisuals' | 'readOnlySession'>,
+  record: AgentSessionRecord
+) {
   return !deps.nativeChatVisuals || deps.readOnlySession?.(record.sessionId)
     ? null
-    : enabledNativeChatVisualsSkill({ isEnabled: deps.nativeChatVisuals.isEnabled })
+    : enabledNativeChatVisualsSkill(deps.stateDirectory, deps.nativeChatVisuals())
 }
 
 /** Claude's discovery flags for a resting chat, minus its own scratch folder (output, not skills). */

@@ -288,20 +288,20 @@ function selectHandoffTail(
       taskListDropped = true
     }
     const row = tail[index]!
-    if (taskListDropped && isTaskListCandidate(row)) {
+    const taskList = isTaskListCandidate(row)
+    if (taskListDropped && taskList) {
       continue
     }
     const before = selected.size
     add(row, remaining)
     const dropped = selected.size === before && !selected.has(row.item.itemId)
-    if (
-      isTaskListCandidate(row) &&
-      (dropped ||
+    if (taskList) {
+      const { body } = row.item
+      taskListDropped =
+        dropped ||
         (row.clipped &&
-          row.item.body.kind === 'tool-call' &&
-          normalizeNativeChatTaskList(row.item.body.name, row.item.body.input) === null))
-    ) {
-      taskListDropped = true
+          body.kind === 'tool-call' &&
+          normalizeNativeChatTaskList(body.name, body.input, body.output?.head) === null)
     }
   }
   return [...selected.values()].sort(

@@ -9,11 +9,6 @@ import { showWorkspaceListThen } from '@/components/app-rail/app-rail-navigation
 import { AppShellLeftColumn } from './AppShellLeftColumn'
 import { useAppChromeLayout } from './use-app-chrome-layout'
 
-// Invariant: with the rail on, the workspace list (which owns unsaved dialog drafts, dialog focus and the Workspace
-// Board) keeps its instance when views change, and across rail flag flips while the column header is mounted.
-// Accepted, not asserted: a flag flip with no header mounted (a rail page, or Landing with the list hidden) remounts
-// the list once, because the rail-off layout must stay exactly the plain one (see the component's comment).
-
 let mounts = 0
 
 function ListProbe(): React.JSX.Element {
@@ -25,14 +20,7 @@ function ListProbe(): React.JSX.Element {
 
 function Host(): React.JSX.Element {
   const layout = useAppChromeLayout()
-  return (
-    <AppShellLeftColumn
-      layout={layout}
-      titlebarLeftControls={<div />}
-      rail={<div data-rail-probe="" />}
-      list={<ListProbe />}
-    />
-  )
+  return <AppShellLeftColumn layout={layout} titlebarLeftControls={<div />} list={<ListProbe />} />
 }
 
 const initial = useAppStore.getState()
@@ -69,7 +57,6 @@ afterEach(() => {
 const ACTIVE_WORKSPACE: Partial<AppState> = { activeView: 'terminal', activeWorktreeId: 'wt-1' }
 
 it('keeps the list instance from an active workspace to a rail page with the list saved closed', () => {
-  // Main moves the list from the column to a sibling here (the header unmounts), remounting it.
   for (const open of [
     (s: AppState) => s.openAutomationsPage(),
     (s: AppState) => s.openTaskPage()
@@ -85,18 +72,15 @@ it('keeps the list instance from an active workspace to a rail page with the lis
 })
 
 it('keeps the list instance when a list command leaves a rail page with the list saved closed', () => {
-  // The Board-command case: main moves the list from a sibling into the column as the list opens.
   const container = start({ activeView: 'terminal', sidebarOpen: false })
   act(() => useAppStore.getState().openTaskPage())
   const list = container.querySelector('[data-left-column-list] [data-list-probe]')
   expect(list).not.toBeNull()
-  expect(container.querySelector('[data-rail-probe]')).not.toBeNull()
   act(() => {
-    showWorkspaceListThen(useAppStore)
+    showWorkspaceListThen(useAppStore, () => useAppStore.getState().setSidebarOpen(true))
   })
   expect(useAppStore.getState()).toMatchObject({ activeView: 'terminal', sidebarOpen: true })
   expect(mounts).toBe(1)
-  expect(container.querySelector('[data-rail-probe]')).toBeNull()
   expect(container.querySelector('[data-app-left-column] [data-list-probe]')).toBe(list)
   expect(list?.closest('.w-0, .hidden, [hidden]')).toBeNull()
 })

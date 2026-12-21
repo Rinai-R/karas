@@ -135,7 +135,7 @@ export function codexConnectionOpener(
         })
       : undefined
   const skillRoots = codexSkillRoots({
-    ...(launch.visuals ? { visualsSkillsRoot: launch.visuals.skill.skillsRoot } : {}),
+    ...(launch.visuals?.skill ? { visualsSkillsRoot: launch.visuals.skill.skillsRoot } : {}),
     ...(launch.linkedSkillsRoot ? { linkedSkillsRoot: launch.linkedSkillsRoot } : {})
   })
   const open: CodexConnectionOpen = async (connectionLaunch, handlers) => {

@@ -126,9 +126,6 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
         backendStartupTerminalSpawned: opts?.backendStartupTerminalSpawned
       })
 
-  if (opts?.showWorkspaceList) {
-    state.setSidebarBody('workspaces')
-  }
   if (opts?.revealInSidebar !== false) {
     state.revealWorktreeInSidebar(workspaceKey, {
       executionHostId: folderWorkspaceHostId,

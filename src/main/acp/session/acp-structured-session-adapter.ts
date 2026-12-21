@@ -32,6 +32,7 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { acpPromptGuidance } from '../launch/acp-visuals-instructions'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
 type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
@@ -132,7 +133,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     if (!Array.isArray(prompt)) {
       return { state: 'rejected', ...prompt }
     }
-    const { sessionId, fence, signal } = input
+    const { sessionId, fence, signal, admitFreshInput, clientMessageId } = input
     const isCurrent = () =>
       this.children.sessions.get(sessionId) === session &&
       session.journalClosed === null &&
@@ -144,19 +145,16 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     signal?.throwIfAborted()
     input.onInputPreparation?.()
     return withAcpModelFallback(session, this.writeBound(session, signal), async (fallback) => {
+      const { turns } = session
       const prepared = await msgOptions.prepareAcpMessageOptions(
         session,
         input.executionOptions,
         (key, value) => this.setOption({ sessionId, fence, key, value, signal }),
         () => isCurrent() && !session.closeRequested,
         signal,
-        msgOptions.mailModelCommand(
-          fallback.command,
-          mail && session.turns.steersMail,
-          session.turns
-        ),
-        input.admitFreshInput
-          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+        msgOptions.mailModelCommand(fallback.command, mail && turns.steersMail, turns),
+        admitFreshInput
+          ? () => this.children.claimStaleModelRecycle(sessionId, clientMessageId)
           : undefined
       )
       if (!prepared.applied) {
@@ -174,16 +172,17 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         session.turns.dispatch(
           {
-            clientMessageId: input.clientMessageId,
+            clientMessageId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
+            takeOpenUiPrompt: acpPromptGuidance(session, input),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
           },
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
       })
-      return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
+      return admitAcpDispatch(session, admitFreshInput, isCurrent, commit, signal)
     })
   }
 

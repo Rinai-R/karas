@@ -42,7 +42,9 @@ afterEach(async () => {
   }
 })
 
-async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
+async function openAntigravityChat(
+  options: { stopGraceMs?: number; openUiEnabled?: () => boolean; firstText?: string } = {}
+) {
   const base = acpLaunchSpecFor('antigravity')!
   const spec = {
     ...base,
@@ -117,6 +119,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     dataDirectory: tmpdir(),
     readProcessStartTime: async () => 1,
     stopGraceMs: options.stopGraceMs ?? 4_000,
+    openUiEnabled: options.openUiEnabled,
     connect: (input, connectOptions) => new FakeAcpChild(input, connectOptions, agent),
     onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
@@ -145,7 +148,7 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     await vi.waitFor(() => expect(frames(), JSON.stringify(agent.frames)).toHaveLength(index + 1))
     return frames()[index]!
   }
-  const send = rig.send('Keep working.')
+  const send = rig.send(options.firstText ?? 'Keep working.')
   expect(await send.result).toMatchObject({ ok: true })
   const first = await request(PROMPT)
   await eventually(async () => {
@@ -306,6 +309,53 @@ async function openAntigravityChat(options: { stopGraceMs?: number } = {}) {
     answerCard
   }
 }
+
+describe('ACP OpenUI prompt fallback', () => {
+  it('skips commands and mail, then teaches only the first ordinary prompt on the wire', async () => {
+    const chat = await openAntigravityChat({ openUiEnabled: () => true, firstText: '/help' })
+    expect(chat.first.params).toMatchObject({ prompt: [{ type: 'text', text: '/help' }] })
+    await chat.mail()
+    const mail = await chat.request(PROMPT, 1)
+    expect(mail.params).toMatchObject({ prompt: [{ type: 'text', text: MAIL_TEXT }] })
+    await chat.rig.send('Plot the forecast.').result
+    const first = await chat.request(PROMPT, 2)
+    expect(first.params).toMatchObject({
+      prompt: [
+        { type: 'text', text: expect.stringContaining('```openui\nroot = Card(') },
+        { type: 'text', text: 'Plot the forecast.' }
+      ]
+    })
+    await chat.rig.send('And tomorrow?').result
+    const second = await chat.request(PROMPT, 3)
+    expect(second.params).toMatchObject({ prompt: [{ type: 'text', text: 'And tomorrow?' }] })
+    await vi.waitFor(async () => {
+      const transcript = (await chat.drawn()).join('\n')
+      expect(transcript).toContain('Plot the forecast.')
+      expect(transcript).not.toContain('openui')
+    })
+    await chat.finish()
+    for (const frame of [mail, first, second]) {
+      chat.agent.reply(frame, { stopReason: 'end_turn' })
+    }
+  })
+
+  it('checks the current switch before each eligible send until guidance is delivered', async () => {
+    let enabled = false
+    const chat = await openAntigravityChat({ openUiEnabled: () => enabled })
+    expect(chat.first.params).toMatchObject({ prompt: [{ type: 'text', text: 'Keep working.' }] })
+    enabled = true
+    await chat.rig.send('Show a chart.').result
+    const second = await chat.request(PROMPT, 1)
+    expect(second.params).toMatchObject({
+      prompt: [
+        { type: 'text', text: expect.stringContaining('```openui\nroot = Card(') },
+        { type: 'text', text: 'Show a chart.' }
+      ]
+    })
+    await chat.finish()
+    chat.agent.reply(second, { stopReason: 'end_turn' })
+  })
+})
 
 describe('ACP Stop with a card open', () => {
   it('records that the turn ended for a card its Stop withdrew', async () => {

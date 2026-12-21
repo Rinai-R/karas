@@ -27,6 +27,8 @@ export type AcpTurnSend = {
   prompt: ContentBlock[]
   requestedAt: number
   adopted?: true
+  /** Only ordinary user sends may consume the session's optional prompt guidance. */
+  takeOpenUiPrompt?: () => string | undefined
   steerCommand?: () => ReturnType<AcpStructuredConnection['prompt']> | undefined
   /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
   rejectBeforeStart?: () => SubmissionRejectionFact | null

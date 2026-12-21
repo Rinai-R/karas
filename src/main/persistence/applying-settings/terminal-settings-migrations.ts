@@ -98,6 +98,7 @@ type RetiredGlobalSettings = {
   terminalScrollbackBytes?: unknown
   enableGitHubAttribution?: unknown
   showAgentsSidebar?: unknown
+  showActivityButton?: unknown
   // Older builds interpret an absent managed-server switch as off.
   experimentalManagedServers?: unknown
   // Remove legacy settings secrets now owned by the main-process credential store.
@@ -160,6 +161,7 @@ export function stripRetiredGlobalSettings(
     terminalScrollbackBytes: _legacyScrollbackBytes,
     enableGitHubAttribution: _legacyGitHubAttribution,
     showAgentsSidebar: _legacyShowAgentsSidebar,
+    showActivityButton: _retiredActivityButton,
     experimentalManagedServers: _retiredManagedServersExperiment,
     opencodeGoApiKey: _legacyOpenCodeGoApiKey,
     experimentalStructuredNativeChat: _legacyStructuredNativeChat,
@@ -181,7 +183,7 @@ export function stripRetiredGlobalSettings(
   void _legacySetupScriptLaunchMode
   void _legacyScrollbackBytes
   void _legacyGitHubAttribution
-  void _legacyShowAgentsSidebar
+  void [_legacyShowAgentsSidebar, _retiredActivityButton]
   void _retiredManagedServersExperiment
   void _legacyOpenCodeGoApiKey
   void _legacyStructuredNativeChat

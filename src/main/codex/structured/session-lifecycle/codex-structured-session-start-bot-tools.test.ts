@@ -119,6 +119,54 @@ const openedWith = (calls: Call[]) =>
   calls.filter((call) => call.method === 'thread/start' || call.method === 'thread/resume')
 
 describe('a native chat Codex start with a bot’s tools', () => {
+  it.each([true, false])(
+    'loads OpenUI without scratch writes when skill roots are accepted=%s',
+    async (accepted) => {
+      const server = codexAppServer({}, false, (method) => {
+        if (method === 'skills/extraRoots/set' && !accepted) {
+          throw new Error('roots declined')
+        }
+        return undefined
+      })
+      const file = '/cards/skills/karas-openui/SKILL.md'
+      const { start, openInput } = context(server.connection, null, {
+        visuals: {
+          skill: { pluginDir: '/cards', skillsRoot: '/cards/skills' },
+          openUi: { file }
+        },
+        linkedSkillsRoot: '/bot/skills',
+        developerInstructions: 'Bot instructions'
+      })
+      await openCodexStructuredSession(start, openInput)
+      expect(server.calls.find(({ method }) => method === 'skills/extraRoots/set')?.params).toEqual(
+        {
+          extraRoots: ['/cards/skills', '/bot/skills']
+        }
+      )
+      const [open] = openedWith(server.calls)
+      expect(open.params?.config).toEqual({
+        [NOTION_URL]: 'https://mcp.notion.com/mcp',
+        web_search: 'live'
+      })
+      if (accepted) {
+        expect(open.params?.developerInstructions).toBe('Bot instructions')
+      } else {
+        expect(open.params?.developerInstructions).toMatch(/^Bot instructions[\s\S]*```openui/)
+        expect(open.params?.developerInstructions).toContain(file)
+      }
+    }
+  )
+
+  it('adds guidance to a new thread when the OpenUI file is missing despite accepted linked skills', async () => {
+    const server = codexAppServer({})
+    const { start, openInput } = context(server.connection, null, {
+      visuals: { skill: null, openUi: { file: null } },
+      linkedSkillsRoot: '/bot/skills'
+    })
+    await openCodexStructuredSession(start, openInput)
+    expect(openedWith(server.calls)[0].params?.developerInstructions).toContain('```openui')
+  })
+
   it('leaves out a server the skill setup’s config shows Codex refusing, opening once after setup', async () => {
     const roots = Promise.withResolvers<void>()
     const server = codexAppServer(null, true, async (method) => {

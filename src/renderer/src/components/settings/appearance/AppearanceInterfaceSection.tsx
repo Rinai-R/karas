@@ -16,7 +16,6 @@ import {
   APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
   getThemeEntries,
-  getTitlebarEntries,
   getZoomEntries
 } from './appearance-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
@@ -100,7 +99,6 @@ export function AppearanceInterfaceSection({
   const themeSlotEntries = getThemeSlotSearchEntries()
   const pluginIconThemeEntry = getPluginIconThemeSearchEntry()
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
-  const titlebarEntry = getTitlebarEntries()[0]
   const zoomEntry = getZoomEntries()[0]
   const activeBase: 'dark' | 'light' =
     settings.theme === 'dark' || (settings.theme === 'system' && systemPrefersDark)
@@ -117,7 +115,6 @@ export function AppearanceInterfaceSection({
   const advancedEntries = [
     themeSlotEntries[inactiveBase],
     ...(editorThemeEntry ? [editorThemeEntry] : []),
-    ...getTitlebarEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
     ...appIconEntries
@@ -282,25 +279,11 @@ export function AppearanceInterfaceSection({
         <SettingsGroupDisclosure
           description={t(
             'settings.appearance.moreInterfaceDescription',
-            'Inactive mode theme, titlebar, menu bar, and app icon'
+            'Inactive mode theme, menu bar, and app icon'
           )}
           forceOpen={isSearching && advancedMatches}
         >
           {renderThemePair(inactiveThemeSlot, inactiveEditorSlot, false)}
-
-          <SearchableSetting
-            title={t('auto.components.settings.AppearancePane.8063dd3b6b', 'Titlebar app name')}
-            description={titlebarEntry?.description}
-            keywords={titlebarEntry?.keywords}
-          >
-            <SettingsSwitchRow
-              label={t('auto.components.settings.AppearancePane.8063dd3b6b', 'Titlebar app name')}
-              checked={settings.showTitlebarAppName}
-              onChange={() =>
-                updateSettings({ showTitlebarAppName: !settings.showTitlebarAppName })
-              }
-            />
-          </SearchableSetting>
 
           {supportsSystemTray ? (
             <SearchableSetting

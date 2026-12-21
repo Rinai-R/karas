@@ -1,0 +1,102 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -27,46 +27,5 @@
+ react = __toESM(react, 1);
+ let react_jsx_runtime = require("react/jsx-runtime");
+-//#region src/devtoolsBootstrap.ts
+-/**
+-* Auto-mounts the OpenUI Inspect widget in development.
+-*
+-* This module runs as a top-level side effect when the web entry is loaded in
+-* a browser. In production builds the whole block is dead-code-eliminated by
+-* the consumer's bundler (the NODE_ENV condition folds to false), so
+-* `@openuidev/devtools` never enters the production graph. The React Native
+-* entry (index.native.ts) never imports this module.
+-*
+-* This module is inlined into the web entry (dist/index.*), which is listed
+-* in package.json's `sideEffects` so bundlers preserve the side effect while
+-* the rest of the package stays tree-shakeable.
+-*/
+-if (process.env.NODE_ENV === "development") {
+-	const AUTO_MOUNT_FLAG = Symbol.for("openui.devtools.autoMount");
+-	const flags = globalThis;
+-	if (!flags[AUTO_MOUNT_FLAG]) {
+-		flags[AUTO_MOUNT_FLAG] = true;
+-		Promise.resolve().then(() => {
+-			if (typeof document === "undefined") return;
+-			Promise.all([
+-				import("@openuidev/devtools"),
+-				import("react"),
+-				import("react-dom/client")
+-			]).then(([{ OpenUIDevtools }, React, ReactDOMClient]) => {
+-				const attach = () => {
+-					const host = document.createElement("div");
+-					host.setAttribute("data-openui-devtools-auto-mount", "");
+-					document.body.appendChild(host);
+-					ReactDOMClient.createRoot(host).render(React.createElement(OpenUIDevtools, {
+-						version: "0",
+-						__autoMounted: true
+-					}));
+-				};
+-				if (document.body) attach();
+-				else document.addEventListener("DOMContentLoaded", attach, { once: true });
+-			}).catch(() => {});
+-		});
+-	}
+-}
+-//#endregion
++// Karas runs offline. Never bootstrap the CDN inspector.
+ //#region src/publishLibrary.ts
+ /**
+diff --git a/dist/index.mjs b/dist/index.mjs
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -3,46 +3,5 @@
+ import React, { Component, Fragment, createContext, useCallback, useContext, useEffect, useId, useInsertionEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+ import { Fragment as Fragment$1, jsx, jsxs } from "react/jsx-runtime";
+-//#region src/devtoolsBootstrap.ts
+-/**
+-* Auto-mounts the OpenUI Inspect widget in development.
+-*
+-* This module runs as a top-level side effect when the web entry is loaded in
+-* a browser. In production builds the whole block is dead-code-eliminated by
+-* the consumer's bundler (the NODE_ENV condition folds to false), so
+-* `@openuidev/devtools` never enters the production graph. The React Native
+-* entry (index.native.ts) never imports this module.
+-*
+-* This module is inlined into the web entry (dist/index.*), which is listed
+-* in package.json's `sideEffects` so bundlers preserve the side effect while
+-* the rest of the package stays tree-shakeable.
+-*/
+-if (process.env.NODE_ENV === "development") {
+-	const AUTO_MOUNT_FLAG = Symbol.for("openui.devtools.autoMount");
+-	const flags = globalThis;
+-	if (!flags[AUTO_MOUNT_FLAG]) {
+-		flags[AUTO_MOUNT_FLAG] = true;
+-		Promise.resolve().then(() => {
+-			if (typeof document === "undefined") return;
+-			Promise.all([
+-				import("@openuidev/devtools"),
+-				import("react"),
+-				import("react-dom/client")
+-			]).then(([{ OpenUIDevtools }, React, ReactDOMClient]) => {
+-				const attach = () => {
+-					const host = document.createElement("div");
+-					host.setAttribute("data-openui-devtools-auto-mount", "");
+-					document.body.appendChild(host);
+-					ReactDOMClient.createRoot(host).render(React.createElement(OpenUIDevtools, {
+-						version: "0",
+-						__autoMounted: true
+-					}));
+-				};
+-				if (document.body) attach();
+-				else document.addEventListener("DOMContentLoaded", attach, { once: true });
+-			}).catch(() => {});
+-		});
+-	}
+-}
+-//#endregion
++// Karas runs offline. Never bootstrap the CDN inspector.
+ //#region src/publishLibrary.ts
+ /**
