@@ -3,6 +3,7 @@ import type { PluginEventName } from '../manifest/plugin-manifest'
 import { PLUGIN_V1_EVENT_ALIASES } from '../contributions/plugin-event-contribution'
 import { isPluginHookName, type PluginHookName } from '../contributions/plugin-hook-contribution'
 import type { PluginHookHandler } from './plugin-worker-hooks'
+import { createWorkerTriggers, type WorkerTriggers } from './plugin-worker-triggers'
 import { PLUGIN_HOST_API_MINOR, pluginHostMethodsFor } from './plugin-host-api'
 import { PLUGIN_HOST_API_MAJOR } from './plugin-host-api-major'
 import {
@@ -44,6 +45,7 @@ export type PluginWorkerOrcaApi = {
   hooks: {
     on(event: PluginHookName, handler: PluginHookHandler): PluginDisposable
   }
+  triggers: WorkerTriggers['api']
   host: {
     call: HostCall
     /** Whether this host implements `method` for workers. */
@@ -104,6 +106,7 @@ export type PluginWorkerApiTables = {
   commands: Map<string, (args: unknown, context: { signal: AbortSignal }) => unknown>
   events: Map<string, Set<(payload: unknown) => void | Promise<void>>>
   hooks: Map<PluginHookName, Set<PluginHookHandler>>
+  triggers: WorkerTriggers
   panelRequests: Map<string, PluginPanelRequestHandler>
   dataListeners: Record<PluginDataChanged['area'], Set<DataListener>>
 }
@@ -113,6 +116,7 @@ export function createPluginWorkerApiTables(): PluginWorkerApiTables {
     commands: new Map(),
     events: new Map(),
     hooks: new Map(),
+    triggers: createWorkerTriggers(),
     panelRequests: new Map(),
     dataListeners: { storage: new Set(), settings: new Set() }
   }
@@ -190,6 +194,7 @@ export function createPluginWorkerOrcaApi(input: {
         return addTo(handlers, handler)
       }
     }),
+    triggers: tables.triggers.api,
     host: Object.freeze({
       call: (method: string, params?: unknown, options?: { signal?: AbortSignal }) =>
         hostCall(method, params, options),

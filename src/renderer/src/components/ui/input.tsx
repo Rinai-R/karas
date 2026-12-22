@@ -11,6 +11,8 @@ const inputVariants = cva('', {
       name: 'h-9.5 font-medium not-focus:text-ellipsis',
       identity:
         'h-8 border-0 bg-transparent px-0 text-xl font-semibold shadow-none md:text-xl dark:bg-transparent',
+      'identity-compact':
+        'h-6 rounded-sm border-0 bg-transparent px-0 text-settings-heading font-semibold shadow-none md:text-settings-heading dark:bg-transparent',
       code: 'font-mono text-xs md:text-xs',
       // A large centered name with an underline, for a dialog whose first job is naming something.
       heading:

@@ -1,4 +1,9 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  PLUGIN_TRIGGER_LIMIT,
+  pluginTriggerContributionSchema
+} from './plugin-trigger-contribution'
 import type { PluginCatalogType } from '../catalog/plugin-catalog-types'
 import {
   PLUGIN_COMMAND_LIMIT,
@@ -66,6 +71,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'commands',
   'events',
   'hooks',
+  'triggers',
   'languagePacks',
   'keybindings',
   'vmRecipes',
@@ -166,6 +172,18 @@ export const pluginContributesFields = {
     PLUGIN_HOOK_LIMIT,
     'Hooks the worker runs before or after Karas acts; Karas waits only on plugins that list one.',
     PLUGIN_HOOKS_SINCE
+  ),
+  triggers: lazyZodSchema(() =>
+    z
+      .array(pluginTriggerContributionSchema)
+      .max(PLUGIN_TRIGGER_LIMIT)
+      .optional()
+      .meta(
+        pluginFieldDoc(
+          'Trigger templates and their configuration fields. Only trusted workers can push or pull events. The host controls event trust and delivery.',
+          NEXT
+        )
+      )
   ),
   languagePacks: contributionList(
     pluginLanguagePackContributionSchema,
@@ -277,6 +295,8 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   events: { execution: 'trusted-worker', catalogType: null, bindsContent: false },
   // Why trusted-worker: a hook changes or refuses what Karas does, which only full access may.
   hooks: { execution: 'trusted-worker', catalogType: null, bindsContent: false },
+  // A host-scheduled template needs no worker. An executable entry still requires full access.
+  triggers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
   languagePacks: { execution: 'data', catalogType: 'interface-language', bindsContent: false },
   keybindings: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
   vmRecipes: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },

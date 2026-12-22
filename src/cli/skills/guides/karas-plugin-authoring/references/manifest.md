@@ -37,6 +37,7 @@
 - `commands` (CommandContribution[], since 1.4.160): Command palette entries. At most 256.
 - `events` (EventContribution[], since 1.4.160): Events delivered to the plugin worker. At most 5.
 - `hooks` (HookContribution[], since 1.4.248): Hooks the worker runs before or after Karas acts; Karas waits only on plugins that list one. At most 8.
+- `triggers` (object[], since 1.4.245): Trigger templates and their configuration fields. Only trusted workers can push or pull events. The host controls event trust and delivery.
 - `languagePacks` (LanguagePackContribution[], since 1.4.160): Interface translations. At most 16.
 - `keybindings` (KeybindingContribution[], since 1.4.160): Keyboard shortcuts for contributed commands. At most 256.
 - `vmRecipes` (VmRecipeContribution[], since 1.4.160): Virtual machine environment recipes. At most 64.
@@ -52,6 +53,107 @@
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Karas offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
 
 Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `connections`, `sidebarCards`.
+
+## Trigger templates (`contributes.triggers`)
+
+An enabled plugin can register up to 32 templates. Each instance keeps its own settings. Use a unique local `id` outside the `builtin:` namespace. The CLI lists the template as `<pluginId>:<id>`. Disabling or uninstalling the plugin removes its templates and stops its instances.
+
+The `examples/plugins/git-forge-demo/orca-plugin.json` manifest declares both a poller and a webhook stream. Use `execution` set to `trusted-worker` and a `main` entry for the handlers described in `references/host-api.md`.
+
+```json
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "git-forge-demo",
+  "name": "Git forge demo",
+  "version": "1.0.0",
+  "description": "Watch merge requests through a GitLab-compatible API or forward merge request webhooks to a local command.",
+  "engines": { "orca": ">=1.4.291" },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "capabilities": [{ "kind": "secrets:own" }],
+  "contributes": {
+    "commands": [{ "id": "receive-webhook", "title": "Receive a merge request webhook" }],
+    "triggers": [
+      {
+        "id": "merge-requests",
+        "title": "Git forge merge requests",
+        "source": "git-forge.merge-requests",
+        "mode": "stream",
+        "transport": "pull",
+        "intervalMs": 300000,
+        "description": "Poll a GitLab-compatible project for updated merge requests.",
+        "eventTypes": ["merge_request.updated"],
+        "configFields": [
+          {
+            "key": "baseUrl",
+            "label": "Forge URL",
+            "type": "url",
+            "required": true,
+            "defaultValue": "https://git.example.com"
+          },
+          {
+            "key": "repo",
+            "label": "Repository",
+            "type": "repo",
+            "required": true,
+            "defaultValue": "acme/service"
+          },
+          {
+            "key": "state",
+            "label": "Merge request state",
+            "type": "select",
+            "options": [
+              { "label": "All", "value": "all" },
+              { "label": "Open", "value": "opened" },
+              { "label": "Merged", "value": "merged" }
+            ],
+            "defaultValue": "all"
+          },
+          {
+            "key": "token",
+            "label": "Access token reference",
+            "description": "Name of a secret in this plugin's private store. Required for private projects.",
+            "type": "secretRef",
+            "placeholder": "forge-token"
+          }
+        ]
+      },
+      {
+        "id": "webhook",
+        "title": "Git forge webhook",
+        "source": "git-forge.webhook",
+        "mode": "stream",
+        "transport": "push",
+        "description": "Receive merge request updates forwarded to the receive-webhook command.",
+        "eventTypes": ["merge_request.updated"],
+        "configFields": [
+          {
+            "key": "repo",
+            "label": "Repository",
+            "type": "repo",
+            "required": true,
+            "defaultValue": "acme/service"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Each template requires `id`, `source`, `description` and a nonempty `eventTypes` array. `title` is optional. Omit `defaultTrusted` because plugins cannot grant themselves trust. `debounceMs` sets the quiet period for a batch and `maxWaitMs` caps the wait.
+
+- `stream` (default) accepts `transport` of `push` (default) or `pull`. Use `intervalMs` for polling.
+- `schedule` requires either `cron` or `intervalMs`. Optional `timezone` and `graceMs` control local time and late runs.
+- `loop` requires `intervalMs`, `maxRounds` and `budgetMs`. Optional `backoff` multiplies the interval.
+
+Declare up to 32 entries in `configFields`. Each needs a distinct `key` matching `^[A-Za-z][A-Za-z0-9_-]{0,63}$`, a `label` and a `type`. Avoid object prototype names. Optional `description` and `placeholder` guide input. A `defaultValue` must pass the field's validation. Set `required: true` to require a value before enabling an instance.
+
+- `string` accepts text. `url` accepts HTTP or HTTPS without embedded credentials. `repo` takes `owner/repository`. `secretRef` holds a key in the plugin’s secret store. Never put a secret value in a template or configuration.
+- `number` accepts a JSON number. `duration` takes a nonnegative integer in milliseconds. Use `validation.min` and `validation.max` for numeric bounds. `boolean` takes `true` or `false`.
+- Only `select` and `multiselect` take `options`. Supply a nonempty array of objects with a `label` and a unique string `value`. Store one value for `select` or an array of distinct values for `multiselect`.
+- `validation.minLength` and `validation.maxLength` constrain text length or the number of selected values.
 
 ## PanelContribution
 

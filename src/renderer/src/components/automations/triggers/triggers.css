@@ -1,0 +1,183 @@
+.karas-trigger-header {
+  background: color-mix(
+    in srgb,
+    var(--desktop-frame, var(--card)) calc(var(--desktop-chrome-opacity, 1) * 100%),
+    transparent
+  );
+}
+
+.karas-trigger-inspector {
+  width: min(388px, 100%);
+  flex: none;
+  background: color-mix(
+    in srgb,
+    var(--desktop-panel, var(--card)) calc(var(--karas-window-surface-opacity, 1) * 100%),
+    transparent
+  );
+}
+
+.karas-trigger-duration,
+.karas-trigger-editor
+  :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):not(
+    .border-none,
+    .border-0,
+    :focus-visible
+  ) {
+  border-color: var(--desktop-line, var(--border));
+  background: var(--desktop-field, var(--input));
+  box-shadow: none;
+}
+
+.karas-trigger-editor
+  :is([data-slot='input'], [data-slot='textarea'])[aria-invalid='true']:not(:focus-visible) {
+  border-color: var(--destructive);
+}
+
+.karas-trigger-row {
+  --trigger-indent: 28px;
+  position: relative;
+  margin-inline: -12px;
+  padding-inline: 12px;
+  border-radius: var(--radius);
+  transition: background-color 140ms ease;
+}
+
+.karas-trigger-source[data-current='true'] {
+  background: var(--desktop-selection, var(--accent));
+}
+
+.karas-trigger-run {
+  overflow-anchor: none;
+}
+
+.karas-trigger-run[data-state='open'] {
+  background: var(--desktop-wash, var(--accent));
+}
+
+.karas-trigger-row + .karas-trigger-row::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  left: calc(12px + var(--trigger-indent));
+  right: 12px;
+  height: 1px;
+  background: color-mix(in srgb, var(--desktop-line, var(--border)) 68%, transparent);
+}
+
+.karas-trigger-row:is([data-current='true'], [data-state='open'])::after,
+.karas-trigger-row:is([data-current='true'], [data-state='open']) + .karas-trigger-row::after {
+  visibility: hidden;
+}
+
+.karas-trigger-source-target,
+.karas-trigger-run-line {
+  display: grid;
+  align-items: center;
+  column-gap: calc(var(--trigger-indent) - 16px);
+}
+
+.karas-trigger-source-target {
+  min-height: 60px;
+  grid-template-columns: 16px minmax(0, 1fr) 132px 80px;
+}
+
+.karas-trigger-run-line {
+  min-height: 38px;
+  grid-template-columns: 16px minmax(132px, 29%) minmax(0, 1fr) auto 14px;
+}
+
+.karas-trigger-run-line:active,
+.karas-trigger-source-target:active {
+  transform: none;
+  scale: none;
+  translate: none;
+}
+
+.karas-trigger-chevron {
+  transition: rotate 140ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:is(.karas-trigger-inspector, .karas-trigger-run) .collapsible-height-content {
+  --collapsible-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:is(.karas-trigger-inspector, .karas-trigger-run) .collapsible-height-content[data-state='open'],
+.trigger-run-line[aria-expanded='true'] .karas-trigger-chevron {
+  animation-duration: 180ms;
+  transition-duration: 180ms;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .karas-trigger-row:not([data-current='true'], [data-state='open']):hover {
+    background: color-mix(in srgb, var(--accent) 58%, transparent);
+  }
+  .karas-trigger-row:hover::after,
+  .karas-trigger-row:hover + .karas-trigger-row::after {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .karas-trigger-editor {
+    transition:
+      opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+      translate 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    @starting-style {
+      opacity: 0.55;
+      translate: 7px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .karas-trigger-row,
+  .karas-trigger-chevron {
+    transition: none;
+  }
+}
+
+@container rail-page (width < 840px) {
+  .karas-trigger-inspector {
+    position: absolute;
+    inset: 0 0 0 auto;
+    z-index: 1;
+    background: var(--desktop-panel, var(--popover));
+    box-shadow: var(--shadow-floating);
+  }
+}
+
+@container sources (width < 40rem) {
+  .karas-trigger-row {
+    --trigger-indent: 25px;
+  }
+  .karas-trigger-source-target {
+    grid-template-columns: 16px minmax(0, 1fr) 105px 72px;
+  }
+  .karas-trigger-run-line {
+    grid-template-columns: 16px minmax(96px, 26%) minmax(0, 1fr) auto 14px;
+  }
+}
+
+@container sources (width < 32rem) {
+  .karas-trigger-row {
+    --trigger-indent: 22px;
+  }
+  .karas-trigger-source-target {
+    grid-template-columns: 16px minmax(0, 1fr) 86px 8px;
+  }
+  .karas-trigger-run-line {
+    grid-template-columns: 16px minmax(0, 1fr) auto 14px;
+    padding-block: 7px;
+  }
+  .karas-trigger-result {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+}
+
+@container sources (width < 24rem) {
+  .karas-trigger-source-target {
+    grid-template-columns: 16px minmax(0, 1fr) 8px;
+  }
+}

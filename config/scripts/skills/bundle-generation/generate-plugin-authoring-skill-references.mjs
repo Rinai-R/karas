@@ -247,6 +247,36 @@ function renderHostApi(sources, { frame, worker }) {
       ],
       ["## Worker API (`import type { OrcaWorkerApi } from 'orca/worker'`)", ''],
       [...worker.literalMembers('OrcaWorkerApi').map(bullet), ''],
+      [
+        '## Trigger streams in workers',
+        '',
+        'Register handlers in `export default function activate(orca)` for the streams in `contributes.triggers` (see `references/manifest.md`). Use the local contribution ID, such as `merge-requests`. Each enabled instance has its own `config` values and `cursor`.',
+        '',
+        ...worker.literalMembers('TriggersApi', { prefix: 'orca.triggers.' }).map(bullet),
+        ...['TriggerContext', 'TriggerPushContext', 'TriggerEvent', 'TriggerBatch'].map(
+          (name) => `- ${code(worker.typeDeclaration(name))}`
+        ),
+        '',
+        'For a GitLab or Gitea poller, register `orca.triggers.pull` with the ID of a `pull` stream. Read `config.baseUrl` and `config.repo` from the instance in the manifest example. Resume from `cursor` (initially `null`), pass `signal` to the request and return `{ cursor, events }` with the next cursor. Throw on failure so the poller can retry from the saved cursor.',
+        '',
+        'For a webhook, declare a `push` stream and register `orca.triggers.push`. Subscribe to your own verified event feed. Await `emit(event, cursor)` for each delivery and release the subscription when `signal` aborts. Both registration methods return a disposable.',
+        '',
+        'Use a declared `eventType`, a stable `dedupeKey` for retries and a `convKey` shared by events on the same thread. For example, a new revision of a merge request can produce this event.',
+        '',
+        '```json',
+        '{',
+        '  "eventType": "merge_request.updated",',
+        '  "dedupeKey": "acme/service!24/2026-01-02T03:04:05Z",',
+        '  "convKey": "acme/service!24",',
+        '  "payload": { "repo": "acme/service", "iid": 24 }',
+        '}',
+        '```',
+        '',
+        'Karas assigns the source and trust. External plugin events run in shadow mode and cannot create bot items. Keep credentials out of events, cursors and logs. For a `secretRef`, request `secrets:own` and look up the key in the worker. Verify the destination before sending credentials.',
+        '',
+        'In `examples/plugins/git-forge-demo/main.mjs`, the `merge-requests` poller calls a GitLab-compatible API. The `receive-webhook` command forwards updates to matching `webhook` instances. It does not open a public HTTP endpoint. Inspect the templates with `KARAS automations triggers templates --json` and check each instance with `KARAS automations triggers health --json`.',
+        ''
+      ],
       ['## Frame API (global `orca`, also `window.orca`, in HTML panels and custom editors)', ''],
       frame.literalMembers('OrcaFrameApi').map(bullet),
       [
@@ -347,8 +377,9 @@ function typeLabel(schema) {
   if (schema.type === 'array' && schema.items && !Array.isArray(schema.items)) {
     return `${typeLabel(schema.items)}[]`
   }
-  if (schema.anyOf) {
-    return [...new Set(schema.anyOf.map(typeLabel))].join(' | ')
+  const alternatives = schema.anyOf ?? schema.oneOf
+  if (alternatives) {
+    return [...new Set(alternatives.map(typeLabel))].join(' | ')
   }
   return Array.isArray(schema.type) ? schema.type.join(' | ') : (schema.type ?? 'any')
 }
@@ -364,6 +395,40 @@ function fieldLines(schema, pathRules, prefix = '') {
       ? [line, ...fieldLines(field, pathRules, `${prefix}${key}.`)]
       : [line]
   })
+}
+
+const forgeExample = await readFile(
+  new URL('../../../../examples/plugins/git-forge-demo/orca-plugin.json', import.meta.url),
+  'utf8'
+)
+
+function triggerManifestLines(triggers) {
+  const fields = triggers.items.oneOf[0].properties.configFields
+  return [
+    '## Trigger templates (`contributes.triggers`)',
+    '',
+    `An enabled plugin can register up to ${triggers.maxItems} templates. Each instance keeps its own settings. Use a unique local \`id\` outside the \`builtin:\` namespace. The CLI lists the template as \`<pluginId>:<id>\`. Disabling or uninstalling the plugin removes its templates and stops its instances.`,
+    '',
+    'The `examples/plugins/git-forge-demo/orca-plugin.json` manifest declares both a poller and a webhook stream. Use `execution` set to `trusted-worker` and a `main` entry for the handlers described in `references/host-api.md`.',
+    '',
+    '```json',
+    forgeExample.trimEnd(),
+    '```',
+    '',
+    'Each template requires `id`, `source`, `description` and a nonempty `eventTypes` array. `title` is optional. Omit `defaultTrusted` because plugins cannot grant themselves trust. `debounceMs` sets the quiet period for a batch and `maxWaitMs` caps the wait.',
+    '',
+    '- `stream` (default) accepts `transport` of `push` (default) or `pull`. Use `intervalMs` for polling.',
+    '- `schedule` requires either `cron` or `intervalMs`. Optional `timezone` and `graceMs` control local time and late runs.',
+    '- `loop` requires `intervalMs`, `maxRounds` and `budgetMs`. Optional `backoff` multiplies the interval.',
+    '',
+    `Declare up to ${fields.maxItems} entries in \`configFields\`. Each needs a distinct \`key\` matching ${code(fields.items.properties.key.pattern)}, a \`label\` and a \`type\`. Avoid object prototype names. Optional \`description\` and \`placeholder\` guide input. A \`defaultValue\` must pass the field's validation. Set \`required: true\` to require a value before enabling an instance.`,
+    '',
+    '- `string` accepts text. `url` accepts HTTP or HTTPS without embedded credentials. `repo` takes `owner/repository`. `secretRef` holds a key in the plugin’s secret store. Never put a secret value in a template or configuration.',
+    '- `number` accepts a JSON number. `duration` takes a nonnegative integer in milliseconds. Use `validation.min` and `validation.max` for numeric bounds. `boolean` takes `true` or `false`.',
+    '- Only `select` and `multiselect` take `options`. Supply a nonempty array of objects with a `label` and a unique string `value`. Store one value for `select` or an array of distinct values for `multiselect`.',
+    '- `validation.minLength` and `validation.maxLength` constrain text length or the number of selected values.',
+    ''
+  ]
 }
 
 function renderManifest({ schema, fieldDocs }) {
@@ -397,6 +462,7 @@ function renderManifest({ schema, fieldDocs }) {
         ''
       ],
       [`Reserved (must stay empty arrays): ${closed.map(code).join(', ')}.`, ''],
+      triggerManifestLines(contributes.properties.triggers),
       ...Object.entries(manifest.$defs ?? {}).map(([name, fragment]) => [
         `## ${name}`,
         '',

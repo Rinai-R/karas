@@ -37,7 +37,11 @@ export const sidebarPanels = {
     icon: Clock3,
     label: (t) => t('auto.components.sidebar.SidebarNav.f323383e9a', 'Triggers'),
     setting: 'showAutomationsButton',
-    open: (s) => s.openAutomationsPage()
+    open: (s) => {
+      s.openAutomationsPage()
+      s.recordAutomationsPageVisit({ page: 'triggers' })
+      s.setAutomationsPageLocationRequest({ page: 'triggers' })
+    }
   },
   artifacts: {
     kind: 'link',

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { feishuShadowEvent, isPullRequestClosed, pollGithub } from './trigger-streams'
+import { initialCheckpoint, pollTrigger } from './trigger-scheduler'
+import { builtinTriggers, triggerDefaults } from './trigger-templates'
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({ ghExecFileAsync: vi.fn() }))
 
@@ -105,6 +107,43 @@ describe('pollGithub', () => {
         payload: { repository: slug, number: 7, state: 'MERGED', updatedAt: time }
       }
     ])
+  })
+
+  it('routes selected events to the instance and advances the cursor across filtered events', async () => {
+    const template = builtinTriggers.find(({ id }) => id === 'builtin:github-stream')!
+    const state = initialCheckpoint(
+      template,
+      {
+        ...triggerDefaults(template),
+        enabled: true,
+        botId: 'bot',
+        repository: slug,
+        pluginConfig: { events: ['check'] }
+      },
+      0
+    )
+    const events: string[] = []
+    const poll = {
+      instanceId: 'trigger:checks',
+      now: () => state.next!,
+      signal,
+      emit: async (event: { source: string; eventType: string }) => {
+        events.push(`${event.source}/${event.eventType}`)
+      }
+    }
+    respond({ issues: page([]), open: page([]), closed: page([]) })
+    await pollTrigger(template, state, poll)
+    const delta = {
+      issues: page([item(1)]),
+      open: page([pullRequest('SUCCESS')]),
+      closed: page([])
+    }
+    respond(delta)
+    await pollTrigger(template, state, poll)
+    state.config.pluginConfig = { events: ['issue', 'pull_request'] }
+    respond(delta)
+    await pollTrigger(template, state, poll)
+    expect(events).toEqual(['trigger:checks/check'])
   })
 
   it('refuses to advance the cursor for partial pages or free-form check states', async () => {

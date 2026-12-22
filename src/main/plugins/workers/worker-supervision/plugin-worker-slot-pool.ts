@@ -106,10 +106,8 @@ export class PluginWorkerSlotPool {
   }
 }
 
-/** The active-worker cap, plus a separate soft cap for resident workers (hooks, status bar items),
- *  which never idle out and so would otherwise starve every other plugin of the shared one. Past
- *  the soft cap a resident worker still starts (logged once), so admission never waits on a
- *  worker that never stops. */
+/** Residents and trigger streams share a soft cap outside the regular worker pool. Even a
+ *  short poll can prevent idle reaping indefinitely if it repeats faster than the idle timeout. */
 export class PluginWorkerSlots {
   private readonly active: PluginWorkerSlotPool
   // Why unbounded: waiting here would hang refresh, disable and uninstall behind resident workers.
@@ -123,15 +121,18 @@ export class PluginWorkerSlots {
     this.active = new PluginWorkerSlotPool(maxActive)
   }
 
-  for(spec: { keepWarm?: true }, log: (level: 'warn', line: string) => void): PluginWorkerSlotPool {
-    if (!spec.keepWarm) {
+  for(
+    spec: { keepWarm?: true; triggerStream?: true },
+    log: (level: 'warn', line: string) => void
+  ): PluginWorkerSlotPool {
+    if (!spec.keepWarm && !spec.triggerStream) {
       return this.active
     }
     if (this.keepWarm.leasedCount >= this.maxKeepWarm && !this.keepWarmCapLogged) {
       this.keepWarmCapLogged = true
       log(
         'warn',
-        `more than ${this.maxKeepWarm} plugins with hooks or status bar items are running; each extra one adds a process`
+        `more than ${this.maxKeepWarm} plugins with hooks, trigger streams or status bar items are running; each extra one adds a process`
       )
     }
     return this.keepWarm

@@ -333,6 +333,7 @@ export class PluginService {
 
   async dispose(): Promise<void> {
     this.disposed = true
+    this.changeListeners.clear()
     this.housekeeping.dispose()
     this.panels.dispose()
     this.panelBridge.dispose()

@@ -1,6 +1,7 @@
 import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginHookName } from '../../../../shared/plugins/contributions/plugin-hook-contribution'
+import type { WorkerTriggerRequest } from '../../../../shared/plugins/workers/plugin-worker-triggers'
 import type {
   PluginErrorCode,
   PluginHostCallOutcome
@@ -31,6 +32,8 @@ export type PluginWorkerHostCallExecutor = (
   signal?: AbortSignal
 ) => Promise<PluginHostCallOutcome>
 
+export type PluginWorkerTriggerEmit = (event: unknown, cursor?: string) => Promise<void>
+
 export type PluginWorkerHandle = {
   /** Command ids the worker registered on activate (⊆ manifest commands). */
   commands: readonly string[]
@@ -40,6 +43,11 @@ export type PluginWorkerHandle = {
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>
   /** One hook's handlers; resolves with the worker's raw decision, which the host validates. */
   runHook(event: PluginHookName, payload: unknown, timeoutMs: number): Promise<unknown>
+  runTrigger(
+    request: WorkerTriggerRequest,
+    signal: AbortSignal,
+    emit?: PluginWorkerTriggerEmit
+  ): Promise<unknown>
   /** Fire-and-forget: the worker's `storage`/`settings` `onDidChange` listeners. */
   notifyDataChanged(change: PluginDataChanged): void
   /** Last completed work timestamp, in milliseconds, for idle reaping. */

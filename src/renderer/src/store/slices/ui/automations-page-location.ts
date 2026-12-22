@@ -7,6 +7,7 @@ export type AutomationRunPageOrigin = 'runs' | 'automation' | 'automationRuns'
 /** One Automations sub-page, as recorded in app back/forward history. */
 export type AutomationsPageLocation =
   | { page: 'list' }
+  | { page: 'triggers' }
   | { page: 'runs' }
   | { page: 'detail'; automationId: string; hostId?: ExecutionHostId }
   | { page: 'automationRuns'; automationId: string; hostId?: ExecutionHostId }
@@ -35,6 +36,7 @@ export type AutomationsPageVisitMode = 'push' | 'return'
 export function automationsPageLocationKey(location: AutomationsPageLocation): string {
   switch (location.page) {
     case 'list':
+    case 'triggers':
     case 'runs':
       return location.page
     case 'detail':

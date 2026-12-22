@@ -386,7 +386,14 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
       await expect(page.locator('[data-native-chat-root]:visible').first()).toBeVisible()
     }
   }
+  const triggerHeader = page.locator('[data-rail-page-header]')
+  await expect(triggerHeader.getByRole('heading', { name: 'Triggers', exact: true })).toBeVisible()
+  await expect(page.locator('[data-rail-page-toolbar]')).toBeHidden()
+  await triggerHeader.getByTestId('trigger-menu').click()
+  await page.getByTestId('trigger-legacy').click()
   const search = page.getByRole('textbox', { name: 'Search automations' })
+  await expect(search).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+f')
   await expect(search).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(search).not.toBeFocused()

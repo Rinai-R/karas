@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { triggerConfigFieldsSchema } from './trigger-config-fields'
+export type { TriggerConfigField } from './trigger-config-fields'
 
 export const PLUGIN_TRIGGER_LIMIT = 32
 
@@ -10,6 +12,8 @@ export const pluginTriggerContributionSchema = lazyZodSchema(() => {
     id: z.string().trim().min(1).max(512),
     source: z.string().trim().min(1).max(512),
     description: z.string().trim().min(1).max(512),
+    title: name.optional(),
+    configFields: triggerConfigFieldsSchema.optional(),
     eventTypes: z.array(name).min(1).max(64),
     defaultTrusted: z.boolean().optional(),
     debounceMs: z.number().int().min(0).max(60000).optional(),

@@ -14,6 +14,7 @@ import { customEditorTakeover } from './plugin-custom-editor-takeover'
 import { fileList } from './plugin-contribution-file-list'
 import {
   fontContributionRows,
+  panelAndTriggerRows,
   mcpServerContributionRows,
   statusBarContributionRows,
   vmRecipeContributionRows,
@@ -54,6 +55,7 @@ export type PluginContributionSource = {
   /** Coverage is known only once a pack is installed. */
   languagePacks: readonly { locale: string; coverage?: number }[]
   panels: readonly string[]
+  triggers: readonly string[]
   customEditors: readonly {
     title: string
     extensions: readonly string[]
@@ -76,6 +78,7 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   syntaxes: [],
   languagePacks: [],
   panels: [],
+  triggers: [],
   customEditors: [],
   vmRecipes: [],
   newFiles: [],
@@ -108,6 +111,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     syntaxes: contributes.syntaxes.map(titled),
     languagePacks: contributes.languagePacks,
     panels: contributes.panels.map((panel) => panel.title),
+    triggers: (contributes.triggers ?? []).map((trigger) => trigger.title ?? trigger.id),
     // An omitted priority opens files by default.
     customEditors: contributes.customEditors.map((editor) => ({
       ...editor,
@@ -149,6 +153,7 @@ export function summaryContributionSource(
     })),
     languagePacks: of('languagePacks').map((item) => ({ locale: item.name })),
     panels: of('panels').map((item) => item.name),
+    triggers: of('triggers').map((item) => item.name),
     customEditors: of('customEditors').map((item) => ({
       title: item.name,
       extensions: item.detail ? item.detail.split(', ') : [],
@@ -266,15 +271,7 @@ export function describePluginContributions(
       ...languageDetail(language.coverage, t)
     })
   }
-  for (const [index, title] of source.panels.entries()) {
-    rows.push({
-      key: `panels:${index}`,
-      kind: 'panels',
-      title,
-      detail: t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel'),
-      tone: 'default'
-    })
-  }
+  rows.push(...panelAndTriggerRows(source.panels, source.triggers, t))
   for (const [index, editor] of source.customEditors.entries()) {
     const label = t('auto.components.settings.PluginDetailSections.customEditor', 'Editor')
     const files = fileList(editor.extensions, editor.filenames)

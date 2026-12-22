@@ -32,6 +32,10 @@ const LIMITS = {
 }
 export type DurationField = keyof typeof LIMITS
 
+function isBuiltinDuration(field: string): field is DurationField {
+  return Object.hasOwn(LIMITS, field)
+}
+
 // Each unit keeps enough decimal places to recover every integer millisecond on input.
 const UNITS = {
   second: { factor: 1000, digits: 3 },
@@ -53,20 +57,27 @@ export function TriggerDurationField({
   value,
   onChange,
   disabled,
-  minimum
+  minimum,
+  maximum,
+  required = true,
+  invalid = false
 }: {
-  field: DurationField
+  field: DurationField | `plugin-${string}`
   label: string
   value: string
   onChange: (value: string) => void
   disabled: boolean
   minimum?: number
+  maximum?: number
+  required?: boolean
+  invalid?: boolean
 }): React.JSX.Element {
   const copy = useTriggerCopy()
   const id = useId()
   const [unit, setUnit] = useState(() => preferredUnit(Number(value)))
   const [editing, setEditing] = useState<string | null>(null)
   const { factor, digits } = UNITS[unit]
+  const bounds = isBuiltinDuration(field) ? LIMITS[field] : { min: 0, max: 2_147_483_647 }
   const display = (ms: number): string => (ms / factor).toFixed(digits).replace(/\.?0+$/, '')
   const toDraft = (amount: string): string =>
     amount === '' ? '' : String(Math.round(Number(amount) * factor))
@@ -78,16 +89,18 @@ export function TriggerDurationField({
       <Label variant="dialog-field" htmlFor={id}>
         {label}
       </Label>
-      <div className="flex min-w-0 gap-1.5">
+      <div className="karas-trigger-duration flex min-w-0 items-center rounded-md border border-border pl-2 focus-within:ring-2 focus-within:ring-ring/50">
         <Input
           id={id}
           data-testid={`trigger-${field}`}
           type="number"
-          className="h-8 flex-1"
-          min={display(minimum ?? LIMITS[field].min)}
-          max={display(LIMITS[field].max)}
+          surface="embedded"
+          className="h-7 min-w-0 flex-1"
+          min={display(minimum ?? bounds.min)}
+          max={display(maximum ?? bounds.max)}
           step="any"
-          required
+          required={required}
+          aria-invalid={invalid || undefined}
           value={amount}
           onChange={(event) => {
             const next = event.target.value
@@ -110,9 +123,16 @@ export function TriggerDurationField({
             aria-label={`${label} · ${copy.configUnit}`}
             size="sm"
             density="compact"
-            className="w-28 shrink-0"
+            surface="inline"
+            className="shrink-0"
           >
-            <SelectValue />
+            <SelectValue>
+              {unit === 'hour'
+                ? copy.unitHour
+                : unit === 'minute'
+                  ? copy.unitMinute
+                  : copy.unitSecond}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="second">{copy.configSeconds}</SelectItem>

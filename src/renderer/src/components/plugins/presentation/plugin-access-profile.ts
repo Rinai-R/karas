@@ -63,9 +63,7 @@ export type PluginTrust = {
 type PluginKnownPoints = ReadonlySet<PluginContributionPoint> | null
 
 export function pluginPointsFromManifest(manifest: PluginManifest): Set<PluginContributionPoint> {
-  return new Set(
-    PLUGIN_CONTRIBUTION_POINTS.filter((point) => manifest.contributes[point].length > 0)
-  )
+  return new Set(PLUGIN_CONTRIBUTION_POINTS.filter((point) => manifest.contributes[point]?.length))
 }
 
 /** Points from a catalog summary, which install checks against the manifest. */

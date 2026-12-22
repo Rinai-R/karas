@@ -16,6 +16,7 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `commands.register(commandId: string, handler: (args: unknown, context: CommandContext) => unknown)`: A string result is shown as-is in Karas; anything else as JSON.
 - `events.on(event: E, handler: (payload: PluginEvents[E]) => void | Promise<void>)`: Only events listed in the manifest's `contributes.events` arrive.
 - `hooks.on(hook: H, handler: HookHandler<H>)`: Only hooks listed in `contributes.hooks` run. Return `next(event)` to go on (with the fields the hook allows changed), a result such as `{ deny: reason }` to stop, or nothing to pass. Plugins run in turn, then Karas acts; past 2 s, or on a throw, Karas carries on as if this plugin passed and logs it.
+- `triggers: TriggersApi`
 - `host: HostApi<'worker'>`
 - `panels: PanelsApi`: This plugin's panels and custom editors.
 - `storage: StorageApi`: Same store as panels' `storage` (`storage:own`); `onDidChange` hears their writes too.
@@ -23,6 +24,36 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `secrets: SecretsApi`: `secrets:own`.
 - `grantedCapabilities: readonly string[]`: Consented capability kinds; informational, the host re-checks every call.
 - `log(message: string)`: Lands in `karas plugin logs`.
+
+## Trigger streams in workers
+
+Register handlers in `export default function activate(orca)` for the streams in `contributes.triggers` (see `references/manifest.md`). Use the local contribution ID, such as `merge-requests`. Each enabled instance has its own `config` values and `cursor`.
+
+- `orca.triggers.pull(id: string, handler: (context: TriggerContext) => TriggerBatch | Promise<TriggerBatch>)`: Polls one configured instance of a declared pull stream.
+- `orca.triggers.push(id: string, handler: (context: TriggerPushContext) => void | Promise<void>)`: Starts a declared push stream. Release its resources when context.signal aborts.
+- `TriggerContext = { instanceId: string; config: Record<string, string | number | boolean | string[]>; cursor: string | null; signal: AbortSignal }`
+- `TriggerPushContext = TriggerContext & { emit(event: TriggerEvent, cursor?: string): Promise<void> }`
+- `TriggerEvent = { eventType: string; dedupeKey: string; convKey: string; payload: Record<string, JsonValue> }`
+- `TriggerBatch = { cursor: string; events: TriggerEvent[] }`
+
+For a GitLab or Gitea poller, register `orca.triggers.pull` with the ID of a `pull` stream. Read `config.baseUrl` and `config.repo` from the instance in the manifest example. Resume from `cursor` (initially `null`), pass `signal` to the request and return `{ cursor, events }` with the next cursor. Throw on failure so the poller can retry from the saved cursor.
+
+For a webhook, declare a `push` stream and register `orca.triggers.push`. Subscribe to your own verified event feed. Await `emit(event, cursor)` for each delivery and release the subscription when `signal` aborts. Both registration methods return a disposable.
+
+Use a declared `eventType`, a stable `dedupeKey` for retries and a `convKey` shared by events on the same thread. For example, a new revision of a merge request can produce this event.
+
+```json
+{
+  "eventType": "merge_request.updated",
+  "dedupeKey": "acme/service!24/2026-01-02T03:04:05Z",
+  "convKey": "acme/service!24",
+  "payload": { "repo": "acme/service", "iid": 24 }
+}
+```
+
+Karas assigns the source and trust. External plugin events run in shadow mode and cannot create bot items. Keep credentials out of events, cursors and logs. For a `secretRef`, request `secrets:own` and look up the key in the worker. Verify the destination before sending credentials.
+
+In `examples/plugins/git-forge-demo/main.mjs`, the `merge-requests` poller calls a GitLab-compatible API. The `receive-webhook` command forwards updates to matching `webhook` instances. It does not open a public HTTP endpoint. Inspect the templates with `KARAS automations triggers templates --json` and check each instance with `KARAS automations triggers health --json`.
 
 ## Frame API (global `orca`, also `window.orca`, in HTML panels and custom editors)
 

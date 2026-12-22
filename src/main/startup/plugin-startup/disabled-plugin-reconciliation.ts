@@ -3,6 +3,7 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import { botToolsPath } from '../../bots/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
+import { runtimePluginTriggerService } from '../../runtime/construction/runtime-plugin-trigger-service'
 
 const DISABLED_MCP_SYNC_RETRY_BASE_MS = 30_000
 const DISABLED_MCP_SYNC_RETRY_MAX_MS = 15 * 60_000
@@ -13,6 +14,8 @@ export async function reconcileDisabledPluginAutomations(core: DesktopCore): Pro
   if (!runtime) {
     return
   }
+  // Lazy startup skips plugin discovery, so no prior plugin subscription may remain enabled.
+  runtimePluginTriggerService.call(runtime).setPluginDiscovery(Promise.resolve())
   const ended = runtime
     .listAutomationsForScope({})
     .automations.filter(

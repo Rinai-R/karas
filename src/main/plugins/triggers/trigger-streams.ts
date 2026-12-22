@@ -154,7 +154,9 @@ function historyWindow(previous?: Cursor['issues']) {
 export async function pollGithub(
   repository: string,
   cursor: string | null,
-  signal: AbortSignal
+  signal: AbortSignal,
+  source = 'builtin:github-stream',
+  selected?: string[]
 ): Promise<{ cursor: string; events: PluginTriggerEvent[] }> {
   const slug = repository.toLowerCase()
   const saved = cursor === null ? null : cursorSchema.parse(JSON.parse(cursor))
@@ -212,9 +214,9 @@ export async function pollGithub(
           continue
         }
         const convKey = `github:${slug}#${number}`
-        const base = { source: 'builtin:github-stream', convKey, trusted: true }
-        if (changed) {
-          const eventType = feed === 'issues' ? 'issue' : 'pull_request'
+        const base = { source, convKey, trusted: true }
+        const eventType = feed === 'issues' ? 'issue' : 'pull_request'
+        if (changed && (!selected || selected.includes(eventType))) {
           const head = feed === 'open' ? open[number].head : ''
           events.push({
             ...base,
@@ -223,7 +225,7 @@ export async function pollGithub(
             payload: { repository: slug, number, state, updatedAt }
           })
         }
-        if (checkChanged && open[number].check) {
+        if (checkChanged && open[number].check && (!selected || selected.includes('check'))) {
           const { head, check, revision } = open[number]
           events.push({
             ...base,
@@ -254,11 +256,12 @@ export async function pollGithub(
 export function feishuShadowEvent(
   messageId: string,
   chatId: string,
-  text: string
+  text: string,
+  source = 'builtin:feishu-stream'
 ): PluginTriggerEvent {
   const convKey = `feishu:${encodeURIComponent(chatId)}`
   return {
-    source: 'builtin:feishu-stream',
+    source,
     eventType: 'message',
     convKey,
     dedupeKey: `${convKey}:${encodeURIComponent(messageId)}`,

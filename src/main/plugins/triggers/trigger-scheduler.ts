@@ -1,95 +1,20 @@
-import type { TriggerPatch } from '../../../shared/automations/trigger-management'
+import { isDeepStrictEqual } from 'node:util'
+import {
+  DEFAULT_TRIGGER_PULL_INTERVAL_MS,
+  validateTriggerConfig,
+  type TriggerPatch,
+  type TriggerTemplate
+} from '../../../shared/automations/trigger-management'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
 } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
-import type {
-  PluginTriggerContribution,
-  PluginTriggerEvent
-} from '../../../shared/plugins/contributions/plugin-trigger-contribution'
+import type { PluginTriggerEvent } from '../../../shared/plugins/contributions/plugin-trigger-contribution'
 import type { TriggerCheckpoint } from './trigger-journal'
 import { isPullRequestClosed, pollGithub } from './trigger-streams'
 
-export const builtinTriggers: PluginTriggerContribution[] = [
-  {
-    id: 'builtin:schedule',
-    source: 'builtin:schedule',
-    mode: 'schedule',
-    description: 'Daily review',
-    cron: '0 9 * * *',
-    graceMs: 3600000,
-    eventTypes: ['scheduled'],
-    defaultTrusted: true
-  },
-  {
-    id: 'builtin:loop',
-    source: 'builtin:loop',
-    mode: 'loop',
-    description: 'Status watch',
-    intervalMs: 60000,
-    budgetMs: 3600000,
-    maxRounds: 12,
-    backoff: 1.5,
-    eventTypes: ['round'],
-    defaultTrusted: true
-  },
-  {
-    id: 'builtin:github-stream',
-    source: 'builtin:github-stream',
-    mode: 'stream',
-    transport: 'pull',
-    description: 'GitHub',
-    intervalMs: 300000,
-    eventTypes: ['issue', 'pull_request', 'check'],
-    debounceMs: 1000,
-    maxWaitMs: 5000,
-    defaultTrusted: true
-  },
-  {
-    id: 'builtin:feishu-stream',
-    source: 'builtin:feishu-stream',
-    mode: 'stream',
-    transport: 'push',
-    description: 'Feishu · Shadow',
-    eventTypes: ['message'],
-    debounceMs: 500,
-    maxWaitMs: 3000,
-    defaultTrusted: false
-  }
-]
-
-export function triggerDefaults(source: PluginTriggerContribution): TriggerPatch {
-  const common = {
-    enabled: false,
-    prompt: source.description,
-    debounceMs: source.debounceMs ?? 250,
-    maxWaitMs: source.maxWaitMs ?? 2000
-  }
-  switch (source.mode) {
-    case 'schedule':
-      return {
-        ...common,
-        cron: source.cron ?? null,
-        timezone: source.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-        intervalMs: source.intervalMs ?? 86400000,
-        graceMs: source.graceMs ?? 3600000
-      }
-    case 'loop':
-      return {
-        ...common,
-        intervalMs: source.intervalMs,
-        budgetMs: source.budgetMs,
-        maxRounds: source.maxRounds,
-        backoff: source.backoff ?? 1
-      }
-    case 'stream':
-    case undefined:
-      return { ...common, intervalMs: source.intervalMs }
-  }
-}
-
 export function initialCheckpoint(
-  source: PluginTriggerContribution,
+  source: TriggerTemplate,
   config: TriggerPatch,
   now: number
 ): TriggerCheckpoint {
@@ -102,7 +27,7 @@ export function initialCheckpoint(
       ? nextAutomationOccurrenceAfter(config.cron, now, now, config.timezone)
       : now + config.intervalMs!
   } else if (source.mode === 'loop') {
-    if (Boolean(config.repository) !== Boolean(config.prNumber)) {
+    if (source.id === 'builtin:loop' && Boolean(config.repository) !== Boolean(config.prNumber)) {
       throw new Error('Specify both repository and PR number for a watch')
     }
     next = now
@@ -113,6 +38,8 @@ export function initialCheckpoint(
     if (config.intervalMs! < 60000) {
       throw new Error('Poll GitHub at most once a minute')
     }
+    next = now
+  } else if (source.transport === 'pull') {
     next = now
   }
   const health = !config.enabled
@@ -133,14 +60,34 @@ export function initialCheckpoint(
 }
 
 export function configureTrigger(
-  source: PluginTriggerContribution,
+  source: TriggerTemplate,
   state: TriggerCheckpoint,
   patch: TriggerPatch,
   now: number,
   hasPull: boolean,
   knownBot: (id: string) => boolean
 ): TriggerCheckpoint {
-  const config = { ...state.config, ...patch }
+  const previous = state.config
+  const config = { ...previous, ...patch }
+  if (source.mode === 'loop' && source.id !== 'builtin:loop') {
+    if (patch.repository != null || patch.prNumber != null) {
+      throw new Error('Only builtin:loop supports --repo and --pr watches')
+    }
+    // Older versions accepted a watch but never evaluated it. Require explicit repair.
+    if (config.repository != null || config.prNumber != null) {
+      if (config.enabled) {
+        throw new Error('Clear the unsupported PR watch before enabling this plugin loop')
+      }
+      delete config.repository
+      delete config.prNumber
+    }
+  }
+  if (source.configFields || config.pluginConfig !== undefined) {
+    const validated = validateTriggerConfig(source, config.pluginConfig, !!config.enabled)
+    config.pluginConfig = isDeepStrictEqual(validated, previous.pluginConfig)
+      ? previous.pluginConfig
+      : validated
+  }
   if ((patch.botId || config.enabled) && config.botId && !knownBot(config.botId)) {
     throw new Error('Unknown Bot')
   }
@@ -152,16 +99,16 @@ export function configureTrigger(
   }
   if (
     config.enabled &&
-    source.mode === 'stream' &&
+    (source.mode === 'stream' || source.mode === undefined) &&
     source.transport === 'pull' &&
     source.id !== 'builtin:github-stream' &&
     !hasPull
   ) {
     throw new Error('No pull driver registered for this source')
   }
-  const previous = state.config
   const restart =
     config.enabled !== previous.enabled ||
+    config.pluginConfig !== previous.pluginConfig ||
     config.botId !== previous.botId ||
     config.repository !== previous.repository ||
     config.prNumber !== previous.prNumber ||
@@ -180,9 +127,15 @@ export function configureTrigger(
     return state
   }
   const changed = initialCheckpoint(source, config, now)
-  if (source.mode === 'stream' && config.repository === state.config.repository) {
+  if (
+    (source.mode === 'stream' || source.mode === undefined) &&
+    config.repository === previous.repository &&
+    (source.id === 'builtin:github-stream' || config.pluginConfig === previous.pluginConfig)
+  ) {
     changed.cursor = state.cursor
   }
+  changed.instance = state.instance
+  changed.binding = state.binding
   return changed
 }
 
@@ -208,6 +161,7 @@ export function advanceLoop(state: TriggerCheckpoint, now: number): void {
 }
 
 export type TriggerPoll = {
+  instanceId?: string
   emit: (event: PluginTriggerEvent) => Promise<void>
   signal: AbortSignal
   now: () => number
@@ -219,7 +173,7 @@ export type TriggerPoll = {
 }
 
 export async function pollTrigger(
-  source: PluginTriggerContribution,
+  source: TriggerTemplate,
   state: TriggerCheckpoint,
   poll: TriggerPoll
 ): Promise<void> {
@@ -231,10 +185,10 @@ export async function pollTrigger(
   const emit = async (key: string, payload: Record<string, unknown>): Promise<void> => {
     poll.signal.throwIfAborted()
     await poll.emit({
-      source: source.source,
+      source: poll.instanceId ?? source.source,
       eventType: source.eventTypes[0]!,
       dedupeKey: key,
-      convKey: source.id,
+      convKey: poll.instanceId ?? source.id,
       trusted: source.defaultTrusted === true,
       payload
     })
@@ -265,7 +219,7 @@ export async function pollTrigger(
     state.rounds++
     const condition =
       poll.condition ??
-      (config.repository && config.prNumber
+      (source.id === 'builtin:loop' && config.repository && config.prNumber
         ? (signal: AbortSignal) => isPullRequestClosed(config.repository!, config.prNumber!, signal)
         : null)
     const done = condition
@@ -288,13 +242,26 @@ export async function pollTrigger(
     advanceLoop(state, poll.now())
     return
   }
-  const result = await (poll.pull
-    ? poll.pull(state.cursor, poll.signal)
-    : pollGithub(config.repository!, state.cursor, poll.signal))
+  let result: { cursor: string; events: PluginTriggerEvent[] }
+  if (source.id === 'builtin:github-stream') {
+    const selected = config.pluginConfig?.events
+    result = await pollGithub(
+      config.repository!,
+      state.cursor,
+      poll.signal,
+      poll.instanceId,
+      Array.isArray(selected) ? selected : undefined
+    )
+  } else if (poll.pull) {
+    result = await poll.pull(state.cursor, poll.signal)
+  } else {
+    throw new Error('No pull driver registered for this source')
+  }
   for (const event of result.events) {
     poll.signal.throwIfAborted()
     await poll.emit(event)
   }
+  poll.signal.throwIfAborted()
   state.cursor = result.cursor
-  state.next = poll.now() + (config.intervalMs ?? 60000)
+  state.next = poll.now() + (config.intervalMs ?? DEFAULT_TRIGGER_PULL_INTERVAL_MS)
 }

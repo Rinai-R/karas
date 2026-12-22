@@ -1,0 +1,79 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "git-forge-demo",
+  "name": "Git forge demo",
+  "version": "1.0.0",
+  "description": "Watch merge requests through a GitLab-compatible API or forward merge request webhooks to a local command.",
+  "engines": { "orca": ">=1.4.291" },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "capabilities": [{ "kind": "secrets:own" }],
+  "contributes": {
+    "commands": [{ "id": "receive-webhook", "title": "Receive a merge request webhook" }],
+    "triggers": [
+      {
+        "id": "merge-requests",
+        "title": "Git forge merge requests",
+        "source": "git-forge.merge-requests",
+        "mode": "stream",
+        "transport": "pull",
+        "intervalMs": 300000,
+        "description": "Poll a GitLab-compatible project for updated merge requests.",
+        "eventTypes": ["merge_request.updated"],
+        "configFields": [
+          {
+            "key": "baseUrl",
+            "label": "Forge URL",
+            "type": "url",
+            "required": true,
+            "defaultValue": "https://git.example.com"
+          },
+          {
+            "key": "repo",
+            "label": "Repository",
+            "type": "repo",
+            "required": true,
+            "defaultValue": "acme/service"
+          },
+          {
+            "key": "state",
+            "label": "Merge request state",
+            "type": "select",
+            "options": [
+              { "label": "All", "value": "all" },
+              { "label": "Open", "value": "opened" },
+              { "label": "Merged", "value": "merged" }
+            ],
+            "defaultValue": "all"
+          },
+          {
+            "key": "token",
+            "label": "Access token reference",
+            "description": "Name of a secret in this plugin's private store. Required for private projects.",
+            "type": "secretRef",
+            "placeholder": "forge-token"
+          }
+        ]
+      },
+      {
+        "id": "webhook",
+        "title": "Git forge webhook",
+        "source": "git-forge.webhook",
+        "mode": "stream",
+        "transport": "push",
+        "description": "Receive merge request updates forwarded to the receive-webhook command.",
+        "eventTypes": ["merge_request.updated"],
+        "configFields": [
+          {
+            "key": "repo",
+            "label": "Repository",
+            "type": "repo",
+            "required": true,
+            "defaultValue": "acme/service"
+          }
+        ]
+      }
+    ]
+  }
+}
