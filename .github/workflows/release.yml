@@ -65,7 +65,7 @@ jobs:
   macos:
     needs: prepare
     if: github.event_name == 'push' || inputs.macos
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       KARAS_CLI_BUILD_COMPILER: tsrs
@@ -128,9 +128,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
       - name: Install React Native build tools
-        run: sdkmanager 'platform-tools' 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
+        shell: bash
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x $sdkmanager ]]; then
+            sdkmanager=$(find "$ANDROID_HOME/cmdline-tools" -path '*/[0-9]*/bin/sdkmanager' -perm -100 | sort -V | tail -n 1)
+          fi
+          if [[ ! -x $sdkmanager ]]; then
+            echo "No executable sdkmanager under $ANDROID_HOME/cmdline-tools" >&2
+            exit 1
+          fi
+          echo "${sdkmanager%/*}" >> "$GITHUB_PATH"
+          # yes exits on SIGPIPE when sdkmanager finishes reading licenses.
+          (set +o pipefail; yes | "$sdkmanager" --licenses >/dev/null)
+          "$sdkmanager" 'platform-tools' 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;27.1.12297006' 'cmake;3.22.1'
       - name: Generate Android project
         working-directory: mobile
         env:
