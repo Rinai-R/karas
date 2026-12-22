@@ -10,6 +10,8 @@ import type {
   TopicRecord
 } from '../../../../shared/topics/topic-schema'
 import type { Bot } from '../../../../shared/bot-types'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { makeBot } from '../automations/automations-page-fixtures'
 
 const mocks = vi.hoisted(() => ({
   getTopic: vi.fn(),
@@ -32,11 +34,11 @@ vi.mock('@/lib/topic-rpc', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { error: mocks.toastError }
+  toast: { error: mocks.toastError, warning: vi.fn(), success: vi.fn() }
 }))
 
 vi.mock('@/lib/bot-catalog', () => ({
-  useBots: () => [],
+  useHostBots: () => [],
   openBotHomeTab: mocks.openBotHomeTab,
   openBotHomeTabById: mocks.openBotHomeTabById
 }))
@@ -152,6 +154,133 @@ describe('topic-participant-utils', () => {
   })
 })
 
+describe('Topic archive Markdown', () => {
+  const topic: TopicRecord = { ...makeTopic('t1', 'Release'), status: 'archived' }
+  const members = [
+    makeMember('t1', 'human:owner', 'human'),
+    makeMember('t1', topic.ownerBotId, 'bot'),
+    makeMember('t1', 'term_build', 'worker', 'runtime:build', 'Build_worker')
+  ]
+  const bots = [makeBot({ id: topic.ownerBotId, name: 'Release team' })]
+  const archive = makeEvent('t1', 3, 'human', 'human:owner', 'summary', 'Topic archived')
+  archive.body = [
+    '# Release',
+    '## Goal',
+    'Release',
+    '## Closing note',
+    '\\## Decisions',
+    '## Decisions',
+    '- #1 Go? → #2 Yes',
+    '## Artifacts',
+    '- #2 Build · out/release\\_notes.md',
+    '## Open questions',
+    'None',
+    '## Participants',
+    '- human:owner · local\n- bot-uuid-1 · local\n- Build\\_worker · term\\_build · runtime:build'
+  ].join('\n\n')
+
+  it('formats the saved archive with readable names and no active participant markup', () => {
+    const { container } = render(
+      <TopicView topic={topic} members={members} events={[archive]} bots={bots} />
+    )
+    for (const surface of [
+      container.querySelector('[data-slot="topic-event-row"]')!,
+      screen.getByLabelText('Archived Markdown')
+    ]) {
+      expect(surface.querySelector('h1')?.textContent).toBe('Release')
+      expect([...surface.querySelectorAll('h2')].map((el) => el.textContent)).toEqual([
+        'Goal',
+        'Closing note',
+        'Decisions',
+        'Artifacts',
+        'Open questions',
+        'Participants'
+      ])
+      expect(surface.textContent).toContain('out/release_notes.md')
+      expect(surface.textContent).not.toMatch(/human:owner|bot-uuid-1|term\\?_build/)
+      const rows = [...surface.querySelectorAll('li')].map((row) => row.textContent)
+      expect(rows).toEqual(expect.arrayContaining(['You', 'Release team', 'Build_worker']))
+    }
+  })
+
+  it('hides unavailable member UUIDs and keeps archived links and images inert', () => {
+    const bot = '7f549320-9f4f-4cbf-8556-bc955579c9cd'
+    const worker = 'ef6ac188-0610-48c3-8466-398c17e04aac'
+    const roster = [makeMember('t1', bot, 'bot'), makeMember('t1', worker, 'worker')]
+    const body = archive.body.replace(
+      '\\## Decisions',
+      '![image](https://example.org) [link](https://example.org) <img src="bad">'
+    )
+    const { container } = render(
+      <TopicView topic={topic} members={roster} events={[{ ...archive, body }]} />
+    )
+    for (const surface of [
+      container.querySelector('[data-slot="topic-event-row"]')!,
+      screen.getByLabelText('Archived Markdown')
+    ]) {
+      expect(surface.querySelector('img, a')).toBeNull()
+      expect(surface.textContent).not.toContain('<img')
+      expect(surface.textContent).not.toContain(bot)
+      expect(surface.textContent).not.toContain(worker)
+      expect(surface.textContent).toContain('Bot 7f5493')
+      expect(surface.textContent).toContain('Worker ef6ac1')
+    }
+  })
+
+  it('copies escaped participant names without replacing identifiers elsewhere', () => {
+    let clipboard = ''
+    vi.stubGlobal('api', {
+      ui: {
+        writeClipboardText: async (text: string) => {
+          clipboard = text
+        }
+      }
+    })
+    try {
+      const named = makeBot({ id: topic.ownerBotId, name: '1. ![logo](https://example.org)' })
+      const body = archive.body.replace('out/', 'term\\_build/')
+      render(
+        <TopicView topic={topic} members={members} events={[{ ...archive, body }]} bots={[named]} />
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Copy Markdown' }))
+      expect(clipboard).toContain('term\\_build/release\\_notes.md')
+      expect(clipboard.split('## Participants\n\n').at(-1)).toBe(
+        '- You\n- 1\\. !\\[logo\\](https://example.org)\n- Build\\_worker'
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('leaves ordinary summaries literal even if they resemble an archive', () => {
+    const other = {
+      ...archive,
+      id: 'ordinary',
+      seq: 1,
+      body: '# Report\n\n![x](https://example.org)'
+    }
+    const { container, rerender } = render(
+      <TopicView topic={{ ...topic, status: 'active' }} members={members} events={[archive]} />
+    )
+    expect(container.querySelector('h1')).toBeNull()
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[other, archive]} bots={bots} />)
+    const first = container.querySelector('[data-slot="topic-event-row"]')!
+    expect(first.textContent).toContain(other.body)
+    expect(first.querySelector('h1, img')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[other]} />)
+    expect(container.querySelector('[data-slot="topic-event-row"]')?.textContent).toContain(
+      other.body
+    )
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[{ ...archive, kind: 'note' }]} />)
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[]} />)
+    expect(screen.getByText('This topic was archived with no posts.')).toBeTruthy()
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
+  })
+})
+
 describe('TopicView narrow drawer and scroll behavior', () => {
   it('opens overview as an overlay drawer on narrow panes (<768px) when toggled', () => {
     const originalClientWidth = Object.getOwnPropertyDescriptor(
@@ -215,7 +344,7 @@ describe('TopicView narrow drawer and scroll behavior', () => {
 })
 
 describe('TopicPaneContainer state and error handling', () => {
-  it('shows error toast and preserves draft on failed post, and counts real wakesSpent on success', async () => {
+  it('keeps a rejected draft and uses the refreshed budget including concurrent wakes on success', async () => {
     const topic = makeTopic('t1', 'Release 1.5')
     const members = [
       makeMember('t1', 'human:owner', 'human'),
@@ -231,8 +360,10 @@ describe('TopicPaneContainer state and error handling', () => {
       members: [],
       waitingOnYou: []
     }
-    mocks.getTopic.mockResolvedValue(detail)
-    mocks.readTopicEvents.mockResolvedValue([])
+    mocks.getTopic
+      .mockResolvedValueOnce(detail)
+      .mockResolvedValue({ topic: { ...topic, wakesSpent: 3 }, members })
+    mocks.readTopicEvents.mockResolvedValueOnce([])
     mocks.getTopicDigest.mockResolvedValue(digest)
     mocks.postTopicEvent.mockRejectedValueOnce(new Error('Question already decided'))
 
@@ -252,11 +383,84 @@ describe('TopicPaneContainer state and error handling', () => {
       ],
       paused: false
     }
+    mocks.readTopicEvents.mockResolvedValue([postResult.event])
     mocks.postTopicEvent.mockResolvedValueOnce(postResult)
     fireEvent.click(screen.getByLabelText('Send'))
 
     await waitFor(() => expect(box.value).toBe(''))
-    expect(screen.getByText('Wakes 2/60')).toBeTruthy()
+    expect(screen.getByText('Wakes 3/60')).toBeTruthy()
+  })
+
+  it('does not roll pending wakes or a new item status back when a pre-post item refresh finishes late', async () => {
+    const topic = { ...makeTopic('t1', 'Release'), itemUid: 'job' }
+    const member = makeMember('t1', 'bot-uuid-1', 'bot', 'local', 'Lead')
+    const item = { uid: 'job', number: 7, title: 'Verify release', status: 'planned' }
+    const old = { topic, members: [member], item }
+    const late = Promise.withResolvers<TopicGetResult>()
+    const sent = makeEvent('t1', 2, 'human', 'human:owner', 'note', 'Proceed')
+    sent.mentions = [member.participantId]
+    const reply = makeEvent('t1', 1, 'bot', member.participantId, 'note', 'Ready')
+    mocks.getTopic
+      .mockResolvedValueOnce(old)
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValue({
+        topic,
+        members: [{ ...member, pendingWake: { reason: 'offline', seq: 2 } }],
+        item: { ...item, status: 'working' }
+      })
+    mocks.getTopicDigest.mockResolvedValue(null)
+    mocks.readTopicEvents
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([reply, sent])
+    mocks.postTopicEvent.mockResolvedValueOnce({ event: sent, wakes: [], paused: false })
+    const { container } = render(<TopicPaneContainer topicId="t1" />)
+    const box = await screen.findByLabelText<HTMLTextAreaElement>('Topic message')
+    act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'], botIds: [topic.ownerBotId] }))
+    fireEvent.keyDown(box, { key: '@' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.change(box, { target: { value: 'Proceed' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(box.value).toBe(''))
+    await act(async () => late.resolve(old))
+    expect(
+      container.querySelector('[data-slot="topic-item"] [data-status]')?.getAttribute('data-status')
+    ).toBe('working')
+    expect(screen.getByLabelText('Retry wake for Lead')).toBeTruthy()
+    expect(screen.getByText('Ready')).toBeTruthy()
+    expect(screen.getByText('Proceed')).toBeTruthy()
+  })
+
+  it('keeps a committed post when reading fails and recovers skipped events without clearing the next draft', async () => {
+    const topic = makeTopic('t1', 'Release')
+    const earlier = makeEvent('t1', 1, 'bot', 'bot-uuid-1', 'note', 'Tests passed')
+    const sent = makeEvent('t1', 2, 'human', 'human:owner', 'note', 'Deploy')
+    mocks.getTopic.mockResolvedValue({ topic, members: [] })
+    mocks.getTopicDigest.mockResolvedValue(null)
+    mocks.readTopicEvents
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('Read interrupted'))
+      .mockImplementation(({ sinceSeq }: { sinceSeq: number }) =>
+        Promise.resolve([earlier, sent].filter((event) => event.seq > sinceSeq))
+      )
+    mocks.postTopicEvent.mockResolvedValueOnce({
+      event: sent,
+      wakes: [],
+      paused: false,
+      itemSyncError: 'Sync delayed'
+    })
+    render(<TopicPaneContainer topicId="t1" />)
+    const box = await screen.findByLabelText<HTMLTextAreaElement>('Topic message')
+    fireEvent.change(box, { target: { value: 'Deploy' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await screen.findByRole('alert')
+    expect(screen.getByText('Deploy')).toBeTruthy()
+    expect(box.value).toBe('')
+    fireEvent.change(box, { target: { value: 'Check metrics' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
+    expect(await screen.findByText('Tests passed')).toBeTruthy()
+    expect(screen.getAllByText('Deploy')).toHaveLength(1)
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Topic message').value).toBe('Check metrics')
   })
 
   it('ignores stale load results and resets resolvingQuestion/draft when switching topicId', async () => {

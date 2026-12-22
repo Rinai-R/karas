@@ -34731,5 +34731,54 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "topics": {
+    "muted": "Muted",
+    "artifactPaths": "Artifact paths",
+    "artifactHint": "Artifact paths, one per line",
+    "requestWake": "Request wake for {{names}}",
+    "item": {
+      "link": "Link existing item",
+      "search": "Search by number or title…",
+      "retryClosed": "Retry loading closed items",
+      "moreClosed": "Load more closed items",
+      "title": "Item",
+      "open": "Open item {{number}}",
+      "unavailable": "Linked item unavailable",
+      "unlinkLabel": "Unlink item",
+      "unlink": "Unlink",
+      "create": "Create item",
+      "queued": "Post saved. Item progress will sync with the next decision or artifact."
+    },
+    "mentionMember": "Mention a topic member",
+    "mutedHint": "Muted members won’t wake",
+    "closeMentions": "Close mention picker",
+    "readOnly": "Read-only",
+    "selected": "Selected",
+    "mentions": "Mentions",
+    "archive": {
+      "title": "Archive",
+      "copied": "Markdown copied",
+      "copyFailed": "Could not copy Markdown",
+      "copy": "Copy Markdown",
+      "preview": "Archived Markdown"
+    },
+    "unmuteMember": "Unmute {{name}}",
+    "muteMember": "Mute {{name}}",
+    "unmute": "Unmute",
+    "mute": "Mute",
+    "pendingOffline": "Offline · Wake pending for #{{seq}}",
+    "pendingUnreachable": "Unreachable · Wake pending for #{{seq}}",
+    "retryWake": "Retry wake for {{name}}",
+    "updateFailed": "Failed to update topic",
+    "retryRefresh": "Retry refresh",
+    "wake": {
+      "offline": "The member is offline. Retry when they reconnect.",
+      "unreachable": "Could not reach the member. The wake is still pending.",
+      "muted": "The member is muted.",
+      "paused": "Post a message to resume wakes.",
+      "archived": "This topic has been archived.",
+      "disabled": "This member cannot be woken."
+    }
   }
 }

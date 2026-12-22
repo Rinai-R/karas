@@ -43,10 +43,13 @@ export function withTopicStatusbar(
     plan: async (sessionId, message, held, clientMessageId) =>
       withNote(
         (await own?.plan(sessionId, message, held, clientMessageId)) ?? null,
-        noteFor(sessionId)
+        await noteFor(sessionId)
       ),
     launchUpdate: async (sessionId, message, held) =>
-      withNote((await own?.launchUpdate?.(sessionId, message, held)) ?? null, noteFor(sessionId)),
+      withNote(
+        (await own?.launchUpdate?.(sessionId, message, held)) ?? null,
+        await noteFor(sessionId)
+      ),
     handedOver: (sessionId, message) => {
       own?.handedOver?.(sessionId, message)
       // Only a person's words start a turn of theirs; mail and reports do not.

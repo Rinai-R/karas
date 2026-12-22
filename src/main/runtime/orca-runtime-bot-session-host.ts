@@ -22,7 +22,6 @@ import {
 import type { BotWorkspacePlace } from '../../shared/bots/bot-spawned-agent-mute'
 import { listeningClients } from './orchestration/federation/client-asks/client-ask-listeners'
 import { OrcaRuntimeWithBots } from './orca-runtime-bots'
-import { TopicStore } from '../topics/topic-store'
 import { TopicStatusbar } from '../topics/topic-statusbar'
 import { withTopicStatusbar } from '../topics/topic-turn-context'
 import { installTopicHookContext } from '../topics/topic-hook-context'
@@ -42,7 +41,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   /** What each agent has not been told of its Topics. */
   readonly topicStatusbar = new TopicStatusbar(() => {
     const db = this.getOrchestrationDbIfAvailable()
-    return db ? new TopicStore(db.db) : null
+    return db ? this.getTopicStore(db) : null
   })
 
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithBots>) {

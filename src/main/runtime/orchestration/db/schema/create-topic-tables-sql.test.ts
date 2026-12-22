@@ -42,7 +42,8 @@ it('upgrades an earlier build’s Topics so their owner bot and the person can p
   expect(store.getTopic('topic_old')).toMatchObject({ wakesSpent: 0, wakesPaused: false })
   expect(store.getMember('topic_old', 'bot-lead')).toMatchObject({
     participantKind: 'bot',
-    wakeable: true
+    wakeable: true,
+    notificationMode: 'mentions'
   })
   expect(store.getMember('topic_old', 'human:owner')).toMatchObject({
     participantKind: 'human',
@@ -51,4 +52,11 @@ it('upgrades an earlier build’s Topics so their owner bot and the person can p
   const post = { topicId: 'topic_old', kind: 'note' as const, digest: 'still here', body: '' }
   expect(store.postEvent(post, { kind: 'bot', id: 'bot-lead' }).inserted).toBe(true)
   expect(store.postEvent(post, { kind: 'human', id: 'human:owner' }).inserted).toBe(true)
+  store.setNotificationMode({
+    topicId: 'topic_old',
+    participantId: 'bot-lead',
+    notificationMode: 'muted'
+  })
+  createTopicTables(db)
+  expect(store.getMember('topic_old', 'bot-lead')?.notificationMode).toBe('muted')
 })

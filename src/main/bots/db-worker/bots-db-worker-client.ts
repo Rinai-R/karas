@@ -12,6 +12,8 @@ import type {
 } from '../../worker-threads/worker-thread-transport'
 import { BOT_ITEM_ERROR_CODES, type BotItemErrorCode } from '../../../shared/bots/bot-items'
 import { BotItemError } from '../bot-item-error'
+import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
+import { remoteTopics, type TopicRemote } from '../../topics/topic-ops'
 import { BOT_ITEMS_OPS, type BotItemsCallWrap, type BotItemsRemote } from '../bot-items-ops'
 import { BOT_WORK_OPS, type BotWorkRemote } from '../bot-work-ops'
 import type {
@@ -89,6 +91,9 @@ export class BotsDbWorkerClient {
     if (store === 'items' && isItemErrorCode(response.code)) {
       throw new BotItemError(response.code, response.error, response.data)
     }
+    if (store === 'topics' && response.code) {
+      throw new OrchestrationError(response.code, response.error, response.data)
+    }
     throw new Error(response.error)
   }
 
@@ -111,6 +116,19 @@ export class BotsDbWorkerClient {
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each op forwards its own arguments to the store method of that name, whose return value the worker answers unchanged.
     return remote as unknown as BotWorkRemote
+  }
+
+  // A connection shares one wake window across all calls, including worker restarts.
+  private readonly topicStores = new WeakMap<object, TopicRemote>()
+
+  topics(connection: { readonly dbPath: string }): TopicRemote {
+    let topics = this.topicStores.get(connection)
+    if (!topics) {
+      const { dbPath } = connection
+      topics = remoteTopics((op, args) => this.call('topics', dbPath, op, args))
+      this.topicStores.set(connection, topics)
+    }
+    return topics
   }
 
   dispose(): void {

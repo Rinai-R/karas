@@ -76,7 +76,6 @@ describe('TopicComposer', () => {
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(onSubmit).not.toHaveBeenCalled()
     expect(screen.queryByRole('listbox')).toBeNull()
-    expect(screen.getByText('Will wake Linux E2E')).toBeTruthy()
 
     fireEvent.change(box, { target: { value: 'Rerun on X11' } })
     fireEvent.keyDown(box, { key: 'Enter' })
@@ -122,7 +121,7 @@ describe('TopicComposer', () => {
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1))
     expect(box.value).toBe('Pin X11 for 1.5')
-    expect(screen.getByText('Will wake Release Lead')).toBeTruthy()
+    expect(screen.getByText('@Release Lead')).toBeTruthy()
     expect(onClearResolving).not.toHaveBeenCalled()
   })
 })

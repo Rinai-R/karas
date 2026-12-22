@@ -87,7 +87,7 @@ class OrchestrationDbCore {
   /** In-memory listeners woken when `orchestration.brief` stamps `brief_fetched_at`. */
   readonly briefFetchedListeners = new Map<string, Set<(fetchedAt: string) => void>>()
 
-  constructor(dbPath: (string & {}) | ':memory:') {
+  constructor(readonly dbPath: (string & {}) | ':memory:') {
     try {
       this.open(dbPath)
     } catch (error) {

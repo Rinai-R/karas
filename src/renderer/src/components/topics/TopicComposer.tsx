@@ -2,6 +2,8 @@ import { useMemo, useRef, useState } from 'react'
 import type { JSX, KeyboardEvent } from 'react'
 import { ArrowUp, AtSign, BellOff, Loader2, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { Textarea } from '@/components/ui/textarea'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   TopicEventKind,
   TopicMemberRecord,
@@ -14,6 +16,7 @@ export type TopicComposerSubmitPayload = {
   digest: string
   body: string
   mentions: string[]
+  artifacts?: string[]
   resolvesSeq?: number
 }
 
@@ -76,8 +79,10 @@ export function TopicComposer({
   placeholder,
   className
 }: TopicComposerProps): JSX.Element {
+  const t = useTranslate()
   const [kind, setKind] = useState<TopicEventKind>('note')
   const [text, setText] = useState('')
+  const [artifactPaths, setArtifactPaths] = useState('')
   const [selectedMentions, setSelectedMentions] = useState<string[]>([])
   const [mentionPickerOpen, setMentionPickerOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
@@ -133,11 +138,19 @@ export function TopicComposer({
     if (!digest) {
       return
     }
+    const artifacts =
+      effectiveKind === 'artifact'
+        ? artifactPaths
+            .split(/\r?\n/)
+            .map((path) => path.trim())
+            .filter(Boolean)
+        : []
     const payload: TopicComposerSubmitPayload = {
       kind: effectiveKind,
       digest,
       body,
       mentions: activeMentions,
+      ...(artifacts.length ? { artifacts } : {}),
       ...(resolvingQuestion ? { resolvesSeq: resolvingQuestion.seq } : {})
     }
     try {
@@ -146,6 +159,7 @@ export function TopicComposer({
         return
       }
       setText('')
+      setArtifactPaths('')
       setSelectedMentions([])
       setMentionPickerOpen(false)
       if (resolvingQuestion) {
@@ -215,15 +229,17 @@ export function TopicComposer({
   }
 
   const wakeNames = useMemo(() => {
-    const byId = new Map(nonHumanMembers.map((m) => [m.participantId, resolveName(m)]))
-    return activeMentions.map((id) => byId.get(id) ?? id)
-  }, [activeMentions, nonHumanMembers, resolveName])
+    return wakeableMembers
+      .filter(
+        (member) =>
+          member.notificationMode !== 'muted' && activeMentions.includes(member.participantId)
+      )
+      .map(resolveName)
+  }, [activeMentions, wakeableMembers, resolveName])
 
   const effectivePlaceholder =
     placeholder ??
-    (wakesPaused
-      ? 'Post a message to resume wakes…'
-      : 'Write a message… @mention someone to wake them')
+    (wakesPaused ? 'Post a message to resume wakes…' : 'Write a message… Use @ to mention a member')
 
   return (
     <div
@@ -271,7 +287,10 @@ export function TopicComposer({
                   onClick={() => member && toggleMention(member)}
                   className="inline-flex items-center gap-1 rounded-full border border-agent-working/35 bg-agent-working/15 px-2 py-0.5 text-2xs font-medium text-agent-working-text transition-colors hover:bg-agent-working/25"
                 >
-                  <span>@{label}</span>
+                  <span>
+                    @{label}
+                    {member?.notificationMode === 'muted' ? ` · ${t('topics.muted', 'Muted')}` : ''}
+                  </span>
                   <X className="size-2.5" aria-hidden="true" />
                 </button>
               )
@@ -291,6 +310,18 @@ export function TopicComposer({
           className="max-h-40 min-h-11 w-full resize-none bg-transparent text-sm leading-5 text-foreground outline-none placeholder:text-muted-foreground/70 disabled:opacity-50"
         />
 
+        {effectiveKind === 'artifact' ? (
+          <Textarea
+            variant="code"
+            rows={2}
+            aria-label={t('topics.artifactPaths', 'Artifact paths')}
+            placeholder={t('topics.artifactHint', 'Artifact paths, one per line')}
+            value={artifactPaths}
+            onChange={(event) => setArtifactPaths(event.target.value)}
+            disabled={isDisabled}
+            className="max-h-32 min-h-11 resize-none"
+          />
+        ) : null}
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <div className="flex items-center gap-0.5" role="group" aria-label="Event kind">
             {COMPOSER_KIND_CHOICES.map((option) => {
@@ -333,7 +364,7 @@ export function TopicComposer({
             aria-label="Toggle mention picker"
           >
             <AtSign className="size-3" aria-hidden="true" />
-            <span>Wake</span>
+            <span>Mention</span>
           </button>
 
           <span
@@ -346,7 +377,11 @@ export function TopicComposer({
             {wakeNames.length > 0 ? (
               <>
                 <Zap className="size-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">Will wake {wakeNames.join(', ')}</span>
+                <span className="truncate">
+                  {t('topics.requestWake', 'Request wake for {{names}}', {
+                    names: wakeNames.join(', ')
+                  })}
+                </span>
               </>
             ) : (
               <>

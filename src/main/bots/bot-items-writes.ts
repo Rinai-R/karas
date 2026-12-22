@@ -42,7 +42,8 @@ export class BotItemsWrites extends BotItemsEdits {
     commentText: string,
     actor: BotItemBotActor,
     images: readonly BotItemCommentImage[] = [],
-    now = Date.now()
+    now = Date.now(),
+    expectedCurrentOwner?: string
   ): BotItemWriteOutcome {
     assertBotItemText('text', commentText)
     if (!commentText.trim() && images.length === 0) {
@@ -53,11 +54,10 @@ export class BotItemsWrites extends BotItemsEdits {
       const maker = actor.botId !== item.ownerBotId && actor.botId === item.madeBy?.botId
       // The bot that made it with `--for` comments too, through its caller's bot request, which is
       // the comment's mail.
-      if (actor.botId !== item.ownerBotId && !maker) {
-        throw new BotItemError(
-          'not_owner',
-          `Item ${item.number} belongs to another bot. Read it, or ask its bot.`
-        )
+      const moved = expectedCurrentOwner !== undefined && item.ownerBotId !== expectedCurrentOwner
+      if (moved || (actor.botId !== item.ownerBotId && !maker)) {
+        const message = `Item ${item.number} belongs to another bot. Read it, or ask its bot.`
+        throw new BotItemError('not_owner', message)
       }
       const mail = !maker && mailsItemChat(item, actor)
       const data = { text: commentText, ...(images.length > 0 ? { images } : {}) }

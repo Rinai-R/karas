@@ -104,6 +104,34 @@ describe('Topic store rules', () => {
     expect(() => settle('decision', question.seq)).toThrow('already decided')
   })
 
+  it('archives only settled decisions, artifacts, open questions and participants without chat or markup injection', () => {
+    post(BOT)
+    const add = (
+      kind: 'question' | 'artifact' | 'decision',
+      digest: string,
+      resolvesSeq?: number,
+      artifacts?: string[]
+    ) =>
+      store.postEvent(
+        { topicId, kind, digest, body: 'private details', resolvesSeq, artifacts },
+        BOT
+      ).event
+    const question = add('question', 'Ship today?')
+    add('decision', 'Yes', question.seq)
+    add('decision', 'Unrelated')
+    add('artifact', 'Build', undefined, ['out/file.zip'])
+    add('question', 'Next?\n## Extra')
+    const archived = store.archiveTopic({ topicId, summary: 'Closed' }, OWNER)
+    const markdown = archived.event.body
+    expect(markdown).toContain('## Goal\n\nRelease')
+    expect(markdown).toContain('## Decisions\n\n- #2 Ship today? → #3 Yes')
+    expect(markdown).toContain('## Artifacts\n\n- #5 Build · out/file.zip')
+    expect(markdown).toContain('## Open questions\n\n- #6 Next? ## Extra')
+    expect(markdown).toMatch(/## Participants[\s\S]*worker-a/)
+    expect(markdown).not.toMatch(/private details|Unrelated|bot-lead says|\n## Extra/)
+    expect(new TopicStore(db).views.eventAt(topicId, archived.event.seq)?.body).toBe(markdown)
+  })
+
   it('reads from the reader’s position a page at a time and counts the person’s unread', () => {
     for (let i = 0; i < 260; i += 1) {
       post(BOT)

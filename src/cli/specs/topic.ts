@@ -43,6 +43,20 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['topicId']
   },
   {
+    path: ['topic', 'notifications'],
+    summary: 'Change a member’s Topic notifications',
+    usage: 'karas topic notifications <topicId> --participant <id> --mode mentions|muted [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'participant', 'mode'],
+    positionalArgs: ['topicId']
+  },
+  {
+    path: ['topic', 'retry-wake'],
+    summary: 'Retry the oldest pending wake for a member',
+    usage: 'karas topic retry-wake <topicId> --participant <id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'participant'],
+    positionalArgs: ['topicId']
+  },
+  {
     path: ['topic', 'post'],
     summary: 'Post to a Topic as the calling session; only members named in --mentions are woken',
     usage:
@@ -69,7 +83,7 @@ export const TOPIC_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['topic', 'archive'],
     summary: 'Archive a Topic with a closing summary',
-    usage: 'karas topic archive <topicId> --summary <text> [--json]',
+    usage: 'karas topic archive <topicId> [--summary <text>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'topicId', 'summary'],
     positionalArgs: ['topicId']
   }

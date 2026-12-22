@@ -1282,11 +1282,14 @@ import {
   TopicCreateParams,
   TopicDigestParams,
   TopicGetParams,
+  TopicItemLinkParams,
   TopicListParams,
   TopicMemberAddParams,
+  TopicNotificationParams,
   TopicPostParams,
   TopicReadParams,
-  TopicStatusParams
+  TopicStatusParams,
+  TopicWakeRetryParams
 } from '../topics/topic-schema'
 import { NetworkPortForwardAttachParams } from '../workspace/ports/port-forward-loopback-host'
 
@@ -2576,11 +2579,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'topic.create': TopicCreateParams,
   'topic.digest': TopicDigestParams,
   'topic.get': TopicGetParams,
+  'topic.item.link': TopicItemLinkParams,
   'topic.list': TopicListParams,
   'topic.members.add': TopicMemberAddParams,
+  'topic.members.notifications': TopicNotificationParams,
   'topic.post': TopicPostParams,
   'topic.read': TopicReadParams,
   'topic.status': TopicStatusParams,
+  'topic.wakes.retry': TopicWakeRetryParams,
   'ui.get': null,
   'ui.getJiraQuickFilters': null,
   'ui.getJiraSavedFilters': null,

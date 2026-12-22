@@ -7,16 +7,19 @@ import {
   TOPIC_OWNER_PARTICIPANT_ID,
   type TopicDigest,
   type TopicEventRecord,
+  type TopicLinkedItem,
   type TopicMemberRecord,
   type TopicOpenQuestion,
   type TopicParticipantKind,
   type TopicRecord
 } from '../../../../shared/topics/topic-schema'
 import type { Bot } from '../../../../shared/bot-types'
+import { topicArchiveForReader } from '../../../../shared/topics/topic-archive-markdown'
 import { TopicBubbleRow } from './TopicBubbleRow'
 import { TopicComposer, type TopicComposerSubmitPayload } from './TopicComposer'
 import { TopicHeader } from './TopicHeader'
 import { TopicOverviewPanel } from './TopicOverviewPanel'
+import type { TopicOverviewAction } from './topic-pane-data'
 import { TopicPausedNotice } from './TopicPausedNotice'
 import { resolveTopicParticipantName } from './topic-participant-utils'
 import { useTopicNarrowPane } from './use-topic-narrow-pane'
@@ -32,7 +35,10 @@ export type TopicViewProps = {
   onPostEvent?: (payload: TopicComposerSubmitPayload) => boolean | void | Promise<boolean | void>
   onArchiveTopic?: (topicId: string) => void | Promise<void>
   onOpenItem?: (itemUid: string) => void
-  onOpenMember?: (member: TopicMemberRecord) => void
+  item?: TopicLinkedItem
+  onOverviewAction?: (action: TopicOverviewAction) => void
+  pendingAction?: TopicOverviewAction | null
+  onOpenMember?: (member: TopicMemberRecord, displayName: string) => void
   submitting?: boolean
   archiving?: boolean
   className?: string
@@ -48,6 +54,9 @@ export function TopicView({
   onPostEvent,
   onArchiveTopic,
   onOpenItem,
+  item,
+  onOverviewAction,
+  pendingAction = null,
   onOpenMember,
   submitting = false,
   archiving = false,
@@ -152,6 +161,13 @@ export function TopicView({
   }, [isNarrow])
 
   const isArchived = topic.status === 'archived'
+  const archiveMarkdown = useMemo(
+    () =>
+      isArchived && latestEvent?.kind === 'summary'
+        ? topicArchiveForReader(latestEvent.body, members.map(resolveMemberName))
+        : undefined,
+    [isArchived, latestEvent, members, resolveMemberName]
+  )
   const ownerBotName = resolveName(topic.ownerBotId, 'bot')
   const nonHumanMembers = useMemo(
     () => members.filter((member) => member.participantKind !== 'human'),
@@ -162,6 +178,45 @@ export function TopicView({
     [nonHumanMembers]
   )
   const topQuestion = !isArchived ? (openQuestions[0] ?? null) : null
+  const busy = submitting || archiving || !!pendingAction
+  const overview = overviewVisible ? (
+    <TopicOverviewPanel
+      topic={topic}
+      item={item}
+      owner={botsById.get(topic.ownerBotId)}
+      members={members}
+      events={events}
+      archiveMarkdown={archiveMarkdown}
+      digest={digest}
+      resolveName={resolveName}
+      busy={busy}
+      pendingAction={pendingAction}
+      onAction={isArchived ? undefined : onOverviewAction}
+      onReplyQuestion={
+        isArchived
+          ? undefined
+          : (question) => {
+              setResolvingQuestion(question)
+              setNarrowDrawerOpen(false)
+            }
+      }
+      onOpenMember={
+        onOpenMember &&
+        ((member) => {
+          setNarrowDrawerOpen(false)
+          onOpenMember(member, resolveMemberName(member))
+        })
+      }
+      onOpenItem={
+        onOpenItem &&
+        ((uid) => {
+          setNarrowDrawerOpen(false)
+          onOpenItem(uid)
+        })
+      }
+      className={isNarrow ? 'max-w-full bg-background/95 shadow-floating' : undefined}
+    />
+  ) : null
 
   return (
     <section
@@ -183,8 +238,9 @@ export function TopicView({
           archiving={archiving}
           overviewVisible={overviewVisible}
           onToggleOverview={toggleOverview}
-          onArchiveTopic={onArchiveTopic}
-          onOpenItem={onOpenItem}
+          onArchiveTopic={busy ? undefined : onArchiveTopic}
+          item={item}
+          onOpenItem={item ? onOpenItem : undefined}
         />
 
         {topQuestion ? (
@@ -235,7 +291,7 @@ export function TopicView({
               <p className="max-w-xs text-xs text-muted-foreground">
                 {isArchived
                   ? 'This topic was archived with no posts.'
-                  : 'Share conclusions, open questions, decisions, or artifacts here. @mention a member to wake it.'}
+                  : 'Share conclusions, open questions, decisions, or artifacts here. Use @ to mention a member.'}
               </p>
             </div>
           ) : (
@@ -251,6 +307,7 @@ export function TopicView({
                   <TopicBubbleRow
                     key={event.id}
                     event={event}
+                    archiveMarkdown={event === latestEvent ? archiveMarkdown : undefined}
                     memberById={memberById}
                     eventBySeq={eventBySeq}
                     resolveName={resolveName}
@@ -278,22 +335,12 @@ export function TopicView({
             wakesPaused={topic.wakesPaused}
             onSubmit={onPostEvent}
             submitting={submitting}
+            disabled={busy}
           />
         )}
       </div>
 
-      {overviewVisible && !isNarrow ? (
-        <TopicOverviewPanel
-          members={members}
-          events={events}
-          digest={digest}
-          resolveName={resolveName}
-          onReplyQuestion={!isArchived ? (q) => setResolvingQuestion(q) : undefined}
-          onOpenMember={onOpenMember}
-        />
-      ) : null}
-
-      {overviewVisible && isNarrow ? (
+      {overview && isNarrow ? (
         <div
           data-slot="topic-overview-drawer"
           className="absolute inset-0 z-30 flex justify-end bg-background/55 backdrop-blur-xs"
@@ -303,27 +350,11 @@ export function TopicView({
             }
           }}
         >
-          <TopicOverviewPanel
-            members={members}
-            events={events}
-            digest={digest}
-            resolveName={resolveName}
-            onReplyQuestion={
-              !isArchived
-                ? (q) => {
-                    setResolvingQuestion(q)
-                    setNarrowDrawerOpen(false)
-                  }
-                : undefined
-            }
-            onOpenMember={(member) => {
-              setNarrowDrawerOpen(false)
-              onOpenMember?.(member)
-            }}
-            className="bg-background/95 shadow-floating"
-          />
+          {overview}
         </div>
-      ) : null}
+      ) : (
+        overview
+      )}
     </section>
   )
 }

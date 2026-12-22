@@ -8,6 +8,7 @@ import type {
   TopicParticipantKind
 } from '../../../../shared/topics/topic-schema'
 import { participantAvatarTone, participantMonogram } from './topic-participant-utils'
+import { TopicArchiveContent } from './TopicArchiveContent'
 
 const MONTH_SHORT_NAMES = [
   'Jan',
@@ -55,6 +56,7 @@ const KIND_BADGE: Partial<Record<TopicEventKind, { label: string; className: str
 
 export type TopicBubbleRowProps = {
   event: TopicEventRecord
+  archiveMarkdown?: string
   memberById: ReadonlyMap<string, TopicMemberRecord>
   eventBySeq: ReadonlyMap<number, TopicEventRecord>
   resolveName: (participantId: string, kind: TopicParticipantKind) => string
@@ -64,6 +66,7 @@ export type TopicBubbleRowProps = {
 /** One group-chat bubble: person on the right, agents on the left, with inline kind tag, quote, and artifact cards. */
 export function TopicBubbleRow({
   event,
+  archiveMarkdown,
   memberById,
   eventBySeq,
   resolveName,
@@ -184,7 +187,9 @@ export function TopicBubbleRow({
               <span>{event.digest}</span>
             </p>
 
-            {showBody ? (
+            {archiveMarkdown ? (
+              <TopicArchiveContent markdown={archiveMarkdown} />
+            ) : showBody ? (
               <p className="mt-1 whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
                 {trimmedBody}
               </p>

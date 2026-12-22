@@ -5,6 +5,9 @@ import {
   TopicDigestParams,
   TopicGetParams,
   TopicListParams,
+  TopicItemLinkParams,
+  TopicNotificationParams,
+  TopicWakeRetryParams,
   TopicMemberAddParams,
   TopicPostParams,
   TopicReadParams,
@@ -21,14 +24,25 @@ import {
   type TopicSummary
 } from '../../../../../shared/topics/topic-schema'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { TopicStore } from '../../../../topics/topic-store'
-import { wakeTopicMembers } from '../../../../topics/topic-wake'
+import type { TopicRemote } from '../../../../topics/topic-ops'
+import {
+  retryTopicWake,
+  wakeTopicMembers,
+  type TopicWakeDelivery
+} from '../../../../topics/topic-wake'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineMethod, notShared, type RpcContext } from '../../core'
 import { deliverTopicWake } from './topic-wake-delivery'
 import { topicMemberAsks } from './topic-member-asks'
+import {
+  archiveWithProgress,
+  getTopicItem,
+  linkTopicItem,
+  requireTopicItem,
+  syncTopicItem
+} from './topic-items'
 
 export type TopicAuthorContext = Pick<
   RpcContext,
@@ -64,18 +78,49 @@ export function topicAuthorOf(ctx: TopicAuthorContext): TopicAuthor {
   )
 }
 
-function store(ctx: RpcContext): TopicStore {
-  return new TopicStore(ctx.runtime.getOrchestrationDb().db)
+function store(ctx: RpcContext): TopicRemote {
+  return ctx.runtime.getTopicStore()
 }
 
 /** What changed in the caller's other Topics, said once like every status note; agents only. */
-function statusNote(ctx: RpcContext, author: TopicAuthor): { note?: string } {
+async function statusNote(ctx: RpcContext, author: TopicAuthor): Promise<{ note?: string }> {
   if (author.kind === 'human') {
     return {}
   }
-  const note = ctx.runtime.topicStatusbar.note(author.id)
+  const note = await ctx.runtime.topicStatusbar.note(author.id)
   note?.commit()
   return note ? { note: note.text } : {}
+}
+
+function requirePerson(ctx: RpcContext): void {
+  if (!isPersonRpcCaller(ctx)) {
+    throw new OrchestrationError('forbidden', 'Only the owner can link Topic items.', {
+      effectsApplied: false
+    })
+  }
+}
+
+async function requireNotificationAccess(
+  ctx: RpcContext,
+  topics: TopicRemote,
+  topicId: string,
+  participantId: string
+): Promise<void> {
+  if (isPersonRpcCaller(ctx)) {
+    return
+  }
+  const author = topicAuthorOf(ctx)
+  if (author.id !== participantId && author.id !== (await topics.getTopic(topicId))?.ownerBotId) {
+    throw new OrchestrationError(
+      'forbidden',
+      'Only the member or Topic owner can manage these notifications.',
+      { effectsApplied: false }
+    )
+  }
+}
+
+function delivery(ctx: RpcContext): TopicWakeDelivery {
+  return (member, mail, event) => deliverTopicWake(ctx.runtime, event, member, mail)
 }
 
 export const TOPIC_RPC_METHODS = [
@@ -83,23 +128,82 @@ export const TOPIC_RPC_METHODS = [
     name: 'topic.create',
     ...notShared('workspace'),
     params: TopicCreateParams,
-    handler: (params, ctx): TopicRecord => store(ctx).createTopic(params)
+    handler: async (params, ctx): Promise<TopicRecord> => {
+      if (!params.itemUid) {
+        return store(ctx).createTopic(params)
+      }
+      if (!isPersonRpcCaller(ctx)) {
+        const author = topicAuthorOf(ctx)
+        if (author.kind !== 'bot' || author.id !== params.ownerBotId) {
+          throw new OrchestrationError(
+            'forbidden',
+            'Only the owning bot or person can link this Item.',
+            { effectsApplied: false }
+          )
+        }
+      }
+      const item = await requireTopicItem(ctx.runtime, params.ownerBotId, params.itemUid)
+      return store(ctx).createTopic({ ...params, itemUid: item.uid })
+    }
   }),
   defineMethod({
     name: 'topic.get',
     ...notShared('workspace'),
     params: TopicGetParams,
-    handler: (params, ctx): TopicGetResult | null => {
+    handler: async (params, ctx): Promise<TopicGetResult | null> => {
       const topics = store(ctx)
-      const topic = topics.getTopic(params.topicId)
-      return topic ? { topic, members: topics.listMembers(params.topicId) } : null
+      const topic = await topics.getTopic(params.topicId)
+      if (!topic) {
+        return null
+      }
+      const item =
+        topic.itemUid && isPersonRpcCaller(ctx) ? await getTopicItem(ctx.runtime, topic) : undefined
+      return { topic, members: await topics.listMembers(topic.id), ...(item ? { item } : {}) }
+    }
+  }),
+  defineMethod({
+    name: 'topic.item.link',
+    ...notShared('workspace'),
+    params: TopicItemLinkParams,
+    handler: (params, ctx) => {
+      requirePerson(ctx)
+      return linkTopicItem(ctx.runtime, store(ctx), params)
     }
   }),
   defineMethod({
     name: 'topic.members.add',
     ...notShared('workspace'),
     params: TopicMemberAddParams,
-    handler: (params, ctx): TopicMemberRecord => store(ctx).addMember(params)
+    handler: async (params, ctx): Promise<TopicMemberRecord> => {
+      const topics = store(ctx)
+      if (
+        params.notificationMode ||
+        (await topics.getMember(params.topicId, params.participantId))
+      ) {
+        await requireNotificationAccess(ctx, topics, params.topicId, params.participantId)
+      }
+      return topics.addMember(params)
+    }
+  }),
+  defineMethod({
+    name: 'topic.members.notifications',
+    ...notShared('workspace'),
+    params: TopicNotificationParams,
+    handler: async (params, ctx) => {
+      const topics = store(ctx)
+      await requireNotificationAccess(ctx, topics, params.topicId, params.participantId)
+      return topics.setNotificationMode(params)
+    }
+  }),
+  defineMethod({
+    name: 'topic.wakes.retry',
+    ...notShared('workspace'),
+    params: TopicWakeRetryParams,
+    handler: async (params, ctx) => {
+      const topics = store(ctx)
+      await requireNotificationAccess(ctx, topics, params.topicId, params.participantId)
+      return retryTopicWake(topics, params, delivery(ctx))
+    }
   }),
   defineMethod({
     name: 'topic.post',
@@ -108,41 +212,48 @@ export const TOPIC_RPC_METHODS = [
     handler: async (params, ctx): Promise<TopicPostResult> => {
       const topics = store(ctx)
       const author = topicAuthorOf(ctx)
-      const { event, inserted } = topics.postEvent(params, author)
-      // A retry of a stored post woke its members the first time; it wakes nobody again.
-      if (!inserted) {
-        return { event, wakes: [], paused: topics.getTopic(event.topicId)?.wakesPaused === true }
-      }
-      const { wakes, paused } = await wakeTopicMembers(topics, event, (member, mail) =>
-        deliverTopicWake(ctx.runtime, event, member, mail)
-      )
-      return { event, wakes, paused, ...statusNote(ctx, author) }
+      const { event, inserted } = await topics.postEvent(params, author)
+      const [result, progress] = await Promise.all([
+        inserted
+          ? wakeTopicMembers(topics, event, delivery(ctx))
+          : topics
+              .getTopic(event.topicId)
+              .then((topic) => ({ wakes: [], paused: topic?.wakesPaused === true })),
+        syncTopicItem(ctx.runtime, topics, event).then(
+          () => ({}),
+          () => ({
+            itemSyncError:
+              'Post saved. Item progress is pending. Retry the post with the same message ID or publish the next decision or artifact.'
+          })
+        )
+      ])
+      return { event, ...result, ...progress, ...(inserted ? await statusNote(ctx, author) : {}) }
     }
   }),
   defineMethod({
     name: 'topic.read',
     ...notShared('workspace'),
     params: TopicReadParams,
-    handler: (params, ctx): TopicReadResult => {
+    handler: async (params, ctx): Promise<TopicReadResult> => {
       const author = topicAuthorOf(ctx)
-      const events = store(ctx).readEvents(author.id, params)
-      return { events, ...statusNote(ctx, author) }
+      const events = await store(ctx).readEvents(author.id, params)
+      return { events, ...(await statusNote(ctx, author)) }
     }
   }),
   defineMethod({
     name: 'topic.list',
     ...notShared('workspace'),
     params: TopicListParams,
-    handler: (params, ctx): TopicSummary[] =>
+    handler: (params, ctx): Promise<TopicSummary[]> =>
       store(ctx).views.listTopics(topicAuthorOf(ctx).id, params)
   }),
   defineMethod({
     name: 'topic.status',
     ...notShared('workspace'),
     params: TopicStatusParams,
-    handler: (_params, ctx): TopicStatusResult => {
+    handler: async (_params, ctx): Promise<TopicStatusResult> => {
       const { id } = topicAuthorOf(ctx)
-      return { participantId: id, topics: store(ctx).views.statusOf(id) }
+      return { participantId: id, topics: await store(ctx).views.statusOf(id) }
     }
   }),
   defineMethod({
@@ -151,8 +262,11 @@ export const TOPIC_RPC_METHODS = [
     params: TopicDigestParams,
     handler: async (params, ctx): Promise<TopicDigest> => {
       const topics = store(ctx)
-      const digest = topics.views.digestOf(params.topicId, topicAuthorOf(ctx).id)
-      const waitingOnYou = await topicMemberAsks(ctx.runtime, topics.listMembers(params.topicId))
+      const digest = await topics.views.digestOf(params.topicId, topicAuthorOf(ctx).id)
+      const waitingOnYou = await topicMemberAsks(
+        ctx.runtime,
+        await topics.listMembers(params.topicId)
+      )
       return { ...digest, waitingOnYou }
     }
   }),
@@ -160,7 +274,7 @@ export const TOPIC_RPC_METHODS = [
     name: 'topic.archive',
     ...notShared('workspace'),
     params: TopicArchiveParams,
-    handler: (params, ctx): TopicArchiveResult =>
-      store(ctx).archiveTopic(params, topicAuthorOf(ctx))
+    handler: (params, ctx): Promise<TopicArchiveResult> =>
+      archiveWithProgress(ctx.runtime, store(ctx), params, topicAuthorOf(ctx))
   })
 ] as const

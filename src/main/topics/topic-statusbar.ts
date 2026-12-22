@@ -4,7 +4,7 @@ import type {
   TopicRecord
 } from '../../shared/topics/topic-schema'
 import { TOPIC_OWNER_PARTICIPANT_ID } from '../../shared/topics/topic-schema'
-import type { TopicStore } from './topic-store'
+import type { TopicAccess } from './topic-ops'
 
 /** Posts a status note names before it points at `topic read` for the rest. */
 export const TOPIC_STATUS_NOTE_LINES = 8
@@ -12,10 +12,15 @@ export const TOPIC_STATUS_NOTE_LINES = 8
 /** A note ready to go ahead of an agent's next step; `commit` once the agent has it. */
 export type TopicStatusNote = { text: string; commit: () => void }
 
+type Headline = Pick<
+  TopicEventRecord,
+  'seq' | 'kind' | 'authorId' | 'digest' | 'resolvesSeq' | 'mentions'
+>
+
 type TopicDelta = {
   topic: TopicRecord
   member: TopicMemberRecord
-  unseen: TopicEventRecord[]
+  unseen: Headline[]
   /** The member has never been told of this Topic. */
   fresh: boolean
 }
@@ -32,7 +37,7 @@ export class TopicStatusbar {
   private readonly forgotten = new Set<string>()
   private readonly introduced = new Set<string>()
 
-  constructor(private readonly store: () => TopicStore | null) {}
+  constructor(private readonly store: () => TopicAccess | null) {}
 
   /** The participant's person started a turn. */
   personSpoke(participantId: string): void {
@@ -44,12 +49,20 @@ export class TopicStatusbar {
     this.forgotten.add(participantId)
   }
 
-  note(participantId: string): TopicStatusNote | null {
+  async note(participantId: string): Promise<TopicStatusNote | null> {
     const store = this.store()
     if (!store || participantId === TOPIC_OWNER_PARTICIPANT_ID) {
       return null
     }
-    const deltas = this.deltasOf(store, participantId)
+    const rows = await store.views.statusDeltas(participantId)
+    const deltas = rows.flatMap(({ topic, member, unseen }): TopicDelta[] => {
+      const fresh =
+        !this.introduced.has(`${participantId}\n${topic.id}`) &&
+        member.announcedSeq === 0 &&
+        member.lastReadSeq === 0 &&
+        member.lastNotifiedSeq === 0
+      return unseen.length > 0 || fresh ? [{ topic, member, unseen, fresh }] : []
+    })
     if (deltas.length === 0) {
       return null
     }
@@ -71,7 +84,9 @@ export class TopicStatusbar {
         for (const { topic, member, unseen } of deltas) {
           const last = unseen.at(-1)?.seq
           if (last !== undefined) {
-            store.views.markAnnounced(topic.id, member.participantId, last)
+            void Promise.resolve(
+              store.views.markAnnounced(topic.id, member.participantId, last)
+            ).catch((error) => console.warn('[topics] Could not record status delivery', error))
           }
           this.introduced.add(`${participantId}\n${topic.id}`)
         }
@@ -79,25 +94,6 @@ export class TopicStatusbar {
         this.forgotten.delete(participantId)
       }
     }
-  }
-
-  private deltasOf(store: TopicStore, participantId: string): TopicDelta[] {
-    return store.views
-      .topicsOf(participantId)
-      .filter((topic) => topic.status === 'active')
-      .flatMap((topic): TopicDelta[] => {
-        const member = store.getMember(topic.id, participantId)
-        if (!member) {
-          return []
-        }
-        const unseen = store.views.unseenEvents(topic.id, member)
-        const fresh =
-          !this.introduced.has(`${participantId}\n${topic.id}`) &&
-          member.announcedSeq === 0 &&
-          member.lastReadSeq === 0 &&
-          member.lastNotifiedSeq === 0
-        return unseen.length > 0 || fresh ? [{ topic, member, unseen, fresh }] : []
-      })
   }
 }
 
@@ -111,7 +107,7 @@ function labelOf(participantId: string, you: string): string {
   return participantId
 }
 
-function eventLine(event: TopicEventRecord, you: string): string {
+function eventLine(event: Headline, you: string): string {
   const tag = event.mentions.includes(you) ? '@you' : event.kind === 'note' ? 'post' : event.kind
   const settles = event.resolvesSeq !== undefined ? ` (settles #${event.resolvesSeq})` : ''
   return `  - #${event.seq} ${tag}${settles}, ${labelOf(event.authorId, you)}: ${event.digest}`

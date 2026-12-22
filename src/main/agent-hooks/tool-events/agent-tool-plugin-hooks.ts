@@ -40,8 +40,11 @@ function answersClaudePreToolUse(
 }
 
 /** A plugin's PreToolUse answer with the pane's Topic note added as context; a deny stays as it is. */
-function withTopicNote(answer: string | null, owner: AgentToolCallOwner): string | null {
-  const note = agentHookTopicNote(owner.paneKey)
+async function withTopicNote(
+  answer: string | null,
+  owner: AgentToolCallOwner
+): Promise<string | null> {
+  const note = await agentHookTopicNote(owner.paneKey)
   if (!note) {
     return answer
   }
@@ -144,7 +147,7 @@ export async function respondAfterAgentToolPluginHooks(
   const pluginAnswer = wantsToolHooks
     ? await answerAgentToolPluginHooks(source, body, headers, owner)
     : null
-  const answer = preToolUse ? withTopicNote(pluginAnswer, owner) : pluginAnswer
+  const answer = preToolUse ? await withTopicNote(pluginAnswer, owner) : pluginAnswer
   if (answer) {
     res.writeHead(200, {
       'x-karas-tool-hooks': wantsToolHooks ? '1' : '0',

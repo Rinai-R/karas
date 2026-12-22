@@ -38,6 +38,9 @@ export function resolveTopicParticipantName(
   if (participantId.startsWith('term_')) {
     return `Terminal ${participantId.slice('term_'.length, 'term_'.length + 6)}`
   }
+  if (/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(participantId)) {
+    return `${participantKind === 'bot' ? 'Bot' : 'Worker'} ${participantId.slice(0, 6)}`
+  }
   return participantId
 }
 

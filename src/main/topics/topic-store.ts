@@ -11,6 +11,7 @@ import {
   type TopicEventRecord,
   type TopicMemberAddInput,
   type TopicMemberRecord,
+  type TopicNotificationInput,
   type TopicPostInput,
   type TopicReadInput,
   type TopicRecord
@@ -19,15 +20,17 @@ import { OrchestrationError } from '../runtime/orchestration/orchestration-error
 import {
   integerColumn,
   mapEventRow,
-  mapMemberRow,
   mapTopicRow,
   tableRow,
   tableRows,
   type TopicEventRow,
-  type TopicMemberRow,
   type TopicRow
 } from './topic-store-rows'
 import { TopicViews } from './topic-views'
+import { topicArchiveMarkdown } from './topic-archive'
+import { queueTopicItemProgress, TopicItemProgress } from './topic-items-progress'
+import { TopicWakeLedger } from './topic-wake-ledger'
+import { clearPendingWakes, upsertTopicMember } from './topic-members'
 
 /** A post as stored, and whether this call stored it or found an earlier attempt's. */
 export type TopicPostOutcome = { event: TopicEventRecord; inserted: boolean }
@@ -41,26 +44,29 @@ export class TopicStore {
 
   /** Members' views of Topics: what they have not seen, open questions, a Topic at a glance. */
   readonly views: TopicViews
+  readonly progress: TopicItemProgress
+  readonly wakes: TopicWakeLedger
 
   constructor(private readonly db: Database.Database) {
     this.views = new TopicViews(db)
+    this.progress = new TopicItemProgress(db)
+    this.wakes = new TopicWakeLedger(db, this)
   }
 
-  /** The same database, for the wake ledger that writes beside this store. */
-  get database(): Database.Database {
+  get scope(): object {
     return this.db
   }
 
-  private runInSavepoint<T>(fn: () => T): T {
+  runInSavepoint<T>(fn: () => T): T {
     const name = `topic_sp_${++this.savepointSeq}`
-    this.db.exec(`SAVEPOINT ${name}`)
+    const nested = this.db.isTransaction
+    this.db.exec(nested ? `SAVEPOINT ${name}` : 'BEGIN IMMEDIATE')
     try {
       const result = fn()
-      this.db.exec(`RELEASE SAVEPOINT ${name}`)
+      this.db.exec(nested ? `RELEASE SAVEPOINT ${name}` : 'COMMIT')
       return result
     } catch (error) {
-      this.db.exec(`ROLLBACK TO SAVEPOINT ${name}`)
-      this.db.exec(`RELEASE SAVEPOINT ${name}`)
+      this.db.exec(nested ? `ROLLBACK TO SAVEPOINT ${name}; RELEASE SAVEPOINT ${name}` : 'ROLLBACK')
       throw error
     }
   }
@@ -111,43 +117,54 @@ export class TopicStore {
       : topic
   }
 
+  reserveItemCreation(topicId: string): string {
+    return this.runInSavepoint(
+      () => this.requireActiveTopic(topicId).itemUid ?? this.progress.reserveCreation(topicId)
+    )
+  }
+
+  setItemUid(topicId: string, itemUid: string | undefined): TopicRecord {
+    return this.runInSavepoint(() => {
+      this.requireActiveTopic(topicId)
+      this.db
+        .prepare('UPDATE topics SET item_uid = ?, updated_at = ? WHERE id = ?')
+        .run(itemUid ?? null, new Date().toISOString(), topicId)
+      this.progress.clearCreation(topicId)
+      return this.requireTopic(topicId)
+    })
+  }
+
+  setNotificationMode(input: TopicNotificationInput): TopicMemberRecord {
+    const { topicId, participantId, notificationMode } = input
+    this.requireActiveTopic(topicId)
+    this.requireMember(topicId, participantId)
+    if (participantId === TOPIC_OWNER_PARTICIPANT_ID) {
+      refused('invalid_argument', 'The owner never receives wake mail.')
+    }
+    return this.runInSavepoint(() => {
+      this.db
+        .prepare(
+          'UPDATE topic_members SET notification_mode = ? WHERE topic_id = ? AND participant_id = ?'
+        )
+        .run(notificationMode, topicId, participantId)
+      if (notificationMode === 'muted') {
+        clearPendingWakes(this.db, topicId, participantId)
+      }
+      return this.requireMember(topicId, participantId)
+    })
+  }
+
   addMember(input: TopicMemberAddInput): TopicMemberRecord {
     this.requireActiveTopic(input.topicId)
-    // The person is always this computer's human and never woken; nothing can recast them.
-    const owner = input.participantId === TOPIC_OWNER_PARTICIPANT_ID
-    const now = new Date().toISOString()
-    this.db
-      .prepare(
-        `INSERT INTO topic_members (
-           topic_id, participant_kind, host_id, participant_id, role_label,
-           wakeable, last_read_seq, last_notified_seq, joined_at
-         )
-         VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)
-         ON CONFLICT(topic_id, participant_id) DO UPDATE SET
-           participant_kind = excluded.participant_kind,
-           host_id = excluded.host_id,
-           role_label = excluded.role_label,
-           wakeable = excluded.wakeable`
-      )
-      .run(
-        input.topicId,
-        owner ? 'human' : input.participantKind,
-        owner ? 'local' : input.hostId,
-        input.participantId,
-        input.roleLabel ?? null,
-        input.wakeable === true && !owner ? 1 : 0,
-        now
-      )
-    return this.getMember(input.topicId, input.participantId)!
+    return this.runInSavepoint(() => {
+      const existing = this.getMember(input.topicId, input.participantId)
+      upsertTopicMember(this.db, input, existing)
+      return this.requireMember(input.topicId, input.participantId)
+    })
   }
 
   getMember(topicId: string, participantId: string): TopicMemberRecord | null {
-    const row = tableRow<TopicMemberRow>(
-      this.db
-        .prepare('SELECT * FROM topic_members WHERE topic_id = ? AND participant_id = ?')
-        .get(topicId, participantId)
-    )
-    return row ? mapMemberRow(row) : null
+    return this.views.getMember(topicId, participantId)
   }
 
   private requireMember(topicId: string, participantId: string): TopicMemberRecord {
@@ -158,13 +175,7 @@ export class TopicStore {
   }
 
   listMembers(topicId: string): TopicMemberRecord[] {
-    return tableRows<TopicMemberRow>(
-      this.db
-        .prepare(
-          'SELECT * FROM topic_members WHERE topic_id = ? ORDER BY joined_at ASC, participant_id ASC'
-        )
-        .all(topicId)
-    ).map(mapMemberRow)
+    return this.views.listMembers(topicId)
   }
 
   /** `author` is who the caller verifiably is; the person speaking refills the wake budget. A
@@ -172,7 +183,10 @@ export class TopicStore {
   postEvent(input: TopicPostInput, author: TopicAuthor): TopicPostOutcome {
     return this.runInSavepoint((): TopicPostOutcome => {
       this.requireActiveTopic(input.topicId)
-      this.requireMember(input.topicId, author.id)
+      const member = this.requireMember(input.topicId, author.id)
+      if (member.notificationMode === 'muted') {
+        refused('forbidden', 'Muted Topic members can only read.')
+      }
       const existing = input.clientMessageId
         ? tableRow<TopicEventRow>(
             this.db
@@ -236,7 +250,9 @@ export class TopicStore {
       const stored = tableRow<TopicEventRow>(
         this.db.prepare('SELECT * FROM topic_events WHERE id = ?').get(id)
       )!
-      return { event: mapEventRow(stored), inserted: true }
+      const event = mapEventRow(stored)
+      queueTopicItemProgress(this.db, event)
+      return { event, inserted: true }
     })
   }
 
@@ -269,10 +285,29 @@ export class TopicStore {
 
   archiveTopic(input: TopicArchiveInput, author: TopicAuthor): TopicArchiveResult {
     return this.runInSavepoint((): TopicArchiveResult => {
+      const topic = this.requireActiveTopic(input.topicId)
+      if (this.progress.hasPending(topic.id)) {
+        refused(
+          'invalid_argument',
+          'Item changes are pending. Retry creation or sync before archiving.'
+        )
+      }
+      const body = topicArchiveMarkdown(
+        topic,
+        this.listMembers(topic.id),
+        this.views.archiveEvents(topic.id),
+        input.summary
+      )
       const { event } = this.postEvent(
-        { topicId: input.topicId, kind: 'summary', digest: input.summary, body: input.summary },
+        {
+          topicId: input.topicId,
+          kind: 'summary',
+          digest: input.summary ?? 'Topic archived',
+          body
+        },
         author
       )
+      this.db.prepare('DELETE FROM topic_pending_wakes WHERE topic_id = ?').run(topic.id)
       const now = new Date().toISOString()
       this.db
         .prepare("UPDATE topics SET status = 'archived', updated_at = ? WHERE id = ?")

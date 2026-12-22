@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
 export type TopicStatus = 'active' | 'archived'
+export type TopicNotificationMode = 'mentions' | 'muted'
+export type TopicWakeFailure = 'offline' | 'unreachable'
 export type TopicParticipantKind = 'human' | 'bot' | 'worker'
 export type TopicEventKind = 'note' | 'artifact' | 'question' | 'decision' | 'summary'
 
@@ -28,12 +30,16 @@ export const TOPIC_READ_MAX_LIMIT = 200
 /** Topic methods that act as their caller (post, archive, or read as that member), so the dispatcher
  *  verifies the calling session for them. */
 export const TOPIC_CALLER_METHOD_NAMES = [
+  'topic.create',
+  'topic.members.add',
   'topic.post',
   'topic.archive',
   'topic.read',
   'topic.list',
   'topic.status',
-  'topic.digest'
+  'topic.digest',
+  'topic.members.notifications',
+  'topic.wakes.retry'
 ] as const
 
 export type TopicRecord = {
@@ -57,6 +63,8 @@ export type TopicMemberRecord = {
   participantId: string
   roleLabel?: string
   wakeable: boolean
+  notificationMode?: TopicNotificationMode
+  pendingWake?: { seq: number; reason: TopicWakeFailure }
   lastReadSeq: number
   lastNotifiedSeq: number
   /** Posts up to here were named to the member in a Topic status note. */
@@ -100,6 +108,7 @@ export type TopicMemberAddInput = {
   roleLabel?: string
   /** Absent: not woken by mentions. */
   wakeable?: boolean
+  notificationMode?: TopicNotificationMode
 }
 
 /** Who wrote a post, derived from the calling session or person, never from the request. */
@@ -191,19 +200,20 @@ export type TopicDigestInput = { topicId: string }
 
 export type TopicArchiveInput = {
   topicId: string
-  summary: string
+  summary?: string
 }
 
 /** Why a mentioned member was not woken. */
-export type TopicWakeSkip = 'not-wakeable' | 'paused' | 'remote-host' | 'unreachable'
+export type TopicWakeSkip = 'not-wakeable' | 'paused' | 'muted' | 'archived' | TopicWakeFailure
 
 export type TopicWakeOutcome =
   | { participantId: string; woken: true }
-  | { participantId: string; woken: false; reason: TopicWakeSkip }
+  | { participantId: string; woken: false; reason: TopicWakeSkip; retryable?: true }
 
 export type TopicPostResult = {
   event: TopicEventRecord
   wakes: TopicWakeOutcome[]
+  itemSyncError?: string
   /** The budget ran out with this post. */
   paused: boolean
   /** For an agent: what changed in its Topics since it was last told. */
@@ -221,10 +231,37 @@ export type TopicArchiveResult = {
   event: TopicEventRecord
 }
 
+export type TopicLinkedItem = { uid: string; number: number; title: string; status: string }
+
 export type TopicGetResult = {
   topic: TopicRecord
   members: TopicMemberRecord[]
+  item?: TopicLinkedItem
 }
+
+export type TopicItemLinkInput =
+  | { topicId: string; action: 'link'; itemUid: string }
+  | { topicId: string; action: 'create' | 'unlink' }
+
+export type TopicMemberTarget = { topicId: string; participantId: string }
+export type TopicNotificationInput = TopicMemberTarget & { notificationMode: TopicNotificationMode }
+
+export const TopicItemLinkParams: z.ZodType<TopicItemLinkInput> = lazyZodSchema(() =>
+  z.discriminatedUnion('action', [
+    z.object({ topicId: z.string().min(1), action: z.literal('link'), itemUid: z.string().min(1) }),
+    z.object({ topicId: z.string().min(1), action: z.enum(['create', 'unlink']) })
+  ])
+)
+
+export const TopicWakeRetryParams = lazyZodSchema(() =>
+  z.object({ topicId: z.string().min(1), participantId: z.string().min(1) })
+)
+
+const notificationMode = lazyZodSchema(() => z.enum(['mentions', 'muted']))
+
+export const TopicNotificationParams: z.ZodType<TopicNotificationInput> = lazyZodSchema(() =>
+  TopicWakeRetryParams.extend({ notificationMode })
+)
 
 export type TopicGetInput = {
   topicId: string
@@ -245,7 +282,8 @@ export const TopicMemberAddParams: z.ZodType<TopicMemberAddInput> = lazyZodSchem
     hostId: z.string().min(1),
     participantId: z.string().min(1),
     roleLabel: z.string().min(1).optional(),
-    wakeable: z.boolean().optional()
+    wakeable: z.boolean().optional(),
+    notificationMode: notificationMode.optional()
   })
 )
 
@@ -280,7 +318,7 @@ export const TopicListParams: z.ZodType<TopicListInput> = lazyZodSchema(() =>
 export const TopicArchiveParams: z.ZodType<TopicArchiveInput> = lazyZodSchema(() =>
   z.object({
     topicId: z.string().min(1),
-    summary: z.string().min(1)
+    summary: z.string().min(1).optional()
   })
 )
 
