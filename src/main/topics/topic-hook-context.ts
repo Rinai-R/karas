@@ -10,7 +10,7 @@ type TopicHookRuntime = {
 export function installTopicHookContext(runtime: TopicHookRuntime): void {
   const participantOf = (paneKey: string) => runtime.getTerminalHandleForPaneKey(paneKey)
   setAgentHookTopicContext({
-    note: (paneKey) => {
+    note: async (paneKey) => {
       const handle = participantOf(paneKey)
       return handle ? runtime.topicStatusbar.note(handle) : null
     },

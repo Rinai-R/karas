@@ -1,7 +1,7 @@
 // Electron-free: shared by the bots DB worker and its client. Requests are namespaced by store, so
 // another bot store joins by adding its name and op table.
 
-export const BOTS_DB_STORES = ['items', 'work'] as const
+export const BOTS_DB_STORES = ['items', 'work', 'topics'] as const
 
 export type BotsDbStoreName = (typeof BOTS_DB_STORES)[number]
 
@@ -16,5 +16,5 @@ export type BotsDbWorkerRequest = {
 
 export type BotsDbWorkerResponse =
   | { id: number; ok: true; value: unknown }
-  /** `code` and `data` carry a store's own refusal (an item error) to the caller. */
+  /** Preserve the store's refusal across the worker boundary. */
   | { id: number; ok: false; error: string; code?: string; data?: unknown }

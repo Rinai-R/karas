@@ -1,11 +1,16 @@
 import type Database from '../sqlite/sync-database'
 import {
   TOPIC_WAKE_BUDGET,
+  TOPIC_WAKE_UNREAD_LINES,
+  type TopicMemberRecord,
+  type TopicWakeOutcome,
   type TopicEventRecord,
   type TopicMemberTarget,
   type TopicWakeFailure
 } from '../../shared/topics/topic-schema'
 import { integerColumn, mapEventRow, tableRows, type TopicEventRow } from './topic-store-rows'
+import type { TopicStore } from './topic-store'
+import { topicWakeMail, type TopicWakeMail } from './topic-wake'
 
 /** Unread events a wake names before its trigger: the newest few, and how many there are in all. */
 export type TopicUnreadHeadlines = {
@@ -15,7 +20,90 @@ export type TopicUnreadHeadlines = {
 
 /** What waking members costs a Topic, and what each member has been told. */
 export class TopicWakeLedger {
-  constructor(private readonly db: Database.Database) {}
+  constructor(
+    private readonly db: Database.Database,
+    private readonly store: TopicStore
+  ) {}
+
+  pendingWake(target: TopicMemberTarget) {
+    const { topicId, participantId } = target
+    const member = this.store.getMember(topicId, participantId)
+    const seq = member?.pendingWake?.seq
+    const event = seq && this.store.views.eventAt(topicId, seq)
+    return member && event
+      ? { member, event, firstSeq: this.firstPendingSeq(target, event.seq) }
+      : null
+  }
+
+  prepareWake(
+    member: TopicMemberRecord,
+    firstSeq: number,
+    event: TopicEventRecord
+  ): TopicWakeOutcome | { current: TopicMemberRecord; reservation: number; mail: TopicWakeMail } {
+    return this.store.runInSavepoint(() => {
+      const { topicId, participantId } = member
+      const topic = this.store.getTopic(topicId)
+      if (topic?.status !== 'active') {
+        return { participantId, woken: false, reason: 'archived' }
+      }
+      const current = this.store.getMember(topicId, participantId)
+      if (
+        !current?.wakeable ||
+        current.hostId !== member.hostId ||
+        current.participantKind !== member.participantKind
+      ) {
+        return { participantId, woken: false, reason: 'not-wakeable' }
+      }
+      if (current.notificationMode === 'muted') {
+        return { participantId, woken: false, reason: 'muted' }
+      }
+      const reservation = this.reserve(topicId)
+      if (reservation === null) {
+        return { participantId, woken: false, reason: 'paused' }
+      }
+      const unread = this.unreadHeadlines(topicId, participantId, firstSeq, TOPIC_WAKE_UNREAD_LINES)
+      const earlier = this.increment(topicId, firstSeq, event.seq)
+      return {
+        current,
+        reservation,
+        mail: topicWakeMail(topic, event, unread, earlier, member.hostId !== 'local')
+      }
+    })
+  }
+
+  settleWake(
+    member: TopicMemberRecord,
+    firstSeq: number,
+    seq: number,
+    reservation: number,
+    result: boolean | TopicWakeFailure
+  ): TopicWakeOutcome {
+    return this.store.runInSavepoint((): TopicWakeOutcome => {
+      const { topicId, participantId } = member
+      const target = this.store.getMember(topicId, participantId)
+      const sameTarget =
+        target?.hostId === member.hostId && target.participantKind === member.participantKind
+      if (result === true) {
+        if (sameTarget) {
+          this.markNotified(topicId, participantId, seq)
+        }
+        return { participantId, woken: true }
+      }
+      this.refund(topicId, reservation)
+      const reason = result === 'offline' ? 'offline' : 'unreachable'
+      if (
+        sameTarget &&
+        target.wakeable &&
+        target.notificationMode !== 'muted' &&
+        member.hostId !== 'local' &&
+        this.store.getTopic(topicId)?.status === 'active'
+      ) {
+        this.defer(member, firstSeq, seq, reason)
+        return { participantId, woken: false, reason, retryable: true }
+      }
+      return { participantId, woken: false, reason }
+    })
+  }
 
   /** Takes one wake from the budget; at the limit the Topic pauses until the person posts. */
   reserve(topicId: string): number | null {

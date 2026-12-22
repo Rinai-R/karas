@@ -44,7 +44,7 @@ it('gives a due Topic note to Claude Code before its next tool call, once', asyn
   const told: string[] = []
   let due = true
   setAgentHookTopicContext({
-    note: () =>
+    note: async () =>
       due
         ? { text: '[Karas Topics] 1 new', commit: () => ((due = false), told.push('note')) }
         : null,

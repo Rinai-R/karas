@@ -56,11 +56,24 @@ export type TopicSummaryRow = {
   unread_count: number
 } & TopicRow
 
-/** A row read with `SELECT *` from the table its type names. */
-type TableRow = TopicRow | TopicMemberRow | TopicEventRow | TopicSummaryRow
+export type ArchiveRow = Pick<
+  TopicEventRow,
+  'seq' | 'kind' | 'digest' | 'resolves_seq' | 'artifacts_json'
+>
+export type HeadlineRow = Pick<
+  TopicEventRow,
+  'seq' | 'kind' | 'author_id' | 'digest' | 'resolves_seq' | 'mentions_json'
+>
+type TableRow =
+  | TopicRow
+  | TopicMemberRow
+  | TopicEventRow
+  | TopicSummaryRow
+  | ArchiveRow
+  | HeadlineRow
 
 export function tableRow<T extends TableRow>(row: unknown): T | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers select every column of the table T names (or TopicSummaryRow's projection), so the row has exactly T's shape.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers select the columns of the matching table or named projection.
   return row as T | undefined
 }
 
@@ -111,7 +124,7 @@ export function mapMemberRow(row: TopicMemberRow): TopicMemberRecord {
   }
 }
 
-function parseStringArray(raw: string): string[] {
+export function parseStringArray(raw: string): string[] {
   const parsed: unknown = JSON.parse(raw)
   return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : []
 }

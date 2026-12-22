@@ -20,18 +20,17 @@ import { OrchestrationError } from '../runtime/orchestration/orchestration-error
 import {
   integerColumn,
   mapEventRow,
-  mapMemberRow,
   mapTopicRow,
   tableRow,
   tableRows,
   type TopicEventRow,
-  type TopicMemberRow,
   type TopicRow
 } from './topic-store-rows'
 import { TopicViews } from './topic-views'
 import { topicArchiveMarkdown } from './topic-archive'
-import { queueTopicItemProgress } from './topic-items-progress'
-import { clearPendingWakes, TOPIC_MEMBERS_SQL, upsertTopicMember } from './topic-members'
+import { queueTopicItemProgress, TopicItemProgress } from './topic-items-progress'
+import { TopicWakeLedger } from './topic-wake-ledger'
+import { clearPendingWakes, upsertTopicMember } from './topic-members'
 
 /** A post as stored, and whether this call stored it or found an earlier attempt's. */
 export type TopicPostOutcome = { event: TopicEventRecord; inserted: boolean }
@@ -45,26 +44,29 @@ export class TopicStore {
 
   /** Members' views of Topics: what they have not seen, open questions, a Topic at a glance. */
   readonly views: TopicViews
+  readonly progress: TopicItemProgress
+  readonly wakes: TopicWakeLedger
 
   constructor(private readonly db: Database.Database) {
     this.views = new TopicViews(db)
+    this.progress = new TopicItemProgress(db)
+    this.wakes = new TopicWakeLedger(db, this)
   }
 
-  /** The same database, for the wake ledger that writes beside this store. */
-  get database(): Database.Database {
+  get scope(): object {
     return this.db
   }
 
-  private runInSavepoint<T>(fn: () => T): T {
+  runInSavepoint<T>(fn: () => T): T {
     const name = `topic_sp_${++this.savepointSeq}`
-    this.db.exec(`SAVEPOINT ${name}`)
+    const nested = this.db.isTransaction
+    this.db.exec(nested ? `SAVEPOINT ${name}` : 'BEGIN IMMEDIATE')
     try {
       const result = fn()
-      this.db.exec(`RELEASE SAVEPOINT ${name}`)
+      this.db.exec(nested ? `RELEASE SAVEPOINT ${name}` : 'COMMIT')
       return result
     } catch (error) {
-      this.db.exec(`ROLLBACK TO SAVEPOINT ${name}`)
-      this.db.exec(`RELEASE SAVEPOINT ${name}`)
+      this.db.exec(nested ? `ROLLBACK TO SAVEPOINT ${name}; RELEASE SAVEPOINT ${name}` : 'ROLLBACK')
       throw error
     }
   }
@@ -115,12 +117,21 @@ export class TopicStore {
       : topic
   }
 
+  reserveItemCreation(topicId: string): string {
+    return this.runInSavepoint(
+      () => this.requireActiveTopic(topicId).itemUid ?? this.progress.reserveCreation(topicId)
+    )
+  }
+
   setItemUid(topicId: string, itemUid: string | undefined): TopicRecord {
-    this.requireActiveTopic(topicId)
-    this.db
-      .prepare('UPDATE topics SET item_uid = ?, updated_at = ? WHERE id = ?')
-      .run(itemUid ?? null, new Date().toISOString(), topicId)
-    return this.requireTopic(topicId)
+    return this.runInSavepoint(() => {
+      this.requireActiveTopic(topicId)
+      this.db
+        .prepare('UPDATE topics SET item_uid = ?, updated_at = ? WHERE id = ?')
+        .run(itemUid ?? null, new Date().toISOString(), topicId)
+      this.progress.clearCreation(topicId)
+      return this.requireTopic(topicId)
+    })
   }
 
   setNotificationMode(input: TopicNotificationInput): TopicMemberRecord {
@@ -153,12 +164,7 @@ export class TopicStore {
   }
 
   getMember(topicId: string, participantId: string): TopicMemberRecord | null {
-    const row = tableRow<TopicMemberRow>(
-      this.db
-        .prepare(`${TOPIC_MEMBERS_SQL} WHERE m.topic_id = ? AND m.participant_id = ?`)
-        .get(topicId, participantId)
-    )
-    return row ? mapMemberRow(row) : null
+    return this.views.getMember(topicId, participantId)
   }
 
   private requireMember(topicId: string, participantId: string): TopicMemberRecord {
@@ -169,13 +175,7 @@ export class TopicStore {
   }
 
   listMembers(topicId: string): TopicMemberRecord[] {
-    return tableRows<TopicMemberRow>(
-      this.db
-        .prepare(
-          `${TOPIC_MEMBERS_SQL} WHERE m.topic_id = ? ORDER BY m.joined_at ASC, m.participant_id ASC`
-        )
-        .all(topicId)
-    ).map(mapMemberRow)
+    return this.views.listMembers(topicId)
   }
 
   /** `author` is who the caller verifiably is; the person speaking refills the wake budget. A
@@ -286,6 +286,12 @@ export class TopicStore {
   archiveTopic(input: TopicArchiveInput, author: TopicAuthor): TopicArchiveResult {
     return this.runInSavepoint((): TopicArchiveResult => {
       const topic = this.requireActiveTopic(input.topicId)
+      if (this.progress.hasPending(topic.id)) {
+        refused(
+          'invalid_argument',
+          'Item changes are pending. Retry creation or sync before archiving.'
+        )
+      }
       const body = topicArchiveMarkdown(
         topic,
         this.listMembers(topic.id),

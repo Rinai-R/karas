@@ -72,7 +72,6 @@ function fixture() {
     const method = TOPIC_RPC_METHODS.find((entry) => entry.name === 'topic.archive')!
     const runtimeWithTopics = {
       ...runtime,
-      getOrchestrationDb: () => ({ db }),
       getTopicStore: () => topics,
       verifyOrchestrationCompatibilityCaller: () => null
     }
@@ -126,6 +125,7 @@ describe('Topic Item links', () => {
       return made
     })
     await expect(f.create()).rejects.toThrow('Read failed')
+    await expect(f.archive()).rejects.toThrow('Retry creation')
     const recovered = await linkTopicItem(f.runtime, new TopicStore(f.db), {
       topicId: f.topicId,
       action: 'create'
@@ -182,6 +182,21 @@ describe('Topic Item links', () => {
     expect(f.comments(uid).map(({ data }) => data.text)).toEqual(['Direct comment'])
   })
 
+  it('rolls back the post and cursor when progress cannot be enqueued', async () => {
+    const f = fixture()
+    const uid = (await f.create()).item!.uid
+    f.db.exec(`CREATE TEMP TRIGGER refuse_progress BEFORE INSERT ON topic_item_progress
+      BEGIN SELECT RAISE(ABORT, 'Queue unavailable'); END`)
+    const input = { kind: 'artifact', digest: 'Publish', clientMessageId: 'retry' } as const
+    expect(() => f.post(input)).toThrow('Queue unavailable')
+    expect(f.topics.getMember(f.topicId, bot.id)?.lastReadSeq).toBe(0)
+    f.db.exec('DROP TRIGGER refuse_progress')
+    await syncTopicItem(f.runtime, f.topics, f.post(input))
+    expect(f.comments(uid).map(({ data }) => data.text)).toEqual([
+      expect.stringContaining('#1 · Artifact — Publish')
+    ])
+  })
+
   it('a standalone decision drains earlier progress without recording itself', async () => {
     const f = fixture()
     const uid = (await f.create()).item!.uid
@@ -207,6 +222,22 @@ describe('Topic Item links', () => {
     expect((await f.archive()).topic.status).toBe('archived')
     expect(f.comments(uid).map(({ data }) => data.text)).toEqual([
       expect.stringContaining('Publish')
+    ])
+  })
+
+  it('keeps a post that arrives while archive is draining available for the next retry', async () => {
+    const f = fixture()
+    const uid = (await f.create()).item!.uid
+    f.post({ kind: 'artifact', digest: 'First' })
+    vi.spyOn(f.remote, 'comment').mockImplementationOnce(async (...args) => {
+      f.post({ kind: 'artifact', digest: 'Second' })
+      return f.items.comment(...args)
+    })
+    await expect(f.archive()).rejects.toMatchObject({ code: 'invalid_argument' })
+    expect((await f.archive()).topic.status).toBe('archived')
+    expect(f.comments(uid).map(({ data }) => data.text)).toEqual([
+      expect.stringContaining('First'),
+      expect.stringContaining('Second')
     ])
   })
 

@@ -3,7 +3,7 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 /** What the agent in a pane should be told ahead of its next tool call, and how to mark it told. */
 export type AgentHookTopicContext = {
   /** A note due now for the pane's agent; null when nothing changed. */
-  note: (paneKey: string) => { text: string; commit: () => void } | null
+  note: (paneKey: string) => Promise<{ text: string; commit: () => void } | null>
   /** The pane's person submitted a prompt. */
   personSpoke: (paneKey: string) => void
   /** The pane's agent compacted its context. */
@@ -36,14 +36,14 @@ export function observeAgentHookTopicEvent(
 }
 
 /** A note due for the pane's agent ahead of this tool call. */
-export function agentHookTopicNote(
+export async function agentHookTopicNote(
   paneKey: string | undefined
-): { text: string; commit: () => void } | null {
+): Promise<{ text: string; commit: () => void } | null> {
   if (!topicContext || !paneKey) {
     return null
   }
   try {
-    return topicContext.note(paneKey)
+    return await topicContext.note(paneKey)
   } catch {
     return null
   }

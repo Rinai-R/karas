@@ -2,6 +2,11 @@
 // at a time (the client serializes them), each answered by one store call.
 import { parentPort } from 'node:worker_threads'
 import { BotItemError } from '../bot-item-error'
+import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
+import { createTopicTables } from '../../runtime/orchestration/db/schema/create-topic-tables-sql'
+import Database from '../../sqlite/sync-database'
+import { callTopicOp } from '../../topics/topic-ops'
+import { TopicStore } from '../../topics/topic-store'
 import { callBotItemsOp, isBotItemsOp } from '../bot-items-ops'
 import { BotItemsStore } from '../bot-items-store'
 import { callBotWorkOp, isBotWorkOp } from '../bot-work-ops'
@@ -71,10 +76,29 @@ function openWork(path: string): OpenStore {
   }
 }
 
+function openTopics(path: string): OpenStore {
+  const db = new Database(path, { fileMustExist: true, timeout: 5000 })
+  try {
+    db.exec('PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL; BEGIN IMMEDIATE')
+    createTopicTables(db)
+    db.exec('COMMIT')
+    const store = new TopicStore(db)
+    return {
+      call: (op, args) => callTopicOp(store, op, args),
+      shrinkMemory: () => db.pragma('shrink_memory'),
+      dispose: () => db.close()
+    }
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
 /** Each store this worker hosts, by the name requests carry. */
 const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
   items: openItems,
-  work: openWork
+  work: openWork,
+  topics: openTopics
 }
 
 const opened = new Map<string, OpenStore>()
@@ -112,7 +136,7 @@ export function handleBotsDbRequest(
     }
     return { id: request.id, ok: true, value: result.value }
   } catch (error) {
-    if (error instanceof BotItemError) {
+    if (error instanceof BotItemError || error instanceof OrchestrationError) {
       return { id: request.id, ok: false, error: error.message, code: error.code, data: error.data }
     }
     return {

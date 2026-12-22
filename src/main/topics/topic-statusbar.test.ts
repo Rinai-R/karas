@@ -22,8 +22,8 @@ describe('Topic status notes', () => {
     )
 
   /** Takes the note due now, as an agent taking it would. */
-  const take = () => {
-    const note = bar.note(ME)
+  const take = async () => {
+    const note = await bar.note(ME)
     note?.commit()
     return note?.text ?? null
   }
@@ -44,67 +44,67 @@ describe('Topic status notes', () => {
     db.close()
   })
 
-  it('introduces a new Topic once, then says nothing while nothing changes', () => {
-    const first = take()
+  it('introduces a new Topic once, then says nothing while nothing changes', async () => {
+    const first = await take()
     expect(first).toContain('# Release')
     expect(first).toContain('karas topic post')
-    expect(take()).toBeNull()
+    expect(await take()).toBeNull()
     bar.personSpoke(ME)
-    expect(take()).toBeNull()
+    expect(await take()).toBeNull()
   })
 
-  it('tells ordinary posts once per turn of its person, and what concerns it at once', () => {
-    take()
+  it('tells ordinary posts once per turn of its person, and what concerns it at once', async () => {
+    await take()
     post()
     // The introduction was this turn's note.
-    expect(take()).toBeNull()
+    expect(await take()).toBeNull()
     bar.personSpoke(ME)
-    expect(take()).toContain('1 new')
+    expect(await take()).toContain('1 new')
     post()
     // Same turn: the ordinary post waits.
-    expect(take()).toBeNull()
+    expect(await take()).toBeNull()
     post('decision')
-    expect(take()).toMatch(/2 new, 1 for you[\s\S]*#\d+ decision/)
+    expect(await take()).toMatch(/2 new, 1 for you[\s\S]*#\d+ decision/)
     post('note', [ME])
-    expect(take()).toContain('@you')
+    expect(await take()).toContain('@you')
     post()
     bar.personSpoke(ME)
-    expect(take()).toContain('1 new')
+    expect(await take()).toContain('1 new')
   })
 
-  it('never repeats what the member read itself, and repeats how Topics work after compaction', () => {
-    take()
+  it('never repeats what the member read itself, and repeats how Topics work after compaction', async () => {
+    await take()
     post()
     store.readEvents(ME, { topicId })
     bar.personSpoke(ME)
-    expect(take()).toBeNull()
+    expect(await take()).toBeNull()
     post()
     bar.forgot(ME)
-    expect(take()).toContain('karas topic post')
+    expect(await take()).toContain('karas topic post')
   })
 
-  it('keeps muted mentions out of agent context without hiding them on explicit reads', () => {
+  it('keeps muted mentions out of agent context without hiding them on explicit reads', async () => {
     store.setNotificationMode({ topicId, participantId: ME, notificationMode: 'muted' })
     post('question', [ME])
-    expect(take()).toBeNull()
+    expect(await take()).toBeNull()
     expect(store.readEvents(ME, { topicId })[0]?.mentions).toEqual([ME])
   })
 
-  it('names at most eight posts and points at the rest', () => {
-    take()
+  it('names at most eight posts and points at the rest', async () => {
+    await take()
     for (let i = 0; i < 12; i += 1) {
       post()
     }
     bar.personSpoke(ME)
-    const note = take()!
+    const note = (await take())!
     expect(note.match(/^ {2}- #/gm)).toHaveLength(8)
     expect(note).toContain(`(4 more: karas topic read ${topicId})`)
   })
 
-  it('keeps a note it was not given: nothing is marked told until commit', () => {
-    take()
+  it('keeps a note it was not given: nothing is marked told until commit', async () => {
+    await take()
     post('decision')
-    expect(bar.note(ME)).not.toBeNull()
-    expect(bar.note(ME)?.text).toContain('decision')
+    expect(await bar.note(ME)).not.toBeNull()
+    expect((await bar.note(ME))?.text).toContain('decision')
   })
 })

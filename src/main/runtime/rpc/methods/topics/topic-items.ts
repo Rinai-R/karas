@@ -3,6 +3,8 @@ import { BOT_ITEM_LIMITS } from '../../../../../shared/bots/bot-items'
 import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type {
+  TopicArchiveInput,
+  TopicAuthor,
   TopicEventRecord,
   TopicGetResult,
   TopicItemLinkInput,
@@ -13,11 +15,7 @@ import type { BotItemNumbers } from '../../../../bots/bot-item-numbers'
 import type { BotItemsRemote } from '../../../../bots/bot-items-ops'
 import type { BotItemsHost } from '../../../../bots/bot-items-runtime'
 import type { BotItemRecord } from '../../../../bots/bot-items-schema'
-import {
-  deliverTopicItemProgress,
-  isTopicItemProgress
-} from '../../../../topics/topic-items-progress'
-import type { TopicStore } from '../../../../topics/topic-store'
+import type { TopicAccess } from '../../../../topics/topic-ops'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 
 export type TopicItemStore = Pick<BotItemsRemote, 'get' | 'byNumber' | 'add' | 'events' | 'comment'>
@@ -73,6 +71,7 @@ export async function requireTopicItem(
 
 async function createTopicItem(
   runtime: TopicItemRuntime,
+  store: TopicAccess,
   topic: TopicRecord
 ): Promise<TopicLinkedItem> {
   runtime.bots.assertEnabled()
@@ -89,19 +88,27 @@ async function createTopicItem(
   const host = runtime.botItems
   const chatId = host.chatRootOf(bot.chatSessionId)
   const items = host.store()
-  const { uid } = await items.add(
-    {
-      ownerBotId: bot.id,
-      chatId,
-      source: host.chatSource(bot, chatId, (id) => host.chatRootOf(id), null),
-      title: ellipsizeCodeUnits(topic.title.trim().replace(/\s+/g, ' '), BOT_ITEM_LIMITS.title - 1),
-      description: `Topic ${topic.id}`,
-      status: 'planned',
-      links: []
-    },
-    { kind: 'bot', botId: bot.id, chatId }
-  )
-  const item = await items.get(uid)
+  const uid = await store.reserveItemCreation(topic.id)
+  let item = await items.get(uid)
+  if (!item) {
+    await items.add(
+      {
+        uid,
+        ownerBotId: bot.id,
+        chatId,
+        source: host.chatSource(bot, chatId, (id) => host.chatRootOf(id), null),
+        title: ellipsizeCodeUnits(
+          topic.title.trim().replace(/\s+/g, ' '),
+          BOT_ITEM_LIMITS.title - 1
+        ),
+        description: `Topic ${topic.id}`,
+        status: 'planned',
+        links: []
+      },
+      { kind: 'bot', botId: bot.id, chatId }
+    )
+    item = await items.get(uid)
+  }
   if (!item || item.ownerBotId !== bot.id) {
     throw new OrchestrationError(
       'not_found',
@@ -118,11 +125,11 @@ async function createTopicItem(
 
 export function linkTopicItem(
   runtime: TopicItemRuntime,
-  store: TopicStore,
+  store: TopicAccess,
   params: TopicItemLinkInput
 ): Promise<TopicGetResult> {
   return runKeyedSerializedOperation(operations, params.topicId, async () => {
-    const topic = store.getTopic(params.topicId)
+    const topic = await store.getTopic(params.topicId)
     if (!topic) {
       throw new OrchestrationError('not_found', 'No such Topic on this computer.', {
         effectsApplied: false
@@ -139,28 +146,108 @@ export function linkTopicItem(
     } else if (params.action === 'create') {
       item = topic.itemUid
         ? await requireTopicItem(runtime, topic.ownerBotId, topic.itemUid)
-        : await createTopicItem(runtime, topic)
+        : await createTopicItem(runtime, store, topic)
     }
     return {
-      topic: topic.itemUid === item?.uid ? topic : store.setItemUid(topic.id, item?.uid),
-      members: store.listMembers(topic.id),
+      topic:
+        item && topic.itemUid === item.uid ? topic : await store.setItemUid(topic.id, item?.uid),
+      members: await store.listMembers(topic.id),
       ...(item && { item })
     }
   })
 }
 
-export async function syncTopicItem(
+async function alreadyRecorded(
+  items: TopicItemStore,
+  uid: string,
+  owner: string,
+  text: string,
+  after: number,
+  through: number
+): Promise<boolean> {
+  while (after < through) {
+    const page = await items.events(uid, after, 50)
+    if (
+      page.some(
+        ({ kind, actor, data }) =>
+          kind === 'commented' &&
+          actor.kind === 'bot' &&
+          actor.botId === owner &&
+          data.text === text
+      )
+    ) {
+      return true
+    }
+    const last = page.at(-1)
+    if (!last) {
+      break
+    }
+    after = last.id
+  }
+  return false
+}
+
+async function drainProgress(
   runtime: TopicItemRuntime,
-  store: TopicStore,
-  event: TopicEventRecord
-): Promise<void> {
-  if (!isTopicItemProgress(event)) {
+  store: TopicAccess,
+  topicId: string,
+  through: number
+) {
+  const topic = await store.getTopic(topicId)
+  const uid = topic?.itemUid
+  if (!topic || !uid) {
     return
   }
-  await runKeyedSerializedOperation(operations, event.topicId, async () => {
-    const topic = store.getTopic(event.topicId)
-    if (topic) {
-      await deliverTopicItemProgress(store.database, topic, event.seq, runtime.botItems)
+  const pending = await store.progress.pending(topicId, uid, through)
+  for (const { seq, text, after } of pending) {
+    const items = runtime.botItems.store()
+    const item = await items.get(uid)
+    if (!item || item.ownerBotId !== topic.ownerBotId) {
+      throw new OrchestrationError('not_found', 'The linked Item is unavailable to this Topic.', {
+        effectsApplied: true
+      })
     }
+    if (after === null && !(await store.progress.checkpoint(topicId, seq, item.lastEventId))) {
+      return
+    }
+    if (
+      after === null ||
+      !(await alreadyRecorded(items, uid, topic.ownerBotId, text, after, item.lastEventId))
+    ) {
+      await items.comment(
+        uid,
+        text,
+        { kind: 'bot', botId: topic.ownerBotId, chatId: item.chatId },
+        undefined,
+        undefined,
+        topic.ownerBotId
+      )
+    }
+    await store.progress.acknowledge(topicId, seq)
+    runtime.botItems.changed([item])
+  }
+}
+
+export async function syncTopicItem(
+  runtime: TopicItemRuntime,
+  store: TopicAccess,
+  event: TopicEventRecord
+): Promise<void> {
+  if (event.kind === 'artifact' || event.kind === 'decision') {
+    await runKeyedSerializedOperation(operations, event.topicId, () =>
+      drainProgress(runtime, store, event.topicId, event.seq)
+    )
+  }
+}
+
+export function archiveWithProgress(
+  runtime: TopicItemRuntime,
+  store: TopicAccess,
+  input: TopicArchiveInput,
+  author: TopicAuthor
+) {
+  return runKeyedSerializedOperation(operations, input.topicId, async () => {
+    await drainProgress(runtime, store, input.topicId, Number.MAX_SAFE_INTEGER)
+    return store.archiveTopic(input, author)
   })
 }

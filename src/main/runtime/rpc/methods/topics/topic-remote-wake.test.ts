@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { TopicStore } from '../../../../topics/topic-store'
+import { createTopicTables } from '../../../orchestration/db/schema/create-topic-tables-sql'
 import {
   retryTopicWake,
   wakeTopicMembers,
@@ -26,6 +27,7 @@ describe('paired Topic mail', () => {
   it('refunds an offline host, replays a lost receipt and wakes the paired bot exactly once', async () => {
     receiveBotHomeMail(rig.server.runtime, botChat('Builder', session))
     const runtime = rig.computer.runtime
+    createTopicTables(rig.computer.db.db)
     const topics = new TopicStore(rig.computer.db.db)
     const topicId = topics.createTopic({ title: 'Build', ownerBotId: 'docs' }).id
     const target = { topicId, participantId: 'Builder' }

@@ -1,15 +1,14 @@
-import {
-  TOPIC_WAKE_UNREAD_LINES,
-  type TopicEventRecord,
-  type TopicMemberRecord,
-  type TopicMemberTarget,
-  type TopicRecord,
-  type TopicWakeFailure,
-  type TopicWakeOutcome
+import type {
+  TopicEventRecord,
+  TopicMemberRecord,
+  TopicMemberTarget,
+  TopicRecord,
+  TopicWakeFailure,
+  TopicWakeOutcome
 } from '../../shared/topics/topic-schema'
 import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
-import type { TopicStore } from './topic-store'
-import { TopicWakeLedger, type TopicUnreadHeadlines } from './topic-wake-ledger'
+import type { TopicAccess } from './topic-ops'
+import type { TopicUnreadHeadlines } from './topic-wake-ledger'
 
 export type TopicWakeMail = { subject: string; body: string }
 export type TopicWakeDelivery = (
@@ -65,75 +64,31 @@ type Batch = {
   promise: Promise<TopicWakeOutcome>
 }
 
-// RPC calls construct new stores over the same profile database.
-const windows = new WeakMap<TopicStore['database'], Map<string, Batch>>()
-const retries = new WeakMap<TopicStore['database'], Map<string, Promise<TopicWakeOutcome>>>()
+const windows = new WeakMap<object, Map<string, Batch>>()
+const retries = new WeakMap<object, Map<string, Promise<TopicWakeOutcome>>>()
 const WINDOW_MS = 500
 
 async function sendBatch(
-  store: TopicStore,
+  store: TopicAccess,
   { member, firstSeq, event }: Pick<Batch, 'member' | 'firstSeq' | 'event'>,
   deliver: TopicWakeDelivery
 ): Promise<TopicWakeOutcome> {
-  const { topicId, participantId } = member
-  const topic = store.getTopic(topicId)
-  if (topic?.status !== 'active') {
-    return { participantId, woken: false, reason: 'archived' }
+  const prepared = await store.wakes.prepareWake(member, firstSeq, event)
+  if ('woken' in prepared) {
+    return prepared
   }
-  const current = store.getMember(topicId, participantId)
-  if (
-    !current?.wakeable ||
-    current.hostId !== member.hostId ||
-    current.participantKind !== member.participantKind
-  ) {
-    return { participantId, woken: false, reason: 'not-wakeable' }
-  }
-  if (current.notificationMode === 'muted') {
-    return { participantId, woken: false, reason: 'muted' }
-  }
-  const ledger = new TopicWakeLedger(store.database)
-  const reservation = ledger.reserve(topicId)
-  if (reservation === null) {
-    return { participantId, woken: false, reason: 'paused' }
-  }
-  const unread = ledger.unreadHeadlines(topicId, participantId, firstSeq, TOPIC_WAKE_UNREAD_LINES)
-  const earlier = ledger.increment(topicId, firstSeq, event.seq)
-  const mail = topicWakeMail(topic, event, unread, earlier, member.hostId !== 'local')
-  const result = await deliver(current, mail, event).catch(() => false)
-  if (result !== true) {
-    ledger.refund(topicId, reservation)
-  }
-  const target = store.getMember(topicId, participantId)
-  const sameTarget =
-    target?.hostId === member.hostId && target.participantKind === member.participantKind
-  if (result === true) {
-    if (sameTarget) {
-      ledger.markNotified(topicId, participantId, event.seq)
-    }
-    return { participantId, woken: true }
-  }
-  const reason = result === 'offline' ? 'offline' : 'unreachable'
-  if (
-    sameTarget &&
-    target.wakeable &&
-    target.notificationMode !== 'muted' &&
-    member.hostId !== 'local' &&
-    store.getTopic(topicId)?.status === 'active'
-  ) {
-    ledger.defer(member, firstSeq, event.seq, reason)
-    return { participantId, woken: false, reason, retryable: true }
-  }
-  return { participantId, woken: false, reason }
+  const result = await deliver(prepared.current, prepared.mail, event).catch(() => false)
+  return store.wakes.settleWake(member, firstSeq, event.seq, prepared.reservation, result)
 }
 
 function schedule(
-  store: TopicStore,
+  store: TopicAccess,
   member: TopicMemberRecord,
   event: TopicEventRecord,
   deliver: TopicWakeDelivery
 ): Promise<TopicWakeOutcome> {
-  const batches = windows.get(store.database) ?? new Map<string, Batch>()
-  windows.set(store.database, batches)
+  const batches = windows.get(store.scope) ?? new Map<string, Batch>()
+  windows.set(store.scope, batches)
   const key = JSON.stringify([
     event.topicId,
     member.hostId,
@@ -159,13 +114,14 @@ function schedule(
 }
 
 export async function wakeTopicMembers(
-  store: TopicStore,
+  store: TopicAccess,
   event: TopicEventRecord,
   deliver: TopicWakeDelivery
 ): Promise<{ wakes: TopicWakeOutcome[]; paused: boolean }> {
   const results: Promise<TopicWakeOutcome>[] = []
-  for (const participantId of event.mentions) {
-    const member = store.getMember(event.topicId, participantId)
+  const members = await Promise.all(event.mentions.map((id) => store.getMember(event.topicId, id)))
+  for (const [index, participantId] of event.mentions.entries()) {
+    const member = members[index]
     if (!member || participantId === event.authorId || member.lastNotifiedSeq >= event.seq) {
       continue
     }
@@ -182,34 +138,28 @@ export async function wakeTopicMembers(
     }
   }
   const wakes = await Promise.all(results)
-  return { wakes, paused: store.getTopic(event.topicId)?.wakesPaused === true }
+  return { wakes, paused: (await store.getTopic(event.topicId))?.wakesPaused === true }
 }
 
 export async function retryTopicWake(
-  store: TopicStore,
+  store: TopicAccess,
   target: TopicMemberTarget,
   deliver: TopicWakeDelivery
 ): Promise<TopicWakeOutcome> {
-  const { topicId, participantId } = target
-  const member = store.getMember(topicId, participantId)
-  const seq = member?.pendingWake?.seq
-  const event = seq && store.views.eventAt(topicId, seq)
-  if (!member || !event) {
+  const pending = await store.wakes.pendingWake(target)
+  if (!pending) {
     throw new OrchestrationError('not_found', 'No pending wake for this member.', {
       effectsApplied: false
     })
   }
-  const active = retries.get(store.database) ?? new Map<string, Promise<TopicWakeOutcome>>()
-  retries.set(store.database, active)
-  const key = JSON.stringify([event.id, participantId])
+  const active = retries.get(store.scope) ?? new Map<string, Promise<TopicWakeOutcome>>()
+  retries.set(store.scope, active)
+  const key = JSON.stringify([pending.event.id, target.participantId])
   const existing = active.get(key)
   if (existing) {
     return existing
   }
-  const firstSeq = new TopicWakeLedger(store.database).firstPendingSeq(target, event.seq)
-  const sending = sendBatch(store, { member, event, firstSeq }, deliver).finally(() =>
-    active.delete(key)
-  )
+  const sending = sendBatch(store, pending, deliver).finally(() => active.delete(key))
   active.set(key, sending)
   return sending
 }

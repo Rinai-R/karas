@@ -1,11 +1,13 @@
+import { randomUUID } from 'node:crypto'
 import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
-import type { TopicEventRecord, TopicRecord } from '../../shared/topics/topic-schema'
-import type { BotItemsRemote } from '../bots/bot-items-ops'
-import type { BotItemsHost } from '../bots/bot-items-runtime'
-import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
+import type { TopicEventRecord } from '../../shared/topics/topic-schema'
 import type Database from '../sqlite/sync-database'
 
 export const TOPIC_ITEM_PROGRESS_SQL = `
+CREATE TABLE IF NOT EXISTS topic_item_creations (
+  topic_id TEXT PRIMARY KEY REFERENCES topics(id) ON DELETE CASCADE,
+  uid TEXT NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS topic_item_progress (
   topic_id TEXT NOT NULL,
   seq INTEGER NOT NULL,
@@ -55,91 +57,52 @@ export function queueTopicItemProgress(db: Database.Database, event: TopicEventR
   ).run(event.topicId, event.seq, topic.item_uid, progressText(String(topic.title), event))
 }
 
-type ProgressStore = Pick<BotItemsRemote, 'get' | 'events' | 'comment'>
+export class TopicItemProgress {
+  constructor(private readonly db: Database.Database) {}
 
-async function alreadyRecorded(
-  items: ProgressStore,
-  uid: string,
-  owner: string,
-  text: string,
-  after: number,
-  through: number
-): Promise<boolean> {
-  while (after < through) {
-    const page = await items.events(uid, after, 50)
-    if (
-      page.some(
-        ({ kind, actor, data }) =>
-          kind === 'commented' &&
-          actor.kind === 'bot' &&
-          actor.botId === owner &&
-          data.text === text
-      )
-    ) {
-      return true
-    }
-    const last = page.at(-1)
-    if (!last) {
-      break
-    }
-    after = last.id
-  }
-  return false
-}
-
-export async function deliverTopicItemProgress(
-  db: Database.Database,
-  topic: TopicRecord,
-  through: number,
-  host: Pick<BotItemsHost, 'changed'> & { store(): ProgressStore }
-): Promise<void> {
-  const uid = topic.itemUid
-  if (!uid) {
-    return
-  }
-  const pending = db
-    .prepare(
-      `SELECT seq, text, after_event_id FROM topic_item_progress
-     WHERE topic_id = ? AND item_uid = ? AND seq <= ? ORDER BY seq`
+  reserveCreation(topicId: string): string {
+    this.db
+      .prepare('INSERT OR IGNORE INTO topic_item_creations (topic_id, uid) VALUES (?, ?)')
+      .run(topicId, randomUUID())
+    return String(
+      this.db.prepare('SELECT uid FROM topic_item_creations WHERE topic_id = ?').get(topicId)!.uid
     )
-    .all(topic.id, uid, through)
-  if (!pending.length) {
-    return
   }
-  const items = host.store()
-  for (const row of pending) {
-    const item = await items.get(uid)
-    if (!item || item.ownerBotId !== topic.ownerBotId) {
-      throw new OrchestrationError('not_found', 'The linked Item is unavailable to this Topic.', {
-        effectsApplied: true
-      })
-    }
-    const seq = Number(row.seq)
-    const text = String(row.text)
-    // Keep the original checkpoint when retrying a write whose acknowledgement was lost.
-    if (row.after_event_id === null) {
-      const checkpoint = db
-        .prepare('UPDATE topic_item_progress SET after_event_id = ? WHERE topic_id = ? AND seq = ?')
-        .run(item.lastEventId, topic.id, seq)
-      if (!checkpoint.changes) {
-        return
-      }
-    }
-    const recorded =
-      row.after_event_id !== null &&
-      (await alreadyRecorded(
-        items,
-        uid,
-        topic.ownerBotId,
-        text,
-        Number(row.after_event_id),
-        item.lastEventId
-      ))
-    if (!recorded) {
-      // The owning chat records progress without mailing itself or answering an outstanding ask.
-      await items.comment(uid, text, { kind: 'bot', botId: topic.ownerBotId, chatId: item.chatId })
-    }
-    db.prepare('DELETE FROM topic_item_progress WHERE topic_id = ? AND seq = ?').run(topic.id, seq)
-    host.changed([item])
+
+  clearCreation(topicId: string): void {
+    this.db.prepare('DELETE FROM topic_item_creations WHERE topic_id = ?').run(topicId)
+  }
+
+  hasPending(topicId: string): boolean {
+    return !!this.db
+      .prepare(`SELECT 1 FROM topic_item_creations WHERE topic_id = ?
+      UNION ALL SELECT 1 FROM topic_item_progress WHERE topic_id = ? LIMIT 1`)
+      .get(topicId, topicId)
+  }
+
+  pending(topicId: string, uid: string, through: number) {
+    return this.db
+      .prepare(`SELECT seq, text, after_event_id FROM topic_item_progress
+      WHERE topic_id = ? AND item_uid = ? AND seq <= ? ORDER BY seq`)
+      .all(topicId, uid, through)
+      .map((row) => ({
+        seq: Number(row.seq),
+        text: String(row.text),
+        after: row.after_event_id === null ? null : Number(row.after_event_id)
+      }))
+  }
+
+  checkpoint(topicId: string, seq: number, after: number): boolean {
+    return !!this.db
+      .prepare(
+        'UPDATE topic_item_progress SET after_event_id = ? WHERE topic_id = ? AND seq = ? AND after_event_id IS NULL'
+      )
+      .run(after, topicId, seq).changes
+  }
+
+  acknowledge(topicId: string, seq: number): void {
+    this.db
+      .prepare('DELETE FROM topic_item_progress WHERE topic_id = ? AND seq = ?')
+      .run(topicId, seq)
   }
 }

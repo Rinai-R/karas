@@ -130,6 +130,41 @@ describe('Topic wakes', () => {
     ).toBe(true)
   })
 
+  it('does not redirect a queued wake to a replacement host or spend after archive', async () => {
+    const first = scheduleWake(store, post(BOT, ['worker-far']), async () => true)
+    store.addMember({
+      topicId,
+      participantId: 'worker-far',
+      participantKind: 'worker',
+      hostId: 'other',
+      wakeable: true
+    })
+    await vi.advanceTimersByTimeAsync(500)
+    expect((await first).wakes).toEqual([
+      { participantId: 'worker-far', woken: false, reason: 'not-wakeable' }
+    ])
+    const second = scheduleWake(store, post(BOT, ['worker-a']), async () => true)
+    store.archiveTopic({ topicId }, BOT)
+    await vi.advanceTimersByTimeAsync(500)
+    expect((await second).wakes).toEqual([
+      { participantId: 'worker-a', woken: false, reason: 'archived' }
+    ])
+    expect(store.getTopic(topicId)?.wakesSpent).toBe(0)
+  })
+
+  it('refunds a late failure without resurrecting a muted member’s retry', async () => {
+    const held = Promise.withResolvers<boolean>()
+    const sending = scheduleWake(store, post(BOT, ['worker-far']), () => held.promise)
+    await vi.advanceTimersByTimeAsync(500)
+    store.setNotificationMode({ topicId, participantId: 'worker-far', notificationMode: 'muted' })
+    held.resolve(false)
+    expect((await sending).wakes).toEqual([
+      { participantId: 'worker-far', woken: false, reason: 'unreachable' }
+    ])
+    expect(store.getMember(topicId, 'worker-far')?.pendingWake).toBeUndefined()
+    expect(store.getTopic(topicId)?.wakesSpent).toBe(0)
+  })
+
   it('retries only the pending remote batch, preserving its increment across reconnects', async () => {
     const target = { topicId, participantId: 'worker-far' }
     const deliver = async () => 'offline' as const
