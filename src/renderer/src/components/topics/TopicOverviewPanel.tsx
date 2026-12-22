@@ -18,10 +18,12 @@ import type {
 } from '../../../../shared/topics/topic-schema'
 import { participantAvatarTone, participantMonogram } from './topic-participant-utils'
 import { TopicItemSection } from './TopicItemSection'
+import { TopicArchiveContent } from './TopicArchiveContent'
 import type { TopicOverviewAction } from './topic-pane-data'
 
 export type TopicOverviewPanelProps = {
   topic: TopicRecord
+  archiveMarkdown?: string
   item?: TopicLinkedItem
   owner?: Bot
   onAction?: (action: TopicOverviewAction) => void
@@ -105,20 +107,22 @@ function ArchiveSummary({ markdown }: { markdown: string }): JSX.Element {
           {t('topics.archive.copy', 'Copy Markdown')}
         </Button>
       </div>
-      <pre
+      <div
         data-slot="topic-archive-markdown"
+        role="region"
         aria-label={t('topics.archive.preview', 'Archived Markdown')}
         tabIndex={0}
-        className="scrollbar-sleek max-h-56 overflow-y-auto rounded-md border border-border bg-background p-2 font-mono text-2xs leading-relaxed whitespace-pre-wrap select-text [overflow-wrap:anywhere]"
+        className="scrollbar-sleek max-h-56 overflow-y-auto rounded-md border border-border bg-background p-2 leading-relaxed"
       >
-        {markdown}
-      </pre>
+        <TopicArchiveContent markdown={markdown} />
+      </div>
     </section>
   )
 }
 
 export function TopicOverviewPanel({
   topic,
+  archiveMarkdown,
   item,
   owner,
   busy,
@@ -139,10 +143,7 @@ export function TopicOverviewPanel({
     () => members.filter((member) => member.participantKind !== 'human'),
     [members]
   )
-  const latest = events.at(-1)
-  const latestSeq = latest?.seq ?? 0
-  const markdown =
-    topic.status === 'archived' && latest?.kind === 'summary' ? latest.body : undefined
+  const latestSeq = events.at(-1)?.seq ?? 0
 
   return (
     <aside
@@ -152,7 +153,7 @@ export function TopicOverviewPanel({
         className
       )}
     >
-      {markdown ? <ArchiveSummary markdown={markdown} /> : null}
+      {archiveMarkdown ? <ArchiveSummary markdown={archiveMarkdown} /> : null}
       <TopicItemSection
         owner={owner}
         itemUid={topic.itemUid}

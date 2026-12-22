@@ -352,12 +352,21 @@ test('paired wake status, member controls, linked Item progress and archive @gol
   ])
   await capture(view, '03-item-progress')
   await view.getByRole('button', { name: 'Archive', exact: true }).click()
-  const markdown = panel.locator('[data-slot="topic-archive-markdown"]')
-  await expect(markdown).toContainText(
-    'Which build should we publish? → #3 Publish the signed build'
-  )
-  await expect(markdown).toContainText('dist/manifest.json')
-  await expect(markdown).not.toContainText('Routine check')
+  const bubble = view.locator('[data-slot="topic-event-row"][data-kind="summary"]')
+  const preview = panel.locator('[data-slot="topic-archive-markdown"]')
+  for (const surface of [bubble, preview]) {
+    await expect(surface.getByRole('heading', { name: title })).toBeVisible()
+    await expect(surface.getByRole('heading', { name: 'Decisions' })).toHaveCount(1)
+    await expect(surface).toContainText(
+      'Which build should we publish? → #3 Publish the signed build'
+    )
+    await expect(surface).toContainText('dist/manifest.json')
+    for (const name of ['You', 'Release team', 'Build worker']) {
+      await expect(surface.getByText(name, { exact: true })).toBeVisible()
+    }
+    await expect(surface).not.toContainText(owner.id)
+    await expect(surface).not.toContainText(/Routine check|human:owner|term\\?_build|## |# Release/)
+  }
   await expect(panel.getByRole('button', { name: 'Copy Markdown' })).toBeVisible()
   await capture(view, '04-archive')
   await item.getByLabel('Open item #1').click()

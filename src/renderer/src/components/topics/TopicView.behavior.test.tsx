@@ -11,6 +11,7 @@ import type {
 } from '../../../../shared/topics/topic-schema'
 import type { Bot } from '../../../../shared/bot-types'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
+import { makeBot } from '../automations/automations-page-fixtures'
 
 const mocks = vi.hoisted(() => ({
   getTopic: vi.fn(),
@@ -33,7 +34,7 @@ vi.mock('@/lib/topic-rpc', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { error: mocks.toastError, warning: vi.fn() }
+  toast: { error: mocks.toastError, warning: vi.fn(), success: vi.fn() }
 }))
 
 vi.mock('@/lib/bot-catalog', () => ({
@@ -150,6 +151,133 @@ describe('topic-participant-utils', () => {
       emptyBots
     )
     expect(mocks.openOrchestrationDispatch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Topic archive Markdown', () => {
+  const topic: TopicRecord = { ...makeTopic('t1', 'Release'), status: 'archived' }
+  const members = [
+    makeMember('t1', 'human:owner', 'human'),
+    makeMember('t1', topic.ownerBotId, 'bot'),
+    makeMember('t1', 'term_build', 'worker', 'runtime:build', 'Build_worker')
+  ]
+  const bots = [makeBot({ id: topic.ownerBotId, name: 'Release team' })]
+  const archive = makeEvent('t1', 3, 'human', 'human:owner', 'summary', 'Topic archived')
+  archive.body = [
+    '# Release',
+    '## Goal',
+    'Release',
+    '## Closing note',
+    '\\## Decisions',
+    '## Decisions',
+    '- #1 Go? → #2 Yes',
+    '## Artifacts',
+    '- #2 Build · out/release\\_notes.md',
+    '## Open questions',
+    'None',
+    '## Participants',
+    '- human:owner · local\n- bot-uuid-1 · local\n- Build\\_worker · term\\_build · runtime:build'
+  ].join('\n\n')
+
+  it('formats the saved archive with readable names and no active participant markup', () => {
+    const { container } = render(
+      <TopicView topic={topic} members={members} events={[archive]} bots={bots} />
+    )
+    for (const surface of [
+      container.querySelector('[data-slot="topic-event-row"]')!,
+      screen.getByLabelText('Archived Markdown')
+    ]) {
+      expect(surface.querySelector('h1')?.textContent).toBe('Release')
+      expect([...surface.querySelectorAll('h2')].map((el) => el.textContent)).toEqual([
+        'Goal',
+        'Closing note',
+        'Decisions',
+        'Artifacts',
+        'Open questions',
+        'Participants'
+      ])
+      expect(surface.textContent).toContain('out/release_notes.md')
+      expect(surface.textContent).not.toMatch(/human:owner|bot-uuid-1|term\\?_build/)
+      const rows = [...surface.querySelectorAll('li')].map((row) => row.textContent)
+      expect(rows).toEqual(expect.arrayContaining(['You', 'Release team', 'Build_worker']))
+    }
+  })
+
+  it('hides unavailable member UUIDs and keeps archived links and images inert', () => {
+    const bot = '7f549320-9f4f-4cbf-8556-bc955579c9cd'
+    const worker = 'ef6ac188-0610-48c3-8466-398c17e04aac'
+    const roster = [makeMember('t1', bot, 'bot'), makeMember('t1', worker, 'worker')]
+    const body = archive.body.replace(
+      '\\## Decisions',
+      '![image](https://example.org) [link](https://example.org) <img src="bad">'
+    )
+    const { container } = render(
+      <TopicView topic={topic} members={roster} events={[{ ...archive, body }]} />
+    )
+    for (const surface of [
+      container.querySelector('[data-slot="topic-event-row"]')!,
+      screen.getByLabelText('Archived Markdown')
+    ]) {
+      expect(surface.querySelector('img, a')).toBeNull()
+      expect(surface.textContent).not.toContain('<img')
+      expect(surface.textContent).not.toContain(bot)
+      expect(surface.textContent).not.toContain(worker)
+      expect(surface.textContent).toContain('Bot 7f5493')
+      expect(surface.textContent).toContain('Worker ef6ac1')
+    }
+  })
+
+  it('copies escaped participant names without replacing identifiers elsewhere', () => {
+    let clipboard = ''
+    vi.stubGlobal('api', {
+      ui: {
+        writeClipboardText: async (text: string) => {
+          clipboard = text
+        }
+      }
+    })
+    try {
+      const named = makeBot({ id: topic.ownerBotId, name: '1. ![logo](https://example.org)' })
+      const body = archive.body.replace('out/', 'term\\_build/')
+      render(
+        <TopicView topic={topic} members={members} events={[{ ...archive, body }]} bots={[named]} />
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Copy Markdown' }))
+      expect(clipboard).toContain('term\\_build/release\\_notes.md')
+      expect(clipboard.split('## Participants\n\n').at(-1)).toBe(
+        '- You\n- 1\\. !\\[logo\\](https://example.org)\n- Build\\_worker'
+      )
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('leaves ordinary summaries literal even if they resemble an archive', () => {
+    const other = {
+      ...archive,
+      id: 'ordinary',
+      seq: 1,
+      body: '# Report\n\n![x](https://example.org)'
+    }
+    const { container, rerender } = render(
+      <TopicView topic={{ ...topic, status: 'active' }} members={members} events={[archive]} />
+    )
+    expect(container.querySelector('h1')).toBeNull()
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[other, archive]} bots={bots} />)
+    const first = container.querySelector('[data-slot="topic-event-row"]')!
+    expect(first.textContent).toContain(other.body)
+    expect(first.querySelector('h1, img')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[other]} />)
+    expect(container.querySelector('[data-slot="topic-event-row"]')?.textContent).toContain(
+      other.body
+    )
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[{ ...archive, kind: 'note' }]} />)
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
+    rerender(<TopicView topic={topic} members={members} events={[]} />)
+    expect(screen.getByText('This topic was archived with no posts.')).toBeTruthy()
+    expect(screen.queryByLabelText('Archived Markdown')).toBeNull()
   })
 })
 

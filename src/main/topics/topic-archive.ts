@@ -3,23 +3,17 @@ import type {
   TopicMemberRecord,
   TopicRecord
 } from '../../shared/topics/topic-schema'
+import {
+  topicArchiveSection as section,
+  topicArchiveText as text
+} from '../../shared/topics/topic-archive-markdown'
 
-// Treat participant-supplied content as inline text, including paths and closing notes.
-function text(value: string): string {
-  return value
-    .trim()
-    .replace(/\s+/g, ' ')
-    .replace(/[\\`*_{}[\]<>|~]/g, '\\$&')
-}
-
-function section(title: string, rows: string[]): string {
-  return `## ${title}\n\n${rows.length ? rows.map((row) => `- ${row}`).join('\n') : 'None'}`
-}
+type ArchiveEvent = Pick<TopicEventRecord, 'seq' | 'kind' | 'resolvesSeq' | 'digest' | 'artifacts'>
 
 export function topicArchiveMarkdown(
   topic: TopicRecord,
   members: readonly TopicMemberRecord[],
-  events: readonly TopicEventRecord[],
+  events: readonly ArchiveEvent[],
   summary?: string
 ): string {
   const questions = new Map<number, string>()

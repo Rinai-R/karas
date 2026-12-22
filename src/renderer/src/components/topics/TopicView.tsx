@@ -14,6 +14,7 @@ import {
   type TopicRecord
 } from '../../../../shared/topics/topic-schema'
 import type { Bot } from '../../../../shared/bot-types'
+import { topicArchiveForReader } from '../../../../shared/topics/topic-archive-markdown'
 import { TopicBubbleRow } from './TopicBubbleRow'
 import { TopicComposer, type TopicComposerSubmitPayload } from './TopicComposer'
 import { TopicHeader } from './TopicHeader'
@@ -160,6 +161,13 @@ export function TopicView({
   }, [isNarrow])
 
   const isArchived = topic.status === 'archived'
+  const archiveMarkdown = useMemo(
+    () =>
+      isArchived && latestEvent?.kind === 'summary'
+        ? topicArchiveForReader(latestEvent.body, members.map(resolveMemberName))
+        : undefined,
+    [isArchived, latestEvent, members, resolveMemberName]
+  )
   const ownerBotName = resolveName(topic.ownerBotId, 'bot')
   const nonHumanMembers = useMemo(
     () => members.filter((member) => member.participantKind !== 'human'),
@@ -178,6 +186,7 @@ export function TopicView({
       owner={botsById.get(topic.ownerBotId)}
       members={members}
       events={events}
+      archiveMarkdown={archiveMarkdown}
       digest={digest}
       resolveName={resolveName}
       busy={busy}
@@ -298,6 +307,7 @@ export function TopicView({
                   <TopicBubbleRow
                     key={event.id}
                     event={event}
+                    archiveMarkdown={event === latestEvent ? archiveMarkdown : undefined}
                     memberById={memberById}
                     eventBySeq={eventBySeq}
                     resolveName={resolveName}
