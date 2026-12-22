@@ -38,7 +38,6 @@ function getProjectFilterVisibilityLabel(
 }
 
 type SidebarRepositoryFilterSectionProps = {
-  preserveWorkspaceBoardOpen?: boolean
   // Agents inject their own persisted filter; workspace navigation supplies the defaults.
   filterRepoIds?: readonly string[]
   setFilterRepoIds?: (ids: string[]) => void
@@ -50,7 +49,6 @@ const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppSt
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
 const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilterSection({
-  preserveWorkspaceBoardOpen = false,
   filterRepoIds: filterRepoIdsProp,
   setFilterRepoIds: setFilterRepoIdsProp,
   includeHidden = false
@@ -111,10 +109,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
           </span>
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-64"
-        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-      >
+      <DropdownMenuSubContent className="w-64">
         <div className="flex items-center justify-between px-2 py-1">
           <span className="text-[11px] font-semibold text-muted-foreground">
             {t('auto.components.sidebar.SidebarRepositoryFilterSection.7679f0c268', 'Projects')}

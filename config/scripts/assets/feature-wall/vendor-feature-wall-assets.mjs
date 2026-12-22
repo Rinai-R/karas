@@ -32,11 +32,6 @@ const TILES = [
     posterRelativePath: 'public/whats-new/posters/ghostty-style-terminal.jpg'
   },
   {
-    id: 'tile-03',
-    gifRelativePath: 'public/whats-new/karas-github.gif',
-    posterRelativePath: 'public/whats-new/posters/karas-github.jpg'
-  },
-  {
     id: 'tile-04',
     gifRelativePath: 'public/whats-new/any-cli-agent.gif',
     posterRelativePath: 'public/whats-new/posters/any-cli-agent.jpg'

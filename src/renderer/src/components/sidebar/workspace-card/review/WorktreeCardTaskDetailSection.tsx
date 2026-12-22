@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react'
-import { Copy, Globe, ListTodo, MonitorUp, Pencil } from 'lucide-react'
+import { Copy, Globe, ListTodo, Pencil } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
@@ -93,13 +93,6 @@ export function WorktreeCardTaskActions({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const github = item.provider === 'github'
-  const openInOrca = !isCardTask
-    ? undefined
-    : github
-      ? actions.onOpenGitHubIssueInOrca
-      : item.provider === 'linear'
-        ? actions.onOpenLinearIssueInOrca
-        : undefined
   const onEdit = isCardTask && github ? actions.onEditIssue : undefined
   const { onCopyLink, onOpenIssueInBrowser } = actions
   // Why: Copy link covers every row with a URL, so only URL-less, non-editable rows have no menu.
@@ -117,12 +110,6 @@ export function WorktreeCardTaskActions({
       }
       onOpenChange={onOpenChange}
     >
-      {url && openInOrca ? (
-        <DropdownMenuItem onClick={openInOrca}>
-          <MonitorUp className="size-3.5" />
-          {t('auto.components.sidebar.WorktreeCardMeta.2c67730e07', 'Open in Karas')}
-        </DropdownMenuItem>
-      ) : null}
       {url && onOpenIssueInBrowser ? (
         <DropdownMenuItem onClick={() => onOpenIssueInBrowser(url)}>
           <Globe className="size-3.5" />

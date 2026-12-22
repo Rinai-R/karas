@@ -272,7 +272,7 @@ export function buildProfileStateCutoverFixture(
     ...state.settings,
     opencodeSessionCookie: Buffer.from('vitest-sealed:fixture-secret', 'utf-8').toString('base64')
   }
-  state.ui = { ...state.ui, activeView: 'tasks', browserKagiSessionLink: null }
+  state.ui = { ...state.ui, activeView: 'activity', browserKagiSessionLink: null }
   return Object.assign(state, {
     futureTopLevelExtension: { keep: 'forward-compatible', nullable: null }
   })

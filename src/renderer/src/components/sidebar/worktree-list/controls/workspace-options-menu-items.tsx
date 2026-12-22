@@ -57,11 +57,10 @@ const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppSt
 const clearProjectFilter = (): void => getAppStoreState().setFilterRepoIds([])
 
 type OptionItemProps = {
-  preserveWorkspaceBoardOpen: boolean
   hostOptions: SidebarHostOption[]
 }
 
-function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
+function CardStyleOption(): JSX.Element {
   const t = useTranslate()
   const savedStyle = useAppStoreKey('settings', (settings) =>
     selectSavedWorktreeCardStyle(settings)
@@ -78,10 +77,7 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
           <span className="text-2xs font-medium text-muted-foreground">{labels[savedStyle]}</span>
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-44"
-        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-      >
+      <DropdownMenuSubContent className="w-44">
         <DropdownMenuRadioGroup
           value={savedStyle}
           onValueChange={(value) => {
@@ -101,10 +97,7 @@ function CardStyleOption({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.E
   )
 }
 
-function HostsOptionItem({
-  preserveWorkspaceBoardOpen,
-  hostOptions
-}: OptionItemProps): JSX.Element {
+function HostsOptionItem({ hostOptions }: OptionItemProps): JSX.Element {
   const t = useTranslate()
   const visibleWorkspaceHostIds = useAppStoreKey('visibleWorkspaceHostIds')
   const { setWorkspaceHostScope, setVisibleWorkspaceHostIds } = getAppStoreState()
@@ -112,7 +105,6 @@ function HostsOptionItem({
     <SidebarHostScopeMenuSection
       hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleWorkspaceHostIds, hostOptions, t)}
       hostOptions={hostOptions}
-      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       setWorkspaceHostScope={setWorkspaceHostScope}
       visibleWorkspaceHostIds={visibleWorkspaceHostIds}
       setVisibleWorkspaceHostIds={setVisibleWorkspaceHostIds}
@@ -130,7 +122,7 @@ function GroupByOptionItem(): JSX.Element {
   )
 }
 
-function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
+function SortByOptionItem(): JSX.Element {
   const t = useTranslate()
   const sortBy = useAppStoreKey('sortBy')
   const { setSortBy } = getAppStoreState()
@@ -140,12 +132,11 @@ function SortByOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.
       choices={SORT_OPTIONS}
       value={sortBy}
       onChange={setSortBy}
-      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
     />
   )
 }
 
-function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps): JSX.Element {
+function ProjectOrderOptionItem(): JSX.Element {
   const t = useTranslate()
   const projectOrderBy = useAppStoreKey('projectOrderBy')
   const { setProjectOrderBy } = getAppStoreState()
@@ -155,7 +146,6 @@ function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps)
       choices={PROJECT_ORDER_OPTIONS}
       value={projectOrderBy}
       onChange={setProjectOrderBy}
-      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
     />
   )
 }
@@ -163,7 +153,7 @@ function ProjectOrderOptionItem({ preserveWorkspaceBoardOpen }: OptionItemProps)
 /** One desktop control per shared option; a new option fails to compile until it has one. */
 const OPTION_ITEMS: Record<WorkspaceViewOptionKey, ComponentType<OptionItemProps>> = {
   hosts: HostsOptionItem,
-  projects: SidebarRepositoryFilterSection,
+  projects: () => <SidebarRepositoryFilterSection />,
   groupBy: GroupByOptionItem,
   sortBy: SortByOptionItem,
   projectOrderBy: ProjectOrderOptionItem,
@@ -219,10 +209,8 @@ export function SectionHeading({ section }: { section: WorkspaceViewSection }): 
 }
 
 export function WorkspaceOptionsMenuItems({
-  preserveWorkspaceBoardOpen = false,
   showClearProjectFilter
 }: {
-  preserveWorkspaceBoardOpen?: boolean
   showClearProjectFilter: boolean
 }): JSX.Element {
   const t = useTranslate()
@@ -282,15 +270,9 @@ export function WorkspaceOptionsMenuItems({
             return (
               <Fragment key={option.key}>
                 {showCardStyle && (option.key === 'cardLayout' || option.key === 'cardDisplay') && (
-                  <CardStyleOption
-                    preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-                    hostOptions={hostOptions}
-                  />
+                  <CardStyleOption />
                 )}
-                <OptionItem
-                  preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-                  hostOptions={hostOptions}
-                />
+                <OptionItem hostOptions={hostOptions} />
               </Fragment>
             )
           })}

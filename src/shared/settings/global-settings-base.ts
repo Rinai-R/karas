@@ -41,8 +41,6 @@ import type { SshRemoteControlSettings } from '../remote-runtime/ssh/ssh-remote-
 import type { AgentWorkspaceTrustSettings } from '../agent-launch/permissions/agent-workspace-trust-decision'
 import type { KeybindingGlobalSettings } from '../keybindings/global-settings'
 import type { FloatingWorkspaceRolloutSettings } from './floating-workspace-settings-types'
-import type { WorkspaceBoardRolloutSettings } from './workspace-board-availability'
-import type { SidebarNavigationSettings } from './sidebar-panels'
 import type { WorkspaceCleanupPolicySettings } from '../workspace-cleanup/workspace-cleanup-policy'
 import type { PRAutoRefreshSettings } from '../source-control/hosted-review/review-refresh-policy'
 import type { GiteaGlobalSettings } from '../source-control/gitea-settings'
@@ -76,7 +74,6 @@ type DesktopWindowSettings = {
 /** Settings groups owned by their feature modules and composed into GlobalSettings. */
 export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PairingInterfaceSettings &
-  SidebarNavigationSettings &
   DefaultWorktreeHostSettings &
   UncHostGlobalSettings &
   TerminalDividerSettings &
@@ -131,9 +128,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ChatDeleteSettings &
   MobilePairingRelaySettings &
   FloatingWorkspaceRolloutSettings &
-  WorkspaceBoardRolloutSettings &
   WslDriveLegacyGitSetting & {
-    /** Experimental: download and run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &

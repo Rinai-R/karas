@@ -72,13 +72,6 @@ export const OXLINT_SCANS = [
 
 const SUPPRESSED_REACT_DOCTOR_DIAGNOSTICS = new Map([
   [
-    'react-doctor(no-adjust-state-on-prop-change)',
-    new Set([
-      'src/renderer/src/components/task-page/github/issue-creation/use-task-page-github-issue-draft.ts',
-      'src/renderer/src/components/task-page/jira/creation/use-task-page-jira-creation-state.ts'
-    ])
-  ],
-  [
     'react-doctor(no-derived-state-effect)',
     new Set([
       // The open-cycle reset effect predates this entry; it surfaced when its body changed.

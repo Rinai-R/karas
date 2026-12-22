@@ -21,13 +21,6 @@ const getWorkflowCopyById = createLocalizedCatalog(
         'Karas splits each task into an isolated workspace so agents can run in parallel.'
       )
     },
-    tasks: {
-      title: translate('featureWall.workflows.tasks.title', 'Tasks'),
-      lede: translate(
-        'featureWall.workflows.tasks.lede',
-        'Start work directly from GitHub or Linear.'
-      )
-    },
     'agents-orchestration': {
       title: translate('featureWall.workflows.agents.title', 'Agents'),
       lede: translate(
@@ -132,7 +125,6 @@ const getStepCopyById = createLocalizedCatalog(
 const getTileTitleById = createLocalizedCatalog((): Record<FeatureWallMediaTileId, string> => ({
   'tile-01': translate('featureWall.tiles.tile01.title', 'Parallel workspace orchestration'),
   'tile-02': translate('featureWall.tiles.tile02.title', 'Ghostty-class terminal'),
-  'tile-03': translate('featureWall.tiles.tile03.title', 'GitHub & Linear, native'),
   'tile-04': translate('featureWall.tiles.tile04.title', 'Supported CLI agents'),
   'tile-05': translate('featureWall.tiles.tile05.title', 'Embedded browser + Design Mode'),
   'tile-06': translate('featureWall.tiles.tile06.title', 'Remote workspaces'),

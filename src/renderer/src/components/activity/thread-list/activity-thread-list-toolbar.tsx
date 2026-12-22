@@ -94,10 +94,7 @@ export function ActivityThreadListToolbar({
                   variant="ghost"
                   size="icon-xs"
                   className="absolute right-0.5 top-1/2 -translate-y-1/2 size-5 p-0 text-muted-foreground hover:text-foreground"
-                  aria-label={t(
-                    'auto.components.sidebar.WorkspaceKanbanSearchField.3b7ea51793',
-                    'Clear search'
-                  )}
+                  aria-label={t('activityInbox.clearSearch', 'Clear search')}
                   onClick={() => {
                     onQueryChange('')
                     activityFilterInputRef.current?.focus()

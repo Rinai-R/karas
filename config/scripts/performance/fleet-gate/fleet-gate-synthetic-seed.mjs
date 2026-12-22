@@ -81,13 +81,7 @@ export function completedOnboardingProfile() {
     },
     onboarding: { flowVersion: 2, closedAt: 1, outcome: 'completed', lastCompletedStep: 3 },
     ui: {
-      contextualToursSeenIds: [
-        'workspace-board',
-        'browser',
-        'tasks',
-        'automations',
-        'workspace-creation'
-      ],
+      contextualToursSeenIds: ['browser', 'tasks', 'automations', 'workspace-creation'],
       contextualToursAutoEligible: false,
       projectOrderManualDefaultNoticeDismissed: true
     }

@@ -14,7 +14,6 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   nativeChatQueueFollowUps: false,
   nativeChatContinueInTerminalButton: false,
   floatingWorkspaceInSettings: false,
-  workspaceBoardAvailable: false,
   claudeCodeThemeSync: false,
   claudeCodeThemeSyncOffer: 'pending',
   experimentalNewWorktreeCardStyle: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalNewWorktreeCardStyle,
@@ -31,7 +30,6 @@ export const NEW_PROFILE_COHORT_SEEDS = {
 /** Boolean cohorts frozen on first load: on for any profile saved before, the seed for a new one. */
 export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'floatingWorkspaceInSettings',
-  'workspaceBoardAvailable',
   'worktreeCardStyleInSettings',
   'nativeChatMarkNewMessages',
   'nativeChatQueueFollowUps',

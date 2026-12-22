@@ -36,8 +36,6 @@ import {
   jumpToTabIndexFromShortcut,
   jumpToWorktreeIndexFromShortcut,
   navigateWorktreeHistoryFromShortcut,
-  openTasksFromShortcut,
-  openWorkspaceBoardFromShortcut,
   toggleAgentDashboardFromWindowShortcut,
   toggleQuickCommandsMenuFromShortcut
 } from './workspace-shortcut-ipc-bridge'
@@ -84,10 +82,6 @@ function runWindowShortcutAction(
       return toggleQuickCommandsMenuFromShortcut()
     case 'openNewWorkspace':
       return openNewWorkspaceFromShortcut(useAppStore.getState())
-    case 'openWorkspaceBoard':
-      return openWorkspaceBoardFromShortcut()
-    case 'openTasks':
-      return openTasksFromShortcut()
     case 'toggleAgentDashboard':
       return toggleAgentDashboardFromWindowShortcut()
     case 'switchRecentTab':

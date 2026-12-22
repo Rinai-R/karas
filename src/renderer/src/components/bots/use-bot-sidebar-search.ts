@@ -49,7 +49,6 @@ function focusIsNowhere(): boolean {
 export function useBotSidebarSearch({
   listRef,
   savedEntries,
-  onOpenBot,
   enabled = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
@@ -57,7 +56,6 @@ export function useBotSidebarSearch({
     | { kind: 'bot'; home: { id: string }; id: string }
     | { kind: 'group'; id: string }
   )[]
-  onOpenBot: () => void
   enabled?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
@@ -138,7 +136,6 @@ export function useBotSidebarSearch({
         }
         openBotFromSidebar(entry.bot, () => {
           if (session === generation.current) {
-            onOpenBot()
             complete(entry.id)
           }
         })
@@ -156,7 +153,6 @@ export function useBotSidebarSearch({
       void openBotGroup(entry.group).then(
         () => {
           if (session === generation.current) {
-            onOpenBot()
             complete(entry.id)
           }
         },
@@ -167,7 +163,7 @@ export function useBotSidebarSearch({
         }
       )
     },
-    [complete, endSession, onOpenBot]
+    [complete, endSession]
   )
 
   const cancel = useCallback((): void => {

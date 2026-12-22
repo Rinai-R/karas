@@ -4,7 +4,6 @@ import type { TopLevelView } from './ui-chrome-types'
 const TOP_LEVEL_VIEW_LOOKUP: Record<TopLevelView, true> = {
   terminal: true,
   settings: true,
-  tasks: true,
   activity: true,
   automations: true,
   space: true,

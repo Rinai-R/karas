@@ -19,7 +19,7 @@ function sameWorkspaceStatuses(
   )
 }
 
-/** Each paired runtime host's own board columns, read from the host and never persisted locally. */
+/** Each paired runtime host's own workspace statuses, read from the host and never persisted locally. */
 export function createHostWorkspaceStatusActions(
   set: UISliceSet,
   get: UISliceGet
@@ -44,7 +44,7 @@ export function createHostWorkspaceStatusActions(
         if (hostStatusRequests.get(environmentId) !== request) {
           return
         }
-        // Why no defaults: a host that sends no columns adds none to this board.
+        // Why no defaults: a host that sends no columns adds none to the workspace list.
         const statuses = Array.isArray(ui.workspaceStatuses)
           ? normalizeWorkspaceStatuses(ui.workspaceStatuses)
           : []

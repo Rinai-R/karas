@@ -42,7 +42,6 @@ export function BotGroupRow({
   home,
   members,
   isActive,
-  onOpen,
   onManageMembers,
   onDelete,
   dragHandle = false,
@@ -55,7 +54,6 @@ export function BotGroupRow({
   /** Its members' bots, as loaded. */
   members: readonly Bot[]
   isActive: boolean
-  onOpen: () => void
   onManageMembers: () => void
   onDelete: () => void
   dragHandle?: boolean
@@ -108,9 +106,7 @@ export function BotGroupRow({
           void focusWindowByKey(windowMarkerKey).catch(() => {})
           return
         }
-        void openBotGroup(group)
-          .then(onOpen)
-          .catch((error: unknown) => toast.error(botErrorText(error)))
+        void openBotGroup(group).catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {
         try {

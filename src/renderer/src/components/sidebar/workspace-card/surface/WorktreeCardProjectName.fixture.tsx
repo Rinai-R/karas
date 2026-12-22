@@ -278,7 +278,7 @@ function cardDisplayMenuFixture({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-40">
-            <WorktreeCardDisplayMenuItem preserveWorkspaceBoardOpen={false} />
+            <WorktreeCardDisplayMenuItem />
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

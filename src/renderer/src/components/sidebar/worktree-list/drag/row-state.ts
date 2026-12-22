@@ -1,6 +1,5 @@
 import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
 import type { DragPointerSession } from './drag-pointer-match'
-import type { WorkspaceKanbanCardTrackedDropTarget } from '../../workspace-board/drag/workspace-kanban-card-pointer-drag-dom'
 import type { WorktreeSidebarDragRect } from './worktree-sidebar-drag-autoscroll'
 import type {
   WorktreeSidebarDropPreview,
@@ -54,10 +53,8 @@ export type WorktreePointerDrag = DragPointerSession & {
   preview: HTMLElement | null
   previewOffsetX: number
   previewOffsetY: number
-  workspaceBoardDragPreviewRequested: boolean
   frameId: number | null
   reorderIntent: { dropIndex: number; pointerY: number; startedAt: number } | null
-  latestBoardDropTarget: WorkspaceKanbanCardTrackedDropTarget | null
   latestStatusDropTarget: WorktreeSidebarTrackedStatusDropTarget | null
 }
 

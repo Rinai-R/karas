@@ -91,7 +91,6 @@ export const awakeRows = defineFixture({
                     isUnread: index === 2
                   })}
                   isActive={selected}
-                  onOpen={() => {}}
                 />
               </div>
             </div>

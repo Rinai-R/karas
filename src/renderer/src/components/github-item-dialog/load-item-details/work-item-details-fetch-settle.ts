@@ -261,7 +261,7 @@ export function resolveWorkItemDetailsError(
       ? new GitHubWorkItemTargetError(resource).message
       : t(
           'auto.components.GitHubItemDialog.unableToIdentifyItem',
-          'Unable to identify this GitHub item. Open it again from Tasks.'
+          'Unable to identify this GitHub item. Reopen it from its link.'
         )
   }
   if (details) {

@@ -45,8 +45,7 @@ export function AttachedWorktreeCards({
   compactLine = false,
   lineOwnerHostId,
   affiliateListMode = false,
-  lineNotes,
-  onOpen
+  lineNotes
 }: {
   roots: readonly Worktree[]
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
@@ -60,8 +59,6 @@ export function AttachedWorktreeCards({
   affiliateListMode?: boolean
   /** A muted note after a line's name, by worktree id, as under a bot's chat. */
   lineNotes?: ReadonlyMap<string, string>
-  /** Runs when a card is opened, as a sidebar card closes the workspace board. */
-  onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
   const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
@@ -201,7 +198,6 @@ export function AttachedWorktreeCards({
                     isActiveSurface={rowActive}
                     windowMarkerLabel={windowMarkerLabel}
                     windowMarkerOwnerKey={windowMarkerOwnerKey}
-                    onWorktreeCardClick={onOpen}
                     hideRepoBadge={false}
                     showProjectName={showProjectName}
                     compactLine
@@ -258,7 +254,6 @@ export function AttachedWorktreeCards({
         isActiveSurface={!affiliateListMode && rowActive}
         windowMarkerLabel={windowMarkerLabel}
         windowMarkerOwnerKey={windowMarkerOwnerKey}
-        onWorktreeCardClick={onOpen}
         hideRepoBadge={false}
         showProjectName={showProjectName}
         nativeDragEnabled={false}

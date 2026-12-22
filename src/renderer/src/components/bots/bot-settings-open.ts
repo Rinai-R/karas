@@ -1,3 +1,5 @@
+import type { BotRef } from '@/lib/bot-hosts'
+import { botSettingsTargetId } from '../settings/bots/bot-settings-section-ids'
 import { useAppStore } from '@/store'
 import { openBotHome, readBots } from '@/lib/bot-catalog'
 import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
@@ -21,10 +23,16 @@ function viewPlace(botId: string, place: BotSettingsPlace | undefined): BotSetti
 }
 
 /** The bot in Settings › Bots, its view at `place`. */
-export function openBotSettingsPage(botId: string, place?: BotSettingsPlace): void {
+export function openBotSettingsPage(target: string | BotRef, place?: BotSettingsPlace): void {
+  const botId = typeof target === 'string' ? target : target.id
+  const bot = typeof target === 'string' ? readBots().find((entry) => entry.id === target) : target
   const { openSettingsTarget, openSettingsPage } = useAppStore.getState()
   setBotSettingsPlace('page', viewPlace(botId, place))
-  openSettingsTarget({ pane: 'bots', repoId: null, sectionId: botId })
+  openSettingsTarget({
+    pane: 'bots',
+    repoId: null,
+    sectionId: bot ? botSettingsTargetId(bot) : botId
+  })
   openSettingsPage()
 }
 
@@ -59,7 +67,7 @@ export function openBotSettings(botId: string, place?: BotSettingsPlace): void {
     return
   }
   if (linkHost() === 'page' || !bot || !openBotSettingsPanel(bot, place)) {
-    openBotSettingsPage(botId, place)
+    openBotSettingsPage(bot ?? botId, place)
   }
 }
 

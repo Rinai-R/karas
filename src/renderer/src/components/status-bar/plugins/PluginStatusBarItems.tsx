@@ -1,10 +1,6 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import {
-  isPluginCommandUnavailableBoardAlias,
-  useWorkspaceBoardAvailable
-} from '@/lib/plugins/commands/plugin-command-board-alias'
-import {
   isRightSidebarAction,
   isRightSidebarActionUnavailable
 } from '@/lib/plugins/commands/plugin-command-right-sidebar-alias'
@@ -117,17 +113,15 @@ export function PluginStatusBarItems({
 }): React.JSX.Element | null {
   const items = usePluginStatusBarItems()
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   // An item whose press runs an inactive floating action would do nothing, so it is left out.
   const visibleItems = items.filter(
     (item) =>
       item.alignment === alignment &&
       (!item.command ||
-        (!isPluginCommandInactiveFloatingWorkspaceAlias(
+        !isPluginCommandInactiveFloatingWorkspaceAlias(
           item.command,
           floatingWorkspaceShortcutsActive
-        ) &&
-          !isPluginCommandUnavailableBoardAlias(item.command, workspaceBoardAvailable)))
+        ))
   )
   if (visibleItems.length === 0) {
     return null

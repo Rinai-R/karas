@@ -74,7 +74,6 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
       botsEnabled: true,
       showAutomationsButton: true,
       showMobileButton: true,
-      showTasksButton: true,
       showSkillsButton: true,
       showPluginsButton: true,
       showArtifactsButton: true,
@@ -84,7 +83,6 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
       terminalBackgroundOpacity: 0.55,
       reduceVisualEffects: false
     })
-    state.setBotSidebarView({ hideProjectsSection: true })
     state.setSidebarOpen(true)
     state.setSidebarWidth(280)
     const result = await window.api.runtime.call({
@@ -102,6 +100,8 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
       return flatten(Menu.getApplicationMenu()!)
     })
     expect(labels).toContain('Show Status Bar')
+    expect(labels).toContain('Show Triggers Button')
+    expect(labels).not.toContain('Show Tasks Button')
     expect(labels).not.toContain('Show Titlebar App Name')
     const controls = page.locator('.titlebar-left:visible')
     await expect(controls).not.toContainText('Karas')
@@ -240,7 +240,7 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
     await page.evaluate(() => window.__store!.getState().setRightSidebarOpen(false))
   }
   for (const [label, view] of [
-    ['Automations', 'automations'],
+    ['Triggers', 'automations'],
     ['Mobile connection', 'mobile']
   ]) {
     const button = nav.getByRole('button', { name: label, exact: true })
@@ -260,20 +260,34 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
   await expect(customize).toBeVisible()
   await capture('more')
   await customize.click()
-  await expect(page.getByRole('menuitemcheckbox', { name: 'Automations' })).toBeVisible()
+  await expect(page.getByRole('menuitemcheckbox', { name: 'Triggers' })).toBeVisible()
+  await expect(
+    page.getByRole('menuitemcheckbox', { name: /^(Tasks|Workspace board)$/ })
+  ).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: /^(Tasks|Workspace board)$/ })).toHaveCount(0)
+  const projects = page.getByRole('menuitemcheckbox', { name: 'Projects section' })
+  const tree = sidebar.locator(
+    '[data-sidebar-section-fold="projects"], [data-sidebar-section-fold="workspaces"]'
+  )
+  await expect(projects).toHaveAttribute('aria-checked', 'false')
+  await expect(tree).toHaveCount(0)
   await capture('customize')
+  await projects.click()
+  await expect(tree).toBeVisible()
+  await projects.click()
+  await expect(tree).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await bot.click()
   await expect(frame).toHaveAttribute('data-app-view', 'terminal')
   await expect(page.locator('[data-native-chat-root]:visible').first()).toBeVisible()
   await capture('return')
   for (const [view, label] of [
     ['terminal', ''],
-    ['tasks', 'Tasks'],
     ['skills', 'Skills'],
     ['plugins', 'Plugins'],
     ['artifacts', 'Artifacts'],
     ['mobile', 'Mobile connection'],
-    ['automations', 'Automations']
+    ['automations', 'Triggers']
   ] as const) {
     if (label) {
       const button = nav.getByRole('button', { name: label, exact: true })
@@ -283,12 +297,6 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
       await expect(
         page.locator(view === 'mobile' ? '.mobile-page-root' : '[data-rail-page-header]').first()
       ).toBeVisible()
-      if (view === 'tasks') {
-        await expect(page.locator('[data-task-page]')).toHaveCSS(
-          'background-color',
-          'rgba(0, 0, 0, 0)'
-        )
-      }
       await capture(view)
       await checkGlass(view)
     }
@@ -316,7 +324,7 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
   await expect(frame).toHaveAttribute('data-app-view', 'terminal')
   await sidebar.getByRole('button', { name: 'Settings', exact: true }).click()
   await page.getByText('Appearance', { exact: true }).first().click()
-  await expect(page.getByRole('switch', { name: 'Automations', exact: true })).toBeAttached()
+  await expect(page.getByRole('switch', { name: 'Triggers', exact: true })).toBeAttached()
   await expect(page.getByRole('switch', { name: activity })).toHaveCount(0)
   await checkGlass('settings')
   await page.getByText('Back to app', { exact: true }).click()

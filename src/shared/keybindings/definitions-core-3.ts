@@ -243,7 +243,7 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     title: 'Search this page',
     group: 'Global',
     scope: 'global',
-    searchKeywords: ['shortcut', 'search', 'find', 'filter', 'tasks', 'skills', 'automations'],
+    searchKeywords: ['shortcut', 'search', 'find', 'filter', 'skills', 'triggers'],
     defaultBindings: platformBindings(['Mod+F'])
   },
   {

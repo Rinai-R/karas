@@ -129,7 +129,7 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
     }
   })
 
-  it('preserves activeWorktreeId anchor on non-bot closed-sidebar navigation while on Tasks/Activity', () => {
+  it('preserves activeWorktreeId anchor on non-bot closed-sidebar navigation while on Activity', () => {
     const makeRow = (id: string): HostSectionRow => {
       const worktree: Worktree = {
         id,
@@ -166,7 +166,7 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
     unmountedRows.push(makeRow('repo-a::/w1'), makeRow('repo-a::/w2'), makeRow('repo-a::/w3'))
     setVisibleWorktreeShortcutTargets(null)
     useAppStore.setState({
-      activeView: 'tasks',
+      activeView: 'activity',
       activeWorkspaceKey: null,
       activeWorktreeId: 'repo-a::/w2',
       activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,

@@ -82,7 +82,6 @@ export function ActivityScopeFilterMenuItems(): React.JSX.Element {
         <SidebarHostScopeMenuSection
           hostVisibilityLabel={getSidebarHostVisibilityLabel(agentsVisibleHostIds, hostOptions, t)}
           hostOptions={hostOptions}
-          preserveWorkspaceBoardOpen={false}
           // Why: the section only calls this to reset to "all hosts".
           setWorkspaceHostScope={() => setAgentsVisibleHostIds(null)}
           visibleWorkspaceHostIds={agentsVisibleHostIds}

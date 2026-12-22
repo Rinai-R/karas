@@ -7,6 +7,19 @@ import { appendAutomationsPageEntry } from './automations-page-history'
 
 export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
   return {
+    activeView: 'terminal',
+    previousViewBeforeSettings: 'terminal',
+    previousViewBeforeActivity: 'terminal',
+    previousViewBeforeAutomations: 'terminal',
+    previousViewBeforeSpace: 'terminal',
+    previousViewBeforeSkills: 'terminal',
+    pendingSkillShareId: null,
+    pendingSkillsSharedView: false,
+    previousViewBeforeMobile: 'terminal',
+    previousViewBeforePlugins: 'terminal',
+    previousViewBeforeArtifacts: 'terminal',
+    setActiveView: (view) => set({ activeView: view }),
+    newWorkspaceDraft: null,
     openActivityPage: () => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'activity' })

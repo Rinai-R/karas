@@ -9,14 +9,13 @@ import type { InstalledAgentSkillState } from '@/hooks/skills/discovery/useInsta
 import { cn } from '@/lib/class-names'
 import { PreviewMedia, RelatedFeatures } from './FeatureWallPreview'
 import { getLocalizedFeatureWallWorkflowCopy } from './feature-wall-tour-localized-copy'
-import { TasksAnimatedVisual } from '../task-storyboard/TasksAnimatedVisual'
 import { WorkspacesAnimatedVisual } from '../workspace-storyboard/WorkspacesAnimatedVisual'
 import { WorkbenchAnimatedVisual } from '../workbench-storyboard/WorkbenchAnimatedVisual'
 import { EditorAnimatedVisual } from '../editor-storyboard/EditorAnimatedVisual'
 import { BrowserAnimatedVisual } from '../browser-storyboard/BrowserAnimatedVisual'
 import { AgentsOrchestrationVisual } from '../agents-orchestration/AgentsOrchestrationVisual'
 import { ReviewAnimatedVisual } from '../review-storyboard/ReviewAnimatedVisual'
-import { GitHubRow, LinearRow } from '../../onboarding/IntegrationsStep'
+import { GitHubRow } from '../../onboarding/IntegrationsStep'
 import { OrchestrationSetupCard } from '../setup/agent-capabilities/OrchestrationSetupCard'
 import { BrowserUseSkillSetupCard } from '../setup/agent-capabilities/BrowserUseSkillSetupCard'
 import { UsageAccountsCard } from '../agents-orchestration/UsageAccountsCard'
@@ -56,7 +55,6 @@ export function FeatureWallBody(props: {
     onUsageAccountStateChange
   } = props
   const isWorkspaces = selected.id === 'workspaces'
-  const isTasks = selected.id === 'tasks'
   const isAgents = selected.id === 'agents-orchestration'
   const isWorkbench = selected.id === 'workbench'
   const isReview = selected.id === 'review'
@@ -67,7 +65,7 @@ export function FeatureWallBody(props: {
   const isWorkbenchBrowser = isWorkbench && workbenchActiveStep?.id === 'browser'
   const isReviewPrView = isReview && reviewActiveStep?.id === 'pr-view'
   const isReviewShip = isReview && reviewActiveStep?.id === 'ship'
-  const hasAnimatedVisual = isWorkspaces || isTasks || isAgents || isWorkbench || isReview
+  const hasAnimatedVisual = isWorkspaces || isAgents || isWorkbench || isReview
   const isOnboardingUsage = isAgentsUsage && source === 'onboarding'
   const isOnboardingStatuses = isAgentsStatuses && source === 'onboarding'
   const isOnboardingWorkbenchBrowser = isWorkbenchBrowser && source === 'onboarding'
@@ -98,76 +96,66 @@ export function FeatureWallBody(props: {
                     ? 'w-[440px]'
                     : 'w-[520px]'
                   : 'w-[520px]'
-  const settingWidth = isTasks
-    ? 'max-w-[760px]'
-    : isAgentsUsage
-      ? isOnboardingUsage
-        ? 'max-w-[400px]'
-        : 'max-w-[440px]'
-      : isAgentsStatuses
-        ? isOnboardingStatuses
+  const settingWidth = isAgentsUsage
+    ? isOnboardingUsage
+      ? 'max-w-[400px]'
+      : 'max-w-[440px]'
+    : isAgentsStatuses
+      ? isOnboardingStatuses
+        ? 'max-w-[360px]'
+        : 'max-w-[520px]'
+      : isAgentsOrchestration
+        ? isOnboardingOrchestration
           ? 'max-w-[360px]'
-          : 'max-w-[520px]'
-        : isAgentsOrchestration
-          ? isOnboardingOrchestration
-            ? 'max-w-[360px]'
-            : 'max-w-[400px]'
-          : isReviewSettingStep
-            ? 'max-w-[420px]'
-            : isWorkbenchBrowser
-              ? isOnboardingWorkbenchBrowser
-                ? 'max-w-[340px]'
-                : 'max-w-[400px]'
-              : 'max-w-[480px]'
-  const settingContent = isTasks ? (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-      <LinearRow compact />
+          : 'max-w-[400px]'
+        : isReviewSettingStep
+          ? 'max-w-[420px]'
+          : isWorkbenchBrowser
+            ? isOnboardingWorkbenchBrowser
+              ? 'max-w-[340px]'
+              : 'max-w-[400px]'
+            : 'max-w-[480px]'
+  const settingContent =
+    isAgentsStatuses && props.settings ? (
+      <KeepAwakeCard settings={props.settings} updateSettings={props.updateSettings} />
+    ) : isAgentsUsage ? (
+      <UsageAccountsCard onAccountStateChange={onUsageAccountStateChange} />
+    ) : isAgentsOrchestration ? (
+      <OrchestrationSetupCard compact skill={orchestrationSkill} />
+    ) : isWorkbenchBrowser ? (
+      <BrowserUseSkillSetupCard compact skill={browserUseSkill} />
+    ) : isReviewPrView ? (
       <GitHubRow compact />
-    </div>
-  ) : isAgentsStatuses && props.settings ? (
-    <KeepAwakeCard settings={props.settings} updateSettings={props.updateSettings} />
-  ) : isAgentsUsage ? (
-    <UsageAccountsCard onAccountStateChange={onUsageAccountStateChange} />
-  ) : isAgentsOrchestration ? (
-    <OrchestrationSetupCard compact skill={orchestrationSkill} />
-  ) : isWorkbenchBrowser ? (
-    <BrowserUseSkillSetupCard compact skill={browserUseSkill} />
-  ) : isReviewPrView ? (
-    <GitHubRow compact />
-  ) : isReviewShip ? (
-    <AiCommitPrSettingsCard />
-  ) : null
+    ) : isReviewShip ? (
+      <AiCommitPrSettingsCard />
+    ) : null
   const shouldUseOnboardingTourZones =
     source === 'onboarding' && hasAnimatedVisual && Boolean(settingContent)
   const shouldStickSetupToBottom = shouldUseOnboardingTourZones
   // Reserve a stable stage so expanding visuals cannot move setup controls.
-  const visualStageHeight = isTasks
-    ? 'h-[288px]'
-    : isWorkbenchEditor
-      ? 'h-[390px]'
-      : isWorkbenchBrowser
-        ? 'h-[270px]'
-        : isWorkbench
-          ? 'h-[340px]'
-          : isReview
-            ? 'h-[416px]'
-            : isAgentsOrchestration
-              ? isOnboardingOrchestration
-                ? 'h-[240px]'
-                : 'h-[392px]'
-              : isAgentsStatuses
-                ? isOnboardingStatuses
-                  ? 'h-[200px]'
-                  : 'h-[250px]'
-                : isAgentsUsage
-                  ? isOnboardingUsage
-                    ? 'h-[320px]'
-                    : 'h-[392px]'
-                  : 'h-[330px]'
+  const visualStageHeight = isWorkbenchEditor
+    ? 'h-[390px]'
+    : isWorkbenchBrowser
+      ? 'h-[270px]'
+      : isWorkbench
+        ? 'h-[340px]'
+        : isReview
+          ? 'h-[416px]'
+          : isAgentsOrchestration
+            ? isOnboardingOrchestration
+              ? 'h-[240px]'
+              : 'h-[392px]'
+            : isAgentsStatuses
+              ? isOnboardingStatuses
+                ? 'h-[200px]'
+                : 'h-[250px]'
+              : isAgentsUsage
+                ? isOnboardingUsage
+                  ? 'h-[320px]'
+                  : 'h-[392px]'
+                : 'h-[330px]'
   const animatedVisual = isWorkspaces ? (
     <WorkspacesAnimatedVisual reducedMotion={prefersReducedMotion} />
-  ) : isTasks ? (
-    <TasksAnimatedVisual reducedMotion={prefersReducedMotion} />
   ) : isReview && reviewActiveStep ? (
     <ReviewAnimatedVisual reducedMotion={prefersReducedMotion} activeStepId={reviewActiveStep.id} />
   ) : isWorkbench ? (

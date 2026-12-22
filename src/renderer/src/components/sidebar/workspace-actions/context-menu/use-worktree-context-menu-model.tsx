@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
+import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
 import { useMenuLineageParent } from './use-menu-lineage-parent'
 import {
@@ -37,7 +37,6 @@ export type WorktreeContextMenuProps = {
   contentClassName?: string
   selectedWorktrees?: readonly Worktree[]
   onContextMenuSelect?: (event: React.MouseEvent<HTMLElement>) => readonly Worktree[]
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
   onOpenChange?: (open: boolean) => void
   onLifecycleComplete?: () => void
 }
@@ -48,7 +47,6 @@ export function useWorktreeContextMenuModel({
   contentClassName,
   selectedWorktrees,
   onContextMenuSelect,
-  onAssignWorkspaceStatus,
   onOpenChange,
   onLifecycleComplete
 }: WorktreeContextMenuProps) {
@@ -266,7 +264,6 @@ export function useWorktreeContextMenuModel({
     folderWorkspaceId,
     isMultiContext,
     moveProjectToGroup,
-    onAssignWorkspaceStatus,
     openedDeleteTarget,
     openModal,
     repo,

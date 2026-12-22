@@ -26,7 +26,6 @@ export function useBotsKeyboardCyclePublication(args: {
   listRef: React.RefObject<HTMLDivElement | null>
   /** The list is unfolded and has rows. */
   listShown: boolean
-  onOpenBot: () => void
 }): void {
   const [owner] = useState(() => Symbol('bots-keyboard-cycle'))
   const latest = useRef(args)
@@ -43,7 +42,6 @@ function readCycleEntries(args: {
   entries: readonly CycleListEntry[]
   listRef: React.RefObject<HTMLDivElement | null>
   listShown: boolean
-  onOpenBot: () => void
 }): BotsKeyboardCycleEntry[] {
   const list = args.listRef.current
   const cyclable = botsListIsCyclable({
@@ -74,7 +72,7 @@ function readCycleEntries(args: {
       entryKey: row.owner.entryKey,
       worktreeId: row.worktreeId,
       executionHostId: row.executionHostId,
-      open: () => openBotFromSidebar(row.owner.bot, args.onOpenBot)
+      open: () => openBotFromSidebar(row.owner.bot)
     }))
 }
 

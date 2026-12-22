@@ -17,9 +17,8 @@ import {
   type GroupHeaderRow
 } from '../../../../../../shared/sidebar-list/row-types'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
-import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
+import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-status-label'
 import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
@@ -141,10 +140,11 @@ export function renderWorktreeSectionHeaderRow(
     ? PINNED_SECTION_HEADER_PADDING_LEFT
     : WORKTREE_SECTION_HEADER_PADDING_LEFT
   const headerTitleTone = isPinnedHeader ? 'font-medium text-muted-foreground' : 'font-semibold'
-  const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses, t)
+  const headerVisual = getSidebarHeaderVisual(row.icon, ctx.workspaceStatuses)
   const label = translateWorkspaceStatusHeaderLabel(
     headerWorkspaceStatus,
-    row.label ?? headerVisual.label ?? ''
+    row.label ?? headerVisual.label ?? '',
+    t
   )
   const hostContext =
     ctx.groupBy === 'repo' ? ctx.projectHeaderHostContexts?.get(row.key) : undefined

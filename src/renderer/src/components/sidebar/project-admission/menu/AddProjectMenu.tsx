@@ -34,7 +34,6 @@ type AddProjectMenuProps = {
   sideOffset?: number
   tooltipLabel?: string
   tooltipSide?: 'top' | 'bottom'
-  preserveWorkspaceBoardOpen?: boolean
   rowVariant?: 'default' | 'combobox'
 }
 
@@ -55,7 +54,6 @@ export function AddProjectMenu({
   sideOffset = 6,
   tooltipLabel,
   tooltipSide = 'bottom',
-  preserveWorkspaceBoardOpen = false,
   rowVariant = 'default'
 }: AddProjectMenuProps): React.JSX.Element {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
@@ -109,7 +107,6 @@ export function AddProjectMenu({
               side={side}
               align={align}
               sideOffset={sideOffset}
-              preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
               rowVariant={rowVariant}
             />
           </React.Suspense>

@@ -134,14 +134,6 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:openNewWorkspace', listener)
   },
-  onOpenWorkspaceBoard: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
-    return subscribeToIpc('ui:openWorkspaceBoard', listener)
-  },
-  onOpenTasks: (callback: () => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent) => callback()
-    return subscribeToIpc('ui:openTasks', listener)
-  },
   onToggleAgentDashboard: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:toggleAgentDashboard', listener)

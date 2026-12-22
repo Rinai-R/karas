@@ -19,7 +19,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (_target: unknown, method: string) =>
     method === 'bots.list'
       ? new Promise((resolve, reject) => listReads.push({ resolve, reject }))
-      : Promise.resolve({ groups: [] })
+      : Promise.resolve(method === 'topic.list' ? [] : { groups: [] })
 }))
 
 const homeless: Bot = {
@@ -58,7 +58,7 @@ function renderSection(): void {
   render(
     <ConfirmationDialogContext.Provider value={decline}>
       <TooltipProvider>
-        <SidebarBotsSection onOpenBot={() => {}} />
+        <SidebarBotsSection />
       </TooltipProvider>
     </ConfirmationDialogContext.Provider>
   )

@@ -96,7 +96,7 @@ function Sidebar(): React.JSX.Element {
         style={{ height: 420 }}
       >
         <SidebarBotsSplit projectsCollapsed>
-          <SidebarBotsSection onOpenBot={() => {}} />
+          <SidebarBotsSection />
         </SidebarBotsSplit>
       </div>
     </ConfirmationDialogProvider>
@@ -331,9 +331,9 @@ function capped(
             <SidebarContentViewport>
               <SidebarNav />
               <SidebarBotsSplit projectsCollapsed={options.folded}>
-                <SidebarBotsSection onOpenBot={() => {}} />
+                <SidebarBotsSection />
               </SidebarBotsSplit>
-              <SidebarHeader collapsible onWorkspaceBoardMenuOpenChange={() => {}} />
+              <SidebarHeader collapsible />
               <SidebarProjectsListSlot botsShown collapsed={options.folded}>
                 {options.realProjects ? (
                   <ProjectWorkspaces />
@@ -348,7 +348,7 @@ function capped(
                 )}
               </SidebarProjectsListSlot>
             </SidebarContentViewport>
-            <SidebarToolbar workspaceBoardOpen={false} onWorkspaceBoardToggle={() => {}} />
+            <SidebarToolbar />
           </div>
           <div className="h-6 shrink-0 border-t border-border" />
         </div>

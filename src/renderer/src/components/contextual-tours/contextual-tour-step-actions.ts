@@ -10,7 +10,6 @@ export function performContextualTourStepAction(args: {
   advanceContextualTour: () => void
   detachContextualTourSource: () => void
   setSidebarOpen: (open: boolean) => void
-  openTaskPage: () => void
   openModal: (modal: 'setup-guide', data?: Record<string, unknown>) => void
   openClientHostedBrowserSettings: () => void
   openChromeWebStore: () => Promise<boolean>
@@ -51,12 +50,6 @@ export function performContextualTourStepAction(args: {
       return
     case 'show-worktrees':
       args.setSidebarOpen(true)
-      advanceOrFinish()
-      return
-    case 'open-tasks':
-      // Detach the terminal source before the CTA navigates to Tasks for the final guide step.
-      args.detachContextualTourSource()
-      args.openTaskPage()
       advanceOrFinish()
       return
     case 'open-getting-started':

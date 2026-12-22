@@ -16,7 +16,6 @@ export function isTaskViewPresetId(value: unknown): value is TaskViewPresetId {
   return typeof value === 'string' && TASK_VIEW_PRESET_ID_SET.has(value)
 }
 
-/** Share preset queries across TaskPage fallbacks and openTaskPage prefetch so cache keys agree. */
 export function getTaskPresetQuery(presetId: TaskViewPresetId | null): string {
   switch (presetId) {
     case 'all':

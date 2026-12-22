@@ -7,7 +7,6 @@ import { runWorktreeDelete } from '../../workspace-actions/deletion/delete-workt
 import { deleteFolderWorkspaceUnlessUnsaved } from '../../workspace-actions/deletion/folder-workspace-delete'
 import { isEventTargetInsideCurrentTarget } from './worktree-card-dom-events'
 import type { ResolvedWorktreeCardProps } from './worktree-card-model'
-import '../../workspace-status/presentation/workspace-status'
 import { writeWorkspaceDragData } from '../../workspace-status/presentation/workspace-status-drag-data'
 import type { useWorktreeCardLinkedDetails } from '../details/use-worktree-card-linked-details'
 import type { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
@@ -128,7 +127,6 @@ export function useWorktreeCardWorkspaceActions({
 
   const stopQuickActionPointerPropagation = useCallback(
     (event: React.PointerEvent<HTMLButtonElement>) => {
-      // Why: document-level pointer handling dismisses the Kanban board; quick actions must not count as card activation.
       event.stopPropagation()
     },
     []

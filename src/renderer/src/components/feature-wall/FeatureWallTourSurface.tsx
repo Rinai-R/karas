@@ -22,7 +22,6 @@ import { useFeatureWallTourSkills } from './tour/use-feature-wall-tour-skills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { toFeatureWallAssetUrl, useFeatureWallAssetBaseUrl } from './tour/feature-wall-assets'
-import { useFeatureWallTaskSourcePresentation } from './setup/integrations/use-feature-wall-task-source-presentation'
 import { useFeatureWallCompletion } from './completion/use-feature-wall-completion'
 import { useFeatureWallTourTelemetry } from './tour/use-feature-wall-tour-telemetry'
 import { FeatureWallContinueButton } from './tour/FeatureWallContinueButton'
@@ -97,7 +96,6 @@ export function FeatureWallTourSurface({
     [selectedId]
   )
   const selected = FEATURE_WALL_WORKFLOWS[selectedIndex]
-  const taskSourcePresentation = useFeatureWallTaskSourcePresentation(isOpen, selected)
   const agentsSteps = useMemo(() => getAgentsSteps(), [])
   const workbenchSteps = useMemo(() => getWorkbenchSteps(), [])
   const reviewSteps = useMemo(() => getReviewSteps(), [])
@@ -127,8 +125,6 @@ export function FeatureWallTourSurface({
   )
   const completion = useFeatureWallCompletion(
     isOpen,
-    taskSourcePresentation.hasConnectedTaskSource,
-    taskSourcePresentation.isCheckingTaskSources,
     orchestrationSkill.installed,
     browserUseSkill.installed,
     { onTourDepthSummaryChange }

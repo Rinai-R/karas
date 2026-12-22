@@ -13,8 +13,6 @@ import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateWorkspacesRailItem, navigateFromRail } from './app-rail-navigation'
 import { selectRevealCurrentShown } from './app-rail-list-state'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
-import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -53,9 +51,6 @@ export function AppRail({
   const t = useTranslate()
   const workspacesActive = useAppStoreKey('activeView', (view) => view === 'terminal')
   const settingsActive = useAppStoreKey('activeView', (activeView) => activeView === 'settings')
-  const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
-    isWorkspaceBoardAvailable(settings)
-  )
   const autoHide = useAppStoreKey('settings', (settings) => settings?.appRailAutoHide === true)
   const shownDestinationsKey = useAppStore(selectShownRailDestinationsKey)
   const currentDestination = useAppStore(selectCurrentRailDestination)
@@ -113,9 +108,7 @@ export function AppRail({
   // Reveal current sits above the account button only while the Workspaces list is in front (its rows are what it
   // scrolls to).
   const revealCurrentShown = workspacesActive && listVisible
-  // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
-  const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
-  const fixedExtraSlots = (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+  const fixedExtraSlots = revealCurrentShown ? 1 : 0
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -129,7 +122,6 @@ export function AppRail({
     ...railDestinations,
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
-    ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
     'account'
   ]
   const shownCurrentDestination =
@@ -354,9 +346,6 @@ export function AppRail({
         <div className="flex flex-col items-center gap-3.5">
           {revealCurrentShown ? (
             <RevealCurrentRailButton tabStop={tabStopItem === 'revealCurrent'} />
-          ) : null}
-          {workspaceBoardShown ? (
-            <WorkspaceBoardRailButton tabStop={tabStopItem === 'workspaceBoard'} />
           ) : null}
           <AppRailAccountMenu
             help={help}

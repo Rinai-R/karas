@@ -192,7 +192,7 @@ export function fixtureFor(
     render: () => (
       <ConfirmationDialogProvider>
         <div className="flex flex-col bg-sidebar py-2 text-sidebar-foreground">
-          <SidebarBotsSection onOpenBot={() => {}} />
+          <SidebarBotsSection />
         </div>
       </ConfirmationDialogProvider>
     )

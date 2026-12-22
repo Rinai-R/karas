@@ -19,7 +19,8 @@ import {
   type TaskSourceContext
 } from '../../../../shared/work-items/task-source-context'
 import type { CmdJTaskSearchResult } from './task-search-results'
-import { getJiraIssueWorkspaceSeed } from '../task-page/task-page-source-context'
+import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 function sourceMatches(source: TaskSourceContext, target: TaskSourceContext): boolean {
   if (source.provider !== target.provider || source.hostId !== target.hostId) {
@@ -93,7 +94,10 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
       task.provider === 'linear'
         ? getLinearIssueWorkspaceName(task.issue)
         : task.provider === 'jira'
-          ? getJiraIssueWorkspaceSeed(task.issue)
+          ? getLinkedWorkItemWorkspaceName(
+              { ...linkedWorkItem, title: `${task.issue.key} ${task.issue.title}` },
+              getJiraIssueKeyCasingSeedOptions()
+            ).seedName
           : getLinkedWorkItemWorkspaceName(linkedWorkItem).seedName
     queueMicrotask(() =>
       useAppStore.getState().openModal('new-workspace-composer', {
@@ -106,26 +110,5 @@ export function openCmdJTask(result: CmdJTaskSearchResult, createWorkspace = fal
     )
     return
   }
-  const common = {
-    taskSource: task.provider,
-    ...(result.initialRepoId ? { preselectedRepoId: result.initialRepoId } : {})
-  }
-  state.openTaskPage(
-    task.provider === 'linear'
-      ? { ...common, openLinearIssue: task.issue, openLinearSourceContext: result.sourceContext }
-      : task.provider === 'jira'
-        ? { ...common, openJiraIssue: task.issue, openJiraSourceContext: result.sourceContext }
-        : task.provider === 'github'
-          ? {
-              ...common,
-              openGitHubWorkItem: task.issue,
-              openGitHubSourceContext: result.sourceContext
-            }
-          : {
-              ...common,
-              openGitLabWorkItem: task.issue,
-              openGitLabSourceContext: result.sourceContext
-            },
-    { recordTasksInteraction: false }
-  )
+  openAppHttpLink(task.issue.url)
 }

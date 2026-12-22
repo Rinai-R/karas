@@ -13,7 +13,6 @@ type AppRailSettingsState = {
 
 /** Tool pages share the workspace sidebar. */
 export const APP_RAIL_DESTINATION_IDS = [
-  'tasks',
   'automations',
   'artifacts',
   'skills',

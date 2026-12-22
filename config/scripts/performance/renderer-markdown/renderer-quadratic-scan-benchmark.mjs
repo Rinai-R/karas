@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Benchmark three production workloads against local baselines after checking equivalence.
+// Benchmark production workloads against local baselines after checking equivalence.
 import { spawnSync } from 'node:child_process'
 import { transformSync } from 'esbuild'
 import { performance } from 'node:perf_hooks'
@@ -66,8 +66,6 @@ function envInt(name, fallback) {
   return value
 }
 
-const KEYSTROKES = envInt('KARAS_QUADRATIC_BENCH_KEYSTROKES', 12)
-const WORKTREES = envInt('KARAS_QUADRATIC_BENCH_WORKTREES', 300)
 const CHANGED_FILES = envInt('KARAS_QUADRATIC_BENCH_CHANGED_FILES', 5000)
 const SIDEBAR_ROWS = envInt('KARAS_QUADRATIC_BENCH_SIDEBAR_ROWS', 600)
 const SIDEBAR_REPOS = envInt('KARAS_QUADRATIC_BENCH_SIDEBAR_REPOS', 80)
@@ -104,37 +102,6 @@ function compare({ label, scale, drives, before, after }) {
   }
   results.push({ label, scale, drives, beforeMs: timeRounds(before), afterMs: timeRounds(after) })
 }
-
-const { buildWorkspaceBoardPaletteDocuments, matchWorkspaceBoardWorktrees } = await importRenderer(
-  'components/sidebar/workspace-board/search/workspace-kanban-search.ts'
-)
-
-const repoMap = new Map([
-  ['repo-1', { id: 'repo-1', name: 'karas', path: '/tmp/karas', branch: 'main' }]
-])
-const boardWorktrees = Array.from({ length: WORKTREES }, (_, index) => ({
-  id: `repo-1::/tmp/worktree-${index}`,
-  repoId: 'repo-1',
-  path: `/tmp/worktree-${index}`,
-  branch: `feature/search-target-${index}`,
-  title: `Workspace ${index} search target`,
-  isMain: false
-}))
-const queries = Array.from({ length: KEYSTROKES }, (_, index) => 'search'.slice(0, (index % 6) + 1))
-const matchAll = (documents) =>
-  queries.map((query) => [
-    ...matchWorkspaceBoardWorktrees({ worktrees: boardWorktrees, query, repoMap, documents })
-  ])
-
-compare({
-  label: 'workspace board filter (per keystroke burst)',
-  scale: `${WORKTREES} worktrees x ${KEYSTROKES} keystrokes`,
-  drives: 'production',
-  // Omitting `documents` rebuilds the index inside every match.
-  before: () => matchAll(undefined),
-  // The hook memoizes the index on [worktrees, repoMap]; only the match reruns per keystroke.
-  after: () => matchAll(buildWorkspaceBoardPaletteDocuments({ worktrees: boardWorktrees, repoMap }))
-})
 
 const importShared = (relativePath) =>
   import(pathToFileURL(path.join(ROOT, 'src/shared', relativePath)).href)

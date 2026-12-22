@@ -57,23 +57,15 @@ afterEach(() => {
 const ACTIVE_WORKSPACE: Partial<AppState> = { activeView: 'terminal', activeWorktreeId: 'wt-1' }
 
 it('keeps the list instance from an active workspace to a rail page with the list saved closed', () => {
-  for (const open of [
-    (s: AppState) => s.openAutomationsPage(),
-    (s: AppState) => s.openTaskPage()
-  ]) {
-    mounts = 0
-    const container = start({ ...ACTIVE_WORKSPACE, sidebarOpen: false })
-    act(() => open(useAppStore.getState()))
-    expect(mounts).toBe(1)
-    expect(probeInColumn(container)).toBe(true)
-    cleanup()
-    useAppStore.setState(initial, true)
-  }
+  const container = start({ ...ACTIVE_WORKSPACE, sidebarOpen: false })
+  act(() => useAppStore.getState().openAutomationsPage())
+  expect(mounts).toBe(1)
+  expect(probeInColumn(container)).toBe(true)
 })
 
 it('keeps the list instance when a list command leaves a rail page with the list saved closed', () => {
   const container = start({ activeView: 'terminal', sidebarOpen: false })
-  act(() => useAppStore.getState().openTaskPage())
+  act(() => useAppStore.getState().openAutomationsPage())
   const list = container.querySelector('[data-left-column-list] [data-list-probe]')
   expect(list).not.toBeNull()
   act(() => {

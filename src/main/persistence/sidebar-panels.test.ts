@@ -92,27 +92,24 @@ it('keeps legacy panel choices, project visibility and independent folds across 
   const store = createStore()
   expect(store.getSettings()).not.toHaveProperty('showActivityButton')
   expect(store.getSettings()).toMatchObject({
-    showTasksButton: false,
     showSkillsButton: true,
     showAutomationsButton: true,
-    showWorkspaceBoardButton: false,
     showMobileButton: true
   })
-  store.updateSettings({ showWorkspaceBoardButton: true })
+  expect(store.getSettings()).not.toHaveProperty('showTasksButton')
+  expect(store.getSettings()).not.toHaveProperty('showWorkspaceBoardButton')
   store.updateUI({
-    botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, hideProjectsSection: true },
+    botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, hideProjectsSection: false },
     collapsedGroups: ['projects']
   })
   await store.flushAsync()
   await closeTestStores()
   const reopened = createStore()
   expect(reopened.getSettings()).toMatchObject({
-    showWorkspaceBoardButton: true,
-    showTasksButton: false,
     showSkillsButton: true
   })
   expect(reopened.getUI()).toMatchObject({
-    botSidebarView: { hideProjectsSection: true },
+    botSidebarView: { hideProjectsSection: false },
     collapsedGroups: ['projects']
   })
 })

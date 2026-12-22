@@ -4,16 +4,11 @@ import type {
 } from '@/attention/agent-subject-read-actions'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TaskResumeState, TopLevelView } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type { TopLevelView } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import type {
   AutomationListBotFilter,
   AutomationRunPageOrigin,
@@ -78,21 +73,6 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }
 
-export type TaskPageData = {
-  preselectedRepoId?: string
-  prefilledName?: string
-  taskSource?: TaskProvider
-  openGitHubWorkItem?: GitHubWorkItem
-  openGitHubSourceContext?: TaskSourceContext | null
-  openGitHubInitialTab?: 'conversation' | 'checks' | 'files'
-  openGitLabWorkItem?: GitLabWorkItem
-  openGitLabSourceContext?: TaskSourceContext | null
-  openLinearIssue?: LinearIssue
-  openLinearSourceContext?: TaskSourceContext | null
-  openJiraIssue?: JiraIssue
-  openJiraSourceContext?: TaskSourceContext | null
-}
-
 export type NewWorkspaceDraft = {
   repoId: string | null
   // Why: project-first creation uses these when present; old drafts keep using only repoId during the additive migration.
@@ -135,7 +115,6 @@ export type NewWorkspaceDraft = {
 export type UiViewHistory =
   | 'terminal'
   | 'settings'
-  | 'tasks'
   | 'activity'
   | 'automations'
   | 'space'
@@ -183,7 +162,6 @@ export type UISliceCore = {
   manuallyUnreadTurnsByPaneKey: Record<string, number>
   clearManuallyUnreadTurns: (paneKeys: string[]) => void
   activeView: TopLevelView
-  previousViewBeforeTasks: Exclude<UiViewHistory, 'tasks'>
   previousViewBeforeSettings: Exclude<UiViewHistory, 'settings'>
   previousViewBeforeActivity: Exclude<UiViewHistory, 'activity'>
   previousViewBeforeAutomations: Exclude<UiViewHistory, 'automations'>
@@ -193,19 +171,7 @@ export type UISliceCore = {
   previousViewBeforePlugins: Exclude<UiViewHistory, 'plugins'>
   previousViewBeforeArtifacts: Exclude<UiViewHistory, 'artifacts'>
   setActiveView: (view: UISliceCore['activeView']) => void
-  taskPageData: TaskPageData
-  taskResumeState: TaskResumeState | undefined
-  setTaskResumeState: (updates: Partial<TaskResumeState>) => void
-  taskListPosition: { contextKey: string; page: number; scrollTop: number } | null
-  setTaskListPosition: (position: UISliceCore['taskListPosition']) => void
-  githubTaskDrawerWorkItem: GitHubWorkItem | null
-  setGithubTaskDrawerWorkItem: (item: GitHubWorkItem | null) => void
   newWorkspaceDraft: NewWorkspaceDraft | null
-  openTaskPage: (
-    data?: UISliceCore['taskPageData'],
-    options?: { recordTasksInteraction?: boolean }
-  ) => void
-  closeTaskPage: () => void
   openActivityPage: () => void
   closeActivityPage: () => void
   selectedAutomationId: string | null

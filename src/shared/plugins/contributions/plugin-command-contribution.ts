@@ -55,7 +55,7 @@ export const pluginCommandContributionSchema = z
       ...pluginFieldDoc(
         'Built-in Karas action this command runs. A command with an action is declarative and never starts the plugin worker; one without needs `main`.',
         PLUGIN_SCHEMA_SINCE_V1,
-        ['view.tasks']
+        ['sidebar.left.toggle']
       ),
       // Why: the runtime refinement accepts exactly this set, so editors can complete it.
       enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS],
@@ -65,7 +65,7 @@ export const pluginCommandContributionSchema = z
       ...pluginFieldDoc(
         'Built-in Karas action this worker command runs in place of, from its shortcut, the palette or a menu. To also run Karas’s own, the command calls `commands.run` with the action (`workspace:write`); that never reaches a replacement. If the worker fails or takes over 2 s, Karas runs its own. The person sees it before approving and can turn it off in Settings; when two plugins replace one action, the one installed first does.',
         PLUGIN_COMMAND_REPLACES_SINCE,
-        ['view.tasks']
+        ['sidebar.left.toggle']
       ),
       enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS]
     })

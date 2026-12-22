@@ -110,7 +110,7 @@ function Sidebar(): React.JSX.Element {
   return (
     <ConfirmationDialogProvider>
       <div className="flex w-[300px] flex-col bg-worktree-sidebar py-1 text-worktree-sidebar-foreground">
-        <SidebarBotsSection onOpenBot={() => {}} />
+        <SidebarBotsSection />
       </div>
     </ConfirmationDialogProvider>
   )

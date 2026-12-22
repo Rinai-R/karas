@@ -38,7 +38,7 @@ export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   hideSharedBots: false,
   hidePoppedOutBots: false,
   hideSleepingWorkers: false,
-  hideProjectsSection: false
+  hideProjectsSection: true
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -53,7 +53,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
     hideSharedBots: saved.hideSharedBots === true,
     hidePoppedOutBots: saved.hidePoppedOutBots === true,
     hideSleepingWorkers: saved.hideSleepingWorkers === true,
-    hideProjectsSection: saved.hideProjectsSection === true
+    hideProjectsSection: saved.hideProjectsSection !== false
   }
 }
 
@@ -65,7 +65,7 @@ export function countActiveBotSidebarFilters(view: BotSidebarView): number {
     Number(view.hideSharedBots) +
     Number(view.hidePoppedOutBots) +
     Number(view.hideSleepingWorkers) +
-    Number(view.hideProjectsSection === true)
+    Number(view.hideProjectsSection === false)
   )
 }
 

@@ -5,11 +5,7 @@ import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
 import { capActivityReadMarks } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import { normalizeAgentActivityDisplayMode } from '../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { normalizeWorktreeCardProperties } from '../../../shared/worktree/row-display/card-properties'
-import {
-  normalizeWorkspaceStatuses,
-  clampWorkspaceBoardColumnWidth,
-  clampWorkspaceBoardOpacity
-} from '../../../shared/workspace/status/workspace-statuses'
+import { normalizeWorkspaceStatuses } from '../../../shared/workspace/status/workspace-statuses'
 import { normalizeUsagePercentageDisplay } from '../../../shared/agent-usage/display/usage-percentage-display'
 import { DEFAULT_ON_STATUS_BAR_FLAGS } from '../../../shared/status-bar/status-bar-defaults'
 import { normalizeStatusBarUsageMode } from '../../../shared/status-bar/status-bar-usage-mode'
@@ -153,12 +149,6 @@ export function updatePersistedUI(
       sanitizedUpdates.workspaceStatuses !== undefined
         ? normalizeWorkspaceStatuses(sanitizedUpdates.workspaceStatuses)
         : previousUI.workspaceStatuses,
-    workspaceBoardOpacity: clampWorkspaceBoardOpacity(
-      sanitizedUpdates.workspaceBoardOpacity ?? operations.state.ui?.workspaceBoardOpacity
-    ),
-    workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(
-      sanitizedUpdates.workspaceBoardColumnWidth ?? operations.state.ui?.workspaceBoardColumnWidth
-    ),
     // An explicit null is the double-click reset, so it must not fall back to the saved height.
     sidebarBotsHeight:
       normalizeSidebarBotsHeight(
@@ -168,10 +158,6 @@ export function updatePersistedUI(
       ) ?? undefined,
     sidebarProjectsFirst:
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
-    syncTaskStatusFromWorkspaceBoard:
-      sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined
-        ? sanitizedUpdates.syncTaskStatusFromWorkspaceBoard === true
-        : operations.state.ui?.syncTaskStatusFromWorkspaceBoard === true,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(
       sanitizedUpdates.usagePercentageDisplay ?? operations.state.ui?.usagePercentageDisplay
     ),

@@ -13,7 +13,6 @@ type SidebarBotsDialogsProps = {
   onImportOpenChange: (open: boolean) => void
   editingGroup: BotGroup | 'new' | null
   onCloseEditingGroup: () => void
-  onOpenBot: () => void
   windowScoped: boolean
   bots: readonly Bot[]
 }
@@ -25,7 +24,6 @@ export function SidebarBotsDialogs({
   onImportOpenChange,
   editingGroup,
   onCloseEditingGroup,
-  onOpenBot,
   windowScoped,
   bots
 }: SidebarBotsDialogsProps): React.JSX.Element {
@@ -35,16 +33,11 @@ export function SidebarBotsDialogs({
         <LazyNewBotDialog
           open={newBotOpen}
           onOpenChange={onNewBotOpenChange}
-          onCreated={onOpenBot}
           onImport={() => onImportOpenChange(true)}
         />
       ) : null}
       {importOpen ? (
-        <LazyImportBotDialog
-          open={importOpen}
-          onOpenChange={onImportOpenChange}
-          onCreated={onOpenBot}
-        />
+        <LazyImportBotDialog open={importOpen} onOpenChange={onImportOpenChange} />
       ) : null}
       {editingGroup ? (
         <LazyBotGroupMembersDialog

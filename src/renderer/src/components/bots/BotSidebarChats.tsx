@@ -56,7 +56,6 @@ export function BotSidebarChats({
   onStep,
   showOlder,
   onToggleOlder,
-  onOpen,
   onShortcutWorkersChange
 }: {
   bot: Bot
@@ -73,7 +72,6 @@ export function BotSidebarChats({
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
   onToggleOlder: () => void
-  onOpen: () => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -239,7 +237,6 @@ export function BotSidebarChats({
       notes={notes}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
       onStep={(next) => onStep(chatView.chat.chatId, next)}
-      onOpen={onOpen}
     />
   )
   // One keyed list, toggle included, so a chat moving between recent and older keeps its row (focus,
@@ -276,7 +273,6 @@ export function BotSidebarChats({
           compactLine
           lineOwnerHostId={bot.hostId}
           lineNotes={notes}
-          onOpen={onOpen}
         />
       ) : null}
     </div>
@@ -316,8 +312,7 @@ function BotSidebarChat({
   onOlderFocus,
   notes,
   lineageChildrenByParentIdentity,
-  onStep,
-  onOpen
+  onStep
 }: {
   bot: Bot
   view: BotSidebarChatView<Worktree>
@@ -330,7 +325,6 @@ function BotSidebarChat({
   notes: ReadonlyMap<string, string>
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   onStep: (steps: number) => void
-  onOpen: () => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -414,7 +408,6 @@ function BotSidebarChat({
             compactLine
             lineOwnerHostId={bot.hostId}
             lineNotes={notes}
-            onOpen={onOpen}
           />
           <BotChatPaging
             more={

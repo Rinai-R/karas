@@ -88,7 +88,7 @@ export function useBotSidebarEntryWorkspaces(
   const activeWorktreeId = useAppStoreFields(
     ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
     (s) =>
-      s.activeView === 'tasks' || s.activeView === 'activity'
+      s.activeView === 'activity'
         ? null
         : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )

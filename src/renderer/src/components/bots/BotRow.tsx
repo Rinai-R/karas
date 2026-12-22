@@ -60,7 +60,6 @@ type BotRowProps = {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
-  onOpen: () => void
   /** The fold toggle for a bot with workspaces. */
   fold?: BotRowFold | null
   /** Set when another window owns this bot's home; renders as a quiet marker row with zero host reads. */
@@ -76,7 +75,6 @@ export function BotRow({
   bot,
   home,
   isActive,
-  onOpen,
   fold = null,
   windowMarkerKey = null,
   dragHandle = false,
@@ -118,7 +116,7 @@ export function BotRow({
       })
       return
     }
-    openBotFromSidebar(bot, onOpen)
+    openBotFromSidebar(bot)
   }
   const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
   return (
@@ -175,7 +173,6 @@ export function BotRow({
                     count={upNextNew}
                     onReveal={() => {
                       openBotFromSidebar(bot, () => {
-                        onOpen()
                         revealBotUpNext(bot.id)
                       })
                     }}
@@ -207,7 +204,7 @@ export function BotRow({
                 })
                 return
               }
-              openBotHomePanelFromSidebar(bot, onOpen)
+              openBotHomePanelFromSidebar(bot)
             }}
           />
         )}
@@ -242,11 +239,11 @@ export function BotRow({
 // Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
-function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
+function startSidebarBotOpen(bot: Bot, onOpened?: () => void, current?: () => boolean): void {
   void openBotWorkspace(bot, current ? { current } : undefined)
     .then((opened) => {
       if (opened) {
-        onOpened()
+        onOpened?.()
       }
     })
     .catch((error: unknown) => {
@@ -255,7 +252,7 @@ function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boo
 }
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
-export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
+export function openBotFromSidebar(bot: Bot, onOpened?: () => void): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -273,7 +270,7 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   }
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
   if (rememberSharedBotOpen(bot, (listed, current) => openBotWorkspace(listed, { current }))) {
-    onOpened()
+    onOpened?.()
     return true
   }
   const click = rowOpenClick
@@ -281,9 +278,9 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   return true
 }
 
-export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
+export function openBotHomePanelFromSidebar(bot: Bot, onOpened?: () => void): void {
   openBotFromSidebar(bot, () => {
-    onOpened()
+    onOpened?.()
     revealBotHome()
   })
 }

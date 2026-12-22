@@ -1,10 +1,6 @@
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
-import {
-  boardAwareInactiveActionIds,
-  isPluginCommandUnavailableBoardAlias,
-  useWorkspaceBoardAvailable
-} from '@/lib/plugins/commands/plugin-command-board-alias'
+import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
 import { Fragment } from 'react'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import {
@@ -130,7 +126,6 @@ function CommandRow({
   const overrides = useAppStoreKey('keybindings')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
   const binding = command.keybindings[0]
   const shadowed = binding
@@ -138,17 +133,12 @@ function CommandRow({
         binding.key,
         platform,
         overrides,
-        boardAwareInactiveActionIds(floatingWorkspaceShortcutsActive, workspaceBoardAvailable)
+        inactiveFloatingWorkspaceActionIds(floatingWorkspaceShortcutsActive)
       )
     : []
-  // An alias of an inactive floating action, or of a board this profile lacks, cannot run: no Run control.
   const runnable =
     command.live !== undefined &&
-    !isPluginCommandInactiveFloatingWorkspaceAlias(
-      command.live,
-      floatingWorkspaceShortcutsActive
-    ) &&
-    !isPluginCommandUnavailableBoardAlias(command.live, workspaceBoardAvailable)
+    !isPluginCommandInactiveFloatingWorkspaceAlias(command.live, floatingWorkspaceShortcutsActive)
   const unavailableReason = command.live
     ? pluginCommandUnavailableReason(command.live, activeWorktreeId, t)
     : null

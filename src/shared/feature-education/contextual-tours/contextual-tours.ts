@@ -2,12 +2,10 @@ import { BROWSER_EXTENSION_DISCOVERY_TOUR } from '../../browser/extensions/brows
 import type { FeatureInteractionId } from '../interactions/feature-interaction-catalog'
 
 export type ContextualTourId =
-  | 'workspace-board'
   | 'workspace-agent-sessions'
   | 'browser'
   | 'browser-extensions'
   | 'client-hosted-browser'
-  | 'tasks'
   | 'automations'
   | 'floating-workspace'
   | 'workspace-creation'
@@ -24,7 +22,6 @@ export type ContextualTourStepActionKind =
   | 'split-chat-pane'
   | 'create-worktree'
   | 'show-worktrees'
-  | 'open-tasks'
   | 'open-getting-started'
   | 'open-client-hosted-browser-settings'
   | 'open-chrome-web-store'
@@ -63,26 +60,6 @@ export type ContextualTour = {
 }
 
 export const CONTEXTUAL_TOURS = [
-  {
-    id: 'workspace-board',
-    steps: [
-      {
-        id: 'workspace-board-plan',
-        title: 'Plan work on the board',
-        body: 'Use the board when you want to see workspaces by status instead of by project.',
-        targetSelector: '[data-contextual-tour-target="workspace-board-center"]',
-        requiredForStart: true,
-        preferredPlacement: 'bottom'
-      },
-      {
-        id: 'workspace-board-lanes',
-        title: 'Move work through lanes',
-        body: 'Drag workspaces between lanes as their status changes.',
-        targetSelector:
-          '[data-contextual-tour-target="workspace-board-done-lane"], [data-contextual-tour-target="workspace-board-lanes"]'
-      }
-    ]
-  },
   {
     id: 'workspace-agent-sessions',
     steps: [
@@ -163,31 +140,6 @@ export const CONTEXTUAL_TOURS = [
         preferredPlacement: 'bottom',
         primaryAction: { kind: 'complete', label: 'Got it' },
         secondaryAction: { kind: 'open-client-hosted-browser-settings', label: 'Browser settings' }
-      }
-    ]
-  },
-  {
-    id: 'tasks',
-    steps: [
-      {
-        id: 'tasks-source',
-        title: 'Choose the work source',
-        body: 'Switch between connected providers and project filters without changing pages.',
-        targetSelector: '[data-contextual-tour-target="tasks-source-filters"]',
-        requiredForStart: true
-      },
-      {
-        id: 'tasks-filter',
-        title: 'Filter to the work you need',
-        body: 'Use presets and search to narrow issues, reviews, merge requests, or tasks.',
-        targetSelector: '[data-contextual-tour-target="tasks-search-presets"]'
-      },
-      {
-        id: 'tasks-start',
-        title: 'Start from work items',
-        body: 'Use Start or Open on a task, issue, review, or merge request to bring its context into a workspace.',
-        targetSelector:
-          '[data-contextual-tour-target="tasks-start-workspace"], [data-contextual-tour-target="tasks-actions"], [data-contextual-tour-target="tasks-search-presets"]'
       }
     ]
   },

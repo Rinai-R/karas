@@ -40,9 +40,6 @@ const BASELINE = new Set([
   'src/renderer/src/assets/main.css (compiled): :root[data-reduce-effects] :after',
   'src/renderer/src/assets/main.css (compiled): [data-right-sidebar-seam-hover] *',
   'src/renderer/src/assets/main.css (compiled): [data-animation-offscreen] *',
-  'src/renderer/src/assets/main.css (compiled): [data-workspace-board-card-pointer-dragging="true"] *',
-  'src/renderer/src/assets/main.css (compiled): :root[data-workspace-board-pointer-dragging] *',
-  'src/renderer/src/assets/main.css (compiled): [data-workspace-board-card-drag-preview="true"] *',
   'src/renderer/src/assets/main.css (compiled): [data-worktree-sidebar-drag-preview="true"] *'
 ])
 const CSS_IMPORT =

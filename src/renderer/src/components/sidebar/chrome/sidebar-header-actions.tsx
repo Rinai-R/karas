@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
 import { ScrollToCurrentWorkspaceToolbarButton } from '../worktree-list/navigation/ScrollToCurrentWorkspaceToolbarButton'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -19,10 +19,8 @@ import { SIDEBAR_HEADER_REVEAL_ON_HOVER_CLASS } from '../sidebar-header-reveal'
 import { appStoreActions } from '@/store/actions'
 
 function AddProjectButton({
-  preserveWorkspaceBoardOpen,
   onMenuOpenChange
 }: {
-  preserveWorkspaceBoardOpen: boolean
   onMenuOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -41,7 +39,6 @@ function AddProjectButton({
       align="start"
       tooltipLabel={label}
       tooltipSide="bottom"
-      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onOpenChange={onMenuOpenChange}
       onOpenEntryRequest={handleOpenEntryRequest}
     >
@@ -51,7 +48,6 @@ function AddProjectButton({
         type="button"
         className="text-muted-foreground"
         aria-label={label}
-        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
         <FolderPlus className="size-3.5" strokeWidth={2.25} />
       </Button>
@@ -60,11 +56,9 @@ function AddProjectButton({
 }
 
 function NewWorkspaceButton({
-  preserveWorkspaceBoardOpen,
   projectScoped = false,
   windowScoped = false
 }: {
-  preserveWorkspaceBoardOpen: boolean
   projectScoped?: boolean
   windowScoped?: boolean
 }): React.JSX.Element {
@@ -93,7 +87,6 @@ function NewWorkspaceButton({
           type="button"
           className="text-muted-foreground"
           aria-label={label}
-          data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
           data-contextual-tour-target="workspace-create-control"
           onClick={handleCreateWorkspace}
         >
@@ -109,35 +102,16 @@ function NewWorkspaceButton({
 }
 
 export function SidebarHeaderActions({
-  onWorkspaceBoardMenuOpenChange,
   projectScoped = false,
-  windowScoped = false,
-  boardTarget
+  windowScoped = false
 }: {
-  onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   projectScoped?: boolean
   windowScoped?: boolean
-  boardTarget?: React.Ref<HTMLDivElement>
 }): React.JSX.Element {
   const hideAddProject = projectScoped || windowScoped
-  const openMenusRef = useRef({ options: false, addProject: false })
   const [optionsOpen, setOptionsOpen] = useState(false)
   const [addProjectOpen, setAddProjectOpen] = useState(false)
   const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
-  const updateMenuOpen = useCallback(
-    (menu: 'options' | 'addProject', open: boolean) => {
-      openMenusRef.current[menu] = open
-      if (menu === 'options') {
-        setOptionsOpen(open)
-      } else {
-        setAddProjectOpen(open)
-      }
-      onWorkspaceBoardMenuOpenChange(
-        openMenusRef.current.options || openMenusRef.current.addProject
-      )
-    },
-    [onWorkspaceBoardMenuOpenChange]
-  )
 
   return (
     <div className="flex shrink-0 items-center gap-1" data-sidebar-header-actions="">
@@ -154,10 +128,7 @@ export function SidebarHeaderActions({
           (optionsOpen || keptHintOpen) && 'can-hover:opacity-100'
         )}
       >
-        <SidebarWorkspaceOptionsMenu
-          preserveWorkspaceBoardOpen
-          onMenuOpenChange={(open) => updateMenuOpen('options', open)}
-        />
+        <SidebarWorkspaceOptionsMenu onMenuOpenChange={setOptionsOpen} />
       </div>
       {hideAddProject ? null : (
         <div
@@ -167,18 +138,10 @@ export function SidebarHeaderActions({
             addProjectOpen && 'can-hover:opacity-100'
           )}
         >
-          <AddProjectButton
-            preserveWorkspaceBoardOpen
-            onMenuOpenChange={(open) => updateMenuOpen('addProject', open)}
-          />
+          <AddProjectButton onMenuOpenChange={setAddProjectOpen} />
         </div>
       )}
-      {boardTarget ? <div ref={boardTarget} className="flex shrink-0 empty:hidden" /> : null}
-      <NewWorkspaceButton
-        preserveWorkspaceBoardOpen
-        projectScoped={projectScoped}
-        windowScoped={windowScoped}
-      />
+      <NewWorkspaceButton projectScoped={projectScoped} windowScoped={windowScoped} />
     </div>
   )
 }

@@ -2,7 +2,6 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { UISlice } from './ui-slice-contract'
 import { createUiAgentActions } from './ui-slice-agent-actions'
-import { createUiTaskActions } from './ui-slice-task-actions'
 import { createUiViewActions } from './ui-slice-view-actions'
 import { createUiSettingsActions } from './ui-slice-settings-actions'
 import { createUiModalActions } from './ui-slice-modal-actions'
@@ -20,7 +19,6 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each creator returns a Partial<UISlice>; together they define every field, which the spread type cannot prove.
   ({
     ...createUiAgentActions(set, get),
-    ...createUiTaskActions(set, get),
     ...createUiViewActions(set, get),
     ...createUiSettingsActions(set, get),
     ...createUiModalActions(set, get),

@@ -72,11 +72,9 @@ describe('keybindings while the floating workspace is inactive', () => {
     expect(first.overrides['floatingTerminal.toggle']).toBeUndefined()
     expect(toggleNativeChat()).toContain('Mod+Shift+J')
     // The chord stays live and single-owned; the inert remap neither blocks nor shares it.
-    expect(
-      keybindings.setActionBindings('workspace.openBoard', ['Mod+Shift+J']).diagnostics
-    ).toEqual([])
+    expect(keybindings.setActionBindings('view.plugins', ['Mod+Shift+J']).diagnostics).toEqual([])
     expect(toggleNativeChat()).not.toContain('Mod+Shift+J')
-    keybindings.setActionBindings('workspace.openBoard', null)
+    keybindings.setActionBindings('view.plugins', null)
     expect(toggleNativeChat()).toContain('Mod+Shift+J')
 
     active = true

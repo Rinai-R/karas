@@ -7,8 +7,6 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/s
 import { appStoreActions } from '@/store/actions'
 
 type SidebarHeaderProps = {
-  boardTarget?: React.Ref<HTMLDivElement>
-  onWorkspaceBoardMenuOpenChange: (open: boolean) => void
   /** Only with Bots present in main, or in popped-out windows where the header stays visible when folded. */
   collapsible?: boolean
   /** Enables dragging to reorder top-level sections; defaults to `collapsible`. */
@@ -23,8 +21,6 @@ type SidebarHeaderProps = {
 }
 
 const SidebarHeader = React.memo(function SidebarHeader({
-  boardTarget,
-  onWorkspaceBoardMenuOpenChange,
   collapsible = false,
   reorderable,
   flushTop = false,
@@ -71,14 +67,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
           className="relative flex shrink-0 items-center empty:hidden"
         />
       }
-      actions={
-        <SidebarHeaderActions
-          onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-          projectScoped={projectScoped}
-          windowScoped={scopedWindow}
-          boardTarget={boardTarget}
-        />
-      }
+      actions={<SidebarHeaderActions projectScoped={projectScoped} windowScoped={scopedWindow} />}
     />
   )
 })

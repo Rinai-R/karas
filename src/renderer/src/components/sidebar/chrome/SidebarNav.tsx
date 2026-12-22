@@ -26,16 +26,10 @@ import { activateRailDestination } from '../../app-rail/app-rail-destinations'
 import { returnToTerminalView } from '../../app-rail/app-rail-navigation'
 import { setPanelShown, sidebarPanels, type SidebarPanelId } from '../../app-rail/sidebar-panels'
 import { useSidebarPanels } from '../../app-rail/use-sidebar-panels'
-import { useWorkspaceBoardOpenState } from '../workspace-board/surface/workspace-board-open-state'
 import { SidebarMore, type SidebarMoreHandle } from './SidebarMore'
 
 const AgentDashboardSidebarEntry = lazyWithRetry(
   () => import('../../dashboard/sidebar/AgentDashboardSidebarEntry')
-)
-const LazySidebarTaskNavButton = lazyWithRetry(
-  () =>
-    import('./SidebarTaskNavButton').then((module) => ({ default: module.SidebarTaskNavButton })),
-  { reloadKey: 'sidebar-task-nav-button' }
 )
 
 const row =
@@ -135,7 +129,6 @@ function SidebarLinks({ menuRef }: SidebarNavProps): React.JSX.Element {
   const t = useTranslate()
   const { available, shown } = useSidebarPanels()
   const activeView = useAppStoreKey('activeView')
-  const boardOpen = useWorkspaceBoardOpenState()
   const dashboard = useAppStoreKey('settings', (s) => s?.experimentalAgentDashboardPopout === true)
   const mobileBadge = useMobileSidebarOnboardingBadge(shown.includes('mobile'))
   const activate = (id: SidebarPanelId): void => {
@@ -154,10 +147,6 @@ function SidebarLinks({ menuRef }: SidebarNavProps): React.JSX.Element {
       }
       return
     }
-    if (id === 'board') {
-      sidebarPanels.board.open()
-      return
-    }
     if (id === 'mobile') {
       mobileBadge.dismiss()
     }
@@ -169,26 +158,8 @@ function SidebarLinks({ menuRef }: SidebarNavProps): React.JSX.Element {
         if (id === 'projects') {
           return null
         }
-        if (id === 'tasks') {
-          return (
-            <React.Suspense
-              key={id}
-              fallback={
-                <button type="button" className={row} onClick={() => activate('tasks')}>
-                  <sidebarPanels.tasks.icon
-                    className="size-4 shrink-0 opacity-75"
-                    strokeWidth={1.65}
-                  />
-                  {sidebarPanels.tasks.label(t)}
-                </button>
-              }
-            >
-              <LazySidebarTaskNavButton />
-            </React.Suspense>
-          )
-        }
         const { icon: Icon, label } = sidebarPanels[id]
-        const active = id === 'board' ? boardOpen : activeView === id
+        const active = activeView === id
         return (
           <ContextMenu key={id}>
             <ContextMenuTrigger asChild>
@@ -201,7 +172,6 @@ function SidebarLinks({ menuRef }: SidebarNavProps): React.JSX.Element {
                 onClick={() => activate(id)}
                 aria-label={label(t)}
                 aria-current={active ? 'page' : undefined}
-                data-workspace-board-trigger={id === 'board' ? '' : undefined}
               >
                 <Icon className="size-4 shrink-0 opacity-75" strokeWidth={1.65} />
                 <span className="truncate">{label(t)}</span>

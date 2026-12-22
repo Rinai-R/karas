@@ -64,7 +64,7 @@ export async function runIssueUpdate(args: {
     return args.updates.body !== undefined ? { bodyImageUrls: res.bodyImageUrls } : undefined
   }
   if (!args.issueRepo) {
-    throw new Error('Unable to identify this GitHub item. Open it again from Tasks.')
+    throw new Error('Unable to identify this GitHub item. Reopen it from its link.')
   }
   const runtimeHost = getGitHubSourceRuntimeHost(args.sourceContext)
   if (!args.repoPath && !runtimeHost) {

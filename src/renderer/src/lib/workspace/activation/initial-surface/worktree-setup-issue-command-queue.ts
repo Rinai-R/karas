@@ -6,7 +6,6 @@ import type {
   WorktreeActivationStore
 } from '@/lib/workspace/activation/worktree-activation-store-contract'
 
-// Accept main runner files and expanded TaskPage commands without synthesizing another script.
 export type IssueCommandLaunch =
   | WorktreeSetupLaunch
   | { command: string; env?: Record<string, string> }
@@ -46,7 +45,6 @@ export function queueSetupAndIssueCommands(
 
   // Queue issue work independently in its own split so setup and automation run in parallel.
   if (issueCommand && terminalTabId) {
-    // Why: WorktreeSetupLaunch carries a runner-script file to shell out to; the TaskPage variant is already an expanded command string.
     const queuedIssueCommand =
       'runnerScriptPath' in issueCommand
         ? {

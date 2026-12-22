@@ -100,13 +100,7 @@ function Side({ label, rows, hover }: { label: string; rows: Bot[]; hover: Bot }
       <div className="flex items-start gap-3">
         <div className="flex w-[280px] flex-col rounded-lg border border-border bg-worktree-sidebar py-1 pr-1.5 text-worktree-sidebar-foreground">
           {rows.map((owner) => (
-            <BotRow
-              key={owner.id}
-              bot={owner}
-              home={home(owner)}
-              isActive={owner === hover}
-              onOpen={() => {}}
-            />
+            <BotRow key={owner.id} bot={owner} home={home(owner)} isActive={owner === hover} />
           ))}
         </div>
         <Hover owner={hover} />

@@ -270,23 +270,3 @@ export function getSharedWorkspaceStatus(
   const status = getWorkspaceStatus(first, statusesFor(first))
   return rest.every((item) => getWorkspaceStatus(item, statusesFor(item)) === status) ? status : ''
 }
-
-export type WorkspaceStatusAssignmentPlan =
-  | { readonly kind: 'board-sync'; readonly worktreeIds: readonly string[] }
-  | { readonly kind: 'local-only'; readonly localWriteIds: readonly string[] }
-
-// Board callbacks own local-first/provider sync; otherwise write only changed statuses locally.
-export function planWorkspaceStatusAssignment(
-  worktrees: readonly Worktree[],
-  status: WorkspaceStatus,
-  statusesFor: (worktree: Worktree) => readonly WorkspaceStatusDefinition[],
-  boardSyncEnabled: boolean
-): WorkspaceStatusAssignmentPlan {
-  if (boardSyncEnabled) {
-    return { kind: 'board-sync', worktreeIds: worktrees.map((item) => item.id) }
-  }
-  const localWriteIds = worktrees
-    .filter((item) => getWorkspaceStatus(item, statusesFor(item)) !== status)
-    .map((item) => item.id)
-  return { kind: 'local-only', localWriteIds }
-}

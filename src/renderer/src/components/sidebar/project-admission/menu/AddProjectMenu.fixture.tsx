@@ -111,7 +111,7 @@ function SidebarHeaderFrame(): React.JSX.Element {
     <div className="min-h-[260px] rounded-xl border border-border bg-sidebar p-3">
       <div className="flex w-64 items-center justify-between rounded-lg border border-border/60 bg-background/40 px-2.5 py-1.5">
         <span className="text-xs font-semibold text-foreground">Workspaces</span>
-        <SidebarHeaderActions onWorkspaceBoardMenuOpenChange={() => {}} />
+        <SidebarHeaderActions />
       </div>
     </div>
   )

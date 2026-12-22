@@ -68,7 +68,6 @@ export function BotSidebarEntry({
   bot,
   home,
   isActive,
-  onOpen,
   drag,
   beginRename = false,
   onBeginRenameConsumed,
@@ -81,7 +80,6 @@ export function BotSidebarEntry({
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
-  onOpen: () => void
   drag?: BotSidebarEntryDrag
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
@@ -151,7 +149,6 @@ export function BotSidebarEntry({
         bot={bot}
         home={home}
         isActive={isActive}
-        onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
         dragHandle={drag !== undefined && !offline}
         beginRename={beginRename}
@@ -194,7 +191,6 @@ export function BotSidebarEntry({
               ownerBotId={bot.id}
               fallbackFolderWorkspaceId={home.id}
               activeEntityId={activeRoomId}
-              onOpened={onOpen}
               nested
             />
           ) : null}
@@ -207,7 +203,6 @@ export function BotSidebarEntry({
             lineLive={lineLive}
             allowFold={!alwaysExpanded}
             onFoldBot={alwaysExpanded ? undefined : () => toggleCollapsedGroup(groupKey)}
-            onOpen={onOpen}
             onShortcutWorkersChange={onShortcutWorkersChange}
           />
         </div>
@@ -226,7 +221,6 @@ export function BotSidebarList({
   activeLine,
   lineLive,
   onFoldBot,
-  onOpen,
   allowFold = true,
   onShortcutWorkersChange
 }: {
@@ -238,7 +232,6 @@ export function BotSidebarList({
   activeLine: Worktree | undefined
   lineLive: BotLineLive
   onFoldBot?: () => void
-  onOpen: () => void
   allowFold?: boolean
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
@@ -288,7 +281,6 @@ export function BotSidebarList({
         onStep={setChatSteps}
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
-        onOpen={onOpen}
         onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )
@@ -329,7 +321,6 @@ export function BotSidebarList({
         lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
         compactLine
         lineOwnerHostId={bot.hostId}
-        onOpen={onOpen}
       />
       {capped.hiddenCount > 0 ? (
         <Button

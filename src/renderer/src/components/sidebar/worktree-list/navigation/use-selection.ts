@@ -118,7 +118,6 @@ export function useSidebarWorktreeSelection(args: {
     }
   }, [activeWorktreeId, activeHostId, selectedItems, setAllSelected])
   const { selectForContextMenu: selectItemForContextMenu } = selection
-  // Why keep the event arg: kanban and list cards share the onContextMenuSelect prop shape.
   const selectForContextMenu = useCallback(
     (_event: React.MouseEvent<HTMLElement>, worktree: Worktree): readonly Worktree[] => {
       setFocusedKey(getWorktreeHostIdentity(worktree))

@@ -107,7 +107,6 @@ export const usageLimitRows = defineFixture({
                   folderPath: `/bots/${owner.folder}`
                 })}
                 isActive={owner === devOpsOn}
-                onOpen={() => {}}
               />
             </div>
           </div>
@@ -149,7 +148,6 @@ function tipFixture(topPad: string, language?: 'de') {
               folderPath: `/bots/${resumesBot.folder}`
             })}
             isActive={false}
-            onOpen={() => {}}
           />
         </div>
       </ConfirmationDialogProvider>

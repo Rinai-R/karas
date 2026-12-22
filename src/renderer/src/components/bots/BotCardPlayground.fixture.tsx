@@ -247,10 +247,8 @@ function Sidebar(): React.JSX.Element {
   const here = bots.find((entry) => entry.id === localBot.id && entry.hostId === 'local')
   return (
     <div className="flex w-[300px] flex-col gap-0.5 rounded-lg border border-border bg-worktree-sidebar py-1 pr-1.5 pl-1 text-worktree-sidebar-foreground">
-      {onM4 ? <BotSidebarEntry bot={onM4} home={home} isActive={false} onOpen={() => {}} /> : null}
-      {here ? (
-        <BotSidebarEntry bot={here} home={docsHome} isActive={false} onOpen={() => {}} />
-      ) : null}
+      {onM4 ? <BotSidebarEntry bot={onM4} home={home} isActive={false} /> : null}
+      {here ? <BotSidebarEntry bot={here} home={docsHome} isActive={false} /> : null}
     </div>
   )
 }

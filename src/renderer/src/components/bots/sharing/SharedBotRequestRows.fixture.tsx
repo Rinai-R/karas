@@ -101,7 +101,6 @@ function AgentList({ folded }: { folded: boolean }): React.JSX.Element {
         bot={AGENT}
         home={agentHome}
         isActive={false}
-        onOpen={() => {}}
         fold={{
           folded,
           total: 2,

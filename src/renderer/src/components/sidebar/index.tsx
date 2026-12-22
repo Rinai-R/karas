@@ -24,11 +24,9 @@ import WorktreeList from './worktree-list/listing/WorktreeList'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
-import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
 import { SidebarProjectDropOverlay } from './project-admission/drop/SidebarProjectDropOverlay'
-import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -52,7 +50,6 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
 import { SidebarModalHost } from './SidebarModalHost'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 
 const SidebarBotsSection = lazyWithRetry(() =>
@@ -90,30 +87,14 @@ function Sidebar({
   const workspaceScoped = isSingleWorkspaceWindow()
   const setScoped = projectScoped || botScoped || workspaceScoped
   const showAgentDashboard = !setScoped && settings?.experimentalAgentDashboardPopout === true
-  // Frozen per profile at first load: new profiles get no Workspace board entry point at all.
-  const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
   const agentDashboardDrawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
   const [projectsCollapseTarget, setProjectsCollapseTarget] = React.useState<HTMLDivElement | null>(
     null
   )
   const moreRef = React.useRef<SidebarMoreHandle>(null)
-  const [boardTarget, setBoardTarget] = React.useState<HTMLDivElement | null>(null)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
-  const {
-    workspaceBoardOpen,
-    workspaceBoardRenderedOpen,
-    workspaceBoardDragPreviewOpen,
-    workspaceBoardMenuOpen,
-    toggleWorkspaceBoard,
-    handleWorkspaceBoardOpenChange,
-    setWorkspaceBoardMenuOpen,
-    closeWorkspaceBoard,
-    previewWorkspaceBoardFromDrag,
-    solidifyWorkspaceBoardFromDrag,
-    cancelWorkspaceBoardDragPreview
-  } = useWorkspaceBoardPanel()
 
   const previousRepoCountRef = React.useRef(repoCount)
   useEffect(() => {
@@ -124,12 +105,6 @@ function Sidebar({
       void fetchAllWorktrees()
     }
   }, [repoCount, startupWorktreeRefreshCompleted, fetchAllWorktrees])
-
-  useEffect(() => {
-    if (!sidebarOpen && workspaceBoardRenderedOpen) {
-      closeWorkspaceBoard()
-    }
-  }, [closeWorkspaceBoard, sidebarOpen, workspaceBoardRenderedOpen])
 
   useEffect(() => {
     if (!showAgentDashboard && agentDashboardDrawerOpen) {
@@ -147,8 +122,7 @@ function Sidebar({
     onDraftWidthChange: setSidebarLiveWidth
   })
 
-  const drawerCoversSeam =
-    workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
+  const drawerCoversSeam = showAgentDashboard && agentDashboardDrawerOpen
 
   const sidebarSectionDragSensors = useSidebarSectionDragSensors()
   const { botsShown, hideProjectsSection, projectsCollapsed, projectsFirst, setProjectsFirst } =
@@ -169,15 +143,13 @@ function Sidebar({
       projectsFirst={projectsFirst}
     >
       <React.Suspense fallback={null}>
-        <SidebarBotsSection onOpenBot={closeWorkspaceBoard} reorderable />
+        <SidebarBotsSection reorderable />
       </React.Suspense>
     </SidebarBotsSplit>
   ) : null
   const projectsSection = (
     <React.Fragment key="projects">
       <SidebarHeader
-        boardTarget={workspaceBoardAvailable ? setBoardTarget : undefined}
-        onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
         collapsible={botsShown}
         projectsCollapseTarget={setProjectsCollapseTarget}
         projectScoped={projectScoped}
@@ -201,16 +173,6 @@ function Sidebar({
           <WorktreeList
             scrollOffsetRef={worktreeScrollOffsetRef}
             scrollAnchorRef={worktreeScrollAnchorRef}
-            workspaceBoardOpen={workspaceBoardOpen}
-            onWorktreeCardClick={closeWorkspaceBoard}
-            // Omitted callbacks fall back to the no-op that turns the drag-to-board preview off.
-            {...(workspaceBoardAvailable
-              ? {
-                  onWorkspaceBoardDragPreviewStart: previewWorkspaceBoardFromDrag,
-                  onWorkspaceBoardDragPreviewCommit: solidifyWorkspaceBoardFromDrag,
-                  onWorkspaceBoardDragPreviewCancel: cancelWorkspaceBoardDragPreview
-                }
-              : {})}
             projectsCollapseTarget={projectsCollapseTarget}
           />
         </SidebarProjectsListSlot>
@@ -256,21 +218,14 @@ function Sidebar({
                 <SidebarContentViewport>
                   {botScoped ? (
                     <React.Suspense fallback={null}>
-                      <SidebarBotsSection onOpenBot={closeWorkspaceBoard} windowScoped />
+                      <SidebarBotsSection windowScoped />
                     </React.Suspense>
                   ) : workspaceScoped || projectScoped ? (
                     <ScopedWindowSidebarHost
                       isTab={tabWindow}
                       projectRepoId={projectClaim?.repoId}
-                      onOpenBot={closeWorkspaceBoard}
                       worktreeScrollOffsetRef={worktreeScrollOffsetRef}
                       worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-                      workspaceBoardOpen={workspaceBoardOpen}
-                      onWorktreeCardClick={closeWorkspaceBoard}
-                      onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
-                      onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
-                      onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
                       projectsCollapseTarget={projectsCollapseTarget}
                       onProjectsCollapseTargetChange={setProjectsCollapseTarget}
                     />
@@ -290,14 +245,7 @@ function Sidebar({
                   <SetupScriptPromptCard />
                   <SidebarUpdatePillGate />
 
-                  <SidebarToolbar
-                    workspaceBoardAvailable={workspaceBoardAvailable}
-                    boardTarget={boardTarget}
-                    workspaceBoardOpen={workspaceBoardOpen}
-                    workspaceBoardDragPreviewOpen={workspaceBoardDragPreviewOpen}
-                    onWorkspaceBoardToggle={toggleWorkspaceBoard}
-                    projectScoped={false}
-                  />
+                  <SidebarToolbar />
                 </div>
               )}
             </>
@@ -314,23 +262,10 @@ function Sidebar({
       </div>
 
       <SidebarModalHost />
-      {!setScoped && sidebarOpen ? (
-        <WorkspaceKanbanDrawer
-          leftSidebarStyle={leftSidebarStyle}
-          open={workspaceBoardRenderedOpen}
-          statusBarVisible={statusBarVisible}
-          dragPreview={workspaceBoardDragPreviewOpen}
-          preserveOpenForMenu={workspaceBoardMenuOpen}
-          onOpenChange={handleWorkspaceBoardOpenChange}
-          onMenuOpenChange={setWorkspaceBoardMenuOpen}
-        />
-      ) : null}
       {showAgentDashboard ? (
         <React.Suspense fallback={null}>
           <AgentDashboardSidebarHost
             sidebarOpen={sidebarOpen}
-            workspaceBoardOpen={workspaceBoardOpen}
-            closeWorkspaceBoard={closeWorkspaceBoard}
             leftSidebarStyle={leftSidebarStyle}
             statusBarVisible={statusBarVisible}
           />

@@ -43,9 +43,7 @@ export class PluginContentPackRegistry {
     private readonly isKilled: (pluginKey: string) => boolean,
     private readonly appearance?: PluginAppearanceService | null,
     /** Read per reconcile: inert floating aliases own no chord while it is false. */
-    private readonly floatingWorkspaceShortcutsActive: () => boolean = () => false,
-    /** Read per reconcile: board aliases own no chord on a profile without the board. */
-    private readonly workspaceBoardAvailable: () => boolean = () => true
+    private readonly floatingWorkspaceShortcutsActive: () => boolean = () => false
   ) {
     this.languagePacks = new PluginLanguagePackRegistry(contentVerifier)
     this.themes = createPluginThemeRegistry(contentVerifier, appearance?.overlayAppThemes)
@@ -79,7 +77,6 @@ export class PluginContentPackRegistry {
     keybindings: KeybindingOverrides
   ): Promise<void> {
     const floatingWorkspaceShortcutsActive = this.floatingWorkspaceShortcutsActive()
-    const workspaceBoardAvailable = this.workspaceBoardAvailable()
     this.appearance?.reconcile(discovered)
     const approvedKeys = new Set(
       discovered
@@ -119,8 +116,8 @@ export class PluginContentPackRegistry {
         !this.isKilled(plugin.pluginKey)
       // Why drain: a throwing family must not release the serialized queue while others still write.
       await settleAllOrThrowFirst(
-        this.families(keybindings, floatingWorkspaceShortcutsActive, workspaceBoardAvailable).map(
-          (family) => family.reconcile(discovered, approveAtomically)
+        this.families(keybindings, floatingWorkspaceShortcutsActive).map((family) =>
+          family.reconcile(discovered, approveAtomically)
         )
       )
 
@@ -156,8 +153,7 @@ export class PluginContentPackRegistry {
   /** Keep contribution errors in this family order. */
   private families(
     keybindings: KeybindingOverrides = {},
-    floatingWorkspaceShortcutsActive = false,
-    workspaceBoardAvailable = true
+    floatingWorkspaceShortcutsActive = false
   ): readonly ContentFamily[] {
     return [
       this.languagePacks,
@@ -173,8 +169,7 @@ export class PluginContentPackRegistry {
             isApproved,
             keybindings,
             process.platform,
-            floatingWorkspaceShortcutsActive,
-            workspaceBoardAvailable
+            floatingWorkspaceShortcutsActive
           ),
         error: (pluginKey) => this.commands.error(pluginKey)
       }
@@ -190,8 +185,6 @@ export function createPluginContentPacks(
     contentVerifier,
     (key) => Boolean(options.getPluginKillListEntry?.(key)),
     options.appearance,
-    () => options.getFloatingWorkspaceShortcutsActive?.() === true,
-    // Fail-open like the setting: only a stamped new profile drops board aliases.
-    () => options.getWorkspaceBoardAvailable?.() !== false
+    () => options.getFloatingWorkspaceShortcutsActive?.() === true
   )
 }

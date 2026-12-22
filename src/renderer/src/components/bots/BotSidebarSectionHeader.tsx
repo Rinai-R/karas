@@ -21,7 +21,6 @@ export function BotSidebarSectionHeader({
   collapseAll,
   searchOpen,
   facts,
-  onOpenBot,
   onRenameBot,
   hasEntries,
   savedEntries,
@@ -44,7 +43,6 @@ export function BotSidebarSectionHeader({
   collapseAll: ReturnType<typeof useBotCollapseAll>
   searchOpen: boolean
   facts: React.ComponentProps<typeof BotCollapsedPreview>['facts']
-  onOpenBot: () => void
   onRenameBot: (entryKey: string) => void
   hasEntries: boolean
   savedEntries: readonly BotSidebarEntry<Bot, BotGroup, FolderWorkspace>[]
@@ -86,11 +84,7 @@ export function BotSidebarSectionHeader({
           <BotsCollapseAllButton collapseAll={collapseAll} />
         ) : null
       }
-      summary={
-        collapsed ? (
-          <BotCollapsedPreview facts={facts} onOpenBot={onOpenBot} onRenameBot={onRenameBot} />
-        ) : null
-      }
+      summary={collapsed ? <BotCollapsedPreview facts={facts} onRenameBot={onRenameBot} /> : null}
       actions={
         collapsed ? null : (
           <>

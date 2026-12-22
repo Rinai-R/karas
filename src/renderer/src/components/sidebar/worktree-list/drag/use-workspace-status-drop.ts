@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
 import {
   hasWorkspaceDragData,
   readWorkspaceDragDataIds
@@ -10,70 +9,19 @@ import {
 const WORKSPACE_STATUS_DROP_TARGET = '[data-workspace-status-drop-target]'
 const WORKSPACE_PIN_DROP_TARGET = '[data-workspace-pin-drop-target]'
 
-type MoveWorktreeToStatus = (worktreeId: string, status: WorkspaceStatus) => void
-type MoveWorktreesToStatus = (worktreeIds: readonly string[], status: WorkspaceStatus) => void
-type PinWorktree = (worktreeId: string) => void
-type PinWorktrees = (worktreeIds: readonly string[]) => void
-
-type WorkspaceStatusDocumentDropOptions = {
-  onMoveWorktreesToStatus?: MoveWorktreesToStatus
-  onPinWorktrees?: PinWorktrees
-}
-
-export function commitWorkspaceStatusDocumentDrop(params: {
-  worktreeIds: readonly string[]
-  status: WorkspaceStatus | null
-  isPinDrop: boolean
-  onMoveWorktreeToStatus: MoveWorktreeToStatus
-  onMoveWorktreesToStatus?: MoveWorktreesToStatus
-  onPinWorktree: PinWorktree
-  onPinWorktrees?: PinWorktrees
+export function useWorkspaceStatusDocumentDrop({
+  containerRef,
+  enabled,
+  onDragFinish,
+  onMoveWorktreesToStatus,
+  onPinWorktrees
+}: {
+  containerRef: React.RefObject<HTMLElement | null>
+  enabled: boolean
+  onDragFinish: () => void
+  onMoveWorktreesToStatus: (worktreeIds: readonly string[], status: WorkspaceStatus) => void
+  onPinWorktrees: (worktreeIds: readonly string[]) => void
 }): void {
-  const {
-    worktreeIds,
-    status,
-    isPinDrop,
-    onMoveWorktreeToStatus,
-    onMoveWorktreesToStatus,
-    onPinWorktree,
-    onPinWorktrees
-  } = params
-
-  if (isPinDrop) {
-    if (onPinWorktrees) {
-      onPinWorktrees(worktreeIds)
-      return
-    }
-    for (const worktreeId of worktreeIds) {
-      onPinWorktree(worktreeId)
-    }
-    return
-  }
-
-  if (!status) {
-    return
-  }
-
-  if (onMoveWorktreesToStatus) {
-    onMoveWorktreesToStatus(worktreeIds, status)
-    return
-  }
-
-  for (const worktreeId of worktreeIds) {
-    onMoveWorktreeToStatus(worktreeId, status)
-  }
-}
-
-export function useWorkspaceStatusDocumentDrop<T extends HTMLElement>(
-  containerRef: React.RefObject<T | null>,
-  onMoveWorktreeToStatus: MoveWorktreeToStatus,
-  onPinWorktree: PinWorktree,
-  onDragFinish: () => void,
-  enabled = true,
-  options?: WorkspaceStatusDocumentDropOptions
-): void {
-  const { onMoveWorktreesToStatus, onPinWorktrees } = options ?? {}
-
   useEffect(() => {
     if (!enabled) {
       return
@@ -110,37 +58,21 @@ export function useWorkspaceStatusDocumentDrop<T extends HTMLElement>(
         return
       }
 
-      // Preload intercepts native drops before React; commit board drops from this capture listener.
+      // Preload intercepts native drops before React; commit status drops from this capture listener.
       event.preventDefault()
       event.stopPropagation()
-      commitWorkspaceStatusDocumentDrop({
-        worktreeIds,
-        status: dropTarget.dataset.workspaceStatus ?? null,
-        isPinDrop: dropTarget === pinTarget,
-        onMoveWorktreeToStatus,
-        onMoveWorktreesToStatus,
-        onPinWorktree,
-        onPinWorktrees
-      })
-    }
-
-    const handleDragFinish = (): void => {
-      onDragFinish()
+      if (dropTarget === pinTarget) {
+        onPinWorktrees(worktreeIds)
+      } else if (dropTarget.dataset.workspaceStatus) {
+        onMoveWorktreesToStatus(worktreeIds, dropTarget.dataset.workspaceStatus)
+      }
     }
 
     document.addEventListener('drop', handleDrop, true)
-    document.addEventListener('dragend', handleDragFinish, true)
+    document.addEventListener('dragend', onDragFinish, true)
     return () => {
       document.removeEventListener('drop', handleDrop, true)
-      document.removeEventListener('dragend', handleDragFinish, true)
+      document.removeEventListener('dragend', onDragFinish, true)
     }
-  }, [
-    containerRef,
-    enabled,
-    onDragFinish,
-    onMoveWorktreeToStatus,
-    onMoveWorktreesToStatus,
-    onPinWorktree,
-    onPinWorktrees
-  ])
+  }, [containerRef, enabled, onDragFinish, onMoveWorktreesToStatus, onPinWorktrees])
 }

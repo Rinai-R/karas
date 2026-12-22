@@ -37,6 +37,9 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
     if (method === 'bots.list') {
       return Promise.resolve({ bots: mockedBots })
     }
+    if (method === 'topic.list') {
+      return Promise.resolve([])
+    }
     if (method === 'bots.chatTree') {
       return Promise.resolve(mockedChatTree)
     }
@@ -211,7 +214,6 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       <ConfirmationDialogContext.Provider value={decline}>
         <TooltipProvider>
           <SidebarBotsSection
-            onOpenBot={() => {}}
             windowScoped
             scopedClaims={[
               {
@@ -234,9 +236,10 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       wIdle.id
     ])
 
-    // 2. Multi-bot window with Bot 1 folded: Bot 1's workers leave the target list while Bot 2's stay.
+    // The inactive bot folds automatically. Keep Bea active so her visible workers stay reachable.
     await act(async () => {
       useAppStore.setState({
+        activeWorkspaceKey: folderWorkspaceKey(home2.id),
         collapsedGroups: new Set([getLineageGroupKey(folderWorkspaceKey(home1.id))])
       })
     })
@@ -244,7 +247,6 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       <ConfirmationDialogContext.Provider value={decline}>
         <TooltipProvider>
           <SidebarBotsSection
-            onOpenBot={() => {}}
             windowScoped
             scopedClaims={[
               {
@@ -356,7 +358,6 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       <ConfirmationDialogContext.Provider value={decline}>
         <TooltipProvider>
           <SidebarBotsSection
-            onOpenBot={() => {}}
             windowScoped
             scopedClaims={[
               {
@@ -514,7 +515,6 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       <ConfirmationDialogContext.Provider value={decline}>
         <TooltipProvider>
           <SidebarBotsSection
-            onOpenBot={() => {}}
             windowScoped
             scopedClaims={[
               {

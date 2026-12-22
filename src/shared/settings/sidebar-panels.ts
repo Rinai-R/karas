@@ -1,15 +1,9 @@
-export type SidebarNavigationSettings = {
-  showWorkspaceBoardButton?: boolean
-}
-
 // Project visibility lives in botSidebarView, independently of the project fold.
 export const SIDEBAR_BUTTON_DEFAULTS = {
-  showTasksButton: true,
   showAutomationsButton: true,
   showArtifactsButton: false,
   showSkillsButton: false,
   showPluginsButton: false,
-  showWorkspaceBoardButton: false,
   showMobileButton: false
 }
 
