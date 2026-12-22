@@ -49,12 +49,24 @@ it.each([
   })
 })
 
+it('refuses unknown notification modes instead of silently making a member wakeable', async () => {
+  const { runtime } = client({})
+  const flags = new Map([
+    ['topicId', 'release'],
+    ['participant', 'qa'],
+    ['mode', 'all']
+  ])
+  await expect(
+    TOPIC_HANDLERS['topic notifications']!({ flags, client: runtime, cwd: '/', json: false })
+  ).rejects.toThrow('--mode must be mentions or muted')
+})
+
 it('prints who a post woke, who it did not and why, and a pause', async () => {
   const { runtime } = client({
     event: { seq: 4, kind: 'note', digest: 'Ship it' },
     wakes: [
       { participantId: 'bot-lead', woken: true },
-      { participantId: 'w-far', woken: false, reason: 'remote-host' }
+      { participantId: 'w-far', woken: false, reason: 'offline' }
     ],
     paused: true
   })
@@ -69,7 +81,7 @@ it('prints who a post woke, who it did not and why, and a pause', async () => {
   expect(String(log.mock.calls[0]?.[0]).split('\n')).toEqual([
     '#4 [note] Ship it',
     'Woke: bot-lead',
-    'Not woken: w-far (remote-host)',
+    'Not woken: w-far (offline)',
     'Wake budget used up; the Topic is paused until the owner posts.'
   ])
 })
@@ -82,7 +94,14 @@ it('names the calling chat and terminal on Topic posts and reads, and nothing on
     KARAS_LAUNCH_TOKEN: 'token'
   })
   const local = { remote: false, mutation: true, requestId: undefined }
-  for (const method of ['topic.post', 'topic.archive', 'topic.read', 'topic.status']) {
+  for (const method of [
+    'topic.post',
+    'topic.archive',
+    'topic.read',
+    'topic.status',
+    'topic.members.notifications',
+    'topic.wakes.retry'
+  ]) {
     expect(evidence.envelopeFor(method, local).orchestrationCompatibilityEvidence).toMatchObject({
       agentSessionId: '0b8f2c4e-6a1d-4f3b-9c7e-2d5a8b1f4e6c',
       terminalHandle: 'term_w1'

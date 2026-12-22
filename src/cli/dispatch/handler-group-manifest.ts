@@ -230,6 +230,8 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'topic list',
       'topic get',
       'topic add-member',
+      'topic notifications',
+      'topic retry-wake',
       'topic post',
       'topic read',
       'topic status',

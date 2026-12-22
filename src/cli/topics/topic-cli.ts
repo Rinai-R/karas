@@ -10,7 +10,8 @@ import type {
   TopicRecord,
   TopicStatus,
   TopicStatusResult,
-  TopicSummary
+  TopicSummary,
+  TopicWakeOutcome
 } from '../../shared/topics/topic-schema'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -122,7 +123,8 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
       }
       const members = detail.members
         .map(
-          (m) => `  - ${m.participantKind}:${m.participantId}@${m.hostId} (wakeable=${m.wakeable})`
+          (m) =>
+            `  - ${m.participantKind}:${m.participantId}@${m.hostId} (wakeable=${m.wakeable}, notifications=${m.notificationMode ?? 'mentions'})${m.pendingWake ? ` · #${m.pendingWake.seq} ${m.pendingWake.reason}, retry pending` : ''}`
         )
         .join('\n')
       return `${detail.topic.id}  ${detail.topic.title}  [${detail.topic.status}]\n${members}`
@@ -153,6 +155,33 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
       response,
       json,
       (m) => `Added ${m.participantKind}:${m.participantId}@${m.hostId} (wakeable=${m.wakeable})`
+    )
+  },
+
+  'topic notifications': async ({ client, flags, json }) => {
+    const topicId = getRequiredStringFlag(flags, 'topicId')
+    const participantId = getRequiredStringFlag(flags, 'participant')
+    const notificationMode = getRequiredStringFlag(flags, 'mode')
+    if (notificationMode !== 'mentions' && notificationMode !== 'muted') {
+      throw new RuntimeClientError('invalid_argument', '--mode must be mentions or muted')
+    }
+    const response = await client.call<TopicMemberRecord>('topic.members.notifications', {
+      topicId,
+      participantId,
+      notificationMode
+    })
+    printResult(response, json, (m) => `${m.participantId} · ${m.notificationMode}`)
+  },
+
+  'topic retry-wake': async ({ client, flags, json }) => {
+    const topicId = getRequiredStringFlag(flags, 'topicId')
+    const participantId = getRequiredStringFlag(flags, 'participant')
+    const response = await client.call<TopicWakeOutcome>('topic.wakes.retry', {
+      topicId,
+      participantId
+    })
+    printResult(response, json, (w) =>
+      w.woken ? `Woke: ${w.participantId}` : `Not woken: ${w.participantId} (${w.reason})`
     )
   },
 
@@ -189,6 +218,7 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
           `#${res.event.seq} [${res.event.kind}] ${res.event.digest}`,
           ...(woken.length > 0 ? [`Woke: ${woken.join(', ')}`] : []),
           ...(skipped.length > 0 ? [`Not woken: ${skipped.join(', ')}`] : []),
+          ...(res.itemSyncError ? [res.itemSyncError] : []),
           ...(res.paused ? ['Wake budget used up; the Topic is paused until the owner posts.'] : [])
         ].join('\n'),
         res.note
@@ -268,8 +298,12 @@ export const TOPIC_HANDLERS: Record<string, CommandHandler> = {
 
   'topic archive': async ({ client, flags, json }) => {
     const topicId = getRequiredStringFlag(flags, 'topicId')
-    const summary = getRequiredStringFlag(flags, 'summary')
+    const summary = getOptionalStringFlag(flags, 'summary')
     const response = await client.call<TopicArchiveResult>('topic.archive', { topicId, summary })
-    printResult(response, json, (res) => `Archived ${res.topic.id} (#${res.event.seq})`)
+    printResult(
+      response,
+      json,
+      (res) => `Archived ${res.topic.id} (#${res.event.seq})\n\n${res.event.body}`
+    )
   }
 }
