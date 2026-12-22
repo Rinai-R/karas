@@ -290,6 +290,7 @@ export function attachRtcPeer<C extends Channel>(
         .catch(() => fail())
     : Promise.resolve()
   return {
+    healthy: () => !closed && channel?.readyState === 'open' && disconnected === undefined,
     receive(frame) {
       if (closed) {
         return

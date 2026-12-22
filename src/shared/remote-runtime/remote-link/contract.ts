@@ -59,6 +59,7 @@ export type RemoteRtcFactory = (options: {
   onClose: () => void
 }) => {
   receive(signal: RemoteSignal): void
+  healthy?(): boolean
   send(data: Uint8Array): void
   close(): void
 }

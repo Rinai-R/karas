@@ -9,6 +9,7 @@ const MOBILE_RTC_BUDGET_MS = 6_000
 export type Negotiation = {
   start(): void
   handle(frame: Frame): void
+  healthy(): boolean
   send: RemoteLink['send']
   close(): void
 }
@@ -155,6 +156,9 @@ export function negotiateTransport(settings: Settings): Negotiation {
         }
         timer = setTimeout(fallback, wait)
       }
+      if (!turn) {
+        return begin([])
+      }
       void settings
         .ice(controller.signal)
         .then(begin, () => begin([]))
@@ -188,6 +192,9 @@ export function negotiateTransport(settings: Settings): Negotiation {
       } else {
         pending.push(frame)
       }
+    },
+    healthy() {
+      return !closed && opened && !!peer && (peer.healthy?.() ?? true)
     },
     send(bytes) {
       if (!peer || !opened || !selected) {
