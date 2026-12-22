@@ -151,12 +151,22 @@ export function getDispatchContext(
 
 export function getDispatchContextById(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  expectedGeneration?: number | null
 ): DispatchContextRow | undefined {
+  const fence =
+    expectedGeneration === undefined
+      ? ''
+      : ' AND (SELECT generation FROM worker_presence WHERE dispatch_id = dispatch_contexts.id) IS ?'
+  const statement = this.db.prepare(
+    `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?${fence}`
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the column list names every column of the row type, and a missing one fails compilation.
-  const row = this.db
-    .prepare(`SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE id = ?`)
-    .get(dispatchId) as DispatchContextRow | undefined
+  const row = (
+    expectedGeneration === undefined
+      ? statement.get(dispatchId)
+      : statement.get(dispatchId, expectedGeneration)
+  ) as DispatchContextRow | undefined
   this.workerDockSources?.rememberDispatch(row)
   return row
 }

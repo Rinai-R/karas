@@ -40,6 +40,8 @@ export type MessageInsert = {
   deliveryContract?: MessageDeliveryContract
   /** The Dispatch whose worker sent this, as the sender's own check found it; names it on every card. */
   senderDispatchId?: string
+  /** Execution host sequence for a worker report committed at its Run home. */
+  relaySequence?: number
   /** Orca wrote this mail itself, so its payload (and for item mail its sender) stands. */
   orcaAuthored?: OrcaAuthoredMail
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
@@ -73,7 +75,7 @@ export function insertMessage(this: OrchestrationDb, msg: MessageInsert): Messag
     this.requireRun(runId)
     // A heartbeat is never shown, so it names no one. Before the insert, whose trigger queues a peer Run's mail home with it.
     if (msg.senderDispatchId && type !== 'heartbeat') {
-      recordMessageSenderDispatch(this, id, msg.senderDispatchId)
+      recordMessageSenderDispatch(this, id, msg.senderDispatchId, msg.relaySequence)
     }
     // Heartbeats only record liveness: store them handled so they never reach a mailbox or wake it.
     const handled = type === 'heartbeat' ? 1 : 0

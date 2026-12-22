@@ -507,6 +507,78 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     }
   })
 
+  it.each(['stopping', 'stop_unknown'] as const)(
+    'preserves a prior %s request when the worker process is confirmed dead',
+    async (state) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+        const dispatchId = seedReadyWorker(db, { presence: 'working' })
+        const dispatch = db.getDispatchContextById(dispatchId)!
+        const launch = vi.spyOn(db, 'createStartingWorkerDispatch')
+        db.beginWorkerStop(dispatchId, 'old-runtime')
+        if (state === 'stop_unknown') {
+          db.markWorkerStopUnknown(dispatchId, 'stop interrupted')
+        }
+        await runtime.onPtyExit(PTY_ID, 137, 'mailbox-incarnation', { hostExitConfirmed: true })
+        expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+        expect(db.getDispatchContextById(dispatchId)).toMatchObject({
+          last_failure: 'stopped',
+          failure_count: dispatch.failure_count
+        })
+        expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('released')
+        expect(db.getAllMessagesForHandle(`run:${dispatch.run_id}`)).toEqual([])
+        expect(launch).not.toHaveBeenCalled()
+      } finally {
+        db.close()
+      }
+    }
+  )
+
+  it('keeps a stop unconfirmed after a synthetic exit or proof for a different process', async () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+      const dispatchId = seedReadyWorker(db, { presence: 'working' })
+      db.beginWorkerStop(dispatchId, 'old-runtime')
+      db.markWorkerStopUnknown(dispatchId, 'stop interrupted')
+      expect(() => db.settleWorkerStop(dispatchId)).toThrowError(
+        expect.objectContaining({ code: 'dispatch_inactive' })
+      )
+      expect(() =>
+        db.settleWorkerStop(dispatchId, { processIncarnation: 'other:process' })
+      ).toThrowError(expect.objectContaining({ code: 'dispatch_inactive' }))
+      await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
+      expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stop_unknown')
+      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+    } finally {
+      db.close()
+    }
+  })
+
+  it.each([1, 137])(
+    'reports one failure when exit %i races a duplicate host exit',
+    async (code) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+        const dispatchId = seedReadyWorker(db, { presence: 'working' })
+        const dispatch = db.getDispatchContextById(dispatchId)!
+        const launch = vi.spyOn(db, 'createStartingWorkerDispatch')
+        await runtime.onPtyExit(PTY_ID, code, 'mailbox-incarnation', { hostExitConfirmed: true })
+        await runtime.onPtyExit(PTY_ID, code, 'mailbox-incarnation', { hostExitConfirmed: true })
+        expect(db.getWorkerDispatch(dispatchId)?.state).toBe('failed')
+        expect(db.getDispatchContextById(dispatchId)?.failure_count).toBe(
+          dispatch.failure_count + 1
+        )
+        expect(db.getAllMessagesForHandle(`run:${dispatch.run_id}`)).toHaveLength(1)
+        expect(launch).not.toHaveBeenCalled()
+      } finally {
+        db.close()
+      }
+    }
+  )
+
   it('fails an unflagged replaced exit immediately as today', async () => {
     const db = new OrchestrationDb(':memory:')
     try {

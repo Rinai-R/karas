@@ -10,16 +10,18 @@ type SenderSnapshot = Pick<WorkerIdentity, 'title' | 'agent' | 'hostLabel'>
 export function recordMessageSenderDispatch(
   db: OrchestrationDb,
   messageId: string,
-  dispatchId: string
+  dispatchId: string,
+  relaySequence?: number
 ): void {
   const identity = workerIdentity(db, dispatchId)
   if (!identity) {
     return
   }
-  const snapshot: SenderSnapshot = {
+  const snapshot: SenderSnapshot & { relaySequence?: number } = {
     title: identity.title,
     agent: identity.agent,
-    hostLabel: identity.hostLabel
+    hostLabel: identity.hostLabel,
+    relaySequence
   }
   db.db
     .prepare(

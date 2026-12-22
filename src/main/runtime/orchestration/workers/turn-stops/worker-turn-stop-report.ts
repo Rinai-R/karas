@@ -1,3 +1,4 @@
+import type { persistTurnFailure } from '../../worker-reports/recovery'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
@@ -75,17 +76,20 @@ export type WorkerTurnStop = {
   backgroundWait?: AgentBackgroundWait & { paneKey?: string; chat?: true; fallbackPending?: true }
 }
 
+type RestEvidence =
+  | 'turnStartedAt'
+  | 'turnStartedAfterSequence'
+  | 'mailTaken'
+  | 'latestCoordinatorSequence'
+  | 'requestError'
+
 /** What the report of a rest, as opposed to a worker gone, carries. */
 export type WorkerRestFact =
   | 'from'
   | 'lastOutput'
   | 'awaitsReply'
   | 'approval'
-  | 'turnStartedAt'
-  | 'turnStartedAfterSequence'
-  | 'mailTaken'
-  | 'latestCoordinatorSequence'
-  | 'requestError'
+  | RestEvidence
   | 'startSurface'
   | 'startEvidence'
   | 'blockedStart'
@@ -120,6 +124,8 @@ export type WorkerTurnStopReportDeps = {
   isWaitingForMail: (mailbox: string) => boolean
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
+  /** Persist before settlement. The callback retires a committed or superseded observation. */
+  persistTurnFailure?: typeof persistTurnFailure
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** Whether the user lets coordinator agents allow this machine's workers' prompts; unknown reads as no. */
@@ -145,16 +151,7 @@ export function workerTurnStopDispatchId(target: WorkerTurnStopDispatch): string
 export function isDeliberateRest(
   db: OrchestrationDb,
   target: WorkerTurnStopDispatch,
-  stop: Pick<
-    WorkerTurnStop,
-    | 'reason'
-    | 'turnStartedAt'
-    | 'turnStartedAfterSequence'
-    | 'mailTaken'
-    | 'latestCoordinatorSequence'
-    | 'requestError'
-    | 'backgroundWait'
-  >,
+  stop: Pick<WorkerTurnStop, 'reason' | RestEvidence | 'backgroundWait'>,
   deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail'>
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)

@@ -91,14 +91,22 @@ export function createRemoteDispatchAttachment(
 
 export function getRemoteDispatchAttachment(
   this: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  expectedGeneration?: number | null
 ): RemoteDispatchAttachmentRow | undefined {
+  const fence =
+    expectedGeneration === undefined
+      ? ''
+      : ' AND (SELECT generation FROM worker_presence WHERE dispatch_id = remote_dispatch_attachments.dispatch_id) IS ?'
+  const statement = this.db.prepare(
+    `SELECT ${REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST} FROM remote_dispatch_attachments WHERE dispatch_id = ?${fence}`
+  )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned attachment projection returns RemoteDispatchAttachmentRow rows; the adapter exposes unknown.
-  return this.db
-    .prepare(
-      `SELECT ${REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST} FROM remote_dispatch_attachments WHERE dispatch_id = ?`
-    )
-    .get(dispatchId) as RemoteDispatchAttachmentRow | undefined
+  return (
+    expectedGeneration === undefined
+      ? statement.get(dispatchId)
+      : statement.get(dispatchId, expectedGeneration)
+  ) as RemoteDispatchAttachmentRow | undefined
 }
 
 /** The newest remote Dispatch this host runs for a Run whose home is another computer. */

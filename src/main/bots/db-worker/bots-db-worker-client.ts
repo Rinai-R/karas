@@ -91,7 +91,7 @@ export class BotsDbWorkerClient {
     if (store === 'items' && isItemErrorCode(response.code)) {
       throw new BotItemError(response.code, response.error, response.data)
     }
-    if (store === 'topics' && response.code) {
+    if ((store === 'topics' || store === 'workerReports') && response.code) {
       throw new OrchestrationError(response.code, response.error, response.data)
     }
     throw new Error(response.error)

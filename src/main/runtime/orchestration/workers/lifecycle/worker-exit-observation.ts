@@ -60,7 +60,12 @@ export function observeTerminalWorkerExit(
     db,
     runtimeId,
     dispatch,
-    { ...exit, fence: exit.processIncarnation ?? exit.handle, from: exit.handle },
+    {
+      ...exit,
+      processExited: exit.processExited && exit.processDeathCertified === true,
+      fence: exit.processIncarnation ?? exit.handle,
+      from: exit.handle
+    },
     deps
   )
   return true
@@ -117,20 +122,14 @@ export function observeWorkerEnd(
   end: WorkerEnd,
   deps: WorkerTurnStopReportDeps
 ): void {
-  // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
   const state = db.getWorkerDispatch?.(dispatch.id)
-  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (end.processExited) {
-      db.settleWorkerStop(dispatch.id)
+  if (isWorkerStopRequested(state?.state)) {
+    // The stop request survives restart. Agent loss or a synthetic PTY exit alone cannot prove it.
+    const inFlight = state?.state === 'stopping' && state.runtime_epoch === runtimeId
+    if (end.processExited && (inFlight || end.fence === dispatch.process_incarnation)) {
+      db.settleWorkerStop(dispatch.id, inFlight ? undefined : { processIncarnation: end.fence })
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
-    deps.usageLimitStall?.release(dispatch.id)
-    return
-  }
-  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
-  if (isWorkerStopRequested(state?.state)) {
-    db.failDispatch(dispatch.id, end.error, end.options)
-    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
     deps.usageLimitStall?.release(dispatch.id)
     return
   }

@@ -19,26 +19,23 @@ import { observeWorker } from './worker-presence-report'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { redactFailure } from './worker-turn-stop-wording'
 import {
-  presenceReportId,
   sendWorkerReport,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
 import {
   chatWorkerRemoteAttachment,
-  endsWorkerAttempt,
   settleCurrentChatWorkerTurn,
   settleRemoteChatWorkerTurnFailure
-} from './worker-turn-failure-settlement'
+} from './chat-worker-failure-capture'
+import { endsWorkerAttempt } from './worker-turn-failure-settlement'
 import {
   autoContinueReportId,
   isAntigravityNotFoundTurn,
   runAntigravityNotFoundContinue
 } from './chat-worker-not-found-continue'
 import { readChatWorkerUsageLimitAfterSwitch } from './chat-worker-usage-limit-read'
-import { parsePayload } from './chat-worker-usage-limit-stall-report'
-import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { lastReportWasSameFailure } from './chat-worker-repeat-failure'
 import { observeWorkerEnd } from '../lifecycle/worker-exit-observation'
 
 type ChatWorkerDispatch = { dispatch: DispatchContextRow; from: string }
@@ -71,35 +68,6 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
-/** This Dispatch's latest mail to its coordinator is its escalation of this same failure kind, and the
- *  worker was sent nothing since: no new work met it. A stall reminder is no new cutoff. */
-function lastReportWasSameFailure(
-  db: OrchestrationDb,
-  dispatch: DispatchContextRow,
-  from: string,
-  failureKind: string
-): boolean {
-  const row = db.db
-    .prepare(
-      `SELECT id, sequence,
-         CASE WHEN json_valid(payload) THEN json_extract(payload, '$.failureKind') END AS kind,
-         CASE WHEN json_valid(payload) THEN json_extract(payload, '$.dispatchId') END AS dispatch
-         FROM messages WHERE to_handle = ? AND from_handle = ? ORDER BY sequence DESC LIMIT 1`
-    )
-    .get(dispatchReportMailbox(db, dispatch), from)
-  const cutoff =
-    row?.kind === failureKind && row.dispatch === dispatch.id
-      ? escalationSequence(db, dispatch.id, row)
-      : undefined
-  // A background task's wake is no new work.
-  const mailSql =
-    'SELECT 1 FROM messages WHERE to_handle = ? AND sequence > ? AND from_handle != ? LIMIT 1'
-  return (
-    cutoff !== undefined &&
-    !db.db.prepare(mailSql).get(`dispatch:${dispatch.id}`, cutoff, BACKGROUND_WAKE_SENDER)
-  )
-}
-
 /** Whether the chat's last agent run may still be running; `exited` only when proven ended. */
 export type ChatWorkerRunLiveness = (
   sessionId: string
@@ -114,22 +82,6 @@ export type ChatWorkerRestartFailure = {
   runLiveness: ChatWorkerRunLiveness
   /** Read again with no await before settling: an agent started meanwhile keeps its Dispatch. */
   idleNow: (sessionId: string) => boolean
-}
-
-/** A stall reminder is no new cutoff: mail since the escalation it followed up is still new work. */
-function escalationSequence(
-  db: OrchestrationDb,
-  dispatchId: string,
-  latest: { id?: unknown; sequence?: unknown }
-): number | undefined {
-  const row = typeof latest.id === 'string' ? db.getMessageById(latest.id) : null
-  if (parsePayload(row?.payload ?? null)?.stalledSince === undefined) {
-    return typeof latest.sequence === 'number' ? latest.sequence : undefined
-  }
-  const generation = readWorkerPresence(db, dispatchId)?.reportedGeneration
-  return generation == null
-    ? undefined
-    : db.getMessageById(presenceReportId(dispatchId, generation))?.sequence
 }
 
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
@@ -184,9 +136,7 @@ export async function escalateChatWorkerError(
         ? { turnKey: `${request.sessionId}:${request.id}`, requestError: baseRequestError }
         : null
     if (remote) {
-      if (turnFailure) {
-        await settleRemoteChatWorkerTurnFailure(db, request, remote, turnFailure, deps)
-      }
+      await settleRemoteChatWorkerTurnFailure(db, request, remote, baseRequestError, deps)
       return
     }
     // A worker an earlier Orca started that can't come back after the restart: nothing runs it, and each
@@ -316,7 +266,19 @@ export async function escalateChatWorkerError(
           return hit && { kind: 'local' as const, dispatch: hit.dispatch }
         }
         settlements.push(
-          settleCurrentChatWorkerTurn(db, request, { ...turnFailure, from }, deps, current, report)
+          settleCurrentChatWorkerTurn(
+            db,
+            request,
+            { ...turnFailure, from },
+            deps,
+            current,
+            report,
+            {
+              dispatchId: dispatch.id,
+              remote: false,
+              generation: seen.get(dispatch.id) ?? null
+            }
+          )
         )
         continue
       }

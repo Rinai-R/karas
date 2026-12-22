@@ -28,6 +28,7 @@ import { runtimeBotWork, type BotWorkRuntime } from '../bots/bot-work-runtime'
 import type { WorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { WorkspaceLineage } from '../../shared/worktree/lineage-types'
 import { BotsDbWorkerClient } from '../bots/db-worker/bots-db-worker-client'
+import { workerReportClient } from './orchestration/worker-reports/report-client'
 import { profileAccountUserId } from '../orca-profiles/profile-account-user-id'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { OrcaRuntimeWithBotTeamShare } from './orca-runtime-bot-team-share'
@@ -224,6 +225,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** The runtime's one bots DB worker: every bot store's SQL runs in it, off this thread. */
   private readonly botsDb = this.createBotsDbWorkerClient()
   readonly getTopicStore = (db = this.getOrchestrationDb()) => this.botsDb.topics(db)
+  readonly workerReports = workerReportClient(this.botsDb)
 
   /** Which worker each bot conversation's code work went to. */
   readonly botWork = runtimeBotWork(this.botWorkRuntime, this.botsDb)
@@ -261,11 +263,8 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
         if (!store) {
           return new Set<string>()
         }
-        const holds = await store.activeCleanupHolds({
-          dispatches: dispatchIds,
-          prs: [],
-          automations: []
-        })
+        const inputs = { dispatches: dispatchIds, prs: [], automations: [] }
+        const holds = await store.activeCleanupHolds(inputs)
         return holds.verified ? new Set(holds.dispatches) : ('unverified' as const)
       } catch {
         return 'unverified' as const

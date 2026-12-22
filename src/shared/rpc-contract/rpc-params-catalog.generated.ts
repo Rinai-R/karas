@@ -1202,6 +1202,12 @@ import {
   WindowReleaseParams
 } from './window-ownership/window-ownership-params'
 import {
+  WorkerReportsEscalate,
+  WorkerReportsPending,
+  WorkerReportsReceive,
+  WorkerReportsResolve
+} from './worker-report-params'
+import {
   WorkspaceCleanupApplyRulesParams,
   WorkspaceCleanupCodexHistoryDiskUsageParams,
   WorkspaceCleanupDeleteOldOrcaChatsParams,
@@ -2619,6 +2625,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'window.list': null,
   'window.moveTabs': WindowMoveTabsParams,
   'window.release': WindowReleaseParams,
+  'workerReports.escalate': WorkerReportsEscalate,
+  'workerReports.pending': WorkerReportsPending,
+  'workerReports.receive': WorkerReportsReceive,
+  'workerReports.resolve': WorkerReportsResolve,
   'workspaceCleanup.applyRules': WorkspaceCleanupApplyRulesParams,
   'workspaceCleanup.codexHistoryDiskUsage': WorkspaceCleanupCodexHistoryDiskUsageParams,
   'workspaceCleanup.deleteOldOrcaChats': WorkspaceCleanupDeleteOldOrcaChatsParams,
