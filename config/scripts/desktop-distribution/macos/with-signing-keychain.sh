@@ -4,14 +4,9 @@ set -euo pipefail
 umask 077
 temp=$(mktemp -d "${RUNNER_TEMP:-/tmp}/karas-sign.XXXXXX")
 keychain="$temp/build.keychain-db"
-trusted=false
 previous=()
 cleanup() {
   local status=$?
-  if $trusted; then
-    echo 'Removing temporary code signing trust.'
-    sudo -n security remove-trusted-cert -d "$temp/signing.pem" || status=1
-  fi
   echo 'Restoring the keychain search list and removing the signing keychain.'
   if (( ${#previous[@]} )); then security list-keychains -d user -s "${previous[@]}" || status=1; fi
   if [[ -f "$keychain" ]]; then security delete-keychain "$keychain" || status=1; fi
@@ -53,15 +48,13 @@ if [[ ! $CSC_NAME =~ ^[0-9A-Fa-f]{40}$ ]]; then
   echo 'Expected one matching macOS code signing identity in the archive.' >&2
   exit 1
 fi
-# electron-builder discovers only valid identities. Scope trust to code signing on disposable runners.
+# Nested helpers use codesign with the selected hash and the user search list.
 if [[ ${KARAS_SIGNING_RUNNER:-} == github-hosted ]]; then
   while IFS= read -r path; do previous+=("$path"); done < <(security list-keychains -d user | cut -d '"' -f2)
   security list-keychains -d user -s "$keychain" "${previous[@]}"
-  security find-certificate -p "$keychain" > "$temp/signing.pem"
-  # Keep the certificate in the temporary keychain instead of duplicating it in System.keychain.
-  sudo -n security add-trusted-cert -d -r trustRoot -p codeSign -k "$keychain" "$temp/signing.pem"
-  trusted=true
-  security find-identity -v -p codesigning | grep -F "$CSC_NAME"
+fi
+if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+  printf 'identity=%s\n' "$CSC_NAME" >> "$GITHUB_OUTPUT"
 fi
 export CSC_NAME
 export KARAS_SIGNING_KEYCHAIN="$keychain"

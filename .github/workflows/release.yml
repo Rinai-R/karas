@@ -82,6 +82,7 @@ jobs:
       - name: Build native helpers, CLI, desktop, web manifest and mobile web
         run: pnpm run build:release
       - name: Sign and package for Apple silicon
+        id: package
         env:
           KARAS_SIGNING_RUNNER: ${{ runner.environment }}
           MAC_SELF_SIGNED_P12_BASE64: ${{ secrets.MAC_SELF_SIGNED_P12_BASE64 }}
@@ -89,15 +90,20 @@ jobs:
           MAC_SELF_SIGNED_IDENTITY: ${{ secrets.MAC_SELF_SIGNED_IDENTITY }}
         run: |
           export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          # Bypass trusted identity discovery. The signing hook uses the exact certificate from the temporary keychain.
           bash config/scripts/desktop-distribution/macos/with-signing-keychain.sh \
             pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --mac dmg zip --arm64 --publish never -c.mac.notarize=false -c.forceCodeSigning=true \
+            -c.mac.identity=- -c.mac.sign=./config/scripts/desktop-distribution/macos/sign-mac-app.mjs \
             '-c.artifactName=karas-macos-${arch}.${ext}'
       - name: Verify application and archives
         shell: bash
+        env:
+          SIGNING_IDENTITY: ${{ steps.package.outputs.identity }}
         run: |
           app=dist/mac-arm64/Karas.app
           codesign --verify --deep --strict --verbose=2 "$app"
+          codesign --verify -R="certificate leaf = H\"$SIGNING_IDENTITY\"" "$app"
           test "$(stat -f %z "$app/Contents/Resources/app.asar")" -gt 1048576
           mkdir -p artifacts
           for file in dist/karas-macos-arm64.{dmg,zip}; do

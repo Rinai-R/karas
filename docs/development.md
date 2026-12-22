@@ -102,7 +102,7 @@ gh secret set MAC_SELF_SIGNED_P12_PASSWORD -R "$REPO"
 gh secret set MAC_SELF_SIGNED_IDENTITY -R "$REPO" --body 'Karas Code Signing'
 ```
 
-The hosted runner imports the identity into a temporary keychain, grants trust for code signing, and removes trust and the keychain on exit. For local builds, import your own P12 into Keychain Access and trust it for code signing only. Check `security find-identity -v -p codesigning`. From the repository root on Apple silicon, run
+The hosted runner signs with the certificate in a temporary keychain and removes the keychain on exit. It verifies the app signature and checks that the leaf certificate matches the selected identity. System trust settings stay unchanged. For local builds, import your own P12 into Keychain Access and trust it for code signing only. Check `security find-identity -v -p codesigning`. From the repository root on Apple silicon, run
 
 ```bash
 export CSC_NAME='Karas Code Signing'
