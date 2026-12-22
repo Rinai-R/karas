@@ -53,6 +53,10 @@ export class TopicViews {
     return row ? mapMemberRow(row) : null
   }
 
+  mentionedMembers(topicId: string, ids: readonly string[]) {
+    return ids.map((id) => this.getMember(topicId, id))
+  }
+
   listMembers(topicId: string): TopicMemberRecord[] {
     return tableRows<TopicMemberRow>(
       this.db

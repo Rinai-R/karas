@@ -18,7 +18,8 @@ const views = [
   'statusOf',
   'digestOf',
   'markAnnounced',
-  'statusDeltas'
+  'statusDeltas',
+  'mentionedMembers'
 ] as const satisfies readonly (keyof TopicStore['views'])[]
 const wakes = [
   'pendingWake',

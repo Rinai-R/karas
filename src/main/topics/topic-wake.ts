@@ -119,7 +119,9 @@ export async function wakeTopicMembers(
   deliver: TopicWakeDelivery
 ): Promise<{ wakes: TopicWakeOutcome[]; paused: boolean }> {
   const results: Promise<TopicWakeOutcome>[] = []
-  const members = await Promise.all(event.mentions.map((id) => store.getMember(event.topicId, id)))
+  const members = event.mentions.length
+    ? await store.views.mentionedMembers(event.topicId, event.mentions)
+    : []
   for (const [index, participantId] of event.mentions.entries()) {
     const member = members[index]
     if (!member || participantId === event.authorId || member.lastNotifiedSeq >= event.seq) {
