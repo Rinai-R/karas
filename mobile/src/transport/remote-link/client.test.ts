@@ -47,6 +47,9 @@ it('completes an encrypted relay dial after slow admission, slow ICE and a stall
   const host = createNoise({ ...binding, local: peer, peer: local }, 'host', connectionId)
   const selections: { transport: unknown; elapsed: number }[] = []
   vi.stubGlobal('fetch', async (url: string) => {
+    if (url.includes('/routing/')) {
+      return new Response(null, { status: 404 })
+    }
     if (url.includes('/turn/credentials')) {
       const { promise, resolve } = Promise.withResolvers<void>()
       setTimeout(resolve, 4_000)
@@ -87,7 +90,7 @@ it('completes an encrypted relay dial after slow admission, slow ICE and a stall
           connectionSessionId: uuidV7(),
           heartbeatIntervalMs: 75_000,
           ...initialLimits,
-          capabilities: ['transport.p2p', 'transport.relay'],
+          capabilities: ['transport.p2p', 'transport.turn', 'transport.relay'],
           webrtcFallbackTimeoutMs: 65_000
         })
       } else if (type === 'connect.request') {

@@ -1,37 +1,45 @@
-import type { RemoteControlSocket, RemoteOptions, RemotePath } from './contract'
+import type { RemoteControlSocket, RemoteOptions } from './contract'
 import { createAdmission, type Admission } from './control-admission'
 import { createControlApi, type ControlApi } from './control-api'
+import { classifyControlClose, controlCloseSource, controlError } from './control-close'
+import { ControlHeartbeat } from './control-heartbeat'
 import {
   decodeFrame,
   encodeFrame,
   initialLimits,
   negotiate,
-  type Payload
+  transportOffer,
+  type Payload,
+  type SendControl
 } from './control-protocol'
-import { clientVersion, uuidV7 } from './pairing-encoding'
+import { clientVersion } from './pairing-encoding'
 import { PairingAuthError } from './pairing-wire'
 import { timedDiagnostics } from './diagnostics'
 
 export function openRemoteControl(options: RemoteOptions): () => void {
   const { binding, role, rtc } = options
   const diagnose = timedDiagnostics(options.diagnose)
-  const offered: RemotePath[] = rtc ? ['p2p', 'turn', 'relay'] : ['relay']
+  const { offered, capabilities } = transportOffer(!!rtc)
   const lifetime = new AbortController()
   let socket: RemoteControlSocket | undefined
+  let gatewayUrl: string | undefined
   let admission: Admission | undefined
-  let heartbeat: ReturnType<typeof setInterval> | undefined
+  let onlineSend: SendControl | undefined
+  let heartbeat: ControlHeartbeat | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
   let verifyController: AbortController | undefined
+  let refreshed = false
 
-  function release(): void {
-    clearInterval(heartbeat)
+  function releaseSocket(): void {
+    heartbeat?.close()
+    heartbeat = undefined
     clearTimeout(deadline)
     verifyController?.abort()
     verifyController = undefined
     const previous = socket
     socket = undefined
-    admission?.close()
-    admission = undefined
+    onlineSend = undefined
     previous?.close()
   }
 
@@ -43,41 +51,82 @@ export function openRemoteControl(options: RemoteOptions): () => void {
       event: 'control',
       state: 'closed',
       closeCode,
-      reason: !reason
-        ? 'local-close'
-        : reason === 'HEARTBEAT_TIMEOUT' || reason === 'CONNECTION_TIMEOUT'
-          ? 'local-timeout'
-          : reason === 'AUTH_INVALID' || reason === 'DEVICE_REVOKED'
-            ? 'auth-rejected'
-            : closeCode === 1000 || reason === 'CONNECTION_REPLACED'
-              ? 'remote-close'
-              : 'control-lost'
+      reason: controlCloseSource(reason, closeCode)
     })
     lifetime.abort()
-    release()
+    clearTimeout(retry)
+    admission?.close()
+    admission = undefined
+    releaseSocket()
     if (reason) {
       options.onClose(reason)
     }
   }
 
-  function connectionFailed(error: unknown): void {
-    finish(error instanceof PairingAuthError ? 'AUTH_INVALID' : 'CONNECTION_FAILED')
+  function retryControl(api: ControlApi): void {
+    releaseSocket()
+    const delayMs = Math.round(Math.random() * 15_000)
+    diagnose?.({ event: 'retry', delayMs })
+    retry = setTimeout(() => dial(api), delayMs)
+  }
+
+  function dial(api: ControlApi, rejected?: string): void {
+    void connect(api, rejected).catch((error: unknown) => {
+      if (lifetime.signal.aborted) {
+        return
+      }
+      if (error instanceof PairingAuthError) {
+        return finish(error.message === 'DEVICE_REVOKED' ? 'DEVICE_REVOKED' : 'AUTH_INVALID')
+      }
+      if (admission?.detach()) {
+        return retryControl(api)
+      }
+      finish('CONNECTION_FAILED')
+    })
   }
 
   async function connect(api: ControlApi, rejected?: string): Promise<void> {
-    const accessToken = await api.token(rejected)
+    if (rejected) {
+      await api.token(rejected)
+    }
+    const route = await api.gateway()
     if (lifetime.signal.aborted) {
       return
     }
-    const current = options.socket(api.url)
+    if (admission && route.url !== gatewayUrl) {
+      return finish('CONNECTION_FAILED')
+    }
+    gatewayUrl = route.url
+    const accessToken = await api.token()
+    if (lifetime.signal.aborted) {
+      return
+    }
+    let current: RemoteControlSocket
+    try {
+      current = options.socket(route.url)
+    } catch (error) {
+      api.forgetGateway()
+      throw error
+    }
     socket = current
-    let limits = { ...initialLimits, heartbeatIntervalMs: 0 }
+    let limits = initialLimits
     let sentHello = false
-    let lastPong = 0
-    const outstanding = new Map<string, number>()
-    let lastSample: number | undefined
-    let preflightVerify: Promise<boolean> | undefined
-    deadline = setTimeout(() => finish('CONNECTION_TIMEOUT'), 10000)
+    let acknowledged = false
+    let preflightVerify: Promise<boolean | PairingAuthError> | undefined
+    deadline = setTimeout(() => lost('CONNECTION_TIMEOUT'), route.cached ? 10_000 : 30_000)
+
+    function lost(reason: string, code?: number): void {
+      if (socket !== current || lifetime.signal.aborted) {
+        return
+      }
+      if (!acknowledged && ![401, 403, 429, 4008, 4012].includes(code ?? 0)) {
+        api.forgetGateway()
+      }
+      if (admission?.detach() || (!acknowledged && code === 1013)) {
+        return retryControl(api)
+      }
+      finish(reason, code)
+    }
 
     function send(type: string, payload: Payload): void {
       if (socket !== current) {
@@ -86,28 +135,35 @@ export function openRemoteControl(options: RemoteOptions): () => void {
       try {
         current.send(encodeFrame(type, payload, limits))
       } catch (error) {
-        finish('CONNECTION_FAILED')
+        lost('CONNECTION_FAILED')
         if (!(error instanceof Error)) {
           throw error
         }
       }
     }
 
-    function rejectedToken(): void {
-      if (rejected) {
-        return finish('AUTH_INVALID')
+    function rejectedToken(explicit = false): void {
+      if (refreshed) {
+        return finish(explicit ? 'AUTH_INVALID' : 'CONNECTION_FAILED')
       }
+      refreshed = true
       const redial = !admission || role === 'host'
-      release()
+      releaseSocket()
+      admission?.close()
+      admission = undefined
       if (redial) {
-        void connect(api, accessToken).catch(connectionFailed)
+        dial(api, accessToken)
       } else {
-        void api.token(accessToken).then(() => finish('CONNECTION_FAILED'), connectionFailed)
+        void api.token(accessToken).then(
+          () => finish('CONNECTION_FAILED'),
+          (error: unknown) =>
+            finish(error instanceof PairingAuthError ? 'AUTH_INVALID' : 'CONNECTION_FAILED')
+        )
       }
     }
 
     function acknowledge(payload: Payload): void {
-      if (!sentHello || admission) {
+      if (!sentHello || acknowledged) {
         return finish('INVALID_MESSAGE')
       }
       if (payload.protocol !== 1) {
@@ -115,37 +171,38 @@ export function openRemoteControl(options: RemoteOptions): () => void {
       }
       const ack = negotiate(payload, offered)
       limits = ack
+      acknowledged = true
+      refreshed = false
+      api.gatewayOnline()
+      onlineSend = send
       clearTimeout(deadline)
-      lastPong = Date.now()
-      heartbeat = setInterval(() => {
-        if (outstanding.size) {
-          diagnose?.({
-            event: 'heartbeat',
-            missed: outstanding.size,
-            intervalMs: ack.heartbeatIntervalMs
-          })
-        }
-        if (outstanding.size > 0 && Date.now() - lastPong >= ack.heartbeatIntervalMs * 3) {
-          return finish('HEARTBEAT_TIMEOUT')
-        }
-        const nonce = uuidV7()
-        outstanding.set(nonce, Date.now())
-        send('ping', { nonce })
-      }, ack.heartbeatIntervalMs)
-      admission = createAdmission({
-        api,
-        options,
+      heartbeat = new ControlHeartbeat(
+        ack.heartbeatIntervalMs,
+        send,
+        () => lost('HEARTBEAT_TIMEOUT'),
+        diagnose
+      )
+      const negotiated = {
         paths: ack.paths,
         timeout: ack.timeout,
-        send,
-        preflightVerify,
-        fail(reason) {
-          if (socket === current) {
-            finish(reason)
-          }
-        }
-      })
+        limits: ack,
+        capabilities: capabilities.filter((name) => ack.capabilities?.includes(name))
+      }
       diagnose?.({ event: 'control', state: 'ready' })
+      if (admission) {
+        if (!admission.resume(negotiated)) {
+          finish('CONNECTION_FAILED')
+        }
+        return
+      }
+      admission = createAdmission({
+        ...negotiated,
+        api,
+        options,
+        send: (type, body) => onlineSend?.(type, body),
+        preflightVerify,
+        fail: finish
+      })
       options.onReady?.()
       admission?.start()
     }
@@ -155,10 +212,16 @@ export function openRemoteControl(options: RemoteOptions): () => void {
         return
       }
       sentHello = true
-      // A synchronous hello.ack must see the same verification as an async one.
-      if (role === 'client') {
+      // A binding owns at most one active tunnel, below the 64-ticket hello limit.
+      const ticket = admission?.detach()
+      if (admission && !ticket) {
+        return finish('CONNECTION_FAILED')
+      }
+      if (role === 'client' && !ticket) {
         verifyController = new AbortController()
-        preflightVerify = api.verify(verifyController.signal).catch(() => false)
+        preflightVerify = api
+          .verify(verifyController.signal)
+          .catch((error: unknown) => (error instanceof PairingAuthError ? error : false))
       }
       send('hello', {
         role,
@@ -166,7 +229,8 @@ export function openRemoteControl(options: RemoteOptions): () => void {
         accessToken,
         protocols: [1],
         clientVersion,
-        capabilities: offered.map((path) => `transport.${path}`)
+        capabilities,
+        ...(ticket ? { recoveryTickets: [ticket] } : {})
       })
     }
     current.onText = (text) => {
@@ -177,50 +241,19 @@ export function openRemoteControl(options: RemoteOptions): () => void {
         const frame = decodeFrame(text, limits)
         const { type, payload } = frame
         if (type === 'error' && payload.connectionId === undefined) {
-          switch (payload.code) {
-            case 'TOKEN_EXPIRED':
-            case 'AUTH_INVALID':
-              return rejectedToken()
-            case 'DEVICE_REVOKED':
-            case 'CONNECTION_REPLACED':
-            case 'UNSUPPORTED_VERSION':
-            case 'HOST_OFFLINE':
-            case 'MEMBERSHIP_REQUIRED':
-              return finish(payload.code)
-            default:
-              return finish('CONNECTION_FAILED')
+          if (payload.code === 'TOKEN_EXPIRED' || payload.code === 'AUTH_INVALID') {
+            return rejectedToken(payload.code === 'AUTH_INVALID')
           }
+          return finish(controlError(payload.code))
         }
         if (type === 'hello.ack') {
           return acknowledge(payload)
         }
-        if (!admission) {
+        if (!acknowledged || !admission) {
           return finish('INVALID_MESSAGE')
         }
         if (type === 'ping' || type === 'pong') {
-          const nonce = payload.nonce
-          if (typeof nonce !== 'string' || !nonce) {
-            return finish('INVALID_MESSAGE')
-          }
-          if (type === 'ping') {
-            send('pong', { nonce })
-          } else {
-            const sent = outstanding.get(nonce)
-            if (sent !== undefined) {
-              const now = Date.now()
-              if (lastSample === undefined || outstanding.size > 1 || now - lastSample >= 300_000) {
-                diagnose?.({
-                  event: 'heartbeat',
-                  missed: 0,
-                  rttMs: now - sent,
-                  intervalMs: limits.heartbeatIntervalMs
-                })
-                lastSample = now
-              }
-              outstanding.clear()
-              lastPong = now
-            }
-          }
+          heartbeat?.receive(type, payload.nonce, send)
         } else {
           admission.receive(frame)
         }
@@ -235,28 +268,40 @@ export function openRemoteControl(options: RemoteOptions): () => void {
       if (socket !== current) {
         return
       }
-      if (code === 4003) {
-        return finish('CONNECTION_REPLACED', code)
+      onlineSend = undefined
+      switch (classifyControlClose(code, reason)) {
+        case 'replaced':
+          return finish('CONNECTION_REPLACED', code)
+        case 'revoked':
+          return finish('DEVICE_REVOKED', code)
+        case 'refresh':
+          return rejectedToken()
+        case 'rediscover':
+          api.forgetGateway()
+          if (!admission) {
+            return retryControl(api)
+          }
+          return finish('CONNECTION_FAILED', code)
+        case 'rejected':
+          if (!acknowledged && code !== undefined && code < 1000) {
+            return lost('CONNECTION_FAILED', code)
+          }
+          return finish('CONNECTION_FAILED', code)
+        case 'heartbeat':
+          return lost('HEARTBEAT_TIMEOUT', code)
+        case 'shutdown':
+        case 'transient':
+          return lost('CONNECTION_FAILED', code)
       }
-      if (code === 4004) {
-        return finish('DEVICE_REVOKED', code)
-      }
-      if (
-        code === 4002 ||
-        (code === 4001 && (reason === 'AUTH_INVALID' || reason === 'TOKEN_EXPIRED'))
-      ) {
-        return rejectedToken()
-      }
-      finish('CONNECTION_FAILED', code)
     }
   }
 
   void Promise.resolve()
-    .then(async () => {
+    .then(() => {
       if (!lifetime.signal.aborted) {
-        await connect(createControlApi(options, lifetime.signal))
+        dial(createControlApi(options, lifetime.signal))
       }
     })
-    .catch(connectionFailed)
+    .catch(() => finish('CONNECTION_FAILED'))
   return () => finish()
 }

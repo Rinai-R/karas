@@ -1,6 +1,9 @@
 import type { RemoteLink, RemoteOptions, RemotePath } from './contract'
 import type { ControlApi } from './control-api'
-import type { Frame, Payload, SendControl } from './control-protocol'
+import type { Frame, Payload, SendControl, initialLimits } from './control-protocol'
+import { createLease, validTicket, type ControlLease } from './control-lease'
+import { openRelayData, parseRelayAssignment, type RelayData } from './relay-data'
+import { PairingAuthError } from './pairing-wire'
 import { HANDSHAKE_TIMEOUT_MS, negotiateTransport } from './control-rtc'
 import { timedDiagnostics } from './diagnostics'
 import { createNoise } from './noise'
@@ -9,6 +12,8 @@ import { decodeBase64Url, encodeBase64Url } from './pairing-encoding'
 export type Connection = {
   id: string
   start(): void
+  detach(): string | undefined
+  resume(capabilities: string[], paths: RemotePath[]): boolean
   receive(frame: Frame): void
   close(): void
 }
@@ -21,6 +26,10 @@ type Settings = {
   id: string
   paths: RemotePath[]
   timeout: number
+  limits: typeof initialLimits
+  capabilities: string[]
+  invitation: Payload
+  fail(reason: string): void
   send: SendControl
   ended(): void
 }
@@ -31,6 +40,10 @@ export function createConnection({
   id,
   paths,
   timeout,
+  limits,
+  capabilities,
+  invitation,
+  fail,
   send,
   ended
 }: Settings): Connection {
@@ -43,6 +56,11 @@ export function createConnection({
   let closed = false
   let incoming = 0
   let outgoing = 0
+  const assignment = capabilities.includes('transport.relay.attach')
+    ? parseRelayAssignment(invitation)
+    : undefined
+  let data: RelayData | undefined
+  let lease: ControlLease | undefined
   let pending: Packet | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
 
@@ -53,7 +71,8 @@ export function createConnection({
   }
 
   function close(
-    reason: 'local-timeout' | 'local-close' | 'negotiation-failed' | 'remote-close' = 'local-close'
+    reason: 'local-timeout' | 'local-close' | 'negotiation-failed' | 'remote-close' = 'local-close',
+    notify = true
   ): void {
     if (closed) {
       return
@@ -61,13 +80,15 @@ export function createConnection({
     closed = true
     diagnose?.({ event: 'link', state: 'closed', reason })
     clearTimeout(deadline)
+    lease?.close(notify)
+    data?.close()
     transport.close()
     ended()
     link?.onClose()
   }
 
   function deliver(bytes: Packet): void {
-    if (!link || bytes.length > 65535) {
+    if (closed || !link || bytes.length > 65535 || (lease && !lease.valid())) {
       return close()
     }
     try {
@@ -86,12 +107,7 @@ export function createConnection({
     }
     noise.read(pending)
     pending = undefined
-    if (!client) {
-      transmit('secure.handshake', { step: 2, data: encodeBase64Url(noise.write()) })
-    }
-    if (closed) {
-      return
-    }
+    const reply = client ? undefined : encodeBase64Url(noise.write())
     clearTimeout(deadline)
     link = {
       path,
@@ -100,14 +116,19 @@ export function createConnection({
       onData() {
         close()
       },
-      send(data) {
-        if (closed) {
+      send(packet) {
+        if (closed || (lease && !lease.valid())) {
           throw new Error('Remote link closed')
         }
         try {
-          const encrypted = noise.encrypt(data)
+          const encrypted = noise.encrypt(packet)
           if (path === 'relay') {
-            transmit('relay', { counter: outgoing++, ciphertext: encodeBase64Url(encrypted) })
+            const payload = { counter: outgoing++, ciphertext: encodeBase64Url(encrypted) }
+            if (data) {
+              data.send({ ...payload, connectionId: id, targetDeviceId: binding.peer.deviceId })
+            } else {
+              transmit('relay', payload)
+            }
           } else {
             transport.send(encrypted)
           }
@@ -117,8 +138,65 @@ export function createConnection({
         }
       }
     }
-    diagnose?.({ event: 'link', state: 'connected', path: link.path })
-    options.onLink(link)
+    const ticket =
+      path === 'relay' ? data && invitation.relayRecoveryTicket : invitation.recoveryTicket
+    if (validTicket(ticket) && capabilities.includes(resumeCapability())) {
+      lease = createLease(
+        id,
+        ticket,
+        send,
+        () => !closed && (data?.healthy() ?? transport.healthy()),
+        close
+      )
+    }
+    if (reply) {
+      transmit('secure.handshake', { step: 2, data: reply })
+    }
+    if (!closed) {
+      lease?.start()
+    }
+    if (!closed) {
+      diagnose?.({ event: 'link', state: 'connected', path: link.path })
+      options.onLink(link)
+    }
+  }
+
+  function resumeCapability() {
+    return path === 'relay' ? 'transport.relay.resume.v1' : 'transport.webrtc.resume.v1'
+  }
+
+  function ready(selected: RemotePath) {
+    if (closed) {
+      return
+    }
+    path = selected
+    deadline = setTimeout(() => close('local-timeout'), HANDSHAKE_TIMEOUT_MS)
+    try {
+      if (client) {
+        transmit('secure.handshake', { step: 1, data: encodeBase64Url(noise.write()) })
+      } else {
+        authenticate()
+      }
+    } catch (error) {
+      close()
+      if (!(error instanceof Error)) {
+        throw error
+      }
+    }
+  }
+
+  function receiveRelay({ payload }: Frame) {
+    if (
+      path !== 'relay' ||
+      payload.connectionId !== id ||
+      payload.targetDeviceId !== binding.local.deviceId ||
+      payload.counter !== incoming++ ||
+      typeof payload.ciphertext !== 'string' ||
+      payload.ciphertext.length > 87380
+    ) {
+      return close()
+    }
+    deliver(decodeBase64Url(payload.ciphertext))
   }
 
   const transport = negotiateTransport({
@@ -131,25 +209,32 @@ export function createConnection({
     signal: transmit,
     failed: () => close(link ? 'remote-close' : 'negotiation-failed'),
     receive: deliver,
-    ice: (signal) => api.ice(id, signal),
+    async ice(signal) {
+      try {
+        return await api.ice(id, signal)
+      } catch (error) {
+        if (!closed && !signal.aborted && error instanceof PairingAuthError) {
+          fail(error.message === 'DEVICE_REVOKED' ? 'DEVICE_REVOKED' : 'AUTH_INVALID')
+        }
+        throw error
+      }
+    },
     ready(selected) {
       if (closed) {
         return
       }
-      path = selected
-      deadline = setTimeout(() => close('local-timeout'), HANDSHAKE_TIMEOUT_MS)
-      try {
-        if (client) {
-          transmit('secure.handshake', { step: 1, data: encodeBase64Url(noise.write()) })
-        } else {
-          authenticate()
-        }
-      } catch (error) {
-        close()
-        if (!(error instanceof Error)) {
-          throw error
-        }
+      if (selected !== 'relay' || !assignment) {
+        return ready(selected)
       }
+      data = openRelayData({
+        options,
+        id,
+        assignment,
+        limits,
+        ready: () => ready('relay'),
+        receive: receiveRelay,
+        failed: () => close('remote-close')
+      })
     }
   })
 
@@ -157,11 +242,31 @@ export function createConnection({
     id,
     close,
     start: transport.start,
+    detach: () => lease?.detach(),
+    resume(next, allowed) {
+      if (
+        !path ||
+        !allowed.includes(path) ||
+        !next.includes(resumeCapability()) ||
+        (data && !next.includes('transport.relay.attach')) ||
+        !lease?.valid()
+      ) {
+        return false
+      }
+      lease.resume()
+      return true
+    },
     receive(frame) {
       if (closed) {
         return
       }
       const { type, payload } = frame
+      if (type === 'connection.lease.ack') {
+        return lease?.acknowledge(payload)
+      }
+      if (type === 'connection.lease.close' && lease) {
+        return close('remote-close', false)
+      }
       if (payload.targetDeviceId !== binding.local.deviceId) {
         return close()
       }
@@ -180,15 +285,10 @@ export function createConnection({
           pending = decodeBase64Url(payload.data)
           authenticate()
         } else if (type === 'relay') {
-          if (
-            path !== 'relay' ||
-            payload.counter !== incoming++ ||
-            typeof payload.ciphertext !== 'string' ||
-            payload.ciphertext.length > 87380
-          ) {
+          if (data) {
             return close()
           }
-          deliver(decodeBase64Url(payload.ciphertext))
+          receiveRelay(frame)
         } else {
           transport.handle(frame)
         }
