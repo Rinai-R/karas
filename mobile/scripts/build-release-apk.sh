@@ -50,7 +50,9 @@ sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME to the Android SDK dire
 
 apk=mobile/android/app/build/outputs/apk/release/app-release.apk
 signing=$("$sdk/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk")
-if [[ $(sed -n 's/^Signer #[0-9]* certificate SHA-256 digest: //p' <<< "$signing") != "$expected" ]]; then
+# Build Tools 37 labels the release certificate by scheme, separately from any source stamp.
+actual=$(sed -n 's/^V3\.0 Signer: certificate SHA-256 digest: //p' <<< "$signing")
+if ! grep -Fxq 'Number of signers: 1' <<< "$signing" || [[ $actual != "$expected" ]]; then
   echo 'APK signer does not match the selected Android signing certificate.' >&2
   exit 1
 fi

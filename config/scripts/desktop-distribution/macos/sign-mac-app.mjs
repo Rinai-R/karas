@@ -28,7 +28,15 @@ export default async function sign(options) {
   const require = createRequire(builderRequire.resolve('app-builder-lib'))
   const { retry } = require('builder-util')
   const started = performance.now()
-  await signMacApp(options, { sign: signApplication, retry })
+  const keychain = process.env.KARAS_SIGNING_KEYCHAIN
+  const identity = process.env.CSC_NAME
+  if (keychain && !/^[0-9a-f]{40}$/i.test(identity ?? '')) {
+    throw new Error('Expected the selected certificate hash for the temporary signing keychain.')
+  }
+  await signMacApp(keychain ? { ...options, keychain, identity } : options, {
+    sign: signApplication,
+    retry
+  })
   console.log(
     `[mac-sign] batched signing completed in ${Math.round(performance.now() - started)}ms`
   )
