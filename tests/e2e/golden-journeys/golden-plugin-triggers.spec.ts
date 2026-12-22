@@ -63,6 +63,9 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
   )
   await expect(shadow.getByTestId('trigger-enabled')).toHaveAttribute('aria-checked', 'false')
   if (dir) {
+    await expect(page.getByText('Open the workspace board here or from More.').first()).toBeHidden({
+      timeout: 20000
+    })
     await page.screenshot({ path: join(dir, 'sources.png') })
   }
   await schedule.getByTestId('trigger-details').click()
