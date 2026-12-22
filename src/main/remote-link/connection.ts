@@ -13,13 +13,7 @@ type ConnectionEvents = {
   failed(reason: 'disconnected' | 'storage'): void
 }
 
-const terminalErrors = [
-  'DEVICE_REVOKED',
-  'CONNECTION_REPLACED',
-  'AUTH_INVALID',
-  'MEMBERSHIP_REQUIRED',
-  'UNSUPPORTED_VERSION'
-]
+const terminalErrors = ['DEVICE_REVOKED', 'CONNECTION_REPLACED', 'AUTH_INVALID']
 
 export function connectRemoteHost(
   saved: SavedRemoteHost,
@@ -28,7 +22,6 @@ export function connectRemoteHost(
 ): () => void {
   let stopped = false
   let retry: ReturnType<typeof setTimeout> | undefined
-  let backoff = 1000
   let dispose: (() => void) | undefined
   let closeStreams: (() => void) | undefined
   const diagnose = recoveryDiagnostics(({ event, ...attributes }) => {
@@ -63,7 +56,6 @@ export function connectRemoteHost(
         saved = next
       },
       onReady() {
-        backoff = 1000
         events.changed('online')
       },
       onLink(link) {
@@ -92,9 +84,9 @@ export function connectRemoteHost(
           return
         }
         events.changed('connecting')
-        diagnose({ event: 'retry', delayMs: backoff })
-        retry = setTimeout(listen, backoff)
-        backoff = Math.min(30_000, backoff * 2)
+        const delayMs = Math.round(Math.random() * 30_000)
+        diagnose({ event: 'retry', delayMs })
+        retry = setTimeout(listen, delayMs)
       }
     })
   }

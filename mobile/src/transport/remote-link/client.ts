@@ -39,8 +39,8 @@ function controlSocket(url: string): RemoteControlSocket {
       socket.onClose()
     }
   }
+  // WebSocket delivers the close code after error. Only close can distinguish revocation from an outage.
   ws.onclose = (event) => socket.onClose(event.code, event.reason)
-  ws.onerror = () => socket.onClose()
   return socket
 }
 
@@ -85,7 +85,11 @@ function dial(binding: RemoteBinding, saveTokens: SaveTokens, diagnose?: RemoteD
     stopped = true
     clearTimeout(deadline)
     clients.delete(id)
-    if (reason === 'CONNECTION_REPLACED' || reason === 'DEVICE_REVOKED') {
+    if (
+      reason === 'CONNECTION_REPLACED' ||
+      reason === 'DEVICE_REVOKED' ||
+      reason === 'AUTH_INVALID'
+    ) {
       terminal.set(id, reason)
     }
     fail(new Error(reason))

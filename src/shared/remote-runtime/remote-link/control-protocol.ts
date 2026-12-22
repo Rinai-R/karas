@@ -23,6 +23,17 @@ const ackSchema = lazyZodSchema(() => {
   })
 })
 
+export function transportOffer(webrtc: boolean) {
+  const offered: RemotePath[] = webrtc ? ['p2p', 'turn', 'relay'] : ['relay']
+  const capabilities = [
+    ...offered.map((path) => `transport.${path}`),
+    'transport.relay.attach',
+    'transport.relay.resume.v1',
+    ...(webrtc ? ['transport.webrtc.resume.v1'] : [])
+  ]
+  return { offered, capabilities }
+}
+
 export function negotiate(payload: Payload, offered: RemotePath[]) {
   const ack = ackSchema.parse(payload)
   const capabilities = ack.capabilities ?? ['transport.relay']

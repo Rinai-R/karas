@@ -35,6 +35,10 @@ beforeEach(async () => {
   requests.length = 0
   clientKey = client.identityKey
   const api = createServer((req, res) => {
+    if (req.url?.startsWith('/api/v1/routing/')) {
+      res.writeHead(404).end()
+      return
+    }
     requests.push(req.url ?? '')
     res.setHeader('Content-Type', 'application/json')
     if (req.url === '/api/v1/auth/refresh' && req.method === 'POST') {
@@ -158,7 +162,10 @@ it('negotiates only inline relay, waits for selection, then enforces encrypted p
     expect((await side.next('hello')).capabilities).toEqual([
       'transport.p2p',
       'transport.turn',
-      'transport.relay'
+      'transport.relay',
+      'transport.relay.attach',
+      'transport.relay.resume.v1',
+      'transport.webrtc.resume.v1'
     ])
     side.receive('hello.ack', {
       ...ack,
@@ -255,7 +262,7 @@ it('rotates rejected tokens once, ignores stale socket callbacks and fails close
   desktop.sockets[0].onClose(4003)
   expect(desktop.ended).toEqual([])
   desktop.sockets[1].onClose(4002)
-  expect(desktop.ended).toEqual(['AUTH_INVALID'])
+  expect(desktop.ended).toEqual(['CONNECTION_FAILED'])
   expect(requests).toEqual(['/api/v1/auth/refresh'])
 })
 
@@ -335,10 +342,13 @@ it('starts client device verification in parallel with hello instead of waiting 
 it('cancels a pending device lookup on close and never requests an unverified connection', async () => {
   const started = Promise.withResolvers<AbortSignal | null | undefined>()
   const request = Promise.withResolvers<Response>()
-  const lookup = vi.spyOn(globalThis, 'fetch').mockImplementationOnce((_url, init) => {
-    started.resolve(init?.signal)
-    return request.promise
-  })
+  const lookup = vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    .mockImplementationOnce((_url, init) => {
+      started.resolve(init?.signal)
+      return request.promise
+    })
   resources.push(() => lookup.mockRestore())
   const phone = start('client')
   await phone.next('hello')

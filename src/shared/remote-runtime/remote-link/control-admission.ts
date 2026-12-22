@@ -1,26 +1,34 @@
 import type { RemoteOptions, RemotePath } from './contract'
 import type { ControlApi } from './control-api'
 import { createConnection, type Connection } from './control-link'
-import type { Frame, Payload, SendControl } from './control-protocol'
+import type { Frame, Payload, SendControl, initialLimits } from './control-protocol'
+import { PairingAuthError } from './pairing-wire'
 
 export type Admission = {
   start(): void
+  detach(): string | undefined
+  resume(next: Negotiated): boolean
   receive(frame: Frame): void
   close(): void
 }
 
-type Settings = {
+type Negotiated = {
+  limits: typeof initialLimits
+  capabilities: string[]
+  paths: RemotePath[]
+  timeout: number
+}
+
+type Settings = Negotiated & {
   options: RemoteOptions
   api: ControlApi
   send: SendControl
-  paths: RemotePath[]
-  timeout: number
-  preflightVerify?: Promise<boolean>
+  preflightVerify?: Promise<boolean | PairingAuthError>
   fail(reason: string): void
 }
 
 export function createAdmission(settings: Settings): Admission {
-  const { api, options, paths, send, fail } = settings
+  const { api, options, send, fail } = settings
   const client = options.role === 'client'
   const { peer } = options.binding
   let active: Connection | undefined
@@ -29,11 +37,12 @@ export function createAdmission(settings: Settings): Admission {
   let deadline: ReturnType<typeof setTimeout> | undefined
   let closed = false
 
-  function accept(id: string, allowed: RemotePath[]): void {
+  function accept(id: string, allowed: RemotePath[], invitation: Payload): void {
     active?.close()
     const connection = createConnection({
       ...settings,
       id,
+      invitation,
       paths: allowed,
       ended() {
         if (active !== connection) {
@@ -54,19 +63,28 @@ export function createAdmission(settings: Settings): Admission {
     }
   }
 
-  async function authorize(allowed: RemotePath[], id?: string): Promise<void> {
+  async function authorize(
+    allowed: RemotePath[],
+    incoming?: { id: string; payload: Payload }
+  ): Promise<void> {
+    const id = incoming?.id
     pending?.controller.abort()
     const controller = new AbortController()
     pending = { id, controller }
     const verified = await (settings.preflightVerify ??
-      api.verify(controller.signal).catch(() => false))
+      api
+        .verify(controller.signal)
+        .catch((error: unknown) => (error instanceof PairingAuthError ? error : false)))
     if (controller.signal.aborted) {
       return
     }
     pending = undefined
-    if (id) {
+    if (verified instanceof PairingAuthError) {
+      return fail(verified.message === 'DEVICE_REVOKED' ? 'DEVICE_REVOKED' : 'AUTH_INVALID')
+    }
+    if (incoming) {
       if (verified) {
-        accept(id, allowed)
+        accept(incoming.id, allowed, incoming.payload)
       } else {
         send('connect.rejected', { connectionId: id })
       }
@@ -84,25 +102,36 @@ export function createAdmission(settings: Settings): Admission {
       return
     }
     const preferred = payload.preferredTransports
-    const allowed = paths.filter((path) => Array.isArray(preferred) && preferred.includes(path))
+    const allowed = settings.paths.filter(
+      (path) => Array.isArray(preferred) && preferred.includes(path)
+    )
     if (
       payload.authorization !== 'account' ||
       payload.clientDeviceId !== peer.deviceId ||
       payload.clientIdentityKey !== peer.identityKey ||
-      !allowed.length ||
-      payload.relayTicket !== undefined
+      !allowed.length
     ) {
       send('connect.rejected', { connectionId: id })
       return
     }
-    void authorize(allowed, id).catch(() => fail('CONNECTION_FAILED'))
+    void authorize(allowed, { id, payload }).catch(() => fail('CONNECTION_FAILED'))
   }
 
   return {
     start() {
       if (client) {
-        void authorize(paths).catch(() => fail('CONNECTION_FAILED'))
+        void authorize(settings.paths).catch(() => fail('CONNECTION_FAILED'))
       }
+    },
+    detach() {
+      pending?.controller.abort()
+      pending = undefined
+      clearTimeout(deadline)
+      return active?.detach()
+    },
+    resume(next) {
+      Object.assign(settings, next)
+      return active?.resume(next.capabilities, next.paths) ?? false
     },
     receive(frame) {
       if (closed) {
@@ -132,11 +161,11 @@ export function createAdmission(settings: Settings): Admission {
       } else if (!client && type === 'connect.incoming') {
         incoming(id, payload)
       } else if (client && type === 'connect.accepted') {
-        if (!requested || active || payload.relayTicket !== undefined) {
+        if (!requested || active) {
           return fail('INVALID_MESSAGE')
         }
         clearTimeout(deadline)
-        accept(id, paths)
+        accept(id, settings.paths, payload)
       } else if (active?.id === id) {
         active.receive(frame)
       }

@@ -201,118 +201,190 @@ function keychain(): SecretStore {
   }
 }
 
-it.each(['disconnect', 'revoke', 'takeover', 'refresh outage', 'refresh denied'] as const)(
-  'restores sealed credentials and clears only remote access on %s',
-  async (action) => {
-    const { directory, rpc, registry, phone } = await desktop()
-    registry.updateLastSeen(phone.deviceId)
-    const rotated = {
-      accessToken: crypto.randomUUID(),
-      refreshToken: crypto.randomUUID(),
-      accessTokenExpiresAt: Date.now() + 120000,
-      refreshTokenExpiresAt: Date.now() + 600000
-    }
-    const refresh = vi
-      .spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(
-        new Response(null, { status: action === 'refresh denied' ? 401 : 503 })
-      )
-      .mockResolvedValueOnce(Response.json(rotated))
-    onTestFinished(() => {
-      refresh.mockRestore()
-    })
-    const listener = new WebSocketServer({ host: '127.0.0.1', port: 0 })
-    onTestFinished(() => {
-      for (const client of listener.clients) {
-        client.terminate()
-      }
-      listener.close()
-    })
-    await once(listener, 'listening')
-    const address = listener.address()
-    if (!address || typeof address === 'string') {
-      throw new Error('Missing control port')
-    }
-    const server = `http://127.0.0.1:${address.port}`
-    const filename = join(directory, 'remote.enc')
-    const secrets = keychain()
-    const storage = remoteHostStorage(filename, secrets)
-    const saved = {
-      deviceId: phone.deviceId,
-      binding: {
-        server,
-        local: newIdentity(),
-        peer: newIdentity(),
-        tokens: {
-          accessToken: 'test-access',
-          refreshToken: 'test-refresh',
-          accessTokenExpiresAt: Date.now() + 120000,
-          refreshTokenExpiresAt: Date.now() + 600000
-        }
-      }
-    }
-    const weak = remoteHostStorage(filename, {
-      ...secrets,
-      describeSealing: () => ({ kind: 'none', reason: 'basic_text' })
-    })
-    await expect(weak.save(saved)).rejects.toThrow()
-    expect(existsSync(filename)).toBe(false)
-    await storage.save(saved)
-    expect(readFileSync(filename).includes(saved.binding.local.privateKey)).toBe(false)
-    const host = createRemoteHost(rpc, storage)
-    onTestFinished(host.stop)
-    registry.setOnPairedDevicesChanged(() => queueMicrotask(host.devicesChanged))
-    listener.on('connection', (socket) => {
-      socket.once('message', (data) => {
-        if (action.startsWith('refresh') && !data.toString().includes(rotated.accessToken)) {
-          socket.send(encodeFrame('error', { code: 'TOKEN_EXPIRED' }, initialLimits))
-          return
-        }
-        socket.send(
-          encodeFrame(
-            'hello.ack',
-            {
-              ...initialLimits,
-              protocol: 1,
-              serverVersion: '1',
-              connectionSessionId: 'test',
-              heartbeatIntervalMs: 30000
-            },
-            initialLimits
-          )
-        )
-      })
-    })
-    const status = () => host.command({ type: 'status' })
-    if (action === 'refresh denied') {
-      await vi.waitFor(async () =>
-        expect(await status()).toMatchObject({ state: 'error', error: 'disconnected' })
-      )
-      await vi.waitFor(() => expect(existsSync(filename)).toBe(false))
-      expect(refresh).toHaveBeenCalledTimes(1)
-      return
-    }
-    await vi.waitFor(async () => expect(await status()).toEqual({ state: 'online', server }), {
-      timeout: 3500
-    })
-    if (action === 'refresh outage') {
-      expect(refresh).toHaveBeenCalledTimes(2)
-      expect((await storage.load())?.binding.tokens).toEqual(rotated)
-    }
-    await expect(host.command({ type: 'disconnect', deviceId: phone.deviceId })).rejects.toThrow()
-    if (action === 'takeover') {
-      for (const socket of listener.clients) {
-        socket.close(4003)
-      }
-    } else if (action === 'revoke') {
-      registry.removeDevice(phone.deviceId)
-    } else {
-      await host.command({ type: 'disconnect' })
-    }
-    await vi.waitFor(() => expect(existsSync(filename)).toBe(false))
-    expect((await status()).state).toBe(
-      action === 'revoke' || action === 'takeover' ? 'error' : 'idle'
-    )
-    expect(registry.validateToken(phone.token) !== null).toBe(action !== 'revoke')
+it.each([
+  'disconnect',
+  'revoke',
+  'takeover',
+  'repeated access expiry',
+  'refresh outage',
+  'refresh empty',
+  'refresh html',
+  'refresh unrelated',
+  'refresh denied',
+  'refresh revoked'
+] as const)('restores sealed credentials and clears only remote access on %s', async (action) => {
+  const { directory, rpc, registry, phone } = await desktop()
+  registry.updateLastSeen(phone.deviceId)
+  const rotated = {
+    accessToken: crypto.randomUUID(),
+    refreshToken: crypto.randomUUID(),
+    accessTokenExpiresAt: Date.now() + 120000,
+    refreshTokenExpiresAt: Date.now() + 600000
   }
-)
+  const refusal = action === 'refresh denied' || action === 'refresh revoked'
+  const failure = refusal
+    ? Response.json(
+        {
+          error: {
+            code: action === 'refresh denied' ? 'AUTH_INVALID' : 'DEVICE_REVOKED',
+            message: 'Denied',
+            requestId: crypto.randomUUID(),
+            retryable: false
+          }
+        },
+        { status: 401 }
+      )
+    : action === 'refresh empty'
+      ? new Response(null, { status: 403 })
+      : action === 'refresh html'
+        ? new Response('<html>Bad gateway</html>', { status: 502 })
+        : action === 'refresh unrelated'
+          ? Response.json({ error: { code: 'AUTH_INVALID' } }, { status: 401 })
+          : new Response(null, { status: 503 })
+  const repeatedExpiry = action === 'repeated access expiry'
+  const refresh = vi.fn<() => Promise<Response>>()
+  if (!repeatedExpiry) {
+    refresh.mockResolvedValueOnce(failure)
+  }
+  refresh.mockResolvedValueOnce(Response.json(rotated))
+  const bearers: (string | null)[] = []
+  const reconnect = repeatedExpiry ? Promise.withResolvers<void>() : undefined
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/api/v1/auth/refresh')) {
+      return refresh()
+    }
+    if (reconnect && String(url).endsWith('/api/v1/routing/host')) {
+      bearers.push(new Headers(init?.headers).get('Authorization'))
+      if (bearers.length <= 2) {
+        return Response.json(
+          {
+            error: {
+              code: 'TOKEN_EXPIRED',
+              message: 'Expired',
+              requestId: crypto.randomUUID(),
+              retryable: false
+            }
+          },
+          { status: 401 }
+        )
+      }
+      await reconnect.promise
+    }
+    return new Response(null, { status: 404 })
+  })
+  const jitter = vi.spyOn(Math, 'random').mockReturnValue(0.01)
+  onTestFinished(() => {
+    fetcher.mockRestore()
+    jitter.mockRestore()
+  })
+  const listener = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+  onTestFinished(() => {
+    for (const client of listener.clients) {
+      client.terminate()
+    }
+    listener.close()
+  })
+  await once(listener, 'listening')
+  const address = listener.address()
+  if (!address || typeof address === 'string') {
+    throw new Error('Missing control port')
+  }
+  const server = `http://127.0.0.1:${address.port}`
+  const filename = join(directory, 'remote.enc')
+  const secrets = keychain()
+  const storage = remoteHostStorage(filename, secrets)
+  const cleared = vi.spyOn(storage, 'clear')
+  const saved = {
+    deviceId: phone.deviceId,
+    binding: {
+      server,
+      local: newIdentity(),
+      peer: newIdentity(),
+      tokens: {
+        accessToken: 'test-access',
+        refreshToken: 'test-refresh',
+        accessTokenExpiresAt: Date.now() + 120000,
+        refreshTokenExpiresAt: Date.now() + 600000
+      }
+    }
+  }
+  const weak = remoteHostStorage(filename, {
+    ...secrets,
+    describeSealing: () => ({ kind: 'none', reason: 'basic_text' })
+  })
+  await expect(weak.save(saved)).rejects.toThrow()
+  expect(existsSync(filename)).toBe(false)
+  await storage.save(saved)
+  expect(readFileSync(filename).includes(saved.binding.local.privateKey)).toBe(false)
+  const host = createRemoteHost(rpc, storage)
+  onTestFinished(host.stop)
+  registry.setOnPairedDevicesChanged(() => queueMicrotask(host.devicesChanged))
+  listener.on('connection', (socket) => {
+    socket.once('message', (data) => {
+      if (action.startsWith('refresh') && !data.toString().includes(rotated.accessToken)) {
+        socket.send(encodeFrame('error', { code: 'TOKEN_EXPIRED' }, initialLimits))
+        return
+      }
+      socket.send(
+        encodeFrame(
+          'hello.ack',
+          {
+            ...initialLimits,
+            protocol: 1,
+            serverVersion: '1',
+            connectionSessionId: 'test',
+            heartbeatIntervalMs: 30000
+          },
+          initialLimits
+        )
+      )
+    })
+  })
+  const status = () => host.command({ type: 'status' })
+  if (reconnect) {
+    // Pause the next discovery before it can return the legacy route.
+    await vi.waitFor(() => expect(bearers).toHaveLength(3), { timeout: 3500 })
+    expect(cleared).not.toHaveBeenCalled()
+    expect(await status()).toMatchObject({ state: 'connecting' })
+    expect((await storage.load())?.binding.tokens).toEqual(rotated)
+    expect(bearers).toEqual([
+      `Bearer ${saved.binding.tokens.accessToken}`,
+      `Bearer ${rotated.accessToken}`,
+      `Bearer ${rotated.accessToken}`
+    ])
+    expect(refresh).toHaveBeenCalledOnce()
+    reconnect.resolve()
+  }
+  if (refusal) {
+    await vi.waitFor(async () =>
+      expect(await status()).toMatchObject({ state: 'error', error: 'disconnected' })
+    )
+    await vi.waitFor(() => expect(existsSync(filename)).toBe(false))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(cleared).toHaveBeenCalledOnce()
+    return
+  }
+  await vi.waitFor(async () => expect(await status()).toEqual({ state: 'online', server }), {
+    timeout: 3500
+  })
+  if (action.startsWith('refresh') || repeatedExpiry) {
+    expect(cleared).not.toHaveBeenCalled()
+    expect(refresh).toHaveBeenCalledTimes(repeatedExpiry ? 1 : 2)
+    expect((await storage.load())?.binding.tokens).toEqual(rotated)
+  }
+  await expect(host.command({ type: 'disconnect', deviceId: phone.deviceId })).rejects.toThrow()
+  if (action === 'takeover') {
+    for (const socket of listener.clients) {
+      socket.close(4003)
+    }
+  } else if (action === 'revoke') {
+    registry.removeDevice(phone.deviceId)
+  } else {
+    await host.command({ type: 'disconnect' })
+  }
+  await vi.waitFor(() => expect(existsSync(filename)).toBe(false))
+  expect((await status()).state).toBe(
+    action === 'revoke' || action === 'takeover' ? 'error' : 'idle'
+  )
+  expect(registry.validateToken(phone.token) !== null).toBe(action !== 'revoke')
+})

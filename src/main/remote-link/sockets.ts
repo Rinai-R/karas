@@ -31,7 +31,7 @@ export class DesktopControlSocket implements RemoteControlSocket {
     const socket = new WebSocket(url, {
       maxPayload: CONTROL_FRAME_LIMIT,
       perMessageDeflate: false,
-      handshakeTimeout: HANDSHAKE_TIMEOUT,
+      handshakeTimeout: 30_000,
       followRedirects: false
     })
     this.socket = socket
@@ -42,8 +42,16 @@ export class DesktopControlSocket implements RemoteControlSocket {
       }
       this.onText(bytes(data).toString('utf8'))
     })
+    let upgradeStatus: number | undefined
+    socket.on('unexpected-response', (_request, response) => {
+      upgradeStatus = response.statusCode
+      response.destroy()
+      this.close()
+    })
     socket.on('error', () => this.close())
-    socket.on('close', (code, reason) => this.onClose(code, reason.toString('utf8')))
+    socket.on('close', (code, reason) =>
+      this.onClose(upgradeStatus ?? code, reason.toString('utf8'))
+    )
   }
 
   send(text: string): void {

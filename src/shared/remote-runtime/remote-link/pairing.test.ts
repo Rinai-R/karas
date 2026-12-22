@@ -10,6 +10,7 @@ import {
   refreshTokens
 } from './pairing'
 import { encodeBase64Url } from './pairing-encoding'
+import { PairingAuthError, PairingRequestError } from './pairing-wire'
 
 const server = 'https://pair.example.test'
 const now = 1_800_000_000_000
@@ -252,5 +253,53 @@ it('refreshes only the local device, refuses unrotated tokens and hides refusal 
   serve(() => Response.json(tokens))
   await expect(refreshTokens(binding, signal)).rejects.toThrow(/rotated/)
   serve(() => new Response(tokens.refreshToken, { status: 403 }))
-  await expect(refreshTokens(binding, signal)).rejects.toThrow('Remote pairing request refused')
+  await expect(refreshTokens(binding, signal)).rejects.toThrow('Remote pairing request interrupted')
+})
+
+const rejection = {
+  code: 'AUTH_INVALID',
+  message: 'The device token was rejected',
+  requestId: 'request-1',
+  retryable: false
+}
+
+it.each([
+  [401, 'AUTH_INVALID'],
+  [401, 'TOKEN_EXPIRED'],
+  [403, 'DEVICE_REVOKED']
+] as const)('recognizes a definitive refresh refusal (%i %s)', async (status, code) => {
+  serve(() => Response.json({ error: { ...rejection, code, details: {} } }, { status }))
+  const binding = { server, local: offer.identity, peer: mobile, tokens }
+  const result = refreshTokens(binding, signal)
+  await expect(result).rejects.toBeInstanceOf(PairingAuthError)
+  await expect(result).rejects.toHaveProperty('message', code)
+})
+
+it.each([
+  { status: 403, body: '' },
+  { status: 502, body: '<html>Bad gateway</html>' },
+  { status: 401, body: '<html>Authenticate</html>' },
+  { status: 401, body: '{' },
+  { status: 403, body: 'null' },
+  { status: 401, body: JSON.stringify(rejection) },
+  { status: 401, body: JSON.stringify({ error: { code: 'AUTH_INVALID' } }) },
+  { status: 503, body: JSON.stringify({ error: rejection }) },
+  ...[
+    { requestId: undefined },
+    { requestId: ' ' },
+    { message: null },
+    { retryable: 'false' },
+    { retryable: true },
+    { details: [] },
+    { code: 'MEMBERSHIP_REQUIRED' },
+    { code: 'AUTH_REQUIRED' },
+    { code: 'AUTH_INVALID ' },
+    { message: 'a'.repeat(32_768) }
+  ].map((change) => ({ status: 403, body: JSON.stringify({ error: { ...rejection, ...change } }) }))
+])('keeps credentials for an unconfirmed refresh refusal %#', async ({ status, body }) => {
+  serve(() => new Response(body, { status }))
+  const result = refreshTokens({ server, local: offer.identity, peer: mobile, tokens }, signal)
+  await expect(result).rejects.toBeInstanceOf(PairingRequestError)
+  await expect(result).rejects.not.toBeInstanceOf(PairingAuthError)
+  await expect(result).rejects.toThrow('Remote pairing request interrupted')
 })

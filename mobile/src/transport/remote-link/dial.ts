@@ -51,7 +51,10 @@ export function dialRemote(args: {
       } catch (error) {
         if (!signal.aborted) {
           const reason = error instanceof Error ? error.message : ''
-          const terminal = reason === 'CONNECTION_REPLACED' || reason === 'DEVICE_REVOKED'
+          const terminal =
+            reason === 'CONNECTION_REPLACED' ||
+            reason === 'DEVICE_REVOKED' ||
+            reason === 'AUTH_INVALID'
           onLog({
             id: 'remote-failed-' + Date.now(),
             ts: Date.now(),

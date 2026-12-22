@@ -1,11 +1,16 @@
 import type { RemoteOptions, RemoteRtcFactory } from './contract'
 import { record } from './control-protocol'
+import { createGateway } from './gateway'
 import { refreshTokens } from './pairing'
+import { PairingAuthError } from './pairing-wire'
+import { readRestBody, redirected, restAuthCode } from './rest'
 import { validateRemoteServer } from './server'
 
 export type IceServers = Parameters<RemoteRtcFactory>[0]['iceServers']
 export type ControlApi = {
-  url: string
+  gateway(): Promise<{ url: string; cached: boolean }>
+  gatewayOnline(): void
+  forgetGateway(): void
   token(rejected?: string): Promise<string>
   verify(signal: AbortSignal): Promise<boolean>
   ice(connectionId: string, signal: AbortSignal): Promise<IceServers>
@@ -36,6 +41,7 @@ async function bounded<T>(
   } finally {
     clearTimeout(timer)
     parent.removeEventListener('abort', cancel)
+    operation.abort()
   }
 }
 
@@ -106,44 +112,73 @@ export function createControlApi(options: RemoteOptions, lifetime: AbortSignal):
     return refreshing
   }
 
-  async function get(path: string, signal: AbortSignal, retry = true): Promise<unknown> {
-    const access = await token()
-    if (signal.aborted) {
-      throw new Error('Request cancelled')
+  async function get(url: string, signal: AbortSignal, routing = false): Promise<unknown> {
+    let access = await token()
+    for (let attempt = 0; ; attempt++) {
+      if (signal.aborted) {
+        throw new Error('Request cancelled')
+      }
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${access}`,
+          ...(routing && role === 'host' ? { 'X-DSH-Shared-Gateway': '1' } : {})
+        },
+        cache: 'no-store',
+        credentials: 'omit',
+        redirect: 'error',
+        signal
+      })
+      if (signal.aborted || redirected(response, url)) {
+        throw new Error('Invalid control response')
+      }
+      if (routing && [404, 405, 501].includes(response.status)) {
+        return undefined
+      }
+      const value = await readRestBody(response, 65_536)
+      if (value === undefined || signal.aborted) {
+        throw new Error('Invalid control response')
+      }
+      if (response.ok) {
+        return value
+      }
+      const code = restAuthCode(response.status, value)
+      if (!code) {
+        throw new Error('Request rejected')
+      }
+      if (code === 'DEVICE_REVOKED' || (attempt > 0 && code === 'AUTH_INVALID')) {
+        throw new PairingAuthError(code)
+      }
+      if (attempt > 0) {
+        // The GET only tested the bearer. Keep the rotated pair for the next dial.
+        throw new Error('Access token expired after refresh')
+      }
+      access = await token(access)
     }
-    const response = await fetch(server + path, {
-      headers: { Authorization: `Bearer ${access}` },
-      redirect: 'error',
-      signal
-    })
-    const text = await response.text()
-    if (text.length > 65536 || signal.aborted) {
-      throw new Error('Invalid control response')
-    }
-    const value: unknown = JSON.parse(text)
-    if (response.ok) {
-      return value
-    }
-    if (
-      retry &&
-      response.status === 401 &&
-      record(value) &&
-      record(value.error) &&
-      (value.error.code === 'AUTH_INVALID' || value.error.code === 'TOKEN_EXPIRED')
-    ) {
-      await token(access)
-      return get(path, signal, false)
-    }
-    throw new Error('Request rejected')
   }
 
+  const hostId = role === 'host' ? binding.local.deviceId : binding.peer.deviceId
+  const path =
+    role === 'host' ? '/api/v1/routing/host' : `/api/v1/routing/hosts/${encodeURIComponent(hostId)}`
+  const { gateway, gatewayOnline, forgetGateway, turnOrigin } = createGateway(
+    server,
+    binding.local.deviceId,
+    hostId,
+    () => bounded(lifetime, 10_000, (signal) => get(server + path, signal, true))
+  )
+
   return {
-    url: `${server.replace(/^http/, 'ws')}/ws/v1/connect`,
+    gateway,
+    gatewayOnline,
+    forgetGateway,
     token,
     verify(signal: AbortSignal) {
       const { peer } = binding
       return bounded(signal, 10000, async (current) => {
-        const value = await get(`/api/v1/devices/${encodeURIComponent(peer.deviceId)}`, current)
+        const value = await get(
+          `${server}/api/v1/devices/${encodeURIComponent(peer.deviceId)}`,
+          current
+        )
         return (
           record(value) &&
           value.deviceId === peer.deviceId &&
@@ -157,7 +192,7 @@ export function createControlApi(options: RemoteOptions, lifetime: AbortSignal):
     ice(connectionId: string, signal: AbortSignal) {
       return bounded(signal, 5000, async (current) => {
         const value = await get(
-          `/api/v1/turn/credentials?connection_id=${encodeURIComponent(connectionId)}`,
+          `${turnOrigin()}/api/v1/turn/credentials?connection_id=${encodeURIComponent(connectionId)}`,
           current
         )
         return parseIceServers(value)

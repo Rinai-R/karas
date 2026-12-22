@@ -23,6 +23,7 @@ function endpoint(
   role: 'host' | 'client',
   options: {
     dialDeadlineMs?: number
+    paths?: RemotePath[]
     webrtcFallbackTimeoutMs?: number
     ice?: (signal: AbortSignal) => Promise<IceServers>
   } = {}
@@ -40,7 +41,7 @@ function endpoint(
       {
         ...ack,
         webrtcFallbackTimeoutMs: options.webrtcFallbackTimeoutMs ?? ack.webrtcFallbackTimeoutMs,
-        capabilities: paths.map((path) => `transport.${path}`)
+        capabilities: (options.paths ?? paths).map((path) => `transport.${path}`)
       },
       paths
     ),
@@ -72,6 +73,17 @@ it('uses only relay when the server omits capabilities or disables WebRTC', () =
     ).paths
   ).toEqual(['relay'])
 })
+
+it.each(['host', 'client'] as const)(
+  'starts %s P2P without a TURN lookup when not negotiated',
+  (role) => {
+    const ice = vi.fn(async () => [turn])
+    const side = endpoint(role, { paths: ['p2p', 'relay'], ice })
+    expect(ice).not.toHaveBeenCalled()
+    expect(side.attempts[0]).toMatchObject({ mode: 'p2p', iceServers: [] })
+    side.transport.close()
+  }
+)
 
 it('offers direct and TURN once and waits for the selected ICE pair on both sides', async () => {
   vi.useFakeTimers()
