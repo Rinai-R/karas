@@ -9,11 +9,9 @@ import { waitForSessionReady } from '../desktop/renderer-probes/store'
 type Destination = 'artifacts' | 'automations' | 'skills'
 
 export function rail(page: Page, destination: Destination) {
-  return page
-    .locator('[data-contextual-tour-target="sidebar-navigation"]')
-    .getByRole('button', {
-      name: new RegExp(`^${destination === 'automations' ? 'Triggers' : destination}$`, 'i')
-    })
+  return page.locator('[data-contextual-tour-target="sidebar-navigation"]').getByRole('button', {
+    name: new RegExp(`^${destination === 'automations' ? 'Triggers' : destination}$`, 'i')
+  })
 }
 
 export function bands(page: Page) {
