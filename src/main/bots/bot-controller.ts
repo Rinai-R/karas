@@ -12,6 +12,8 @@ import {
   type BotHomeSave,
   saveHomePermissionFollowed,
   requireStoredBot,
+  protectHistory,
+  assertShareableHistory,
   saveBotHomeChange
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
@@ -106,17 +108,13 @@ export class BotController {
   }
 
   /** A fresh Generate can recover a lost profile save. A concurrent catalog change keeps its original guard. */
-  async generationRevision(
-    botId: string,
-    seen: number,
-    epoch?: string
-  ): Promise<BotPictureRevision> {
+  async generationRevision(id: string, seen: number, epoch?: string): Promise<BotPictureRevision> {
     const store = requireBotStore(this.deps.getStore())
-    const listed = requireStoredBot(store, botId)
+    const listed = requireStoredBot(store, id)
     const home = await readBotHomePicture(this.deps, listed)
     return this.serialize(async () => {
       const currentStore = requireBotStore(this.deps.getStore())
-      const current = requireStoredBot(currentStore, botId)
+      const current = requireStoredBot(currentStore, id)
       if (
         current !== listed ||
         (listed.avatarRevision ?? 0) !== seen ||
@@ -154,8 +152,7 @@ export class BotController {
     )
   }
 
-  /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
-   *  first-run rules like any new bot's. */
+  /** A shared link or built-in template supplies an origin and its own setup. */
   create(input: BotCreateParams, origin?: BotOrigin): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
@@ -183,7 +180,7 @@ export class BotController {
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
     const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
-    const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
+    const draft = newBotRecord({ ...input, name }, Date.now(), origin)
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
@@ -197,15 +194,15 @@ export class BotController {
 
   /** A hidden home for a bot group, made as a bot's is: `<bots root>/group-<slug>` in Bots. */
   createGroupHome(name: string, agent: Bot['agent']) {
-    return this.serialize(() =>
-      makeBotsHome(
-        this.deps,
-        requireBotStore(this.deps.getStore()),
-        `group-${botFolderName(name)}`,
-        name,
-        agent
-      )
-    )
+    return this.serialize(() => {
+      const store = requireBotStore(this.deps.getStore())
+      return makeBotsHome(this.deps, store, `group-${botFolderName(name)}`, name, agent)
+    })
+  }
+
+  /** Serialize the first private read with invitations before anything reaches chat history. */
+  protectKnowledgeHistory(id: string, chat: string): Promise<void> {
+    return this.serialize(() => protectHistory(requireBotStore(this.deps.getStore()), id, chat))
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
@@ -230,6 +227,7 @@ export class BotController {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
       const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      assertShareableHistory(updated)
       // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
       // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
       if (pictureChoice) {

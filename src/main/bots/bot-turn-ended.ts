@@ -1,7 +1,6 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomOfSession, markBotGroupRoomUnread } from './bot-group-runtime'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import type { BotRecentChatsSection } from './bot-recent-chats'
 import type { BotTurnNoteRead } from './bot-active-work'
 import { isRegisteredLookOpening } from './bot-look-around-runtime'
 import { createBotTurnAudience } from './bot-turn-audience'
@@ -55,10 +54,7 @@ export type BotSessionHooks = {
   /** A chat's request failed; only a bot's tells its senders why. */
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
   groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
-  /** What a bot's other chats did lately, for a turn of one of its chats the owner may hear it in. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
-  /** The turn's own notes (`BotTurnNotes.turnNote`), for a turn starting now. */
-  unansweredQuestionNote: BotTurnNoteRead
+  turnNote: BotTurnNoteRead
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */
   chatsOf: (bot: Bot, sessionId: string) => Promise<BotChatRow[]>
   /** Stores an owner item change's mail for its chat; true once nothing is owed. */
@@ -84,20 +80,10 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
         ? botSessionAgent(bot.agent, readAgentSessionRecordStore()?.getRecord(sessionId)?.provider)
         : undefined
     },
-    recentChats: (botId, sessionId, agent) =>
-      import('./bot-recent-chats').then(({ readBotRecentChats }) =>
-        readBotRecentChats(runtime, botId, sessionId, agent)
-      ),
     activeWork: (botId, scope, agent) =>
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>
         readBotActiveWork(runtime, botId, scope, agent)
       ),
-    endedTurns: async (sessionId) =>
-      (
-        await (
-          await (await import('./bot-chat-session')).requireStructuredHost(runtime)
-        ).journalReads(sessionId)
-      ).endedTurnCount(),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)
@@ -119,8 +105,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
           console.warn('[bots] could not settle a failed bot request', error)
         ),
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
-    recentChats: notes.recentChats,
-    unansweredQuestionNote: notes.turnNote,
+    turnNote: notes,
     chatsOf: async (bot, sessionId) => {
       const { readBotChats } = await import('../runtime/rpc/methods/bots-chats')
       return readBotChats(runtime, bot, sessionId, true)

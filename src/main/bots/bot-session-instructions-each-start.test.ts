@@ -5,10 +5,39 @@ import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agen
 import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../codex/structured/launch/codex-structured-agent-definition'
 import { PI_RPC_AGENT } from '../pi/rpc-agent-definition'
+import { makeTestBot } from './bot.test-fixture'
 import { botSessionInstructions } from './bot-session-instructions'
 import type { BotTurnContext } from './bot-turn-context'
 
 describe('standing instructions on every start', () => {
+  it('gives the provider and its receipt the same shared guidance after an agent switch', async () => {
+    const bot = makeTestBot({ agent: 'codex', members: [{ id: 'member', name: 'Teammate' }] })
+    const launched: Parameters<BotTurnContext['launched']>[] = []
+    const prompt = await botSessionInstructions(
+      {
+        launched: (...args) => launched.push(args),
+        linkedSkillsLaunched: () => {}
+      },
+      [bot],
+      {
+        sessionId: 'session',
+        provider: 'omp',
+        location: { workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) },
+        providerHandleChain: [],
+        instructionsEachStart: true
+      },
+      '/bots/reviewer',
+      null,
+      { readText: async () => null }
+    )
+    const [, , , , , rules] = launched[0]
+    for (const text of [prompt, rules.block]) {
+      expect(text).toContain('automations watch-pr')
+      expect(text).toContain('--agent omp')
+      expect(text).not.toContain('--agent codex')
+    }
+  })
+
   it('is declared by each agent as its delivery behaves', () => {
     const declared = Object.fromEntries(
       [

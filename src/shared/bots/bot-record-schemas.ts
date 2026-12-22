@@ -191,6 +191,8 @@ export const BotSchema = lazyZodSchema(() =>
     launch: BotLaunchSchema.optional().catch(undefined),
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
+    /** A teammate can see old chats too, even after the owner replaces Home. */
+    privateKnowledgeHistory: z.literal(true).optional(),
     shares: BotSharesSchema.optional().catch(undefined), // Karas accounts and invites; members: Slack/GitHub/Linear-only
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),

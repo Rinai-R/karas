@@ -10,7 +10,6 @@ import { readBotActiveWork } from './bot-active-work-read'
 import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 import { localBotHomeFilesystem } from './bot-home'
-import { botRecentChatsSection } from './bot-recent-chats'
 import { botShareAsker } from './team-share/bot-share-chats'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
@@ -19,7 +18,6 @@ import { createBotTurnNotes } from './bot-turn-notes'
 const BOT = 'bot-1'
 const OWNER_CHAT = '11111111-1111-4111-8111-111111111111'
 const TEAMMATE_CHAT = '22222222-2222-4222-8222-222222222222'
-const NOW = 1_800_000_000_000
 
 let directory = ''
 let db: OrchestrationDb
@@ -88,7 +86,7 @@ const runtime = () =>
 async function turnText(
   sessionId: string,
   typedBy?: AgentJournalMessageItem['typedBy'],
-  { agent, recentTitle = 'Owner debugging chat' }: { agent?: BotAgent; recentTitle?: string } = {}
+  agent?: BotAgent
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
@@ -100,25 +98,8 @@ async function turnText(
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),
     agent: () => agent,
-    recentChats: async (_botId, _sessionId, sessionAgent) =>
-      botRecentChatsSection(
-        'Bot',
-        [
-          {
-            id: OWNER_CHAT,
-            title: recentTitle,
-            lastActivityAt: NOW - 60_000,
-            lastSaid: 'Owner reply',
-            workers: [],
-            self: false
-          }
-        ],
-        NOW,
-        sessionAgent
-      ),
     activeWork: (botId, scope, sessionAgent) =>
       readBotActiveWork(runtime(), botId, scope, sessionAgent),
-    endedTurns: async () => 0,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
@@ -130,8 +111,7 @@ async function turnText(
     undefined,
     undefined,
     undefined,
-    notes.recentChats,
-    notes.turnNote
+    notes
   )
   context.launched(
     sessionId,
@@ -163,13 +143,10 @@ it("tells a teammate's turn who asks, and lists each person only their own items
   expect(teammate).toContain('"Kim"')
   expect(teammate).toContain('not your owner')
   expect(teammate).toContain('Teammate report draft')
-  for (const owners of ['Owner invite delay', 'Owner debugging chat']) {
-    expect(teammate).not.toContain(owners)
-  }
+  expect(teammate).not.toContain('Owner invite delay')
 
   const owner = await turnText(OWNER_CHAT)
   expect(owner).toContain('Owner invite delay')
-  expect(owner).toContain('Owner debugging chat')
   expect(owner).not.toContain('Teammate report draft')
   expect(owner).not.toContain('not your owner')
 })
@@ -200,9 +177,7 @@ it('names the typist of a message that is not whom the chat is for', async () =>
   expect(await turnText(OWNER_CHAT)).not.toContain('not your owner')
 })
 
-// Codex selects a skill from any `$name` in a turn, quoted or not, and the recent chats and live
-// work reach it as one turn.
-it("keeps a recent chat's and an item's `$name` from naming a Codex skill", async () => {
+it("keeps an item's `$name` from naming a Codex skill", async () => {
   items.add(
     {
       ownerBotId: BOT,
@@ -215,13 +190,10 @@ it("keeps a recent chat's and an item's `$name` from naming a Codex skill", asyn
     },
     { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
   )
-  const recentTitle = 'Planning $sample-harvest'
-  const codex = await turnText(OWNER_CHAT, undefined, { agent: 'codex', recentTitle })
+  const codex = await turnText(OWNER_CHAT, undefined, 'codex')
   expect(codex).toContain('Notes on \\u0024sample-orchard')
-  expect(codex).toContain('Planning \\u0024sample-harvest')
   expect(codex).not.toContain('$sample-')
 
-  const claude = await turnText(OWNER_CHAT, undefined, { agent: 'claude', recentTitle })
+  const claude = await turnText(OWNER_CHAT, undefined, 'claude')
   expect(claude).toContain('"Notes on $sample-orchard"')
-  expect(claude).toContain('"Planning $sample-harvest"')
 })

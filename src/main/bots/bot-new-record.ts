@@ -5,6 +5,7 @@ import type { Bot } from '../../shared/bot-types'
 import type { BotImportedFrom } from '../../shared/bots/bot-import'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
+import type { BotOrigin } from './bot-controller'
 
 /** What a new bot keeps of the import it was made by; the reply itself goes in its home. */
 function importedFrom({
@@ -16,7 +17,8 @@ function importedFrom({
 
 export function newBotRecord(
   input: BotCreateParams,
-  now: number
+  now: number,
+  origin: BotOrigin = {}
 ): Omit<Bot, 'folder' | 'folderWorkspaceId'> {
   return {
     id: randomUUID(),
@@ -34,7 +36,15 @@ export function newBotRecord(
     members: [],
     slack: null,
     chatSessionId: null,
-    firstRun: true,
+    ...origin,
+    // A purpose or an offer seeds the home. Only an explicit setup needs a first turn.
+    ...(input.importFrom ||
+    input.handOff ||
+    input.takingOver ||
+    origin.sharedFrom ||
+    origin.templateId
+      ? { firstRun: true }
+      : {}),
     ...(input.importFrom ? { importedFrom: importedFrom(input.importFrom) } : {}),
     linear: null,
     github: null,

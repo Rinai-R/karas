@@ -6,16 +6,12 @@ import type { StructuredAgentSessionTurnContextPlan } from '../native-chat/agent
 import { botTurnFingerprint as fingerprint } from './bot-turn-memory-update'
 import { botNameLine } from './bot-preamble'
 
-// Bumped when stored keys stop vouching for contexts; v2: resumed Claude kept its first prompt.
-const KEY_VERSION = 'v2'
-
-/** What an update sends: the launch prompt's name line, then the block. */
-const rulesText = ({ block, name }: { block: string; name: string }): string =>
-  `${botNameLine(name)}\n\n${block}`
+// Two fixed-width digests fit the record's 128-character limit. A legacy key cannot match.
+const DIGEST_WIDTH = 64
 
 /** The key a session's receipt stores for what an update sends. */
 export const botRulesKey = (rules: { block: string; name: string }): string =>
-  fingerprint(`${KEY_VERSION}\n${rulesText(rules)}`)
+  fingerprint(`v3\n${rules.block}`) + fingerprint(botNameLine(rules.name))
 
 const COPY =
   '[Karas rules update: your name and the Tools and Rules below replace the earlier ones in your instructions; nothing else changes.]'
@@ -55,9 +51,8 @@ export function botLaunchedInstructions(rules: BotTurnRules): { key: string; reb
   return { key: botRulesKey(rules), rebuilt: rules.rebuilt }
 }
 
-/** `plan` with the block put first when the agent may not hold it, or only its receipt owed when the
- *  launch gave it. At least once: only a written receipt moves `held`, so an unwritten one (a crash,
- *  a takeover) sends the block again. */
+/** Send only what changed since the confirmed receipt. A missing receipt requires both sections,
+ *  and an unrecorded change must be sent again on the next turn. */
 export function withBotRulesUpdate(
   known: BotTurnRules,
   /** The record's receipt now; when it moved from what this host knew (a rewind dropped it, an
@@ -76,12 +71,17 @@ export function withBotRulesUpdate(
   if (!send && rules.recorded === key) {
     return plan
   }
+  let text = plan?.text ?? ''
+  if (send) {
+    const rename =
+      rules.held?.length === key.length && rules.held.startsWith(key.slice(0, DIGEST_WIDTH))
+    const name = botNameLine(rules.name)
+    const update = rename ? `[Karas name update]\n${name}` : `${COPY}\n\n${name}\n\n${rules.block}`
+    text = text ? `${update}\n\n${text}` : update
+  }
   return {
     ...plan,
-    text: [
-      ...(send ? [`${COPY}\n\n${rulesText(rules)}`] : []),
-      ...(plan?.text ? [plan.text] : [])
-    ].join('\n\n'),
+    text,
     instructionsKey: key,
     given: (receipt) => {
       plan?.given(receipt)

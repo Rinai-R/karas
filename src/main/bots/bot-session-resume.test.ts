@@ -1,5 +1,6 @@
 import { basename, dirname, join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
+import { type BotTurnNoteRead, NOTHING_LIVE_KEY } from './bot-active-work'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { botContextNoteOf } from '../../shared/bots/bot-context-note'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -21,15 +22,7 @@ type TurnKind = 'person' | 'mail'
 
 /** A bot chat whose agent resumes; a turn says whether it carried SOUL.md and what its row names.
  *  A person's turn takes `plan`; mail, like any turn the ride-along doesn't go with, `launchUpdate`. */
-function bot(
-  soul: string,
-  memory: string,
-  kind: TurnKind = 'person',
-  reads: {
-    recentChats?: Parameters<typeof createBotTurnContext>[6]
-    unanswered?: Parameters<typeof createBotTurnContext>[7]
-  } = {}
-) {
+function bot(soul: string, memory: string, kind: TurnKind = 'person', turnNote?: BotTurnNoteRead) {
   const files = new Map([
     [join(FOLDER, 'SOUL.md'), soul],
     [join(FOLDER, 'MEMORY.md'), memory]
@@ -48,8 +41,7 @@ function bot(
     undefined,
     undefined,
     undefined,
-    reads.recentChats,
-    reads.unanswered
+    turnNote
   )
   const launch = async (chain: unknown[]) => {
     await botSessionInstructions(
@@ -190,18 +182,33 @@ it('a change made while the agent runs rides a mail turn, where SOUL.md ranks be
   expect(await chat.send()).toBeNull()
 })
 
-it('a mail turn has the unanswered-question note but never reads the other chats', async () => {
-  const recentChats = vi.fn(async () => null)
-  const note = { text: 'You asked your owner something.', given: () => {} }
-  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays', 'mail', {
-    recentChats,
-    unanswered: async () => note
+it('only receipts changes to live work when delivered, including the transition to empty', async () => {
+  const empty = { key: NOTHING_LIVE_KEY, text: 'No work left.' }
+  const live = { key: 'working', text: 'Preparing release.' }
+  let activeWork = empty
+  let failed = false
+  const chat = bot('Be brief.', 'Ship on Friday.', 'person', async () => {
+    if (failed) {
+      throw new Error('work unavailable')
+    }
+    return { activeWork, text: '', given: () => {} }
   })
   await chat.started()
-  expect((await chat.send())?.text).toContain(note.text)
-  expect(recentChats).not.toHaveBeenCalled()
-  expect((await chat.send(true, 'person'))?.text).toContain(note.text)
-  expect(recentChats).toHaveBeenCalledOnce()
+  expect((await chat.send())?.text ?? '').toBe('')
+  activeWork = live
+  expect(await chat.send(true, 'mail')).toBeNull()
+  expect((await chat.send(false))?.text).toContain(live.text)
+  expect((await chat.send())?.text).toContain(live.text)
+  expect(await chat.send()).toBeNull()
+  failed = true
+  expect(await chat.send()).toBeNull()
+  failed = false
+  expect(await chat.send()).toBeNull()
+  activeWork = empty
+  await chat.resumed()
+  expect((await chat.send(false))?.text).toContain(empty.text)
+  expect((await chat.send())?.text).toContain(empty.text)
+  expect(await chat.send()).toBeNull()
 })
 
 it.each(['person', 'mail'] as const)(

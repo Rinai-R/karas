@@ -46,7 +46,6 @@ import { botChatSessions } from './bot-chat-session'
 import { saveBotHomeChange, type BotStore } from './bot-controller-store'
 import { localBotHomeFilesystem } from './bot-home'
 import { applyBotUpdates } from '../../shared/rpc-contract/bots-params'
-import { botRecentChatsSection, visibleBotRecentChats } from './bot-recent-chats'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 
 const ALICE = { accountId: 'acct-alice' }
@@ -403,11 +402,11 @@ describe('a Home Chat for each person', () => {
     expect(raw(ALICE_HOME)).toBe(stored)
   })
 
-  it('keeps an unnamed teammate’s email out of the agent prompt recent-chats block', async () => {
+  it('keeps an unnamed teammate’s email out of on-demand chat titles', async () => {
     const { bot, bots } = await setup('alice@example.com’s Home')
     await unnamed(bots)
     const host = hostOf(bot)
-    const recentSection = () => {
+    const titles = () => {
       const rows = listBotChats(
         conversationRecordReader(rig!.store),
         host.db(),
@@ -415,26 +414,14 @@ describe('a Home Chat for each person', () => {
         HOST_TEST_SESSION,
         host.backgroundRuns
       )
-      const now = rows.reduce((max, row) => Math.max(max, row.lastActivityAt), 0)
-      const candidates = rows.map((row) => ({
-        id: row.id,
-        title: row.title,
-        lastActivityAt: row.lastActivityAt,
-        lastSaid: row.lastSaid,
-        workers: [],
-        self: row.self
-      }))
-      return botRecentChatsSection(bot().name, visibleBotRecentChats(candidates, now), now)
+      const names = rows.map((row) => row.title)
+      expect(names.join('\n')).not.toContain('alice@example.com')
+      return names
     }
 
-    const unnamedSection = recentSection()
-    expect(unnamedSection?.text).toContain('Teammate’s Home')
-    expect(unnamedSection?.text).not.toContain('alice@example.com')
-
+    expect(titles()).toContain('Teammate’s Home')
     await nameArrives(bots, 'Alice Lee')
-    const namedSection = recentSection()
-    expect(namedSection?.text).toContain('Alice Lee’s Home')
-    expect(namedSection?.text).not.toContain('alice@example.com')
+    expect(titles()).toContain('Alice Lee’s Home')
   })
 
   it('shows a rename from Alice to Alice Lee everywhere, with the chat host closed or open', async () => {

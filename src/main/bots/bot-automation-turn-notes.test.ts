@@ -5,9 +5,17 @@ import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { botMessageBody } from './bot-run-message-body'
 import { createBotTurnContext } from './bot-turn-context'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
-import { BOT_UNANSWERED_QUESTION_NOTE } from './bot-unanswered-question-note'
+import { NOTHING_LIVE_KEY } from './bot-active-work'
+import { makeTestBot } from './bot.test-fixture'
 
-const endedTurnCount = vi.hoisted(() => vi.fn<() => Promise<number>>())
+const { endedTurnCount, readBotChats } = vi.hoisted(() => ({
+  endedTurnCount: vi.fn(async () => 4),
+  readBotChats: vi.fn(async () => [])
+}))
+vi.mock(import('../runtime/rpc/methods/bots-chats'), async (original) => ({
+  ...(await original()),
+  readBotChats
+}))
 vi.mock('./bot-chat-session', () => ({
   requireStructuredHost: async () => ({
     journalReads: async () => ({ endedTurnCount })
@@ -16,6 +24,8 @@ vi.mock('./bot-chat-session', () => ({
 
 vi.mock('./bot-active-work-read', () => ({
   readBotActiveWork: async () => ({
+    key: NOTHING_LIVE_KEY,
+    text: 'No live workers.',
     needsYou: [{ number: 7, key: 'event-1', chatId: 'home', line: '#7 "Which release?"' }]
   })
 }))
@@ -23,12 +33,12 @@ vi.mock('./bot-active-work-read', () => ({
 it.each(['plan', 'launchUpdate'] as const)(
   '%s keeps Needs you prompts for the owner even when an automation takes the fifth turn',
   async (route) => {
-    endedTurnCount.mockResolvedValue(4)
     const db = new OrchestrationDb(':memory:')
     onTestFinished(() => db.close())
     db.recordBotConversationActsFor('home', { actsFor: [...OWNER_ACTS_FOR] })
     const runtime = new OrcaRuntimeService(null)
     runtime.setOrchestrationDb(db)
+    vi.spyOn(runtime.bots, 'list').mockReturnValue([makeTestBot({ id: 'scout' })])
     const context = createBotTurnContext(
       { readText: async () => null, replaceText: async () => false, writeText: async () => false },
       undefined,
@@ -36,8 +46,7 @@ it.each(['plan', 'launchUpdate'] as const)(
       undefined,
       undefined,
       undefined,
-      undefined,
-      runtime.botSessions.unansweredQuestionNote
+      runtime.botSessions.turnNote
     )
     context.launched(
       'home',
@@ -51,7 +60,7 @@ it.each(['plan', 'launchUpdate'] as const)(
     context.linkedSkillsLaunched('home', 'Updated project skills', false)
     const reply = botMessageBody('ship it')
     const fifth = await context[route]?.('home', reply)
-    expect(fifth?.text).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    expect(fifth?.text).not.toContain('clearly still unanswered')
     expect(fifth?.text).toContain('#7 "Which release?"')
 
     const run = botMessageBody('check', {
@@ -73,14 +82,15 @@ it.each(['plan', 'launchUpdate'] as const)(
     })
     const automated = await context[route]?.('home', run)
     expect(automated?.text).toContain('Updated project skills')
-    expect(automated?.text).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
     expect(automated?.text).not.toContain('#7 "Which release?"')
     automated?.given(TAKEN)
 
-    endedTurnCount.mockResolvedValue(5)
     const owner = await context.plan('home', reply)
     expect(owner?.text).toContain('#7 "Which release?"')
-    expect(owner?.text).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
     expect(owner?.text).not.toContain('Updated project skills')
+    owner?.given(TAKEN)
+    expect(await context.plan('home', reply)).toBeNull()
+    expect(endedTurnCount).not.toHaveBeenCalled()
+    expect(readBotChats).not.toHaveBeenCalled()
   }
 )

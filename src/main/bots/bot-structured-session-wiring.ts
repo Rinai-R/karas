@@ -24,11 +24,11 @@ import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-deliver
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
-import type { BotRecentChatsSection } from './bot-recent-chats'
 import { botSessionAgent } from './bot-preamble'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
+import { preparePrivateLaunch } from './knowledge/private-launch'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -78,10 +78,7 @@ export function botStructuredSessionWiring(
     turnReplied: (sessionId: string, turnId: string) => void
     /** The bots the host holds when this is installed; none when it has no store yet. */
     botsAtInstall?: readonly Bot[]
-    /** What the bot's other chats did lately, as a turn of this chat may hear of it. */
-    recentChats?: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
-    /** The every-fifth-turn note on questions an owner chat left unanswered; null on other turns. */
-    unansweredQuestionNote?: BotTurnNoteRead
+    turnNote?: BotTurnNoteRead
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
     botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
     /** The bots on these paired servers as last read, without waiting on the network. */
@@ -162,8 +159,7 @@ export function botStructuredSessionWiring(
         return linkedSkillsSection(linked.projects, [], true)
       }
     },
-    deps.recentChats,
-    deps.unansweredQuestionNote,
+    deps.turnNote,
     (botId) => botById(botId)?.name ?? null
   )
   // The host's bots at install move their saved values out now, not when each next launches.
@@ -242,6 +238,9 @@ export function botStructuredSessionWiring(
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
         ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
       })
+      if (spawnToken && bot && record.provider === 'pi' && !record.forkedFrom) {
+        await preparePrivateLaunch(bot, record.sessionId, tools, spawnToken)
+      }
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {
         launchedBotIds.set(record.sessionId, bot.id)

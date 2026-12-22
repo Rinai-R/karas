@@ -38,6 +38,7 @@ export type PiRpcLaunchOptions = {
   backgroundWork?: PiBackgroundWorkLaunch
   /** The extension that registers a bot's own tools, and the servers it reads; absent: none. */
   botTools?: { extension: string; servers: string }
+  privateTools?: { extension: string; launchId: string; issueProof(): string; agentDir: string }
 }
 
 const CALLER_ENV_TO_DELETE = [
@@ -125,7 +126,7 @@ const PI_TOOL_SELECTION_FLAGS = [
 export type PiToolLimit = 'read' | 'none'
 
 // A run limited to some tools also turns MCP off, which --no-mcp does from Pi 1.0.4.
-const PI_LIMITED_TOOLS_MINIMUM_VERSION = '1.0.4'
+export const PI_LIMITED_TOOLS_MINIMUM_VERSION = '1.0.4'
 
 /** A look reads only; a reply-only run has no tools. Null runs every tool Pi has. */
 export function piToolLimit(
@@ -177,6 +178,17 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     throw new Error('Pi fork requires one source session file')
   }
   const args = [...(options.extraArgs ?? [])]
+  const { privateTools } = options
+  if (
+    privateTools &&
+    (options.prefixArgs?.length ||
+      args.length ||
+      options.botTools ||
+      options.backgroundWork ||
+      options.tools)
+  ) {
+    throw new Error('Conflicting private Pi launch options')
+  }
   const selection = options.tools && piToolSelectionFlag([...(options.prefixArgs ?? []), ...args])
   if (selection) {
     throw new Error(`Pi ${selection} conflicts with a limited tool launch`)
@@ -229,6 +241,15 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
       // Plain names replace the whole selection, a resumed session's included, and leave MCP tools undeclared.
       ...(options.tools === 'read' ? ['--tools', PI_READ_TOOLS.join(','), '--no-mcp'] : []),
       ...(options.tools === 'none' ? ['--no-tools', '--no-mcp'] : []),
+      ...(privateTools
+        ? [
+            '--no-mcp',
+            '--no-extensions',
+            '--no-builtin-tools',
+            '--extension',
+            privateTools.extension
+          ]
+        : []),
       ...(options.backgroundWork ? ['--extension', options.backgroundWork.extension] : []),
       ...(options.botTools ? ['--extension', options.botTools.extension] : []),
       ...(options.sessionFile ? ['--session', options.sessionFile] : []),
@@ -236,6 +257,12 @@ export function buildPiRpcLaunch(options: PiRpcLaunchOptions): ProviderProcessLa
     ],
     env: {
       ...options.env,
+      ...(privateTools
+        ? {
+            PI_CODING_AGENT_DIR: privateTools.agentDir,
+            KARAS_PRIVATE_PROOF: privateTools.issueProof()
+          }
+        : {}),
       ...(options.backgroundWork
         ? { [PI_BACKGROUND_WORK_DIR_ENV]: options.backgroundWork.directory }
         : {}),

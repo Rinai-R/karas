@@ -4,12 +4,14 @@ import {
   CONNECTOR_REPLY_MAX_FILES
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
+import { BOT_PRIVATE_SPECS } from '../bots/bot-private-specs'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
 const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.karas/bots/<name>.']
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
+  ...BOT_PRIVATE_SPECS,
   {
     path: ['bot', 'create'],
     summary:

@@ -1,124 +1,23 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import {
+  admitted,
+  create,
+  DESTINATION_ID,
+  host,
+  sendToChat,
+  template
+} from './bots-create.test-fixture'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { BotRemoteOfferReservation } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import { BotController } from '../../../bots/bot-controller'
-import { deleteAutomationsOfBot } from '../../../bots/bot-automations-removal'
-import { type botHomeFolder, localBotHomeFilesystem } from '../../../bots/bot-home'
-import { Store } from '../../../persistence/loading-store/store'
-import {
-  closeTestStores,
-  createSqliteTestStore,
-  readPersistedState
-} from '../../../persistence/persistence-test-harness'
-import type { StructuredSessionTurnOutcome } from '../../orchestration/turn-delivery/send-agent-turn'
-import { OrcaRuntimeService } from '../../orca-runtime'
-import { RpcDispatcher } from '../dispatcher'
-import { DESKTOP_RPC_CALLER, LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
-import type { RpcDispatchStreamingOptions } from '../dispatch/dispatcher-stream-options'
-import { BOT_CREATE_METHOD } from './bots-create'
-import { BOT_REMOTE_OFFER_METHODS } from './bots-remote-offers'
+import { localBotHomeFilesystem } from '../../../bots/bot-home'
+import { readPersistedState } from '../../../persistence/persistence-test-harness'
+import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 
-const { sendToChat, admitted } = vi.hoisted(() => ({
-  sendToChat: vi.fn<(botId: string) => Promise<{ outcome: StructuredSessionTurnOutcome }>>(),
-  admitted: {
-    outcome: {
-      kind: 'sent',
-      clientMessageId: 'first',
-      commandFingerprint: 'first',
-      submission: undefined
-    }
-  } as const
-}))
-const homes = new AsyncLocalStorage<string>()
-vi.mock('../../../bots/bot-home', async (importOriginal) => {
-  const original = await importOriginal<{ botHomeFolder: typeof botHomeFolder }>()
-  return {
-    ...original,
-    botsRootFolder: () => homes.getStore(),
-    botHomeFolder: (bot: Parameters<typeof botHomeFolder>[0], root?: string) =>
-      original.botHomeFolder(bot, root ?? homes.getStore())
-  }
-})
-vi.mock('../../../bots/bot-chat-session', () => ({
-  runtimeBotChats: () => ({ sendToChat }),
-  requireStructuredHost: async () => ({
-    journalReads: async () => ({
-      sendFingerprints: async () => [{ clientMessageId: 'first', fingerprint: 'first' }]
-    })
-  })
-}))
-
-const SOURCE_ID = 'a3726ef1-0613-47a4-831c-ce0764261a9e'
-const DESTINATION_ID = 'bc7a8696-8465-4f75-b359-2ae9906c08d1'
 const sourceBot = makeTestBot()
 const offer = { botId: sourceBot.id, offerId: 'offer-1' }
-const create = { name: 'Release reader', agent: 'codex' } as const
-const template = { ...create, fromTemplate: { id: 'ci-failures', skills: ['ci-failure-triage'] } }
-
-let root: string
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), 'karas-paired-offer-'))
-  installFakeAppEnvironment({ getPath: () => root })
-  sendToChat.mockReset().mockResolvedValue(admitted)
-})
-afterEach(async () => {
-  await closeTestStores()
-  rmSync(root, { recursive: true, force: true })
-})
-
-function host(role: 'source' | 'destination', filesystem = localBotHomeFilesystem) {
-  const dir = join(root, role)
-  const home = join(dir, 'Bots')
-  const store = createSqliteTestStore(Store, { dataFile: join(dir, 'karas-data.json') })
-  const runtime = new OrcaRuntimeService(store)
-  const id = role === 'source' ? SOURCE_ID : DESTINATION_ID
-  vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue(id)
-  const createFolderWorkspace = vi.fn(
-    async (input: Parameters<typeof store.createFolderWorkspace>[0]) =>
-      store.createFolderWorkspace(input)
-  )
-  const bots = new BotController({
-    getStore: () => store,
-    notifyBotsWritten: () => {},
-    createFolderWorkspace,
-    deleteFolderWorkspace: async (id) => store.removeFolderWorkspace(id),
-    deleteBotAutomations: (botId) =>
-      deleteAutomationsOfBot(store.listAutomations(), botId, (id) => runtime.deleteAutomation(id)),
-    botsRoot: () => home,
-    slackIconsRoot: () => join(dir, 'bot-slack-icons'),
-    filesystem
-  })
-  Object.assign(runtime, { bots })
-  const dispatcher = new RpcDispatcher({
-    runtime,
-    methods: [...BOT_REMOTE_OFFER_METHODS, BOT_CREATE_METHOD]
-  })
-  const owner =
-    role === 'source'
-      ? { caller: DESKTOP_RPC_CALLER }
-      : ({
-          callerScope: { kind: 'runtime-paired', grants: [] },
-          pairedDeviceId: 'owner-pairing'
-        } as const)
-  const rpc = (method: string, params: unknown, caller: RpcDispatchStreamingOptions = owner) =>
-    homes.run(home, () =>
-      dispatcher.dispatch({ id: method, authToken: 'fixture', method, params }, caller)
-    )
-  const call = async (method: string, params: unknown) => {
-    const response = await rpc(method, params)
-    if (!response.ok) {
-      throw new Error(response.error.message)
-    }
-    return response.result
-  }
-  return { bots, store, runtime, rpc, call, home, createFolderWorkspace }
-}
 
 async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
   const source = host('source')
@@ -310,9 +209,20 @@ describe('paired bot offer acceptance', () => {
     expect(restarted.store.getBotsIncludingPending()).toEqual([])
   })
 
-  it('keeps a refused kickoff pending and retries it only when Bots is enabled', async () => {
+  it('keeps an ordinary offer quiet across create and lookup', async () => {
     const { destination, reserve } = await pairedHosts()
     const reservation = await reserve()
+    const created = await destination.call('bots.offer.create', { reservation, create })
+    expect(await destination.call('bots.offer.lookup', reservation)).toEqual(created)
+    const [bot] = destination.bots.list()
+    expect(bot.firstRun).toBeUndefined()
+    expect(bot.remoteOfferKickoff).toBeUndefined()
+    expect(sendToChat).not.toHaveBeenCalled()
+  })
+
+  it('keeps a refused kickoff pending and retries it only when Bots is enabled', async () => {
+    const { destination, reserve } = await pairedHosts()
+    const reservation = await reserve(template)
     sendToChat.mockResolvedValueOnce({
       outcome: {
         kind: 'refused',
@@ -321,7 +231,7 @@ describe('paired bot offer acceptance', () => {
     })
     const refused = Promise.withResolvers<void>()
     const warning = vi.spyOn(console, 'warn').mockImplementationOnce(() => refused.resolve())
-    const created = await destination.call('bots.offer.create', { reservation, create })
+    const created = await destination.call('bots.offer.create', { reservation, create: template })
     await refused.promise
     warning.mockRestore()
     destination.store.updateSettings({ botsEnabled: false })
