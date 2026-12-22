@@ -70,7 +70,9 @@ function Form({ current }: { current: TriggerSourceView }) {
           />
         )
       })}
-      <output data-testid="patch">{JSON.stringify(triggerPatch(draft, current))}</output>
+      <output data-testid="patch">
+        {JSON.stringify(triggerPatch(draft, current, { configFields: fields }))}
+      </output>
     </>
   )
 }
@@ -133,6 +135,10 @@ it('rejects stale choices after a template changes the available options', () =>
   expect(pluginFieldIssue(field, 'main')).toBeNull()
   const draft = editPluginField({}, { target: 'release' }, field, null)
   expect(
-    triggerPatch(draft, { ...source, config: { pluginConfig: { target: 'release', limit: 2 } } })
+    triggerPatch(
+      draft,
+      { ...source, config: { pluginConfig: { target: 'release', limit: 2 } } },
+      { configFields: fields }
+    )
   ).toEqual({ pluginConfig: { limit: 2 } })
 })

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import {
+  DEFAULT_TRIGGER_PULL_INTERVAL_MS,
   validateTriggerConfig,
   type TriggerPatch,
   type TriggerTemplate
@@ -68,6 +69,19 @@ export function configureTrigger(
 ): TriggerCheckpoint {
   const previous = state.config
   const config = { ...previous, ...patch }
+  if (source.mode === 'loop' && source.id !== 'builtin:loop') {
+    if (patch.repository != null || patch.prNumber != null) {
+      throw new Error('Only builtin:loop supports --repo and --pr watches')
+    }
+    // Older versions accepted a watch but never evaluated it. Require explicit repair.
+    if (config.repository != null || config.prNumber != null) {
+      if (config.enabled) {
+        throw new Error('Clear the unsupported PR watch before enabling this plugin loop')
+      }
+      delete config.repository
+      delete config.prNumber
+    }
+  }
   if (source.configFields || config.pluginConfig !== undefined) {
     const validated = validateTriggerConfig(source, config.pluginConfig, !!config.enabled)
     config.pluginConfig = isDeepStrictEqual(validated, previous.pluginConfig)
@@ -249,5 +263,5 @@ export async function pollTrigger(
   }
   poll.signal.throwIfAborted()
   state.cursor = result.cursor
-  state.next = poll.now() + (config.intervalMs ?? 60000)
+  state.next = poll.now() + (config.intervalMs ?? DEFAULT_TRIGGER_PULL_INTERVAL_MS)
 }

@@ -5,6 +5,8 @@ import type { PluginTriggerContribution } from '../plugins/contributions/plugin-
 import { pluginConfigSchema } from '../plugins/contributions/trigger-config-fields'
 export { validateTriggerConfig } from '../plugins/contributions/trigger-config-fields'
 
+export const DEFAULT_TRIGGER_PULL_INTERVAL_MS = 60_000
+
 // The polling query binds the PR number as a GraphQL Int.
 export const triggerPrNumberSchema = lazyZodSchema(() => z.int32().positive())
 

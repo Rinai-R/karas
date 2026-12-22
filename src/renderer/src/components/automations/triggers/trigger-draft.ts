@@ -1,6 +1,8 @@
-import type {
-  TriggerPatch,
-  TriggerSourceView
+import {
+  DEFAULT_TRIGGER_PULL_INTERVAL_MS,
+  type TriggerPatch,
+  type TriggerSourceView,
+  type TriggerTemplate
 } from '../../../../../shared/automations/trigger-management'
 import type { TriggerConfigField } from '../../../../../shared/plugins/contributions/plugin-trigger-contribution'
 import { validFieldValue } from '../../../../../shared/plugins/contributions/trigger-config-fields'
@@ -23,6 +25,7 @@ const fields = [
 ] as const satisfies readonly (keyof TriggerPatch)[]
 export type TriggerField = (typeof fields)[number]
 type PluginConfig = NonNullable<TriggerPatch['pluginConfig']>
+type TriggerSchema = Pick<TriggerTemplate, 'configFields'>
 export type TriggerDraft = Partial<Record<Exclude<TriggerField, 'cron'>, string>> & {
   cron?: string | null
   pluginConfig?: Record<string, PluginConfig[string] | null>
@@ -51,23 +54,56 @@ export function editPluginField(
   return Object.keys(edits).length ? { ...rest, pluginConfig: edits } : rest
 }
 
-// Field edits survive a host refresh. Merge against the latest snapshot only when sending.
-export function triggerPatch(draft: TriggerDraft, source: TriggerSourceView): TriggerPatch {
+export function triggerInterval(
+  source: TriggerSourceView,
+  template?: TriggerTemplate
+): number | undefined {
+  if (
+    source.config.intervalMs === undefined &&
+    template &&
+    'transport' in template &&
+    template.transport === 'pull'
+  ) {
+    return DEFAULT_TRIGGER_PULL_INTERVAL_MS
+  }
+  return source.config.intervalMs
+}
+
+export function hasObsoleteFields(source: TriggerSourceView, template?: TriggerSchema): boolean {
+  const values = source.config.pluginConfig
+  return !!(
+    template &&
+    values &&
+    Object.keys(values).some((key) => !template.configFields?.some((field) => field.key === key))
+  )
+}
+
+// Field edits survive a host refresh. Only send keys from the latest template.
+export function triggerPatch(
+  draft: TriggerDraft,
+  source: TriggerSourceView,
+  template: TriggerSchema | undefined
+): TriggerPatch {
   const patch: TriggerPatch = {}
   const { pluginConfig, ...edits } = draft
-  if (pluginConfig) {
-    const values = { ...source.config.pluginConfig }
-    for (const [key, value] of Object.entries(pluginConfig)) {
-      if (value === null) {
-        delete values[key]
-      } else {
+  if (template && (pluginConfig || hasObsoleteFields(source, template))) {
+    const values: PluginConfig = {}
+    for (const { key } of template.configFields ?? []) {
+      const edit = pluginConfig?.[key]
+      const value = edit === undefined ? source.config.pluginConfig?.[key] : edit
+      if (value != null) {
         values[key] = value
       }
     }
     patch.pluginConfig = values
   }
+  const id = source.templateId ?? source.id
   for (const key of fields) {
-    if (edits[key] === undefined) {
+    if (
+      edits[key] === undefined ||
+      (key === 'prNumber' && id !== 'builtin:loop') ||
+      (key === 'repository' && id !== 'builtin:loop' && id !== 'builtin:github-stream')
+    ) {
       continue
     }
     const value = edits[key]?.trim() ?? ''

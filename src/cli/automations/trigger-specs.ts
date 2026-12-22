@@ -24,7 +24,7 @@ const SETTINGS_USAGE =
   '[--name <name>] [--config <json>] [--enabled | --disabled] [--bot <id>] [--repo <owner/repo>] [--pr <number>] [--prompt <text>] [--cron <expression> | --interval-ms <ms>] [--timezone <zone>] [--grace-ms <ms>] [--max-rounds <count>] [--budget-ms <ms>] [--backoff <factor>] [--debounce-ms <ms>] [--max-wait-ms <ms>] [--json]'
 const SETTING_NOTES = [
   'Use triggers templates --json for template IDs and configFields. Pass --config as one JSON object keyed by field key. Use secret references only, never credentials.',
-  'For schedules, --interval-ms switches from cron to a fixed interval. For loops, set --repo and --pr together to wait for a pull request to close.',
+  'For schedules, --interval-ms switches from cron to a fixed interval. Only builtin:loop supports --repo and --pr together to wait for a pull request to close.',
   'Use --debounce-ms and --max-wait-ms to control stream batching.'
 ]
 

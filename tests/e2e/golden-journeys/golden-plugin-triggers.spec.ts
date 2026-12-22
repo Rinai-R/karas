@@ -1,5 +1,5 @@
 import { expect, type ElectronApplication, type Page } from '@stablyai/playwright-test'
-import { forgePlugin, forgeTemplate, triggerCommands } from './golden-trigger-cli'
+import { forgePlugin, forgeTemplate, releasePlugin, triggerCommands } from './golden-trigger-cli'
 import {
   captureTriggers,
   expectSeparateRunDots,
@@ -8,6 +8,7 @@ import {
   toggleInPlace
 } from './golden-trigger-layout'
 import { test } from '../desktop/electron-fixtures/orca-app'
+import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 
 // Material is fixed at window creation. A project-free profile also avoids setup prompts.
@@ -58,13 +59,13 @@ async function prepareDesktop(page: Page, app: ElectronApplication) {
   })
 }
 
-async function openTriggers(page: Page) {
+async function openTriggers(page: Page, count = 4) {
   await page
     .locator('[data-contextual-tour-target="sidebar-navigation"]')
     .getByRole('button', { name: 'Triggers', exact: true })
     .click()
   await expect(page.getByRole('heading', { name: 'Triggers', exact: true })).toHaveCount(1)
-  await expect(page.getByTestId('trigger-filter-all')).toHaveText(/All\s*4/)
+  await expect(page.getByTestId('trigger-filter-all')).toHaveText(new RegExp(`^All\\s*${count}$`))
   const inspector = page.getByTestId('trigger-inspector')
   await expect(inspector).toBeVisible()
   return inspector
@@ -492,4 +493,129 @@ test('a worker plugin exposes independent trigger instances to desktop and CLI @
   await expect(forge).toHaveCount(0)
   await picker.getByTestId('trigger-manage-plugins').click()
   await expect(page.locator('[data-app-view]')).toHaveAttribute('data-app-view', 'plugins')
+})
+
+test('plugin loops reject PR conditions and pull triggers keep their default interval @golden', async ({
+  orcaPage: page,
+  electronApp
+}) => {
+  await prepareDesktop(page, electronApp)
+  const { cli, loadReleaseMonitor } = await triggerCommands(electronApp)
+  await loadReleaseMonitor('1.0.0')
+  const inspector = await openTriggers(page)
+  const repository = inspector.getByTestId('trigger-repository')
+  const pr = inspector.getByTestId('trigger-prNumber')
+  const condition = inspector.getByText(/when the pull request closes/i)
+  await page.getByTestId('trigger-builtin:loop').getByTestId('trigger-details').click()
+  await expect(repository).toBeVisible()
+  await expect(pr).toBeVisible()
+  await expect(condition).toBeVisible()
+
+  const add = page.getByTestId('trigger-add')
+  await add.click()
+  await page.getByTestId(`trigger-template-${releasePlugin}:watch`).click()
+  await expect(inspector.getByTestId('trigger-maxRounds')).toHaveValue('8')
+  await expect(repository).toHaveCount(0)
+  await expect(pr).toHaveCount(0)
+  await expect(condition).toHaveCount(0)
+  const loop = await inspector.getAttribute('data-source')
+  if (!loop) {
+    throw new Error('Missing plugin loop ID')
+  }
+  await expect(
+    cli('configure', loop, '--repo', 'acme/service', '--pr', '24', '--enabled')
+  ).rejects.toMatchObject({
+    code: expect.any(Number),
+    stdout: expect.stringContaining('Only builtin:loop supports --repo and --pr watches')
+  })
+  const rejected = (await cli('list')).sources.find(({ id }) => id === loop)
+  expect(rejected).toMatchObject({ templateId: `${releasePlugin}:watch`, enabled: false })
+  expect(rejected?.config).not.toHaveProperty('repository')
+  expect(rejected?.config).not.toHaveProperty('prNumber')
+
+  await add.click()
+  await page.getByTestId(`trigger-template-${releasePlugin}:updates`).click()
+  await expect(inspector.getByTestId('trigger-plugin-repo')).toHaveValue('acme/service')
+  const pull = await inspector.getAttribute('data-source')
+  const row = page.getByTestId(`trigger-${pull}`)
+  const name = inspector.getByTestId('trigger-name')
+  await name.fill('Release checks')
+  await inspector.getByTestId('trigger-save').click()
+  await expect(row).toContainText('Release checks')
+  await page.getByTestId(`trigger-${loop}`).getByTestId('trigger-details').click()
+  await expect(inspector).toHaveAttribute('data-source', loop)
+  await row.getByTestId('trigger-details').click()
+  await expect(name).toHaveValue('Release checks')
+  await expect(inspector.getByTestId('trigger-intervalMs')).toHaveValue('1')
+  await expect(inspector.getByTestId('trigger-intervalMs-unit')).toHaveText('min')
+  const renamed = (await cli('list')).sources.find(({ id }) => id === pull)
+  expect(renamed?.name).toBe('Release checks')
+  expect(renamed?.config.intervalMs).toBeUndefined()
+})
+
+test('a repaired plugin trigger keeps the new fields across an app restart @golden', async ({
+  orcaAppExtraEnv
+}, testInfo) => {
+  test.setTimeout(180_000)
+  const session = createRestartSession(testInfo, orcaAppExtraEnv)
+  let app: ElectronApplication | undefined
+  try {
+    const first = await session.launch()
+    app = first.app
+    await prepareDesktop(first.page, app)
+    const { cli, loadReleaseMonitor } = await triggerCommands(app)
+    await loadReleaseMonitor('1.0.0')
+    const { createdId } = await cli(
+      'create',
+      '--template',
+      `${releasePlugin}:updates`,
+      '--name',
+      'Stable releases',
+      '--disabled',
+      '--config',
+      JSON.stringify({ repo: 'acme/platform', branch: 'stable' })
+    )
+    const inspector = await openTriggers(first.page, 5)
+    const row = first.page.getByTestId(`trigger-${createdId}`)
+    await row.getByTestId('trigger-details').click()
+    const repo = inspector.getByTestId('trigger-plugin-repo')
+    await expect(repo).toHaveValue('acme/platform')
+
+    await loadReleaseMonitor('2.0.0')
+    await first.page.locator('[data-rail-page-refresh]').click()
+    const project = inspector.getByTestId('trigger-plugin-project')
+    await expect(project).toHaveValue('')
+    await expect(repo).toHaveCount(0)
+    await expect(inspector.getByTestId('trigger-plugin-branch')).toHaveValue('stable')
+    await project.fill('platform')
+    await inspector.getByTestId('trigger-save').click()
+    await expect(inspector.getByTestId('trigger-discard')).toHaveCount(0)
+    await expect(inspector.getByRole('alert')).toHaveCount(0)
+
+    // Leave the workspace before quitting so the next launch opens it from the sidebar.
+    await first.page
+      .locator('[data-contextual-tour-target="sidebar-navigation"]')
+      .getByRole('button', { name: 'Plugins', exact: true })
+      .click()
+    await expect(first.page.locator('[data-app-view]')).toHaveAttribute('data-app-view', 'plugins')
+    await session.close(app)
+    app = undefined
+    const second = await session.launch()
+    app = second.app
+    await sizeTriggerWindow(app, second.page)
+    await waitForSessionReady(second.page)
+    const restored = await openTriggers(second.page, 5)
+    await second.page.getByTestId(`trigger-${createdId}`).getByTestId('trigger-details').click()
+    await expect(restored.getByTestId('trigger-name')).toHaveValue('Stable releases')
+    await expect(restored.getByTestId('trigger-plugin-project')).toHaveValue('platform')
+    await expect(restored.getByTestId('trigger-plugin-branch')).toHaveValue('stable')
+    await expect(restored.getByTestId('trigger-plugin-repo')).toHaveCount(0)
+    await expect(restored.getByRole('alert')).toHaveCount(0)
+    const restarted = await triggerCommands(app)
+    const source = (await restarted.cli('list')).sources.find(({ id }) => id === createdId)
+    expect(source).toMatchObject({ pluginVersion: '2.0.0', enabled: false, health: 'disabled' })
+    expect(source?.config.pluginConfig).toEqual({ project: 'platform', branch: 'stable' })
+  } finally {
+    await session.dispose(app)
+  }
 })

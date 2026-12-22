@@ -26,7 +26,12 @@ import {
   formatTriggerDuration,
   type DurationField
 } from './TriggerDurationField'
-import { editPluginField, type TriggerDraft, type TriggerField } from './trigger-draft'
+import {
+  editPluginField,
+  triggerInterval,
+  type TriggerDraft,
+  type TriggerField
+} from './trigger-draft'
 import { TriggerPluginField } from './TriggerPluginField'
 
 export function TriggerConfiguration({
@@ -51,12 +56,15 @@ export function TriggerConfiguration({
   const { mode, config, shadow } = source
   const templateId = source.templateId ?? source.id
   const github = templateId === 'builtin:github-stream'
+  const watch = templateId === 'builtin:loop'
   const feishu = templateId === 'builtin:feishu-stream'
-  const value = (key: TriggerField): string => draft[key] ?? String(config[key] ?? '')
+  const saved = (key: TriggerField): string =>
+    String((key === 'intervalMs' ? triggerInterval(source, template) : config[key]) ?? '')
+  const value = (key: TriggerField): string => draft[key] ?? saved(key)
   const change = (key: TriggerField, next: string): void => {
     setDraft((current) => {
       const updated = { ...current, [key]: next }
-      if (next === String(config[key] ?? '') && !(key === 'cron' && !config.cron)) {
+      if (next === saved(key) && !(key === 'cron' && !config.cron)) {
         delete updated[key]
       }
       return updated
@@ -220,10 +228,10 @@ export function TriggerConfiguration({
             {duration('intervalMs', copy.configInitialInterval)}
             {number('maxRounds', copy.configRounds, 10_000)}
             {duration('budgetMs', copy.configBudget)}
-            {number('prNumber', copy.configPrNumber, 2_147_483_647)}
+            {watch && number('prNumber', copy.configPrNumber, 2_147_483_647)}
           </>
         )}
-        {(github || mode === 'loop') && (
+        {(github || watch) && (
           <div className="col-span-full min-w-0 space-y-1.5">
             <Label variant="dialog-field" htmlFor={`${prefix}-repository`}>
               {copy.configRepository}
@@ -244,7 +252,7 @@ export function TriggerConfiguration({
             {invalidRepo && <p className="text-xs text-destructive">{copy.invalidRepo}</p>}
           </div>
         )}
-        {mode === 'loop' && (
+        {watch && (
           <p className="col-span-full -mt-1 text-xs text-muted-foreground">
             {copy.configCondition}
           </p>
@@ -280,10 +288,7 @@ export function TriggerConfiguration({
             }
           />
         ))}
-        {(github ||
-          (template?.mode !== 'schedule' &&
-            template?.mode !== 'loop' &&
-            template?.transport === 'pull')) && (
+        {(github || (template && 'transport' in template && template.transport === 'pull')) && (
           <>
             {duration('intervalMs', copy.configPoll)}
             {github && (

@@ -11,6 +11,22 @@ import type { TriggerCheckpoint, TriggerJournal } from './trigger-journal'
 import { configureTrigger, initialCheckpoint } from './trigger-scheduler'
 import { builtinTriggers, metadata, triggerDefaults } from './trigger-templates'
 
+function recoverLegacyInstance(id: string, state: TriggerCheckpoint): void {
+  const separator = id.indexOf('/')
+  if (state.instance || separator < 1) {
+    return
+  }
+  const pluginId = id.slice(0, separator)
+  const contribution = id.slice(separator + 1)
+  const { maxRounds, cron, timezone } = state.config
+  state.instance = {
+    pluginId,
+    templateId: `${pluginId}:${contribution}`,
+    description: id,
+    mode: maxRounds != null ? 'loop' : cron != null || timezone ? 'schedule' : 'stream'
+  }
+}
+
 export class TriggerRegistry {
   readonly templates = new Map<string, TriggerDefinition>()
   readonly active = new Map<string, TriggerInstance>()
@@ -49,7 +65,10 @@ export class TriggerRegistry {
             )
           }
           original.state = state
-        } else if (state.instance && this.revokedBeforeRecovery.has(state.instance.templateId)) {
+          continue
+        }
+        recoverLegacyInstance(id, state)
+        if (state.instance && this.revokedBeforeRecovery.has(state.instance.templateId)) {
           this.disable(id, state)
         } else {
           this.unavailable.set(id, state)
@@ -71,9 +90,13 @@ export class TriggerRegistry {
     })
   }
 
-  async discover(ready: Promise<void>): Promise<void> {
+  async discover(ready?: Promise<void>): Promise<void> {
     await Promise.all([this.ready, ready])
     for (const [id, state] of this.unavailable) {
+      // Standalone hosts may attach modern subscriptions after the first list request.
+      if (!ready && !id.includes('/')) {
+        continue
+      }
       if (state.instance?.pluginId && state.config.enabled) {
         this.disable(id, state)
       }
@@ -118,6 +141,10 @@ export class TriggerRegistry {
       health: 'disabled'
     }
     this.unavailable.set(id, disabled)
+    this.persistDisabled(id, disabled)
+  }
+
+  private persistDisabled(id: string, disabled: TriggerCheckpoint): void {
     void this.journal.call('cancelAndSave', id, disabled).catch((error: unknown) => {
       if (this.service.isRunning()) {
         console.error('[triggers] disabling plugin trigger failed', error)
@@ -126,18 +153,17 @@ export class TriggerRegistry {
   }
 
   private restore(definition: TriggerDefinition): void {
-    const { template, contribution } = definition
+    const { template } = definition
     for (const [id, saved] of this.unavailable) {
-      // Older profiles used the plugin/contribution pair as the only instance ID.
-      const matches = saved.instance
-        ? saved.instance.templateId === template.id && saved.instance.pluginId === template.pluginId
-        : template.pluginId && id === `${template.pluginId}/${contribution.id}`
-      if (!matches) {
+      if (
+        saved.instance?.templateId !== template.id ||
+        saved.instance.pluginId !== template.pluginId
+      ) {
         continue
       }
       let state = saved
       try {
-        if (saved.instance && saved.instance.mode !== (template.mode ?? 'stream')) {
+        if (saved.instance.pluginVersion && saved.instance.mode !== (template.mode ?? 'stream')) {
           const { name, prompt, pluginConfig } = saved.config
           state = initialCheckpoint(
             template,
@@ -167,6 +193,10 @@ export class TriggerRegistry {
         }
       }
       state.instance = metadata(template)
+      if (saved.config.enabled && !state.config.enabled) {
+        state.binding = randomUUID()
+        this.persistDisabled(id, state)
+      }
       const entry = new TriggerInstance(id, definition, state, this.service, this.clock)
       this.unavailable.delete(id)
       this.active.set(id, entry)

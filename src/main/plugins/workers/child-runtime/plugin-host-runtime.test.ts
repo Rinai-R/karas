@@ -4,12 +4,22 @@ import {
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   WORKER_EVENTS
 } from '../../../../shared/plugins/workers/plugin-host-protocol'
-import { pluginEvent } from '../../../../shared/plugins/frames/plugin-protocol'
+import {
+  pluginCancel,
+  pluginEvent,
+  pluginRequest
+} from '../../../../shared/plugins/frames/plugin-protocol'
+import type { PluginWorkerOrcaApi } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import { WORKER_TRIGGER_RUN } from '../../../../shared/plugins/workers/plugin-worker-triggers'
 
-function initRuntime(pluginModule: { default: () => unknown; deactivate: () => unknown }) {
+function initRuntime(pluginModule: {
+  default: (orca: PluginWorkerOrcaApi) => unknown
+  deactivate?: () => unknown
+}) {
   const exit = vi.fn()
+  const send = vi.fn()
   const runtime = createPluginWorkerRuntime({
-    send: () => {},
+    send,
     importModule: async () => pluginModule,
     exit
   })
@@ -21,8 +31,54 @@ function initRuntime(pluginModule: { default: () => unknown; deactivate: () => u
       grantedCapabilities: []
     })
   )
-  return { runtime, exit, init }
+  return { runtime, exit, init, send }
 }
+
+it('aborts each rejected push attempt before retry without cancelling another instance', async () => {
+  const attempts: AbortSignal[] = []
+  const { runtime, init, send } = initRuntime({
+    default: (orca) => {
+      orca.triggers.push('updates', async ({ instanceId, signal }) => {
+        attempts.push(signal)
+        if (instanceId === 'retry' && attempts.length <= 3) {
+          throw new Error('Could not subscribe')
+        }
+      })
+    }
+  })
+  await init
+  const subscribe = (id: number, instanceId: string) =>
+    runtime.handleMessage(
+      pluginRequest(id, WORKER_TRIGGER_RUN, {
+        contributionId: 'updates',
+        transport: 'push',
+        instanceId,
+        config: {},
+        cursor: null
+      })
+    )
+  const live = subscribe(1, 'live')
+  for (const id of [2, 3]) {
+    await subscribe(id, 'retry')
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'res',
+        id,
+        error: expect.objectContaining({ code: 'action_failed' })
+      })
+    )
+    expect(attempts[id - 1]!.aborted).toBe(true)
+    expect(attempts[0]!.aborted).toBe(false)
+  }
+  const retry = subscribe(4, 'retry')
+  expect(attempts[3]!.aborted).toBe(false)
+  await runtime.handleMessage(pluginCancel(4))
+  await retry
+  expect(attempts.map((signal) => signal.aborted)).toEqual([false, true, true, true])
+  await runtime.handleMessage(pluginCancel(1))
+  await live
+  expect(attempts[0]!.aborted).toBe(true)
+})
 
 async function activatedRuntime(deactivate: () => unknown) {
   const { runtime, exit, init } = initRuntime({ default: () => {}, deactivate })

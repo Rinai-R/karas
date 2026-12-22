@@ -8,6 +8,10 @@ export function createWorkerCancellation() {
     runningCommands.set(id, controller)
     try {
       return await run(controller.signal)
+    } catch (error) {
+      // A failed push setup may already have installed listeners. Stop them before the host retries.
+      controller.abort()
+      throw error
     } finally {
       if (runningCommands.get(id) === controller) {
         runningCommands.delete(id)

@@ -20,7 +20,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { TriggerConfiguration } from './TriggerConfiguration'
 import { TriggerSwitch, type TriggerSwitchProps } from './TriggerSourceRow'
 import { useTriggerCopy } from './trigger-copy'
-import { pluginFieldIssue, triggerPatch, type TriggerDraft } from './trigger-draft'
+import {
+  hasObsoleteFields,
+  pluginFieldIssue,
+  triggerPatch,
+  type TriggerDraft
+} from './trigger-draft'
 import { sourceTitle, statusText, templateIdentity } from './trigger-presentation'
 
 type InspectorProps = TriggerSwitchProps & {
@@ -62,15 +67,17 @@ export function TriggerInspector({
       edit === undefined ? (config.pluginConfig?.[field.key] ?? field.defaultValue) : edit
     )
   })
-  const canTest = !disabled && !dirty && !incomplete
+  const needsSave = dirty || hasObsoleteFields(source, template)
+  const canSave = !disabled && needsSave && !incomplete && !!name.trim()
+  const canTest = !disabled && !needsSave && !incomplete
   const hasBot = bots.some((bot) => bot.id === config.botId)
   const counts = result?.match(/^(\d+) accepted · (\d+) duplicate/)
   const save = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
-    if (disabled || !dirty || incomplete || !name.trim()) {
+    if (!canSave) {
       return
     }
-    if (await send({ op: 'configure', id, patch: triggerPatch(draft, source) })) {
+    if (await send({ op: 'configure', id, patch: triggerPatch(draft, source, template) })) {
       setDraft({})
     }
   }
@@ -214,7 +221,7 @@ export function TriggerInspector({
               variant="secondary"
               data-testid="trigger-dry-run"
               disabled={!canTest}
-              title={dirty ? c.saveFirst : c.emptyHint}
+              title={needsSave ? c.saveFirst : c.emptyHint}
               onClick={() => void send({ op: 'test', id, dryRun: true })}
             >
               <FlaskConical className="size-3.5" />
@@ -226,7 +233,7 @@ export function TriggerInspector({
               variant="ghost"
               data-testid="trigger-test"
               title={
-                dirty
+                needsSave
                   ? c.saveFirst
                   : !source.enabled
                     ? c.enableFirst
@@ -258,12 +265,12 @@ export function TriggerInspector({
               <Button
                 type="submit"
                 size="toolbar"
-                variant={dirty ? 'theme-accent' : 'ghost-muted'}
+                variant={needsSave ? 'theme-accent' : 'ghost-muted'}
                 data-testid="trigger-save"
-                disabled={disabled || !dirty || !name.trim() || incomplete}
+                disabled={!canSave}
               >
-                {!dirty && <Check className="size-3.5" />}
-                <span aria-live="polite">{dirty ? c.save : c.savedNotice}</span>
+                {!needsSave && <Check className="size-3.5" />}
+                <span aria-live="polite">{needsSave ? c.save : c.savedNotice}</span>
               </Button>
             </div>
           </div>

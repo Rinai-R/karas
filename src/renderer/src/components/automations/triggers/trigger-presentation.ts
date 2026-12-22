@@ -4,6 +4,7 @@ import type {
   TriggerTemplate
 } from '../../../../../shared/automations/trigger-management'
 import type { TriggerCopy as Copy } from './trigger-copy'
+import { triggerInterval } from './trigger-draft'
 import { formatTriggerDuration } from './TriggerDurationField'
 
 export function templateIdentity(template: TriggerTemplate | TriggerSourceView, c: Copy) {
@@ -87,12 +88,12 @@ export function sourceSummary(
       targets.push(new URL(value).host)
     }
   }
-  const ms = config.intervalMs
+  const ms = triggerInterval(source, template)
   return (
     [
       ...targets,
-      config.repository,
-      config.prNumber && `#${config.prNumber}`,
+      id === 'builtin:loop' && config.repository,
+      id === 'builtin:loop' && config.prNumber && `#${config.prNumber}`,
       ms && c.summaryInterval.replace('{time}', formatTriggerDuration(ms, locale)),
       config.maxRounds && c.roundLimit.replace('{count}', String(config.maxRounds))
     ]

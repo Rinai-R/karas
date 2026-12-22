@@ -7,7 +7,7 @@ import type {
 import { Switch } from '@/components/ui/switch'
 import { useIntlLocale } from '@/i18n/use-translate'
 import { useTriggerCopy } from './trigger-copy'
-import { pluginFieldIssue } from './trigger-draft'
+import { hasObsoleteFields, pluginFieldIssue } from './trigger-draft'
 import {
   sourceSummary,
   sourceTitle,
@@ -38,6 +38,7 @@ export function TriggerSwitch({
   const incomplete =
     !source.enabled &&
     (dirty ||
+      hasObsoleteFields(source, template) ||
       (github && !source.config.repository) ||
       template?.configFields?.some((field) =>
         pluginFieldIssue(field, source.config.pluginConfig?.[field.key] ?? field.defaultValue)

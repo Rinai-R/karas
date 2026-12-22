@@ -53,7 +53,7 @@ Check `pluginId`, `pluginVersion`, `enabled`, `health` and `config.botId` before
 `create` and `configure` accept the same settings. Omit a setting to keep the template default on creation or the current value on edit. Set `--bot`, `--repo`, `--pr` or `--cron` to `none` to clear it.
 
 - For schedules, choose `--cron` or `--interval-ms`. Use `--timezone` for the time zone and `--grace-ms` for late runs.
-- For loops, set `--interval-ms`, `--max-rounds`, `--budget-ms` and `--backoff`. Pair `--repo acme/service` with `--pr 24` to watch a pull request.
+- For loops, set `--interval-ms`, `--max-rounds`, `--budget-ms` and `--backoff`. Only instances of `builtin:loop` support watching a pull request with `--repo acme/service --pr 24`. Plugin loops reject both flags.
 - For GitHub streams, use `--repo acme/service`. Set `--debounce-ms` and `--max-wait-ms` to control batching.
 - For plugin fields, use `--config` with a JSON object keyed by `configFields[].key`. Supply option values, including a string array for `multiselect`. Use only a secret key for `secretRef`. Never pass credentials. Each `--config` replaces the entire object, so start with `config.pluginConfig` from `list` and keep the values you still need.
 

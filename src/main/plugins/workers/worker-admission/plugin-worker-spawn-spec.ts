@@ -21,10 +21,9 @@ export function buildPluginWorkerSpawnSpec(
     ...(plugin.isDev ? { devRevision: plugin.devRevision ?? null, allowProposed: true } : {}),
     ...(pluginNeedsResidentWorker(plugin.manifest) ? { keepWarm: true as const } : {}),
     ...(plugin.manifest.contributes.triggers?.some(
-      (trigger) =>
-        trigger.mode !== 'schedule' && trigger.mode !== 'loop' && trigger.transport !== 'pull'
+      (trigger) => trigger.mode !== 'schedule' && trigger.mode !== 'loop'
     )
-      ? { pushStream: true as const }
+      ? { triggerStream: true as const }
       : {}),
     grantedCapabilities
   }

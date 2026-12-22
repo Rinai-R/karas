@@ -144,6 +144,7 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
   async manage(request: TriggerRequest): Promise<TriggerSnapshot> {
     const { active, unavailable, ready } = this.registry
     await ready
+    this.discovery ??= this.registry.discover()
     await this.discovery
     let result: string | undefined
     let createdId: string | undefined
