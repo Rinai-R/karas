@@ -5062,7 +5062,7 @@
         "refreshTask": "Görevi yenile",
         "refreshTaskFailed": "Bu görev yenilenemedi. Yeniden deneyin.",
         "refreshTaskUnsupported": "Görevleri burada yenileyebilmek için bu sunucudaki Karas’yı güncelleyin.",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "Bu GitHub öğesi tanımlanamadı. Bağlantısından yeniden açın.",
         "unableToLoadDetails": "Bu GitHub öğesinin ayrıntıları yüklenemedi."
       },
       "GitLabItemDialog": {

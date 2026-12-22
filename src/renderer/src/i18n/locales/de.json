@@ -5062,7 +5062,7 @@
         "refreshTask": "Aufgabe aktualisieren",
         "refreshTaskFailed": "Diese Aufgabe konnte nicht aktualisiert werden. Versuche es erneut.",
         "refreshTaskUnsupported": "Aktualisiere Karas auf diesem Server, um Aufgaben hier zu aktualisieren.",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "Dieses GitHub-Element konnte nicht identifiziert werden. Öffne es erneut über den Link.",
         "unableToLoadDetails": "Details für dieses GitHub-Element konnten nicht geladen werden."
       },
       "GitLabItemDialog": {

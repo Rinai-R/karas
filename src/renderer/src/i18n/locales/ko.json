@@ -4015,7 +4015,7 @@
         "middotUpdatedRelativeTime": "· {{time}} 업데이트됨",
         "resolvedThreadBy": "{{author}} 님의 해결된 스레드",
         "resolvedCommentBy": "{{author}} 님의 해결된 댓글",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "이 GitHub 항목을 식별할 수 없습니다. 링크에서 다시 여세요.",
         "unableToLoadDetails": "이 GitHub 항목의 세부 정보를 불러올 수 없습니다."
       },
       "GitLabItemDialog": {

@@ -5272,7 +5272,7 @@
         "middotUpdatedRelativeTime": "· обновлено {{time}}",
         "resolvedThreadBy": "Решённое обсуждение от {{author}}",
         "resolvedCommentBy": "Решённый комментарий от {{author}}",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "Не удалось определить этот элемент GitHub. Откройте его снова по ссылке.",
         "unableToLoadDetails": "Не удалось загрузить сведения для этого элемента GitHub."
       },
       "GitLabItemDialog": {

@@ -4015,7 +4015,7 @@
         "resolvedCommentBy": "{{author}} の解決済みコメント",
         "reactionCount_one": "{{count}} 件の {{reaction}} リアクション",
         "filesViewed_one": "{{viewed}} / {{count}} 個のファイルを確認済み",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "この GitHub 項目を識別できません。リンクから開き直してください。",
         "unableToLoadDetails": "この GitHub 項目の詳細を読み込めませんでした。"
       },
       "GitLabItemDialog": {

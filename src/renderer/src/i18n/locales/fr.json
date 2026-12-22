@@ -4716,7 +4716,7 @@
         "middotUpdatedRelativeTime": "· mis à jour {{time}}",
         "resolvedThreadBy": "Discussion résolue de {{author}}",
         "resolvedCommentBy": "Commentaire résolu de {{author}}",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "Impossible d’identifier cet élément GitHub. Rouvrez-le à partir de son lien.",
         "unableToLoadDetails": "Impossible de charger les détails de cet élément GitHub."
       },
       "GitLabItemDialog": {

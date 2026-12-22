@@ -281,7 +281,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        hideSleepingWorkers: false
+        hideSleepingWorkers: false,
+        hideProjectsSection: true
       },
       nextValue: {
         sortBy: 'smart',
@@ -289,7 +290,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        hideSleepingWorkers: true
+        hideSleepingWorkers: true,
+        hideProjectsSection: false
       }
     },
     { key: 'botsVisibleHostIds', initialValue: null, nextValue: ['local'] }
@@ -385,7 +387,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false,
-      hideSleepingWorkers: true
+      hideSleepingWorkers: true,
+      hideProjectsSection: true
     })
 
     // A secondary window that writes before reading (ui:set fallback seed) also starts unfolded.
@@ -415,7 +418,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
         hideSleepingBots: true,
         hideSharedBots: false,
         hidePoppedOutBots: false,
-        hideSleepingWorkers: false
+        hideSleepingWorkers: false,
+        hideProjectsSection: false
       },
       botsVisibleHostIds: ['local']
     })
@@ -461,7 +465,8 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hideSleepingBots: true,
       hideSharedBots: false,
       hidePoppedOutBots: false,
-      hideSleepingWorkers: false
+      hideSleepingWorkers: false,
+      hideProjectsSection: false
     })
     expect(bPush.botsVisibleHostIds).toEqual(['local'])
 

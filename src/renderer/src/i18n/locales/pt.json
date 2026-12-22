@@ -19639,7 +19639,7 @@
         "refreshTask": "Atualizar tarefa",
         "refreshTaskFailed": "Não foi possível atualizar esta tarefa. Tente novamente.",
         "refreshTaskUnsupported": "Atualize o Karas neste servidor para atualizar as tarefas aqui.",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "Não foi possível identificar este item do GitHub. Abra-o novamente pelo link.",
         "unableToLoadDetails": "Não foi possível carregar os detalhes deste item do GitHub."
       },
       "terminal": {

@@ -3017,10 +3017,10 @@
         "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
         "retryLoad": "重試"
       },
-      "searchLabel": "Issue search",
-      "searchProvider": "Include {{provider}} in issue search",
-      "searchScope": "Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.",
-      "searchFailed": "Couldn’t save issue search settings."
+      "searchLabel": "議題搜尋",
+      "searchProvider": "在議題搜尋中包含 {{provider}}",
+      "searchScope": "議題搜尋設定適用於所有主機。請至少啟用一個來源，登入狀態不受影響。",
+      "searchFailed": "無法儲存議題搜尋設定。"
     },
     "shareSkills": {
       "hostReadFailed": "無法從 {{host}} 載入技能發布設定。",
@@ -3386,7 +3386,7 @@
     "toggleLeftSidebar": "顯示/隱藏左側邊欄",
     "toggleRightSidebar": "顯示/隱藏右側邊欄",
     "showStatusBar": "顯示狀態列",
-    "showAutomationsButton": "Show Triggers Button",
+    "showAutomationsButton": "顯示觸發器按鈕",
     "showMobileButton": "顯示 Karas Mobile 按鈕",
     "view": "檢視",
     "reload": "重新載入",
@@ -4795,7 +4795,7 @@
         "artifactsTitle": "成品",
         "artifactsDescription": "與團隊分享 HTML 和 Markdown 檔案，並管理公開連結。",
         "automationsTitle": "觸發器",
-        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
+        "automationsDescription": "排定代理程式的工作，並選擇是否在側邊欄顯示觸發器。",
         "shareSkillsTitle": "技能",
         "shareSkillsDescription": "透過未公開列出的連結分享技能。任何取得連結的人都能安裝。"
       },
@@ -5060,7 +5060,7 @@
         "middotUpdatedRelativeTime": "· 更新於 {{time}}",
         "resolvedThreadBy": "{{author}} 發起的已解決討論串",
         "resolvedCommentBy": "{{author}} 的已解決留言",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
+        "unableToIdentifyItem": "無法識別此 GitHub 項目。請從連結重新開啟。",
         "unableToLoadDetails": "無法載入此 GitHub 項目的詳細資訊。",
         "reactionCount_one": "{{count}} 個「{{reaction}}」反應",
         "filesViewed_one": "已檢視 {{viewed}} / {{count}} 個檔案"
@@ -14685,8 +14685,8 @@
           "mdmManaged": "你的組織要求在此裝置上登入。"
         },
         "automations": {
-          "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
-          "howItWorksTitle": "How Triggers work",
+          "showButtonDescription": "在側邊欄顯示觸發器捷徑。",
+          "howItWorksTitle": "觸發器如何運作",
           "howItWorksDescription": "只需設定一次代理程式工作的排程，Karas 就會建立每次執行並將結果集中儲存。",
           "defineStepTitle": "描述工作",
           "defineStepDescription": "選擇專案、代理程式、提示詞和排程。",
@@ -14696,13 +14696,13 @@
           "reviewStepDescription": "檢查最近的執行並在需要時繼續工作。",
           "openAutomationsDescription": "建立排程並檢查最近的執行。",
           "title": "觸發器",
-          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
+          "description": "排定代理程式的工作，並選擇是否在側邊欄顯示觸發器。",
           "keywordAutomations": "自動化",
           "keywordSchedule": "排程",
           "keywordAgent": "代理程式",
           "keywordRuns": "執行",
-          "d92f253d2d": "Show Triggers button",
-          "9cb6e73d53": "Open Triggers"
+          "d92f253d2d": "顯示觸發器按鈕",
+          "9cb6e73d53": "開啟觸發器"
         },
         "AgentAwakeSetting": {
           "on": "開啟",
