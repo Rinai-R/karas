@@ -98,6 +98,19 @@ it('limits grants to the current project and intersects both allowlists on each 
   expect(await knowledgeBindings(bot, key, profile)).toEqual([])
 })
 
+it('requires an unambiguous local repo even when the member has no host stamp', () => {
+  const repo = { id: 'r', path: tmpdir(), displayName: 'Docs', badgeColor: '', addedAt: 1 }
+  const project = { sourceRepoIds: [repo.id] }
+  expect(inspectionRoot(project, [repo])).toEqual({ root: repo.path, git: true })
+  for (const host of [
+    { executionHostId: 'runtime:remote' },
+    { executionHostId: 'ssh:' },
+    { executionHostId: 'local', connectionId: 'remote' }
+  ] as const) {
+    expect(() => inspectionRoot(project, [{ ...repo, ...host }])).toThrow('No local project')
+  }
+})
+
 it('refuses cross-root reads, aliases, private files, remote members and Git in a folder', async () => {
   const { root, dir } = await fixture()
   const member = { id: 'docs', displayName: 'Docs', sourcePath: root, kind: 'folder' as const }

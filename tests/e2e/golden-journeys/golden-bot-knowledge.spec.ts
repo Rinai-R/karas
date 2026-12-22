@@ -37,6 +37,7 @@ test('Private Home cites approved notes and leaves revisions pending @golden', a
   electronApp
 }) => {
   test.skip(process.platform === 'win32', 'Restricted Pi sessions require a native CLI launcher.')
+  // Cold Electron startup and four separate CLI processes share the journey timeout on CI.
   test.setTimeout(120_000)
   await waitForSessionReady(page)
   const profile = await electronApp.evaluate(({ app, BrowserWindow }) => {

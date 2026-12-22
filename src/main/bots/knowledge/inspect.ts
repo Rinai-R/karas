@@ -3,7 +3,7 @@ import { devNull } from 'node:os'
 import type { InspectRequest } from '../../../shared/bots/bot-inspect'
 import { redactBotText } from '../../../shared/bots/bot-text-scan'
 import {
-  getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -36,7 +36,7 @@ export function inspectionRoot(
   ) {
     if (target.repoId) {
       const repo = repos.find((entry) => entry.id === target.repoId)
-      if (repo && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID && !repo.connectionId) {
+      if (repo && isRepoOnCatalogHost(repo)) {
         return { root: repo.path, git: target.kind === 'git' && repo.kind !== 'folder' }
       }
     } else if ('sourcePath' in target && target.sourcePath) {
