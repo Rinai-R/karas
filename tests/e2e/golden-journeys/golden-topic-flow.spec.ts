@@ -9,7 +9,6 @@ import { waitForSessionReady } from '../desktop/renderer-probes/store'
 test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives @golden', async ({
   orcaPage
 }) => {
-  test.setTimeout(120_000)
   await waitForSessionReady(orcaPage)
 
   // Verify live topic.* RPC round-trip through the real running Electron + karasd host
@@ -195,7 +194,6 @@ test('paired wake status, member controls, linked Item progress and archive @gol
   orcaPage: page,
   electronApp
 }, testInfo) => {
-  test.setTimeout(120_000)
   const win = await electronApp.browserWindow(page)
   try {
     await win.evaluate((window) => window.setContentSize(1360, 900))

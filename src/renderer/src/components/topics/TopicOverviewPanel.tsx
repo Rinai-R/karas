@@ -3,6 +3,7 @@ import type { JSX } from 'react'
 import { Bell, BellOff, Check, Copy, FileText, ShieldAlert, Zap } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatPendingIcon } from '@/components/native-chat/queue/NativeChatPendingIcon'
 import type { Bot } from '../../../../shared/bot-types'
 import { cn } from '@/lib/class-names'
@@ -82,11 +83,12 @@ function deriveOverview(
 }
 
 function ArchiveSummary({ markdown }: { markdown: string }): JSX.Element {
+  const t = useTranslate()
   return (
     <section className="flex shrink-0 flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <span className="text-2xs font-semibold tracking-wider text-muted-foreground uppercase">
-          Archive
+          {t('topics.archive.title', 'Archive')}
         </span>
         <Button
           type="button"
@@ -94,18 +96,18 @@ function ArchiveSummary({ markdown }: { markdown: string }): JSX.Element {
           size="xs"
           onClick={() => {
             void window.api.ui.writeClipboardText(markdown).then(
-              () => toast.success('Markdown copied'),
-              () => toast.error('Could not copy Markdown')
+              () => toast.success(t('topics.archive.copied', 'Markdown copied')),
+              () => toast.error(t('topics.archive.copyFailed', 'Could not copy Markdown'))
             )
           }}
         >
           <Copy className="size-3.5" aria-hidden="true" />
-          Copy Markdown
+          {t('topics.archive.copy', 'Copy Markdown')}
         </Button>
       </div>
       <pre
         data-slot="topic-archive-markdown"
-        aria-label="Archived Markdown"
+        aria-label={t('topics.archive.preview', 'Archived Markdown')}
         tabIndex={0}
         className="scrollbar-sleek max-h-56 overflow-y-auto rounded-md border border-border bg-background p-2 font-mono text-2xs leading-relaxed whitespace-pre-wrap select-text [overflow-wrap:anywhere]"
       >
@@ -131,6 +133,7 @@ export function TopicOverviewPanel({
   onOpenMember,
   className
 }: TopicOverviewPanelProps): JSX.Element {
+  const t = useTranslate()
   const overview = useMemo(() => deriveOverview(events, digest), [events, digest])
   const visibleMembers = useMemo(
     () => members.filter((member) => member.participantKind !== 'human'),
@@ -333,7 +336,7 @@ export function TopicOverviewPanel({
                       </p>
                     ) : null}
                     <p className="truncate text-2xs text-muted-foreground">
-                      {muted ? 'Muted · ' : ''}
+                      {muted ? `${t('topics.muted', 'Muted')} · ` : ''}
                       {readStatus}
                     </p>
                   </div>
@@ -343,7 +346,11 @@ export function TopicOverviewPanel({
                     type="button"
                     size="xs"
                     variant="ghost-muted"
-                    aria-label={`${muted ? 'Unmute' : 'Mute'} ${name}`}
+                    aria-label={
+                      muted
+                        ? t('topics.unmuteMember', 'Unmute {{name}}', { name })
+                        : t('topics.muteMember', 'Mute {{name}}', { name })
+                    }
                     disabled={busy}
                     onClick={() =>
                       editMember({
@@ -358,15 +365,20 @@ export function TopicOverviewPanel({
                     ) : (
                       <BellOff className="size-3.5" aria-hidden="true" />
                     )}
-                    {muted ? 'Unmute' : 'Mute'}
+                    {muted ? t('topics.unmute', 'Unmute') : t('topics.mute', 'Mute')}
                   </Button>
                 ) : null}
               </div>
               {pending ? (
                 <div className="flex flex-wrap items-center justify-between gap-1 pl-10 text-2xs">
                   <span className="text-status-warning-text">
-                    {pending.reason === 'offline' ? 'Offline' : 'Unreachable'} · Wake pending for #
-                    {pending.seq}
+                    {pending.reason === 'offline'
+                      ? t('topics.pendingOffline', 'Offline · Wake pending for #{{seq}}', {
+                          seq: pending.seq
+                        })
+                      : t('topics.pendingUnreachable', 'Unreachable · Wake pending for #{{seq}}', {
+                          seq: pending.seq
+                        })}
                   </span>
                   {editMember ? (
                     <Button
@@ -374,12 +386,12 @@ export function TopicOverviewPanel({
                       size="xs"
                       variant="outline"
                       disabled={busy || muted || topic.wakesPaused}
-                      aria-label={`Retry wake for ${name}`}
+                      aria-label={t('topics.retryWake', 'Retry wake for {{name}}', { name })}
                       onClick={() =>
                         editMember({ kind: 'retry', participantId: member.participantId })
                       }
                     >
-                      Retry
+                      {t('common.retry', 'Retry')}
                     </Button>
                   ) : null}
                 </div>

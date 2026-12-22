@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import type { TopicMemberRecord } from '../../../../shared/topics/topic-schema'
 
 export type TopicMentionPopoverProps = {
@@ -21,20 +22,21 @@ export function TopicMentionPopover({
   onSelect,
   onClose
 }: TopicMentionPopoverProps): JSX.Element {
+  const t = useTranslate()
   return (
     <div
       data-slot="topic-mention-popover"
       role="listbox"
-      aria-label="Mention a topic member"
+      aria-label={t('topics.mentionMember', 'Mention a topic member')}
       className="absolute right-5 bottom-full left-5 z-20 mb-1.5 max-w-sm rounded-xl border border-border bg-popover/95 p-1.5 shadow-floating backdrop-blur-xl"
     >
       <div className="flex items-center justify-between px-2 py-1 text-2xs font-medium text-muted-foreground">
-        <span>Muted members won’t wake</span>
+        <span>{t('topics.mutedHint', 'Muted members won’t wake')}</span>
         <button
           type="button"
           onClick={onClose}
           className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-          aria-label="Close mention picker"
+          aria-label={t('topics.closeMentions', 'Close mention picker')}
         >
           <X className="size-3" />
         </button>
@@ -71,12 +73,12 @@ export function TopicMentionPopover({
               ) : null}
               <span className="shrink-0 text-3xs text-muted-foreground">
                 {!member.wakeable
-                  ? 'Read-only'
+                  ? t('topics.readOnly', 'Read-only')
                   : member.notificationMode === 'muted'
-                    ? 'Muted'
+                    ? t('topics.muted', 'Muted')
                     : selected
-                      ? 'Selected'
-                      : 'Mentions'}
+                      ? t('topics.selected', 'Selected')
+                      : t('topics.mentions', 'Mentions')}
               </span>
             </button>
           )

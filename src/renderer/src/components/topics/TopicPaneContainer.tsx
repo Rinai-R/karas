@@ -3,6 +3,8 @@ import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { useTranslate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { useHostBots } from '@/lib/bot-catalog'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
@@ -32,6 +34,7 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
 }
 
 function TopicPane({ topicId }: TopicPaneContainerProps): React.JSX.Element {
+  const t = useTranslate()
   const [state, setState] = useState<TopicPaneState>({ status: 'loading' })
   const [pending, setPending] = useState<TopicPaneAction | null>(null)
   const request = useRef(0)
@@ -59,7 +62,11 @@ function TopicPane({ topicId }: TopicPaneContainerProps): React.JSX.Element {
           if (version === request.current) {
             writing.current = false
             setPending(null)
-            toast.error(error instanceof Error ? error.message : 'Failed to update topic')
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : translate('topics.updateFailed', 'Failed to update topic')
+            )
           }
           return false
         }
@@ -199,7 +206,7 @@ function TopicPane({ topicId }: TopicPaneContainerProps): React.JSX.Element {
         >
           <span className="min-w-0 flex-1 break-words">{refreshError}</span>
           <Button variant="outline" size="xs" disabled={!!pending} onClick={() => void load(state)}>
-            Retry refresh
+            {t('topics.retryRefresh', 'Retry refresh')}
           </Button>
         </div>
       ) : null}

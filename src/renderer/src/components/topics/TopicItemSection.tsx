@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react'
 import { ArrowUpRight, Link2, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatPendingIcon } from '@/components/native-chat/queue/NativeChatPendingIcon'
 import {
   Command,
@@ -36,18 +37,26 @@ function ItemPicker({
 }): JSX.Element {
   const { read, state, refreshFailed, retry } = useBotItems(owner)
   const statusName = useBotItemStatusName()
+  const t = useTranslate()
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle')
   const failed = state === 'failed' || refreshFailed
   return (
-    <Command label="Link existing item" density="menu">
-      <CommandInput variant="picker" placeholder="Search by number or title…" />
+    <Command label={t('topics.item.link', 'Link existing item')} density="menu">
+      <CommandInput
+        variant="picker"
+        placeholder={t('topics.item.search', 'Search by number or title…')}
+      />
       <CommandList className="max-h-60">
         {read ? (
-          <CommandEmpty>{read.items.length ? 'No matching items' : 'No items yet'}</CommandEmpty>
+          <CommandEmpty>
+            {read.items.length
+              ? t('bots.items.empty.filtered', 'No items match.')
+              : t('bots.items.empty.title', 'No items yet')}
+          </CommandEmpty>
         ) : null}
         {!read && !failed ? (
           <p role="status" className="p-2 text-xs text-muted-foreground">
-            Loading items…
+            {t('bots.items.loading', 'Loading items…')}
           </p>
         ) : null}
         {read?.items.map((row) => (
@@ -75,9 +84,9 @@ function ItemPicker({
           role="alert"
           className="flex items-center justify-between gap-2 border-t border-border p-2 text-xs"
         >
-          Could not load items
+          {t('bots.items.readFailed', "Couldn't read items.")}
           <Button type="button" size="xs" variant="outline" onClick={retry}>
-            Retry
+            {t('common.retry', 'Retry')}
           </Button>
         </div>
       ) : read?.nextClosedCursor ? (
@@ -92,10 +101,10 @@ function ItemPicker({
           }}
         >
           {more === 'failed'
-            ? 'Retry loading closed items'
+            ? t('topics.item.retryClosed', 'Retry loading closed items')
             : more === 'loading'
-              ? 'Loading…'
-              : 'Load more closed items'}
+              ? t('bots.items.loading', 'Loading items…')
+              : t('topics.item.moreClosed', 'Load more closed items')}
         </Button>
       ) : null}
     </Command>
@@ -113,6 +122,7 @@ export function TopicItemSection({
 }: TopicItemSectionProps): JSX.Element | null {
   const [open, setOpen] = useState(false)
   const statusName = useBotItemStatusName()
+  const t = useTranslate()
   if (!itemUid && !onAction) {
     return null
   }
@@ -120,7 +130,9 @@ export function TopicItemSection({
   return (
     <section data-slot="topic-item" className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between gap-2 text-2xs text-muted-foreground">
-        <span className="font-semibold tracking-wider uppercase">Item</span>
+        <span className="font-semibold tracking-wider uppercase">
+          {t('topics.item.title', 'Item')}
+        </span>
         {item ? (
           <span data-status={item.status}>{status ? statusName(status) : item.status}</span>
         ) : null}
@@ -133,7 +145,9 @@ export function TopicItemSection({
               variant="ghost-inset"
               size="xs"
               className="min-w-0 flex-1 justify-start"
-              aria-label={`Open item ${formatBotItemNumber(item.number)}`}
+              aria-label={t('topics.item.open', 'Open item {{number}}', {
+                number: formatBotItemNumber(item.number)
+              })}
               disabled={!onOpenItem}
               onClick={() => onOpenItem?.(item.uid)}
             >
@@ -149,7 +163,7 @@ export function TopicItemSection({
             </Button>
           ) : (
             <span className="min-w-0 flex-1 truncate text-muted-foreground" title={itemUid}>
-              Linked item unavailable
+              {t('topics.item.unavailable', 'Linked item unavailable')}
             </span>
           )}
           {onAction ? (
@@ -157,11 +171,11 @@ export function TopicItemSection({
               type="button"
               variant="ghost-muted"
               size="xs"
-              aria-label="Unlink item"
+              aria-label={t('topics.item.unlinkLabel', 'Unlink item')}
               disabled={busy}
               onClick={() => onAction({ kind: 'item', action: 'unlink' })}
             >
-              Unlink
+              {t('topics.item.unlink', 'Unlink')}
             </Button>
           ) : null}
         </div>
@@ -173,7 +187,7 @@ export function TopicItemSection({
                 <NativeChatPendingIcon pending={pending === 'link'} className="size-3.5">
                   <Link2 className="size-3.5" aria-hidden="true" />
                 </NativeChatPendingIcon>
-                Link existing item
+                {t('topics.item.link', 'Link existing item')}
               </Button>
             </PopoverTrigger>
             <PopoverContent tone="panel" align="start" className="w-80" wheelScroll>
@@ -198,7 +212,7 @@ export function TopicItemSection({
             <NativeChatPendingIcon pending={pending === 'create'} className="size-3.5">
               <Plus className="size-3.5" aria-hidden="true" />
             </NativeChatPendingIcon>
-            Create item
+            {t('topics.item.create', 'Create item')}
           </Button>
         </div>
       ) : null}

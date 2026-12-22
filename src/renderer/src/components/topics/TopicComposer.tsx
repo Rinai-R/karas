@@ -3,6 +3,7 @@ import type { JSX, KeyboardEvent } from 'react'
 import { ArrowUp, AtSign, BellOff, Loader2, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Textarea } from '@/components/ui/textarea'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   TopicEventKind,
   TopicMemberRecord,
@@ -78,6 +79,7 @@ export function TopicComposer({
   placeholder,
   className
 }: TopicComposerProps): JSX.Element {
+  const t = useTranslate()
   const [kind, setKind] = useState<TopicEventKind>('note')
   const [text, setText] = useState('')
   const [artifactPaths, setArtifactPaths] = useState('')
@@ -287,7 +289,7 @@ export function TopicComposer({
                 >
                   <span>
                     @{label}
-                    {member?.notificationMode === 'muted' ? ' · Muted' : ''}
+                    {member?.notificationMode === 'muted' ? ` · ${t('topics.muted', 'Muted')}` : ''}
                   </span>
                   <X className="size-2.5" aria-hidden="true" />
                 </button>
@@ -312,8 +314,8 @@ export function TopicComposer({
           <Textarea
             variant="code"
             rows={2}
-            aria-label="Artifact paths"
-            placeholder="Artifact paths, one per line"
+            aria-label={t('topics.artifactPaths', 'Artifact paths')}
+            placeholder={t('topics.artifactHint', 'Artifact paths, one per line')}
             value={artifactPaths}
             onChange={(event) => setArtifactPaths(event.target.value)}
             disabled={isDisabled}
@@ -375,7 +377,11 @@ export function TopicComposer({
             {wakeNames.length > 0 ? (
               <>
                 <Zap className="size-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">Request wake for {wakeNames.join(', ')}</span>
+                <span className="truncate">
+                  {t('topics.requestWake', 'Request wake for {{names}}', {
+                    names: wakeNames.join(', ')
+                  })}
+                </span>
               </>
             ) : (
               <>

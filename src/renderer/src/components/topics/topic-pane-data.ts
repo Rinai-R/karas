@@ -1,4 +1,5 @@
 import { callBotRpc, ownBotHost } from '@/lib/bot-hosts'
+import { translate } from '@/i18n/i18n'
 import {
   archiveTopic,
   getTopic,
@@ -74,13 +75,24 @@ export async function readTopicPane(
   return detail ? { ...detail, events, digest } : null
 }
 
-const wakeSkipped: Record<TopicWakeSkip, string> = {
-  offline: 'The member is offline. Retry when they reconnect.',
-  unreachable: 'Could not reach the member. The wake is still pending.',
-  muted: 'The member is muted.',
-  paused: 'Post a message to resume wakes.',
-  archived: 'This topic has been archived.',
-  'not-wakeable': 'This member cannot be woken.'
+function wakeSkipped(reason: TopicWakeSkip): string {
+  switch (reason) {
+    case 'offline':
+      return translate('topics.wake.offline', 'The member is offline. Retry when they reconnect.')
+    case 'unreachable':
+      return translate(
+        'topics.wake.unreachable',
+        'Could not reach the member. The wake is still pending.'
+      )
+    case 'muted':
+      return translate('topics.wake.muted', 'The member is muted.')
+    case 'paused':
+      return translate('topics.wake.paused', 'Post a message to resume wakes.')
+    case 'archived':
+      return translate('topics.wake.archived', 'This topic has been archived.')
+    case 'not-wakeable':
+      return translate('topics.wake.disabled', 'This member cannot be woken.')
+  }
 }
 
 export type TopicPaneChange = {
@@ -110,7 +122,10 @@ export async function changeTopic(
           digest: null
         }),
         warning: post.itemSyncError
-          ? `Post saved. Item sync queued. ${post.itemSyncError}`
+          ? translate(
+              'topics.item.queued',
+              'Post saved. Item progress will sync with the next decision or artifact.'
+            )
           : undefined
       }
     }
@@ -144,7 +159,7 @@ export async function changeTopic(
         topicId,
         participantId: action.participantId
       } satisfies TopicMemberTarget)
-      return { committed: () => data, warning: wake.woken ? undefined : wakeSkipped[wake.reason] }
+      return { committed: () => data, warning: wake.woken ? undefined : wakeSkipped(wake.reason) }
     }
     case 'item': {
       const params: TopicItemLinkInput =
