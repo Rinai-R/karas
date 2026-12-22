@@ -384,8 +384,8 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
       paneTransports: new Map([[1, { getPtyId: () => ptyId } as never]]),
       paneCwdMap: new Map(),
       fallbackCwd: '/home/agent-1',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the split reads only the pane's id and leafId
-      pane: { id: 1, leafId: 'leaf-1', terminal: {} } as never,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paired path uses pane identity and the split animation target.
+      pane: { id: 1, leafId: 'leaf-1', container: document.createElement('div') } as never,
       direction: 'vertical',
       source: 'keyboard'
     })
