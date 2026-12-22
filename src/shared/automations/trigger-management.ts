@@ -1,5 +1,9 @@
 import { z } from 'zod'
+import { parseGitHubRepositorySlug } from '../github/repositories/repository-slug'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+
+// The polling query binds the PR number as a GraphQL Int.
+export const triggerPrNumberSchema = lazyZodSchema(() => z.int32().positive())
 
 export const triggerPatchSchema = lazyZodSchema(() => {
   const ms = z.number().int().min(0).max(2_147_483_647)
@@ -9,8 +13,8 @@ export const triggerPatchSchema = lazyZodSchema(() => {
     repository: z
       .string()
       .trim()
-      .regex(/^[a-zA-Z0-9_-]+\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/)
       .max(256)
+      .refine((slug) => parseGitHubRepositorySlug(slug) !== null, 'Expected a GitHub owner/repo')
       .nullable()
       .optional(),
     prompt: z.string().trim().min(1).max(4000).optional(),
@@ -23,7 +27,7 @@ export const triggerPatchSchema = lazyZodSchema(() => {
     backoff: z.number().min(1).max(16).optional(),
     debounceMs: ms.max(60000).optional(),
     maxWaitMs: ms.min(1).max(300000).optional(),
-    prNumber: z.number().int().positive().nullable().optional()
+    prNumber: triggerPrNumberSchema.nullable().optional()
   })
 })
 export type TriggerPatch = z.infer<typeof triggerPatchSchema>

@@ -1,9 +1,10 @@
 import { z } from 'zod'
+import { triggerPrNumberSchema } from '../../../shared/automations/trigger-management'
+import { parseGitHubRepositorySlug } from '../../../shared/github/repositories/repository-slug'
 import type { PluginTriggerEvent } from '../../../shared/plugins/contributions/plugin-trigger-contribution'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { rateLimitGuard } from '../../github/api/rate-limit'
 import { readGitHubGraphQLResponse } from '../../github/client/check/pr-check-graphql-read'
-import { isValidGitHubApiRepository } from '../../github/repositories/github-api-repository-validation'
 
 const responseSchema = lazyZodSchema(() =>
   z.object({
@@ -19,11 +20,11 @@ async function readRepository(
   variables: string[]
 ): Promise<Record<string, unknown>> {
   signal.throwIfAborted()
-  const [owner, repo, extra] = repository.split('/', 3)
-  const target = { owner, repo, host: 'github.com' }
-  if (extra !== undefined || !isValidGitHubApiRepository(target)) {
+  const target = parseGitHubRepositorySlug(repository)
+  if (!target) {
     throw new Error('Expected a GitHub owner/repo')
   }
+  target.host = 'github.com'
   if (rateLimitGuard('graphql').blocked) {
     throw new Error('GitHub GraphQL rate limit is low')
   }
@@ -42,7 +43,7 @@ export async function isPullRequestClosed(
   prNumber: number,
   signal: AbortSignal
 ): Promise<boolean> {
-  if (!Number.isInteger(prNumber) || prNumber <= 0 || prNumber > 2_147_483_647) {
+  if (!triggerPrNumberSchema.safeParse(prNumber).success) {
     throw new Error('Invalid pull request number')
   }
   const data = await readRepository(
