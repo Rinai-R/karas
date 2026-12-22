@@ -1,4 +1,5 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
+import { privateHome } from './knowledge/private-launch'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
 import {
@@ -58,6 +59,32 @@ export function requireBotOfferStore(store: BotStore): asserts store is BotOffer
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
 export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
+}
+
+export async function protectHistory(
+  store: BotStore,
+  botId: string,
+  sessionId: string
+): Promise<void> {
+  const bot = requireStoredBot(store, botId)
+  if (!privateHome(bot, sessionId)) {
+    throw new Error('A private Home is required.')
+  }
+  if (!bot.privateKnowledgeHistory) {
+    store.saveBot({ ...bot, privateKnowledgeHistory: true })
+  }
+  await persistBotStore(store)
+}
+
+export function assertShareableHistory(bot: Bot): void {
+  if (
+    bot.privateKnowledgeHistory &&
+    (bot.members.length || bot.shares?.length || bot.slackMirror || bot.telegramMirror)
+  ) {
+    throw new Error(
+      'This bot has private knowledge in its history. Create a separate bot for sharing or mirroring.'
+    )
+  }
 }
 
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {

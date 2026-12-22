@@ -2,6 +2,19 @@ import type { HandlerGroup } from '../dispatch/handler-group-manifest'
 
 export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
   {
+    name: 'bot-private',
+    keys: [
+      'bots guide',
+      'bots inspect',
+      'bots knowledge list',
+      'bots knowledge query',
+      'bots knowledge read',
+      'bots knowledge propose',
+      'bots knowledge proposals'
+    ],
+    load: async () => (await import('./bot-private.js')).BOT_PRIVATE_HANDLERS
+  },
+  {
     name: 'bot',
     keys: [
       'bot list',

@@ -28,6 +28,7 @@ import { botSessionAgent } from './bot-preamble'
 import { botFirstRun } from './bot-first-run'
 import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
+import { preparePrivateLaunch } from './knowledge/private-launch'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
@@ -237,6 +238,9 @@ export function botStructuredSessionWiring(
         isHostMcpEnabled: () => botOfRecord(record)?.hostMcpServers === true,
         ...(bot ? { workspaceKey: getBotMcpWorkspaceKey(bot, deps.store()) } : {})
       })
+      if (spawnToken && bot && record.provider === 'pi' && !record.forkedFrom) {
+        await preparePrivateLaunch(bot, record.sessionId, tools, spawnToken)
+      }
       launchedTools.set(record.sessionId, launched)
       if (launched && bot) {
         launchedBotIds.set(record.sessionId, bot.id)
