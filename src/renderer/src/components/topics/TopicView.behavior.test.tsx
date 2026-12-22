@@ -10,6 +10,7 @@ import type {
   TopicRecord
 } from '../../../../shared/topics/topic-schema'
 import type { Bot } from '../../../../shared/bot-types'
+import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 
 const mocks = vi.hoisted(() => ({
   getTopic: vi.fn(),
@@ -32,11 +33,11 @@ vi.mock('@/lib/topic-rpc', () => ({
 }))
 
 vi.mock('sonner', () => ({
-  toast: { error: mocks.toastError }
+  toast: { error: mocks.toastError, warning: vi.fn() }
 }))
 
 vi.mock('@/lib/bot-catalog', () => ({
-  useBots: () => [],
+  useHostBots: () => [],
   openBotHomeTab: mocks.openBotHomeTab,
   openBotHomeTabById: mocks.openBotHomeTabById
 }))
@@ -215,7 +216,7 @@ describe('TopicView narrow drawer and scroll behavior', () => {
 })
 
 describe('TopicPaneContainer state and error handling', () => {
-  it('shows error toast and preserves draft on failed post, and counts real wakesSpent on success', async () => {
+  it('keeps a rejected draft and uses the refreshed budget including concurrent wakes on success', async () => {
     const topic = makeTopic('t1', 'Release 1.5')
     const members = [
       makeMember('t1', 'human:owner', 'human'),
@@ -231,8 +232,10 @@ describe('TopicPaneContainer state and error handling', () => {
       members: [],
       waitingOnYou: []
     }
-    mocks.getTopic.mockResolvedValue(detail)
-    mocks.readTopicEvents.mockResolvedValue([])
+    mocks.getTopic
+      .mockResolvedValueOnce(detail)
+      .mockResolvedValue({ topic: { ...topic, wakesSpent: 3 }, members })
+    mocks.readTopicEvents.mockResolvedValueOnce([])
     mocks.getTopicDigest.mockResolvedValue(digest)
     mocks.postTopicEvent.mockRejectedValueOnce(new Error('Question already decided'))
 
@@ -252,11 +255,84 @@ describe('TopicPaneContainer state and error handling', () => {
       ],
       paused: false
     }
+    mocks.readTopicEvents.mockResolvedValue([postResult.event])
     mocks.postTopicEvent.mockResolvedValueOnce(postResult)
     fireEvent.click(screen.getByLabelText('Send'))
 
     await waitFor(() => expect(box.value).toBe(''))
-    expect(screen.getByText('Wakes 2/60')).toBeTruthy()
+    expect(screen.getByText('Wakes 3/60')).toBeTruthy()
+  })
+
+  it('does not roll pending wakes or a new item status back when a pre-post item refresh finishes late', async () => {
+    const topic = { ...makeTopic('t1', 'Release'), itemUid: 'job' }
+    const member = makeMember('t1', 'bot-uuid-1', 'bot', 'local', 'Lead')
+    const item = { uid: 'job', number: 7, title: 'Verify release', status: 'planned' }
+    const old = { topic, members: [member], item }
+    const late = Promise.withResolvers<TopicGetResult>()
+    const sent = makeEvent('t1', 2, 'human', 'human:owner', 'note', 'Proceed')
+    sent.mentions = [member.participantId]
+    const reply = makeEvent('t1', 1, 'bot', member.participantId, 'note', 'Ready')
+    mocks.getTopic
+      .mockResolvedValueOnce(old)
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValue({
+        topic,
+        members: [{ ...member, pendingWake: { reason: 'offline', seq: 2 } }],
+        item: { ...item, status: 'working' }
+      })
+    mocks.getTopicDigest.mockResolvedValue(null)
+    mocks.readTopicEvents
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([reply, sent])
+    mocks.postTopicEvent.mockResolvedValueOnce({ event: sent, wakes: [], paused: false })
+    const { container } = render(<TopicPaneContainer topicId="t1" />)
+    const box = await screen.findByLabelText<HTMLTextAreaElement>('Topic message')
+    act(() => emitBotsChangedWindowEvent('local', { kinds: ['items'], botIds: [topic.ownerBotId] }))
+    fireEvent.keyDown(box, { key: '@' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.change(box, { target: { value: 'Proceed' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await waitFor(() => expect(box.value).toBe(''))
+    await act(async () => late.resolve(old))
+    expect(
+      container.querySelector('[data-slot="topic-item"] [data-status]')?.getAttribute('data-status')
+    ).toBe('working')
+    expect(screen.getByLabelText('Retry wake for Lead')).toBeTruthy()
+    expect(screen.getByText('Ready')).toBeTruthy()
+    expect(screen.getByText('Proceed')).toBeTruthy()
+  })
+
+  it('keeps a committed post when reading fails and recovers skipped events without clearing the next draft', async () => {
+    const topic = makeTopic('t1', 'Release')
+    const earlier = makeEvent('t1', 1, 'bot', 'bot-uuid-1', 'note', 'Tests passed')
+    const sent = makeEvent('t1', 2, 'human', 'human:owner', 'note', 'Deploy')
+    mocks.getTopic.mockResolvedValue({ topic, members: [] })
+    mocks.getTopicDigest.mockResolvedValue(null)
+    mocks.readTopicEvents
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error('Read interrupted'))
+      .mockImplementation(({ sinceSeq }: { sinceSeq: number }) =>
+        Promise.resolve([earlier, sent].filter((event) => event.seq > sinceSeq))
+      )
+    mocks.postTopicEvent.mockResolvedValueOnce({
+      event: sent,
+      wakes: [],
+      paused: false,
+      itemSyncError: 'Sync delayed'
+    })
+    render(<TopicPaneContainer topicId="t1" />)
+    const box = await screen.findByLabelText<HTMLTextAreaElement>('Topic message')
+    fireEvent.change(box, { target: { value: 'Deploy' } })
+    fireEvent.click(screen.getByLabelText('Send'))
+    await screen.findByRole('alert')
+    expect(screen.getByText('Deploy')).toBeTruthy()
+    expect(box.value).toBe('')
+    fireEvent.change(box, { target: { value: 'Check metrics' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }))
+    expect(await screen.findByText('Tests passed')).toBeTruthy()
+    expect(screen.getAllByText('Deploy')).toHaveLength(1)
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Topic message').value).toBe('Check metrics')
   })
 
   it('ignores stale load results and resets resolvingQuestion/draft when switching topicId', async () => {

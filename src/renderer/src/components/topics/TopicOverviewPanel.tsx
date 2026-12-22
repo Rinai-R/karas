@@ -1,17 +1,32 @@
 import { useMemo } from 'react'
 import type { JSX } from 'react'
-import { Check, ChevronRight, FileText, ShieldAlert, Zap } from 'lucide-react'
+import { Bell, BellOff, Check, Copy, FileText, ShieldAlert, Zap } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { NativeChatPendingIcon } from '@/components/native-chat/queue/NativeChatPendingIcon'
+import type { Bot } from '../../../../shared/bot-types'
 import { cn } from '@/lib/class-names'
 import type {
   TopicDigest,
   TopicEventRecord,
+  TopicLinkedItem,
+  TopicRecord,
   TopicMemberAsk,
   TopicMemberRecord,
   TopicOpenQuestion
 } from '../../../../shared/topics/topic-schema'
 import { participantAvatarTone, participantMonogram } from './topic-participant-utils'
+import { TopicItemSection } from './TopicItemSection'
+import type { TopicOverviewAction } from './topic-pane-data'
 
 export type TopicOverviewPanelProps = {
+  topic: TopicRecord
+  item?: TopicLinkedItem
+  owner?: Bot
+  onAction?: (action: TopicOverviewAction) => void
+  onOpenItem?: (itemUid: string) => void
+  busy: boolean
+  pendingAction: TopicOverviewAction | null
   members: readonly TopicMemberRecord[]
   events: readonly TopicEventRecord[]
   digest?: TopicDigest | null
@@ -66,8 +81,48 @@ function deriveOverview(
   return { openQuestions, decisions, artifacts, waitingOnYou: [] }
 }
 
-/** Right-side Topic index: open questions, decisions, live member asks, artifacts, and members. */
+function ArchiveSummary({ markdown }: { markdown: string }): JSX.Element {
+  return (
+    <section className="flex shrink-0 flex-col gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <span className="text-2xs font-semibold tracking-wider text-muted-foreground uppercase">
+          Archive
+        </span>
+        <Button
+          type="button"
+          variant="ghost-inset"
+          size="xs"
+          onClick={() => {
+            void window.api.ui.writeClipboardText(markdown).then(
+              () => toast.success('Markdown copied'),
+              () => toast.error('Could not copy Markdown')
+            )
+          }}
+        >
+          <Copy className="size-3.5" aria-hidden="true" />
+          Copy Markdown
+        </Button>
+      </div>
+      <pre
+        data-slot="topic-archive-markdown"
+        aria-label="Archived Markdown"
+        tabIndex={0}
+        className="scrollbar-sleek max-h-56 overflow-y-auto rounded-md border border-border bg-background p-2 font-mono text-2xs leading-relaxed whitespace-pre-wrap select-text [overflow-wrap:anywhere]"
+      >
+        {markdown}
+      </pre>
+    </section>
+  )
+}
+
 export function TopicOverviewPanel({
+  topic,
+  item,
+  owner,
+  busy,
+  pendingAction,
+  onAction,
+  onOpenItem,
   members,
   events,
   digest,
@@ -81,7 +136,10 @@ export function TopicOverviewPanel({
     () => members.filter((member) => member.participantKind !== 'human'),
     [members]
   )
-  const latestSeq = events.at(-1)?.seq ?? 0
+  const latest = events.at(-1)
+  const latestSeq = latest?.seq ?? 0
+  const markdown =
+    topic.status === 'archived' && latest?.kind === 'summary' ? latest.body : undefined
 
   return (
     <aside
@@ -91,6 +149,16 @@ export function TopicOverviewPanel({
         className
       )}
     >
+      {markdown ? <ArchiveSummary markdown={markdown} /> : null}
+      <TopicItemSection
+        owner={owner}
+        itemUid={topic.itemUid}
+        item={item}
+        onAction={onAction}
+        onOpenItem={onOpenItem}
+        busy={busy}
+        pending={pendingAction?.kind === 'item' ? pendingAction.action : undefined}
+      />
       <section className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between text-2xs font-semibold tracking-wider text-muted-foreground uppercase">
           <span>Open questions</span>
@@ -211,6 +279,13 @@ export function TopicOverviewPanel({
           const name = resolveName(member.participantId, member.participantKind)
           const isLocal = member.hostId === 'local'
           const canOpen = Boolean(onOpenMember && isLocal)
+          const muted = member.notificationMode === 'muted'
+          const pending = member.pendingWake
+          const editMember = member.wakeable ? onAction : undefined
+          const updating =
+            pendingAction &&
+            'participantId' in pendingAction &&
+            pendingAction.participantId === member.participantId
           const readStatus = !member.wakeable
             ? 'Read-only'
             : latestSeq > 0 && member.lastReadSeq >= latestSeq
@@ -220,43 +295,96 @@ export function TopicOverviewPanel({
                 : 'Not read yet'
 
           return (
-            <button
+            <div
               key={`${member.hostId}:${member.participantId}`}
-              type="button"
-              disabled={!canOpen}
-              onClick={() => onOpenMember?.(member)}
-              className={cn(
-                'flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors',
-                canOpen ? 'cursor-pointer hover:bg-accent/60' : 'cursor-default opacity-85'
-              )}
-              title={canOpen ? `Open ${name}'s session` : `${name} (${member.hostId})`}
+              data-slot="topic-member"
+              data-participant-id={member.participantId}
+              className="flex flex-col"
             >
-              <span
-                className={cn(
-                  'inline-flex size-6 shrink-0 items-center justify-center rounded-md border text-2xs font-semibold',
-                  participantAvatarTone(member.participantId, member.participantKind)
-                )}
-              >
-                {participantMonogram(name)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate font-medium text-foreground">{name}</span>
-                  {!isLocal ? (
-                    <span className="max-w-20 shrink-0 truncate rounded-full bg-secondary px-1.5 py-px font-mono text-3xs text-muted-foreground">
-                      {member.hostId}
-                    </span>
+              <div className="flex min-w-0 items-center gap-1">
+                <button
+                  type="button"
+                  disabled={!canOpen}
+                  onClick={() => onOpenMember?.(member)}
+                  className={cn(
+                    'flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left transition-colors',
+                    canOpen ? 'cursor-pointer hover:bg-accent/60' : 'cursor-default opacity-85'
+                  )}
+                  title={canOpen ? `Open ${name}'s session` : `${name} (${member.hostId})`}
+                >
+                  <span
+                    className={cn(
+                      'inline-flex size-6 shrink-0 items-center justify-center rounded-md border text-2xs font-semibold',
+                      participantAvatarTone(member.participantId, member.participantKind)
+                    )}
+                  >
+                    <NativeChatPendingIcon pending={!!updating} className="size-3.5">
+                      {participantMonogram(name)}
+                    </NativeChatPendingIcon>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-foreground">{name}</p>
+                    {!isLocal ? (
+                      <p
+                        className="truncate font-mono text-3xs text-muted-foreground"
+                        title={member.hostId}
+                      >
+                        {member.hostId}
+                      </p>
+                    ) : null}
+                    <p className="truncate text-2xs text-muted-foreground">
+                      {muted ? 'Muted · ' : ''}
+                      {readStatus}
+                    </p>
+                  </div>
+                </button>
+                {editMember ? (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost-muted"
+                    aria-label={`${muted ? 'Unmute' : 'Mute'} ${name}`}
+                    disabled={busy}
+                    onClick={() =>
+                      editMember({
+                        kind: 'notifications',
+                        participantId: member.participantId,
+                        notificationMode: muted ? 'mentions' : 'muted'
+                      })
+                    }
+                  >
+                    {muted ? (
+                      <Bell className="size-3.5" aria-hidden="true" />
+                    ) : (
+                      <BellOff className="size-3.5" aria-hidden="true" />
+                    )}
+                    {muted ? 'Unmute' : 'Mute'}
+                  </Button>
+                ) : null}
+              </div>
+              {pending ? (
+                <div className="flex flex-wrap items-center justify-between gap-1 pl-10 text-2xs">
+                  <span className="text-status-warning-text">
+                    {pending.reason === 'offline' ? 'Offline' : 'Unreachable'} · Wake pending for #
+                    {pending.seq}
+                  </span>
+                  {editMember ? (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={busy || muted || topic.wakesPaused}
+                      aria-label={`Retry wake for ${name}`}
+                      onClick={() =>
+                        editMember({ kind: 'retry', participantId: member.participantId })
+                      }
+                    >
+                      Retry
+                    </Button>
                   ) : null}
                 </div>
-                <p className="truncate text-3xs text-muted-foreground">{readStatus}</p>
-              </div>
-              {canOpen ? (
-                <ChevronRight
-                  className="size-3.5 shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
               ) : null}
-            </button>
+            </div>
           )
         })}
       </section>

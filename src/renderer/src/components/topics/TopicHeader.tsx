@@ -5,9 +5,11 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import {
   TOPIC_WAKE_BUDGET,
+  type TopicLinkedItem,
   type TopicMemberRecord,
   type TopicRecord
 } from '../../../../shared/topics/topic-schema'
+import { formatBotItemNumber } from '../../../../shared/bots/bot-items'
 import { participantAvatarTone, participantMonogram } from './topic-participant-utils'
 
 export type TopicHeaderProps = {
@@ -20,6 +22,7 @@ export type TopicHeaderProps = {
   overviewVisible: boolean
   onToggleOverview: () => void
   onArchiveTopic?: (topicId: string) => void | Promise<void>
+  item?: TopicLinkedItem
   onOpenItem?: (itemUid: string) => void
 }
 
@@ -34,10 +37,12 @@ export function TopicHeader({
   overviewVisible,
   onToggleOverview,
   onArchiveTopic,
+  item,
   onOpenItem
 }: TopicHeaderProps): JSX.Element {
   const isArchived = topic.status === 'archived'
   const itemUid = topic.itemUid
+  const itemLabel = item ? `${formatBotItemNumber(item.number)} ${item.title}` : itemUid
   const wakeRatio = Math.min(100, Math.round((topic.wakesSpent / TOPIC_WAKE_BUDGET) * 100))
 
   return (
@@ -80,18 +85,18 @@ export function TopicHeader({
                   type="button"
                   onClick={() => onOpenItem(itemUid)}
                   className="hidden max-w-36 min-w-0 items-center gap-1 font-mono text-2xs text-muted-foreground hover:text-foreground @xl:inline-flex"
-                  title={itemUid}
+                  title={itemLabel}
                 >
                   <Link2 className="size-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{itemUid}</span>
+                  <span className="truncate">{itemLabel}</span>
                 </button>
               ) : (
                 <span
                   className="hidden max-w-36 min-w-0 items-center gap-1 font-mono text-2xs @xl:inline-flex"
-                  title={itemUid}
+                  title={itemLabel}
                 >
                   <Link2 className="size-3 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{itemUid}</span>
+                  <span className="truncate">{itemLabel}</span>
                 </span>
               )}
             </>

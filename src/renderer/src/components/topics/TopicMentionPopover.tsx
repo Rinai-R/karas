@@ -29,7 +29,7 @@ export function TopicMentionPopover({
       className="absolute right-5 bottom-full left-5 z-20 mb-1.5 max-w-sm rounded-xl border border-border bg-popover/95 p-1.5 shadow-floating backdrop-blur-xl"
     >
       <div className="flex items-center justify-between px-2 py-1 text-2xs font-medium text-muted-foreground">
-        <span>Mentioning a member wakes it</span>
+        <span>Muted members won’t wake</span>
         <button
           type="button"
           onClick={onClose}
@@ -72,11 +72,11 @@ export function TopicMentionPopover({
               <span className="shrink-0 text-3xs text-muted-foreground">
                 {!member.wakeable
                   ? 'Read-only'
-                  : isRemote
-                    ? 'Remote'
+                  : member.notificationMode === 'muted'
+                    ? 'Muted'
                     : selected
                       ? 'Selected'
-                      : 'Will wake'}
+                      : 'Mentions'}
               </span>
             </button>
           )

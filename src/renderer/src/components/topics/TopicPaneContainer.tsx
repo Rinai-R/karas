@@ -1,232 +1,167 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import {
-  TOPIC_READ_MAX_LIMIT,
-  type TopicDigest,
-  type TopicEventRecord,
-  type TopicMemberRecord,
-  type TopicRecord
-} from '../../../../shared/topics/topic-schema'
-import {
-  archiveTopic,
-  getTopic,
-  getTopicDigest,
-  postTopicEvent,
-  readTopicEvents
-} from '@/lib/topic-rpc'
-import { useBots } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../shared/bot-types'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
+import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { useHostBots } from '@/lib/bot-catalog'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { botItemsNoticeParts } from '../../../../shared/bots/bot-items-notice-parts'
+import type { TopicMemberRecord } from '../../../../shared/topics/topic-schema'
 import { TopicView } from './TopicView'
-import type { TopicComposerSubmitPayload } from './TopicComposer'
-import { openTopicMemberSession, resolveTopicParticipantName } from './topic-participant-utils'
+import { openTopicMemberSession } from './topic-participant-utils'
+import {
+  changeTopic,
+  readTopicPane,
+  type TopicPaneAction,
+  type TopicPaneChange,
+  type TopicPaneData
+} from './topic-pane-data'
 
-type TopicPaneContainerProps = {
-  topicId: string
-}
+type TopicPaneContainerProps = { topicId: string }
 
 type TopicPaneState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
   | { status: 'not-found' }
-  | {
-      status: 'ready'
-      topic: TopicRecord
-      members: TopicMemberRecord[]
-      events: TopicEventRecord[]
-      digest: TopicDigest | null
-    }
-
-type PostOutcome =
-  | {
-      ok: true
-      result: Awaited<ReturnType<typeof postTopicEvent>>
-      digest: TopicDigest | null
-    }
-  | { ok: false; message: string }
-
-type ArchiveOutcome =
-  | {
-      ok: true
-      result: Awaited<ReturnType<typeof archiveTopic>>
-      digest: TopicDigest | null
-    }
-  | { ok: false; message: string }
-
-async function submitTopicPost(
-  topicId: string,
-  payload: TopicComposerSubmitPayload
-): Promise<PostOutcome> {
-  try {
-    const result = await postTopicEvent({
-      topicId,
-      kind: payload.kind,
-      digest: payload.digest,
-      body: payload.body,
-      mentions: payload.mentions,
-      ...(payload.resolvesSeq !== undefined ? { resolvesSeq: payload.resolvesSeq } : {})
-    })
-    const digest = await getTopicDigest({ topicId }).catch(() => null)
-    return { ok: true, result, digest }
-  } catch (error) {
-    return {
-      ok: false,
-      message: error instanceof Error ? error.message : 'Failed to post to topic'
-    }
-  }
-}
-
-async function submitTopicArchive(topicId: string): Promise<ArchiveOutcome> {
-  try {
-    const result = await archiveTopic({ topicId, summary: 'Topic archived by owner.' })
-    const digest = await getTopicDigest({ topicId }).catch(() => null)
-    return { ok: true, result, digest }
-  } catch (error) {
-    return {
-      ok: false,
-      message: error instanceof Error ? error.message : 'Failed to archive topic'
-    }
-  }
-}
-
-/** The whole log, a page at a time; reading it as the person clears their unread count. */
-async function readWholeTopic(topicId: string): Promise<TopicEventRecord[]> {
-  const events: TopicEventRecord[] = []
-  for (;;) {
-    const page = await readTopicEvents({
-      topicId,
-      sinceSeq: events.at(-1)?.seq ?? 0,
-      limit: TOPIC_READ_MAX_LIMIT
-    })
-    events.push(...page)
-    if (page.length < TOPIC_READ_MAX_LIMIT) {
-      return events
-    }
-  }
-}
+  | { status: 'ready'; data: TopicPaneData; refreshError?: string }
 
 export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.JSX.Element {
+  return <TopicPane key={topicId} topicId={topicId} />
+}
+
+function TopicPane({ topicId }: TopicPaneContainerProps): React.JSX.Element {
   const [state, setState] = useState<TopicPaneState>({ status: 'loading' })
-  const [submitting, setSubmitting] = useState(false)
-  const [archiving, setArchiving] = useState(false)
-  const loadSeqRef = useRef(0)
-  const bots = useBots()
+  const [pending, setPending] = useState<TopicPaneAction | null>(null)
+  const request = useRef(0)
+  const writing = useRef(false)
+  const itemRefreshDue = useRef(false)
+  const bots = useHostBots(LOCAL_EXECUTION_HOST_ID)
+  const botsById = useMemo(() => new Map(bots.map((bot) => [bot.id, bot])), [bots])
 
-  const botsById = useMemo(() => {
-    const map = new Map<string, Bot>()
-    for (const bot of bots) {
-      if (!map.has(bot.id)) {
-        map.set(bot.id, bot)
-      }
-    }
-    return map
-  }, [bots])
-
-  const load = useCallback(async () => {
-    const reqSeq = ++loadSeqRef.current
-    setState({ status: 'loading' })
-    try {
-      const [detail, events, digest] = await Promise.all([
-        getTopic({ topicId }),
-        readWholeTopic(topicId),
-        getTopicDigest({ topicId }).catch(() => null)
-      ])
-      if (reqSeq !== loadSeqRef.current) {
-        return
-      }
-      if (!detail) {
-        setState({ status: 'not-found' })
-        return
-      }
-      setState({ status: 'ready', topic: detail.topic, members: detail.members, events, digest })
-    } catch (error) {
-      if (reqSeq !== loadSeqRef.current) {
-        return
-      }
-      setState({
-        status: 'error',
-        message: error instanceof Error ? error.message : 'Failed to load topic'
-      })
-    }
-  }, [topicId])
-
-  useEffect(() => {
-    void load()
-    return () => {
-      // Cancel in-flight fetches if the pane unmounts or switches to another topicId.
-      loadSeqRef.current += 1
-    }
-  }, [load])
-
-  const handlePostEvent = useCallback(
-    async (payload: TopicComposerSubmitPayload): Promise<boolean> => {
-      setSubmitting(true)
-      const outcome = await submitTopicPost(topicId, payload)
-      setSubmitting(false)
-      if (!outcome.ok) {
-        toast.error(outcome.message)
+  const load = useCallback(
+    async (
+      previous?: Extract<TopicPaneState, { status: 'ready' }>,
+      action?: TopicPaneAction
+    ): Promise<boolean> => {
+      if (writing.current) {
         return false
       }
-      // Owner post refills the budget to 0 before delivering this post's own wakes.
-      const wokenCount = outcome.result.wakes.filter((wake) => wake.woken).length
-      setState((prev) =>
-        prev.status === 'ready' && prev.topic.id === topicId
-          ? {
-              ...prev,
-              topic: { ...prev.topic, wakesPaused: outcome.result.paused, wakesSpent: wokenCount },
-              events: [...prev.events, outcome.result.event],
-              digest: outcome.digest ?? prev.digest
-            }
-          : prev
-      )
+      const version = ++request.current
+      let change: TopicPaneChange | undefined
+      if (previous && action) {
+        writing.current = true
+        setPending(action)
+        try {
+          change = await changeTopic(previous.data, action)
+        } catch (error) {
+          if (version === request.current) {
+            writing.current = false
+            setPending(null)
+            toast.error(error instanceof Error ? error.message : 'Failed to update topic')
+          }
+          return false
+        }
+        if (version !== request.current) {
+          return false
+        }
+        if (change.warning) {
+          toast.warning(change.warning)
+        }
+      } else if (!previous) {
+        setPending(null)
+        setState({ status: 'loading' })
+      }
+      itemRefreshDue.current = false
+      try {
+        // A failed refresh may have missed replies before the committed event. Rebuild the log once.
+        const data = await readTopicPane(
+          topicId,
+          previous?.refreshError ? [] : previous?.data.events,
+          change?.linked
+        )
+        if (version === request.current) {
+          setState(data ? { status: 'ready', data } : { status: 'not-found' })
+        }
+      } catch (error) {
+        if (version === request.current) {
+          const message = error instanceof Error ? error.message : 'Failed to load topic'
+          setState(
+            previous
+              ? {
+                  status: 'ready',
+                  data: change?.committed() ?? previous.data,
+                  refreshError: message
+                }
+              : { status: 'error', message }
+          )
+        }
+      }
+      if (version !== request.current) {
+        return false
+      }
+      if (change) {
+        writing.current = false
+        setPending(null)
+      }
       return true
     },
     [topicId]
   )
 
-  const handleArchiveTopic = useCallback(async (id: string) => {
-    setArchiving(true)
-    const outcome = await submitTopicArchive(id)
-    setArchiving(false)
-    if (!outcome.ok) {
-      toast.error(outcome.message)
+  useEffect(() => {
+    void load()
+    return () => {
+      request.current += 1
+      writing.current = false
+    }
+  }, [load])
+
+  const botId = state.status === 'ready' ? state.data.topic.ownerBotId : undefined
+  const itemUid = state.status === 'ready' ? state.data.topic.itemUid : undefined
+  const refreshItem = useEffectEvent(() => {
+    if (writing.current) {
+      itemRefreshDue.current = true
+    } else if (state.status === 'ready') {
+      void load(state)
+    }
+  })
+  useEffect(() => {
+    if (!botId || !itemUid) {
       return
     }
-    setState((prev) =>
-      prev.status === 'ready' && prev.topic.id === id
-        ? {
-            ...prev,
-            topic: outcome.result.topic,
-            events: [...prev.events, outcome.result.event],
-            digest: outcome.digest ?? prev.digest
-          }
-        : prev
+    return onBotsChanged(
+      (_host, scope) => {
+        const changed = botItemsNoticeParts(scope, botId)
+        if (!changed || changed.includes(itemUid)) {
+          refreshItem()
+        }
+      },
+      LOCAL_EXECUTION_HOST_ID,
+      { botId, kinds: ['items'] }
     )
-  }, [])
+  }, [botId, itemUid])
+
+  useEffect(() => {
+    if (!pending && itemRefreshDue.current) {
+      refreshItem()
+    }
+  }, [pending, state])
 
   const handleOpenMember = useCallback(
-    (member: TopicMemberRecord) => {
-      const memberById = new Map(
-        state.status === 'ready' ? state.members.map((m) => [m.participantId, m] as const) : []
-      )
-      const displayName = resolveTopicParticipantName(
-        member.participantId,
-        member.participantKind,
-        memberById,
-        botsById
-      )
+    (member: TopicMemberRecord, displayName: string) => {
       void openTopicMemberSession(member, displayName, botsById).catch((error: unknown) => {
         toast.error(error instanceof Error ? error.message : `Could not open ${displayName}`)
       })
     },
-    [botsById, state]
+    [botsById]
   )
 
   if (state.status === 'loading') {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" />
+        <LoadingSpinner className="size-4" />
         <span>Loading topic...</span>
       </div>
     )
@@ -252,19 +187,36 @@ export function TopicPaneContainer({ topicId }: TopicPaneContainerProps): React.
     )
   }
 
+  const { data, refreshError } = state
+  const apply = (action: TopicPaneAction): Promise<boolean> => load(state, action)
+
   return (
-    <TopicView
-      key={state.topic.id}
-      topic={state.topic}
-      members={state.members}
-      events={state.events}
-      digest={state.digest}
-      bots={bots}
-      submitting={submitting}
-      archiving={archiving}
-      onPostEvent={handlePostEvent}
-      onArchiveTopic={handleArchiveTopic}
-      onOpenMember={handleOpenMember}
-    />
+    <div className="flex h-full min-h-0 flex-col">
+      {refreshError ? (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b border-border px-5 py-2 text-xs text-destructive"
+        >
+          <span className="min-w-0 flex-1 break-words">{refreshError}</span>
+          <Button variant="outline" size="xs" disabled={!!pending} onClick={() => void load(state)}>
+            Retry refresh
+          </Button>
+        </div>
+      ) : null}
+      <TopicView
+        {...data}
+        bots={bots}
+        submitting={pending?.kind === 'post'}
+        archiving={pending?.kind === 'archive'}
+        pendingAction={pending?.kind === 'post' || pending?.kind === 'archive' ? null : pending}
+        onPostEvent={(payload) => apply({ kind: 'post', payload })}
+        onArchiveTopic={() => void apply({ kind: 'archive' })}
+        onOverviewAction={(action) => void apply(action)}
+        onOpenItem={(uid) =>
+          openBotItem({ hostId: LOCAL_EXECUTION_HOST_ID, id: data.topic.ownerBotId }, uid)
+        }
+        onOpenMember={handleOpenMember}
+      />
+    </div>
   )
 }

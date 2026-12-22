@@ -1,4 +1,8 @@
-import { expect } from '@stablyai/playwright-test'
+import { writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { expect, type Locator, type Page } from '@stablyai/playwright-test'
+import { z } from 'zod'
+import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 
@@ -97,10 +101,6 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
     }
   })
 
-  await orcaPage.screenshot({
-    path: '.cache/e2e-topic-live-electron.png'
-  })
-
   expect(result.hasRpc).toBe(true)
   if (result.hasRpc) {
     expect(result.created?.ok).toBe(true)
@@ -108,7 +108,9 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
     // The window posts as the person; the worker is on another host, so it is reported, not dropped.
     expect(result.posted?.result).toMatchObject({
       event: { authorKind: 'human', authorId: 'human:owner' },
-      wakes: [{ participantId: 'worker:e2e-linux', woken: false, reason: 'remote-host' }]
+      wakes: [
+        { participantId: 'worker:e2e-linux', woken: false, reason: 'unreachable', retryable: true }
+      ]
     })
     // A decision settles its question once; the digest shows it open, then settled.
     expect(result.openBefore?.result).toMatchObject({
@@ -163,4 +165,207 @@ test('creates a Topic via live RPC, renders TopicPaneContainer, posts & archives
     expect(seamStyles.inset).toBe('0px')
     expect(seamStyles.radius).toBe('0px')
   }
+})
+
+async function callHost(page: Page, method: string, params?: Record<string, unknown>) {
+  return page.evaluate(
+    async (request) => {
+      const response = await window.api.runtime.call(request)
+      if (!response.ok) {
+        throw new Error(`${request.method}: ${response.error.message}`)
+      }
+      return response.result
+    },
+    { method, params }
+  )
+}
+
+async function capture(surface: Locator, name: string) {
+  const dir = process.env.KARAS_TOPIC_EVIDENCE_DIR
+  if (dir) {
+    await surface.screenshot({
+      path: path.join(dir, `${name}.png`),
+      animations: 'disabled',
+      scale: 'css'
+    })
+  }
+}
+
+test('paired wake status, member controls, linked Item progress and archive @golden', async ({
+  orcaPage: page,
+  electronApp
+}, testInfo) => {
+  test.setTimeout(120_000)
+  const win = await electronApp.browserWindow(page)
+  try {
+    await win.evaluate((window) => window.setContentSize(1360, 900))
+    await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual([1360, 900])
+  } finally {
+    await win.dispose()
+  }
+  await waitForSessionReady(page)
+  const windows = process.platform === 'win32'
+  const wrapper = testInfo.outputPath(windows ? 'pi.cmd' : 'pi')
+  const script = path.join(
+    process.cwd(),
+    'tests',
+    'e2e',
+    'fixtures',
+    'structured-pi-openui-stub.cjs'
+  )
+  const command = `"${process.execPath}" "${script}" "${testInfo.outputDir}"`
+  writeFileSync(
+    wrapper,
+    windows ? `@echo off\r\n${command} %*\r\n` : `#!/bin/sh\nexec ${command} "$@"\n`,
+    { mode: 0o755 }
+  )
+  await page.evaluate(async (file) => {
+    const store = window.__store!.getState()
+    await store.updateSettings({
+      uiLanguage: 'en',
+      theme: 'light',
+      nativeChatProviders: { claude: true, codex: true, pi: true },
+      agentCmdOverrides: { pi: `"${file}"` }
+    })
+  }, wrapper)
+  const { bot: owner } = z
+    .object({ bot: z.object({ id: z.string(), folderWorkspaceId: z.string() }) })
+    .parse(await callHost(page, 'bots.create', { name: 'Release team', agent: 'pi' }))
+  const listing = z.object({
+    bots: z.array(z.object({ id: z.string(), chatSessionId: z.string().nullish() }))
+  })
+  await expect
+    .poll(
+      async () => {
+        const { bots } = listing.parse(await callHost(page, 'bots.list'))
+        return bots.find((bot) => bot.id === owner.id)?.chatSessionId
+      },
+      { timeout: 30_000 }
+    )
+    .toBeTruthy()
+
+  const title = 'Release readiness'
+  const participantId = 'term_build'
+  const { id: topicId } = z
+    .object({ id: z.string() })
+    .parse(await callHost(page, 'topic.create', { title, ownerBotId: owner.id }))
+  await callHost(page, 'topic.members.add', {
+    topicId,
+    participantId,
+    participantKind: 'worker',
+    hostId: 'runtime:build',
+    roleLabel: 'Build worker',
+    wakeable: true
+  })
+  await callHost(page, 'topic.post', {
+    topicId,
+    kind: 'question',
+    digest: 'Which build should we publish?',
+    body: '',
+    mentions: [participantId]
+  })
+  await page.evaluate(
+    ({ workspace, topicId, title }) => {
+      const state = window.__store!.getState()
+      const tab = state.createUnifiedTab(workspace, 'room', {
+        entityId: `topic:${topicId}`,
+        label: title
+      })
+      state.setActiveView('terminal')
+      state.setActiveWorktree(workspace)
+      state.focusGroup(workspace, tab.groupId)
+      state.activateTab(tab.id, { worktreeId: workspace })
+      state.setActiveTabType('agent-session', workspace)
+    },
+    { workspace: folderWorkspaceKey(owner.folderWorkspaceId), topicId, title }
+  )
+  const view = page.locator('[data-slot="topic-view"]')
+  const panel = view.locator('[data-slot="topic-overview-panel"]')
+  const member = panel.locator(`[data-slot="topic-member"][data-participant-id="${participantId}"]`)
+  const item = panel.locator('[data-slot="topic-item"]')
+  await expect(view).toBeVisible({ timeout: 30_000 })
+  if (await view.getByLabel('Show overview panel').isVisible()) {
+    await view.getByLabel('Show overview panel').click()
+  }
+  await expect(member).toContainText(/Offline|Unreachable/)
+  await expect(view.locator('[data-slot="topic-wake-budget"]')).toContainText('0/60')
+  await capture(panel, '01-pending-wake')
+  await member.getByLabel('Retry wake for Build worker').click()
+  const retryNotice = page.locator('[data-sonner-toast]').filter({
+    hasText: /Could not reach the member|Retry when they reconnect/
+  })
+  await expect(retryNotice).toBeVisible()
+  await retryNotice.getByRole('button', { name: 'Close toast' }).click()
+  await expect(retryNotice).toBeHidden()
+  await expect(member.getByLabel('Mute Build worker', { exact: true })).toBeEnabled()
+  await member.getByLabel('Mute Build worker', { exact: true }).click()
+  await expect(member.getByLabel('Unmute Build worker')).toBeVisible()
+  const muted = await page.evaluate(
+    ({ topicId, participantId }) =>
+      window.api.runtime.call({
+        method: 'topic.post',
+        params: {
+          topicId,
+          kind: 'note',
+          digest: 'Routine check',
+          body: '',
+          mentions: [participantId]
+        }
+      }),
+    { topicId, participantId }
+  )
+  expect(muted).toMatchObject({ ok: true, result: { wakes: [{ woken: false, reason: 'muted' }] } })
+  await item.getByRole('button', { name: 'Create item' }).click()
+  await expect(item.locator('[data-status="planned"]')).toBeVisible()
+  await capture(panel, '02-muted-and-linked')
+  await item.getByLabel('Unlink item').click()
+  await item.getByRole('button', { name: 'Link existing item' }).click()
+  await page.getByRole('option').filter({ hasText: title }).click()
+  await expect(item.getByLabel('Open item #1')).toBeVisible()
+  await member.getByLabel('Unmute Build worker').click()
+  await expect(member.getByLabel('Mute Build worker', { exact: true })).toBeVisible()
+  const composer = view.locator('[data-slot="topic-composer"]')
+  await panel.getByRole('button', { name: /Which build should we publish/ }).click()
+  await expect(view.locator('[data-slot="topic-overview-drawer"]')).toHaveCount(0)
+  await expect(composer).toContainText('Deciding #1')
+  await page.evaluate(() => window.__store!.getState().setSidebarOpen(false))
+  await expect(panel).toBeVisible()
+  await composer.getByLabel('Topic message').fill('Publish the signed build')
+  await composer.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(view.locator('[data-slot="topic-pinned-question"]')).toHaveCount(0)
+  await composer.getByRole('button', { name: 'Artifact', exact: true }).click()
+  await composer.getByLabel('Topic message').fill('Release manifest')
+  await composer.getByLabel('Artifact paths').fill('dist/manifest.json')
+  await composer.getByRole('button', { name: 'Send', exact: true }).click()
+  await expect(view.locator('[data-slot="topic-event-artifacts"]')).toContainText('manifest.json')
+  const { events } = z
+    .object({
+      events: z.array(
+        z.object({ kind: z.string(), data: z.object({ text: z.string().optional() }) })
+      )
+    })
+    .parse(await callHost(page, 'bots.items.owner.show', { botId: owner.id, item: '1' }))
+  const progress = events
+    .filter((event) => event.kind === 'commented')
+    .map((event) => event.data.text)
+  expect(progress).toEqual([
+    expect.stringContaining('Publish the signed build'),
+    expect.stringContaining('dist/manifest.json')
+  ])
+  await capture(view, '03-item-progress')
+  await view.getByRole('button', { name: 'Archive', exact: true }).click()
+  const markdown = panel.locator('[data-slot="topic-archive-markdown"]')
+  await expect(markdown).toContainText(
+    'Which build should we publish? → #3 Publish the signed build'
+  )
+  await expect(markdown).toContainText('dist/manifest.json')
+  await expect(markdown).not.toContainText('Routine check')
+  await expect(panel.getByRole('button', { name: 'Copy Markdown' })).toBeVisible()
+  await capture(view, '04-archive')
+  await item.getByLabel('Open item #1').click()
+  const detail = page.locator('[data-bot-item-focus-home]:visible')
+  await expect(detail.getByRole('heading', { name: `#1 ${title}` })).toBeVisible()
+  await expect(detail).toContainText('Publish the signed build')
+  await expect(detail).toContainText('dist/manifest.json')
+  await capture(detail, '05-linked-item')
 })
