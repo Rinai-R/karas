@@ -5,6 +5,7 @@ import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import type { RemoteIdentity, RemotePeer } from './contract'
 import { clientVersion, decodeBase64Url, encodeBase64Url, uuidV7 } from './pairing-encoding'
+import { readRestBody, redirected, restAuthCode } from './rest'
 import { validateRemoteServer } from './server'
 
 export const sessionsPath = '/api/v1/device-pairing/sessions'
@@ -73,58 +74,27 @@ export function checkActive(signal: AbortSignal, expiresAt?: number): void {
 }
 
 async function readResponse(response: Response, url: string): Promise<unknown> {
-  if (response.redirected || (response.url && response.url !== url)) {
+  if (redirected(response, url)) {
     throw new PairingRequestError('Unexpected remote redirect')
   }
+  if (response.status === 401 || response.status === 403) {
+    const code = restAuthCode(response.status, await readRestBody(response, maxResponse))
+    if (code) {
+      throw new PairingAuthError(code)
+    }
+    throw new RequestLost()
+  }
+  if (response.status >= 500 || response.status === 429) {
+    throw new RequestLost()
+  }
   if (!response.ok) {
-    if (response.status >= 500) {
-      throw new RequestLost()
-    }
-    if (response.status === 401 || response.status === 403) {
-      throw new PairingAuthError('Remote pairing request refused')
-    }
     throw new PairingRequestError('Remote pairing request refused')
   }
-  if (Number(response.headers.get('content-length')) > maxResponse) {
-    throw new PairingRequestError('Remote response too large')
+  const value = await readRestBody(response, maxResponse)
+  if (value === undefined) {
+    throw new PairingRequestError('Invalid remote response')
   }
-  // Native fetch may only expose text(). Bound the stream before buffering when available.
-  const reader = response.body?.getReader?.()
-  let text = ''
-  if (reader) {
-    const decoder = new TextDecoder()
-    let size = 0
-    try {
-      for (;;) {
-        const { done, value } = await reader.read()
-        if (done) {
-          break
-        }
-        size += value.length
-        if (size > maxResponse) {
-          throw new PairingRequestError('Remote response too large')
-        }
-        text += decoder.decode(value, { stream: true })
-      }
-      text += decoder.decode()
-    } finally {
-      reader.releaseLock()
-    }
-  } else {
-    text = await response.text()
-    if (text.length > maxResponse) {
-      throw new PairingRequestError('Remote response too large')
-    }
-  }
-  try {
-    const value: unknown = JSON.parse(text)
-    return value
-  } catch (error) {
-    if (error instanceof SyntaxError) {
-      throw new PairingRequestError('Invalid remote response')
-    }
-    throw error
-  }
+  return value
 }
 
 export async function post(

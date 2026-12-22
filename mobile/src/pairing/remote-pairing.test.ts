@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pairPhone } from '../../../src/shared/remote-runtime/remote-link/pairing'
+import {
+  PairingAuthError,
+  PairingRequestError
+} from '../../../src/shared/remote-runtime/remote-link/pairing-wire'
 import { FakeSession } from '../transport/connection/mobile-endpoint-supervisor-test-fakes'
 import { openAuthenticatedDirectEndpoint } from '../transport/relay/mobile-direct-endpoint-probe'
 import { dialRemote } from '../transport/remote-link/dial'
@@ -65,8 +69,37 @@ describe('first remote pairing', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
+
+  it.each([
+    { status: 403, body: '' },
+    { status: 401, body: '<html>Login required</html>' },
+    { status: 401, body: JSON.stringify({ error: { code: 'AUTH_INVALID' } }) }
+  ])(
+    'keeps an unconfirmed authorization challenge retryable before consuming the mobile ticket %#',
+    async ({ status, body }) => {
+      const pairing = await vi.importActual<{ pairPhone: typeof pairPhone }>(
+        '../../../src/shared/remote-runtime/remote-link/pairing'
+      )
+      vi.mocked(pairPhone).mockImplementationOnce(pairing.pairPhone)
+      const request = vi.fn<typeof fetch>(async () => new Response(body, { status }))
+      vi.stubGlobal('fetch', request)
+      const remote = { ...offer.remote, ticket: 'A'.repeat(43), expiresAt: Date.now() + 60_000 }
+      const showCode = vi.fn()
+      const attempt = startRemotePairing({ offer: { ...offer, remote }, showCode, onLog: vi.fn() })
+      await expect(attempt.result).rejects.toBeInstanceOf(PairingRequestError)
+      await expect(attempt.result).rejects.not.toBeInstanceOf(PairingAuthError)
+      expect(request).toHaveBeenCalledWith(
+        `${remote.server}/api/v1/device-pairing/resolve`,
+        expect.objectContaining({ method: 'POST' })
+      )
+      expect(showCode).not.toHaveBeenCalled()
+      expect(startPreProfilePairing).not.toHaveBeenCalled()
+      expect(dialRemote).not.toHaveBeenCalled()
+    }
+  )
 
   it('uses the new binding when the LAN cannot be reached', async () => {
     const showCode = vi.fn()
