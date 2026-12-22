@@ -246,6 +246,7 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
 
   private async configure(entry: Registration, patch: TriggerPatch): Promise<void> {
     const { source, state } = entry
+    const previous = state.config
     const changed = configureTrigger(
       source,
       state,
@@ -254,10 +255,19 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
       !!entry.driver.pull,
       (botId) => this.bots().some(({ id }) => id === botId)
     )
+    if (changed === state) {
+      return this.journal.saveEdit(source.id, state, previous)
+    }
+    const config = changed.config
+    const cancelPending =
+      !config.enabled ||
+      config.botId !== previous.botId ||
+      config.repository !== previous.repository ||
+      config.prNumber !== previous.prNumber
     this.cancel(entry)
     entry.state = changed
     try {
-      await this.journal.call('configure', source.id, changed)
+      await this.journal.call(cancelPending ? 'cancelAndSave' : 'save', source.id, changed)
     } catch (error) {
       if (entry.state === changed) {
         entry.state = state

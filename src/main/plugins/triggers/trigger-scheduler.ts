@@ -159,6 +159,26 @@ export function configureTrigger(
   ) {
     throw new Error('No pull driver registered for this source')
   }
+  const previous = state.config
+  const restart =
+    config.enabled !== previous.enabled ||
+    config.botId !== previous.botId ||
+    config.repository !== previous.repository ||
+    config.prNumber !== previous.prNumber ||
+    config.intervalMs !== previous.intervalMs ||
+    (source.mode === 'schedule' &&
+      (config.cron !== previous.cron || config.timezone !== previous.timezone)) ||
+    (source.mode === 'loop' &&
+      (config.maxRounds !== previous.maxRounds ||
+        config.budgetMs !== previous.budgetMs ||
+        config.backoff !== previous.backoff))
+  if (!restart) {
+    // An in-flight poll advances this same checkpoint after its await.
+    if (Object.keys(patch).some((key) => Reflect.get(config, key) !== Reflect.get(previous, key))) {
+      state.config = config
+    }
+    return state
+  }
   const changed = initialCheckpoint(source, config, now)
   if (source.mode === 'stream' && config.repository === state.config.repository) {
     changed.cursor = state.cursor

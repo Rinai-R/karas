@@ -27,7 +27,7 @@ export type TriggerBatch = {
 
 type JournalOps = {
   checkpoints: () => Map<string, TriggerCheckpoint>
-  configure: (source: string, state: TriggerCheckpoint) => void
+  cancelAndSave: (source: string, state: TriggerCheckpoint) => void
   save: (source: string, state: TriggerCheckpoint) => void
   cancel: (source: string) => void
   activity: () => { last: Map<string, number>; history: TriggerHistory[] }
@@ -47,6 +47,21 @@ type Reply = { id: number; error?: string; value: unknown }
 
 export class TriggerJournal {
   private readonly queue: WorkerThreadRequestQueue<Request, Reply>
+
+  async saveEdit(source: string, state: TriggerCheckpoint, previous: TriggerPatch): Promise<void> {
+    const edited = state.config
+    if (edited === previous) {
+      return
+    }
+    try {
+      await this.call('save', source, state)
+    } catch (error) {
+      if (state.config === edited) {
+        state.config = previous
+      }
+      throw error
+    }
+  }
 
   constructor(path: string) {
     this.queue = new WorkerThreadRequestQueue({

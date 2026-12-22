@@ -35,7 +35,7 @@ class TriggerJournal {
     )
   }
 
-  configure(source, state) {
+  cancelAndSave(source, state) {
     this.db.exec('BEGIN IMMEDIATE')
     try {
       this.cancel(source)
