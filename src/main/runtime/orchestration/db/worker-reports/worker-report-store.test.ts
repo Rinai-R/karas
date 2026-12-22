@@ -222,7 +222,7 @@ describe('worker report receipts', () => {
     store.db.exec(
       "INSERT INTO worker_presence(dispatch_id,presence,generation) VALUES ('first','prompt',1)"
     )
-    runWorkerReportCommand(store.db, { kind: 'recover', now: Date.now() + 86_400_000 })
+    runWorkerReportCommand(store.db, { kind: 'recover', now: Date.parse(started) + 86_400_000 })
     expect(pending()).toEqual([])
   })
 

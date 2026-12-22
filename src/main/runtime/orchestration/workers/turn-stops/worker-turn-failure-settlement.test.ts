@@ -259,7 +259,11 @@ describe('settleFailedWorkerTurn', () => {
       expect(reopened.getDispatchContextById(w.id)?.status).toBe('failed')
       expect(reopened.getUnreadRunMailbox(w.run.id, 20, ['escalation'])).toHaveLength(1)
       expect(
-        await host.workerReports(reopened, { kind: 'scan', lease: 'restart', now: Date.now() })
+        await host.workerReports(reopened, {
+          kind: 'scan',
+          lease: 'restart',
+          now: Number.MAX_SAFE_INTEGER
+        })
       ).toEqual([])
       expect(rig!.starts).toHaveBeenCalledTimes(starts)
     } finally {
