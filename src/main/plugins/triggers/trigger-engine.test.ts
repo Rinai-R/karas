@@ -6,6 +6,7 @@ import { TriggerEngine } from './trigger-engine'
 import { PluginTriggerHost } from './plugin-trigger-host'
 import {
   builtinTriggers,
+  configureTrigger,
   initialCheckpoint,
   pollTrigger,
   triggerDefaults
@@ -33,6 +34,7 @@ afterEach(() => {
 it('keeps pending batches, seen keys, bindings and push cursors on disk across restart, then expires keys', async () => {
   vi.useFakeTimers({ now: 100000 })
   const dir = mkdtempSync(join(tmpdir(), 'trigger-restart-'))
+  const binding = { enabled: true, botId: 'bot', debounceMs: 10000, maxWaitMs: 20000 }
   const delivered: string[][] = []
   const open = () =>
     new TriggerEngine(
@@ -48,10 +50,12 @@ it('keeps pending batches, seen keys, bindings and push cursors on disk across r
   let engine = open()
   try {
     engine.start()
-    await engine.manage({ op: 'configure', id: schedule, patch: { enabled: true, botId: 'bot' } })
+    await engine.manage({ op: 'configure', id: schedule, patch: binding })
     await engine.manage({ op: 'configure', id: shadow, patch: { enabled: true } })
     await engine.push(shadow, feishuShadowEvent('1', 'chat', 'private'), 'C1')
     await engine.manage({ op: 'test', id: schedule, key: 'batch', dryRun: false })
+    await engine.manage({ op: 'configure', id: schedule, patch: { prompt: 'Review again' } })
+    await engine.manage({ op: 'configure', id: schedule, patch: binding })
     engine.close()
     engine = open()
     engine.start()
@@ -61,7 +65,7 @@ it('keeps pending batches, seen keys, bindings and push cursors on disk across r
       cursor: 'C1',
       health: 'shadow'
     })
-    await vi.advanceTimersByTimeAsync(501)
+    vi.setSystemTime(Date.now() + 20001)
     await engine.getHost().flush()
     expect(delivered).toEqual([['test/live/batch/1', 'test/live/batch/2']])
     expect((await engine.manage({ op: 'list' })).history.map((h) => h.status)).toEqual([
@@ -156,34 +160,83 @@ it('enforces trust at registration, router and egress, even on a forged trusted 
   }
 })
 
-it('never redirects an outstanding batch to a new binding, and dry runs cannot dispatch', async () => {
-  vi.useFakeTimers()
-  const dispatched: PluginTriggerEvent[] = []
-  const engine = new TriggerEngine(
-    {
-      onDispatch: (e) => {
-        dispatched.push(e)
-      }
-    },
-    bots
-  )
-  try {
-    engine.start()
-    await engine.manage({ op: 'configure', id: schedule, patch: { enabled: true, botId: 'bot' } })
-    await engine.manage({ op: 'test', id: schedule, dryRun: false })
-    await engine.manage({ op: 'configure', id: schedule, patch: { enabled: false } })
-    await engine.manage({ op: 'test', id: schedule, dryRun: true })
-    await vi.advanceTimersByTimeAsync(500)
-    await engine.getHost().flush()
-    expect(dispatched).toEqual([])
-    expect((await engine.manage({ op: 'list' })).history.map((h) => h.status)).toEqual([
-      'dry-run',
-      'cancelled'
-    ])
-  } finally {
-    engine.close()
+it.each([{ enabled: false }, { botId: 'other' }])(
+  'cancels outstanding work on %o and never dispatches dry runs',
+  async (patch) => {
+    vi.useFakeTimers()
+    const dispatched: PluginTriggerEvent[] = []
+    const engine = new TriggerEngine(
+      {
+        onDispatch: (e) => {
+          dispatched.push(e)
+        }
+      },
+      () => [...bots(), { id: 'other', name: 'Other' }]
+    )
+    try {
+      engine.start()
+      await engine.manage({ op: 'configure', id: schedule, patch: { enabled: true, botId: 'bot' } })
+      await engine.manage({ op: 'test', id: schedule, dryRun: false })
+      await engine.manage({ op: 'configure', id: schedule, patch })
+      await engine.manage({ op: 'test', id: schedule, dryRun: true })
+      await vi.advanceTimersByTimeAsync(500)
+      await engine.getHost().flush()
+      expect(dispatched).toEqual([])
+      expect((await engine.manage({ op: 'list' })).history.map((h) => h.status)).toEqual([
+        'dry-run',
+        'cancelled'
+      ])
+    } finally {
+      engine.close()
+    }
   }
-})
+)
+
+it.each([
+  [2, 300000, 'round limit'],
+  [5, 90000, 'budget exhausted']
+] as const)(
+  'preserves a running loop through retries with %i rounds and %i ms',
+  async (maxRounds, budgetMs, reason) => {
+    const source = builtinTriggers.find((s) => s.id === loop)!
+    const patch = {
+      enabled: true,
+      botId: 'bot',
+      intervalMs: 60000,
+      maxRounds,
+      budgetMs,
+      backoff: 2,
+      debounceMs: 0
+    }
+    let state = initialCheckpoint(source, patch, 0)
+    const rounds: unknown[] = []
+    const signal = new AbortController().signal
+    for (const now of [0, 100, 200, 300, 59999, 60000, 90000]) {
+      if (now > 0 && now <= 300) {
+        state = configureTrigger(
+          source,
+          state,
+          now === 300 ? { prompt: 'Watch again' } : patch,
+          now,
+          false,
+          () => true
+        )
+      }
+      await pollTrigger(source, state, {
+        now: () => now,
+        signal,
+        emit: async (e) => {
+          rounds.push([now, e.payload.round])
+        }
+      })
+    }
+    expect(rounds).toEqual([
+      [0, 1],
+      [60000, 2]
+    ])
+    expect(state).toMatchObject({ health: reason, next: null, config: { enabled: false } })
+  }
+)
 
 it('selects the latest zoned slot only once and skips an interval outside offline grace', async () => {
   const source = builtinTriggers.find((s) => s.id === schedule)!
