@@ -80,6 +80,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       ...MOBILE_WEB_BUNDLE_METHODS
     ]
   }),
+  group(['workerReports.'], async () => (await import('./worker-reports')).WORKER_REPORT_METHODS),
   group(
     ['orchestration.'],
     async () => (await import('./orchestration/orchestration')).ORCHESTRATION_METHODS,
