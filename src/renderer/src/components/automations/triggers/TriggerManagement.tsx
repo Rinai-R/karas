@@ -195,7 +195,7 @@ function TriggerRegistry({
               ariaLabel={hostLabel}
               placeholder={chooseHost}
               size="sm"
-              className="max-w-40"
+              className="w-auto max-w-40"
             />
             <RailPageRefreshButton
               label={t('resourceManager.refresh', 'Refresh')}
