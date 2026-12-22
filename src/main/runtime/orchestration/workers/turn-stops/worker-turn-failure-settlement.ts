@@ -1,8 +1,10 @@
 // A worker turn that ended on a provider failure its own retries could not recover: the attempt is over.
 import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { clearedInto } from '../../addressing/session-lineage/structured-session-lineage'
+import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
+import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { withFailedJournalTurn } from './worker-failure-journal'
 import { buildChatWorkerRequestError } from './chat-worker-error-words'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { OrchestrationError } from '../../orchestration-error'
@@ -18,7 +20,6 @@ import { isWorkerStateIn, SETTLEABLE_WORKER_STATES } from '../reports/worker-rep
 import { describeStop } from './worker-turn-stop-wording'
 import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
 import { stringifyRedactedPayload } from '../../terminal-authority/views/worker-terminal-redaction'
-import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import {
   stopReportId,
   workerTurnStopDispatchId,
@@ -58,36 +59,25 @@ export async function replayWorkerTurnFailure(
   runtime: Pick<OrcaRuntimeService, 'getWorkerTurnStopReportDeps'>
 ): Promise<TurnFailureSettlement> {
   const { dispatchId, remote, from, requestId, sessionId, agent } = observation
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return 'failed'
-  }
-  const result = await host.history({ sessionId, direction: 'tail', limit: 1 })
-  const deps = runtime.getWorkerTurnStopReportDeps()
-  if (!result.ok || deps.getDb() !== db || host !== getStructuredAgentSessionHost()) {
-    return 'failed'
-  }
-  const latest = result.page.latestTurn
-  const record = readStructuredAgentSessionRecord(sessionId)
-  if (!record || latest === undefined) {
-    return 'failed'
-  }
-  if (clearedInto(record) || latest?.itemId !== requestId || latest.turn.outcome !== 'failure') {
-    return 'refused'
-  }
-  const requestError = buildChatWorkerRequestError(
-    { sessionId, id: requestId, agent, outcome: 'failure' },
-    { kind: PROVIDER_TURN_FAILURE_KIND, text: 'The provider failed to complete this turn.' },
-    null
-  )
-  return settleAttempt(
-    db,
-    remote,
-    dispatchId,
-    { from, turnKey: `${sessionId}:${requestId}`, requestError },
-    deps,
-    true
-  )
+  return withFailedJournalTurn(sessionId, requestId, () => {
+    const deps = runtime.getWorkerTurnStopReportDeps()
+    if (deps.getDb() !== db) {
+      return 'failed'
+    }
+    const requestError = buildChatWorkerRequestError(
+      { sessionId, id: requestId, agent, outcome: 'failure' },
+      { kind: PROVIDER_TURN_FAILURE_KIND, text: 'The provider failed to complete this turn.' },
+      null
+    )
+    return settleAttempt(
+      db,
+      remote,
+      dispatchId,
+      { from, turnKey: `${sessionId}:${requestId}`, requestError },
+      deps,
+      observation
+    )
+  })
 }
 
 /** Settles the exact attempt as failed and mails its coordinator in one write, independent of presence. */
@@ -106,13 +96,24 @@ export function settleFailedWorkerTurn(
   )
 }
 
+function matchesSession(
+  { sessionId, from }: WorkerTurnFailureObservation,
+  processIncarnation: string | null
+) {
+  return (
+    isOrcaSessionId(sessionId) &&
+    dispatchAssigneeOrcaSessionId({ handle: from, processIncarnation }) ===
+      canonicalOrcaSessionId(sessionId)
+  )
+}
+
 function settleAttempt(
   db: OrchestrationDb,
   remote: boolean,
   dispatchId: string,
   failure: WorkerTurnFailure,
   deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>,
-  replay = false
+  replay?: WorkerTurnFailureObservation
 ): TurnFailureSettlement {
   const id = turnFailureReportId(dispatchId, failure.turnKey)
   const stop: WorkerTurnStop = {
@@ -124,8 +125,8 @@ function settleAttempt(
   }
   try {
     const settled = remote
-      ? relayRemoteAttempt(db, dispatchId, stop, id)
-      : settleLocalAttempt(db, dispatchId, stop, id, deps)
+      ? relayRemoteAttempt(db, dispatchId, stop, id, replay)
+      : settleLocalAttempt(db, dispatchId, stop, id, deps, replay)
     return settled ? 'settled' : 'refused'
   } catch (error) {
     if (error instanceof SettlementDeferred) {
@@ -144,15 +145,17 @@ function settleLocalAttempt(
   dispatchId: string,
   stop: WorkerTurnStop,
   id: string,
-  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>
+  deps: Pick<WorkerTurnStopReportDeps, 'notify' | 'isChatMailbox' | 'coordinatorApprovals'>,
+  replay?: WorkerTurnFailureObservation
 ): boolean {
   if (db.getMessageById(id)) {
     return true
   }
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.getDispatchContextById(dispatchId, replay?.generation)
   if (
     !dispatch ||
     dispatch.assignee_handle !== stop.from ||
+    (replay && !matchesSession(replay, dispatch.process_incarnation)) ||
     (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
     db.isWorkerStopRequested(dispatchId)
   ) {
@@ -244,15 +247,17 @@ function relayRemoteAttempt(
   db: OrchestrationDb,
   dispatchId: string,
   stop: WorkerTurnStop,
-  id: string
+  id: string,
+  replay?: WorkerTurnFailureObservation
 ): boolean {
   if (hasRelayedWorkerReport(db, dispatchId, id)) {
     return true
   }
-  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  const attachment = db.getRemoteDispatchAttachment(dispatchId, replay?.generation)
   if (
     !attachment ||
     attachment.terminal_handle !== stop.from ||
+    (replay && !matchesSession(replay, attachment.process_incarnation)) ||
     !isWorkerStateIn(SETTLEABLE_WORKER_STATES, attachment.state) ||
     db.isWorkerStopRequested(dispatchId)
   ) {

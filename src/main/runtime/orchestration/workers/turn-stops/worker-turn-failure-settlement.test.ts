@@ -230,50 +230,80 @@ async function startChat(
 }
 
 describe('settleFailedWorkerTurn', () => {
-  it('replays an uncommitted failure from the original journal after reopening the database', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'failed-observation-'))
-    const path = join(dir, 'work.sqlite')
-    const client = inProcessBotsDbWorkerClient()
-    try {
-      const w = await startChat(false, undefined, path)
-      const starts = rig!.starts.mock.calls.length
-      const host = {
-        workerReports: workerReportClient(client),
-        getWorkerTurnStopReportDeps: () => ({ ...w.deps, getDb: () => db ?? null }),
-        notifyMessageArrived: (handle: string) => w.deps.notify(handle, 'escalation')
-      }
-      startWorkerReportRecovery(host, w.d, () => db === w.d)
-      w.deps.persistTurnFailure.mockImplementation(persistTurnFailure)
-      vi.spyOn(w.d, 'insertMessage').mockImplementationOnce(() => {
-        throw new Error('mail unavailable')
-      })
-      await w.failTurn('providerResponseFailed')
-      expect(await w.mail()).toEqual([])
-      w.d.close()
-      closeBotsDbStores()
-      db = new OrchestrationDb(path)
-      const reopened = db
-      const recover = () => recoverWorkerReports(host, reopened, () => db === reopened)
-      await recover()
-      await recover()
-      expect(reopened.getDispatchContextById(w.id)?.status).toBe('failed')
-      expect(reopened.getUnreadRunMailbox(w.run.id, 20, ['escalation'])).toHaveLength(1)
-      expect(
-        await host.workerReports(reopened, {
-          kind: 'scan',
-          lease: 'restart',
-          now: Number.MAX_SAFE_INTEGER
+  it.each(['unchanged', 'next turn', 'new generation', 'journal only', 'rebound'])(
+    'replays only a current failure after restart with %s',
+    async (race) => {
+      const dir = mkdtempSync(join(tmpdir(), 'failed-observation-'))
+      const path = join(dir, 'work.sqlite')
+      const client = inProcessBotsDbWorkerClient()
+      try {
+        const w = await startChat(false, undefined, path)
+        const starts = rig!.starts.mock.calls.length
+        const host = {
+          workerReports: workerReportClient(client),
+          getWorkerTurnStopReportDeps: () => ({ ...w.deps, getDb: () => db ?? null }),
+          notifyMessageArrived: (handle: string) => w.deps.notify(handle, 'escalation')
+        }
+        startWorkerReportRecovery(host, w.d, () => db === w.d)
+        w.deps.persistTurnFailure.mockImplementation(persistTurnFailure)
+        vi.spyOn(w.d, 'insertMessage').mockImplementationOnce(() => {
+          throw new Error('mail unavailable')
         })
-      ).toEqual([])
-      expect(rig!.starts).toHaveBeenCalledTimes(starts)
-    } finally {
-      client.dispose()
-      closeBotsDbStores()
-      db?.close()
-      db = undefined
-      rmSync(dir, { recursive: true, force: true })
+        await w.failTurn('providerResponseFailed')
+        expect(await w.mail()).toEqual([])
+        w.d.close()
+        closeBotsDbStores()
+        db = new OrchestrationDb(path)
+        const reopened = db
+        const recover = () => recoverWorkerReports(host, reopened, () => db === reopened)
+        if (race !== 'unchanged') {
+          const history = rig!.host.history
+          vi.spyOn(rig!.host, 'history').mockImplementationOnce(async (input) => {
+            const snapshot = await history(input)
+            if (race === 'rebound') {
+              reopened.db
+                .prepare("UPDATE dispatch_contexts SET process_incarnation='different' WHERE id=?")
+                .run(w.id)
+              return snapshot
+            }
+            if (race !== 'new generation') {
+              lane!.apply([{ type: 'turn.open', turn: 'next', at: NOW }])
+              await w.sink.written?.()
+            }
+            if (race !== 'journal only') {
+              observeChatWorkerWorking(SESSION, host.getWorkerTurnStopReportDeps())
+              expect(readWorkerPresence(reopened, w.id)?.generation).toBe(1)
+            }
+            return snapshot
+          })
+          await recover()
+          await recover()
+          expect(reopened.getDispatchContextById(w.id)?.status).toBe('dispatched')
+          expect(reopened.getUnreadRunMailbox(w.run.id, 20, ['escalation'])).toEqual([])
+          expect(rig!.starts).toHaveBeenCalledTimes(starts)
+          return
+        }
+        await recover()
+        await recover()
+        expect(reopened.getDispatchContextById(w.id)?.status).toBe('failed')
+        expect(reopened.getUnreadRunMailbox(w.run.id, 20, ['escalation'])).toHaveLength(1)
+        expect(
+          await host.workerReports(reopened, {
+            kind: 'scan',
+            lease: 'restart',
+            now: Number.MAX_SAFE_INTEGER
+          })
+        ).toEqual([])
+        expect(rig!.starts).toHaveBeenCalledTimes(starts)
+      } finally {
+        client.dispose()
+        closeBotsDbStores()
+        db?.close()
+        db = undefined
+        rmSync(dir, { recursive: true, force: true })
+      }
     }
-  })
+  )
   it('recovers the same attempt after the failure mail transaction rolls back', async () => {
     const w = await startChat()
     const starts = rig!.starts.mock.calls.length
