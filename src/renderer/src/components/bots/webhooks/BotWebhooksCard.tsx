@@ -17,13 +17,17 @@ import { askBotInChat } from './ask-bot-in-chat'
 import { useBotWebhooks, WEBHOOK_AGO_TICK_MS } from './use-webhook-data'
 import { webhookSetUpDraft } from './use-webhooks-connector'
 import { WebhookHookRow } from './WebhookHookRow'
+import { webhookStateStatus } from './webhook-copy'
 import { signedOutConnectorFace } from '../orca-cloud-sign-in'
 import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
 
 function rowFace(
   hooks: readonly WebhookSummary[],
   now: number
-): { description: string; status: { label: string; tone: IntegrationCardStatusTone } } {
+): {
+  description: string
+  status: { label: string; tone: IntegrationCardStatusTone; listOnly?: boolean }
+} {
   const lastAt = Math.max(0, ...hooks.map((hook) => hook.lastCall?.at ?? 0))
   const count = translate('bots.webhooks.hookCount', '{{count}} hooks', {
     count: hooks.length,
@@ -33,6 +37,17 @@ function rowFace(
     lastAt > 0
       ? `${count} · ${translate('bots.webhooks.lastCallLower', 'last call {{ago}}', { ago: formatUiRelativeTime(lastAt - now) })}`
       : `${count} · ${translate('bots.webhooks.noCallsLower', 'no calls yet')}`
+  if (hooks.length === 1) {
+    const hook = hooks[0]
+    const status = webhookStateStatus(hook)
+    const automation = translate('bots.webhooks.automationSwitch', 'Automation · {{name}}', {
+      name: hook.automationName
+    })
+    return {
+      description,
+      status: { ...status, label: `${status.label} · ${automation}`, listOnly: true }
+    }
+  }
   if (hooks.every((hook) => hook.state === 'paused')) {
     return {
       description,
@@ -74,13 +89,13 @@ export function BotWebhooksCard({
         })
       }
     : rowFace(hooks, now)
-  return (
+  const renderCard = (rows: React.ReactNode, control?: React.ReactNode) => (
     <BotConnectorRowFrame
       icon={<Webhook className="size-4" />}
       name={title ?? t('bots.webhooks.name', 'Webhooks')}
       description={face.description}
       status={face.status}
-      // Hooks are paused and deleted one by one inside, so the menu stays empty.
+      listControl={control}
       actions={{}}
     >
       <BotConnectorSection title={t('bots.webhooks.howToCall', 'How to call')}>
@@ -104,17 +119,15 @@ export function BotWebhooksCard({
           </Button>
         }
       >
-        {hooks.map((hook) => (
-          <WebhookHookRow
-            key={hook.hookId}
-            target={botTarget(bot)}
-            summary={hook}
-            refreshError={read.refreshError}
-            bot={bot}
-            defaultOpen={hooks.length === 1}
-          />
-        ))}
+        {rows}
       </BotConnectorSection>
     </BotConnectorRowFrame>
+  )
+  // A single hook shares its action and pending state with the connector list shortcut.
+  const props = { target: botTarget(bot), refreshError: read.refreshError, bot }
+  return hooks.length === 1 ? (
+    <WebhookHookRow key={hooks[0].hookId} {...props} summary={hooks[0]} renderSingle={renderCard} />
+  ) : (
+    renderCard(hooks.map((hook) => <WebhookHookRow key={hook.hookId} {...props} summary={hook} />))
   )
 }

@@ -21,6 +21,7 @@ import { usePluginMarketplaceLifecycle } from '../state/use-plugin-marketplace-l
 import { usePluginPageNavigation } from '../state/use-plugin-page-navigation'
 import { usePluginReviewQueue } from '../state/use-plugin-review-queue'
 import { usePluginSettingsWrites } from '../state/use-plugin-settings-writes'
+import { toggleInstalledPlugin } from '../state/toggle-installed-plugin'
 import { isPluginEnabled } from '../presentation/plugin-status-presentation'
 import { applyPluginThemesNow } from '../state/plugin-theme-apply'
 import { PluginsSectionFrame } from './PluginsSectionFrame'
@@ -250,23 +251,23 @@ export function PluginsSettingsSection({
     const enabled = isPluginEnabled(plugin)
     setBusyPluginKeys((current) => new Set(current).add(plugin.pluginKey))
     try {
-      const nextEnabled = !enabled
-      const nextPlugins = await window.api.plugins.setEnabled({
-        pluginKey: plugin.pluginKey,
-        enabled: nextEnabled
+      await toggleInstalledPlugin(plugin, applyCompletedMutation, (key) => {
+        if (mountedRef.current) {
+          review.show(key)
+        }
       })
-      applyCompletedMutation(nextPlugins)
-      // Why: enabling never grants consent, so a plugin that was never approved comes back
-      // pending; open its review instead of silently flipping the row back to "Needs review".
-      const next = nextPlugins.find((entry) => entry.pluginKey === plugin.pluginKey)
-      if (nextEnabled && next?.status === 'pending' && mountedRef.current) {
-        review.show(plugin.pluginKey)
-      } else if (nextEnabled) {
-        void applyPluginThemesNow(plugin.pluginKey).catch(() => false)
-      }
     } catch (cause) {
       if (mountedRef.current) {
-        setPluginListError(cause)
+        const name = plugin.name ?? plugin.pluginKey
+        toast.error(
+          errorMessage(
+            cause,
+            enabled
+              ? t('plugins.disableFailed', 'Couldn’t disable {{name}}.', { name })
+              : t('plugins.enableFailed', 'Couldn’t enable {{name}}.', { name })
+          )
+        )
+        await loadPluginList(window.api.plugins.list())
       }
     } finally {
       clearBusy(plugin.pluginKey)

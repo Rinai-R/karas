@@ -5,6 +5,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { PluginCatalogLayout, type PluginCatalogFilter } from './PluginCatalogLayout'
 import { PluginListGroup } from './PluginListGroup'
+import { InstalledPluginList } from './InstalledPluginList'
 import { matchesPluginSearch, type PluginListEntry } from './plugin-list-entries'
 import { usePluginManagerEntries } from './use-plugin-manager-entries'
 import type { InstalledRowHandlers } from './PluginManagerRows'
@@ -18,7 +19,6 @@ import { usePluginInstallAction } from '../state/use-plugin-install-action'
 import { usePluginUpdateDialog } from '../state/use-plugin-update-dialog'
 import { PluginCatalogHighlights } from '../catalog/PluginCatalogHighlights'
 import {
-  CatalogCard,
   CatalogNotice,
   PluginCardSkeletons,
   PluginCatalogGroups,
@@ -222,37 +222,23 @@ export function PluginManager({
         />
       }
     />
-  ) : filter === 'all' ? (
-    uncataloged.length > 0 ? (
-      <PluginListGroup
-        layout="grid"
-        title={installedTitle}
-        detail={
-          // Why: with no catalog loaded every installed plugin lands here, listed or not.
-          catalog.sources.length > 0
-            ? t('auto.components.settings.PluginManager.notFromCatalog', 'not from a catalog')
-            : undefined
-        }
-      >
-        {uncataloged.map((entry) => (
-          <CatalogCard key={entry.pluginKey} entry={entry} handlers={cardHandlers} />
-        ))}
-      </PluginListGroup>
-    ) : null
   ) : (
-    <PluginListGroup
-      layout="grid"
-      title={
+    <InstalledPluginList
+      entries={filter === 'all' ? uncataloged : visibleInstalled}
+      label={
         filter === 'updates'
           ? t('auto.components.settings.PluginManager.updatesTitle', 'Updates')
           : installedTitle
       }
-      showHeading={false}
-    >
-      {visibleInstalled.map((entry) => (
-        <CatalogCard key={entry.pluginKey} entry={entry} handlers={cardHandlers} />
-      ))}
-    </PluginListGroup>
+      showHeading={filter === 'all'}
+      description={
+        filter === 'all' && catalog.sources.length > 0
+          ? t('auto.components.settings.PluginManager.notFromCatalog', 'not from a catalog')
+          : undefined
+      }
+      handlers={rowHandlers}
+      busyPluginKeys={busyPluginKeys}
+    />
   )
 
   const openedEntry = openKey

@@ -257,6 +257,8 @@ export type BotConnectorRowFrameProps = {
   notice?: React.ReactNode
   /** Between the status and the chevron. */
   trailing?: React.ReactNode
+  /** A list shortcut for an action the connector's detail page already exposes. */
+  listControl?: React.ReactNode
   actions?: BotConnectorActions
   /** A popover a menu item opens, anchored to ⋯. */
   menuPopover?: BotConnectorMenuPopover

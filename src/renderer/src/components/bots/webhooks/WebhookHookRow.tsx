@@ -1,6 +1,7 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
@@ -10,7 +11,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
 import { ConnectorStatus } from '../BotConnectorRow'
 import { askBotInChat } from './ask-bot-in-chat'
-import { useWebhookActions } from './use-webhook-actions'
+import { useWebhookActions, type WebhookActions } from './use-webhook-actions'
+import { useOrcaCloudSignedOut } from '../orca-cloud-signed-out'
 import { WEBHOOK_AGO_TICK_MS } from './use-webhook-data'
 import { useWebhookKeyScope } from './use-webhook-key'
 import type { WebhookErrorCode } from './webhook-host-client'
@@ -36,26 +38,69 @@ function hookCaption(summary: WebhookSummary, now: number): string {
   return `${webhookResultsTo(summary.resultsTo)} · ${lastCall}`
 }
 
+type HookProps = {
+  target: RuntimeClientTarget
+  summary: WebhookSummary
+  refreshError: WebhookErrorCode | null
+  bot: Bot
+}
+
+function WebhookPauseSwitch({
+  target,
+  summary,
+  refreshError,
+  bot,
+  actions
+}: HookProps & { actions: WebhookActions }): React.JSX.Element | null {
+  const t = useTranslate()
+  const signedOut = useOrcaCloudSignedOut(bot.hostId)
+  const { ready } = webhookHostState(summary, refreshError, bot.name, target)
+  if (summary.state !== 'live' && summary.state !== 'paused') {
+    return null
+  }
+  return (
+    <Switch
+      aria-label={t('bots.webhooks.automationSwitch', 'Automation · {{name}}', {
+        name: summary.automationName
+      })}
+      checked={summary.state === 'live'}
+      disabled={!ready || signedOut}
+      aria-disabled={actions.busy || !ready || signedOut}
+      pending={actions.busy ? 'saving' : undefined}
+      onCheckedChange={(next) => {
+        if (!actions.busy) {
+          actions.setPaused(!next)
+        }
+      }}
+    />
+  )
+}
+
 /** One hook in the Webhooks row: its URL, checks, filters, recent calls and actions. */
 export function WebhookHookRow({
   target,
   summary,
   refreshError,
   bot,
-  defaultOpen
-}: {
-  target: RuntimeClientTarget
-  summary: WebhookSummary
-  /** Set when the latest read failed and this summary is the last good one. */
-  refreshError: WebhookErrorCode | null
-  bot: Bot
-  defaultOpen: boolean
+  renderSingle
+}: HookProps & {
+  renderSingle?: (row: React.ReactNode, control: React.ReactNode) => React.JSX.Element
 }): React.JSX.Element {
-  const [open, setOpen] = useState(defaultOpen)
+  const [open, setOpen] = useState(Boolean(renderSingle))
   const panelId = useId()
   const now = useNow(WEBHOOK_AGO_TICK_MS)
   const status = webhookStateStatus(summary)
-  return (
+  const actions = useWebhookActions(target, summary, bot.name)
+  const control = (
+    <WebhookPauseSwitch
+      target={target}
+      summary={summary}
+      bot={bot}
+      refreshError={refreshError}
+      actions={actions}
+    />
+  )
+  const row = (
     <div
       data-state={open ? 'open' : 'closed'}
       className="group/hook border-t border-border first:border-t-0"
@@ -74,36 +119,39 @@ export function WebhookHookRow({
           <p className="truncate text-xs text-muted-foreground">{hookCaption(summary, now)}</p>
         </div>
         <ConnectorStatus label={status.label} tone={status.tone} checking={false} />
+        {control}
         <ChevronDown
           className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]/hook:rotate-180"
           aria-hidden
         />
       </div>
-      {open ? (
-        <div id={panelId} className="pb-3">
-          <HookDetail target={target} summary={summary} refreshError={refreshError} bot={bot} />
-        </div>
-      ) : null}
+      <div id={panelId} hidden={!open} className="pb-3">
+        {open ? (
+          <HookDetail
+            target={target}
+            summary={summary}
+            refreshError={refreshError}
+            bot={bot}
+            actions={actions}
+          />
+        ) : null}
+      </div>
     </div>
   )
+  return renderSingle ? renderSingle(row, control) : row
 }
 
 function HookDetail({
   target,
   summary,
   refreshError,
-  bot
-}: {
-  target: RuntimeClientTarget
-  summary: WebhookSummary
-  refreshError: WebhookErrorCode | null
-  bot: Bot
-}): React.JSX.Element {
+  bot,
+  actions
+}: HookProps & { actions: WebhookActions }): React.JSX.Element {
   const t = useTranslate()
   const [secretOpen, setSecretOpen] = useState(false)
   const [rotateOpen, setRotateOpen] = useState(false)
   const keyScope = useWebhookKeyScope(target, summary)
-  const actions = useWebhookActions(target, summary, bot.name)
   const { ready: hostReady, line: hostLine } = webhookHostState(
     summary,
     refreshError,
@@ -195,16 +243,16 @@ function HookDetail({
         <Button variant="ghost" size="xs" disabled={!hostReady} onClick={() => setRotateOpen(true)}>
           {t('bots.webhooks.rotate.open', 'Rotate key…')}
         </Button>
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={!hostReady || actions.busy || summary.state === 'orphaned'}
-          onClick={() => actions.setPaused(summary.state !== 'paused')}
-        >
-          {summary.state === 'paused'
-            ? t('bots.webhooks.resume', 'Resume')
-            : t('bots.webhooks.pause', 'Pause')}
-        </Button>
+        {summary.state === 'pending' ? (
+          <Button
+            variant="ghost"
+            size="xs"
+            disabled={!hostReady || actions.busy}
+            onClick={() => actions.setPaused(true)}
+          >
+            {t('bots.webhooks.pause', 'Pause')}
+          </Button>
+        ) : null}
         <span className="-mr-1.5 ml-auto">
           <Button
             variant="ghost"

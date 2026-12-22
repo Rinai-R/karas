@@ -186,6 +186,7 @@ export function BotConnectorPageRow({
             <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
           ) : null}
           {props.trailing}
+          {props.listControl}
           <ChevronRight
             aria-hidden
             className={cn(

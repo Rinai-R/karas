@@ -84,6 +84,7 @@ function BotConnectorFoldRow(props: BotConnectorRowFrameProps): React.JSX.Elemen
         {props.notice}
         <RowFixOrStatus props={props} onOpen={() => setOpen(true)} fallbackFocusRef={rowButton} />
         {props.trailing}
+        {props.listControl}
         {actions ? (
           <BotConnectorMenu
             name={typeof name === 'string' ? name : botConnectorTitleText(name)}

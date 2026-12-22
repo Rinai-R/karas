@@ -1,6 +1,16 @@
+import type { BotRef } from '@/lib/bot-hosts'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+
 export const BOTS_SETTINGS_SECTION_ID = 'bots'
 
 const BOT_SECTION_PREFIX = 'bot-'
+
+/** Preserve local deep links and distinguish copies on other computers. */
+export function botSettingsTargetId(bot: BotRef): string {
+  return bot.hostId === LOCAL_EXECUTION_HOST_ID
+    ? bot.id
+    : `${encodeURIComponent(bot.hostId)}:${bot.id}`
+}
 
 export function botSettingsSectionId(botId: string): string {
   return `${BOT_SECTION_PREFIX}${botId}`

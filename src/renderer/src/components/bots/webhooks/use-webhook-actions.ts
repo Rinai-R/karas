@@ -26,12 +26,19 @@ export function useWebhookActions(
   const [busy, setBusy] = useState(false)
   const { hookId } = summary
 
-  const run = async (call: () => Promise<unknown>, done: string): Promise<void> => {
+  const run = async <T>(
+    call: () => Promise<T>,
+    done: string | ((result: T) => void)
+  ): Promise<void> => {
     setBusy(true)
     try {
-      await call()
+      const result = await call()
       notifyWebhooksChanged()
-      toast.success(done)
+      if (typeof done === 'string') {
+        toast.success(done)
+      } else {
+        done(result)
+      }
     } catch (error) {
       toast.error(webhookErrorMessage(webhookErrorCode(error), botName, target))
     } finally {
@@ -53,9 +60,22 @@ export function useWebhookActions(
     setPaused: (paused) =>
       void run(
         () => callWebhookHost(target, 'webhooks.pause', { hookId, paused }),
-        paused
-          ? t('bots.webhooks.paused', 'Webhook paused')
-          : t('bots.webhooks.resumed', 'Webhook resumed')
+        (result) => {
+          if (result.pending) {
+            toast.info(
+              t(
+                'bots.webhooks.changePending',
+                'Waiting for the cloud to confirm the webhook change.'
+              )
+            )
+          } else {
+            toast.success(
+              result.paused
+                ? t('bots.webhooks.paused', 'Webhook paused')
+                : t('bots.webhooks.resumed', 'Webhook resumed')
+            )
+          }
+        }
       ),
     remove: () =>
       void confirm({
