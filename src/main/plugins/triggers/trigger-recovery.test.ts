@@ -27,6 +27,104 @@ function profile() {
   }
 }
 
+it.each([
+  ['fresh', 'alpha', 'beta'],
+  ['fresh', 'beta', 'alpha'],
+  ['legacy', 'alpha', 'beta'],
+  ['legacy', 'beta', 'alpha'],
+  ['paused', 'alpha', 'beta']
+])('keeps the incumbent at capacity (%s, %s before %s)', async (kind, first, second) => {
+  const db = profile()
+  let engine = db.engine
+  const register = (name: string) => engine.registerPlugin(name, '1', [watch])
+  const create = async (templateId: string, enabled = false) =>
+    (await engine.manage({ op: 'create', templateId, patch: { enabled } })).createdId!
+  const enabled = kind !== 'paused'
+  try {
+    let alpha = 'alpha/watch'
+    let beta = 'beta/watch'
+    if (kind === 'legacy') {
+      for (const id of [alpha, beta]) {
+        const state = initialCheckpoint(watch, { enabled: id === beta }, 0)
+        await engine.getHost().journal.call('save', id, { ...state, cursor: id })
+      }
+      engine = db.restart()
+      register('beta')
+    } else {
+      const uninstall = register('alpha')
+      alpha = await create('alpha:watch')
+      uninstall()
+    }
+    const schedule = await create('builtin:schedule')
+    for (let i = 1; i < 27; i++) {
+      await create('builtin:schedule')
+    }
+    if (kind !== 'legacy') {
+      register('beta')
+      beta = await create('beta:watch', enabled)
+    }
+    register('alpha')
+    const check = async (waiting: boolean) => {
+      const { sources } = await engine.manage({ op: 'list' })
+      const saved = await engine.getHost().journal.call('checkpoints')
+      expect.soft(saved.get(beta)?.config.enabled).toBe(enabled)
+      expect
+        .soft(sources.find((s) => s.id === beta))
+        .toMatchObject({ enabled, health: enabled ? 'shadow' : 'disabled' })
+      expect
+        .soft(sources.find((s) => s.id === alpha))
+        .toMatchObject({ enabled: false, health: waiting ? 'plugin unavailable' : 'disabled' })
+      expect(sources.filter((s) => s.health !== 'plugin unavailable')).toHaveLength(32)
+      if (kind === 'legacy') {
+        expect(engine.checkpoint(beta)?.cursor).toBe(beta)
+        expect(engine.checkpoint(alpha)?.cursor).toBe(alpha)
+      }
+    }
+    await check(true)
+    engine = db.restart()
+    register(first)
+    await engine.getHost().journal.call('checkpoints')
+    register(second)
+    engine.setPluginDiscovery(Promise.resolve())
+    await check(true)
+    await engine.manage({ op: 'delete', id: schedule })
+    await check(false)
+  } finally {
+    db.close()
+  }
+})
+
+it('preserves enabled legacy overflow until a slot opens and keeps the promotion on restart', async () => {
+  const db = profile()
+  try {
+    const state = initialCheckpoint(watch, { enabled: true }, 0)
+    const names = Array.from({ length: 29 }, (_, index) => `forge${index}`)
+    for (const name of names) {
+      await db.engine.getHost().journal.call('save', `${name}/watch`, state)
+    }
+    let engine = db.restart()
+    const discover = async () => {
+      for (const name of names) {
+        engine.registerPlugin(name, '1', [watch])
+      }
+      engine.setPluginDiscovery(Promise.resolve())
+      return (await engine.manage({ op: 'list' })).sources
+    }
+    const rows = await discover()
+    const waiting = rows.find((s) => s.health === 'plugin unavailable')!
+    const active = rows.filter((s) => s.enabled)
+    expect(active).toHaveLength(28)
+    const disk = await engine.getHost().journal.call('checkpoints')
+    expect(disk.get(waiting.id)?.config.enabled).toBe(true)
+    await engine.manage({ op: 'delete', id: active[0].id })
+    expect(engine.checkpoint(waiting.id)?.config.enabled).toBe(true)
+    engine = db.restart()
+    expect((await discover()).find((s) => s.id === waiting.id)?.enabled).toBe(true)
+  } finally {
+    db.close()
+  }
+})
+
 it('rejects PR watches on plugin loops at creation and edit', async () => {
   const engine = new TriggerEngine({}, () => [])
   try {
