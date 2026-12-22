@@ -132,6 +132,40 @@ export function initialCheckpoint(
   }
 }
 
+export function configureTrigger(
+  source: PluginTriggerContribution,
+  state: TriggerCheckpoint,
+  patch: TriggerPatch,
+  now: number,
+  hasPull: boolean,
+  knownBot: (id: string) => boolean
+): TriggerCheckpoint {
+  const config = { ...state.config, ...patch }
+  if ((patch.botId || config.enabled) && config.botId && !knownBot(config.botId)) {
+    throw new Error('Unknown Bot')
+  }
+  if (!source.defaultTrusted && config.botId) {
+    throw new Error('Shadow sources cannot bind a Bot')
+  }
+  if (patch.intervalMs !== undefined && patch.cron === undefined && source.mode === 'schedule') {
+    config.cron = null
+  }
+  if (
+    config.enabled &&
+    source.mode === 'stream' &&
+    source.transport === 'pull' &&
+    source.id !== 'builtin:github-stream' &&
+    !hasPull
+  ) {
+    throw new Error('No pull driver registered for this source')
+  }
+  const changed = initialCheckpoint(source, config, now)
+  if (source.mode === 'stream' && config.repository === state.config.repository) {
+    changed.cursor = state.cursor
+  }
+  return changed
+}
+
 export function stopLoop(state: TriggerCheckpoint, reason: string): void {
   state.config.enabled = false
   state.next = null

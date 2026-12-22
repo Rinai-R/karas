@@ -391,7 +391,7 @@ describe('runOnceDue expiry without a deadline', () => {
       }
       await runDueAutomations(pass)
       expect(dispatched).toHaveLength(0)
-      expect(triggers.journal.history()[0]).toMatchObject({
+      expect((await triggers.journal.call('activity')).history[0]).toMatchObject({
         source: 'builtin:loop',
         status: 'blocked'
       })

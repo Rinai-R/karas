@@ -37,7 +37,6 @@ export class HeadlessPluginTriggerService {
       this.ownsHost = false
     } else {
       this.host = new PluginTriggerHost({
-        db: options.db,
         dbPath: options.dbPath,
         onDispatch: options.onDispatch,
         now: options.now

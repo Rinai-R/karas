@@ -28,7 +28,7 @@ async function deliverItem(
     return
   }
   await runtimeBotChats(runtime).withChat(target, 'owner', async (sessionId) => {
-    const state = engine.getHost().journal.load(first.source)
+    const state = engine.checkpoint(first.source)
     if (
       !engine.isRunning() ||
       state?.config.botId !== target ||

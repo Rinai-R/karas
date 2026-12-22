@@ -62,6 +62,7 @@ it('keeps pending batches, seen keys, bindings and push cursors on disk across r
       health: 'shadow'
     })
     await vi.advanceTimersByTimeAsync(501)
+    await engine.getHost().flush()
     expect(delivered).toEqual([['test/live/batch/1', 'test/live/batch/2']])
     expect((await engine.manage({ op: 'list' })).history.map((h) => h.status)).toEqual([
       'delivered',
@@ -93,12 +94,14 @@ it('slides the quiet window independently per conversation and caps it at maxWai
     await vi.advanceTimersByTimeAsync(80)
     await add('c')
     await vi.advanceTimersByTimeAsync(80)
+    await host.flush()
     expect(sent).toEqual([['b']])
     await add('d')
     await vi.advanceTimersByTimeAsync(89)
     await add('e')
     expect(sent).toHaveLength(1)
     await vi.advanceTimersByTimeAsync(1)
+    await host.flush()
     expect(sent[1]).toEqual(['a', 'c', 'd', 'e'])
   } finally {
     host.close()
@@ -145,6 +148,7 @@ it('enforces trust at registration, router and egress, even on a forged trusted 
       await engine.checkEgress({ kind: 'bot.item', target: 'bot', trusted: false, payload: {} })
     ).toMatchObject({ allow: false })
     await vi.advanceTimersByTimeAsync(500)
+    await engine.getHost().flush()
     expect(sent).toEqual([])
     expect((await engine.manage({ op: 'list' })).history[0]?.status).toBe('shadow')
   } finally {
@@ -170,6 +174,7 @@ it('never redirects an outstanding batch to a new binding, and dry runs cannot d
     await engine.manage({ op: 'configure', id: schedule, patch: { enabled: false } })
     await engine.manage({ op: 'test', id: schedule, dryRun: true })
     await vi.advanceTimersByTimeAsync(500)
+    await engine.getHost().flush()
     expect(dispatched).toEqual([])
     expect((await engine.manage({ op: 'list' })).history.map((h) => h.status)).toEqual([
       'dry-run',

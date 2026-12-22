@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { injectTestEvents } from './trigger-test-events'
 import type {
   TriggerRequest,
   TriggerSnapshot,
@@ -13,6 +13,7 @@ import { HeadlessPluginTriggerService } from './headless-plugin-trigger-service'
 import type { PluginTriggerHostOptions } from './plugin-trigger-host'
 import {
   advanceLoop,
+  configureTrigger,
   builtinTriggers,
   initialCheckpoint,
   pollTrigger,
@@ -20,7 +21,6 @@ import {
   type TriggerPoll
 } from './trigger-scheduler'
 import type { TriggerCheckpoint } from './trigger-journal'
-import { feishuShadowEvent } from './trigger-streams'
 
 type Driver = Pick<TriggerPoll, 'pull' | 'condition'>
 type Registration = {
@@ -35,6 +35,8 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
   private readonly registry = new Map<string, Registration>()
   private readonly clock: () => number
   private readonly journal = this.getHost().journal
+  private restored?: Map<string, TriggerCheckpoint>
+  private readonly ready: Promise<void>
 
   constructor(
     options: PluginTriggerHostOptions,
@@ -42,6 +44,18 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
   ) {
     super({ ...options, requireRegisteredSources: true })
     this.clock = options.now ?? Date.now
+    this.ready = this.journal.call('checkpoints').then((saved) => {
+      this.restored = saved
+      for (const entry of this.registry.values()) {
+        entry.state = saved.get(entry.source.id) ?? entry.state
+        this.arm(entry)
+      }
+    })
+    void this.ready.catch((error: unknown) => {
+      if (this.isRunning()) {
+        console.error('[triggers] recovery failed', error)
+      }
+    })
     for (const source of builtinTriggers) {
       this.install(source, {})
     }
@@ -62,6 +76,10 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
         ? { allow: true }
         : { allow: false, reason: 'Only trusted delivery to a known Bot is permitted' }
     )
+  }
+
+  checkpoint(id: string): TriggerCheckpoint | undefined {
+    return this.registry.get(id)?.state
   }
 
   override start(): void {
@@ -97,7 +115,7 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
 
   private install(source: PluginTriggerContribution, driver: Driver): () => void {
     const state =
-      this.journal.load(source.id) ??
+      this.restored?.get(source.id) ??
       initialCheckpoint(source, triggerDefaults(source), this.clock())
     const remove = this.registerTriggerSource(source)
     const entry = { source, state, driver, controller: new AbortController() }
@@ -109,7 +127,10 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
       }
       this.cancel(entry)
       this.registry.delete(source.id)
-      this.journal.cancel(source.id)
+      this.restored?.set(source.id, entry.state)
+      void this.journal
+        .call('cancel', source.id)
+        .catch((error: unknown) => console.warn('[triggers] cancel failed', error))
       remove()
     }
   }
@@ -120,7 +141,7 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
   }
 
   private arm(entry: Registration): void {
-    if (!this.isRunning() || !entry.state.config.enabled) {
+    if (!this.restored || !this.isRunning() || !entry.state.config.enabled) {
       return
     }
     if (entry.controller.signal.aborted) {
@@ -176,8 +197,10 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
     if (signal.aborted) {
       return
     }
-    this.journal.save(source.id, state)
-    this.arm(entry)
+    await this.journal.call('save', source.id, state)
+    if (!signal.aborted) {
+      this.arm(entry)
+    }
   }
 
   private submit(entry: Registration, event: PluginTriggerEvent, dryRun: boolean) {
@@ -201,6 +224,7 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
   }
 
   async push(id: string, event: PluginTriggerEvent, cursor?: string) {
+    await this.ready
     const entry = this.registry.get(id)
     if (
       !entry ||
@@ -215,79 +239,39 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
     const result = await this.submit(entry, { ...event, source: id, trusted: false }, false)
     if (cursor !== undefined && (result.accepted || result.duplicate) && !signal.aborted) {
       entry.state.cursor = cursor
-      this.journal.save(id, entry.state)
+      await this.journal.call('save', id, entry.state)
     }
     return result
   }
 
-  private configure(entry: Registration, patch: TriggerPatch): void {
+  private async configure(entry: Registration, patch: TriggerPatch): Promise<void> {
     const { source, state } = entry
-    const config = { ...state.config, ...patch }
-    if (
-      (patch.botId || config.enabled) &&
-      config.botId &&
-      !this.bots().some(({ id }) => id === config.botId)
-    ) {
-      throw new Error('Unknown Bot')
-    }
-    if (!source.defaultTrusted && config.botId) {
-      throw new Error('Shadow sources cannot bind a Bot')
-    }
-    if (patch.intervalMs !== undefined && patch.cron === undefined && source.mode === 'schedule') {
-      config.cron = null
-    }
-    if (
-      config.enabled &&
-      source.mode === 'stream' &&
-      source.transport === 'pull' &&
-      source.id !== 'builtin:github-stream' &&
-      !entry.driver.pull
-    ) {
-      throw new Error('No pull driver registered for this source')
-    }
-    const changed = initialCheckpoint(source, config, this.clock())
-    if (source.mode === 'stream' && config.repository === state.config.repository) {
-      changed.cursor = state.cursor
-    }
-    this.journal.save(source.id, changed)
+    const changed = configureTrigger(
+      source,
+      state,
+      patch,
+      this.clock(),
+      !!entry.driver.pull,
+      (botId) => this.bots().some(({ id }) => id === botId)
+    )
     this.cancel(entry)
-    this.journal.cancel(source.id)
     entry.state = changed
-    this.arm(entry)
-  }
-
-  private async test(
-    entry: Registration,
-    dryRun: boolean,
-    key: string = randomUUID()
-  ): Promise<string> {
-    const { source } = entry
-    const convKey = `test/${dryRun ? 'preview' : 'live'}/${key}`
-    let accepted = 0
-    for (const index of [1, 1, 2]) {
-      const dedupeKey = `${convKey}/${index}`
-      const event =
-        source.id === 'builtin:feishu-stream'
-          ? feishuShadowEvent(dedupeKey, convKey, 'Test event')
-          : {
-              source: source.source,
-              eventType: source.eventTypes[0]!,
-              convKey,
-              dedupeKey,
-              trusted: source.defaultTrusted === true,
-              payload: { test: index }
-            }
-      const result = await this.submit(entry, event, dryRun)
-      if (result.accepted) {
-        accepted++
-      } else if (!result.duplicate) {
-        throw new Error(result.reason)
+    try {
+      await this.journal.call('configure', source.id, changed)
+    } catch (error) {
+      if (entry.state === changed) {
+        entry.state = state
+        this.arm(entry)
       }
+      throw error
     }
-    return `${accepted} accepted · ${3 - accepted} duplicate`
+    if (entry.state === changed && this.registry.get(source.id) === entry) {
+      this.arm(entry)
+    }
   }
 
   async manage(request: TriggerRequest): Promise<TriggerSnapshot> {
+    await this.ready
     let result: string | undefined
     if (request.op !== 'list') {
       const entry = this.registry.get(request.id)
@@ -295,11 +279,17 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
         throw new Error('Unknown trigger')
       }
       if (request.op === 'configure') {
-        this.configure(entry, request.patch)
+        await this.configure(entry, request.patch)
       } else {
-        result = await this.test(entry, request.dryRun, request.key)
+        result = await injectTestEvents(
+          entry.source,
+          (event) => this.submit(entry, event, request.dryRun),
+          request.dryRun,
+          request.key
+        )
       }
     }
+    const { last, history } = await this.journal.call('activity')
     const sources = Array.from(this.registry.values(), ({ source, state }): TriggerSourceView => ({
       id: source.id,
       mode: source.mode ?? 'stream',
@@ -309,8 +299,8 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
       config: { ...state.config },
       health: state.health,
       cursor: state.cursor,
-      lastAt: this.journal.lastAt(source.id)
+      lastAt: last.get(source.id) ?? null
     }))
-    return { sources, bots: this.bots(), history: this.journal.history(), result }
+    return { sources, bots: this.bots(), history, result }
   }
 }
