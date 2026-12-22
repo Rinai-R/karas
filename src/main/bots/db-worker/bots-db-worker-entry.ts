@@ -1,6 +1,7 @@
 // The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
 import { parentPort } from 'node:worker_threads'
+import { openWorkerReports } from '../../runtime/orchestration/worker-reports/report-worker'
 import { BotItemError } from '../bot-item-error'
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { createTopicTables } from '../../runtime/orchestration/db/schema/create-topic-tables-sql'
@@ -98,7 +99,8 @@ function openTopics(path: string): OpenStore {
 const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
   items: openItems,
   work: openWork,
-  topics: openTopics
+  topics: openTopics,
+  workerReports: openWorkerReports
 }
 
 const opened = new Map<string, OpenStore>()

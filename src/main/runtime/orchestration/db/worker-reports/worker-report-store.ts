@@ -1,0 +1,182 @@
+import type Database from '../../../../sqlite/sync-database'
+import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { recoverWorkerReports } from './worker-report-recovery'
+import { ORIGINAL_MAILBOX } from './worker-report-schema'
+
+export type WorkerReportScope = { runId: string; creatorSessionId: string } | { host: true }
+export type WorkerReportReceipt = {
+  eventId: string
+  dispatchId: string
+  attemptId: string
+  runId: string
+  taskId: string
+  originRef: string | null
+  kind: 'succeeded' | 'failed' | 'cancelled' | 'blocked' | 'unknown'
+  reason: string
+  episode: number
+  sourceRef: string
+  messageId: string | null
+  observedAt: number
+  lastEvidenceAt: number | null
+  stopRequestedAt: number | null
+  dueAt: number
+  receivedAt: number | null
+  handledAt: number | null
+  dispositionRef: string | null
+  escalatedAt: number | null
+  version: number
+}
+export type WorkerReportPage = { items: WorkerReportReceipt[]; nextCursor: string | null }
+export type WorkerReportRecovery = { mailboxes: string[]; overdue: WorkerReportReceipt[] }
+
+type Change = { eventId: string; version: number }
+type Mutation = Change &
+  (
+    | { kind: 'receive'; scope: WorkerReportScope; operationId: string; sessionId: string }
+    | { kind: 'resolve'; scope: WorkerReportScope; actionRef: string }
+    | { kind: 'escalate' }
+  )
+
+/** Private Host commands. The Host verifies journal consumption, persisted Router actions and
+ * private notice delivery before submitting the respective mutations. Never forward RPC input. */
+export type WorkerReportCommand =
+  | { kind: 'pending'; scope: WorkerReportScope; cursor?: string; limit?: number }
+  | { kind: 'recover'; now?: number; staleAfterMs?: number; limit?: number }
+  | Mutation
+
+const COLUMNS = `r.event_id AS eventId, r.dispatch_id AS dispatchId, r.attempt_id AS attemptId,
+  r.run_id AS runId, r.task_id AS taskId, r.origin_ref AS originRef, r.kind, r.reason, r.episode,
+  r.source_ref AS sourceRef, r.message_id AS messageId, r.observed_at AS observedAt,
+  r.last_evidence_at AS lastEvidenceAt, r.stop_requested_at AS stopRequestedAt, r.due_at AS dueAt,
+  r.received_at AS receivedAt, r.handled_at AS handledAt, r.disposition_ref AS dispositionRef,
+  r.escalated_at AS escalatedAt, r.version`
+
+function visibility(scope: WorkerReportScope) {
+  if ('host' in scope) {
+    if (scope.host !== true) {
+      throw new Error('Invalid report scope')
+    }
+    return { where: '1', args: [] }
+  }
+  if (!scope.runId || !scope.creatorSessionId) {
+    throw new Error('Invalid report scope')
+  }
+  return {
+    where: `r.run_id = ? AND EXISTS (SELECT 1 FROM worker_report_origins o
+              WHERE o.dispatch_id = r.dispatch_id AND o.creator_session_id = ?)`,
+    args: [scope.runId, scope.creatorSessionId]
+  }
+}
+
+function pending(db: Database.Database, scope: WorkerReportScope, cursor: string, limit: number) {
+  const { where, args } = visibility(scope)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: COLUMNS projects the schema-checked receipt fields.
+  const items = db
+    .prepare(
+      `SELECT ${COLUMNS} FROM worker_report_receipts r
+       WHERE r.handled_at IS NULL AND r.event_id > ? AND ${where} ORDER BY r.event_id LIMIT ?`
+    )
+    .all(cursor, ...args, limit + 1) as WorkerReportReceipt[]
+  const more = items.length > limit
+  if (more) {
+    items.pop()
+  }
+  return { items, nextCursor: more ? items[limit - 1].eventId : null }
+}
+
+function changeReceipt(db: Database.Database, command: Mutation): WorkerReportReceipt {
+  const { eventId, version } = command
+  const { where, args } = visibility(command.kind === 'escalate' ? { host: true } : command.scope)
+  const read = () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same projection as pending, by primary key.
+    const row = db
+      .prepare(`SELECT ${COLUMNS} FROM worker_report_receipts r WHERE r.event_id = ? AND ${where}`)
+      .get(eventId, ...args) as WorkerReportReceipt | undefined
+    if (!row) {
+      throw new Error('Worker report not found')
+    }
+    return row
+  }
+  const row = read()
+  const now = Date.now()
+  let set: string
+  let values: (number | string)[]
+  switch (command.kind) {
+    case 'receive': {
+      const { operationId, sessionId } = command
+      const owner = db
+        .prepare(
+          `SELECT r.operation_id FROM worker_report_receipts r
+           JOIN worker_report_origins o ON o.dispatch_id = r.dispatch_id
+           WHERE r.event_id = ? AND o.creator_session_id = ?`
+        )
+        .get(eventId, sessionId)
+      if (!operationId.trim() || !sessionId || !owner) {
+        throw new Error('Invalid worker report recipient')
+      }
+      if (owner.operation_id === operationId) {
+        return row
+      }
+      // Reservations are transport only. The whole offer survives retirement of the send.
+      const consumed = db
+        .prepare(
+          `SELECT 1 FROM messages m JOIN runs ON runs.id = m.run_id
+           JOIN worker_report_origins o ON o.dispatch_id = ?
+           WHERE m.id = ? AND m.run_id = ? AND m.read = 1 AND m.to_handle = ${ORIGINAL_MAILBOX}
+             AND m.whole_offer_operation_id = ? AND m.delivery_contract <> 'audit_only'`
+        )
+        .get(row.dispatchId, row.messageId, row.runId, operationId)
+      if (!consumed || row.receivedAt !== null) {
+        throw new Error('Missing worker report consumption evidence')
+      }
+      set = 'received_at = ?, operation_id = ?, due_at = ?'
+      values = [now, operationId, now + 15 * 60_000]
+      break
+    }
+    case 'resolve':
+      if (!command.actionRef.trim() || row.receivedAt === null) {
+        throw new Error('Missing worker report disposition evidence')
+      }
+      if (row.dispositionRef === command.actionRef) {
+        return row
+      }
+      set = 'handled_at = ?, disposition_ref = ?'
+      values = [now, command.actionRef]
+      break
+    case 'escalate':
+      if (row.escalatedAt !== null) {
+        return row
+      }
+      if (row.dueAt > now) {
+        throw new Error('Worker report is not overdue')
+      }
+      set = 'escalated_at = ?'
+      values = [now]
+      break
+  }
+  if (row.handledAt !== null || row.version !== version) {
+    throw new Error('Worker report version conflict')
+  }
+  db.prepare(
+    `UPDATE worker_report_receipts SET ${set}, version = version + 1 WHERE event_id = ?`
+  ).run(...values, eventId)
+  return read()
+}
+
+export function runWorkerReportCommand(
+  db: Database.Database,
+  command: WorkerReportCommand
+): WorkerReportPage | WorkerReportReceipt | WorkerReportRecovery {
+  if (command.kind === 'pending' || command.kind === 'recover') {
+    const limit = Math.min(250, Math.max(1, Math.floor(command.limit ?? 100)))
+    if (command.kind === 'pending') {
+      return pending(db, command.scope, command.cursor ?? '', limit)
+    }
+    return runLifecycleWriteTransaction(db, 'worker_report_recover', () =>
+      recoverWorkerReports(db, command, limit, (cursor) =>
+        pending(db, { host: true }, cursor, limit)
+      )
+    )
+  }
+  return runLifecycleWriteTransaction(db, 'worker_report_change', () => changeReceipt(db, command))
+}

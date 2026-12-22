@@ -4,6 +4,7 @@ import { STARTING_WORKER_TERMINAL_INDEX_SQL } from '../worker-dispatch/worker-te
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from '../worker-dispatch/worker-created-worktrees'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from '../worker-terminal/worker-terminal-still-owned-listing'
 import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from '../messages/approval-reason-mail'
+import { WORKER_REPORT_TRIGGERS_SQL } from '../worker-reports/worker-report-schema'
 
 /** Ensures late-added text columns exist on tables whose migrations ran earlier. */
 export function ensurePostMigrationColumns(db: Database.Database): void {
@@ -123,5 +124,6 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
       ON messages(id) WHERE read = 0;
     ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}
+    ${WORKER_REPORT_TRIGGERS_SQL}
   `)
 }

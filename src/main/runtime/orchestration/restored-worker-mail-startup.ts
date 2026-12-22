@@ -1,6 +1,7 @@
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { agentQuestionNotices } from '../rpc/methods/orchestration/messaging/agent-question-notices'
 import type { OrchestrationDb } from './db/orchestration-db'
+import { startWorkerReportRecovery } from './worker-reports/recovery'
 
 type AgentQuestionNoticeArgs = Parameters<typeof agentQuestionNotices>
 
@@ -9,6 +10,7 @@ export function startRestoredWorkerMailLazy(
   db: OrchestrationDb,
   isCurrent: () => boolean
 ): void {
+  startWorkerReportRecovery(runtime, db, isCurrent)
   void import('../rpc/methods/orchestration/messaging/settled-worker-follow-through')
     .then(({ continueRestoredWorkerMailSoon }) => {
       if (isCurrent()) {

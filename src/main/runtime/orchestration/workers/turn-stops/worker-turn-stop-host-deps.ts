@@ -1,3 +1,4 @@
+import { persistTurnFailure } from '../../worker-reports/recovery'
 import { backgroundWaitReportDeps } from './worker-background-wait-rows'
 import {
   ChatWorkerUsageLimitStalls,
@@ -11,9 +12,16 @@ export function hostWorkerTurnStopDeps(
   deps: () => WorkerTurnStopReportDeps
 ): Pick<
   WorkerTurnStopReportDeps,
-  'chatWaitsOnBackground' | 'backgroundStopRequestedSince' | 'usageLimitStall'
+  | 'chatWaitsOnBackground'
+  | 'backgroundStopRequestedSince'
+  | 'usageLimitStall'
+  | 'persistTurnFailure'
 > {
-  return { ...backgroundWaitReportDeps(), usageLimitStall: usageLimitStallTimers(deps) }
+  return {
+    ...backgroundWaitReportDeps(),
+    usageLimitStall: usageLimitStallTimers(deps),
+    persistTurnFailure
+  }
 }
 
 function unrefTimer(run: () => unknown, delayMs: number): { cancel: () => void } {

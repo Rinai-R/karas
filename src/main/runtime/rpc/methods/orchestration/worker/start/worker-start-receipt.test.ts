@@ -130,6 +130,14 @@ describe('a worker start cut before its agent ran', () => {
     const told = db
       .getAllMessagesForHandle(mailbox)
       .find((message) => message.payload?.includes(dispatch.id))
+    expect(
+      db.db.prepare('SELECT id FROM dispatch_contexts WHERE task_id = ?').all(dispatch.task_id)
+    ).toEqual([{ id: dispatch.id }])
+    expect(
+      db.db
+        .prepare('SELECT kind, message_id FROM worker_report_receipts WHERE dispatch_id = ?')
+        .all(dispatch.id)
+    ).toEqual([{ kind: 'failed', message_id: told?.id }])
     expect(told?.subject).toBe("Worker couldn't start")
     expect(told?.body).toContain(
       `couldn't start task "work" (${dispatch.task_id}): Karas refused the worker's terminal because this host is at its terminal limit (256 of 256 terminals in use).`

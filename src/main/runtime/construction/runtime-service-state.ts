@@ -300,6 +300,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
 
   protected readonly messageWaiters = new RuntimeMessageWaiters()
 
+  readonly getWorkerTurnStopReportDeps = () => this.workerTurnStopReportDeps
+
   protected readonly workerTurnStopReportDeps: WorkerTurnStopReportDeps = {
     getDb: () => this._orchestrationDb,
     isWaitingForMail: (mailbox) => this.messageWaiters.has(mailbox),
