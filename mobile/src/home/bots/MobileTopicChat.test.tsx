@@ -13,6 +13,7 @@ import { phoneBotSchema } from '../../bots/host-bots-operations'
 import { makeClient } from '../../session/mobile-session-bot.test-fixture'
 import type { WorkspaceBot } from './bot-workspace-rows'
 import { MobileTopicChat } from './MobileTopicChat'
+import { reconcileTopicDraft } from './TopicComposer'
 import { WorkspaceTopics } from './WorkspaceTopics'
 
 vi.mock('react-native', () => ({
@@ -36,9 +37,10 @@ vi.mock(
   () => new Proxy({}, { get: (_, name) => String(name), has: () => true })
 )
 vi.mock('../../platform/keyboard/keyboard-occlusion', () => ({ useKeyboardOcclusion: () => 0 }))
-vi.mock('../../platform/random-secure-bytes', () => ({
-  randomSecureBytes: (size: number) => new Uint8Array(size)
-}))
+vi.mock('../../platform/random-v4-uuid', () => {
+  let next = 0
+  return { randomV4Uuid: () => `00000000-0000-4000-8000-${String(++next).padStart(12, '0')}` }
+})
 vi.mock('../../navigation/use-back-claim', () => ({ useBackClaim: vi.fn() }))
 vi.mock('../tabs/home-tabs', () => ({ homeDockBottom: () => 0 }))
 vi.mock('../../components/MotionPressable', () => ({ MotionPressable: 'Pressable' }))
@@ -170,6 +172,25 @@ function words() {
   return tree.root.findAllByType(Text).map((node) => node.children.join(''))
 }
 
+function press(label: string) {
+  return act(async () => {
+    await tree.root.findByProps({ accessibilityLabel: label }).props.onPress()
+  })
+}
+
+async function toggle(name: string) {
+  await press('Mention a member')
+  await press(name)
+}
+
+function typeMessage(text: string) {
+  act(() => tree.root.findByType(TextInput).props.onChangeText(text))
+}
+
+function message(): string {
+  return tree.root.findByType(TextInput).props.value
+}
+
 it('keeps group history accessible beside native topics and ignores late replies after a paired host change', async () => {
   const pending = Promise.withResolvers<TopicSummary[]>()
   const old = makeClient(async () => ({ id: '1', ok: true, result: await pending.promise }))
@@ -210,6 +231,9 @@ it('preserves a mentioned answer across uncertain delivery, then shows one quote
       return reply({ topic: { ...summary, status: archived ? 'archived' : 'active' }, members })
     }
     if (method === 'topic.read') {
+      if (attempts.length === 1) {
+        throw new Error('refresh unavailable')
+      }
       const { sinceSeq = 0 } = TopicReadParams.parse(params)
       return reply({ events: events.filter((entry) => entry.seq > sinceSeq) })
     }
@@ -242,33 +266,36 @@ it('preserves a mentioned answer across uncertain delivery, then shows one quote
     }
     throw new Error(method)
   })
+  const chat = (
+    <MobileTopicChat
+      owner={owner}
+      rows={[{ ...owner, placeKey: 'other', title: 'Wrong lead' }, owner]}
+      summary={summary}
+      client={client}
+      workers={[]}
+      onBack={vi.fn()}
+    />
+  )
   await act(async () => {
-    tree = create(
-      <MobileTopicChat
-        owner={owner}
-        rows={[{ ...owner, placeKey: 'other', title: 'Wrong lead' }, owner]}
-        summary={summary}
-        client={client}
-        workers={[]}
-        onBack={vi.fn()}
-      />
-    )
+    tree = create(chat)
   })
-  const press = (label: string) =>
-    act(async () => {
-      await tree.root.findByProps({ accessibilityLabel: label }).props.onPress()
-    })
   expect(words()).toContain('release.txt')
   expect(words()).not.toContain('Wrong lead')
   await press('Members')
   expect(words().some((word) => word.includes('Muted'))).toBe(true)
   await press('Close')
   act(() => tree.root.findByProps({ children: 'Answer' }).parent!.props.onPress())
-  await press('Mention a member')
-  await press('Reviewer')
-  act(() => tree.root.findByType(TextInput).props.onChangeText('Ship tomorrow\nAfter review'))
+  act(() => tree.unmount())
+  await act(async () => {
+    tree = create(chat)
+  })
+  await toggle('Reviewer')
+  typeMessage('Ship tomorrow\nAfter review')
   await press('Send')
-  expect(tree.root.findByType(TextInput).props.value).toBe('Ship tomorrow\nAfter review')
+  expect(tree.root.findAllByProps({ accessibilityRole: 'alert' })).toHaveLength(1)
+  expect(message()).toBe('Ship tomorrow\nAfter review')
+  await toggle('Reviewer')
+  await toggle('Reviewer')
   await press('Send')
   expect(attempts).toEqual([
     expect.objectContaining({
@@ -286,6 +313,11 @@ it('preserves a mentioned answer across uncertain delivery, then shows one quote
   expect(words()).toContain('Release lead · #1')
   expect(words()).toContain('@Reviewer')
   expect(words()).toContain('Sent. The linked item is waiting to sync.')
+  act(() => tree.unmount())
+  await act(async () => {
+    tree = create(chat)
+  })
+  expect(tree.root.findAllByProps({ accessibilityRole: 'alert' })).toHaveLength(0)
   archived = true
   events.push({
     ...question,
@@ -300,4 +332,230 @@ it('preserves a mentioned answer across uncertain delivery, then shows one quote
   await press('Refresh')
   expect(words()).toContain('Closed')
   expect(tree.root.findAllByType(TextInput)).toHaveLength(0)
+})
+
+function uncertainPost(topicId: string, retry?: Promise<void>) {
+  const attempts: TopicPostInput[] = []
+  const events: TopicEventRecord[] = []
+  let offline = false
+  const first = Promise.withResolvers<void>()
+  const mount = async (host = 'desk', id = topicId) => {
+    const row = { ...owner, placeKey: host, pairedHostId: host, computerKey: host }
+    const client = makeClient(async (method, params) => {
+      const reply = (result: unknown) => ({ id: '1', ok: true as const, result })
+      if (method === 'topic.post') {
+        const input = TopicPostParams.parse(params)
+        attempts.push(input)
+        await (attempts.length === 1 ? first.promise : retry)
+        const event: TopicEventRecord = {
+          ...question,
+          ...input,
+          authorId: 'human:owner',
+          authorKind: 'human',
+          mentions: input.mentions ?? [],
+          artifacts: []
+        }
+        return reply({ event, wakes: [], paused: false })
+      }
+      if (method === 'topic.read') {
+        if (offline) {
+          throw new Error('refresh unavailable')
+        }
+        const { sinceSeq = 0 } = TopicReadParams.parse(params)
+        return reply({ events: events.filter((event) => event.seq > sinceSeq) })
+      }
+      if (method === 'topic.get') {
+        return reply({
+          topic: { ...summary, id },
+          members: members.map((member) => ({ ...member, topicId: id }))
+        })
+      }
+      if (method === 'topic.digest') {
+        return reply({ topicId: id, openQuestions: [], members: [], waitingOnYou: [] })
+      }
+      throw new Error(method)
+    })
+    await act(async () => {
+      tree = create(
+        <MobileTopicChat
+          owner={row}
+          rows={[row]}
+          summary={{ ...summary, id }}
+          client={client}
+          workers={[]}
+          onBack={vi.fn()}
+        />
+      )
+    })
+  }
+  async function disconnect() {
+    offline = true
+    await act(async () => first.reject(new Error('connection lost')))
+    offline = false
+  }
+  return { mount, disconnect, attempts, events, first }
+}
+
+function startPost() {
+  typeMessage('Check release')
+  act(() => {
+    void tree.root.findByProps({ accessibilityLabel: 'Send' }).props.onPress()
+  })
+}
+
+it('retries a reordered recipient set with the original post after disconnect and workspace remount', async () => {
+  const session = uncertainPost('reconnect')
+  await session.mount()
+  await toggle('Reviewer')
+  await toggle('Release lead')
+  act(() => tree.unmount())
+  await session.mount()
+  startPost()
+  await session.disconnect()
+  act(() => tree.unmount())
+  await session.mount('other')
+  expect(message()).toBe('')
+  act(() => tree.unmount())
+  await session.mount('desk', 'another')
+  expect(message()).toBe('')
+  act(() => tree.unmount())
+  await session.mount()
+  expect(message()).toBe('Check release')
+  await toggle('Reviewer')
+  await toggle('Reviewer')
+  await press('Send')
+  expect(session.attempts).toEqual([
+    expect.objectContaining({ mentions: ['worker', 'lead'] }),
+    session.attempts[0]
+  ])
+  expect(message()).toBe('')
+})
+
+it('keeps the in-flight post across remount before the old connection rejects it', async () => {
+  const session = uncertainPost('in-flight')
+  await session.mount()
+  startPost()
+  act(() => tree.unmount())
+  await session.mount()
+  expect(message()).toBe('Check release')
+  await press('Send')
+  await session.disconnect()
+  expect(session.attempts[1]?.clientMessageId).toBe(session.attempts[0]?.clientMessageId)
+  expect(tree.root.findAllByProps({ accessibilityRole: 'alert' })).toHaveLength(0)
+  expect(message()).toBe('')
+  act(() => tree.unmount())
+  await session.mount()
+  expect(message()).toBe('')
+})
+
+it('retains the pending identity while a draft is cleared and retyped across reconnect', async () => {
+  const session = uncertainPost('retype')
+  await session.mount()
+  startPost()
+  await session.disconnect()
+  typeMessage('')
+  act(() => tree.unmount())
+  await session.mount()
+  typeMessage('Check release')
+  await press('Send')
+  expect(session.attempts[1]?.clientMessageId).toBe(session.attempts[0]?.clientMessageId)
+})
+
+it('ignores a late receipt while a newer post is awaiting confirmation', async () => {
+  const retry = Promise.withResolvers<void>()
+  const session = uncertainPost('different', retry.promise)
+  await session.mount()
+  startPost()
+  act(() => tree.unmount())
+  await session.mount()
+  await toggle('Reviewer')
+  startPost()
+  await act(async () => session.first.resolve())
+  expect(message()).toBe('Check release')
+  await act(async () => retry.resolve())
+  expect(message()).toBe('')
+})
+
+it('assigns a new post identity when a recipient is replaced', async () => {
+  const session = uncertainPost('replacement')
+  await session.mount()
+  await toggle('Reviewer')
+  startPost()
+  await session.disconnect()
+  await toggle('Reviewer')
+  await toggle('Release lead')
+  await press('Send')
+  const [original, changed] = session.attempts
+  expect(changed?.mentions).toEqual(['lead'])
+  expect(changed?.clientMessageId).not.toBe(original?.clientMessageId)
+})
+
+it('reconciles a confirmed post after reordering the same mentions', async () => {
+  const session = uncertainPost('confirmed')
+  await session.mount()
+  await toggle('Reviewer')
+  await toggle('Release lead')
+  startPost()
+  await session.disconnect()
+  await toggle('Reviewer')
+  await toggle('Reviewer')
+  const [post] = session.attempts
+  session.events.push({ ...question, ...post, authorKind: 'human', authorId: 'human:owner' })
+  await press('Refresh')
+  expect(message()).toBe('')
+})
+
+it('preserves edits on the new connection when the original send succeeds late', async () => {
+  const session = uncertainPost('late')
+  await session.mount()
+  startPost()
+  act(() => tree.unmount())
+  await session.mount()
+  typeMessage('New draft')
+  await act(async () => session.first.resolve())
+  act(() => tree.unmount())
+  await session.mount()
+  expect(message()).toBe('New draft')
+  typeMessage('Check release')
+  await press('Send')
+  expect(session.attempts[1]?.clientMessageId).not.toBe(session.attempts[0]?.clientMessageId)
+})
+
+it('ignores duplicate mentions on confirmation but preserves changes to the draft', () => {
+  const post = {
+    topicId: 'thread',
+    kind: 'note',
+    digest: 'Check release',
+    body: '',
+    mentions: ['worker', 'lead', 'lead'],
+    clientMessageId: 'pending'
+  } satisfies TopicPostInput
+  const draft = {
+    text: post.digest,
+    answer: null,
+    mentions: ['lead', 'worker', 'worker', 'worker'],
+    pending: { post, text: post.digest }
+  }
+  const detail = {
+    topic: summary,
+    members: [],
+    events: [{ ...question, ...post }],
+    openQuestions: [],
+    waiting: new Map(),
+    lastPosts: new Map()
+  }
+  expect(reconcileTopicDraft(draft, { ...detail, events: [question] })).toEqual(draft)
+  expect(reconcileTopicDraft(draft, detail).text).toBe('')
+  for (const edit of [
+    { text: 'New message' },
+    { mentions: ['worker'] },
+    { mentions: ['lead', 'worker', 'another'] },
+    { answer: { ...question, asksYou: true } }
+  ]) {
+    expect(reconcileTopicDraft({ ...draft, ...edit }, detail)).toMatchObject({
+      ...draft,
+      ...edit,
+      pending: undefined
+    })
+  }
 })

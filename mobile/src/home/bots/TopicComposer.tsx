@@ -1,5 +1,5 @@
 import { ArrowUp, AtSign, Bot, User, X } from 'lucide-react-native'
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useRef, useState } from 'react'
 import { ActivityIndicator, Text, TextInput, View } from 'react-native'
 import type { TopicOpenQuestion, TopicPostInput } from '../../../../src/shared/topics/topic-schema'
 import { MotionPressable } from '../../components/MotionPressable'
@@ -13,28 +13,41 @@ import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import { topicPost, type PhoneTopic, type TopicClient } from './topic-operations'
 import { topicStyles } from './topic-styles'
 
+type TopicPost = TopicPostInput & { clientMessageId: string }
+
 export type TopicDraft = {
   text: string
   mentions: string[]
   answer: TopicOpenQuestion | null
   notice?: string
-  pending?: { post: TopicPostInput; text: string }
+  pending?: { post: TopicPost; text: string }
 }
 
 export const emptyTopicDraft: TopicDraft = { text: '', mentions: [], answer: null }
 
-// A read can confirm a committed post whose reply was lost. Never clear a newer draft.
-export function reconcileTopicDraft(draft: TopicDraft, detail: PhoneTopic): TopicDraft {
+function sameRecipients(mentions: string[], previous: string[] | undefined): boolean {
+  const recipients = new Set(previous)
+  return new Set(mentions).size === recipients.size && mentions.every((id) => recipients.has(id))
+}
+
+function confirmPost(draft: TopicDraft, id: string, notice?: string): TopicDraft {
   const attempt = draft.pending
-  const id = attempt?.post.clientMessageId
-  if (!attempt || !id || !detail.events.some((entry) => entry.clientMessageId === id)) {
+  if (attempt?.post.clientMessageId !== id) {
     return draft
   }
   return draft.text === attempt.text &&
-    draft.mentions === attempt.post.mentions &&
+    sameRecipients(draft.mentions, attempt.post.mentions) &&
     draft.answer?.seq === attempt.post.resolvesSeq
-    ? emptyTopicDraft
+    ? { ...emptyTopicDraft, notice }
     : { ...draft, pending: undefined, notice: undefined }
+}
+
+// A read can confirm a committed post whose reply was lost. Never clear a newer draft.
+export function reconcileTopicDraft(draft: TopicDraft, detail: PhoneTopic): TopicDraft {
+  const id = draft.pending?.post.clientMessageId
+  return id && detail.events.some((entry) => entry.clientMessageId === id)
+    ? confirmPost(draft, id)
+    : draft
 }
 
 export function TopicComposer({
@@ -51,7 +64,7 @@ export function TopicComposer({
   detail: PhoneTopic
   names: ReadonlyMap<string, string>
   draft: TopicDraft
-  setDraft: Dispatch<SetStateAction<TopicDraft>>
+  setDraft: (update: (draft: TopicDraft) => TopicDraft) => void
   refresh: () => void
   sending: boolean
   onBusy: (busy: boolean) => void
@@ -82,7 +95,6 @@ export function TopicComposer({
     }
     inFlight.current = true
     onBusy(true)
-    setDraft({ ...draft, notice: undefined })
     let attempt = pending
     try {
       const trimmed = text.trim()
@@ -103,9 +115,9 @@ export function TopicComposer({
         previous &&
         previous.digest === digest &&
         previous.body === body &&
-        previous.mentions === mentions &&
+        sameRecipients(mentions, previous.mentions) &&
         previous.resolvesSeq === answer?.seq
-      const post: TopicPostInput = same
+      const post: TopicPost = same
         ? previous
         : {
             topicId: detail.topic.id,
@@ -116,6 +128,7 @@ export function TopicComposer({
             ...(answer ? { kind: 'decision', resolvesSeq: answer.seq } : { kind: 'note' })
           }
       attempt = { post, text }
+      setDraft((current) => ({ ...current, pending: attempt, notice: undefined }))
       const result = await runRpcOperation(client, topicPost, post, { failWhenDisconnected: true })
       if (
         result.event.topicId !== post.topicId ||
@@ -132,16 +145,15 @@ export function TopicComposer({
         missed.length > 0 &&
           t('bots.topic.notNotified', 'Not notified · {{names}}', { names: missed.join(', ') })
       ].filter(Boolean)
-      setDraft({ ...emptyTopicDraft, notice: messages.join('\n') })
+      setDraft((current) => confirmPost(current, post.clientMessageId, messages.join('\n')))
     } catch (error) {
-      setDraft({
-        ...draft,
-        pending: attempt,
-        notice:
-          error instanceof RpcRefusedError && error.message
-            ? error.message
-            : t('bots.topic.unconfirmed', 'Send unconfirmed. Retry with the same message.')
-      })
+      const failure =
+        error instanceof RpcRefusedError && error.message
+          ? error.message
+          : t('bots.topic.unconfirmed', 'Send unconfirmed. Retry with the same message.')
+      setDraft((current) =>
+        current.pending === attempt ? { ...current, notice: failure } : current
+      )
     } finally {
       inFlight.current = false
       onBusy(false)

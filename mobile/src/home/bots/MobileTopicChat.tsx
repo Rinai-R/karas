@@ -1,5 +1,5 @@
 import { ChevronLeft, CircleHelp, RefreshCw, Users } from 'lucide-react-native'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { TopicOpenQuestion, TopicSummary } from '../../../../src/shared/topics/topic-schema'
@@ -14,13 +14,46 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { homeDockBottom } from '../tabs/home-tabs'
 import type { WorkspaceBot, WorkspaceWorker } from './bot-workspace-rows'
 import type { HomeBotRow } from './home-bot-rows'
-import { emptyTopicDraft, reconcileTopicDraft, TopicComposer } from './TopicComposer'
+import {
+  emptyTopicDraft,
+  reconcileTopicDraft,
+  TopicComposer,
+  type TopicDraft
+} from './TopicComposer'
 import { TopicMembers } from './TopicMembers'
 import { TopicTranscript } from './TopicTranscript'
 import { readPhoneTopic, type PhoneTopic, type TopicClient } from './topic-operations'
 import { topicParticipantNames } from './topic-participants'
 import { topicStyles } from './topic-styles'
 import { useTopicRead } from './use-topic-read'
+
+// Home removes the workspace on disconnect. A late RPC and the reopened chat share one draft.
+const drafts = new Map<string, TopicDraftStore>()
+
+class TopicDraftStore {
+  private current = emptyTopicDraft
+  private readonly listeners = new Set<() => void>()
+  constructor(private readonly key: string) {}
+
+  read = () => this.current
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  setDraft = (update: (draft: TopicDraft) => TopicDraft) => {
+    const next = update(this.current)
+    if (this.current === next) {
+      return
+    }
+    this.current = next
+    if (next.pending || next.text || next.mentions.length || next.answer) {
+      drafts.set(this.key, this)
+    } else {
+      drafts.delete(this.key)
+    }
+    this.listeners.forEach((listener) => listener())
+  }
+}
 
 // Archiving can land between reading the events and fetching the details.
 const active = (detail: PhoneTopic) =>
@@ -46,7 +79,10 @@ export function MobileTopicChat({
   const colors = useMobileColors()
   const bottom = homeDockBottom(useSafeAreaInsets().bottom, useKeyboardOcclusion())
   const [sheet, setSheet] = useState<'questions' | 'members' | null>(null)
-  const [draft, setDraft] = useState(emptyTopicDraft)
+  const key = `${owner.placeKey}\0${summary.id}`
+  const store = useMemo(() => drafts.get(key) ?? new TopicDraftStore(key), [key])
+  const draft = useSyncExternalStore(store.subscribe, store.read)
+  const { setDraft } = store
   const setAnswer = (answer: TopicOpenQuestion) => setDraft((current) => ({ ...current, answer }))
   const [busy, setBusy] = useState(false)
   useBackClaim(() => {
@@ -70,7 +106,7 @@ export function MobileTopicChat({
       }
       return next
     },
-    [summary]
+    [summary, setDraft]
   )
   const { value: detail, failed, refresh } = useTopicRead(client, load, active)
   const names = useMemo(
