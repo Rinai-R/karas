@@ -14,6 +14,7 @@ type PathContribution = { path: string }
 type ContributionValidationManifest = {
   main?: string
   contributes: {
+    triggers?: { id: string; defaultTrusted?: boolean }[]
     panels: IdentifiedContribution[]
     commands: (IdentifiedContribution & {
       action?: string
@@ -172,6 +173,17 @@ export function validatePluginManifestContributions(
     identities.forEach((identity) => keybindingIdentities.add(identity))
   }
 
+  const triggerIds = new Set<string>()
+  for (const [index, trigger] of (manifest.contributes.triggers ?? []).entries()) {
+    if (trigger.defaultTrusted || triggerIds.has(trigger.id) || trigger.id.startsWith('builtin:')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['contributes', 'triggers', index],
+        message: 'Triggers require unique, unreserved IDs and cannot grant themselves trust.'
+      })
+    }
+    triggerIds.add(trigger.id)
+  }
   validatePluginStatusBarItems(manifest.contributes, ctx)
   const commands = new Map(manifest.contributes.commands.map((command) => [command.id, command]))
   for (const [index, command] of manifest.contributes.commands.entries()) {

@@ -3,17 +3,48 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_TRIGGER_LIMIT = 32
 
-export const pluginTriggerContributionSchema = lazyZodSchema(() =>
-  z
-    .object({
-      id: z.string().trim().min(1),
-      source: z.string().trim().min(1),
-      description: z.string().trim().min(1),
-      eventTypes: z.array(z.string().trim().min(1)).min(1),
-      defaultTrusted: z.boolean().optional()
-    })
-    .strict()
-)
+export const pluginTriggerContributionSchema = lazyZodSchema(() => {
+  const name = z.string().trim().min(1).max(128)
+  const interval = z.number().int().min(1000).max(2_147_483_647)
+  const common = {
+    id: z.string().trim().min(1).max(512),
+    source: z.string().trim().min(1).max(512),
+    description: z.string().trim().min(1).max(512),
+    eventTypes: z.array(name).min(1).max(64),
+    defaultTrusted: z.boolean().optional(),
+    debounceMs: z.number().int().min(0).max(60000).optional(),
+    maxWaitMs: z.number().int().positive().max(300000).optional()
+  }
+  return z
+    .discriminatedUnion('mode', [
+      z.strictObject({
+        ...common,
+        mode: z.literal('stream').optional(),
+        transport: z.enum(['push', 'pull']).optional(),
+        intervalMs: interval.optional()
+      }),
+      z.strictObject({
+        ...common,
+        mode: z.literal('schedule'),
+        cron: name.optional(),
+        intervalMs: interval.optional(),
+        timezone: name.optional(),
+        graceMs: z.number().int().nonnegative().optional()
+      }),
+      z.strictObject({
+        ...common,
+        mode: z.literal('loop'),
+        intervalMs: interval,
+        maxRounds: z.number().int().positive().max(10000),
+        budgetMs: interval,
+        backoff: z.number().min(1).max(16).optional()
+      })
+    ])
+    .refine(
+      (value) => value.mode !== 'schedule' || Boolean(value.cron) !== Boolean(value.intervalMs),
+      'Specify either cron or intervalMs'
+    )
+})
 
 export type PluginTriggerContribution = z.infer<typeof pluginTriggerContributionSchema>
 

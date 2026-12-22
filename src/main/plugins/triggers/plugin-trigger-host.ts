@@ -1,4 +1,5 @@
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
+import { TriggerJournal, type BatchPolicy, type TriggerBatch } from './trigger-journal'
 import {
   pluginTriggerEventSchema,
   type PluginGuardDecision,
@@ -7,6 +8,7 @@ import {
 
 export type PluginTriggerEgressAction = {
   kind: string
+  trusted?: boolean
   target: string
   convKey?: string
   payload: Record<string, unknown>
@@ -20,7 +22,10 @@ export type PluginBeforeExternalActionHook = (
   action: PluginTriggerEgressAction
 ) => PluginGuardDecision | Promise<PluginGuardDecision>
 
-export type PluginTriggerRouterDispatch = (event: PluginTriggerEvent) => void | Promise<void>
+export type PluginTriggerRouterDispatch = (
+  event: PluginTriggerEvent,
+  batch: TriggerBatch
+) => void | Promise<void>
 
 export type PluginTriggerIngestResult =
   | { accepted: true; event: PluginTriggerEvent }
@@ -54,7 +59,10 @@ function errorMessage(error: unknown): string {
 export class PluginTriggerHost {
   private readonly db: DatabaseSync
   private readonly ownsDb: boolean
-  private readonly insertSeenStmt: StatementSync
+  readonly journal: TriggerJournal
+  private timer?: NodeJS.Timeout
+  private active = true
+  private closed = false
   private readonly onDispatch?: PluginTriggerRouterDispatch
   private readonly now: () => number
   private readonly beforeRouterDispatchHooks: RegisteredHook<PluginBeforeRouterDispatchHook>[] = []
@@ -65,24 +73,14 @@ export class PluginTriggerHost {
       this.db = options.db
       this.ownsDb = false
     } else {
-      this.db = new DatabaseSync(options.dbPath ?? ':memory:')
+      this.db = new DatabaseSync(options.dbPath ?? '')
       this.ownsDb = true
     }
 
     this.onDispatch = options.onDispatch
     this.now = options.now ?? (() => Date.now())
 
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS plugin_trigger_seen (
-        dedupe_key TEXT PRIMARY KEY,
-        source TEXT NOT NULL,
-        seen_at INTEGER NOT NULL
-      )
-    `)
-
-    this.insertSeenStmt = this.db.prepare(
-      'INSERT OR IGNORE INTO plugin_trigger_seen (dedupe_key, source, seen_at) VALUES (?, ?, ?)'
-    )
+    this.journal = new TriggerJournal(this.db)
   }
 
   registerBeforeRouterDispatch(id: string, hook: PluginBeforeRouterDispatchHook): () => void {
@@ -107,7 +105,10 @@ export class PluginTriggerHost {
     }
   }
 
-  async ingestEvent(rawEvent: unknown): Promise<PluginTriggerIngestResult> {
+  async ingestEvent(
+    rawEvent: unknown,
+    policy: BatchPolicy = {}
+  ): Promise<PluginTriggerIngestResult> {
     const parsed = pluginTriggerEventSchema.safeParse(rawEvent)
     if (!parsed.success) {
       return {
@@ -124,15 +125,45 @@ export class PluginTriggerHost {
       receivedAt
     }
 
-    const insertResult = this.insertSeenStmt.run(event.dedupeKey, event.source, receivedAt)
-    if (Number(insertResult.changes) === 0) {
-      return {
-        accepted: false,
-        duplicate: true,
-        dedupeKey: event.dedupeKey
-      }
+    const refusal = await this.guard(event)
+    if (refusal) {
+      return refusal
     }
+    if (!this.active) {
+      return { accepted: false, blockedBy: 'host', reason: 'Trigger host stopped' }
+    }
+    const id = this.journal.enqueue(event, policy, this.now())
+    if (id === null) {
+      return { accepted: false, duplicate: true, dedupeKey: event.dedupeKey }
+    }
+    if (policy.debounceMs) {
+      this.resume()
+    } else {
+      await this.flush(id)
+    }
+    return { accepted: true, event }
+  }
 
+  // The automation run ledger owns occurrence claims, including retryable waits.
+  async routeAutomation<T>(event: PluginTriggerEvent, launch: () => Promise<T>): Promise<T | null> {
+    const refusal = await this.guard(event)
+    if (!this.active) {
+      return null
+    }
+    if (refusal) {
+      this.journal.record(event.source, event.convKey, this.now(), 'blocked', refusal.reason)
+      return null
+    }
+    const result = await launch()
+    if (!this.closed && result !== null) {
+      this.journal.record(event.source, event.convKey, this.now(), 'evaluated', event.eventType)
+    }
+    return result
+  }
+
+  private async guard(
+    event: PluginTriggerEvent
+  ): Promise<Extract<PluginTriggerIngestResult, { blockedBy: string }> | null> {
     for (const { id, hook } of this.beforeRouterDispatchHooks.slice()) {
       try {
         const decision = await hook(event)
@@ -154,16 +185,106 @@ export class PluginTriggerHost {
       }
     }
 
-    if (this.onDispatch) {
-      await this.onDispatch(event)
-    }
+    return null
+  }
 
-    return { accepted: true, event }
+  pause(): void {
+    this.active = false
+    clearTimeout(this.timer)
+  }
+
+  resume(): void {
+    if (this.closed) {
+      return
+    }
+    this.active = true
+    clearTimeout(this.timer)
+    const due = this.journal.nextDue()
+    if (due === null) {
+      return
+    }
+    this.timer = setTimeout(
+      () => {
+        void this.flush().catch((error: unknown) => console.error('[triggers] batch failed', error))
+      },
+      Math.max(0, due - this.now())
+    )
+    this.timer.unref?.()
+  }
+
+  async flush(only?: number): Promise<void> {
+    while (this.active) {
+      const claim = this.journal.claim(this.now(), only)
+      if (!claim) {
+        break
+      }
+      const { id, batch } = claim
+      const { policy, events } = batch
+      const first = events[0]!
+      try {
+        if (only === undefined) {
+          for (const event of events) {
+            const denied = await this.guard(event)
+            if (denied) {
+              throw new Error(denied.reason)
+            }
+          }
+        }
+        if (!this.active) {
+          return
+        }
+        if (policy.dryRun || policy.shadow) {
+          this.journal.finish(id, policy.dryRun ? 'dry-run' : 'shadow')
+          continue
+        }
+        if (policy.target) {
+          const action = await this.evaluateEgressAction({
+            kind: 'bot.item',
+            target: policy.target,
+            convKey: first.convKey,
+            trusted: events.every((event) => event.trusted),
+            payload: { count: events.length }
+          })
+          if (!this.active) {
+            return
+          }
+          if (!action.allow) {
+            this.journal.finish(id, 'blocked', action.reason)
+            continue
+          }
+        }
+        await this.onDispatch?.(first, batch)
+        if (!this.closed) {
+          this.journal.finish(
+            id,
+            this.onDispatch ? 'delivered' : 'received',
+            policy.target ? batch.uid : undefined
+          )
+        }
+      } catch (error) {
+        if (!this.closed) {
+          this.journal.finish(id, 'failed', errorMessage(error))
+        }
+        if (only !== undefined) {
+          throw error
+        }
+      }
+    }
+    if (this.active) {
+      this.resume()
+    }
   }
 
   async evaluateEgressAction(
     action: PluginTriggerEgressAction
   ): Promise<PluginTriggerEgressResult> {
+    if (action.trusted === false) {
+      return {
+        allow: false,
+        blockedBy: 'trust',
+        reason: 'Untrusted events cannot perform external actions'
+      }
+    }
     for (const { id, hook } of this.beforeExternalActionHooks.slice()) {
       try {
         const decision = await hook(action)
@@ -189,6 +310,11 @@ export class PluginTriggerHost {
   }
 
   close(): void {
+    if (this.closed) {
+      return
+    }
+    this.closed = true
+    this.pause()
     if (this.ownsDb) {
       this.db.close()
     }
