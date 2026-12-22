@@ -1,8 +1,6 @@
 import {
   Clock3,
-  Columns3,
   FolderGit2,
-  ListChecks,
   Package,
   Puzzle,
   Smartphone,
@@ -12,14 +10,12 @@ import {
 import type { Translate } from '@/i18n/use-translate'
 import type { AppState } from '@/store/types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import {
   SIDEBAR_BUTTON_DEFAULTS,
   sidebarButtonShown,
   type SidebarButtonKey
 } from '../../../../shared/settings/sidebar-panels'
 import type { AppRailDestinationId } from './app-rail-layout'
-import { TOGGLE_WORKSPACE_BOARD_EVENT } from '../sidebar/workspace-board/surface/workspace-board-open-state'
 
 type PanelView = {
   group: 'tools' | 'workspace'
@@ -35,19 +31,11 @@ type PanelLink = PanelView & {
 
 // Object keys make duplicate IDs a compile error. Declaration order is shared by all three surfaces.
 export const sidebarPanels = {
-  tasks: {
-    kind: 'link',
-    group: 'tools',
-    icon: ListChecks,
-    label: (t) => t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks'),
-    setting: 'showTasksButton',
-    open: (s) => s.openTaskPage()
-  },
   automations: {
     kind: 'link',
     group: 'tools',
     icon: Clock3,
-    label: (t) => t('auto.components.sidebar.SidebarNav.f323383e9a', 'Automations'),
+    label: (t) => t('auto.components.sidebar.SidebarNav.f323383e9a', 'Triggers'),
     setting: 'showAutomationsButton',
     open: (s) => s.openAutomationsPage()
   },
@@ -81,14 +69,6 @@ export const sidebarPanels = {
     icon: FolderGit2,
     label: (t) => t('sidebarPanels.projects', 'Projects section')
   },
-  board: {
-    kind: 'link',
-    group: 'workspace',
-    icon: Columns3,
-    label: (t) => t('sidebarPanels.board', 'Workspace board'),
-    setting: 'showWorkspaceBoardButton',
-    open: () => window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
-  },
   mobile: {
     kind: 'link',
     group: 'workspace',
@@ -97,7 +77,7 @@ export const sidebarPanels = {
     setting: 'showMobileButton',
     open: (s) => s.openMobilePage()
   }
-} satisfies Record<AppRailDestinationId | 'board', PanelLink> & {
+} satisfies Record<AppRailDestinationId, PanelLink> & {
   projects: PanelView & { kind: 'section' }
 }
 
@@ -106,20 +86,13 @@ export const sidebarPanelIds = Object.keys(sidebarPanels).filter((id): id is Sid
   Object.hasOwn(sidebarPanels, id)
 )
 
-export function availableSidebarPanels(
-  settings: AppState['settings'],
-  web: boolean,
-  projectsAllowed: boolean
-) {
+export function availableSidebarPanels(web: boolean, projectsAllowed: boolean) {
   return sidebarPanelIds.filter((id) => {
     switch (id) {
       case 'plugins':
         return !web
-      case 'board':
-        return isWorkspaceBoardAvailable(settings)
       case 'projects':
         return projectsAllowed
-      case 'tasks':
       case 'automations':
       case 'artifacts':
       case 'skills':
@@ -132,7 +105,7 @@ export function availableSidebarPanels(
 export function panelShown(
   id: SidebarPanelId,
   settings: Partial<GlobalSettings> | null | undefined,
-  projectsHidden = false
+  projectsHidden = true
 ): boolean {
   const panel = sidebarPanels[id]
   return panel.kind === 'section' ? !projectsHidden : sidebarButtonShown(settings, panel.setting)
@@ -157,8 +130,8 @@ export function resetSidebarPanels(state: AppState, available: SidebarPanelId[])
   for (const id of available) {
     const panel = sidebarPanels[id]
     if (panel.kind === 'section') {
-      if (state.botSidebarView.hideProjectsSection) {
-        state.setBotSidebarView({ hideProjectsSection: false })
+      if (!state.botSidebarView.hideProjectsSection) {
+        state.setBotSidebarView({ hideProjectsSection: true })
       }
     } else {
       patch[panel.setting] = SIDEBAR_BUTTON_DEFAULTS[panel.setting]

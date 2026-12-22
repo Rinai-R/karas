@@ -1,15 +1,11 @@
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
-import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
-import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
-import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
@@ -23,35 +19,10 @@ export function toggleQuickCommandsMenuFromShortcut(): void {
   window.dispatchEvent(new CustomEvent(TOGGLE_QUICK_COMMANDS_MENU_EVENT))
 }
 
-export function openWorkspaceBoardFromShortcut(): void {
-  const store = useAppStore.getState()
-  if (store.activeView === 'settings' || !isWorkspaceBoardAvailable(store.settings)) {
-    return
-  }
-  runBuiltInOrReplacement('workspace.openBoard', () => {
-    const toggleBoard = (): void => {
-      window.dispatchEvent(new CustomEvent(TOGGLE_WORKSPACE_BOARD_EVENT))
-    }
-    if (showWorkspaceListThen(useAppStore, toggleBoard)) {
-      return
-    }
-    store.setSidebarOpen(true)
-    toggleBoard()
-  })
-}
-
 export function toggleAgentDashboardFromWindowShortcut(): void {
   toggleAgentDashboardFromShortcut(useAppStore.getState(), () => {
     void window.api.dashboard.openPopout()
   })
-}
-
-export function openTasksFromShortcut(): void {
-  const store = useAppStore.getState()
-  if (store.activeView === 'settings' || !store.repos.some((repo) => isGitRepoKind(repo))) {
-    return
-  }
-  runBuiltInOrReplacement('view.tasks', () => store.openTaskPage())
 }
 
 export function jumpToWorktreeIndexFromShortcut(index: number): void {
@@ -113,13 +84,9 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
       openNewWorkspaceFromShortcut(useAppStore.getState())
     })
   )
-  if (window.api.ui.onOpenWorkspaceBoard) {
-    unsubs.push(window.api.ui.onOpenWorkspaceBoard(openWorkspaceBoardFromShortcut))
-  }
   if (window.api.ui.onToggleAgentDashboard) {
     unsubs.push(window.api.ui.onToggleAgentDashboard(toggleAgentDashboardFromWindowShortcut))
   }
-  unsubs.push(window.api.ui.onOpenTasks(openTasksFromShortcut))
   unsubs.push(window.api.ui.onJumpToWorktreeIndex(jumpToWorktreeIndexFromShortcut))
   unsubs.push(window.api.ui.onJumpToTabIndex(jumpToTabIndexFromShortcut))
   unsubs.push(window.api.ui.onWorktreeHistoryNavigate(navigateWorktreeHistoryFromShortcut))

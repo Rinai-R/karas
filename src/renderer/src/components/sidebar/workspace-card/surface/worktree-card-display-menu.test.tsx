@@ -25,7 +25,7 @@ async function openCardDisplay(): Promise<void> {
     <DropdownMenu open>
       <DropdownMenuTrigger>Options</DropdownMenuTrigger>
       <DropdownMenuContent>
-        <WorktreeCardDisplayMenuItem preserveWorkspaceBoardOpen={false} />
+        <WorktreeCardDisplayMenuItem />
       </DropdownMenuContent>
     </DropdownMenu>
   )

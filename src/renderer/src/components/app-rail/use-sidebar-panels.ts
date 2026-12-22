@@ -13,7 +13,7 @@ export function useSidebarPanels() {
     'botSidebarView',
     (view) => view.hideProjectsSection === true
   )
-  const available = availableSidebarPanels(settings, isWebClientLocation(), projectsAllowed)
+  const available = availableSidebarPanels(isWebClientLocation(), projectsAllowed)
   const shown = available.filter((id) => panelShown(id, settings, projectsHidden))
   return { available, shown }
 }

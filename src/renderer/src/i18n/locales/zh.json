@@ -382,7 +382,6 @@
         "watercolorName": "钛黑",
         "customName": "自定义",
         "customKeyword": "自定义",
-
         "importKeyword": "导入",
         "importErrors": {
           "unsupportedFormat": "不支持此图片格式，请选择 PNG 或 JPEG 文件",
@@ -1484,7 +1483,6 @@
       "connectors": "连接器",
       "connectorsDescription": "人们可以通过这些渠道联系你的 bots",
       "noSlackWorkspaces": "还没有 Slack 工作区",
-      "comingSoon": "即将推出",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "无法保存文件",
       "title": "Bots",
@@ -1611,8 +1609,7 @@
         "hostMcpAndMore": "你的 MCP 服务器，{{rest}}",
         "hostMcpOffForAgent": "所有主机服务器均已对 {{agent}} 关闭",
         "hostMcpHostDefault": "使用此主机的 MCP 服务器工作区设置",
-        "hostMcpWorkspaceOnly": "主机服务器仅限特定工作区使用",
-        "hostMcpManage": "管理"
+        "hostMcpWorkspaceOnly": "主机服务器仅限特定工作区使用"
       },
       "editPicture": "编辑 bot 头像",
       "retry": "重试",
@@ -2008,12 +2005,18 @@
       }
     },
     "navigation": {
-      "preferences": "偏好设置",
       "browse": "浏览设置",
       "skip": "跳到设置内容",
       "accounts": {
         "description": "可以选择为 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
-      }
+      },
+      "updatesDescription": "版本、发布渠道与更新偏好。",
+      "appearanceGroup": "通用与外观",
+      "conversationGroup": "对话与终端",
+      "agentsGroup": "智能体与能力",
+      "botsGroup": "机器人与触发器",
+      "hostsGroup": "主机与高级",
+      "more": "更多选项"
     },
     "pairedServerAccess": {
       "thisServer": "此服务器",
@@ -2106,7 +2109,11 @@
         "remoteHostUnsupported": "请更新此主机上的 Karas 或设置 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以配置 Gitea 服务器 URL。",
         "loadFailed": "无法加载此主机保存的 Gitea 服务器 URL。",
         "retryLoad": "重试"
-      }
+      },
+      "searchLabel": "议题搜索",
+      "searchProvider": "在议题搜索中包含 {{provider}}",
+      "searchScope": "议题搜索设置适用于所有主机。请至少开启一个来源。登录状态保持不变。",
+      "searchFailed": "无法保存议题搜索设置。"
     },
     "keepAwake": {
       "teamDisabled": "你的团队已关闭「保持电脑唤醒」。"
@@ -2475,8 +2482,7 @@
     "toggleLeftSidebar": "显示/隐藏左侧边栏",
     "toggleRightSidebar": "显示/隐藏右侧边栏",
     "showStatusBar": "显示状态栏",
-    "showTasksButton": "显示任务按钮",
-    "showAutomationsButton": "显示自动化按钮",
+    "showAutomationsButton": "显示触发器按钮",
     "showMobileButton": "显示 Karas Mobile 按钮",
     "view": "查看",
     "reload": "重新加载",
@@ -3834,7 +3840,7 @@
         "2eece16ad1": "通知",
         "1f452cbd4c": "选择与编辑相关行为",
         "0c6ee88a5f": "输入与编辑",
-        "b11a5a48a2": "主题、缩放、应用与终端外观，以及侧边栏和状态栏",
+        "b11a5a48a2": "语言、主题、字体、窗口材质、侧栏和状态栏。",
         "93d88d20bf": "外观",
         "2d0659f6f0": "全局终端、浏览器和 Markdown 标签页",
         "65b19f5bde": "浮动工作区",
@@ -3846,11 +3852,9 @@
         "3fc3db144f": "快捷命令",
         "c33bfd664c": "Shell、渲染器、会话和终端行为",
         "a9fb10afca": "终端",
-        "85f4fd7710": "任务来源",
         "ab4b21b58e": "分支命名、基础引用和 Git AI Author",
         "09607cb0fe": "Git 和源代码控制",
         "33a5e1d597": "连接 GitHub、GitLab、Linear 和代码托管服务",
-        "2b043783ef": "集成",
         "2cd4ea75da": "工作区默认值、应用设置与维护",
         "13241992bd": "通用",
         "724c440e72": "入门",
@@ -3883,12 +3887,11 @@
         "linearDescription": "Linear 在 Karas 中的用法、设置清单、技能与提示示例",
         "pluginsTitle": "插件",
         "pluginsDescription": "安装和管理 Karas 插件",
-        "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
         "artifactsTitle": "产物",
         "artifactsDescription": "与团队分享 HTML 和 Markdown 文件，并管理其公开链接",
-        "automationsTitle": "自动化",
-        "automationsDescription": "安排智能体工作，并控制侧边栏是否显示自动化",
-        "shareSkillsTitle": "分享技能",
+        "automationsTitle": "触发器",
+        "automationsDescription": "安排智能体工作，并选择是否在侧栏显示触发器。",
+        "shareSkillsTitle": "技能",
         "shareSkillsDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装"
       },
       "useAppMenuPaste": {
@@ -4154,7 +4157,7 @@
         "refreshTaskUnsupported": "请更新此服务器上的 Karas，以便在此处刷新任务",
         "reactionCount_one": "{{count}} 个 {{reaction}} 回应",
         "filesViewed_one": "已查看 {{viewed}} / {{count}} 个文件",
-        "unableToIdentifyItem": "无法识别此 GitHub 项目。请从“任务”中重新打开。",
+        "unableToIdentifyItem": "无法识别此 GitHub 条目。请从链接重新打开。",
         "unableToLoadDetails": "无法加载此 GitHub 项目的详细信息。"
       },
       "GitLabItemDialog": {
@@ -4222,33 +4225,6 @@
         "approvalsRemainingOfRequired_one": "还需 {{count}} 个批准（共需 {{required}} 个）",
         "approvalsRemaining_one": "还需 {{count}} 个批准"
       },
-      "JiraIssueWorkspace": {
-        "b0b92666c9": "评论",
-        "a585fd204e": "添加 Jira 评论...",
-        "2441be6f9f": "启动工作区",
-        "9178090e26": "还没有评论",
-        "5cd09beaf9": "重试",
-        "9a980b06b9": "评论",
-        "c4889a47e4": "没有提供描述",
-        "0f3c07a901": "后端、错误",
-        "aee97b6913": "标签",
-        "444865b4a8": "标题",
-        "0b6b5646ed": "未分配",
-        "51bed73f88": "无优先级",
-        "7a96985ca0": "关闭",
-        "76513c7898": "关闭 Jira 议题预览",
-        "857bd2f88f": "预览、编辑并从选定的议题开始工作",
-        "0cc62bd690": "复制提示",
-        "80efa101c5": "复制建议的分支名称",
-        "38839801e8": "复制键",
-        "779bb91ee0": "复制网址",
-        "69da9a208c": "在 Jira 中打开",
-        "fa132c8aed": "添加评论失败",
-        "ea21952aa3": "无法更新 Jira 议题",
-        "666cfdd835": "未知",
-        "ef21405c6d": "Jira 议题",
-        "commentTooLarge": "评论过长，无法安全提交"
-      },
       "Landing": {
         "f9eaa9e12d": "添加项目",
         "6ca6ff404e": "KARAS",
@@ -4271,111 +4247,6 @@
         "installGit": "安装 Git",
         "installGitHubCli": "安装 GitHub CLI",
         "learnMore": "了解更多"
-      },
-      "LinearIssueMarkdownDescriptionEditor": {
-        "d9c47069ef": "Markdown",
-        "a7301a11f3": "保存",
-        "632096eb1c": "关联",
-        "340160f4e8": "删除链接",
-        "9eaf02ac01": "引用",
-        "e2a0267c8c": "清单",
-        "d6b2f3d35b": "编号列表",
-        "c82917e06e": "项目符号列表",
-        "ad1869bd54": "内联代码",
-        "28fd951b83": "删除线",
-        "5666b4493d": "斜体",
-        "caa88f50d0": "粗体",
-        "dddaa7a0a6": "标题 2",
-        "e3f741d258": "标题 1",
-        "68a41d5665": "正文",
-        "7c52151156": "议题描述格式",
-        "5c16ec8f14": "链接网址",
-        "4f2fddc2b7": "没有提供描述"
-      },
-      "LinearIssueTextEditor": {
-        "947ba2d6f4": "保存",
-        "04d73b72dc": "议题标题",
-        "1e08a1ec80": "标题为必填项"
-      },
-      "LinearIssueWorkspace": {
-        "ad5dec37b7": "预览、编辑并从选定的议题开始工作",
-        "c23e79e5c0": "操作",
-        "b0eac92d85": "重试",
-        "543970c87a": "活动",
-        "df4c86ed12": "关闭",
-        "7a4997d8bb": "关闭 Linear 议题预览",
-        "e1e0a9bca9": "启动工作区",
-        "30a7f56c0a": "从议题开始工作区",
-        "30c1242f3a": "复制标识符",
-        "9a9a884236": "复制网址",
-        "97c19a84f1": "复制 Linear URL",
-        "f63ef94ea8": "议题",
-        "f6c6381593": "复制提示",
-        "5d670ec8dc": "复制建议的分支名称",
-        "937ba6ad9a": "加载项目",
-        "db3f269d98": "搜索项目",
-        "b51276c8d6": "项目",
-        "8b5b593053": "项目更新失败",
-        "f9d4ef9807": "项目已更新",
-        "38b80780c2": "无法加载项目",
-        "42589845bc": "创建",
-        "c182e02de5": "子议题标题",
-        "8c55d6696a": "添加子议题",
-        "b25e453c9d": "创建子议题失败",
-        "aeed19d003": "创建 {{value0}}",
-        "9a1317cdd3": "无法加载子议题",
-        "61f424f8ca": "Linear 议题",
-        "ca8778c124": "未知",
-        "65239a714b": "Linear",
-        "76ffd3c937": "搜索要添加的项目",
-        "c11b4e3cc2": "没有找到项目",
-        "519c3587f3": "添加到项目",
-        "openAttachedWorkspace": "打开关联到议题的工作区",
-        "openWorkspace": "打开工作区",
-        "openOnLinear": "在 Linear 中打开",
-        "moreWorkspaceActions": "更多议题工作区操作",
-        "startNewWorkspace": "启动新工作区",
-        "workspaceSection": "工作区",
-        "noWorkspaceYet": "暂无",
-        "issueDescriptionLabel": "议题描述",
-        "issueUpdated": "更新于 {{time}}"
-      },
-      "LinearItemDrawer": {
-        "04008e6c46": "启动工作区",
-        "a4fcc57522": "还没有评论",
-        "fde849b2b6": "评论",
-        "9dc54172db": "关闭 · Esc",
-        "0190b760c1": "在 Linear 中打开",
-        "04a442f796": "预览并编辑选定的 Linear 议题",
-        "d369841269": "发送评论",
-        "2fcff829a8": "添加评论...",
-        "2820f0f0f0": "发表评论...",
-        "6ab35eafd5": "添加评论失败",
-        "367f828482": "没有找到标签",
-        "cddd9b04a7": "加载标签",
-        "23886c7eec": "添加标签",
-        "7f7b89b631": "标签： {{value0}}",
-        "b2376d0179": "正在加载成员",
-        "b5675b0694": "保存",
-        "ceeb8c6153": "清除",
-        "fbb90300e2": "定制估价",
-        "780ea6ed89": "未找到任何州",
-        "59b6cd3706": "加载状态",
-        "64bfffc4dd": "标签",
-        "dd304de85a": "特性",
-        "0be31fef8e": "估计值必须是非负整数",
-        "48e17e8cbd": "未知",
-        "858d0630da": "关闭预览",
-        "39883467f4": "Linear 议题",
-        "fda549766e": "{{value0}} 发表评论",
-        "d71cd3003e": "+ 负责人",
-        "commentTooLarge": "评论过长，无法安全提交",
-        "openAttachedWorkspace": "打开关联到议题的工作区",
-        "openWorkspace": "打开工作区",
-        "moreWorkspaceActions": "更多议题工作区操作",
-        "startNewWorkspace": "启动新工作区",
-        "setEstimate": "设置估计值",
-        "estimateValue": "估计值 {{estimate}}"
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "打开现有工作区",
@@ -4670,246 +4541,14 @@
         "8c967b4d15": "稍后"
       },
       "TaskPage": {
-        "issueFilterState": "状态",
-        "issueFilterPreset": "预设",
-        "ff69a30681": "取消",
-        "8ff6fdc368": "创建中…",
-        "919a20dd5b": "输入 {{value0}}",
-        "56cdb413a2": "逗号分隔值",
-        "1f0fce91e3": "选择{{value0}}",
-        "cbcdcbe244": "正在加载所需的 Jira 字段...",
-        "34d97ca682": "这是怎么回事？",
-        "f161bf9ede": "说明(可选)",
-        "578f730c16": "简短摘要",
         "16cba35bee": "标题",
-        "ae592fee62": "议题类型",
-        "7d63e2626e": "加载中...",
-        "93c57f15e5": "没有找到项目",
-        "cfb56a7868": "搜索项目...",
-        "00022ec0ba": "项目",
-        "0c11ca0b6d": "新建 Jira 议题",
-        "d0ca4aa1d0": "标签",
-        "1742eafc14": "没有项目",
-        "69591944e7": "低",
-        "7fd59c18d8": "中",
-        "345b169f1f": "高",
-        "f373ab1a4f": "紧急",
-        "713179dfdc": "无优先级",
-        "c8d5bec5f7": "优先级",
-        "42a9160321": "未分配",
-        "d2a876ca53": "负责人",
-        "154b0fa623": "状态",
-        "9bc8aea407": "添加描述...",
-        "d9151fd4e9": "议题标题",
-        "4f3cb99f41": "切换团队",
-        "c11105dac5": "新一期",
-        "1b59a07674": "创建中...",
-        "cf72580c04": "撰写描述、项目简介或收集想法...",
-        "2ea1c701b6": "目标日期",
-        "7da41c9225": "目标",
-        "09623359b9": "开始日期",
-        "7d08e8be0f": "开始",
-        "af9e877f30": "无标签",
-        "d6cda23ef1": "成员",
-        "cfaadb6b22": "无负责人",
-        "34da8ac06c": "负责人",
-        "579f98afcd": "添加简短摘要...",
-        "ecbcc83140": "项目名称",
-        "b6795e65fd": "关闭",
-        "a98cbe7664": "团队",
-        "02f67c0d09": "新项目",
-        "bdebffcbfe": "为所选团队创建 Linear 项目",
-        "1361275ec3": "新建 Linear 项目",
-        "7f3f7b4c18": "描述(可选，markdown)",
-        "d3d0998b7d": "新建 GitHub 议题",
-        "6244a02f46": "在 Linear 中打开",
         "606a85c774": "开放",
-        "592a55611b": "尝试选择更多的团队或者刷新，团队筛选条件适用于当前获取的议题集",
-        "618107fab3": "没有获取到与所选团队匹配的议题",
-        "903c7af49f": "未找到 Linear 议题",
-        "5ed38a49e5": "查看下面的工作区错误，然后刷新",
         "cc8795e07c": "无法加载 Linear 议题",
-        "f362667d55": "已更新",
-        "b1eaa18ace": "议题",
-        "37e7ee311e": "标识",
-        "a26a48252e": "显示属性",
-        "5d2d835467": "排序",
-        "5659da12fc": "分组",
-        "9c57663908": "查看",
-        "af377b13b1": "{{value0}} 视图",
-        "d47248df4d": "Linear 视图模式",
-        "f397d513e3": "返回",
-        "8675cd6188": "Linear",
-        "733b8f2421": "Linear/视图",
-        "bc06ed0fb0": "返回视图",
-        "b4e10f096e": "所有者",
-        "a04fe7ba73": "可见性",
-        "0aa8525950": "模型",
-        "dfc0c79bd8": "议题",
-        "8a07f21e76": "健康",
-        "851017590d": "添加 Linear 访问",
-        "228b25028f": "直接从这里浏览并开始处理分配给你的 Linear 议题",
-        "6d56559467": "连接你的 Linear 账户",
-        "linearLoginUnreadableTitle": "重新连接 Linear",
-        "linearLoginUnreadableBody": "无法读取已保存的 Linear 登录信息，请在设置中重新连接",
-        "eee68073b2": "在 Jira 中打开",
-        "9497f2787c": "启动工作区",
-        "eba87f2edb": "未发现 Jira 议题",
-        "63b2abd3aa": "Jira 议题",
-        "e7115334aa": "隐藏 Jira",
-        "83bce6be5c": "连接 Jira",
-        "b518ae6307": "直接从此处浏览、编辑、创建 Jira 议题并开始工作",
-        "a150c59da7": "连接你的 Jira 站点",
-        "bcdc1330b2": "在 GitLab 中打开",
-        "00b7ffb952": "类型/状态",
-        "eb10c32872": "ID",
-        "e9b6955dcd": "议题 #{{value0}}",
-        "a0544fb653": "MR !{{value0}}",
-        "8396825a14": "操作",
-        "c1d1600362": "在浏览器中打开",
-        "b6329379ca": "启动新工作区",
         "054bf695cc": "草稿",
-        "5b6b2af943": "正在重试...",
-        "0c0de0fc0e": "无法加载议题，来源",
-        "443f7dd928": "合并",
-        "a7396b05c6": "检查项",
-        "f6fa3c97d0": "评审人",
-        "8aba10579d": "负责人",
-        "5eccb3c841": "标题/上下文",
-        "d4c2830063": "刷新 GitLab 工作项",
-        "c679af7ad9": "刷新我的待办事项",
-        "dfd72673e7": "无法保存项目选择",
-        "b797bdd7c3": "清除搜索",
-        "jiraTextMatchesNotice": "正在显示文本匹配结果，Jira 无法将此搜索作为 JQL 运行",
-        "99c2755218": "搜索议题或输入 JQL，例如 project = ABC",
-        "2ff9fd71fd": "刷新 Jira 议题",
-        "0b65d3fb2c": "搜索 Linear 项目...",
-        "eec0c5c079": "搜索...",
-        "8964184a8b": "刷新 Linear",
-        "3feb524d42": "新建 Linear 议题",
-        "0cbf7e5cf3": "Linear 任务模式",
-        "ff53631e6f": "刷新 GitHub 工作",
-        "6ffa6be99f": "刷新 GitHub 工作",
-        "b15ceb409d": "搜索 GitHub 议题...",
-        "eee4df4c66": "搜索 GitHub PR...",
-        "e592d99051": "所有 Jira 站点",
-        "jiraSiteLabel": "Jira 站点",
-        "d09b7631b7": "切换 Jira 站点失败",
-        "8029e2bd4d": "选择一个 Linear 团队以在 Linear 中打开",
-        "609532fae7": "无法保存默认任务源",
-        "4826fd1ad8": "关闭 · Esc",
-        "1a06219d5c": "关闭任务",
-        "3f594861a5": "无法保存团队选择",
-        "d0d570b306": "无法切换 Linear 工作区",
-        "cb98f0350c": "创建 {{value0}}",
-        "1e1b2ad8f2": "在提交此议题之前，请从项目工作区选择一个团队",
-        "3ca9b424a3": "创建项目失败",
-        "3f9604efc7": "已打开议题 #{{value0}}",
-        "585dba2989": "无法打开此议题所附的工作区",
-        "534a9c6017": "无法打开附加到此拉取请求的工作区",
-        "fe380f306c": "无法保存默认任务视图",
-        "af2a8371de": "无法加载 Jira 议题类型",
-        "6775c05483": "无法更新 Linear 状态",
-        "745ae567d4": "“{{value0}}”不适用于 {{value1}}",
-        "669e419d65": "Linear 视图缺少工作区上下文",
-        "cba2a2b7fb": "Linear 项目缺少工作区上下文",
-        "f4374519ae": "你的首选议题源(upstream)已不再为 {{value0}} 配置，将使用 origin",
-        "e9139db03f": "无法隐藏 {{value0}}",
-        "b73717af92": "下一步",
-        "0c8df28045": "前往下一页",
-        "ae859c816b": "第{{value0}}页",
-        "cd171f3391": "...",
-        "297a805b64": "上一页",
-        "6cd6b3ae6a": "前往上一页",
-        "e65757a338": "分页",
-        "37d60046e3": "打开 GitHub 合并框",
-        "1a9ea003dc": "无法禁用自动合并",
-        "a3318684bc": "无法启用自动合并",
-        "a5bf86defe": "自动合并已禁用",
-        "fed317634c": "启用自动合并",
-        "88f478cdef": "合并 PR 失败",
-        "a161925adc": "拉取请求已合并",
-        "0506a78337": "这将更新 GitHub 上的 PR",
-        "995dd6af9b": "开放 PR 检查",
-        "8a22eb3f7b": "没有匹配的评审人",
-        "67755a83a1": "其他人",
-        "3ace2e6bcf": "建议",
-        "0eacf48491": "加载中…",
-        "0b9b04f4b5": "输入或选择用户",
-        "62c7bd789f": "最多请求 15 名评审人",
-        "5d4fd69a6a": "最近活跃于此拉取请求",
-        "ed1daeb49a": "移除评审人失败",
-        "837bb901ec": "已移除评审人",
-        "f9191d1714": "已移除评审人",
-        "dc67f69962": "请求评审人失败",
-        "8f06dbb9e5": "已请求评审",
-        "969e26577c": "最多可请求 15 名评审人",
-        "d00571d9b1": "输入评审人",
-        "edf4bc4135": "没有可分配的用户",
-        "53e002d895": "议题没有仓库 slug",
-        "7f94eb6395": "分配议题",
-        "bb63046423": "分配给 {{value0}}",
-        "ca63694b4c": "无法更新负责人",
-        "b36f4bf9de": "没有标签",
-        "5ebff3a0aa": "无",
         "d09bf34db7": "已关闭",
-        "1c893195ac": "更新状态失败",
-        "afc68824ff": "未找到任何州",
-        "cc13109b5d": "加载状态",
-        "d45a910c4a": "将 Linear 状态从 {{value0}} 更改为",
-        "d8a517ad89": "标识符",
-        "50387522d7": "没有分组",
-        "d747aed72f": "看板",
-        "a6f7e93d7f": "列表",
-        "e78ec261ed": "视图",
-        "727069bee5": "项目",
-        "137e2a8a01": "PR",
-        "18451e99df": "完成",
-        "4b6e40e42c": "全部开放",
-        "bd9965df51": "已报告",
-        "1301d376f1": "已分配",
-        "9cd11ba218": "Jira",
-        "11a828abf8": "GitLab",
-        "acef77f7ca": "GitHub",
         "7698af5263": "我的",
-        "94f0339621": "分配给我",
         "c2268a9982": "全部",
         "37a82eaaf8": "合并",
-        "e15ba2d2eb": "创建议题",
-        "e178c0a953": "在创建议题之前选择一个 Jira 项目",
-        "0f7b0d964a": "在 {{value0}} 中创建一个新议题",
-        "d7f16d0e32": "选择团队",
-        "5301ca0f20": "创建项目",
-        "5af6f0ae5b": "选择团队",
-        "2bdefbcac3": "尝试不同的搜索查询",
-        "25ff84769a": "没有议题与此 Linear 上下文匹配",
-        "60f68a2ef4": "Linear 议题",
-        "94d900518d": "没有与所选预设匹配的议题",
-        "f51e254d35": "请尝试其他搜索词或 JQL",
-        "e224d76876": "MR",
-        "03da966159": "选择一个项目，以便我们可以向 GitLab 进行身份验证",
-        "d591aac6ae": "没有待办事项，你全部处理完啦！",
-        "66ae7330f6": "更多操作",
-        "e104fa3d3d": "从议题开始工作区",
-        "2193a99ec1": "打开议题所附的工作区",
-        "7deb9e59a5": "更多 PR 操作",
-        "7753652524": "继续",
-        "e4b29c5bcf": "从 PR 启动工作区",
-        "67d881244c": "恢复关联 PR 的工作区",
-        "6430594b18": "作者不详",
-        "0bfbf62f75": "重试",
-        "31f81cc334": "正在刷新 GitHub 工作...",
-        "bc46d8204e": "选择一个项目在 GitHub 中打开",
-        "d1132848f8": "选择一个 GitHub 项目在 GitHub 中打开",
-        "2af3ab5c58": "选择一个团队在 Linear 中打开",
-        "aec5feeb69": "无法创建 Jira 议题",
-        "7437e340b4": "无法创建议题",
-        "9e03c17847": "打开 PR 详情以查看当前评审人",
-        "246bd64aed": "在 Linear 中打开 {{value0}}",
-        "ff90d0abc7": "从 {{value0}} 开始工作区",
-        "8d1e17a3ef": "在 GitHub 中打开 {{value0}}",
-        "4ac8ff2275": "在 Jira 中打开 {{value0}}",
-        "40eaf2c27c": "详情",
         "closeAsCompleted": "关闭为已完成",
         "closeAsNotPlanned": "关闭为不计划处理",
         "closeAsDuplicate": "关闭为重复项",
@@ -4922,78 +4561,10 @@
         "searchIssues": "搜索议题",
         "useIssueNumber": "使用议题 #{{value0}}",
         "noMatchingIssuesLoaded": "没有加载到匹配的议题",
-        "editReviewersWithCurrent": "编辑评审人：{{value0}}",
-        "linearEmptyAttributeFilter": "没有匹配所选筛选条件的问题，请清除筛选条件或尝试其他条件",
-        "linearEmptyUnfilteredScope": "此工作区范围内没有问题，请尝试搜索或调整团队",
-        "linearFetchMore": "加载更多",
-        "linearHasWorktreeLoadFailed": "无法加载关联到 Karas 工作区的 Linear 议题",
-        "linearHasWorktreePartialLoadFailed": "部分关联到 Karas 工作区的 Linear 议题无法加载，请刷新后重试",
-        "linearHasWorktreeSearchPlaceholder": "筛选关联到 Karas 工作区的议题...",
-        "linearModeHasWorktree": "有工作区",
-        "linearModeHasWorktreeTooltip": "已关联 Karas 工作区的 Linear 工单",
-        "linearEmptyHasWorktree": "还没有关联到 Karas 工作区的 Linear 工单，从 Linear 议题开始工作后会显示在这里",
-        "linearDueDate": "{{date}} 截止",
-        "linearOverdue": "已逾期 · {{date}}",
-        "linearOpenAttachedWorkspace": "打开关联到 {{value0}} 的工作区",
-        "linearWorktreesColumn": "工作区",
-        "jiraSortAscending": "升序",
-        "jiraSortDescending": "降序",
-        "jiraSortBy": "排序方式",
-        "jiraToggleSortDirection": "按{{value0}}排序",
-        "75a38d7df8": "GitHub 数据暂时不可用，其 API 可能已宕机、被限流或无法访问，请稍后重试",
-        "noGithubSourceDetected": "未检测到 GitHub 来源：",
-        "noGithubSourceDetectedHint": "它可能没有 GitHub 远程仓库，或来源无法解析",
-        "jiraLinkSourceUnavailable": "无法关联此 Jira 议题，请重新连接 Jira 或选择匹配的站点，然后重试",
-        "loadPageUnreachable": "第 {{value0}} 页超出了 GitHub 搜索可返回的范围",
-        "loadPageFailed": "无法从 GitHub 加载第 {{value0}} 页",
-        "loadPageNoMoreResults": "第 {{value0}} 页没有更多结果",
-        "jiraColumnsPicker": "列",
-        "jiraColumnParent": "父级",
-        "jiraColumnSprint": "冲刺",
-        "jiraColumnStoryPoints": "点数",
-        "jiraColumnOriginalEstimate": "预估",
-        "jiraColumnRemainingEstimate": "剩余",
-        "jiraBoardEmptyColumn": "没有议题",
         "backToPullRequests": "拉取请求",
-        "backToGitHubList": "GitHub 列表",
-        "noGitHubRepositoryContext": "此议题没有可用的 GitHub 仓库上下文",
-        "filingInTarget": "将在 {{target}} 中创建",
-        "filingInThisRepository": "将在此仓库中创建",
-        "shortcutToSubmit": "按 {{shortcut}} 提交",
-        "projectsFailedToLoad_other": "{{count}} 个项目中有 {{failed}} 个加载失败",
-        "draftPullRequestNumber": "草稿拉取请求 #{{number}}",
-        "pullRequestNumber": "拉取请求 #{{number}}",
-        "issueNumber": "议题 #{{number}}",
-        "loadGitHubWorkFailed": "加载 GitHub 工作项失败",
-        "gitlabViewIssues": "议题",
-        "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "所有人",
         "gitlabInvolvementReviewing": "审阅中",
-        "gitlabViewTodos": "我的待办",
-        "startWorkspaceFromMr": "从 MR {{number}} 启动工作区",
-        "startWorkspaceFromIssue": "从议题 {{number}} 启动工作区",
-        "shownCount_other": "已显示 {{count}} 项",
-        "linearProjectPlaceholder": "项目",
-        "labelCount_other": "{{count}} 个标签",
-        "memberCount_other": "{{count}} 位成员",
-        "groupUnassigned": "未分配",
-        "linearProjectContext": "项目：{{name}}",
-        "linearViewContext": "视图：{{name}}",
-        "changedFileCount_other": "{{count}} 个文件",
-        "resumeRestoration": {
-          "linearProjectNotFound": "未找到已保存的 Linear 项目",
-          "linearProjectRestoreFailed": "恢复已保存的 Linear 项目失败",
-          "linearViewNotFound": "未找到已保存的 Linear 视图",
-          "linearViewRestoreFailed": "恢复已保存的 Linear 视图失败"
-        },
-        "gitlabLoadFailed": "无法加载 GitLab 工作项，请刷新重试",
-        "projectsFailedToLoad_one": "{{count}} 个项目中有 {{failed}} 个加载失败",
-        "labelCount_one": "{{count}} 个标签",
-        "memberCount_one": "{{count}} 个成员",
-        "changedFileCount_one": "{{count}} 个文件",
-        "shownCount_one": "已显示 {{count}} 项",
-        "gitlabSearchIssues": "搜索 GitLab 议题或 #123",
-        "gitlabSearchMrs": "搜索 GitLab 合并请求"
+        "resumeRestoration": {}
       },
       "Terminal": {
         "73768427cf": "关闭",
@@ -5459,73 +5030,6 @@
               "7d498f653c": "个人API密钥",
               "c9889a09f8": "在创建密钥之前，使用 Linear 选择所需的工作区"
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "8bbecb2510": "无",
-              "e1fa97d21d": "选择一个项目以查看其概述",
-              "1748d3b9af": "标签",
-              "65bda65159": "成员",
-              "c5f79616c3": "团队",
-              "25a2196732": "目标",
-              "3fb6473111": "开始",
-              "111bef9aa8": "负责人",
-              "3be47aed6f": "优先级",
-              "f5ef24cf46": "健康",
-              "9ddb58edbd": "状态",
-              "0a6a5a7dd6": "最新更新",
-              "c8db98b73b": "资源",
-              "bb1405eff8": "里程碑",
-              "5d99315fb8": "规划",
-              "563501f191": "进度",
-              "bb5664d456": "无项目描述",
-              "7b147907dc": "Linear",
-              "a9785c7158": "刷新",
-              "ee3d2caabd": "议题",
-              "5f79bc76b0": "返回项目",
-              "aac9a4afc6": "在 Linear 中打开",
-              "7616c986c6": "打开 {{value0}} 议题",
-              "openInLinear": "在 Linear 中打开 {{value0}}",
-              "93e1f6bfca": "加载中",
-              "linearLoginUnreadable": "无法读取已保存的 Linear 登录信息，请在设置中重新连接",
-              "f2cc1e0ff6": "Linear/项目",
-              "906b5e4cb8": "Linear/项目/{{value0}}",
-              "85607ff793": "项目",
-              "20b9d09b7d": "未知",
-              "f059181bd9": "私有",
-              "27d91cb1a6": "共享",
-              "9f0f51fd9e": "在 Linear 中创建或保存视图，然后刷新",
-              "f4c79cff5f": "查看下面的工作区错误，然后刷新",
-              "ef90b21366": "未找到任何视图",
-              "c0a50f96a4": "无法加载视图",
-              "30402d2c6e": "尝试搜索或刷新",
-              "a2f31c4cd6": "未找到 Linear 项目",
-              "c9b6e9f90d": "无法加载 Linear 项目",
-              "scopedIssueCount_other": "范围内有 {{count}} 个议题",
-              "backlog": "待办",
-              "scopedIssueCount_one": "{{count}} 个范围内的议题"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "91c8871dad": "添加团队访问权限",
-            "7783361266": "所有团队",
-            "e1ae6bebb0": "团队",
-            "a14ce4df2b": "所有工作区",
-            "05baa5ae90": "工作区",
-            "89f6580dbf": "搜索团队...",
-            "b3488fad3c": "没有提取任何团队，访问权限可能取决于密钥范围、私有团队成员资格、存档团队、权限或获取失败",
-            "405b33c378": "没有提取的团队与你的搜索相匹配",
-            "teamCount_other": "{{count}} 个团队",
-            "teamCount_one": "{{count}} 个团队"
-          }
-        },
-        "priority": {
-          "icon": {
-            "priorityValue": "优先级：{{label}}"
           }
         }
       },
@@ -8215,26 +7719,6 @@
           "updateFirstStopped": "更新未完成。",
           "updateFirstTextKept": "下次发送反馈时，你输入的内容仍会保留。"
         },
-        "SidebarFilter": {
-          "e3b3898218": "添加项目",
-          "92a23e6d07": "重置筛选条件",
-          "81ded53722": "SSH",
-          "b9e8802e73": "没有匹配的项目",
-          "779b7ba05d": "清除",
-          "139877b384": "选择全部",
-          "5f7085a077": "项目",
-          "e5cb32a898": "隐藏默认分支",
-          "638a2d221d": "隐藏休眠项",
-          "f506a1262a": "搜索工作区",
-          "75405270ed": "编辑筛选条件({{value0}} 个已启用)",
-          "489d1c8c9f": "搜索项目...",
-          "ee240a39eb": "编辑筛选条件",
-          "automationCreated": "隐藏自动化创建的工作区",
-          "cliCreated": "隐藏 CLI 创建的",
-          "detachedHead": "隐藏分离 HEAD",
-          "keepDefaultBranch": "默认分支除外",
-          "keepDefaultBranchAria": "隐藏休眠工作区时仍显示默认分支"
-        },
         "SidebarHeader": {
           "92154beb7e": "新工作区",
           "addProject": "添加项目",
@@ -8246,12 +7730,7 @@
           "0c3395fd32": "搜索工作树和浏览器标签页",
           "c86d83b5c3": "新功能",
           "1b5c41caee": "Karas 手机端",
-          "f323383e9a": "自动化",
-          "e7ad3c540d": "打开 Jira 任务",
-          "c39ab10000": "打开 Linear 任务",
-          "196c1b5362": "打开 GitLab 任务",
-          "0ccba862b8": "打开 GitHub 任务",
-          "fee535205b": "任务",
+          "f323383e9a": "触发器",
           "d599269755": "从侧边栏隐藏",
           "artifacts": "产物",
           "skills": "技能"
@@ -8282,11 +7761,7 @@
           "f8a2c91d4e": "里程碑",
           "b7e4d2a19c": "入门引导"
         },
-        "SidebarToolbar": {
-          "87d0064026": "工作区板已移到底部栏",
-          "a30e34eb5c": "关闭工作区板",
-          "49f62c5665": "工作区板"
-        },
+        "SidebarToolbar": {},
         "SidebarWorkspaceFilterSection": {
           "c3fa13dc2e": "隐藏默认分支",
           "ed1611b65b": "隐藏休眠项",
@@ -8358,46 +7833,6 @@
           "4677394048": "正在连接…",
           "75ad429b5d": "连接"
         },
-        "WorkspaceKanbanCard": {
-          "cefae8983e": "已固定"
-        },
-        "WorkspaceKanbanDrawerHeader": {
-          "f369f5c5a3": "关闭",
-          "e1a34450fc": "按状态组织工作区并打开工作区卡",
-          "c6a77ab0f4": "工作区板",
-          "selectedCount_other": "已选择 {{count}} 项",
-          "selectedCount_one": "已选择 {{count}} 项"
-        },
-        "WorkspaceKanbanPinDropTarget": {
-          "c30151c5ee": "拖放到此处即可固定，无需更改状态",
-          "8fae2d0862": "已固定"
-        },
-        "WorkspaceKanbanSettingsMenu": {
-          "79eb990aa4": "添加状态",
-          "054cb50df7": "删除 {{value0}}",
-          "b45b350eb0": "向左手机 {{value0}}",
-          "moveStatusRight": "将 {{value0}} 向右移动",
-          "8ce44af9a8": "重命名 {{value0}}",
-          "395e541d5d": "状态",
-          "34f03eb0de": "看板设置",
-          "26cbc92150": "工作区板设置",
-          "87d24a0c2f": "同步看板和议题状态",
-          "4c2eaa78cc": "移动已关联的工作区时，如果存在匹配的工作流状态，将更新其 Linear 议题状态"
-        },
-        "WorkspaceKanbanStatusLane": {
-          "8ad104642b": "空",
-          "3611d1ae7f": "调整工作区板列的大小",
-          "2df01a03ff": "没有匹配项",
-          "newWorkspaceIn": "在 {{status}} 中新建工作区"
-        },
-        "WorkspaceStatusAppearancePopover": {
-          "514be2f569": "将 {{value0}} 颜色设置为 {{value1}}",
-          "setStatusIcon": "将 {{value0}} 图标设置为 {{value1}}",
-          "8be427206b": "图标",
-          "2ac106f6b2": "颜色",
-          "74b1413279": "外观",
-          "ccbd1e2c69": "自定义 {{value0}} 外观"
-        },
         "WorktreeCard": {
           "a88c92d0e3": "{{value0}}/{{value1}} 已存在",
           "6f09f58541": "删除工作区",
@@ -8434,7 +7869,6 @@
           "c7fa72ead0": "编辑笔记",
           "93cbea12c2": "笔记",
           "dbe2d18972": "更多 {{value0}} 操作",
-          "2c67730e07": "在 Karas 中打开",
           "807b13b9ec": "编辑议题",
           "3ea2702e62": "已链接 {{value0}} #{{value1}}",
           "b105fd3057": "链接 Linear {{value0}}",
@@ -8802,36 +8236,7 @@
           "windowsDriveOnWslHost": "Windows 驱动器上的文件夹保留在此计算机上，而不在 {{value0}} 中",
           "windowsDriveOnWslHostDescription": "在 Windows 驱动器上，WSL 中的 Git 速度很慢，请将主机切换到此计算机以添加它，或从 \\\\wsl.localhost\\{{value0}} 拖放文件夹"
         },
-        "workspace": {
-          "status": {
-            "cb387159f6": "进行中",
-            "6c1efa2cf8": "评审中",
-            "6b8285b8dd": "完成",
-            "93ac840dcb": "已阻塞",
-            "2c19d1db33": "播放",
-            "111db162bf": "已暂停",
-            "642da473f2": "警报",
-            "6380517b10": "标记",
-            "251c817bdd": "定时器",
-            "409528031f": "评审",
-            "5f9ca31a84": "等待中",
-            "821d156f54": "虚线",
-            "226d1e7773": "进度",
-            "a702bc08d4": "圆点",
-            "b4a7101fe1": "圆形",
-            "1a9383112b": "Conductor 进度",
-            "caebe3c10f": "Conductor 评审",
-            "895f381714": "Conductor 完成",
-            "caabd5ca85": "锌灰",
-            "7adb43ecf0": "玫瑰",
-            "ddf25b6262": "翡翠",
-            "7cebab6d4a": "琥珀",
-            "1b81da243a": "紫罗兰",
-            "6437a8c253": "天蓝",
-            "fc3b92756c": "蓝色",
-            "52e3c6e2a4": "中性"
-          }
-        },
+        "workspace": {},
         "worktree": {
           "card": {
             "compact": {
@@ -8971,20 +8376,6 @@
           "6e7f8a9b0c": "删除主机...",
           "repair": "重新配对…"
         },
-        "WorkspaceKanbanDrawer": {
-          "1975a4e480": "任务状态同步失败",
-          "e02b0d92ff": "任务状态同步已跳过",
-          "c1d2e3f4a5": "无法读取 Linear 议题 {{value0}}",
-          "d2e3f4a5b6": "没有与 {{value0}} 匹配的 Linear 工作流状态",
-          "e3f4a5b6c7": "有多个 Linear 工作流状态与 {{value0}} 匹配",
-          "f4a5b6c7d8": "无法更新 Linear 议题 {{value0}}",
-          "a5b6c7d8e9": "无法同步 Linear 议题 {{value0}}",
-          "b6c7d8e9f0": "无法完成任务状态同步",
-          "f0a1b2c3d4": "已跳过 Linear 问题 {{value0}}：此工作区位于多个主机上",
-          "c7d8e9f0a1": "已更新 {{value0}} 个",
-          "d8e9f0a1b2": "已跳过 {{value0}} 个",
-          "e9f0a1b2c3": "失败 {{value0}} 个"
-        },
         "WorktreeParentPickerPopover": {
           "failedSetParent": "无法设置父工作树",
           "current": "当前",
@@ -9118,15 +8509,6 @@
           "attachImages": "添加图片",
           "removeImage": "移除 {{fileName}}",
           "screenshotsHint": "最多附加 {{count}} 张截图，总计 {{maxSize}}"
-        },
-        "WorkspaceKanbanSearchField": {
-          "bdb753c78d": "没有匹配的工作区",
-          "c0cd6bdf6c": "搜索工作区",
-          "3b7ea51793": "清除搜索",
-          "7f1c2e94a5": "搜索文本过长 — 看板未被筛选",
-          "9a4d0f6b21": "过长",
-          "workspacesMatch_other": "{{count}} 个工作区中有 {{matchCount}} 个匹配",
-          "workspacesMatch_one": "{{count}} 个工作区中有 {{matchCount}} 个匹配"
         },
         "WorktreeCardSshHostControl": {
           "connectFailed": "SSH 连接失败",
@@ -9318,9 +8700,6 @@
         "folderWorkspaceComposer": {
           "defaultWorkspaceName": "{{name}} 工作区"
         },
-        "workspaceKanbanStatus": {
-          "defaultLabel": "状态 {{number}}"
-        },
         "worktreeCardModel": {
           "sparsePreviewMore_other": "{{preview}}，另有 {{count}} 个",
           "sparsePreviewMore_one": "{{preview}}，以及另外 {{count}} 个"
@@ -9346,15 +8725,6 @@
           "localLinux": "本地 Linux",
           "thisComputer": "此计算机",
           "host": "主机"
-        },
-        "workspaceBoardStatus": {
-          "todo": "待办",
-          "inProgress": "进行中",
-          "inReview": "评审中",
-          "done": "完成"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "在“{{status}}”中新建工作区"
         },
         "AddProjectMenu": {
           "changeProjectHost": "项目主机：{{host}}",
@@ -9389,7 +8759,13 @@
           "showMore_other": "再显示 {{count}} 行",
           "showMore_one": "再显示 {{count}} 行"
         },
-        "projectOrderSaveFailed": "无法保存完整的项目顺序"
+        "projectOrderSaveFailed": "无法保存完整的项目顺序",
+        "workspaceStatus": {
+          "todo": "待办",
+          "inProgress": "进行中",
+          "inReview": "评审中",
+          "done": "完成"
+        }
       },
       "shared": {
         "useDaemonActions": {
@@ -9679,7 +9055,6 @@
           },
           "b707773a0d": "启用后，关闭窗口会让 Karas 继续在系统托盘中运行，而不是退出。在 Linux 上，若无法确认系统托盘服务可用，则改为普通的窗口最小化。",
           "interfaceTitle": "界面",
-          "terminalTitle": "终端",
           "windowSidebarSummary": "侧边栏、状态栏和文件浏览器",
           "gitIgnoredGlossary": "与 .gitignore 匹配的文件",
           "statusBarDescription": "选择状态栏中显示哪些指示器",
@@ -9687,7 +9062,6 @@
             "title": "也在原来的列表中显示已固定的工作树",
             "description": "已固定的工作树会保留在“已固定”列表中，同时也显示在全部、项目、状态和 PR 列表中"
           },
-          "e0f9902e18": "显示任务按钮",
           "7e958ee950": "显示 Git 忽略的文件",
           "173edfb768": "用户界面缩放",
           "907888cd09": "应用程序图标",
@@ -10205,8 +9579,8 @@
           "dc26974909": "单击鼠标中键从所选内容粘贴"
         },
         "IntegrationsPane": {
-          "3ba07f933b": "连接 Karas 可用于浏览任务并启动带链接上下文工作区的议题追踪器",
-          "70e885705b": "任务提供商",
+          "3ba07f933b": "连接 Linear 或 Jira，搜索议题并关联到工作区。",
+          "70e885705b": "议题跟踪",
           "1683acbac4": "连接 Karas 可用于拉取请求、合并请求、检查和评审状态的源代码主机",
           "298c65ecac": "评审提供商"
         },
@@ -10867,7 +10241,7 @@
           "7210ac09c4": "智能体与终端事件的桌面通知",
           "9907545fa3": "通知",
           "d0b7021d64": "选择与编辑相关行为",
-          "6d1a27e193": "主题、缩放、应用与终端外观，以及侧边栏和状态栏",
+          "6d1a27e193": "语言、主题、字体、窗口材质、侧栏和状态栏。",
           "2b4474780a": "外观",
           "3d9adfe6a5": "全局终端、浏览器和 Markdown 标签页",
           "01f9d36292": "为 Karas 与编码智能体配置手机模拟器",
@@ -10878,7 +10252,6 @@
           "3de4bbb841": "终端",
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
           "b07041697f": "连接 GitHub、GitLab、Linear 和代码托管服务",
-          "c9ca101a3b": "集成",
           "7807c11c4d": "通用",
           "6855b0f77d": "完成 Karas 并行智能体工作流所需的核心步骤",
           "6d119427ef": "入门清单",
@@ -10893,20 +10266,13 @@
           "acc7bbdefd": "再按一次 ESC 退出设置",
           "43b68e10f0": "你有未保存的 AI 设置，离开后这些设置将被放弃",
           "17bdee4ff1": "放弃未保存的 AI 设置？",
-          "084d8fac5b": "隐私与安全",
-          "23931df7e8": "远程主机",
-          "e1578cd4bc": "工作流程",
-          "9abb9be3bc": "初始设置",
-          "23c6874fdf": "AI 能力",
           "65358016ea": "放弃",
           "devDescription": "仅用于调试 UI 状态",
           "linearTitle": "Linear",
           "linearDescription": "Linear 在 Karas 中的用法、设置清单、技能与提示示例",
-          "tasksDescription": "连接提供商、安装 Linear 技能，并选择任务中显示的内容",
           "remoteServersDescription": "在另一台机器上运行 Karas，并在这里使用它",
           "noSettingsFoundForQuery": "找不到“{{value0}}”的设置",
           "045db77e21": "SSH 远程主机",
-          "c0900fa64a": "任务来源",
           "129ae9859c": "手机模拟器",
           "022effa46f": "远程 Karas 服务器",
           "d09b9d8f00": "Git 和源代码控制",
@@ -11135,36 +10501,6 @@
           "bc9854a353": "我的服务器",
           "8349b7b4fa": "身份文件",
           "92ea40234c": "保存更改"
-        },
-        "TasksPane": {
-          "6b23a34f6d": "Jira",
-          "09ae2d7c51": "Linear",
-          "7c5d7fdc20": "GitLab",
-          "e14063e727": "GitHub",
-          "connectProviderTitle": "连接 {{provider}}",
-          "connectCodeHostDescription": "在集成中安装并验证 CLI，以便 Karas 加载议题",
-          "connectionCheckUnavailable": "Karas 无法检查此连接，请重试，或打开“集成”查看设置详情",
-          "retryConnection": "重试",
-          "openIntegrations": "集成",
-          "connectInIntegrations": "打开集成",
-          "connectJiraTitle": "连接 Jira",
-          "connectJiraDescription": "使用 API 令牌或 PAT 添加 Jira Cloud 站点或自托管实例",
-          "manageJira": "管理密钥",
-          "addJira": "添加 Jira 访问权限",
-          "githubDescription": "浏览 GitHub 议题并从中启动工作区",
-          "gitlabDescription": "浏览 GitLab 议题并从中启动工作区",
-          "linearDescription": "连接 Linear、安装智能体技能并将其显示在任务中",
-          "jiraDescription": "连接 Jira Cloud 或自托管 Jira 并将其显示在任务中",
-          "setupTitle": "任务管理设置",
-          "setupDescription": "集中完成提供商连接与显示设置，Linear 还需智能体技能，请至少保留一个可见提供商",
-          "incompleteBannerTitle": "部分可见提供商仍需设置",
-          "incompleteBannerBody": "隐藏不用的提供商，或展开卡片完成其中的步骤",
-          "providersDescription": "每张卡片会引导你完成连接与任务显示，Linear 还包括技能设置",
-          "integrationsHint": "各提供商的凭据也可在",
-          "integrationsLink": "集成",
-          "skillHint": " 中管理，连接 Linear 后，可到设置 → Linear 查看使用示例",
-          "incompleteBannerBodyWithLinear": "隐藏不用的提供商，或展开卡片完成其中的步骤，Linear 需要 API 访问权限、智能体技能，并在任务中显示",
-          "30255b39dc": "任务提供者"
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "不透明度应用于当前不活动的窗格",
@@ -11692,8 +11028,6 @@
             "ae13a0d340": "在左侧边栏顶部显示“自动化”按钮",
             "6b846424cc": "Linear",
             "2ee4810f38": "GitHub",
-            "0d5a74b606": "任务",
-            "9a248333c7": "在左侧边栏顶部显示“任务”按钮",
             "36e006efc1": "应用程序",
             "bed343b03e": "标题栏",
             "c1bca1885a": "文件浏览器",
@@ -11832,7 +11166,6 @@
             "20b33a61c8": "远程主机",
             "40c10c4deb": "Codex 使用情况",
             "19aa904233": "应用程序图标",
-            "9bc701a4d1": "显示任务按钮",
             "c29089716e": "Kimi 使用情况",
             "96e32c1118": "MiniMax 使用情况",
             "aff6e6afdf": "IDE字体",
@@ -12972,26 +12305,6 @@
             "893c8717f2": "从 SSH 配置导入",
             "50416e3809": "测试连接",
             "004ef87a84": "添加 SSH 目标"
-          }
-        },
-        "tasks": {
-          "search": {
-            "58cda6f9c0": "隐藏",
-            "44083ae418": "显示",
-            "604d8e4089": "阿特拉斯语",
-            "5430396e11": "Jira",
-            "412ec3c702": "Linear",
-            "11f001cdd4": "GitLab",
-            "c10ac2125e": "GitHub",
-            "3d81c26d78": "来源",
-            "cf0e3e0c2f": "提供者",
-            "2ec54bee51": "任务",
-            "providersDescription": "连接任务提供商、安装 Linear 智能体技能并选择要在任务中显示的内容",
-            "setup": "设置",
-            "apiKey": "API 密钥",
-            "skill": "技能",
-            "connect": "连接",
-            "12d2fdff3c": "任务提供者"
           }
         },
         "terminal": {
@@ -14327,16 +13640,14 @@
           "addAccess": "添加访问权限",
           "setupSkillTitle": "2. 安装智能体技能",
           "setupSkillBody": "智能体使用 /karas-linear 对议题进行分类、发布更新并关联拉取或合并请求。",
-          "setupVisibleTitle": "3. 在任务中显示 Linear",
-          "setupVisibleBody": "在任务来源选择器和侧边栏快捷键中保留 Linear",
           "setupTitle": "设置清单",
-          "setupBody": "完整的任务与智能体流程需要完成全部三个步骤，首次设置也可在任务来源中进行",
+          "setupBody": "连接 Linear 并安装技能，让智能体更新关联的议题。",
           "setupReady": "全部就绪",
           "setupProgress": "已完成 {{done}}/{{total}}",
           "notesTitle": "使用须知",
           "notesIntro": "连接 Linear 并安装技能后的一些快速提示",
           "noteLinkedTitle": "从 Linear 议题开始",
-          "noteLinkedBody": "从任务创建的工作区会将议题保留为关联上下文，因此议题操作最顺畅",
+          "noteLinkedBody": "将 Linear 议题关联到工作区，供智能体获取上下文。",
           "noteSlashTitle": "提及 /karas-linear",
           "noteSlashBody": "在聊天中使用 /karas-linear(或用自然语言提出请求)，智能体会在该轮加载此技能",
           "noteKeysTitle": "密钥按运行环境保存",
@@ -14344,44 +13655,7 @@
           "noteVisibilityTitle": "隐藏不等于断开连接",
           "noteVisibilityBody": "在任务来源中隐藏 Linear 只会将其从选择器中移除，不会删除密钥或技能",
           "setupChecking": "检查中…",
-          "setupUnverified": "无法验证",
-          "c5cd02806b": "任务来源"
-        },
-        "TaskSourceLinearSetup": {
-          "connectTitle": "连接 Linear",
-          "connectDescription": "添加个人 API 密钥，让 Karas 能够浏览议题并使用议题上下文打开工作区",
-          "manageAccess": "管理密钥",
-          "addAccess": "添加 Linear 访问",
-          "connectedHint": "工作区和密钥存储在当前运行环境中，你可以随时添加更多访问权限",
-          "recheck": "重新检查连接",
-          "skillTitle": "安装 Linear 智能体技能",
-          "skillDescription": "让智能体使用 /karas-linear 读取议题、发布更新、更改状态并附加拉取或合并请求",
-          "skillBlocked": "请先连接 Linear，然后为智能体安装技能",
-          "skillPanelTitle": "Linear 技能",
-          "showDescription": "在任务来源选择器和侧边栏快捷键中显示 Linear"
-        },
-        "TaskSourceProviderCard": {
-          "statusChecking": "检查中…",
-          "statusReady": "就绪",
-          "statusConnectRequired": "需要连接",
-          "statusSkillRequired": "需要技能",
-          "statusUnverified": "无法验证",
-          "statusUnavailable": "状态不可用",
-          "statusIncomplete": "需要设置",
-          "collapseSetup": "收起 {{provider}} 设置步骤",
-          "expandSetup": "显示 {{provider}} 设置步骤",
-          "d2d9e9707b": "已从任务中隐藏"
-        },
-        "TaskSourceShowInTasksStep": {
-          "shown": "已显示",
-          "show": "显示",
-          "hide": "隐藏",
-          "hideProviderAction": "从任务中隐藏 {{provider}}",
-          "showProviderAction": "在任务中显示 {{provider}}",
-          "lastProviderAction": "{{provider}} 已显示在任务中，必须至少保留一个可见提供商",
-          "lastProviderHint": "任务中必须至少保留一个可见提供商",
-          "description": "在任务来源选择器和侧边栏快捷键中显示此提供商",
-          "8f0bb9edf3": "在任务中显示"
+          "setupUnverified": "无法验证"
         },
         "RuntimeHostAccessForm": {
           "namePlaceholder": "Linux 工作站",
@@ -14550,8 +13824,8 @@
           "mdmManaged": "你的组织要求在此设备上登录。"
         },
         "automations": {
-          "showButtonDescription": "在侧边栏显示自动化快捷入口",
-          "howItWorksTitle": "自动化如何工作",
+          "showButtonDescription": "在侧栏显示触发器入口。",
+          "howItWorksTitle": "触发器如何工作",
           "howItWorksDescription": "安排一次智能体工作，随后由 Karas 创建每次运行并集中保存结果",
           "defineStepTitle": "描述工作",
           "defineStepDescription": "选择项目、智能体、提示和计划",
@@ -14560,14 +13834,14 @@
           "reviewStepTitle": "评审结果",
           "reviewStepDescription": "查看最近运行，并在需要时继续工作",
           "openAutomationsDescription": "创建计划并查看最近运行",
-          "title": "自动化",
-          "description": "安排智能体工作，并选择是否在侧边栏显示自动化",
+          "title": "触发器",
+          "description": "安排智能体工作，并选择是否在侧栏显示触发器。",
           "keywordAutomations": "自动化",
           "keywordSchedule": "计划",
           "keywordAgent": "智能体",
           "keywordRuns": "运行",
-          "d92f253d2d": "显示自动化按钮",
-          "9cb6e73d53": "开放式自动化"
+          "d92f253d2d": "显示触发器按钮",
+          "9cb6e73d53": "打开触发器"
         },
         "shareSkills": {
           "description": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
@@ -14612,7 +13886,7 @@
           "keywordLink": "链接",
           "keywordUnlisted": "非公开",
           "keywordRevoke": "撤销",
-          "ca754fefa1": "分享技能",
+          "ca754fefa1": "技能",
           "57e360b791": "管理技能",
           "c07ba8ab0b": "开放技能"
         },
@@ -18257,14 +17531,6 @@
             "d1a7f15876": "使用 AI 生成提交信息",
             "cd8a3a39d7": "领先 3 个提交"
           },
-          "TasksAnimatedVisual": {
-            "b68c92fbdc": "启动工作区",
-            "4331c4d0f8": "打开",
-            "b13375617e": "工作树选择器截断名称",
-            "fe47c9c9e8": "工作区准备就绪",
-            "61ffda7601": "创建工作区",
-            "readingIssue": "正在读取议题 #{{number}}…"
-          },
           "WorkbenchAnimatedVisual": {
             "633a91e358": "思考中…",
             "932c4b3a97": ">",
@@ -19707,16 +18973,6 @@
               "step": {
                 "copy": {
                   "workspace": {
-                    "board": {
-                      "plan": {
-                        "title": "在看板中规划工作",
-                        "body": "想按状态而不是按项目查看工作区时，请使用看板"
-                      },
-                      "lanes": {
-                        "title": "在泳道之间移动工作",
-                        "body": "状态变化时，把工作区拖到相应的泳道"
-                      }
-                    },
                     "creation": {
                       "project": {
                         "title": "选择项目",
@@ -19762,20 +19018,6 @@
                         "action": "打开应用商店",
                         "secondaryAction": "知道了"
                       }
-                    }
-                  },
-                  "tasks": {
-                    "source": {
-                      "title": "选择工作来源",
-                      "body": "无需切换页面即可在已连接的提供方和项目筛选之间切换"
-                    },
-                    "filter": {
-                      "title": "筛选出你需要的工作",
-                      "body": "用预设和搜索筛选议题、评审、合并请求或任务"
-                    },
-                    "start": {
-                      "title": "从工作项开始",
-                      "body": "在任务、议题、评审或合并请求上点击“开始”或“打开”，即可将其上下文带入工作区"
                     }
                   },
                   "floating": {
@@ -20984,83 +20226,18 @@
         "project": {
           "source": {
             "combobox": {
-              "noProjects": "没有项目",
-              "allProjects": "所有项目",
-              "searchProjects": "搜索项目...",
-              "noMatches": "没有匹配搜索的项目",
-              "chooseSource": "选择任务来源",
               "hostCount_other": "{{count}} 台主机",
               "hostCount": "{{value0}} 个主机",
               "hostCount_one": "{{count}} 台主机"
             }
           }
-        },
-        "page": {
-          "hooks": {
-            "use": {
-              "task": {
-                "page": {
-                  "jira": {
-                    "create": {
-                      "dialog": {
-                        "jiraRequiredFieldsLoadFailed": "加载 Jira 必填字段失败"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
         }
       },
-      "taskPageEmptyState": {
-        "noProjectSourcesTitle": "未选择项目来源",
-        "noProjectSourcesDescription": "请至少选择一个项目来源，让 Karas 知道要从哪个主机/账户获取任务",
-        "noMatchingGitHubWorkTitle": "没有匹配的 GitHub 工作项",
-        "changeQueryDescription": "更改查询或清除它",
-        "noGitLabIssuesTitle": "没有 GitLab 议题",
-        "noGitLabIssuesDescription": "没有 GitLab 议题匹配此筛选器",
-        "noGitLabMrsTitle": "没有 GitLab 合并请求",
-        "noGitLabMrsDescription": "没有 GitLab MR 匹配此筛选器",
-        "noGitLabWorkTitle": "没有 GitLab 工作",
-        "noGitLabWorkDescription": "没有 GitLab 工作匹配此筛选器"
-      },
       "taskSourceContextSummary": {
-        "sourceUnavailable": "{{value0}} 来源不可用：{{value1}}",
-        "someSourceHostsUnavailable": "部分 {{value0}} 来源主机不可用：{{value1}}",
-        "reconnectOrUpdateTitle": "重新连接或更新 {{value0}} 以加载此来源",
         "providerSourceTitle": "{{provider}} 来源",
         "hostTitle": "主机：{{hosts}}",
         "accountTitle": "账户：{{accounts}}",
-        "sourceTitle": "来源：{{source}}",
-        "sourceHostCount_other": "{{count}} 台来源主机",
-        "noHost": "无主机",
-        "projectCount_other": "{{count}} 个项目",
-        "selectedProject": "所选项目",
-        "selectedProjectCount_other": "已选择 {{count}} 个项目",
-        "currentAccount": "当前账户",
-        "statusCheckingCapabilities": "正在检查服务器能力",
-        "statusServerUpdateForTaskSources": "任务来源需要更新服务器",
-        "statusProviderAuthNeeded": "需要提供商认证",
-        "statusSourceToolUnavailable": "来源工具不可用",
-        "statusProviderUnsupported": "此主机不支持该提供商",
-        "statusServerUpdateNeeded": "需要更新服务器",
-        "unavailableCount_other": "{{count}} 项不可用",
-        "statusConnected": "已连接",
-        "statusAuthNeeded": "需要认证",
-        "statusConnecting": "正在连接",
-        "statusConnectionIssue": "连接异常",
-        "statusDisconnected": "已断开连接",
-        "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "可用性：{{hosts}}",
-        "statusProvisioning": "正在预配",
-        "statusSuspended": "已挂起",
-        "statusWaking": "正在唤醒",
-        "projectCount_one": "{{count}} 个项目",
-        "selectedProjectCount_one": "{{count}} 个已选项目",
-        "sourceHostCount_one": "{{count}} 台源主机",
-        "unavailableCount_one": "{{count}} 项不可用",
-        "statusAsleep": "休眠中"
+        "sourceTitle": "来源：{{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "双击 {{value0}}"
@@ -21081,29 +20258,6 @@
             }
           }
         }
-      },
-      "linear-issue-attribute-filter-dropdowns": {
-        "removeFilter": "移除 {{value0}} 筛选器",
-        "teamRequired": "选择一个团队以加载此工作区的状态、负责人和标签",
-        "allWorkspacesTitle": "选择一个工作区",
-        "allWorkspacesBody": "状态、负责人和标签筛选器使用单个 Linear 工作区的 ID，请选择一个工作区以按这些属性进行筛选",
-        "clearAll": "清除所有筛选器",
-        "partialCoverage": "部分覆盖",
-        "partialCoverageTitle": "此筛选条件可能会遗漏部分团队，请打开“筛选条件”查看详情"
-      },
-      "linear-issue-attribute-filter-sections": {
-        "status": "状态",
-        "priority": "优先级",
-        "assignee": "负责人",
-        "labels": "标签",
-        "countSelected": "已选择 {{count}} 个",
-        "selected": "已选择",
-        "searchPriority": "筛选优先级…",
-        "searchStatus": "筛选状态…",
-        "searchLabels": "筛选标签…",
-        "searchAssignee": "筛选负责人…",
-        "back": "返回",
-        "partialCoverageMarker": "· 部分覆盖"
       },
       "browser-pane": {
         "markup": {
@@ -21173,9 +20327,7 @@
         "failingChip": "{{value0}} 失败",
         "pendingChip": "{{value0}} 待处理",
         "needsActionChip": "{{value0}} 个需要操作",
-        "unresolvedChip": "{{value0}} 个未解决",
-        "noChecks": "未找到检查项",
-        "passingSummary": "{{value0}}/{{value1}} 个检查通过"
+        "unresolvedChip": "{{value0}} 个未解决"
       },
       "artifacts": {
         "ArtifactsPage": {
@@ -21338,12 +20490,6 @@
         "activityMonitorCount_one": "正在监控 {{count}} 个后台任务",
         "activitySubagentCount_one": "{{count}} 个子智能体正在运行"
       },
-      "linear-issue-attribute-filter-coverage-notice": {
-        "statusPartialTeamCoverage": "正在筛选 {{value1}} 个团队状态中的 {{value0}} 个——其余团队的议题不会包含在内",
-        "labelsPartialTeamCoverage": "正在筛选 {{value1}} 个团队标签中的 {{value0}} 个——其余团队的议题不会包含在内",
-        "statusAtIdLimit": "筛选已达到此处可承载的上限：{{value0}} 个团队状态，超出上限后选择的行将被排除",
-        "labelsAtIdLimit": "筛选已达到此处可承载的上限：{{value0}} 个团队标签，超出上限后选择的行将被排除"
-      },
       "WorktreeBaseFallbackDialog": {
         "title": "工作区已从本地基创建",
         "description": "远程跟踪引用“{{value0}}”不可用，因此 Karas 改用了本地“{{value1}}”，此工作区可能不包含最新的远程更改",
@@ -21471,23 +20617,6 @@
           }
         }
       },
-      "TaskPageJiraSavedFilters": {
-        "6c381858a1": "已保存的筛选器",
-        "d14121662d": "尚无已保存的筛选器",
-        "af0dd8c528": "编辑 {{value0}}",
-        "bae9bd87bf": "最多可保存 {{value0}} 个筛选器",
-        "85506127a5": "保存当前筛选器",
-        "7aef259c28": "编辑 Jira 筛选器",
-        "4f0e55d2e5": "保存 Jira 筛选器",
-        "466c1b12ce": "为此 JQL 查询命名，以便快速访问",
-        "e4c2f52972": "名称",
-        "0ab71bb840": "已存在同名的已保存筛选器",
-        "42ce360813": "JQL",
-        "7b21c59a26": "删除筛选器",
-        "a62f9db53d": "取消",
-        "c77189bc0c": "更新筛选器",
-        "19af906d12": "保存筛选器"
-      },
       "OrcaSignInProgress": {
         "waiting": "正在等待在浏览器中登录",
         "copyLink": "复制登录链接",
@@ -21524,9 +20653,6 @@
         "unconfirmed": "无法确认",
         "permission": "需要关注"
       },
-      "issueComments": {
-        "you": "你"
-      },
       "ZoomOverlay": {
         "uiZoom": "界面缩放",
         "editorZoom": "编辑器缩放",
@@ -21556,27 +20682,6 @@
         "checksNeedAction_one": "{{count}} 项检查需要处理",
         "checksPending_one": "{{count}} 项检查等待中",
         "checksPassingOfTotal_one": "{{passing}} / {{count}} 项检查通过"
-      },
-      "taskPageJiraBoard": {
-        "changeStatusFailed": "更改状态失败"
-      },
-      "jiraIssue": {
-        "loadStatusChangesFailed": "加载状态变更失败",
-        "loadCommentsFailed": "加载评论失败"
-      },
-      "taskPageJiraLinkedIssues": {
-        "someIssuesFailed": "无法加载部分与工作区关联的 Jira 议题。请刷新重试"
-      },
-      "taskPageJiraLoadState": {
-        "failedToLoadIssues": "加载 Jira 议题失败",
-        "authFailed": "Jira 认证失败。请在设置中重新连接 Jira 后重试",
-        "accessDenied": "Jira 拒绝了此次议题搜索的访问。请检查项目权限或尝试其他 JQL 查询",
-        "rateLimited": "此次议题搜索触发了 Jira 速率限制。请稍后重试",
-        "serverError": "加载议题时 Jira 出现服务器错误。请稍后重试",
-        "jqlFailed": "Jira 无法执行此 JQL 查询。请检查语法后重试",
-        "unreachable": "无法连接 Jira。请检查连接后重试",
-        "loadFailed": "无法加载 Jira 议题。请稍后重试",
-        "errorWithCode": "错误 {{code}}：{{summary}}"
       },
       "cmdJ": {
         "quickActionUnavailable": {
@@ -21653,14 +20758,6 @@
         "setting-global-off": "已在智能体设置中关闭文件夹信任，因此智能体总会询问",
         "keyword-trust": "信任",
         "keyword-hooks": "钩子"
-      },
-      "task-page": {
-        "checksPill": {
-          "pipelinePassed": "流水线已通过",
-          "pipelineFailed": "流水线失败",
-          "pipelinePending": "流水线等待中",
-          "pipelineUnresolved": "流水线未解决"
-        }
       },
       "NewWorkspaceComposerFooter": {
         "create": "创建"
@@ -24598,7 +23695,7 @@
       "integrations": {
         "capabilities": {
           "startWorkspaceFromIssue": "从任意 GitHub 议题或拉取请求创建工作区，并自动填充标题和上下文",
-          "browseIssues": "无需离开 Karas，即可在任务视图中浏览 GitHub 议题和拉取请求",
+          "browseIssues": "在 Karas 中搜索 GitHub 议题和拉取请求",
           "reviewStatus": "在每个工作树中查看议题状态、评审状态和 CI 检查",
           "managePullRequests": "无需离开 Karas，即可阅读、评论和合并拉取请求"
         }
@@ -24657,12 +23754,6 @@
         "agentMessage": "找到了，重试计时器没有被 mock",
         "cliReady": "{{agent}} CLI 已就绪"
       }
-    },
-    "jiraUserPicker": {
-      "select": "选择 {{value0}}",
-      "search": "搜索用户",
-      "empty": "未找到用户",
-      "useKnownId": "使用已知用户 ID“{{value0}}”"
     },
     "status": {
       "bar": {
@@ -25482,11 +24573,6 @@
     "agentChildRow": {
       "ended": "已结束"
     },
-    "jiraIssueAssigneeField": {
-      "label": "负责人",
-      "automatic": "自动",
-      "assignToMe": "分配给我（{{name}}）"
-    },
     "markdown-callout": {
       "note": "备注",
       "tip": "提示",
@@ -25502,13 +24588,9 @@
       "runTerminalUnavailable": "运行终端不可用"
     },
     "jiraIssueTitleField": {
-      "generate": "根据描述生成标题",
-      "stop": "停止生成标题",
       "canceled": "生成已取消",
       "webUnavailable": "Jira 标题生成在 Web 客户端中不可用",
-      "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Karas 服务器，请更新 Jira 连接的主机并重试",
-      "generating": "正在生成标题，点击停止",
-      "failed": "无法根据描述生成摘要"
+      "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Karas 服务器，请更新 Jira 连接的主机并重试"
     },
     "agentCombobox": {
       "clearSelection": "清除智能体选择",
@@ -25535,9 +24617,6 @@
       },
       "setupCheckFailed": "无法检查设置脚本配置，请重试"
     },
-    "JiraIssueWorkspace": {
-      "pendingChange": "另一个议题更改正在进行中"
-    },
     "jiraProjectPicker": {
       "search": "搜索 Jira 项目",
       "empty": "未找到项目",
@@ -25548,7 +24627,7 @@
       "saveFailed": "无法保存默认 Jira 项目",
       "runtimeUpdate": "请更新此运行时以保存默认 Jira 项目",
       "title": "默认 Jira 项目",
-      "description": "将 Jira 议题选择器和任务列表默认设为此项目，你可以为每个工作树单独更改",
+      "description": "Jira 议题选择器默认使用此项目。你可以为每个工作树单独更改。",
       "none": "无默认项目",
       "connect": "在集成中连接 Jira 以选择项目",
       "keywordJira": "Jira",
@@ -27776,7 +26855,6 @@
     }
   },
   "common": {
-    "new": "新建",
     "search": "搜索",
     "retry": "重试",
     "cancel": "取消",
@@ -28876,100 +27954,11 @@
     }
   },
   "jira": {
-    "savedFilters": {
-      "retry": "重试",
-      "find": "查找已保存的筛选器",
-      "noMatch": "没有匹配的筛选器",
-      "loadFailed": "无法加载已保存的 Jira 筛选器",
-      "saveFailed": "无法保存 Jira 筛选器"
-    },
-    "statusFilters": {
-      "loadFailed": "无法加载 Jira 状态筛选器",
-      "saveFailed": "无法保存 Jira 状态筛选器",
-      "unavailable": "此视图暂无可用状态",
-      "manualQuery": "状态筛选器适用于预设视图，清除搜索后即可使用",
-      "favouriteActive": "清除 Jira 收藏或选择预设视图，即可使用状态筛选器",
-      "label": "按状态筛选 Jira 议题",
-      "clear": "清除状态",
-      "jql": "状态筛选器 JQL",
-      "editJql": "作为 JQL 编辑",
-      "catalogHint": "状态来自已加载的议题，清除状态选择以查看此视图中的其他状态"
-    },
     "connect": {
       "scopedTokenGuide": "作用域令牌需要 read:jira-work、write:jira-work 和 read:jira-user，将邮箱留空以使用 Bearer 身份验证",
       "oldHostGuide": "此远程运行时需要邮箱和不带作用域的 API 令牌，请更新远程运行时以使用作用域令牌",
       "scopedDescription": "使用 Jira Cloud 站点 URL 和 API 令牌浏览议题，作用域令牌可以省略邮箱",
       "optionalEmail": "Atlassian 邮箱（作用域令牌可选）"
-    },
-    "workspace": {
-      "startAnother": "启动新工作区",
-      "empty": "将 Jira 议题关联到工作区，或选择其他视图",
-      "openFailed": "无法打开关联到此 Jira 议题的工作区",
-      "mode": "有工作区",
-      "search": "搜索关联的议题",
-      "linkedCount_other": "{{count}} 个工作区已关联到 {{key}}",
-      "linkedCount_one": "{{count}} 个工作区已关联到 {{key}}"
-    },
-    "prompt": {
-      "dialogTitle": "从模板复制提示词",
-      "template": "模板",
-      "custom": "自定义模板",
-      "templateText": "模板文本",
-      "variables": "使用 $jira-issue 表示议题上下文，使用 $other-prompt 表示你的附加说明，保存在此设备上",
-      "other": "附加说明（可选）",
-      "preview": "预览",
-      "implementation": "开始实现",
-      "bug": "调查缺陷",
-      "testPlan": "编写测试计划",
-      "prSummary": "起草 PR 摘要"
-    },
-    "copy": {
-      "context": "复制 {{key}} 的上下文",
-      "actions": "复制议题上下文"
-    },
-    "transitions": {
-      "changeStatus": "更改状态：{{status}}",
-      "loadError": "无法加载状态更改",
-      "retry": "重试",
-      "loading": "正在加载状态更改…",
-      "completeInJira": "在 Jira 中完成“{{name}}”",
-      "unsupported": "Jira 需要 Karas 目前无法收集的字段：{{fields}}",
-      "chooseResolution": "选择解决结果",
-      "comment": "评论",
-      "back": "返回",
-      "apply": "更改状态",
-      "empty": "没有可用的状态更改"
-    },
-    "board": {
-      "currentSprint": "当前冲刺",
-      "viewMode": "Jira 视图",
-      "list": "列表",
-      "board": "看板",
-      "moveIssue": "移动 {{key}}",
-      "moveTitle": "将 {{key}} 移动到 {{column}}",
-      "moveDescription": "Jira 控制哪些状态更改可用，以及这些更改需要哪些字段",
-      "chooseTransition": "选择状态更改：",
-      "cancel": "取消",
-      "noTransition": "{{key}} 没有可转到 {{column}} 的状态更改",
-      "queryTooLong": "Jira 查询过长，请缩短查询或清除筛选条件",
-      "reorderColumn": "重新排列 {{column}}",
-      "reorderColumnHint": "此列中的议题：{{count}}。使用左右方向键移动此列"
-    },
-    "favourites": {
-      "activeLabel": "Jira 收藏：{{name}}",
-      "applyFailed": "无法应用 Jira 收藏",
-      "chooseSite": "选择一个已连接的 Jira 站点以使用其收藏",
-      "clear": "清除 Jira 收藏",
-      "clearFailed": "无法清除已保存的筛选器，请等待其加载或保存完成后重试",
-      "empty": "未找到 Jira 收藏",
-      "find": "查找 Jira 收藏",
-      "label": "Jira 收藏",
-      "loadFailed": "无法加载 Jira 收藏",
-      "loading": "正在加载收藏…",
-      "refresh": "刷新",
-      "siteMismatch": "请选择该收藏所属 Jira 站点中的项目，或清除项目筛选",
-      "truncated": "部分收藏无法列出，请在 Jira 中管理收藏以缩小列表",
-      "unsupported": "请更新 Jira 主机以使用收藏"
     }
   },
   "updates": {
@@ -29451,7 +28440,6 @@
       "2f207aa199": "切换自动换行",
       "e316152321": "打开设置",
       "8a1982d598": "强制重新加载",
-      "81bcb6ec24": "打开任务",
       "67ce6cf5a0": "重新加载浏览器页面",
       "23350d5072": "抓取页面元素",
       "1d1d2ec47b": "转到文件",
@@ -29468,7 +28456,6 @@
       "2b20f1f14a": "缩小",
       "128cce6e6d": "设置标题…",
       "e9da9f872a": "将评审笔记发送给智能体",
-      "1524825c2c": "切换工作区看板",
       "d286d1ab85": "清除窗格标题",
       "botItemBack": "返回事项列表",
       "tabNewBrowserSplitRight": "在右侧拆分窗格中新建浏览器标签页",
@@ -29712,32 +28699,15 @@
     "linear": {
       "updateAccess": "更新访问权限",
       "addAccess": "添加 Linear 访问",
-      "fetchMore": "加载更多",
       "connectionFailed": "连接失败",
-      "listLabel": "Linear 列表",
-      "projectNotFound": "未找到项目",
       "issuesLoadFailed": "无法加载 Linear 议题",
       "apiKeyHint": "粘贴你希望 Karas 使用的 Linear 工作区的个人 API 密钥。如果该工作区已连接，Karas 会替换其已存储的密钥",
       "remoteKeyStorage": "此密钥由当前远程运行时存储",
       "localKeyStorage": "本地运行时的密钥存储在此设备上，并在可用时使用 Electron 加密存储",
-      "commentsLoadFailed": "无法加载评论",
       "updateWorkspaceAccess": "更新 {{workspace}} 的 Linear 访问权限",
       "workspaceApiKeyHint": "粘贴 {{workspace}} 的个人 API 密钥。如果此工作区已连接，Karas 会替换其已存储的密钥",
       "connect": "连接",
-      "descriptionUpdateFailed": "无法更新描述",
       "titleUpdateFailed": "无法更新标题",
-      "truncated": {
-        "issues_one": "仅显示前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "issues_other": "仅显示前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "projectIssues_one": "仅显示项目中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "projectIssues_other": "仅显示项目中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "projects_one": "仅显示前 {{count}} 个项目。请搜索或打开 Linear 查看完整列表",
-        "projects_other": "仅显示前 {{count}} 个项目。请搜索或打开 Linear 查看完整列表",
-        "viewIssues_one": "仅显示视图中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "viewIssues_other": "仅显示视图中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "views_one": "仅显示前 {{count}} 个视图。请搜索或打开 Linear 查看完整列表",
-        "views_other": "仅显示前 {{count}} 个视图。请搜索或打开 Linear 查看完整列表"
-      },
       "hostKeyStorage": "此密钥存储在 {{host}} 上。"
     },
     "jira": {
@@ -30429,10 +29399,6 @@
         "title": "工作区",
         "lede": "Karas 为每项任务分配独立的工作区，让智能体能够并行工作"
       },
-      "tasks": {
-        "title": "任务",
-        "lede": "直接从 GitHub 或 Linear 开始工作"
-      },
       "agents": {
         "title": "智能体",
         "lede": "同时运行多个智能体，跟踪进度，并在需要时通过自动化操控 Karas"
@@ -30493,9 +29459,6 @@
       },
       "tile02": {
         "title": "Ghostty 级终端"
-      },
-      "tile03": {
-        "title": "原生集成 GitHub 与 Linear"
       },
       "tile04": {
         "title": "支持的 CLI 智能体"
@@ -33156,7 +32119,6 @@
         "stopNote": "适用于密钥泄露的情况",
         "confirm": "轮换密钥"
       },
-      "resume": "恢复",
       "pause": "暂停",
       "delete": {
         "open": "删除 Webhook…",
@@ -33275,7 +32237,9 @@
       "copiedNoClear": "用完后请清空剪贴板；此浏览器无法保证会替你清空",
       "pausedSignedOut": "{{hooks}} · 未登录期间已暂停",
       "copied": "已复制",
-      "startsAutomation": "“{{automation}}” · {{results}}"
+      "startsAutomation": "“{{automation}}” · {{results}}",
+      "automationSwitch": "自动化 · {{name}}",
+      "changePending": "正在等待云端确认 Webhook 更改。"
     },
     "handToBot": {
       "cantMove": "无法从这里将 {{name}} 移到 {{bot}} 下",
@@ -34934,7 +33898,9 @@
       "t0f9f5503": "GitHub 官方的 VS Code 主题：Light Default、Dark Default、Dark Dimmed 以及高对比度版本",
       "t0b4f7e19": "VS Code 默认配色主题的非官方移植版：Dark Modern、Light Modern、Dark+ 和 Light+",
       "tc86eed7d": "一套经过审核的入门生命周期，适用于一次性的 Multipass 工作区"
-    }
+    },
+    "enableFailed": "无法启用 {{name}}。",
+    "disableFailed": "无法停用 {{name}}。"
   },
   "checks": {
     "gitlabAllowedFailure": "允许失败",
@@ -35227,7 +34193,6 @@
     "projects": "项目区",
     "showProjects": "显示项目区",
     "mobile": "手机连接",
-    "board": "工作区看板",
     "tools": "工具",
     "workspace": "工作区与设备",
     "customize": "自定义侧边面板…",
@@ -35236,7 +34201,6 @@
     "reset": "恢复默认",
     "appearance": "外观设置",
     "accountHelp": "账户与帮助",
-    "boardHint": "从这里或「更多」打开工作区看板。",
     "activityHint": "在「更多」中打开活动，也可以把它固定到侧栏。原有筛选条件已保留。"
   },
   "appRail": {

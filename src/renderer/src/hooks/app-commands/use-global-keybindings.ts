@@ -13,7 +13,7 @@ import {
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '../../components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
-import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
+import { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { useAppStore } from '../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
@@ -59,7 +59,7 @@ export function useGlobalKeybindings(args: {
     'settings',
     (settings) => settings?.terminalShortcutPolicy
   )
-  const pluginCommands = useRunnablePluginCommands()
+  const pluginCommands = usePluginCommands()
 
   const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
     activeView: layout.activeView,

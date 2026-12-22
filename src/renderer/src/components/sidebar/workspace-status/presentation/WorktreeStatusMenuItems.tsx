@@ -9,7 +9,7 @@ import { Kanban } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorkspaceStatusVisualMeta } from './workspace-status'
-import { translateWorkspaceBoardStatusLabel } from './workspace-board-status-label'
+import { translateWorkspaceStatusLabel } from './workspace-status-label'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 
 export function WorktreeStatusMenuItems(props: {
@@ -31,7 +31,7 @@ export function WorktreeStatusMenuItems(props: {
       <DropdownMenuSubContent className="w-44">
         <DropdownMenuRadioGroup value={props.contextWorkspaceStatus}>
           {props.workspaceStatuses.map((status) => {
-            const meta = getWorkspaceStatusVisualMeta(status, t)
+            const meta = getWorkspaceStatusVisualMeta(status)
             return (
               <DropdownMenuRadioItem
                 key={status.id}
@@ -39,7 +39,7 @@ export function WorktreeStatusMenuItems(props: {
                 onSelect={() => props.onAssignWorkspaceStatus(status.id)}
               >
                 <meta.icon className={cn('size-3.5', meta.tone)} />
-                {translateWorkspaceBoardStatusLabel(status)}
+                {translateWorkspaceStatusLabel(status, t)}
               </DropdownMenuRadioItem>
             )
           })}

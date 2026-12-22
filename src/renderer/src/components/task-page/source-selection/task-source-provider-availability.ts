@@ -2,7 +2,11 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { TaskProvider } from '../../../../../shared/work-items/task-providers'
 import type { PreflightStatus } from '../../../../../preload/api/preflight/preflight-api'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { TaskSourceHostAvailability } from './task-source-context-summary'
+
+type TaskSourceHostAvailability = {
+  hostId: TaskSourceContext['hostId']
+  reason: 'missing-provider-auth' | 'unavailable-source-tool' | 'unsupported-provider'
+}
 
 type ProviderToolStatus = {
   installed: boolean

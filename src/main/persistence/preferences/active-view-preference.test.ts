@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as NodeFsPromises from 'node:fs/promises'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ActiveViewPreference, getActiveViewPreferenceFile } from './active-view-preference'
@@ -29,6 +29,11 @@ describe('ActiveViewPreference', () => {
     vi.restoreAllMocks()
     renameMock.fn.mockClear()
     rmSync(dir, { recursive: true, force: true })
+  })
+
+  it('falls back to a workspace when both saved views point to the retired Tasks page', () => {
+    writeFileSync(getActiveViewPreferenceFile(dataFile), JSON.stringify({ activeView: 'tasks' }))
+    expect(new ActiveViewPreference(dataFile, 'tasks').get()).toBe('terminal')
   })
 
   // #53166: a transient Windows sharing violation on the only publish attempt lost the view at quit.

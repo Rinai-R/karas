@@ -15,7 +15,7 @@ import { isRemovedRuntimeEnvironmentId } from '../../host-catalog/removed-runtim
 export type HostStatusColumnInputs = Pick<AppState, 'workspaceStatuses'> &
   Partial<Pick<AppState, 'hostWorkspaceStatuses' | 'removedRuntimeEnvironmentIds'>>
 
-type BoardCardInputs = HostStatusColumnInputs &
+type WorkspaceCardInputs = HostStatusColumnInputs &
   Pick<AppState, 'worktreesByRepo' | 'folderWorkspaces'>
 
 /** A card or creation target: its execution host, plus the paired runtime that owns it when that host is SSH. */
@@ -72,20 +72,6 @@ export function selectWorkspaceStatusesForHost(
   return extra.length > 0 ? [...state.workspaceStatuses, ...extra] : state.workspaceStatuses
 }
 
-/** Every column a card can be offered: local ones plus each paired host's own, as menus offer them. */
-export function selectAllOfferedWorkspaceStatuses(
-  state: HostStatusColumnInputs
-): readonly WorkspaceStatusDefinition[] {
-  const environmentIds = Object.keys(state.hostWorkspaceStatuses ?? {}).sort()
-  return mergeHostWorkspaceStatuses(
-    state.workspaceStatuses,
-    environmentIds.map((environmentId) => {
-      const hostStatuses = liveHostStatuses(state, { runtimeOwnerEnvironmentId: environmentId })
-      return hostStatuses ? hostOnlyColumns(state, hostStatuses) : []
-    })
-  )
-}
-
 /** Every column id in use locally or on any paired host, so a new local column gets a fresh id. */
 export function selectAllKnownWorkspaceStatuses(
   state: HostStatusColumnInputs
@@ -96,9 +82,9 @@ export function selectAllKnownWorkspaceStatuses(
   )
 }
 
-/** The board's lanes: local columns, then the paired hosts' columns their own cards sit in. */
-export function selectWorkspaceBoardStatuses(
-  state: BoardCardInputs
+/** Sidebar status groups: local columns, then the paired hosts' columns their own cards sit in. */
+export function selectSidebarWorkspaceStatuses(
+  state: WorkspaceCardInputs
 ): readonly WorkspaceStatusDefinition[] {
   const local = state.workspaceStatuses
   const candidates = new Map<string, readonly WorkspaceStatusDefinition[]>()
@@ -176,13 +162,4 @@ export function withoutForeignHostStatus<T extends { workspaceStatus?: Workspace
   }
   const { workspaceStatus: _dropped, ...rest } = updates
   return rest
-}
-
-/** Whether the card's own paired runtime defines this column id. */
-export function ownerHostDefinesStatus(
-  state: HostStatusColumnInputs,
-  owner: StatusColumnOwner | null | undefined,
-  status: WorkspaceStatus
-): boolean {
-  return liveHostStatuses(state, owner)?.some((column) => column.id === status) ?? false
 }

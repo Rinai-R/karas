@@ -174,7 +174,7 @@ describe('useGitHubWorkItemDetails detailsPending', () => {
       '無法載入此 GitHub 項目的詳細資訊。'
     )
     expect(resolveWorkItemDetailsError(true, null, null, undefined, translate)).toBe(
-      '無法識別此 GitHub 項目。請從「任務」重新開啟。'
+      '無法識別此 GitHub 項目。請從連結重新開啟。'
     )
   })
 })

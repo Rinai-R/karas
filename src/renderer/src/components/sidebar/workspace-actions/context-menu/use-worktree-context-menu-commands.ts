@@ -18,11 +18,11 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getWorktreeRowLocalPathOpenOwner } from '@/lib/workspace/ownership/worktree-row-open-in-owner'
 import {
   canCreateChildWorktree,
-  planWorkspaceStatusAssignment,
   preserveDeleteSiblingPosition
 } from './worktree-context-menu-policy'
 import type { useAppStore } from '@/store/index'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeDeleteIdentity } from '../deletion/worktree-delete-request'
 
@@ -50,7 +50,6 @@ export function useWorktreeContextMenuCommands(args: {
   getState: () => ReturnType<typeof useAppStore.getState>
   isMultiContext: boolean
   moveProjectToGroup: ReturnType<typeof useAppStore.getState>['moveProjectToGroup']
-  onAssignWorkspaceStatus?: (worktreeIds: readonly string[], status: string) => void
   openedDeleteTarget: OpenedWorktreeDeleteTarget | null
   openModal: ReturnType<typeof useAppStore.getState>['openModal']
   repo: Repo | null | undefined
@@ -149,20 +148,12 @@ export function useWorktreeContextMenuCommands(args: {
   const handleAssignWorkspaceStatus = useCallback(
     (status: string) => {
       args.setMenuOpenState(false)
-      const plan = planWorkspaceStatusAssignment(
-        args.activeContextWorktrees,
-        status,
-        args.statusesForWorktree,
-        Boolean(args.onAssignWorkspaceStatus)
-      )
-      if (plan.kind === 'board-sync') {
-        args.onAssignWorkspaceStatus?.(plan.worktreeIds, status)
-        return
-      }
-      const localWriteIds = new Set(plan.localWriteIds)
       void Promise.all(
         args.activeContextWorktrees
-          .filter((worktree) => localWriteIds.has(worktree.id))
+          .filter(
+            (worktree) =>
+              getWorkspaceStatus(worktree, args.statusesForWorktree(worktree)) !== status
+          )
           .map((worktree) =>
             args.updateWorktreeMeta(
               worktree.id,

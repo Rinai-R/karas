@@ -11,7 +11,7 @@ import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { AutoRenameBranchFromWorkSetting } from './AutoRenameBranchFromWorkSetting'
-import { JiraIssueKeyCasingSetting } from '../tasks/JiraIssueKeyCasingSetting'
+import { JiraIssueKeyCasingSetting } from './JiraIssueKeyCasingSetting'
 import {
   CompareAgainstUpstreamSetting,
   compareAgainstUpstreamMatchesSearch

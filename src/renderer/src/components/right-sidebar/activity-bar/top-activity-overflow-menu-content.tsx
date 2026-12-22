@@ -86,7 +86,7 @@ export function TopActivityOverflowMenuContent({
                 }
                 onKeyDown={openKeyboardContextMenu}
                 data-activity-item-id={item.id}
-                data-workspace-board-dismiss=""
+                data-agent-dashboard-dismiss=""
                 data-activity-plugin-key={item.pluginKey}
                 className={cn(active && 'bg-accent text-accent-foreground')}
                 aria-current={active ? 'page' : undefined}

@@ -8,7 +8,7 @@ import { useWorktreeListKeyboardNavigation } from './use-keyboard'
 const NO_ROWS: HostSectionRow[] = []
 const ignoreScrollInput = (): void => {}
 
-/** The workspace shortcuts while Projects lists no row (empty, or filtered empty): the viewport
+/** The workspace shortcuts while Projects lists no row (hidden, empty, or filtered empty): the viewport
  *  that owns them isn't mounted then, yet Previous/Next must still reach the Bots rows. */
 export function WorktreeListShortcutKeyboard(): null {
   const scrollRef = useRef<HTMLDivElement>(null)

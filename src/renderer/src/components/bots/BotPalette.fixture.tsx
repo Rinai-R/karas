@@ -252,7 +252,7 @@ export const groupReveal = defineFixture({
     <ConfirmationDialogProvider>
       <div className="flex h-[400px] bg-background text-foreground">
         <div className="flex w-[280px] shrink-0 flex-col bg-worktree-sidebar text-worktree-sidebar-foreground">
-          <SidebarBotsSection onOpenBot={() => {}} />
+          <SidebarBotsSection />
         </div>
         <PreviewRoom />
         <WorktreeJumpPalette />

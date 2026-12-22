@@ -153,7 +153,6 @@ function ActivityThreadHoverCardContent({
 
   const secondary = useWorktreeCardSecondaryDetails({
     worktree,
-    repo: repo ?? undefined,
     statusPrDisplay: null,
     showStatus: true,
     showIssue: true,
@@ -165,7 +164,6 @@ function ActivityThreadHoverCardContent({
     showComment: true,
     showPorts: true,
     issueDisplay: linked.issueDisplay,
-    linearIssue: linked.linearIssue,
     linearIssueDisplay: linked.linearIssueDisplay,
     jiraIssueDisplay: linked.jiraIssueDisplay,
     prDisplay: review.prDisplay,
@@ -179,16 +177,13 @@ function ActivityThreadHoverCardContent({
     cardDetails: foundation.cardDetails,
     agentActivityDisplayMode: foundation.agentActivityDisplayMode,
     workspacePorts: foundation.workspacePorts,
-    openTaskPage: foundation.openTaskPage,
     updateWorktreeMeta: foundation.updateWorktreeMeta,
     settings: foundation.settings
   })
 
   const taskActions = getWorktreeCardTaskActions(detailsHoverControl.closeHover, {
     onEditIssue: foundation.handleEditIssue,
-    onOpenGitHubIssueInOrca: secondary.handleOpenGitHubIssueInOrca,
-    onOpenIssueInBrowser: secondary.handleOpenIssueInBrowser,
-    onOpenLinearIssueInOrca: secondary.handleOpenLinearIssueInOrca
+    onOpenIssueInBrowser: secondary.handleOpenIssueInBrowser
   })
 
   const dismissAndRun = useCallback(
@@ -225,7 +220,7 @@ function ActivityThreadHoverCardContent({
           onManageLinks={dismissAndRun(foundation.handleManageLinks)}
           reviewMenuOpen={detailsHoverControl.reviewMenuOpen}
           onReviewMenuOpenChange={detailsHoverControl.handleReviewMenuOpenChange}
-          onOpenReviewInOrca={secondary.handleOpenReviewInOrca}
+          onOpenReviewInBrowser={secondary.handleOpenReviewInBrowser}
           onOpenLink={onOpenLink}
           onUnlinkReview={secondary.canUnlinkReview ? secondary.handleUnlinkReview : undefined}
           closeHover={detailsHoverControl.closeHover}

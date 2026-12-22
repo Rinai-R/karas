@@ -13,24 +13,12 @@ export function ScopedWindowSidebarList({
   projectRepoId,
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef,
-  workspaceBoardOpen,
-  onWorktreeCardClick,
-  onWorkspaceBoardMenuOpenChange,
-  onWorkspaceBoardDragPreviewStart,
-  onWorkspaceBoardDragPreviewCommit,
-  onWorkspaceBoardDragPreviewCancel,
   projectsCollapseTarget,
   onProjectsCollapseTargetChange
 }: {
   projectRepoId?: string
   worktreeScrollOffsetRef: React.RefObject<number>
   worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
-  workspaceBoardOpen: boolean
-  onWorktreeCardClick: () => void
-  onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
-  onWorkspaceBoardDragPreviewCancel: () => void
   projectsCollapseTarget: HTMLDivElement | null
   onProjectsCollapseTargetChange: React.Ref<HTMLDivElement>
 }): React.JSX.Element {
@@ -55,18 +43,12 @@ export function ScopedWindowSidebarList({
           windowScoped
           projectScoped={projectScoped}
           projectsCollapseTarget={onProjectsCollapseTargetChange}
-          onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
         />
       ) : null}
       <SidebarProjectsListSlot botsShown={false} collapsed={projectsCollapsed}>
         <WorktreeList
           scrollOffsetRef={worktreeScrollOffsetRef}
           scrollAnchorRef={worktreeScrollAnchorRef}
-          workspaceBoardOpen={workspaceBoardOpen}
-          onWorktreeCardClick={onWorktreeCardClick}
-          onWorkspaceBoardDragPreviewStart={onWorkspaceBoardDragPreviewStart}
-          onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
-          onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
           projectsCollapseTarget={projectsCollapseTarget}
         />
       </SidebarProjectsListSlot>

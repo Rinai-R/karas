@@ -26,8 +26,6 @@ export function useWorktreeCardActivationActions({
   onSelectionGesture,
   isActive,
   activationRowKey,
-  onActivate,
-  onWorktreeCardClick,
   onImmediateActivate,
   isDeleting,
   isSshDisconnected,
@@ -42,8 +40,6 @@ export function useWorktreeCardActivationActions({
   | 'onSelectionGesture'
   | 'isActive'
   | 'activationRowKey'
-  | 'onActivate'
-  | 'onWorktreeCardClick'
   | 'onImmediateActivate'
 > & { isWindowMarker?: boolean } & Pick<
     Foundation,
@@ -85,11 +81,9 @@ export function useWorktreeCardActivationActions({
         event.stopPropagation()
         return
       }
-      onWorktreeCardClick?.()
       const executionHostId = worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : undefined)
       if (isWindowMarker) {
         routeWorkspaceSelectionToOwner(worktree.id, executionHostId)
-        onActivate?.()
         return
       }
       // Use shared activation so sidebar navigation participates in back/forward history.
@@ -101,7 +95,6 @@ export function useWorktreeCardActivationActions({
       })
       onImmediateActivate?.(worktree.id, activationRowKey)
       void activateWorktreeFromSidebar(worktree.id, executionHostId)
-      onActivate?.()
     },
     [
       affiliateListMode,
@@ -114,8 +107,6 @@ export function useWorktreeCardActivationActions({
       isDeleting,
       activationRowKey,
       isSshDisconnected,
-      onActivate,
-      onWorktreeCardClick,
       onImmediateActivate,
       onSelectionGesture
     ]

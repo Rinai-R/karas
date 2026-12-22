@@ -150,7 +150,6 @@ it('reads the front tab once per store write for a list of six rows, and still m
           onStep={() => {}}
           showOlder={false}
           onToggleOlder={() => {}}
-          onOpen={() => {}}
         />
       </TooltipProvider>
     </ConfirmationDialogProvider>

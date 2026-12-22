@@ -113,7 +113,7 @@ export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
     const publishedTargets = getPublishedVisibleWorktreeShortcutTargets()
     if (publishedTargets !== null) {
       const activeSidebarWorkspaceId =
-        store.activeView === 'tasks' || store.activeView === 'activity'
+        store.activeView === 'activity'
           ? null
           : getActiveSidebarWorkspaceId(store.activeWorkspaceKey, store.activeWorktreeId)
       const target = resolveCycledPublishedShortcutTarget({

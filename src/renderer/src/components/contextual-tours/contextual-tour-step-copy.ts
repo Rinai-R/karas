@@ -24,26 +24,6 @@ const getProjectsCollapseModifierLabel = (): string =>
 
 // Thunks resolve translate() in the language active at render time; `satisfies` makes a step without copy a type error.
 const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
-  'workspace-board-plan': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.board.plan.title',
-      'Plan work on the board'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.board.plan.body',
-      'Use the board when you want to see workspaces by status instead of by project.'
-    )
-  }),
-  'workspace-board-lanes': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.board.lanes.title',
-      'Move work through lanes'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.workspace.board.lanes.body',
-      'Drag workspaces between lanes as their status changes.'
-    )
-  }),
   'agent-sessions-new-tab': () => ({
     title: translate(
       'components.contextualTours.agentSessions.newTab.title',
@@ -152,36 +132,6 @@ const LOCALIZED_STEP_COPY: Partial<Record<string, StepCopyThunk>> = {
     secondaryActionLabel: translate(
       'auto.components.contextual.tours.contextual.tour.step.copy.client.hosted.browser.intro.secondaryAction',
       'Browser settings'
-    )
-  }),
-  'tasks-source': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.tasks.source.title',
-      'Choose the work source'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.tasks.source.body',
-      'Switch between connected providers and project filters without changing pages.'
-    )
-  }),
-  'tasks-filter': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.tasks.filter.title',
-      'Filter to the work you need'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.tasks.filter.body',
-      'Use presets and search to narrow issues, reviews, merge requests, or tasks.'
-    )
-  }),
-  'tasks-start': () => ({
-    title: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.tasks.start.title',
-      'Start from work items'
-    ),
-    body: translate(
-      'auto.components.contextual.tours.contextual.tour.step.copy.tasks.start.body',
-      'Use Start or Open on a task, issue, review, or merge request to bring its context into a workspace.'
     )
   }),
   'automations-intro': () => ({

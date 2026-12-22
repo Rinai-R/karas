@@ -4,7 +4,6 @@ import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
-import '../../workspace-status/presentation/workspace-status'
 import {
   hasWorkspaceDragData,
   readWorkspaceDragDataIds
@@ -21,8 +20,6 @@ export function useWorkspaceStatusRowDrag(args: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   rows: HostSectionRow[]
   groupBy: WorktreeGroupBy
-  onMoveWorktreeToStatus: (worktreeId: string, status: WorkspaceStatus) => void
-  onPinWorktree: (worktreeId: string) => void
 }) {
   const { ctx, session, runtime, scrollRef, rows, groupBy } = args
   const { setDragOverStatus, setPinDragOver, clearWorktreeDrag } = runtime
@@ -121,24 +118,19 @@ export function useWorkspaceStatusRowDrag(args: {
     [clearWorktreeDrag, ctx, session, setDragOverStatus]
   )
 
-  // Expand lineage here; the flat board’s shared drop hook must not implicitly carry children.
   const moveWorktreesToStatusForDocumentDrop = useCallback(
     (ids: readonly string[], status: WorkspaceStatus) =>
       ctx.onMoveWorktreesToStatus(session.getReorderDraggedIds(ids), status),
     [ctx, session]
   )
 
-  useWorkspaceStatusDocumentDrop(
-    scrollRef,
-    args.onMoveWorktreeToStatus,
-    args.onPinWorktree,
-    handleWorkspaceStatusDragFinish,
-    hasWorkspaceDropTargets,
-    {
-      onMoveWorktreesToStatus: moveWorktreesToStatusForDocumentDrop,
-      onPinWorktrees: ctx.onPinWorktrees
-    }
-  )
+  useWorkspaceStatusDocumentDrop({
+    containerRef: scrollRef,
+    enabled: hasWorkspaceDropTargets,
+    onDragFinish: handleWorkspaceStatusDragFinish,
+    onMoveWorktreesToStatus: moveWorktreesToStatusForDocumentDrop,
+    onPinWorktrees: ctx.onPinWorktrees
+  })
 
   return {
     handleWorkspaceStatusDragOver,

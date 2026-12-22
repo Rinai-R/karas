@@ -11,18 +11,13 @@ import type { ProjectGroup } from '../../../../../../shared/project/groups/proje
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostRegistryEntry } from '../../../../../../shared/execution-host/execution-host-registry-entry'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type {
-  ShouldShowWorkspaceBoardDropIndicator,
   WorktreeDropCommitContext,
   WorktreeReorderArgs,
   WorktreeStatusDropAtIndexArgs
@@ -100,18 +95,9 @@ export type VirtualizedWorktreeViewportProps = {
   projectGroups?: readonly ProjectGroup[]
   /** The host-filtered groups the rows were built from; reveal must walk the same parents. */
   visibleProjectGroups?: readonly ProjectGroup[]
-  onMoveWorktreeToStatus: (worktreeId: string, status: WorkspaceStatus) => void
   onMoveWorktreesToStatus: WorktreeDropCommitContext['onMoveWorktreesToStatus']
   onMoveWorktreesToStatusAtIndex: (args: WorktreeStatusDropAtIndexArgs) => void
-  onPinWorktree: (worktreeId: string) => void
   onPinWorktrees: WorktreeDropCommitContext['onPinWorktrees']
-  onDropWorktreesOnWorkspaceBoard: (args: WorktreeStatusDropAtIndexArgs) => void
-  workspaceBoardOpen: boolean
-  onWorktreeCardClick?: () => void
-  onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
-  onWorkspaceBoardDragPreviewCancel: () => void
-  shouldShowWorkspaceBoardDropIndicator: ShouldShowWorkspaceBoardDropIndicator
   onReorderWorktrees: (args: WorktreeReorderArgs) => void
   // Why: grouping remounts the viewport, add/delete stays mounted; bridge both so the virtualizer never resets to scrollTop 0.
   scrollOffsetRef: React.MutableRefObject<number>

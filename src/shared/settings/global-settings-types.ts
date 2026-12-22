@@ -237,9 +237,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   sourceControlGroupOrder: SourceControlGroupOrder
   /** Compare base defaults to the branch upstream instead of the repo default; affects only the compare/diff view, not the PR/rebase target. Per-user. */
   sourceControlCompareAgainstUpstream: boolean
-  /** Hides the Tasks sidebar button (also removes it from keyboard navigation). */
-  showTasksButton: boolean
-  /** Only toggles the sidebar shortcut; Automations stay reachable from Settings/View menu. */
+  /** Only toggles the sidebar shortcut; Triggers stay reachable from Settings/View menu. */
   showAutomationsButton?: boolean
   /** Deprecated: Artifacts are always available. Use showArtifactsButton for sidebar visibility. */
   artifactsEnabled?: boolean

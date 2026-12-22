@@ -190,21 +190,13 @@ export const markerRowBeforeAfter = defineFixture({
               home={makeHome(botBuilder, true)}
               isActive={false}
               fold={{ ...FOLD, counts: { permission: 1, working: 0, failed: 0 } }}
-              onOpen={() => {}}
             />
-            <BotRow
-              bot={layoutOwner}
-              home={makeHome(layoutOwner)}
-              isActive={true}
-              fold={FOLD}
-              onOpen={() => {}}
-            />
+            <BotRow bot={layoutOwner} home={makeHome(layoutOwner)} isActive={true} fold={FOLD} />
             <BotRow
               bot={releaseBot}
               home={makeHome(releaseBot)}
               isActive={false}
               fold={{ ...FOLD, counts: { permission: 0, working: 0, failed: 0 } }}
-              onOpen={() => {}}
             />
           </div>
         </div>
@@ -218,7 +210,6 @@ export const markerRowBeforeAfter = defineFixture({
               home={makeHome(botBuilder, true)}
               isActive={false}
               fold={{ ...FOLD, counts: { permission: 1, working: 0, failed: 0 } }}
-              onOpen={() => {}}
             />
             <BotRow
               bot={layoutOwner}
@@ -226,14 +217,12 @@ export const markerRowBeforeAfter = defineFixture({
               isActive={false}
               windowMarkerKey={POPPED_OUT_WINDOW_KEY}
               fold={null}
-              onOpen={() => {}}
             />
             <BotRow
               bot={releaseBot}
               home={makeHome(releaseBot)}
               isActive={false}
               fold={{ ...FOLD, counts: { permission: 0, working: 0, failed: 0 } }}
-              onOpen={() => {}}
             />
           </div>
         </div>
@@ -271,7 +260,6 @@ function contextMenuFixture(poppedOut: boolean) {
               home={makeHome(botBuilder, true)}
               isActive={false}
               fold={{ ...FOLD, counts: { permission: 1, working: 0, failed: 0 } }}
-              onOpen={() => {}}
             />
             <div data-target-bot-row="">
               <BotRow
@@ -280,7 +268,6 @@ function contextMenuFixture(poppedOut: boolean) {
                 isActive={false}
                 windowMarkerKey={poppedOut ? POPPED_OUT_WINDOW_KEY : null}
                 fold={poppedOut ? null : FOLD}
-                onOpen={() => {}}
               />
             </div>
             <BotRow
@@ -288,7 +275,6 @@ function contextMenuFixture(poppedOut: boolean) {
               home={makeHome(releaseBot)}
               isActive={false}
               fold={{ ...FOLD, counts: { permission: 0, working: 0, failed: 0 } }}
-              onOpen={() => {}}
             />
           </div>
         </div>

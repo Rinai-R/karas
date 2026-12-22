@@ -1,16 +1,8 @@
 import type React from 'react'
 import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
-import {
-  clearWorkspaceKanbanSidebarDropTargetVisual,
-  hasWorkspaceKanbanSidebarDropBoard,
-  updateWorkspaceKanbanSidebarDropTargetVisual
-} from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import { updateSidebarDragPreviewPosition } from './worktree-sidebar-pointer-drag-dom'
 import { getPointerDropStatusTarget, shouldPreferSidebarStatusDropTarget } from './status-target'
-import type {
-  ShouldShowWorkspaceBoardDropIndicator,
-  WorktreeDropCommitContext
-} from './drop-commit-context'
+import type { WorktreeDropCommitContext } from './drop-commit-context'
 import {
   applyWorktreeDropPreview,
   applyWorktreeLineageDropPreview,
@@ -27,9 +19,6 @@ const REORDER_INTENT_DELAY_MS = 160
 export type WorktreePointerDragFrameArgs = {
   drag: WorktreePointerDrag
   ctx: WorktreeDropCommitContext
-  workspaceBoardOpen: boolean
-  onWorkspaceBoardDragPreviewStart: () => void
-  shouldShowWorkspaceBoardDropIndicator: ShouldShowWorkspaceBoardDropIndicator
   setWorktreeDragState: React.Dispatch<React.SetStateAction<WorktreeRowDragState>>
   setDragOverStatus: (status: WorkspaceStatus | null) => void
   setPinDragOver: (pinDragOver: boolean) => void
@@ -49,7 +38,6 @@ function showStatusHoverWithoutInsertionLine(
     : null
   updateLatestWorktreeStatusDropTarget(drag, target, statusDrop)
   if (statusDrop) {
-    clearWorkspaceKanbanSidebarDropTargetVisual()
     args.setDragOverStatus(null)
     args.setPinDragOver(false)
     args.setWorktreeDragState((prev) =>
@@ -64,14 +52,6 @@ function showStatusHoverWithoutInsertionLine(
   args.setPinDragOver(target.isPinDrop)
   args.setWorktreeDragState((prev) =>
     clearWorktreeDropPreview(prev, { pointerY: drag.currentY, matchPointerY: true })
-  )
-}
-
-function clearInsertionLine(args: WorktreePointerDragFrameArgs): void {
-  args.setDragOverStatus(null)
-  args.setPinDragOver(false)
-  args.setWorktreeDragState((prev) =>
-    clearWorktreeDropPreview(prev, { pointerY: args.drag.currentY, matchPointerY: true })
   )
 }
 
@@ -96,40 +76,6 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     ctx.clearWorktreeDrag()
     return
   }
-  // Expose the board drop target when dragging starts, before the pointer reaches the sidebar edge.
-  if (
-    !drag.workspaceBoardDragPreviewRequested &&
-    !args.workspaceBoardOpen &&
-    !hasWorkspaceKanbanSidebarDropBoard()
-  ) {
-    drag.workspaceBoardDragPreviewRequested = true
-    args.onWorkspaceBoardDragPreviewStart()
-  }
-  const boardTarget = updateWorkspaceKanbanSidebarDropTargetVisual({
-    x: drag.currentX,
-    y: drag.currentY,
-    shouldShowDropIndicator: (target) =>
-      Boolean(
-        target.status &&
-        args.shouldShowWorkspaceBoardDropIndicator(
-          drag.reorderDraggedIds,
-          target.status,
-          drag.draggedCopies
-        )
-      )
-  })
-  drag.latestBoardDropTarget = {
-    target: boardTarget,
-    x: drag.currentX,
-    y: drag.currentY
-  }
-  if (boardTarget.status || boardTarget.isPinDrop) {
-    drag.reorderIntent = null
-    drag.latestStatusDropTarget = null
-    clearInsertionLine(args)
-    return
-  }
-
   const sidebarContainer = ctx.scrollRef.current
   const preferredStatusTarget = ctx.getEligibleLineageDropTarget(
     sidebarContainer
@@ -145,7 +91,6 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
   if (lineageParentIdentity) {
     drag.reorderIntent = null
     updateLatestWorktreeStatusDropTarget(drag, preferredStatusTarget, null)
-    clearWorkspaceKanbanSidebarDropTargetVisual()
     drag.preview.dataset.worktreeSidebarNesting = 'true'
     updateSidebarDragPreviewPosition({
       preview: drag.preview,
@@ -205,7 +150,6 @@ export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs
     return
   }
   drag.latestStatusDropTarget = null
-  clearWorkspaceKanbanSidebarDropTargetVisual()
   args.setDragOverStatus(null)
   args.setPinDragOver(false)
   args.setWorktreeDragState((prev) =>

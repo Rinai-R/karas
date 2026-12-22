@@ -87,7 +87,7 @@ export function requestSettingsTargetReveal(target: HTMLElement): void {
 
 // A ref callback, so a disclosure that mounts later (or remounts) still gets the listener.
 export function useSettingsTargetReveal<T extends HTMLElement>(
-  onReveal: () => void
+  onReveal: (event: Event) => void
 ): RefCallback<T> {
   const onRevealRef = useRef(onReveal)
   useLayoutEffect(() => {
@@ -97,7 +97,7 @@ export function useSettingsTargetReveal<T extends HTMLElement>(
     if (!node) {
       return
     }
-    const listener = (): void => onRevealRef.current()
+    const listener = (event: Event): void => onRevealRef.current(event)
     node.addEventListener(SETTINGS_TARGET_REVEAL_EVENT, listener)
     return () => node.removeEventListener(SETTINGS_TARGET_REVEAL_EVENT, listener)
   }, [])

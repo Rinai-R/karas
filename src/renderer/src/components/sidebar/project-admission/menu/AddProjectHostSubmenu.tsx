@@ -40,7 +40,6 @@ type AddProjectHostSubmenuProps = {
   onSubOpenChange: (open: boolean) => void
   onOpenRemoteHostDialog: (mode: AddRemoteHostMode) => void
   onHostPicked?: () => void
-  preserveWorkspaceBoardOpen?: boolean
 }
 
 export function AddProjectHostSubmenu({
@@ -48,8 +47,7 @@ export function AddProjectHostSubmenu({
   subOpen,
   onSubOpenChange,
   onOpenRemoteHostDialog,
-  onHostPicked,
-  preserveWorkspaceBoardOpen = false
+  onHostPicked
 }: AddProjectHostSubmenuProps): React.JSX.Element | null {
   const t = useTranslate()
   const closeParentMenu = useDropdownMenuClose()
@@ -129,7 +127,6 @@ export function AddProjectHostSubmenu({
         scrollable
         className="w-64"
         data-add-project-menu=""
-        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
         <DropdownMenuLabel>
           {t('auto.components.sidebar.AddProjectMenu.projectHost', 'Project host')}
@@ -224,12 +221,7 @@ export function AddProjectHostSubmenu({
                   {t('auto.components.sidebar.AddProjectMenu.addRemoteHost', 'Add remote host…')}
                 </span>
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent
-                sideOffset={6}
-                className="w-64"
-                data-add-project-menu=""
-                data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-              >
+              <DropdownMenuSubContent sideOffset={6} className="w-64" data-add-project-menu="">
                 <DropdownMenuItem onSelect={() => handleOpenAddHost('ssh')}>
                   <span className="flex flex-col items-start gap-0.5 py-0.5">
                     <span className="text-xs font-medium text-foreground">

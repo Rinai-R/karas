@@ -3,8 +3,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { publishBots } from '@/lib/bot-catalog-snapshot'
-import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { publishBots, readBots } from '@/lib/bot-catalog-snapshot'
+import { publishBotGroups, readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type * as SharedBotHostCatalog from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStore } from '@/store'
@@ -46,7 +46,12 @@ vi.mock('@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog', async (impor
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, params?: unknown) => {
     rpcCalls.push(method)
-    return method === 'bots.update' ? { bot: params } : { bots: [], groups: [] }
+    if (method === 'topic.list') {
+      return []
+    }
+    return method === 'bots.update'
+      ? { bot: params }
+      : { bots: readBots(), groups: readBotGroups() }
   }
 }))
 
@@ -127,7 +132,7 @@ function renderAndSearch(query: string): HTMLElement {
   render(
     <ConfirmationDialogContext.Provider value={confirmSpy}>
       <TooltipProvider>
-        <SidebarBotsSection onOpenBot={() => {}} />
+        <SidebarBotsSection />
       </TooltipProvider>
     </ConfirmationDialogContext.Provider>
   )

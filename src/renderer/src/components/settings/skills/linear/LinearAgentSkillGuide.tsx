@@ -5,18 +5,13 @@ import {
   IntegrationStatusPill,
   type IntegrationStatusTone
 } from '@/components/integrations/presentation/integration-status-pill'
-import {
-  TASK_PROVIDER_SETUP_STATUS_TONE,
-  getTaskProviderCompletedSteps,
-  getTaskProviderSetupStatus,
-  type TaskProviderReadiness
-} from '../../tasks/task-source-setup-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
-/** The guide renders the skill row, so unlike other providers those facts are required. */
-export type LinearSetupReadiness = TaskProviderReadiness & {
+type LinearSetupReadiness = {
+  connected: boolean
+  checking: boolean
   skillInstalled: boolean
   skillChecking: boolean
   skillUnverifiable: boolean
@@ -24,7 +19,6 @@ export type LinearSetupReadiness = TaskProviderReadiness & {
 
 type LinearAgentSkillGuideProps = {
   readiness: LinearSetupReadiness
-  onOpenTaskSources: () => void
   onManageLinearAccess: () => void
   renderSkillRow: (title: string, description: string) => ReactNode
 }
@@ -74,38 +68,34 @@ function getLinearSetupPill(
   readiness: LinearSetupReadiness,
   t: Translate = translate
 ): LinearSetupPill {
-  const { completed, total } = getTaskProviderCompletedSteps(readiness)
-  // Share card precedence so unverified skill status cannot outrank a confirmed unfinished step.
-  const status = getTaskProviderSetupStatus(readiness)
-  const tone = TASK_PROVIDER_SETUP_STATUS_TONE[status]
-  if (status === 'checking') {
+  if (readiness.checking || readiness.skillChecking) {
     return {
-      tone,
+      tone: 'neutral',
       label: t('auto.components.settings.LinearAgentSkillGuide.setupChecking', 'Checking…'),
       showCount: false
     }
   }
-  if (status === 'ready') {
+  if (readiness.connected && readiness.skillInstalled) {
     return {
-      tone,
+      tone: 'connected',
       label: t('auto.components.settings.LinearAgentSkillGuide.setupReady', 'All set'),
       showCount: false
     }
   }
   // Report confirmed facts; unverifiable absence must not count as user failure.
-  if (status === 'skill-unverified') {
+  if (readiness.connected && readiness.skillUnverifiable) {
     return {
-      tone,
+      tone: 'attention',
       label: t('auto.components.settings.LinearAgentSkillGuide.setupUnverified', 'Cannot verify'),
       showCount: true
     }
   }
   return {
-    tone,
+    tone: 'attention',
     label: t(
       'auto.components.settings.LinearAgentSkillGuide.setupProgress',
       '{{done}} of {{total}} ready',
-      { done: completed, total }
+      { done: Number(readiness.connected) + Number(readiness.skillInstalled), total: 2 }
     ),
     showCount: false
   }
@@ -113,21 +103,18 @@ function getLinearSetupPill(
 
 export function LinearAgentSkillGuide({
   readiness,
-  onOpenTaskSources,
   onManageLinearAccess,
   renderSkillRow
 }: LinearAgentSkillGuideProps): React.JSX.Element {
   const t = useTranslate()
-  // Share arithmetic with Task Sources so both setup surfaces agree.
   const pill = getLinearSetupPill(readiness, t)
-  const { completed, total } = getTaskProviderCompletedSteps(readiness)
 
   return (
     <SettingsGroup
       title={t('auto.components.settings.LinearAgentSkillGuide.setupTitle', 'Setup checklist')}
       description={t(
         'auto.components.settings.LinearAgentSkillGuide.setupBody',
-        'All three are required for the full Tasks + agent loop. First-time path is also under Task Sources.'
+        'Connect Linear and install the skill to let agents update linked issues.'
       )}
       action={
         <span className="inline-flex items-center gap-2">
@@ -135,7 +122,7 @@ export function LinearAgentSkillGuide({
           {pill.showCount ? (
             // Retain the confirmed count when the status label omits it.
             <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              {`${completed}/${total}`}
+              {`${Number(readiness.connected) + Number(readiness.skillInstalled)}/2`}
             </span>
           ) : null}
         </span>
@@ -193,35 +180,6 @@ export function LinearAgentSkillGuide({
               )
             )}
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-start gap-3 py-3">
-          <div className="mt-0.5">
-            <SetupStatusIcon done={readiness.visible} checking={false} />
-          </div>
-          <div className="min-w-0 grow basis-40 space-y-0.5">
-            <p className="text-sm font-medium text-foreground">
-              {t(
-                'auto.components.settings.LinearAgentSkillGuide.setupVisibleTitle',
-                '3. Show Linear in Tasks'
-              )}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'auto.components.settings.LinearAgentSkillGuide.setupVisibleBody',
-                'Keeps Linear in the Tasks source picker and sidebar shortcuts.'
-              )}
-            </p>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant={readiness.visible ? 'outline' : 'default'}
-            className="ml-auto shrink-0"
-            onClick={onOpenTaskSources}
-          >
-            {t('auto.components.settings.LinearAgentSkillGuide.c5cd02806b', 'Task sources')}
-          </Button>
         </div>
       </div>
     </SettingsGroup>

@@ -57,7 +57,7 @@ export function buildRemoteSettingsSections(
             ),
             icon: Cable,
             searchEntries: getSshPaneSearchEntries(),
-            group: 'remote'
+            group: 'advanced'
           }
         ]
       : []),
@@ -72,7 +72,7 @@ export function buildRemoteSettingsSections(
           ),
       icon: Server,
       searchEntries: [runtimeEnvironmentsSearchEntry, ...getWslHostsSearchEntries()],
-      group: 'remote'
+      group: 'advanced'
     },
     ...(showDesktopOnlySettings && isMac
       ? [
@@ -85,7 +85,7 @@ export function buildRemoteSettingsSections(
             ),
             icon: ShieldCheck,
             searchEntries: getDeveloperPermissionsPaneSearchEntries(),
-            group: 'security'
+            group: 'advanced'
           }
         ]
       : []),
@@ -98,7 +98,7 @@ export function buildRemoteSettingsSections(
       ),
       icon: Lock,
       searchEntries: getPrivacyPaneSearchEntries(),
-      group: 'security'
+      group: 'advanced'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -144,7 +144,7 @@ export function buildRemoteSettingsSections(
       ),
       icon: FlaskConical,
       searchEntries: getExperimentalPaneSearchEntries(optInOnlyExperiments),
-      group: 'experimental'
+      group: 'advanced'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -157,7 +157,7 @@ export function buildRemoteSettingsSections(
             ),
             icon: Blocks,
             searchEntries: getPluginsPaneSearchEntries(),
-            group: 'experimental'
+            group: 'capabilities'
           }
         ]
       : [])
@@ -193,7 +193,8 @@ export function buildProjectSettingsSections(
           description: projectSettingsDescription
         }
       ],
-      group: 'repositories'
+      group: 'advanced',
+      project: true
     },
     ...projectGroups.flatMap((group) => {
       const owner = projectGroupHookOwner(group)
@@ -207,7 +208,8 @@ export function buildProjectSettingsSections(
               searchEntries: getRepositoryGitHooksSearchEntries(owner, t, {
                 showArchive: group.supportsArchiveHooks === true
               }),
-              group: 'repositories'
+              group: 'advanced',
+              project: true
             }
           ]
         : []
@@ -234,7 +236,8 @@ export function buildProjectSettingsSections(
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
         searchEntries,
-        group: 'repositories'
+        group: 'advanced',
+        project: true
       }
     })
   ]

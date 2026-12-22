@@ -16,12 +16,25 @@ import { getSettingsHostServerName, type SettingsRenderContext } from './setting
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 
-export function renderOrcaAccountSettingsSection(
-  _context: SettingsRenderContext,
-  _t: Translate = translate
-): React.JSX.Element | null {
-  // Karas Cloud account management is removed in this local-first build.
-  return null
+import { GeneralSupportStarAction } from '../general/GeneralSupportSection'
+import { GeneralUpdateSettingsSection } from '../updates/GeneralUpdateSettingsSection'
+
+export function renderUpdatesSettingsSection(
+  context: SettingsRenderContext,
+  t: Translate = translate
+): React.JSX.Element {
+  const { navigation, view } = context
+  return (
+    <SettingsSection
+      id="updates"
+      title={t('settings.general.about.title', 'Karas Updates')}
+      searchEntries={navigation.getSectionSearchEntries('updates')}
+    >
+      {view.isSectionMounted('updates') ? (
+        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
+      ) : null}
+    </SettingsSection>
+  )
 }
 
 export function renderSetupGuideSettingsSection(
@@ -104,7 +117,7 @@ export function renderIntegrationsSettingsSection(
   return (
     <SettingsSection
       id="integrations"
-      title={t('auto.components.settings.Settings.c9ca101a3b', 'Integrations')}
+      title={t('settings.bots.connectors', 'Connectors')}
       badgeAccessory={<IntegrationsHostBadge hostScope={model.settingsHostScope} />}
       description={t(
         'auto.components.settings.Settings.b07041697f',
@@ -159,10 +172,10 @@ export function renderAutomationsSettingsSection(
   return (
     <SettingsSection
       id="automations"
-      title={t('auto.components.settings.automations.title', 'Automations')}
+      title={t('auto.components.settings.automations.title', 'Triggers')}
       description={t(
         'auto.components.settings.automations.description',
-        'Schedule agent work and choose whether Automations appears in the sidebar.'
+        'Schedule agent work and choose whether Triggers appears in the sidebar.'
       )}
       searchEntries={navigation.getSectionSearchEntries('automations')}
     >
@@ -208,7 +221,7 @@ export function renderShareSkillsSettingsSection(
   return (
     <SettingsSection
       id="share-skills"
-      title={t('auto.components.settings.shareSkills.ca754fefa1', 'Share skills')}
+      title={t('auto.components.settings.shareSkills.ca754fefa1', 'Skills')}
       badge="Beta"
       description={t(
         'auto.components.settings.shareSkills.description',

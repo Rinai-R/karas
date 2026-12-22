@@ -6,7 +6,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { StatusWord } from '../list/PluginStatusWord'
 import { needsNewerOrca, type PluginListEntry } from '../list/plugin-list-entries'
-import { installedPluginControls, type InstalledRowHandlers } from '../list/PluginManagerRows'
+import type { InstalledPluginControls } from '../list/PluginManagerRows'
 import type { PluginInstallPhase } from '../state/use-plugin-install-action'
 import { usePluginInUse } from '../state/use-plugin-in-use'
 import { PluginInUseAction } from './PluginInUseAction'
@@ -28,6 +28,30 @@ function installsInOneClick(entry: PluginListEntry): boolean {
   return entry.listing?.release?.execution === 'data'
 }
 
+export function InstalledPluginActions({
+  entry,
+  controls
+}: {
+  entry: PluginListEntry
+  controls: InstalledPluginControls
+}): React.JSX.Element {
+  const inUse = usePluginInUse(entry.pluginKey)
+  const { kind, action, status, toggle, more } = controls
+  const healthy = kind === 'enabled' || kind === 'running'
+  return (
+    <>
+      {action ??
+        (healthy ? (
+          <PluginInUseAction pluginKey={entry.pluginKey} name={entry.name} inUse={inUse} />
+        ) : kind === 'disabled' ? null : (
+          status
+        ))}
+      {kind === 'review' || kind === 'invalid' || kind === 'blocked' ? null : toggle}
+      {more}
+    </>
+  )
+}
+
 /** What a catalog card's single action slot offers, by state. */
 export function PluginCardAction({
   entry,
@@ -35,8 +59,7 @@ export function PluginCardAction({
   orcaVersion,
   onInstall,
   onOpen,
-  installedHandlers,
-  busy = false,
+  controls,
   refreshing = false
 }: {
   entry: PluginListEntry
@@ -45,44 +68,11 @@ export function PluginCardAction({
   orcaVersion: string | null
   onInstall: () => void
   onOpen: () => void
-  installedHandlers: InstalledRowHandlers
-  /** A remove or switch for this plugin is in flight. */
-  busy?: boolean
+  controls: InstalledPluginControls | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const installed = entry.installed
-  const inUse = usePluginInUse(installed ? entry.pluginKey : null)
-  if (installed) {
-    const controls = installedPluginControls(
-      installed,
-      entry,
-      {
-        busy,
-        canCheckUpdate: entry.updatable,
-        handlers: installedHandlers
-      },
-      t
-    )
-    const switchable =
-      controls.kind !== 'review' && controls.kind !== 'invalid' && controls.kind !== 'blocked'
-    const healthy = controls.kind === 'enabled' || controls.kind === 'running'
-    // Why no word for on/off: the switch beside it already says it.
-    const status =
-      controls.action ??
-      (healthy ? (
-        inUse ? (
-          <PluginInUseAction pluginKey={entry.pluginKey} name={entry.name} inUse={inUse} />
-        ) : null
-      ) : controls.kind === 'disabled' ? null : (
-        controls.status
-      ))
-    return (
-      <>
-        {status}
-        {switchable ? controls.toggle : null}
-        {controls.more}
-      </>
-    )
+  if (controls) {
+    return <InstalledPluginActions entry={entry} controls={controls} />
   }
   if (entry.listing?.blockedByKillList) {
     return <StatusWord kind="blocked" />

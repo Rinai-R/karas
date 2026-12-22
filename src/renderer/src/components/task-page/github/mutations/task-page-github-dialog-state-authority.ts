@@ -6,24 +6,10 @@ import {
 } from '../../../../../../shared/work-items/task-source-context'
 import {
   deleteLastConfirmedClientValue,
-  getLastConfirmedClientValue
-} from './task-page-github-confirmed-client-values'
-import {
-  getTaskPageGitHubMutationQueryKey,
-  notifyTaskPageGitHubMutationRegistry,
+  getLastConfirmedClientValue,
   setLastConfirmedClientValue
-} from './task-page-github-work-item-mutation-registry'
-import { markTaskPageGitHubFamiliesDirty } from '../refresh/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
-
-function markStateFamilyDirty(repoId: string, itemId: string): void {
-  const queryKey = getTaskPageGitHubMutationQueryKey()
-  if (queryKey !== null) {
-    markTaskPageGitHubFamiliesDirty(queryKey, taskPageGitHubItemKey(repoId, itemId), ['state'])
-  }
-}
-
-/** Hold confirmed dialog state in the registry until search catches up; matching quiet adoption releases it so external reverts can win. */
+} from './task-page-github-confirmed-client-values'
+/** Revert a failed edit only while the dialog still owns its state. */
 export function assertTaskPageGitHubDialogStateAuthority(args: {
   repoId: string
   itemId: string
@@ -37,52 +23,26 @@ export function assertTaskPageGitHubDialogStateAuthority(args: {
     sourceScope,
     args.repoId,
     args.itemId,
-    'state',
     args.ownerRepo
   )
-  setLastConfirmedClientValue(
-    sourceScope,
-    args.repoId,
-    args.itemId,
-    'state',
-    args.state,
-    args.ownerRepo
-  )
-  markStateFamilyDirty(args.repoId, args.itemId)
-  notifyTaskPageGitHubMutationRegistry()
+  setLastConfirmedClientValue(sourceScope, args.repoId, args.itemId, args.state, args.ownerRepo)
   return {
     revert: () => {
       const current = getLastConfirmedClientValue(
         sourceScope,
         args.repoId,
         args.itemId,
-        'state',
         args.ownerRepo
       )
-      // A matching search adopt or newer mutation owns the state now.
+      // An accepted record or newer mutation owns the state now.
       if (current !== args.state) {
         return false
       }
       if (previous === undefined) {
-        deleteLastConfirmedClientValue(
-          sourceScope,
-          args.repoId,
-          args.itemId,
-          'state',
-          args.ownerRepo
-        )
+        deleteLastConfirmedClientValue(sourceScope, args.repoId, args.itemId, args.ownerRepo)
       } else {
-        setLastConfirmedClientValue(
-          sourceScope,
-          args.repoId,
-          args.itemId,
-          'state',
-          previous,
-          args.ownerRepo
-        )
+        setLastConfirmedClientValue(sourceScope, args.repoId, args.itemId, previous, args.ownerRepo)
       }
-      markStateFamilyDirty(args.repoId, args.itemId)
-      notifyTaskPageGitHubMutationRegistry()
       return true
     }
   }

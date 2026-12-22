@@ -34,7 +34,7 @@ export type WorktreeSidebarDragSession = {
   /** The cards picked up, before visible descendants join; a lineage drop nests only these. */
   pickedCopies: DraggedWorktreeCopies
   draggedCopies: DraggedWorktreeCopies
-  /** Worktree ids, for status, pin and board writes. */
+  /** Worktree ids, for status and pin writes. */
   reorderDraggedIds: readonly string[]
   /** Host identities, for sidebar reorder slots and manual ranks. */
   reorderDraggedKeys: readonly string[]

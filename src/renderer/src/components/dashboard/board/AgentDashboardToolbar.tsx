@@ -175,14 +175,7 @@ export function AgentDashboardToolbar({
                 {t('dashboardPopout.filters.workspaceStatus', 'Workspace status')}
               </DropdownMenuLabel>
               {statuses.map((option) => {
-                const meta = getWorkspaceStatusVisualMeta(
-                  {
-                    id: option.id,
-                    label: option.label,
-                    color: option.color
-                  },
-                  t
-                )
+                const meta = getWorkspaceStatusVisualMeta(option)
                 return (
                   <DropdownMenuCheckboxItem
                     key={option.id}

@@ -20,7 +20,7 @@ export function getLinearGuideNotes(t: Translate = translate): LinearGuideNote[]
       ),
       body: t(
         'auto.components.settings.LinearAgentSkillGuide.noteLinkedBody',
-        'Ticket actions work best in a worktree created from Tasks so the issue stays linked as context.'
+        'Link a Linear issue to the workspace so agents can use it as context.'
       )
     },
     {

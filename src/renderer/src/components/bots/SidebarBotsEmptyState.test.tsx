@@ -21,7 +21,8 @@ vi.mock('../settings/bots/bot-settings-computers', () => ({
 }))
 // No bot, group or share anywhere: the state the first-bot card is shown in.
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
-  callRuntimeRpc: async () => ({ bots: [], groups: [], threadReplies: true })
+  callRuntimeRpc: async (_target: unknown, method: string) =>
+    method === 'topic.list' ? [] : { bots: [], groups: [], threadReplies: true }
 }))
 
 let settings: GlobalSettings
@@ -57,9 +58,7 @@ function botsShown(): boolean {
 function renderSidebarBots(): void {
   render(
     <ConfirmationDialogContext.Provider value={decline}>
-      <TooltipProvider>
-        {botsShown() ? <SidebarBotsSection onOpenBot={() => {}} /> : null}
-      </TooltipProvider>
+      <TooltipProvider>{botsShown() ? <SidebarBotsSection /> : null}</TooltipProvider>
     </ConfirmationDialogContext.Provider>
   )
 }

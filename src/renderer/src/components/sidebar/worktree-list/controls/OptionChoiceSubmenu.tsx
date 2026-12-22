@@ -19,14 +19,12 @@ export function OptionChoiceSubmenu<Id extends string>({
   label,
   choices,
   value,
-  onChange,
-  preserveWorkspaceBoardOpen = false
+  onChange
 }: {
   label: string
   choices: readonly OptionChoice<Id>[]
   value: Id
   onChange: (next: Id) => void
-  preserveWorkspaceBoardOpen?: boolean
 }): JSX.Element {
   const valueLabel = choices.find((choice) => choice.id === value)?.label ?? label
   return (
@@ -37,10 +35,7 @@ export function OptionChoiceSubmenu<Id extends string>({
           <span className="text-[11px] font-medium text-muted-foreground">{valueLabel}</span>
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-44"
-        data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
-      >
+      <DropdownMenuSubContent className="w-44">
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(next) => {

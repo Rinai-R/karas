@@ -302,7 +302,6 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
       const settings = settingsSource.getSettings()
       const ui = settingsSource.getUI()
       return {
-        showTasksButton: settings.showTasksButton !== false,
         showAutomationsButton: settings.showAutomationsButton !== false,
         showMobileButton: settings.showMobileButton === true,
         statusBarVisible: isFocusedWindowStatusBarVisible(ui.statusBarVisible !== false)

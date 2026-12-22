@@ -220,7 +220,7 @@ export function getGeneralUpdateSearchEntries(
   ]
 }
 
-type GeneralPaneSearchOptions = GeneralUpdateSearchOptions & {
+type GeneralPaneSearchOptions = {
   includeProjectRuntime?: boolean
   includeDefaultWorktreeHost?: boolean
 }
@@ -238,9 +238,7 @@ export function getGeneralPaneSearchEntries(
     ...getGeneralDestinationSearchEntries(),
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
     ...getGeneralEditorSearchEntries(),
-    ...getGeneralCliSearchEntries(),
-    ...getGeneralUpdateSearchEntries(options),
-    ...getGeneralSupportSearchEntries()
+    ...getGeneralCliSearchEntries()
   ]
 }
 
@@ -262,12 +260,11 @@ export function getGeneralWorkspaceSettingKeywords(sectionId: string): string[] 
   return getGeneralWorkspaceSearchKeywordsByAnchor().get(sectionId)
 }
 
-export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
-  ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
+export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() =>
+  (['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
     title: getGeneralSubPageTitle(page, translate)
-  })),
-  ...getGeneralUpdatesHeadingSearchEntries()
-])
+  }))
+)
 
 /** The card's own name and its old About name; a match on these shows every update row. */
 export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => [

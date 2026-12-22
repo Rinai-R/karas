@@ -28,7 +28,7 @@ export type InstalledRowHandlers = {
   onRemoveRequest: (pluginKey: string) => void
 }
 
-type InstalledPluginControls = {
+export type InstalledPluginControls = {
   kind: PluginStatusKind
   statusText: string
   description: React.ReactNode
@@ -172,8 +172,14 @@ export function installedPluginControls(
       <span className="relative inline-flex">
         <Switch
           checked={enabled && !needsReview}
-          disabled={!switchable}
-          onCheckedChange={() => handlers.onToggleEnabled(plugin.pluginKey)}
+          disabled={!switchable && !busy}
+          aria-disabled={!switchable}
+          aria-busy={busy}
+          onCheckedChange={() => {
+            if (switchable) {
+              handlers.onToggleEnabled(plugin.pluginKey)
+            }
+          }}
           aria-label={
             enabled && !needsReview
               ? t('auto.components.settings.PluginSettingsRow.disableLabel', 'Disable {{value0}}', {
@@ -188,7 +194,7 @@ export function installedPluginControls(
           // Why: marks "on but stopped"; the status word says it in text.
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-card"
+            className="pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-card"
           />
         ) : null}
       </span>

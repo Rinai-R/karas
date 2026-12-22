@@ -62,7 +62,6 @@ describe('BotRow context menu', () => {
             bot={bot}
             home={makeFolderWorkspace({ id: 'fw-ada', folderPath: '/bots/ada' })}
             isActive={false}
-            onOpen={() => {}}
           />
         </TooltipProvider>
       </ConfirmationDialogProvider>
@@ -85,7 +84,6 @@ describe('BotRow popped-out window marker icon', () => {
             home={makeFolderWorkspace({ id: 'fw-ada', folderPath: '/bots/ada' })}
             isActive={false}
             windowMarkerKey="win-2"
-            onOpen={() => {}}
           />
         </TooltipProvider>
       </ConfirmationDialogProvider>

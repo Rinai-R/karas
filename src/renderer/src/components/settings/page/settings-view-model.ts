@@ -11,7 +11,10 @@ import {
   cancelPendingSettingsDeepLinkTargetWatch,
   getSettingsNavGroupDefinitionsForSearch
 } from '../navigation/settings-navigation-foundations'
-import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
+import {
+  cancelPendingSettingsTargetFocus,
+  holdSettingsTargetFocusRequest
+} from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
 import {
   getSettingsEntryHostSelection,
@@ -150,7 +153,12 @@ export function useSettingsNavigationActions(
       setMcpServerSubPage(null)
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
-      cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
+      const focusRefs = { pendingFocusTargetRef, pendingFocusWatchRef }
+      if (result.entry.focusFirstControl) {
+        holdSettingsTargetFocusRequest(focusRefs, result.targetId)
+      } else {
+        cancelPendingSettingsTargetFocus(focusRefs)
+      }
       pendingNavSectionRef.current = sectionId
       pendingScrollTargetRef.current = result.targetId
       // Pending refs cannot schedule the jump effect; trigger a render.
@@ -216,9 +224,7 @@ export function buildSettingsViewModel(
   >,
   t: Translate = translate
 ) {
-  const generalNavSections = navigation.visibleNavSections.filter(
-    (section) => section.group !== 'repositories'
-  )
+  const generalNavSections = navigation.visibleNavSections.filter((section) => !section.project)
   const generalNavGroupDefinitions = getSettingsNavGroupDefinitionsForSearch(
     navigation.visibleNavSections,
     model.settingsSearchQuery
@@ -229,7 +235,7 @@ export function buildSettingsViewModel(
       title: t(group.titleKey, group.titleDefault),
       sections: generalNavSections.filter((section) => section.group === group.id)
     }))
-    .filter((group) => group.sections.length > 0 || group.id === 'setup')
+    .filter((group) => group.sections.length > 0)
   const activeProject = model.settingsProjectList.find(
     (project) => `repo-${project.representativeRepoId}` === model.activeSectionId
   )

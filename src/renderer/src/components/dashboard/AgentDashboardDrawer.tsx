@@ -9,13 +9,10 @@ import { isXtermHelperTextarea } from '../terminal-pane/input/focus/regular-term
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { DashboardRevealAgentArgs as AgentRevealArgs } from '../../../../shared/agent-status/presentation/dashboard-snapshot'
 import {
-  isWorkspaceBoardKeepOpenTarget,
-  useWorkspaceKanbanOutsideDismiss
-} from '../sidebar/workspace-board/surface/use-workspace-kanban-outside-dismiss'
-import {
-  trackWorkspaceBoardBounds,
-  workspaceBoardSheetWidth
-} from '../sidebar/workspace-board/surface/workspace-board-sheet-bounds'
+  isDashboardKeepOpenTarget,
+  useDashboardOutsideDismiss
+} from './use-dashboard-outside-dismiss'
+import { trackDashboardBounds, dashboardSheetWidth } from './dashboard-sheet-bounds'
 import {
   STATUS_BAR_RESERVE_HEIGHT,
   WORKSPACE_TOP_CHROME_HEIGHT
@@ -145,7 +142,7 @@ export function AgentDashboardDrawer({
     focusReturnRef.current.handoff = true
     close()
   }, [close])
-  // Store-driven closes bypass close(); clear menu state for sidebar collapse and workspace-board exclusivity too.
+  // A sidebar collapse closes the drawer through the store and bypasses close().
   if (!open && menuOpen) {
     setMenuOpen(false)
   }
@@ -158,7 +155,7 @@ export function AgentDashboardDrawer({
     },
     [setOpen]
   )
-  useWorkspaceKanbanOutsideDismiss({
+  useDashboardOutsideDismiss({
     open,
     boardRef,
     preserveOpenForMenu: menuOpen,
@@ -200,7 +197,7 @@ export function AgentDashboardDrawer({
     event: CustomEvent<{ originalEvent: PointerEvent | FocusEvent }>
   ): void => {
     const originalEvent = event.detail.originalEvent
-    if (menuOpen || isWorkspaceBoardKeepOpenTarget(originalEvent.target)) {
+    if (menuOpen || isDashboardKeepOpenTarget(originalEvent.target)) {
       // The first outside click dismisses the board menu only.
       event.preventDefault()
       return
@@ -223,9 +220,9 @@ export function AgentDashboardDrawer({
       <SheetContent
         side="left"
         showCloseButton={false}
-        ref={trackWorkspaceBoardBounds}
+        ref={trackDashboardBounds}
         aria-describedby={undefined}
-        className="workspace-kanban-sheet-content bg-worktree-sidebar p-0 sm:max-w-none"
+        surface="sidebar"
         overlayStyle={{
           top: WORKSPACE_TOP_CHROME_HEIGHT,
           bottom: drawerBottom,
@@ -240,7 +237,7 @@ export function AgentDashboardDrawer({
           top: WORKSPACE_TOP_CHROME_HEIGHT,
           bottom: drawerBottom,
           height: 'auto',
-          width: workspaceBoardSheetWidth(drawerLeftCss)
+          width: dashboardSheetWidth(drawerLeftCss)
         }}
         data-agent-dashboard-sheet=""
         onOpenAutoFocus={(event) => {

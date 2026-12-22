@@ -104,15 +104,13 @@ function TabWindowFallbackSidebar({
 export function ScopedWindowSidebarHost({
   isTab,
   projectRepoId,
-  onOpenBot,
   ...listProps
 }: {
   isTab: boolean
   projectRepoId?: string
-  onOpenBot: () => void
 } & React.ComponentProps<typeof ScopedWindowSidebarList>): React.JSX.Element {
   return isTab ? (
-    <TabWindowSidebarHost onOpenBot={onOpenBot} {...listProps} />
+    <TabWindowSidebarHost {...listProps} />
   ) : (
     <ScopedWindowSidebarList projectRepoId={projectRepoId} {...listProps} />
   )
@@ -120,27 +118,13 @@ export function ScopedWindowSidebarHost({
 
 /** Routes a popped-out tab window's sidebar to its source bot, workspace, floating terminal, or unavailable fallback. */
 export function TabWindowSidebarHost({
-  onOpenBot,
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef,
-  workspaceBoardOpen,
-  onWorktreeCardClick,
-  onWorkspaceBoardMenuOpenChange,
-  onWorkspaceBoardDragPreviewStart,
-  onWorkspaceBoardDragPreviewCommit,
-  onWorkspaceBoardDragPreviewCancel,
   projectsCollapseTarget,
   onProjectsCollapseTargetChange
 }: {
-  onOpenBot: () => void
   worktreeScrollOffsetRef: React.RefObject<number>
   worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
-  workspaceBoardOpen: boolean
-  onWorktreeCardClick: () => void
-  onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
-  onWorkspaceBoardDragPreviewCancel: () => void
   projectsCollapseTarget: HTMLDivElement | null
   onProjectsCollapseTargetChange: React.Ref<HTMLDivElement>
 }): React.JSX.Element {
@@ -258,12 +242,7 @@ export function TabWindowSidebarHost({
   if (scope.kind === 'bot' && botScopedClaims) {
     return (
       <React.Suspense fallback={null}>
-        <SidebarBotsSection
-          onOpenBot={onOpenBot}
-          windowScoped
-          tabScoped
-          scopedClaims={botScopedClaims}
-        />
+        <SidebarBotsSection windowScoped tabScoped scopedClaims={botScopedClaims} />
       </React.Suspense>
     )
   }
@@ -276,12 +255,6 @@ export function TabWindowSidebarHost({
     <ScopedWindowSidebarList
       worktreeScrollOffsetRef={worktreeScrollOffsetRef}
       worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-      workspaceBoardOpen={workspaceBoardOpen}
-      onWorktreeCardClick={onWorktreeCardClick}
-      onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-      onWorkspaceBoardDragPreviewStart={onWorkspaceBoardDragPreviewStart}
-      onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
-      onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
       projectsCollapseTarget={projectsCollapseTarget}
       onProjectsCollapseTargetChange={onProjectsCollapseTargetChange}
     />

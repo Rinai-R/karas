@@ -15,7 +15,7 @@ export function writeWorkspaceDragData(
     return
   }
   dataTransfer.effectAllowed = 'move'
-  // Retain the single-ID payload for older targets while boards also carry the selected batch.
+  // Retain the single-ID payload for older targets alongside the selected batch payload.
   dataTransfer.setData(WORKSPACE_STATUS_DRAG_TYPE, firstWorktreeId)
   dataTransfer.setData(WORKSPACE_STATUS_DRAG_IDS_TYPE, JSON.stringify(worktreeIds))
   dataTransfer.setData('text/plain', firstWorktreeId)

@@ -17,6 +17,7 @@ export type SettingsSearchEntry = {
   keywords?: string[]
   cmdJKeywords?: string[]
   targetSectionId?: string
+  focusFirstControl?: boolean
 }
 
 export const SETTINGS_SEARCH_QUERY_MAX_BYTES = 2 * 1024
@@ -36,12 +37,6 @@ type SettingsSearchScoreTier = {
   exact: number
   prefix: number
   substring: number
-}
-
-type SettingsSearchRankCandidate<T> = {
-  item: T
-  index: number
-  score: number
 }
 
 export type RankedSettingsSearchItem<T> = {
@@ -323,14 +318,12 @@ export function rankSettingsSearchItems<T>(
   // Tokenize once per ranking; scoring runs for every item on each keystroke.
   const queryState = createSettingsSearchQueryState(normalizedQuery)
   return items
-    .map((item, index): SettingsSearchRankCandidate<T> => ({
+    .map((item): RankedSettingsSearchItem<T> => ({
       item,
-      index,
       score: scoreSettingsSearchWithQuery(queryState, getEntries(item), getScoreOptions?.(item))
     }))
     .filter((candidate) => candidate.score > SETTINGS_SEARCH_NO_MATCH_SCORE)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .map(({ item, score }) => ({ item, score }))
+    .sort((a, b) => b.score - a.score)
 }
 
 export function matchesSettingsSearch(

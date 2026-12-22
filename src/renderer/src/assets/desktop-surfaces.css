@@ -569,7 +569,6 @@
   &
     .app-shell-frame:is(
       [data-app-view='automations'],
-      [data-app-view='tasks'],
       [data-app-view='mobile'],
       [data-app-view='plugins'],
       [data-app-view='artifacts'],
@@ -589,7 +588,6 @@
         transparent
       );
     }
-    & [data-task-page],
     & [data-rail-page] {
       background: transparent;
     }

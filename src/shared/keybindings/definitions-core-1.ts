@@ -104,26 +104,6 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+Shift+Backspace'])
   },
   {
-    id: 'workspace.openBoard',
-    title: 'Toggle Workspace Board',
-    group: 'Global',
-    scope: 'global',
-    searchKeywords: [
-      'shortcut',
-      'global',
-      'workspace',
-      'board',
-      'kanban',
-      'worktree',
-      'toggle',
-      'open',
-      'close'
-    ],
-    // Why: configurable but unbound by default, to not take a global chord from terminal/browser/editor users.
-    defaultBindings: platformBindings([]),
-    allowInTerminal: true
-  },
-  {
     id: 'dashboard.toggle',
     title: 'Toggle Agent Dashboard',
     group: 'Global',
@@ -134,13 +114,10 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
       'agent',
       'agents',
       'dashboard',
-      'kanban',
-      'board',
       'toggle',
       'open',
       'close'
     ],
-    // Experimental surfaces stay unbound rather than claim terminal users’ global chords, matching workspace.openBoard.
     defaultBindings: platformBindings([]),
     allowInTerminal: true
   },
@@ -171,14 +148,6 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     scope: 'global',
     searchKeywords: ['shortcut', 'dictation', 'voice', 'speech', 'microphone'],
     defaultBindings: platformBindings(['Mod+E'])
-  },
-  {
-    id: 'view.tasks',
-    title: 'Open Tasks',
-    group: 'Global',
-    scope: 'global',
-    searchKeywords: ['shortcut', 'tasks', 'github issues', 'linear'],
-    defaultBindings: platformBindings([])
   },
   {
     id: 'view.plugins',

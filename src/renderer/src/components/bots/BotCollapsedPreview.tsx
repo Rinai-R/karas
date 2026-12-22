@@ -118,11 +118,9 @@ const ATTENTION_RING_CLASS_NAME =
 
 export function BotCollapsedPreview({
   facts,
-  onOpenBot,
   onRenameBot
 }: {
   facts: Facts[]
-  onOpenBot: () => void
   onRenameBot: (entryKey: string) => void
 }) {
   const t = useTranslate()
@@ -210,17 +208,11 @@ export function BotCollapsedPreview({
   }
   const openChat = (bot: Bot): void => {
     setOpenCardKey(null)
-    void openBotWorkspace(bot)
-      .then((opened) => {
-        if (opened) {
-          onOpenBot()
-        }
-      })
-      .catch((error: unknown) => toast.error(botErrorMessage(error)))
+    void openBotWorkspace(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
   const openHomePanel = (bot: Bot): void => {
     setOpenCardKey(null)
-    openBotHomePanelFromSidebar(bot, onOpenBot)
+    openBotHomePanelFromSidebar(bot)
   }
   const page = (direction: -1 | 1, keyboard: boolean): void => {
     if (pageBots(direction, keyboard) && keyboard) {

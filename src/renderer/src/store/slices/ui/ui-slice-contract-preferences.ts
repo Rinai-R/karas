@@ -136,22 +136,15 @@ export type UISlicePreferences = {
   agentActivityDisplayMode: AgentActivityDisplayMode
   setAgentActivityDisplayMode: (mode: AgentActivityDisplayMode) => void
   workspaceStatuses: WorkspaceStatusDefinition[]
-  setWorkspaceStatuses: (statuses: WorkspaceStatusDefinition[]) => void
   /** Each paired runtime host's own columns, keyed by environment id; never persisted locally. */
   hostWorkspaceStatuses: Readonly<Record<string, readonly WorkspaceStatusDefinition[]>>
   fetchHostWorkspaceStatuses: (environmentId: string) => Promise<void>
   clearHostWorkspaceStatuses: (environmentIds: readonly string[]) => void
-  workspaceBoardOpacity: number
-  setWorkspaceBoardOpacity: (opacity: number) => void
-  workspaceBoardColumnWidth: number
-  setWorkspaceBoardColumnWidth: (width: number) => void
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
   setSidebarBotsHeight: (height: number | null) => void
   sidebarProjectsFirst: boolean
   setSidebarProjectsFirst: (projectsFirst: boolean) => void
-  syncTaskStatusFromWorkspaceBoard: boolean
-  setSyncTaskStatusFromWorkspaceBoard: (enabled: boolean) => void
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */
   agentDashboardDrawerOpen: boolean
   setAgentDashboardDrawerOpen: (open: boolean) => void

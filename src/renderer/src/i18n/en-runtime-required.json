@@ -183,18 +183,6 @@
         "filesFound_one": "{{count}} file found",
         "filesFound_other": "{{count}} files found"
       },
-      "TaskPage": {
-        "changedFileCount_one": "{{count}} file",
-        "changedFileCount_other": "{{count}} files",
-        "labelCount_one": "{{count}} label",
-        "labelCount_other": "{{count}} labels",
-        "memberCount_one": "{{count}} member",
-        "memberCount_other": "{{count}} members",
-        "projectsFailedToLoad_one": "{{failed}} of {{count}} project failed to load",
-        "projectsFailedToLoad_other": "{{failed}} of {{count}} projects failed to load",
-        "shownCount_one": "{{count}} shown",
-        "shownCount_other": "{{count}} shown"
-      },
       "WorktreeJumpPalette": {
         "itemsAvailable_one": "{{count}} item available.",
         "itemsAvailable_other": "{{count}} items available.",
@@ -442,22 +430,6 @@
       "hostPicker": {
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
-      },
-      "linear": {
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_one": "{{count}} scoped issue",
-              "scopedIssueCount_other": "{{count}} scoped issues"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_one": "{{count}} team",
-            "teamCount_other": "{{count}} teams"
-          }
-        }
       },
       "mobile": {
         "MobilePageToolbar": {
@@ -767,7 +739,6 @@
           "657a7230a2": "IDE font",
           "7be0027489": "Show automations button",
           "d2b4ddbea0": "Show Karas Mobile button",
-          "e0f9902e18": "Show tasks button",
           "e90c5d745a": "Window & sidebar"
         },
         "ComputerUsePane": {
@@ -888,13 +859,6 @@
           "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "terminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
-        "Settings": {
-          "084d8fac5b": "Privacy & Security",
-          "23931df7e8": "Remote Hosts",
-          "23c6874fdf": "AI Capabilities",
-          "9abb9be3bc": "Set Up",
-          "e1578cd4bc": "Workflows"
-        },
         "SshPane": {
           "syncedServerPlural": "Synced {{count}} servers",
           "syncedServerSingular": "Synced {{count}} server"
@@ -938,7 +902,6 @@
         "appearance": {
           "search": {
             "07c7c38fac": "Choose the font used by the Karas interface.",
-            "0d5a74b606": "tasks",
             "1b404ee6ad": "Show Karas Mobile button",
             "2ee4810f38": "github",
             "4c920ab2d1": "schedule",
@@ -948,8 +911,6 @@
             "74618577c7": "mobile",
             "7f5d534f81": "Show automations button",
             "839fb1e3ed": "toolbox",
-            "9a248333c7": "Show the Tasks button at the top of the left sidebar.",
-            "9bc701a4d1": "Show tasks button",
             "ae13a0d340": "Show the Automations button at the top of the left sidebar.",
             "aff6e6afdf": "IDE font",
             "b186f3cefb": "automations",
@@ -1150,14 +1111,6 @@
           "optionsActiveFilters_other": "Workspace options ({{count}} filters active)",
           "optionsFilterCount_one": "Workspace options ({{count}} filter)",
           "optionsFilterCount_other": "Workspace options ({{count}} filters)"
-        },
-        "WorkspaceKanbanDrawerHeader": {
-          "selectedCount_one": "{{count}} selected",
-          "selectedCount_other": "{{count}} selected"
-        },
-        "WorkspaceKanbanSearchField": {
-          "workspacesMatch_one": "{{matchCount}} of {{count}} workspace matches",
-          "workspacesMatch_other": "{{matchCount}} of {{count}} workspaces match"
         },
         "WorktreeCardPorts": {
           "livePorts_one": "{{count}} live port",
@@ -1431,16 +1384,6 @@
             }
           }
         }
-      },
-      "taskSourceContextSummary": {
-        "projectCount_one": "{{count}} project",
-        "projectCount_other": "{{count}} projects",
-        "selectedProjectCount_one": "{{count}} selected project",
-        "selectedProjectCount_other": "{{count}} selected projects",
-        "sourceHostCount_one": "{{count}} source host",
-        "sourceHostCount_other": "{{count}} source hosts",
-        "unavailableCount_one": "{{count}} unavailable",
-        "unavailableCount_other": "{{count}} unavailable"
       },
       "terminal": {
         "pane": {
@@ -3268,7 +3211,7 @@
     "onboarding": {
       "integrations": {
         "capabilities": {
-          "browseIssues": "Browse GitHub issues and pull requests in the Tasks view without leaving Karas",
+          "browseIssues": "Search GitHub issues and pull requests in Karas",
           "managePullRequests": "Read, comment on, and merge pull requests without leaving Karas",
           "reviewStatus": "See issue state, review status, and CI checks on every worktree",
           "startWorkspaceFromIssue": "Start a workspace from any GitHub issue or pull request, prefilled with its title and context"
@@ -3542,12 +3485,6 @@
     "skillSourceClaudePlugins": "Claude plugins",
     "skillSourceRepo": "Repo {{name}}",
     "transcriptUnavailable": "Transcript unavailable"
-  },
-  "jira": {
-    "workspace": {
-      "linkedCount_one": "{{count}} workspace linked to {{key}}",
-      "linkedCount_other": "{{count}} workspaces linked to {{key}}"
-    }
   },
   "languages": {
     "pluginsDisabledCount_one": "{{count}} community translation needs plugins turned on.",
@@ -3887,7 +3824,11 @@
       }
     },
     "navigation": {
-      "preferences": "Preferences"
+      "agentsGroup": "Agents & Capabilities",
+      "appearanceGroup": "General & Appearance",
+      "botsGroup": "Bots & Triggers",
+      "conversationGroup": "Chat & Terminal",
+      "hostsGroup": "Hosts & Advanced"
     },
     "network": {
       "proxyUrlErrors": {
@@ -4264,22 +4205,6 @@
   "tabWindow": {
     "chip_one": "{{count}} tab in {{window}}",
     "chip_other": "{{count}} tabs in {{window}}"
-  },
-  "taskProviders": {
-    "linear": {
-      "truncated": {
-        "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
-        "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set.",
-        "projectIssues_one": "Showing the first {{count}} project issue. Search or open Linear for the full set.",
-        "projectIssues_other": "Showing the first {{count}} project issues. Search or open Linear for the full set.",
-        "projects_one": "Showing the first {{count}} project. Search or open Linear for the full set.",
-        "projects_other": "Showing the first {{count}} projects. Search or open Linear for the full set.",
-        "viewIssues_one": "Showing the first {{count}} view issue. Search or open Linear for the full set.",
-        "viewIssues_other": "Showing the first {{count}} view issues. Search or open Linear for the full set.",
-        "views_one": "Showing the first {{count}} view. Search or open Linear for the full set.",
-        "views_other": "Showing the first {{count}} views. Search or open Linear for the full set."
-      }
-    }
   },
   "terminal": {
     "codexRestart": {

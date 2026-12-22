@@ -3,19 +3,13 @@ import type React from 'react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { hasWorkspaceKanbanSidebarDropBoard } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import {
   createSidebarDragPreview,
   isSidebarPointerDragBlocked,
   setSidebarPointerDragDocumentStyles
 } from './worktree-sidebar-pointer-drag-dom'
 import { getWorktreeSidebarDragGrab } from './worktree-sidebar-drag-geometry'
-import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from './drop-commit-context'
-import type {
-  ShouldShowWorkspaceBoardDropIndicator,
-  WorktreeDropCommitContext,
-  WorktreeStatusDropAtIndexArgs
-} from './drop-commit-context'
+import type { WorktreeDropCommitContext } from './drop-commit-context'
 import type { WorktreeDragRuntime } from './use-runtime'
 import type { WorktreeDragSession } from './use-session'
 import { useWorktreePointerDragAutoscroll } from './use-pointer-autoscroll'
@@ -36,11 +30,6 @@ export function useWorktreePointerDrag(args: {
   markScrollMovement: () => void
   selectedWorktreeIds: ReadonlySet<string>
   selectedWorktrees: readonly Worktree[]
-  workspaceBoardOpen: boolean
-  onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
-  onDropWorktreesOnWorkspaceBoard: (dropArgs: WorktreeStatusDropAtIndexArgs) => void
-  shouldShowWorkspaceBoardDropIndicator: ShouldShowWorkspaceBoardDropIndicator
 }) {
   const {
     ctx,
@@ -49,12 +38,7 @@ export function useWorktreePointerDrag(args: {
     scrollRef,
     markScrollMovement,
     selectedWorktreeIds,
-    selectedWorktrees,
-    workspaceBoardOpen,
-    onWorkspaceBoardDragPreviewStart,
-    onWorkspaceBoardDragPreviewCommit,
-    onDropWorktreesOnWorkspaceBoard,
-    shouldShowWorkspaceBoardDropIndicator
+    selectedWorktrees
   } = args
   const {
     worktreePointerDragRef,
@@ -72,23 +56,11 @@ export function useWorktreePointerDrag(args: {
     flushWorktreePointerDragFrame({
       drag,
       ctx,
-      workspaceBoardOpen,
-      onWorkspaceBoardDragPreviewStart,
-      shouldShowWorkspaceBoardDropIndicator,
       setWorktreeDragState,
       setDragOverStatus,
       setPinDragOver
     })
-  }, [
-    ctx,
-    onWorkspaceBoardDragPreviewStart,
-    setDragOverStatus,
-    setPinDragOver,
-    setWorktreeDragState,
-    shouldShowWorkspaceBoardDropIndicator,
-    workspaceBoardOpen,
-    worktreePointerDragRef
-  ])
+  }, [ctx, setDragOverStatus, setPinDragOver, setWorktreeDragState, worktreePointerDragRef])
 
   const scheduleWorktreePointerDragFrame = useCallback(
     (drag: WorktreePointerDrag) => {
@@ -181,18 +153,10 @@ export function useWorktreePointerDrag(args: {
         return
       }
       const worktreeKey = getWorktreeHostIdentity(worktree)
-      const rects = session.getRects(sourceGroupKey, [], worktreeKey)
-      const canPreviewWorkspaceBoardOnDrag =
-        !workspaceBoardOpen &&
-        onWorkspaceBoardDragPreviewStart !== NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK
-      if (
-        !session.hasSidebarDropTarget(sourceGroupKey) &&
-        !hasWorkspaceKanbanSidebarDropBoard() &&
-        !window.api?.ownership?.dropTarget &&
-        !canPreviewWorkspaceBoardOnDrag
-      ) {
+      if (!session.hasSidebarDropTarget(sourceGroupKey) && !window.api?.ownership?.dropTarget) {
         return
       }
+      const rects = session.getRects(sourceGroupKey, [], worktreeKey)
       const draggedCopies = draggedWorktreeCopiesOf(
         worktree,
         selectedWorktrees,
@@ -232,22 +196,12 @@ export function useWorktreePointerDrag(args: {
         preview: null,
         previewOffsetX: 0,
         previewOffsetY: 0,
-        workspaceBoardDragPreviewRequested: false,
         frameId: null,
         reorderIntent: null,
-        latestBoardDropTarget: null,
         latestStatusDropTarget: null
       }
     },
-    [
-      onWorkspaceBoardDragPreviewStart,
-      scrollRef,
-      selectedWorktreeIds,
-      selectedWorktrees,
-      session,
-      workspaceBoardOpen,
-      worktreePointerDragRef
-    ]
+    [scrollRef, selectedWorktreeIds, selectedWorktrees, session, worktreePointerDragRef]
   )
 
   const handleWorktreeRowClickCapture = useCallback(
@@ -265,9 +219,7 @@ export function useWorktreePointerDrag(args: {
     ctx,
     runtime,
     beginWorktreePointerDrag,
-    scheduleWorktreePointerDragFrame,
-    onWorkspaceBoardDragPreviewCommit,
-    onDropWorktreesOnWorkspaceBoard
+    scheduleWorktreePointerDragFrame
   })
 
   useEffect(() => {

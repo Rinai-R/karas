@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import { TASK_PROVIDERS, type TaskProvider } from '../../../../../shared/work-items/task-providers'
 import {
   JIRA_INTEGRATION_SECTION_ID,
   LINEAR_INTEGRATION_SECTION_ID
@@ -16,6 +17,33 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
   jira: JIRA_INTEGRATION_SECTION_ID,
   linear: LINEAR_INTEGRATION_SECTION_ID
 } as const
+
+const ISSUE_PROVIDER_NAMES: Record<TaskProvider, string> = {
+  github: 'GitHub',
+  gitlab: 'GitLab',
+  linear: 'Linear',
+  jira: 'Jira'
+}
+
+export function issueSearchTargetId(provider: TaskProvider): string {
+  return `${INTEGRATION_SETTING_TARGET_IDS[provider]}-issue-search`
+}
+
+function getIssueSearchEntries() {
+  const label = translate('settings.integrations.searchLabel', 'Issue search')
+  const keywords = translateSearchKeyword('settings.integrations.searchLabel', 'Issue search')
+  return TASK_PROVIDERS.map((provider) => ({
+    targetSectionId: issueSearchTargetId(provider),
+    focusFirstControl: true,
+    title: `${label} · ${ISSUE_PROVIDER_NAMES[provider]}`,
+    description: translate(
+      'settings.integrations.searchProvider',
+      'Include {{provider}} in issue search',
+      { provider: ISSUE_PROVIDER_NAMES[provider] }
+    ),
+    keywords
+  }))
+}
 
 export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
   {
@@ -243,5 +271,6 @@ export const getIntegrationsPaneSearchEntries = createLocalizedCatalog(() => [
         'disconnect'
       )
     ]
-  }
+  },
+  ...getIssueSearchEntries()
 ])

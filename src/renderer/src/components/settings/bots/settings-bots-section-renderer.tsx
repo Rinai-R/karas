@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { useBots } from '@/lib/bot-catalog'
+import { useHostBots } from '@/lib/bot-catalog'
+import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import {
@@ -22,8 +23,9 @@ function showBotsList(): void {
   useAppStore.getState().openSettingsTarget({ pane: 'bots', repoId: null })
 }
 
-function BotSettingsSectionBody({ botId }: { botId: string }): React.JSX.Element | null {
-  const bot = useBots().find((entry) => entry.id === botId)
+function BotSettingsSectionBody({ target }: { target: BotRef }): React.JSX.Element | null {
+  const botId = target.id
+  const bot = useHostBots(target.hostId).find((entry) => entry.id === botId)
   // Leaving the bot's page (another nav entry, closing Settings) brings it back at its root.
   useEffect(
     () => () => {
@@ -36,7 +38,7 @@ function BotSettingsSectionBody({ botId }: { botId: string }): React.JSX.Element
   // Re-key by bot so one bot's drafts never show on another's page.
   return bot ? (
     <BotSettingsView
-      key={bot.id}
+      key={botRefKey(bot)}
       bot={bot}
       host="page"
       onExit={showBotsList}
@@ -80,13 +82,12 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
         </SettingsSection>
       )
     }
-    const botId = botIdFromSettingsSectionId(section.id)
-    if (botId === null) {
+    if (!section.bot || botIdFromSettingsSectionId(section.id) === null) {
       return null
     }
     return (
       <SettingsSection
-        key={section.id}
+        key={botRefKey(section.bot)}
         id={section.id}
         title={translate('settings.bots.pageTitle', 'Bots > {{name}}', { name: section.title })}
         description={section.description}
@@ -94,7 +95,7 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
         hideHeader
         searchEntries={navigation.getSectionSearchEntries(section.id)}
       >
-        {view.isSectionMounted(section.id) ? <BotSettingsSectionBody botId={botId} /> : null}
+        {view.isSectionMounted(section.id) ? <BotSettingsSectionBody target={section.bot} /> : null}
       </SettingsSection>
     )
   })

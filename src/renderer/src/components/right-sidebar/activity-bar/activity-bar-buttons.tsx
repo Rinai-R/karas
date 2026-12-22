@@ -255,7 +255,7 @@ export function ActivityBarButton({
       // Enter and Space fire click with detail 0.
       onClick={(event) => onClick(event.detail === 0)}
       {...keepPaneFocusPressProps}
-      data-workspace-board-dismiss=""
+      data-agent-dashboard-dismiss=""
       data-activity-plugin-key={item.pluginKey}
       aria-label={activityItemAriaLabel(item, effectiveStatus, t)}
       aria-current={active ? 'page' : undefined}

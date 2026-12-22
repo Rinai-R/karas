@@ -4,6 +4,7 @@ import { MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { Switch } from '@/components/ui/switch'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'
 import { imessageState } from '@/lib/bot-imessage-state'
@@ -137,6 +138,19 @@ export function BotIMessageCard({ bot, card }: { bot: Bot; card: IMessageCard })
           : t('bots.imessage.personal', 'Your Apple Account')
       }
       status={notice?.status ?? null}
+      listControl={
+        local &&
+        (card.status === 'connected' ||
+          (card.status === 'paused' && !card.deliveryUnknown && !card.problem)) ? (
+          <Switch
+            aria-label={t('bots.imessage.name', 'iMessage')}
+            checked={card.status === 'connected'}
+            aria-disabled={busy}
+            pending={busy ? 'saving' : undefined}
+            onCheckedChange={(next) => void run(next ? 'resume' : 'pause')}
+          />
+        ) : null
+      }
       actions={{
         link: {
           label: t('bots.imessage.openIn', 'Open in Messages'),

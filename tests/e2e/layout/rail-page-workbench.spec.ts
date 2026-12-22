@@ -7,7 +7,6 @@ import {
   rail,
   seedAutomations,
   seedSkills,
-  seedTaskProviders,
   test
 } from './rail-page-workbench-fixture'
 
@@ -17,16 +16,6 @@ const layouts = [
   { width: 1280, theme: 'dark' },
   { width: 560, theme: 'light' }
 ] as const
-
-// Why: keyboard drill-in; at 560px the pointer path to a submenu leaves the trigger and closes it.
-async function pickPrFilterValue(page: Page, row: RegExp, value: string): Promise<void> {
-  await page.getByRole('menuitem', { name: row }).focus()
-  await page.keyboard.press('ArrowRight')
-  const option = page.getByRole('menuitemradio', { name: value, exact: true })
-  await option.focus()
-  await page.keyboard.press('Enter')
-  await expect(option).toHaveAttribute('aria-checked', 'true')
-}
 
 for (const layout of layouts) {
   const variant = `${layout.width}px ${layout.theme}`
@@ -259,44 +248,6 @@ for (const layout of layouts) {
     await expect(orcaPage.getByRole('menuitem', { name: 'Shared links' })).toBeVisible()
     await expect(orcaPage.getByRole('menuitem', { name: 'Delete skills…' })).toBeVisible()
   })
-
-  test(`Tasks retains provider navigation and search at ${variant}`, async ({ orcaPage }) => {
-    await waitForSessionReady(orcaPage)
-    await orcaPage.evaluate(() =>
-      window.__store!.getState().updateSettings({ defaultTaskSource: 'github' })
-    )
-    const { header, toolbar, root } = await enter(orcaPage, 'tasks', 'Tasks', layout)
-    await expect(
-      header.locator('[data-contextual-tour-target="tasks-source-filters"]')
-    ).toBeVisible()
-    await expect(header.locator('[data-contextual-tour-target="tasks-actions"]')).toBeVisible()
-    await expect(
-      toolbar.locator('[data-contextual-tour-target="tasks-search-presets"]')
-    ).toBeVisible()
-    await expect(header.getByRole('button', { name: 'Close tasks' })).toBeVisible()
-    const search = toolbar.getByRole('textbox')
-    await orcaPage.keyboard.press('ControlOrMeta+f')
-    await expect(search).toBeFocused()
-    if (layout.width === 560) {
-      await orcaPage.keyboard.press('Escape')
-      await expect(search).toBeHidden()
-    }
-    await toolbar.getByRole('button', { name: 'Filters' }).click()
-    await pickPrFilterValue(orcaPage, /^Status/, 'Closed')
-    await orcaPage.keyboard.press('Escape')
-    await expect(orcaPage.getByRole('menu')).toHaveCount(0)
-    if (layout.width === 560) {
-      await toolbar.getByRole('button', { name: 'Search', exact: true }).click()
-    }
-    await expect(search).toHaveValue(/is:closed/)
-    await root.getByRole('button', { name: 'Remove Status filter' }).click()
-    if (layout.width === 560) {
-      await toolbar.getByRole('button', { name: 'Search', exact: true }).click()
-    }
-    await expect(search).toHaveValue(/is:open/)
-    await header.locator('[data-rail-page-close]').click()
-    await expect(root).toBeHidden()
-  })
 }
 
 test('Sidebar destinations keep their Close button and page search with the rail off', async ({
@@ -308,16 +259,15 @@ test('Sidebar destinations keep their Close button and page search with the rail
     const state = window.__store!.getState()
     await state.updateSettings({
       experimentalAppRail: false,
-      showTasksButton: true,
       showSkillsButton: true,
-      defaultTaskSource: 'github'
+      uiLanguage: 'en'
     })
     state.setSidebarOpen(true)
   })
   const { header, toolbar } = bands(orcaPage)
-  await orcaPage.locator('[data-contextual-tour-target="sidebar-tasks"]').click()
+  await rail(orcaPage, 'skills').click()
   await expect(toolbar.getByRole('textbox')).toBeVisible()
-  const worktreeSidebar = orcaPage.getByRole('listbox', { name: 'Worktrees' })
+  const worktreeSidebar = rail(orcaPage, 'skills')
   await worktreeSidebar.focus()
   await expect(worktreeSidebar).toBeFocused()
   await orcaPage.keyboard.press('ControlOrMeta+f')
@@ -330,9 +280,6 @@ test('Sidebar destinations keep their Close button and page search with the rail
   await expect(toolbar.getByRole('textbox')).not.toBeFocused()
   await orcaPage.keyboard.press('ControlOrMeta+Alt+Shift+J')
   await expect(toolbar.getByRole('textbox')).toBeFocused()
-  await header.getByRole('button', { name: 'Close tasks' }).click()
-  await expect(header.getByRole('heading', { name: 'Tasks' })).toBeHidden()
-  await orcaPage.getByRole('button', { name: 'Skills', exact: true }).click()
   const skillsSearch = toolbar.getByRole('textbox', { name: 'Search skills' })
   const closeSkills = header.getByRole('button', { name: 'Close skills' })
   await expect(skillsSearch).toBeVisible()
@@ -341,126 +288,6 @@ test('Sidebar destinations keep their Close button and page search with the rail
   await expect(skillsSearch).toBeFocused()
   await closeSkills.click()
   await expect(header.getByRole('heading', { name: 'Skills' })).toBeHidden()
-})
-
-test('Tasks retains keyboard view selection, draft filtering and rail history', async ({
-  orcaPage
-}, info) => {
-  await waitForSessionReady(orcaPage)
-  await orcaPage.evaluate(() =>
-    window.__store!.getState().updateSettings({
-      defaultTaskSource: 'github',
-      defaultTaskViewPreset: 'issues'
-    })
-  )
-  const { header, toolbar, root } = await enter(orcaPage, 'tasks', 'Tasks', {
-    width: 560,
-    theme: 'dark'
-  })
-  const filters = toolbar.getByRole('button', { name: /^Filters/ })
-  const searchButton = toolbar.getByRole('button', { name: 'Search', exact: true })
-  await filters.click()
-  const state = orcaPage.getByRole('group', { name: 'State', exact: true })
-  const preset = orcaPage.getByRole('group', { name: 'Preset', exact: true })
-  await expect(state.getByRole('button', { name: 'Open', exact: true })).toBeVisible()
-  await expect(preset.getByRole('button', { name: 'Open', exact: true })).toBeVisible()
-  const assigned = preset.getByRole('button', { name: 'Assigned to me', exact: true })
-  await expect(assigned).toBeVisible()
-  await orcaPage.screenshot({ path: info.outputPath('tasks-issue-presets.png') })
-  await assigned.click()
-  await orcaPage.keyboard.press('Escape')
-  await searchButton.click()
-  await expect(toolbar.getByRole('textbox')).toHaveValue(/assignee:@me/)
-  await orcaPage.keyboard.press('Escape')
-
-  const issues = toolbar.getByRole('radio', { name: 'Issues', exact: true })
-  await issues.focus()
-  await orcaPage.keyboard.press('ArrowLeft')
-  const prs = toolbar.getByRole('radio', { name: 'PRs', exact: true })
-  await expect(prs).toBeFocused()
-  await expect(issues).toHaveAttribute('aria-checked', 'true')
-  await orcaPage.keyboard.press('Enter')
-  await expect(prs).toHaveAttribute('aria-checked', 'true')
-
-  await filters.click()
-  await expect(orcaPage.getByRole('menuitem', { name: /^Status\s*Open$/ })).toBeVisible()
-  const show = orcaPage.getByRole('menuitem', { name: /^Show\s*Everyone$/ })
-  await expect(show).toBeVisible()
-  await orcaPage.screenshot({ path: info.outputPath('tasks-pr-filters.png') })
-  await pickPrFilterValue(orcaPage, /^Show/, 'Mine')
-  await orcaPage.keyboard.press('ArrowLeft')
-  const draftOnly = orcaPage.getByRole('menuitemcheckbox', { name: 'Draft only' })
-  await draftOnly.focus()
-  await orcaPage.keyboard.press('Enter')
-  await expect(draftOnly).toHaveAttribute('aria-checked', 'true')
-  await orcaPage.keyboard.press('Escape')
-  await expect(orcaPage.getByRole('menu')).toHaveCount(0)
-  await searchButton.click()
-  await expect(toolbar.getByRole('textbox')).toHaveValue(/author:@me/)
-  await expect(toolbar.getByRole('textbox')).toHaveValue(/(?:is:)?draft/)
-
-  await rail(orcaPage, 'automations').click()
-  await expect(header.getByRole('heading', { name: 'Automations', exact: true })).toBeVisible()
-  await orcaPage.getByRole('button', { name: 'Go back', exact: true }).click()
-  await expect(root.getByRole('heading', { name: 'Tasks', exact: true })).toBeVisible()
-  await orcaPage.getByRole('button', { name: 'Go forward', exact: true }).click()
-  await expect(header.getByRole('heading', { name: 'Automations', exact: true })).toBeVisible()
-})
-
-test('Tasks keeps remote repo selection available in its header', async ({ orcaPage }, info) => {
-  await waitForSessionReady(orcaPage)
-  await orcaPage.evaluate(async () => {
-    const store = window.__store!
-    const state = store.getState()
-    const fixtureRepo = state.repos[0]
-    if (!fixtureRepo) {
-      throw new Error('Expected the disposable fixture project')
-    }
-    const local = {
-      ...fixtureRepo,
-      displayName: 'Example local project',
-      upstream: { owner: 'example', repo: 'local-workbench' }
-    }
-    await state.updateSettings({
-      defaultTaskSource: 'github',
-      defaultTaskViewPreset: 'issues',
-      defaultRepoSelection: [local.id]
-    })
-    const target = 'workbench-example-ssh'
-    const remote = {
-      ...local,
-      id: 'workbench-example-hosted-repo',
-      displayName: 'Example hosted project',
-      executionHostId: `ssh:${target}` as const,
-      connectionId: target,
-      path: '/example/hosted-workbench',
-      upstream: { owner: 'example', repo: 'hosted-workbench' }
-    }
-    store.setState((current) => ({
-      repos: [local, remote],
-      sshTargetLabels: new Map([...current.sshTargetLabels, [target, 'Example remote host']]),
-      sshConnectionStates: new Map([
-        ...current.sshConnectionStates,
-        [target, { targetId: target, status: 'disconnected', error: null, reconnectAttempt: 0 }]
-      ]),
-      getCachedWorkItems: () => [],
-      fetchWorkItems: async () => []
-    }))
-  })
-  const { header, root } = await enter(orcaPage, 'tasks', 'Tasks', {
-    width: 1280,
-    theme: 'light'
-  })
-  await header.getByRole('combobox').click()
-  const remote = orcaPage.getByRole('button', { name: /Example hosted project/ })
-  await expect(remote).toBeVisible()
-  await expect(remote.getByText(/Example remote host/)).toBeVisible()
-  await remote.click()
-  await orcaPage.keyboard.press('Escape')
-  await expect(header.getByRole('combobox')).toHaveText('All projects')
-  await expect(header.getByText(/GitHub · .*Example remote host/)).toBeVisible()
-  await expect(root.getByRole('status', { name: /Example remote host disconnected/ })).toBeVisible()
-  await orcaPage.screenshot({ path: info.outputPath('tasks-example-remote-host.png') })
 })
 
 test('Artifacts keeps the sign-in and Retry states reachable', async ({ orcaPage, inventory }) => {
@@ -534,179 +361,16 @@ test('Artifacts waits for a successful load before showing a total for each acco
   await expect(count).toHaveText('0')
 })
 
-test('Tasks switches provider controls within the same header and toolbar', async ({
-  electronApp,
-  orcaPage
-}, info) => {
-  await electronApp.evaluate(({ app, ipcMain }) => {
-    if (app.getPath('home') !== process.env.KARAS_E2E_HOME_DIR) {
-      throw new Error('Expected the isolated Electron profile')
-    }
-    ipcMain.removeHandler('jira:listFavouriteFilters')
-    ipcMain.handle('jira:listFavouriteFilters', () => ({
-      filters: [
-        {
-          id: 'example-favourite',
-          name: 'Example favourite',
-          siteId: 'workbench-jira',
-          jql: 'project = EXAMPLE'
-        }
-      ],
-      truncated: false
-    }))
-  })
-  await seedTaskProviders(orcaPage, [
-    {
-      id: 'workbench-jira-issue',
-      key: 'EXAMPLE-42',
-      title: 'Example Jira issue',
-      url: 'https://jira.example.invalid/browse/EXAMPLE-42',
-      project: { id: 'example', key: 'EXAMPLE', name: 'Example' },
-      issueType: { id: 'task', name: 'Task' },
-      status: { id: 'open', name: 'Example open', categoryKey: 'new', categoryName: 'To Do' },
-      labels: [],
-      updatedAt: '2026-01-02T00:00:00Z',
-      createdAt: '2026-01-02T00:00:00Z'
-    }
-  ])
-  const { header, toolbar } = await enter(orcaPage, 'tasks', 'Tasks', {
-    width: 1280,
-    theme: 'light'
-  })
-  await header.locator('[data-task-source="gitlab"]').click()
-  await toolbar.getByRole('radio', { name: 'MRs', exact: true }).click()
-  await toolbar.getByRole('button', { name: /^Filters/ }).click()
-  await orcaPage.getByRole('button', { name: 'Merged', exact: true }).click()
-  await orcaPage.keyboard.press('Escape')
-  await expect(toolbar.getByRole('button', { name: 'Filters (1)' })).toBeVisible()
-  await orcaPage.screenshot({ path: info.outputPath('tasks-gitlab.png') })
-  await toolbar.getByRole('radio', { name: 'My Todos' }).click()
-  await expect(header.getByRole('button', { name: 'Refresh My Todos' })).toBeVisible()
-
-  await header.locator('[data-task-source="linear"]').click()
-  await toolbar.getByRole('radio', { name: 'Issues', exact: true }).click()
-  const wideIssueSearch = toolbar.getByRole('textbox')
-  await wideIssueSearch.focus()
-  await wideIssueSearch.pressSequentially('example')
-  await expect(wideIssueSearch).toHaveValue('example')
-  await expect(wideIssueSearch).toBeFocused()
-  await toolbar.getByRole('radio', { name: 'Projects', exact: true }).click()
-  const linearSearch = toolbar.getByRole('textbox')
-  await linearSearch.fill('Example project')
-  await linearSearch.press('Enter')
-  await expect(linearSearch).toHaveValue('Example project')
-  await expect(header.getByRole('button', { name: 'New Linear project' })).toBeVisible()
-  await orcaPage.screenshot({ path: info.outputPath('tasks-linear.png') })
-
-  await header.locator('[data-task-source="jira"]').click()
-  const reported = toolbar.getByRole('radio', { name: 'Reported', exact: true })
-  await reported.click()
-  await expect(reported).toHaveAttribute('aria-checked', 'true')
-  const jiraKeyColumn = bands(orcaPage).root.getByRole('button', { name: /^Key(,|$)/ })
-  const jiraKeyCell = bands(orcaPage)
-    .root.getByText('EXAMPLE-42', { exact: true })
-    .filter({ visible: true })
-  await expect(jiraKeyCell).toBeVisible()
-  expect(await jiraKeyColumn.evaluate((column) => column.getBoundingClientRect().left)).toBeCloseTo(
-    await jiraKeyCell.evaluate((cell) => cell.getBoundingClientRect().left)
-  )
-  const issueGroup = orcaPage.getByRole('button', { name: 'Example open 1', exact: true })
-  await issueGroup.click()
-  await expect(jiraKeyCell).toBeHidden()
-  await issueGroup.press('Enter')
-  await expect(jiraKeyCell).toBeVisible()
-  await expect(issueGroup).toHaveCSS('border-radius', '0px')
-  await expect(issueGroup).toHaveCSS('box-shadow', /inset/)
-  const jiraSearch = toolbar.getByRole('textbox')
-  const filters = toolbar.getByRole('button', { name: /^Filters/ })
-  await toolbar.getByRole('button', { name: 'Jira favourites', exact: true }).click()
-  await orcaPage.getByRole('option', { name: 'Example favourite' }).click()
-  const activeFavourite = toolbar.getByRole('button', {
-    name: 'Jira favourites: Example favourite'
-  })
-  await expect(activeFavourite).toBeVisible()
-  await expect(jiraSearch).toHaveValue('')
-  await filters.click()
-  await expect(
-    orcaPage.getByText('Clear the Jira favourite or choose a preset view to use status filters.')
-  ).toBeVisible()
-  await orcaPage.screenshot({
-    path: info.outputPath('tasks-jira-favourite-filter.png'),
-    animations: 'disabled',
-    caret: 'hide'
-  })
-  await orcaPage.keyboard.press('Escape')
-  await activeFavourite.click()
-  await orcaPage.getByRole('button', { name: 'Clear Jira favourite' }).click()
-  await filters.click()
-  await expect(orcaPage.getByRole('button', { name: 'Example open', exact: true })).toBeVisible()
-  await orcaPage.keyboard.press('Escape')
-  await jiraSearch.fill('project = EXAMPLE')
-  await filters.click()
-  await expect(
-    orcaPage.getByText('Status filters apply to preset views. Clear the search to use them.')
-  ).toBeVisible()
-  await orcaPage.keyboard.press('Escape')
-  await jiraSearch.press('Enter')
-  await expect(jiraSearch).toHaveValue('project = EXAMPLE')
-  await expect(header.getByRole('button', { name: 'Refresh Jira issues' })).toBeVisible()
-  await orcaPage.screenshot({ path: info.outputPath('tasks-jira.png') })
-})
-
-test('Narrow Tasks keeps Linear search composition and keyboard Clear usable', async ({
-  orcaPage
-}) => {
-  await seedTaskProviders(orcaPage)
-  const { header, toolbar } = await enter(orcaPage, 'tasks', 'Tasks', { width: 560, theme: 'dark' })
-  await header.locator('[data-task-source="linear"]').click()
-  await toolbar.getByRole('radio', { name: 'Issues', exact: true }).click()
-  const search = toolbar.getByRole('button', { name: 'Search', exact: true })
-  const field = toolbar.locator('[data-rail-page-search-field]')
-  const input = field.getByRole('textbox')
-  const closeSearch = field.getByRole('button', { name: 'Close search', exact: true })
-  await search.click()
-  await expect(input).toBeFocused()
-  const cdp = await orcaPage.context().newCDPSession(orcaPage)
-  try {
-    await cdp.send('Input.imeSetComposition', { text: '例', selectionStart: 1, selectionEnd: 1 })
-    await expect(input).toBeFocused()
-    await cdp.send('Input.insertText', { text: '例文' })
-    await expect(input).toHaveValue('例文')
-    await expect(input).toBeFocused()
-  } finally {
-    await cdp.detach()
-  }
-  await closeSearch.click()
-  await expect(search).toBeFocused()
-  await toolbar.getByRole('radio', { name: 'Projects', exact: true }).focus()
-  await orcaPage.keyboard.press('Enter')
-  for (const provider of ['linear', 'jira']) {
-    if (provider === 'jira') {
-      await header.locator('[data-task-source="jira"]').click()
-      await toolbar.getByRole('button', { name: 'Filters', exact: true }).click()
-      await expect(orcaPage.getByText('No statuses are available for this view yet.')).toBeVisible()
-      await orcaPage.keyboard.press('Escape')
-    }
-    await search.click()
-    await input.pressSequentially('example')
-    await orcaPage.keyboard.press('Tab')
-    await expect(field.getByRole('button', { name: 'Clear search', exact: true })).toBeFocused()
-    await orcaPage.keyboard.press('Enter')
-    await expect(input).toHaveValue('')
-    await expect(input).toBeFocused()
-    await orcaPage.keyboard.press('Tab')
-    await expect(closeSearch).toBeFocused()
-    await orcaPage.keyboard.press('Tab')
-    await expect(input).toBeHidden()
-  }
-})
-
 test('Leaving Settings respects an unsaved draft before opening a tool', async ({ orcaPage }) => {
   await orcaPage.setViewportSize({ width: 1280, height: 800 })
   await waitForSessionReady(orcaPage)
   await orcaPage.evaluate(async () => {
     const state = window.__store!.getState()
-    await state.updateSettings({ experimentalAppRail: true, showTasksButton: true })
+    await state.updateSettings({
+      experimentalAppRail: true,
+      showSkillsButton: true,
+      uiLanguage: 'en'
+    })
     state.openSettingsTarget({ pane: 'git', repoId: null })
     state.openSettingsPage()
   })
@@ -721,20 +385,20 @@ test('Leaving Settings respects an unsaved draft before opening a tool', async (
   await expect(commandTemplate).toHaveValue('Print the example label')
   await commandTemplate.fill(original)
   await orcaPage.getByText('Back to app', { exact: true }).click()
-  await rail(orcaPage, 'tasks').click()
-  await expect(bands(orcaPage).header.getByRole('heading', { name: 'Tasks' })).toBeVisible()
+  await rail(orcaPage, 'skills').click()
+  await expect(bands(orcaPage).header.getByRole('heading', { name: 'Skills' })).toBeVisible()
 })
 
-test('The floating terminal and editor keep Find when Tasks is open', async ({ orcaPage }) => {
+test('The floating terminal and editor keep Find when Skills is open', async ({ orcaPage }) => {
   await waitForSessionReady(orcaPage)
   await orcaPage.evaluate(() =>
     window.__store!.getState().updateSettings({
       floatingTerminalEnabled: true,
       floatingTerminalTriggerLocation: 'floating-button',
-      defaultTaskSource: 'github'
+      uiLanguage: 'en'
     })
   )
-  const { toolbar } = await enter(orcaPage, 'tasks', 'Tasks', { width: 1280, theme: 'dark' })
+  const { toolbar } = await enter(orcaPage, 'skills', 'Skills', { width: 1280, theme: 'dark' })
   const launcher = orcaPage.getByRole('button', { name: 'Show floating workspace', exact: true })
   await launcher.focus()
   await expect(launcher).toBeFocused()
@@ -765,49 +429,4 @@ test('The floating terminal and editor keep Find when Tasks is open', async ({ o
   await orcaPage.keyboard.press('ControlOrMeta+f')
   await expect(editor.locator('.find-widget')).toBeVisible()
   await expect(toolbar.getByRole('textbox')).not.toBeFocused()
-})
-
-test('Find leaves hidden Tasks list controls alone on issue detail', async ({ orcaPage }) => {
-  await waitForSessionReady(orcaPage)
-  await orcaPage.evaluate(async () => {
-    const store = window.__store!
-    const state = store.getState()
-    const repo = state.repos[0]
-    if (!repo) {
-      throw new Error('Expected the disposable fixture project')
-    }
-    const row = {
-      id: 'workbench-detail-issue',
-      type: 'issue' as const,
-      number: 42,
-      title: 'Example detail task',
-      state: 'open' as const,
-      url: 'https://github.example.invalid/example/workbench/issues/42',
-      labels: [],
-      updatedAt: '2026-01-02T00:00:00Z',
-      author: null,
-      repoId: repo.id,
-      repoHostId: 'local' as const
-    }
-    await state.updateSettings({ defaultTaskSource: 'github', defaultTaskViewPreset: 'issues' })
-    store.setState((current) => ({
-      repos: current.repos.map((candidate) =>
-        candidate.id === repo.id
-          ? {
-              ...candidate,
-              displayName: 'Example Workbench',
-              upstream: { owner: 'example', repo: 'workbench' }
-            }
-          : candidate
-      ),
-      getCachedWorkItems: () => [row],
-      fetchWorkItems: async () => [row]
-    }))
-  })
-  const { toolbar, root } = await enter(orcaPage, 'tasks', 'Tasks', { width: 1280, theme: 'light' })
-  await root.getByText('Example detail task', { exact: true }).click()
-  await expect(toolbar).toBeHidden()
-  await orcaPage.keyboard.press('ControlOrMeta+f')
-  await expect(toolbar.locator('input')).not.toBeFocused()
-  await expect(toolbar).toBeHidden()
 })

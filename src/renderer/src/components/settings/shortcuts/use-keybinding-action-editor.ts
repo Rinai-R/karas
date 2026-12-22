@@ -21,10 +21,9 @@ import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
 import { inactiveFloatingWorkspaceActionIds } from '../../../../../shared/settings/floating-workspace-cohort'
-import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
-import { useEditableRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
+import { useEditablePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { EMPTY_DISABLED_TUI_AGENTS } from './shortcut-groups'
 import { buildShortcutDefinitionCatalog } from './shortcut-definition-catalog'
 import { useMacCapturedDigitChords } from './use-mac-captured-digit-chords'
@@ -53,16 +52,13 @@ export function useKeybindingActionEditor() {
   const keybindings = useAppStoreKey('keybindings')
   const keybindingSnapshot = useAppStoreKey('keybindingSnapshot')
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
-  const workspaceBoardAvailable = useAppStoreKey('settings', (settings) =>
-    isWorkspaceBoardAvailable(settings)
-  )
   const disabledTuiAgents = useAppStoreKey(
     'settings',
     (settings) => settings?.disabledTuiAgents ?? EMPTY_DISABLED_TUI_AGENTS
   )
   const setKeybindingOverride = appStoreActions.setKeybindingOverride
   const resetKeybindingOverride = appStoreActions.resetKeybindingOverride
-  const pluginCommands = useEditableRunnablePluginCommands()
+  const pluginCommands = useEditablePluginCommands()
   const mountedRef = useMountedRef()
   const [errors, setErrors] = useState<KeybindingActionErrors>({})
   const macCapturedDigitChords = useMacCapturedDigitChords({ enabled: isMac })
@@ -81,15 +77,13 @@ export function useKeybindingActionEditor() {
           platform,
           macCapturedDigitChords,
           missionControlConflictMessage,
-          floatingWorkspaceShortcutsActive,
-          workspaceBoardAvailable
+          floatingWorkspaceShortcutsActive
         },
         t
       ),
     [
       disabledTuiAgents,
       floatingWorkspaceShortcutsActive,
-      workspaceBoardAvailable,
       keybindings,
       macCapturedDigitChords,
       missionControlConflictMessage,

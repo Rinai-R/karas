@@ -2,7 +2,7 @@ import React from 'react'
 import { MessageCircleQuestion } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 
-// Share the question glyph and --agent-question token across sidebar, tabs, dashboard and kanban; callers choose size.
+// Share the question glyph and --agent-question token across sidebar, tabs and dashboard; callers choose size.
 
 type AgentQuestionIconProps = React.ComponentProps<typeof MessageCircleQuestion>
 

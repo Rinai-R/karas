@@ -11,8 +11,6 @@ import type { WorktreeStatusDropRequest } from './use-session'
 import type { WorktreeSidebarLineageDropTarget } from './row-state'
 import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
 
-export const NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK = (): void => {}
-
 export type WorktreeStatusDropAtIndexArgs = {
   worktreeIds: readonly string[]
   status: WorkspaceStatus
@@ -21,12 +19,6 @@ export type WorktreeStatusDropAtIndexArgs = {
   sourceGroupKey?: string
   draggedCopies?: DraggedWorktreeCopies
 }
-
-export type ShouldShowWorkspaceBoardDropIndicator = (
-  worktreeIds: readonly string[],
-  status: WorkspaceStatus,
-  draggedCopies?: DraggedWorktreeCopies
-) => boolean
 
 export type WorktreeReorderArgs = {
   groups: readonly WorktreeDragGroup[]

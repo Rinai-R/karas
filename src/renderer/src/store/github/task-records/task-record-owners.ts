@@ -1,4 +1,3 @@
-import { deleteConfirmedListSnapshot } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
 import { deleteLastConfirmedClientValue } from '@/components/task-page/github/mutations/task-page-github-confirmed-client-values'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
@@ -218,15 +217,13 @@ export abstract class TaskRecordOwners {
     // Pending changes reach users only through projection; stored copies never hold them.
     record.visible = record.base && contribute(record.base, record)
     const { associations, hostId } = record.binding.observation
-    const scopes: (string | null)[] = associations.map((association) => association.scope)
-    if (hostId === 'local') {
-      scopes.push(null)
-    }
-    // The record supersedes the older confirmed-value holds for these families.
+    // An accepted record takes ownership of state from the dialog.
     const { repoId, id } = record.address
-    for (const scope of scopes) {
-      deleteLastConfirmedClientValue(scope, repoId, id, 'state')
-      deleteConfirmedListSnapshot(scope, repoId, id, 'assignees')
+    for (const { scope } of associations) {
+      deleteLastConfirmedClientValue(scope, repoId, id)
+    }
+    if (hostId === 'local') {
+      deleteLastConfirmedClientValue(null, repoId, id)
     }
     this.notify()
   }

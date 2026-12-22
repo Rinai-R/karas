@@ -68,7 +68,7 @@ export function ContextualTourOverlay(): JSX.Element | null {
   const { regressContextualTour, dismissContextualTour } = appStoreActions
   const { completeContextualTour, cancelContextualTour } = appStoreActions
   const { detachContextualTourSource, setSidebarOpen } = appStoreActions
-  const { openTaskPage, openModal } = appStoreActions
+  const { openModal } = appStoreActions
   const { openSettingsTarget, openSettingsPage } = appStoreActions
   const openBrowserProfileTab = appStoreActions.openBrowserProfileTabInActiveWorkspace
   const [renderState, setRenderState] = useState<ActiveTourRenderState | null>(null)
@@ -363,7 +363,6 @@ export function ContextualTourOverlay(): JSX.Element | null {
         }
       },
       setSidebarOpen,
-      openTaskPage,
       openModal,
       openClientHostedBrowserSettings: () => {
         openSettingsTarget({

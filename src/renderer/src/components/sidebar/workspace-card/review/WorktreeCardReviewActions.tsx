@@ -1,8 +1,7 @@
-import type { MouseEvent } from 'react'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
 import { workspaceAttachmentProviderLabel } from '../metadata/worktree-attachment-editing'
-import { MonitorUp } from 'lucide-react'
+import { Globe } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { WorktreeCardRowActionsMenu } from '../surface/WorktreeCardRowActionsMenu'
 import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
@@ -11,24 +10,26 @@ import { useTranslate } from '@/i18n/use-translate'
 export function WorktreeCardReviewActions({
   label,
   number,
+  url,
   provider,
   open,
   onOpenChange,
-  onOpenInOrca,
+  onOpenInBrowser,
   onUnlink,
   closeHover
 }: {
   label: 'PR' | 'MR'
   number: number
+  url?: string
   provider: string
   open?: boolean
   onOpenChange: (open: boolean) => void
-  onOpenInOrca?: (event: MouseEvent) => void
+  onOpenInBrowser?: (url: string) => void
   onUnlink?: () => void
   closeHover: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!onOpenInOrca && !onUnlink) {
+  if (!(url && onOpenInBrowser) && !onUnlink) {
     return null
   }
   return (
@@ -39,15 +40,15 @@ export function WorktreeCardReviewActions({
       open={open}
       onOpenChange={onOpenChange}
     >
-      {onOpenInOrca ? (
+      {url && onOpenInBrowser ? (
         <DropdownMenuItem
-          onClick={(event) => {
+          onClick={() => {
             closeHover()
-            onOpenInOrca(event)
+            onOpenInBrowser(url)
           }}
         >
-          <MonitorUp className="size-3.5" />
-          {t('auto.components.sidebar.WorktreeCardMeta.2c67730e07', 'Open in Karas')}
+          <Globe className="size-3.5" />
+          {t('auto.components.sidebar.WorktreeCardMeta.openInOrcaBrowser', 'Open in Karas browser')}
         </DropdownMenuItem>
       ) : null}
       {onUnlink ? (
@@ -69,14 +70,14 @@ export function WorktreeCardLinkedReviewActions({
   item,
   review,
   onOpenChange,
-  onOpenInOrca,
+  onOpenInBrowser,
   onUnlink,
   closeHover
 }: {
   item: WorkspaceAttachment
   review: WorktreeCardPrDisplay | null
   onOpenChange: (open: boolean) => void
-  onOpenInOrca?: (event: MouseEvent, review?: WorktreeCardPrDisplay) => void
+  onOpenInBrowser?: (url: string) => void
   onUnlink?: () => void
   closeHover: () => void
 }): React.JSX.Element {
@@ -88,20 +89,8 @@ export function WorktreeCardLinkedReviewActions({
       number={item.number}
       provider={workspaceAttachmentProviderLabel(item)}
       onOpenChange={onOpenChange}
-      onOpenInOrca={
-        url && item.provider === 'github' && onOpenInOrca
-          ? (event) =>
-              onOpenInOrca(
-                event,
-                review ?? {
-                  provider: 'github',
-                  number: item.number,
-                  title: item.title ?? '',
-                  url
-                }
-              )
-          : undefined
-      }
+      url={url}
+      onOpenInBrowser={onOpenInBrowser}
       onUnlink={onUnlink}
       closeHover={closeHover}
     />

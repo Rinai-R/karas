@@ -30,5 +30,5 @@ it('finds the focused Git chat when selection uses the scoped workspace key', ()
   }
 
   expect(selectFrontTab(state)?.id).toBe('chat-tab')
-  expect(selectFrontTab({ ...state, activeView: 'tasks' })).toBeNull()
+  expect(selectFrontTab({ ...state, activeView: 'activity' })).toBeNull()
 })

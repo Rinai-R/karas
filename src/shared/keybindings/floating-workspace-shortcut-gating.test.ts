@@ -56,7 +56,7 @@ describe('floating workspace shortcut gating', () => {
     // A third action may take the yielding chord; the inert remap neither blocks it nor shares it.
     const third = resolveKeybindingOverrides(
       'darwin',
-      { ...file, 'workspace.openBoard': ['Mod+Shift+J'] },
+      { ...file, 'view.plugins': ['Mod+Shift+J'] },
       {},
       INACTIVE
     )
@@ -69,11 +69,7 @@ describe('floating workspace shortcut gating', () => {
     expect(
       findKeybindingConflicts(
         'darwin',
-        resolveKeybindingOverrides(
-          'darwin',
-          { ...file, 'workspace.openBoard': ['Mod+Shift+J'] },
-          {}
-        ),
+        resolveKeybindingOverrides('darwin', { ...file, 'view.plugins': ['Mod+Shift+J'] }, {}),
         { includeMainProcessInterception: true }
       ).some((conflict) => conflict.actionIds.includes('floatingTerminal.toggle'))
     ).toBe(true)

@@ -15,6 +15,8 @@ import {
 } from '@/components/bots/composio/BotComposioAppRow'
 import { useWebhooksConnector } from '@/components/bots/webhooks/use-webhooks-connector'
 import { Button } from '@/components/ui/button'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { BotHostMcpServersRow } from './BotHostMcpServersRow'
 import { BotDiscordCard } from '@/components/bots/discord/BotDiscordCard'
 import { BotGitHubCard } from '@/components/bots/github/BotGitHubCard'
 import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
@@ -94,7 +96,6 @@ function BotConnectorEntryCard({
   }
 }
 
-/** The bot page's Connectors tab when the bot has none: what they're for, and Add a connector. */
 /** No connectors yet: their logos, what they're for, and Add a connector. */
 export function BotNoConnectors({ bot }: { bot: Bot }): React.JSX.Element {
   return (
@@ -189,6 +190,19 @@ export function BotConnectorsSection({
   const t = useTranslate()
   const webhooks = useWebhooksConnector(bot)
   const inventory = useBotConnectorInventory(bot, 'apps')
+  const shared = useSharedBotHostOf(bot.hostId) !== null
+  const tools =
+    !shared && !readOnly && inventory.tools?.status === 'ready' ? inventory.tools.tools : null
+  const hostServers =
+    tools?.hostMcpServers !== undefined ? (
+      <BotHostMcpServersRow
+        key={botConnectorRowKey(bot, 'host-mcp')}
+        bot={bot}
+        enabled={tools.hostMcpServers}
+        workspaceKey={tools.hostMcpWorkspaceKey ?? null}
+        inConnectors
+      />
+    ) : null
   const entries = inventory.entries.filter(
     (entry) => entry.kind !== 'webhooks' || webhooks === 'added'
   )
@@ -218,7 +232,7 @@ export function BotConnectorsSection({
     <AddConnectorButton
       bot={bot}
       trigger={(open) =>
-        entries.length === 0 ? (
+        entries.length === 0 && !hostServers ? (
           <section className="flex flex-col gap-0.5">
             <BotConnectorsHostNotice bot={bot} />
             <NoConnectors bot={bot} onAdd={readOnly ? null : open} />
@@ -237,6 +251,7 @@ export function BotConnectorsSection({
               }
             >
               <BotConnectorPageShown.Provider value={page}>{rows}</BotConnectorPageShown.Provider>
+              {page === null ? hostServers : null}
             </BotConnectorList>
           </section>
         )

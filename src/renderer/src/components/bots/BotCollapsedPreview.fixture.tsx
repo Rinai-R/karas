@@ -88,7 +88,7 @@ export const foldedHeader = defineFixture({
   render: () => (
     <ConfirmationDialogProvider>
       <div className="flex flex-col bg-worktree-sidebar pb-2 text-worktree-sidebar-foreground">
-        <SidebarBotsSection onOpenBot={() => {}} />
+        <SidebarBotsSection />
       </div>
     </ConfirmationDialogProvider>
   )
@@ -203,7 +203,7 @@ export const newBotOnTop = defineFixture({
   render: () => (
     <ConfirmationDialogProvider>
       <div className="flex flex-col bg-sidebar pb-2 text-sidebar-foreground">
-        <SidebarBotsSection onOpenBot={() => {}} />
+        <SidebarBotsSection />
       </div>
     </ConfirmationDialogProvider>
   )
@@ -217,7 +217,7 @@ export const plusMenu = defineFixture({
   render: () => (
     <ConfirmationDialogProvider>
       <div className="flex flex-col bg-sidebar pb-2 text-sidebar-foreground">
-        <SidebarBotsSection onOpenBot={() => {}} />
+        <SidebarBotsSection />
       </div>
     </ConfirmationDialogProvider>
   ),

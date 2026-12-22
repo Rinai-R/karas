@@ -55,14 +55,13 @@ async function settle(): Promise<void> {
   })
 }
 
-it('shows Reveal current then Workspace board above the account button only on Workspaces', () => {
+it('shows Reveal current above the account button only on Workspaces', () => {
   renderRail()
   const reveal = item('revealCurrent')
   expect(reveal).not.toBeNull()
   expect(reveal?.parentElement).toBe(item('account')?.parentElement)
-  expect(reveal?.nextElementSibling).toBe(item('workspaceBoard'))
-  expect(item('workspaceBoard')?.nextElementSibling).toBe(item('account'))
-  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  expect(reveal?.nextElementSibling).toBe(item('account'))
+  act(() => useAppStore.setState({ activeView: 'automations' }))
   expect(item('revealCurrent')).toBeNull()
   expect(item('workspaceBoard')).toBeNull()
 })
@@ -70,14 +69,14 @@ it('shows Reveal current then Workspace board above the account button only on W
 it('hands focus to the account button when Reveal current goes away under focus', async () => {
   renderRail()
   act(() => item('revealCurrent')?.focus())
-  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  act(() => useAppStore.setState({ activeView: 'automations' }))
   await settle()
   expect(document.activeElement).toBe(item('account'))
 })
 
 it('keeps focus on the rail when leaving Workspaces turns More back into Customize', async () => {
   // Measure how many slots the rail needs off Workspaces, then give it exactly that many.
-  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  act(() => useAppStore.setState({ activeView: 'automations' }))
   renderRail()
   expect(item('customize')).not.toBeNull()
   rail.capacity = railItemCount()
@@ -86,7 +85,7 @@ it('keeps focus on the rail when leaving Workspaces turns More back into Customi
   expect(item('more')).not.toBeNull()
   act(() => item('more')?.focus())
 
-  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  act(() => useAppStore.setState({ activeView: 'automations' }))
   await settle()
   expect(item('more')).toBeNull()
   expect(document.activeElement).toBe(item('customize'))
@@ -100,8 +99,8 @@ it('does not keep a focus sample from a list-state change that moved nothing on 
     </TooltipProvider>
   )
   const itemsBefore = railItemCount()
-  act(() => item('tasks')?.focus())
-  act(() => useAppStore.setState({ activeView: 'tasks' }))
+  act(() => item('automations')?.focus())
+  act(() => useAppStore.setState({ activeView: 'automations' }))
   await settle()
   expect(railItemCount()).toBe(itemsBefore)
 
@@ -158,7 +157,7 @@ it('does not keep a focus sample from a list toggle off Workspaces', async () =>
   )
   const { rerender } = render(railOnSettings())
   const itemsBefore = railItemCount()
-  act(() => item('tasks')?.focus())
+  act(() => item('automations')?.focus())
   act(() => useAppStore.setState({ sidebarOpen: false }))
   await settle()
   expect(railItemCount()).toBe(itemsBefore)

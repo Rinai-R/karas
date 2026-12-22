@@ -1,5 +1,4 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -11,7 +10,7 @@ import { getStatusBarToggles } from './appearance-status-bar-search'
 import { getUsagePercentageDisplayEntry } from './appearance-usage-percentage-search'
 import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-format-search'
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
-import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import { getReduceVisualEffectsEntry } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
   getPluginIconThemeSearchEntry,
@@ -224,14 +223,10 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
       'auto.components.settings.AppearancePane.windowSidebarSummary',
       'Sidebar, status bar, and file explorer'
     )
-  },
-  {
-    title: translate('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
   }
 ])
 
 type AppearancePaneSearchOptions = {
-  showDesktopThemeImports?: boolean
   showSystemTray?: boolean
   showMenuBarIcon?: boolean
   showTilingWindowMode?: boolean
@@ -252,10 +247,9 @@ export function getAppearancePaneSearchEntries(
     ...getAppearanceFontSearchEntries(),
     ...getZoomEntries(),
     ...getWindowGlassEntries(),
-    ...getTerminalAppearanceSearchEntries(options),
     ...getLayoutEntries(),
     ...(options.showTilingWindowMode ? [getTilingWindowModeEntry()] : []),
-    ...getReduceVisualEffectsEntries(),
+    getReduceVisualEffectsEntry(),
     ...getStatusBarEntries(),
     ...getSidebarEntries(),
     ...(options.showWorkspaceCardLayout ? [getWorkspaceCardLayoutEntry()] : []),

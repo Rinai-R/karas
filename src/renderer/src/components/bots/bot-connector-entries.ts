@@ -53,11 +53,12 @@ export type BotConnectorSources = {
 
 type BotConnectorInventory = {
   entries: BotConnectorEntry[]
+  tools: BotToolsView | null
   /** Absent rows from these services may still be configured on the host. */
   unresolved: string[]
 }
 
-const EMPTY_INVENTORY: BotConnectorInventory = { entries: [], unresolved: [] }
+const EMPTY_INVENTORY: BotConnectorInventory = { entries: [], unresolved: [], tools: null }
 
 /**
  * The bot's connector rows in list order; null (no bot shown) reads nothing. Only a shown list
@@ -123,7 +124,7 @@ export function useBotConnectorInventory(
         title: { service: t('bots.imessage.name', 'iMessage'), name: null }
       })
     }
-    return { entries, unresolved }
+    return { entries, unresolved, tools }
   }, [bot, imessage, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
 }
 

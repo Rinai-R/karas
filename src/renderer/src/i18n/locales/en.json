@@ -1443,7 +1443,6 @@
         "watercolorName": "Titanium",
         "customName": "Custom",
         "customKeyword": "custom",
-
         "importKeyword": "import",
         "importErrors": {
           "unsupportedFormat": "Unsupported image. Pick a PNG or JPEG file.",
@@ -2251,7 +2250,6 @@
       "connectors": "Connectors",
       "connectorsDescription": "Where people can reach your bots.",
       "noSlackWorkspaces": "No Slack workspaces yet",
-      "comingSoon": "Coming soon",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "Couldn't save the file",
       "title": "Bots",
@@ -2390,8 +2388,7 @@
         "hostMcpAndMore": "Your MCP servers, {{rest}}",
         "hostMcpOffForAgent": "All host servers are off for {{agent}}",
         "hostMcpHostDefault": "Uses this host’s MCP server workspace settings",
-        "hostMcpWorkspaceOnly": "Host servers are limited to specific workspaces",
-        "hostMcpManage": "Manage"
+        "hostMcpWorkspaceOnly": "Host servers are limited to specific workspaces"
       },
       "editPicture": "Edit bot picture",
       "retry": "Retry",
@@ -2848,12 +2845,18 @@
       "hostUnsupported": "Skill publishing is unavailable on {{host}}."
     },
     "navigation": {
-      "preferences": "Preferences",
       "browse": "Browse settings",
       "skip": "Skip to settings content",
       "accounts": {
         "description": "Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok."
-      }
+      },
+      "updatesDescription": "Version, release channel and update preferences.",
+      "appearanceGroup": "General & Appearance",
+      "conversationGroup": "Chat & Terminal",
+      "agentsGroup": "Agents & Capabilities",
+      "botsGroup": "Bots & Triggers",
+      "hostsGroup": "Hosts & Advanced",
+      "more": "More options"
     },
     "mcpServers": {
       "custom": {
@@ -3193,7 +3196,11 @@
         "remoteHostUnsupported": "Update Karas on this host or set <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> to configure the Gitea server URL.",
         "loadFailed": "Could not load the saved Gitea server URL for this host.",
         "retryLoad": "Retry"
-      }
+      },
+      "searchLabel": "Issue search",
+      "searchProvider": "Include {{provider}} in issue search",
+      "searchScope": "Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.",
+      "searchFailed": "Couldn’t save issue search settings."
     },
     "deleteAccount": {
       "groupTitle": "Karas account",
@@ -3537,8 +3544,7 @@
     "toggleLeftSidebar": "Toggle Left Sidebar",
     "toggleRightSidebar": "Toggle Right Sidebar",
     "showStatusBar": "Show Status Bar",
-    "showTasksButton": "Show Tasks Button",
-    "showAutomationsButton": "Show Automations Button",
+    "showAutomationsButton": "Show Triggers Button",
     "showMobileButton": "Show Karas Mobile Button",
     "view": "View",
     "reload": "Reload",
@@ -4896,7 +4902,7 @@
         "2eece16ad1": "Notifications",
         "1f452cbd4c": "Selection and editing behavior.",
         "0c6ee88a5f": "Input & Editing",
-        "b11a5a48a2": "Theme, zoom, app and terminal appearance, sidebars, and status bar.",
+        "b11a5a48a2": "Language, theme, fonts, window material, sidebars, and status bar.",
         "93d88d20bf": "Appearance",
         "2d0659f6f0": "Global terminal, browser, and markdown tabs.",
         "65b19f5bde": "Floating Workspace",
@@ -4908,11 +4914,9 @@
         "3fc3db144f": "Quick Commands",
         "c33bfd664c": "Shells, renderer, sessions, and terminal behavior.",
         "a9fb10afca": "Terminal",
-        "85f4fd7710": "Task Sources",
         "ab4b21b58e": "Branch naming, base refs, and Git AI Author.",
         "09607cb0fe": "Git & Source Control",
         "33a5e1d597": "Connect GitHub, GitLab, Linear, and source-hosting services.",
-        "2b043783ef": "Integrations",
         "2cd4ea75da": "Workspace defaults, app setup, and maintenance.",
         "13241992bd": "General",
         "724c440e72": "getting started",
@@ -4945,12 +4949,11 @@
         "linearDescription": "How Linear works in Karas, setup checklist, agent skill, and example prompts.",
         "pluginsTitle": "Plugins",
         "pluginsDescription": "Install and manage Karas plugins.",
-        "tasksDescription": "Connect providers, install the Linear skill, and choose what appears in Tasks.",
         "artifactsTitle": "Artifacts",
         "artifactsDescription": "Share HTML and Markdown files with your team and manage their public links.",
-        "automationsTitle": "Automations",
-        "automationsDescription": "Schedule agent work and choose whether Automations appears in the sidebar.",
-        "shareSkillsTitle": "Share Skills",
+        "automationsTitle": "Triggers",
+        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
+        "shareSkillsTitle": "Skills",
         "shareSkillsDescription": "Share your skills with an unlisted link. Anyone who has it can install them."
       },
       "useAppMenuPaste": {
@@ -5216,7 +5219,7 @@
         "middotUpdatedRelativeTime": "· updated {{time}}",
         "resolvedThreadBy": "Resolved thread by {{author}}",
         "resolvedCommentBy": "Resolved comment by {{author}}",
-        "unableToIdentifyItem": "Unable to identify this GitHub item. Open it again from Tasks.",
+        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
         "unableToLoadDetails": "Unable to load details for this GitHub item."
       },
       "GitLabItemDialog": {
@@ -5284,33 +5287,6 @@
         "approvalsRemaining_one": "{{count}} approval remaining",
         "approvalsRemaining_other": "{{count}} approvals remaining"
       },
-      "JiraIssueWorkspace": {
-        "b0b92666c9": "Comment",
-        "a585fd204e": "Add a Jira comment...",
-        "2441be6f9f": "Start workspace",
-        "9178090e26": "No comments yet.",
-        "5cd09beaf9": "Retry",
-        "9a980b06b9": "Comments",
-        "c4889a47e4": "No description provided.",
-        "0f3c07a901": "backend, bug",
-        "aee97b6913": "Labels",
-        "444865b4a8": "Title",
-        "0b6b5646ed": "Unassigned",
-        "51bed73f88": "No priority",
-        "7a96985ca0": "Close",
-        "76513c7898": "Close Jira issue preview",
-        "857bd2f88f": "Preview, edit, and start work from the selected issue.",
-        "0cc62bd690": "Copy prompt",
-        "80efa101c5": "Copy suggested branch name",
-        "38839801e8": "Copy key",
-        "779bb91ee0": "Copy URL",
-        "69da9a208c": "Open in Jira",
-        "fa132c8aed": "Failed to add comment.",
-        "ea21952aa3": "Failed to update Jira issue.",
-        "666cfdd835": "Unknown",
-        "ef21405c6d": "Jira issue",
-        "commentTooLarge": "Comment is too large to submit safely."
-      },
       "Landing": {
         "f9eaa9e12d": "Add project",
         "6ca6ff404e": "KARAS",
@@ -5333,111 +5309,6 @@
         "installGit": "Install Git",
         "installGitHubCli": "Install GitHub CLI",
         "learnMore": "Learn more"
-      },
-      "LinearIssueMarkdownDescriptionEditor": {
-        "d9c47069ef": "Markdown",
-        "a7301a11f3": "save",
-        "632096eb1c": "Link",
-        "340160f4e8": "Remove link",
-        "9eaf02ac01": "Quote",
-        "e2a0267c8c": "Checklist",
-        "d6b2f3d35b": "Numbered list",
-        "c82917e06e": "Bullet list",
-        "ad1869bd54": "Inline code",
-        "28fd951b83": "Strike",
-        "5666b4493d": "Italic",
-        "caa88f50d0": "Bold",
-        "dddaa7a0a6": "Heading 2",
-        "e3f741d258": "Heading 1",
-        "68a41d5665": "Body text",
-        "7c52151156": "Issue description formatting",
-        "5c16ec8f14": "Link URL",
-        "4f2fddc2b7": "No description provided."
-      },
-      "LinearIssueTextEditor": {
-        "947ba2d6f4": "to save",
-        "04d73b72dc": "Issue title",
-        "1e08a1ec80": "Title is required"
-      },
-      "LinearIssueWorkspace": {
-        "ad5dec37b7": "Preview, edit, and start work from the selected issue.",
-        "c23e79e5c0": "Actions",
-        "b0eac92d85": "Retry",
-        "543970c87a": "Activity",
-        "df4c86ed12": "Close",
-        "7a4997d8bb": "Close Linear issue preview",
-        "e1e0a9bca9": "Start workspace",
-        "30a7f56c0a": "Start workspace from issue",
-        "30c1242f3a": "Copy identifier",
-        "9a9a884236": "Copy URL",
-        "97c19a84f1": "Copy Linear URL",
-        "f63ef94ea8": "Issues",
-        "f6c6381593": "Copy prompt",
-        "5d670ec8dc": "Copy suggested branch name",
-        "937ba6ad9a": "Loading projects",
-        "db3f269d98": "Search projects",
-        "b51276c8d6": "Project",
-        "8b5b593053": "Failed to update project",
-        "f9d4ef9807": "Project updated",
-        "38b80780c2": "Failed to load projects",
-        "42589845bc": "Create",
-        "c182e02de5": "Sub-issue title",
-        "8c55d6696a": "Add sub-issues",
-        "b25e453c9d": "Failed to create sub-issue",
-        "aeed19d003": "Created {{value0}}",
-        "9a1317cdd3": "Failed to load sub-issue",
-        "61f424f8ca": "Linear issue",
-        "ca8778c124": "Unknown",
-        "65239a714b": "Linear",
-        "76ffd3c937": "Search for a project to add.",
-        "c11b4e3cc2": "No projects found.",
-        "519c3587f3": "Add to project",
-        "openAttachedWorkspace": "Open workspace attached to issue",
-        "openWorkspace": "Open workspace",
-        "openOnLinear": "Open on Linear",
-        "moreWorkspaceActions": "More issue workspace actions",
-        "startNewWorkspace": "Start new workspace",
-        "workspaceSection": "Workspace",
-        "noWorkspaceYet": "None yet",
-        "issueDescriptionLabel": "Issue description",
-        "issueUpdated": "Updated {{time}}"
-      },
-      "LinearItemDrawer": {
-        "04008e6c46": "Start workspace",
-        "a4fcc57522": "No comments yet.",
-        "fde849b2b6": "Comments",
-        "9dc54172db": "Close · Esc",
-        "0190b760c1": "Open on Linear",
-        "04a442f796": "Preview and edit the selected Linear issue.",
-        "d369841269": "Send comment",
-        "2fcff829a8": "Add a comment…",
-        "2820f0f0f0": "Leave a comment...",
-        "6ab35eafd5": "Failed to add comment",
-        "367f828482": "No labels found",
-        "cddd9b04a7": "Loading labels",
-        "23886c7eec": "Add label",
-        "7f7b89b631": "Labels: {{value0}}",
-        "b2376d0179": "Loading members",
-        "b5675b0694": "Save",
-        "ceeb8c6153": "Clear",
-        "fbb90300e2": "Custom estimate",
-        "780ea6ed89": "No states found",
-        "59b6cd3706": "Loading states",
-        "64bfffc4dd": "Labels",
-        "dd304de85a": "Properties",
-        "0be31fef8e": "Estimate must be a non-negative integer",
-        "48e17e8cbd": "Unknown",
-        "858d0630da": "Close preview",
-        "39883467f4": "Linear issue",
-        "fda549766e": "{{value0}} to comment",
-        "d71cd3003e": "+ Assignee",
-        "commentTooLarge": "Comment is too large to submit safely.",
-        "openAttachedWorkspace": "Open workspace attached to issue",
-        "openWorkspace": "Open workspace",
-        "moreWorkspaceActions": "More issue workspace actions",
-        "startNewWorkspace": "Start new workspace",
-        "setEstimate": "Set estimate",
-        "estimateValue": "Estimate {{estimate}}"
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Open existing workspace",
@@ -5747,247 +5618,14 @@
         "8c967b4d15": "Later"
       },
       "TaskPage": {
-        "issueFilterState": "State",
-        "issueFilterPreset": "Preset",
-        "gitlabLoadFailed": "Could not load GitLab work items. Refresh to try again.",
-        "ff69a30681": "Cancel",
-        "8ff6fdc368": "Creating…",
-        "919a20dd5b": "Enter {{value0}}",
-        "56cdb413a2": "Comma-separated values",
-        "1f0fce91e3": "Select {{value0}}",
-        "cbcdcbe244": "Loading required Jira fields…",
-        "34d97ca682": "What's going on?",
-        "f161bf9ede": "Description (optional)",
-        "578f730c16": "Short summary",
         "16cba35bee": "Title",
-        "ae592fee62": "Issue type",
-        "7d63e2626e": "Loading...",
-        "93c57f15e5": "No projects found.",
-        "cfb56a7868": "Search projects...",
-        "00022ec0ba": "Project",
-        "0c11ca0b6d": "New Jira issue",
-        "d0ca4aa1d0": "Labels",
-        "1742eafc14": "No Project",
-        "69591944e7": "Low",
-        "7fd59c18d8": "Medium",
-        "345b169f1f": "High",
-        "f373ab1a4f": "Urgent",
-        "713179dfdc": "No priority",
-        "c8d5bec5f7": "Priority",
-        "42a9160321": "Unassigned",
-        "d2a876ca53": "Assignee",
-        "154b0fa623": "Status",
-        "9bc8aea407": "Add description...",
-        "d9151fd4e9": "Issue title",
-        "4f3cb99f41": "Switch Team",
-        "c11105dac5": "New Issue",
-        "1b59a07674": "Creating...",
-        "cf72580c04": "Write a description, project brief, or collect ideas...",
-        "2ea1c701b6": "Target date",
-        "7da41c9225": "Target",
-        "09623359b9": "Start date",
-        "7d08e8be0f": "Start",
-        "af9e877f30": "No labels",
-        "d6cda23ef1": "Members",
-        "cfaadb6b22": "No lead",
-        "34da8ac06c": "Lead",
-        "579f98afcd": "Add a short summary...",
-        "ecbcc83140": "Project name",
-        "b6795e65fd": "Close",
-        "a98cbe7664": "Team",
-        "02f67c0d09": "New Project",
-        "bdebffcbfe": "Create a Linear project for the selected team.",
-        "1361275ec3": "New Linear project",
-        "7f3f7b4c18": "Description (optional, markdown)",
-        "d3d0998b7d": "New GitHub issue",
-        "6244a02f46": "Open in Linear",
         "606a85c774": "Open",
-        "592a55611b": "Try selecting more teams or refreshing; team filters apply to the current fetched issue set.",
-        "618107fab3": "No fetched issues match the selected teams",
-        "903c7af49f": "No Linear issues found",
-        "5ed38a49e5": "Review the workspace error below, then refresh.",
         "cc8795e07c": "Unable to load Linear issues",
-        "f362667d55": "Updated",
-        "b1eaa18ace": "Issue",
-        "37e7ee311e": "Key",
-        "a26a48252e": "Display properties",
-        "5d2d835467": "Ordering",
-        "5659da12fc": "Grouping",
-        "9c57663908": "View",
-        "af377b13b1": "{{value0}} view",
-        "d47248df4d": "Linear view mode",
-        "f397d513e3": "Back",
-        "8675cd6188": "Linear",
-        "733b8f2421": "Linear / Views",
-        "bc06ed0fb0": "Back to views",
-        "b4e10f096e": "Owner",
-        "a04fe7ba73": "Visibility",
-        "0aa8525950": "Model",
-        "dfc0c79bd8": "Issues",
-        "8a07f21e76": "Health",
-        "851017590d": "Add Linear access",
-        "228b25028f": "Browse and start work on your assigned Linear issues directly from here.",
-        "6d56559467": "Connect your Linear account",
-        "linearLoginUnreadableTitle": "Reconnect Linear",
-        "linearLoginUnreadableBody": "Unable to read saved Linear login. Reconnect it in Settings.",
-        "eee68073b2": "Open in Jira",
-        "9497f2787c": "Start workspace",
-        "eba87f2edb": "No Jira issues found",
-        "63b2abd3aa": "Jira issues",
-        "e7115334aa": "Hide Jira",
-        "83bce6be5c": "Connect Jira",
-        "b518ae6307": "Browse, edit, create, and start work from Jira issues directly from here.",
-        "a150c59da7": "Connect your Jira site",
-        "bcdc1330b2": "Open in GitLab",
-        "00b7ffb952": "Type / State",
-        "eb10c32872": "ID",
-        "e9b6955dcd": "Issue #{{value0}}",
-        "a0544fb653": "MR !{{value0}}",
-        "8396825a14": "Action",
-        "c1d1600362": "Open in browser",
-        "b6329379ca": "Start new workspace",
         "054bf695cc": "Draft",
-        "5b6b2af943": "Retrying…",
-        "0c0de0fc0e": "Couldn't load issues from",
-        "443f7dd928": "Merge",
-        "a7396b05c6": "Checks",
-        "f6fa3c97d0": "Reviewers",
-        "8aba10579d": "Assignees",
-        "5eccb3c841": "Title / Context",
-        "d4c2830063": "Refresh GitLab work items",
-        "c679af7ad9": "Refresh My Todos",
-        "dfd72673e7": "Failed to save project selection.",
-        "b797bdd7c3": "Clear search",
-        "jiraTextMatchesNotice": "Showing text matches. Jira couldn't run this search as JQL.",
-        "99c2755218": "Search issues or enter JQL, e.g. project = ABC",
-        "2ff9fd71fd": "Refresh Jira issues",
-        "0b65d3fb2c": "Search Linear projects...",
-        "eec0c5c079": "Search...",
-        "8964184a8b": "Refresh Linear",
-        "3feb524d42": "New Linear issue",
-        "0cbf7e5cf3": "Linear task mode",
-        "ff53631e6f": "Refresh GitHub work",
-        "6ffa6be99f": "Refreshing GitHub work",
-        "b15ceb409d": "Search GitHub issues...",
-        "eee4df4c66": "Search GitHub PRs...",
-        "e592d99051": "All Jira sites",
-        "jiraSiteLabel": "Jira site",
-        "d09b7631b7": "Failed to switch Jira site.",
-        "8029e2bd4d": "Select one Linear team to open in Linear",
-        "609532fae7": "Failed to save default task source.",
-        "4826fd1ad8": "Close · Esc",
-        "1a06219d5c": "Close tasks",
-        "3f594861a5": "Failed to save team selection.",
-        "d0d570b306": "Failed to switch Linear workspace.",
-        "cb98f0350c": "Created {{value0}}",
-        "1e1b2ad8f2": "Select a team from the project workspace before filing this issue.",
-        "3ca9b424a3": "Failed to create project.",
-        "3f9604efc7": "Opened issue #{{value0}}",
-        "585dba2989": "Unable to open the workspace attached to this issue.",
-        "534a9c6017": "Unable to open the workspace attached to this pull request.",
-        "fe380f306c": "Failed to save default task view.",
-        "af2a8371de": "Failed to load Jira issue types.",
-        "6775c05483": "Failed to update Linear state",
-        "745ae567d4": "\"{{value0}}\" is not available for {{value1}}",
-        "669e419d65": "Linear view is missing workspace context.",
-        "cba2a2b7fb": "Linear project is missing workspace context.",
-        "f4374519ae": "Your preferred issue source (upstream) is no longer configured for {{value0}}. Using origin.",
-        "e9139db03f": "Failed to hide {{value0}}.",
-        "b73717af92": "Next",
-        "0c8df28045": "Next page",
-        "ae859c816b": "Page {{value0}}",
-        "cd171f3391": "...",
-        "297a805b64": "Previous",
-        "6cd6b3ae6a": "Previous page",
-        "e65757a338": "Pagination",
-        "37d60046e3": "Open GitHub merge box",
-        "1a9ea003dc": "Failed to disable auto-merge",
-        "a3318684bc": "Failed to enable auto-merge",
-        "a5bf86defe": "Auto-merge disabled",
-        "fed317634c": "Auto-merge enabled",
-        "88f478cdef": "Failed to merge pull request",
-        "a161925adc": "Pull request merged",
-        "0506a78337": "This will update the pull request on GitHub.",
-        "995dd6af9b": "Open PR checks",
-        "8a22eb3f7b": "No matching reviewers.",
-        "67755a83a1": "Everyone else",
-        "3ace2e6bcf": "Suggestions",
-        "0eacf48491": "Loading…",
-        "0b9b04f4b5": "Type or choose a user",
-        "62c7bd789f": "Request up to 15 reviewers",
-        "5d4fd69a6a": "Recently active in this pull request",
-        "ed1daeb49a": "Failed to remove reviewer",
-        "837bb901ec": "Reviewers removed",
-        "f9191d1714": "Reviewer removed",
-        "dc67f69962": "Failed to request reviewer",
-        "8f06dbb9e5": "Reviewer requested",
-        "969e26577c": "You can request up to 15 reviewers",
-        "d00571d9b1": "Enter a reviewer",
-        "edf4bc4135": "No assignable users.",
-        "53e002d895": "Issue has no repo slug.",
-        "7f94eb6395": "Assign issue",
-        "bb63046423": "Assigned to {{value0}}",
-        "ca63694b4c": "Failed to update assignees.",
-        "b36f4bf9de": "No labels.",
-        "5ebff3a0aa": "None",
         "d09bf34db7": "Closed",
-        "1c893195ac": "Failed to update state",
-        "afc68824ff": "No states found",
-        "cc13109b5d": "Loading states",
-        "d45a910c4a": "Change Linear state from {{value0}}",
-        "d8a517ad89": "Identifier",
-        "50387522d7": "No grouping",
-        "d747aed72f": "Board",
-        "a6f7e93d7f": "List",
-        "e78ec261ed": "Views",
-        "727069bee5": "Projects",
-        "137e2a8a01": "PRs",
-        "18451e99df": "Done",
-        "4b6e40e42c": "All Open",
-        "bd9965df51": "Reported",
-        "1301d376f1": "Assigned",
-        "9cd11ba218": "Jira",
-        "11a828abf8": "GitLab",
-        "acef77f7ca": "GitHub",
         "7698af5263": "Mine",
-        "94f0339621": "Assigned to me",
         "c2268a9982": "All",
         "37a82eaaf8": "Merged",
-        "e15ba2d2eb": "Create issue",
-        "e178c0a953": "Choose a Jira project before creating the issue.",
-        "0f7b0d964a": "Creates a new issue in {{value0}}.",
-        "d7f16d0e32": "Select Team",
-        "5301ca0f20": "Create project",
-        "5af6f0ae5b": "Select team",
-        "2bdefbcac3": "Try a different search query.",
-        "25ff84769a": "No issues match this Linear context.",
-        "60f68a2ef4": "Linear issues",
-        "94d900518d": "No issues match the selected preset.",
-        "f51e254d35": "Try different search terms or JQL.",
-        "e224d76876": "MR",
-        "03da966159": "Select a project so we can authenticate to GitLab.",
-        "d591aac6ae": "No pending todos. You’re all caught up!",
-        "66ae7330f6": "More actions",
-        "e104fa3d3d": "Start workspace from issue",
-        "2193a99ec1": "Open workspace attached to issue",
-        "7deb9e59a5": "More PR actions",
-        "7753652524": "Resume",
-        "e4b29c5bcf": "Start workspace from PR",
-        "67d881244c": "Resume workspace attached to PR",
-        "6430594b18": "unknown author",
-        "0bfbf62f75": "Retry",
-        "31f81cc334": "Refreshing GitHub work…",
-        "bc46d8204e": "Select one project to open in GitHub",
-        "d1132848f8": "Select one GitHub project to open in GitHub",
-        "2af3ab5c58": "Select one team to open in Linear",
-        "aec5feeb69": "Failed to create Jira issue.",
-        "7437e340b4": "Failed to create issue.",
-        "9e03c17847": "Open the PR details to view current reviewers.",
-        "246bd64aed": "Open {{value0}} in Linear",
-        "ff90d0abc7": "Start workspace from {{value0}}",
-        "8d1e17a3ef": "Open {{value0}} in GitHub",
-        "4ac8ff2275": "Open {{value0}} in Jira",
-        "40eaf2c27c": "Details",
         "closeAsCompleted": "Close as completed",
         "closeAsNotPlanned": "Close as not planned",
         "closeAsDuplicate": "Close as duplicate",
@@ -6003,77 +5641,10 @@
         "searchIssues": "Search issues",
         "useIssueNumber": "Use issue #{{value0}}",
         "noMatchingIssuesLoaded": "No matching issues loaded.",
-        "editReviewersWithCurrent": "Edit reviewers: {{value0}}",
-        "linearEmptyAttributeFilter": "No issues match the selected filters. Clear a filter or try different criteria.",
-        "linearEmptyUnfilteredScope": "No issues in this workspace scope. Try searching or adjusting teams.",
-        "linearFetchMore": "Fetch more",
-        "jiraSortAscending": "ascending",
-        "jiraSortDescending": "descending",
-        "jiraColumnsPicker": "Columns",
-        "jiraColumnParent": "Parent",
-        "jiraColumnSprint": "Sprint",
-        "jiraColumnStoryPoints": "Points",
-        "jiraColumnOriginalEstimate": "Estimate",
-        "jiraColumnRemainingEstimate": "Remaining",
-        "jiraSortBy": "Sort by",
-        "jiraToggleSortDirection": "Sort {{value0}}",
-        "75a38d7df8": "GitHub data is temporarily unavailable. Its API may be down, rate-limited, or unreachable. Please try again shortly.",
-        "noGithubSourceDetected": "No GitHub source detected for",
-        "noGithubSourceDetectedHint": "it may have no GitHub remote, or the source could not be resolved.",
-        "jiraLinkSourceUnavailable": "Couldn’t link this Jira issue. Reconnect Jira or pick the matching site, then try again.",
-        "loadPageUnreachable": "Page {{value0}} is beyond what GitHub search can return.",
-        "loadPageFailed": "Page {{value0}} could not be loaded from GitHub.",
-        "loadPageNoMoreResults": "No more results on page {{value0}}.",
-        "linearHasWorktreeLoadFailed": "Unable to load Linear issues linked to a Karas workspace.",
-        "linearHasWorktreePartialLoadFailed": "Some Linear issues linked to a Karas workspace could not be loaded. Refresh to try again.",
-        "linearHasWorktreeSearchPlaceholder": "Filter issues linked to a Karas workspace...",
-        "linearModeHasWorktree": "Has Workspace",
-        "linearModeHasWorktreeTooltip": "Linear tickets linked to a Karas workspace",
-        "linearEmptyHasWorktree": "No Linear tickets are linked to a Karas workspace yet. Start work from a Linear issue to see it here.",
-        "linearDueDate": "Due {{date}}",
-        "linearOverdue": "Overdue · {{date}}",
-        "linearOpenAttachedWorkspace": "Open workspace attached to {{value0}}",
-        "linearWorktreesColumn": "Workspaces",
-        "jiraBoardEmptyColumn": "No issues",
         "backToPullRequests": "Pull requests",
-        "backToGitHubList": "GitHub list",
-        "noGitHubRepositoryContext": "No GitHub repository context available for this issue.",
-        "filingInTarget": "Filing in {{target}}",
-        "filingInThisRepository": "Filing in this repository",
-        "shortcutToSubmit": "{{shortcut}} to submit.",
-        "projectsFailedToLoad_one": "{{failed}} of {{count}} project failed to load",
-        "projectsFailedToLoad_other": "{{failed}} of {{count}} projects failed to load",
-        "draftPullRequestNumber": "Draft pull request #{{number}}",
-        "pullRequestNumber": "Pull request #{{number}}",
-        "issueNumber": "Issue #{{number}}",
-        "loadGitHubWorkFailed": "Failed to load GitHub work.",
-        "gitlabViewIssues": "Issues",
-        "gitlabViewMrs": "MRs",
         "gitlabInvolvementEveryone": "Everyone",
         "gitlabInvolvementReviewing": "Reviewing",
-        "gitlabViewTodos": "My Todos",
-        "startWorkspaceFromMr": "Start workspace from MR {{number}}",
-        "startWorkspaceFromIssue": "Start workspace from issue {{number}}",
-        "shownCount_other": "{{count}} shown",
-        "linearProjectPlaceholder": "Project",
-        "labelCount_one": "{{count}} label",
-        "labelCount_other": "{{count}} labels",
-        "memberCount_one": "{{count}} member",
-        "memberCount_other": "{{count}} members",
-        "groupUnassigned": "Unassigned",
-        "linearProjectContext": "Project: {{name}}",
-        "linearViewContext": "View: {{name}}",
-        "changedFileCount_one": "{{count}} file",
-        "changedFileCount_other": "{{count}} files",
-        "resumeRestoration": {
-          "linearProjectNotFound": "Saved Linear project was not found.",
-          "linearProjectRestoreFailed": "Failed to restore saved Linear project.",
-          "linearViewNotFound": "Saved Linear view was not found.",
-          "linearViewRestoreFailed": "Failed to restore saved Linear view."
-        },
-        "shownCount_one": "{{count}} shown",
-        "gitlabSearchIssues": "Search GitLab issues or #123",
-        "gitlabSearchMrs": "Search GitLab merge requests"
+        "resumeRestoration": {}
       },
       "Terminal": {
         "73768427cf": "Close",
@@ -6539,73 +6110,6 @@
               "7d498f653c": "Personal API key",
               "c9889a09f8": "Use Linear to choose the intended workspace before creating the key."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "8bbecb2510": "None",
-              "e1fa97d21d": "Select a project to view its overview.",
-              "1748d3b9af": "Labels",
-              "65bda65159": "Members",
-              "c5f79616c3": "Teams",
-              "25a2196732": "Target",
-              "3fb6473111": "Start",
-              "111bef9aa8": "Lead",
-              "3be47aed6f": "Priority",
-              "f5ef24cf46": "Health",
-              "9ddb58edbd": "Status",
-              "0a6a5a7dd6": "Latest update",
-              "c8db98b73b": "Resources",
-              "bb1405eff8": "Milestones",
-              "5d99315fb8": "Planning",
-              "563501f191": "Progress",
-              "bb5664d456": "No project description.",
-              "7b147907dc": "Linear",
-              "a9785c7158": "Refresh",
-              "ee3d2caabd": "Issues",
-              "5f79bc76b0": "Back to projects",
-              "aac9a4afc6": "Open in Linear",
-              "7616c986c6": "Open {{value0}} issues",
-              "openInLinear": "Open {{value0}} in Linear",
-              "93e1f6bfca": "Loading",
-              "linearLoginUnreadable": "Unable to read saved Linear login. Reconnect it in Settings.",
-              "f2cc1e0ff6": "Linear / Projects",
-              "906b5e4cb8": "Linear / Projects / {{value0}}",
-              "85607ff793": "Project",
-              "20b9d09b7d": "Unknown",
-              "f059181bd9": "Private",
-              "27d91cb1a6": "Shared",
-              "9f0f51fd9e": "Create or save views in Linear, then refresh.",
-              "f4c79cff5f": "Review the workspace error below, then refresh.",
-              "ef90b21366": "No views found",
-              "c0a50f96a4": "Unable to load views",
-              "30402d2c6e": "Try search or refresh.",
-              "a2f31c4cd6": "No Linear projects found",
-              "c9b6e9f90d": "Unable to load Linear projects",
-              "scopedIssueCount_one": "{{count}} scoped issue",
-              "scopedIssueCount_other": "{{count}} scoped issues",
-              "backlog": "Backlog"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "91c8871dad": "Add team access",
-            "7783361266": "All teams",
-            "e1ae6bebb0": "Teams",
-            "a14ce4df2b": "All workspaces",
-            "05baa5ae90": "Workspace",
-            "89f6580dbf": "Search teams...",
-            "b3488fad3c": "No teams were fetched. Access can depend on key scope, private-team membership, archived teams, permissions, or a fetch failure.",
-            "405b33c378": "No fetched teams match your search.",
-            "teamCount_one": "{{count}} team",
-            "teamCount_other": "{{count}} teams"
-          }
-        },
-        "priority": {
-          "icon": {
-            "priorityValue": "Priority: {{label}}"
           }
         }
       },
@@ -9335,26 +8839,6 @@
           "updateFirstStopped": "The update didn't finish.",
           "updateFirstTextKept": "Your text will be back the next time you send feedback."
         },
-        "SidebarFilter": {
-          "e3b3898218": "Add project",
-          "92a23e6d07": "Reset filters",
-          "81ded53722": "SSH",
-          "b9e8802e73": "No projects match",
-          "779b7ba05d": "Clear",
-          "139877b384": "Select all",
-          "5f7085a077": "Projects",
-          "e5cb32a898": "Hide default branch",
-          "638a2d221d": "Hide sleeping",
-          "f506a1262a": "Filter workspaces",
-          "75405270ed": "Edit filters ({{value0}} active)",
-          "489d1c8c9f": "Search projects...",
-          "ee240a39eb": "Edit filters",
-          "automationCreated": "Hide automation-created",
-          "cliCreated": "Hide CLI-created",
-          "detachedHead": "Hide detached HEAD",
-          "keepDefaultBranch": "Except default branch",
-          "keepDefaultBranchAria": "Keep the default branch visible while hiding sleeping workspaces"
-        },
         "SidebarHeader": {
           "92154beb7e": "New workspace",
           "addProject": "Add project",
@@ -9366,12 +8850,7 @@
           "0c3395fd32": "Search worktrees and browser tabs",
           "c86d83b5c3": "New",
           "1b5c41caee": "Karas Mobile",
-          "f323383e9a": "Automations",
-          "e7ad3c540d": "Open Jira tasks",
-          "c39ab10000": "Open Linear tasks",
-          "196c1b5362": "Open GitLab tasks",
-          "0ccba862b8": "Open GitHub tasks",
-          "fee535205b": "Tasks",
+          "f323383e9a": "Triggers",
           "d599269755": "Hide from sidebar",
           "artifacts": "Artifacts",
           "skills": "Skills"
@@ -9402,11 +8881,7 @@
           "f8a2c91d4e": "Milestones",
           "b7e4d2a19c": "Onboarding"
         },
-        "SidebarToolbar": {
-          "87d0064026": "Workspace board moved to the bottom bar",
-          "a30e34eb5c": "Close workspace board",
-          "49f62c5665": "Workspace board"
-        },
+        "SidebarToolbar": {},
         "SidebarWorkspaceFilterSection": {
           "c3fa13dc2e": "Hide default branch",
           "ed1611b65b": "Hide sleeping",
@@ -9484,46 +8959,6 @@
           "4677394048": "Connecting…",
           "75ad429b5d": "Connect"
         },
-        "WorkspaceKanbanCard": {
-          "cefae8983e": "Pinned"
-        },
-        "WorkspaceKanbanDrawerHeader": {
-          "f369f5c5a3": "Close",
-          "e1a34450fc": "Organize workspaces by status and open workspace cards.",
-          "c6a77ab0f4": "Workspace board",
-          "selectedCount_one": "{{count}} selected",
-          "selectedCount_other": "{{count}} selected"
-        },
-        "WorkspaceKanbanPinDropTarget": {
-          "c30151c5ee": "Drop here to pin without changing status.",
-          "8fae2d0862": "Pinned"
-        },
-        "WorkspaceKanbanSettingsMenu": {
-          "79eb990aa4": "Add status",
-          "054cb50df7": "Remove {{value0}}",
-          "b45b350eb0": "Move {{value0}} left",
-          "moveStatusRight": "Move {{value0}} right",
-          "8ce44af9a8": "Rename {{value0}}",
-          "395e541d5d": "Statuses",
-          "34f03eb0de": "Board settings",
-          "26cbc92150": "Workspace board settings",
-          "87d24a0c2f": "Sync board and issue status",
-          "4c2eaa78cc": "Moving a linked workspace updates its Linear issue status when a matching workflow state exists."
-        },
-        "WorkspaceKanbanStatusLane": {
-          "8ad104642b": "Empty",
-          "3611d1ae7f": "Resize workspace board columns",
-          "2df01a03ff": "No matches",
-          "newWorkspaceIn": "New workspace in {{status}}"
-        },
-        "WorkspaceStatusAppearancePopover": {
-          "514be2f569": "Set {{value0}} color to {{value1}}",
-          "setStatusIcon": "Set {{value0}} icon to {{value1}}",
-          "8be427206b": "Icon",
-          "2ac106f6b2": "Color",
-          "74b1413279": "Appearance",
-          "ccbd1e2c69": "Customize {{value0}} appearance"
-        },
         "WorktreeCard": {
           "a88c92d0e3": "{{value0}}/{{value1}} already exists.",
           "6f09f58541": "Delete workspace",
@@ -9561,7 +8996,6 @@
           "93cbea12c2": "Notes",
           "dbe2d18972": "More {{value0}} actions",
           "openInOrcaBrowser": "Open in Karas browser",
-          "2c67730e07": "Open in Karas",
           "807b13b9ec": "Edit issue",
           "moreIssueActions": "More issue actions",
           "copyLink": "Copy link",
@@ -9905,36 +9339,7 @@
           "windowsDriveOnWslHost": "Folders on a Windows drive stay on this computer, not in {{value0}}.",
           "windowsDriveOnWslHostDescription": "Git in WSL is slow on Windows drives. Switch the host to this computer to add it, or drop a folder from \\\\wsl.localhost\\{{value0}}."
         },
-        "workspace": {
-          "status": {
-            "cb387159f6": "In progress",
-            "6c1efa2cf8": "In review",
-            "6b8285b8dd": "Done",
-            "93ac840dcb": "Blocked",
-            "2c19d1db33": "Play",
-            "111db162bf": "Paused",
-            "642da473f2": "Alert",
-            "6380517b10": "Flag",
-            "251c817bdd": "Timer",
-            "409528031f": "Review",
-            "5f9ca31a84": "Waiting",
-            "821d156f54": "Dashed",
-            "226d1e7773": "Progress",
-            "a702bc08d4": "Dot",
-            "b4a7101fe1": "Circle",
-            "1a9383112b": "Conductor Progress",
-            "caebe3c10f": "Conductor Review",
-            "895f381714": "Conductor Done",
-            "caabd5ca85": "Zinc",
-            "7adb43ecf0": "Rose",
-            "ddf25b6262": "Emerald",
-            "7cebab6d4a": "Amber",
-            "1b81da243a": "Violet",
-            "6437a8c253": "Sky",
-            "fc3b92756c": "Blue",
-            "52e3c6e2a4": "Neutral"
-          }
-        },
+        "workspace": {},
         "worktree": {
           "card": {
             "compact": {
@@ -10032,20 +9437,6 @@
         "FolderWorkspaceComposerDialog": {
           "title": "Create Folder Workspace",
           "create": "Create workspace"
-        },
-        "WorkspaceKanbanDrawer": {
-          "1975a4e480": "Task status sync failed",
-          "e02b0d92ff": "Task status sync skipped",
-          "c1d2e3f4a5": "Linear issue {{value0}} could not be read.",
-          "d2e3f4a5b6": "No matching Linear workflow state for {{value0}}.",
-          "e3f4a5b6c7": "Multiple Linear workflow states match {{value0}}.",
-          "f4a5b6c7d8": "Could not update Linear issue {{value0}}.",
-          "a5b6c7d8e9": "Could not sync Linear issue {{value0}}.",
-          "b6c7d8e9f0": "Task status sync could not finish.",
-          "f0a1b2c3d4": "Skipped Linear issue {{value0}}: this workspace is on more than one host.",
-          "c7d8e9f0a1": "{{value0}} updated",
-          "d8e9f0a1b2": "{{value0}} skipped",
-          "e9f0a1b2c3": "{{value0}} failed"
         },
         "WorktreeParentPickerPopover": {
           "failedSetParent": "Failed to set parent worktree",
@@ -10180,15 +9571,6 @@
           "attachImages": "Attach",
           "preparing": "Preparing attachments…",
           "removeImage": "Remove {{fileName}}"
-        },
-        "WorkspaceKanbanSearchField": {
-          "bdb753c78d": "No workspaces match",
-          "c0cd6bdf6c": "Search workspaces",
-          "3b7ea51793": "Clear search",
-          "7f1c2e94a5": "Search text is too long — the board is unfiltered",
-          "9a4d0f6b21": "Too long",
-          "workspacesMatch_one": "{{matchCount}} of {{count}} workspace matches",
-          "workspacesMatch_other": "{{matchCount}} of {{count}} workspaces match"
         },
         "WorktreeCardSshHostControl": {
           "connectFailed": "SSH connection failed",
@@ -10403,9 +9785,6 @@
         "folderWorkspaceComposer": {
           "defaultWorkspaceName": "{{name}} workspace"
         },
-        "workspaceKanbanStatus": {
-          "defaultLabel": "Status {{number}}"
-        },
         "worktreeCardModel": {
           "sparsePreviewMore_one": "{{preview}}, +{{count}} more",
           "sparsePreviewMore_other": "{{preview}}, +{{count}} more"
@@ -10432,15 +9811,6 @@
           "localLinux": "Local Linux",
           "thisComputer": "This computer",
           "host": "Host"
-        },
-        "workspaceBoardStatus": {
-          "todo": "Todo",
-          "inProgress": "In progress",
-          "inReview": "In review",
-          "done": "Done"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "New workspace in {{status}}"
         },
         "AddProjectMenu": {
           "changeProjectHost": "Project host: {{host}}",
@@ -10469,6 +9839,12 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "workspaceStatus": {
+          "todo": "Todo",
+          "inProgress": "In progress",
+          "inReview": "In review",
+          "done": "Done"
         }
       },
       "shared": {
@@ -10774,7 +10150,6 @@
             "tintOpacityRange": "0 to {{max}}"
           },
           "interfaceTitle": "Interface",
-          "terminalTitle": "Terminal",
           "windowSidebarSummary": "Sidebar, status bar, and file explorer",
           "gitIgnoredGlossary": "Files matched by .gitignore.",
           "statusBarDescription": "Choose which indicators appear in the status bar.",
@@ -10782,7 +10157,6 @@
             "title": "Also show pinned worktrees in their original lists",
             "description": "Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR."
           },
-          "e0f9902e18": "Show tasks button",
           "7e958ee950": "Show Git-ignored files",
           "173edfb768": "UI zoom",
           "907888cd09": "App icon",
@@ -11339,8 +10713,8 @@
           "dc26974909": "Middle-click paste from selection"
         },
         "IntegrationsPane": {
-          "3ba07f933b": "Connect issue trackers Karas can use to browse tasks and start workspaces with linked context.",
-          "70e885705b": "Task providers",
+          "3ba07f933b": "Connect Linear or Jira to search issues and link them to workspaces.",
+          "70e885705b": "Issue trackers",
           "1683acbac4": "Connect the source hosts Karas can use for pull requests, merge requests, checks, and review status.",
           "298c65ecac": "Review providers"
         },
@@ -12009,7 +11383,7 @@
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
           "9907545fa3": "Notifications",
           "d0b7021d64": "Selection and editing behavior.",
-          "6d1a27e193": "Theme, zoom, app and terminal appearance, sidebars, and status bar.",
+          "6d1a27e193": "Language, theme, fonts, window material, sidebars, and status bar.",
           "2b4474780a": "Appearance",
           "3d9adfe6a5": "Global terminal, browser, and markdown tabs.",
           "01f9d36292": "Configure mobile emulator support for Karas and coding agents.",
@@ -12020,7 +11394,6 @@
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Branch naming, base refs, and Git AI Author.",
           "b07041697f": "Connect GitHub, GitLab, Linear, and source-hosting services.",
-          "c9ca101a3b": "Integrations",
           "7807c11c4d": "General",
           "6855b0f77d": "Finish the core workflows that make Karas useful for parallel agent work.",
           "6d119427ef": "Onboarding checklist",
@@ -12035,20 +11408,13 @@
           "acc7bbdefd": "Press ESC again to exit settings",
           "43b68e10f0": "You have unsaved AI settings. Leaving will discard them.",
           "17bdee4ff1": "Discard unsaved AI settings?",
-          "084d8fac5b": "Privacy & Security",
-          "23931df7e8": "Remote Hosts",
-          "e1578cd4bc": "Workflows",
-          "9abb9be3bc": "Set Up",
-          "23c6874fdf": "AI Capabilities",
           "65358016ea": "Discard",
           "devDescription": "Dev-only tools for exercising UI states.",
           "linearTitle": "Linear",
           "linearDescription": "How Linear works in Karas, setup checklist, agent skill, and example prompts.",
-          "tasksDescription": "Connect providers, install the Linear skill, and choose what appears in Tasks.",
           "remoteServersDescription": "Work on another machine from here.",
           "noSettingsFoundForQuery": "No settings found for \"{{value0}}\"",
           "045db77e21": "SSH hosts",
-          "c0900fa64a": "Task sources",
           "129ae9859c": "Mobile emulator",
           "022effa46f": "Remote Karas servers",
           "d09b9d8f00": "Git & source control",
@@ -12277,36 +11643,6 @@
           "bc9854a353": "My server",
           "8349b7b4fa": "Identity file",
           "92ea40234c": "Save changes"
-        },
-        "TasksPane": {
-          "6b23a34f6d": "Jira",
-          "09ae2d7c51": "Linear",
-          "7c5d7fdc20": "GitLab",
-          "e14063e727": "GitHub",
-          "connectProviderTitle": "Connect {{provider}}",
-          "connectCodeHostDescription": "Install and authenticate the CLI under Integrations so Karas can load issues.",
-          "connectionCheckUnavailable": "Karas couldn't check this connection. Try again, or open Integrations for setup details.",
-          "retryConnection": "Try again",
-          "openIntegrations": "Integrations",
-          "connectInIntegrations": "Open Integrations",
-          "connectJiraTitle": "Connect Jira",
-          "connectJiraDescription": "Add a Jira Cloud site or self-hosted instance with an API token or PAT.",
-          "manageJira": "Manage keys",
-          "addJira": "Add Jira access",
-          "githubDescription": "Browse GitHub issues and start workspaces from them.",
-          "gitlabDescription": "Browse GitLab issues and start workspaces from them.",
-          "linearDescription": "Connect Linear, install the agent skill, and show it in Tasks.",
-          "jiraDescription": "Connect Jira Cloud or self-hosted Jira and show it in Tasks.",
-          "setupTitle": "Task management setup",
-          "setupDescription": "Finish connect + visibility for each provider in one place. Linear also needs the agent skill so coding agents can read and update tickets. At least one provider must stay visible.",
-          "incompleteBannerTitle": "Some visible providers still need setup",
-          "incompleteBannerBody": "Hide providers you do not use, or expand a card and finish its steps.",
-          "providersDescription": "Each card walks through connection (and skill, for Linear) plus whether it appears in Tasks.",
-          "integrationsHint": "Credentials for all providers also live under",
-          "integrationsLink": "Integrations",
-          "skillHint": ". After Linear is connected, usage examples stay under Settings → Linear.",
-          "incompleteBannerBodyWithLinear": "Hide providers you do not use, or expand a card and finish its steps. For Linear: API access, the agent skill, and Show in Tasks.",
-          "30255b39dc": "Task providers"
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Opacity applied to panes that are not currently active.",
@@ -12839,8 +12175,6 @@
             "ae13a0d340": "Show the Automations button at the top of the left sidebar.",
             "6b846424cc": "linear",
             "2ee4810f38": "github",
-            "0d5a74b606": "tasks",
-            "9a248333c7": "Show the Tasks button at the top of the left sidebar.",
             "36e006efc1": "app",
             "bed343b03e": "titlebar",
             "c1bca1885a": "file explorer",
@@ -12988,7 +12322,6 @@
             "20b33a61c8": "Remote hosts",
             "40c10c4deb": "Codex usage",
             "19aa904233": "App icon",
-            "9bc701a4d1": "Show tasks button",
             "c29089716e": "Kimi usage",
             "96e32c1118": "MiniMax usage",
             "e8d2710689": "Muse usage",
@@ -14114,26 +13447,6 @@
             "893c8717f2": "Import from SSH config",
             "50416e3809": "Test connection",
             "004ef87a84": "Add SSH target"
-          }
-        },
-        "tasks": {
-          "search": {
-            "58cda6f9c0": "hide",
-            "44083ae418": "display",
-            "604d8e4089": "atlassian",
-            "5430396e11": "jira",
-            "412ec3c702": "linear",
-            "11f001cdd4": "gitlab",
-            "c10ac2125e": "github",
-            "3d81c26d78": "source",
-            "cf0e3e0c2f": "provider",
-            "2ec54bee51": "tasks",
-            "providersDescription": "Connect task providers, install the Linear agent skill, and choose what appears in Tasks.",
-            "setup": "setup",
-            "apiKey": "api key",
-            "skill": "skill",
-            "connect": "connect",
-            "12d2fdff3c": "Task providers"
           }
         },
         "terminal": {
@@ -15346,16 +14659,14 @@
           "addAccess": "Add access",
           "setupSkillTitle": "2. Install the agent skill",
           "setupSkillBody": "Agents use /karas-linear to triage issues, post updates, and link pull or merge requests.",
-          "setupVisibleTitle": "3. Show Linear in Tasks",
-          "setupVisibleBody": "Keeps Linear in the Tasks source picker and sidebar shortcuts.",
           "setupTitle": "Setup checklist",
-          "setupBody": "All three are required for the full Tasks + agent loop. First-time path is also under Task Sources.",
+          "setupBody": "Connect Linear and install the skill to let agents update linked issues.",
           "setupReady": "All set",
           "setupProgress": "{{done}} of {{total}} ready",
           "notesTitle": "Good to know",
           "notesIntro": "Quick reminders once Linear is connected and the skill is installed.",
           "noteLinkedTitle": "Start from a Linear issue",
-          "noteLinkedBody": "Ticket actions work best in a worktree created from Tasks so the issue stays linked as context.",
+          "noteLinkedBody": "Link a Linear issue to the workspace so agents can use it as context.",
           "noteSlashTitle": "Mention /karas-linear",
           "noteSlashBody": "In chat, use /karas-linear (or ask in plain language) so the agent loads the skill for that turn.",
           "noteKeysTitle": "Keys follow the runtime",
@@ -15363,44 +14674,7 @@
           "noteVisibilityTitle": "Hiding ≠ disconnect",
           "noteVisibilityBody": "Hiding Linear in Task Sources only removes it from the picker. It does not remove your key or skill.",
           "setupChecking": "Checking…",
-          "setupUnverified": "Cannot verify",
-          "c5cd02806b": "Task sources"
-        },
-        "TaskSourceLinearSetup": {
-          "connectTitle": "Connect Linear",
-          "connectDescription": "Add a Personal API key so Karas can browse issues and open workspaces with ticket context.",
-          "manageAccess": "Manage keys",
-          "addAccess": "Add Linear access",
-          "connectedHint": "Workspaces and keys are stored for the active runtime. You can add more access any time.",
-          "recheck": "Re-check connection",
-          "skillTitle": "Install Linear agent skill",
-          "skillDescription": "Gives agents /karas-linear to read tickets, post updates, move states, and attach pull or merge requests.",
-          "skillBlocked": "Connect Linear first, then install the skill for agents.",
-          "skillPanelTitle": "Linear skill",
-          "showDescription": "Include Linear in the Tasks page source picker and sidebar shortcuts."
-        },
-        "TaskSourceProviderCard": {
-          "statusChecking": "Checking…",
-          "statusReady": "Ready",
-          "statusConnectRequired": "Connect required",
-          "statusSkillRequired": "Skill required",
-          "statusUnavailable": "Status unavailable",
-          "statusIncomplete": "Needs setup",
-          "collapseSetup": "Collapse {{provider}} setup steps",
-          "expandSetup": "Show {{provider}} setup steps",
-          "statusUnverified": "Cannot verify",
-          "d2d9e9707b": "Hidden from tasks"
-        },
-        "TaskSourceShowInTasksStep": {
-          "shown": "Shown",
-          "show": "Show",
-          "hide": "Hide",
-          "hideProviderAction": "Hide {{provider}} from Tasks",
-          "showProviderAction": "Show {{provider}} in Tasks",
-          "lastProviderAction": "{{provider}} is shown in Tasks. At least one provider must stay visible.",
-          "lastProviderHint": "At least one provider must stay visible in Tasks.",
-          "description": "Include this provider in the Tasks source picker and sidebar shortcuts.",
-          "8f0bb9edf3": "Show in tasks"
+          "setupUnverified": "Cannot verify"
         },
         "RuntimeHostAccessForm": {
           "namePlaceholder": "Linux workstation",
@@ -15547,8 +14821,8 @@
           "mdmManaged": "Sign-in is required on this device by your organization."
         },
         "automations": {
-          "showButtonDescription": "Show the Automations shortcut in the sidebar.",
-          "howItWorksTitle": "How Automations work",
+          "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
+          "howItWorksTitle": "How Triggers work",
           "howItWorksDescription": "Schedule agent work once, then let Karas create each run and keep its results together.",
           "defineStepTitle": "Describe the work",
           "defineStepDescription": "Choose a project, agent, prompt, and schedule.",
@@ -15557,14 +14831,14 @@
           "reviewStepTitle": "Review the results",
           "reviewStepDescription": "Inspect recent runs and continue the work whenever you need to.",
           "openAutomationsDescription": "Create schedules and inspect recent runs.",
-          "title": "Automations",
-          "description": "Schedule agent work and choose whether Automations appears in the sidebar.",
+          "title": "Triggers",
+          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
           "keywordAutomations": "automations",
           "keywordSchedule": "schedule",
           "keywordAgent": "agent",
           "keywordRuns": "runs",
-          "d92f253d2d": "Show automations button",
-          "9cb6e73d53": "Open automations"
+          "d92f253d2d": "Show Triggers button",
+          "9cb6e73d53": "Open Triggers"
         },
         "AgentAwakeSetting": {
           "on": "On",
@@ -15632,7 +14906,7 @@
           "keywordLink": "link",
           "keywordUnlisted": "unlisted",
           "keywordRevoke": "revoke",
-          "ca754fefa1": "Share skills",
+          "ca754fefa1": "Skills",
           "57e360b791": "Manage in skills",
           "c07ba8ab0b": "Open skills"
         },
@@ -19342,14 +18616,6 @@
             "d1a7f15876": "Generate commit message with AI",
             "cd8a3a39d7": "3 commits ahead"
           },
-          "TasksAnimatedVisual": {
-            "b68c92fbdc": "Start workspace",
-            "4331c4d0f8": "Open",
-            "b13375617e": "Worktree picker truncates names",
-            "fe47c9c9e8": "Workspace ready",
-            "61ffda7601": "Creating workspace",
-            "readingIssue": "Reading issue #{{number}}…"
-          },
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Thinking…",
             "932c4b3a97": ">",
@@ -20792,16 +20058,6 @@
               "step": {
                 "copy": {
                   "workspace": {
-                    "board": {
-                      "plan": {
-                        "title": "Plan work on the board",
-                        "body": "Use the board when you want to see workspaces by status instead of by project."
-                      },
-                      "lanes": {
-                        "title": "Move work through lanes",
-                        "body": "Drag workspaces between lanes as their status changes."
-                      }
-                    },
                     "creation": {
                       "project": {
                         "title": "Pick a project",
@@ -20847,20 +20103,6 @@
                         "action": "Open Web Store",
                         "secondaryAction": "Got it"
                       }
-                    }
-                  },
-                  "tasks": {
-                    "source": {
-                      "title": "Choose the work source",
-                      "body": "Switch between connected providers and project filters without changing pages."
-                    },
-                    "filter": {
-                      "title": "Filter to the work you need",
-                      "body": "Use presets and search to narrow issues, reviews, merge requests, or tasks."
-                    },
-                    "start": {
-                      "title": "Start from work items",
-                      "body": "Use Start or Open on a task, issue, review, or merge request to bring its context into a workspace."
                     }
                   },
                   "floating": {
@@ -22069,83 +21311,18 @@
         "project": {
           "source": {
             "combobox": {
-              "noProjects": "No projects",
-              "allProjects": "All projects",
-              "searchProjects": "Search projects...",
-              "noMatches": "No projects match your search.",
-              "chooseSource": "Choose task source",
               "hostCount_other": "{{count}} hosts",
               "hostCount_one": "{{count}} host",
               "hostCount": "{{value0}} hosts"
             }
           }
-        },
-        "page": {
-          "hooks": {
-            "use": {
-              "task": {
-                "page": {
-                  "jira": {
-                    "create": {
-                      "dialog": {
-                        "jiraRequiredFieldsLoadFailed": "Failed to load required Jira fields."
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
         }
       },
-      "taskPageEmptyState": {
-        "noProjectSourcesTitle": "No project sources selected",
-        "noProjectSourcesDescription": "Select at least one project source so Karas knows which host/account to fetch tasks from.",
-        "noMatchingGitHubWorkTitle": "No matching GitHub work",
-        "changeQueryDescription": "Change the query or clear it.",
-        "noGitLabIssuesTitle": "No GitLab issues",
-        "noGitLabIssuesDescription": "No GitLab issues match this filter.",
-        "noGitLabMrsTitle": "No GitLab merge requests",
-        "noGitLabMrsDescription": "No GitLab MRs match this filter.",
-        "noGitLabWorkTitle": "No GitLab work",
-        "noGitLabWorkDescription": "No GitLab work matches this filter."
-      },
       "taskSourceContextSummary": {
-        "sourceUnavailable": "{{value0}} source unavailable: {{value1}}",
-        "someSourceHostsUnavailable": "Some {{value0}} source hosts unavailable: {{value1}}",
-        "reconnectOrUpdateTitle": "Reconnect or update {{value0}} to load this source.",
         "providerSourceTitle": "{{provider}} source",
         "hostTitle": "Host: {{hosts}}",
         "accountTitle": "Account: {{accounts}}",
-        "sourceTitle": "Source: {{source}}",
-        "sourceHostCount_other": "{{count}} source hosts",
-        "noHost": "No host",
-        "projectCount_other": "{{count}} projects",
-        "selectedProject": "Selected project",
-        "selectedProjectCount_other": "{{count}} selected projects",
-        "currentAccount": "Current account",
-        "statusCheckingCapabilities": "checking server capabilities",
-        "statusServerUpdateForTaskSources": "server update needed for task sources",
-        "statusProviderAuthNeeded": "provider auth needed",
-        "statusSourceToolUnavailable": "source tool unavailable",
-        "statusProviderUnsupported": "provider unsupported on this host",
-        "statusServerUpdateNeeded": "server update needed",
-        "unavailableCount_other": "{{count}} unavailable",
-        "statusConnected": "connected",
-        "statusAuthNeeded": "auth needed",
-        "statusConnecting": "connecting",
-        "statusConnectionIssue": "connection issue",
-        "statusDisconnected": "disconnected",
-        "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "Availability: {{hosts}}",
-        "projectCount_one": "{{count}} project",
-        "selectedProjectCount_one": "{{count}} selected project",
-        "sourceHostCount_one": "{{count}} source host",
-        "unavailableCount_one": "{{count}} unavailable",
-        "statusProvisioning": "provisioning",
-        "statusSuspended": "suspended",
-        "statusWaking": "waking",
-        "statusAsleep": "asleep"
+        "sourceTitle": "Source: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Double-tap {{value0}}"
@@ -22166,35 +21343,6 @@
             }
           }
         }
-      },
-      "linear-issue-attribute-filter-dropdowns": {
-        "removeFilter": "Remove {{value0}} filter",
-        "teamRequired": "Select a team to load status, assignees, and labels for this workspace.",
-        "allWorkspacesTitle": "Select one workspace",
-        "allWorkspacesBody": "Status, assignee, and label filters use ids from a single Linear workspace. Choose one workspace to filter by those attributes.",
-        "clearAll": "Clear all filters",
-        "partialCoverage": "partial",
-        "partialCoverageTitle": "Some teams may be left out of this filter. Open Filters for details."
-      },
-      "linear-issue-attribute-filter-coverage-notice": {
-        "statusPartialTeamCoverage": "Filtering {{value0}} of {{value1}} team statuses — issues from the remaining teams are not included.",
-        "labelsPartialTeamCoverage": "Filtering {{value0}} of {{value1}} team labels — issues from the remaining teams are not included.",
-        "statusAtIdLimit": "Filtering the most this can carry: {{value0}} team statuses. Rows picked past that are left out.",
-        "labelsAtIdLimit": "Filtering the most this can carry: {{value0}} team labels. Rows picked past that are left out."
-      },
-      "linear-issue-attribute-filter-sections": {
-        "status": "Status",
-        "priority": "Priority",
-        "assignee": "Assignee",
-        "labels": "Labels",
-        "countSelected": "{{count}} selected",
-        "partialCoverageMarker": "· partial",
-        "selected": "selected",
-        "searchPriority": "Filter priority…",
-        "searchStatus": "Filter status…",
-        "searchLabels": "Filter labels…",
-        "searchAssignee": "Filter assignee…",
-        "back": "Back"
       },
       "browser-pane": {
         "markup": {
@@ -22282,9 +21430,7 @@
         "failingChip": "{{value0}} failing",
         "pendingChip": "{{value0}} pending",
         "needsActionChip": "{{value0}} action required",
-        "unresolvedChip": "{{value0}} unresolved",
-        "noChecks": "No checks found",
-        "passingSummary": "{{value0}} of {{value1}} checks passing"
+        "unresolvedChip": "{{value0}} unresolved"
       },
       "BrowserPane": {
         "streamConnectionLost": "Lost connection to the remote server.",
@@ -22567,23 +21713,6 @@
           }
         }
       },
-      "TaskPageJiraSavedFilters": {
-        "6c381858a1": "Saved filters",
-        "d14121662d": "No saved filters yet.",
-        "af0dd8c528": "Edit {{value0}}",
-        "bae9bd87bf": "You can save up to {{value0}} filters.",
-        "85506127a5": "Save current filter",
-        "7aef259c28": "Edit Jira filter",
-        "4f0e55d2e5": "Save Jira filter",
-        "466c1b12ce": "Give this JQL query a name for quick access.",
-        "e4c2f52972": "Name",
-        "0ab71bb840": "A saved filter with this name already exists.",
-        "42ce360813": "JQL",
-        "7b21c59a26": "Delete filter",
-        "a62f9db53d": "Cancel",
-        "c77189bc0c": "Update filter",
-        "19af906d12": "Save filter"
-      },
       "OrcaSignInProgress": {
         "waiting": "Waiting for sign-in in your browser",
         "copyLink": "Copy sign-in link",
@@ -22620,9 +21749,6 @@
         "unconfirmed": "Couldn’t confirm",
         "permission": "Needs attention"
       },
-      "issueComments": {
-        "you": "You"
-      },
       "ZoomOverlay": {
         "uiZoom": "UI Zoom",
         "editorZoom": "Editor Zoom",
@@ -22652,27 +21778,6 @@
         "allChecksPassing": "All checks passing",
         "checksPassingOfTotal_one": "{{passing}} of {{count}} check passing",
         "checksPassingOfTotal_other": "{{passing}} of {{count}} checks passing"
-      },
-      "taskPageJiraBoard": {
-        "changeStatusFailed": "Failed to change status."
-      },
-      "jiraIssue": {
-        "loadStatusChangesFailed": "Failed to load status changes.",
-        "loadCommentsFailed": "Failed to load comments."
-      },
-      "taskPageJiraLinkedIssues": {
-        "someIssuesFailed": "Some Jira issues linked to workspaces could not be loaded. Refresh to try again."
-      },
-      "taskPageJiraLoadState": {
-        "failedToLoadIssues": "Failed to load Jira issues.",
-        "authFailed": "Jira authentication failed. Reconnect Jira in Settings, then try again.",
-        "accessDenied": "Jira denied access to this issue search. Check project permissions or try a different JQL query.",
-        "rateLimited": "Jira rate-limited this issue search. Try again in a moment.",
-        "serverError": "Jira had a server error while loading issues. Try again in a moment.",
-        "jqlFailed": "Jira couldn't run this JQL query. Check the syntax and try again.",
-        "unreachable": "Couldn't reach Jira. Check your connection and try again.",
-        "loadFailed": "Couldn't load Jira issues. Try again in a moment.",
-        "errorWithCode": "Error {{code}}: {{summary}}"
       },
       "cmdJ": {
         "quickActionUnavailable": {
@@ -22749,14 +21854,6 @@
         "setting-global-off": "Folder trust is turned off in Agents settings, so agents always ask.",
         "keyword-trust": "trust",
         "keyword-hooks": "hooks"
-      },
-      "task-page": {
-        "checksPill": {
-          "pipelinePassed": "Pipeline passed",
-          "pipelineFailed": "Pipeline failed",
-          "pipelinePending": "Pipeline pending",
-          "pipelineUnresolved": "Pipeline unresolved"
-        }
       },
       "NewWorkspaceComposerFooter": {
         "create": "Create"
@@ -23061,7 +22158,7 @@
       "integrations": {
         "capabilities": {
           "startWorkspaceFromIssue": "Start a workspace from any GitHub issue or pull request, prefilled with its title and context",
-          "browseIssues": "Browse GitHub issues and pull requests in the Tasks view without leaving Karas",
+          "browseIssues": "Search GitHub issues and pull requests in Karas",
           "reviewStatus": "See issue state, review status, and CI checks on every worktree",
           "managePullRequests": "Read, comment on, and merge pull requests without leaving Karas"
         }
@@ -23120,17 +22217,6 @@
         "agentMessage": "Found it. The retry timer wasn't mocked.",
         "cliReady": "{{agent}} CLI ready."
       }
-    },
-    "jiraIssueAssigneeField": {
-      "label": "Assignee",
-      "automatic": "Automatic",
-      "assignToMe": "Assign to me ({{name}})"
-    },
-    "jiraUserPicker": {
-      "select": "Select {{value0}}",
-      "search": "Search users",
-      "empty": "No users found",
-      "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
       "install": {
@@ -26573,13 +25659,9 @@
       "ended": "Ended"
     },
     "jiraIssueTitleField": {
-      "generate": "Generate title from description",
-      "stop": "Stop generating title",
       "canceled": "Generation canceled.",
       "webUnavailable": "Jira title generation is unavailable in the web client.",
-      "hostUpdateRequired": "Generating Jira titles requires a newer Karas server. Update the Jira connection’s host and try again.",
-      "generating": "Generating title. Click to stop.",
-      "failed": "Failed to generate a summary from the description."
+      "hostUpdateRequired": "Generating Jira titles requires a newer Karas server. Update the Jira connection’s host and try again."
     },
     "markdown-callout": {
       "note": "Note",
@@ -26620,9 +25702,6 @@
         "localSource": "local settings"
       }
     },
-    "JiraIssueWorkspace": {
-      "pendingChange": "Another issue change is in progress."
-    },
     "linearWorkspacePicker": {
       "search": "Search Linear workspaces",
       "empty": "No workspaces found.",
@@ -26640,7 +25719,7 @@
       "saveFailed": "Could not save the default Jira project.",
       "runtimeUpdate": "Update this runtime to save a default Jira project.",
       "title": "Default Jira project",
-      "description": "Default the Jira issue picker and Tasks list to this project. You can change it for each worktree.",
+      "description": "Default the Jira issue picker to this project. You can change it for each worktree.",
       "none": "No default project",
       "connect": "Connect Jira in Integrations to choose a project.",
       "keywordJira": "jira",
@@ -27888,7 +26967,6 @@
     }
   },
   "common": {
-    "new": "New",
     "search": "Search",
     "retry": "Retry",
     "cancel": "Cancel",
@@ -29047,95 +28125,6 @@
       "oldHostGuide": "This remote runtime requires an email and an unscoped API token. Update the remote runtime to use scoped tokens.",
       "scopedDescription": "Use a Jira Cloud site URL and API token to browse issues. Scoped tokens can omit the email.",
       "optionalEmail": "Atlassian email (optional for scoped tokens)"
-    },
-    "workspace": {
-      "startAnother": "Start new workspace",
-      "empty": "Link a Jira issue to a workspace, or choose another view.",
-      "openFailed": "Unable to open the workspace linked to this Jira issue.",
-      "mode": "Has Workspace",
-      "search": "Search linked issues",
-      "linkedCount_one": "{{count}} workspace linked to {{key}}",
-      "linkedCount_other": "{{count}} workspaces linked to {{key}}"
-    },
-    "prompt": {
-      "dialogTitle": "Copy prompt from template",
-      "template": "Template",
-      "custom": "Custom template",
-      "templateText": "Template text",
-      "variables": "Use $jira-issue for the issue context and $other-prompt for your additional instructions. Saved on this device.",
-      "other": "Additional instructions (optional)",
-      "preview": "Preview",
-      "implementation": "Start implementation",
-      "bug": "Investigate bug",
-      "testPlan": "Write test plan",
-      "prSummary": "Draft PR summary"
-    },
-    "copy": {
-      "context": "Copy context for {{key}}",
-      "actions": "Copy issue context"
-    },
-    "savedFilters": {
-      "retry": "Retry",
-      "find": "Find a saved filter",
-      "noMatch": "No matching filters.",
-      "loadFailed": "Could not load saved Jira filters.",
-      "saveFailed": "Could not save Jira filters."
-    },
-    "statusFilters": {
-      "loadFailed": "Could not load Jira status filters.",
-      "saveFailed": "Could not save Jira status filters.",
-      "unavailable": "No statuses are available for this view yet.",
-      "manualQuery": "Status filters apply to preset views. Clear the search to use them.",
-      "favouriteActive": "Clear the Jira favourite or choose a preset view to use status filters.",
-      "label": "Filter Jira issues by status",
-      "clear": "Clear statuses",
-      "jql": "Status filter JQL",
-      "editJql": "Edit as JQL",
-      "catalogHint": "Statuses come from loaded issues. Clear statuses to discover others in this view."
-    },
-    "transitions": {
-      "changeStatus": "Change status: {{status}}",
-      "loadError": "Could not load status changes.",
-      "retry": "Retry",
-      "loading": "Loading status changes…",
-      "completeInJira": "Complete “{{name}}” in Jira",
-      "unsupported": "Jira requires fields Karas cannot collect yet: {{fields}}.",
-      "chooseResolution": "Choose a resolution",
-      "comment": "Comment",
-      "back": "Back",
-      "apply": "Change status",
-      "empty": "No status changes available."
-    },
-    "board": {
-      "currentSprint": "Current sprint",
-      "viewMode": "Jira view",
-      "list": "List",
-      "board": "Board",
-      "moveIssue": "Move {{key}}",
-      "moveTitle": "Move {{key}} to {{column}}",
-      "moveDescription": "Jira controls which status changes are available and which fields they require.",
-      "chooseTransition": "Choose a status change:",
-      "cancel": "Cancel",
-      "noTransition": "No status change to {{column}} is available for {{key}}.",
-      "queryTooLong": "The Jira query is too long. Shorten the query or clear filters.",
-      "reorderColumn": "Reorder {{column}}",
-      "reorderColumnHint": "Issues in this lane: {{count}}. Use the Left and Right arrow keys to move it."
-    },
-    "favourites": {
-      "loadFailed": "Could not load Jira favourites.",
-      "clearFailed": "Could not clear the saved filter. Retry after it finishes loading or saving.",
-      "applyFailed": "Could not apply the Jira favourite.",
-      "siteMismatch": "Choose a project from the favourite’s Jira site, or clear the project filter.",
-      "label": "Jira favourites",
-      "chooseSite": "Choose one connected Jira site to use its favourites.",
-      "unsupported": "Update the Jira host to use favourites.",
-      "refresh": "Refresh",
-      "loading": "Loading favourites…",
-      "find": "Find a Jira favourite",
-      "empty": "No Jira favourites found.",
-      "truncated": "Some favourites could not be listed. Manage your favourites in Jira to narrow the list.",
-      "clear": "Clear Jira favourite",
-      "activeLabel": "Jira favourites: {{name}}"
     }
   },
   "workspaceSpace": {
@@ -29780,7 +28769,6 @@
       "2f207aa199": "Toggle word wrap",
       "e316152321": "Open settings",
       "8a1982d598": "Force reload",
-      "81bcb6ec24": "Open tasks",
       "67ce6cf5a0": "Reload browser page",
       "23350d5072": "Grab page element",
       "1d1d2ec47b": "Go to file",
@@ -29797,7 +28785,6 @@
       "2b20f1f14a": "Zoom out",
       "128cce6e6d": "Set title…",
       "e9da9f872a": "Send review notes to agent",
-      "1524825c2c": "Toggle workspace board",
       "d286d1ab85": "Clear pane title",
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
@@ -30118,32 +29105,15 @@
     "linear": {
       "updateAccess": "Update access",
       "addAccess": "Add Linear access",
-      "listLabel": "Linear list",
-      "fetchMore": "Fetch more",
-      "projectNotFound": "Project was not found.",
       "issuesLoadFailed": "Failed to load Linear issues.",
       "connectionFailed": "Connection failed",
       "apiKeyHint": "Paste a Personal API key for the Linear workspace you want Karas to use. If that workspace is already connected, Karas replaces its stored key.",
       "remoteKeyStorage": "This key is stored by the active remote runtime.",
       "localKeyStorage": "Local runtime keys are stored on this device using Electron encrypted storage when available.",
-      "commentsLoadFailed": "Failed to load comments.",
       "updateWorkspaceAccess": "Update Linear access for {{workspace}}",
       "workspaceApiKeyHint": "Paste a Personal API key for {{workspace}}. If this workspace is already connected, Karas replaces its stored key.",
       "connect": "Connect",
       "titleUpdateFailed": "Failed to update title",
-      "descriptionUpdateFailed": "Failed to update description",
-      "truncated": {
-        "views_one": "Showing the first {{count}} view. Search or open Linear for the full set.",
-        "views_other": "Showing the first {{count}} views. Search or open Linear for the full set.",
-        "projects_one": "Showing the first {{count}} project. Search or open Linear for the full set.",
-        "projects_other": "Showing the first {{count}} projects. Search or open Linear for the full set.",
-        "projectIssues_one": "Showing the first {{count}} project issue. Search or open Linear for the full set.",
-        "projectIssues_other": "Showing the first {{count}} project issues. Search or open Linear for the full set.",
-        "viewIssues_one": "Showing the first {{count}} view issue. Search or open Linear for the full set.",
-        "viewIssues_other": "Showing the first {{count}} view issues. Search or open Linear for the full set.",
-        "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
-        "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
-      },
       "hostKeyStorage": "This key is stored on {{host}}."
     },
     "jira": {
@@ -30569,10 +29539,6 @@
         "title": "Workspaces",
         "lede": "Karas splits each task into an isolated workspace so agents can run in parallel."
       },
-      "tasks": {
-        "title": "Tasks",
-        "lede": "Start work directly from GitHub or Linear."
-      },
       "agents": {
         "title": "Agents",
         "lede": "Run several agents at once, track their progress, and let automation drive Karas when it helps."
@@ -30633,9 +29599,6 @@
       },
       "tile02": {
         "title": "Ghostty-class terminal"
-      },
-      "tile03": {
-        "title": "GitHub & Linear, native"
       },
       "tile04": {
         "title": "Supported CLI agents"
@@ -31850,7 +30813,6 @@
         "stopNote": "For a leaked key.",
         "confirm": "Rotate key"
       },
-      "resume": "Resume",
       "pause": "Pause",
       "delete": {
         "open": "Delete hook…",
@@ -31969,7 +30931,9 @@
       "fallback": "This webhook is live. Copy its URL from Karas on a computer, in the bot’s settings under Webhooks. To pause or delete it, ask the bot here.",
       "copiedNoClear": "Clear your clipboard when you’re done; this browser can’t promise to clear it for you.",
       "pausedSignedOut": "{{hooks}} · paused while signed out",
-      "copied": "Copied"
+      "copied": "Copied",
+      "automationSwitch": "Automation · {{name}}",
+      "changePending": "Waiting for the cloud to confirm the webhook change."
     },
     "upNext": {
       "looked": "Looked {{time}}",
@@ -34888,7 +33852,9 @@
       "t0f9f5503": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "tc86eed7d": "A reviewed starter lifecycle for disposable Multipass workspaces."
-    }
+    },
+    "enableFailed": "Couldn’t enable {{name}}.",
+    "disableFailed": "Couldn’t disable {{name}}."
   },
   "checks": {
     "gitlabAllowedFailure": "Allowed to fail",
@@ -35315,7 +34281,6 @@
     "projects": "Projects section",
     "showProjects": "Show projects",
     "mobile": "Mobile connection",
-    "board": "Workspace board",
     "tools": "Tools",
     "workspace": "Workspace and devices",
     "customize": "Customize sidebar…",
@@ -35324,7 +34289,6 @@
     "reset": "Reset defaults",
     "appearance": "Appearance",
     "accountHelp": "Account and help",
-    "boardHint": "Open the workspace board here or from More.",
     "activityHint": "Find Activity in More or pin it to the sidebar. Your filters are preserved."
   },
   "appRail": {

@@ -5,7 +5,6 @@ import { useAppStore } from '@/store'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import SidebarNav from './SidebarNav'
 import SidebarToolbar from './SidebarToolbar'
-import { sidebarPanels } from '../../app-rail/sidebar-panels'
 
 function SidebarFrame(): React.JSX.Element {
   const menu = useRef<SidebarMoreHandle>(null)
@@ -19,11 +18,7 @@ function SidebarFrame(): React.JSX.Element {
         >
           <SidebarNav menuRef={menu} />
           <div className="mt-auto">
-            <SidebarToolbar
-              boardTarget={null}
-              workspaceBoardOpen={false}
-              onWorkspaceBoardToggle={sidebarPanels.board.open}
-            />
+            <SidebarToolbar />
           </div>
         </div>
       </div>
@@ -43,13 +38,11 @@ function fixture(customize: boolean, all = false) {
                 ...settings,
                 botsEnabled: true,
                 uiLanguage: all ? 'en' : 'zh',
-                workspaceBoardAvailable: true,
                 experimentalAppRail: true,
                 showSkillsButton: all,
                 showArtifactsButton: all,
                 showMobileButton: all,
-                showPluginsButton: all,
-                showWorkspaceBoardButton: all
+                showPluginsButton: all
               }
             }
           : {}

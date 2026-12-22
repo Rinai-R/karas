@@ -16,7 +16,6 @@ import { KARAS_LINEAR_SKILL_NAME } from '@/lib/skills/installation/agent-feature
 import { getLinearUsageExamples } from '@/lib/work-items/linear/linear-usage-examples'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
-import { normalizeVisibleTaskProviders } from '../../../../../../shared/work-items/task-providers'
 import {
   getProviderRuntimeContextKey,
   useProviderRuntimeSessionGeneration
@@ -57,11 +56,6 @@ export function LinearAgentSkillPane(): React.JSX.Element {
   const [linearKeyDialogOpen, setLinearKeyDialogOpen] = useState(false)
   const skillSetup = useLinearAgentSkillSetup()
 
-  const openTaskSources = (): void => {
-    openSettingsPage()
-    openSettingsTarget({ pane: 'tasks', repoId: null })
-  }
-
   const openIntegrationSettings = (): void => {
     openSettingsPage()
     openSettingsTarget({
@@ -71,9 +65,6 @@ export function LinearAgentSkillPane(): React.JSX.Element {
     })
   }
 
-  const visibleInTasks = normalizeVisibleTaskProviders(settings?.visibleTaskProviders).includes(
-    'linear'
-  )
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
   const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
     getProviderRuntimeContextKey(settings)
@@ -113,10 +104,8 @@ export function LinearAgentSkillPane(): React.JSX.Element {
           checking: connectionChecking,
           skillInstalled: skillSetup.skillInstalled,
           skillChecking: skillSetup.skillChecking,
-          skillUnverifiable: skillSetup.skillUnverifiable,
-          visible: visibleInTasks
+          skillUnverifiable: skillSetup.skillUnverifiable
         }}
-        onOpenTaskSources={openTaskSources}
         onManageLinearAccess={
           linearConnected ? openIntegrationSettings : () => setLinearKeyDialogOpen(true)
         }

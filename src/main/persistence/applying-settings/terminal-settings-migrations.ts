@@ -99,6 +99,8 @@ type RetiredGlobalSettings = {
   enableGitHubAttribution?: unknown
   showAgentsSidebar?: unknown
   showActivityButton?: unknown
+  showTasksButton?: unknown
+  showWorkspaceBoardButton?: unknown
   // Older builds interpret an absent managed-server switch as off.
   experimentalManagedServers?: unknown
   // Remove legacy settings secrets now owned by the main-process credential store.
@@ -148,7 +150,6 @@ function withoutRetiredAgyCommand(
     return overrides
   }
   const { antigravity: _retiredCopy, ...rest } = overrides ?? {}
-  void _retiredCopy
   return rest
 }
 
@@ -162,6 +163,8 @@ export function stripRetiredGlobalSettings(
     enableGitHubAttribution: _legacyGitHubAttribution,
     showAgentsSidebar: _legacyShowAgentsSidebar,
     showActivityButton: _retiredActivityButton,
+    showTasksButton: _retiredTasksButton,
+    showWorkspaceBoardButton: _retiredBoardButton,
     experimentalManagedServers: _retiredManagedServersExperiment,
     opencodeGoApiKey: _legacyOpenCodeGoApiKey,
     experimentalStructuredNativeChat: _legacyStructuredNativeChat,
@@ -179,25 +182,6 @@ export function stripRetiredGlobalSettings(
     experimentalRustTerminalHost: _retiredRustTerminalHostExperiment,
     ...rest
   } = (settings ?? {}) as Partial<GlobalSettings> & RetiredGlobalSettings
-  void _retiredChatPermissionCopies
-  void _legacySetupScriptLaunchMode
-  void _legacyScrollbackBytes
-  void _legacyGitHubAttribution
-  void [_legacyShowAgentsSidebar, _retiredActivityButton]
-  void _retiredManagedServersExperiment
-  void _legacyOpenCodeGoApiKey
-  void _legacyStructuredNativeChat
-  void _legacyChatDefaultView
-  void _retiredChatUiExperiment
-  void _retiredHeartbeatsEnabled
-  void _retiredHeartbeatInterval
-  void _retiredPluginFullAccessSwitch
-  void _retiredBrowserExtensionsExperiment
-  void _retiredManagedAgySwitch
-  void _retiredAntigravityUsageOptIn
-  void _retiredBotsOnboardingCardHidden
-  void _retiredTerminalAttentionExperiment
-  void _retiredRustTerminalHostExperiment
   // Keep auto-switching off for profiles where the retired experiment had been turned back off,
   // and migrate legacy { acceptedAt } / null records to booleans.
   if (

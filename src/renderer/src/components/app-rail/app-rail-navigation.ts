@@ -7,7 +7,6 @@ import { APP_RAIL_DESTINATION_IDS } from './app-rail-layout'
 
 type PageCloseActions = Pick<
   UISlice,
-  | 'closeTaskPage'
   | 'closeAutomationsPage'
   | 'closeArtifactsPage'
   | 'closeSkillsPage'
@@ -25,7 +24,6 @@ export type RailNavigationStore = {
 }
 
 const CLOSE_PAGE: Record<Exclude<UISlice['activeView'], 'terminal'>, keyof PageCloseActions> = {
-  tasks: 'closeTaskPage',
   automations: 'closeAutomationsPage',
   artifacts: 'closeArtifactsPage',
   skills: 'closeSkillsPage',
@@ -88,7 +86,7 @@ export function activateWorkspacesRailItem(store: RailNavigationStore): void {
   }
 }
 
-/** Board and dashboard commands open over a workspace. Sidebar toggles stay on the current page. */
+/** Dashboard commands open over a workspace. Sidebar toggles stay on the current page. */
 export function showWorkspaceListThen(store: RailNavigationStore, action: () => void): boolean {
   if (!APP_RAIL_DESTINATION_IDS.some((id) => id === store.getState().activeView)) {
     return false

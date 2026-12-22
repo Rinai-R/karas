@@ -160,8 +160,7 @@ export function CatalogCard({
             }
           }}
           onOpen={() => handlers.openEntry(entry.pluginKey)}
-          busy={handlers.busyPluginKeys.has(entry.pluginKey)}
-          installedHandlers={handlers.installedHandlers}
+          controls={controls}
         />
       }
     />

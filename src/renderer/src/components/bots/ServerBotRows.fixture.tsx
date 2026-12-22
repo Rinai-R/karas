@@ -287,7 +287,6 @@ function Sidebar({ width, m4Down = false, expanded = NONE, active }: Scene) {
               bot={owner}
               home={homeOf(owner)}
               isActive={active === owner.id}
-              onOpen={() => {}}
               fold={
                 lines.length > 0
                   ? {

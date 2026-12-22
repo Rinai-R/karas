@@ -164,7 +164,6 @@ export const featureWallTileIdSchema = lazyZodSchema(() =>
   z.enum([
     'tile-01',
     'tile-02',
-    'tile-03',
     'tile-04',
     'tile-05',
     'tile-06',
@@ -183,7 +182,7 @@ export const featureWallOpenSourceSchema = lazyZodSchema(() =>
 export type FeatureWallOpenSourceTelemetry = z.infer<typeof featureWallOpenSourceSchema>
 
 export const featureWallWorkflowIdSchema = lazyZodSchema(() =>
-  z.enum(['tasks', 'workspaces', 'agents-orchestration', 'workbench', 'review'])
+  z.enum(['workspaces', 'agents-orchestration', 'workbench', 'review'])
 )
 
 export const featureWallTourDepthStepSchema = lazyZodSchema(() =>

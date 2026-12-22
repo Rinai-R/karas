@@ -20,14 +20,6 @@ import {
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
 
-type CardMenuItemProps = {
-  preserveWorkspaceBoardOpen: boolean
-}
-
-function boardAttr(preserveWorkspaceBoardOpen: boolean): '' | undefined {
-  return preserveWorkspaceBoardOpen ? '' : undefined
-}
-
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 function useToggleCardProperty(): (property: WorktreeCardProperty, checked: boolean) => void {
@@ -63,9 +55,7 @@ export function AgentModelProperty({
   )
 }
 
-export function WorktreeCardLayoutMenuItem({
-  preserveWorkspaceBoardOpen
-}: CardMenuItemProps): React.JSX.Element {
+export function WorktreeCardLayoutMenuItem(): React.JSX.Element {
   const t = useTranslate()
   const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
   const cardLayout = compact ? 'compact' : 'detailed'
@@ -81,10 +71,7 @@ export function WorktreeCardLayoutMenuItem({
           <span className="text-[11px] font-medium text-muted-foreground">{cardLayoutLabel}</span>
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-44"
-        data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
-      >
+      <DropdownMenuSubContent className="w-44">
         <DropdownMenuRadioGroup
           value={cardLayout}
           onValueChange={(value) => {
@@ -104,9 +91,7 @@ export function WorktreeCardLayoutMenuItem({
 }
 
 /** "Show properties", with the agent activity layout below the property rows. */
-export function WorktreeCardPropertiesMenuItem({
-  preserveWorkspaceBoardOpen
-}: CardMenuItemProps): React.JSX.Element {
+export function WorktreeCardPropertiesMenuItem(): React.JSX.Element {
   const t = useTranslate()
   const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
   const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
@@ -130,10 +115,7 @@ export function WorktreeCardPropertiesMenuItem({
           )}
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-48"
-        data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
-      >
+      <DropdownMenuSubContent className="w-48">
         {PROPERTY_OPTIONS.map((opt) => (
           <DropdownMenuCheckboxItem
             key={opt.id}

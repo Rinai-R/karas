@@ -110,11 +110,7 @@ function Section({
 }
 
 /** "Card display": the experimental card style's rows in Workspace, Links and Agents, rare ones under More. */
-export function WorktreeCardDisplayMenuItem({
-  preserveWorkspaceBoardOpen
-}: {
-  preserveWorkspaceBoardOpen: boolean
-}): React.JSX.Element {
+export function WorktreeCardDisplayMenuItem(): React.JSX.Element {
   const t = useTranslate()
   // Why: v1 (PR focused) draws the PR in its status lane, so a PR/MR row would toggle nothing there.
   const isV1Card = useAppStoreFields(
@@ -128,7 +124,6 @@ export function WorktreeCardDisplayMenuItem({
     selectWorktreeCardIdentityScope
   )
   const label = (id: CardDisplayChoiceId): string => getWorktreeCardDisplayLabel(id, identityScope)
-  const boardAttr = preserveWorkspaceBoardOpen ? '' : undefined
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -139,7 +134,7 @@ export function WorktreeCardDisplayMenuItem({
           )}
         </span>
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className={MENU_WIDTH} data-workspace-board-preserve-open={boardAttr}>
+      <DropdownMenuSubContent className={MENU_WIDTH}>
         <Section label={t('sidebar.cardDisplay.workspace', 'Workspace')} first>
           {isV1Card ? (
             <SettingRow setting="worktreeCardDetailsRow">
@@ -171,10 +166,7 @@ export function WorktreeCardDisplayMenuItem({
           <DropdownMenuSubTrigger inset className="mt-2">
             {t('sidebar.cardDisplay.more', 'More')}
           </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent
-            className={MENU_WIDTH}
-            data-workspace-board-preserve-open={boardAttr}
-          >
+          <DropdownMenuSubContent className={MENU_WIDTH}>
             <Section label={t('sidebar.cardDisplay.trackers', 'Trackers')} first>
               {TRACKERS.map((id) => (
                 <PropertyRow key={id} id={id} label={label} />

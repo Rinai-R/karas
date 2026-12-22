@@ -57,7 +57,6 @@ export function AddProjectMenuOpenContent({
   side,
   align,
   sideOffset,
-  preserveWorkspaceBoardOpen,
   rowVariant = 'default'
 }: {
   defaultHostId: ExecutionHostId | null
@@ -71,7 +70,6 @@ export function AddProjectMenuOpenContent({
   side: 'top' | 'right' | 'bottom' | 'left'
   align: 'start' | 'center' | 'end'
   sideOffset: number
-  preserveWorkspaceBoardOpen: boolean
   rowVariant?: 'default' | 'combobox'
 }): React.JSX.Element {
   const t = useTranslate()
@@ -115,7 +113,6 @@ export function AddProjectMenuOpenContent({
       collisionPadding={8}
       className="w-60 max-w-[calc(100vw-16px)]"
       data-add-project-menu=""
-      data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       onCloseAutoFocus={onCloseAutoFocus}
       onOpenAutoFocus={(event) => {
         event.preventDefault()
@@ -155,7 +152,6 @@ export function AddProjectMenuOpenContent({
           onHostPicked={() => {
             requestAnimationFrame(() => browseItemRef.current?.focus())
           }}
-          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
         />
       </div>
       {ACTION_ITEMS.map(({ action, Icon, label, showShortcut }) => (

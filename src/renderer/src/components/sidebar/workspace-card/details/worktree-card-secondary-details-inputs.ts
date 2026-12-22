@@ -9,7 +9,7 @@ type ReviewDetails = ReturnType<typeof useWorktreeCardReviewDetails>
 
 export type WorktreeCardSecondaryDetailsInputs = Pick<
   WorktreeCardProps,
-  'worktree' | 'repo' | 'statusPrDisplay'
+  'worktree' | 'statusPrDisplay'
 > &
   Pick<
     Foundation,
@@ -19,11 +19,10 @@ export type WorktreeCardSecondaryDetailsInputs = Pick<
     | 'cardDetails'
     | 'agentActivityDisplayMode'
     | 'workspacePorts'
-    | 'openTaskPage'
     | 'updateWorktreeMeta'
     | 'settings'
   > &
-  Pick<LinkedDetails, 'issueDisplay' | 'linearIssue' | 'linearIssueDisplay' | 'jiraIssueDisplay'> &
+  Pick<LinkedDetails, 'issueDisplay' | 'linearIssueDisplay' | 'jiraIssueDisplay'> &
   Pick<
     ReviewDetails,
     'prDisplay' | 'linkedGitLabMR' | 'linkedBitbucketPR' | 'linkedAzureDevOpsPR' | 'linkedGiteaPR'

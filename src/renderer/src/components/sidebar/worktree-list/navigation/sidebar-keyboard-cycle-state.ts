@@ -13,11 +13,11 @@ import {
   type SidebarCycleOrigin
 } from './sidebar-section-keyboard-cycle'
 
-/** The workspace card shown as selected, and so where a step starts; full-page Tasks/Activity select none. */
+/** The workspace card shown as selected, and so where a step starts; Activity selects none. */
 export function selectSidebarCycleOrigin(
   state: Pick<AppState, 'activeView' | 'activeWorkspaceKey' | 'activeWorktreeId'>
 ): string | null {
-  return state.activeView === 'tasks' || state.activeView === 'activity'
+  return state.activeView === 'activity'
     ? null
     : getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
 }

@@ -24,12 +24,10 @@ const LazyWorktreeCardsKeptHintContent = lazy(
 const dismissKeptHint = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
 
 type SidebarWorkspaceOptionsMenuProps = {
-  preserveWorkspaceBoardOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
 }
 
 const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsMenu({
-  preserveWorkspaceBoardOpen = false,
   onMenuOpenChange
 }: SidebarWorkspaceOptionsMenuProps) {
   const t = useTranslate()
@@ -64,7 +62,6 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
             )
           : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082', 'Workspace options')
       }
-      preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{
         open: keptHintOpen,
@@ -77,10 +74,7 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
       }}
     >
       <Suspense fallback={null}>
-        <WorkspaceOptionsMenuItems
-          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
-          showClearProjectFilter={showClearProjectFilter}
-        />
+        <WorkspaceOptionsMenuItems showClearProjectFilter={showClearProjectFilter} />
       </Suspense>
     </SidebarOptionsPopover>
   )

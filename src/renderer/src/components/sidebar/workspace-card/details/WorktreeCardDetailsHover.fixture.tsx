@@ -127,9 +127,8 @@ export const githubIssueWithReview = defineFixture({
       review={review}
       onManageLinks={noop}
       onEditIssue={noop}
-      onOpenGitHubIssueInOrca={noop}
       onOpenIssueInBrowser={noop}
-      onOpenReviewInOrca={noop}
+      onOpenReviewInBrowser={noop}
       onUnlinkReview={noop}
     />
   )
@@ -143,8 +142,7 @@ export const linearIssueWithReview = defineFixture({
       linearIssue={linearIssue}
       review={{ ...review, state: 'open', status: 'pending' }}
       onManageLinks={noop}
-      onOpenLinearIssueInOrca={noop}
-      onOpenReviewInOrca={noop}
+      onOpenReviewInBrowser={noop}
     />
   )
 })
@@ -177,7 +175,6 @@ export const closedIssueManyLabels = defineFixture({
       review={null}
       onManageLinks={noop}
       onEditIssue={noop}
-      onOpenGitHubIssueInOrca={noop}
       onOpenIssueInBrowser={noop}
     />
   )
@@ -202,7 +199,7 @@ export const linkedCollection = defineFixture({
       linearIssue={linearIssue}
       review={review}
       onManageLinks={noop}
-      onOpenReviewInOrca={noop}
+      onOpenReviewInBrowser={noop}
     />
   )
 })
@@ -243,7 +240,7 @@ export const storedAndLiveReview = defineFixture({
         url: 'https://github.com/example/sample/pull/802'
       }}
       onManageLinks={noop}
-      onOpenReviewInOrca={noop}
+      onOpenReviewInBrowser={noop}
       onUnlinkReview={noop}
     />
   )
@@ -267,7 +264,7 @@ export const narrowLongMetadata = defineFixture({
         onManageLinks={noop}
         onEditIssue={noop}
         onOpenIssueInBrowser={noop}
-        onOpenReviewInOrca={noop}
+        onOpenReviewInBrowser={noop}
       />
     </>
   )

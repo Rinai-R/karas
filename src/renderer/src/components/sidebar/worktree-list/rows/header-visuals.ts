@@ -1,7 +1,6 @@
 import { AppWindow, CircleX, FolderTree, List, Pin } from 'lucide-react'
 import type React from 'react'
 import { translate } from '@/i18n/i18n'
-import type { Translate } from '@/i18n/use-translate'
 import type { PRGroupKey } from '../../../../../../shared/workspace-view/workspace-pr-groups'
 import type { SidebarHeaderIcon } from '../../../../../../shared/sidebar-list/row-types'
 import {
@@ -93,8 +92,7 @@ type SidebarHeaderVisual = {
 /** What the window draws for a header's icon key; read at paint so labels follow the locale. */
 export function getSidebarHeaderVisual(
   icon: SidebarHeaderIcon,
-  workspaceStatuses: readonly WorkspaceStatusDefinition[],
-  t?: Translate
+  workspaceStatuses: readonly WorkspaceStatusDefinition[]
 ): SidebarHeaderVisual {
   switch (icon.kind) {
     case 'pinned':
@@ -109,8 +107,7 @@ export function getSidebarHeaderVisual(
       return PR_GROUP_META[icon.prGroup]
     case 'workspace-status': {
       const { icon: statusIcon, tone } = getWorkspaceStatusVisualMeta(
-        workspaceStatuses.find((status) => status.id === icon.status) ?? icon.status,
-        t
+        workspaceStatuses.find((status) => status.id === icon.status) ?? icon.status
       )
       return { icon: statusIcon, tone }
     }

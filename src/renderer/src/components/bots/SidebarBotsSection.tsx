@@ -61,13 +61,11 @@ import {
 
 /** Lists bots from this computer and paired servers in the sidebar. */
 export function SidebarBotsSection({
-  onOpenBot,
   reorderable = false,
   windowScoped = false,
   tabScoped = false,
   scopedClaims
 }: {
-  onOpenBot: () => void
   reorderable?: boolean
   /** True inside a popped-out bot or bot-tab window: scopes rows, search, options, and + to this window. */
   windowScoped?: boolean
@@ -80,9 +78,7 @@ export function SidebarBotsSection({
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
   const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(BOTS_GROUP_KEY))
   const activeWorkspaceId = useAppStore((s) =>
-    s.activeView === 'tasks' ||
-    s.activeView === 'activity' ||
-    selectActiveBotGroupRoomId(s) !== null
+    s.activeView === 'activity' || selectActiveBotGroupRoomId(s) !== null
       ? null
       : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
   )
@@ -189,7 +185,7 @@ export function SidebarBotsSection({
   const showSearch = tabScoped ? false : windowScoped ? savedEntries.length >= 2 : hasEntries
   // Search shows the list in place and nothing drags while it is open. Its toggle lives only in the
   // unfolded header, so a search always starts unfolded.
-  const search = useBotSidebarSearch({ listRef, savedEntries, onOpenBot, enabled: showSearch })
+  const search = useBotSidebarSearch({ listRef, savedEntries, enabled: showSearch })
   const { open: searchOpen, endForReveal } = search
   const windowDrag = !searchOpen && Boolean(window.api?.ownership?.dropTarget)
   // Only the saved order can be dragged, as for workspaces.
@@ -219,7 +215,7 @@ export function SidebarBotsSection({
     windowScoped && savedEntries.length === 1 && unresolvedClaims.length === 0
   const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, search.endForReveal)
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
-  useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
+  useBotsKeyboardCyclePublication({ entries, listRef, listShown })
   const { keyboardPreview, isActiveHome } = useBotsActiveHome(activeBotMatchWorkspaceId, entries)
   const handleRenameEntry = useCallback(
     (entryKey: string) => {
@@ -274,7 +270,6 @@ export function SidebarBotsSection({
           collapseAll={collapseAll}
           searchOpen={searchOpen}
           facts={facts}
-          onOpenBot={onOpenBot}
           onRenameBot={handleRenameEntry}
           hasEntries={hasEntries}
           savedEntries={savedEntries}
@@ -355,7 +350,6 @@ export function SidebarBotsSection({
                             home={entry.home}
                             members={botGroupMemberBots(entry.group, tabScoped ? allBots : bots)}
                             isActive={!keyboardPreview && activeGroupId === entry.group.id}
-                            onOpen={onOpenBot}
                             onManageMembers={() => setEditingGroup(entry.group)}
                             onDelete={() => void deleteGroup(entry.group)}
                             dragHandle={draggable}
@@ -368,7 +362,6 @@ export function SidebarBotsSection({
                           bot={entry.bot}
                           home={entry.home}
                           isActive={isActiveHome(entry.bot, entry.home.id)}
-                          onOpen={onOpenBot}
                           drag={entryDrag}
                           alwaysExpanded={singleBotExpanded}
                           ignoreSleepingWorkers={tabScoped}
@@ -403,7 +396,6 @@ export function SidebarBotsSection({
         onImportOpenChange={setImportOpen}
         editingGroup={editingGroup}
         onCloseEditingGroup={() => setEditingGroup(null)}
-        onOpenBot={onOpenBot}
         windowScoped={windowScoped}
         bots={bots}
       />

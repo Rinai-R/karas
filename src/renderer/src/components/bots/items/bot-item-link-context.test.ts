@@ -24,7 +24,7 @@ it('opens beside the focused tab of the workspace on screen when it runs on the 
 })
 
 it('keeps the bot context off the workspace view, where the active workspace is hidden', () => {
-  expect(resolveBotItemWebLinkSource(viewed({ activeView: 'tasks' }), localHost)).toBeNull()
+  expect(resolveBotItemWebLinkSource(viewed({ activeView: 'activity' }), localHost)).toBeNull()
 })
 
 it("keeps the bot's host browser when the viewed workspace runs elsewhere", () => {

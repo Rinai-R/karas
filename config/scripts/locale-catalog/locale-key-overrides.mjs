@@ -95,16 +95,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '浮动工作区',
     ja: 'フローティングワークスペース'
   },
-  'auto.hooks.useSettingsNavigationMetadata.2b043783ef': {
-    ko: '연동',
-    zh: '集成',
-    ja: '連携'
-  },
-  'auto.components.settings.Settings.9abb9be3bc': {
-    ko: '설정 시작',
-    zh: '初始设置',
-    ja: 'セットアップ'
-  },
   'auto.components.settings.SettingsSidebar.dbceaa8840': {
     ko: '설정 검색',
     zh: '搜索设置',
@@ -169,11 +159,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ko: '에이전트 실행',
     zh: '启动智能体',
     ja: 'Agent を起動'
-  },
-  'auto.components.sidebar.SidebarNav.c39ab10000': {
-    ko: 'Linear 작업 열기',
-    zh: '打开 Linear 任务',
-    ja: 'Linear タスクを開く'
   },
   // Onboarding pill beside Karas Mobile: "New" marks a new feature, not a create action.
   'auto.components.sidebar.SidebarNav.c86d83b5c3': {

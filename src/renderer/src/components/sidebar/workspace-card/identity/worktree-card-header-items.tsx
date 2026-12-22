@@ -367,7 +367,6 @@ export function WorktreeCardDeleteQuickAction({
       <TooltipTrigger asChild>
         <button
           type="button"
-          data-workspace-board-preserve-open=""
           data-workspace-delete-quick-action=""
           onPointerDown={onPointerDown}
           onClick={onClick}

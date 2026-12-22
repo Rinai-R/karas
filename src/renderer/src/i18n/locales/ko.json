@@ -1077,7 +1077,6 @@
       "connectors": "커넥터",
       "connectorsDescription": "사람들이 내 봇에게 연락할 수 있는 곳입니다.",
       "noSlackWorkspaces": "아직 Slack 워크스페이스 없음",
-      "comingSoon": "출시 예정",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "파일을 저장하지 못함",
       "title": "Bots",
@@ -1288,8 +1287,7 @@
         "hostMcpAndMore": "내 MCP 서버, {{rest}}",
         "hostMcpOffForAgent": "{{agent}}에서 모든 호스트 서버가 꺼져 있습니다",
         "hostMcpHostDefault": "이 호스트의 MCP 서버 워크스페이스 설정을 사용합니다",
-        "hostMcpWorkspaceOnly": "호스트 서버가 특정 워크스페이스로 제한되어 있습니다",
-        "hostMcpManage": "관리"
+        "hostMcpWorkspaceOnly": "호스트 서버가 특정 워크스페이스로 제한되어 있습니다"
       },
       "editPicture": "봇 사진 편집",
       "retry": "다시 시도",
@@ -1469,12 +1467,18 @@
       "hostUnsupported": "{{host}}에서는 아티팩트를 게시할 수 없습니다."
     },
     "navigation": {
-      "preferences": "환경설정",
       "browse": "설정 둘러보기",
       "skip": "설정 내용으로 건너뛰기",
       "accounts": {
         "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
-      }
+      },
+      "updatesDescription": "Version, release channel and update preferences.",
+      "appearanceGroup": "일반 및 모양",
+      "conversationGroup": "채팅 및 터미널",
+      "agentsGroup": "에이전트 및 기능",
+      "botsGroup": "봇 및 트리거",
+      "hostsGroup": "호스트 및 고급 설정",
+      "more": "추가 옵션"
     },
     "general": {
       "openInMenu": {
@@ -1963,7 +1967,11 @@
         "remoteHostUnsupported": "Gitea 서버 URL을 구성하려면 이 호스트의 Karas를 업데이트하거나 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv>을(를) 설정하세요.",
         "loadFailed": "이 호스트에 저장된 Gitea 서버 URL을 불러올 수 없습니다.",
         "retryLoad": "다시 시도"
-      }
+      },
+      "searchLabel": "Issue search",
+      "searchProvider": "Include {{provider}} in issue search",
+      "searchScope": "Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.",
+      "searchFailed": "Couldn’t save issue search settings."
     },
     "shareSkills": {
       "hostReadFailed": "{{host}}에서 스킬 게시 설정을 불러올 수 없습니다.",
@@ -2329,8 +2337,7 @@
     "toggleLeftSidebar": "왼쪽 사이드바 표시/숨기기",
     "toggleRightSidebar": "오른쪽 사이드바 표시/숨기기",
     "showStatusBar": "상태 표시줄 표시",
-    "showTasksButton": "작업 버튼 표시",
-    "showAutomationsButton": "자동화 버튼 표시",
+    "showAutomationsButton": "Show Triggers Button",
     "showMobileButton": "Karas 모바일 버튼 표시",
     "view": "보기",
     "reload": "새로고침",
@@ -3688,7 +3695,7 @@
         "2eece16ad1": "알림",
         "1f452cbd4c": "선택 및 편집 동작.",
         "0c6ee88a5f": "입력 및 편집",
-        "b11a5a48a2": "테마, 확대/축소, 앱 및 터미널 모양, 사이드바, 상태 표시줄.",
+        "b11a5a48a2": "Language, theme, fonts, window material, sidebars, and status bar.",
         "93d88d20bf": "모양",
         "2d0659f6f0": "전역 터미널, 브라우저 및 markdown 탭.",
         "65b19f5bde": "플로팅 워크스페이스",
@@ -3700,11 +3707,9 @@
         "3fc3db144f": "빠른 명령",
         "c33bfd664c": "셸, 렌더러, 세션 및 터미널 동작.",
         "a9fb10afca": "터미널",
-        "85f4fd7710": "작업 소스",
         "ab4b21b58e": "브랜치 이름 지정, 기준 참조 및 Git AI Author.",
         "09607cb0fe": "Git 및 소스 제어",
         "33a5e1d597": "GitHub, GitLab, Linear 및 소스 호스팅 서비스를 연결하세요.",
-        "2b043783ef": "연동",
         "2cd4ea75da": "워크스페이스 기본값, 앱 설정 및 유지 관리.",
         "13241992bd": "일반",
         "724c440e72": "시작하기",
@@ -3737,12 +3742,11 @@
         "linearDescription": "Karas에서 Linear가 작동하는 방식, 설정 체크리스트, 에이전트 스킬, 프롬프트 예시입니다.",
         "pluginsTitle": "플러그인",
         "pluginsDescription": "Karas 플러그인을 설치하고 관리합니다.",
-        "tasksDescription": "공급자를 연결하고 Linear 스킬을 설치한 다음 작업에 표시할 항목을 선택하세요.",
-        "automationsTitle": "자동화",
-        "automationsDescription": "에이전트 작업을 예약하고 사이드바에 자동화 표시 여부를 선택합니다.",
+        "automationsTitle": "트리거",
+        "automationsDescription": "에이전트 작업을 예약하고 사이드바에 트리거를 표시할지 선택합니다.",
         "artifactsTitle": "아티팩트",
         "artifactsDescription": "팀과 HTML 및 Markdown 파일을 공유하고 공개 링크를 관리하세요.",
-        "shareSkillsTitle": "스킬 공유",
+        "shareSkillsTitle": "스킬",
         "shareSkillsDescription": "공개 목록에 표시되지 않는 링크로 스킬을 공유하세요. 링크가 있는 사람은 누구나 설치할 수 있습니다."
       },
       "useAppMenuPaste": {
@@ -4008,7 +4012,7 @@
         "middotUpdatedRelativeTime": "· {{time}} 업데이트됨",
         "resolvedThreadBy": "{{author}} 님의 해결된 스레드",
         "resolvedCommentBy": "{{author}} 님의 해결된 댓글",
-        "unableToIdentifyItem": "이 GitHub 항목을 식별할 수 없습니다. 작업에서 다시 여세요.",
+        "unableToIdentifyItem": "이 GitHub 항목을 식별할 수 없습니다. 링크에서 다시 여세요.",
         "unableToLoadDetails": "이 GitHub 항목의 세부 정보를 불러올 수 없습니다."
       },
       "GitLabItemDialog": {
@@ -4076,33 +4080,6 @@
         "approvalsRemaining_one": "승인 {{count}}개 남음",
         "approvalsRemaining_other": "승인 {{count}}개 남음"
       },
-      "JiraIssueWorkspace": {
-        "b0b92666c9": "댓글",
-        "a585fd204e": "Jira 댓글 추가...",
-        "2441be6f9f": "워크스페이스 시작",
-        "9178090e26": "아직 댓글이 없습니다.",
-        "5cd09beaf9": "다시 시도",
-        "9a980b06b9": "댓글",
-        "c4889a47e4": "설명이 제공되지 않았습니다.",
-        "0f3c07a901": "백엔드, 버그",
-        "aee97b6913": "라벨",
-        "444865b4a8": "제목",
-        "0b6b5646ed": "할당되지 않음",
-        "51bed73f88": "우선순위 없음",
-        "7a96985ca0": "닫기",
-        "76513c7898": "Jira 이슈 미리보기 닫기",
-        "857bd2f88f": "선택한 이슈를 미리보기하고, 편집하고, 작업을 시작하세요.",
-        "0cc62bd690": "프롬프트 복사",
-        "80efa101c5": "추천 브랜치 이름 복사",
-        "38839801e8": "키 복사",
-        "779bb91ee0": "URL 복사",
-        "69da9a208c": "Jira에서 열기",
-        "fa132c8aed": "댓글을 추가하지 못했습니다.",
-        "ea21952aa3": "Jira 이슈를 업데이트하지 못했습니다.",
-        "666cfdd835": "알 수 없음",
-        "ef21405c6d": "Jira 이슈",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다."
-      },
       "Landing": {
         "f9eaa9e12d": "프로젝트 추가",
         "6ca6ff404e": "Karas",
@@ -4125,111 +4102,6 @@
         "installGit": "Git 설치",
         "installGitHubCli": "GitHub CLI 설치",
         "learnMore": "자세히 알아보기"
-      },
-      "LinearIssueMarkdownDescriptionEditor": {
-        "d9c47069ef": "Markdown",
-        "a7301a11f3": "저장",
-        "632096eb1c": "링크",
-        "340160f4e8": "링크 삭제",
-        "9eaf02ac01": "인용",
-        "e2a0267c8c": "체크리스트",
-        "d6b2f3d35b": "번호가 매겨진 목록",
-        "c82917e06e": "글머리 기호 목록",
-        "ad1869bd54": "인라인 코드",
-        "28fd951b83": "취소선",
-        "5666b4493d": "기울임",
-        "caa88f50d0": "굵게",
-        "dddaa7a0a6": "제목 2",
-        "e3f741d258": "제목 1",
-        "68a41d5665": "본문 텍스트",
-        "7c52151156": "이슈 설명 형식",
-        "5c16ec8f14": "링크 URL",
-        "4f2fddc2b7": "설명이 제공되지 않았습니다."
-      },
-      "LinearIssueTextEditor": {
-        "947ba2d6f4": "저장",
-        "04d73b72dc": "이슈 제목",
-        "1e08a1ec80": "제목은 필수 항목입니다."
-      },
-      "LinearIssueWorkspace": {
-        "ad5dec37b7": "선택한 이슈를 미리보기하고, 편집하고, 작업을 시작하세요.",
-        "c23e79e5c0": "작업",
-        "b0eac92d85": "다시 시도",
-        "543970c87a": "활동",
-        "df4c86ed12": "닫기",
-        "7a4997d8bb": "Linear 이슈 미리보기 닫기",
-        "e1e0a9bca9": "워크스페이스 시작",
-        "30a7f56c0a": "이슈에서 워크스페이스 시작",
-        "30c1242f3a": "식별자 복사",
-        "9a9a884236": "URL 복사",
-        "97c19a84f1": "Linear URL 복사",
-        "f63ef94ea8": "이슈",
-        "f6c6381593": "프롬프트 복사",
-        "5d670ec8dc": "추천 브랜치 이름 복사",
-        "937ba6ad9a": "프로젝트 로드 중",
-        "db3f269d98": "프로젝트 검색",
-        "b51276c8d6": "프로젝트",
-        "8b5b593053": "프로젝트를 업데이트하지 못했습니다.",
-        "f9d4ef9807": "프로젝트가 업데이트되었습니다.",
-        "38b80780c2": "프로젝트를 로드하지 못했습니다.",
-        "42589845bc": "생성",
-        "c182e02de5": "하위 이슈 제목",
-        "8c55d6696a": "하위 이슈 추가",
-        "b25e453c9d": "하위 이슈를 생성하지 못했습니다.",
-        "aeed19d003": "{{value0}}을(를) 생성했습니다.",
-        "9a1317cdd3": "하위 이슈를 로드하지 못했습니다.",
-        "61f424f8ca": "Linear 이슈",
-        "ca8778c124": "알 수 없음",
-        "65239a714b": "Linear",
-        "76ffd3c937": "추가할 프로젝트를 검색하세요.",
-        "c11b4e3cc2": "프로젝트를 찾을 수 없습니다.",
-        "519c3587f3": "프로젝트에 추가",
-        "openAttachedWorkspace": "이슈에 연결된 워크스페이스 열기",
-        "openWorkspace": "워크스페이스 열기",
-        "openOnLinear": "Linear에서 열기",
-        "moreWorkspaceActions": "이슈 워크스페이스 작업 더 보기",
-        "startNewWorkspace": "새 워크스페이스 시작",
-        "workspaceSection": "워크스페이스",
-        "noWorkspaceYet": "아직 없음",
-        "issueDescriptionLabel": "이슈 설명",
-        "issueUpdated": "{{time}} 업데이트됨"
-      },
-      "LinearItemDrawer": {
-        "04008e6c46": "워크스페이스 시작",
-        "a4fcc57522": "아직 댓글이 없습니다.",
-        "fde849b2b6": "댓글",
-        "9dc54172db": "닫기 · Esc",
-        "0190b760c1": "Linear에서 열기",
-        "04a442f796": "선택한 Linear 이슈를 미리보기하고 편집합니다.",
-        "d369841269": "댓글 보내기",
-        "2fcff829a8": "댓글 추가…",
-        "2820f0f0f0": "댓글을 남겨주세요...",
-        "6ab35eafd5": "댓글을 추가하지 못했습니다.",
-        "367f828482": "라벨을 찾을 수 없습니다.",
-        "cddd9b04a7": "라벨 로드 중",
-        "23886c7eec": "라벨 추가",
-        "7f7b89b631": "라벨: {{value0}}",
-        "b2376d0179": "멤버 로드 중",
-        "b5675b0694": "저장",
-        "ceeb8c6153": "지우기",
-        "fbb90300e2": "사용자 지정 추정치",
-        "780ea6ed89": "상태를 찾을 수 없습니다.",
-        "59b6cd3706": "상태 로드 중",
-        "64bfffc4dd": "라벨",
-        "dd304de85a": "속성",
-        "0be31fef8e": "추정치는 음수가 아닌 정수여야 합니다.",
-        "48e17e8cbd": "알 수 없음",
-        "858d0630da": "미리보기 닫기",
-        "39883467f4": "Linear 이슈",
-        "fda549766e": "댓글을 달려면 {{value0}}",
-        "d71cd3003e": "+ 담당자",
-        "commentTooLarge": "댓글이 너무 길어 안전하게 제출할 수 없습니다.",
-        "openAttachedWorkspace": "이슈에 연결된 워크스페이스 열기",
-        "openWorkspace": "워크스페이스 열기",
-        "moreWorkspaceActions": "이슈 워크스페이스 작업 더 보기",
-        "startNewWorkspace": "새 워크스페이스 시작",
-        "setEstimate": "추정치 설정",
-        "estimateValue": "추정치 {{estimate}}"
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "기존 워크스페이스 열기",
@@ -4524,247 +4396,14 @@
         "8c967b4d15": "나중에"
       },
       "TaskPage": {
-        "issueFilterState": "상태",
-        "issueFilterPreset": "사전 설정",
-        "gitlabLoadFailed": "GitLab 작업 항목을 불러오지 못했습니다. 새로고침한 뒤 다시 시도하세요.",
-        "ff69a30681": "취소",
-        "8ff6fdc368": "만드는 중…",
-        "919a20dd5b": "{{value0}}을(를) 입력하세요",
-        "56cdb413a2": "쉼표로 구분된 값",
-        "1f0fce91e3": "{{value0}}을(를) 선택하세요",
-        "cbcdcbe244": "필수 Jira 필드 로드 중…",
-        "34d97ca682": "무슨 일이 있나요?",
-        "f161bf9ede": "설명(선택사항)",
-        "578f730c16": "간략한 요약",
         "16cba35bee": "제목",
-        "ae592fee62": "이슈 유형",
-        "7d63e2626e": "로드 중...",
-        "93c57f15e5": "프로젝트를 찾을 수 없습니다.",
-        "cfb56a7868": "프로젝트 검색...",
-        "00022ec0ba": "프로젝트",
-        "0c11ca0b6d": "Jira 이슈 새로 만들기",
-        "d0ca4aa1d0": "라벨",
-        "1742eafc14": "프로젝트 없음",
-        "69591944e7": "낮음",
-        "7fd59c18d8": "중간",
-        "345b169f1f": "높음",
-        "f373ab1a4f": "긴급",
-        "713179dfdc": "우선순위 없음",
-        "c8d5bec5f7": "우선순위",
-        "42a9160321": "할당되지 않음",
-        "d2a876ca53": "담당자",
-        "154b0fa623": "상태",
-        "9bc8aea407": "설명 추가...",
-        "d9151fd4e9": "이슈 제목",
-        "4f3cb99f41": "팀 전환",
-        "c11105dac5": "새 이슈",
-        "1b59a07674": "만드는 중...",
-        "cf72580c04": "설명을 작성하거나, 프로젝트 개요를 작성하거나, 아이디어를 수집하세요.",
-        "2ea1c701b6": "목표일",
-        "7da41c9225": "목표",
-        "09623359b9": "시작일",
-        "7d08e8be0f": "시작",
-        "af9e877f30": "라벨 없음",
-        "d6cda23ef1": "멤버",
-        "cfaadb6b22": "리드 없음",
-        "34da8ac06c": "리드",
-        "579f98afcd": "간단한 요약 추가...",
-        "ecbcc83140": "프로젝트 이름",
-        "b6795e65fd": "닫기",
-        "a98cbe7664": "팀",
-        "02f67c0d09": "새 프로젝트",
-        "bdebffcbfe": "선택한 팀에 대한 Linear 프로젝트를 만듭니다.",
-        "1361275ec3": "Linear 프로젝트 새로 만들기",
-        "7f3f7b4c18": "설명(선택사항, markdown)",
-        "d3d0998b7d": "GitHub 이슈 새로 만들기",
-        "6244a02f46": "Linear에서 열기",
         "606a85c774": "열기",
-        "592a55611b": "더 많은 팀을 선택하거나 새로고침해 보세요. 팀 필터는 현재 가져온 이슈 세트에 적용됩니다.",
-        "618107fab3": "선택한 팀과 일치하는 가져온 이슈가 없습니다",
-        "903c7af49f": "Linear 이슈를 찾을 수 없습니다.",
-        "5ed38a49e5": "아래 워크스페이스 오류를 확인한 후 새로고침하세요.",
         "cc8795e07c": "Linear 이슈를 로드할 수 없습니다.",
-        "f362667d55": "업데이트됨",
-        "b1eaa18ace": "이슈",
-        "37e7ee311e": "키",
-        "a26a48252e": "표시 속성",
-        "5d2d835467": "정렬 순서",
-        "5659da12fc": "그룹화",
-        "9c57663908": "보기",
-        "af377b13b1": "{{value0}} 보기",
-        "d47248df4d": "Linear 보기 모드",
-        "f397d513e3": "뒤로",
-        "8675cd6188": "Linear",
-        "733b8f2421": "Linear / 보기",
-        "bc06ed0fb0": "보기로 돌아가기",
-        "b4e10f096e": "소유자",
-        "a04fe7ba73": "공개 범위",
-        "0aa8525950": "모델",
-        "dfc0c79bd8": "이슈",
-        "8a07f21e76": "진행 현황",
-        "851017590d": "Linear 액세스 추가",
-        "228b25028f": "여기에서 직접 할당된 Linear 이슈를 찾아보고 작업을 시작하세요.",
-        "6d56559467": "Linear 계정 연결",
-        "linearLoginUnreadableTitle": "Linear 다시 연결",
-        "linearLoginUnreadableBody": "저장된 Linear 로그인을 읽을 수 없습니다. 설정에서 다시 연결하세요.",
-        "eee68073b2": "Jira에서 열기",
-        "9497f2787c": "워크스페이스 시작",
-        "eba87f2edb": "Jira 이슈가 발견되지 않았습니다.",
-        "63b2abd3aa": "Jira 이슈",
-        "e7115334aa": "Jira 숨기기",
-        "83bce6be5c": "Jira 연결",
-        "b518ae6307": "여기에서 직접 Jira 이슈를 찾아보고, 편집하고, 생성하고, 작업을 시작하세요.",
-        "a150c59da7": "Jira 사이트 연결",
-        "bcdc1330b2": "GitLab에서 열기",
-        "00b7ffb952": "유형 / 상태",
-        "eb10c32872": "ID",
-        "e9b6955dcd": "이슈 #{{value0}}",
-        "a0544fb653": "MR !{{value0}}",
-        "8396825a14": "작업",
-        "c1d1600362": "브라우저에서 열기",
-        "b6329379ca": "새 워크스페이스 시작",
         "054bf695cc": "초안",
-        "5b6b2af943": "다시 시도 중…",
-        "0c0de0fc0e": "다음에서 이슈를 로드할 수 없습니다.",
-        "443f7dd928": "병합",
-        "a7396b05c6": "체크",
-        "f6fa3c97d0": "리뷰어",
-        "8aba10579d": "담당자",
-        "5eccb3c841": "제목 / 맥락",
-        "d4c2830063": "GitLab 작업 항목 새로고침",
-        "c679af7ad9": "내 할 일 새로고침",
-        "dfd72673e7": "프로젝트 선택을 저장하지 못했습니다.",
-        "b797bdd7c3": "검색 지우기",
-        "jiraTextMatchesNotice": "텍스트 일치 결과를 표시합니다. Jira에서 이 검색을 JQL로 실행할 수 없습니다.",
-        "99c2755218": "이슈 검색 또는 JQL 입력, 예: project = ABC",
-        "2ff9fd71fd": "Jira 이슈 새로고침",
-        "0b65d3fb2c": "Linear 프로젝트 검색...",
-        "eec0c5c079": "검색...",
-        "8964184a8b": "Linear 새로고침",
-        "3feb524d42": "Linear 이슈 새로 만들기",
-        "0cbf7e5cf3": "Linear 작업 모드",
-        "ff53631e6f": "GitHub 작업 새로고침",
-        "6ffa6be99f": "GitHub 작업 새로고침 중",
-        "b15ceb409d": "GitHub 이슈 검색...",
-        "eee4df4c66": "GitHub PR 검색...",
-        "e592d99051": "모든 Jira 사이트",
-        "jiraSiteLabel": "Jira 사이트",
-        "d09b7631b7": "Jira 사이트를 전환하지 못했습니다.",
-        "8029e2bd4d": "Linear에서 열려면 하나의 Linear 팀을 선택하세요.",
-        "609532fae7": "기본 작업 소스를 저장하지 못했습니다.",
-        "4826fd1ad8": "닫기 · Esc",
-        "1a06219d5c": "작업 닫기",
-        "3f594861a5": "팀 선택을 저장하지 못했습니다.",
-        "d0d570b306": "Linear 워크스페이스를 전환하지 못했습니다.",
-        "cb98f0350c": "{{value0}}을(를) 생성했습니다.",
-        "1e1b2ad8f2": "이 이슈를 등록하기 전에 프로젝트 워크스페이스에서 팀을 선택하세요.",
-        "3ca9b424a3": "프로젝트를 생성하지 못했습니다.",
-        "3f9604efc7": "이슈 #{{value0}}을 열었습니다",
-        "585dba2989": "이 이슈에 연결된 워크스페이스를 열 수 없습니다.",
-        "534a9c6017": "이 PR에 연결된 워크스페이스를 열 수 없습니다.",
-        "fe380f306c": "기본 작업 보기를 저장하지 못했습니다.",
-        "af2a8371de": "Jira 이슈 유형을 로드하지 못했습니다.",
-        "6775c05483": "Linear 상태를 업데이트할 수 없습니다",
-        "745ae567d4": "{{value1}}에는 \"{{value0}}\"을(를) 사용할 수 없습니다.",
-        "669e419d65": "Linear 보기에 워크스페이스 컨텍스트가 없습니다.",
-        "cba2a2b7fb": "Linear 프로젝트에 워크스페이스 컨텍스트가 없습니다.",
-        "f4374519ae": "선호하는 이슈 소스(upstream)가 더 이상 {{value0}}에 구성되어 있지 않습니다. origin을 사용합니다.",
-        "e9139db03f": "{{value0}}을 숨기지 못했습니다.",
-        "b73717af92": "다음",
-        "0c8df28045": "다음 페이지",
-        "ae859c816b": "페이지 {{value0}}",
-        "cd171f3391": "...",
-        "297a805b64": "이전",
-        "6cd6b3ae6a": "이전 페이지",
-        "e65757a338": "페이지네이션",
-        "37d60046e3": "GitHub 병합 대화상자 열기",
-        "1a9ea003dc": "자동 병합을 비활성화하지 못했습니다.",
-        "a3318684bc": "자동 병합을 활성화하지 못했습니다.",
-        "a5bf86defe": "자동 병합이 비활성화되었습니다.",
-        "fed317634c": "자동 병합이 활성화되었습니다.",
-        "88f478cdef": "PR을 병합하지 못했습니다.",
-        "a161925adc": "PR이 병합되었습니다",
-        "0506a78337": "그러면 GitHub의 PR이 업데이트됩니다.",
-        "995dd6af9b": "PR 체크 열기",
-        "8a22eb3f7b": "일치하는 리뷰어가 없습니다.",
-        "67755a83a1": "다른 사람들",
-        "3ace2e6bcf": "제안",
-        "0eacf48491": "로드 중…",
-        "0b9b04f4b5": "사용자를 입력하거나 선택하세요.",
-        "62c7bd789f": "최대 15명의 리뷰어 요청",
-        "5d4fd69a6a": "이 PR에서 최근 활성화됨",
-        "ed1daeb49a": "리뷰어를 삭제하지 못했습니다.",
-        "837bb901ec": "리뷰어가 삭제되었습니다.",
-        "f9191d1714": "리뷰어가 삭제되었습니다.",
-        "dc67f69962": "리뷰어를 요청하지 못했습니다.",
-        "8f06dbb9e5": "리뷰어가 요청됨",
-        "969e26577c": "최대 15명의 리뷰어를 요청할 수 있습니다.",
-        "d00571d9b1": "리뷰어 입력",
-        "edf4bc4135": "할당 가능한 사용자가 없습니다.",
-        "53e002d895": "이슈에 저장소 슬러그가 없습니다.",
-        "7f94eb6395": "이슈 할당",
-        "bb63046423": "{{value0}}에 할당됨",
-        "ca63694b4c": "담당자를 업데이트하지 못했습니다.",
-        "b36f4bf9de": "라벨이 없습니다.",
-        "5ebff3a0aa": "없음",
         "d09bf34db7": "닫힘",
-        "1c893195ac": "상태를 업데이트하지 못했습니다.",
-        "afc68824ff": "상태를 찾을 수 없습니다.",
-        "cc13109b5d": "상태 로드 중",
-        "d45a910c4a": "{{value0}}에서 Linear 상태 변경",
-        "d8a517ad89": "식별자",
-        "50387522d7": "그룹화 없음",
-        "d747aed72f": "보드",
-        "a6f7e93d7f": "목록",
-        "e78ec261ed": "뷰",
-        "727069bee5": "프로젝트",
-        "137e2a8a01": "PR",
-        "18451e99df": "완료",
-        "4b6e40e42c": "열린 항목 모두",
-        "bd9965df51": "신고됨",
-        "1301d376f1": "할당됨",
-        "9cd11ba218": "Jira",
-        "11a828abf8": "GitLab",
-        "acef77f7ca": "GitHub",
         "7698af5263": "내 항목",
-        "94f0339621": "나에게 할당됨",
         "c2268a9982": "모두",
         "37a82eaaf8": "병합됨",
-        "e15ba2d2eb": "이슈 생성",
-        "e178c0a953": "이슈를 생성하기 전에 Jira 프로젝트를 선택하세요.",
-        "0f7b0d964a": "{{value0}}에 새로운 이슈를 생성합니다.",
-        "d7f16d0e32": "팀 선택",
-        "5301ca0f20": "프로젝트 생성",
-        "5af6f0ae5b": "팀 선택",
-        "2bdefbcac3": "다른 검색어를 사용해 보세요.",
-        "25ff84769a": "이 Linear 컨텍스트와 일치하는 이슈가 없습니다.",
-        "60f68a2ef4": "Linear 이슈",
-        "94d900518d": "선택한 사전 설정과 일치하는 이슈가 없습니다.",
-        "f51e254d35": "다른 검색어나 JQL을 사용해 보세요.",
-        "e224d76876": "MR",
-        "03da966159": "GitLab에 인증할 수 있도록 프로젝트를 선택하세요.",
-        "d591aac6ae": "대기 중인 할 일이 없습니다. 모두 따라잡았네요!",
-        "66ae7330f6": "추가 작업",
-        "e104fa3d3d": "이슈에서 워크스페이스 시작",
-        "2193a99ec1": "이슈에 연결된 워크스페이스 열기",
-        "7deb9e59a5": "더 많은 PR 작업",
-        "7753652524": "재개",
-        "e4b29c5bcf": "PR에서 워크스페이스 시작",
-        "67d881244c": "PR에 연결된 워크스페이스 재개",
-        "6430594b18": "알 수 없는 작성자",
-        "0bfbf62f75": "다시 시도",
-        "31f81cc334": "GitHub 작업을 새로고침 중…",
-        "bc46d8204e": "GitHub에서 열 프로젝트 하나를 선택하세요.",
-        "d1132848f8": "GitHub에서 열 GitHub 프로젝트 하나를 선택하세요.",
-        "2af3ab5c58": "Linear에서 열 팀을 하나 선택하세요",
-        "aec5feeb69": "Jira 이슈를 생성하지 못했습니다.",
-        "7437e340b4": "이슈를 생성하지 못했습니다.",
-        "9e03c17847": "현재 리뷰어를 보려면 PR 세부 정보를 엽니다.",
-        "246bd64aed": "Linear에서 {{value0}} 열기",
-        "ff90d0abc7": "{{value0}}에서 워크스페이스 시작",
-        "8d1e17a3ef": "GitHub에서 {{value0}} 열기",
-        "4ac8ff2275": "Jira에서 {{value0}} 열기",
-        "40eaf2c27c": "세부 정보",
         "closeAsCompleted": "완료로 닫기",
         "closeAsNotPlanned": "계획 없음으로 닫기",
         "closeAsDuplicate": "중복으로 닫기",
@@ -4777,77 +4416,10 @@
         "searchIssues": "이슈 검색",
         "useIssueNumber": "이슈 #{{value0}} 사용",
         "noMatchingIssuesLoaded": "일치하는 이슈를 불러오지 않았습니다.",
-        "editReviewersWithCurrent": "리뷰어 편집: {{value0}}",
-        "linearEmptyAttributeFilter": "선택한 필터와 일치하는 이슈가 없습니다. 필터를 지우거나 다른 조건을 시도하세요.",
-        "linearEmptyUnfilteredScope": "이 워크스페이스 범위에 이슈가 없습니다. 검색하거나 팀을 조정해 보세요.",
-        "linearFetchMore": "더 불러오기",
-        "linearHasWorktreeLoadFailed": "Karas 워크스페이스에 연결된 Linear 이슈를 불러올 수 없습니다.",
-        "linearHasWorktreePartialLoadFailed": "Karas 워크스페이스에 연결된 일부 Linear 이슈를 불러올 수 없습니다. 새로고침해 다시 시도하세요.",
-        "linearHasWorktreeSearchPlaceholder": "Karas 워크스페이스에 연결된 이슈 필터...",
-        "linearModeHasWorktree": "워크스페이스 있음",
-        "linearModeHasWorktreeTooltip": "Karas 워크스페이스에 연결된 Linear 티켓",
-        "linearEmptyHasWorktree": "아직 Karas 워크스페이스에 연결된 Linear 티켓이 없습니다. Linear 이슈에서 작업을 시작하면 여기에 표시됩니다.",
-        "linearDueDate": "마감일 {{date}}",
-        "linearOverdue": "기한 초과 · {{date}}",
-        "linearOpenAttachedWorkspace": "{{value0}}에 연결된 워크스페이스 열기",
-        "linearWorktreesColumn": "워크스페이스",
-        "jiraSortAscending": "오름차순",
-        "jiraSortDescending": "내림차순",
-        "jiraSortBy": "정렬 기준",
-        "jiraToggleSortDirection": "{{value0}}으로 정렬",
-        "75a38d7df8": "GitHub 데이터를 일시적으로 사용할 수 없습니다. 해당 API가 다운되었거나, 속도가 제한되었거나, 연결할 수 없을 수 있습니다. 잠시 후 다시 시도해 주세요.",
-        "noGithubSourceDetected": "다음 대상의 GitHub 소스를 찾지 못했습니다:",
-        "noGithubSourceDetectedHint": "GitHub 원격이 없거나 소스를 확인할 수 없습니다.",
-        "jiraLinkSourceUnavailable": "이 Jira 이슈를 연결할 수 없습니다. Jira를 다시 연결하거나 해당 사이트를 선택한 후 다시 시도하세요.",
-        "loadPageUnreachable": "{{value0}} 페이지는 GitHub 검색이 반환할 수 있는 범위를 벗어났습니다.",
-        "loadPageFailed": "GitHub에서 {{value0}} 페이지를 불러오지 못했습니다.",
-        "loadPageNoMoreResults": "{{value0}} 페이지에 더 이상 결과가 없습니다.",
-        "jiraColumnsPicker": "열",
-        "jiraColumnParent": "상위",
-        "jiraColumnSprint": "스프린트",
-        "jiraColumnStoryPoints": "포인트",
-        "jiraColumnOriginalEstimate": "예상",
-        "jiraColumnRemainingEstimate": "남음",
-        "jiraBoardEmptyColumn": "이슈 없음",
         "backToPullRequests": "PR",
-        "backToGitHubList": "GitHub 목록",
-        "noGitHubRepositoryContext": "이 이슈에 사용할 GitHub 저장소 컨텍스트가 없습니다.",
-        "filingInTarget": "{{target}}에 생성",
-        "filingInThisRepository": "이 저장소에 생성",
-        "shortcutToSubmit": "{{shortcut}} 키로 제출하세요.",
-        "projectsFailedToLoad_one": "프로젝트 {{count}}개 중 {{failed}}개를 불러오지 못했습니다",
-        "projectsFailedToLoad_other": "프로젝트 {{count}}개 중 {{failed}}개를 불러오지 못했습니다",
-        "draftPullRequestNumber": "초안 PR #{{number}}",
-        "pullRequestNumber": "PR #{{number}}",
-        "issueNumber": "이슈 #{{number}}",
-        "loadGitHubWorkFailed": "GitHub 작업을 불러오지 못했습니다.",
-        "gitlabViewIssues": "이슈",
-        "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "모두",
         "gitlabInvolvementReviewing": "리뷰 중",
-        "gitlabViewTodos": "내 할 일",
-        "startWorkspaceFromMr": "MR {{number}}에서 워크스페이스 시작",
-        "startWorkspaceFromIssue": "이슈 {{number}}에서 워크스페이스 시작",
-        "shownCount_other": "{{count}}개 표시됨",
-        "linearProjectPlaceholder": "프로젝트",
-        "labelCount_one": "라벨 {{count}}개",
-        "labelCount_other": "라벨 {{count}}개",
-        "memberCount_one": "멤버 {{count}}명",
-        "memberCount_other": "멤버 {{count}}명",
-        "groupUnassigned": "할당되지 않음",
-        "linearProjectContext": "프로젝트: {{name}}",
-        "linearViewContext": "보기: {{name}}",
-        "changedFileCount_one": "파일 {{count}}개",
-        "changedFileCount_other": "파일 {{count}}개",
-        "resumeRestoration": {
-          "linearProjectNotFound": "저장된 Linear 프로젝트를 찾을 수 없습니다.",
-          "linearProjectRestoreFailed": "저장된 Linear 프로젝트를 복원하지 못했습니다.",
-          "linearViewNotFound": "저장된 Linear 보기를 찾을 수 없습니다.",
-          "linearViewRestoreFailed": "저장된 Linear 보기를 복원하지 못했습니다."
-        },
-        "shownCount_one": "{{count}}개 표시됨",
-        "gitlabSearchIssues": "GitLab 이슈 또는 #123 검색",
-        "gitlabSearchMrs": "GitLab 머지 요청 검색"
+        "resumeRestoration": {}
       },
       "Terminal": {
         "73768427cf": "닫기",
@@ -5313,73 +4885,6 @@
               "7d498f653c": "개인 API 키",
               "c9889a09f8": "키를 생성하기 전에 Linear를 사용하여 원하는 워크스페이스를 선택하세요."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "8bbecb2510": "없음",
-              "e1fa97d21d": "개요를 보려면 프로젝트를 선택하세요.",
-              "1748d3b9af": "라벨",
-              "65bda65159": "멤버",
-              "c5f79616c3": "팀",
-              "25a2196732": "목표",
-              "3fb6473111": "시작",
-              "111bef9aa8": "리드",
-              "3be47aed6f": "우선순위",
-              "f5ef24cf46": "진행 현황",
-              "9ddb58edbd": "상태",
-              "0a6a5a7dd6": "최신 업데이트",
-              "c8db98b73b": "리소스",
-              "bb1405eff8": "마일스톤",
-              "5d99315fb8": "계획",
-              "563501f191": "진행률",
-              "bb5664d456": "프로젝트 설명이 없습니다.",
-              "7b147907dc": "Linear",
-              "a9785c7158": "새로고침",
-              "ee3d2caabd": "이슈",
-              "5f79bc76b0": "프로젝트로 돌아가기",
-              "aac9a4afc6": "Linear에서 열기",
-              "7616c986c6": "열린 이슈 {{value0}}개",
-              "openInLinear": "Linear에서 {{value0}} 열기",
-              "93e1f6bfca": "로드 중",
-              "linearLoginUnreadable": "저장된 Linear 로그인을 읽을 수 없습니다. 설정에서 다시 연결하세요.",
-              "f2cc1e0ff6": "Linear / 프로젝트",
-              "906b5e4cb8": "Linear / 프로젝트 / {{value0}}",
-              "85607ff793": "프로젝트",
-              "20b9d09b7d": "알 수 없음",
-              "f059181bd9": "비공개",
-              "27d91cb1a6": "공유됨",
-              "9f0f51fd9e": "Linear에서 뷰를 생성하거나 저장한 후 새로고침합니다.",
-              "f4c79cff5f": "아래 워크스페이스 오류를 확인한 후 새로고침하세요.",
-              "ef90b21366": "보기를 찾을 수 없습니다.",
-              "c0a50f96a4": "보기를 로드할 수 없습니다.",
-              "30402d2c6e": "검색하거나 새로고침해 보세요.",
-              "a2f31c4cd6": "Linear 프로젝트를 찾을 수 없습니다.",
-              "c9b6e9f90d": "Linear 프로젝트를 로드할 수 없습니다.",
-              "scopedIssueCount_one": "범위 지정 이슈 {{count}}개",
-              "scopedIssueCount_other": "선택 범위의 이슈 {{count}}개",
-              "backlog": "백로그"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "91c8871dad": "팀 액세스 추가",
-            "7783361266": "모든 팀",
-            "e1ae6bebb0": "팀",
-            "a14ce4df2b": "모든 워크스페이스",
-            "05baa5ae90": "워크스페이스",
-            "89f6580dbf": "팀 검색...",
-            "b3488fad3c": "가져온 팀이 없습니다. 액세스는 키 범위, 비공개 팀 멤버십, 보관된 팀, 권한 또는 가져오기 실패에 따라 달라질 수 있습니다.",
-            "405b33c378": "가져온 팀이 검색어와 일치하지 않습니다.",
-            "teamCount_one": "팀 {{count}}개",
-            "teamCount_other": "팀 {{count}}개"
-          }
-        },
-        "priority": {
-          "icon": {
-            "priorityValue": "우선순위: {{label}}"
           }
         }
       },
@@ -8074,26 +7579,6 @@
           "updateFirstStopped": "업데이트를 완료하지 못했습니다.",
           "updateFirstTextKept": "다음에 피드백을 보낼 때 작성한 내용이 그대로 있습니다."
         },
-        "SidebarFilter": {
-          "e3b3898218": "프로젝트 추가",
-          "92a23e6d07": "필터 재설정",
-          "81ded53722": "SSH",
-          "b9e8802e73": "일치하는 프로젝트가 없습니다.",
-          "779b7ba05d": "지우기",
-          "139877b384": "모두 선택",
-          "5f7085a077": "프로젝트",
-          "e5cb32a898": "기본 브랜치 숨기기",
-          "638a2d221d": "절전 중인 항목 숨기기",
-          "f506a1262a": "워크스페이스 필터링",
-          "75405270ed": "필터 편집({{value0}} 활성)",
-          "489d1c8c9f": "프로젝트 검색...",
-          "ee240a39eb": "필터 편집",
-          "automationCreated": "자동화로 생성된 워크스페이스 숨기기",
-          "cliCreated": "CLI로 생성된 워크스페이스 숨기기",
-          "detachedHead": "분리된 HEAD 숨기기",
-          "keepDefaultBranch": "기본 브랜치는 제외",
-          "keepDefaultBranchAria": "절전 중인 워크스페이스를 숨겨도 기본 브랜치는 계속 표시"
-        },
         "SidebarHeader": {
           "92154beb7e": "새 워크스페이스",
           "addProject": "프로젝트 추가",
@@ -8105,12 +7590,7 @@
           "0c3395fd32": "워크트리 및 브라우저 탭 검색",
           "c86d83b5c3": "신규",
           "1b5c41caee": "Karas 모바일",
-          "f323383e9a": "자동화",
-          "e7ad3c540d": "Jira 작업 열기",
-          "c39ab10000": "Linear 작업 열기",
-          "196c1b5362": "GitLab 작업 열기",
-          "0ccba862b8": "GitHub 작업 열기",
-          "fee535205b": "작업",
+          "f323383e9a": "트리거",
           "d599269755": "사이드바에서 숨기기",
           "artifacts": "아티팩트",
           "skills": "스킬"
@@ -8141,11 +7621,7 @@
           "f8a2c91d4e": "마일스톤",
           "b7e4d2a19c": "온보딩"
         },
-        "SidebarToolbar": {
-          "87d0064026": "워크스페이스 보드가 하단 바로 옮겨졌습니다",
-          "a30e34eb5c": "워크스페이스 보드 닫기",
-          "49f62c5665": "워크스페이스 보드"
-        },
+        "SidebarToolbar": {},
         "SidebarWorkspaceFilterSection": {
           "c3fa13dc2e": "기본 브랜치 숨기기",
           "ed1611b65b": "절전 중인 항목 숨기기",
@@ -8217,46 +7693,6 @@
           "4677394048": "연결 중…",
           "75ad429b5d": "연결"
         },
-        "WorkspaceKanbanCard": {
-          "cefae8983e": "고정됨"
-        },
-        "WorkspaceKanbanDrawerHeader": {
-          "f369f5c5a3": "닫기",
-          "e1a34450fc": "상태별로 워크스페이스를 구성하고 워크스페이스 카드를 엽니다.",
-          "c6a77ab0f4": "워크스페이스 보드",
-          "selectedCount_one": "{{count}}개 선택됨",
-          "selectedCount_other": "{{count}}개 선택됨"
-        },
-        "WorkspaceKanbanPinDropTarget": {
-          "c30151c5ee": "상태를 변경하지 않고 고정하려면 여기에 드롭하세요.",
-          "8fae2d0862": "고정됨"
-        },
-        "WorkspaceKanbanSettingsMenu": {
-          "79eb990aa4": "상태 추가",
-          "054cb50df7": "{{value0}} 제거",
-          "b45b350eb0": "{{value0}} 왼쪽으로 이동",
-          "moveStatusRight": "{{value0}} 오른쪽으로 이동",
-          "8ce44af9a8": "{{value0}} 이름 바꾸기",
-          "395e541d5d": "상태",
-          "34f03eb0de": "보드 설정",
-          "26cbc92150": "워크스페이스 보드 설정",
-          "87d24a0c2f": "보드와 이슈 상태 동기화",
-          "4c2eaa78cc": "연결된 워크스페이스를 이동하면 일치하는 워크플로 상태가 있을 때 Linear 이슈 상태가 업데이트됩니다."
-        },
-        "WorkspaceKanbanStatusLane": {
-          "8ad104642b": "비어 있음",
-          "3611d1ae7f": "워크스페이스 보드 열 크기 조정",
-          "2df01a03ff": "일치하는 항목 없음",
-          "newWorkspaceIn": "{{status}}에 새 워크스페이스"
-        },
-        "WorkspaceStatusAppearancePopover": {
-          "514be2f569": "{{value0}} 색상을 {{value1}}로 설정",
-          "setStatusIcon": "{{value0}} 아이콘을 {{value1}}로 설정",
-          "8be427206b": "아이콘",
-          "2ac106f6b2": "색상",
-          "74b1413279": "모양",
-          "ccbd1e2c69": "{{value0}} 모양 맞춤설정"
-        },
         "WorktreeCard": {
           "a88c92d0e3": "{{value0}}/{{value1}}이(가) 이미 있습니다.",
           "6f09f58541": "워크스페이스 삭제",
@@ -8293,7 +7729,6 @@
           "c7fa72ead0": "메모 편집",
           "93cbea12c2": "메모",
           "dbe2d18972": "추가 {{value0}} 작업",
-          "2c67730e07": "Karas에서 열기",
           "807b13b9ec": "이슈 편집",
           "3ea2702e62": "연결된 {{value0}} #{{value1}}",
           "b105fd3057": "연결된 Linear {{value0}}",
@@ -8661,36 +8096,7 @@
           "windowsDriveOnWslHost": "Windows 드라이브의 폴더는 {{value0}}이(가) 아니라 이 컴퓨터에 남습니다.",
           "windowsDriveOnWslHostDescription": "WSL의 Git은 Windows 드라이브에서 느립니다. 추가하려면 호스트를 이 컴퓨터로 전환하거나 \\\\wsl.localhost\\{{value0}}에서 폴더를 드롭하세요."
         },
-        "workspace": {
-          "status": {
-            "cb387159f6": "진행 중",
-            "6c1efa2cf8": "리뷰 중",
-            "6b8285b8dd": "완료",
-            "93ac840dcb": "차단됨",
-            "2c19d1db33": "재생",
-            "111db162bf": "일시 중지됨",
-            "642da473f2": "알림",
-            "6380517b10": "깃발",
-            "251c817bdd": "타이머",
-            "409528031f": "리뷰",
-            "5f9ca31a84": "대기 중",
-            "821d156f54": "점선",
-            "226d1e7773": "진행",
-            "a702bc08d4": "점",
-            "b4a7101fe1": "원",
-            "1a9383112b": "Conductor 진행",
-            "caebe3c10f": "Conductor 리뷰",
-            "895f381714": "Conductor 완료",
-            "caabd5ca85": "징크",
-            "7adb43ecf0": "장미색",
-            "ddf25b6262": "에메랄드",
-            "7cebab6d4a": "호박색",
-            "1b81da243a": "보라색",
-            "6437a8c253": "하늘색",
-            "fc3b92756c": "파란색",
-            "52e3c6e2a4": "중립"
-          }
-        },
+        "workspace": {},
         "worktree": {
           "card": {
             "compact": {
@@ -8830,20 +8236,6 @@
           "6e7f8a9b0c": "호스트 제거…",
           "repair": "다시 페어링…"
         },
-        "WorkspaceKanbanDrawer": {
-          "1975a4e480": "작업 상태 동기화 실패",
-          "e02b0d92ff": "작업 상태 동기화 건너뜀",
-          "c1d2e3f4a5": "Linear 이슈 {{value0}}을(를) 읽을 수 없습니다.",
-          "d2e3f4a5b6": "{{value0}}에 일치하는 Linear 워크플로 상태가 없습니다.",
-          "e3f4a5b6c7": "{{value0}}에 일치하는 Linear 워크플로 상태가 여러 개입니다.",
-          "f4a5b6c7d8": "Linear 이슈 {{value0}}을(를) 업데이트할 수 없습니다.",
-          "a5b6c7d8e9": "Linear 이슈 {{value0}}을(를) 동기화할 수 없습니다.",
-          "b6c7d8e9f0": "작업 상태 동기화를 완료할 수 없습니다.",
-          "f0a1b2c3d4": "Linear 이슈 {{value0}}을(를) 건너뛰었습니다: 이 워크스페이스가 둘 이상의 호스트에 있습니다.",
-          "c7d8e9f0a1": "{{value0}}개 업데이트됨",
-          "d8e9f0a1b2": "{{value0}}개 건너뜀",
-          "e9f0a1b2c3": "{{value0}}개 실패"
-        },
         "WorktreeParentPickerPopover": {
           "failedSetParent": "상위 워크트리를 설정하지 못했습니다",
           "current": "현재",
@@ -8977,15 +8369,6 @@
           "attachImages": "첨부",
           "removeImage": "{{fileName}} 제거",
           "screenshotsHint": "최대 {{count}}장, 총 {{maxSize}}까지 스크린샷을 첨부하세요."
-        },
-        "WorkspaceKanbanSearchField": {
-          "bdb753c78d": "일치하는 워크스페이스가 없습니다",
-          "c0cd6bdf6c": "워크스페이스 검색",
-          "3b7ea51793": "검색 지우기",
-          "7f1c2e94a5": "검색어가 너무 깁니다 — 보드가 필터링되지 않았습니다",
-          "9a4d0f6b21": "너무 김",
-          "workspacesMatch_one": "워크스페이스 {{count}}개 중 {{matchCount}}개 일치",
-          "workspacesMatch_other": "워크스페이스 {{count}}개 중 {{matchCount}}개 일치"
         },
         "WorktreeCardSshHostControl": {
           "connectFailed": "SSH 연결 실패",
@@ -9177,9 +8560,6 @@
         "folderWorkspaceComposer": {
           "defaultWorkspaceName": "{{name}} 워크스페이스"
         },
-        "workspaceKanbanStatus": {
-          "defaultLabel": "상태 {{number}}"
-        },
         "worktreeCardModel": {
           "sparsePreviewMore_one": "{{preview}}, +{{count}}개 더",
           "sparsePreviewMore_other": "{{preview}}, +{{count}}개 더"
@@ -9206,15 +8586,6 @@
           "localLinux": "로컬 Linux",
           "thisComputer": "이 컴퓨터",
           "host": "호스트"
-        },
-        "workspaceBoardStatus": {
-          "todo": "할 일",
-          "inProgress": "진행 중",
-          "inReview": "검토 중",
-          "done": "완료"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "{{status}}에 새 워크스페이스"
         },
         "AddProjectMenu": {
           "changeProjectHost": "프로젝트 호스트: {{host}}",
@@ -9243,6 +8614,12 @@
           "environment": "이름 생성 에이전트를 시작하지 못했습니다",
           "emptyName": "에이전트가 사용할 수 있는 이름을 반환하지 않았습니다",
           "unknown": "이름 생성 에이전트에서 오류가 발생했습니다"
+        },
+        "workspaceStatus": {
+          "todo": "할 일",
+          "inProgress": "진행 중",
+          "inReview": "검토 중",
+          "done": "완료"
         }
       },
       "shared": {
@@ -9533,7 +8910,6 @@
             "tintOpacityRange": "0 ~ {{max}}"
           },
           "interfaceTitle": "인터페이스",
-          "terminalTitle": "터미널",
           "windowSidebarSummary": "사이드바, 상태 표시줄 및 파일 탐색기",
           "gitIgnoredGlossary": ".gitignore와 일치하는 파일.",
           "statusBarDescription": "상태 표시줄에 표시할 항목을 선택합니다.",
@@ -9541,7 +8917,6 @@
             "title": "고정된 워크트리를 원래 목록에도 표시",
             "description": "고정된 워크트리는 고정됨에 유지하면서 전체, 프로젝트, 상태 및 PR에도 표시합니다."
           },
-          "e0f9902e18": "작업 버튼 표시",
           "7e958ee950": "Git이 무시한 파일 표시",
           "173edfb768": "UI 확대/축소",
           "907888cd09": "앱 아이콘",
@@ -10059,8 +9434,8 @@
           "dc26974909": "가운데 클릭으로 선택 항목 붙여넣기"
         },
         "IntegrationsPane": {
-          "3ba07f933b": "Karas가 작업을 탐색하고 연결된 컨텍스트로 워크스페이스를 시작하는 데 사용할 이슈 트래커를 연결합니다.",
-          "70e885705b": "작업 공급자",
+          "3ba07f933b": "Linear 또는 Jira에 연결하여 이슈를 검색하고 작업 공간에 연결하세요.",
+          "70e885705b": "이슈 추적",
           "1683acbac4": "Karas가 PR, MR, 체크, 리뷰 상태에 사용할 소스 호스트를 연결합니다.",
           "298c65ecac": "리뷰 공급자"
         },
@@ -10721,7 +10096,7 @@
           "7210ac09c4": "에이전트 활동과 터미널 이벤트에 대한 네이티브 데스크톱 알림입니다.",
           "9907545fa3": "알림",
           "d0b7021d64": "선택 및 편집 동작.",
-          "6d1a27e193": "테마, 확대/축소, 앱 및 터미널 모양, 사이드바, 상태 표시줄.",
+          "6d1a27e193": "Language, theme, fonts, window material, sidebars, and status bar.",
           "2b4474780a": "모양",
           "3d9adfe6a5": "전역 터미널, 브라우저, Markdown 탭.",
           "01f9d36292": "Karas 및 코딩 에이전트에 대한 모바일 에뮬레이터 지원을 구성합니다.",
@@ -10732,7 +10107,6 @@
           "3de4bbb841": "터미널",
           "cfa34f4465": "브랜치 이름 지정, 기준 참조 및 Git AI Author.",
           "b07041697f": "GitHub, GitLab, Linear 및 소스 호스팅 서비스를 연결하세요.",
-          "c9ca101a3b": "연동",
           "7807c11c4d": "일반",
           "6855b0f77d": "Karas를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다.",
           "6d119427ef": "온보딩 체크리스트",
@@ -10747,20 +10121,13 @@
           "acc7bbdefd": "설정을 종료하려면 ESC를 다시 누르세요.",
           "43b68e10f0": "저장하지 않은 AI 설정이 있습니다. 나가면 해당 설정이 버려집니다.",
           "17bdee4ff1": "저장하지 않은 AI 설정을 버리시겠습니까?",
-          "084d8fac5b": "개인 정보 보호 및 보안",
-          "23931df7e8": "원격 호스트",
-          "e1578cd4bc": "워크플로",
-          "9abb9be3bc": "설정 시작",
-          "23c6874fdf": "AI 기능",
           "65358016ea": "버리기",
           "devDescription": "UI 상태를 시험해 보기 위한 개발 전용 도구입니다.",
           "linearTitle": "Linear",
           "linearDescription": "Karas에서 Linear가 작동하는 방식, 설정 체크리스트, 에이전트 스킬, 프롬프트 예시입니다.",
-          "tasksDescription": "공급자를 연결하고 Linear 스킬을 설치한 다음 작업에 표시할 항목을 선택하세요.",
           "remoteServersDescription": "다른 컴퓨터에서 Karas를 실행하고 여기에서 작업하세요.",
           "noSettingsFoundForQuery": "\"{{value0}}\"에 대한 설정을 찾을 수 없습니다.",
           "045db77e21": "SSH 호스트",
-          "c0900fa64a": "작업 소스",
           "129ae9859c": "모바일 에뮬레이터",
           "022effa46f": "원격 Karas 서버",
           "d09b9d8f00": "Git 및 소스 제어",
@@ -10989,36 +10356,6 @@
           "bc9854a353": "내 서버",
           "8349b7b4fa": "개인 키 파일",
           "92ea40234c": "변경 사항 저장"
-        },
-        "TasksPane": {
-          "6b23a34f6d": "Jira",
-          "09ae2d7c51": "Linear",
-          "7c5d7fdc20": "GitLab",
-          "e14063e727": "GitHub",
-          "connectProviderTitle": "{{provider}} 연결",
-          "connectCodeHostDescription": "Karas가 이슈를 불러올 수 있도록 연동에서 CLI를 설치하고 인증하세요.",
-          "connectionCheckUnavailable": "Karas가 이 연결을 확인하지 못했습니다. 다시 시도하거나 연동을 열어 설정 세부 정보를 확인하세요.",
-          "retryConnection": "다시 시도",
-          "openIntegrations": "연동",
-          "connectInIntegrations": "연동 열기",
-          "connectJiraTitle": "Jira 연결",
-          "connectJiraDescription": "API 토큰 또는 PAT로 Jira Cloud 사이트나 자체 호스팅 인스턴스를 추가하세요.",
-          "manageJira": "키 관리",
-          "addJira": "Jira 액세스 추가",
-          "githubDescription": "GitHub 이슈를 탐색하고 해당 이슈에서 워크스페이스를 시작하세요.",
-          "gitlabDescription": "GitLab 이슈를 탐색하고 해당 이슈에서 워크스페이스를 시작하세요.",
-          "linearDescription": "Linear를 연결하고 에이전트 스킬을 설치한 다음 작업에 표시하세요.",
-          "jiraDescription": "Jira Cloud 또는 자체 호스팅 Jira를 연결하고 작업에 표시하세요.",
-          "setupTitle": "작업 관리 설정",
-          "setupDescription": "각 공급자의 연결과 표시 설정을 한곳에서 완료하세요. Linear에서는 에이전트가 이슈를 읽고 업데이트할 수 있도록 에이전트 스킬도 필요합니다. 공급자는 하나 이상 표시되어야 합니다.",
-          "incompleteBannerTitle": "표시 중인 일부 공급자에 설정이 필요합니다",
-          "incompleteBannerBody": "사용하지 않는 공급자를 숨기거나 카드를 펼쳐 단계를 완료하세요.",
-          "providersDescription": "각 카드에서 연결, 작업 표시 여부, Linear의 경우 스킬 설정까지 진행할 수 있습니다.",
-          "integrationsHint": "모든 공급자의 자격 증명은 다음에서도 관리할 수 있습니다:",
-          "integrationsLink": "연동",
-          "skillHint": ". Linear를 연결한 후 사용 예시는 설정 → Linear에서 확인할 수 있습니다.",
-          "incompleteBannerBodyWithLinear": "사용하지 않는 공급자를 숨기거나 카드를 펼쳐 단계를 완료하세요. Linear에는 API 액세스, 에이전트 스킬, 작업에 표시가 필요합니다.",
-          "30255b39dc": "작업 공급자"
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "현재 활성화되지 않은 창에 불투명도가 적용됩니다.",
@@ -11546,8 +10883,6 @@
             "ae13a0d340": "왼쪽 사이드바 상단에 자동화 버튼을 표시합니다.",
             "6b846424cc": "Linear",
             "2ee4810f38": "GitHub",
-            "0d5a74b606": "작업",
-            "9a248333c7": "왼쪽 사이드바 상단에 작업 버튼을 표시합니다.",
             "36e006efc1": "앱",
             "bed343b03e": "제목 표시줄",
             "c1bca1885a": "파일 탐색기",
@@ -11696,7 +11031,6 @@
             "20b33a61c8": "원격 호스트",
             "40c10c4deb": "Codex 사용량",
             "19aa904233": "앱 아이콘",
-            "9bc701a4d1": "작업 버튼 표시",
             "c29089716e": "Kimi 사용량",
             "96e32c1118": "MiniMax 사용량",
             "e8d2710689": "Muse 사용량",
@@ -12826,26 +12160,6 @@
             "893c8717f2": "SSH 구성에서 가져오기",
             "50416e3809": "연결 테스트",
             "004ef87a84": "SSH 대상 추가"
-          }
-        },
-        "tasks": {
-          "search": {
-            "58cda6f9c0": "숨기기",
-            "44083ae418": "표시",
-            "604d8e4089": "Atlassian",
-            "5430396e11": "Jira",
-            "412ec3c702": "Linear",
-            "11f001cdd4": "gitlab",
-            "c10ac2125e": "GitHub",
-            "3d81c26d78": "소스",
-            "cf0e3e0c2f": "공급자",
-            "2ec54bee51": "작업",
-            "providersDescription": "작업 공급자를 연결하고 Linear 에이전트 스킬을 설치한 다음 작업에 표시할 항목을 선택하세요.",
-            "setup": "설정",
-            "apiKey": "API 키",
-            "skill": "스킬",
-            "connect": "연결",
-            "12d2fdff3c": "작업 공급자"
           }
         },
         "terminal": {
@@ -14181,16 +13495,14 @@
           "addAccess": "액세스 추가",
           "setupSkillTitle": "2. 에이전트 스킬 설치",
           "setupSkillBody": "에이전트가 /karas-linear로 이슈를 분류하고 업데이트를 게시하며 PR 또는 MR을 연결합니다.",
-          "setupVisibleTitle": "3. 작업에 Linear 표시",
-          "setupVisibleBody": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다.",
           "setupTitle": "설정 체크리스트",
-          "setupBody": "작업과 에이전트의 전체 흐름에는 세 단계가 모두 필요합니다. 최초 설정은 작업 소스에서도 진행할 수 있습니다.",
+          "setupBody": "Linear를 연결하고 스킬을 설치하면 에이전트가 연결된 이슈를 업데이트할 수 있습니다.",
           "setupReady": "설정 완료",
           "setupProgress": "{{total}}개 중 {{done}}개 완료",
           "notesTitle": "알아두면 좋은 점",
           "notesIntro": "Linear를 연결하고 스킬을 설치한 후 참고할 내용입니다.",
           "noteLinkedTitle": "Linear 이슈에서 시작",
-          "noteLinkedBody": "작업에서 만든 워크트리는 이슈가 컨텍스트로 연결되어 있어 이슈 작업이 가장 원활합니다.",
+          "noteLinkedBody": "에이전트가 작업 맥락을 파악할 수 있도록 Linear 이슈를 작업 공간에 연결하세요.",
           "noteSlashTitle": "/karas-linear 언급",
           "noteSlashBody": "채팅에서 /karas-linear를 사용하거나 자연어로 요청하면 해당 턴에 에이전트가 스킬을 불러옵니다.",
           "noteKeysTitle": "키는 런타임별로 저장",
@@ -14198,44 +13510,7 @@
           "noteVisibilityTitle": "숨겨도 연결은 유지",
           "noteVisibilityBody": "작업 소스에서 Linear를 숨기면 선택기에서만 제거됩니다. 키나 스킬은 삭제되지 않습니다.",
           "setupChecking": "확인 중…",
-          "setupUnverified": "확인할 수 없습니다",
-          "c5cd02806b": "작업 소스"
-        },
-        "TaskSourceLinearSetup": {
-          "connectTitle": "Linear 연결",
-          "connectDescription": "Karas가 이슈를 탐색하고 이슈 컨텍스트로 워크스페이스를 열 수 있도록 개인 API 키를 추가하세요.",
-          "manageAccess": "키 관리",
-          "addAccess": "Linear 액세스 추가",
-          "connectedHint": "워크스페이스와 키는 활성 런타임에 저장됩니다. 언제든 액세스를 더 추가할 수 있습니다.",
-          "recheck": "연결 다시 확인",
-          "skillTitle": "Linear 에이전트 스킬 설치",
-          "skillDescription": "에이전트가 /karas-linear로 이슈 읽기, 업데이트 게시, 상태 변경, PR 또는 MR 첨부를 할 수 있게 합니다.",
-          "skillBlocked": "먼저 Linear를 연결한 다음 에이전트용 스킬을 설치하세요.",
-          "skillPanelTitle": "Linear 스킬",
-          "showDescription": "작업 소스 선택기와 사이드바 바로 가기에 Linear를 표시합니다."
-        },
-        "TaskSourceProviderCard": {
-          "statusChecking": "확인 중…",
-          "statusReady": "준비됨",
-          "statusConnectRequired": "연결 필요",
-          "statusSkillRequired": "스킬 필요",
-          "statusUnavailable": "상태를 확인할 수 없음",
-          "statusIncomplete": "설정 필요",
-          "collapseSetup": "{{provider}} 설정 단계 축소",
-          "expandSetup": "{{provider}} 설정 단계 표시",
-          "statusUnverified": "확인할 수 없습니다",
-          "d2d9e9707b": "작업에서 숨김"
-        },
-        "TaskSourceShowInTasksStep": {
-          "shown": "표시 중",
-          "show": "표시",
-          "hide": "숨기기",
-          "hideProviderAction": "작업에서 {{provider}} 숨기기",
-          "showProviderAction": "작업에 {{provider}} 표시",
-          "lastProviderAction": "작업에 표시된 공급자는 {{provider}}입니다. 공급자는 하나 이상 표시되어야 합니다.",
-          "lastProviderHint": "작업에는 공급자가 하나 이상 표시되어야 합니다.",
-          "description": "이 공급자를 작업 소스 선택기와 사이드바 바로 가기에 표시합니다.",
-          "8f0bb9edf3": "작업에 표시"
+          "setupUnverified": "확인할 수 없습니다"
         },
         "RuntimeHostAccessForm": {
           "namePlaceholder": "Linux 워크스테이션",
@@ -14314,10 +13589,10 @@
           "mdmManaged": "조직 정책에 따라 이 기기에서 로그인해야 합니다."
         },
         "automations": {
-          "title": "자동화",
-          "description": "에이전트 작업을 예약하고 사이드바에 자동화 표시 여부를 선택합니다.",
-          "showButtonDescription": "사이드바에 자동화 바로 가기를 표시합니다.",
-          "howItWorksTitle": "자동화 작동 방식",
+          "title": "트리거",
+          "description": "에이전트 작업을 예약하고 사이드바에 트리거를 표시할지 선택합니다.",
+          "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
+          "howItWorksTitle": "How Triggers work",
           "howItWorksDescription": "에이전트 작업을 한 번만 예약하면 Karas가 각 실행을 생성하고 결과를 한곳에 모아 관리합니다.",
           "defineStepTitle": "작업 설명",
           "defineStepDescription": "프로젝트, 에이전트, 프롬프트 및 일정을 선택합니다.",
@@ -14330,8 +13605,8 @@
           "keywordSchedule": "일정",
           "keywordAgent": "에이전트",
           "keywordRuns": "실행",
-          "d92f253d2d": "자동화 버튼 표시",
-          "9cb6e73d53": "자동화 열기"
+          "d92f253d2d": "Show Triggers button",
+          "9cb6e73d53": "Open Triggers"
         },
         "QuickCommandsList": {
           "noSearchMatches": "이 검색과 일치하는 명령이 없습니다."
@@ -14466,7 +13741,7 @@
           "keywordLink": "링크",
           "keywordUnlisted": "비공개",
           "keywordRevoke": "무효화",
-          "ca754fefa1": "스킬 공유",
+          "ca754fefa1": "스킬",
           "57e360b791": "스킬에서 관리",
           "c07ba8ab0b": "스킬 열기"
         },
@@ -18111,14 +17386,6 @@
             "d1a7f15876": "AI로 커밋 메시지 생성",
             "cd8a3a39d7": "커밋 3개 앞섬"
           },
-          "TasksAnimatedVisual": {
-            "b68c92fbdc": "워크스페이스 시작",
-            "4331c4d0f8": "열기",
-            "b13375617e": "워크트리 선택기가 이름을 자릅니다.",
-            "fe47c9c9e8": "워크스페이스 준비",
-            "61ffda7601": "워크스페이스 만드는 중",
-            "readingIssue": "이슈 #{{number}} 읽는 중…"
-          },
           "WorkbenchAnimatedVisual": {
             "633a91e358": "생각 중…",
             "932c4b3a97": ">",
@@ -19561,16 +18828,6 @@
               "step": {
                 "copy": {
                   "workspace": {
-                    "board": {
-                      "plan": {
-                        "title": "보드에서 작업 계획하기",
-                        "body": "프로젝트별이 아니라 상태별로 워크스페이스를 보고 싶을 때 보드를 사용하세요."
-                      },
-                      "lanes": {
-                        "title": "레인을 따라 작업 옮기기",
-                        "body": "상태가 바뀌면 워크스페이스를 레인 사이로 끌어다 놓으세요."
-                      }
-                    },
                     "creation": {
                       "project": {
                         "title": "프로젝트 선택",
@@ -19616,20 +18873,6 @@
                         "action": "웹 스토어 열기",
                         "secondaryAction": "확인"
                       }
-                    }
-                  },
-                  "tasks": {
-                    "source": {
-                      "title": "작업 소스 선택",
-                      "body": "페이지를 이동하지 않고 연결된 공급자와 프로젝트 필터를 전환하세요."
-                    },
-                    "filter": {
-                      "title": "필요한 작업만 필터링하기",
-                      "body": "사전 설정과 검색으로 이슈, 리뷰, MR, 작업의 범위를 좁히세요."
-                    },
-                    "start": {
-                      "title": "작업 항목에서 시작하기",
-                      "body": "작업, 이슈, 리뷰, MR에서 시작 또는 열기를 눌러 해당 컨텍스트를 워크스페이스로 가져오세요."
                     }
                   },
                   "floating": {
@@ -20838,83 +20081,18 @@
         "project": {
           "source": {
             "combobox": {
-              "noProjects": "프로젝트 없음",
-              "allProjects": "모든 프로젝트",
-              "searchProjects": "프로젝트 검색...",
-              "noMatches": "검색과 일치하는 프로젝트가 없습니다.",
-              "chooseSource": "작업 소스 선택",
               "hostCount_other": "호스트 {{count}}개",
               "hostCount_one": "호스트 {{count}}개",
               "hostCount": "호스트 {{value0}}개"
             }
           }
-        },
-        "page": {
-          "hooks": {
-            "use": {
-              "task": {
-                "page": {
-                  "jira": {
-                    "create": {
-                      "dialog": {
-                        "jiraRequiredFieldsLoadFailed": "필수 Jira 필드를 로드하지 못했습니다."
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
         }
       },
-      "taskPageEmptyState": {
-        "noProjectSourcesTitle": "선택한 프로젝트 소스 없음",
-        "noProjectSourcesDescription": "Karas가 어느 호스트/계정에서 작업을 가져올지 알 수 있도록 프로젝트 소스를 하나 이상 선택하세요.",
-        "noMatchingGitHubWorkTitle": "일치하는 GitHub 작업 없음",
-        "changeQueryDescription": "쿼리를 변경하거나 지우세요.",
-        "noGitLabIssuesTitle": "GitLab 이슈 없음",
-        "noGitLabIssuesDescription": "이 필터와 일치하는 GitLab 이슈가 없습니다.",
-        "noGitLabMrsTitle": "GitLab MR 없음",
-        "noGitLabMrsDescription": "이 필터와 일치하는 GitLab MR이 없습니다.",
-        "noGitLabWorkTitle": "GitLab 작업 없음",
-        "noGitLabWorkDescription": "이 필터와 일치하는 GitLab 작업이 없습니다."
-      },
       "taskSourceContextSummary": {
-        "sourceUnavailable": "{{value0}} 소스를 사용할 수 없음: {{value1}}",
-        "someSourceHostsUnavailable": "일부 {{value0}} 소스 호스트를 사용할 수 없음: {{value1}}",
-        "reconnectOrUpdateTitle": "이 소스를 불러오려면 {{value0}}을(를) 다시 연결하거나 업데이트하세요.",
         "providerSourceTitle": "{{provider}} 소스",
         "hostTitle": "호스트: {{hosts}}",
         "accountTitle": "계정: {{accounts}}",
-        "sourceTitle": "소스: {{source}}",
-        "sourceHostCount_other": "소스 호스트 {{count}}개",
-        "noHost": "호스트 없음",
-        "projectCount_other": "프로젝트 {{count}}개",
-        "selectedProject": "선택한 프로젝트",
-        "selectedProjectCount_other": "선택한 프로젝트 {{count}}개",
-        "currentAccount": "현재 계정",
-        "statusCheckingCapabilities": "서버 기능 확인 중",
-        "statusServerUpdateForTaskSources": "작업 소스에 서버 업데이트 필요",
-        "statusProviderAuthNeeded": "공급자 인증 필요",
-        "statusSourceToolUnavailable": "소스 도구 사용 불가",
-        "statusProviderUnsupported": "이 호스트에서 공급자 미지원",
-        "statusServerUpdateNeeded": "서버 업데이트 필요",
-        "unavailableCount_other": "{{count}}개 사용 불가",
-        "statusConnected": "연결됨",
-        "statusAuthNeeded": "인증 필요",
-        "statusConnecting": "연결 중",
-        "statusConnectionIssue": "연결 문제",
-        "statusDisconnected": "연결 끊김",
-        "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "가용성: {{hosts}}",
-        "projectCount_one": "프로젝트 {{count}}개",
-        "selectedProjectCount_one": "선택한 프로젝트 {{count}}개",
-        "sourceHostCount_one": "소스 호스트 {{count}}개",
-        "unavailableCount_one": "{{count}}개 사용 불가",
-        "statusProvisioning": "프로비저닝 중",
-        "statusSuspended": "일시 중지됨",
-        "statusWaking": "깨우는 중",
-        "statusAsleep": "절전 중"
+        "sourceTitle": "소스: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} 두 번 누르기"
@@ -20935,29 +20113,6 @@
             }
           }
         }
-      },
-      "linear-issue-attribute-filter-dropdowns": {
-        "removeFilter": "{{value0}} 필터 제거",
-        "teamRequired": "이 워크스페이스의 상태, 담당자, 라벨을 로드하려면 팀을 선택하세요.",
-        "allWorkspacesTitle": "워크스페이스 선택",
-        "allWorkspacesBody": "상태, 담당자, 라벨 필터는 단일 Linear 워크스페이스의 ID를 사용합니다. 해당 속성으로 필터링할 워크스페이스 하나를 선택하세요.",
-        "clearAll": "모든 필터 지우기",
-        "partialCoverage": "부분 연결",
-        "partialCoverageTitle": "일부 팀은 이 필터에서 제외될 수 있습니다. 자세한 내용을 보려면 필터를 여세요."
-      },
-      "linear-issue-attribute-filter-sections": {
-        "status": "상태",
-        "priority": "우선순위",
-        "assignee": "담당자",
-        "labels": "라벨",
-        "countSelected": "{{count}}개 선택됨",
-        "selected": "선택됨",
-        "searchPriority": "우선순위 필터…",
-        "searchStatus": "상태 필터…",
-        "searchLabels": "라벨 필터…",
-        "searchAssignee": "담당자 필터…",
-        "back": "뒤로",
-        "partialCoverageMarker": "· 부분적"
       },
       "browser-pane": {
         "markup": {
@@ -21027,9 +20182,7 @@
         "failingChip": "{{value0}} 실패",
         "pendingChip": "{{value0}} 보류 중",
         "needsActionChip": "{{value0}}개 조치 필요",
-        "unresolvedChip": "{{value0}}개 미해결",
-        "noChecks": "체크를 찾을 수 없음",
-        "passingSummary": "{{value0}}/{{value1}}개 체크 통과"
+        "unresolvedChip": "{{value0}}개 미해결"
       },
       "artifacts": {
         "ArtifactsPage": {
@@ -21192,12 +20345,6 @@
         "activityMonitorCount_one": "백그라운드 작업 {{count}}개 모니터링 중",
         "activitySubagentCount_one": "서브에이전트 {{count}}개 실행 중"
       },
-      "linear-issue-attribute-filter-coverage-notice": {
-        "statusPartialTeamCoverage": "{{value1}} 팀 상태 중 {{value0}} 필터링 중 - 나머지 팀의 이슈는 포함되지 않습니다.",
-        "labelsPartialTeamCoverage": "{{value1}} 팀 라벨 중 {{value0}} 필터링 중 — 나머지 팀의 이슈는 포함되지 않습니다.",
-        "statusAtIdLimit": "이것이 수행할 수 있는 최대 필터링: {{value0}} 팀 상태. 제외된 과거에 선택된 행입니다.",
-        "labelsAtIdLimit": "이것이 수행할 수 있는 최대 필터링: {{value0}} 팀 라벨. 제외된 과거에 선택된 행입니다."
-      },
       "WorktreeBaseFallbackDialog": {
         "title": "로컬 기준으로 생성된 워크스페이스",
         "description": "원격 추적 참조 \"{{value0}}\"을 사용할 수 없으므로 Karas는 대신 로컬 \"{{value1}}\"을 사용했습니다. 이 워크스페이스에는 최신 원격 변경사항이 포함되지 않을 수 있습니다.",
@@ -21325,23 +20472,6 @@
           }
         }
       },
-      "TaskPageJiraSavedFilters": {
-        "6c381858a1": "저장된 필터",
-        "d14121662d": "아직 저장된 필터가 없습니다.",
-        "af0dd8c528": "{{value0}} 편집",
-        "bae9bd87bf": "최대 {{value0}}개의 필터를 저장할 수 있습니다.",
-        "85506127a5": "현재 필터 저장",
-        "7aef259c28": "Jira 필터 편집",
-        "4f0e55d2e5": "Jira 필터 저장",
-        "466c1b12ce": "빠른 액세스를 위해 이 JQL 쿼리에 이름을 지정합니다.",
-        "e4c2f52972": "이름",
-        "0ab71bb840": "이 이름을 가진 저장된 필터가 이미 존재합니다.",
-        "42ce360813": "JQL",
-        "7b21c59a26": "필터 삭제",
-        "a62f9db53d": "취소",
-        "c77189bc0c": "필터 업데이트",
-        "19af906d12": "필터 저장"
-      },
       "OrcaSignInProgress": {
         "waiting": "브라우저에서 로그인을 기다리는 중",
         "copyLink": "로그인 링크 복사",
@@ -21378,9 +20508,6 @@
         "unconfirmed": "확인할 수 없음",
         "permission": "주의 필요"
       },
-      "issueComments": {
-        "you": "나"
-      },
       "ZoomOverlay": {
         "uiZoom": "UI 확대/축소",
         "editorZoom": "편집기 확대/축소",
@@ -21410,27 +20537,6 @@
         "allChecksPassing": "모든 체크 통과",
         "checksPassingOfTotal_one": "체크 {{count}}개 중 {{passing}}개 통과",
         "checksPassingOfTotal_other": "체크 {{count}}개 중 {{passing}}개 통과"
-      },
-      "taskPageJiraBoard": {
-        "changeStatusFailed": "상태를 변경하지 못했습니다."
-      },
-      "jiraIssue": {
-        "loadStatusChangesFailed": "상태 변경 내역을 불러오지 못했습니다.",
-        "loadCommentsFailed": "댓글을 불러오지 못했습니다."
-      },
-      "taskPageJiraLinkedIssues": {
-        "someIssuesFailed": "워크스페이스에 연결된 일부 Jira 이슈를 불러올 수 없습니다. 새로고침하여 다시 시도하세요."
-      },
-      "taskPageJiraLoadState": {
-        "failedToLoadIssues": "Jira 이슈를 불러오지 못했습니다.",
-        "authFailed": "Jira 인증에 실패했습니다. 설정에서 Jira를 다시 연결한 후 다시 시도하세요.",
-        "accessDenied": "Jira에서 이 이슈 검색에 대한 접근을 거부했습니다. 프로젝트 권한을 확인하거나 다른 JQL 쿼리를 사용해 보세요.",
-        "rateLimited": "이 이슈 검색이 Jira 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.",
-        "serverError": "이슈를 불러오는 중 Jira 서버 오류가 발생했습니다. 잠시 후 다시 시도하세요.",
-        "jqlFailed": "Jira에서 이 JQL 쿼리를 실행할 수 없습니다. 구문을 확인하고 다시 시도하세요.",
-        "unreachable": "Jira에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.",
-        "loadFailed": "Jira 이슈를 불러올 수 없습니다. 잠시 후 다시 시도하세요.",
-        "errorWithCode": "오류 {{code}}: {{summary}}"
       },
       "cmdJ": {
         "quickActionUnavailable": {
@@ -21507,14 +20613,6 @@
         "setting-global-off": "에이전트 설정에서 폴더 신뢰가 꺼져 있으므로 에이전트가 항상 확인을 요청합니다.",
         "keyword-trust": "신뢰",
         "keyword-hooks": "훅"
-      },
-      "task-page": {
-        "checksPill": {
-          "pipelinePassed": "파이프라인 통과",
-          "pipelineFailed": "파이프라인 실패",
-          "pipelinePending": "파이프라인 대기 중",
-          "pipelineUnresolved": "파이프라인 미확정"
-        }
       },
       "NewWorkspaceComposerFooter": {
         "create": "생성"
@@ -21837,7 +20935,7 @@
       "integrations": {
         "capabilities": {
           "startWorkspaceFromIssue": "GitHub 이슈나 PR에서 제목과 컨텍스트가 미리 채워진 워크스페이스를 시작합니다",
-          "browseIssues": "Karas를 떠나지 않고 작업 화면에서 GitHub 이슈와 PR을 탐색합니다",
+          "browseIssues": "Search GitHub issues and pull requests in Karas",
           "reviewStatus": "모든 워크트리에서 이슈 상태, 리뷰 상태 및 CI 체크를 확인합니다",
           "managePullRequests": "Karas를 떠나지 않고 PR을 읽고, 댓글을 달고, 병합합니다"
         }
@@ -24476,12 +23574,6 @@
         "clipboardUnpastable": "복사한 파일을 붙여넣을 수 없습니다. 터미널로 끌어다 놓아 보세요."
       }
     },
-    "jiraUserPicker": {
-      "select": "{{value0}}을(를) 선택하세요",
-      "search": "사용자 검색",
-      "empty": "사용자를 찾을 수 없습니다.",
-      "useKnownId": "알고 있는 사용자 ID \"{{value0}}\" 사용"
-    },
     "status": {
       "bar": {
         "workspaceSpace": {
@@ -25272,11 +24364,6 @@
     "agentChildRow": {
       "ended": "종료됨"
     },
-    "jiraIssueAssigneeField": {
-      "label": "담당자",
-      "automatic": "자동",
-      "assignToMe": "나에게 할당 ({{name}})"
-    },
     "markdown-callout": {
       "note": "참고",
       "tip": "팁",
@@ -25292,13 +24379,9 @@
       "runTerminalUnavailable": "실행 터미널을 사용할 수 없습니다."
     },
     "jiraIssueTitleField": {
-      "generate": "설명에서 제목 생성",
-      "stop": "제목 생성 중지",
       "canceled": "생성이 취소되었습니다.",
       "webUnavailable": "웹 클라이언트에서는 Jira 제목 생성을 사용할 수 없습니다.",
-      "hostUpdateRequired": "Jira 제목을 생성하려면 더 새로운 Karas 서버가 필요합니다. Jira 연결의 호스트를 업데이트한 후 다시 시도하세요.",
-      "generating": "제목 생성 중입니다. 중지하려면 클릭하세요.",
-      "failed": "설명에서 요약을 생성하지 못했습니다."
+      "hostUpdateRequired": "Jira 제목을 생성하려면 더 새로운 Karas 서버가 필요합니다. Jira 연결의 호스트를 업데이트한 후 다시 시도하세요."
     },
     "agentCombobox": {
       "clearSelection": "에이전트 선택 지우기",
@@ -25325,9 +24408,6 @@
         "localSource": "로컬 설정"
       }
     },
-    "JiraIssueWorkspace": {
-      "pendingChange": "다른 이슈 변경이 진행 중입니다."
-    },
     "jiraProjectPicker": {
       "search": "Jira 프로젝트 검색",
       "empty": "프로젝트를 찾을 수 없습니다.",
@@ -25338,7 +24418,7 @@
       "saveFailed": "기본 Jira 프로젝트를 저장하지 못했습니다.",
       "runtimeUpdate": "기본 Jira 프로젝트를 저장하려면 이 런타임을 업데이트하세요.",
       "title": "기본 Jira 프로젝트",
-      "description": "Jira 이슈 선택기와 작업 목록을 이 프로젝트로 기본 설정합니다. 워크트리마다 변경할 수 있습니다.",
+      "description": "Default the Jira issue picker to this project. You can change it for each worktree.",
       "none": "기본 프로젝트 없음",
       "connect": "프로젝트를 선택하려면 연동에서 Jira를 연결하세요.",
       "keywordJira": "Jira",
@@ -27562,7 +26642,6 @@
     }
   },
   "common": {
-    "new": "새로 만들기",
     "search": "검색",
     "retry": "다시 시도",
     "cancel": "취소",
@@ -28662,100 +27741,11 @@
     }
   },
   "jira": {
-    "savedFilters": {
-      "retry": "다시 시도",
-      "find": "저장된 필터 검색",
-      "noMatch": "일치하는 필터가 없습니다.",
-      "loadFailed": "저장된 Jira 필터를 불러올 수 없습니다.",
-      "saveFailed": "Jira 필터를 저장할 수 없습니다."
-    },
-    "statusFilters": {
-      "loadFailed": "Jira 상태 필터를 불러올 수 없습니다.",
-      "saveFailed": "Jira 상태 필터를 저장할 수 없습니다.",
-      "unavailable": "이 보기에 사용할 수 있는 상태가 아직 없습니다.",
-      "manualQuery": "상태 필터는 사전 설정 보기에 적용됩니다. 사용하려면 검색을 지우세요.",
-      "favouriteActive": "상태 필터를 사용하려면 Jira 즐겨찾기를 해제하거나 사전 설정 보기를 선택하세요.",
-      "label": "상태별로 Jira 이슈 필터링",
-      "clear": "상태 지우기",
-      "jql": "상태 필터 JQL",
-      "editJql": "JQL로 편집",
-      "catalogHint": "상태는 불러온 이슈에서 가져옵니다. 이 보기에서 다른 상태를 찾으려면 선택을 지우세요."
-    },
     "connect": {
       "scopedTokenGuide": "범위가 지정된 토큰에는 read:jira-work, write:jira-work, read:jira-user가 필요합니다. Bearer 인증을 사용하려면 이메일을 비워 두세요.",
       "oldHostGuide": "이 원격 런타임에는 이메일과 범위가 지정되지 않은 API 토큰이 필요합니다. 범위가 지정된 토큰을 사용하려면 원격 런타임을 업데이트하세요.",
       "scopedDescription": "Jira Cloud 사이트 URL과 API 토큰으로 이슈를 찾아보세요. 범위가 지정된 토큰은 이메일을 생략할 수 있습니다.",
       "optionalEmail": "Atlassian 이메일(범위가 지정된 토큰은 선택 사항)"
-    },
-    "workspace": {
-      "startAnother": "새 워크스페이스 시작",
-      "empty": "Jira 이슈를 워크스페이스에 연결하거나 다른 보기를 선택하세요.",
-      "openFailed": "이 Jira 이슈에 연결된 워크스페이스를 열 수 없습니다.",
-      "mode": "워크스페이스 있음",
-      "search": "연결된 이슈 검색",
-      "linkedCount_one": "{{key}}에 연결된 워크스페이스 {{count}}개",
-      "linkedCount_other": "워크스페이스 {{count}}개가 {{key}}에 연결됨"
-    },
-    "prompt": {
-      "dialogTitle": "템플릿에서 프롬프트 복사",
-      "template": "템플릿",
-      "custom": "사용자 지정 템플릿",
-      "templateText": "템플릿 텍스트",
-      "variables": "이슈 컨텍스트에는 $jira-issue를, 추가 지침에는 $other-prompt를 사용하세요. 이 기기에 저장됩니다.",
-      "other": "추가 지침(선택 사항)",
-      "preview": "미리보기",
-      "implementation": "구현 시작",
-      "bug": "버그 조사",
-      "testPlan": "테스트 계획 작성",
-      "prSummary": "PR 요약 초안 작성"
-    },
-    "copy": {
-      "context": "{{key}}의 컨텍스트 복사",
-      "actions": "이슈 컨텍스트 복사"
-    },
-    "transitions": {
-      "changeStatus": "상태 변경: {{status}}",
-      "loadError": "상태 변경을 로드하지 못했습니다.",
-      "retry": "다시 시도",
-      "loading": "상태 변경 로드 중…",
-      "completeInJira": "Jira에서 “{{name}}” 완료",
-      "unsupported": "Jira에는 Karas가 아직 수집할 수 없는 필드가 필요합니다: {{fields}}.",
-      "chooseResolution": "해결 방법 선택",
-      "comment": "댓글",
-      "back": "뒤로",
-      "apply": "상태 변경",
-      "empty": "사용 가능한 상태 변경이 없습니다."
-    },
-    "board": {
-      "currentSprint": "현재 스프린트",
-      "viewMode": "Jira 보기",
-      "list": "목록",
-      "board": "보드",
-      "moveIssue": "{{key}} 이동",
-      "moveTitle": "{{key}}을(를) {{column}}(으)로 이동",
-      "moveDescription": "Jira는 사용 가능한 상태 변경과 해당 변경에 필요한 필드를 제어합니다.",
-      "chooseTransition": "상태 변경을 선택하세요:",
-      "cancel": "취소",
-      "noTransition": "{{key}}에 대해 {{column}}(으)로 가는 상태 변경을 사용할 수 없습니다.",
-      "queryTooLong": "Jira 쿼리가 너무 깁니다. 쿼리를 줄이거나 필터를 지우세요.",
-      "reorderColumn": "{{column}} 순서 변경",
-      "reorderColumnHint": "이 레인의 이슈: {{count}}개. 왼쪽 및 오른쪽 화살표 키로 이동할 수 있습니다."
-    },
-    "favourites": {
-      "activeLabel": "Jira 즐겨찾기: {{name}}",
-      "applyFailed": "Jira 즐겨찾기를 적용할 수 없습니다.",
-      "chooseSite": "즐겨찾기를 사용할 연결된 Jira 사이트를 하나 선택하세요.",
-      "clear": "Jira 즐겨찾기 지우기",
-      "clearFailed": "저장된 필터를 지우지 못했습니다. 불러오기나 저장이 끝난 후 다시 시도하세요.",
-      "empty": "Jira 즐겨찾기를 찾을 수 없습니다.",
-      "find": "Jira 즐겨찾기 검색",
-      "label": "Jira 즐겨찾기",
-      "loadFailed": "Jira 즐겨찾기를 불러올 수 없습니다.",
-      "loading": "즐겨찾기 불러오는 중…",
-      "refresh": "새로고침",
-      "siteMismatch": "즐겨찾기의 Jira 사이트에서 프로젝트를 선택하거나 프로젝트 필터를 지우세요.",
-      "truncated": "일부 즐겨찾기를 표시할 수 없습니다. Jira에서 즐겨찾기를 관리하여 목록을 좁히세요.",
-      "unsupported": "즐겨찾기를 사용하려면 Jira 호스트를 업데이트하세요."
     }
   },
   "updates": {
@@ -29157,7 +28147,6 @@
       "2f207aa199": "단어 줄 바꿈 전환",
       "e316152321": "설정 열기",
       "8a1982d598": "강제 새로고침",
-      "81bcb6ec24": "작업 열기",
       "67ce6cf5a0": "브라우저 페이지 새로고침",
       "23350d5072": "페이지 요소 가져오기",
       "1d1d2ec47b": "파일로 이동",
@@ -29174,7 +28163,6 @@
       "2b20f1f14a": "축소",
       "128cce6e6d": "제목 설정…",
       "e9da9f872a": "리뷰 노트를 에이전트에 보내기",
-      "1524825c2c": "워크스페이스 보드 전환",
       "d286d1ab85": "창 제목 지우기",
       "botItemBack": "항목으로 돌아가기",
       "botItemPrevious": "이전 항목",
@@ -29576,32 +28564,15 @@
     "linear": {
       "updateAccess": "액세스 업데이트",
       "addAccess": "Linear 액세스 추가",
-      "fetchMore": "더 불러오기",
       "connectionFailed": "연결 실패",
-      "listLabel": "Linear 목록",
-      "projectNotFound": "프로젝트를 찾을 수 없습니다.",
       "issuesLoadFailed": "Linear 이슈를 불러오지 못했습니다.",
       "apiKeyHint": "Karas에서 사용할 Linear 워크스페이스의 개인 API 키를 붙여넣으세요. 이미 연결된 워크스페이스라면 저장된 키가 교체됩니다.",
       "remoteKeyStorage": "이 키는 활성 원격 런타임에 저장됩니다.",
       "localKeyStorage": "로컬 런타임 키는 이 기기에 저장되며, 사용 가능한 경우 Electron 암호화 저장소를 사용합니다.",
-      "commentsLoadFailed": "댓글을 불러오지 못했습니다.",
       "updateWorkspaceAccess": "{{workspace}}의 Linear 액세스 업데이트",
       "workspaceApiKeyHint": "{{workspace}}의 개인 API 키를 붙여넣으세요. 이미 연결된 워크스페이스라면 저장된 키가 교체됩니다.",
       "connect": "연결",
-      "descriptionUpdateFailed": "설명을 업데이트하지 못했습니다.",
       "titleUpdateFailed": "제목을 업데이트하지 못했습니다.",
-      "truncated": {
-        "issues_one": "처음 {{count}}개의 이슈를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "issues_other": "처음 {{count}}개의 이슈를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projectIssues_one": "프로젝트의 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projectIssues_other": "프로젝트의 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projects_one": "처음 {{count}}개의 프로젝트를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projects_other": "처음 {{count}}개의 프로젝트를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "viewIssues_one": "보기에 포함된 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "viewIssues_other": "보기에 포함된 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "views_one": "처음 {{count}}개의 보기를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "views_other": "처음 {{count}}개의 보기를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요."
-      },
       "hostKeyStorage": "이 키는 {{host}}에 저장되어 있습니다."
     },
     "jira": {
@@ -30293,10 +29264,6 @@
         "title": "워크스페이스",
         "lede": "Karas는 각 작업에 독립된 워크스페이스를 마련해 에이전트가 병렬로 작업할 수 있게 합니다."
       },
-      "tasks": {
-        "title": "작업",
-        "lede": "GitHub나 Linear에서 바로 작업을 시작하세요."
-      },
       "agents": {
         "title": "에이전트",
         "lede": "여러 에이전트를 동시에 실행하고 진행 상황을 추적하며, 필요할 때 자동화로 Karas를 제어하세요."
@@ -30357,9 +29324,6 @@
       },
       "tile02": {
         "title": "Ghostty급 터미널"
-      },
-      "tile03": {
-        "title": "GitHub 및 Linear 네이티브 통합"
       },
       "tile04": {
         "title": "지원되는 CLI 에이전트"
@@ -32922,7 +31886,6 @@
         "confirm": "키 교체",
         "stopCancels_one": "유출된 키용입니다. 이 키로 허용되어 대기 중인 호출 {{count}}건이 취소됩니다."
       },
-      "resume": "재개",
       "pause": "일시 중지",
       "delete": {
         "open": "웹훅 삭제…",
@@ -33042,7 +32005,9 @@
       "pausedSignedOut": "{{hooks}} · 로그아웃되어 일시 중지됨",
       "copied": "복사됨",
       "hookCount_one": "훅 {{count}}개",
-      "startsAutomation": "“{{automation}}” · {{results}}"
+      "startsAutomation": "“{{automation}}” · {{results}}",
+      "automationSwitch": "Automation · {{name}}",
+      "changePending": "Waiting for the cloud to confirm the webhook change."
     },
     "upNext": {
       "looked": "{{time}}에 둘러봄",
@@ -34671,7 +33636,9 @@
       "t0f9f5503": "GitHub의 공식 VS Code 테마: Light Default, Dark Default, Dark Dimmed 및 고대비 변형.",
       "t0b4f7e19": "VS Code 기본 색 테마의 비공식 포팅 버전: Dark Modern, Light Modern, Dark+, Light+.",
       "tc86eed7d": "일회용 Multipass 워크스페이스를 위한 검토된 기본 수명 주기."
-    }
+    },
+    "enableFailed": "Couldn’t enable {{name}}.",
+    "disableFailed": "Couldn’t disable {{name}}."
   },
   "checks": {
     "gitlabAllowedFailure": "실패 허용",
@@ -35089,7 +34056,7 @@
     "statusAllFull": "모든 상태",
     "search": "활동 검색",
     "searchPlaceholder": "활동 필터링…",
-    "clearSearch": "검색 지우기",
+    "clearSearch": "Clear search",
     "filterByStatusActive": "필터: {{status}}"
   },
   "queueBatch": {

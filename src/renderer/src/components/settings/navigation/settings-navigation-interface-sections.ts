@@ -30,8 +30,7 @@ export function buildInterfaceSettingsSections(
     showWorkspaceCardLayout,
     showPluginIconTheme,
     worktreeCardStyleInSettings,
-    floatingWorkspaceShortcutsActive,
-    workspaceBoardAvailable = true
+    floatingWorkspaceShortcutsActive
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -42,12 +41,11 @@ export function buildInterfaceSettingsSections(
       title: t('auto.hooks.useSettingsNavigationMetadata.93d88d20bf', 'Appearance'),
       description: t(
         'auto.hooks.useSettingsNavigationMetadata.b11a5a48a2',
-        'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
+        'Language, theme, fonts, window material, sidebars, and status bar.'
       ),
       icon: Palette,
       searchEntries: [
         ...getAppearancePaneSearchEntries({
-          showDesktopThemeImports: showDesktopOnlySettings,
           showSystemTray: showDesktopOnlySettings && !isMac,
           showMenuBarIcon: showDesktopOnlySettings && isMac,
           showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
@@ -79,7 +77,7 @@ export function buildInterfaceSettingsSections(
             ]
           : [])
       ],
-      group: 'interface'
+      group: 'conversation'
     },
     {
       id: 'input',
@@ -90,7 +88,7 @@ export function buildInterfaceSettingsSections(
       ),
       icon: TextCursorInput,
       searchEntries: getInputPaneSearchEntries(),
-      group: 'interface'
+      group: 'conversation'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -119,8 +117,7 @@ export function buildInterfaceSettingsSections(
       searchEntries: getShortcutsPaneSearchEntries({
         includeManagedBrowser: managedBrowserCreationEnabled,
         includeMobileEmulator: mobileEmulatorCreationEnabled,
-        includeFloatingWorkspace: floatingWorkspaceShortcutsActive,
-        includeWorkspaceBoard: workspaceBoardAvailable
+        includeFloatingWorkspace: floatingWorkspaceShortcutsActive
       }),
       group: 'interface'
     },
@@ -133,7 +130,7 @@ export function buildInterfaceSettingsSections(
       ),
       icon: BarChart3,
       searchEntries: getStatsPaneSearchEntries(),
-      group: 'interface'
+      group: 'advanced'
     }
   ]
 }

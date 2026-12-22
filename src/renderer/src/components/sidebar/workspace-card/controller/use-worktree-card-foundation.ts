@@ -26,7 +26,6 @@ export function useWorktreeCardFoundation({
   // Static store actions never trigger re-renders; read once without registering 12 per-card subscriptions.
   const {
     openModal,
-    openTaskPage,
     openAutomationsPage,
     setPendingAutomationRunNavigation,
     updateWorktreeMeta,
@@ -177,7 +176,6 @@ export function useWorktreeCardFoundation({
 
   return {
     openModal,
-    openTaskPage,
     updateWorktreeMeta,
     setWorkspaceUnreadByUser,
     deleteFolderWorkspace,

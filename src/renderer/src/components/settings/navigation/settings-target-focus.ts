@@ -13,6 +13,9 @@ export function firstVisibleSettingsControl(sectionId: string): HTMLElement | nu
   if (!section || section.getClientRects().length === 0) {
     return null
   }
+  if (section.matches(FOCUSABLE_SELECTOR)) {
+    return section
+  }
   for (const control of section.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)) {
     if (control.getClientRects().length > 0) {
       return control

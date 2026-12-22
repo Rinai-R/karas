@@ -1,6 +1,15 @@
 import { useState } from 'react'
 import { Collapsible } from '../../ui/collapsible'
-import { IntegrationRowOpen } from '../../integrations/presentation/integration-card-shell'
+import { IntegrationRow } from '../../integrations/presentation/integration-card-shell'
+import { Switch } from '../../ui/switch'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  TASK_PROVIDERS,
+  normalizeVisibleTaskProviders,
+  resolveVisibleTaskProvider,
+  type TaskProvider
+} from '../../../../../shared/work-items/task-providers'
 import { useSettingsTargetReveal } from '../section-layout/settings-target-highlight'
 import {
   AzureDevOpsIntegrationCard,
@@ -18,7 +27,7 @@ import { usePickedPreflightCardStatuses } from '../../integrations/source-contro
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
+import { INTEGRATION_SETTING_TARGET_IDS, issueSearchTargetId } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
@@ -28,15 +37,18 @@ function ProviderRow({
   id,
   expanded,
   setExpanded,
+  searchControl,
   children
 }: {
   expanded: string | null
+  searchControl: (provider: TaskProvider, name: string) => React.ReactNode
   setExpanded: (id: string | null) => void
   id: string
   children: React.ReactNode
 }): React.JSX.Element {
   const reveal = useSettingsTargetReveal<HTMLDivElement>(() => setExpanded(id))
   const open = expanded === id
+  const provider = TASK_PROVIDERS.find((key) => INTEGRATION_SETTING_TARGET_IDS[key] === id)
   return (
     <Collapsible
       ref={reveal}
@@ -45,7 +57,11 @@ function ProviderRow({
       onOpenChange={(next) => setExpanded(next ? id : null)}
       className="scroll-mt-6 @container"
     >
-      <IntegrationRowOpen value={open}>{children}</IntegrationRowOpen>
+      <IntegrationRow
+        value={{ open, control: provider ? (name) => searchControl(provider, name) : undefined }}
+      >
+        {children}
+      </IntegrationRow>
     </Collapsible>
   )
 }
@@ -91,8 +107,60 @@ export function IntegrationsPane({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const [expanded, setExpanded] = useState<string | null>(null)
-  const directory = { expanded, setExpanded }
   const t = useTranslate()
+  const configured = useAppStoreKey('settings', (settings) => settings?.visibleTaskProviders)
+  const preferred = useAppStoreKey('settings', (settings) => settings?.defaultTaskSource)
+  const visible = normalizeVisibleTaskProviders(configured)
+  const [saving, setSaving] = useState<TaskProvider | null>(null)
+  const [failed, setFailed] = useState(false)
+  const saveVisibility = async (provider: TaskProvider, included: boolean): Promise<void> => {
+    const next = TASK_PROVIDERS.filter((key) =>
+      key === provider ? included : visible.includes(key)
+    )
+    if (saving || !next.length) {
+      return
+    }
+    setSaving(provider)
+    setFailed(false)
+    try {
+      await appStoreActions.updateSettingsOrThrow({
+        visibleTaskProviders: next,
+        defaultTaskSource: resolveVisibleTaskProvider(preferred, next)
+      })
+    } catch {
+      setFailed(true)
+    }
+    setSaving(null)
+  }
+  // The switch is outside the disclosure's content. Revealing it must leave sign-in details alone.
+  const revealSwitch = useSettingsTargetReveal<HTMLButtonElement>((event) =>
+    event.stopPropagation()
+  )
+  const searchControl = (provider: TaskProvider, name: string) => {
+    const included = visible.includes(provider)
+    return (
+      <label className="flex shrink-0 items-center gap-2 pr-5 text-settings-detail text-muted-foreground">
+        <span className="@max-[440px]:sr-only">
+          {t('settings.integrations.searchLabel', 'Issue search')}
+        </span>
+        <Switch
+          id={issueSearchTargetId(provider)}
+          ref={revealSwitch}
+          aria-label={t(
+            'settings.integrations.searchProvider',
+            'Include {{provider}} in issue search',
+            { provider: name }
+          )}
+          checked={included}
+          disabled={configured === undefined}
+          aria-disabled={saving !== null || (included && visible.length === 1) || undefined}
+          pending={saving === provider ? 'saving' : undefined}
+          onCheckedChange={(next) => void saveVisibility(provider, next)}
+        />
+      </label>
+    )
+  }
+  const directory = { expanded, setExpanded, searchControl }
   const reviewHostScope = isWebClientLocation() ? undefined : hostScope
   const usesStorePreflight = useIntegrationProviderStatusRefresh(hostScope, reviewHostScope)
   const pickedPreflight = usePickedPreflightCardStatuses(
@@ -103,6 +171,19 @@ export function IntegrationsPane({
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
       <div className="space-y-10">
+        <div className="space-y-1 text-settings-detail text-muted-foreground">
+          <p>
+            {t(
+              'settings.integrations.searchScope',
+              'Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.'
+            )}
+          </p>
+          {failed ? (
+            <p role="alert" className="text-destructive">
+              {t('settings.integrations.searchFailed', 'Couldn’t save issue search settings.')}
+            </p>
+          ) : null}
+        </div>
         <SettingsGroup
           title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
           description={t(
@@ -128,10 +209,10 @@ export function IntegrationsPane({
         </SettingsGroup>
 
         <SettingsGroup
-          title={t('auto.components.settings.IntegrationsPane.70e885705b', 'Task providers')}
+          title={t('auto.components.settings.IntegrationsPane.70e885705b', 'Issue trackers')}
           description={t(
             'auto.components.settings.IntegrationsPane.3ba07f933b',
-            'Connect issue trackers Karas can use to browse tasks and start workspaces with linked context.'
+            'Connect Linear or Jira to search issues and link them to workspaces.'
           )}
         >
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.linear}>

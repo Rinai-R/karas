@@ -224,7 +224,7 @@ const CAPABILITIES = [
   },
   {
     key: 'components.onboarding.integrations.capabilities.browseIssues',
-    fallback: 'Browse GitHub issues and pull requests in the Tasks view without leaving Karas'
+    fallback: 'Search GitHub issues and pull requests in Karas'
   },
   {
     key: 'components.onboarding.integrations.capabilities.reviewStatus',

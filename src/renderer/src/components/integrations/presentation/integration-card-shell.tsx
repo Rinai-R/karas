@@ -13,7 +13,10 @@ const STATUS_TONE_CLASSES: Record<IntegrationCardStatusTone, string> = {
   neutral: 'border-border bg-background text-muted-foreground'
 }
 
-export const IntegrationRowOpen = createContext<boolean | null>(null)
+export const IntegrationRow = createContext<{
+  open: boolean
+  control?: (name: string) => React.ReactNode
+} | null>(null)
 
 export function IntegrationCardShell(props: {
   icon: React.ReactNode
@@ -27,7 +30,7 @@ export function IntegrationCardShell(props: {
   actions?: React.ReactNode
   children?: React.ReactNode
 }): React.JSX.Element {
-  const open = useContext(IntegrationRowOpen)
+  const row = useContext(IntegrationRow)
   const panelId = useId()
   const shellClass = useIntegrationCardShellClass(props.className)
   const status = props.checking ? (
@@ -37,18 +40,22 @@ export function IntegrationCardShell(props: {
       className={cn(
         'shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium',
         STATUS_TONE_CLASSES[props.statusTone],
-        open !== null && 'max-w-[50%] text-center [overflow-wrap:anywhere]'
+        row && 'max-w-[50%] text-center [overflow-wrap:anywhere]'
       )}
     >
       {props.statusLabel}
     </span>
   )
 
-  if (open !== null) {
+  if (row) {
     return (
       <div className="border-t border-border" data-settings-section={props.settingsSectionId}>
-        <div className="-mx-5">
-          <CollapsibleTrigger variant="full-bleed-row" aria-controls={panelId} className="min-h-14">
+        <div className="-mx-5 flex items-center">
+          <CollapsibleTrigger
+            variant="full-bleed-row"
+            aria-controls={panelId}
+            className="min-h-14 min-w-0 flex-1"
+          >
             <span className="flex min-w-0 flex-1 items-center gap-3 px-5">
               <span className="shrink-0 text-muted-foreground">{props.icon}</span>
               <span className="min-w-0 flex-1 text-settings-heading font-semibold [overflow-wrap:anywhere]">
@@ -58,8 +65,9 @@ export function IntegrationCardShell(props: {
               <ChevronDown className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 group-data-[state=open]:rotate-180" />
             </span>
           </CollapsibleTrigger>
+          {row.control?.(props.name)}
         </div>
-        <Collapse id={panelId} open={open} keepMounted>
+        <Collapse id={panelId} open={row.open} keepMounted>
           <div className="pb-4 pt-1 @min-[440px]:pl-8">
             <div className="flex flex-wrap items-center gap-2">
               <p className="min-w-0 flex-1 basis-60 text-settings-detail text-muted-foreground [overflow-wrap:anywhere]">

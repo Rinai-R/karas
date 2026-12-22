@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { translateWorkspaceBoardStatusLabel } from '@/components/sidebar/workspace-status/presentation/workspace-board-status-label'
+import { translateWorkspaceStatusLabel } from '@/components/sidebar/workspace-status/presentation/workspace-status-label'
 import type {
   DashboardCard,
   DashboardFilterOption
@@ -53,7 +53,7 @@ export function dashboardWorkspaceStatusLabel(
   t: Translate = translate
 ): string {
   const id = card.workspaceStatusId ?? ''
-  return translateWorkspaceBoardStatusLabel({ id, label: card.workspaceStatusLabel ?? id }, t)
+  return translateWorkspaceStatusLabel({ id, label: card.workspaceStatusLabel ?? id }, t)
 }
 
 export function projectOptions(

@@ -77,12 +77,14 @@ describe('Bot options saved and relayed values', () => {
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false,
-      hideProjectsSection: false
+      hideProjectsSection: true
     })
     expect(normalizeBotSidebarView({ sortBy: 'future', hideSleepingBots: 'yes' })).toEqual(
       DEFAULT_BOT_SIDEBAR_VIEW
     )
     expect(normalizeBotSidebarView(undefined)).toEqual(DEFAULT_BOT_SIDEBAR_VIEW)
+    expect(normalizeBotSidebarView({ hideProjectsSection: false }).hideProjectsSection).toBe(false)
+    expect(normalizeBotSidebarView({ hideProjectsSection: 0 }).hideProjectsSection).toBe(true)
     // A client from before the field still writes its options.
     expect(BotSidebarViewParam.safeParse(old).success).toBe(true)
   })

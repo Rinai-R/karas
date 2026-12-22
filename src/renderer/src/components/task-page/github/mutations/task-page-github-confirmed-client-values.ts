@@ -1,6 +1,9 @@
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../../shared/github/repositories/repository-identity'
 import { githubRepoIdentityKey } from '../../../../../../shared/github/repositories/repository-identity-key'
-import { taskPageGitHubLastConfirmedKey } from './task-page-github-work-item-mutation-keys'
+
+function confirmedKey(sourceScope: string | null, repoId: string, itemId: string): string {
+  return `${sourceScope ?? ''}\0${repoId}\0${itemId}`
+}
 
 const lastConfirmedClientValues = new Map<
   string,
@@ -11,12 +14,9 @@ export function getLastConfirmedClientValue(
   sourceScope: string | null,
   repoId: string,
   itemId: string,
-  family: string,
   ownerRepo?: GitHubOwnerRepo | null
 ): unknown {
-  const entry = lastConfirmedClientValues.get(
-    taskPageGitHubLastConfirmedKey(sourceScope, repoId, itemId, family)
-  )
+  const entry = lastConfirmedClientValues.get(confirmedKey(sourceScope, repoId, itemId))
   if (
     ownerRepo !== undefined &&
     entry?.ownerRepo &&
@@ -30,32 +30,22 @@ export function setLastConfirmedClientValue(
   sourceScope: string | null,
   repoId: string,
   itemId: string,
-  family: string,
   value: unknown,
   ownerRepo?: GitHubOwnerRepo | null
 ): void {
-  lastConfirmedClientValues.set(
-    taskPageGitHubLastConfirmedKey(sourceScope, repoId, itemId, family),
-    { value, ownerRepo }
-  )
+  lastConfirmedClientValues.set(confirmedKey(sourceScope, repoId, itemId), { value, ownerRepo })
 }
 export function deleteLastConfirmedClientValue(
   sourceScope: string | null,
   repoId: string,
   itemId: string,
-  family: string,
   ownerRepo?: GitHubOwnerRepo | null
 ): void {
   if (
     ownerRepo !== undefined &&
-    getLastConfirmedClientValue(sourceScope, repoId, itemId, family, ownerRepo) === undefined
+    getLastConfirmedClientValue(sourceScope, repoId, itemId, ownerRepo) === undefined
   ) {
     return
   }
-  lastConfirmedClientValues.delete(
-    taskPageGitHubLastConfirmedKey(sourceScope, repoId, itemId, family)
-  )
-}
-export function clearLastConfirmedClientValues(): void {
-  lastConfirmedClientValues.clear()
+  lastConfirmedClientValues.delete(confirmedKey(sourceScope, repoId, itemId))
 }

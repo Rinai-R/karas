@@ -17,7 +17,6 @@ import { buildRows } from '../grouping/build-rows.test-fixture'
 import { buildLineageRowProjection } from '../listing/lineage-row-projection'
 import { useWorktreeRowGeometry } from '../viewport/use-row-geometry'
 import type { WorktreeListVirtualizer } from '../viewport/use-virtualizer'
-import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from './drop-commit-context'
 import { useWorktreeDropCommitContext } from './use-drop-commit-context'
 import { useWorktreeLineageDropCommit } from './use-lineage-drop-commit'
 import { useWorktreePointerDrag } from './use-pointer-drag'
@@ -98,10 +97,9 @@ function mountHostSectionedDrag(args: {
     })
     const runtime = useWorktreeDragRuntime({
       worktreeDragSessionRef: session.worktreeDragSessionRef,
-      statusDropAnchorsRef: session.statusDropAnchorsRef,
-      onWorkspaceBoardDragPreviewCancel: () => {}
+      statusDropAnchorsRef: session.statusDropAnchorsRef
     })
-    const mutations = useWorktreeStatusMutations({ workspaceStatuses: STATUSES, sortBy: 'manual' })
+    const mutations = useWorktreeStatusMutations({ workspaceStatuses: STATUSES })
     const ctx = useWorktreeDropCommitContext({
       scrollRef,
       workspaceStatuses: STATUSES,
@@ -120,12 +118,7 @@ function mountHostSectionedDrag(args: {
       scrollRef,
       markScrollMovement: () => {},
       selectedWorktreeIds: new Set(),
-      selectedWorktrees: [],
-      workspaceBoardOpen: false,
-      onWorkspaceBoardDragPreviewStart: NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK,
-      onWorkspaceBoardDragPreviewCommit: () => {},
-      onDropWorktreesOnWorkspaceBoard: fail,
-      shouldShowWorkspaceBoardDropIndicator: () => false
+      selectedWorktrees: []
     })
   })
 

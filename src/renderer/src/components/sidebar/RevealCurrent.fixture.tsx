@@ -160,7 +160,7 @@ function Scene(): React.JSX.Element {
         style={{ height: 520 }}
       >
         <SidebarBotsSplit>
-          <SidebarBotsSection onOpenBot={() => {}} />
+          <SidebarBotsSection />
         </SidebarBotsSplit>
         <div className="flex-1 px-4 py-2 text-xs text-muted-foreground">Projects</div>
         <div className="flex items-center justify-end border-t border-worktree-sidebar-border px-2 py-1.5">

@@ -123,8 +123,6 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     onSelectionGesture: props.onSelectionGesture,
     isActive: effectiveIsActive,
     activationRowKey: props.activationRowKey,
-    onActivate: props.onActivate,
-    onWorktreeCardClick: props.onWorktreeCardClick,
     onImmediateActivate: props.onImmediateActivate,
     isDeleting: linked.isDeleting,
     isSshDisconnected: foundation.isSshDisconnected,
@@ -161,7 +159,6 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
 
   const secondary = useWorktreeCardSecondaryDetails({
     worktree,
-    repo,
     statusPrDisplay: props.statusPrDisplay,
     showStatus,
     showIssue,
@@ -175,7 +172,6 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     showComment,
     showPorts,
     issueDisplay: linked.issueDisplay,
-    linearIssue: linked.linearIssue,
     linearIssueDisplay: linked.linearIssueDisplay,
     jiraIssueDisplay: linked.jiraIssueDisplay,
     prDisplay: review.prDisplay,
@@ -189,7 +185,6 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     cardDetails: foundation.cardDetails,
     agentActivityDisplayMode: foundation.agentActivityDisplayMode,
     workspacePorts: foundation.workspacePorts,
-    openTaskPage: foundation.openTaskPage,
     updateWorktreeMeta: foundation.updateWorktreeMeta,
     settings: foundation.settings
   })

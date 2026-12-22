@@ -1,9 +1,8 @@
 // Bot settings › Tools: whether the bot's sessions also take its host's MCP servers (Settings › MCP
 // servers), above the tools only it has. Shown only by a host that serves them.
 import React, { useState } from 'react'
-import { Plug } from 'lucide-react'
+import { ChevronRight, Plug } from 'lucide-react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,10 +24,10 @@ function HostServerNames({
 }: {
   bot: Bot
   workspaceKey: string | null
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
-  const { list } = useMcpServers(target)
+  const { list, error } = useMcpServers(target)
   const agentId = normalizeMcpAgentId(bot.agent)
   const agentProblem = list?.agentProblems?.[agentId] ?? list?.agentProblems?.[bot.agent]
 
@@ -50,8 +49,15 @@ function HostServerNames({
     )
   }
 
+  if (error) {
+    return (
+      <span role="alert" className="block text-xs wrap-anywhere text-destructive">
+        {error}
+      </span>
+    )
+  }
   if (!list) {
-    return <span className="block truncate text-xs text-muted-foreground" />
+    return null
   }
 
   // Servers enabled for this bot's agent and effective workspace (bound project repo or bot home folder).
@@ -95,11 +101,13 @@ function HostServerNames({
 export function BotHostMcpServersRow({
   bot,
   enabled,
-  workspaceKey
+  workspaceKey,
+  inConnectors = false
 }: {
   bot: Bot
   enabled: boolean
   workspaceKey: string | null
+  inConnectors?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const target = useStableMcpTarget(botTarget(bot))
@@ -113,29 +121,44 @@ export function BotHostMcpServersRow({
       .finally(() => setSaving(false))
   }
   return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
+    <div
+      className={cn(
+        'relative flex items-center gap-3 hover:bg-accent',
+        inConnectors ? 'min-h-[52px] rounded-lg p-2' : 'px-4 py-3'
+      )}
+    >
+      <span
+        className={cn(
+          'flex shrink-0 items-center justify-center',
+          inConnectors ? 'size-5' : 'size-8 rounded-md bg-muted'
+        )}
+      >
         <Plug className="size-4 text-muted-foreground" />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{title}</span>
+      <div className="min-w-0 flex-1">
+        <button
+          type="button"
+          className="block text-left text-sm font-medium outline-none after:absolute after:inset-0 after:rounded-[inherit] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
+          onClick={() => openMcpServersSettings(target)}
+        >
+          {title}
+        </button>
         <HostServerNames bot={bot} workspaceKey={workspaceKey} />
-      </span>
-      <Button
-        type="button"
-        variant="link-muted"
-        size="inlineText"
-        className="shrink-0"
-        onClick={() => openMcpServersSettings(target)}
-      >
-        {t('settings.bots.tools.hostMcpManage', 'Manage')}
-      </Button>
+      </div>
       <Switch
         checked={enabled}
-        disabled={saving}
+        aria-disabled={saving}
         pending={saving ? 'saving' : undefined}
         aria-label={title}
-        onCheckedChange={set}
+        onCheckedChange={(next) => {
+          if (!saving) {
+            set(next)
+          }
+        }}
+      />
+      <ChevronRight
+        aria-hidden
+        className="pointer-events-none size-4 shrink-0 text-muted-foreground"
       />
     </div>
   )

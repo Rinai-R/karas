@@ -218,7 +218,7 @@ const fold = (folded: boolean, working = 1) => ({
 })
 
 function row(owner: Bot, fields: Partial<React.ComponentProps<typeof BotRow>> = {}) {
-  return <BotRow bot={owner} home={home(owner)} isActive={false} onOpen={() => {}} {...fields} />
+  return <BotRow bot={owner} home={home(owner)} isActive={false} {...fields} />
 }
 
 const releaseRow = row(release, {

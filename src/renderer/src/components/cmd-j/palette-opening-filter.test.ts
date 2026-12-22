@@ -90,7 +90,7 @@ it('seeds the focused workspace machine, or the sidebar on a global view', () =>
     threads: [{ id: 'thread', createdAt: 1, members: [] }]
   })
   expect(filter({ ...noSelectionHost, ...focused(folder, 'room') }, [room])).toEqual(remote)
-  expect(filter({ activeView: 'tasks' })).toEqual(sidebar)
+  expect(filter({ activeView: 'activity' })).toEqual(sidebar)
   expect(filter({ activeWorkspaceKey: null, activeWorktreeId: null })).toEqual(sidebar)
   expect(filter({ activeView: 'skills' })).toEqual(empty)
   expect(
@@ -104,6 +104,6 @@ it('seeds the focused workspace machine, or the sidebar on a global view', () =>
   ).toEqual(empty)
   expect(filter({ activeWorkspaceExecutionHostId: 'runtime:shared' })).toEqual(empty)
   expect(filter({}, [], hosts, true)).toEqual(empty)
-  expect(filter({ activeView: 'tasks' }, [], hosts.slice(0, 1))).toEqual(empty)
+  expect(filter({ activeView: 'activity' }, [], hosts.slice(0, 1))).toEqual(empty)
   expect(resolvePaletteFilterSelection(sidebar, hosts, hosts.slice(0, 1))).toBe(sidebar)
 })

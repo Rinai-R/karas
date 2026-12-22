@@ -14,6 +14,45 @@ it('keeps appearance search free of the removed titlebar name preference', async
   const titles = getAppearancePaneSearchEntries().map((entry) => entry.title)
   expect(titles).not.toContain('Titlebar app name')
 })
+
+describe('Issue search switches', () => {
+  afterAll(async () => {
+    await setRendererUiLanguage('en')
+  })
+
+  it.each([
+    ['en', 'Issue search'],
+    ['zh', '议题搜索']
+  ] as const)('finds each provider independently in %s', async (locale, label) => {
+    await setRendererUiLanguage(locale)
+    const sections = buildSettingsNavigationMetadata({
+      isMac: true,
+      isWindows: false,
+      isWebClient: false,
+      repos: []
+    })
+    const results = buildSettingsSearchResults(sections, () => undefined)
+    const providers = ['GitHub', 'GitLab', 'Linear', 'Jira']
+    for (const query of new Set([label, 'Issue search'])) {
+      const matches = rankSettingsSearchResults(query, results)
+      expect(matches.slice(0, providers.length)).toMatchObject(
+        providers.map((provider) => ({
+          section: { id: 'integrations' },
+          targetId: `integrations-${provider.toLowerCase()}-issue-search`,
+          entry: { title: `${label} · ${provider}`, focusFirstControl: true }
+        }))
+      )
+      expect(rankSettingsSearchResults(`Jira ${query}`, results)[0]?.targetId).toBe(
+        'integrations-jira-issue-search'
+      )
+    }
+    const github = rankSettingsSearchResults('GitHub', results)
+    expect(github.find((result) => result.section.id === 'integrations')?.targetId).toBe(
+      'integrations-github'
+    )
+  })
+})
+
 // zh ships translated provider titles, so English queries only match through English keywords.
 describe('Settings search with the shipped Chinese catalog', () => {
   beforeAll(async () => {
