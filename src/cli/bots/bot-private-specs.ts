@@ -42,8 +42,8 @@ export const BOT_PRIVATE_SPECS: CommandSpec[] = [
     ],
     notes: [
       'Local owner only. In the Host profile bot-knowledge.json set sources to [{"source":"desk","root":"/absolute/notes","domains":["network"]}] and bindings to [{"botId":"ID","source":"desk","domains":["network"]}]. Include projectId when linked. Only approve material suitable for chat history. Link network.md from README.md.',
-      'Use a fresh private Pi Home without MCP servers or mirroring. Its only tool is karas_private. Other engines cannot read personal notes. Remove bindings to revoke access. After a private read, use a separate bot for sharing. Teammates can see old chats.',
-      'For local debugging outside a chat, set debugKeyHash in the binding to the SHA-256 hex digest of a random key, supply the key via KARAS_KNOWLEDGE_DEBUG_KEY and pass --bot <id>. Never pass keys as arguments.',
+      'Use a fresh private Pi Home without mirroring. Use Pi 1.0.4+ without command arguments and a clean profile and project without MCP servers, packages or extensions. Its only tool is karas_private. Remove bindings to revoke access. After a private read, use a separate bot for sharing. Teammates can see old chats.',
+      'For local debugging outside a chat, set debugKeyHash in the binding to the SHA-256 hex digest of a random key, pipe the key through stdin and pass --bot <id>. Never pass keys as arguments.',
       ...(action === 'propose'
         ? [
             'Supply domain, section, oldVersion, oldFact, newConclusion, evidence, verifiedAt (YYYY-MM-DD), applicableVersion. Proposals remain pending until handled separately.'

@@ -35,21 +35,12 @@ import {
   withoutPiCallerEnv,
   type PiRpcLaunchOptions
 } from './rpc-launch'
-import {
-  ensurePiBackgroundWorkBridge,
-  type PiBackgroundWorkLaunch
-} from '../background-work/rpc-background-work-bridge'
-import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-extension-service'
+import type { PiBackgroundWorkLaunch } from '../background-work/rpc-background-work-bridge'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { linkedSkillsSection } from '../../../native-chat/native-chat-skill-roots'
 import { deliverHostMcpServersBesideConfig } from '../../../mcp-servers/session-host-mcp-delivery'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
-import {
-  PI_BOT_TOOLS_EXTENSION_FILE,
-  PI_BOT_TOOLS_EXTENSION_SOURCE,
-  piBotToolsConfig
-} from '../../../bots/bot-tools-pi'
-import { writePiExtensionFile } from './pi-extension-file'
+import { piLaunchExtensions } from './pi-launch-extensions'
 
 export type PiRpcResolvedLaunch = PiRpcLaunchOptions & {
   previous: AgentSessionProviderHandleLink | null
@@ -217,21 +208,14 @@ export function piRpcLaunchPart(
     const tools = piToolLimit(basis.readOnly, launchVersion)
     // Pi registers each server beside its own; a host-list server named like one of them stays out.
     const botTools = await deliverHostMcpServersBesideConfig(basis, 'pi', { env, cwd })
-    const botServers = piBotToolsConfig(botTools)
-    // Chat loads extensions from its agent dir, so subagent rows need the current status extension there.
-    if (deps.managedExtensionsEnabled?.()) {
-      piTitlebarExtensionService.installManagedExtensions(accountHome.path, 'pi')
-    }
-    const backgroundWork = await (
-      deps.ensureBackgroundWorkBridge ??
-      (() =>
-        ensurePiBackgroundWorkBridge((error) =>
-          deps.logger?.warn('Pi chat starts without its background-work bridge', {
-            scope: 'pi-background-work',
-            error
-          })
-        ))
-    )()
+    const extensions = await piLaunchExtensions(
+      deps,
+      botTools,
+      accountHome.path,
+      cwd,
+      prefixArgs,
+      launchVersion
+    )
     return {
       launch: {
         command,
@@ -244,22 +228,10 @@ export function piRpcLaunchPart(
         ...(sessionFile ? { sessionFile } : {}),
         ...(forkFile ? { forkFile } : {}),
         ...(replacement ? { replacement } : {}),
-        ...(backgroundWork ? { backgroundWork } : {}),
+        ...extensions,
         ...prompt,
         ...(skillDirs.length > 0 ? { skillDirs } : {}),
         ...(tools ? { tools } : {}),
-        ...(botServers
-          ? {
-              botTools: {
-                extension: await writePiExtensionFile(
-                  deps.dataDirectory,
-                  PI_BOT_TOOLS_EXTENSION_FILE,
-                  PI_BOT_TOOLS_EXTENSION_SOURCE
-                ),
-                servers: botServers
-              }
-            }
-          : {}),
         ...(launchVersion.status === 'ready' &&
         hasReachedAppVersion(launchVersion.version, PI_SHRINKS_EVERY_IMAGE_VERSION)
           ? { shrinksImages: true as const }

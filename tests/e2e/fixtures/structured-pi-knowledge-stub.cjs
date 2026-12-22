@@ -65,7 +65,9 @@ async function answer() {
       reused = true
     }
   })
-  if (reused) return 'Reused private credentials'
+  if (reused) {
+    return 'Reused private credentials'
+  }
   hooks.get('session_start')()
   if (active.join() !== 'karas_private' || !hooks.get('tool_call')({ toolName: 'bash' }).block) {
     return 'Unrestricted launch'

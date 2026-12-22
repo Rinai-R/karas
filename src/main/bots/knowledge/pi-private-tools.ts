@@ -2,7 +2,10 @@
 export const PI_PRIVATE_TOOLS = `
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-function privateTools(pi, proof) {
+export default function privateTools(pi) {
+  const proof = process.env.KARAS_PRIVATE_PROOF
+  delete process.env.KARAS_PRIVATE_PROOF
+  if (!proof) return
   const name = 'karas_private'
   let isolated = false
   const restrict = () => {

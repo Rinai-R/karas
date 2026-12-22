@@ -2,8 +2,6 @@
 // them for that session only (Pi 0.99+); nothing is written to the owner's mcp.json or the folder's.
 import type { BotToolServer } from '../../shared/bot-tools'
 import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
-import { privateToolsConfig } from './knowledge/private-launch'
-import { PI_PRIVATE_TOOLS } from './knowledge/pi-private-tools'
 
 export const PI_BOT_TOOLS_ENV = 'KARAS_PI_BOT_TOOLS'
 export const PI_BOT_TOOLS_EXTENSION_FILE = 'karas-bot-tools.ts'
@@ -16,7 +14,6 @@ export const PI_BOT_TOOLS_EXTENSION_FILE = 'karas-bot-tools.ts'
  */
 export function piMcpServersExtensionSource(envName: string): string {
   return [
-    ...(envName === PI_BOT_TOOLS_ENV ? [PI_PRIVATE_TOOLS] : []),
     `const KEPT = Symbol.for('karas.${envName}')`,
     'export default function (pi) {',
     `  globalThis[KEPT] ??= process.env.${envName}`,
@@ -24,9 +21,6 @@ export function piMcpServersExtensionSource(envName: string): string {
     '  const raw = globalThis[KEPT]',
     '  if (!raw) return',
     '  const servers = JSON.parse(raw)',
-    ...(envName === PI_BOT_TOOLS_ENV
-      ? ['  if (Array.isArray(servers)) return privateTools(pi, servers[0])']
-      : []),
     "  if (typeof pi.registerMcpServer !== 'function') return",
     '  for (const [name, config] of Object.entries(servers)) {',
     '    try {',
@@ -62,7 +56,5 @@ export function piMcpServersConfig(servers: readonly BotToolServer[]): string {
 
 /** The servers as Pi's `mcp.json` entries, by name; null when there are none. */
 export function piBotToolsConfig(tools: SessionMcpTools): string | null {
-  return tools.servers.length === 0
-    ? (privateToolsConfig(tools) ?? null)
-    : piMcpServersConfig(tools.servers)
+  return tools.servers.length === 0 ? null : piMcpServersConfig(tools.servers)
 }

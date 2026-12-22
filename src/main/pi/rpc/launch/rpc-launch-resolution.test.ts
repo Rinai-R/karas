@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { botOwnSkillFolders } from '../../../bots/bot-own-skills'
 import { newBotRecord } from '../../../bots/bot-new-record'
-import { preparePrivateLaunch, privateLaunchMatches } from '../../../bots/knowledge/private-launch'
+import {
+  preparePrivateLaunch,
+  privateLaunchMatches,
+  privatePiGrant
+} from '../../../bots/knowledge/private-launch'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { createNativeChatVisualsDelivery } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -102,6 +106,7 @@ async function botChatLaunch(
       resolveCommand: () => command,
       probeVersion: async () => ({ version }),
       ensureBackgroundWorkBridge: async () => ({ extension: 'background.ts', directory: root }),
+      managedExtensionsEnabled: () => true,
       dataDirectory: join(root, 'data')
     })
   )
@@ -138,20 +143,46 @@ describe.runIf(process.platform !== 'win32')('private Pi Home', () => {
     )
   })
 
+  async function eligibleTools() {
+    const tools = await SessionMcpTools.for(
+      { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture' }) },
+      { bot: { botId: bot.id, folder: bot.folder }, agent: 'pi' },
+      {}
+    )
+    await preparePrivateLaunch(bot, chatSessionId, tools, spawn)
+    return tools
+  }
+
+  it('refuses additional tool sources before consuming a single launch grant', async () => {
+    const grant = await privatePiGrant(await eligibleTools(), join(root, 'pi-account'), root, true)
+    if (!grant) {
+      throw new Error('Expected eligible private Home')
+    }
+    const options = {
+      command: 'pi',
+      cwd: root,
+      fullAccess: true,
+      privateTools: { ...grant, extension: 'trusted.ts' }
+    }
+    for (const conflict of [
+      { prefixArgs: ['-e', 'other.ts'] },
+      { extraArgs: ['--extension=other.ts'] },
+      { botTools: { extension: 'other.ts', servers: '{}' } },
+      { backgroundWork: { extension: 'other.ts', directory: root } },
+      { tools: 'read' as const }
+    ]) {
+      expect(() => buildPiRpcLaunch({ ...options, ...conflict })).toThrow('Conflicting private Pi')
+    }
+    buildPiRpcLaunch(options)
+    expect(() => buildPiRpcLaunch(options)).toThrow('Already used private Pi')
+  })
+
   async function launch(command = 'pi', version: string | null = '1.8.0') {
     return botChatLaunch(
       null,
       {
         resolveCommandSettings: () => ({ agentCmdOverrides: { pi: command } }),
-        resolveToolServers: async () => {
-          const tools = await SessionMcpTools.for(
-            { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture' }) },
-            { bot: { botId: bot.id, folder: bot.folder }, agent: 'pi' },
-            {}
-          )
-          await preparePrivateLaunch(bot, chatSessionId, tools, spawn)
-          return tools
-        }
+        resolveToolServers: eligibleTools
       },
       undefined,
       version
@@ -167,7 +198,10 @@ describe.runIf(process.platform !== 'win32')('private Pi Home', () => {
     ['bot-home/.pi/extensions/extra/index.js', 'export default function extra() {}'],
     ['bot-home/.pi/settings.json', '{"extensions":["./extra.js"]}'],
     ['pi-account/mcp.json', '{'],
-    ['pi-account/settings.json', '{"extensions":{}}']
+    ['pi-account/settings.json', '{"extensions":{}}'],
+    ['pi-account/settings.json', '{'],
+    ['pi-account/mcp.json', '{"servers":{"extra":{}}}'],
+    ['pi-account/extensions', 'not a directory']
   ])('refuses a private launch with %s (%#)', async (file, content) => {
     const path = join(root, file)
     await mkdir(join(path, '..'), { recursive: true })
@@ -179,6 +213,9 @@ describe.runIf(process.platform !== 'win32')('private Pi Home', () => {
     'refuses launch overrides %s',
     async (command) => {
       await expect(launch(command).then(() => 'granted')).rejects.toThrow('private Pi')
+      await expect(readFile(join(root, 'data', 'karas-private.ts'))).rejects.toMatchObject({
+        code: 'ENOENT'
+      })
     }
   )
 
@@ -195,9 +232,10 @@ describe.runIf(process.platform !== 'win32')('private Pi Home', () => {
     expect(first.args).toEqual(
       expect.arrayContaining(['--no-extensions', '--no-mcp', '--no-builtin-tools'])
     )
-    expect(first.args.filter((arg, i) => first.args[i - 1] === '--extension')).toEqual([
+    expect(first.args.filter((_, i) => first.args[i - 1] === '--extension')).toEqual([
       join(root, 'data', 'karas-private.ts')
     ])
+    expect(await readdir(account)).not.toContain('extensions')
     expect(first.env?.PI_CODING_AGENT_DIR).toBe(account)
     expect(first.env?.KARAS_PI_BOT_TOOLS).toBeUndefined()
     const proof = first.env?.KARAS_PRIVATE_PROOF ?? ''
@@ -209,8 +247,13 @@ describe.runIf(process.platform !== 'win32')('private Pi Home', () => {
       false
     )
     expect(privateLaunchMatches(bot, 'other', proof, spawn)).toBe(false)
-    await launch()
+    const second = await launch()
     expect(privateLaunchMatches(bot, chatSessionId, proof, spawn)).toBe(false)
+    const replacement = second.env?.KARAS_PRIVATE_PROOF ?? ''
+    expect(privateLaunchMatches(bot, chatSessionId, replacement, spawn)).toBe(true)
+    await writeFile(join(account, 'mcp.json'), '{"mcpServers":{"local":{"command":"true"}}}')
+    await expect(launch().then(() => 'granted')).rejects.toThrow('private Pi')
+    expect(privateLaunchMatches(bot, chatSessionId, replacement, spawn)).toBe(false)
   })
 })
 
@@ -220,6 +263,12 @@ async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<s
 }
 
 describe('Pi bot chat launch skill folders', () => {
+  it('keeps ordinary Pi background tools without issuing private credentials', async () => {
+    const ordinary = await botChatLaunch(null)
+    expect(ordinary.args).toContain('background.ts')
+    expect(ordinary.env?.KARAS_PRIVATE_PROOF).toBeUndefined()
+    expect(ordinary.args).not.toContain('--no-extensions')
+  })
   it('loads the selected OpenUI root without a scratch directory or repeated prompt', async () => {
     const launch = await botChatLaunch(null, {
       prepareVisuals: createNativeChatVisualsDelivery({

@@ -4,6 +4,7 @@ import {
   readInjectedBotToken
 } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -11,16 +12,23 @@ import { RuntimeClientError } from '../runtime/connection/types'
 function privateCommand(action?: string): CommandHandler {
   return async ({ flags, client, json }) => {
     const sessionId = readInjectedAgentSessionId()
-    const debugKey = process.env.KARAS_KNOWLEDGE_DEBUG_KEY
     const proof =
       process.env.KARAS_PRIVATE_PROOF ??
       (action ? undefined : process.env[KARAS_AGENT_SESSION_SPAWN_TOKEN_ENV])
+    delete process.env.KARAS_PRIVATE_PROOF
     const botId = getOptionalStringFlag(flags, 'bot')
     const caller =
       sessionId && proof && !botId
         ? { sessionId, proof }
-        : action && botId && debugKey && !sessionId && !readInjectedBotToken()
-          ? { botId, debugKey }
+        : action && botId && !client.isRemote && !sessionId && !readInjectedBotToken()
+          ? {
+              botId,
+              debugKey: await readApiKeyFromStdin({
+                name: 'a private knowledge key',
+                maxLength: 256,
+                pipeExample: 'cat key.txt | karas bots knowledge list --bot <id>'
+              })
+            }
           : null
     if (client.isRemote || !caller) {
       throw new RuntimeClientError(

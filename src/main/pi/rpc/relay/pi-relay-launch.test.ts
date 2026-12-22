@@ -138,6 +138,20 @@ function makeReattached(
 describe('Pi relay launch and reattach invariants', () => {
   afterEach(() => installProviderRelayRoute(null))
 
+  it('never reattaches a private process for a different launch or an ordinary chat', () => {
+    const privateTools = {
+      launchId: 'one',
+      extension: 'private.ts',
+      agentDir: tmpdir(),
+      issueProof: () => 'unused'
+    }
+    const key = piRelay.piLaunchKey(launchOf({ privateTools }))
+    expect(piRelay.piLaunchKey(launchOf())).not.toBe(key)
+    expect(
+      piRelay.piLaunchKey(launchOf({ privateTools: { ...privateTools, launchId: 'two' } }))
+    ).not.toBe(key)
+  })
+
   it('gates relay on typed dialogs, rewrites probe dir, and restores kept bridge', async () => {
     const env = { getPath: () => tmpdir(), getAppPath: () => process.cwd() }
     const app = { getVersion: () => '1.4.292', isPackaged: () => false, onWillQuit: noop }
