@@ -139,7 +139,7 @@ it.each([
     const shown = await store.showRows(alert.uid, 0, 20)
     expect(shown.rows.questions[alert.uid]?.data.text).toContain(`${title}.`)
     expect(JSON.stringify(shown)).not.toContain('private-')
-    expect((await store.needsYou([bot.id], Date.now())).counts).toEqual({ [bot.id]: 1 })
+    expect((await store.needsYou([bot.id], report.dueAt)).counts).toEqual({ [bot.id]: 1 })
     expect((await store.list({ ...privateList, includeOwnerAlerts: false })).counts).toEqual({
       working: 1
     })
