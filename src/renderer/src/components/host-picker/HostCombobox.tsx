@@ -65,6 +65,7 @@ export function HostCombobox({
   ariaLabel,
   inline,
   size = 'default',
+  variant = 'outline',
   notifyOnReselect = false,
   className,
   disabled,
@@ -82,7 +83,8 @@ export function HostCombobox({
   searchFrom?: number
   ariaLabel?: string
   inline?: boolean
-  size?: 'xs' | 'sm' | 'default'
+  size?: 'xs' | 'sm' | 'default' | 'toolbar'
+  variant?: 'outline' | 'ghost-muted'
   className?: string
   disabled?: boolean
   notifyOnReselect?: boolean
@@ -124,7 +126,7 @@ export function HostCombobox({
           ref={triggerRef}
           id={id}
           type="button"
-          variant="outline"
+          variant={variant}
           size={inline ? 'xs' : size}
           role="combobox"
           aria-expanded={open}

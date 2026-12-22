@@ -1,14 +1,73 @@
-import { useTranslate } from '@/i18n/use-translate'
+import type english from '@/i18n/locales/en.json'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
-export function useTriggerCopy() {
+export type TriggerCopy = typeof english.triggerPanel
+
+// The translation scope replaces t whenever the locale or loaded resources change.
+const translations = new WeakMap<Translate, TriggerCopy>()
+
+export function useTriggerCopy(): TriggerCopy {
   const t = useTranslate()
-  return {
+  const cached = translations.get(t)
+  if (cached) {
+    return cached
+  }
+  const copy = {
     title: t('triggerPanel.title', 'Triggers'),
-    subtitle: t('triggerPanel.subtitle', 'Choose when your bots receive new work.'),
+    add: t('triggerPanel.add', 'New trigger'),
+    pick: t('triggerPanel.pick', 'Add trigger'),
+    builtin: t('triggerPanel.builtin', 'Built-in engine'),
+    plugins: t('triggerPanel.plugins', 'Installed plugins'),
+    manage: t('triggerPanel.manage', 'Manage or install more trigger plugins'),
+    scheduleHint: t('triggerPanel.scheduleHint', 'Run on a schedule or at a fixed interval'),
+    loopHint: t('triggerPanel.loopHint', 'Repeat until a condition or limit is reached'),
+    githubHint: t('triggerPanel.githubHint', 'Follow issues, pull requests and checks'),
+    unavailable: t('triggerPanel.unavailable', 'Plugin unavailable'),
+    legacy: t('triggerPanel.legacy', 'Legacy automations'),
+    runs: t('triggerPanel.runs', 'Run history'),
+    inspector: t('triggerPanel.inspector', 'Toggle inspector'),
+    instance: t('triggerPanel.instance', 'Instance name'),
+    remove: t('triggerPanel.remove', 'Delete instance'),
+    removeHint: t(
+      'triggerPanel.removeHint',
+      'Delete “{name}”? This stops the trigger and removes its configuration.'
+    ),
+    cancel: t('triggerPanel.cancel', 'Cancel'),
+    discard: t('triggerPanel.discard', 'Discard'),
+    save: t('triggerPanel.save', 'Save'),
+    noSources: t('triggerPanel.noSources', 'No matching triggers'),
+    noBot: t('triggerPanel.noBot', 'No Bot'),
+    enableFirst: t('triggerPanel.enableFirst', 'Enable the trigger first'),
+    saveFirst: t('triggerPanel.saveFirst', 'Save your configuration first'),
+    shadowMode: t('triggerPanel.shadowMode', 'Read-only shadow mode'),
+    shadowNote: t('triggerPanel.shadowNote', 'Events are recorded without creating Bot tasks.'),
+    shadowStatus: t('triggerPanel.shadowStatus', 'Shadow · Not sent'),
+    scope: t('triggerPanel.scope', 'Run scope'),
+    scopeAll: t('triggerPanel.scopeAll', 'All triggers'),
+    scopeSelected: t('triggerPanel.scopeSelected', 'Selected only'),
+    unknownSource: t('triggerPanel.unknownSource', 'Removed trigger'),
+    invalidField: t('triggerPanel.invalidField', 'Check the value for {label}.'),
+    requiredField: t('triggerPanel.requiredField', 'Enter a value for {label}.'),
+    invalidRepo: t('triggerPanel.invalidRepo', 'Enter a repository as owner/repo.'),
+    secretHint: t(
+      'triggerPanel.secretHint',
+      'Enter a credential reference. Keep the secret in your credential store.'
+    ),
+    choose: t('triggerPanel.choose', 'Select…'),
+    none: t('triggerPanel.none', 'None'),
+    unitSecond: t('triggerPanel.unitSecond', 'sec'),
+    unitMinute: t('triggerPanel.unitMinute', 'min'),
+    unitHour: t('triggerPanel.unitHour', 'hr'),
+    invalidName: t('triggerPanel.invalidName', 'Enter a name.'),
+    invalidPrompt: t('triggerPanel.invalidPrompt', 'Enter a prompt.'),
     all: t('triggerPanel.all', 'All'),
     schedule: t('triggerPanel.schedule', 'Schedule'),
     loop: t('triggerPanel.loop', 'Loop'),
     stream: t('triggerPanel.stream', 'Streams'),
+    events: t('triggerPanel.events', 'Events'),
+    issue: t('triggerPanel.issue', 'Issues'),
+    pull_request: t('triggerPanel.pull_request', 'Pull requests'),
+    check: t('triggerPanel.check', 'Checks'),
     review: t('triggerPanel.review', 'Daily review'),
     watch: t('triggerPanel.watch', 'Status watch'),
     githubName: t('triggerPanel.githubName', 'GitHub activity'),
@@ -21,16 +80,16 @@ export function useTriggerCopy() {
     running: t('triggerPanel.running', 'Enabled'),
     paused: t('triggerPanel.paused', 'Paused'),
     isolated: t('triggerPanel.isolated', 'Shadow'),
-    unbound: t('triggerPanel.unbound', 'Choose a bot'),
+    unbound: t('triggerPanel.unbound', 'Unbound'),
     lastRun: t('triggerPanel.lastRun', 'Last run'),
     noRun: t('triggerPanel.noRun', 'No runs yet'),
-    historyTitle: t('triggerPanel.historyTitle', 'Recent activity'),
+    historyTitle: t('triggerPanel.historyTitle', 'Recent runs'),
     emptyHint: t(
       'triggerPanel.emptyHint',
       'Run a preview to check your setup without creating an item.'
     ),
     previewAction: t('triggerPanel.previewAction', 'Dry run'),
-    simulateAction: t('triggerPanel.simulateAction', 'Simulate event'),
+    simulateAction: t('triggerPanel.simulateAction', 'Simulate'),
     creates: t('triggerPanel.creates', 'Creates a task for the selected bot'),
     savedNotice: t('triggerPanel.savedNotice', 'Saved'),
     pendingChanges: t('triggerPanel.pendingChanges', 'Unsaved changes'),
@@ -50,7 +109,7 @@ export function useTriggerCopy() {
     evaluated: t('triggerPanel.evaluated', 'Evaluated'),
     eventsCount: t('triggerPanel.eventsCount', '{count} events'),
     singleEvent: t('triggerPanel.singleEvent', '1 event'),
-    activeCount: t('triggerPanel.activeCount', '{active} of {total} enabled'),
+    activeCount: t('triggerPanel.activeCount', '{active}/{total} enabled'),
     summaryDaily: t('triggerPanel.summaryDaily', 'Daily at {time}'),
     summaryInterval: t('triggerPanel.summaryInterval', 'Every {time}'),
     roundLimit: t('triggerPanel.roundLimit', 'Up to {count} rounds'),
@@ -61,7 +120,6 @@ export function useTriggerCopy() {
     missed: t('triggerPanel.missed', 'Outside grace period'),
     resultCount: t('triggerPanel.resultCount', '{accepted} accepted · {duplicate} duplicate'),
     feed: t('triggerPanel.feed', 'Incoming events'),
-    moreInfo: t('triggerPanel.moreInfo', 'Technical details'),
     configBot: t('triggerPanel.configBot', 'Bot'),
     configChooseBot: t('triggerPanel.configChooseBot', 'Choose a Bot'),
     configNoBots: t('triggerPanel.configNoBots', 'No Bots available'),
@@ -107,4 +165,6 @@ export function useTriggerCopy() {
     configHours: t('triggerPanel.configHours', 'Hours'),
     configUnit: t('triggerPanel.configUnit', 'Unit')
   }
+  translations.set(t, copy)
+  return copy
 }

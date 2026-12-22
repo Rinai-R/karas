@@ -170,7 +170,7 @@ export function AutomationsPageSurface({ controller }: PageProps): React.JSX.Ele
       )
     }
     if (pageView === 'triggers') {
-      return <TriggerManagement title={label} tabs={tabs('triggers')} hosts={hostCatalog.entries} />
+      return <TriggerManagement controller={controller} />
     }
     if (pageView === 'runs') {
       return (

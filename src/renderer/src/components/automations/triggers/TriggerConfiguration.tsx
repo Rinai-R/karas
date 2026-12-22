@@ -1,7 +1,8 @@
 import { useId, useRef } from 'react'
-import { ChevronDown, Clock3 } from 'lucide-react'
+import { ChevronRight, Clock3, LockKeyhole } from 'lucide-react'
+import { parseGitHubRepositorySlug } from '../../../../../shared/github/repositories/repository-slug'
 import type {
-  TriggerPatch,
+  TriggerTemplate,
   TriggerSnapshot,
   TriggerSourceView
 } from '../../../../../shared/automations/trigger-management'
@@ -25,69 +26,19 @@ import {
   formatTriggerDuration,
   type DurationField
 } from './TriggerDurationField'
-
-type Field = Exclude<keyof TriggerPatch, 'enabled'>
-export type TriggerDraft = Partial<Record<Exclude<Field, 'cron'>, string>> & {
-  cron?: string | null
-}
-
-const REPOSITORY_EXAMPLE = 'owner/repo'
-
-// Only send edited fields. A refresh may have changed another field while the form was open.
-export function triggerPatch(draft: TriggerDraft, source: TriggerSourceView): TriggerPatch {
-  const patch: TriggerPatch = {}
-  const keys: Field[] = [
-    'botId',
-    'repository',
-    'prompt',
-    'cron',
-    'timezone',
-    'intervalMs',
-    'graceMs',
-    'maxRounds',
-    'budgetMs',
-    'backoff',
-    'debounceMs',
-    'maxWaitMs',
-    'prNumber'
-  ]
-  for (const key of keys) {
-    if (draft[key] === undefined) {
-      continue
-    }
-    const value = draft[key]?.trim() ?? ''
-    if (key === 'botId' || key === 'cron' || key === 'repository') {
-      patch[key] = value || null
-    } else if (key === 'prompt' || key === 'timezone') {
-      patch[key] = value
-    } else if (key === 'prNumber') {
-      patch[key] = value ? Number(value) : null
-    } else {
-      patch[key] = Number(value)
-    }
-  }
-  if (source.mode === 'schedule') {
-    const cron = draft.cron === undefined ? source.config.cron : draft.cron
-    if (cron != null) {
-      delete patch.intervalMs
-    } else {
-      delete patch.timezone
-      if (patch.intervalMs !== undefined) {
-        patch.cron = null
-      }
-    }
-  }
-  return patch
-}
+import { editPluginField, type TriggerDraft, type TriggerField } from './trigger-draft'
+import { TriggerPluginField } from './TriggerPluginField'
 
 export function TriggerConfiguration({
   source,
+  template,
   bots,
   draft,
   setDraft,
   disabled
 }: {
   source: TriggerSourceView
+  template?: TriggerTemplate
   bots: TriggerSnapshot['bots']
   draft: TriggerDraft
   setDraft: React.Dispatch<React.SetStateAction<TriggerDraft>>
@@ -97,10 +48,12 @@ export function TriggerConfiguration({
   const locale = useIntlLocale()
   const prefix = useId()
   const advanced = useRef<HTMLDivElement>(null)
-  const { mode, config, id, shadow } = source
-  const github = id === 'builtin:github-stream'
-  const value = (key: Field): string => draft[key] ?? String(config[key] ?? '')
-  const change = (key: Field, next: string): void => {
+  const { mode, config, shadow } = source
+  const templateId = source.templateId ?? source.id
+  const github = templateId === 'builtin:github-stream'
+  const feishu = templateId === 'builtin:feishu-stream'
+  const value = (key: TriggerField): string => draft[key] ?? String(config[key] ?? '')
+  const change = (key: TriggerField, next: string): void => {
     setDraft((current) => {
       const updated = { ...current, [key]: next }
       if (next === String(config[key] ?? '') && !(key === 'cron' && !config.cron)) {
@@ -167,11 +120,14 @@ export function TriggerConfiguration({
   const interval = Number(value('intervalMs'))
   const debounce = value('debounceMs')
   const maxWait = value('maxWaitMs')
+  const repository = value('repository').trim()
+  const invalidRepo = !!repository && !parseGitHubRepositorySlug(repository)
+  const prompt = value('prompt')
   return (
     <fieldset disabled={disabled} className="@container/config min-w-0">
-      <div className="grid min-w-0 grid-cols-1 gap-3 @min-[26rem]/config:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-2 gap-3 @max-[18rem]/config:grid-cols-1">
         {!shadow && (
-          <div className="min-w-0 space-y-1.5">
+          <div className="col-span-full flex min-w-0 items-center justify-between gap-3 border-b border-border pb-4">
             <Label variant="dialog-field" htmlFor={`${prefix}-botId`}>
               {copy.configBot}
             </Label>
@@ -184,7 +140,7 @@ export function TriggerConfiguration({
                 id={`${prefix}-botId`}
                 data-testid="trigger-botId"
                 size="sm"
-                className="w-full min-w-0"
+                className="w-auto max-w-3/4 min-w-40"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -206,8 +162,18 @@ export function TriggerConfiguration({
             </Select>
           </div>
         )}
+        {shadow && (
+          <div className="col-span-full space-y-1.5 rounded-md bg-muted/50 p-3 text-xs text-muted-foreground">
+            <p className="flex items-center gap-1.5 font-medium text-foreground">
+              <LockKeyhole className="size-3.5" />
+              {copy.shadowMode}
+            </p>
+            {feishu && <p>{copy.synthetic}</p>}
+            <p>{copy.shadowNote}</p>
+          </div>
+        )}
         {mode === 'schedule' && (
-          <div className="min-w-0 space-y-1.5">
+          <div className="col-span-full min-w-0 space-y-1.5">
             <Label variant="dialog-field" id={`${prefix}-schedule`}>
               {copy.configSchedule}
             </Label>
@@ -238,7 +204,7 @@ export function TriggerConfiguration({
               <p
                 data-testid="trigger-schedule-preview"
                 role="status"
-                className="flex items-center gap-1.5 self-end text-xs text-muted-foreground @min-[26rem]/config:min-h-8"
+                className="flex min-h-8 items-center gap-1.5 self-end text-xs text-muted-foreground"
               >
                 {interval >= 1000 && interval <= 2_147_483_647 && (
                   <>
@@ -249,9 +215,16 @@ export function TriggerConfiguration({
               </p>
             </>
           ))}
-        {mode === 'loop' && duration('intervalMs', copy.configInitialInterval)}
+        {mode === 'loop' && (
+          <>
+            {duration('intervalMs', copy.configInitialInterval)}
+            {number('maxRounds', copy.configRounds, 10_000)}
+            {duration('budgetMs', copy.configBudget)}
+            {number('prNumber', copy.configPrNumber, 2_147_483_647)}
+          </>
+        )}
         {(github || mode === 'loop') && (
-          <div className="min-w-0 space-y-1.5">
+          <div className="col-span-full min-w-0 space-y-1.5">
             <Label variant="dialog-field" htmlFor={`${prefix}-repository`}>
               {copy.configRepository}
             </Label>
@@ -260,51 +233,104 @@ export function TriggerConfiguration({
               data-testid="trigger-repository"
               variant="code"
               className="h-8"
-              placeholder={REPOSITORY_EXAMPLE}
+              placeholder="acme/service"
+              aria-invalid={invalidRepo}
+              ref={(input) => input?.setCustomValidity(invalidRepo ? copy.invalidRepo : '')}
               maxLength={256}
               required={github ? source.enabled : !!value('prNumber')}
               value={value('repository')}
               onChange={(event) => change('repository', event.target.value)}
             />
+            {invalidRepo && <p className="text-xs text-destructive">{copy.invalidRepo}</p>}
           </div>
         )}
-        {github && (
+        {mode === 'loop' && (
+          <p className="col-span-full -mt-1 text-xs text-muted-foreground">
+            {copy.configCondition}
+          </p>
+        )}
+        {template?.configFields?.map((field) => (
+          <TriggerPluginField
+            key={field.key}
+            disabled={disabled}
+            field={
+              github && field.key === 'events'
+                ? {
+                    ...field,
+                    label: copy.events,
+                    options: field.options?.map((option) => ({
+                      ...option,
+                      label:
+                        option.value === 'issue' ||
+                        option.value === 'check' ||
+                        option.value === 'pull_request'
+                          ? copy[option.value]
+                          : option.label
+                    }))
+                  }
+                : field
+            }
+            value={
+              draft.pluginConfig?.[field.key] !== undefined
+                ? draft.pluginConfig[field.key]
+                : (config.pluginConfig?.[field.key] ?? field.defaultValue)
+            }
+            onChange={(next) =>
+              setDraft((current) => editPluginField(current, config.pluginConfig, field, next))
+            }
+          />
+        ))}
+        {(github ||
+          (template?.mode !== 'schedule' &&
+            template?.mode !== 'loop' &&
+            template?.transport === 'pull')) && (
           <>
             {duration('intervalMs', copy.configPoll)}
-            <p className="flex items-center self-end text-xs text-muted-foreground @min-[26rem]/config:min-h-8">
-              {copy.configPollMinimum}
-            </p>
-          </>
-        )}
-        {mode === 'loop' && (
-          <>
-            {number('prNumber', copy.configPrNumber, 2_147_483_647)}
-            <p className="col-span-full -mt-1 text-xs text-muted-foreground">
-              {copy.configCondition}
-            </p>
+            {github && (
+              <p className="flex items-center self-end text-xs text-muted-foreground">
+                {copy.configPollMinimum}
+              </p>
+            )}
           </>
         )}
         {!shadow && (
-          <div className="col-span-full min-w-0 space-y-1.5">
-            <Label variant="dialog-field" htmlFor={`${prefix}-prompt`}>
-              {copy.configPrompt}
-            </Label>
+          <div className="col-span-full mt-1 min-w-0 space-y-1.5 border-t border-border pt-4">
+            <div className="flex items-center justify-between">
+              <Label variant="dialog-field" htmlFor={`${prefix}-prompt`}>
+                {copy.configPrompt}
+              </Label>
+              <span className="text-2xs text-muted-foreground tabular-nums">
+                {prompt.length} / 4000
+              </span>
+            </div>
             <Textarea
               id={`${prefix}-prompt`}
               data-testid="trigger-prompt"
-              rows={2}
+              rows={3}
+              className="h-22 resize-none"
               required
               maxLength={4000}
-              value={value('prompt')}
+              aria-invalid={!prompt.trim()}
+              ref={(input) => input?.setCustomValidity(prompt.trim() ? '' : copy.invalidPrompt)}
+              value={prompt}
               onChange={(event) => change('prompt', event.target.value)}
             />
+            {!prompt.trim() && <p className="text-xs text-destructive">{copy.invalidPrompt}</p>}
           </div>
         )}
-        <div className="col-span-full min-w-0 rounded-lg border border-border/70">
-          <Collapsible>
+        <div className="col-span-full mt-1 min-w-0 border-t border-border">
+          <Collapsible
+            defaultOpen={
+              draft.graceMs !== undefined ||
+              draft.debounceMs !== undefined ||
+              draft.maxWaitMs !== undefined ||
+              draft.backoff !== undefined
+            }
+          >
             <CollapsibleTrigger
               type="button"
               variant="summary"
+              className="-mx-2.5 min-h-11 w-[calc(100%+1.25rem)] justify-start"
               data-testid="trigger-advanced"
               disabled={disabled}
               onClick={(event) => {
@@ -316,32 +342,27 @@ export function TriggerConfiguration({
                 }
               }}
             >
-              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="text-xs font-medium text-foreground">{copy.configAdvanced}</span>
-                {debounce && maxWait && (
-                  <span className="text-xs tabular-nums group-data-[state=open]:hidden">
-                    {copy.configDebounce} {formatTriggerDuration(Number(debounce), locale)} ·{' '}
-                    {copy.configMaxWait} {formatTriggerDuration(Number(maxWait), locale)}
-                  </span>
-                )}
+              <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
+              <span className="shrink-0 text-xs font-medium text-foreground">
+                {copy.configAdvanced}
               </span>
-              <ChevronDown className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+              {debounce && maxWait && (
+                <span className="ml-auto text-2xs tabular-nums group-data-[state=open]:hidden">
+                  {copy.configDebounce} {Number(debounce) / 1000}
+                  {copy.unitSecond} · {copy.configMaxWait} {Number(maxWait) / 1000}
+                  {copy.unitSecond}
+                </span>
+              )}
             </CollapsibleTrigger>
             <CollapsibleContent animation="height">
               <div
                 ref={advanced}
-                className="grid min-w-0 grid-cols-1 gap-3 px-2.5 pt-1 pb-3 @min-[28rem]/config:grid-cols-2 @min-[42rem]/config:grid-cols-3"
+                className="grid min-w-0 grid-cols-2 gap-3 pt-1 pb-3 @max-[18rem]/config:grid-cols-1"
               >
-                {mode === 'schedule' && duration('graceMs', copy.configGrace)}
-                {mode === 'loop' && (
-                  <>
-                    {number('maxRounds', copy.configRounds, 10_000)}
-                    {duration('budgetMs', copy.configBudget)}
-                    {number('backoff', copy.configBackoff, 16)}
-                  </>
-                )}
                 {duration('debounceMs', copy.configDebounce)}
                 {duration('maxWaitMs', copy.configMaxWait)}
+                {mode === 'schedule' && duration('graceMs', copy.configGrace)}
+                {mode === 'loop' && number('backoff', copy.configBackoff, 16)}
                 <p className="col-span-full -mt-1 text-xs text-muted-foreground">
                   {copy.configBatchHint}
                 </p>

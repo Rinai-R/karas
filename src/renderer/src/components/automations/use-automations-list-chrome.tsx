@@ -31,7 +31,7 @@ export function useAutomationsListChrome(controller: AutomationsPageController) 
       ? // Every listed automation, before search and filters (waits are never listed).
         list.searchCounts.hostRowCount
       : null
-  const tabs = (current: 'automations' | 'runs' | 'triggers'): React.ReactNode => (
+  const tabs = (current: 'automations' | 'runs'): React.ReactNode => (
     <RailPageNav
       label={label}
       items={[
@@ -54,7 +54,7 @@ export function useAutomationsListChrome(controller: AutomationsPageController) 
         {
           key: 'triggers',
           label: t('triggerPanel.title', 'Triggers'),
-          current: current === 'triggers',
+          current: false,
           itemProps: { 'data-testid': 'automations-triggers' },
           onSelect: navigation.showTriggers
         }

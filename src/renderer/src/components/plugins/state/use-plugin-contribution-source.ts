@@ -49,6 +49,7 @@ function useInstalledPluginContributionSource(
       })),
       languagePacks: ours(languagePacks),
       panels: plugin.panels.map((panel) => panel.title),
+      triggers: plugin.triggerTitles ?? [],
       customEditors: plugin.customEditors ?? [],
       vmRecipes: plugin.vmRecipes?.map((recipe) => recipe.name) ?? [],
       newFiles: plugin.newFiles ?? [],

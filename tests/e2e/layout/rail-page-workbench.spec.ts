@@ -96,7 +96,12 @@ for (const layout of layouts) {
     if (layout.width === 560) {
       await seedAutomations(orcaPage)
     }
-    const { root, header, toolbar } = await enter(orcaPage, 'automations', 'Automations', layout)
+    const { root, header, toolbar } = await enter(orcaPage, 'automations', 'Triggers', layout)
+    await expect(toolbar).toBeHidden()
+    await expect(header.getByTestId('trigger-menu')).toBeInViewport({ ratio: 1 })
+    await header.getByTestId('trigger-menu').click()
+    await orcaPage.getByTestId('trigger-legacy').click()
+    await expect(header.getByRole('heading', { name: 'Automations', exact: true })).toBeVisible()
     const search = toolbar.getByRole('textbox', { name: 'Search automations' })
     const searchButton = toolbar.getByRole('button', { name: 'Search', exact: true })
     await expect(layout.width === 560 ? searchButton : search).toBeVisible()
@@ -141,6 +146,11 @@ for (const layout of layouts) {
     await expect(header.getByRole('button', { name: 'Refresh runs' })).toBeVisible()
     await toolbar.getByRole('button', { name: 'Automations' }).click()
     await expect(layout.width === 560 ? searchButton : search).toBeVisible()
+    await toolbar.getByTestId('automations-triggers').click()
+    await header.getByTestId('trigger-menu').click()
+    await orcaPage.getByTestId('trigger-runs').click()
+    await expect(runs).toHaveAttribute('aria-current', 'page')
+    await expect(header.getByRole('button', { name: 'Refresh runs' })).toBeVisible()
   })
 
   test(`Skills view switching, filters and selection at ${variant}`, async ({

@@ -77,6 +77,9 @@ const contributionGrowthLabel = (point: PluginContributionPoint, t: Translate): 
       'Changes which files it opens'
     )
   }
+  if (point === 'triggers') {
+    return t('triggerPanel.title', 'Triggers')
+  }
   if (point === 'hooks') {
     return t(
       'auto.components.settings.PluginUpdateAllDialog.newHooks',

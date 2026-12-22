@@ -23,6 +23,35 @@ export function statusBarItemTitles(
   return (items ?? []).map((item) => item.text || item.id)
 }
 
+export function panelAndTriggerRows(
+  panels: readonly string[],
+  triggers: readonly string[],
+  t: Translate
+): PluginContribution[] {
+  return [
+    ...namedContributionRows(
+      'panels',
+      panels,
+      t('auto.components.settings.PluginDetailSections.panel', 'Sidebar panel')
+    ),
+    ...namedContributionRows('triggers', triggers, t('triggerPanel.title', 'Triggers'))
+  ]
+}
+
+function namedContributionRows(
+  kind: 'panels' | 'triggers',
+  titles: readonly string[],
+  detail: string
+): PluginContribution[] {
+  return titles.map((title, index) => ({
+    key: `${kind}:${index}`,
+    kind,
+    title,
+    detail,
+    tone: 'default'
+  }))
+}
+
 export function statusBarContributionRows(
   titles: readonly string[],
   t: Translate = translate

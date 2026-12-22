@@ -98,6 +98,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   syntaxes: <Highlighter />,
   languagePacks: <Languages />,
   panels: <PanelRight />,
+  triggers: <Plug />,
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
@@ -264,6 +265,7 @@ function useContributionRowActions(
       case 'fonts':
       case 'customEditors':
       case 'vmRecipes':
+      case 'triggers':
       case 'mcpServers':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.

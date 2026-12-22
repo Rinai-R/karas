@@ -33,11 +33,7 @@ export function useAutomationsPageEscape({
     runNotFound
   } = local
   const goBack = useCallback(() => {
-    if (pageView === 'triggers') {
-      navigation.showList()
-      return
-    }
-    if (pageView === 'automations' && !isDetailOpen) {
+    if (pageView === 'triggers' || (pageView === 'automations' && !isDetailOpen)) {
       closeAutomationsPage()
       return
     }

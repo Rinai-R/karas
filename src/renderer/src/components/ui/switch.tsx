@@ -13,6 +13,7 @@ const compactThumbClassName = 'size-2.5 data-[state=checked]:translate-x-2.5'
 
 type SwitchProps = React.ComponentProps<typeof SwitchPrimitive.Root> & {
   size?: 'default' | 'compact'
+  variant?: 'default' | 'accent'
   thumbClassName?: string
   /**
    * A change waiting to finish: a spinner in the thumb. `turning-on` also shows the track half on,
@@ -24,6 +25,7 @@ type SwitchProps = React.ComponentProps<typeof SwitchPrimitive.Root> & {
 function Switch({
   className,
   size = 'default',
+  variant = 'default',
   thumbClassName: thumbClasses,
   pending,
   ...props
@@ -38,6 +40,8 @@ function Switch({
         // A pending switch is unavailable but stays at full strength; its spinner says why.
         !pending && 'aria-disabled:opacity-50',
         pending === 'turning-on' && 'data-[state=checked]:bg-foreground/45',
+        variant === 'accent' &&
+          'group/switch h-[19px] w-8 border-0 before:absolute before:-inset-1.5 data-[state=checked]:bg-theme-accent-fill disabled:opacity-100 disabled:data-[blocked=true]:opacity-50 motion-safe:duration-180 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none',
         className
       )}
       aria-busy={pending ? true : undefined}
@@ -49,6 +53,8 @@ function Switch({
           thumbClassName,
           size === 'compact' && compactThumbClassName,
           pending && 'flex items-center justify-center',
+          variant === 'accent' &&
+            'size-[15px] origin-left bg-white data-[state=checked]:origin-right data-[state=checked]:translate-x-[13px] motion-safe:transition-[translate,scale] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.34,1.35,0.64,1)] motion-safe:group-enabled/switch:group-active/switch:scale-x-[1.16] motion-reduce:transition-none',
           thumbClasses
         )}
       >

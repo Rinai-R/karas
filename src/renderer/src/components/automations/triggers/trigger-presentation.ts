@@ -1,10 +1,37 @@
-import type { TriggerSourceView } from '../../../../../shared/automations/trigger-management'
-import type { useTriggerCopy } from './trigger-copy'
+import { CalendarClock, GitPullRequest, MessagesSquare, Radio, Repeat2 } from 'lucide-react'
+import type {
+  TriggerSourceView,
+  TriggerTemplate
+} from '../../../../../shared/automations/trigger-management'
+import type { TriggerCopy as Copy } from './trigger-copy'
 import { formatTriggerDuration } from './TriggerDurationField'
 
-type Copy = ReturnType<typeof useTriggerCopy>
+export function templateIdentity(template: TriggerTemplate | TriggerSourceView, c: Copy) {
+  const id = ('templateId' in template && template.templateId) || template.id
+  switch (id) {
+    case 'builtin:schedule':
+      return { Icon: CalendarClock, label: c.schedule, description: c.scheduleHint }
+    case 'builtin:loop':
+      return { Icon: Repeat2, label: c.loop, description: c.loopHint }
+    case 'builtin:github-stream':
+      return { Icon: GitPullRequest, label: 'GitHub', description: c.githubHint }
+    case 'builtin:feishu-stream':
+      return { Icon: MessagesSquare, label: c.feishuName, description: c.synthetic }
+    default:
+      return {
+        Icon:
+          template.mode === 'schedule' ? CalendarClock : template.mode === 'loop' ? Repeat2 : Radio,
+        label: ('title' in template && template.title) || template.pluginId || template.description,
+        description: template.description
+      }
+  }
+}
+
 export function sourceTitle(source: TriggerSourceView, c: Copy): string {
-  switch (source.id) {
+  if (source.config.name) {
+    return source.config.name
+  }
+  switch (source.templateId ?? source.id) {
     case 'builtin:schedule':
       return c.review
     case 'builtin:loop':
@@ -14,16 +41,32 @@ export function sourceTitle(source: TriggerSourceView, c: Copy): string {
     case 'builtin:feishu-stream':
       return c.feishuName
     default:
-      return source.description
+      return source.name ?? source.description
   }
 }
-export function sourceSummary(source: TriggerSourceView, c: Copy, locale: string): string {
-  const { config, mode, id } = source
+
+export function sourceSummary(
+  source: TriggerSourceView,
+  c: Copy,
+  locale: string,
+  template?: TriggerTemplate
+): string {
+  const { config, mode } = source
+  const id = source.templateId ?? source.id
   if (id === 'builtin:feishu-stream') {
     return c.synthetic
   }
-  if (id === 'builtin:github-stream' && !config.repository) {
-    return c.repoEmpty
+  if (id === 'builtin:github-stream') {
+    if (!config.repository) {
+      return c.repoEmpty
+    }
+    const events = config.pluginConfig?.events
+    const names = Array.isArray(events)
+      ? events.map((value) =>
+          value === 'issue' || value === 'pull_request' || value === 'check' ? c[value] : value
+        )
+      : []
+    return [config.repository, ...names].join(' · ')
   }
   if (mode === 'schedule' && config.cron) {
     const match = /^(\d+) (\d+) \* \* \*$/.exec(config.cron)
@@ -35,25 +78,38 @@ export function sourceSummary(source: TriggerSourceView, c: Copy, locale: string
       : config.cron
     return [time, config.timezone].filter(Boolean).join(' · ')
   }
-  const ms = config.intervalMs
-  if (!ms) {
-    return c.feed
+  const targets: string[] = []
+  for (const field of template?.configFields ?? []) {
+    const value = config.pluginConfig?.[field.key]
+    if (typeof value === 'string' && field.type === 'repo') {
+      targets.push(value)
+    } else if (typeof value === 'string' && field.type === 'url' && URL.canParse(value)) {
+      targets.push(new URL(value).host)
+    }
   }
-  const time = formatTriggerDuration(ms, locale)
-  return [
-    config.repository,
-    c.summaryInterval.replace('{time}', time),
-    config.maxRounds && c.roundLimit.replace('{count}', String(config.maxRounds))
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const ms = config.intervalMs
+  return (
+    [
+      ...targets,
+      config.repository,
+      config.prNumber && `#${config.prNumber}`,
+      ms && c.summaryInterval.replace('{time}', formatTriggerDuration(ms, locale)),
+      config.maxRounds && c.roundLimit.replace('{count}', String(config.maxRounds))
+    ]
+      .filter(Boolean)
+      .join(' · ') ||
+    source.description ||
+    c.feed
+  )
 }
+
 export function statusText(status: string, c: Copy): string {
   const names: Record<string, string> = {
     ready: c.running,
     disabled: c.paused,
     shadow: c.isolated,
     unbound: c.unbound,
+    'plugin unavailable': c.unavailable,
     'condition met': c.conditionMet,
     'round limit': c.limit,
     'budget exhausted': c.expired,
@@ -68,23 +124,27 @@ export function statusText(status: string, c: Copy): string {
     evaluated: c.evaluated,
     'dry-run': c.previewStatus
   }
-  return names[status] ?? c.needsAttention
+  return Object.hasOwn(names, status) ? names[status] : c.needsAttention
 }
-export function dotColor(status: string): string {
-  if (['ready', 'delivered'].includes(status)) {
-    return 'bg-status-success'
+
+export function statusColor(status: string): string {
+  switch (status) {
+    case 'ready':
+    case 'delivered':
+      return 'text-status-success'
+    case 'blocked':
+    case 'failed':
+      return 'text-destructive'
+    case 'shadow':
+      return 'text-(--ai-action-accent)'
+    case 'dry-run':
+      return 'text-theme-accent'
+    case 'disabled':
+    case 'cancelled':
+    case 'evaluated':
+    case 'received':
+      return 'text-muted-foreground/70'
+    default:
+      return 'text-status-warning-text'
   }
-  if (['blocked', 'failed'].includes(status)) {
-    return 'bg-destructive'
-  }
-  if (status === 'shadow') {
-    return 'bg-chart-2'
-  }
-  if (status === 'dry-run') {
-    return 'bg-chart-4'
-  }
-  if (['disabled', 'cancelled', 'evaluated', 'received'].includes(status)) {
-    return 'bg-muted-foreground/50'
-  }
-  return 'bg-status-warning'
 }

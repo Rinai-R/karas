@@ -80,7 +80,11 @@ export function useAutomationsPageLocalState(store: AutomationsPageStoreState) {
   const [editingHostStableKey, setEditingHostStableKey] = useState<string | null>(null)
   const moveCreationKeysRef = useRef(new Map<string, string>())
   const [relativeNow, setRelativeNow] = useState(() => Date.now())
-  const [pageView, setPageView] = useState<AutomationsPageView>('automations')
+  const [pageView, setPageView] = useState<AutomationsPageView>(() =>
+    useAppStore.getState().automationsPageLocationRequest?.page === 'triggers'
+      ? 'triggers'
+      : 'automations'
+  )
   const [runPageOrigin, setRunPageOrigin] = useState<AutomationRunPageOrigin>('runs')
   const [runNotFound, setRunNotFound] = useState<AutomationRunNotFound | null>(null)
   const [runNowPending, setRunNowPending] = useState<AutomationRunNowPendingByRow>({})

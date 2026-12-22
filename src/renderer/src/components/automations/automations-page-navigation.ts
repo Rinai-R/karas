@@ -91,10 +91,13 @@ export function createAutomationsPageNavigation({
   /** Apply a back/forward history entry. Automation pages resolve through the deep-link path. */
   const goToLocation = (location: AutomationsPageLocation): void => {
     // Why: the list keeps its search; an automation is resolved among all rows, not the filtered ones.
-    if (location.page !== 'list' && location.page !== 'runs') {
+    if (location.page !== 'list' && location.page !== 'runs' && location.page !== 'triggers') {
       setListSearchQuery('')
     }
     switch (location.page) {
+      case 'triggers':
+        showTriggers()
+        return
       case 'list':
         showList()
         return
