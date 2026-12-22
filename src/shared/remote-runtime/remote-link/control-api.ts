@@ -146,8 +146,12 @@ export function createControlApi(options: RemoteOptions, lifetime: AbortSignal):
       if (!code) {
         throw new Error('Request rejected')
       }
-      if (code === 'DEVICE_REVOKED' || attempt > 0) {
+      if (code === 'DEVICE_REVOKED' || (attempt > 0 && code === 'AUTH_INVALID')) {
         throw new PairingAuthError(code)
+      }
+      if (attempt > 0) {
+        // The GET only tested the bearer. Keep the rotated pair for the next dial.
+        throw new Error('Access token expired after refresh')
       }
       access = await token(access)
     }

@@ -26,8 +26,17 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it.each(['resume', 'expiry', 'unconfirmed', 'peer close', 'legacy'] as const)(
-  'keeps mobile RPC streams bound to the original relay on %s',
+const recoveryScenarios = [
+  'resume',
+  'expiry',
+  'unconfirmed',
+  'peer close',
+  'legacy',
+  'repeated access expiry'
+] as const
+
+it.each(recoveryScenarios)(
+  'handles mobile RPC stream recovery and relay traffic on %s',
   async (scenario) => {
     vi.useFakeTimers()
     vi.spyOn(Math, 'random').mockReturnValue(0.5)
@@ -155,12 +164,51 @@ it.each(['resume', 'expiry', 'unconfirmed', 'peer close', 'legacy'] as const)(
     }
     vi.stubGlobal('WebSocket', Socket)
     try {
+      if (scenario === 'repeated access expiry') {
+        const pair = { ...binding.tokens, accessToken: uuidV7(), refreshToken: uuidV7() }
+        const expired = () =>
+          Response.json(
+            {
+              error: {
+                code: 'TOKEN_EXPIRED',
+                message: 'Expired',
+                requestId: uuidV7(),
+                retryable: false
+              }
+            },
+            { status: 401 }
+          )
+        fetcher
+          .mockResolvedValueOnce(expired())
+          .mockResolvedValueOnce(Response.json(pair))
+          .mockResolvedValueOnce(expired())
+        save.mockImplementationOnce(async (tokens: typeof binding.tokens) => {
+          binding.tokens = tokens
+        })
+        await expect(
+          openRemoteStream(binding, save, vi.fn(), new AbortController().signal)
+        ).rejects.toThrow('CONNECTION_FAILED')
+        const routing = `${binding.server}/api/v1/routing/hosts/${peer.deviceId}`
+        expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+          routing,
+          `${binding.server}/api/v1/auth/refresh`,
+          routing
+        ])
+        expect(save).toHaveBeenCalledExactlyOnceWith(pair)
+        expect(controls).toHaveLength(0)
+      }
       const opening = openRemoteStream(binding, save, vi.fn(), new AbortController().signal)
       await vi.advanceTimersByTimeAsync(0)
       const stream = await opening
       const closed = vi.fn()
       stream.onClose = closed
       stream.send('before')
+      if (scenario === 'repeated access expiry') {
+        expect(hellos[0].accessToken).toBe(binding.tokens.accessToken)
+        expect(messages).toEqual(['before'])
+        expect(save).toHaveBeenCalledOnce()
+        return
+      }
       if (scenario === 'legacy') {
         expect(nodes).toHaveLength(0)
         expect(requests).toHaveLength(0)

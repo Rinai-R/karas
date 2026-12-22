@@ -205,6 +205,7 @@ it.each([
   'disconnect',
   'revoke',
   'takeover',
+  'repeated access expiry',
   'refresh outage',
   'refresh empty',
   'refresh html',
@@ -240,17 +241,37 @@ it.each([
         : action === 'refresh unrelated'
           ? Response.json({ error: { code: 'AUTH_INVALID' } }, { status: 401 })
           : new Response(null, { status: 503 })
-  const refresh = vi
-    .fn()
-    .mockResolvedValueOnce(failure)
-    .mockResolvedValueOnce(Response.json(rotated))
-  const fetcher = vi
-    .spyOn(globalThis, 'fetch')
-    .mockImplementation(async (url) =>
-      String(url).endsWith('/api/v1/routing/host')
-        ? new Response(null, { status: 404 })
-        : refresh(url)
-    )
+  const repeatedExpiry = action === 'repeated access expiry'
+  const refresh = vi.fn<() => Promise<Response>>()
+  if (!repeatedExpiry) {
+    refresh.mockResolvedValueOnce(failure)
+  }
+  refresh.mockResolvedValueOnce(Response.json(rotated))
+  const bearers: (string | null)[] = []
+  const reconnect = repeatedExpiry ? Promise.withResolvers<void>() : undefined
+  const fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+    if (String(url).endsWith('/api/v1/auth/refresh')) {
+      return refresh()
+    }
+    if (reconnect && String(url).endsWith('/api/v1/routing/host')) {
+      bearers.push(new Headers(init?.headers).get('Authorization'))
+      if (bearers.length <= 2) {
+        return Response.json(
+          {
+            error: {
+              code: 'TOKEN_EXPIRED',
+              message: 'Expired',
+              requestId: crypto.randomUUID(),
+              retryable: false
+            }
+          },
+          { status: 401 }
+        )
+      }
+      await reconnect.promise
+    }
+    return new Response(null, { status: 404 })
+  })
   const jitter = vi.spyOn(Math, 'random').mockReturnValue(0.01)
   onTestFinished(() => {
     fetcher.mockRestore()
@@ -320,6 +341,20 @@ it.each([
     })
   })
   const status = () => host.command({ type: 'status' })
+  if (reconnect) {
+    // Pause the next discovery before it can return the legacy route.
+    await vi.waitFor(() => expect(bearers).toHaveLength(3), { timeout: 3500 })
+    expect(cleared).not.toHaveBeenCalled()
+    expect(await status()).toMatchObject({ state: 'connecting' })
+    expect((await storage.load())?.binding.tokens).toEqual(rotated)
+    expect(bearers).toEqual([
+      `Bearer ${saved.binding.tokens.accessToken}`,
+      `Bearer ${rotated.accessToken}`,
+      `Bearer ${rotated.accessToken}`
+    ])
+    expect(refresh).toHaveBeenCalledOnce()
+    reconnect.resolve()
+  }
   if (refusal) {
     await vi.waitFor(async () =>
       expect(await status()).toMatchObject({ state: 'error', error: 'disconnected' })
@@ -332,9 +367,9 @@ it.each([
   await vi.waitFor(async () => expect(await status()).toEqual({ state: 'online', server }), {
     timeout: 3500
   })
-  if (action.startsWith('refresh')) {
+  if (action.startsWith('refresh') || repeatedExpiry) {
     expect(cleared).not.toHaveBeenCalled()
-    expect(refresh).toHaveBeenCalledTimes(2)
+    expect(refresh).toHaveBeenCalledTimes(repeatedExpiry ? 1 : 2)
     expect((await storage.load())?.binding.tokens).toEqual(rotated)
   }
   await expect(host.command({ type: 'disconnect', deviceId: phone.deviceId })).rejects.toThrow()

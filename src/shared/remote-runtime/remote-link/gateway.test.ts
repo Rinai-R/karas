@@ -268,6 +268,24 @@ it.each([401, 403])('rotates access at the account and retries TURN once on %i',
   ])
 })
 
+it.each([401, 403])(
+  'keeps the rotated pair when TURN repeats access expiry on %i',
+  async (status) => {
+    const control = start()
+    await control.gateway()
+    const expired = () =>
+      Response.json({ error: { ...refusal, code: 'TOKEN_EXPIRED' } }, { status })
+    request
+      .mockResolvedValueOnce(expired())
+      .mockResolvedValueOnce(Response.json(rotated))
+      .mockResolvedValueOnce(expired())
+    await expect(control.ice('call', signal)).rejects.not.toBeInstanceOf(PairingAuthError)
+    expect(request).toHaveBeenCalledTimes(4)
+    expect(saveTokens).toHaveBeenCalledExactlyOnceWith(rotated)
+    await expect(control.token()).resolves.toBe(rotated.accessToken)
+  }
+)
+
 it('stops after a confirmed access failure even with the rotated token', async () => {
   request
     .mockResolvedValueOnce(Response.json({ error: refusal }, { status: 401 }))
