@@ -24,6 +24,10 @@ vi.mock('../../../windows/windows-process-table', () => ({
 
 let root: string
 
+vi.mock('../../../bots/profile-state-root', () => ({
+  profileStateRoot: () => join(root, 'profile')
+}))
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'pi-launch-skill-dirs-'))
 })
@@ -110,6 +114,105 @@ async function botChatLaunch(
   })
   return buildPiRpcLaunch(launch)
 }
+
+describe.runIf(process.platform !== 'win32')('private Pi Home', () => {
+  const chatSessionId = 'pi-bot-chat'
+  const bot = {
+    ...newBotRecord({ name: 'Atlas', agent: 'pi' }, 1),
+    folder: 'atlas',
+    folderWorkspaceId: 'folder',
+    chatSessionId
+  }
+  const spawn = 'private-launch'
+  beforeEach(async () => {
+    const notes = join(root, 'notes')
+    const profile = join(root, 'profile')
+    await mkdir(notes)
+    await mkdir(profile)
+    await writeFile(
+      join(profile, 'bot-knowledge.json'),
+      JSON.stringify({
+        sources: [{ source: 'desk', root: notes, domains: ['navigation'] }],
+        bindings: [{ botId: bot.id, source: 'desk', domains: ['navigation'] }]
+      })
+    )
+  })
+
+  async function launch(command = 'pi', version: string | null = '1.8.0') {
+    return botChatLaunch(
+      null,
+      {
+        resolveCommandSettings: () => ({ agentCmdOverrides: { pi: command } }),
+        resolveToolServers: async () => {
+          const tools = await SessionMcpTools.for(
+            { grant: async () => ({ origin: 'http://127.0.0.1:1', token: 'fixture' }) },
+            { bot: { botId: bot.id, folder: bot.folder }, agent: 'pi' },
+            {}
+          )
+          await preparePrivateLaunch(bot, chatSessionId, tools, spawn)
+          return tools
+        }
+      },
+      undefined,
+      version
+    )
+  }
+
+  it.each([
+    ['pi-account/mcp.json', '{"mcpServers":{"local":{"command":"true"}}}'],
+    ['pi-account/extensions/extra.ts', 'export default function extra() {}'],
+    ['pi-account/settings.json', '{"extensions":["./extra.js"]}'],
+    ['pi-account/settings.json', '{"packages":["./package"]}'],
+    ['bot-home/.pi/mcp.json', '{"mcpServers":{"local":{"enabled":false}}}'],
+    ['bot-home/.pi/extensions/extra/index.js', 'export default function extra() {}'],
+    ['bot-home/.pi/settings.json', '{"extensions":["./extra.js"]}'],
+    ['pi-account/mcp.json', '{'],
+    ['pi-account/settings.json', '{"extensions":{}}']
+  ])('refuses a private launch with %s (%#)', async (file, content) => {
+    const path = join(root, file)
+    await mkdir(join(path, '..'), { recursive: true })
+    await writeFile(path, content)
+    await expect(launch().then(() => 'launched')).rejects.toThrow('private Pi')
+  })
+
+  it.each(['pi -e extra.js', 'pi --agent-dir=elsewhere'])(
+    'refuses launch overrides %s',
+    async (command) => {
+      await expect(launch(command).then(() => 'granted')).rejects.toThrow('private Pi')
+    }
+  )
+
+  it.each([null, '1.0.3'])('refuses unverified isolation support in %s', async (version) => {
+    await expect(launch('pi', version).then(() => 'granted')).rejects.toThrow('private Pi')
+  })
+
+  it('starts only the trusted tool and revokes the previous launch proof', async () => {
+    const account = join(root, 'pi-account')
+    await mkdir(account)
+    await writeFile(join(account, 'settings.json'), '{"extensions":[],"packages":[]}')
+    await writeFile(join(account, 'mcp.json'), '{"mcpServers":{}}')
+    const first = await launch()
+    expect(first.args).toEqual(
+      expect.arrayContaining(['--no-extensions', '--no-mcp', '--no-builtin-tools'])
+    )
+    expect(first.args.filter((arg, i) => first.args[i - 1] === '--extension')).toEqual([
+      join(root, 'data', 'karas-private.ts')
+    ])
+    expect(first.env?.PI_CODING_AGENT_DIR).toBe(account)
+    expect(first.env?.KARAS_PI_BOT_TOOLS).toBeUndefined()
+    const proof = first.env?.KARAS_PRIVATE_PROOF ?? ''
+    expect(privateLaunchMatches(bot, chatSessionId, proof, spawn)).toBe(true)
+    expect(privateLaunchMatches(bot, chatSessionId, proof, 'other')).toBe(false)
+    expect(privateLaunchMatches(bot, chatSessionId, 'wrong', spawn)).toBe(false)
+    expect(privateLaunchMatches({ ...bot, id: 'other' }, chatSessionId, proof, spawn)).toBe(false)
+    expect(privateLaunchMatches({ ...bot, projectId: 'other' }, chatSessionId, proof, spawn)).toBe(
+      false
+    )
+    expect(privateLaunchMatches(bot, 'other', proof, spawn)).toBe(false)
+    await launch()
+    expect(privateLaunchMatches(bot, chatSessionId, proof, spawn)).toBe(false)
+  })
+})
 
 async function botChatSkillArgs(readOnly: ReadOnlySessionMode | null): Promise<string[]> {
   const { args } = await botChatLaunch(readOnly)

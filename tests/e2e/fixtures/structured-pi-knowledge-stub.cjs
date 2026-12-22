@@ -29,8 +29,13 @@ async function answer() {
   ) {
     return `Unexpected preamble length ${prompt.length}`
   }
-  const extension = args.find((arg) => arg.endsWith('karas-bot-tools.ts'))
-  if (!extension) {
+  const extensions = args.filter((arg, index) => args[index - 1] === '--extension')
+  const [extension] = extensions
+  if (
+    extensions.length !== 1 ||
+    !extension.endsWith('karas-private.ts') ||
+    !['--no-extensions', '--no-mcp', '--no-builtin-tools'].every((flag) => args.includes(flag))
+  ) {
     return 'Missing restricted extension'
   }
   const hooks = new Map()
@@ -46,6 +51,21 @@ async function answer() {
       tool = entry
     }
   })
+  if (
+    process.env.KARAS_PRIVATE_PROOF ||
+    process.env.KARAS_PI_BOT_TOOLS ||
+    globalThis[Symbol.for('karas.KARAS_PI_BOT_TOOLS')]
+  ) {
+    return 'Shared private credentials'
+  }
+  let reused = false
+  register({
+    on: () => {},
+    registerTool: () => {
+      reused = true
+    }
+  })
+  if (reused) return 'Reused private credentials'
   hooks.get('session_start')()
   if (active.join() !== 'karas_private' || !hooks.get('tool_call')({ toolName: 'bash' }).block) {
     return 'Unrestricted launch'
