@@ -30,6 +30,76 @@ async function surfaceAlphas(app: ElectronApplication, page: Page) {
 
 test.use({ initialWindowMaterial: 'blur' })
 
+test('workspace shortcuts follow visible bots and include projects only when shown', async ({
+  orcaPage: page,
+  electronApp
+}, info) => {
+  await waitForSessionReady(page)
+  const win = await electronApp.browserWindow(page)
+  try {
+    await win.evaluate((window) => window.setContentSize(1360, 900))
+  } finally {
+    await win.dispose()
+  }
+  const sidebar = page.locator('[data-sidebar-content-shell]').first()
+  const more = sidebar.locator('[data-sidebar-more]')
+  const active = () => page.evaluate(() => window.__store!.getState().activeWorkspaceKey)
+  await page.evaluate(async () => {
+    const state = window.__store!.getState()
+    await state.updateSettings({ uiLanguage: 'en', botsEnabled: true })
+    state.setSidebarOpen(true)
+    for (const name of ['Test Alpha', 'Test Beta']) {
+      const result = await window.api.runtime.call({
+        method: 'bots.create',
+        params: { name, agent: 'claude' }
+      })
+      if (!result.ok) {
+        throw new Error(JSON.stringify(result))
+      }
+    }
+  })
+  const rows = sidebar.locator('[data-bot-sidebar-entry]').filter({ hasText: /Test (Alpha|Beta)/ })
+  await expect(rows).toHaveCount(2)
+  const openBot = async (index: number) => {
+    const previous = await active()
+    await rows
+      .nth(index)
+      .getByText(/Test (Alpha|Beta)/)
+      .first()
+      .click()
+    await expect.poll(active).not.toBe(previous)
+    await expect.poll(active).toMatch(/^folder:/)
+    return active()
+  }
+  const second = await openBot(1)
+  const first = await openBot(0)
+  const cycle = async (direction: 'Up' | 'Down') => {
+    await more.focus()
+    await page.keyboard.press(`ControlOrMeta+Shift+Arrow${direction}`)
+  }
+  for (const direction of ['Down', 'Up'] as const) {
+    await cycle(direction)
+    await expect.poll(active).toBe(second)
+    await cycle(direction)
+    await expect.poll(active).toBe(first)
+  }
+  await page.screenshot({ path: info.outputPath('cycle-hidden.png'), animations: 'disabled' })
+  await more.click()
+  await page.getByRole('menuitem', { name: 'Show projects', exact: true }).click()
+  await expect(
+    sidebar.locator(
+      '[data-sidebar-section-fold="projects"], [data-sidebar-section-fold="workspaces"]'
+    )
+  ).toBeVisible()
+  await cycle('Down')
+  await expect.poll(active).toBe(second)
+  await cycle('Down')
+  await expect.poll(active).toMatch(/^worktree:/)
+  await page.screenshot({ path: info.outputPath('cycle-shown.png'), animations: 'disabled' })
+  await cycle('Up')
+  await expect.poll(active).toBe(second)
+})
+
 test('Bot and tool pages keep a single sidebar and glass surface', async ({
   orcaPage: page,
   electronApp
