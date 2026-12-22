@@ -116,7 +116,11 @@ export function TriggerPluginField({
           </fieldset>
         )
       }
-      default:
+      case 'string':
+      case 'url':
+      case 'number':
+      case 'repo':
+      case 'secretRef':
         return (
           <>
             {caption}
