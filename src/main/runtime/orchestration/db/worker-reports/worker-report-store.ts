@@ -74,7 +74,14 @@ function pending(db: Database.Database, scope: WorkerReportScope, cursor: string
   const items = db
     .prepare(
       `SELECT ${COLUMNS} FROM worker_report_receipts r
-       WHERE r.handled_at IS NULL AND r.event_id > ? AND ${where} ORDER BY r.event_id LIMIT ?`
+       WHERE r.handled_at IS NULL AND r.event_id > ? AND ${where}
+       AND (r.kind <> 'blocked' OR EXISTS (
+         SELECT 1 FROM dispatch_contexts d LEFT JOIN worker_dispatches w ON w.dispatch_id=d.id
+         LEFT JOIN worker_report_origins o ON o.dispatch_id=d.id
+         WHERE d.id=r.dispatch_id AND d.status IN ('pending','dispatched') AND o.stop_requested_at IS NULL
+           AND (w.state IS NULL OR w.state NOT IN ('stopping','stop_unknown','stopped'))))
+       AND (r.kind <> 'failed' OR NOT EXISTS (SELECT 1 FROM dispatch_contexts d
+         WHERE d.id=r.dispatch_id AND d.status='completed')) ORDER BY r.event_id LIMIT ?`
     )
     .all(cursor, ...args, limit + 1) as WorkerReportReceipt[]
   const more = items.length > limit

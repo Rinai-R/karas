@@ -107,6 +107,30 @@ const MAIL_FOR_DISPATCH = `m.delivery_contract <> 'audit_only' AND m.run_id = d.
   AND (m.to_handle = 'run:' || d.run_id OR m.to_handle = 'dispatch:' || d.creator_dispatch_id)`
 const MAILED = `CAST(unixepoch(m.created_at, 'subsec') * 1000 AS INTEGER)`
 
+const BLOCKED_MAIL = `json_extract(${PAYLOAD}, '$.dispatchId') = d.id
+    AND json_extract(${PAYLOAD}, '$.outcome') IS NULL
+    AND json_extract(${PAYLOAD}, '$.autoContinued') IS NOT 1
+    AND json_extract(${PAYLOAD}, '$.orcaContinues') IS NOT 1
+    AND (json_extract(${PAYLOAD}, '$.turnOutcome') IN ('failure','interruption')
+      OR json_extract(${PAYLOAD}, '$.stopReason') = 'start-blocked')`
+
+export function retireReports(where: string): string[] {
+  const stopped = `(o.stop_requested_at IS NOT NULL OR w.state IN ('stopping','stop_unknown','stopped') OR d.last_failure='stopped')`
+  const corrected = `(d.status='completed' AND d.last_failure='agent_prompt_stalled')`
+  const obsolete = `(m.type='escalation' AND ${BLOCKED_MAIL} AND (${stopped} OR ${corrected}))`
+  const failed = `(${corrected} AND (json_extract(${PAYLOAD},'$.outcome')='failed' OR m.id IN (SELECT message_id FROM worker_report_receipts WHERE dispatch_id=d.id AND kind='failed')))`
+  return [
+    `UPDATE messages SET delivery_contract='audit_only' WHERE id IN (
+ SELECT m.id FROM ${DISPATCH} ${REPORT_MAIL} WHERE ${where} AND ${MAIL_FOR_DISPATCH}
+ AND m.read=0 AND m.type IN ('escalation','worker_done') AND (${obsolete} OR ${failed}));`,
+    `UPDATE worker_report_receipts SET handled_at=${NOW},disposition_ref='attempt:superseded',version=version+1
+ WHERE kind='blocked' AND handled_at IS NULL AND dispatch_id IN (
+ SELECT d.id FROM ${DISPATCH} WHERE ${where} AND (${stopped} OR d.status IN ${TERMINAL}));`,
+    `DELETE FROM worker_report_receipts WHERE kind='failed' AND dispatch_id IN (
+ SELECT d.id FROM dispatch_contexts d WHERE ${where} AND ${corrected});`
+  ]
+}
+
 export function blockedReports(where: string): string {
   return `${INSERT}
     'blocked', CASE WHEN ${FAILURE_KIND} IN ('providerRejected','providerUnavailable',
@@ -115,13 +139,9 @@ export function blockedReports(where: string): string {
   FROM ${DISPATCH} ${REPORT_MAIL}
   WHERE ${where} AND ${MAIL_FOR_DISPATCH} AND m.type = 'escalation'
     AND d.status IN ('pending','dispatched') AND o.stop_requested_at IS NULL
-    AND json_extract(${PAYLOAD}, '$.dispatchId') = d.id
-    AND json_extract(${PAYLOAD}, '$.outcome') IS NULL
-    AND json_extract(${PAYLOAD}, '$.autoContinued') IS NOT 1
-    AND json_extract(${PAYLOAD}, '$.orcaContinues') IS NOT 1
+    AND (w.state IS NULL OR w.state NOT IN ('stopping','stop_unknown','stopped'))
+    AND ${BLOCKED_MAIL}
     AND NOT EXISTS (SELECT 1 FROM worker_report_receipts r WHERE r.message_id = m.id)
-    AND (json_extract(${PAYLOAD}, '$.turnOutcome') IN ('failure','interruption')
-      OR json_extract(${PAYLOAD}, '$.stopReason') = 'start-blocked')
   ON CONFLICT DO NOTHING;`
 }
 
@@ -174,9 +194,11 @@ const WORKER_STATE = `
   ${clearUnknown("dispatch_id = NEW.dispatch_id AND reason = 'stale' AND NEW.state IN ('stopping','stop_unknown','start_unknown')", WORKER_TIME)}
   ${unknownReport(UNKNOWN_WORKER, 'NEW.state', WORKER_TIME, WORKER_TIME)}
   ${clearUnknown("dispatch_id = NEW.dispatch_id AND NEW.state = 'ready'", WORKER_TIME)}
+  ${retireReports('d.id = NEW.dispatch_id').join('\n')}
   ${terminalReports('d.id = NEW.dispatch_id')}
 `
 const SETTLED = `
+  ${retireReports('d.id = NEW.id').join('\n')}
   ${terminalReports('d.id = NEW.id')}
   ${linkTerminalMail('dispatch_id = NEW.id')}
   ${clearUnknown('dispatch_id = NEW.id', NOW)}

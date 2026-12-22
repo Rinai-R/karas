@@ -4,6 +4,7 @@ import {
   clearUnknown,
   linkTerminalMail,
   ORIGINAL_MAILBOX,
+  retireReports,
   terminalReports,
   unknownReport
 } from './worker-report-schema'
@@ -20,6 +21,9 @@ function replayReports(db: Database.Database, cursor: string, limit: number): st
   }
   const end = String(page.at(-1)?.id)
   const range = 'd.id > ? AND d.id <= ?'
+  for (const sql of retireReports(range)) {
+    db.prepare(sql).run(cursor, end)
+  }
   // Dispatches already settled when tracking was installed are history, not pending work.
   db.prepare(
     terminalReports(`${range} AND (o.dispatch_id IS NOT NULL OR
