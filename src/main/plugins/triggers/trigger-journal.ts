@@ -5,6 +5,7 @@ import type { TriggerHistory, TriggerPatch } from '../../../shared/automations/t
 import type { PluginTriggerEvent } from '../../../shared/plugins/contributions/plugin-trigger-contribution'
 
 export type TriggerCheckpoint = {
+  deferred?: boolean
   // Original built-ins predate instance metadata and keep their source IDs.
   instance?: {
     templateId: string

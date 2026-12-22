@@ -34,6 +34,7 @@ export class TriggerRegistry {
   private readonly revokedBeforeRecovery = new Set<string>()
   private readonly journal: TriggerJournal
   readonly ready: Promise<void>
+  private awaitingDiscovery = false
   loaded = false
 
   constructor(
@@ -75,6 +76,8 @@ export class TriggerRegistry {
         }
       }
       this.revokedBeforeRecovery.clear()
+      // Only oversubscribed profiles need to wait for the full set of plugin templates.
+      this.awaitingDiscovery = this.active.size + this.unavailable.size > PLUGIN_TRIGGER_LIMIT
       this.fillVacancies()
       this.loaded = true
       for (const entry of this.active.values()) {
@@ -90,13 +93,20 @@ export class TriggerRegistry {
 
   async discover(ready?: Promise<void>): Promise<void> {
     await Promise.all([this.ready, ready])
+    this.awaitingDiscovery = false
+    this.fillVacancies()
     for (const [id, state] of this.unavailable) {
-      // Standalone hosts may attach modern subscriptions after the first list request.
-      if (!ready && !id.includes('/')) {
+      const templateId = state.instance?.templateId
+      if (!templateId) {
         continue
       }
-      if (state.instance?.pluginId && state.config.enabled) {
+      // Standalone hosts may attach modern subscriptions after the first list request.
+      const missing = !this.templates.has(templateId) && (ready || id.includes('/'))
+      if (missing && state.config.enabled) {
         this.disable(id, state)
+      } else if (!state.deferred) {
+        state.deferred = true
+        this.persist(id, state, 'save')
       }
     }
   }
@@ -109,8 +119,8 @@ export class TriggerRegistry {
     }
     for (const [id, definition] of definitions) {
       this.templates.set(id, definition)
-      this.restore(definition)
     }
+    this.fillVacancies()
     return () => {
       for (const [id, definition] of definitions) {
         if (this.templates.get(id) === definition) {
@@ -118,6 +128,11 @@ export class TriggerRegistry {
           if (!this.loaded) {
             this.revokedBeforeRecovery.add(id)
           }
+        }
+      }
+      for (const [id, state] of this.unavailable) {
+        if (state.config.enabled && state.instance && definitions.has(state.instance.templateId)) {
+          this.disable(id, state)
         }
       }
       for (const [id, entry] of this.active) {
@@ -131,47 +146,55 @@ export class TriggerRegistry {
     }
   }
 
-  private fillVacancies(): void {
-    for (const definition of this.templates.values()) {
-      if (!this.unavailable.size || this.active.size >= PLUGIN_TRIGGER_LIMIT) {
-        break
-      }
-      this.restore(definition)
-    }
-  }
-
   private disable(id: string, state: TriggerCheckpoint): void {
     const disabled = {
       ...state,
+      deferred: true,
       config: { ...state.config, enabled: false },
       binding: randomUUID(),
       next: null,
       health: 'disabled'
     }
     this.unavailable.set(id, disabled)
-    this.persistDisabled(id, disabled)
+    this.persist(id, disabled, 'cancelAndSave')
   }
 
-  private persistDisabled(id: string, disabled: TriggerCheckpoint): void {
-    void this.journal.call('cancelAndSave', id, disabled).catch((error: unknown) => {
+  private persist(id: string, state: TriggerCheckpoint, op: 'save' | 'cancelAndSave'): void {
+    void this.journal.call(op, id, state).catch((error: unknown) => {
       if (this.service.isRunning()) {
-        console.error('[triggers] disabling plugin trigger failed', error)
+        console.error('[triggers] saving plugin checkpoint failed', error)
       }
     })
   }
 
-  private restore(definition: TriggerDefinition): void {
-    const { template } = definition
-    for (const [id, saved] of this.unavailable) {
+  private fillVacancies(): void {
+    if (this.awaitingDiscovery || this.active.size >= PLUGIN_TRIGGER_LIMIT) {
+      return
+    }
+    // Old checkpoints have no admission marker. Prefer built-ins and enabled rules on ties.
+    const candidates =
+      this.active.size + this.unavailable.size <= PLUGIN_TRIGGER_LIMIT
+        ? this.unavailable
+        : [...this.unavailable].sort(
+            ([leftId, left], [rightId, right]) =>
+              Number(!!left.deferred) - Number(!!right.deferred) ||
+              Number(!!left.instance?.pluginId) - Number(!!right.instance?.pluginId) ||
+              Number(!!right.config.enabled) - Number(!!left.config.enabled) ||
+              leftId.localeCompare(rightId)
+          )
+    for (const [id, saved] of candidates) {
       if (this.active.size >= PLUGIN_TRIGGER_LIMIT) {
         break
       }
+      const definition = saved.instance && this.templates.get(saved.instance.templateId)
       if (
-        saved.instance?.templateId !== template.id ||
-        saved.instance.pluginId !== template.pluginId
+        !saved.instance ||
+        !definition ||
+        saved.instance.pluginId !== definition.template.pluginId
       ) {
         continue
       }
+      const { template } = definition
       let state = saved
       try {
         if (saved.instance.pluginVersion && saved.instance.mode !== (template.mode ?? 'stream')) {
@@ -204,9 +227,13 @@ export class TriggerRegistry {
         }
       }
       state.instance = metadata(template)
+      const promoted = saved.deferred
+      delete state.deferred
       if (saved.config.enabled && !state.config.enabled) {
         state.binding = randomUUID()
-        this.persistDisabled(id, state)
+        this.persist(id, state, 'cancelAndSave')
+      } else if (promoted) {
+        this.persist(id, state, 'save')
       }
       const entry = new TriggerInstance(id, definition, state, this.service, this.clock)
       this.unavailable.delete(id)
@@ -271,10 +298,7 @@ export class TriggerRegistry {
       }
     } catch (error) {
       this.unavailable.set(id, state)
-      const definition = this.templates.get(state.instance.templateId)
-      if (definition) {
-        this.restore(definition)
-      }
+      this.fillVacancies()
       throw error
     }
   }
