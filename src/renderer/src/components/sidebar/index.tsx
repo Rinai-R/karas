@@ -21,6 +21,7 @@ import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
 import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
 import { SidebarUpdatePillGate } from './updates/SidebarUpdatePillGate'
 import WorktreeList from './worktree-list/listing/WorktreeList'
+import { WorktreeListShortcutKeyboard } from './worktree-list/navigation/WorktreeListShortcutKeyboard'
 import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
 import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
@@ -181,8 +182,9 @@ function Sidebar({
       </>
     </React.Fragment>
   )
+  // Keep the mounted sidebar in charge of cycling its visible Bots even without a Projects list.
   const sections = hideProjectsSection
-    ? [botsSection]
+    ? [botsSection, <WorktreeListShortcutKeyboard key="shortcuts" />]
     : projectsFirst
       ? [projectsSection, botsSection]
       : [botsSection, projectsSection]
