@@ -70,6 +70,34 @@ export const BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP: SqliteMigration = {
   }
 }
 
+/** Step 9: alert delivery and its guard commit with the Item events. A retired record still
+ *  deduplicates replays after the host stopped before the receipt acknowledgement. */
+const BOT_ITEMS_WORKER_REPORT_STEP: SqliteMigration = {
+  raisesWriteFloor: false,
+  sql: `
+    CREATE TABLE IF NOT EXISTS item_worker_report_alerts (
+      event_id TEXT PRIMARY KEY,
+      item_uid TEXT NOT NULL,
+      bot_id TEXT NOT NULL,
+      status_event INTEGER NOT NULL,
+      version INTEGER NOT NULL,
+      previous_status TEXT,
+      previous_wait_event INTEGER,
+      retired INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_item_worker_report_alerts_open
+      ON item_worker_report_alerts(event_id) WHERE retired = 0;
+  `
+}
+
+export const BOT_ITEMS_STEPS_AFTER_4: readonly SqliteMigration[] = [
+  BOT_ITEMS_REASSIGN_STEP,
+  BOT_ITEMS_PR_WATCH_STEP,
+  SHARING_PREVIEW_CATCHUP_STEP,
+  BOT_ITEMS_NEEDS_YOU_ACCOUNTS_INDEX_STEP,
+  BOT_ITEMS_WORKER_REPORT_STEP
+]
+
 function hasItemsAccountsColumn(db: SyncDatabase): boolean {
   return !!db
     .prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'acts_for_accounts'")

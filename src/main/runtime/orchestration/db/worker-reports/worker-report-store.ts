@@ -1,9 +1,11 @@
 import type Database from '../../../../sqlite/sync-database'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { recoverWorkerReports } from './worker-report-recovery'
-import { ORIGINAL_MAILBOX } from './worker-report-schema'
+import { HANDLE_MS, ORIGINAL_MAILBOX } from './worker-report-schema'
 
-export type WorkerReportScope = { runId: string; creatorSessionId: string } | { host: true }
+export type WorkerReportScope =
+  | { runId: string; creatorSessionId: string }
+  | { host: true; botsOnly?: boolean }
 export type WorkerReportReceipt = {
   eventId: string
   dispatchId: string
@@ -32,8 +34,14 @@ export type WorkerReportRecovery = { mailboxes: string[]; overdue: WorkerReportR
 type Change = { eventId: string; version: number }
 type Mutation = Change &
   (
-    | { kind: 'receive'; scope: WorkerReportScope; operationId: string; sessionId: string }
-    | { kind: 'resolve'; scope: WorkerReportScope; actionRef: string }
+    | {
+        kind: 'receive'
+        scope: WorkerReportScope
+        operationId: string
+        sessionId: string
+        acceptedAt?: number
+      }
+    | { kind: 'resolve'; scope: WorkerReportScope; actionRef: string; ownerDecision?: boolean }
     | { kind: 'escalate' }
   )
 
@@ -56,7 +64,12 @@ function visibility(scope: WorkerReportScope) {
     if (scope.host !== true) {
       throw new Error('Invalid report scope')
     }
-    return { where: '1', args: [] }
+    return {
+      where: scope.botsOnly
+        ? `r.kind IN ('failed','blocked','unknown') AND EXISTS (SELECT 1 FROM worker_report_origins origin WHERE origin.dispatch_id=r.dispatch_id AND origin.creator_dispatch_id IS NULL AND origin.creator_session_id IS NOT NULL)`
+        : '1',
+      args: []
+    }
   }
   if (!scope.runId || !scope.creatorSessionId) {
     throw new Error('Invalid report scope')
@@ -136,12 +149,16 @@ function changeReceipt(db: Database.Database, command: Mutation): WorkerReportRe
       if (!consumed || row.receivedAt !== null) {
         throw new Error('Missing worker report consumption evidence')
       }
-      set = 'received_at = ?, operation_id = ?, due_at = ?'
-      values = [now, operationId, now + 15 * 60_000]
+      set = 'received_at = ?, operation_id = ?, due_at = ?, escalated_at = NULL'
+      const acceptedAt = command.acceptedAt ?? now
+      if (!Number.isSafeInteger(acceptedAt) || acceptedAt < row.observedAt || acceptedAt > now) {
+        throw new Error('Invalid report acceptance time')
+      }
+      values = [acceptedAt, operationId, acceptedAt + HANDLE_MS]
       break
     }
     case 'resolve':
-      if (!command.actionRef.trim() || row.receivedAt === null) {
+      if (!command.actionRef.trim() || (row.receivedAt === null && !command.ownerDecision)) {
         throw new Error('Missing worker report disposition evidence')
       }
       if (row.dispositionRef === command.actionRef) {
@@ -154,7 +171,7 @@ function changeReceipt(db: Database.Database, command: Mutation): WorkerReportRe
       if (row.escalatedAt !== null) {
         return row
       }
-      if (row.dueAt > now) {
+      if (row.kind !== 'unknown' && row.dueAt > now) {
         throw new Error('Worker report is not overdue')
       }
       set = 'escalated_at = ?'

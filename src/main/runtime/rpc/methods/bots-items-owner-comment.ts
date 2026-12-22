@@ -4,7 +4,8 @@ import { botItemEventId, parseBotItemEventId } from '../../../../shared/bots/bot
 import { BotItemsOwnerComment } from '../../../../shared/rpc-contract/bots-items-params'
 import { admitBotItemCommentAttachments } from '../../../bots/bot-item-comment-attachments'
 import { rememberAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
-import type { BotItemOwnerActor } from '../../../bots/bot-items-input'
+import { OWNER_ALERT_CHAT_ID, type BotItemOwnerActor } from '../../../bots/bot-items-input'
+import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { botMailSession } from '../../../bots/bot-mail-chat'
@@ -28,10 +29,13 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
     const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
-    const item = await resolveItem(store, params.item)
+    const item = await resolveItem(store, params.item, !actor.person)
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])
+    if (item.chatId === OWNER_ALERT_CHAT_ID) {
+      return { eventId: eventId === null ? null : botItemEventId(eventId) }
+    }
     if (eventId !== null) {
       const origin = runtimeBotItemQuestionOrigin(context.runtime)
       const tracked = origin.posted.get(item.uid)
@@ -69,6 +73,9 @@ async function postOwnerComment(
 ): Promise<number | null> {
   const hasAttachments =
     params.images?.length || params.text.includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME)
+  if (hasAttachments && item.chatId === OWNER_ALERT_CHAT_ID) {
+    throw new BotItemError('invalid_argument', 'Private alerts have no chat for attachments.')
+  }
   const requestId = params.requestId
   const posted = () => (requestId ? store.ownerCommentByRequest(item.uid, requestId) : null)
   // A reply may have committed before the response was lost. Its uploads need not still exist.

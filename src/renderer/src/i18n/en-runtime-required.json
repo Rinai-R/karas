@@ -2066,7 +2066,13 @@
       "turnEnded": "\"{{automation}}\" ended before it finished.",
       "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it.",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
-      "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it."
+      "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
+      "workerBlocked": "Worker is blocked",
+      "workerBlockedQuestion": "Worker is blocked. Check what the worker needs to continue.",
+      "workerFailed": "Worker failed",
+      "workerFailedQuestion": "Worker failed. Review the work and decide what to do next.",
+      "workerUnknown": "Worker status is unknown",
+      "workerUnknownQuestion": "Worker status is unknown. Check whether the worker is still running before trying again."
     },
     "options": {
       "activeFilters_one": "Bot options ({{count}} filter active)",

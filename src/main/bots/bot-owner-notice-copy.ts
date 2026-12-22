@@ -10,6 +10,13 @@ export const BOT_OWNER_NOTICE_COPY = {
   folderMissing: '"{{automation}}" couldn\'t start because the bot\'s folder is missing.',
   sessionRefused: '"{{automation}}" couldn\'t start.',
   askedYou: '{{bot}} asked you',
+  workerBlocked: 'Worker is blocked',
+  workerBlockedQuestion: 'Worker is blocked. Check what the worker needs to continue.',
+  workerFailed: 'Worker failed',
+  workerFailedQuestion: 'Worker failed. Review the work and decide what to do next.',
+  workerUnknown: 'Worker status is unknown',
+  workerUnknownQuestion:
+    'Worker status is unknown. Check whether the worker is still running before trying again.',
   accessAsked: '{{person}} asked to use {{bot}}',
   webhookNeedsLook: "{{bot}}'s webhook needs a look",
   webhookRefusals:

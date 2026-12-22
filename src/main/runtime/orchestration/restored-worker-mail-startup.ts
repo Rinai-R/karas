@@ -10,7 +10,14 @@ export function startRestoredWorkerMailLazy(
   db: OrchestrationDb,
   isCurrent: () => boolean
 ): void {
-  startWorkerReportRecovery(runtime, db, isCurrent)
+  startWorkerReportRecovery(runtime, db, isCurrent, async (active) => {
+    if (runtime.bots.enabled()) {
+      const { reconcileBotReports } = await import('../../bots/bot-worker-reports')
+      if (active()) {
+        await reconcileBotReports(runtime, db, active)
+      }
+    }
+  })
   void import('../rpc/methods/orchestration/messaging/settled-worker-follow-through')
     .then(({ continueRestoredWorkerMailSoon }) => {
       if (isCurrent()) {

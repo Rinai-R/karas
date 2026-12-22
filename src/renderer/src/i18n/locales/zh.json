@@ -33165,7 +33165,13 @@
       "webhookNeedsLook": "{{bot}} 的 Webhook 需要查看",
       "webhookRefusals": "“{{automation}}”在过去 10 分钟内拒绝了 {{refused}} 次调用。如果这些调用不在预期内，请暂停它",
       "webhookHourlyCap": "“{{automation}}”已达到每小时 {{limit}} 次运行的上限，其余调用会排队等待。要停止它们，请暂停它",
-      "notDelivered": "“{{automation}}”未能送达结果"
+      "notDelivered": "“{{automation}}”未能送达结果",
+      "workerBlocked": "工作者受阻",
+      "workerBlockedQuestion": "工作者受阻。请查看它还需要什么才能继续。",
+      "workerFailed": "工作者执行失败",
+      "workerFailedQuestion": "工作者执行失败。请查看工作进展，决定下一步怎么做。",
+      "workerUnknown": "工作者状态未知",
+      "workerUnknownQuestion": "工作者状态未知。重试前，请先确认它是否仍在运行。"
     },
     "tools": {
       "pasteInvalid": "粘贴的内容无效",

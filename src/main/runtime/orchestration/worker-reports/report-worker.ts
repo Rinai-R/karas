@@ -1,3 +1,4 @@
+import { bindReportBot, botReportFacts } from './bot-report-facts'
 import Database from '../../../sqlite/sync-database'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import { runWorkerReportCommand } from '../db/worker-reports/worker-report-store'
@@ -27,6 +28,10 @@ export function openWorkerReports(path: string) {
 
 function execute(db: Database.Database, command: ReportCommand) {
   switch (command.kind) {
+    case 'botFacts':
+      return botReportFacts(db, command.eventIds)
+    case 'bindBot':
+      return bindReportBot(db, command.dispatchId, command.sessionId, command.botId)
     case 'record': {
       const row = command.observation
       const saved = db

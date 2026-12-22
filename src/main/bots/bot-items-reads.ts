@@ -12,6 +12,7 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
+import { OWNER_ALERT_CHAT_ID } from './bot-items-input'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './bot-items-view-rows'
 import {
@@ -25,6 +26,8 @@ import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-ch
 export type BotItemListQuery = {
   botId: string
   statuses: readonly BotItemStatus[]
+  /** Only the owner's panel includes private alerts. Everyone else includes agents and journals. */
+  includeOwnerAlerts?: boolean
   /** Only these chats' items, counts included. */
   chatIds?: readonly string[]
   /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */
@@ -168,7 +171,8 @@ export class BotItemsReads extends BotItemsTables {
       ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
       : ''
     const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
+    const privacy = query.includeOwnerAlerts ? '' : ` AND chat_id <> '${OWNER_ALERT_CHAT_ID}'`
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${privacy}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,

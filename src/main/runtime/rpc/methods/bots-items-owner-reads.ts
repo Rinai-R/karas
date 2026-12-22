@@ -1,4 +1,6 @@
 // The owner's panel's list reads: every open item, and rows where a teammate's item names them, as their chats do.
+import type { z } from 'zod'
+import type { BotItemsOwnerList } from '../../../../shared/rpc-contract/bots-items-params'
 import type { BotItem } from '../../../../shared/bots/bot-items'
 import { botChatPerson } from '../../../../shared/bots/bot-chat-people'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
@@ -6,7 +8,24 @@ import type { BotItemListQuery } from '../../../bots/bot-items-reads'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import { BOT_ITEM_LIMITS, BOT_ITEM_OPEN_STATUSES } from '../../../../shared/bots/bot-items'
 import type { RpcContext } from '../core'
-import { itemsViewerOf } from './bots-items-owner-person'
+import { itemsViewerOf, ownerActor } from './bots-items-owner-person'
+import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
+import { itemsAccess } from './bots-items-caller'
+
+/** Person and chat filters can broaden the ordinary Items view, never access to owner alerts. */
+export function ownerListScope(params: z.output<typeof BotItemsOwnerList>, context: RpcContext) {
+  const actor = ownerActor(context)
+  const chatIds = params.chatIds ?? (params.chatId !== undefined ? [params.chatId] : undefined)
+  const scope =
+    params.person === undefined
+      ? botItemListScope(itemsAccess(context), params.everyone === true)
+      : botItemListScope(botItemsOfPeople(params.person === null ? null : [params.person]))
+  return {
+    ...(chatIds ? { chatIds, viaHandoff: true } : {}),
+    ...scope,
+    includeOwnerAlerts: !actor.person
+  }
+}
 
 /** Each row as the panel shows it: a teammates' item names them. */
 export async function ownerViews(
@@ -34,7 +53,7 @@ export async function ownerViews(
 export async function allOpenItems(
   store: BotItemsRemote,
   botId: string,
-  chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts'>
+  chat: Pick<BotItemListQuery, 'chatIds' | 'viaHandoff' | 'actsForAccounts' | 'includeOwnerAlerts'>
 ): Promise<BotItemRecord[]> {
   const open: BotItemRecord[] = []
   let cursor: { at: number; number: number } | undefined

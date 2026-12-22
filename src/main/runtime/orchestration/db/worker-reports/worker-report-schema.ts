@@ -9,6 +9,10 @@ CREATE TABLE IF NOT EXISTS worker_report_origins (
   run_generation INTEGER,
   stop_requested_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS worker_report_bots (
+ dispatch_id TEXT PRIMARY KEY REFERENCES dispatch_contexts(id) ON DELETE CASCADE,
+ bot_id TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS worker_report_receipts (
   event_id TEXT PRIMARY KEY DEFAULT ('report_' || lower(hex(randomblob(16)))),
   dispatch_id TEXT NOT NULL,
@@ -68,7 +72,12 @@ export const ORIGINAL_MAILBOX = `CASE
     AND NOT EXISTS (SELECT 1 FROM peer_runs WHERE run_id = runs.id)
   THEN 'run:' || runs.id END`
 
-const RECEIVE_MS = 5 * 60_000
+function deadline(value: string | undefined, fallback: number) {
+  const ms = Number(value)
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 2147483647 ? ms : fallback
+}
+const RECEIVE_MS = deadline(process.env.KARAS_WORKER_REPORT_RECEIVE_MS, 5 * 60_000)
+export const HANDLE_MS = deadline(process.env.KARAS_WORKER_REPORT_HANDLE_MS, 15 * 60_000)
 const NOW = "CAST(unixepoch('subsec') * 1000 AS INTEGER)"
 const DISPATCH = `dispatch_contexts d
   LEFT JOIN worker_report_origins o ON o.dispatch_id = d.id
@@ -168,7 +177,7 @@ export function unknownReport(
     'unknown', ${reason},
     1 + COALESCE((SELECT MAX(r.episode) FROM worker_report_receipts r
       WHERE r.dispatch_id = d.id AND r.attempt_id = d.id AND r.kind = 'unknown'), 0),
-    'dispatch:' || d.id, NULL, ${observed}, ${observed} + ${RECEIVE_MS}, ${evidence}
+    'dispatch:' || d.id, NULL, ${observed}, ${observed}, ${evidence}
   FROM ${DISPATCH} WHERE ${where} AND d.status IN ('pending','dispatched')
     AND NOT EXISTS (SELECT 1 FROM worker_report_receipts r WHERE r.dispatch_id = d.id
       AND r.kind = 'unknown' AND r.last_evidence_at IS ${evidence})
