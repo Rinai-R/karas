@@ -37,7 +37,7 @@ import {
   getLeftSidebarAppearanceEntry,
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
-import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import { getReduceVisualEffectsEntry } from './appearance-reduce-visual-effects-search'
 import { getWindowGlassEntries } from './appearance-window-glass-search'
 import {
   getPluginIconThemeSearchEntry,
@@ -133,7 +133,7 @@ export function AppearancePane({
   const windowGlassSearchEntries = [
     { title: windowGlassTitle, description: windowGlassDescription },
     ...getWindowGlassEntries(t),
-    ...getReduceVisualEffectsEntries(),
+    getReduceVisualEffectsEntry(t),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : [])
   ]
   const sidebarSearchEntries = [

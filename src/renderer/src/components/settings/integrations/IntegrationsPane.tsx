@@ -27,7 +27,7 @@ import { usePickedPreflightCardStatuses } from '../../integrations/source-contro
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { INTEGRATION_SETTING_TARGET_IDS } from './integrations-search'
+import { INTEGRATION_SETTING_TARGET_IDS, issueSearchTargetId } from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
@@ -132,6 +132,10 @@ export function IntegrationsPane({
     }
     setSaving(null)
   }
+  // The switch is outside the disclosure's content. Revealing it must leave sign-in details alone.
+  const revealSwitch = useSettingsTargetReveal<HTMLButtonElement>((event) =>
+    event.stopPropagation()
+  )
   const searchControl = (provider: TaskProvider, name: string) => {
     const included = visible.includes(provider)
     return (
@@ -140,14 +144,16 @@ export function IntegrationsPane({
           {t('settings.integrations.searchLabel', 'Issue search')}
         </span>
         <Switch
+          id={issueSearchTargetId(provider)}
+          ref={revealSwitch}
           aria-label={t(
             'settings.integrations.searchProvider',
             'Include {{provider}} in issue search',
             { provider: name }
           )}
           checked={included}
-          disabled={configured === undefined || (included && visible.length === 1)}
-          aria-disabled={saving !== null || undefined}
+          disabled={configured === undefined}
+          aria-disabled={saving !== null || (included && visible.length === 1) || undefined}
           pending={saving === provider ? 'saving' : undefined}
           onCheckedChange={(next) => void saveVisibility(provider, next)}
         />

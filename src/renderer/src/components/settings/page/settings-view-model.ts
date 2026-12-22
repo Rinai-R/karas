@@ -11,7 +11,10 @@ import {
   cancelPendingSettingsDeepLinkTargetWatch,
   getSettingsNavGroupDefinitionsForSearch
 } from '../navigation/settings-navigation-foundations'
-import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
+import {
+  cancelPendingSettingsTargetFocus,
+  holdSettingsTargetFocusRequest
+} from '../navigation/settings-target-focus'
 import type { SettingsSearchResult } from '../navigation/settings-search-results'
 import {
   getSettingsEntryHostSelection,
@@ -150,7 +153,12 @@ export function useSettingsNavigationActions(
       setMcpServerSubPage(null)
       cancelSettingsListReveal()
       setHighlightedSettingsTarget(null)
-      cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
+      const focusRefs = { pendingFocusTargetRef, pendingFocusWatchRef }
+      if (result.entry.focusFirstControl) {
+        holdSettingsTargetFocusRequest(focusRefs, result.targetId)
+      } else {
+        cancelPendingSettingsTargetFocus(focusRefs)
+      }
       pendingNavSectionRef.current = sectionId
       pendingScrollTargetRef.current = result.targetId
       // Pending refs cannot schedule the jump effect; trigger a render.

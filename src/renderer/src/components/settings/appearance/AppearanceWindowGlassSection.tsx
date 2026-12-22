@@ -9,7 +9,6 @@ import { Slider } from '../../ui/slider'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getWindowGlassEntries } from './appearance-window-glass-search'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
 import { TilingModeRestartBanner } from './TilingModeRestartBanner'
@@ -116,7 +115,6 @@ export function AppearanceWindowGlassSection({
 }: AppearanceWindowGlassSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [materialEntry, opacityEntry] = getWindowGlassEntries(t)
-  const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const hasNativeTitleBarOverlay = window.api?.ui?.hasNativeTitleBarOverlay
   const tilingModeRestartPending =
     typeof hasNativeTitleBarOverlay === 'boolean' &&
@@ -157,7 +155,6 @@ export function AppearanceWindowGlassSection({
       </SearchableSetting>
 
       <ReduceVisualEffectsSetting
-        entry={reduceVisualEffectsEntry}
         enabled={settings.reduceVisualEffects === true}
         updateSettings={updateSettings}
         forceVisible={forceVisiblePrimary}
