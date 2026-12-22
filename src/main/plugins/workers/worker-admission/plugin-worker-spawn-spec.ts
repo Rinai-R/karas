@@ -20,6 +20,12 @@ export function buildPluginWorkerSpawnSpec(
     reviewedContentHash: plugin.contentHash,
     ...(plugin.isDev ? { devRevision: plugin.devRevision ?? null, allowProposed: true } : {}),
     ...(pluginNeedsResidentWorker(plugin.manifest) ? { keepWarm: true as const } : {}),
+    ...(plugin.manifest.contributes.triggers?.some(
+      (trigger) =>
+        trigger.mode !== 'schedule' && trigger.mode !== 'loop' && trigger.transport !== 'pull'
+    )
+      ? { pushStream: true as const }
+      : {}),
     grantedCapabilities
   }
 }

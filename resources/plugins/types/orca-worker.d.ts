@@ -78,6 +78,32 @@ declare module 'orca/worker' {
     | PluginHooks[H]['result']
     | void
     | Promise<HookContinue | PluginHooks[H]['result'] | void>
+  /** The host assigns the source, receipt time and trust. Plugin events run in shadow mode. */
+  export type TriggerEvent = {
+    eventType: string
+    dedupeKey: string
+    convKey: string
+    payload: Record<string, JsonValue>
+  }
+  export type TriggerContext = {
+    instanceId: string
+    config: Record<string, string | number | boolean | string[]>
+    cursor: string | null
+    signal: AbortSignal
+  }
+  export type TriggerBatch = { cursor: string; events: TriggerEvent[] }
+  export type TriggerPushContext = TriggerContext & {
+    emit(event: TriggerEvent, cursor?: string): Promise<void>
+  }
+  export type TriggersApi = {
+    /** Polls one configured instance of a declared pull stream. */
+    pull(
+      id: string,
+      handler: (context: TriggerContext) => TriggerBatch | Promise<TriggerBatch>
+    ): Disposable
+    /** Starts a declared push stream. Release its resources when context.signal aborts. */
+    push(id: string, handler: (context: TriggerPushContext) => void | Promise<void>): Disposable
+  }
   export type OrcaWorkerApi = {
     readonly api: HostApiVersion
     readonly commands: {
@@ -101,6 +127,7 @@ declare module 'orca/worker' {
        *  if this plugin passed and logs it. */
       on<H extends PluginHookName>(hook: H, handler: HookHandler<H>): Disposable
     }
+    readonly triggers: TriggersApi
     readonly host: HostApi<'worker'>
     /** This plugin's panels and custom editors. */
     readonly panels: PanelsApi

@@ -4,12 +4,66 @@ import {
   type PluginEnvelope,
   type PluginErrorCode
 } from '../../../../shared/plugins/frames/plugin-protocol'
-import type { PluginWorkerRequestError } from './plugin-host-process-types'
+import type {
+  PluginWorkerHandle,
+  PluginWorkerRequestError,
+  PluginWorkerTriggerEmit
+} from './plugin-host-process-types'
+import { WORKER_METHODS } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import { WORKER_TRIGGER_RUN } from '../../../../shared/plugins/workers/plugin-worker-triggers'
+
+export function createWorkerRequests(
+  requests: PluginWorkerRequestChannel,
+  invokeTimeoutMs: number
+): Pick<PluginWorkerHandle, 'invokeCommand' | 'requestFromPanel' | 'runHook' | 'runTrigger'> {
+  return {
+    invokeCommand(commandId, args) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.invokeCommand,
+        { commandId, args },
+        invokeTimeoutMs,
+        commandId
+      )
+    },
+    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.panelRequest,
+        { name, input, panel },
+        timeoutMs,
+        name,
+        signal
+      )
+    },
+    runHook(event, payload, timeoutMs) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_METHODS.runHook,
+        { event, payload },
+        timeoutMs,
+        `hook ${event}`
+      )
+    },
+    runTrigger(request, signal, emit) {
+      return sendPluginWorkerRequest(
+        requests,
+        WORKER_TRIGGER_RUN,
+        request,
+        request.transport === 'push' ? null : invokeTimeoutMs,
+        `trigger ${request.contributionId}`,
+        signal,
+        emit
+      )
+    }
+  }
+}
 
 export type PendingCall = {
   resolve: (value: unknown) => void
   reject: (error: Error) => void
-  timer: ReturnType<typeof setTimeout>
+  timer?: ReturnType<typeof setTimeout>
+  emit?: PluginWorkerTriggerEmit
 }
 
 export function requestError(code: PluginErrorCode, message: string): PluginWorkerRequestError {
@@ -29,9 +83,10 @@ export function sendPluginWorkerRequest(
   channel: PluginWorkerRequestChannel,
   method: string,
   params: unknown,
-  timeoutMs: number,
+  timeoutMs: number | null,
   label: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  emit?: PluginWorkerTriggerEmit
 ): Promise<unknown> {
   const { pending, send, tag } = channel
   if (!channel.isRunning()) {
@@ -52,10 +107,13 @@ export function sendPluginWorkerRequest(
       }
     }
     const onAbort = (): void => stop(requestError('cancelled', `${tag} ${label} was cancelled`))
-    const timer = setTimeout(
-      () => stop(requestError('timeout', `${tag} ${label} timed out after ${timeoutMs}ms`)),
-      timeoutMs
-    )
+    const timer =
+      timeoutMs === null
+        ? undefined
+        : setTimeout(
+            () => stop(requestError('timeout', `${tag} ${label} timed out after ${timeoutMs}ms`)),
+            timeoutMs
+          )
     signal?.addEventListener('abort', onAbort, { once: true })
     const settle =
       <T>(next: (value: T) => void) =>
@@ -63,7 +121,7 @@ export function sendPluginWorkerRequest(
         signal?.removeEventListener('abort', onAbort)
         next(value)
       }
-    pending.set(callId, { resolve: settle(resolve), reject: settle(reject), timer })
+    pending.set(callId, { resolve: settle(resolve), reject: settle(reject), timer, emit })
     send(pluginRequest(callId, method, params))
   })
 }

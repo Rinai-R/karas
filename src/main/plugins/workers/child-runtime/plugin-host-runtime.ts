@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { createWorkerCancellation } from './plugin-worker-cancellation'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
@@ -42,6 +43,11 @@ import {
   createPluginWorkerOrcaApi,
   type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
+import {
+  WORKER_TRIGGER_EMIT,
+  WORKER_TRIGGER_RUN,
+  workerTriggerRequestSchema
+} from '../../../../shared/plugins/workers/plugin-worker-triggers'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 
@@ -71,26 +77,11 @@ export function createPluginWorkerRuntime(
   const commandHandlers = tables.commands
   const eventHandlers = tables.events
   const pendingHostCalls = createPluginWorkerPendingHostCalls(send)
-  const runningCommands = new Map<number, AbortController>()
+  const { withCancelSignal, cancel, cancelAll } = createWorkerCancellation()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
   let initialized = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
-
-  async function withCancelSignal<T>(
-    id: number,
-    run: (signal: AbortSignal) => Promise<T> | T
-  ): Promise<T> {
-    const controller = new AbortController()
-    runningCommands.set(id, controller)
-    try {
-      return await run(controller.signal)
-    } finally {
-      if (runningCommands.get(id) === controller) {
-        runningCommands.delete(id)
-      }
-    }
-  }
 
   function hostCall(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
     const hookSignal = activeHookSignal.getStore()
@@ -164,6 +155,26 @@ export function createPluginWorkerRuntime(
       await answerPanelRequest(request)
       return
     }
+    if (request.method === WORKER_TRIGGER_RUN) {
+      try {
+        const params = workerTriggerRequestSchema.parse(request.params)
+        const result = await withCancelSignal(request.id, (signal) =>
+          tables.triggers.run(params, signal, async (event, cursor) => {
+            await hostCall(WORKER_TRIGGER_EMIT, { subscription: request.id, event, cursor }, signal)
+          })
+        )
+        send(pluginResult(request.id, result))
+      } catch (error) {
+        send(pluginWorkerLog('error', toWorkerErrorMessage(error)))
+        send(
+          pluginFailure(
+            request.id,
+            pluginError('action_failed', 'Trigger handler failed. See plugin logs.')
+          )
+        )
+      }
+      return
+    }
     if (request.method === WORKER_METHODS.runHook) {
       try {
         const { event, payload } = pluginWorkerHookParamsSchema.parse(request.params)
@@ -233,6 +244,7 @@ export function createPluginWorkerRuntime(
       return
     }
     shuttingDown = true
+    cancelAll()
     // Bounded because an orphaned worker has no parent left to SIGKILL it.
     await withTimeout(
       Promise.resolve()
@@ -282,9 +294,7 @@ export function createPluginWorkerRuntime(
             pendingHostCalls.settle(message)
             return
           case 'cancel': {
-            const controller = runningCommands.get(message.id)
-            runningCommands.delete(message.id)
-            controller?.abort()
+            cancel(message.id)
           }
         }
       } catch (error) {

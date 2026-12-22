@@ -4,13 +4,8 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TriggerEngine } from './trigger-engine'
 import { PluginTriggerHost } from './plugin-trigger-host'
-import {
-  builtinTriggers,
-  configureTrigger,
-  initialCheckpoint,
-  pollTrigger,
-  triggerDefaults
-} from './trigger-scheduler'
+import { configureTrigger, initialCheckpoint, pollTrigger } from './trigger-scheduler'
+import { builtinTriggers, triggerDefaults } from './trigger-templates'
 import { feishuShadowEvent } from './trigger-streams'
 import type { PluginTriggerEvent } from '../../../shared/plugins/contributions/plugin-trigger-contribution'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
@@ -129,22 +124,48 @@ it('enforces trust at registration, router and egress, even on a forged trusted 
       id: 'feed',
       source: 'feed',
       description: 'Review',
-      defaultTrusted: true,
       eventTypes: ['message']
     }
-    engine.registerPlugin('fixture', declaration)
-    await engine.manage({ op: 'configure', id: 'fixture/feed', patch: { enabled: true } })
-    await expect(
-      engine.manage({ op: 'configure', id: 'fixture/feed', patch: { botId: 'bot' } })
-    ).rejects.toThrow('Shadow')
-    expect(await engine.push('fixture/feed', event)).toMatchObject({
-      accepted: true,
-      event: { trusted: false }
+    expect(() =>
+      engine.registerPlugin('example.forge', '1.0.0', [{ ...declaration, defaultTrusted: true }])
+    ).toThrow('trust')
+    engine.registerPlugin('example.forge', '1.0.0', [declaration])
+    engine.registerPlugin('example.other', '1.0.0', [declaration])
+    const { createdId } = await engine.manage({
+      op: 'create',
+      templateId: 'example.forge:feed',
+      patch: { enabled: true }
     })
-    await engine.ingest(
-      { ...event, source: 'fixture/feed', dedupeKey: 'direct' },
-      { shadow: false }
+    const id = createdId!
+    await expect(engine.manage({ op: 'configure', id, patch: { botId: 'bot' } })).rejects.toThrow(
+      'Shadow'
     )
+    await expect(engine.pushPlugin('example.other', 'feed', event, 'forged', id)).rejects.toThrow(
+      'instance'
+    )
+    await expect(
+      engine.pushPlugin('example.forge', 'feed', event, 'forged', shadow)
+    ).rejects.toThrow('instance')
+    expect(
+      await engine.pushPlugin(
+        'example.forge',
+        'feed',
+        { ...event, eventType: 'undeclared' },
+        'forged',
+        id
+      )
+    ).toMatchObject([{ accepted: false, code: 'unregistered_source' }])
+    expect(engine.checkpoint(id)?.cursor).toBeNull()
+    expect(
+      await engine.pushPlugin('example.forge', 'feed', { ...event, source: schedule }, 'C1', id)
+    ).toMatchObject([
+      {
+        accepted: true,
+        event: { source: id, trusted: false }
+      }
+    ])
+    expect(engine.checkpoint(id)?.cursor).toBe('C1')
+    await engine.ingest({ ...event, source: id, dedupeKey: 'direct' }, { shadow: false })
     expect(
       await engine.ingest({ ...event, source: schedule, eventType: 'scheduled', trusted: false })
     ).toMatchObject({ blockedBy: 'source-trust' })

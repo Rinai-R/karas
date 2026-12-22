@@ -1,0 +1,236 @@
+import { randomUUID } from 'node:crypto'
+import {
+  validateTriggerConfig,
+  type TriggerPatch
+} from '../../../shared/automations/trigger-management'
+import { PLUGIN_TRIGGER_LIMIT } from '../../../shared/plugins/contributions/plugin-trigger-contribution'
+import type { HeadlessPluginTriggerService } from './headless-plugin-trigger-service'
+import { errorMessage } from './trigger-guards'
+import { TriggerInstance, isPush, type TriggerDefinition } from './trigger-instance'
+import type { TriggerCheckpoint, TriggerJournal } from './trigger-journal'
+import { configureTrigger, initialCheckpoint } from './trigger-scheduler'
+import { builtinTriggers, metadata, triggerDefaults } from './trigger-templates'
+
+export class TriggerRegistry {
+  readonly templates = new Map<string, TriggerDefinition>()
+  readonly active = new Map<string, TriggerInstance>()
+  readonly unavailable = new Map<string, TriggerCheckpoint>()
+  private readonly revokedBeforeRecovery = new Set<string>()
+  private readonly journal: TriggerJournal
+  readonly ready: Promise<void>
+  loaded = false
+
+  constructor(
+    private readonly service: HeadlessPluginTriggerService,
+    private readonly clock: () => number,
+    readonly knownBot: (id: string) => boolean
+  ) {
+    this.journal = service.getHost().journal
+    for (const contribution of builtinTriggers) {
+      const template = { ...contribution, shadow: !contribution.defaultTrusted }
+      const definition = { contribution, template }
+      this.templates.set(template.id, definition)
+      const state = initialCheckpoint(template, triggerDefaults(template), this.clock())
+      this.active.set(
+        template.id,
+        new TriggerInstance(template.id, definition, state, service, clock)
+      )
+    }
+    this.ready = this.journal.call('checkpoints').then((saved) => {
+      for (const [id, state] of saved) {
+        const original = this.active.get(id)
+        if (original) {
+          const { template } = original.definition
+          if (template.configFields) {
+            state.config.pluginConfig = validateTriggerConfig(
+              template,
+              state.config.pluginConfig,
+              !!state.config.enabled
+            )
+          }
+          original.state = state
+        } else if (state.instance && this.revokedBeforeRecovery.has(state.instance.templateId)) {
+          this.disable(id, state)
+        } else {
+          this.unavailable.set(id, state)
+        }
+      }
+      this.revokedBeforeRecovery.clear()
+      for (const definition of this.templates.values()) {
+        this.restore(definition)
+      }
+      this.loaded = true
+      for (const entry of this.active.values()) {
+        entry.start()
+      }
+    })
+    void this.ready.catch((error: unknown) => {
+      if (service.isRunning()) {
+        console.error('[triggers] recovery failed', error)
+      }
+    })
+  }
+
+  async discover(ready: Promise<void>): Promise<void> {
+    await Promise.all([this.ready, ready])
+    for (const [id, state] of this.unavailable) {
+      if (state.instance?.pluginId && state.config.enabled) {
+        this.disable(id, state)
+      }
+    }
+  }
+
+  register(definitions: Map<string, TriggerDefinition>): () => void {
+    for (const id of definitions.keys()) {
+      if (this.templates.has(id)) {
+        throw new Error(`Trigger template "${id}" is already registered`)
+      }
+    }
+    for (const [id, definition] of definitions) {
+      this.templates.set(id, definition)
+      this.restore(definition)
+    }
+    return () => {
+      for (const [id, definition] of definitions) {
+        if (this.templates.get(id) === definition) {
+          this.templates.delete(id)
+          if (!this.loaded) {
+            this.revokedBeforeRecovery.add(id)
+          }
+        }
+      }
+      for (const [id, entry] of this.active) {
+        if (definitions.get(entry.definition.template.id) === entry.definition) {
+          this.active.delete(id)
+          entry.detach()
+          this.disable(id, entry.state)
+        }
+      }
+    }
+  }
+
+  private disable(id: string, state: TriggerCheckpoint): void {
+    const disabled = {
+      ...state,
+      config: { ...state.config, enabled: false },
+      binding: randomUUID(),
+      next: null,
+      health: 'disabled'
+    }
+    this.unavailable.set(id, disabled)
+    void this.journal.call('cancelAndSave', id, disabled).catch((error: unknown) => {
+      if (this.service.isRunning()) {
+        console.error('[triggers] disabling plugin trigger failed', error)
+      }
+    })
+  }
+
+  private restore(definition: TriggerDefinition): void {
+    const { template, contribution } = definition
+    for (const [id, saved] of this.unavailable) {
+      // Older profiles used the plugin/contribution pair as the only instance ID.
+      const matches = saved.instance
+        ? saved.instance.templateId === template.id && saved.instance.pluginId === template.pluginId
+        : template.pluginId && id === `${template.pluginId}/${contribution.id}`
+      if (!matches) {
+        continue
+      }
+      let state = saved
+      try {
+        if (saved.instance && saved.instance.mode !== (template.mode ?? 'stream')) {
+          const { name, prompt, pluginConfig } = saved.config
+          state = initialCheckpoint(
+            template,
+            { ...triggerDefaults(template), name, prompt, pluginConfig },
+            this.clock()
+          )
+        }
+        state = configureTrigger(
+          template,
+          state,
+          {},
+          this.clock(),
+          !!definition.driver?.pull,
+          this.knownBot
+        )
+        if (isPush(template)) {
+          state.next = null
+        } else if (state.config.enabled && !template.defaultTrusted && state.next === null) {
+          state.next = this.clock()
+        }
+      } catch (error) {
+        state = {
+          ...saved,
+          config: { ...saved.config, enabled: false },
+          next: null,
+          health: errorMessage(error)
+        }
+      }
+      state.instance = metadata(template)
+      const entry = new TriggerInstance(id, definition, state, this.service, this.clock)
+      this.unavailable.delete(id)
+      this.active.set(id, entry)
+      if (this.loaded) {
+        entry.start()
+      }
+    }
+  }
+
+  async create(templateId: string, patch: TriggerPatch): Promise<string> {
+    const definition = this.templates.get(templateId)
+    if (!definition) {
+      throw new Error('Unknown trigger template')
+    }
+    if (this.active.size + this.unavailable.size >= PLUGIN_TRIGGER_LIMIT) {
+      throw new Error(`Trigger source limit (${PLUGIN_TRIGGER_LIMIT}) exceeded`)
+    }
+    const { template } = definition
+    const now = this.clock()
+    const base = initialCheckpoint(template, triggerDefaults(template), now)
+    const state = configureTrigger(
+      template,
+      base,
+      patch,
+      now,
+      !!definition.driver?.pull,
+      this.knownBot
+    )
+    state.instance = metadata(template)
+    const id = `trigger:${randomUUID()}`
+    const entry = new TriggerInstance(id, definition, state, this.service, this.clock)
+    this.active.set(id, entry)
+    try {
+      await this.journal.call('save', id, state)
+    } catch (error) {
+      entry.detach()
+      this.active.delete(id)
+      throw error
+    }
+    entry.start()
+    return id
+  }
+
+  async remove(id: string): Promise<void> {
+    const entry = this.active.get(id)
+    const state = entry?.state ?? this.unavailable.get(id)
+    if (!state) {
+      throw new Error('Unknown trigger')
+    }
+    if (!state.instance || builtinTriggers.some((template) => template.id === id)) {
+      throw new Error('Cannot delete a built-in trigger')
+    }
+    entry?.detach()
+    this.active.delete(id)
+    this.unavailable.delete(id)
+    try {
+      await this.journal.call('delete', id)
+    } catch (error) {
+      this.unavailable.set(id, state)
+      const definition = this.templates.get(state.instance.templateId)
+      if (definition) {
+        this.restore(definition)
+      }
+      throw error
+    }
+  }
+}

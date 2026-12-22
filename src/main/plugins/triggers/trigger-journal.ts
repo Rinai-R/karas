@@ -5,6 +5,15 @@ import type { TriggerHistory, TriggerPatch } from '../../../shared/automations/t
 import type { PluginTriggerEvent } from '../../../shared/plugins/contributions/plugin-trigger-contribution'
 
 export type TriggerCheckpoint = {
+  // Original built-ins predate instance metadata and keep their source IDs.
+  instance?: {
+    templateId: string
+    pluginId?: string
+    pluginVersion?: string
+    mode: 'schedule' | 'loop' | 'stream'
+    description: string
+  }
+  binding?: string
   config: TriggerPatch
   cursor: string | null
   health: string
@@ -13,6 +22,7 @@ export type TriggerCheckpoint = {
   rounds: number
 }
 export type BatchPolicy = {
+  binding?: string
   debounceMs?: number
   maxWaitMs?: number
   target?: string
@@ -29,7 +39,7 @@ type JournalOps = {
   checkpoints: () => Map<string, TriggerCheckpoint>
   cancelAndSave: (source: string, state: TriggerCheckpoint) => void
   save: (source: string, state: TriggerCheckpoint) => void
-  cancel: (source: string) => void
+  delete: (source: string) => void
   activity: () => { last: Map<string, number>; history: TriggerHistory[] }
   record: (source: string, convKey: string, now: number, status: string, detail?: string) => void
   enqueue: (
@@ -39,7 +49,7 @@ type JournalOps = {
   ) => { id: number; due: number } | null
   nextDue: () => number | null
   claim: (now: number, id?: number) => { id: number; batch: TriggerBatch } | null
-  finish: (id: number, status: string, detail?: string) => void
+  finish: (id: number, uid: string, status: string, detail?: string) => void
 }
 
 type Request = { id: number; op: keyof JournalOps; args: unknown[] }

@@ -22,6 +22,8 @@ export type PluginWorkerSpawnSpec = {
   allowProposed?: true
   /** Not reaped when idle: Karas waits on it (hooks), so a cold start must not be on that path. */
   keepWarm?: true
+  /** Push streams hold their slot until cancellation, then idle reaping resumes. */
+  pushStream?: true
 }
 
 /** A requested worker and the checks every spawn of it, including crash restarts, must pass. */

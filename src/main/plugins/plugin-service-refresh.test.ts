@@ -121,6 +121,9 @@ function createFakeWorkerFactory(): {
       deliverEvent,
       requestFromPanel: async () => undefined,
       runHook: async () => undefined,
+      runTrigger: async () => {
+        throw new Error('unexpected trigger request')
+      },
       notifyDataChanged: () => undefined,
       lastActivityAt: () => 0,
       inFlightCount: () => 0,

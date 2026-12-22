@@ -3,6 +3,8 @@ import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PluginService } from '../../plugins/plugin-service'
+import { observePluginTriggers } from '../../plugins/runtime/plugin-trigger-binding'
+import { runtimePluginTriggerService } from '../../runtime/construction/runtime-plugin-trigger-service'
 import type { CatalogImageLoader } from '../../plugins/catalog/plugin-catalog-image-on-demand'
 import type { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
@@ -92,6 +94,7 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
     setPluginInstallServicesForRpc(null)
   })
   bindPluginRpcServices(store, pluginService, ensureMarketplaceServices)
+  registerRollback(observePluginTriggers(pluginService, runtimePluginTriggerService.call(runtime)))
   registerRollback(() => {
     setPluginFrameGuestLogSink(null)
     setPluginHostRendererRequest(null)

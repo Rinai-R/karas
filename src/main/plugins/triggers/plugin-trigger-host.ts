@@ -39,6 +39,11 @@ export type PluginTriggerEgressResult =
 
 export type PluginTriggerHostOptions = {
   dbPath?: string
+  allowBatch?: (
+    event: PluginTriggerEvent,
+    policy: BatchPolicy,
+    stage: 'ingest' | 'deliver'
+  ) => boolean
   onDispatch?: PluginTriggerRouterDispatch
   now?: () => number
 }
@@ -52,10 +57,12 @@ export class PluginTriggerHost extends TriggerGuards {
   private active = true
   private closed = false
   private readonly onDispatch?: PluginTriggerRouterDispatch
+  private readonly allowBatch?: PluginTriggerHostOptions['allowBatch']
   private readonly now: () => number
   constructor(options: PluginTriggerHostOptions = {}) {
     super()
     this.onDispatch = options.onDispatch
+    this.allowBatch = options.allowBatch
     this.now = options.now ?? (() => Date.now())
     this.journal = new TriggerJournal(options.dbPath ?? '')
   }
@@ -86,6 +93,9 @@ export class PluginTriggerHost extends TriggerGuards {
     }
     if (!this.active) {
       return { accepted: false, blockedBy: 'host', reason: 'Trigger host stopped' }
+    }
+    if (this.allowBatch && !this.allowBatch(event, policy, 'ingest')) {
+      return { accepted: false, blockedBy: 'host', reason: 'Trigger binding changed' }
     }
     const queued = await this.journal.call('enqueue', event, policy, this.now())
     if (!queued) {
@@ -210,7 +220,7 @@ export class PluginTriggerHost extends TriggerGuards {
           return
         }
         if (policy.dryRun || policy.shadow) {
-          await this.journal.call('finish', id, policy.dryRun ? 'dry-run' : 'shadow')
+          await this.journal.call('finish', id, batch.uid, policy.dryRun ? 'dry-run' : 'shadow')
           continue
         }
         if (policy.target) {
@@ -225,22 +235,28 @@ export class PluginTriggerHost extends TriggerGuards {
             return
           }
           if (!action.allow) {
-            await this.journal.call('finish', id, 'blocked', action.reason)
+            await this.journal.call('finish', id, batch.uid, 'blocked', action.reason)
             continue
           }
+        }
+        // A binding can be revoked while a router or egress guard is awaiting a decision.
+        if (this.allowBatch && !this.allowBatch(first, policy, 'deliver')) {
+          await this.journal.call('finish', id, batch.uid, 'cancelled')
+          continue
         }
         await this.onDispatch?.(first, batch)
         if (!this.closed) {
           await this.journal.call(
             'finish',
             id,
+            batch.uid,
             this.onDispatch ? 'delivered' : 'received',
             policy.target ? batch.uid : undefined
           )
         }
       } catch (error) {
         if (!this.closed) {
-          await this.journal.call('finish', id, 'failed', errorMessage(error))
+          await this.journal.call('finish', id, batch.uid, 'failed', errorMessage(error))
         }
         if (only !== undefined) {
           throw error

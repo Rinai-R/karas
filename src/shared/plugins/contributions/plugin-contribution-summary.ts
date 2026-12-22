@@ -82,6 +82,11 @@ export function pluginContributionSummary(
     ...named('commands', c.commands, (command) => command.title),
     ...named('events', c.events, (event) => event.on),
     ...named('hooks', c.hooks, (hook) => hook.event),
+    ...named(
+      'triggers',
+      c.triggers ?? [],
+      (trigger) => trigger.title ?? sliceAtCodeUnitLimit(trigger.id, 160)
+    ),
     ...named('languagePacks', c.languagePacks, (pack) => pack.locale),
     ...named(
       'keybindings',

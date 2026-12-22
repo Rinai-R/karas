@@ -563,6 +563,7 @@
             "commands",
             "events",
             "hooks",
+            "triggers",
             "languagePacks",
             "keybindings",
             "vmRecipes",

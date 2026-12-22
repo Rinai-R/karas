@@ -14,6 +14,7 @@ class TriggerJournal {
         dedupe_key TEXT PRIMARY KEY, source TEXT NOT NULL, seen_at INTEGER NOT NULL
 );
       CREATE INDEX IF NOT EXISTS trigger_expiry ON plugin_trigger_seen(seen_at);
+      CREATE INDEX IF NOT EXISTS trigger_seen_source ON plugin_trigger_seen(source);
       CREATE TABLE IF NOT EXISTS plugin_trigger_cursors (source TEXT PRIMARY KEY, state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS plugin_trigger_batches (
         id INTEGER PRIMARY KEY, source TEXT NOT NULL, convKey TEXT NOT NULL,
@@ -36,10 +37,28 @@ class TriggerJournal {
   }
 
   cancelAndSave(source, state) {
+    this.transaction(() => {
+      this.db
+        .prepare(
+          \`UPDATE plugin_trigger_batches SET status='cancelled',data=NULL,due=NULL,lane=NULL WHERE source=? AND status IN ('pending','sending')\`
+        )
+        .run(source)
+      this.save(source, state)
+    })
+  }
+
+  delete(source) {
+    this.transaction(() => {
+      this.db.prepare('DELETE FROM plugin_trigger_cursors WHERE source=?').run(source)
+      this.db.prepare('DELETE FROM plugin_trigger_seen WHERE source=?').run(source)
+      this.db.prepare('DELETE FROM plugin_trigger_batches WHERE source=?').run(source)
+    })
+  }
+
+  transaction(change) {
     this.db.exec('BEGIN IMMEDIATE')
     try {
-      this.cancel(source)
-      this.save(source, state)
+      change()
       this.db.exec('COMMIT')
     } catch (error) {
       this.db.exec('ROLLBACK')
@@ -163,20 +182,13 @@ class TriggerJournal {
     return row ? { id: Number(row.id), batch: JSON.parse(String(row.data)) } : null
   }
 
-  finish(id, status, detail) {
+  finish(id, uid, status, detail) {
+    // Deleting the latest instance can free a row ID while dispatch is still finishing.
     this.db
       .prepare(
-        'UPDATE plugin_trigger_batches SET status=?,detail=?,data=NULL,due=NULL,lane=NULL WHERE id=?'
+        \`UPDATE plugin_trigger_batches SET status=?,detail=?,data=NULL,due=NULL,lane=NULL WHERE id=? AND status='sending' AND json_extract(data,'$.uid')=?\`
       )
-      .run(status, detail ?? null, id)
-  }
-
-  cancel(source) {
-    this.db
-      .prepare(
-        \`UPDATE plugin_trigger_batches SET status='cancelled',data=NULL,due=NULL,lane=NULL WHERE source=? AND status='pending'\`
-      )
-      .run(source)
+      .run(status, detail ?? null, id, uid)
   }
 }
 

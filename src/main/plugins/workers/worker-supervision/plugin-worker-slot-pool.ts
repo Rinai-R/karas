@@ -123,15 +123,18 @@ export class PluginWorkerSlots {
     this.active = new PluginWorkerSlotPool(maxActive)
   }
 
-  for(spec: { keepWarm?: true }, log: (level: 'warn', line: string) => void): PluginWorkerSlotPool {
-    if (!spec.keepWarm) {
+  for(
+    spec: { keepWarm?: true; pushStream?: true },
+    log: (level: 'warn', line: string) => void
+  ): PluginWorkerSlotPool {
+    if (!spec.keepWarm && !spec.pushStream) {
       return this.active
     }
     if (this.keepWarm.leasedCount >= this.maxKeepWarm && !this.keepWarmCapLogged) {
       this.keepWarmCapLogged = true
       log(
         'warn',
-        `more than ${this.maxKeepWarm} plugins with hooks or status bar items are running; each extra one adds a process`
+        `more than ${this.maxKeepWarm} plugins with hooks, push streams or status bar items are running; each extra one adds a process`
       )
     }
     return this.keepWarm

@@ -20,13 +20,15 @@ import {
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
 import {
   requestError,
-  sendPluginWorkerRequest,
+  createWorkerRequests,
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
 import * as workerEnv from './plugin-worker-env'
 import { pipePluginWorkerOutput } from './plugin-worker-output-buffer'
 import { PluginWorkerHostCalls } from './plugin-worker-host-calls'
+import { WORKER_TRIGGER_EMIT } from '../../../../shared/plugins/workers/plugin-worker-triggers'
+import { emitWorkerTrigger } from './plugin-worker-trigger-emit'
 import { createPluginWorkerEventWindow } from './plugin-worker-event-window'
 
 const PLUGIN_WORKER_EVENT_TIMEOUT_MS = 5 * 60_000
@@ -176,7 +178,11 @@ export async function startPluginWorker(
           lastActivityAt = Date.now()
           const { id } = message
           const signal = inFlightHostCalls.start(id)
-          void options.executeHostCall(message.method, message.params, signal).then((outcome) => {
+          const call =
+            message.method === WORKER_TRIGGER_EMIT
+              ? emitWorkerTrigger(pendingCommands, message.params)
+              : options.executeHostCall(message.method, message.params, signal)
+          void call.then((outcome) => {
             lastActivityAt = Date.now()
             if (inFlightHostCalls.finish(id)) {
               sendToChild(pluginOutcomeResponse(id, outcome))
@@ -236,34 +242,7 @@ export async function startPluginWorker(
 
   return {
     commands,
-    invokeCommand(commandId, args) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.invokeCommand,
-        { commandId, args },
-        invokeTimeoutMs,
-        commandId
-      )
-    },
-    requestFromPanel({ name, input, panel, timeoutMs, signal }) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.panelRequest,
-        { name, input, panel },
-        timeoutMs,
-        name,
-        signal
-      )
-    },
-    runHook(event, payload, timeoutMs) {
-      return sendPluginWorkerRequest(
-        requests,
-        WORKER_METHODS.runHook,
-        { event, payload },
-        timeoutMs,
-        `hook ${event}`
-      )
-    },
+    ...createWorkerRequests(requests, invokeTimeoutMs),
     notifyDataChanged(change) {
       if (!exited && !disposed) {
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))

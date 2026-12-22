@@ -1,70 +1,45 @@
-import { injectTestEvents } from './trigger-test-events'
 import type {
   TriggerRequest,
   TriggerSnapshot,
-  TriggerSourceView,
-  TriggerPatch
+  TriggerSourceView
 } from '../../../shared/automations/trigger-management'
 import type {
   PluginTriggerContribution,
   PluginTriggerEvent
 } from '../../../shared/plugins/contributions/plugin-trigger-contribution'
 import { HeadlessPluginTriggerService } from './headless-plugin-trigger-service'
-import type { PluginTriggerHostOptions } from './plugin-trigger-host'
-import {
-  advanceLoop,
-  configureTrigger,
-  builtinTriggers,
-  initialCheckpoint,
-  pollTrigger,
-  triggerDefaults,
-  type TriggerPoll
-} from './trigger-scheduler'
+import type { PluginTriggerHostOptions, PluginTriggerIngestResult } from './plugin-trigger-host'
+import { isPush, type PluginTriggerDriver } from './trigger-instance'
 import type { TriggerCheckpoint } from './trigger-journal'
+import { TriggerRegistry } from './trigger-registry'
+import { metadata, pluginDefinitions } from './trigger-templates'
 
-type Driver = Pick<TriggerPoll, 'pull' | 'condition'>
-type Registration = {
-  source: PluginTriggerContribution
-  state: TriggerCheckpoint
-  driver: Driver
-  controller: AbortController
-  timer?: NodeJS.Timeout
-}
+export type { PluginTriggerDriver }
 
 export class TriggerEngine extends HeadlessPluginTriggerService {
-  private readonly registry = new Map<string, Registration>()
-  private readonly clock: () => number
-  private readonly journal = this.getHost().journal
-  private restored?: Map<string, TriggerCheckpoint>
-  private readonly ready: Promise<void>
+  private readonly registry: TriggerRegistry
+  private discovery?: Promise<void>
 
   constructor(
     options: PluginTriggerHostOptions,
     private readonly bots: () => TriggerSnapshot['bots']
   ) {
-    super({ ...options, requireRegisteredSources: true })
-    this.clock = options.now ?? Date.now
-    this.ready = this.journal.call('checkpoints').then((saved) => {
-      this.restored = saved
-      for (const entry of this.registry.values()) {
-        entry.state = saved.get(entry.source.id) ?? entry.state
-        this.arm(entry)
-      }
+    super({
+      ...options,
+      requireRegisteredSources: true,
+      allowBatch: (event, policy, stage) =>
+        !!this.registry.active.get(event.source)?.allows(event, policy, stage) &&
+        (options.allowBatch?.(event, policy, stage) ?? true)
     })
-    void this.ready.catch((error: unknown) => {
-      if (this.isRunning()) {
-        console.error('[triggers] recovery failed', error)
-      }
-    })
-    for (const source of builtinTriggers) {
-      this.install(source, {})
-    }
+    this.registry = new TriggerRegistry(this, options.now ?? Date.now, (bot) =>
+      this.bots().some(({ id }) => id === bot)
+    )
     this.registerBeforeRouterDispatch('source-trust', (event) => {
-      const entry = this.registry.get(event.source)
-      if (!entry || (event.trusted && !entry.source.defaultTrusted)) {
+      const entry = this.registry.active.get(event.source)
+      if (!entry || (event.trusted && !entry.definition.template.defaultTrusted)) {
         return { allow: false, reason: 'Source is not trusted' }
       }
-      if (!event.trusted && entry.source.defaultTrusted) {
+      if (!event.trusted && entry.definition.template.defaultTrusted) {
         return { allow: false, reason: 'Untrusted event' }
       }
       return { allow: true }
@@ -78,8 +53,16 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
     )
   }
 
+  setPluginDiscovery(ready: Promise<void>): void {
+    this.discovery = this.registry.discover(ready).catch((error: unknown) => {
+      if (this.isRunning()) {
+        console.warn('[triggers] plugin discovery failed', error)
+      }
+    })
+  }
+
   checkpoint(id: string): TriggerCheckpoint | undefined {
-    return this.registry.get(id)?.state
+    return this.registry.active.get(id)?.state ?? this.registry.unavailable.get(id)
   }
 
   override start(): void {
@@ -87,15 +70,17 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
       return
     }
     super.start()
-    for (const entry of this.registry.values()) {
-      this.arm(entry)
+    if (this.registry.loaded) {
+      for (const entry of this.registry.active.values()) {
+        entry.start()
+      }
     }
   }
 
   override stop(): void {
     super.stop()
-    for (const entry of this.registry.values()) {
-      this.cancel(entry)
+    for (const entry of this.registry.active.values()) {
+      entry.stop()
     }
   }
 
@@ -105,212 +90,108 @@ export class TriggerEngine extends HeadlessPluginTriggerService {
   }
 
   registerPlugin(
-    pluginKey: string,
-    declaration: PluginTriggerContribution,
-    driver: Driver = {}
+    pluginId: string,
+    pluginVersion: string,
+    contributions: readonly PluginTriggerContribution[],
+    driver?: PluginTriggerDriver
   ): () => void {
-    const id = `${pluginKey}/${declaration.id}`
-    return this.install({ ...declaration, id, source: id, defaultTrusted: false }, driver)
+    return this.registry.register(pluginDefinitions(pluginId, pluginVersion, contributions, driver))
   }
 
-  private install(source: PluginTriggerContribution, driver: Driver): () => void {
-    const state =
-      this.restored?.get(source.id) ??
-      initialCheckpoint(source, triggerDefaults(source), this.clock())
-    const remove = this.registerTriggerSource(source)
-    const entry = { source, state, driver, controller: new AbortController() }
-    this.registry.set(source.id, entry)
-    this.arm(entry)
-    return () => {
-      if (this.registry.get(source.id) !== entry) {
-        return
+  async push(
+    id: string,
+    event: PluginTriggerEvent,
+    cursor?: string
+  ): Promise<PluginTriggerIngestResult> {
+    await this.registry.ready
+    const entry = this.registry.active.get(id)
+    if (!entry) {
+      throw new Error('Unknown trigger')
+    }
+    return entry.push(event, cursor)
+  }
+
+  async pushPlugin(
+    pluginId: string,
+    contributionId: string,
+    event: PluginTriggerEvent,
+    cursor?: string,
+    instanceId?: string
+  ): Promise<PluginTriggerIngestResult[]> {
+    if (!this.registry.loaded) {
+      await this.registry.ready
+    }
+    const definition = this.registry.templates.get(`${pluginId}:${contributionId}`)
+    if (!definition || definition.template.pluginId !== pluginId || !isPush(definition.template)) {
+      throw new Error('Unknown plugin push stream')
+    }
+    if (instanceId !== undefined) {
+      const entry = this.registry.active.get(instanceId)
+      if (entry?.definition !== definition) {
+        throw new Error('Unknown plugin trigger instance')
       }
-      this.cancel(entry)
-      this.registry.delete(source.id)
-      this.restored?.set(source.id, entry.state)
-      void this.journal
-        .call('cancel', source.id)
-        .catch((error: unknown) => console.warn('[triggers] cancel failed', error))
-      remove()
+      return [await entry.push(event, cursor)]
     }
-  }
-
-  private cancel(entry: Registration): void {
-    clearTimeout(entry.timer)
-    entry.controller.abort()
-  }
-
-  private arm(entry: Registration): void {
-    if (!this.restored || !this.isRunning() || !entry.state.config.enabled) {
-      return
-    }
-    if (entry.controller.signal.aborted) {
-      entry.controller = new AbortController()
-    }
-    if (entry.driver.pull && entry.state.next === null) {
-      entry.state.next = this.clock()
-    }
-    const next = entry.state.next
-    if (next === null) {
-      return
-    }
-    entry.timer = setTimeout(
-      () => {
-        void this.tick(entry).catch((error: unknown) =>
-          console.error('[triggers] checkpoint failed', error)
-        )
-      },
-      Math.max(0, Math.min(next - this.clock(), 2147483647))
-    )
-    entry.timer.unref?.()
-  }
-
-  private async tick(entry: Registration): Promise<void> {
-    const { source, state, controller, driver } = entry
-    const { signal } = controller
-    try {
-      await pollTrigger(source, state, {
-        ...driver,
-        signal,
-        now: this.clock,
-        emit: async (event) => {
-          if (event.source !== source.source) {
-            throw new Error('Unexpected trigger source')
-          }
-          const result = await this.submit(entry, event, false)
-          if (!result.accepted && !result.duplicate) {
-            throw new Error(result.reason)
-          }
-        }
-      })
-    } catch (error) {
-      if (signal.aborted) {
-        return
-      }
-      state.health = error instanceof Error ? error.message : String(error)
-      if (source.mode === 'loop') {
-        advanceLoop(state, this.clock())
-      } else {
-        state.next = this.clock() + Math.max(60000, state.config.intervalMs ?? 0)
+    const deliveries: Promise<PluginTriggerIngestResult>[] = []
+    for (const entry of this.registry.active.values()) {
+      if (entry.definition === definition && entry.state.config.enabled) {
+        deliveries.push(entry.push(event, cursor))
       }
     }
-    if (signal.aborted) {
-      return
-    }
-    await this.journal.call('save', source.id, state)
-    if (!signal.aborted) {
-      this.arm(entry)
-    }
-  }
-
-  private submit(entry: Registration, event: PluginTriggerEvent, dryRun: boolean) {
-    const {
-      source,
-      state: { config }
-    } = entry
-    if (!dryRun && !config.enabled) {
-      throw new Error('Enable this trigger first')
-    }
-    if (!dryRun && source.defaultTrusted && !config.botId) {
-      throw new Error('Bind a Bot first')
-    }
-    return this.ingest(event, {
-      debounceMs: config.debounceMs,
-      maxWaitMs: config.maxWaitMs,
-      target: config.botId ?? undefined,
-      shadow: !source.defaultTrusted,
-      dryRun
-    })
-  }
-
-  async push(id: string, event: PluginTriggerEvent, cursor?: string) {
-    await this.ready
-    const entry = this.registry.get(id)
-    if (
-      !entry ||
-      entry.source.defaultTrusted ||
-      entry.source.mode === 'schedule' ||
-      entry.source.mode === 'loop' ||
-      entry.source.transport === 'pull'
-    ) {
-      throw new Error('Expected a push stream')
-    }
-    const { signal } = entry.controller
-    const result = await this.submit(entry, { ...event, source: id, trusted: false }, false)
-    if (cursor !== undefined && (result.accepted || result.duplicate) && !signal.aborted) {
-      entry.state.cursor = cursor
-      await this.journal.call('save', id, entry.state)
-    }
-    return result
-  }
-
-  private async configure(entry: Registration, patch: TriggerPatch): Promise<void> {
-    const { source, state } = entry
-    const previous = state.config
-    const changed = configureTrigger(
-      source,
-      state,
-      patch,
-      this.clock(),
-      !!entry.driver.pull,
-      (botId) => this.bots().some(({ id }) => id === botId)
-    )
-    if (changed === state) {
-      return this.journal.saveEdit(source.id, state, previous)
-    }
-    const config = changed.config
-    const cancelPending =
-      !config.enabled ||
-      config.botId !== previous.botId ||
-      config.repository !== previous.repository ||
-      config.prNumber !== previous.prNumber
-    this.cancel(entry)
-    entry.state = changed
-    try {
-      await this.journal.call(cancelPending ? 'cancelAndSave' : 'save', source.id, changed)
-    } catch (error) {
-      if (entry.state === changed) {
-        entry.state = state
-        this.arm(entry)
-      }
-      throw error
-    }
-    if (entry.state === changed && this.registry.get(source.id) === entry) {
-      this.arm(entry)
-    }
+    return Promise.all(deliveries)
   }
 
   async manage(request: TriggerRequest): Promise<TriggerSnapshot> {
-    await this.ready
+    const { active, unavailable, ready } = this.registry
+    await ready
+    await this.discovery
     let result: string | undefined
-    if (request.op !== 'list') {
-      const entry = this.registry.get(request.id)
+    let createdId: string | undefined
+    if (request.op === 'create') {
+      createdId = await this.registry.create(request.templateId, request.patch)
+    } else if (request.op === 'delete') {
+      await this.registry.remove(request.id)
+    } else if (request.op === 'configure' || request.op === 'test') {
+      const entry = active.get(request.id)
       if (!entry) {
-        throw new Error('Unknown trigger')
+        throw new Error(unavailable.has(request.id) ? 'Plugin unavailable' : 'Unknown trigger')
       }
       if (request.op === 'configure') {
-        await this.configure(entry, request.patch)
+        await entry.configure(request.patch, this.registry.knownBot)
       } else {
-        result = await injectTestEvents(
-          entry.source,
-          (event) => this.submit(entry, event, request.dryRun),
-          request.dryRun,
-          request.key
-        )
+        result = await entry.test(request.dryRun, request.key)
       }
     }
-    const { last, history } = await this.journal.call('activity')
-    const sources = Array.from(this.registry.values(), ({ source, state }): TriggerSourceView => ({
-      id: source.id,
-      mode: source.mode ?? 'stream',
-      description: source.description,
+    const { last, history } = await this.getHost().journal.call('activity')
+    const sources = Array.from(active.values(), ({ id, definition, state }): TriggerSourceView => ({
+      id,
+      ...(state.instance ?? metadata(definition.template)),
+      name: state.config.name ?? definition.template.title ?? definition.template.description,
+      removable: !!state.instance,
       enabled: state.config.enabled === true,
-      shadow: !source.defaultTrusted,
+      shadow: !definition.template.defaultTrusted,
       config: { ...state.config },
       health: state.health,
       cursor: state.cursor,
-      lastAt: last.get(source.id) ?? null
+      lastAt: last.get(id) ?? null
     }))
-    return { sources, bots: this.bots(), history, result }
+    for (const [id, state] of unavailable) {
+      if (state.instance?.pluginId) {
+        sources.push({
+          id,
+          ...state.instance,
+          name: state.config.name ?? state.instance.description,
+          removable: true,
+          enabled: false,
+          shadow: true,
+          config: { ...state.config, enabled: false },
+          health: 'plugin unavailable',
+          cursor: state.cursor,
+          lastAt: last.get(id) ?? null
+        })
+      }
+    }
+    const templates = Array.from(this.registry.templates.values(), ({ template }) => template)
+    return { sources, templates, bots: this.bots(), history, result, createdId }
   }
 }

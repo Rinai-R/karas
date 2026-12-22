@@ -5,12 +5,8 @@ import { TriggerEngine } from '../../plugins/triggers/trigger-engine'
 import { runtimeBotChats } from '../../bots/bot-chat-session'
 import type { TriggerBatch } from '../../plugins/triggers/trigger-journal'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import {
-  ensurePluginRuntimeForRpc,
-  getPluginServiceForRpc
-} from '../rpc/methods/plugins/plugin-rpc-slots'
 
-const services = new WeakMap<object, { engine: TriggerEngine; unsubscribe?: () => void }>()
+const services = new WeakMap<object, TriggerEngine>()
 
 async function deliverItem(
   runtime: OrcaRuntimeService,
@@ -32,6 +28,7 @@ async function deliverItem(
     if (
       !engine.isRunning() ||
       state?.config.botId !== target ||
+      state.binding !== batch.policy.binding ||
       (!state.config.enabled && state.health === 'disabled')
     ) {
       throw new Error('Trigger binding changed')
@@ -66,55 +63,10 @@ async function deliverItem(
   })
 }
 
-async function observePlugins(runtime: OrcaRuntimeService, engine: TriggerEngine): Promise<void> {
-  await ensurePluginRuntimeForRpc()
-  const plugins = getPluginServiceForRpc()
-  const service = services.get(runtime)
-  if (!plugins || !service || !engine.isRunning()) {
-    return
-  }
-  const installed = new Map<string, { revision: string; remove: () => void }>()
-  const refresh = (): void => {
-    const keep = new Set<string>()
-    for (const plugin of plugins.getDiscovered()) {
-      if ('error' in plugin || !plugins.isApprovedPlugin(plugin)) {
-        continue
-      }
-      for (const declaration of plugin.manifest.contributes.triggers ?? []) {
-        const id = `${plugin.pluginKey}/${declaration.id}`
-        keep.add(id)
-        const previous = installed.get(id)
-        const revision = JSON.stringify(declaration)
-        if (previous?.revision === revision) {
-          continue
-        }
-        previous?.remove()
-        installed.delete(id)
-        try {
-          installed.set(id, {
-            revision,
-            remove: engine.registerPlugin(plugin.pluginKey, declaration)
-          })
-        } catch (error) {
-          console.warn('[triggers] refused plugin source', id, error)
-        }
-      }
-    }
-    for (const [id, entry] of installed) {
-      if (!keep.has(id)) {
-        entry.remove()
-        installed.delete(id)
-      }
-    }
-  }
-  service.unsubscribe = plugins.onChanged(refresh)
-  refresh()
-}
-
 export function runtimePluginTriggerService(this: OrcaRuntimeService): TriggerEngine {
   const existing = services.get(this)
   if (existing) {
-    return existing.engine
+    return existing
   }
   const engine: TriggerEngine = new TriggerEngine(
     {
@@ -123,16 +75,12 @@ export function runtimePluginTriggerService(this: OrcaRuntimeService): TriggerEn
     },
     () => this.bots.list().map(({ id, name }) => ({ id, name }))
   )
-  services.set(this, { engine })
+  services.set(this, engine)
   engine.start()
-  void observePlugins(this, engine).catch((error: unknown) =>
-    console.warn('[triggers] discovery failed', error)
-  )
   return engine
 }
 
 export function closeRuntimePluginTriggerService(runtime: object): void {
-  const service = services.get(runtime)
-  service?.unsubscribe?.()
-  service?.engine.close()
+  services.get(runtime)?.close()
+  services.delete(runtime)
 }

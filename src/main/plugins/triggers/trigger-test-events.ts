@@ -10,7 +10,8 @@ export async function injectTestEvents(
   source: PluginTriggerContribution,
   submit: (event: PluginTriggerEvent) => Promise<PluginTriggerIngestResult>,
   dryRun: boolean,
-  key: string = randomUUID()
+  key: string = randomUUID(),
+  instanceId = source.source
 ): Promise<string> {
   const convKey = `test/${dryRun ? 'preview' : 'live'}/${key}`
   let accepted = 0
@@ -18,9 +19,9 @@ export async function injectTestEvents(
     const dedupeKey = `${convKey}/${index}`
     const event =
       source.id === 'builtin:feishu-stream'
-        ? feishuShadowEvent(dedupeKey, convKey, 'Test event')
+        ? feishuShadowEvent(dedupeKey, convKey, 'Test event', instanceId)
         : {
-            source: source.source,
+            source: instanceId,
             eventType: source.eventTypes[0]!,
             convKey,
             dedupeKey,
