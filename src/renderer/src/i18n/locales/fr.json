@@ -1990,8 +1990,7 @@
         "hostMcpAndMore": "Vos serveurs MCP, {{rest}}",
         "hostMcpOffForAgent": "Tous les serveurs de l’hôte sont désactivés pour {{agent}}",
         "hostMcpHostDefault": "Utilise les paramètres d’espace de travail des serveurs MCP de cet hôte",
-        "hostMcpWorkspaceOnly": "Les serveurs de l’hôte sont limités à certains espaces de travail",
-        "hostMcpManage": "Gérer"
+        "hostMcpWorkspaceOnly": "Les serveurs de l’hôte sont limités à certains espaces de travail"
       },
       "editPicture": "Modifier l'image du bot",
       "retry": "Réessayer",
@@ -2115,7 +2114,6 @@
       "hostUnsupported": "La publication d’artefacts est indisponible sur {{host}}."
     },
     "navigation": {
-      "preferences": "Préférences",
       "browse": "Parcourir les paramètres",
       "skip": "Aller au contenu des paramètres",
       "accounts": {
@@ -4395,7 +4393,6 @@
         "ab4b21b58e": "Nommage des branches, refs de base et Git AI Author.",
         "09607cb0fe": "Git & gestion de code source",
         "33a5e1d597": "Connectez GitHub, GitLab, Linear et les services d'hébergement de sources.",
-        "2b043783ef": "Intégrations",
         "2cd4ea75da": "Valeurs par défaut des espaces de travail, configuration de l'app et maintenance.",
         "13241992bd": "Général",
         "724c440e72": "prise en main",
@@ -5597,22 +5594,6 @@
               "7d498f653c": "Clé d'API personnelle",
               "c9889a09f8": "Utilisez Linear pour choisir l'espace de travail souhaité avant de créer la clé."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_one": "{{count}} issue dans le périmètre",
-              "scopedIssueCount_other": "{{count}} issues dans le périmètre",
-              "scopedIssueCount_many": "{{count}} issues dans le périmètre"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_one": "{{count}} équipe",
-            "teamCount_other": "{{count}} équipes",
-            "teamCount_many": "{{count}} équipes"
           }
         }
       },
@@ -8445,10 +8426,6 @@
           "c86d83b5c3": "Nouveau",
           "1b5c41caee": "Karas Mobile",
           "f323383e9a": "Déclencheurs",
-          "e7ad3c540d": "Ouvrir les tâches Jira",
-          "c39ab10000": "Ouvrir les tâches Linear",
-          "196c1b5362": "Ouvrir les tâches GitLab",
-          "0ccba862b8": "Ouvrir les tâches GitHub",
           "d599269755": "Masquer de la barre latérale",
           "artifacts": "Artefacts",
           "skills": "Skills"
@@ -8597,7 +8574,6 @@
           "c7fa72ead0": "Modifier les notes",
           "93cbea12c2": "Notes",
           "dbe2d18972": "Plus d'actions {{value0}}",
-          "2c67730e07": "Ouvrir dans Karas",
           "807b13b9ec": "Modifier l'issue",
           "moreIssueActions": "Plus d'actions d'issue",
           "copyLink": "Copier le lien",
@@ -9773,7 +9749,6 @@
             "tintOpacityRange": "0 à {{max}}"
           },
           "interfaceTitle": "Interface",
-          "terminalTitle": "Terminal",
           "windowSidebarSummary": "Barre latérale, barre d'état et explorateur de fichiers",
           "gitIgnoredGlossary": "Fichiers correspondant à .gitignore.",
           "statusBarDescription": "Choisissez les indicateurs affichés dans la barre d'état.",
@@ -11017,7 +10992,6 @@
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Nommage des branches, refs de base et Git AI Author.",
           "b07041697f": "Connectez GitHub, GitLab, Linear et les services d'hébergement de sources.",
-          "c9ca101a3b": "Intégrations",
           "7807c11c4d": "Général",
           "6855b0f77d": "Terminez les workflows essentiels qui rendent Karas utile au travail parallèle avec des agents.",
           "6d119427ef": "Checklist d'intégration",
@@ -11032,11 +11006,6 @@
           "acc7bbdefd": "Appuyez à nouveau sur ESC pour quitter les paramètres",
           "43b68e10f0": "Des paramètres IA ne sont pas enregistrés. Ils seront abandonnés en quittant.",
           "17bdee4ff1": "Abandonner les paramètres IA non enregistrés ?",
-          "084d8fac5b": "Confidentialité et sécurité",
-          "23931df7e8": "Hôtes distants",
-          "e1578cd4bc": "Workflows",
-          "9abb9be3bc": "Configurer",
-          "23c6874fdf": "Capacités IA",
           "65358016ea": "Abandonner",
           "devDescription": "Outils réservés au développement pour exercer les états de l'UI.",
           "linearTitle": "Linear",
@@ -21061,19 +21030,7 @@
         "providerSourceTitle": "Source {{provider}}",
         "hostTitle": "Hôte : {{hosts}}",
         "accountTitle": "Compte : {{accounts}}",
-        "sourceTitle": "Source : {{source}}",
-        "sourceHostCount_one": "{{count}} hôte source",
-        "sourceHostCount_other": "{{count}} hôtes sources",
-        "sourceHostCount_many": "{{count}} hôtes sources",
-        "projectCount_one": "{{count}} projet",
-        "projectCount_other": "{{count}} projets",
-        "projectCount_many": "{{count}} projets",
-        "selectedProjectCount_one": "{{count}} projet sélectionné",
-        "selectedProjectCount_other": "{{count}} projets sélectionnés",
-        "selectedProjectCount_many": "{{count}} projets sélectionnés",
-        "unavailableCount_one": "{{count}} indisponible",
-        "unavailableCount_other": "{{count}} indisponibles",
-        "unavailableCount_many": "{{count}} indisponibles"
+        "sourceTitle": "Source : {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Appuyez deux fois sur {{value0}}"
@@ -21173,9 +21130,7 @@
         "failingChip": "{{value0}} en échec",
         "pendingChip": "{{value0}} en attente",
         "needsActionChip": "{{value0}} action requise",
-        "unresolvedChip": "{{value0}} non résolus",
-        "noChecks": "Aucune vérification trouvée",
-        "passingSummary": "{{value0}} vérifications sur {{value1}} réussies"
+        "unresolvedChip": "{{value0}} non résolus"
       },
       "BrowserPane": {
         "streamConnectionLost": "Connexion au serveur distant perdue.",
@@ -21481,9 +21436,6 @@
         "unverifiable": "Aucune mise à jour récente",
         "unconfirmed": "Confirmation impossible",
         "permission": "Attention requise"
-      },
-      "issueComments": {
-        "you": "Vous"
       },
       "ZoomOverlay": {
         "uiZoom": "Zoom de l’interface",
@@ -27179,7 +27131,6 @@
     }
   },
   "common": {
-    "new": "Créer",
     "search": "Rechercher",
     "retry": "Réessayer",
     "cancel": "Annuler",
@@ -28439,11 +28390,6 @@
       "oldHostGuide": "Ce runtime distant exige un e-mail et un jeton API non limité. Mettez à jour le runtime distant pour utiliser des jetons à portée limitée.",
       "scopedDescription": "Utilisez l'URL d'un site Jira Cloud et un jeton API pour parcourir les issues. Les jetons à portée limitée peuvent omettre l'e-mail.",
       "optionalEmail": "E-mail Atlassian (facultatif pour les jetons à portée limitée)"
-    },
-    "workspace": {
-      "linkedCount_one": "{{count}} espace de travail lié à {{key}}",
-      "linkedCount_other": "{{count}} espaces de travail liés à {{key}}",
-      "linkedCount_many": "{{count}} espaces de travail liés à {{key}}"
     }
   },
   "updates": {
@@ -29160,23 +29106,6 @@
       "workspaceApiKeyHint": "Collez une clé API personnelle pour {{workspace}}. Si cet espace est déjà connecté, Karas remplace la clé enregistrée.",
       "connect": "Se connecter",
       "titleUpdateFailed": "Échec de la mise à jour du titre",
-      "truncated": {
-        "issues_one": "Affichage de {{count}} issue en tête de liste. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "issues_other": "Affichage des {{count}} premières issues. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "issues_many": "Affichage des {{count}} premières issues. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "projectIssues_one": "Affichage de {{count}} issue du projet en tête de liste. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "projectIssues_other": "Affichage des {{count}} premières issues du projet. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "projectIssues_many": "Affichage des {{count}} premières issues du projet. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "projects_one": "Affichage de {{count}} projet en tête de liste. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "projects_other": "Affichage des {{count}} premiers projets. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "projects_many": "Affichage des {{count}} premiers projets. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "viewIssues_one": "Affichage de {{count}} issue de la vue en tête de liste. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "viewIssues_other": "Affichage des {{count}} premières issues de la vue. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "viewIssues_many": "Affichage des {{count}} premières issues de la vue. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "views_one": "Affichage de {{count}} vue en tête de liste. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "views_other": "Affichage des {{count}} premières vues. Faites une recherche ou ouvrez Linear pour consulter la liste complète.",
-        "views_many": "Affichage des {{count}} premières vues. Faites une recherche ou ouvrez Linear pour consulter la liste complète."
-      },
       "hostKeyStorage": "Cette clé est enregistrée sur {{host}}."
     },
     "jira": {
@@ -32088,7 +32017,6 @@
         "stopNote": "Pour une clé divulguée.",
         "confirm": "Renouveler la clé"
       },
-      "resume": "Reprendre",
       "pause": "Mettre en pause",
       "delete": {
         "open": "Supprimer le hook…",

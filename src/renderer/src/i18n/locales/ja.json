@@ -1489,8 +1489,7 @@
         "hostMcpAndMore": "自分の MCP サーバー、{{rest}}",
         "hostMcpOffForAgent": "{{agent}} ではすべてのホストサーバーがオフです",
         "hostMcpHostDefault": "このホストの MCP サーバーのワークスペース設定を使用します",
-        "hostMcpWorkspaceOnly": "ホストサーバーは特定のワークスペースに限定されています",
-        "hostMcpManage": "管理"
+        "hostMcpWorkspaceOnly": "ホストサーバーは特定のワークスペースに限定されています"
       },
       "editPicture": "ボットの画像を編集",
       "retry": "再試行",
@@ -1636,7 +1635,6 @@
       "hostUnsupported": "{{host}} ではアーティファクトを公開できません。"
     },
     "navigation": {
-      "preferences": "環境設定",
       "browse": "設定を一覧表示",
       "skip": "設定内容に移動",
       "accounts": {
@@ -3712,7 +3710,6 @@
         "ab4b21b58e": "ブランチの名前、基本参照、および Git AI 作成者。",
         "09607cb0fe": "Git とソース管理",
         "33a5e1d597": "GitHub、GitLab、Linear、およびソースホスティングサービスを接続します。",
-        "2b043783ef": "連携",
         "2cd4ea75da": "ワークスペースのデフォルト、アプリのセットアップ、メンテナンス。",
         "13241992bd": "一般",
         "724c440e72": "はじめる",
@@ -4888,20 +4885,6 @@
               "7d498f653c": "個人用APIキー",
               "c9889a09f8": "キーを作成する前に、[Linear] を使用して目的のワークスペースを選択します。"
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_other": "対象範囲内の Issue {{count}} 件",
-              "scopedIssueCount_one": "{{count}} 件の対象 Issue"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_other": "{{count}} チーム",
-            "teamCount_one": "{{count}} 個のチーム"
           }
         }
       },
@@ -7608,10 +7591,6 @@
           "c86d83b5c3": "新機能",
           "1b5c41caee": "Karas モバイル",
           "f323383e9a": "トリガー",
-          "e7ad3c540d": "Jira タスクを開く",
-          "c39ab10000": "Linear タスクを開く",
-          "196c1b5362": "GitLab タスクを開く",
-          "0ccba862b8": "GitHub タスクを開く",
           "d599269755": "サイドバーから非表示",
           "artifacts": "アーティファクト",
           "skills": "スキル"
@@ -7750,7 +7729,6 @@
           "c7fa72ead0": "メモを編集する",
           "93cbea12c2": "ノート",
           "dbe2d18972": "その他の {{value0}} 操作",
-          "2c67730e07": "Karas で開く",
           "807b13b9ec": "Issue を編集する",
           "3ea2702e62": "リンク済み {{value0}} #{{value1}}",
           "b105fd3057": "リンク Linear {{value0}}",
@@ -8932,7 +8910,6 @@
           },
           "b707773a0d": "有効にすると、ウィンドウを閉じても Karas は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
           "interfaceTitle": "インターフェース",
-          "terminalTitle": "ターミナル",
           "windowSidebarSummary": "サイドバー、ステータスバー、ファイルエクスプローラー",
           "gitIgnoredGlossary": ".gitignore に一致するファイル。",
           "statusBarDescription": "ステータスバーに表示するインジケーターを選択します。",
@@ -10169,7 +10146,6 @@
           "3de4bbb841": "ターミナル",
           "cfa34f4465": "ブランチの名前、基本参照、および Git AI 作成者。",
           "b07041697f": "GitHub、GitLab、Linear、およびソースホスティングサービスを接続します。",
-          "c9ca101a3b": "連携",
           "7807c11c4d": "一般",
           "6855b0f77d": "Karas を並列 Agent 作業に活用するためのコアワークフローを完了します。",
           "6d119427ef": "オンボーディングチェックリスト",
@@ -10184,11 +10160,6 @@
           "acc7bbdefd": "もう一度 ESC を押して設定を終了します",
           "43b68e10f0": "未保存の AI 設定があります。離れると破棄されます。",
           "17bdee4ff1": "未保存の AI 設定を破棄しますか？",
-          "084d8fac5b": "プライバシーとセキュリティ",
-          "23931df7e8": "リモートホスト",
-          "e1578cd4bc": "ワークフロー",
-          "9abb9be3bc": "セットアップ",
-          "23c6874fdf": "AI 機能",
           "65358016ea": "破棄",
           "devDescription": "UI の状態を確認するための開発者専用ツール。",
           "linearTitle": "Linear",
@@ -20121,15 +20092,7 @@
         "providerSourceTitle": "{{provider}} ソース",
         "hostTitle": "ホスト: {{hosts}}",
         "accountTitle": "アカウント: {{accounts}}",
-        "sourceTitle": "ソース: {{source}}",
-        "sourceHostCount_other": "{{count}} 台のソースホスト",
-        "projectCount_other": "{{count}} 件のプロジェクト",
-        "selectedProjectCount_other": "選択したプロジェクト {{count}} 件",
-        "unavailableCount_other": "{{count}} 件が利用不可",
-        "projectCount_one": "{{count}} 件のプロジェクト",
-        "selectedProjectCount_one": "選択中のプロジェクト {{count}} 件",
-        "sourceHostCount_one": "ソースホスト {{count}} 台",
-        "unavailableCount_one": "{{count}} 件利用不可"
+        "sourceTitle": "ソース: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} を 2 回押す"
@@ -20219,9 +20182,7 @@
         "failingChip": "{{value0}} 件失敗",
         "pendingChip": "{{value0}} 件保留中",
         "needsActionChip": "{{value0}} 件の対応が必要",
-        "unresolvedChip": "{{value0}} 件未解決",
-        "noChecks": "チェックが見つかりません",
-        "passingSummary": "{{value0}}/{{value1}} 件のチェックが通過"
+        "unresolvedChip": "{{value0}} 件未解決"
       },
       "artifacts": {
         "ArtifactsPage": {
@@ -20546,9 +20507,6 @@
         "unverifiable": "最近の更新なし",
         "unconfirmed": "確認できませんでした",
         "permission": "対応が必要"
-      },
-      "issueComments": {
-        "you": "あなた"
       },
       "ZoomOverlay": {
         "uiZoom": "UI ズーム",
@@ -26684,7 +26642,6 @@
     }
   },
   "common": {
-    "new": "新規",
     "search": "検索",
     "retry": "再試行",
     "cancel": "キャンセル",
@@ -27789,10 +27746,6 @@
       "oldHostGuide": "このリモートランタイムには、メールアドレスとスコープなしの API トークンが必要です。スコープ付きトークンを使用するには、リモートランタイムを更新してください。",
       "scopedDescription": "Jira Cloud のサイト URL と API トークンを使って Issue を閲覧します。スコープ付きトークンではメールアドレスを省略できます。",
       "optionalEmail": "Atlassian のメールアドレス (スコープ付きトークンではオプション)"
-    },
-    "workspace": {
-      "linkedCount_other": "{{count}} 件のワークスペースが {{key}} にリンク済み",
-      "linkedCount_one": "{{key}} にリンクされたワークスペース {{count}} 件"
     }
   },
   "updates": {
@@ -28620,18 +28573,6 @@
       "workspaceApiKeyHint": "{{workspace}} の個人 API キーを貼り付けてください。すでに接続済みの場合、保存されたキーを置き換えます。",
       "connect": "接続",
       "titleUpdateFailed": "タイトルの更新に失敗しました。",
-      "truncated": {
-        "issues_one": "最初の {{count}} 件の Issue を表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "issues_other": "最初の {{count}} 件の Issue を表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "projectIssues_one": "プロジェクトの Issue を最初の {{count}} 件表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "projectIssues_other": "プロジェクトの Issue を最初の {{count}} 件表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "projects_one": "最初の {{count}} 件のプロジェクトを表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "projects_other": "最初の {{count}} 件のプロジェクトを表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "viewIssues_one": "ビューの Issue を最初の {{count}} 件表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "viewIssues_other": "ビューの Issue を最初の {{count}} 件表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "views_one": "最初の {{count}} 件のビューを表示しています。全件を確認するには、検索するか Linear を開いてください。",
-        "views_other": "最初の {{count}} 件のビューを表示しています。全件を確認するには、検索するか Linear を開いてください。"
-      },
       "hostKeyStorage": "このキーは {{host}} に保存されています。"
     },
     "jira": {
@@ -32005,7 +31946,6 @@
         "confirm": "キーを更新",
         "stopCancels_one": "キーが漏洩した場合に使用します。許可済みの待機中呼び出し {{count}} 件がキャンセルされます。"
       },
-      "resume": "再開",
       "pause": "一時停止",
       "delete": {
         "open": "フックを削除…",

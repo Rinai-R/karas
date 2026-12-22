@@ -2196,8 +2196,7 @@
         "hostMcpAndMore": "你的 MCP 伺服器，{{rest}}",
         "hostMcpOffForAgent": "所有主機伺服器都已對 {{agent}} 關閉",
         "hostMcpHostDefault": "使用此主機的 MCP 伺服器工作區設定",
-        "hostMcpWorkspaceOnly": "主機伺服器僅限特定工作區使用",
-        "hostMcpManage": "管理"
+        "hostMcpWorkspaceOnly": "主機伺服器僅限特定工作區使用"
       },
       "editPicture": "編輯機器人圖片",
       "retry": "重試",
@@ -2743,7 +2742,6 @@
       }
     },
     "navigation": {
-      "preferences": "偏好設定",
       "browse": "瀏覽設定",
       "skip": "跳至設定內容",
       "accounts": {
@@ -4759,7 +4757,6 @@
         "ab4b21b58e": "分支命名、基礎參照和 Git AI Author。",
         "09607cb0fe": "Git 和原始碼控制",
         "33a5e1d597": "連線 GitHub、GitLab、Linear 和原始碼代管服務。",
-        "2b043783ef": "整合",
         "2cd4ea75da": "工作區預設值、應用程式設定和維護。",
         "13241992bd": "一般",
         "724c440e72": "入門",
@@ -5950,20 +5947,6 @@
               "7d498f653c": "個人 API 金鑰",
               "c9889a09f8": "在建立金鑰之前，使用 Linear 選擇所需的工作區。"
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_other": "範圍內有 {{count}} 個議題",
-              "scopedIssueCount_one": "範圍內有 {{count}} 個議題"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_other": "{{count}} 個團隊",
-            "teamCount_one": "{{count}} 個團隊"
           }
         }
       },
@@ -8705,10 +8688,6 @@
           "c86d83b5c3": "新功能",
           "1b5c41caee": "Karas Mobile",
           "f323383e9a": "觸發器",
-          "e7ad3c540d": "開啟 Jira 任務",
-          "c39ab10000": "開啟 Linear 任務",
-          "196c1b5362": "開啟 GitLab 任務",
-          "0ccba862b8": "開啟 GitHub 任務",
           "d599269755": "從側邊欄隱藏",
           "artifacts": "成品",
           "skills": "技能"
@@ -8854,7 +8833,6 @@
           "93cbea12c2": "筆記",
           "dbe2d18972": "更多 {{value0}} 操作",
           "openInOrcaBrowser": "在 Karas 瀏覽器中開啟",
-          "2c67730e07": "在 Karas 中開啟",
           "807b13b9ec": "編輯議題",
           "moreIssueActions": "更多議題操作",
           "copyLink": "複製連結",
@@ -10009,7 +9987,6 @@
             "tintOpacityRange": "0 至 {{max}}"
           },
           "interfaceTitle": "介面",
-          "terminalTitle": "終端機",
           "windowSidebarSummary": "側邊欄、狀態列和檔案瀏覽器",
           "gitIgnoredGlossary": "與 .gitignore 符合的檔案。",
           "statusBarDescription": "選擇狀態列中顯示哪些指示器。",
@@ -11252,7 +11229,6 @@
           "3de4bbb841": "終端機",
           "cfa34f4465": "分支命名、基底參照和 Git AI Author。",
           "b07041697f": "連線 GitHub、GitLab、Linear 和原始碼代管服務。",
-          "c9ca101a3b": "整合",
           "7807c11c4d": "一般",
           "6855b0f77d": "完成核心工作流程，讓 Karas 有效協助代理程式並行工作。",
           "6d119427ef": "入門清單",
@@ -11267,11 +11243,6 @@
           "acc7bbdefd": "再按一次 ESC 離開設定",
           "43b68e10f0": "你有未儲存的 AI 設定。離開後這些設定將被放棄。",
           "17bdee4ff1": "放棄未儲存的 AI 設定？",
-          "084d8fac5b": "隱私與安全",
-          "23931df7e8": "遠端主機",
-          "e1578cd4bc": "工作流程",
-          "9abb9be3bc": "初始設定",
-          "23c6874fdf": "AI 能力",
           "65358016ea": "放棄",
           "devDescription": "僅供開發時測試各種 UI 狀態的工具。",
           "linearTitle": "Linear",
@@ -21183,15 +21154,7 @@
         "providerSourceTitle": "{{provider}} 來源",
         "hostTitle": "主機：{{hosts}}",
         "accountTitle": "帳戶：{{accounts}}",
-        "sourceTitle": "來源：{{source}}",
-        "sourceHostCount_other": "{{count}} 台來源主機",
-        "projectCount_other": "{{count}} 個專案",
-        "selectedProjectCount_other": "已選取 {{count}} 個專案",
-        "unavailableCount_other": "{{count}} 項無法使用",
-        "projectCount_one": "{{count}} 個專案",
-        "selectedProjectCount_one": "已選取 {{count}} 個專案",
-        "sourceHostCount_one": "{{count}} 台來源主機",
-        "unavailableCount_one": "{{count}} 項無法使用"
+        "sourceTitle": "來源：{{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "連按兩下 {{value0}}"
@@ -21291,9 +21254,7 @@
         "failingChip": "{{value0}} 失敗",
         "pendingChip": "{{value0}} 個等待中",
         "needsActionChip": "{{value0}} 個需要操作",
-        "unresolvedChip": "{{value0}} 個未解決",
-        "noChecks": "找不到檢查項目",
-        "passingSummary": "{{value0}}/{{value1}} 項檢查通過"
+        "unresolvedChip": "{{value0}} 個未解決"
       },
       "BrowserPane": {
         "streamConnectionLost": "已與遠端伺服器斷線。",
@@ -21593,9 +21554,6 @@
         "unverifiable": "無近期更新",
         "unconfirmed": "無法確認",
         "permission": "需要注意"
-      },
-      "issueComments": {
-        "you": "你"
       },
       "ZoomOverlay": {
         "uiZoom": "介面縮放",
@@ -26745,7 +26703,6 @@
     }
   },
   "common": {
-    "new": "新增",
     "search": "搜尋",
     "retry": "重試",
     "cancel": "取消",
@@ -27894,10 +27851,6 @@
       "oldHostGuide": "此遠端執行環境需要電子郵件和未限定範圍的 API 權杖。請更新遠端執行環境以使用限定範圍的權杖。",
       "scopedDescription": "使用 Jira Cloud 網站 URL 和 API 權杖瀏覽議題。限定範圍的權杖可以省略電子郵件。",
       "optionalEmail": "Atlassian 電子郵件（使用限定範圍的權杖時可不填）"
-    },
-    "workspace": {
-      "linkedCount_other": "{{count}} 個工作區已連結至 {{key}}",
-      "linkedCount_one": "{{count}} 個工作區已連結至 {{key}}"
     }
   },
   "workspaceSpace": {
@@ -28665,18 +28618,6 @@
       "localKeyStorage": "本機執行環境的金鑰會儲存在此裝置上，並在可用時使用 Electron 的加密儲存功能。",
       "remoteKeyStorage": "此金鑰由目前使用中的遠端執行環境儲存。",
       "titleUpdateFailed": "無法更新標題",
-      "truncated": {
-        "issues_one": "僅顯示前 {{count}} 個議題。請搜尋或開啟 Linear 以查看完整清單。",
-        "issues_other": "僅顯示前 {{count}} 個議題。請搜尋或開啟 Linear 以查看完整清單。",
-        "projectIssues_one": "僅顯示前 {{count}} 個專案議題。請搜尋或開啟 Linear 以查看完整清單。",
-        "projectIssues_other": "僅顯示前 {{count}} 個專案議題。請搜尋或開啟 Linear 以查看完整清單。",
-        "projects_one": "僅顯示前 {{count}} 個專案。請搜尋或開啟 Linear 以查看完整清單。",
-        "projects_other": "僅顯示前 {{count}} 個專案。請搜尋或開啟 Linear 以查看完整清單。",
-        "viewIssues_one": "僅顯示檢視中的前 {{count}} 個議題。請搜尋或開啟 Linear 以查看完整清單。",
-        "viewIssues_other": "僅顯示檢視中的前 {{count}} 個議題。請搜尋或開啟 Linear 以查看完整清單。",
-        "views_one": "僅顯示前 {{count}} 個檢視。請搜尋或開啟 Linear 以查看完整清單。",
-        "views_other": "僅顯示前 {{count}} 個檢視。請搜尋或開啟 Linear 以查看完整清單。"
-      },
       "updateAccess": "更新存取權限",
       "updateWorkspaceAccess": "更新 {{workspace}} 的 Linear 存取權限",
       "workspaceApiKeyHint": "請貼上 {{workspace}} 的個人 API 金鑰。若此工作區已連線，Karas 會取代已儲存的金鑰。",
@@ -31709,7 +31650,6 @@
         "confirm": "輪換金鑰",
         "stopCancels_one": "用於已外洩的金鑰。它放行的 {{count}} 個等待中的呼叫會被取消。"
       },
-      "resume": "繼續",
       "pause": "暫停",
       "delete": {
         "open": "刪除 Hook…",

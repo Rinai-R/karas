@@ -2518,8 +2518,7 @@
         "hostMcpAndMore": "Deine MCP-Server, {{rest}}",
         "hostMcpOffForAgent": "Alle Host-Server sind für {{agent}} ausgeschaltet",
         "hostMcpHostDefault": "Verwendet die MCP-Server-Arbeitsbereichseinstellungen dieses Hosts",
-        "hostMcpWorkspaceOnly": "Host-Server sind auf bestimmte Arbeitsbereiche beschränkt",
-        "hostMcpManage": "Verwalten"
+        "hostMcpWorkspaceOnly": "Host-Server sind auf bestimmte Arbeitsbereiche beschränkt"
       },
       "editPicture": "Bot-Bild bearbeiten",
       "retry": "Erneut versuchen",
@@ -2671,7 +2670,6 @@
       "hostUnsupported": "Auf {{host}} ist das Veröffentlichen von Artefakten nicht verfügbar."
     },
     "navigation": {
-      "preferences": "Persönliche Einstellungen",
       "browse": "Einstellungen durchsuchen",
       "skip": "Zum Inhalt der Einstellungen springen",
       "accounts": {
@@ -4759,7 +4757,6 @@
         "ab4b21b58e": "Branch-Benennung, Basisreferenzen und Git AI Author.",
         "09607cb0fe": "Git & Quellcodeverwaltung",
         "33a5e1d597": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
-        "2b043783ef": "Integrationen",
         "2cd4ea75da": "Standardeinstellungen für Arbeitsbereiche, App-Einrichtung und Wartung.",
         "13241992bd": "Allgemein",
         "724c440e72": "Erste Schritte",
@@ -5950,20 +5947,6 @@
               "7d498f653c": "Persönlicher API-Schlüssel",
               "c9889a09f8": "Vor dem Erstellen des Schlüssels den gewünschten Arbeitsbereich in Linear auswählen."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_one": "{{count}} Issue im ausgewählten Bereich",
-              "scopedIssueCount_other": "{{count}} Issues im ausgewählten Bereich"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_one": "{{count}} Team",
-            "teamCount_other": "{{count}} Teams"
           }
         }
       },
@@ -8702,10 +8685,6 @@
           "c86d83b5c3": "Neu",
           "1b5c41caee": "Karas Mobile",
           "f323383e9a": "Auslöser",
-          "e7ad3c540d": "Jira-Aufgaben öffnen",
-          "c39ab10000": "Linear-Aufgaben öffnen",
-          "196c1b5362": "GitLab-Aufgaben öffnen",
-          "0ccba862b8": "GitHub-Aufgaben öffnen",
           "d599269755": "Aus der Seitenleiste ausblenden",
           "artifacts": "Artefakte",
           "skills": "Skills"
@@ -8851,7 +8830,6 @@
           "93cbea12c2": "Notizen",
           "dbe2d18972": "Weitere Aktionen für {{value0}}",
           "openInOrcaBrowser": "Im Karas-Browser öffnen",
-          "2c67730e07": "In Karas öffnen",
           "807b13b9ec": "Issue bearbeiten",
           "moreIssueActions": "Weitere Issue-Aktionen",
           "copyLink": "Link kopieren",
@@ -10006,7 +9984,6 @@
             "tintOpacityRange": "0 bis {{max}}"
           },
           "interfaceTitle": "Oberfläche",
-          "terminalTitle": "Terminal",
           "windowSidebarSummary": "Seitenleiste, Statusleiste und Datei-Explorer",
           "gitIgnoredGlossary": "Dateien, die von .gitignore erfasst werden.",
           "statusBarDescription": "Die in der Statusleiste angezeigten Indikatoren auswählen.",
@@ -11249,7 +11226,6 @@
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Branch-Benennung, Basisreferenzen und Git AI Author.",
           "b07041697f": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
-          "c9ca101a3b": "Integrationen",
           "7807c11c4d": "Allgemein",
           "6855b0f77d": "Die grundlegenden Abläufe abschließen, die Karas für die parallele Arbeit mit Agenten nützlich machen.",
           "6d119427ef": "Checkliste für den Einstieg",
@@ -11264,11 +11240,6 @@
           "acc7bbdefd": "Zum Verlassen der Einstellungen erneut ESC drücken",
           "43b68e10f0": "Es gibt ungespeicherte KI-Einstellungen. Beim Verlassen werden sie verworfen.",
           "17bdee4ff1": "Ungespeicherte KI-Einstellungen verwerfen?",
-          "084d8fac5b": "Datenschutz & Sicherheit",
-          "23931df7e8": "Remote-Hosts",
-          "e1578cd4bc": "Arbeitsabläufe",
-          "9abb9be3bc": "Einrichtung",
-          "23c6874fdf": "KI-Funktionen",
           "65358016ea": "Verwerfen",
           "devDescription": "Werkzeuge nur für die Entwicklung zum Testen von UI-Zuständen.",
           "linearTitle": "Linear",
@@ -21180,15 +21151,7 @@
         "providerSourceTitle": "{{provider}}-Quelle",
         "hostTitle": "Host: {{hosts}}",
         "accountTitle": "Konto: {{accounts}}",
-        "sourceTitle": "Quelle: {{source}}",
-        "sourceHostCount_one": "{{count}} Quellhost",
-        "sourceHostCount_other": "{{count}} Quellhosts",
-        "projectCount_one": "{{count}} Projekt",
-        "projectCount_other": "{{count}} Projekte",
-        "selectedProjectCount_one": "{{count}} ausgewähltes Projekt",
-        "selectedProjectCount_other": "{{count}} ausgewählte Projekte",
-        "unavailableCount_one": "{{count}} nicht verfügbar",
-        "unavailableCount_other": "{{count}} nicht verfügbar"
+        "sourceTitle": "Quelle: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} zweimal drücken"
@@ -21288,9 +21251,7 @@
         "failingChip": "{{value0}} fehlgeschlagen",
         "pendingChip": "{{value0}} ausstehend",
         "needsActionChip": "{{value0}} mit Handlungsbedarf",
-        "unresolvedChip": "{{value0}} ungelöst",
-        "noChecks": "Keine Checks gefunden",
-        "passingSummary": "{{value0}} von {{value1}} Checks erfolgreich"
+        "unresolvedChip": "{{value0}} ungelöst"
       },
       "BrowserPane": {
         "streamConnectionLost": "Die Verbindung zum entfernten Server wurde unterbrochen.",
@@ -21590,9 +21551,6 @@
         "unverifiable": "Keine aktuelle Meldung",
         "unconfirmed": "Nicht bestätigt",
         "permission": "Aufmerksamkeit erforderlich"
-      },
-      "issueComments": {
-        "you": "du"
       },
       "ZoomOverlay": {
         "uiZoom": "Oberflächenzoom",
@@ -26742,7 +26700,6 @@
     }
   },
   "common": {
-    "new": "Neu",
     "search": "Suchen",
     "retry": "Erneut versuchen",
     "cancel": "Abbrechen",
@@ -27891,10 +27848,6 @@
       "oldHostGuide": "Diese entfernte Laufzeitumgebung erfordert eine E-Mail-Adresse und einen API-Token ohne Geltungsbereiche. Die entfernte Laufzeitumgebung aktualisieren, um Token mit Geltungsbereichen zu verwenden.",
       "scopedDescription": "Zum Durchsuchen von Issues die URL einer Jira Cloud-Website und einen API-Token verwenden. Bei Token mit Geltungsbereichen kann die E-Mail-Adresse entfallen.",
       "optionalEmail": "Atlassian-E-Mail-Adresse (bei Token mit Geltungsbereichen optional)"
-    },
-    "workspace": {
-      "linkedCount_one": "{{count}} Arbeitsbereich mit {{key}} verknüpft",
-      "linkedCount_other": "{{count}} Arbeitsbereiche mit {{key}} verknüpft"
     }
   },
   "workspaceSpace": {
@@ -28933,18 +28886,6 @@
       "localKeyStorage": "Schlüssel der lokalen Laufzeitumgebung werden auf diesem Gerät gespeichert, nach Möglichkeit im verschlüsselten Speicher von Electron.",
       "remoteKeyStorage": "Dieser Schlüssel wird von der aktiven entfernten Laufzeitumgebung gespeichert.",
       "titleUpdateFailed": "Der Titel konnte nicht aktualisiert werden.",
-      "truncated": {
-        "issues_one": "Es wird nur {{count}} Issue vom Anfang der Liste angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "issues_other": "Die ersten {{count}} Issues werden angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "projectIssues_one": "Es wird nur {{count}} Projekt-Issue vom Anfang der Liste angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "projectIssues_other": "Die ersten {{count}} Projekt-Issues werden angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "projects_one": "Es wird nur {{count}} Projekt vom Anfang der Liste angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "projects_other": "Die ersten {{count}} Projekte werden angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "viewIssues_one": "Es wird nur {{count}} Issue vom Anfang der Ansicht angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "viewIssues_other": "Die ersten {{count}} Issues der Ansicht werden angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "views_one": "Es wird nur {{count}} Ansicht vom Anfang der Liste angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen.",
-        "views_other": "Die ersten {{count}} Ansichten werden angezeigt. Für die vollständige Liste die Suche nutzen oder Linear öffnen."
-      },
       "updateAccess": "Zugriff aktualisieren",
       "updateWorkspaceAccess": "Linear-Zugriff für {{workspace}} aktualisieren",
       "workspaceApiKeyHint": "Einen persönlichen API-Schlüssel für {{workspace}} einfügen. Ist dieser Arbeitsbereich bereits verbunden, ersetzt Karas den gespeicherten Schlüssel.",
@@ -31698,7 +31639,6 @@
         "stopNote": "Für einen geleakten Schlüssel.",
         "confirm": "Schlüssel rotieren"
       },
-      "resume": "Fortsetzen",
       "pause": "Pausieren",
       "delete": {
         "open": "Hook löschen…",

@@ -1522,8 +1522,7 @@
         "hostMcpAndMore": "你的 MCP 服务器，{{rest}}",
         "hostMcpOffForAgent": "所有主机服务器均已对 {{agent}} 关闭",
         "hostMcpHostDefault": "使用此主机的 MCP 服务器工作区设置",
-        "hostMcpWorkspaceOnly": "主机服务器仅限特定工作区使用",
-        "hostMcpManage": "管理"
+        "hostMcpWorkspaceOnly": "主机服务器仅限特定工作区使用"
       },
       "editPicture": "编辑 bot 头像",
       "retry": "重试",
@@ -1919,7 +1918,6 @@
       }
     },
     "navigation": {
-      "preferences": "偏好设置",
       "browse": "浏览设置",
       "skip": "跳到设置内容",
       "accounts": {
@@ -3770,7 +3768,6 @@
         "ab4b21b58e": "分支命名、基础引用和 Git AI Author",
         "09607cb0fe": "Git 和源代码控制",
         "33a5e1d597": "连接 GitHub、GitLab、Linear 和代码托管服务",
-        "2b043783ef": "集成",
         "2cd4ea75da": "工作区默认值、应用设置与维护",
         "13241992bd": "通用",
         "724c440e72": "入门",
@@ -4946,20 +4943,6 @@
               "7d498f653c": "个人API密钥",
               "c9889a09f8": "在创建密钥之前，使用 Linear 选择所需的工作区"
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_other": "范围内有 {{count}} 个议题",
-              "scopedIssueCount_one": "{{count}} 个范围内的议题"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_other": "{{count}} 个团队",
-            "teamCount_one": "{{count}} 个团队"
           }
         }
       },
@@ -7661,10 +7644,6 @@
           "c86d83b5c3": "新功能",
           "1b5c41caee": "Karas 手机端",
           "f323383e9a": "触发器",
-          "e7ad3c540d": "打开 Jira 任务",
-          "c39ab10000": "打开 Linear 任务",
-          "196c1b5362": "打开 GitLab 任务",
-          "0ccba862b8": "打开 GitHub 任务",
           "d599269755": "从侧边栏隐藏",
           "artifacts": "产物",
           "skills": "技能"
@@ -7803,7 +7782,6 @@
           "c7fa72ead0": "编辑笔记",
           "93cbea12c2": "笔记",
           "dbe2d18972": "更多 {{value0}} 操作",
-          "2c67730e07": "在 Karas 中打开",
           "807b13b9ec": "编辑议题",
           "3ea2702e62": "已链接 {{value0}} #{{value1}}",
           "b105fd3057": "链接 Linear {{value0}}",
@@ -8990,7 +8968,6 @@
           },
           "b707773a0d": "启用后，关闭窗口会让 Karas 继续在系统托盘中运行，而不是退出。在 Linux 上，若无法确认系统托盘服务可用，则改为普通的窗口最小化。",
           "interfaceTitle": "界面",
-          "terminalTitle": "终端",
           "windowSidebarSummary": "侧边栏、状态栏和文件浏览器",
           "gitIgnoredGlossary": "与 .gitignore 匹配的文件",
           "statusBarDescription": "选择状态栏中显示哪些指示器",
@@ -10188,7 +10165,6 @@
           "3de4bbb841": "终端",
           "cfa34f4465": "分支命名、基础引用和 Git AI Author",
           "b07041697f": "连接 GitHub、GitLab、Linear 和代码托管服务",
-          "c9ca101a3b": "集成",
           "7807c11c4d": "通用",
           "6855b0f77d": "完成 Karas 并行智能体工作流所需的核心步骤",
           "6d119427ef": "入门清单",
@@ -10203,11 +10179,6 @@
           "acc7bbdefd": "再按一次 ESC 退出设置",
           "43b68e10f0": "你有未保存的 AI 设置，离开后这些设置将被放弃",
           "17bdee4ff1": "放弃未保存的 AI 设置？",
-          "084d8fac5b": "隐私与安全",
-          "23931df7e8": "远程主机",
-          "e1578cd4bc": "工作流程",
-          "9abb9be3bc": "初始设置",
-          "23c6874fdf": "AI 能力",
           "65358016ea": "放弃",
           "devDescription": "仅用于调试 UI 状态",
           "linearTitle": "Linear",
@@ -20179,15 +20150,7 @@
         "providerSourceTitle": "{{provider}} 来源",
         "hostTitle": "主机：{{hosts}}",
         "accountTitle": "账户：{{accounts}}",
-        "sourceTitle": "来源：{{source}}",
-        "sourceHostCount_other": "{{count}} 台来源主机",
-        "projectCount_other": "{{count}} 个项目",
-        "selectedProjectCount_other": "已选择 {{count}} 个项目",
-        "unavailableCount_other": "{{count}} 项不可用",
-        "projectCount_one": "{{count}} 个项目",
-        "selectedProjectCount_one": "{{count}} 个已选项目",
-        "sourceHostCount_one": "{{count}} 台源主机",
-        "unavailableCount_one": "{{count}} 项不可用"
+        "sourceTitle": "来源：{{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "双击 {{value0}}"
@@ -20277,9 +20240,7 @@
         "failingChip": "{{value0}} 失败",
         "pendingChip": "{{value0}} 待处理",
         "needsActionChip": "{{value0}} 个需要操作",
-        "unresolvedChip": "{{value0}} 个未解决",
-        "noChecks": "未找到检查项",
-        "passingSummary": "{{value0}}/{{value1}} 个检查通过"
+        "unresolvedChip": "{{value0}} 个未解决"
       },
       "artifacts": {
         "ArtifactsPage": {
@@ -20604,9 +20565,6 @@
         "unverifiable": "无近期更新",
         "unconfirmed": "无法确认",
         "permission": "需要关注"
-      },
-      "issueComments": {
-        "you": "你"
       },
       "ZoomOverlay": {
         "uiZoom": "界面缩放",
@@ -26810,7 +26768,6 @@
     }
   },
   "common": {
-    "new": "新建",
     "search": "搜索",
     "retry": "重试",
     "cancel": "取消",
@@ -27915,10 +27872,6 @@
       "oldHostGuide": "此远程运行时需要邮箱和不带作用域的 API 令牌，请更新远程运行时以使用作用域令牌",
       "scopedDescription": "使用 Jira Cloud 站点 URL 和 API 令牌浏览议题，作用域令牌可以省略邮箱",
       "optionalEmail": "Atlassian 邮箱（作用域令牌可选）"
-    },
-    "workspace": {
-      "linkedCount_other": "{{count}} 个工作区已关联到 {{key}}",
-      "linkedCount_one": "{{count}} 个工作区已关联到 {{key}}"
     }
   },
   "updates": {
@@ -28668,18 +28621,6 @@
       "workspaceApiKeyHint": "粘贴 {{workspace}} 的个人 API 密钥。如果此工作区已连接，Karas 会替换其已存储的密钥",
       "connect": "连接",
       "titleUpdateFailed": "无法更新标题",
-      "truncated": {
-        "issues_one": "仅显示前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "issues_other": "仅显示前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "projectIssues_one": "仅显示项目中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "projectIssues_other": "仅显示项目中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "projects_one": "仅显示前 {{count}} 个项目。请搜索或打开 Linear 查看完整列表",
-        "projects_other": "仅显示前 {{count}} 个项目。请搜索或打开 Linear 查看完整列表",
-        "viewIssues_one": "仅显示视图中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "viewIssues_other": "仅显示视图中的前 {{count}} 个议题。请搜索或打开 Linear 查看完整列表",
-        "views_one": "仅显示前 {{count}} 个视图。请搜索或打开 Linear 查看完整列表",
-        "views_other": "仅显示前 {{count}} 个视图。请搜索或打开 Linear 查看完整列表"
-      },
       "hostKeyStorage": "此密钥存储在 {{host}} 上。"
     },
     "jira": {
@@ -32091,7 +32032,6 @@
         "stopNote": "适用于密钥泄露的情况",
         "confirm": "轮换密钥"
       },
-      "resume": "恢复",
       "pause": "暂停",
       "delete": {
         "open": "删除 Webhook…",

@@ -2301,8 +2301,7 @@
         "hostMcpAndMore": "Your MCP servers, {{rest}}",
         "hostMcpOffForAgent": "All host servers are off for {{agent}}",
         "hostMcpHostDefault": "Uses this host’s MCP server workspace settings",
-        "hostMcpWorkspaceOnly": "Host servers are limited to specific workspaces",
-        "hostMcpManage": "Manage"
+        "hostMcpWorkspaceOnly": "Host servers are limited to specific workspaces"
       },
       "editPicture": "Edit bot picture",
       "retry": "Retry",
@@ -2759,7 +2758,6 @@
       "hostUnsupported": "Skill publishing is unavailable on {{host}}."
     },
     "navigation": {
-      "preferences": "Preferences",
       "browse": "Browse settings",
       "skip": "Skip to settings content",
       "accounts": {
@@ -4832,7 +4830,6 @@
         "ab4b21b58e": "Branch naming, base refs, and Git AI Author.",
         "09607cb0fe": "Git & Source Control",
         "33a5e1d597": "Connect GitHub, GitLab, Linear, and source-hosting services.",
-        "2b043783ef": "Integrations",
         "2cd4ea75da": "Workspace defaults, app setup, and maintenance.",
         "13241992bd": "General",
         "724c440e72": "getting started",
@@ -6026,20 +6023,6 @@
               "7d498f653c": "Personal API key",
               "c9889a09f8": "Use Linear to choose the intended workspace before creating the key."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_one": "{{count}} scoped issue",
-              "scopedIssueCount_other": "{{count}} scoped issues"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_one": "{{count}} team",
-            "teamCount_other": "{{count}} teams"
           }
         }
       },
@@ -8781,10 +8764,6 @@
           "c86d83b5c3": "New",
           "1b5c41caee": "Karas Mobile",
           "f323383e9a": "Triggers",
-          "e7ad3c540d": "Open Jira tasks",
-          "c39ab10000": "Open Linear tasks",
-          "196c1b5362": "Open GitLab tasks",
-          "0ccba862b8": "Open GitHub tasks",
           "d599269755": "Hide from sidebar",
           "artifacts": "Artifacts",
           "skills": "Skills"
@@ -8930,7 +8909,6 @@
           "93cbea12c2": "Notes",
           "dbe2d18972": "More {{value0}} actions",
           "openInOrcaBrowser": "Open in Karas browser",
-          "2c67730e07": "Open in Karas",
           "807b13b9ec": "Edit issue",
           "moreIssueActions": "More issue actions",
           "copyLink": "Copy link",
@@ -10085,7 +10063,6 @@
             "tintOpacityRange": "0 to {{max}}"
           },
           "interfaceTitle": "Interface",
-          "terminalTitle": "Terminal",
           "windowSidebarSummary": "Sidebar, status bar, and file explorer",
           "gitIgnoredGlossary": "Files matched by .gitignore.",
           "statusBarDescription": "Choose which indicators appear in the status bar.",
@@ -11330,7 +11307,6 @@
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Branch naming, base refs, and Git AI Author.",
           "b07041697f": "Connect GitHub, GitLab, Linear, and source-hosting services.",
-          "c9ca101a3b": "Integrations",
           "7807c11c4d": "General",
           "6855b0f77d": "Finish the core workflows that make Karas useful for parallel agent work.",
           "6d119427ef": "Onboarding checklist",
@@ -11345,11 +11321,6 @@
           "acc7bbdefd": "Press ESC again to exit settings",
           "43b68e10f0": "You have unsaved AI settings. Leaving will discard them.",
           "17bdee4ff1": "Discard unsaved AI settings?",
-          "084d8fac5b": "Privacy & Security",
-          "23931df7e8": "Remote Hosts",
-          "e1578cd4bc": "Workflows",
-          "9abb9be3bc": "Set Up",
-          "23c6874fdf": "AI Capabilities",
           "65358016ea": "Discard",
           "devDescription": "Dev-only tools for exercising UI states.",
           "linearTitle": "Linear",
@@ -21264,15 +21235,7 @@
         "providerSourceTitle": "{{provider}} source",
         "hostTitle": "Host: {{hosts}}",
         "accountTitle": "Account: {{accounts}}",
-        "sourceTitle": "Source: {{source}}",
-        "sourceHostCount_other": "{{count}} source hosts",
-        "projectCount_other": "{{count}} projects",
-        "selectedProjectCount_other": "{{count}} selected projects",
-        "unavailableCount_other": "{{count}} unavailable",
-        "projectCount_one": "{{count}} project",
-        "selectedProjectCount_one": "{{count}} selected project",
-        "sourceHostCount_one": "{{count}} source host",
-        "unavailableCount_one": "{{count}} unavailable"
+        "sourceTitle": "Source: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Double-tap {{value0}}"
@@ -21380,9 +21343,7 @@
         "failingChip": "{{value0}} failing",
         "pendingChip": "{{value0}} pending",
         "needsActionChip": "{{value0}} action required",
-        "unresolvedChip": "{{value0}} unresolved",
-        "noChecks": "No checks found",
-        "passingSummary": "{{value0}} of {{value1}} checks passing"
+        "unresolvedChip": "{{value0}} unresolved"
       },
       "BrowserPane": {
         "streamConnectionLost": "Lost connection to the remote server.",
@@ -21700,9 +21661,6 @@
         "unverifiable": "No recent update",
         "unconfirmed": "Couldn’t confirm",
         "permission": "Needs attention"
-      },
-      "issueComments": {
-        "you": "You"
       },
       "ZoomOverlay": {
         "uiZoom": "UI Zoom",
@@ -26922,7 +26880,6 @@
     }
   },
   "common": {
-    "new": "New",
     "search": "Search",
     "retry": "Retry",
     "cancel": "Cancel",
@@ -28081,10 +28038,6 @@
       "oldHostGuide": "This remote runtime requires an email and an unscoped API token. Update the remote runtime to use scoped tokens.",
       "scopedDescription": "Use a Jira Cloud site URL and API token to browse issues. Scoped tokens can omit the email.",
       "optionalEmail": "Atlassian email (optional for scoped tokens)"
-    },
-    "workspace": {
-      "linkedCount_one": "{{count}} workspace linked to {{key}}",
-      "linkedCount_other": "{{count}} workspaces linked to {{key}}"
     }
   },
   "workspaceSpace": {
@@ -29074,18 +29027,6 @@
       "workspaceApiKeyHint": "Paste a Personal API key for {{workspace}}. If this workspace is already connected, Karas replaces its stored key.",
       "connect": "Connect",
       "titleUpdateFailed": "Failed to update title",
-      "truncated": {
-        "views_one": "Showing the first {{count}} view. Search or open Linear for the full set.",
-        "views_other": "Showing the first {{count}} views. Search or open Linear for the full set.",
-        "projects_one": "Showing the first {{count}} project. Search or open Linear for the full set.",
-        "projects_other": "Showing the first {{count}} projects. Search or open Linear for the full set.",
-        "projectIssues_one": "Showing the first {{count}} project issue. Search or open Linear for the full set.",
-        "projectIssues_other": "Showing the first {{count}} project issues. Search or open Linear for the full set.",
-        "viewIssues_one": "Showing the first {{count}} view issue. Search or open Linear for the full set.",
-        "viewIssues_other": "Showing the first {{count}} view issues. Search or open Linear for the full set.",
-        "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
-        "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set."
-      },
       "hostKeyStorage": "This key is stored on {{host}}."
     },
     "jira": {
@@ -30785,7 +30726,6 @@
         "stopNote": "For a leaked key.",
         "confirm": "Rotate key"
       },
-      "resume": "Resume",
       "pause": "Pause",
       "delete": {
         "open": "Delete hook…",

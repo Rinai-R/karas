@@ -431,25 +431,6 @@
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
       },
-      "issueComments": {
-        "you": "You"
-      },
-      "linear": {
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_one": "{{count}} scoped issue",
-              "scopedIssueCount_other": "{{count}} scoped issues"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_one": "{{count}} team",
-            "teamCount_other": "{{count}} teams"
-          }
-        }
-      },
       "mobile": {
         "MobilePageToolbar": {
           "c669abcf8f": "Hide from sidebar",
@@ -464,10 +445,6 @@
           "showMoreAgents_one": "Show {{count}} more agent →",
           "showMoreAgents_other": "Show {{count}} more agents →"
         }
-      },
-      "pr-check-counts": {
-        "noChecks": "No checks found",
-        "passingSummary": "{{value0}} of {{value1}} checks passing"
       },
       "prCheckCounts": {
         "checksFailing_one": "{{count}} check failing",
@@ -762,8 +739,7 @@
           "657a7230a2": "IDE font",
           "7be0027489": "Show automations button",
           "d2b4ddbea0": "Show Karas Mobile button",
-          "e90c5d745a": "Window & sidebar",
-          "terminalTitle": "Terminal"
+          "e90c5d745a": "Window & sidebar"
         },
         "ComputerUsePane": {
           "07bbe4c4cb": "Screenshots",
@@ -882,14 +858,6 @@
           "hostCount_other": "{{count}} hosts",
           "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "terminalWarning_other": "{{count}} open terminals in this project will be closed."
-        },
-        "Settings": {
-          "084d8fac5b": "Privacy & Security",
-          "23931df7e8": "Remote Hosts",
-          "23c6874fdf": "AI Capabilities",
-          "9abb9be3bc": "Set Up",
-          "c9ca101a3b": "Integrations",
-          "e1578cd4bc": "Workflows"
         },
         "SshPane": {
           "syncedServerPlural": "Synced {{count}} servers",
@@ -1128,12 +1096,8 @@
         },
         "SidebarNav": {
           "0c3395fd32": "Search worktrees and browser tabs",
-          "0ccba862b8": "Open GitHub tasks",
-          "196c1b5362": "Open GitLab tasks",
           "1b5c41caee": "Karas Mobile",
-          "80611a8b10": "Search",
-          "c39ab10000": "Open Linear tasks",
-          "e7ad3c540d": "Open Jira tasks"
+          "80611a8b10": "Search"
         },
         "SidebarRepositoryFilterSection": {
           "selectedProjects_one": "{{count}} project",
@@ -1147,9 +1111,6 @@
           "optionsActiveFilters_other": "Workspace options ({{count}} filters active)",
           "optionsFilterCount_one": "Workspace options ({{count}} filter)",
           "optionsFilterCount_other": "Workspace options ({{count}} filters)"
-        },
-        "WorktreeCardMeta": {
-          "2c67730e07": "Open in Karas"
         },
         "WorktreeCardPorts": {
           "livePorts_one": "{{count}} live port",
@@ -1424,16 +1385,6 @@
           }
         }
       },
-      "taskSourceContextSummary": {
-        "projectCount_one": "{{count}} project",
-        "projectCount_other": "{{count}} projects",
-        "selectedProjectCount_one": "{{count}} selected project",
-        "selectedProjectCount_other": "{{count}} selected projects",
-        "sourceHostCount_one": "{{count}} source host",
-        "sourceHostCount_other": "{{count}} source hosts",
-        "unavailableCount_one": "{{count}} unavailable",
-        "unavailableCount_other": "{{count}} unavailable"
-      },
       "terminal": {
         "pane": {
           "TerminalErrorToast": {
@@ -1470,9 +1421,6 @@
         "nativeDropTempCopyFailed": "Karas couldn't copy {{count}} dropped files.",
         "nativeDropTempCopyFailed_one": "Karas couldn't copy {{count}} dropped file.",
         "nativeDropTempCopyFailed_other": "Karas couldn't copy {{count}} dropped files."
-      },
-      "useSettingsNavigationMetadata": {
-        "2b043783ef": "Integrations"
       }
     },
     "lib": {
@@ -2191,7 +2139,6 @@
       "hookCount": "{{count}} hooks",
       "hookCount_one": "{{count}} hook",
       "hookCount_other": "{{count}} hooks",
-      "resume": "Resume",
       "rotate": {
         "stopCancels": "For a leaked key. {{count}} waiting calls it let in are cancelled.",
         "stopCancels_one": "For a leaked key. {{count}} waiting call it let in is cancelled.",
@@ -2398,9 +2345,6 @@
       "remoteRefMissing": "Remote ref {{ref}} does not exist after fetch.",
       "repoNotFound": "Repo not found"
     }
-  },
-  "common": {
-    "new": "New"
   },
   "components": {
     "native-chat": {
@@ -3542,12 +3486,6 @@
     "skillSourceRepo": "Repo {{name}}",
     "transcriptUnavailable": "Transcript unavailable"
   },
-  "jira": {
-    "workspace": {
-      "linkedCount_one": "{{count}} workspace linked to {{key}}",
-      "linkedCount_other": "{{count}} workspaces linked to {{key}}"
-    }
-  },
   "languages": {
     "pluginsDisabledCount_one": "{{count}} community translation needs plugins turned on.",
     "pluginsDisabledCount_other": "{{count}} community translations need plugins turned on."
@@ -3783,9 +3721,6 @@
         "moved_other": "Moved {{count}} old lines to memory/archive.md",
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats"
-      },
-      "tools": {
-        "hostMcpManage": "Manage"
       }
     },
     "browser": {
@@ -3893,8 +3828,7 @@
       "appearanceGroup": "General & Appearance",
       "botsGroup": "Bots & Triggers",
       "conversationGroup": "Chat & Terminal",
-      "hostsGroup": "Hosts & Advanced",
-      "preferences": "Preferences"
+      "hostsGroup": "Hosts & Advanced"
     },
     "network": {
       "proxyUrlErrors": {
@@ -4271,22 +4205,6 @@
   "tabWindow": {
     "chip_one": "{{count}} tab in {{window}}",
     "chip_other": "{{count}} tabs in {{window}}"
-  },
-  "taskProviders": {
-    "linear": {
-      "truncated": {
-        "issues_one": "Showing the first {{count}} issue. Search or open Linear for the full set.",
-        "issues_other": "Showing the first {{count}} issues. Search or open Linear for the full set.",
-        "projectIssues_one": "Showing the first {{count}} project issue. Search or open Linear for the full set.",
-        "projectIssues_other": "Showing the first {{count}} project issues. Search or open Linear for the full set.",
-        "projects_one": "Showing the first {{count}} project. Search or open Linear for the full set.",
-        "projects_other": "Showing the first {{count}} projects. Search or open Linear for the full set.",
-        "viewIssues_one": "Showing the first {{count}} view issue. Search or open Linear for the full set.",
-        "viewIssues_other": "Showing the first {{count}} view issues. Search or open Linear for the full set.",
-        "views_one": "Showing the first {{count}} view. Search or open Linear for the full set.",
-        "views_other": "Showing the first {{count}} views. Search or open Linear for the full set."
-      }
-    }
   },
   "terminal": {
     "codexRestart": {

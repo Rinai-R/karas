@@ -1287,8 +1287,7 @@
         "hostMcpAndMore": "내 MCP 서버, {{rest}}",
         "hostMcpOffForAgent": "{{agent}}에서 모든 호스트 서버가 꺼져 있습니다",
         "hostMcpHostDefault": "이 호스트의 MCP 서버 워크스페이스 설정을 사용합니다",
-        "hostMcpWorkspaceOnly": "호스트 서버가 특정 워크스페이스로 제한되어 있습니다",
-        "hostMcpManage": "관리"
+        "hostMcpWorkspaceOnly": "호스트 서버가 특정 워크스페이스로 제한되어 있습니다"
       },
       "editPicture": "봇 사진 편집",
       "retry": "다시 시도",
@@ -1468,7 +1467,6 @@
       "hostUnsupported": "{{host}}에서는 아티팩트를 게시할 수 없습니다."
     },
     "navigation": {
-      "preferences": "환경설정",
       "browse": "설정 둘러보기",
       "skip": "설정 내용으로 건너뛰기",
       "accounts": {
@@ -3712,7 +3710,6 @@
         "ab4b21b58e": "브랜치 이름 지정, 기준 참조 및 Git AI Author.",
         "09607cb0fe": "Git 및 소스 제어",
         "33a5e1d597": "GitHub, GitLab, Linear 및 소스 호스팅 서비스를 연결하세요.",
-        "2b043783ef": "연동",
         "2cd4ea75da": "워크스페이스 기본값, 앱 설정 및 유지 관리.",
         "13241992bd": "일반",
         "724c440e72": "시작하기",
@@ -4888,20 +4885,6 @@
               "7d498f653c": "개인 API 키",
               "c9889a09f8": "키를 생성하기 전에 Linear를 사용하여 원하는 워크스페이스를 선택하세요."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_one": "범위 지정 이슈 {{count}}개",
-              "scopedIssueCount_other": "선택 범위의 이슈 {{count}}개"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_one": "팀 {{count}}개",
-            "teamCount_other": "팀 {{count}}개"
           }
         }
       },
@@ -7608,10 +7591,6 @@
           "c86d83b5c3": "신규",
           "1b5c41caee": "Karas 모바일",
           "f323383e9a": "트리거",
-          "e7ad3c540d": "Jira 작업 열기",
-          "c39ab10000": "Linear 작업 열기",
-          "196c1b5362": "GitLab 작업 열기",
-          "0ccba862b8": "GitHub 작업 열기",
           "d599269755": "사이드바에서 숨기기",
           "artifacts": "아티팩트",
           "skills": "스킬"
@@ -7750,7 +7729,6 @@
           "c7fa72ead0": "메모 편집",
           "93cbea12c2": "메모",
           "dbe2d18972": "추가 {{value0}} 작업",
-          "2c67730e07": "Karas에서 열기",
           "807b13b9ec": "이슈 편집",
           "3ea2702e62": "연결된 {{value0}} #{{value1}}",
           "b105fd3057": "연결된 Linear {{value0}}",
@@ -8932,7 +8910,6 @@
             "tintOpacityRange": "0 ~ {{max}}"
           },
           "interfaceTitle": "인터페이스",
-          "terminalTitle": "터미널",
           "windowSidebarSummary": "사이드바, 상태 표시줄 및 파일 탐색기",
           "gitIgnoredGlossary": ".gitignore와 일치하는 파일.",
           "statusBarDescription": "상태 표시줄에 표시할 항목을 선택합니다.",
@@ -10130,7 +10107,6 @@
           "3de4bbb841": "터미널",
           "cfa34f4465": "브랜치 이름 지정, 기준 참조 및 Git AI Author.",
           "b07041697f": "GitHub, GitLab, Linear 및 소스 호스팅 서비스를 연결하세요.",
-          "c9ca101a3b": "연동",
           "7807c11c4d": "일반",
           "6855b0f77d": "Karas를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다.",
           "6d119427ef": "온보딩 체크리스트",
@@ -10145,11 +10121,6 @@
           "acc7bbdefd": "설정을 종료하려면 ESC를 다시 누르세요.",
           "43b68e10f0": "저장하지 않은 AI 설정이 있습니다. 나가면 해당 설정이 버려집니다.",
           "17bdee4ff1": "저장하지 않은 AI 설정을 버리시겠습니까?",
-          "084d8fac5b": "개인 정보 보호 및 보안",
-          "23931df7e8": "원격 호스트",
-          "e1578cd4bc": "워크플로",
-          "9abb9be3bc": "설정 시작",
-          "23c6874fdf": "AI 기능",
           "65358016ea": "버리기",
           "devDescription": "UI 상태를 시험해 보기 위한 개발 전용 도구입니다.",
           "linearTitle": "Linear",
@@ -20121,15 +20092,7 @@
         "providerSourceTitle": "{{provider}} 소스",
         "hostTitle": "호스트: {{hosts}}",
         "accountTitle": "계정: {{accounts}}",
-        "sourceTitle": "소스: {{source}}",
-        "sourceHostCount_other": "소스 호스트 {{count}}개",
-        "projectCount_other": "프로젝트 {{count}}개",
-        "selectedProjectCount_other": "선택한 프로젝트 {{count}}개",
-        "unavailableCount_other": "{{count}}개 사용 불가",
-        "projectCount_one": "프로젝트 {{count}}개",
-        "selectedProjectCount_one": "선택한 프로젝트 {{count}}개",
-        "sourceHostCount_one": "소스 호스트 {{count}}개",
-        "unavailableCount_one": "{{count}}개 사용 불가"
+        "sourceTitle": "소스: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} 두 번 누르기"
@@ -20219,9 +20182,7 @@
         "failingChip": "{{value0}} 실패",
         "pendingChip": "{{value0}} 보류 중",
         "needsActionChip": "{{value0}}개 조치 필요",
-        "unresolvedChip": "{{value0}}개 미해결",
-        "noChecks": "체크를 찾을 수 없음",
-        "passingSummary": "{{value0}}/{{value1}}개 체크 통과"
+        "unresolvedChip": "{{value0}}개 미해결"
       },
       "artifacts": {
         "ArtifactsPage": {
@@ -20546,9 +20507,6 @@
         "unverifiable": "최근 업데이트 없음",
         "unconfirmed": "확인할 수 없음",
         "permission": "주의 필요"
-      },
-      "issueComments": {
-        "you": "나"
       },
       "ZoomOverlay": {
         "uiZoom": "UI 확대/축소",
@@ -26684,7 +26642,6 @@
     }
   },
   "common": {
-    "new": "새로 만들기",
     "search": "검색",
     "retry": "다시 시도",
     "cancel": "취소",
@@ -27789,10 +27746,6 @@
       "oldHostGuide": "이 원격 런타임에는 이메일과 범위가 지정되지 않은 API 토큰이 필요합니다. 범위가 지정된 토큰을 사용하려면 원격 런타임을 업데이트하세요.",
       "scopedDescription": "Jira Cloud 사이트 URL과 API 토큰으로 이슈를 찾아보세요. 범위가 지정된 토큰은 이메일을 생략할 수 있습니다.",
       "optionalEmail": "Atlassian 이메일(범위가 지정된 토큰은 선택 사항)"
-    },
-    "workspace": {
-      "linkedCount_one": "{{key}}에 연결된 워크스페이스 {{count}}개",
-      "linkedCount_other": "워크스페이스 {{count}}개가 {{key}}에 연결됨"
     }
   },
   "updates": {
@@ -28620,18 +28573,6 @@
       "workspaceApiKeyHint": "{{workspace}}의 개인 API 키를 붙여넣으세요. 이미 연결된 워크스페이스라면 저장된 키가 교체됩니다.",
       "connect": "연결",
       "titleUpdateFailed": "제목을 업데이트하지 못했습니다.",
-      "truncated": {
-        "issues_one": "처음 {{count}}개의 이슈를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "issues_other": "처음 {{count}}개의 이슈를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projectIssues_one": "프로젝트의 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projectIssues_other": "프로젝트의 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projects_one": "처음 {{count}}개의 프로젝트를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "projects_other": "처음 {{count}}개의 프로젝트를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "viewIssues_one": "보기에 포함된 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "viewIssues_other": "보기에 포함된 이슈 중 처음 {{count}}개를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "views_one": "처음 {{count}}개의 보기를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요.",
-        "views_other": "처음 {{count}}개의 보기를 표시합니다. 전체 목록을 보려면 검색하거나 Linear를 여세요."
-      },
       "hostKeyStorage": "이 키는 {{host}}에 저장되어 있습니다."
     },
     "jira": {
@@ -31945,7 +31886,6 @@
         "confirm": "키 교체",
         "stopCancels_one": "유출된 키용입니다. 이 키로 허용되어 대기 중인 호출 {{count}}건이 취소됩니다."
       },
-      "resume": "재개",
       "pause": "일시 중지",
       "delete": {
         "open": "웹훅 삭제…",

@@ -1338,8 +1338,7 @@
         "hostMcpAndMore": "Tus servidores MCP, {{rest}}",
         "hostMcpOffForAgent": "Todos los servidores del host están desactivados para {{agent}}",
         "hostMcpHostDefault": "Usa la configuración de espacio de trabajo del servidor MCP de este host",
-        "hostMcpWorkspaceOnly": "Los servidores del host están limitados a espacios de trabajo específicos",
-        "hostMcpManage": "Gestionar"
+        "hostMcpWorkspaceOnly": "Los servidores del host están limitados a espacios de trabajo específicos"
       },
       "editPicture": "Editar imagen del bot",
       "retry": "Reintentar",
@@ -1492,7 +1491,6 @@
       "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
     },
     "navigation": {
-      "preferences": "Preferencias",
       "browse": "Explorar ajustes",
       "skip": "Saltar al contenido de los ajustes",
       "accounts": {
@@ -3772,7 +3770,6 @@
         "ab4b21b58e": "Nombres de rama, refs base y Git AI Author.",
         "09607cb0fe": "Git y control de código fuente",
         "33a5e1d597": "Conecta GitHub, GitLab, Linear y servicios de hosting de código.",
-        "2b043783ef": "Integraciones",
         "2cd4ea75da": "Ajustes predeterminados del espacio de trabajo, configuración de la app y mantenimiento.",
         "13241992bd": "General",
         "724c440e72": "primeros pasos",
@@ -4974,22 +4971,6 @@
               "7d498f653c": "Clave API personal",
               "c9889a09f8": "Usa Linear para elegir el workspace correcto antes de crear la clave."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_one": "{{count}} issue en el ámbito seleccionado",
-              "scopedIssueCount_other": "{{count}} issues en el ámbito seleccionado",
-              "scopedIssueCount_many": "{{count}} issues en el ámbito seleccionado"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_one": "{{count}} equipo",
-            "teamCount_other": "{{count}} equipos",
-            "teamCount_many": "{{count}} equipos"
           }
         }
       },
@@ -7807,10 +7788,6 @@
           "c86d83b5c3": "Nuevo",
           "1b5c41caee": "Karas Móvil",
           "f323383e9a": "Activadores",
-          "e7ad3c540d": "Abrir tareas de Jira",
-          "c39ab10000": "Abrir tareas de Linear",
-          "196c1b5362": "Abrir tareas de GitLab",
-          "0ccba862b8": "Abrir tareas de GitHub",
           "d599269755": "Ocultar de la barra lateral",
           "artifacts": "Artefactos",
           "skills": "Habilidades"
@@ -7952,7 +7929,6 @@
           "c7fa72ead0": "Editar notas",
           "93cbea12c2": "Notas",
           "dbe2d18972": "Más acciones de {{value0}}",
-          "2c67730e07": "Abrir en Karas",
           "807b13b9ec": "Editar issue",
           "3ea2702e62": "Vinculado {{value0}} #{{value1}}",
           "b105fd3057": "Linear vinculado {{value0}}",
@@ -9150,7 +9126,6 @@
           },
           "b707773a0d": "Cuando está activado, cerrar la ventana mantiene Karas en ejecución en la bandeja del sistema en lugar de salir. En Linux, si no se puede confirmar un anfitrión de la bandeja del sistema, la ventana se minimiza en su lugar.",
           "interfaceTitle": "Interfaz",
-          "terminalTitle": "Terminal",
           "windowSidebarSummary": "Barra lateral, barra de estado y explorador de archivos",
           "gitIgnoredGlossary": "Archivos que coinciden con .gitignore.",
           "statusBarDescription": "Elige qué indicadores aparecen en la barra de estado.",
@@ -10350,7 +10325,6 @@
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Nombres de rama, refs base y Git AI Author.",
           "b07041697f": "Conecta GitHub, GitLab, Linear y servicios de alojamiento de código fuente.",
-          "c9ca101a3b": "Integraciones",
           "7807c11c4d": "General",
           "6855b0f77d": "Termina los flujos de trabajo principales que hacen que Karas sea útil para el trabajo de agentes en paralelo.",
           "6d119427ef": "Lista de verificación de incorporación",
@@ -10365,11 +10339,6 @@
           "acc7bbdefd": "Presiona ESC de nuevo para salir de ajustes",
           "43b68e10f0": "Hay ajustes de IA sin guardar. Se descartarán al salir.",
           "17bdee4ff1": "¿Descartar los ajustes de IA sin guardar?",
-          "084d8fac5b": "Privacidad y seguridad",
-          "23931df7e8": "Hosts remotos",
-          "e1578cd4bc": "Flujos de trabajo",
-          "9abb9be3bc": "Configuración inicial",
-          "23c6874fdf": "Capacidades de IA",
           "65358016ea": "Desechar",
           "devDescription": "Herramientas solo de desarrollo para probar estados de la UI.",
           "linearTitle": "Linear",
@@ -20438,19 +20407,7 @@
         "providerSourceTitle": "Fuente de {{provider}}",
         "hostTitle": "Host: {{hosts}}",
         "accountTitle": "Cuenta: {{accounts}}",
-        "sourceTitle": "Fuente: {{source}}",
-        "sourceHostCount_one": "{{count}} host de origen",
-        "sourceHostCount_other": "{{count}} hosts de origen",
-        "sourceHostCount_many": "{{count}} hosts de origen",
-        "projectCount_one": "{{count}} proyecto",
-        "projectCount_other": "{{count}} proyectos",
-        "projectCount_many": "{{count}} proyectos",
-        "selectedProjectCount_one": "{{count}} proyecto seleccionado",
-        "selectedProjectCount_other": "{{count}} proyectos seleccionados",
-        "selectedProjectCount_many": "{{count}} proyectos seleccionados",
-        "unavailableCount_one": "{{count}} no disponible",
-        "unavailableCount_other": "{{count}} no disponibles",
-        "unavailableCount_many": "{{count}} no disponibles"
+        "sourceTitle": "Fuente: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "Doble toque en {{value0}}"
@@ -20540,9 +20497,7 @@
         "failingChip": "{{value0}} fallando",
         "pendingChip": "{{value0}} pendiente",
         "needsActionChip": "{{value0}} requiere acción",
-        "unresolvedChip": "{{value0}} sin resolver",
-        "noChecks": "No se encontraron verificaciones",
-        "passingSummary": "{{value0}} de {{value1}} verificaciones superadas"
+        "unresolvedChip": "{{value0}} sin resolver"
       },
       "artifacts": {
         "ArtifactsPage": {
@@ -20858,9 +20813,6 @@
         "unverifiable": "Sin actualización reciente",
         "unconfirmed": "No se pudo confirmar",
         "permission": "Requiere atención"
-      },
-      "issueComments": {
-        "you": "Tú"
       },
       "ZoomOverlay": {
         "uiZoom": "Zoom de la interfaz",
@@ -27190,7 +27142,6 @@
     }
   },
   "common": {
-    "new": "Nuevo",
     "search": "Buscar",
     "retry": "Reintentar",
     "cancel": "Cancelar",
@@ -28546,11 +28497,6 @@
       "oldHostGuide": "Este entorno de ejecución remoto requiere un email y un token de API sin alcance. Actualiza el entorno de ejecución remoto para usar tokens con alcance.",
       "scopedDescription": "Usa la URL de un sitio de Jira Cloud y un token de API para explorar incidencias. Los tokens con alcance pueden omitir el email.",
       "optionalEmail": "Email de Atlassian (opcional para tokens con alcance)"
-    },
-    "workspace": {
-      "linkedCount_one": "{{count}} espacio de trabajo vinculado a {{key}}",
-      "linkedCount_other": "{{count}} espacios de trabajo vinculados a {{key}}",
-      "linkedCount_many": "{{count}} espacios de trabajo vinculados a {{key}}"
     }
   },
   "onboarding": {
@@ -29160,23 +29106,6 @@
       "workspaceApiKeyHint": "Pega una clave API personal de {{workspace}}. Si ya está conectado, Karas sustituirá la clave guardada.",
       "connect": "Conectar",
       "titleUpdateFailed": "No se pudo actualizar el título",
-      "truncated": {
-        "issues_one": "Se muestra {{count}} issue, el primero de la lista. Busca o abre Linear para ver la lista completa.",
-        "issues_other": "Se muestran los primeros {{count}} issues. Busca o abre Linear para ver la lista completa.",
-        "issues_many": "Se muestran los primeros {{count}} issues. Busca o abre Linear para ver la lista completa.",
-        "projectIssues_one": "Se muestra {{count}} issue del proyecto, el primero de la lista. Busca o abre Linear para ver la lista completa.",
-        "projectIssues_other": "Se muestran los primeros {{count}} issues del proyecto. Busca o abre Linear para ver la lista completa.",
-        "projectIssues_many": "Se muestran los primeros {{count}} issues del proyecto. Busca o abre Linear para ver la lista completa.",
-        "projects_one": "Se muestra {{count}} proyecto, el primero de la lista. Busca o abre Linear para ver la lista completa.",
-        "projects_other": "Se muestran los primeros {{count}} proyectos. Busca o abre Linear para ver la lista completa.",
-        "projects_many": "Se muestran los primeros {{count}} proyectos. Busca o abre Linear para ver la lista completa.",
-        "viewIssues_one": "Se muestra {{count}} issue de la vista, el primero de la lista. Busca o abre Linear para ver la lista completa.",
-        "viewIssues_other": "Se muestran los primeros {{count}} issues de la vista. Busca o abre Linear para ver la lista completa.",
-        "viewIssues_many": "Se muestran los primeros {{count}} issues de la vista. Busca o abre Linear para ver la lista completa.",
-        "views_one": "Se muestra {{count}} vista, la primera de la lista. Busca o abre Linear para ver la lista completa.",
-        "views_other": "Se muestran las primeras {{count}} vistas. Busca o abre Linear para ver la lista completa.",
-        "views_many": "Se muestran las primeras {{count}} vistas. Busca o abre Linear para ver la lista completa."
-      },
       "hostKeyStorage": "Esta clave está guardada en {{host}}."
     },
     "jira": {
@@ -32536,7 +32465,6 @@
         "stopNote": "Para una clave filtrada.",
         "confirm": "Rotar clave"
       },
-      "resume": "Reanudar",
       "pause": "Pausar",
       "delete": {
         "open": "Eliminar hook…",

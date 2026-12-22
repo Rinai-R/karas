@@ -2094,7 +2094,6 @@
       "hostUnsupported": "{{host}} üzerinde Artifact yayımlama kullanılamıyor."
     },
     "navigation": {
-      "preferences": "Tercihler",
       "browse": "Ayarlara göz at",
       "skip": "Ayarlar içeriğine geç",
       "accounts": {
@@ -2534,8 +2533,7 @@
         "hostMcpAndMore": "MCP sunucularınız, {{rest}}",
         "hostMcpOffForAgent": "{{agent}} için ana makinedeki tüm sunucular kapalı",
         "hostMcpHostDefault": "Bu ana makinenin MCP sunucusu çalışma alanı ayarlarını kullanır",
-        "hostMcpWorkspaceOnly": "Ana makinedeki sunucular belirli çalışma alanlarıyla sınırlı",
-        "hostMcpManage": "Yönet"
+        "hostMcpWorkspaceOnly": "Ana makinedeki sunucular belirli çalışma alanlarıyla sınırlı"
       },
       "editPicture": "Bot görselini düzenle",
       "retry": "Yeniden dene",
@@ -4759,7 +4757,6 @@
         "ab4b21b58e": "Branch adlandırma, taban referanslar ve Git AI Yazarı.",
         "09607cb0fe": "Git ve Kaynak Kontrolü",
         "33a5e1d597": "GitHub, GitLab, Linear ve kaynak barındırma hizmetlerini bağlayın.",
-        "2b043783ef": "Entegrasyonlar",
         "2cd4ea75da": "Çalışma alanı varsayılanları, uygulama kurulumu ve bakım.",
         "13241992bd": "Genel",
         "724c440e72": "başlarken",
@@ -5950,20 +5947,6 @@
               "7d498f653c": "Kişisel API anahtarı",
               "c9889a09f8": "Anahtarı oluşturmadan önce hedeflenen çalışma alanını seçmek için Linear'ı kullanın."
             }
-          }
-        },
-        "project": {
-          "view": {
-            "surfaces": {
-              "scopedIssueCount_other": "Seçili kapsamda {{count}} sorun",
-              "scopedIssueCount_one": "Seçili kapsamda {{count}} sorun"
-            }
-          }
-        },
-        "scope": {
-          "selector": {
-            "teamCount_other": "{{count}} ekip",
-            "teamCount_one": "{{count}} ekip"
           }
         }
       },
@@ -8700,10 +8683,6 @@
           "c86d83b5c3": "Yeni",
           "1b5c41caee": "Karas Mobile",
           "f323383e9a": "Tetikleyiciler",
-          "e7ad3c540d": "Jira görevlerini aç",
-          "c39ab10000": "Linear görevlerini aç",
-          "196c1b5362": "GitLab görevlerini aç",
-          "0ccba862b8": "GitHub görevlerini aç",
           "d599269755": "Kenar çubuğundan gizle",
           "artifacts": "Artifact'ler",
           "skills": "Beceriler"
@@ -8849,7 +8828,6 @@
           "93cbea12c2": "Notlar",
           "dbe2d18972": "Daha fazla {{value0}} işlemi",
           "openInOrcaBrowser": "Karas tarayıcısında aç",
-          "2c67730e07": "Karas'da aç",
           "807b13b9ec": "Sorunu düzenle",
           "moreIssueActions": "Daha fazla sorun işlemi",
           "copyLink": "Bağlantıyı kopyala",
@@ -10012,7 +9990,6 @@
             "tintOpacityRange": "0 ile {{max}} arası"
           },
           "interfaceTitle": "Arayüz",
-          "terminalTitle": "Terminal",
           "windowSidebarSummary": "Kenar çubuğu, durum çubuğu ve dosya gezgini",
           "gitIgnoredGlossary": ".gitignore ile eşleşen dosyalar.",
           "statusBarDescription": "Durum çubuğunda hangi göstergelerin görüneceğini seçin.",
@@ -11255,7 +11232,6 @@
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Branch adlandırması, taban ref'leri ve Git AI Yazarı.",
           "b07041697f": "GitHub, GitLab, Linear ve kaynak barındırma hizmetlerine bağlanın.",
-          "c9ca101a3b": "Entegrasyonlar",
           "7807c11c4d": "Genel",
           "6855b0f77d": "Karas'yı paralel ajan çalışması için kullanışlı kılan temel iş akışlarını tamamlayın.",
           "6d119427ef": "Başlangıç kontrol listesi",
@@ -11270,11 +11246,6 @@
           "acc7bbdefd": "Ayarlardan çıkmak için ESC tuşuna tekrar basın",
           "43b68e10f0": "Kaydedilmemiş yapay zekâ ayarlarınız var. Çıkarsanız bunlar atılır.",
           "17bdee4ff1": "Kaydedilmemiş yapay zekâ ayarları atılsın mı?",
-          "084d8fac5b": "Gizlilik ve Güvenlik",
-          "23931df7e8": "Uzak Sunucular",
-          "e1578cd4bc": "İş Akışları",
-          "9abb9be3bc": "Kurulum",
-          "23c6874fdf": "AI Özellikleri",
           "65358016ea": "At",
           "devDescription": "UI durumlarını test etmek için yalnızca geliştiricilere yönelik araçlar.",
           "linearTitle": "Linear",
@@ -21183,15 +21154,7 @@
         "providerSourceTitle": "{{provider}} kaynağı",
         "hostTitle": "Sunucu: {{hosts}}",
         "accountTitle": "Hesap: {{accounts}}",
-        "sourceTitle": "Kaynak: {{source}}",
-        "sourceHostCount_other": "{{count}} kaynak sunucusu",
-        "sourceHostCount_one": "{{count}} kaynak sunucusu",
-        "projectCount_other": "{{count}} proje",
-        "projectCount_one": "{{count}} proje",
-        "selectedProjectCount_other": "{{count}} seçili proje",
-        "selectedProjectCount_one": "{{count}} seçili proje",
-        "unavailableCount_other": "{{count}} kullanılamıyor",
-        "unavailableCount_one": "{{count}} kullanılamıyor"
+        "sourceTitle": "Kaynak: {{source}}"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} tuşuna iki kez basın"
@@ -21291,9 +21254,7 @@
         "failingChip": "{{value0}} başarısız",
         "pendingChip": "{{value0}} bekleyen",
         "needsActionChip": "{{value0}} işlem gerekiyor",
-        "unresolvedChip": "{{value0}} çözülmemiş",
-        "noChecks": "Kontrol bulunamadı",
-        "passingSummary": "{{value0}}/{{value1}} kontrol başarılı"
+        "unresolvedChip": "{{value0}} çözülmemiş"
       },
       "BrowserPane": {
         "streamConnectionLost": "Uzak sunucuyla bağlantı kesildi.",
@@ -21593,9 +21554,6 @@
         "unverifiable": "Yakın zamanda güncelleme yok",
         "unconfirmed": "Doğrulanamadı",
         "permission": "Dikkat gerekiyor"
-      },
-      "issueComments": {
-        "you": "Siz"
       },
       "ZoomOverlay": {
         "uiZoom": "Arayüz Yakınlaştırması",
@@ -26745,7 +26703,6 @@
     }
   },
   "common": {
-    "new": "Yeni",
     "search": "Ara",
     "retry": "Yeniden dene",
     "cancel": "İptal",
@@ -27894,10 +27851,6 @@
       "oldHostGuide": "Bu uzak çalışma zamanı, e-posta ve kapsamı belirlenmemiş bir API belirteci gerektirir. Kapsamı belirlenmiş belirteçler kullanmak için uzak çalışma zamanını güncelleyin.",
       "scopedDescription": "Sorunlara göz atmak için Jira Cloud site URL'si ve API belirteci kullanın. Kapsamı belirlenmiş belirteçlerde e-posta alanı boş bırakılabilir.",
       "optionalEmail": "Atlassian e-postası (kapsamı belirlenmiş belirteçler için isteğe bağlı)"
-    },
-    "workspace": {
-      "linkedCount_other": "{{key}} ile bağlantılı {{count}} çalışma alanı",
-      "linkedCount_one": "{{key}} ile bağlantılı {{count}} çalışma alanı"
     }
   },
   "workspaceSpace": {
@@ -28591,18 +28544,6 @@
       "localKeyStorage": "Yerel çalışma zamanı anahtarları bu cihazda saklanır; kullanılabiliyorsa Electron'un şifreli depolaması kullanılır.",
       "remoteKeyStorage": "Bu anahtar etkin uzak çalışma zamanı tarafından saklanır.",
       "titleUpdateFailed": "Başlık güncellenemedi",
-      "truncated": {
-        "issues_one": "İlk {{count}} sorun gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "issues_other": "İlk {{count}} sorun gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "projectIssues_one": "İlk {{count}} proje sorunu gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "projectIssues_other": "İlk {{count}} proje sorunu gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "projects_one": "İlk {{count}} proje gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "projects_other": "İlk {{count}} proje gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "viewIssues_one": "Görünümdeki ilk {{count}} sorun gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "viewIssues_other": "Görünümdeki ilk {{count}} sorun gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "views_one": "İlk {{count}} görünüm gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın.",
-        "views_other": "İlk {{count}} görünüm gösteriliyor. Tümünü görmek için arama yapın veya Linear'ı açın."
-      },
       "updateAccess": "Erişimi güncelle",
       "updateWorkspaceAccess": "{{workspace}} için Linear erişimini güncelle",
       "workspaceApiKeyHint": "{{workspace}} için bir Kişisel API anahtarı yapıştırın. Bu çalışma alanı zaten bağlıysa Karas kayıtlı anahtarını değiştirir.",
@@ -31529,7 +31470,6 @@
         "stopNote": "Sızdırılmış bir anahtar için.",
         "confirm": "Anahtarı yenile"
       },
-      "resume": "Devam ettir",
       "pause": "Duraklat",
       "recentCalls": "Son çağrılar",
       "showFewer": "Daha az göster",
