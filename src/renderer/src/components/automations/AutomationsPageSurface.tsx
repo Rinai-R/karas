@@ -18,6 +18,7 @@ import {
 import { AutomationOwnerConflictNotice } from './hosts/AutomationOwnerConflictNotice'
 import type { AutomationsPageController } from './use-automations-page-controller'
 import { AutomationRunsDashboardSurface } from './runs/AutomationRunsDashboardSurface'
+import { TriggerManagement } from './triggers/TriggerManagement'
 import { AutomationRunDetailsPage } from './runs/AutomationRunDetailsPage'
 import { AutomationRunNotFound } from './runs/AutomationRunNotFound'
 import { AutomationsPageDeleteDialogs } from './AutomationsPageDeleteDialogs'
@@ -32,11 +33,9 @@ import { useAutomationsPageRouting } from './use-automations-page-routing'
 import { formatAutomationRunLabel } from './runs/automation-run-identity-label'
 import { automationRowHostLabel } from './listing/automation-list-host'
 
-export function AutomationsPageSurface({
-  controller
-}: {
-  controller: AutomationsPageController
-}): React.JSX.Element {
+type PageProps = { controller: AutomationsPageController }
+
+export function AutomationsPageSurface({ controller }: PageProps): React.JSX.Element {
   const bots = useBots()
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -169,6 +168,9 @@ export function AutomationsPageSurface({
           notice={ownerNotice}
         />
       )
+    }
+    if (pageView === 'triggers') {
+      return <TriggerManagement title={label} tabs={tabs('triggers')} hosts={hostCatalog.entries} />
     }
     if (pageView === 'runs') {
       return (

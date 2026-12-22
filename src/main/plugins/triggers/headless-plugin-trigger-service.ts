@@ -14,6 +14,8 @@ import {
   type PluginTriggerIngestResult
 } from './plugin-trigger-host'
 
+import type { BatchPolicy } from './trigger-journal'
+
 const SERVICE_GUARD_ID = 'headless-trigger-service'
 
 export type HeadlessPluginTriggerServiceOptions = {
@@ -35,7 +37,6 @@ export class HeadlessPluginTriggerService {
       this.ownsHost = false
     } else {
       this.host = new PluginTriggerHost({
-        db: options.db,
         dbPath: options.dbPath,
         onDispatch: options.onDispatch,
         now: options.now
@@ -51,10 +52,12 @@ export class HeadlessPluginTriggerService {
       throw new Error('HeadlessPluginTriggerService is closed')
     }
     this.running = true
+    this.host.resume()
   }
 
   stop(): void {
     this.running = false
+    this.host.pause()
   }
 
   isRunning(): boolean {
@@ -98,15 +101,19 @@ export class HeadlessPluginTriggerService {
   }
 
   hasTriggerSource(source: string, eventType?: string): boolean {
+    return !!this.findSource(source, eventType)
+  }
+
+  private findSource(source: string, eventType?: string): PluginTriggerContribution | undefined {
     for (const contribution of this.sources.values()) {
-      if (contribution.source !== source) {
-        continue
-      }
-      if (eventType === undefined || contribution.eventTypes.includes(eventType)) {
-        return true
+      if (
+        contribution.source === source &&
+        (eventType === undefined || contribution.eventTypes.includes(eventType))
+      ) {
+        return contribution
       }
     }
-    return false
+    return undefined
   }
 
   registerBeforeRouterDispatch(id: string, hook: PluginBeforeRouterDispatchHook): () => void {
@@ -117,7 +124,7 @@ export class HeadlessPluginTriggerService {
     return this.host.registerBeforeExternalAction(id, hook)
   }
 
-  async ingest(event: unknown): Promise<PluginTriggerIngestResult> {
+  async ingest(event: unknown, policy?: BatchPolicy): Promise<PluginTriggerIngestResult> {
     if (!this.running) {
       return {
         accepted: false,
@@ -127,22 +134,29 @@ export class HeadlessPluginTriggerService {
       }
     }
 
-    if (this.requireRegisteredSources) {
-      const parsed = pluginTriggerEventSchema.safeParse(event)
-      if (!parsed.success) {
-        return this.host.ingestEvent(event)
-      }
-      if (!this.hasTriggerSource(parsed.data.source, parsed.data.eventType)) {
-        return {
-          accepted: false,
-          blockedBy: SERVICE_GUARD_ID,
-          reason: `Trigger source "${parsed.data.source}" (${parsed.data.eventType}) is not registered`,
-          code: 'unregistered_source'
-        }
+    const parsed = pluginTriggerEventSchema.safeParse(event)
+    if (!parsed.success) {
+      return this.host.ingestEvent(event)
+    }
+    const source = this.findSource(parsed.data.source, parsed.data.eventType)
+    if (this.requireRegisteredSources && !source) {
+      return {
+        accepted: false,
+        blockedBy: SERVICE_GUARD_ID,
+        reason: `Trigger source "${parsed.data.source}" (${parsed.data.eventType}) is not registered`,
+        code: 'unregistered_source'
       }
     }
-
-    return this.host.ingestEvent(event)
+    const trusted = parsed.data.trusted && (!source || source.defaultTrusted === true)
+    return this.host.ingestEvent(
+      { ...parsed.data, trusted },
+      {
+        debounceMs: source?.debounceMs,
+        maxWaitMs: source?.maxWaitMs,
+        ...policy,
+        shadow: !trusted || policy?.shadow
+      }
+    )
   }
 
   async checkEgress(action: PluginTriggerEgressAction): Promise<PluginTriggerEgressResult> {

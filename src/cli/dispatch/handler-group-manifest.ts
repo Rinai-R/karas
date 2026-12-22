@@ -4,6 +4,7 @@ import { AUTH_HANDLER_GROUP } from '../accounts/auth-handler-group'
 import { BOT_HANDLER_GROUPS } from '../bots/bot-handler-groups'
 import { BROWSER_HANDLER_GROUPS } from '../browser/browser-handler-groups'
 import { JIRA_HANDLER_GROUP } from '../jira/jira-handler-group'
+import { AUTOMATION_HANDLER_GROUPS } from '../automations/automation-handler-groups'
 import { LINEAR_HANDLER_GROUP } from '../linear/linear-handler-group'
 import { REFERENCE_HANDLER_GROUP } from '../references/reference-handler-group'
 import { SERVE_PAIRING_HANDLER_GROUPS } from '../server/serve-pairing-handler-groups'
@@ -56,22 +57,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     ],
     load: async () => (await import('../artifacts/artifacts.js')).ARTIFACT_HANDLERS
   },
-  {
-    name: 'automations',
-    keys: [
-      'automations list',
-      'automations show',
-      'automations create',
-      'automations watch-pr',
-      'automations edit',
-      'automations remove',
-      'automations run',
-      'automations runs',
-      'automations cancel-run',
-      'automations trigger-options'
-    ],
-    load: async () => (await import('../automations/automations.js')).AUTOMATION_HANDLERS
-  },
+  ...AUTOMATION_HANDLER_GROUPS,
   {
     name: 'project',
     keys: [

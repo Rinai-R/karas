@@ -37,12 +37,11 @@ import type { AutomationsChangedPayload } from '../../shared/remote-runtime/sess
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import {
   latestAutomationEvent,
-  runForEvent,
   type AutomationOnceEffects,
   type AutomationTriggerRunContext,
   type EventRunOptions
 } from './automation-trigger-runs'
-import { runDueAutomations } from './automation-due-runs'
+import { runDueAutomations, runWatchedEvent } from './automation-due-runs'
 import type { AutomationServiceOptions } from './automation-service-options'
 
 const DEFAULT_TICK_MS = 60 * 1000
@@ -98,6 +97,7 @@ export class AutomationService {
       return
     }
     this.stopped = false
+    this.opts.triggers?.start()
     this.timer = setInterval(() => {
       this.onTick?.()
       void this.evaluateDueRuns()
@@ -115,6 +115,7 @@ export class AutomationService {
 
   stop(): void {
     this.stopped = true
+    this.opts.triggers?.stop()
     this.dispatchGeneration += 1
     this.completionWatcher?.dispose()
     clearInterval(this.timer ?? undefined)
@@ -181,7 +182,7 @@ export class AutomationService {
 
   /** One run per source event; null when the automation no longer takes it (removed, paused, trigger gone). */
   runForEvent(automationId: string, event: AutomationRunEvent, gate?: EventRunOptions) {
-    return runForEvent(this.triggerRunContext(), automationId, event, gate)
+    return runWatchedEvent(this.triggerRunContext(), automationId, event, gate, this.opts.triggers)
   }
 
   async recordRefusedRun(automationId: string): Promise<void> {
@@ -252,7 +253,7 @@ export class AutomationService {
       const catchUp = this.restartCatchUp
       this.restartCatchUp = null
       await settleRestartCatchUp(catchUp, pass)
-      await runDueAutomations(pass)
+      await runDueAutomations({ ...pass, triggers: this.opts.triggers?.getHost() })
     }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
   }
 

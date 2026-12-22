@@ -28,6 +28,8 @@ import {
 } from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import { onceClaimed } from '../../../../../shared/automation-once'
+import { triggerRequestSchema } from '../../../../../shared/automations/trigger-management'
+import { runtimePluginTriggerService } from '../../../construction/runtime-plugin-trigger-service'
 
 function mutationOwner(
   id: string,
@@ -80,6 +82,18 @@ function refuseFromLookAround(callerSessionId: string | undefined, context: RpcC
 }
 
 export const AUTOMATION_METHODS = [
+  defineMethod({
+    name: 'automation.triggers',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: triggerRequestSchema,
+    handler: (request, context) => {
+      if (context.plugin) {
+        throw new InvalidArgumentError('Only the host can manage triggers')
+      }
+      return runtimePluginTriggerService.call(context.runtime).manage(request)
+    }
+  }),
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',

@@ -11,6 +11,10 @@ import {
   pluginReservedContributesFields
 } from '../contributions/plugin-contribution-points'
 import { pluginIdSchema, pluginRelativePathSchema } from './plugin-manifest-fields'
+import {
+  PLUGIN_TRIGGER_LIMIT,
+  pluginTriggerContributionSchema
+} from '../contributions/plugin-trigger-contribution'
 import { pluginManifestDetailFields } from '../catalog/plugin-detail-fields'
 import { PLUGIN_ICON_RULE_TEXT, pluginManifestImageFields } from '../images/plugin-image-fields'
 import { validatePluginManifestContributions } from './plugin-manifest-contribution-validation'
@@ -139,7 +143,15 @@ const pluginManifestFields = {
       )
     ),
   contributes: z
-    .object({ ...pluginContributesFields, ...pluginReservedContributesFields })
+    .object({
+      ...pluginContributesFields,
+      ...pluginReservedContributesFields,
+      triggers: z
+        .array(pluginTriggerContributionSchema)
+        .max(PLUGIN_TRIGGER_LIMIT)
+        .optional()
+        .meta(pluginFieldDoc('Trigger sources. The host controls trust and delivery.', NEXT))
+    })
     .strict()
     // Why prefault: runs `{}` through the schema, so every family's own default applies.
     .prefault({})

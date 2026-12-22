@@ -1,4 +1,5 @@
-import { DatabaseSync, type StatementSync } from 'node:sqlite'
+import { TriggerGuards, errorMessage } from './trigger-guards'
+import { TriggerJournal, type BatchPolicy, type TriggerBatch } from './trigger-journal'
 import {
   pluginTriggerEventSchema,
   type PluginGuardDecision,
@@ -7,6 +8,7 @@ import {
 
 export type PluginTriggerEgressAction = {
   kind: string
+  trusted?: boolean
   target: string
   convKey?: string
   payload: Record<string, unknown>
@@ -20,7 +22,10 @@ export type PluginBeforeExternalActionHook = (
   action: PluginTriggerEgressAction
 ) => PluginGuardDecision | Promise<PluginGuardDecision>
 
-export type PluginTriggerRouterDispatch = (event: PluginTriggerEvent) => void | Promise<void>
+export type PluginTriggerRouterDispatch = (
+  event: PluginTriggerEvent,
+  batch: TriggerBatch
+) => void | Promise<void>
 
 export type PluginTriggerIngestResult =
   | { accepted: true; event: PluginTriggerEvent }
@@ -33,81 +38,32 @@ export type PluginTriggerEgressResult =
   | { allow: false; blockedBy: string; reason: string; code?: string }
 
 export type PluginTriggerHostOptions = {
-  db?: DatabaseSync
   dbPath?: string
   onDispatch?: PluginTriggerRouterDispatch
   now?: () => number
 }
 
-type RegisteredHook<T> = {
-  id: string
-  hook: T
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error && error.message.length > 0) {
-    return error.message
-  }
-  return String(error)
-}
-
-export class PluginTriggerHost {
-  private readonly db: DatabaseSync
-  private readonly ownsDb: boolean
-  private readonly insertSeenStmt: StatementSync
+export class PluginTriggerHost extends TriggerGuards {
+  private draining?: Promise<void>
+  private drainRequested = false
+  private deadline = Infinity
+  readonly journal: TriggerJournal
+  private timer?: NodeJS.Timeout
+  private active = true
+  private closed = false
   private readonly onDispatch?: PluginTriggerRouterDispatch
   private readonly now: () => number
-  private readonly beforeRouterDispatchHooks: RegisteredHook<PluginBeforeRouterDispatchHook>[] = []
-  private readonly beforeExternalActionHooks: RegisteredHook<PluginBeforeExternalActionHook>[] = []
-
   constructor(options: PluginTriggerHostOptions = {}) {
-    if (options.db) {
-      this.db = options.db
-      this.ownsDb = false
-    } else {
-      this.db = new DatabaseSync(options.dbPath ?? ':memory:')
-      this.ownsDb = true
-    }
-
+    super()
     this.onDispatch = options.onDispatch
     this.now = options.now ?? (() => Date.now())
-
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS plugin_trigger_seen (
-        dedupe_key TEXT PRIMARY KEY,
-        source TEXT NOT NULL,
-        seen_at INTEGER NOT NULL
-      )
-    `)
-
-    this.insertSeenStmt = this.db.prepare(
-      'INSERT OR IGNORE INTO plugin_trigger_seen (dedupe_key, source, seen_at) VALUES (?, ?, ?)'
-    )
+    this.journal = new TriggerJournal(options.dbPath ?? '')
   }
 
-  registerBeforeRouterDispatch(id: string, hook: PluginBeforeRouterDispatchHook): () => void {
-    const entry: RegisteredHook<PluginBeforeRouterDispatchHook> = { id, hook }
-    this.beforeRouterDispatchHooks.push(entry)
-    return () => {
-      const idx = this.beforeRouterDispatchHooks.indexOf(entry)
-      if (idx !== -1) {
-        this.beforeRouterDispatchHooks.splice(idx, 1)
-      }
-    }
-  }
-
-  registerBeforeExternalAction(id: string, hook: PluginBeforeExternalActionHook): () => void {
-    const entry: RegisteredHook<PluginBeforeExternalActionHook> = { id, hook }
-    this.beforeExternalActionHooks.push(entry)
-    return () => {
-      const idx = this.beforeExternalActionHooks.indexOf(entry)
-      if (idx !== -1) {
-        this.beforeExternalActionHooks.splice(idx, 1)
-      }
-    }
-  }
-
-  async ingestEvent(rawEvent: unknown): Promise<PluginTriggerIngestResult> {
+  async ingestEvent(
+    rawEvent: unknown,
+    policy: BatchPolicy = {}
+  ): Promise<PluginTriggerIngestResult> {
     const parsed = pluginTriggerEventSchema.safeParse(rawEvent)
     if (!parsed.success) {
       return {
@@ -124,73 +80,184 @@ export class PluginTriggerHost {
       receivedAt
     }
 
-    const insertResult = this.insertSeenStmt.run(event.dedupeKey, event.source, receivedAt)
-    if (Number(insertResult.changes) === 0) {
-      return {
-        accepted: false,
-        duplicate: true,
-        dedupeKey: event.dedupeKey
-      }
+    const refusal = await this.guard(event)
+    if (refusal) {
+      return refusal
     }
-
-    for (const { id, hook } of this.beforeRouterDispatchHooks.slice()) {
-      try {
-        const decision = await hook(event)
-        if (!decision || decision.allow !== true) {
-          return {
-            accepted: false,
-            blockedBy: id,
-            reason: decision && 'reason' in decision ? decision.reason : 'Blocked by router guard',
-            code: decision && 'code' in decision ? decision.code : undefined
-          }
-        }
-      } catch (error) {
-        return {
-          accepted: false,
-          blockedBy: id,
-          reason: errorMessage(error),
-          code: 'guard_error'
-        }
-      }
+    if (!this.active) {
+      return { accepted: false, blockedBy: 'host', reason: 'Trigger host stopped' }
     }
-
-    if (this.onDispatch) {
-      await this.onDispatch(event)
+    const queued = await this.journal.call('enqueue', event, policy, this.now())
+    if (!queued) {
+      return { accepted: false, duplicate: true, dedupeKey: event.dedupeKey }
     }
-
+    if (policy.debounceMs) {
+      this.schedule(queued.due)
+    } else {
+      await this.deliver(queued.id)
+    }
     return { accepted: true, event }
   }
 
-  async evaluateEgressAction(
-    action: PluginTriggerEgressAction
-  ): Promise<PluginTriggerEgressResult> {
-    for (const { id, hook } of this.beforeExternalActionHooks.slice()) {
+  // The automation run ledger owns occurrence claims, including retryable waits.
+  async routeAutomation<T>(event: PluginTriggerEvent, launch: () => Promise<T>): Promise<T | null> {
+    const refusal = await this.guard(event)
+    if (!this.active) {
+      return null
+    }
+    if (refusal) {
+      await this.journal.call(
+        'record',
+        event.source,
+        event.convKey,
+        this.now(),
+        'blocked',
+        refusal.reason
+      )
+      return null
+    }
+    const result = await launch()
+    if (!this.closed && result !== null) {
+      await this.journal.call(
+        'record',
+        event.source,
+        event.convKey,
+        this.now(),
+        'evaluated',
+        event.eventType
+      )
+    }
+    return result
+  }
+
+  pause(): void {
+    this.active = false
+    this.deadline = Infinity
+    clearTimeout(this.timer)
+  }
+
+  resume(): void {
+    if (this.closed) {
+      return
+    }
+    this.active = true
+    void this.journal.call('nextDue').then(
+      (due) => this.schedule(due),
+      (error) => {
+        if (this.active) {
+          console.error('[triggers] resume failed', error)
+        }
+      }
+    )
+  }
+
+  private schedule(due: number | null): void {
+    if (!this.active || due === null || due >= this.deadline) {
+      return
+    }
+    clearTimeout(this.timer)
+    this.deadline = due
+    this.timer = setTimeout(
+      () => {
+        this.deadline = Infinity
+        void this.flush().catch((error: unknown) => {
+          if (this.active) {
+            console.error('[triggers] batch failed', error)
+          }
+        })
+      },
+      Math.max(0, due - this.now())
+    )
+    this.timer.unref?.()
+  }
+
+  flush(): Promise<void> {
+    this.drainRequested = true
+    this.draining ??= this.drain()
+    return this.draining
+  }
+
+  private async drain(): Promise<void> {
+    try {
+      while (this.drainRequested && this.active) {
+        this.drainRequested = false
+        await this.deliver()
+      }
+    } finally {
+      this.draining = undefined
+    }
+  }
+
+  private async deliver(only?: number): Promise<void> {
+    while (this.active) {
+      const claim = await this.journal.call('claim', this.now(), only)
+      if (!claim) {
+        break
+      }
+      const { id, batch } = claim
+      const { policy, events } = batch
+      const first = events[0]!
       try {
-        const decision = await hook(action)
-        if (!decision || decision.allow !== true) {
-          return {
-            allow: false,
-            blockedBy: id,
-            reason: decision && 'reason' in decision ? decision.reason : 'Blocked by egress guard',
-            code: decision && 'code' in decision ? decision.code : undefined
+        if (only === undefined) {
+          for (const event of events) {
+            const denied = await this.guard(event)
+            if (denied) {
+              throw new Error(denied.reason)
+            }
           }
         }
+        if (!this.active) {
+          return
+        }
+        if (policy.dryRun || policy.shadow) {
+          await this.journal.call('finish', id, policy.dryRun ? 'dry-run' : 'shadow')
+          continue
+        }
+        if (policy.target) {
+          const action = await this.evaluateEgressAction({
+            kind: 'bot.item',
+            target: policy.target,
+            convKey: first.convKey,
+            trusted: events.every((event) => event.trusted),
+            payload: { count: events.length }
+          })
+          if (!this.active) {
+            return
+          }
+          if (!action.allow) {
+            await this.journal.call('finish', id, 'blocked', action.reason)
+            continue
+          }
+        }
+        await this.onDispatch?.(first, batch)
+        if (!this.closed) {
+          await this.journal.call(
+            'finish',
+            id,
+            this.onDispatch ? 'delivered' : 'received',
+            policy.target ? batch.uid : undefined
+          )
+        }
       } catch (error) {
-        return {
-          allow: false,
-          blockedBy: id,
-          reason: errorMessage(error),
-          code: 'guard_error'
+        if (!this.closed) {
+          await this.journal.call('finish', id, 'failed', errorMessage(error))
+        }
+        if (only !== undefined) {
+          throw error
         }
       }
     }
-
-    return { allow: true }
+    if (this.active && only === undefined) {
+      this.schedule(await this.journal.call('nextDue'))
+    }
   }
 
   close(): void {
-    if (this.ownsDb) {
-      this.db.close()
+    if (this.closed) {
+      return
     }
+    this.closed = true
+    this.pause()
+    this.journal.close()
   }
 }

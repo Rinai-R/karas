@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { PluginTriggerHost } from '../plugins/triggers/plugin-trigger-host'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
@@ -371,6 +372,37 @@ describe('runOnceDue expiry without a deadline', () => {
       ...(withBot ? { bot: { botId: 'b1', runsIn: 'chat', resultsTo: 'chat' } } : {})
     } as Automation
   }
+
+  it('keeps a denied saved wait eligible, then admits it once through the existing run ledger', async () => {
+    const automation = noByWait(true)
+    const { ctx, dispatched } = waitContext(automation)
+    const triggers = new PluginTriggerHost()
+    try {
+      const release = triggers.registerBeforeRouterDispatch('quiet', () => ({
+        allow: false,
+        reason: 'quiet'
+      }))
+      const pass = {
+        ctx,
+        triggers,
+        now: DTSTART + WAIT_EXPIRY_MS,
+        isActive: () => true,
+        captureTarget: (entry: Automation) => entry
+      }
+      await runDueAutomations(pass)
+      expect(dispatched).toHaveLength(0)
+      expect((await triggers.journal.call('activity')).history[0]).toMatchObject({
+        source: 'builtin:loop',
+        status: 'blocked'
+      })
+      release()
+      await runDueAutomations(pass)
+      await runDueAutomations(pass)
+      expect(dispatched.map((run) => run.scheduledFor)).toEqual([DTSTART + WAIT_EXPIRY_MS])
+    } finally {
+      triggers.close()
+    }
+  })
 
   it('wakes a bot wait with no --by once at 7-day expiry while still allowing explicit --by up to 30 days', async () => {
     const DAY = 24 * 60 * 60 * 1000
