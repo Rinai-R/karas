@@ -158,7 +158,7 @@ export function SettingsSearchResultsList({
             const repoSection = repoSectionById.get(result.section.id)
             const suffix = projectSuffixes.get(result.section.id)
             const contextLabel = result.isPane
-              ? repoSection || result.section.group === 'repositories'
+              ? repoSection || result.section.project
                 ? t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')
                 : (groupTitleById.get(result.section.group) ?? result.section.title)
               : result.section.title

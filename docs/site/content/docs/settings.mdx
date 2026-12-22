@@ -3,7 +3,15 @@ title: Settings reference
 description: 'Complete reference to every Karas Settings pane: updates, appearance, chat, terminal, agents, MCP servers, browser, voice, SSH, plugins, and shortcuts.'
 ---
 
-Settings are grouped into panes. Everything here is searchable with `Cmd-,` then typing a keyword. Feature pages in these docs link directly to the relevant pane.
+Open Settings with `Cmd-,` and type a keyword to search all five groups, including collapsed options. Use the arrow keys to choose a result and Enter to open it.
+
+- **General & Appearance** includes language, theme, fonts, window glass and opacity, notifications, and shortcuts.
+- **Chat & Terminal** includes chat layout, tool output, cards, input, terminal themes, and shell behavior.
+- **Agents & Capabilities** includes engines, accounts, MCP servers, connectors, skills, and plugins.
+- **Bots & Triggers** lists your bots and their settings. Open Triggers to schedule work or change its sidebar shortcut.
+- **Hosts & Advanced** includes this computer, remote servers, mobile pairing, permissions, privacy, updates, and project settings.
+
+The sidebar starts with bots, topics, and workers. Choose **More → Show projects** to bring back the project list.
 
 ## General
 
@@ -49,7 +57,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - Commit signing options.
 - Editor for external git tools.
 - Auto-Rename Branch From Work — rename Karas-generated creature branches after an agent starts work.
-- **GitHub API Budget** — remaining REST (core), Search, and GraphQL quota from the local `gh` CLI. Useful when PR checks or Tasks stop refreshing; see [Troubleshooting GitHub errors](/docs/github-errors) if the numbers look fine but GitHub still rate-limits live calls.
+- **GitHub API Budget** — remaining REST (core), Search, and GraphQL quota from the local `gh` CLI. If checks or issue searches stop refreshing, see [Troubleshooting GitHub errors](/docs/github-errors).
 
 ## Terminal
 
@@ -114,7 +122,9 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 
 Hosted artifact publishing requires account services that are disabled in this build. Use local HTML or Markdown files for review.
 
-## Integrations
+## Connectors
+
+Use the switches to include GitHub, GitLab, Linear, or Jira in issue search across hosts. Keep at least one source enabled. Switching a source off leaves its account connected. Select its row to configure the connection.
 
 - GitHub — uses the `gh` CLI login on the machine running Karas (on a [Remote Karas Server](/docs/remote-servers), run `gh auth login` on the server); there is no Karas OAuth app to approve or revoke. Expects the `repo`, `read:org`, and `project` scopes. See [Troubleshooting GitHub errors](/docs/github-errors).
 - Linear API token.
@@ -175,7 +185,6 @@ Hosted artifact publishing requires account services that are disabled in this b
 - Full keymap — every binding remappable.
 - Toggle Sleeping Workspaces ships unbound; assign it here if you want a direct shortcut for the sidebar sleeping-worktree filter.
 - **Toggle Child Workspaces** ships unbound; assign it here to show or hide a parent worktree's nested children, the same as clicking its **N children** chip. It targets the hovered worktree, or the active one when nothing is hovered.
-- **Toggle Workspace Board** ships unbound; assign it here to open or close the Workspace Board with one shortcut. Existing bindings for `workspace.openBoard` continue to work.
 - Close all editor tabs defaults to `Cmd+Option+W` on macOS and `Ctrl+Alt+W` on Windows / Linux.
 - **Tab navigation defaults (new installs):** next/previous tab **across all types** is `Cmd+Shift+]` / `Cmd+Shift+[` (Ctrl on Linux/Windows). Same-type next/previous is `Cmd+Option+]` / `Cmd+Option+[`. Previous recent tab is `Ctrl+Tab`. Existing installs keep customized overrides under `~/.karas/keybindings.json`.
 - **Switch between Chat UI and terminal** defaults to `Cmd+Shift+J` on macOS and `Ctrl+Shift+F11` on Windows / Linux in a supported agent tab. Remap it or remove its binding here. Existing custom shortcuts keep their chords. On Windows / Linux, `Ctrl+Shift+J` also switches when **Search everything** doesn't use it, or from terminal input under the terminal-first policy.
@@ -199,6 +208,8 @@ Hosted artifact publishing requires account services that are disabled in this b
 - **Toggle Button Location** — where the floating-workspace toggle appears; the keyboard shortcut works regardless of button placement.
 
 ## Plugins
+
+Use the switch beside an installed plugin to enable or disable it. Select its name to review access and configure it.
 
 - Open **Settings → Plugins**, use the status bar's right-click menu, or press `Cmd-Option-X` (macOS) / `Ctrl-Shift-Y` (Windows / Linux) outside text fields. Browse the catalog, filter by category or install state, and enable or disable installed plugins.
 - [Install and manage plugins](/docs/plugins/overview) from the browser, a Git URL, or a folder. Under **⋯ → Catalog sources…**, you can [add a custom catalog](/docs/plugins/catalogs). Use **Update plugins automatically** in the same menu to control catalog updates.

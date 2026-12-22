@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -28,6 +29,13 @@ export function GeneralUpdateSettingsSection({
   headerAction
 }: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
   const t = useTranslate()
+  useEffect(() => {
+    appStoreActions
+      .refreshRemoteServerUpdates()
+      .catch((error: unknown) =>
+        console.warn('[remote-server-updates] passive check failed:', error)
+      )
+  }, [])
   const updateStatus = useAppStoreKey('updateStatus')
   // Why: searching the card's name (or its old About name) means the whole card, not rows that also match.
   const searchQuery = useAppStoreKey('settingsSearchQuery')

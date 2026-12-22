@@ -114,7 +114,8 @@ export function AppearanceWindowGlassSection({
   tilingWindowModeEntry,
   forceVisiblePrimary = false
 }: AppearanceWindowGlassSectionProps): React.JSX.Element {
-  const [materialEntry, opacityEntry] = getWindowGlassEntries()
+  const t = useTranslate()
+  const [materialEntry, opacityEntry] = getWindowGlassEntries(t)
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
   const hasNativeTitleBarOverlay = window.api?.ui?.hasNativeTitleBarOverlay
   const tilingModeRestartPending =

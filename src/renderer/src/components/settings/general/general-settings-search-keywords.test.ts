@@ -57,7 +57,13 @@ describe('Remaining settings search keywords and gates across locales', () => {
       isLinearConnected: true,
       floatingWorkspaceInSettings: true
     }
-    const ids = buildSettingsNavigationMetadata(desktop).map((section) => section.id)
+    const sections = buildSettingsNavigationMetadata(desktop)
+    const ids = sections.map((section) => section.id)
+    expect(new Set(sections.map((section) => section.group))).toEqual(
+      new Set(['interface', 'conversation', 'capabilities', 'bots', 'advanced'])
+    )
+    expect(ids).not.toContain('tasks')
+    expect(sections.find((section) => section.id === 'updates')?.group).toBe('advanced')
     expect(ids).toEqual(
       expect.arrayContaining([
         'general',
@@ -89,7 +95,6 @@ describe('Remaining settings search keywords and gates across locales', () => {
         'shared-links',
         'session-history',
         'git',
-        'tasks',
         'terminal',
         'quick-commands',
         'browser',
@@ -197,18 +202,18 @@ describe('Remaining settings search keywords and gates across locales', () => {
 
     // Automatic updates: desktop only
     expect(
-      matchesSettingsSearch('Verhalten', getSectionEntries('general', { isWebClient: false }))
+      matchesSettingsSearch('Verhalten', getSectionEntries('updates', { isWebClient: false }))
     ).toBe(true)
     expect(
-      matchesSettingsSearch('Verhalten', getSectionEntries('general', { isWebClient: true }))
+      matchesSettingsSearch('Verhalten', getSectionEntries('updates', { isWebClient: true }))
     ).toBe(false)
 
     // Update delay: gated by showUpdateDelay
     expect(
-      matchesSettingsSearch('Lieferkette', getSectionEntries('general', { showUpdateDelay: true }))
+      matchesSettingsSearch('Lieferkette', getSectionEntries('updates', { showUpdateDelay: true }))
     ).toBe(true)
     expect(
-      matchesSettingsSearch('Lieferkette', getSectionEntries('general', { showUpdateDelay: false }))
+      matchesSettingsSearch('Lieferkette', getSectionEntries('updates', { showUpdateDelay: false }))
     ).toBe(false)
     expect(
       matchesSettingsSearch(
@@ -221,13 +226,13 @@ describe('Remaining settings search keywords and gates across locales', () => {
     expect(
       matchesSettingsSearch(
         'Alle aktualisieren',
-        getSectionEntries('general', { showRemoteServerUpdates: true })
+        getSectionEntries('updates', { showRemoteServerUpdates: true })
       )
     ).toBe(true)
     expect(
       matchesSettingsSearch(
         'Alle aktualisieren',
-        getSectionEntries('general', { showRemoteServerUpdates: false })
+        getSectionEntries('updates', { showRemoteServerUpdates: false })
       )
     ).toBe(false)
 

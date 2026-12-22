@@ -22,27 +22,45 @@ import type { SettingsSearchResult } from './settings-search-results'
 
 const MOCK_GROUPS = [
   {
-    id: 'ai',
-    title: 'AI Capabilities',
-    sections: [
-      { id: 'agents', title: 'Agents', icon: Sparkles },
-      { id: 'skills', title: 'Skills', icon: Wrench },
-      { id: 'mcp-servers', title: 'MCP Servers', icon: Plug },
-      { id: 'automations', title: 'Automations', icon: Cpu },
-      { id: 'bots', title: 'Bots', icon: Bot }
-    ]
-  },
-  {
-    id: 'workspace',
-    title: 'Workspace',
+    id: 'interface',
+    title: 'General & Appearance',
     sections: [
       { id: 'general', title: 'General', icon: Settings },
       { id: 'appearance', title: 'Appearance', icon: Palette },
+      { id: 'shortcuts', title: 'Shortcuts', icon: Keyboard }
+    ]
+  },
+  {
+    id: 'conversation',
+    title: 'Chat & Terminal',
+    sections: [
       { id: 'terminal', title: 'Terminal', icon: Terminal },
-      { id: 'shortcuts', title: 'Keyboard Shortcuts', icon: Keyboard },
-      { id: 'browser', title: 'Browser', icon: Globe },
-      { id: 'credentials', title: 'Credentials', icon: KeyRound },
-      { id: 'security', title: 'Security & Permissions', icon: Shield }
+      { id: 'browser', title: 'Browser', icon: Globe }
+    ]
+  },
+  {
+    id: 'capabilities',
+    title: 'Agents & Capabilities',
+    sections: [
+      { id: 'agents', title: 'Agents', icon: Sparkles },
+      { id: 'share-skills', title: 'Skills', icon: Wrench },
+      { id: 'mcp-servers', title: 'MCP servers', icon: Plug }
+    ]
+  },
+  {
+    id: 'bots',
+    title: 'Bots & Triggers',
+    sections: [
+      { id: 'bots', title: 'Bots', icon: Bot },
+      { id: 'automations', title: 'Triggers', icon: Cpu }
+    ]
+  },
+  {
+    id: 'advanced',
+    title: 'Hosts & Advanced',
+    sections: [
+      { id: 'developer-permissions', title: 'Permissions', icon: KeyRound },
+      { id: 'privacy', title: 'Privacy', icon: Shield }
     ]
   }
 ]

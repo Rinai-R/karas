@@ -23,7 +23,7 @@ export function renderAppearanceSettingsSection(
       title={t('auto.components.settings.Settings.2b4474780a', 'Appearance')}
       description={t(
         'auto.components.settings.Settings.6d1a27e193',
-        'Theme, zoom, app and terminal appearance, sidebars, and status bar.'
+        'Language, theme, fonts, window material, sidebars, and status bar.'
       )}
       searchEntries={navigation.getSectionSearchEntries('appearance')}
     >
@@ -35,9 +35,6 @@ export function renderAppearanceSettingsSection(
           fontSuggestions={model.fontSuggestions}
           onRequestFontSuggestions={interactions.requestFontSuggestions}
           systemPrefersDark={model.systemPrefersDark}
-          terminalConfigImport={model.terminalConfigImport}
-          warpThemes={model.warpThemes}
-          hostScope={model.settingsHostScope}
         />
       ) : null}
     </SettingsSection>

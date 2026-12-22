@@ -183,18 +183,6 @@
         "filesFound_one": "{{count}} file found",
         "filesFound_other": "{{count}} files found"
       },
-      "TaskPage": {
-        "changedFileCount_one": "{{count}} file",
-        "changedFileCount_other": "{{count}} files",
-        "labelCount_one": "{{count}} label",
-        "labelCount_other": "{{count}} labels",
-        "memberCount_one": "{{count}} member",
-        "memberCount_other": "{{count}} members",
-        "projectsFailedToLoad_one": "{{failed}} of {{count}} project failed to load",
-        "projectsFailedToLoad_other": "{{failed}} of {{count}} projects failed to load",
-        "shownCount_one": "{{count}} shown",
-        "shownCount_other": "{{count}} shown"
-      },
       "WorktreeJumpPalette": {
         "itemsAvailable_one": "{{count}} item available.",
         "itemsAvailable_other": "{{count}} items available.",
@@ -443,6 +431,9 @@
         "moreHosts_one": "{{count}} more host. Search by name to find it.",
         "moreHosts_other": "{{count}} more hosts. Search by name to find one."
       },
+      "issueComments": {
+        "you": "You"
+      },
       "linear": {
         "project": {
           "view": {
@@ -473,6 +464,10 @@
           "showMoreAgents_one": "Show {{count}} more agent →",
           "showMoreAgents_other": "Show {{count}} more agents →"
         }
+      },
+      "pr-check-counts": {
+        "noChecks": "No checks found",
+        "passingSummary": "{{value0}} of {{value1}} checks passing"
       },
       "prCheckCounts": {
         "checksFailing_one": "{{count}} check failing",
@@ -767,8 +762,8 @@
           "657a7230a2": "IDE font",
           "7be0027489": "Show automations button",
           "d2b4ddbea0": "Show Karas Mobile button",
-          "e0f9902e18": "Show tasks button",
-          "e90c5d745a": "Window & sidebar"
+          "e90c5d745a": "Window & sidebar",
+          "terminalTitle": "Terminal"
         },
         "ComputerUsePane": {
           "07bbe4c4cb": "Screenshots",
@@ -893,6 +888,7 @@
           "23931df7e8": "Remote Hosts",
           "23c6874fdf": "AI Capabilities",
           "9abb9be3bc": "Set Up",
+          "c9ca101a3b": "Integrations",
           "e1578cd4bc": "Workflows"
         },
         "SshPane": {
@@ -938,7 +934,6 @@
         "appearance": {
           "search": {
             "07c7c38fac": "Choose the font used by the Karas interface.",
-            "0d5a74b606": "tasks",
             "1b404ee6ad": "Show Karas Mobile button",
             "2ee4810f38": "github",
             "4c920ab2d1": "schedule",
@@ -948,8 +943,6 @@
             "74618577c7": "mobile",
             "7f5d534f81": "Show automations button",
             "839fb1e3ed": "toolbox",
-            "9a248333c7": "Show the Tasks button at the top of the left sidebar.",
-            "9bc701a4d1": "Show tasks button",
             "ae13a0d340": "Show the Automations button at the top of the left sidebar.",
             "aff6e6afdf": "IDE font",
             "b186f3cefb": "automations",
@@ -1135,8 +1128,12 @@
         },
         "SidebarNav": {
           "0c3395fd32": "Search worktrees and browser tabs",
+          "0ccba862b8": "Open GitHub tasks",
+          "196c1b5362": "Open GitLab tasks",
           "1b5c41caee": "Karas Mobile",
-          "80611a8b10": "Search"
+          "80611a8b10": "Search",
+          "c39ab10000": "Open Linear tasks",
+          "e7ad3c540d": "Open Jira tasks"
         },
         "SidebarRepositoryFilterSection": {
           "selectedProjects_one": "{{count}} project",
@@ -1151,13 +1148,8 @@
           "optionsFilterCount_one": "Workspace options ({{count}} filter)",
           "optionsFilterCount_other": "Workspace options ({{count}} filters)"
         },
-        "WorkspaceKanbanDrawerHeader": {
-          "selectedCount_one": "{{count}} selected",
-          "selectedCount_other": "{{count}} selected"
-        },
-        "WorkspaceKanbanSearchField": {
-          "workspacesMatch_one": "{{matchCount}} of {{count}} workspace matches",
-          "workspacesMatch_other": "{{matchCount}} of {{count}} workspaces match"
+        "WorktreeCardMeta": {
+          "2c67730e07": "Open in Karas"
         },
         "WorktreeCardPorts": {
           "livePorts_one": "{{count}} live port",
@@ -1478,6 +1470,9 @@
         "nativeDropTempCopyFailed": "Karas couldn't copy {{count}} dropped files.",
         "nativeDropTempCopyFailed_one": "Karas couldn't copy {{count}} dropped file.",
         "nativeDropTempCopyFailed_other": "Karas couldn't copy {{count}} dropped files."
+      },
+      "useSettingsNavigationMetadata": {
+        "2b043783ef": "Integrations"
       }
     },
     "lib": {
@@ -2196,6 +2191,7 @@
       "hookCount": "{{count}} hooks",
       "hookCount_one": "{{count}} hook",
       "hookCount_other": "{{count}} hooks",
+      "resume": "Resume",
       "rotate": {
         "stopCancels": "For a leaked key. {{count}} waiting calls it let in are cancelled.",
         "stopCancels_one": "For a leaked key. {{count}} waiting call it let in is cancelled.",
@@ -2402,6 +2398,9 @@
       "remoteRefMissing": "Remote ref {{ref}} does not exist after fetch.",
       "repoNotFound": "Repo not found"
     }
+  },
+  "common": {
+    "new": "New"
   },
   "components": {
     "native-chat": {
@@ -3268,7 +3267,7 @@
     "onboarding": {
       "integrations": {
         "capabilities": {
-          "browseIssues": "Browse GitHub issues and pull requests in the Tasks view without leaving Karas",
+          "browseIssues": "Search GitHub issues and pull requests in Karas",
           "managePullRequests": "Read, comment on, and merge pull requests without leaving Karas",
           "reviewStatus": "See issue state, review status, and CI checks on every worktree",
           "startWorkspaceFromIssue": "Start a workspace from any GitHub issue or pull request, prefilled with its title and context"
@@ -3784,6 +3783,9 @@
         "moved_other": "Moved {{count}} old lines to memory/archive.md",
         "readChats_one": "read {{count}} chat",
         "readChats_other": "read {{count}} chats"
+      },
+      "tools": {
+        "hostMcpManage": "Manage"
       }
     },
     "browser": {
@@ -3887,6 +3889,11 @@
       }
     },
     "navigation": {
+      "agentsGroup": "Agents & Capabilities",
+      "appearanceGroup": "General & Appearance",
+      "botsGroup": "Bots & Triggers",
+      "conversationGroup": "Chat & Terminal",
+      "hostsGroup": "Hosts & Advanced",
       "preferences": "Preferences"
     },
     "network": {

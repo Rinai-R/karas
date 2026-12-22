@@ -5,14 +5,14 @@ import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
 import {
   BOTS_SETTINGS_SECTION_ID,
-  botSettingsSectionId
+  botSettingsSectionId,
+  botSettingsTargetId
 } from '@/components/settings/bots/bot-settings-section-ids'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 // Bots live on this computer; a web client has none of its own.
 
-/** The Bots page, under Set Up. */
 export function buildBotsPageSettingsSections({
   isWebClient
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
@@ -43,7 +43,7 @@ export function buildBotsPageSettingsSections({
         },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
-      group: 'setup'
+      group: 'bots'
     }
   ]
 }
@@ -58,7 +58,7 @@ export function buildBotSettingsSections({
     return []
   }
   return bots.map((bot) => ({
-    id: botSettingsSectionId(bot.id),
+    id: botSettingsSectionId(botSettingsTargetId(bot)),
     title: bot.name,
     description: botAgentLabel(bot.agent),
     icon: BotIcon,

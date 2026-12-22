@@ -19,12 +19,12 @@ export type SettingsNavInstallStatus =
 
 const SETTINGS_NAV_TARGETS = [
   'general',
+  'updates',
   'workspace-cleanup',
   'integrations',
   'accounts',
   'browser',
   'git',
-  'tasks',
   'appearance',
   'chat',
   'input',
@@ -139,6 +139,7 @@ export type SettingsNavSection = {
   searchKeywords?: string[]
   searchEntries: SettingsSearchEntry[]
   group: string
+  project?: boolean
   badge?: string
   installStatus?: SettingsNavInstallStatus
   /** A bot's page: its nav row shows the bot's avatar in place of the icon. */

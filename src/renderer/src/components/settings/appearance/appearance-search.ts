@@ -1,5 +1,4 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
-import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { getSidebarEntries, getWorkspaceCardLayoutEntry } from './appearance-sidebar-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -224,14 +223,10 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
       'auto.components.settings.AppearancePane.windowSidebarSummary',
       'Sidebar, status bar, and file explorer'
     )
-  },
-  {
-    title: translate('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
   }
 ])
 
 type AppearancePaneSearchOptions = {
-  showDesktopThemeImports?: boolean
   showSystemTray?: boolean
   showMenuBarIcon?: boolean
   showTilingWindowMode?: boolean
@@ -252,7 +247,6 @@ export function getAppearancePaneSearchEntries(
     ...getAppearanceFontSearchEntries(),
     ...getZoomEntries(),
     ...getWindowGlassEntries(),
-    ...getTerminalAppearanceSearchEntries(options),
     ...getLayoutEntries(),
     ...(options.showTilingWindowMode ? [getTilingWindowModeEntry()] : []),
     ...getReduceVisualEffectsEntries(),

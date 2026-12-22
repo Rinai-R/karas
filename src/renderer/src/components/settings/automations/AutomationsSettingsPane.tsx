@@ -20,10 +20,10 @@ export function AutomationsSettingsPane({
     <div className="space-y-10">
       <SettingsGroup>
         <SettingsSwitchRow
-          label={t('auto.components.settings.automations.d92f253d2d', 'Show automations button')}
+          label={t('auto.components.settings.automations.d92f253d2d', 'Show Triggers button')}
           description={t(
             'auto.components.settings.automations.showButtonDescription',
-            'Show the Automations shortcut in the sidebar.'
+            'Show the Triggers shortcut in the sidebar.'
           )}
           checked={settings.showAutomationsButton !== false}
           onChange={() =>
@@ -34,7 +34,7 @@ export function AutomationsSettingsPane({
         />
       </SettingsGroup>
       <SettingsGroup
-        title={t('auto.components.settings.automations.howItWorksTitle', 'How Automations work')}
+        title={t('auto.components.settings.automations.howItWorksTitle', 'How Triggers work')}
         description={t(
           'auto.components.settings.automations.howItWorksDescription',
           'Schedule agent work once, then let Karas create each run and keep its results together.'
@@ -104,7 +104,7 @@ export function AutomationsSettingsPane({
             </span>
             <span className="min-w-0 flex-1 space-y-0.5">
               <span className="block text-sm font-medium text-foreground">
-                {t('auto.components.settings.automations.9cb6e73d53', 'Open automations')}
+                {t('auto.components.settings.automations.9cb6e73d53', 'Open Triggers')}
               </span>
               <span className="block text-xs font-normal text-muted-foreground">
                 {t(

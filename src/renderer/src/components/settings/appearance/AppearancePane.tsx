@@ -43,18 +43,10 @@ import {
   getPluginIconThemeSearchEntry,
   getThemeSlotSearchEntries
 } from './appearance-theme-slot-search'
-import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
-import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
-import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
-import type { UseWarpThemeImportReturn } from '../terminal/themes/useWarpThemeImport'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  LOCAL_SETTINGS_HOST_SCOPE,
-  type SettingsHostScope
-} from '../host-scope/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 
@@ -65,9 +57,6 @@ type AppearancePaneProps = {
   fontSuggestions: string[]
   onRequestFontSuggestions?: () => void
   systemPrefersDark: boolean
-  terminalConfigImport: UseTerminalConfigImportReturn
-  warpThemes: UseWarpThemeImportReturn
-  hostScope?: SettingsHostScope
 }
 
 export function AppearancePane({
@@ -76,10 +65,7 @@ export function AppearancePane({
   applyTheme,
   fontSuggestions,
   onRequestFontSuggestions,
-  systemPrefersDark,
-  terminalConfigImport,
-  warpThemes,
-  hostScope = LOCAL_SETTINGS_HOST_SCOPE
+  systemPrefersDark
 }: AppearancePaneProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
@@ -129,10 +115,9 @@ export function AppearancePane({
     'auto.components.settings.AppearancePane.windowSidebarSummary',
     'Sidebar, status bar, and file explorer'
   )
-  const terminalTitle = t('auto.components.settings.AppearancePane.terminalTitle', 'Terminal')
 
   const fontsTitle = getAppearanceFontsTitle(t)
-  const fontsSearchEntries = [{ title: fontsTitle }, ...getAppearanceFontSearchEntries()]
+  const fontsSearchEntries = [{ title: fontsTitle }, ...getAppearanceFontSearchEntries(t)]
   const interfaceSearchEntries = [
     { title: interfaceTitle },
     ...getThemeEntries(),
@@ -147,7 +132,7 @@ export function AppearancePane({
   ]
   const windowGlassSearchEntries = [
     { title: windowGlassTitle, description: windowGlassDescription },
-    ...getWindowGlassEntries(),
+    ...getWindowGlassEntries(t),
     ...getReduceVisualEffectsEntries(),
     ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : [])
   ]
@@ -160,19 +145,12 @@ export function AppearancePane({
     ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
     ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
   ]
-  const terminalSearchEntries = [
-    { title: terminalTitle },
-    ...getTerminalAppearanceSearchEntries({
-      showDesktopThemeImports: !isWebClient
-    })
-  ]
 
   const fontsMatches = matchesSettingsSearch(searchQuery, fontsSearchEntries)
   const fontsLabelMatches = matchesSettingsSearch(searchQuery, { title: fontsTitle })
   const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
   const windowGlassMatches = matchesSettingsSearch(searchQuery, windowGlassSearchEntries)
   const sidebarMatches = matchesSettingsSearch(searchQuery, sidebarSearchEntries)
-  const terminalMatches = matchesSettingsSearch(searchQuery, terminalSearchEntries)
   const interfaceLabelMatches = matchesSettingsSearch(searchQuery, { title: interfaceTitle })
   const windowGlassLabelMatches = matchesSettingsSearch(searchQuery, {
     title: windowGlassTitle,
@@ -182,7 +160,6 @@ export function AppearancePane({
     title: sidebarStatusBarTitle,
     description: windowSidebarSummary
   })
-  const terminalLabelMatches = matchesSettingsSearch(searchQuery, { title: terminalTitle })
 
   return (
     <>
@@ -232,20 +209,6 @@ export function AppearancePane({
             workspaceCardLayoutEntry={workspaceCardLayoutEntry}
             forceOpenDetails={revealStatusBar}
             forceVisiblePrimary={sidebarLabelMatches}
-          />
-        </SettingsGroup>
-      ) : null}
-
-      {terminalMatches ? (
-        <SettingsGroup title={terminalTitle}>
-          <TerminalAppearanceSection
-            settings={settings}
-            updateSettings={updateSettings}
-            systemPrefersDark={systemPrefersDark}
-            terminalConfigImport={terminalConfigImport}
-            warpThemes={warpThemes}
-            forceVisiblePrimary={terminalLabelMatches}
-            hostScope={hostScope}
           />
         </SettingsGroup>
       ) : null}

@@ -14,40 +14,23 @@ import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 
 export const SETTINGS_NAV_GROUPS = [
-  { id: 'interface', titleKey: 'settings.navigation.preferences', titleDefault: 'Preferences' },
+  {
+    id: 'interface',
+    titleKey: 'settings.navigation.appearanceGroup',
+    titleDefault: 'General & Appearance'
+  },
+  {
+    id: 'conversation',
+    titleKey: 'settings.navigation.conversationGroup',
+    titleDefault: 'Chat & Terminal'
+  },
   {
     id: 'capabilities',
-    titleKey: 'auto.components.settings.Settings.23c6874fdf',
-    titleDefault: 'AI Capabilities'
+    titleKey: 'settings.navigation.agentsGroup',
+    titleDefault: 'Agents & Capabilities'
   },
-  { id: 'setup', titleKey: 'auto.components.settings.Settings.9abb9be3bc', titleDefault: 'Set Up' },
-  {
-    id: 'workflows',
-    titleKey: 'auto.components.settings.Settings.e1578cd4bc',
-    titleDefault: 'Workflows'
-  },
-  {
-    id: 'remote',
-    titleKey: 'auto.components.settings.Settings.23931df7e8',
-    titleDefault: 'Remote Hosts'
-  },
-  {
-    id: 'security',
-    titleKey: 'auto.components.settings.Settings.084d8fac5b',
-    titleDefault: 'Privacy & Security'
-  },
-  {
-    id: 'advanced',
-    titleKey: 'auto.components.settings.Settings.1c87f8d024',
-    titleDefault: 'Advanced'
-  },
-  {
-    id: 'experimental',
-    titleKey: 'auto.components.settings.Settings.8b017f2506',
-    titleDefault: 'Experimental'
-  },
-  // Last, so it sits directly above Projects, as bots sit above the projects in the sidebar.
-  { id: 'bots', titleKey: 'settings.bots.title', titleDefault: 'Bots' }
+  { id: 'bots', titleKey: 'settings.navigation.botsGroup', titleDefault: 'Bots & Triggers' },
+  { id: 'advanced', titleKey: 'settings.navigation.hostsGroup', titleDefault: 'Hosts & Advanced' }
 ] as const
 
 export type SettingsNavGroupDefinition = (typeof SETTINGS_NAV_GROUPS)[number]
@@ -66,6 +49,9 @@ export function getSettingsSectionId(
   repoIdToRepresentative: Map<string, string>,
   sectionId?: string
 ): string {
+  if (pane === 'karas-account') {
+    return 'accounts'
+  }
   if (pane === 'bots' && sectionId) {
     return botSettingsSectionId(sectionId)
   }
@@ -209,6 +195,10 @@ export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | nul
     return
   }
   const containerRect = container.getBoundingClientRect()
+  const disclosure = active.closest('details')
+  if (disclosure) {
+    disclosure.open = true
+  }
   const activeRect = active.getBoundingClientRect()
   if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
     return

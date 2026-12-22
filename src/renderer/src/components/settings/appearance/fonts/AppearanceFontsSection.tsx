@@ -42,7 +42,7 @@ export function AppearanceFontsSection({
   forceVisiblePrimary = false
 }: AppearanceFontsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const entries = getAppearanceFontEntriesByKey()
+  const entries = getAppearanceFontEntriesByKey(t)
   const appearance = resolveNativeChatAppearanceSettings(settings.nativeChatAppearance)
   const matching = appearance.matchTerminalInterface
   const hasGlobal = resolveGlobalFontFamily(settings) !== ''

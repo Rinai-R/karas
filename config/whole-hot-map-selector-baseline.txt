@@ -149,7 +149,6 @@
 2 src/renderer/src/components/editor/save/bytes/editor-bytes-documents.ts:wildcard
 1 src/renderer/src/components/emulator-pane/session/use-configured-default-emulator-udid.ts:wildcard
 1 src/renderer/src/components/feature-wall/setup/browser/FeatureWallBrowserAction.tsx:wildcard
-1 src/renderer/src/components/feature-wall/setup/integrations/use-feature-wall-task-source-presentation.ts:wildcard
 1 src/renderer/src/components/feature-wall/setup/integrations/use-integration-connection-status.ts:wildcard
 2 src/renderer/src/components/file-actions/OpenInContextSubmenu.tsx:wildcard
 1 src/renderer/src/components/file-actions/quick-open/use-quick-open-interaction.ts:wildcard
@@ -315,7 +314,6 @@
 1 src/renderer/src/components/settings/shortcuts/use-keybinding-action-editor.ts:wildcard
 1 src/renderer/src/components/settings/source-control/PRAutoRefreshSetting.tsx:wildcard
 1 src/renderer/src/components/settings/source-control/use-source-control-action-agent.ts:wildcard
-1 src/renderer/src/components/settings/tasks/use-task-source-provider-readiness.ts:wildcard
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:ptyIdsByTabId
 1 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx:tabsByWorktree
 1 src/renderer/src/components/settings/voice/VoiceVocabularySetting.tsx:wildcard
@@ -325,7 +323,6 @@
 1 src/renderer/src/components/settings/workspace-cleanup/workspace-cleanup-rule-rows.tsx:wildcard
 2 src/renderer/src/components/setup-guide/use-setup-guide-progress.ts:wildcard
 1 src/renderer/src/components/sidebar/AttachedWorktreeCards.tsx:wildcard
-1 src/renderer/src/components/sidebar/chrome/SidebarTaskNavButton.tsx:wildcard
 1 src/renderer/src/components/sidebar/chrome/TabWindowSidebarHost.tsx:wildcard
 1 src/renderer/src/components/sidebar/hidden-projects/HiddenProjectsSectionSurface.tsx:wildcard
 2 src/renderer/src/components/sidebar/host-lifecycle/HostRemoveDialogSurface.tsx:wildcard
@@ -343,10 +340,6 @@
 1 src/renderer/src/components/sidebar/workspace-actions/parenting/use-eligible-folder-parents.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/sleep/WorkspaceVmLifecycleMenuItems.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/sleep/workspace-sleep-follower.ts:wildcard
-2 src/renderer/src/components/sidebar/workspace-board/surface/WorkspaceKanbanDrawerContent.tsx:wildcard
-1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:ptyIdsByTabId
-1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:runtimeStatusByEnvironmentId
-3 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/focused-agent-row-highlight.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-statuses.ts:wildcard
@@ -358,7 +351,6 @@
 1 src/renderer/src/components/sidebar/workspace-card/surface/WorktreeCardStatusSlot.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-card/surface/worktree-card-title-status.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-creation/folder/folder-workspace-composer-path-status.ts:wildcard
-2 src/renderer/src/components/sidebar/workspace-status/presentation/use-workspace-board-statuses.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-visibility/dialog/WorktreeVisibilityDialog.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/controls/use-workspace-options-filter-badge.ts:wildcard
@@ -418,19 +410,6 @@
 1 src/renderer/src/components/tab-group/landing/split-pane-landing-agents.tsx:wildcard
 1 src/renderer/src/components/tab-group/panel/TabWindowStripChips.tsx:wildcard
 2 src/renderer/src/components/tab-group/workspace-model/useTabGroupWorkspaceModel.ts:wildcard
-1 src/renderer/src/components/task-page/github/issue-status/StatusCell.tsx:wildcard
-1 src/renderer/src/components/task-page/github/listing/AssigneesCell.tsx:wildcard
-1 src/renderer/src/components/task-page/github/listing/Filters.tsx:wildcard
-1 src/renderer/src/components/task-page/github/pull-requests/MergeCell.tsx:wildcard
-1 src/renderer/src/components/task-page/github/pull-requests/ReviewCell.tsx:wildcard
-1 src/renderer/src/components/task-page/github/pull-requests/use-task-page-pr-check-hydration.ts:wildcard
-1 src/renderer/src/components/task-page/linear/creation/use-task-page-linear-issue-creation.ts:wildcard
-2 src/renderer/src/components/task-page/linear/issue-workspace/LinearIssueWorkspace.tsx:wildcard
-1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx:wildcard
-1 src/renderer/src/components/task-page/linear/use-task-page-linear-context-state.ts:wildcard
-1 src/renderer/src/components/task-page/linear/use-task-page-linear-view-state.ts:wildcard
-1 src/renderer/src/components/task-page/use-task-page-detail-routing.ts:wildcard
-2 src/renderer/src/components/task-page/use-task-page-store-bindings.ts:wildcard
 1 src/renderer/src/components/terminal-pane/account-restart/CodexRestartChip.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/account-restart/detached/codex-detached-pane-restart-scheduler.ts:wildcard
 1 src/renderer/src/components/terminal-pane/account-restart/use-ready-pane-account-restarts.ts:wildcard
@@ -505,7 +484,6 @@
 1 src/renderer/src/components/wsl-move/wsl-move-orchestrator-status.ts:wildcard
 1 src/renderer/src/hooks/app-commands/agent-dashboard-command.ts:wildcard
 1 src/renderer/src/hooks/app-commands/use-global-keybindings.ts:wildcard
-1 src/renderer/src/hooks/app-commands/workspace-shortcut-ipc-bridge.ts:wildcard
 2 src/renderer/src/hooks/composer-state/workspace-target/composer-target-store.ts:wildcard
 1 src/renderer/src/hooks/ipc-events/agent-status/agent-status-ipc-bridge.ts:wildcard
 3 src/renderer/src/hooks/ipc-events/app-lifetime-ipc-bridge.ts:wildcard
@@ -535,7 +513,6 @@
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
 5 src/renderer/src/lib/agent-session/tab-identity/use-tab-agent.ts:wildcard
-1 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
 2 src/renderer/src/lib/bot-catalog.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
 1 src/renderer/src/lib/browser-return-watch.ts:wildcard

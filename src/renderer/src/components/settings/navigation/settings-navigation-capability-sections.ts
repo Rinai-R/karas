@@ -2,7 +2,10 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
 import { getComputerUsePaneSearchEntries } from '@/components/settings/computer-use/computer-use-search'
-import { getGeneralPaneSearchEntries } from '@/components/settings/general/general-search'
+import {
+  getGeneralPaneSearchEntries,
+  getGeneralUpdatesCardSearchEntries
+} from '@/components/settings/general/general-search'
 import { getIntegrationsPaneSearchEntries } from '@/components/settings/integrations/integrations-search'
 import { getLinearAgentSkillPaneSearchEntries } from '@/components/settings/skills/linear/linear-agent-skill-search'
 import { getMcpServersPaneSearchEntries } from '@/components/settings/mcp-servers/mcp-servers-search'
@@ -23,6 +26,7 @@ import {
   MousePointerClick,
   Network,
   Plug,
+  RefreshCw,
   Smartphone,
   UserCog
 } from 'lucide-react'
@@ -178,7 +182,7 @@ export function buildSetupSettingsSections(
           ]
         }
       ],
-      group: 'setup'
+      group: 'advanced'
     },
     {
       id: 'general',
@@ -190,12 +194,24 @@ export function buildSetupSettingsSections(
       icon: GeneralHomeIcon,
       searchEntries: getGeneralPaneSearchEntries({
         includeProjectRuntime: isLocalWindowsHost,
-        includeDefaultWorktreeHost: defaultWorktreeHostAvailable,
+        includeDefaultWorktreeHost: defaultWorktreeHostAvailable
+      }),
+      group: 'interface'
+    },
+    {
+      id: 'updates',
+      title: t('settings.general.about.title', 'Karas Updates'),
+      description: t(
+        'settings.navigation.updatesDescription',
+        'Version, release channel and update preferences.'
+      ),
+      icon: RefreshCw,
+      searchEntries: getGeneralUpdatesCardSearchEntries({
         includeAutomaticUpdates: showDesktopOnlySettings,
         includeUpdateDelay: showUpdateDelay,
         includeRemoteServerUpdates: showRemoteServerUpdates
       }),
-      group: 'interface'
+      group: 'advanced'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -208,20 +224,20 @@ export function buildSetupSettingsSections(
             ),
             icon: BrushCleaning,
             searchEntries: getWorkspaceCleanupSettingsSearchEntries(),
-            group: 'setup'
+            group: 'advanced'
           }
         ]
       : []),
     {
       id: 'integrations',
-      title: t('auto.hooks.useSettingsNavigationMetadata.2b043783ef', 'Integrations'),
+      title: t('settings.bots.connectors', 'Connectors'),
       description: t(
         'auto.hooks.useSettingsNavigationMetadata.33a5e1d597',
         'Connect GitHub, GitLab, Linear, and source-hosting services.'
       ),
       icon: Blocks,
       searchEntries: getIntegrationsPaneSearchEntries(),
-      group: 'setup'
+      group: 'capabilities'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -234,7 +250,7 @@ export function buildSetupSettingsSections(
             ),
             icon: Smartphone,
             searchEntries: getMobileSettingsPaneSearchEntries(),
-            group: 'setup'
+            group: 'advanced'
           }
         ]
       : [])

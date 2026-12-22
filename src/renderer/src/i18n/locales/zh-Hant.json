@@ -1992,7 +1992,6 @@
       "connectors": "連接器",
       "connectorsDescription": "大家可以透過哪些方式聯絡你的機器人。",
       "noSlackWorkspaces": "還沒有 Slack 工作區",
-      "comingSoon": "即將推出",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "無法儲存檔案",
       "title": "Bots",
@@ -2749,7 +2748,14 @@
       "skip": "跳至設定內容",
       "accounts": {
         "description": "選用的 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 與 Grok 帳戶切換及用量設定。"
-      }
+      },
+      "updatesDescription": "Version, release channel and update preferences.",
+      "appearanceGroup": "一般與外觀",
+      "conversationGroup": "對話與終端機",
+      "agentsGroup": "代理程式與功能",
+      "botsGroup": "機器人與觸發器",
+      "hostsGroup": "主機與進階",
+      "more": "更多選項"
     },
     "general": {
       "openInMenu": {
@@ -3010,7 +3016,11 @@
         "remoteHostUnsupported": "請更新此主機上的 Karas 或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以設定 Gitea 伺服器 URL。",
         "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
         "retryLoad": "重試"
-      }
+      },
+      "searchLabel": "Issue search",
+      "searchProvider": "Include {{provider}} in issue search",
+      "searchScope": "Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.",
+      "searchFailed": "Couldn’t save issue search settings."
     },
     "shareSkills": {
       "hostReadFailed": "無法從 {{host}} 載入技能發布設定。",
@@ -3376,8 +3386,7 @@
     "toggleLeftSidebar": "顯示/隱藏左側邊欄",
     "toggleRightSidebar": "顯示/隱藏右側邊欄",
     "showStatusBar": "顯示狀態列",
-    "showTasksButton": "顯示任務按鈕",
-    "showAutomationsButton": "顯示自動化按鈕",
+    "showAutomationsButton": "Show Triggers Button",
     "showMobileButton": "顯示 Karas Mobile 按鈕",
     "view": "檢視",
     "reload": "重新載入",
@@ -4735,7 +4744,7 @@
         "2eece16ad1": "通知",
         "1f452cbd4c": "選擇和編輯行為。",
         "0c6ee88a5f": "輸入與編輯",
-        "b11a5a48a2": "主題、縮放、應用程式和終端機外觀、側邊欄和狀態列。",
+        "b11a5a48a2": "Language, theme, fonts, window material, sidebars, and status bar.",
         "93d88d20bf": "外觀",
         "2d0659f6f0": "全域終端機、瀏覽器和 Markdown 分頁。",
         "65b19f5bde": "浮動工作區",
@@ -4747,7 +4756,6 @@
         "3fc3db144f": "快速命令",
         "c33bfd664c": "Shell、繪製器、工作階段和終端機行為。",
         "a9fb10afca": "終端機",
-        "85f4fd7710": "任務來源",
         "ab4b21b58e": "分支命名、基礎參照和 Git AI Author。",
         "09607cb0fe": "Git 和原始碼控制",
         "33a5e1d597": "連線 GitHub、GitLab、Linear 和原始碼代管服務。",
@@ -4784,12 +4792,11 @@
         "linearDescription": "Linear 在 Karas 中的工作方式、設定清單、代理程式技能和提示詞範例。",
         "pluginsTitle": "外掛",
         "pluginsDescription": "安裝和管理 Karas 外掛。",
-        "tasksDescription": "連線供應商、安裝 Linear 技能並選擇要在任務中顯示的內容。",
         "artifactsTitle": "成品",
         "artifactsDescription": "與團隊分享 HTML 和 Markdown 檔案，並管理公開連結。",
-        "automationsTitle": "自動化",
-        "automationsDescription": "設定代理程式工作的排程，並選擇是否在側邊欄顯示「自動化」。",
-        "shareSkillsTitle": "分享技能",
+        "automationsTitle": "觸發器",
+        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
+        "shareSkillsTitle": "技能",
         "shareSkillsDescription": "透過未公開列出的連結分享技能。任何取得連結的人都能安裝。"
       },
       "useAppMenuPaste": {
@@ -5053,7 +5060,7 @@
         "middotUpdatedRelativeTime": "· 更新於 {{time}}",
         "resolvedThreadBy": "{{author}} 發起的已解決討論串",
         "resolvedCommentBy": "{{author}} 的已解決留言",
-        "unableToIdentifyItem": "無法識別此 GitHub 項目。請從「任務」重新開啟。",
+        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
         "unableToLoadDetails": "無法載入此 GitHub 項目的詳細資訊。",
         "reactionCount_one": "{{count}} 個「{{reaction}}」反應",
         "filesViewed_one": "已檢視 {{viewed}} / {{count}} 個檔案"
@@ -5123,33 +5130,6 @@
         "approvalsRemainingOfRequired_one": "共需 {{required}} 次核准，還差 {{count}} 次",
         "approvalsRemaining_one": "還需 {{count}} 次核准"
       },
-      "JiraIssueWorkspace": {
-        "b0b92666c9": "留言",
-        "a585fd204e": "新增 Jira 留言...",
-        "2441be6f9f": "啟動工作區",
-        "9178090e26": "還沒有留言。",
-        "5cd09beaf9": "重試",
-        "9a980b06b9": "留言",
-        "c4889a47e4": "沒有提供描述。",
-        "0f3c07a901": "後端、錯誤",
-        "aee97b6913": "標籤",
-        "444865b4a8": "標題",
-        "0b6b5646ed": "未指派",
-        "51bed73f88": "無優先等級",
-        "7a96985ca0": "關閉",
-        "76513c7898": "關閉 Jira 議題預覽",
-        "857bd2f88f": "預覽、編輯並從選定的議題開始工作。",
-        "0cc62bd690": "複製提示詞",
-        "80efa101c5": "複製建議的分支名稱",
-        "38839801e8": "複製議題代碼",
-        "779bb91ee0": "複製網址",
-        "69da9a208c": "在 Jira 中開啟",
-        "fa132c8aed": "新增留言失敗。",
-        "ea21952aa3": "無法更新 Jira 議題。",
-        "666cfdd835": "未知",
-        "ef21405c6d": "Jira 議題",
-        "commentTooLarge": "留言過長，無法安全提交。"
-      },
       "Landing": {
         "f9eaa9e12d": "新增專案",
         "6ca6ff404e": "KARAS",
@@ -5172,111 +5152,6 @@
         "installGit": "安裝 Git",
         "installGitHubCli": "安裝 GitHub CLI",
         "learnMore": "瞭解更多"
-      },
-      "LinearIssueMarkdownDescriptionEditor": {
-        "d9c47069ef": "Markdown",
-        "a7301a11f3": "儲存",
-        "632096eb1c": "連結",
-        "340160f4e8": "刪除連結",
-        "9eaf02ac01": "引用",
-        "e2a0267c8c": "檢查清單",
-        "d6b2f3d35b": "編號清單",
-        "c82917e06e": "項目符號清單",
-        "ad1869bd54": "行內程式碼",
-        "28fd951b83": "刪除線",
-        "5666b4493d": "斜體",
-        "caa88f50d0": "粗體",
-        "dddaa7a0a6": "標題 2",
-        "e3f741d258": "標題 1",
-        "68a41d5665": "正文",
-        "7c52151156": "議題描述格式",
-        "5c16ec8f14": "連結網址",
-        "4f2fddc2b7": "沒有提供描述。"
-      },
-      "LinearIssueTextEditor": {
-        "947ba2d6f4": "儲存",
-        "04d73b72dc": "議題標題",
-        "1e08a1ec80": "標題為必填欄位"
-      },
-      "LinearIssueWorkspace": {
-        "ad5dec37b7": "預覽、編輯並從選定的議題開始工作。",
-        "c23e79e5c0": "操作",
-        "b0eac92d85": "重試",
-        "543970c87a": "活動",
-        "df4c86ed12": "關閉",
-        "7a4997d8bb": "關閉 Linear 議題預覽",
-        "e1e0a9bca9": "啟動工作區",
-        "30a7f56c0a": "從議題啟動工作區",
-        "30c1242f3a": "複製識別符號",
-        "9a9a884236": "複製網址",
-        "97c19a84f1": "複製 Linear URL",
-        "f63ef94ea8": "議題",
-        "f6c6381593": "複製提示詞",
-        "5d670ec8dc": "複製建議的分支名稱",
-        "937ba6ad9a": "載入專案",
-        "db3f269d98": "搜尋專案",
-        "b51276c8d6": "專案",
-        "8b5b593053": "專案更新失敗",
-        "f9d4ef9807": "專案已更新",
-        "38b80780c2": "無法載入專案",
-        "42589845bc": "建立",
-        "c182e02de5": "子議題標題",
-        "8c55d6696a": "新增子議題",
-        "b25e453c9d": "建立子議題失敗",
-        "aeed19d003": "已建立 {{value0}}",
-        "9a1317cdd3": "無法載入子議題",
-        "61f424f8ca": "Linear 議題",
-        "ca8778c124": "未知",
-        "65239a714b": "Linear",
-        "76ffd3c937": "搜尋要新增的專案。",
-        "c11b4e3cc2": "沒有找到專案。",
-        "519c3587f3": "新增到專案",
-        "openAttachedWorkspace": "開啟關聯到議題的工作區",
-        "openWorkspace": "開啟工作區",
-        "openOnLinear": "在 Linear 中開啟",
-        "moreWorkspaceActions": "更多議題工作區操作",
-        "startNewWorkspace": "啟動新工作區",
-        "workspaceSection": "工作區",
-        "noWorkspaceYet": "暫無",
-        "issueDescriptionLabel": "議題說明",
-        "issueUpdated": "更新於 {{time}}"
-      },
-      "LinearItemDrawer": {
-        "04008e6c46": "啟動工作區",
-        "a4fcc57522": "還沒有留言。",
-        "fde849b2b6": "留言",
-        "9dc54172db": "關閉 · Esc",
-        "0190b760c1": "在 Linear 中開啟",
-        "04a442f796": "預覽並編輯選定的 Linear 議題。",
-        "d369841269": "傳送留言",
-        "2fcff829a8": "新增留言…",
-        "2820f0f0f0": "留言...",
-        "6ab35eafd5": "新增留言失敗",
-        "367f828482": "沒有找到標籤",
-        "cddd9b04a7": "載入標籤",
-        "23886c7eec": "新增標籤",
-        "7f7b89b631": "標籤：{{value0}}",
-        "b2376d0179": "正在載入成員",
-        "b5675b0694": "儲存",
-        "ceeb8c6153": "清除",
-        "fbb90300e2": "自訂估計值",
-        "780ea6ed89": "找不到任何狀態",
-        "59b6cd3706": "載入狀態",
-        "64bfffc4dd": "標籤",
-        "dd304de85a": "屬性",
-        "0be31fef8e": "估計值必須是非負整數",
-        "48e17e8cbd": "未知",
-        "858d0630da": "關閉預覽",
-        "39883467f4": "Linear 議題",
-        "fda549766e": "按 {{value0}} 留言",
-        "d71cd3003e": "+ 負責人",
-        "commentTooLarge": "留言過長，無法安全提交。",
-        "openAttachedWorkspace": "開啟關聯到議題的工作區",
-        "openWorkspace": "開啟工作區",
-        "moreWorkspaceActions": "更多議題工作區操作",
-        "startNewWorkspace": "啟動新工作區",
-        "setEstimate": "設定估計值",
-        "estimateValue": "估計值 {{estimate}}"
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "開啟現有工作區",
@@ -5586,247 +5461,14 @@
         "8c967b4d15": "稍後"
       },
       "TaskPage": {
-        "issueFilterState": "狀態",
-        "issueFilterPreset": "預設集",
-        "gitlabLoadFailed": "無法載入 GitLab 工作項目。請重新整理以再試一次。",
-        "ff69a30681": "取消",
-        "8ff6fdc368": "建立中…",
-        "919a20dd5b": "輸入 {{value0}}",
-        "56cdb413a2": "逗號分隔值",
-        "1f0fce91e3": "選擇 {{value0}}",
-        "cbcdcbe244": "正在載入所需的 Jira 欄位…",
-        "34d97ca682": "這是怎麼回事？",
-        "f161bf9ede": "說明（選填）",
-        "578f730c16": "簡短摘要",
         "16cba35bee": "標題",
-        "ae592fee62": "議題類型",
-        "7d63e2626e": "載入中...",
-        "93c57f15e5": "沒有找到專案。",
-        "cfb56a7868": "搜尋專案...",
-        "00022ec0ba": "專案",
-        "0c11ca0b6d": "新增 Jira 議題",
-        "d0ca4aa1d0": "標籤",
-        "1742eafc14": "沒有專案",
-        "69591944e7": "低",
-        "7fd59c18d8": "中",
-        "345b169f1f": "高",
-        "f373ab1a4f": "緊急",
-        "713179dfdc": "無優先等級",
-        "c8d5bec5f7": "優先等級",
-        "42a9160321": "未指派",
-        "d2a876ca53": "負責人",
-        "154b0fa623": "狀態",
-        "9bc8aea407": "新增描述...",
-        "d9151fd4e9": "議題標題",
-        "4f3cb99f41": "切換團隊",
-        "c11105dac5": "新增議題",
-        "1b59a07674": "建立中...",
-        "cf72580c04": "撰寫描述、專案簡介或收集想法...",
-        "2ea1c701b6": "目標日期",
-        "7da41c9225": "目標",
-        "09623359b9": "開始日期",
-        "7d08e8be0f": "開始",
-        "af9e877f30": "無標籤",
-        "d6cda23ef1": "成員",
-        "cfaadb6b22": "無負責人",
-        "34da8ac06c": "負責人",
-        "579f98afcd": "新增簡短摘要...",
-        "ecbcc83140": "專案名稱",
-        "b6795e65fd": "關閉",
-        "a98cbe7664": "團隊",
-        "02f67c0d09": "新專案",
-        "bdebffcbfe": "為所選團隊建立 Linear 專案。",
-        "1361275ec3": "新增 Linear 專案",
-        "7f3f7b4c18": "描述（選填，markdown）",
-        "d3d0998b7d": "新增 GitHub 議題",
-        "6244a02f46": "在 Linear 中開啟",
         "606a85c774": "開啟",
-        "592a55611b": "嘗試選擇更多的團隊或者重新整理；團隊篩選條件適用於目前取得的議題集。",
-        "618107fab3": "已取得的議題中，沒有符合所選團隊的議題",
-        "903c7af49f": "未找到 Linear 議題",
-        "5ed38a49e5": "檢視下面的工作區錯誤，然後重新整理。",
         "cc8795e07c": "無法載入 Linear 議題",
-        "f362667d55": "已更新",
-        "b1eaa18ace": "議題",
-        "37e7ee311e": "議題代碼",
-        "a26a48252e": "顯示屬性",
-        "5d2d835467": "排序",
-        "5659da12fc": "分組",
-        "9c57663908": "檢視",
-        "af377b13b1": "{{value0}} 檢視",
-        "d47248df4d": "Linear 檢視模式",
-        "f397d513e3": "返回",
-        "8675cd6188": "Linear",
-        "733b8f2421": "Linear/檢視",
-        "bc06ed0fb0": "返回檢視",
-        "b4e10f096e": "擁有者",
-        "a04fe7ba73": "可見性",
-        "0aa8525950": "模型",
-        "dfc0c79bd8": "議題",
-        "8a07f21e76": "健康",
-        "851017590d": "新增 Linear 存取",
-        "228b25028f": "直接從這裡瀏覽並開始處理指派給你的 Linear 議題。",
-        "6d56559467": "連線你的 Linear 帳戶",
-        "linearLoginUnreadableTitle": "重新連結 Linear",
-        "linearLoginUnreadableBody": "無法讀取已儲存的 Linear 登入資訊。請在「設定」中重新連結。",
-        "eee68073b2": "在 Jira 中開啟",
-        "9497f2787c": "啟動工作區",
-        "eba87f2edb": "未發現 Jira 議題",
-        "63b2abd3aa": "Jira 議題",
-        "e7115334aa": "隱藏 Jira",
-        "83bce6be5c": "連線 Jira",
-        "b518ae6307": "直接從此處瀏覽、編輯、建立 Jira 議題並開始工作。",
-        "a150c59da7": "連線你的 Jira 網站",
-        "bcdc1330b2": "在 GitLab 中開啟",
-        "00b7ffb952": "類型/狀態",
-        "eb10c32872": "ID",
-        "e9b6955dcd": "議題 #{{value0}}",
-        "a0544fb653": "MR !{{value0}}",
-        "8396825a14": "操作",
-        "c1d1600362": "在瀏覽器中開啟",
-        "b6329379ca": "啟動新工作區",
         "054bf695cc": "草稿",
-        "5b6b2af943": "正在重試…",
-        "0c0de0fc0e": "無法載入議題，來源",
-        "443f7dd928": "合併",
-        "a7396b05c6": "檢查項",
-        "f6fa3c97d0": "審查人",
-        "8aba10579d": "負責人",
-        "5eccb3c841": "標題/上下文",
-        "d4c2830063": "重新整理 GitLab 工作項",
-        "c679af7ad9": "重新整理我的待辦事項",
-        "dfd72673e7": "無法儲存專案選擇。",
-        "b797bdd7c3": "清除搜尋",
-        "jiraTextMatchesNotice": "正在顯示文字比對結果。Jira 無法將此搜尋作為 JQL 執行。",
-        "99c2755218": "搜尋議題或輸入 JQL，例如 project = ABC",
-        "2ff9fd71fd": "重新整理 Jira 議題",
-        "0b65d3fb2c": "搜尋 Linear 專案...",
-        "eec0c5c079": "搜尋...",
-        "8964184a8b": "重新整理 Linear",
-        "3feb524d42": "新增 Linear 議題",
-        "0cbf7e5cf3": "Linear 任務模式",
-        "ff53631e6f": "重新整理 GitHub 工作",
-        "6ffa6be99f": "重新整理 GitHub 工作",
-        "b15ceb409d": "搜尋 GitHub 議題...",
-        "eee4df4c66": "搜尋 GitHub PR...",
-        "e592d99051": "所有 Jira 網站",
-        "jiraSiteLabel": "Jira 網站",
-        "d09b7631b7": "切換 Jira 網站失敗。",
-        "8029e2bd4d": "選擇一個 Linear 團隊以在 Linear 中開啟",
-        "609532fae7": "無法儲存預設任務來源。",
-        "4826fd1ad8": "關閉 · Esc",
-        "1a06219d5c": "關閉任務",
-        "3f594861a5": "無法儲存團隊選擇。",
-        "d0d570b306": "無法切換 Linear 工作區。",
-        "cb98f0350c": "已建立 {{value0}}",
-        "1e1b2ad8f2": "在提交此議題之前，請從專案工作區選擇一個團隊。",
-        "3ca9b424a3": "建立專案失敗。",
-        "3f9604efc7": "已開啟議題 #{{value0}}",
-        "585dba2989": "無法開啟此議題所附的工作區。",
-        "534a9c6017": "無法開啟附加到此 PR 的工作區。",
-        "fe380f306c": "無法儲存預設任務檢視。",
-        "af2a8371de": "無法載入 Jira 議題類型。",
-        "6775c05483": "無法更新 Linear 狀態",
-        "745ae567d4": "「{{value0}}」不適用於 {{value1}}",
-        "669e419d65": "Linear 檢視缺少工作區上下文。",
-        "cba2a2b7fb": "Linear 專案缺少工作區上下文。",
-        "f4374519ae": "你的首選議題來源（upstream）已不再為 {{value0}} 設定。將使用 origin。",
-        "e9139db03f": "無法隱藏 {{value0}}。",
-        "b73717af92": "下一頁",
-        "0c8df28045": "前往下一頁",
-        "ae859c816b": "第 {{value0}} 頁",
-        "cd171f3391": "...",
-        "297a805b64": "上一頁",
-        "6cd6b3ae6a": "前往上一頁",
-        "e65757a338": "分頁",
-        "37d60046e3": "開啟 GitHub 合併框",
-        "1a9ea003dc": "無法停用自動合併",
-        "a3318684bc": "無法啟用自動合併",
-        "a5bf86defe": "自動合併已停用",
-        "fed317634c": "自動合併已啟用",
-        "88f478cdef": "合併 PR 失敗",
-        "a161925adc": "PR 已合併",
-        "0506a78337": "這將更新 GitHub 上的 PR。",
-        "995dd6af9b": "開啟 PR 檢查",
-        "8a22eb3f7b": "沒有符合的審查人。",
-        "67755a83a1": "其他人",
-        "3ace2e6bcf": "建議",
-        "0eacf48491": "載入中…",
-        "0b9b04f4b5": "輸入或選擇使用者",
-        "62c7bd789f": "最多請求 15 名審查人",
-        "5d4fd69a6a": "最近活躍於此 PR",
-        "ed1daeb49a": "移除審查人失敗",
-        "837bb901ec": "已移除審查人",
-        "f9191d1714": "已移除審查人",
-        "dc67f69962": "請求審查人失敗",
-        "8f06dbb9e5": "已請求審查",
-        "969e26577c": "最多可請求 15 名審查人",
-        "d00571d9b1": "輸入審查人",
-        "edf4bc4135": "沒有可指派的使用者。",
-        "53e002d895": "議題沒有存放庫 slug。",
-        "7f94eb6395": "指派議題",
-        "bb63046423": "指派給 {{value0}}",
-        "ca63694b4c": "無法更新負責人。",
-        "b36f4bf9de": "沒有標籤。",
-        "5ebff3a0aa": "無",
         "d09bf34db7": "已關閉",
-        "1c893195ac": "更新狀態失敗",
-        "afc68824ff": "未找到任何狀態",
-        "cc13109b5d": "載入狀態",
-        "d45a910c4a": "變更目前為 {{value0}} 的 Linear 狀態",
-        "d8a517ad89": "識別符號",
-        "50387522d7": "沒有分組",
-        "d747aed72f": "看板",
-        "a6f7e93d7f": "清單",
-        "e78ec261ed": "檢視",
-        "727069bee5": "專案",
-        "137e2a8a01": "PR",
-        "18451e99df": "完成",
-        "4b6e40e42c": "全部開放",
-        "bd9965df51": "已報告",
-        "1301d376f1": "已指派",
-        "9cd11ba218": "Jira",
-        "11a828abf8": "GitLab",
-        "acef77f7ca": "GitHub",
         "7698af5263": "我的",
-        "94f0339621": "指派給我",
         "c2268a9982": "全部",
         "37a82eaaf8": "已合併",
-        "e15ba2d2eb": "建立議題",
-        "e178c0a953": "在建立議題之前選擇一個 Jira 專案。",
-        "0f7b0d964a": "在 {{value0}} 中建立一個新議題。",
-        "d7f16d0e32": "選擇團隊",
-        "5301ca0f20": "建立專案",
-        "5af6f0ae5b": "選擇團隊",
-        "2bdefbcac3": "嘗試不同的搜尋查詢。",
-        "25ff84769a": "沒有議題與此 Linear 上下文符合。",
-        "60f68a2ef4": "Linear 議題",
-        "94d900518d": "沒有與所選預設符合的議題。",
-        "f51e254d35": "請嘗試其他搜尋詞或 JQL。",
-        "e224d76876": "MR",
-        "03da966159": "選擇一個專案，以便我們可以向 GitLab 進行身分驗證。",
-        "d591aac6ae": "沒有待辦事項，你全部處理完啦！",
-        "66ae7330f6": "更多操作",
-        "e104fa3d3d": "從議題啟動工作區",
-        "2193a99ec1": "開啟議題所附的工作區",
-        "7deb9e59a5": "更多 PR 操作",
-        "7753652524": "繼續",
-        "e4b29c5bcf": "從 PR 啟動工作區",
-        "67d881244c": "恢復關聯 PR 的工作區",
-        "6430594b18": "作者不詳",
-        "0bfbf62f75": "重試",
-        "31f81cc334": "正在重新整理 GitHub 工作…",
-        "bc46d8204e": "選擇一個專案在 GitHub 中開啟",
-        "d1132848f8": "選擇一個 GitHub 專案在 GitHub 中開啟",
-        "2af3ab5c58": "選擇一個團隊在 Linear 中開啟",
-        "aec5feeb69": "無法建立 Jira 議題。",
-        "7437e340b4": "無法建立議題。",
-        "9e03c17847": "開啟 PR 詳情以檢視目前審查人。",
-        "246bd64aed": "在 Linear 中開啟 {{value0}}",
-        "ff90d0abc7": "從 {{value0}} 啟動工作區",
-        "8d1e17a3ef": "在 GitHub 中開啟 {{value0}}",
-        "4ac8ff2275": "在 Jira 中開啟 {{value0}}",
-        "40eaf2c27c": "詳情",
         "closeAsCompleted": "標記為已完成並關閉",
         "closeAsNotPlanned": "標記為不計畫處理並關閉",
         "closeAsDuplicate": "標記為重複議題並關閉",
@@ -5839,77 +5481,10 @@
         "searchIssues": "搜尋議題",
         "useIssueNumber": "使用議題 #{{value0}}",
         "noMatchingIssuesLoaded": "沒有載入到符合的議題。",
-        "editReviewersWithCurrent": "編輯審查人：{{value0}}",
-        "linearEmptyAttributeFilter": "沒有符合所選篩選條件的議題。請清除篩選條件或嘗試其他條件。",
-        "linearEmptyUnfilteredScope": "此工作區範圍內沒有議題。請嘗試搜尋或調整團隊。",
-        "linearFetchMore": "載入更多",
-        "jiraSortAscending": "遞增",
-        "jiraSortDescending": "遞減",
-        "jiraColumnsPicker": "欄",
-        "jiraColumnParent": "上層",
-        "jiraColumnSprint": "衝刺",
-        "jiraColumnStoryPoints": "點數",
-        "jiraColumnOriginalEstimate": "預估",
-        "jiraColumnRemainingEstimate": "剩餘",
-        "jiraSortBy": "排序方式",
-        "jiraToggleSortDirection": "按{{value0}}排序",
-        "75a38d7df8": "GitHub 資料暫時無法使用。其 API 可能已當機、受到速率限制或無法連線。請稍後重試。",
-        "noGithubSourceDetected": "未偵測到 GitHub 來源：",
-        "noGithubSourceDetectedHint": "它可能沒有 GitHub 遠端存放庫，或來源無法解析。",
-        "jiraLinkSourceUnavailable": "無法關聯此 Jira 議題。請重新連線 Jira 或選擇符合的網站，然後重試。",
-        "loadPageUnreachable": "第 {{value0}} 頁超出了 GitHub 搜尋可回傳的範圍。",
-        "loadPageFailed": "無法從 GitHub 載入第 {{value0}} 頁。",
-        "loadPageNoMoreResults": "第 {{value0}} 頁沒有更多結果。",
-        "linearHasWorktreeLoadFailed": "無法載入關聯到 Karas 工作區的 Linear 議題。",
-        "linearHasWorktreePartialLoadFailed": "部分關聯到 Karas 工作區的 Linear 議題無法載入。請重新整理後重試。",
-        "linearHasWorktreeSearchPlaceholder": "篩選關聯到 Karas 工作區的議題...",
-        "linearModeHasWorktree": "有工作區",
-        "linearModeHasWorktreeTooltip": "已關聯 Karas 工作區的 Linear 工單",
-        "linearEmptyHasWorktree": "還沒有關聯到 Karas 工作區的 Linear 工單。從 Linear 議題開始工作後會顯示在這裡。",
-        "linearDueDate": "{{date}} 截止",
-        "linearOverdue": "已逾期 · {{date}}",
-        "linearOpenAttachedWorkspace": "開啟關聯到 {{value0}} 的工作區",
-        "linearWorktreesColumn": "工作區",
-        "jiraBoardEmptyColumn": "沒有議題",
         "backToPullRequests": "PR",
-        "backToGitHubList": "GitHub 清單",
-        "noGitHubRepositoryContext": "此議題沒有可用的 GitHub 存放庫上下文。",
-        "filingInTarget": "將在 {{target}} 中建立",
-        "filingInThisRepository": "將在此存放庫中建立",
-        "shortcutToSubmit": "按 {{shortcut}} 送出。",
-        "projectsFailedToLoad_other": "{{count}} 個專案中有 {{failed}} 個載入失敗",
-        "draftPullRequestNumber": "草稿 PR #{{number}}",
-        "pullRequestNumber": "PR #{{number}}",
-        "issueNumber": "議題 #{{number}}",
-        "loadGitHubWorkFailed": "無法載入 GitHub 工作項目。",
-        "gitlabViewIssues": "議題",
-        "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "所有人",
         "gitlabInvolvementReviewing": "審閱中",
-        "gitlabViewTodos": "我的待辦事項",
-        "startWorkspaceFromMr": "從 MR {{number}} 啟動工作區",
-        "startWorkspaceFromIssue": "從議題 {{number}} 啟動工作區",
-        "shownCount_other": "已顯示 {{count}} 項",
-        "linearProjectPlaceholder": "專案",
-        "labelCount_other": "{{count}} 個標籤",
-        "memberCount_other": "{{count}} 位成員",
-        "groupUnassigned": "未指派",
-        "linearProjectContext": "專案：{{name}}",
-        "linearViewContext": "檢視：{{name}}",
-        "changedFileCount_other": "{{count}} 個檔案",
-        "resumeRestoration": {
-          "linearProjectNotFound": "找不到已儲存的 Linear 專案。",
-          "linearProjectRestoreFailed": "無法還原已儲存的 Linear 專案。",
-          "linearViewNotFound": "找不到已儲存的 Linear 檢視。",
-          "linearViewRestoreFailed": "無法還原已儲存的 Linear 檢視。"
-        },
-        "projectsFailedToLoad_one": "{{count}} 個專案中有 {{failed}} 個載入失敗",
-        "labelCount_one": "{{count}} 個標籤",
-        "memberCount_one": "{{count}} 位成員",
-        "changedFileCount_one": "{{count}} 個檔案",
-        "shownCount_one": "已顯示 {{count}} 項",
-        "gitlabSearchIssues": "搜尋 GitLab 議題或 #123",
-        "gitlabSearchMrs": "搜尋 GitLab 合併請求"
+        "resumeRestoration": {}
       },
       "Terminal": {
         "73768427cf": "關閉",
@@ -6380,68 +5955,15 @@
         "project": {
           "view": {
             "surfaces": {
-              "8bbecb2510": "無",
-              "e1fa97d21d": "選擇一個專案以檢視其概述。",
-              "1748d3b9af": "標籤",
-              "65bda65159": "成員",
-              "c5f79616c3": "團隊",
-              "25a2196732": "目標",
-              "3fb6473111": "開始",
-              "111bef9aa8": "負責人",
-              "3be47aed6f": "優先順序",
-              "f5ef24cf46": "健康",
-              "9ddb58edbd": "狀態",
-              "0a6a5a7dd6": "最新更新",
-              "c8db98b73b": "資源",
-              "bb1405eff8": "里程碑",
-              "5d99315fb8": "規劃",
-              "563501f191": "進度",
-              "bb5664d456": "無專案描述。",
-              "7b147907dc": "Linear",
-              "a9785c7158": "重新整理",
-              "ee3d2caabd": "議題",
-              "5f79bc76b0": "返回專案",
-              "aac9a4afc6": "在 Linear 中開啟",
-              "7616c986c6": "開啟 {{value0}} 議題",
-              "openInLinear": "在 Linear 中開啟 {{value0}}",
-              "93e1f6bfca": "載入中",
-              "linearLoginUnreadable": "無法讀取已儲存的 Linear 登入資訊。請在「設定」中重新連結。",
-              "f2cc1e0ff6": "Linear / 專案",
-              "906b5e4cb8": "Linear / 專案 / {{value0}}",
-              "85607ff793": "專案",
-              "20b9d09b7d": "未知",
-              "f059181bd9": "私人的",
-              "27d91cb1a6": "共用",
-              "9f0f51fd9e": "在 Linear 中建立或儲存檢視，然後重新整理。",
-              "f4c79cff5f": "檢視下面的工作區錯誤，然後重新整理。",
-              "ef90b21366": "未找到任何檢視",
-              "c0a50f96a4": "無法載入檢視",
-              "30402d2c6e": "嘗試搜尋或重新整理。",
-              "a2f31c4cd6": "未找到 Linear 專案",
-              "c9b6e9f90d": "無法載入 Linear 專案",
               "scopedIssueCount_other": "範圍內有 {{count}} 個議題",
-              "backlog": "待辦清單",
               "scopedIssueCount_one": "範圍內有 {{count}} 個議題"
             }
           }
         },
         "scope": {
           "selector": {
-            "91c8871dad": "新增團隊存取權限",
-            "7783361266": "所有團隊",
-            "e1ae6bebb0": "團隊",
-            "a14ce4df2b": "所有工作區",
-            "05baa5ae90": "工作區",
-            "89f6580dbf": "搜尋團隊...",
-            "b3488fad3c": "未擷取到任何團隊。存取權限可能取決於金鑰範圍、私有團隊成員資格、團隊是否已封存、權限或擷取失敗。",
-            "405b33c378": "已擷取的團隊皆不符合你的搜尋條件。",
             "teamCount_other": "{{count}} 個團隊",
             "teamCount_one": "{{count}} 個團隊"
-          }
-        },
-        "priority": {
-          "icon": {
-            "priorityValue": "優先順序：{{label}}"
           }
         }
       },
@@ -9171,26 +8693,6 @@
           "updateFirstStopped": "更新未完成。",
           "updateFirstTextKept": "下次傳送回饋時，你輸入的內容仍會保留。"
         },
-        "SidebarFilter": {
-          "e3b3898218": "新增專案",
-          "92a23e6d07": "重設篩選條件",
-          "81ded53722": "SSH",
-          "b9e8802e73": "沒有符合的專案",
-          "779b7ba05d": "清除",
-          "139877b384": "選擇全部",
-          "5f7085a077": "專案",
-          "e5cb32a898": "隱藏預設分支",
-          "638a2d221d": "隱藏休眠項",
-          "f506a1262a": "篩選工作區",
-          "75405270ed": "編輯篩選條件（{{value0}} 個已啟用）",
-          "489d1c8c9f": "搜尋專案...",
-          "ee240a39eb": "編輯篩選條件",
-          "automationCreated": "隱藏自動化建立的工作區",
-          "cliCreated": "隱藏透過 CLI 建立的工作區",
-          "detachedHead": "隱藏分離 HEAD",
-          "keepDefaultBranch": "預設分支除外",
-          "keepDefaultBranchAria": "隱藏休眠工作區時仍顯示預設分支"
-        },
         "SidebarHeader": {
           "92154beb7e": "新工作區",
           "addProject": "新增專案",
@@ -9202,12 +8704,11 @@
           "0c3395fd32": "搜尋工作樹和瀏覽器分頁",
           "c86d83b5c3": "新功能",
           "1b5c41caee": "Karas Mobile",
-          "f323383e9a": "自動化",
+          "f323383e9a": "觸發器",
           "e7ad3c540d": "開啟 Jira 任務",
           "c39ab10000": "開啟 Linear 任務",
           "196c1b5362": "開啟 GitLab 任務",
           "0ccba862b8": "開啟 GitHub 任務",
-          "fee535205b": "任務",
           "d599269755": "從側邊欄隱藏",
           "artifacts": "成品",
           "skills": "技能"
@@ -9238,11 +8739,7 @@
           "f8a2c91d4e": "里程碑",
           "b7e4d2a19c": "入門引導"
         },
-        "SidebarToolbar": {
-          "87d0064026": "工作區看板已移到底部列",
-          "a30e34eb5c": "關閉工作區看板",
-          "49f62c5665": "工作區看板"
-        },
+        "SidebarToolbar": {},
         "SidebarWorkspaceFilterSection": {
           "c3fa13dc2e": "隱藏預設分支",
           "ed1611b65b": "隱藏休眠項",
@@ -9319,46 +8816,6 @@
         "SshTargetRow": {
           "4677394048": "正在連線…",
           "75ad429b5d": "連線"
-        },
-        "WorkspaceKanbanCard": {
-          "cefae8983e": "已固定"
-        },
-        "WorkspaceKanbanDrawerHeader": {
-          "f369f5c5a3": "關閉",
-          "e1a34450fc": "按狀態組織工作區並開啟工作區卡。",
-          "c6a77ab0f4": "工作區看板",
-          "selectedCount_other": "已選取 {{count}} 項",
-          "selectedCount_one": "已選取 {{count}} 項"
-        },
-        "WorkspaceKanbanPinDropTarget": {
-          "c30151c5ee": "拖放到此處即可固定，無需變更狀態。",
-          "8fae2d0862": "已固定"
-        },
-        "WorkspaceKanbanSettingsMenu": {
-          "79eb990aa4": "新增狀態",
-          "054cb50df7": "刪除 {{value0}}",
-          "b45b350eb0": "向左移動 {{value0}}",
-          "moveStatusRight": "向右移動 {{value0}}",
-          "8ce44af9a8": "重新命名 {{value0}}",
-          "395e541d5d": "狀態",
-          "34f03eb0de": "看板設定",
-          "26cbc92150": "工作區看板設定",
-          "87d24a0c2f": "同步看板和議題狀態",
-          "4c2eaa78cc": "移動已關聯的工作區時，如果存在符合的工作流程狀態，將更新其 Linear 議題狀態。"
-        },
-        "WorkspaceKanbanStatusLane": {
-          "8ad104642b": "空的",
-          "3611d1ae7f": "調整工作區看板欄寬",
-          "2df01a03ff": "沒有符合項",
-          "newWorkspaceIn": "在 {{status}} 中建立工作區"
-        },
-        "WorkspaceStatusAppearancePopover": {
-          "514be2f569": "將 {{value0}} 顏色設定為 {{value1}}",
-          "setStatusIcon": "將 {{value0}} 圖示設定為 {{value1}}",
-          "8be427206b": "圖示",
-          "2ac106f6b2": "顏色",
-          "74b1413279": "外觀",
-          "ccbd1e2c69": "自訂 {{value0}} 外觀"
         },
         "WorktreeCard": {
           "a88c92d0e3": "{{value0}}/{{value1}} 已存在。",
@@ -9741,36 +9198,7 @@
           "windowsDriveOnWslHost": "Windows 磁碟機上的資料夾保留在此電腦上，而不在 {{value0}} 中。",
           "windowsDriveOnWslHostDescription": "在 Windows 磁碟機上，WSL 中的 Git 速度很慢。請將主機切換到此電腦以新增它，或從 \\\\wsl.localhost\\{{value0}} 拖放資料夾。"
         },
-        "workspace": {
-          "status": {
-            "cb387159f6": "進行中",
-            "6c1efa2cf8": "審查中",
-            "6b8285b8dd": "完成",
-            "93ac840dcb": "已阻塞",
-            "2c19d1db33": "播放",
-            "111db162bf": "已暫停",
-            "642da473f2": "警報",
-            "6380517b10": "標記",
-            "251c817bdd": "計時器",
-            "409528031f": "審查",
-            "5f9ca31a84": "等待中",
-            "821d156f54": "虛線",
-            "226d1e7773": "進度",
-            "a702bc08d4": "圓點",
-            "b4a7101fe1": "圓形",
-            "1a9383112b": "Conductor 進度",
-            "caebe3c10f": "Conductor 審查",
-            "895f381714": "Conductor 完成",
-            "caabd5ca85": "鋅灰",
-            "7adb43ecf0": "玫瑰",
-            "ddf25b6262": "翡翠",
-            "7cebab6d4a": "琥珀",
-            "1b81da243a": "紫羅蘭",
-            "6437a8c253": "天藍",
-            "fc3b92756c": "藍色",
-            "52e3c6e2a4": "中性"
-          }
-        },
+        "workspace": {},
         "worktree": {
           "card": {
             "compact": {
@@ -9868,20 +9296,6 @@
         "FolderWorkspaceComposerDialog": {
           "title": "建立資料夾工作區",
           "create": "建立工作區"
-        },
-        "WorkspaceKanbanDrawer": {
-          "1975a4e480": "任務狀態同步失敗",
-          "e02b0d92ff": "任務狀態同步已跳過",
-          "c1d2e3f4a5": "無法讀取 Linear 議題 {{value0}}。",
-          "d2e3f4a5b6": "沒有與 {{value0}} 符合的 Linear 工作流程狀態。",
-          "e3f4a5b6c7": "有多個 Linear 工作流程狀態與 {{value0}} 符合。",
-          "f4a5b6c7d8": "無法更新 Linear 議題 {{value0}}。",
-          "a5b6c7d8e9": "無法同步 Linear 議題 {{value0}}。",
-          "b6c7d8e9f0": "無法完成任務狀態同步。",
-          "f0a1b2c3d4": "已略過 Linear 議題 {{value0}}：此工作區位於多台主機上。",
-          "c7d8e9f0a1": "已更新 {{value0}} 個",
-          "d8e9f0a1b2": "已跳過 {{value0}} 個",
-          "e9f0a1b2c3": "失敗 {{value0}} 個"
         },
         "WorktreeParentPickerPopover": {
           "failedSetParent": "無法設定父工作樹",
@@ -10016,15 +9430,6 @@
           "attachImages": "附加",
           "preparing": "正在準備附件…",
           "removeImage": "移除 {{fileName}}"
-        },
-        "WorkspaceKanbanSearchField": {
-          "bdb753c78d": "沒有符合的工作區",
-          "c0cd6bdf6c": "搜尋工作區",
-          "3b7ea51793": "清除搜尋",
-          "7f1c2e94a5": "搜尋文字過長 — 看板未被篩選",
-          "9a4d0f6b21": "過長",
-          "workspacesMatch_other": "{{count}} 個工作區中有 {{matchCount}} 個符合",
-          "workspacesMatch_one": "{{count}} 個工作區中有 {{matchCount}} 個符合"
         },
         "WorktreeCardSshHostControl": {
           "connectFailed": "SSH 連線失敗",
@@ -10239,9 +9644,6 @@
         "folderWorkspaceComposer": {
           "defaultWorkspaceName": "{{name}} 工作區"
         },
-        "workspaceKanbanStatus": {
-          "defaultLabel": "狀態 {{number}}"
-        },
         "worktreeCardModel": {
           "sparsePreviewMore_other": "{{preview}}，另有 {{count}} 個",
           "sparsePreviewMore_one": "{{preview}}，另有 {{count}} 個"
@@ -10268,15 +9670,6 @@
           "localLinux": "本機 Linux",
           "thisComputer": "這台電腦",
           "host": "主機"
-        },
-        "workspaceBoardStatus": {
-          "todo": "待處理",
-          "inProgress": "進行中",
-          "inReview": "審查中",
-          "done": "已完成"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "在「{{status}}」中新增工作區"
         },
         "AddProjectMenu": {
           "changeProjectHost": "專案主機：{{host}}",
@@ -10305,6 +9698,12 @@
           "environment": "無法啟動命名代理程式",
           "emptyName": "代理程式未傳回可用的名稱",
           "unknown": "命名代理程式發生錯誤"
+        },
+        "workspaceStatus": {
+          "todo": "待處理",
+          "inProgress": "進行中",
+          "inReview": "審查中",
+          "done": "已完成"
         }
       },
       "shared": {
@@ -10618,7 +10017,6 @@
             "title": "也在原來的清單中顯示已固定的工作樹",
             "description": "已固定的工作樹會保留在「已固定」中，同時也顯示在全部、專案、狀態和 PR 中。"
           },
-          "e0f9902e18": "顯示任務按鈕",
           "7e958ee950": "顯示 Git 忽略的檔案",
           "173edfb768": "使用者介面縮放",
           "907888cd09": "應用程式圖示",
@@ -11175,8 +10573,8 @@
           "dc26974909": "按一下滑鼠中鍵從所選內容貼上"
         },
         "IntegrationsPane": {
-          "3ba07f933b": "連線至議題追蹤器，讓 Karas 能瀏覽任務，並使用關聯的上下文啟動工作區。",
-          "70e885705b": "任務供應商",
+          "3ba07f933b": "連接 Linear 或 Jira，搜尋議題並連結至工作區。",
+          "70e885705b": "議題追蹤",
           "1683acbac4": "連線 Karas 可用於 PR、合併要求、檢查和審查狀態的原始碼主機。",
           "298c65ecac": "審查供應商"
         },
@@ -11843,7 +11241,7 @@
           "7210ac09c4": "針對代理程式活動和終端機事件的原生桌面通知。",
           "9907545fa3": "通知",
           "d0b7021d64": "選擇和編輯行為。",
-          "6d1a27e193": "主題、縮放、應用程式和終端機外觀、側邊欄和狀態列。",
+          "6d1a27e193": "Language, theme, fonts, window material, sidebars, and status bar.",
           "2b4474780a": "外觀",
           "3d9adfe6a5": "全域終端機、瀏覽器和 Markdown 分頁。",
           "01f9d36292": "設定 Karas 和程式開發代理程式的手機模擬器支援。",
@@ -11878,11 +11276,9 @@
           "devDescription": "僅供開發時測試各種 UI 狀態的工具。",
           "linearTitle": "Linear",
           "linearDescription": "Linear 在 Karas 中的工作方式、設定清單、代理程式技能和提示詞範例。",
-          "tasksDescription": "連線供應商、安裝 Linear 技能並選擇要在任務中顯示的內容。",
           "remoteServersDescription": "在另一臺電腦上執行 Karas，並在這裡操作。",
           "noSettingsFoundForQuery": "找不到符合「{{value0}}」的設定",
           "045db77e21": "SSH 遠端主機",
-          "c0900fa64a": "任務來源",
           "129ae9859c": "手機模擬器",
           "022effa46f": "遠端 Karas 伺服器",
           "d09b9d8f00": "Git 和原始碼控制",
@@ -12111,36 +11507,6 @@
           "bc9854a353": "我的伺服器",
           "8349b7b4fa": "身分檔案",
           "92ea40234c": "儲存變更"
-        },
-        "TasksPane": {
-          "6b23a34f6d": "Jira",
-          "09ae2d7c51": "Linear",
-          "7c5d7fdc20": "GitLab",
-          "e14063e727": "GitHub",
-          "connectProviderTitle": "連線 {{provider}}",
-          "connectCodeHostDescription": "在整合中安裝並驗證 CLI，以便 Karas 載入議題。",
-          "connectionCheckUnavailable": "Karas 無法檢查此連線。請重試，或開啟「整合」檢視設定詳情。",
-          "retryConnection": "重試",
-          "openIntegrations": "整合",
-          "connectInIntegrations": "開啟整合",
-          "connectJiraTitle": "連線 Jira",
-          "connectJiraDescription": "使用 API 權杖或 PAT 新增 Jira Cloud 網站或自行架設的執行個體。",
-          "manageJira": "管理金鑰",
-          "addJira": "新增 Jira 存取權限",
-          "githubDescription": "瀏覽 GitHub 議題並從中啟動工作區。",
-          "gitlabDescription": "瀏覽 GitLab 議題並從中啟動工作區。",
-          "linearDescription": "連線 Linear、安裝代理程式技能並將其顯示在任務中。",
-          "jiraDescription": "連線 Jira Cloud 或自行架設的 Jira 並將其顯示在任務中。",
-          "setupTitle": "任務管理設定",
-          "setupDescription": "在一處完成每個供應商的連線和顯示設定。Linear 還需要代理程式技能，以便程式開發代理程式讀取和更新議題。必須至少保留一個可見供應商。",
-          "incompleteBannerTitle": "部分可見供應商仍需設定",
-          "incompleteBannerBody": "隱藏不使用的供應商，或展開卡片並完成其中的步驟。",
-          "providersDescription": "每張卡片都會引導你完成連線、任務顯示設定；Linear 還包括技能設定。",
-          "integrationsHint": "所有供應商的憑證也可在此管理：",
-          "integrationsLink": "整合",
-          "skillHint": "。連線 Linear 後，可在「設定 → Linear」中檢視使用範例。",
-          "incompleteBannerBodyWithLinear": "隱藏不使用的供應商，或展開卡片並完成其中的步驟。Linear 需要 API 存取權限、代理程式技能以及在任務中顯示。",
-          "30255b39dc": "任務提供者"
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "不透明度套用於目前非作用中的窗格。",
@@ -12673,8 +12039,6 @@
             "ae13a0d340": "在左側邊欄頂部顯示「自動化」按鈕。",
             "6b846424cc": "Linear",
             "2ee4810f38": "GitHub",
-            "0d5a74b606": "任務",
-            "9a248333c7": "在左側邊欄頂部顯示「任務」按鈕。",
             "36e006efc1": "應用程式",
             "bed343b03e": "標題列",
             "c1bca1885a": "檔案瀏覽器",
@@ -12822,7 +12186,6 @@
             "20b33a61c8": "遠端主機",
             "40c10c4deb": "Codex 用量",
             "19aa904233": "應用程式圖示",
-            "9bc701a4d1": "顯示任務按鈕",
             "c29089716e": "Kimi 用量",
             "96e32c1118": "MiniMax 用量",
             "e8d2710689": "Muse 用量",
@@ -13948,26 +13311,6 @@
             "893c8717f2": "從 SSH 設定檔匯入",
             "50416e3809": "測試連線",
             "004ef87a84": "新增 SSH 目標"
-          }
-        },
-        "tasks": {
-          "search": {
-            "58cda6f9c0": "隱藏",
-            "44083ae418": "展示",
-            "604d8e4089": "Atlassian",
-            "5430396e11": "Jira",
-            "412ec3c702": "Linear",
-            "11f001cdd4": "GitLab",
-            "c10ac2125e": "GitHub",
-            "3d81c26d78": "來源",
-            "cf0e3e0c2f": "提供者",
-            "2ec54bee51": "任務",
-            "providersDescription": "連線至任務提供者、安裝 Linear 代理程式技能，並選擇要在「任務」中顯示的內容。",
-            "setup": "設定",
-            "apiKey": "API 金鑰",
-            "skill": "技能",
-            "connect": "連線",
-            "12d2fdff3c": "任務提供者"
           }
         },
         "terminal": {
@@ -15180,16 +14523,14 @@
           "addAccess": "新增存取權限",
           "setupSkillTitle": "2. 安裝代理程式技能",
           "setupSkillBody": "代理程式會使用 /karas-linear 分類議題、張貼更新，並連結 PR 或合併要求。",
-          "setupVisibleTitle": "3. 在任務中顯示 Linear",
-          "setupVisibleBody": "在任務來源選擇器和側邊欄捷徑中保留 Linear。",
           "setupTitle": "設定清單",
-          "setupBody": "完整的任務與代理程式流程需要完成全部三個步驟。首次設定也可在任務來源中進行。",
+          "setupBody": "Connect Linear and install the skill to let agents update linked issues.",
           "setupReady": "全部就緒",
           "setupProgress": "已完成 {{done}}/{{total}}",
           "notesTitle": "使用須知",
           "notesIntro": "連線 Linear 並安裝技能後的一些快速提示。",
           "noteLinkedTitle": "從 Linear 議題開始",
-          "noteLinkedBody": "從任務建立的工作樹會將議題保留為關聯上下文，因此議題操作最順暢。",
+          "noteLinkedBody": "Link a Linear issue to the workspace so agents can use it as context.",
           "noteSlashTitle": "提及 /karas-linear",
           "noteSlashBody": "在聊天中使用 /karas-linear（或用自然語言提出請求），代理程式會在該輪載入此技能。",
           "noteKeysTitle": "金鑰按執行環境儲存",
@@ -15197,44 +14538,7 @@
           "noteVisibilityTitle": "隱藏不等於中斷連線",
           "noteVisibilityBody": "在任務來源中隱藏 Linear 只會將其從選擇器中移除，不會刪除金鑰或技能。",
           "setupChecking": "檢查中…",
-          "setupUnverified": "無法驗證",
-          "c5cd02806b": "任務來源"
-        },
-        "TaskSourceLinearSetup": {
-          "connectTitle": "連線 Linear",
-          "connectDescription": "新增個人 API 金鑰，讓 Karas 能夠瀏覽議題並使用議題上下文開啟工作區。",
-          "manageAccess": "管理金鑰",
-          "addAccess": "新增 Linear 存取權限",
-          "connectedHint": "工作區和金鑰儲存在目前執行環境中。你可以隨時新增更多存取權限。",
-          "recheck": "重新檢查連線",
-          "skillTitle": "安裝 Linear 代理程式技能",
-          "skillDescription": "讓代理程式使用 /karas-linear 讀取議題、發布更新、變更狀態並附加 PR 或合併要求。",
-          "skillBlocked": "請先連線 Linear，然後為代理程式安裝技能。",
-          "skillPanelTitle": "Linear 技能",
-          "showDescription": "在任務來源選擇器和側邊欄捷徑中顯示 Linear。"
-        },
-        "TaskSourceProviderCard": {
-          "statusChecking": "檢查中…",
-          "statusReady": "已就緒",
-          "statusConnectRequired": "需要連線",
-          "statusSkillRequired": "需要技能",
-          "statusUnavailable": "狀態不可用",
-          "statusIncomplete": "需要設定",
-          "collapseSetup": "收合 {{provider}} 設定步驟",
-          "expandSetup": "顯示 {{provider}} 設定步驟",
-          "statusUnverified": "無法驗證",
-          "d2d9e9707b": "已從任務中隱藏"
-        },
-        "TaskSourceShowInTasksStep": {
-          "shown": "已顯示",
-          "show": "顯示",
-          "hide": "隱藏",
-          "hideProviderAction": "從任務中隱藏 {{provider}}",
-          "showProviderAction": "在任務中顯示 {{provider}}",
-          "lastProviderAction": "{{provider}} 已顯示在任務中。必須至少保留一個可見供應商。",
-          "lastProviderHint": "任務中必須至少保留一個可見供應商。",
-          "description": "在任務來源選擇器和側邊欄捷徑中顯示此供應商。",
-          "8f0bb9edf3": "在任務中顯示"
+          "setupUnverified": "無法驗證"
         },
         "RuntimeHostAccessForm": {
           "namePlaceholder": "Linux 工作站",
@@ -15381,8 +14685,8 @@
           "mdmManaged": "你的組織要求在此裝置上登入。"
         },
         "automations": {
-          "showButtonDescription": "在側邊欄顯示自動化捷徑。",
-          "howItWorksTitle": "自動化如何運作",
+          "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
+          "howItWorksTitle": "How Triggers work",
           "howItWorksDescription": "只需設定一次代理程式工作的排程，Karas 就會建立每次執行並將結果集中儲存。",
           "defineStepTitle": "描述工作",
           "defineStepDescription": "選擇專案、代理程式、提示詞和排程。",
@@ -15391,14 +14695,14 @@
           "reviewStepTitle": "查看結果",
           "reviewStepDescription": "檢查最近的執行並在需要時繼續工作。",
           "openAutomationsDescription": "建立排程並檢查最近的執行。",
-          "title": "自動化",
-          "description": "安排代理程式工作並選擇自動化是否顯示在側邊欄中。",
+          "title": "觸發器",
+          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
           "keywordAutomations": "自動化",
           "keywordSchedule": "排程",
           "keywordAgent": "代理程式",
           "keywordRuns": "執行",
-          "d92f253d2d": "顯示自動化按鈕",
-          "9cb6e73d53": "開啟自動化"
+          "d92f253d2d": "Show Triggers button",
+          "9cb6e73d53": "Open Triggers"
         },
         "AgentAwakeSetting": {
           "on": "開啟",
@@ -15466,7 +14770,7 @@
           "keywordLink": "連結",
           "keywordUnlisted": "未公開列出",
           "keywordRevoke": "撤銷",
-          "ca754fefa1": "分享技能",
+          "ca754fefa1": "技能",
           "57e360b791": "在「技能」中管理",
           "c07ba8ab0b": "開啟技能"
         },
@@ -19173,14 +18477,6 @@
             "d1a7f15876": "使用 AI 產生提交訊息",
             "cd8a3a39d7": "領先 3 個提交"
           },
-          "TasksAnimatedVisual": {
-            "b68c92fbdc": "啟動工作區",
-            "4331c4d0f8": "開啟",
-            "b13375617e": "工作樹選擇器截斷名稱",
-            "fe47c9c9e8": "工作區準備就緒",
-            "61ffda7601": "建立工作區",
-            "readingIssue": "正在讀取議題 #{{number}}…"
-          },
           "WorkbenchAnimatedVisual": {
             "633a91e358": "思考中…",
             "932c4b3a97": ">",
@@ -20623,16 +19919,6 @@
               "step": {
                 "copy": {
                   "workspace": {
-                    "board": {
-                      "plan": {
-                        "title": "在看板上規劃工作",
-                        "body": "想依狀態查看工作區，而非依專案分類時，可使用看板。"
-                      },
-                      "lanes": {
-                        "title": "在泳道間推進工作",
-                        "body": "依工作區的狀態變化，將其拖曳至對應的泳道。"
-                      }
-                    },
                     "creation": {
                       "project": {
                         "title": "選擇專案",
@@ -20678,20 +19964,6 @@
                         "action": "開啟 Chrome Web Store",
                         "secondaryAction": "知道了"
                       }
-                    }
-                  },
-                  "tasks": {
-                    "source": {
-                      "title": "選擇工作來源",
-                      "body": "不必切換頁面，即可切換已連線的服務供應商與專案篩選條件。"
-                    },
-                    "filter": {
-                      "title": "篩選所需的工作",
-                      "body": "使用預設篩選條件與搜尋，縮小議題、審查、合併請求或任務的範圍。"
-                    },
-                    "start": {
-                      "title": "從工作項目開始",
-                      "body": "在任務、議題、審查或合併請求上選擇「開始」或「開啟」，將相關上下文帶入工作區。"
                     }
                   },
                   "floating": {
@@ -21900,83 +21172,26 @@
         "project": {
           "source": {
             "combobox": {
-              "noProjects": "沒有專案",
-              "allProjects": "所有專案",
-              "searchProjects": "搜尋專案...",
-              "noMatches": "沒有符合搜尋的專案。",
-              "chooseSource": "選擇任務來源",
               "hostCount_other": "{{count}} 台主機",
               "hostCount": "{{value0}} 台主機",
               "hostCount_one": "{{count}} 台主機"
             }
           }
-        },
-        "page": {
-          "hooks": {
-            "use": {
-              "task": {
-                "page": {
-                  "jira": {
-                    "create": {
-                      "dialog": {
-                        "jiraRequiredFieldsLoadFailed": "無法載入 Jira 必填欄位。"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
         }
       },
-      "taskPageEmptyState": {
-        "noProjectSourcesTitle": "未選擇專案來源",
-        "noProjectSourcesDescription": "請至少選擇一個專案來源，讓 Karas 知道要從哪個主機/帳戶取得任務。",
-        "noMatchingGitHubWorkTitle": "沒有符合的 GitHub 工作",
-        "changeQueryDescription": "變更查詢或清除它。",
-        "noGitLabIssuesTitle": "沒有 GitLab 議題",
-        "noGitLabIssuesDescription": "沒有 GitLab 議題符合此篩選器。",
-        "noGitLabMrsTitle": "沒有 GitLab 合併請求",
-        "noGitLabMrsDescription": "沒有 GitLab MR 符合此篩選器。",
-        "noGitLabWorkTitle": "沒有 GitLab 工作",
-        "noGitLabWorkDescription": "沒有 GitLab 工作符合此篩選器。"
-      },
       "taskSourceContextSummary": {
-        "sourceUnavailable": "{{value0}} 來源不可用：{{value1}}",
-        "someSourceHostsUnavailable": "部分 {{value0}} 來源主機不可用：{{value1}}",
-        "reconnectOrUpdateTitle": "重新連線或更新 {{value0}} 以載入此來源。",
         "providerSourceTitle": "{{provider}} 來源",
         "hostTitle": "主機：{{hosts}}",
         "accountTitle": "帳戶：{{accounts}}",
         "sourceTitle": "來源：{{source}}",
         "sourceHostCount_other": "{{count}} 台來源主機",
-        "noHost": "無主機",
         "projectCount_other": "{{count}} 個專案",
-        "selectedProject": "所選專案",
         "selectedProjectCount_other": "已選取 {{count}} 個專案",
-        "currentAccount": "目前帳戶",
-        "statusCheckingCapabilities": "正在檢查伺服器功能",
-        "statusServerUpdateForTaskSources": "工作來源需要更新伺服器",
-        "statusProviderAuthNeeded": "需要供應商驗證",
-        "statusSourceToolUnavailable": "來源工具無法使用",
-        "statusProviderUnsupported": "此主機不支援該供應商",
-        "statusServerUpdateNeeded": "需要更新伺服器",
         "unavailableCount_other": "{{count}} 項無法使用",
-        "statusConnected": "已連線",
-        "statusAuthNeeded": "需要驗證",
-        "statusConnecting": "正在連線",
-        "statusConnectionIssue": "連線問題",
-        "statusDisconnected": "已中斷連線",
-        "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "可用性：{{hosts}}",
-        "statusProvisioning": "佈建中",
-        "statusSuspended": "已暫停",
-        "statusWaking": "喚醒中",
         "projectCount_one": "{{count}} 個專案",
         "selectedProjectCount_one": "已選取 {{count}} 個專案",
         "sourceHostCount_one": "{{count}} 台來源主機",
-        "unavailableCount_one": "{{count}} 項無法使用",
-        "statusAsleep": "休眠中"
+        "unavailableCount_one": "{{count}} 項無法使用"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "連按兩下 {{value0}}"
@@ -21997,35 +21212,6 @@
             }
           }
         }
-      },
-      "linear-issue-attribute-filter-dropdowns": {
-        "removeFilter": "移除 {{value0}} 篩選器",
-        "teamRequired": "選擇一個團隊以載入此工作區的狀態、負責人和標籤。",
-        "allWorkspacesTitle": "選擇一個工作區",
-        "allWorkspacesBody": "狀態、負責人和標籤篩選器使用單一 Linear 工作區的 ID。請選擇一個工作區以依這些屬性進行篩選。",
-        "clearAll": "清除所有篩選器",
-        "partialCoverage": "部分",
-        "partialCoverageTitle": "部分團隊可能未納入此篩選條件。開啟「篩選器」查看詳情。"
-      },
-      "linear-issue-attribute-filter-coverage-notice": {
-        "statusPartialTeamCoverage": "已篩選 {{value1}} 個團隊狀態中的 {{value0}} 個；其餘團隊的議題未列入。",
-        "labelsPartialTeamCoverage": "已篩選 {{value1}} 個團隊標籤中的 {{value0}} 個；其餘團隊的議題未列入。",
-        "statusAtIdLimit": "篩選數量已達上限：{{value0}} 個團隊狀態。超過上限的選取項目未列入。",
-        "labelsAtIdLimit": "篩選數量已達上限：{{value0}} 個團隊標籤。超過上限的選取項目未列入。"
-      },
-      "linear-issue-attribute-filter-sections": {
-        "status": "狀態",
-        "priority": "優先順序",
-        "assignee": "負責人",
-        "labels": "標籤",
-        "countSelected": "已選擇 {{count}} 個",
-        "partialCoverageMarker": "· 部分",
-        "selected": "已選擇",
-        "searchPriority": "篩選優先順序…",
-        "searchStatus": "篩選狀態…",
-        "searchLabels": "篩選標籤…",
-        "searchAssignee": "篩選負責人…",
-        "back": "返回"
       },
       "browser-pane": {
         "markup": {
@@ -22372,23 +21558,6 @@
           }
         }
       },
-      "TaskPageJiraSavedFilters": {
-        "6c381858a1": "已儲存的篩選器",
-        "d14121662d": "尚無已儲存的篩選器。",
-        "af0dd8c528": "編輯 {{value0}}",
-        "bae9bd87bf": "最多可儲存 {{value0}} 個篩選器。",
-        "85506127a5": "儲存目前的篩選器",
-        "7aef259c28": "編輯 Jira 篩選器",
-        "4f0e55d2e5": "儲存 Jira 篩選器",
-        "466c1b12ce": "為此 JQL 查詢命名，以便快速存取。",
-        "e4c2f52972": "名稱",
-        "0ab71bb840": "已有同名的已儲存篩選器。",
-        "42ce360813": "JQL",
-        "7b21c59a26": "刪除篩選器",
-        "a62f9db53d": "取消",
-        "c77189bc0c": "更新篩選器",
-        "19af906d12": "儲存篩選器"
-      },
       "OrcaSignInProgress": {
         "waiting": "等待在瀏覽器中完成登入",
         "copyLink": "複製登入連結",
@@ -22457,27 +21626,6 @@
         "checksNeedAction_one": "{{count}} 項檢查需要處理",
         "checksPending_one": "{{count}} 項檢查待完成",
         "checksPassingOfTotal_one": "{{count}} 項檢查中有 {{passing}} 項通過"
-      },
-      "taskPageJiraBoard": {
-        "changeStatusFailed": "無法變更狀態。"
-      },
-      "jiraIssue": {
-        "loadStatusChangesFailed": "無法載入狀態變更。",
-        "loadCommentsFailed": "無法載入留言。"
-      },
-      "taskPageJiraLinkedIssues": {
-        "someIssuesFailed": "部分連結至工作區的 Jira 議題無法載入。請重新整理後再試一次。"
-      },
-      "taskPageJiraLoadState": {
-        "failedToLoadIssues": "無法載入 Jira 議題。",
-        "authFailed": "Jira 驗證失敗。請在設定中重新連線 Jira 後再試一次。",
-        "accessDenied": "Jira 拒絕存取此次議題搜尋。請檢查專案權限，或嘗試其他 JQL 查詢。",
-        "rateLimited": "此次議題搜尋觸發了 Jira 速率限制。請稍後再試。",
-        "serverError": "載入議題時 Jira 發生伺服器錯誤。請稍後再試。",
-        "jqlFailed": "Jira 無法執行此 JQL 查詢。請檢查語法後再試一次。",
-        "unreachable": "無法連線至 Jira。請檢查連線後再試一次。",
-        "loadFailed": "無法載入 Jira 議題。請稍後再試。",
-        "errorWithCode": "錯誤 {{code}}：{{summary}}"
       },
       "cmdJ": {
         "quickActionUnavailable": {
@@ -22554,14 +21702,6 @@
         "setting-global-off": "已在代理程式設定中關閉資料夾信任，因此代理程式一律會詢問。",
         "keyword-trust": "信任",
         "keyword-hooks": "鉤子"
-      },
-      "task-page": {
-        "checksPill": {
-          "pipelinePassed": "管線已通過",
-          "pipelineFailed": "管線失敗",
-          "pipelinePending": "管線尚未完成",
-          "pipelineUnresolved": "管線結果未定"
-        }
       },
       "NewWorkspaceComposerFooter": {
         "create": "建立"
@@ -22884,7 +22024,7 @@
       "integrations": {
         "capabilities": {
           "startWorkspaceFromIssue": "從任何 GitHub 議題或 PR 建立工作區，並預先填入標題與上下文",
-          "browseIssues": "在「任務」檢視中瀏覽 GitHub 議題與 PR，無須離開 Karas",
+          "browseIssues": "Search GitHub issues and pull requests in Karas",
           "reviewStatus": "查看每個工作樹的議題狀態、審查狀態與 CI 檢查",
           "managePullRequests": "不離開 Karas，即可閱讀、留言與合併 PR"
         }
@@ -22943,17 +22083,6 @@
         "agentMessage": "找到了。重試計時器沒有被模擬。",
         "cliReady": "{{agent}} CLI 已就緒。"
       }
-    },
-    "jiraIssueAssigneeField": {
-      "label": "負責人",
-      "automatic": "自動",
-      "assignToMe": "指派給我（{{name}}）"
-    },
-    "jiraUserPicker": {
-      "select": "選擇 {{value0}}",
-      "search": "搜尋使用者",
-      "empty": "找不到使用者",
-      "useKnownId": "使用已知的使用者 ID「{{value0}}」"
     },
     "native-chat": {
       "install": {
@@ -26325,13 +25454,9 @@
       "ended": "已結束"
     },
     "jiraIssueTitleField": {
-      "generate": "根據描述產生標題",
-      "stop": "停止產生標題",
       "canceled": "已取消產生。",
       "webUnavailable": "網頁版無法產生 Jira 標題。",
-      "hostUpdateRequired": "產生 Jira 標題需要較新版本的 Karas 伺服器。請更新 Jira 連線的主機並重試。",
-      "generating": "正在產生標題。點選停止。",
-      "failed": "無法根據描述產生標題。"
+      "hostUpdateRequired": "產生 Jira 標題需要較新版本的 Karas 伺服器。請更新 Jira 連線的主機並重試。"
     },
     "markdown-callout": {
       "note": "備註",
@@ -26372,9 +25497,6 @@
         "localSource": "本機設定"
       }
     },
-    "JiraIssueWorkspace": {
-      "pendingChange": "另一個議題更改正在進行中。"
-    },
     "jiraProjectPicker": {
       "search": "搜尋 Jira 專案",
       "empty": "未找到專案。",
@@ -26385,7 +25507,7 @@
       "saveFailed": "無法儲存預設 Jira 專案。",
       "runtimeUpdate": "請更新此執行環境以儲存預設 Jira 專案。",
       "title": "預設 Jira 專案",
-      "description": "將 Jira 議題選擇器和任務清單預設設為此專案。你可以為每個工作樹單獨更改。",
+      "description": "Default the Jira issue picker to this project. You can change it for each worktree.",
       "none": "無預設專案",
       "connect": "在整合中連線 Jira 以選擇專案。",
       "keywordJira": "Jira",
@@ -28774,93 +27896,8 @@
       "optionalEmail": "Atlassian 電子郵件（使用限定範圍的權杖時可不填）"
     },
     "workspace": {
-      "startAnother": "啟動新工作區",
-      "empty": "將 Jira 議題關聯到工作區，或選擇其他檢視。",
-      "openFailed": "無法開啟關聯到此 Jira 議題的工作區。",
-      "mode": "有工作區",
-      "search": "搜尋關聯的議題",
       "linkedCount_other": "{{count}} 個工作區已連結至 {{key}}",
       "linkedCount_one": "{{count}} 個工作區已連結至 {{key}}"
-    },
-    "prompt": {
-      "dialogTitle": "從範本複製提示詞",
-      "template": "範本",
-      "custom": "自訂範本",
-      "templateText": "範本文字",
-      "variables": "使用 $jira-issue 表示議題上下文，使用 $other-prompt 表示你的附加說明。儲存在此裝置上。",
-      "other": "附加說明（選填）",
-      "preview": "預覽",
-      "implementation": "開始實作",
-      "bug": "調查缺陷",
-      "testPlan": "撰寫測試計畫",
-      "prSummary": "起草 PR 摘要"
-    },
-    "copy": {
-      "context": "複製 {{key}} 的上下文",
-      "actions": "複製議題上下文"
-    },
-    "savedFilters": {
-      "retry": "重試",
-      "find": "查詢已儲存的篩選器",
-      "noMatch": "沒有相符的篩選器。",
-      "loadFailed": "無法載入已儲存的 Jira 篩選器。",
-      "saveFailed": "無法儲存 Jira 篩選器。"
-    },
-    "statusFilters": {
-      "loadFailed": "無法載入 Jira 狀態篩選器。",
-      "saveFailed": "無法儲存 Jira 狀態篩選器。",
-      "unavailable": "此檢視目前沒有可用的狀態。",
-      "manualQuery": "狀態篩選器適用於預設檢視。清除搜尋後即可使用。",
-      "favouriteActive": "請選擇「清除 Jira 最愛項目」或改用預設檢視，才能使用狀態篩選。",
-      "label": "按狀態篩選 Jira 議題",
-      "clear": "清除狀態",
-      "jql": "狀態篩選器 JQL",
-      "editJql": "作為 JQL 編輯",
-      "catalogHint": "狀態來自已載入的議題。清除狀態選擇以檢視此檢視中的其他狀態。"
-    },
-    "transitions": {
-      "changeStatus": "更改狀態：{{status}}",
-      "loadError": "無法載入狀態更改。",
-      "retry": "重試",
-      "loading": "正在載入狀態更改…",
-      "completeInJira": "在 Jira 中完成「{{name}}」",
-      "unsupported": "Jira 需要 Karas 目前無法收集的欄位：{{fields}}。",
-      "chooseResolution": "選擇解決結果",
-      "comment": "留言",
-      "back": "返回",
-      "apply": "更改狀態",
-      "empty": "沒有可用的狀態更改。"
-    },
-    "board": {
-      "currentSprint": "目前衝刺",
-      "viewMode": "Jira 檢視",
-      "list": "清單",
-      "board": "看板",
-      "moveIssue": "移動 {{key}}",
-      "moveTitle": "將 {{key}} 移動到 {{column}}",
-      "moveDescription": "Jira 控制哪些狀態更改可用，以及這些更改需要哪些欄位。",
-      "chooseTransition": "選擇狀態更改：",
-      "cancel": "取消",
-      "noTransition": "{{key}} 沒有可轉到 {{column}} 的狀態更改。",
-      "queryTooLong": "Jira 查詢過長。請縮短查詢或清除篩選條件。",
-      "reorderColumn": "移動「{{column}}」欄",
-      "reorderColumnHint": "此欄的議題：{{count}}。使用向左和向右方向鍵移動此欄。"
-    },
-    "favourites": {
-      "loadFailed": "無法載入 Jira 我的最愛。",
-      "clearFailed": "無法清除已儲存的篩選器。待載入或儲存完成後再重試。",
-      "applyFailed": "無法套用 Jira 最愛項目。",
-      "siteMismatch": "從最愛項目所屬的 Jira 網站選擇專案，或清除專案篩選器。",
-      "label": "Jira 我的最愛",
-      "chooseSite": "選擇一個已連線的 Jira 網站以使用其中的最愛項目。",
-      "unsupported": "更新 Jira 主機以使用我的最愛。",
-      "refresh": "重新整理",
-      "loading": "正在載入我的最愛…",
-      "find": "尋找 Jira 最愛項目",
-      "empty": "找不到 Jira 最愛項目。",
-      "truncated": "部分最愛項目無法列出。請在 Jira 中管理最愛項目以縮小清單。",
-      "clear": "清除 Jira 最愛項目",
-      "activeLabel": "Jira 我的最愛：{{name}}"
     }
   },
   "workspaceSpace": {
@@ -29238,7 +28275,6 @@
       "2f207aa199": "切換自動換行",
       "e316152321": "開啟設定",
       "8a1982d598": "強制重新載入",
-      "81bcb6ec24": "開啟任務",
       "67ce6cf5a0": "重新載入瀏覽器網頁",
       "23350d5072": "擷取網頁元素",
       "1d1d2ec47b": "移至檔案",
@@ -29255,7 +28291,6 @@
       "2b20f1f14a": "縮小",
       "128cce6e6d": "設定標題…",
       "e9da9f872a": "將審查註記傳送給代理程式",
-      "1524825c2c": "顯示或隱藏工作區看板",
       "d286d1ab85": "清除窗格標題",
       "botItemBack": "返回項目",
       "botItemPrevious": "上一個項目",
@@ -29624,15 +28659,10 @@
     "linear": {
       "addAccess": "新增 Linear 存取權限",
       "apiKeyHint": "請貼上你要讓 Karas 使用的 Linear 工作區的個人 API 金鑰。若該工作區已連線，Karas 會取代已儲存的金鑰。",
-      "commentsLoadFailed": "無法載入留言。",
       "connect": "連線",
       "connectionFailed": "連線失敗",
-      "descriptionUpdateFailed": "無法更新描述",
-      "fetchMore": "載入更多",
       "issuesLoadFailed": "無法載入 Linear 議題。",
-      "listLabel": "Linear 清單",
       "localKeyStorage": "本機執行環境的金鑰會儲存在此裝置上，並在可用時使用 Electron 的加密儲存功能。",
-      "projectNotFound": "找不到專案。",
       "remoteKeyStorage": "此金鑰由目前使用中的遠端執行環境儲存。",
       "titleUpdateFailed": "無法更新標題",
       "truncated": {
@@ -30239,10 +29269,6 @@
         "title": "工作區",
         "lede": "Karas 為每項任務分配獨立的工作區，讓代理程式能夠平行執行。"
       },
-      "tasks": {
-        "title": "任務",
-        "lede": "直接從 GitHub 或 Linear 開始工作。"
-      },
       "agents": {
         "title": "代理程式",
         "lede": "同時執行多個代理程式、追蹤進度，並在需要時透過自動化操控 Karas。"
@@ -30303,9 +29329,6 @@
       },
       "tile02": {
         "title": "Ghostty 等級的終端機"
-      },
-      "tile03": {
-        "title": "原生整合 GitHub 與 Linear"
       },
       "tile04": {
         "title": "支援的 CLI 代理程式"
@@ -32806,7 +31829,9 @@
       "copiedNoClear": "完成後請清除你的剪貼簿；此瀏覽器無法保證替你清除。",
       "pausedSignedOut": "{{hooks}} · 已登出，因此暫停",
       "copied": "已複製",
-      "hookCount_one": "{{count}} 個掛鉤"
+      "hookCount_one": "{{count}} 個掛鉤",
+      "automationSwitch": "Automation · {{name}}",
+      "changePending": "Waiting for the cloud to confirm the webhook change."
     },
     "upNext": {
       "looked": "檢視於 {{time}}",
@@ -34545,7 +33570,9 @@
       "t0f9f5503": "GitHub 自家的 VS Code 主題：Light Default、Dark Default、Dark Dimmed 以及高對比變體。",
       "t0b4f7e19": "VS Code 預設色彩主題的非官方移植版：Dark Modern、Light Modern、Dark+ 和 Light+。",
       "tc86eed7d": "經過審查的入門生命週期，適用於可丟棄的 Multipass 工作區。"
-    }
+    },
+    "enableFailed": "Couldn’t enable {{name}}.",
+    "disableFailed": "Couldn’t disable {{name}}."
   },
   "checks": {
     "gitlabAllowedFailure": "允許失敗",
@@ -35094,7 +34121,7 @@
     "statusAllFull": "所有狀態",
     "search": "搜尋活動",
     "searchPlaceholder": "篩選活動…",
-    "clearSearch": "清除搜尋",
+    "clearSearch": "Clear search",
     "filterByStatusActive": "篩選：{{status}}",
     "rowCount_one": "{{count}} 項"
   },

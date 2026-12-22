@@ -8,7 +8,6 @@ import { getGitPaneSearchEntries } from '@/components/settings/source-control/gi
 import { getMobileEmulatorSearchEntries } from '@/components/settings/mobile/emulator/mobile-emulator-search'
 import { getQuickCommandsPaneSearchEntries } from '@/components/settings/quick-commands/quick-commands-search'
 import { getShareSkillsSettingsSearchEntries } from '@/components/settings/skills/sharing/share-skills-settings-search'
-import { getTasksPaneSearchEntries } from '@/components/settings/tasks/tasks-search'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
@@ -20,7 +19,6 @@ import {
   GitBranch,
   Globe,
   Link,
-  ListChecks,
   PanelsTopLeft,
   Play,
   SquareTerminal,
@@ -37,14 +35,14 @@ export function buildWorkflowSettingsSections(
   return [
     {
       id: 'automations',
-      title: t('auto.hooks.useSettingsNavigationMetadata.automationsTitle', 'Automations'),
+      title: t('auto.hooks.useSettingsNavigationMetadata.automationsTitle', 'Triggers'),
       description: t(
         'auto.hooks.useSettingsNavigationMetadata.automationsDescription',
-        'Schedule agent work and choose whether Automations appears in the sidebar.'
+        'Schedule agent work and choose whether Triggers appears in the sidebar.'
       ),
       icon: CalendarClock,
       searchEntries: getAutomationsSettingsSearchEntries(),
-      group: 'workflows'
+      group: 'bots'
     },
     {
       id: 'artifacts',
@@ -55,12 +53,12 @@ export function buildWorkflowSettingsSections(
       ),
       icon: Files,
       searchEntries: getArtifactsSettingsSearchEntries(),
-      group: 'workflows',
+      group: 'advanced',
       badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
     },
     {
       id: 'share-skills',
-      title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Share Skills'),
+      title: t('auto.hooks.useSettingsNavigationMetadata.shareSkillsTitle', 'Skills'),
       description: t(
         'auto.hooks.useSettingsNavigationMetadata.shareSkillsDescription',
         'Share your skills with an unlisted link. Anyone who has it can install them.'
@@ -68,7 +66,7 @@ export function buildWorkflowSettingsSections(
       // Match the skills sidebar/page icon in its settings entry.
       icon: BookOpen,
       searchEntries: getShareSkillsSettingsSearchEntries(),
-      group: 'workflows',
+      group: 'capabilities',
       badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
     },
     // Bots run on this computer, so their links are managed here, beside skill links.
@@ -89,7 +87,7 @@ export function buildWorkflowSettingsSections(
                 ]
               }
             ],
-            group: 'workflows' as const
+            group: 'bots' as const
           }
         ]
       : []),
@@ -110,7 +108,7 @@ export function buildWorkflowSettingsSections(
           )
         }
       ],
-      group: 'workflows'
+      group: 'conversation'
     },
     {
       id: 'git',
@@ -126,18 +124,7 @@ export function buildWorkflowSettingsSections(
         ...getCommitMessageAiPaneSearchEntries(),
         ...getGitProviderApiBudgetSearchEntries()
       ],
-      group: 'workflows'
-    },
-    {
-      id: 'tasks',
-      title: t('auto.hooks.useSettingsNavigationMetadata.85f4fd7710', 'Task Sources'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.tasksDescription',
-        'Connect providers, install the Linear skill, and choose what appears in Tasks.'
-      ),
-      icon: ListChecks,
-      searchEntries: getTasksPaneSearchEntries(),
-      group: 'workflows'
+      group: 'advanced'
     },
     {
       id: 'terminal',
@@ -148,7 +135,7 @@ export function buildWorkflowSettingsSections(
       ),
       icon: SquareTerminal,
       searchEntries: terminalPaneSearchEntries,
-      group: 'workflows'
+      group: 'conversation'
     },
     {
       id: 'quick-commands',
@@ -159,7 +146,7 @@ export function buildWorkflowSettingsSections(
       ),
       icon: Play,
       searchEntries: getQuickCommandsPaneSearchEntries(),
-      group: 'workflows'
+      group: 'conversation'
     },
     ...(showDesktopOnlySettings
       ? [
@@ -172,7 +159,7 @@ export function buildWorkflowSettingsSections(
             ),
             icon: Globe,
             searchEntries: getBrowserPaneCombinedSearchEntries(),
-            group: 'workflows'
+            group: 'advanced'
           }
         ]
       : []),
@@ -187,7 +174,7 @@ export function buildWorkflowSettingsSections(
             ),
             icon: TabletSmartphone,
             searchEntries: getMobileEmulatorSearchEntries(),
-            group: 'workflows'
+            group: 'advanced'
           }
         ]
       : []),
@@ -205,7 +192,7 @@ export function buildWorkflowSettingsSections(
             searchEntries: getFloatingWorkspaceSearchEntries({
               includeBrowser: showDesktopOnlySettings
             }),
-            group: 'workflows' as const
+            group: 'advanced' as const
           }
         ]
       : [])

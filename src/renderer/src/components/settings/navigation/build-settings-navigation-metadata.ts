@@ -2,7 +2,10 @@ import {
   getRuntimeEnvironmentsSearchEntry,
   getWebRuntimeEnvironmentsSearchEntry
 } from '@/components/settings/runtime-environments/catalog/runtime-environments-search'
-import { getTerminalPaneSearchEntries } from '@/components/settings/terminal/terminal-search'
+import {
+  getTerminalAppearanceSearchEntries,
+  getTerminalPaneSearchEntries
+} from '@/components/settings/terminal/terminal-search'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import type { Translate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -39,7 +42,6 @@ export function buildSettingsNavigationMetadata(
     worktreeCardStyleInSettings = false,
     floatingWorkspaceInSettings = false,
     floatingWorkspaceShortcutsActive = false,
-    workspaceBoardAvailable = true,
     isDev = import.meta.env.DEV,
     showAgentDashboardExperiment = false,
     isLinearConnected = false,
@@ -62,10 +64,13 @@ export function buildSettingsNavigationMetadata(
     },
   t?: Translate
 ): SettingsNavSection[] {
-  const terminalPaneSearchEntries = getTerminalPaneSearchEntries(
-    { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac },
-    t
-  )
+  const terminalPaneSearchEntries = [
+    ...getTerminalAppearanceSearchEntries({ showDesktopThemeImports: !isWebClient }),
+    ...getTerminalPaneSearchEntries(
+      { isWindows, isLocalWindowsHost, isWindowsTerminalHost, isMac },
+      t
+    )
+  ]
   const runtimeEnvironmentsSearchEntry = isWebClient
     ? getWebRuntimeEnvironmentsSearchEntry()
     : getRuntimeEnvironmentsSearchEntry()
@@ -90,7 +95,6 @@ export function buildSettingsNavigationMetadata(
     worktreeCardStyleInSettings,
     floatingWorkspaceInSettings,
     floatingWorkspaceShortcutsActive,
-    workspaceBoardAvailable,
     isDev,
     optInOnlyExperiments: {
       agentDashboard: showAgentDashboardExperiment
@@ -110,14 +114,13 @@ export function buildSettingsNavigationMetadata(
   }
 
   return [
-    ...buildCapabilitySettingsSections(options, t),
     ...buildSetupSettingsSections(options, t),
-    ...buildBotsPageSettingsSections(options),
-    ...buildWorkflowSettingsSections(options, terminalPaneSearchEntries, t),
     ...buildInterfaceSettingsSections(options, t),
-    ...buildRemoteSettingsSections(options, runtimeEnvironmentsSearchEntry, t),
-    // Directly above Projects, as bots sit above the projects in the sidebar.
+    ...buildCapabilitySettingsSections(options, t),
+    ...buildBotsPageSettingsSections(options),
     ...buildBotSettingsSections(options),
+    ...buildWorkflowSettingsSections(options, terminalPaneSearchEntries, t),
+    ...buildRemoteSettingsSections(options, runtimeEnvironmentsSearchEntry, t),
     ...buildProjectSettingsSections(options, reposById, t)
   ]
 }

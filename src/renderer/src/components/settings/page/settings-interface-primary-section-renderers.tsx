@@ -3,6 +3,7 @@ import { FloatingWorkspacePane } from '../floating-workspaces/FloatingWorkspaceP
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { MobileEmulatorSettingsPane } from '../mobile/emulator/MobileEmulatorSettingsPane'
 import { QuickCommandsPane } from '../quick-commands/QuickCommandsPane'
+import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
 import { TerminalPane } from '../terminal/TerminalPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
@@ -26,17 +27,29 @@ export function renderTerminalSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('terminal')}
     >
       {view.isSectionMounted('terminal') ? (
-        <TerminalPane
-          hostScope={model.settingsHostScope}
-          settings={model.settings}
-          updateSettings={model.updateSettings}
-          scrollbackMode={model.scrollbackMode}
-          setScrollbackMode={model.setScrollbackMode}
-          pwshAvailable={terminal.terminalWindowsShellCapabilities.pwshAvailable}
-          gitBashAvailable={terminal.terminalWindowsShellCapabilities.gitBashAvailable}
-          isLocalWindowsHost={terminal.localWslSupportedPlatform}
-          isWindowsTerminalHost={terminal.runtimeWslSupportedPlatform}
-        />
+        <>
+          <SettingsGroup title={t('auto.components.settings.Settings.2b4474780a', 'Appearance')}>
+            <TerminalAppearanceSection
+              settings={model.settings}
+              updateSettings={model.updateSettings}
+              systemPrefersDark={model.systemPrefersDark}
+              terminalConfigImport={model.terminalConfigImport}
+              warpThemes={model.warpThemes}
+              hostScope={model.settingsHostScope}
+            />
+          </SettingsGroup>
+          <TerminalPane
+            hostScope={model.settingsHostScope}
+            settings={model.settings}
+            updateSettings={model.updateSettings}
+            scrollbackMode={model.scrollbackMode}
+            setScrollbackMode={model.setScrollbackMode}
+            pwshAvailable={terminal.terminalWindowsShellCapabilities.pwshAvailable}
+            gitBashAvailable={terminal.terminalWindowsShellCapabilities.gitBashAvailable}
+            isLocalWindowsHost={terminal.localWslSupportedPlatform}
+            isWindowsTerminalHost={terminal.runtimeWslSupportedPlatform}
+          />
+        </>
       ) : null}
     </SettingsSection>
   )

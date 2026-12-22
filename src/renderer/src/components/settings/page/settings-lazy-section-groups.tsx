@@ -13,7 +13,7 @@ type SectionGroupProps = {
 type SettingsSectionGroupId =
   | 'capability'
   | 'setup-workflow'
-  | 'git-task'
+  | 'git'
   | 'interface-primary'
   | 'interface-secondary'
   | 'remote-security'
@@ -32,7 +32,7 @@ const CAPABILITY_SECTIONS = new Set([
 ])
 
 const SETUP_WORKFLOW_SECTIONS = new Set([
-  'karas-account',
+  'updates',
   'setup-guide',
   'general',
   'integrations',
@@ -44,8 +44,6 @@ const SETUP_WORKFLOW_SECTIONS = new Set([
   'session-history',
   'workspace-cleanup'
 ])
-
-const GIT_TASK_SECTIONS = new Set(['git', 'tasks'])
 
 const INTERFACE_PRIMARY_SECTIONS = new Set([
   'terminal',
@@ -88,7 +86,7 @@ const LazySetupWorkflowGroup = lazyWithPreload(() =>
     default: function SetupWorkflowSettingsGroup({ context, t }: SectionGroupProps) {
       return (
         <>
-          {m.renderOrcaAccountSettingsSection(context, t)}
+          {m.renderUpdatesSettingsSection(context, t)}
           {m.renderSetupGuideSettingsSection(context, t)}
           {m.renderGeneralSettingsSection(context, t)}
           {m.renderWorkspaceCleanupSettingsSection(context, t)}
@@ -105,15 +103,10 @@ const LazySetupWorkflowGroup = lazyWithPreload(() =>
   }))
 )
 
-const LazyGitTaskGroup = lazyWithPreload(() =>
-  import('./settings-git-task-section-renderers').then((m) => ({
-    default: function GitTaskSettingsGroup({ context, t }: SectionGroupProps) {
-      return (
-        <>
-          {m.renderGitSettingsSection(context, t)}
-          {m.renderTasksSettingsSection(context, t)}
-        </>
-      )
+const LazyGitGroup = lazyWithPreload(() =>
+  import('./settings-git-section-renderers').then((m) => ({
+    default: function GitSettingsGroup({ context, t }: SectionGroupProps) {
+      return m.renderGitSettingsSection(context, t)
     }
   }))
 )
@@ -201,7 +194,7 @@ const GROUP_ORDER: readonly SettingsSectionGroupId[] = [
   'capability',
   'setup-workflow',
   'bots',
-  'git-task',
+  'git',
   'interface-primary',
   'interface-secondary',
   'remote-security',
@@ -212,7 +205,7 @@ const GROUP_ORDER: readonly SettingsSectionGroupId[] = [
 const GROUP_COMPONENTS: Record<SettingsSectionGroupId, typeof LazyCapabilityGroup> = {
   capability: LazyCapabilityGroup,
   'setup-workflow': LazySetupWorkflowGroup,
-  'git-task': LazyGitTaskGroup,
+  git: LazyGitGroup,
   'interface-primary': LazyInterfacePrimaryGroup,
   'interface-secondary': LazyInterfaceSecondaryGroup,
   'remote-security': LazyRemoteSecurityGroup,
@@ -228,8 +221,8 @@ export function resolveSettingsSectionGroup(sectionId: string): SettingsSectionG
   if (SETUP_WORKFLOW_SECTIONS.has(sectionId)) {
     return 'setup-workflow'
   }
-  if (GIT_TASK_SECTIONS.has(sectionId)) {
-    return 'git-task'
+  if (sectionId === 'git') {
+    return 'git'
   }
   if (INTERFACE_PRIMARY_SECTIONS.has(sectionId)) {
     return 'interface-primary'
@@ -266,7 +259,7 @@ export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): R
   const requiredGroups: SettingsSectionGroupId[] = [activeGroup]
   // Preserve forceVisible dirty-prompt sections so unsaved changes remain reachable across navigation.
   if (model.hasUnsavedCommitPromptChanges || model.hasUnsavedBranchPromptChanges) {
-    requiredGroups.push('git-task')
+    requiredGroups.push('git')
   }
   if (model.hasUnsavedChatPromptChanges) {
     requiredGroups.push('interface-secondary')

@@ -2099,7 +2099,14 @@
       "skip": "Ayarlar içeriğine geç",
       "accounts": {
         "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
-      }
+      },
+      "updatesDescription": "Version, release channel and update preferences.",
+      "appearanceGroup": "Genel ve görünüm",
+      "conversationGroup": "Sohbet ve terminal",
+      "agentsGroup": "Ajanlar ve özellikler",
+      "botsGroup": "Botlar ve tetikleyiciler",
+      "hostsGroup": "Ana makineler ve gelişmiş",
+      "more": "Diğer seçenekler"
     },
     "general": {
       "openInMenu": {
@@ -2419,7 +2426,6 @@
       "connectors": "Bağlayıcılar",
       "connectorsDescription": "İnsanların botlarınıza ulaşabileceği yerler.",
       "noSlackWorkspaces": "Henüz Slack çalışma alanı yok",
-      "comingSoon": "Yakında",
       "pageTitle": "Botlar > {{name}}",
       "fileSaveFailed": "Dosya kaydedilemedi",
       "title": "Botlar",
@@ -3010,7 +3016,11 @@
         "remoteHostUnsupported": "Gitea sunucu URL’sini yapılandırmak için bu ana bilgisayarda Karas’yı güncelleyin veya <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> değişkenini ayarlayın.",
         "loadFailed": "Bu ana bilgisayar için kayıtlı Gitea sunucu URL’si yüklenemedi.",
         "retryLoad": "Yeniden dene"
-      }
+      },
+      "searchLabel": "Issue search",
+      "searchProvider": "Include {{provider}} in issue search",
+      "searchScope": "Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.",
+      "searchFailed": "Couldn’t save issue search settings."
     },
     "shareSkills": {
       "hostReadFailed": "{{host}} üzerindeki beceri yayımlama ayarları yüklenemedi.",
@@ -3376,8 +3386,7 @@
     "toggleLeftSidebar": "Sol Kenar Çubuğunu Aç/Kapat",
     "toggleRightSidebar": "Sağ Kenar Çubuğunu Aç/Kapat",
     "showStatusBar": "Durum Çubuğunu Göster",
-    "showTasksButton": "Görevler Düğmesini Göster",
-    "showAutomationsButton": "Otomasyonlar Düğmesini Göster",
+    "showAutomationsButton": "Show Triggers Button",
     "showMobileButton": "Karas Mobil Düğmesini Göster",
     "view": "Görünüm",
     "reload": "Yenile",
@@ -4735,7 +4744,7 @@
         "2eece16ad1": "Bildirimler",
         "1f452cbd4c": "Seçim ve düzenleme davranışı.",
         "0c6ee88a5f": "Giriş ve Düzenleme",
-        "b11a5a48a2": "Tema, yakınlaştırma, uygulama ve terminal görünümü, kenar çubukları ve durum çubuğu.",
+        "b11a5a48a2": "Language, theme, fonts, window material, sidebars, and status bar.",
         "93d88d20bf": "Görünüm",
         "2d0659f6f0": "Genel terminal, tarayıcı ve markdown sekmeleri.",
         "65b19f5bde": "Yüzen Çalışma Alanı",
@@ -4747,7 +4756,6 @@
         "3fc3db144f": "Hızlı Komutlar",
         "c33bfd664c": "Kabuklar, render motoru, oturumlar ve terminal davranışı.",
         "a9fb10afca": "Terminal",
-        "85f4fd7710": "Görev Kaynakları",
         "ab4b21b58e": "Branch adlandırma, taban referanslar ve Git AI Yazarı.",
         "09607cb0fe": "Git ve Kaynak Kontrolü",
         "33a5e1d597": "GitHub, GitLab, Linear ve kaynak barındırma hizmetlerini bağlayın.",
@@ -4784,12 +4792,11 @@
         "linearDescription": "Linear'ın Karas'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
         "pluginsTitle": "Eklentiler",
         "pluginsDescription": "Karas eklentilerini yükleyin ve yönetin.",
-        "tasksDescription": "Sağlayıcıları bağlayın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
         "artifactsTitle": "Artifact'ler",
         "artifactsDescription": "HTML ve Markdown dosyalarını ekibinizle paylaşın ve genel bağlantılarını yönetin.",
-        "automationsTitle": "Otomasyonlar",
-        "automationsDescription": "Ajan işini zamanlayın ve Otomasyonlar'ın kenar çubuğunda görünüp görünmeyeceğini seçin.",
-        "shareSkillsTitle": "Becerileri paylaş",
+        "automationsTitle": "Tetikleyiciler",
+        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
+        "shareSkillsTitle": "Beceriler",
         "shareSkillsDescription": "Becerilerinizi listelenmemiş bir bağlantıyla paylaşın. Bağlantıya sahip olan herkes onları yükleyebilir."
       },
       "useAppMenuPaste": {
@@ -5055,7 +5062,7 @@
         "refreshTask": "Görevi yenile",
         "refreshTaskFailed": "Bu görev yenilenemedi. Yeniden deneyin.",
         "refreshTaskUnsupported": "Görevleri burada yenileyebilmek için bu sunucudaki Karas’yı güncelleyin.",
-        "unableToIdentifyItem": "Bu GitHub öğesi tanımlanamadı. Görevler bölümünden tekrar açın.",
+        "unableToIdentifyItem": "Unable to identify this GitHub item. Reopen it from its link.",
         "unableToLoadDetails": "Bu GitHub öğesinin ayrıntıları yüklenemedi."
       },
       "GitLabItemDialog": {
@@ -5123,33 +5130,6 @@
         "approvalsRemaining_other": "{{count}} onay kaldı",
         "approvalsRemaining_one": "{{count}} onay kaldı"
       },
-      "JiraIssueWorkspace": {
-        "b0b92666c9": "Yorum",
-        "a585fd204e": "Jira yorumu ekleyin...",
-        "2441be6f9f": "Çalışma alanı başlat",
-        "9178090e26": "Henüz yorum yok.",
-        "5cd09beaf9": "Yeniden dene",
-        "9a980b06b9": "Yorumlar",
-        "c4889a47e4": "Açıklama girilmemiş.",
-        "0f3c07a901": "backend, hata",
-        "aee97b6913": "Etiketler",
-        "444865b4a8": "Başlık",
-        "0b6b5646ed": "Atanmamış",
-        "51bed73f88": "Öncelik yok",
-        "7a96985ca0": "Kapat",
-        "76513c7898": "Jira sorunu önizlemesini kapat",
-        "857bd2f88f": "Seçili sorunu önizleyin, düzenleyin ve üzerinde çalışmaya başlayın.",
-        "0cc62bd690": "İstemi kopyala",
-        "80efa101c5": "Önerilen branch adını kopyala",
-        "38839801e8": "Anahtarı kopyala",
-        "779bb91ee0": "URL'yi kopyala",
-        "69da9a208c": "Jira'da aç",
-        "fa132c8aed": "Yorum eklenemedi.",
-        "ea21952aa3": "Jira sorunu güncellenemedi.",
-        "666cfdd835": "Bilinmiyor",
-        "ef21405c6d": "Jira sorunu",
-        "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük."
-      },
       "Landing": {
         "f9eaa9e12d": "Proje ekle",
         "6ca6ff404e": "KARAS",
@@ -5172,111 +5152,6 @@
         "installGit": "Git'i yükle",
         "installGitHubCli": "GitHub CLI'yi yükle",
         "learnMore": "Daha fazla bilgi"
-      },
-      "LinearIssueMarkdownDescriptionEditor": {
-        "d9c47069ef": "Markdown",
-        "a7301a11f3": "kaydet",
-        "632096eb1c": "Bağlantı",
-        "340160f4e8": "Bağlantıyı kaldır",
-        "9eaf02ac01": "Alıntı",
-        "e2a0267c8c": "Kontrol listesi",
-        "d6b2f3d35b": "Numaralı liste",
-        "c82917e06e": "Madde işaretli liste",
-        "ad1869bd54": "Satır içi kod",
-        "28fd951b83": "Üstü çizili",
-        "5666b4493d": "İtalik",
-        "caa88f50d0": "Kalın",
-        "dddaa7a0a6": "Başlık 2",
-        "e3f741d258": "Başlık 1",
-        "68a41d5665": "Gövde metni",
-        "7c52151156": "Sorun açıklaması biçimlendirmesi",
-        "5c16ec8f14": "Bağlantı URL'si",
-        "4f2fddc2b7": "Açıklama girilmemiş."
-      },
-      "LinearIssueTextEditor": {
-        "947ba2d6f4": "kaydetmek için",
-        "04d73b72dc": "Sorun başlığı",
-        "1e08a1ec80": "Başlık zorunludur"
-      },
-      "LinearIssueWorkspace": {
-        "ad5dec37b7": "Seçili sorunu önizleyin, düzenleyin ve üzerinde çalışmaya başlayın.",
-        "c23e79e5c0": "İşlemler",
-        "b0eac92d85": "Yeniden dene",
-        "543970c87a": "Etkinlik",
-        "df4c86ed12": "Kapat",
-        "7a4997d8bb": "Linear sorunu önizlemesini kapat",
-        "e1e0a9bca9": "Çalışma alanı başlat",
-        "30a7f56c0a": "Sorundan çalışma alanı başlat",
-        "30c1242f3a": "Tanımlayıcıyı kopyala",
-        "9a9a884236": "URL'yi kopyala",
-        "97c19a84f1": "Linear URL'sini kopyala",
-        "f63ef94ea8": "Sorunlar",
-        "f6c6381593": "İstemi kopyala",
-        "5d670ec8dc": "Önerilen branch adını kopyala",
-        "937ba6ad9a": "Projeler yükleniyor",
-        "db3f269d98": "Projelerde ara",
-        "b51276c8d6": "Proje",
-        "8b5b593053": "Proje güncellenemedi",
-        "f9d4ef9807": "Proje güncellendi",
-        "38b80780c2": "Projeler yüklenemedi",
-        "42589845bc": "Oluştur",
-        "c182e02de5": "Alt sorun başlığı",
-        "8c55d6696a": "Alt sorun ekle",
-        "b25e453c9d": "Alt sorun oluşturulamadı",
-        "aeed19d003": "{{value0}} oluşturuldu",
-        "9a1317cdd3": "Alt sorun yüklenemedi",
-        "61f424f8ca": "Linear sorunu",
-        "ca8778c124": "Bilinmiyor",
-        "65239a714b": "Linear",
-        "76ffd3c937": "Eklemek için bir proje arayın.",
-        "c11b4e3cc2": "Proje bulunamadı.",
-        "519c3587f3": "Projeye ekle",
-        "openAttachedWorkspace": "Soruna bağlı çalışma alanını aç",
-        "openWorkspace": "Çalışma alanını aç",
-        "openOnLinear": "Linear'da aç",
-        "moreWorkspaceActions": "Diğer sorun çalışma alanı işlemleri",
-        "startNewWorkspace": "Yeni çalışma alanı başlat",
-        "workspaceSection": "Çalışma alanı",
-        "noWorkspaceYet": "Henüz yok",
-        "issueDescriptionLabel": "Sorun açıklaması",
-        "issueUpdated": "{{time}} güncellendi"
-      },
-      "LinearItemDrawer": {
-        "04008e6c46": "Çalışma alanı başlat",
-        "a4fcc57522": "Henüz yorum yok.",
-        "fde849b2b6": "Yorumlar",
-        "9dc54172db": "Kapat · Esc",
-        "0190b760c1": "Linear'da aç",
-        "04a442f796": "Seçili Linear sorununu önizleyin ve düzenleyin.",
-        "d369841269": "Yorumu gönder",
-        "2fcff829a8": "Yorum ekleyin…",
-        "2820f0f0f0": "Bir yorum bırakın...",
-        "6ab35eafd5": "Yorum eklenemedi",
-        "367f828482": "Etiket bulunamadı",
-        "cddd9b04a7": "Etiketler yükleniyor",
-        "23886c7eec": "Etiket ekle",
-        "7f7b89b631": "Etiketler: {{value0}}",
-        "b2376d0179": "Üyeler yükleniyor",
-        "b5675b0694": "Kaydet",
-        "ceeb8c6153": "Temizle",
-        "fbb90300e2": "Özel tahmin",
-        "780ea6ed89": "Durum bulunamadı",
-        "59b6cd3706": "Durumlar yükleniyor",
-        "64bfffc4dd": "Etiketler",
-        "dd304de85a": "Özellikler",
-        "0be31fef8e": "Tahmin, negatif olmayan bir tam sayı olmalıdır",
-        "48e17e8cbd": "Bilinmiyor",
-        "858d0630da": "Önizlemeyi kapat",
-        "39883467f4": "Linear sorunu",
-        "fda549766e": "Yorum yapmak için {{value0}}",
-        "d71cd3003e": "+ Atanan kişi",
-        "commentTooLarge": "Yorum, güvenli şekilde gönderilemeyecek kadar büyük.",
-        "openAttachedWorkspace": "Soruna bağlı çalışma alanını aç",
-        "openWorkspace": "Çalışma alanını aç",
-        "moreWorkspaceActions": "Diğer sorun çalışma alanı işlemleri",
-        "startNewWorkspace": "Yeni çalışma alanı başlat",
-        "setEstimate": "Tahmin belirle",
-        "estimateValue": "Tahmin {{estimate}}"
       },
       "NewWorkspaceComposerCard": {
         "openExistingWorkspace": "Mevcut çalışma alanını aç",
@@ -5586,246 +5461,14 @@
         "8c967b4d15": "Daha sonra"
       },
       "TaskPage": {
-        "issueFilterState": "Durum",
-        "issueFilterPreset": "Ön ayar",
-        "ff69a30681": "İptal",
-        "8ff6fdc368": "Oluşturuluyor…",
-        "919a20dd5b": "{{value0}} girin",
-        "56cdb413a2": "Virgülle ayrılmış değerler",
-        "1f0fce91e3": "{{value0}} seçin",
-        "cbcdcbe244": "Gerekli Jira alanları yükleniyor…",
-        "34d97ca682": "Neler oluyor?",
-        "f161bf9ede": "Açıklama (isteğe bağlı)",
-        "578f730c16": "Kısa özet",
         "16cba35bee": "Başlık",
-        "ae592fee62": "Sorun türü",
-        "7d63e2626e": "Yükleniyor...",
-        "93c57f15e5": "Proje bulunamadı.",
-        "cfb56a7868": "Proje ara...",
-        "00022ec0ba": "Proje",
-        "0c11ca0b6d": "Yeni Jira sorunu",
-        "d0ca4aa1d0": "Etiketler",
-        "1742eafc14": "Proje Yok",
-        "69591944e7": "Düşük",
-        "7fd59c18d8": "Orta",
-        "345b169f1f": "Yüksek",
-        "f373ab1a4f": "Acil",
-        "713179dfdc": "Öncelik yok",
-        "c8d5bec5f7": "Öncelik",
-        "42a9160321": "Atanmamış",
-        "d2a876ca53": "Atanan kişi",
-        "154b0fa623": "Durum",
-        "9bc8aea407": "Açıklama ekleyin...",
-        "d9151fd4e9": "Sorun başlığı",
-        "4f3cb99f41": "Takım Değiştir",
-        "c11105dac5": "Yeni sorun",
-        "1b59a07674": "Oluşturuluyor...",
-        "cf72580c04": "Bir açıklama, proje özeti yazın ya da fikirlerinizi toplayın...",
-        "2ea1c701b6": "Hedef tarih",
-        "7da41c9225": "Hedef",
-        "09623359b9": "Başlangıç tarihi",
-        "7d08e8be0f": "Başlangıç",
-        "af9e877f30": "Etiket yok",
-        "d6cda23ef1": "Üyeler",
-        "cfaadb6b22": "Sorumlu yok",
-        "34da8ac06c": "Sorumlu",
-        "579f98afcd": "Kısa bir özet ekleyin...",
-        "ecbcc83140": "Proje adı",
-        "b6795e65fd": "Kapat",
-        "a98cbe7664": "Takım",
-        "02f67c0d09": "Yeni Proje",
-        "bdebffcbfe": "Seçili takım için bir Linear projesi oluşturun.",
-        "1361275ec3": "Yeni Linear projesi",
-        "7f3f7b4c18": "Açıklama (isteğe bağlı, markdown)",
-        "d3d0998b7d": "Yeni GitHub sorunu",
-        "6244a02f46": "Linear'da aç",
         "606a85c774": "Aç",
-        "592a55611b": "Daha fazla takım seçmeyi veya yenilemeyi deneyin; takım filtreleri şu ana kadar yüklenen sorunlara uygulanır.",
-        "618107fab3": "Getirilen sorunlardan hiçbiri seçili takımlarla eşleşmiyor",
-        "903c7af49f": "Linear sorunu bulunamadı",
-        "5ed38a49e5": "Aşağıdaki çalışma alanı hatasını inceleyin, ardından yenileyin.",
         "cc8795e07c": "Linear sorunları yüklenemedi",
-        "f362667d55": "Güncellendi",
-        "b1eaa18ace": "Sorun",
-        "37e7ee311e": "Anahtar",
-        "a26a48252e": "Görüntülenecek özellikler",
-        "5d2d835467": "Sıralama",
-        "5659da12fc": "Gruplama",
-        "9c57663908": "Görünüm",
-        "af377b13b1": "{{value0}} görünümü",
-        "d47248df4d": "Linear görünüm modu",
-        "f397d513e3": "Geri",
-        "8675cd6188": "Linear",
-        "733b8f2421": "Linear / Görünümler",
-        "bc06ed0fb0": "Görünümlere dön",
-        "b4e10f096e": "Sahip",
-        "a04fe7ba73": "Görünürlük",
-        "0aa8525950": "Model",
-        "dfc0c79bd8": "Sorunlar",
-        "8a07f21e76": "Sağlık",
-        "851017590d": "Linear erişimi ekle",
-        "228b25028f": "Size atanan Linear sorunlarına buradan göz atın ve doğrudan çalışmaya başlayın.",
-        "6d56559467": "Linear hesabınızı bağlayın",
-        "linearLoginUnreadableTitle": "Linear'ı yeniden bağla",
-        "linearLoginUnreadableBody": "Kayıtlı Linear oturum açma bilgileri okunamıyor. Ayarlar'dan yeniden bağlayın.",
-        "eee68073b2": "Jira'da aç",
-        "9497f2787c": "Çalışma alanı başlat",
-        "eba87f2edb": "Jira sorunu bulunamadı",
-        "63b2abd3aa": "Jira sorunları",
-        "e7115334aa": "Jira'yı gizle",
-        "83bce6be5c": "Jira'ya bağlan",
-        "b518ae6307": "Jira sorunlarına buradan göz atın, sorunları düzenleyin, yeni sorunlar oluşturun ve doğrudan bu sorunlar üzerinden çalışmaya başlayın.",
-        "a150c59da7": "Jira sitenizi bağlayın",
-        "bcdc1330b2": "GitLab'de aç",
-        "00b7ffb952": "Tür / Durum",
-        "eb10c32872": "ID",
-        "e9b6955dcd": "Sorun #{{value0}}",
-        "a0544fb653": "MR !{{value0}}",
-        "8396825a14": "İşlem",
-        "c1d1600362": "Tarayıcıda aç",
-        "b6329379ca": "Yeni çalışma alanı başlat",
         "054bf695cc": "Taslak",
-        "5b6b2af943": "Yeniden deneniyor…",
-        "0c0de0fc0e": "Sorunlar şuradan yüklenemedi:",
-        "443f7dd928": "Merge",
-        "a7396b05c6": "Kontroller",
-        "f6fa3c97d0": "İnceleyenler",
-        "8aba10579d": "Atananlar",
-        "5eccb3c841": "Başlık / Bağlam",
-        "d4c2830063": "GitLab iş öğelerini yenile",
-        "c679af7ad9": "Yapılacaklarımı yenile",
-        "dfd72673e7": "Proje seçimi kaydedilemedi.",
-        "b797bdd7c3": "Aramayı temizle",
-        "jiraTextMatchesNotice": "Metin eşleşmeleri gösteriliyor. Jira bu aramayı JQL olarak çalıştıramadı.",
-        "99c2755218": "Sorun arayın veya JQL girin; ör. project = ABC",
-        "2ff9fd71fd": "Jira sorunlarını yenile",
-        "0b65d3fb2c": "Linear projelerinde ara...",
-        "eec0c5c079": "Ara...",
-        "8964184a8b": "Linear'ı yenile",
-        "3feb524d42": "Yeni Linear sorunu",
-        "0cbf7e5cf3": "Linear görev modu",
-        "ff53631e6f": "GitHub işini yenile",
-        "6ffa6be99f": "GitHub işi yenileniyor",
-        "b15ceb409d": "GitHub sorunlarında ara…",
-        "eee4df4c66": "GitHub PR'larında ara...",
-        "e592d99051": "Tüm Jira siteleri",
-        "jiraSiteLabel": "Jira sitesi",
-        "d09b7631b7": "Jira sitesi değiştirilemedi.",
-        "8029e2bd4d": "Linear'da açmak için bir Linear takımı seçin",
-        "609532fae7": "Varsayılan görev kaynağı kaydedilemedi.",
-        "4826fd1ad8": "Kapat · Esc",
-        "1a06219d5c": "Görevleri kapat",
-        "3f594861a5": "Takım seçimi kaydedilemedi.",
-        "d0d570b306": "Linear çalışma alanı değiştirilemedi.",
-        "cb98f0350c": "{{value0}} oluşturuldu",
-        "1e1b2ad8f2": "Bu sorunu oluşturmadan önce proje çalışma alanından bir takım seçin.",
-        "3ca9b424a3": "Proje oluşturulamadı.",
-        "3f9604efc7": "Sorun #{{value0}} açıldı",
-        "585dba2989": "Bu soruna bağlı çalışma alanı açılamıyor.",
-        "534a9c6017": "Bu pull request'e bağlı çalışma alanı açılamıyor.",
-        "fe380f306c": "Varsayılan görev görünümü kaydedilemedi.",
-        "af2a8371de": "Jira sorun türleri yüklenemedi.",
-        "6775c05483": "Linear durumu güncellenemedi",
-        "745ae567d4": "\"{{value0}}\" {{value1}} için kullanılamıyor",
-        "669e419d65": "Linear görünümünde çalışma alanı bağlamı eksik.",
-        "cba2a2b7fb": "Linear projesinde çalışma alanı bağlamı eksik.",
-        "f4374519ae": "Tercih ettiğiniz sorun kaynağı (upstream), {{value0}} için artık yapılandırılmamış. Bunun yerine origin kullanılıyor.",
-        "e9139db03f": "{{value0}} gizlenemedi.",
-        "b73717af92": "Sonraki",
-        "0c8df28045": "Sonraki sayfa",
-        "ae859c816b": "Sayfa {{value0}}",
-        "cd171f3391": "...",
-        "297a805b64": "Önceki",
-        "6cd6b3ae6a": "Önceki sayfa",
-        "e65757a338": "Sayfalama",
-        "37d60046e3": "GitHub merge kutusunu aç",
-        "1a9ea003dc": "Otomatik merge devre dışı bırakılamadı",
-        "a3318684bc": "Otomatik merge etkinleştirilemedi",
-        "a5bf86defe": "Otomatik merge devre dışı bırakıldı",
-        "fed317634c": "Otomatik merge etkinleştirildi",
-        "88f478cdef": "Pull request merge edilemedi",
-        "a161925adc": "Pull request merge edildi",
-        "0506a78337": "Bu, GitHub'daki pull request'i güncelleyecek.",
-        "995dd6af9b": "PR kontrollerini aç",
-        "8a22eb3f7b": "Eşleşen inceleyen yok.",
-        "67755a83a1": "Diğer herkes",
-        "3ace2e6bcf": "Öneriler",
-        "0eacf48491": "Yükleniyor…",
-        "0b9b04f4b5": "Bir kullanıcı yazın veya seçin",
-        "62c7bd789f": "En fazla 15 inceleyen isteyin",
-        "5d4fd69a6a": "Bu pull request'te son zamanlarda aktif",
-        "ed1daeb49a": "İnceleyen kaldırılamadı",
-        "837bb901ec": "İnceleyenler kaldırıldı",
-        "f9191d1714": "İnceleyen kaldırıldı",
-        "dc67f69962": "İnceleyen istenemedi",
-        "8f06dbb9e5": "İnceleyen istendi",
-        "969e26577c": "En fazla 15 inceleyen isteyebilirsiniz",
-        "d00571d9b1": "Bir inceleyen girin",
-        "edf4bc4135": "Atanabilir kullanıcı yok.",
-        "53e002d895": "Sorunun repo slug'ı yok.",
-        "7f94eb6395": "Sorunu ata",
-        "bb63046423": "{{value0}} kişisine atandı",
-        "ca63694b4c": "Atananlar güncellenemedi.",
-        "b36f4bf9de": "Etiket yok.",
-        "5ebff3a0aa": "Yok",
         "d09bf34db7": "Kapatıldı",
-        "1c893195ac": "Durum güncellenemedi",
-        "afc68824ff": "Durum bulunamadı",
-        "cc13109b5d": "Durumlar yükleniyor",
-        "d45a910c4a": "Linear durumunu {{value0}} durumundan değiştir",
-        "d8a517ad89": "Tanımlayıcı",
-        "50387522d7": "Gruplama yok",
-        "d747aed72f": "Pano",
-        "a6f7e93d7f": "Liste",
-        "e78ec261ed": "Görünümler",
-        "727069bee5": "Projeler",
-        "137e2a8a01": "PR'lar",
-        "18451e99df": "Tamamlandı",
-        "4b6e40e42c": "Tümü Açık",
-        "bd9965df51": "Bildirilen",
-        "1301d376f1": "Atanan",
-        "9cd11ba218": "Jira",
-        "11a828abf8": "GitLab",
-        "acef77f7ca": "GitHub",
         "7698af5263": "Benimkiler",
-        "94f0339621": "Bana atananlar",
         "c2268a9982": "Tümü",
         "37a82eaaf8": "Merge Edildi",
-        "e15ba2d2eb": "Sorun oluştur",
-        "e178c0a953": "Sorunu oluşturmadan önce bir Jira projesi seçin.",
-        "0f7b0d964a": "{{value0}} içinde yeni bir sorun oluşturur.",
-        "d7f16d0e32": "Takım Seç",
-        "5301ca0f20": "Proje oluştur",
-        "5af6f0ae5b": "Takım seç",
-        "2bdefbcac3": "Farklı bir arama sorgusu deneyin.",
-        "25ff84769a": "Bu Linear bağlamıyla eşleşen sorun yok.",
-        "60f68a2ef4": "Linear sorunları",
-        "94d900518d": "Seçili ön ayarla eşleşen sorun yok.",
-        "f51e254d35": "Farklı arama terimleri veya JQL deneyin.",
-        "e224d76876": "MR",
-        "03da966159": "GitLab'de kimlik doğrulayabilmemiz için bir proje seçin.",
-        "d591aac6ae": "Bekleyen yapılacak iş yok. Her şey tamam!",
-        "66ae7330f6": "Diğer işlemler",
-        "e104fa3d3d": "Sorun üzerinden çalışma alanı başlat",
-        "2193a99ec1": "Soruna bağlı çalışma alanını aç",
-        "7deb9e59a5": "Diğer PR işlemleri",
-        "7753652524": "Devam ettir",
-        "e4b29c5bcf": "PR üzerinden çalışma alanı başlat",
-        "67d881244c": "PR'a bağlı çalışma alanına devam et",
-        "6430594b18": "bilinmeyen yazar",
-        "0bfbf62f75": "Yeniden dene",
-        "31f81cc334": "GitHub işi yenileniyor…",
-        "bc46d8204e": "GitHub'da açmak için bir proje seçin",
-        "d1132848f8": "GitHub'da açmak için bir GitHub projesi seçin",
-        "2af3ab5c58": "Linear'da açmak için bir takım seçin",
-        "aec5feeb69": "Jira sorunu oluşturulamadı.",
-        "7437e340b4": "Sorun oluşturulamadı.",
-        "9e03c17847": "Mevcut inceleyenleri görmek için PR ayrıntılarını açın.",
-        "246bd64aed": "{{value0}} öğesini Linear'da aç",
-        "ff90d0abc7": "{{value0}} üzerinden çalışma alanı başlat",
-        "8d1e17a3ef": "{{value0}} öğesini GitHub'da aç",
-        "4ac8ff2275": "{{value0}} öğesini Jira'da aç",
-        "40eaf2c27c": "Ayrıntılar",
         "closeAsCompleted": "Tamamlandı olarak kapat",
         "closeAsNotPlanned": "Planlanmadı olarak kapat",
         "closeAsDuplicate": "Yinelenen olarak kapat",
@@ -5838,78 +5481,10 @@
         "searchIssues": "Sorun ara",
         "useIssueNumber": "#{{value0}} numaralı sorunu kullan",
         "noMatchingIssuesLoaded": "Yüklenen sorunlar arasında eşleşme yok.",
-        "editReviewersWithCurrent": "İnceleyenleri düzenle: {{value0}}",
-        "linearEmptyAttributeFilter": "Seçili filtrelerle eşleşen sorun yok. Bir filtreyi temizleyin veya farklı ölçütler deneyin.",
-        "linearEmptyUnfilteredScope": "Bu çalışma alanı kapsamında sorun yok. Arama yapmayı veya takımları ayarlamayı deneyin.",
-        "linearFetchMore": "Daha fazla getir",
-        "jiraSortAscending": "artan",
-        "jiraSortDescending": "azalan",
-        "jiraColumnsPicker": "Sütunlar",
-        "jiraColumnParent": "Üst öğe",
-        "jiraColumnSprint": "Sprint",
-        "jiraColumnStoryPoints": "Puanlar",
-        "jiraColumnOriginalEstimate": "Tahmin",
-        "jiraColumnRemainingEstimate": "Kalan",
-        "jiraSortBy": "Sıralama ölçütü",
-        "jiraToggleSortDirection": "{{value0}} sırala",
-        "75a38d7df8": "GitHub verileri geçici olarak kullanılamıyor. API'si çökmüş, hız sınırına takılmış veya erişilemez olabilir. Lütfen kısa süre sonra tekrar deneyin.",
-        "noGithubSourceDetected": "Şunun için GitHub kaynağı tespit edilemedi:",
-        "noGithubSourceDetectedHint": "GitHub remote'u olmayabilir veya kaynak çözümlenemedi.",
-        "jiraLinkSourceUnavailable": "Bu Jira sorunu bağlanamadı. Jira'yı yeniden bağlayın veya eşleşen siteyi seçin, ardından tekrar deneyin.",
-        "loadPageUnreachable": "Sayfa {{value0}}, GitHub aramasının döndürebileceği sınırın ötesinde.",
-        "loadPageFailed": "Sayfa {{value0}} GitHub'dan yüklenemedi.",
-        "loadPageNoMoreResults": "Sayfa {{value0}}'da başka sonuç yok.",
-        "linearHasWorktreeLoadFailed": "Bir Karas çalışma alanına bağlı Linear sorunları yüklenemedi.",
-        "linearHasWorktreePartialLoadFailed": "Bir Karas çalışma alanına bağlı bazı Linear sorunları yüklenemedi. Tekrar denemek için yenileyin.",
-        "linearHasWorktreeSearchPlaceholder": "Bir Karas çalışma alanına bağlı sorunları filtrele…",
-        "linearModeHasWorktree": "Çalışma Alanı Var",
-        "linearModeHasWorktreeTooltip": "Bir Karas çalışma alanına bağlı Linear kayıtları",
-        "linearEmptyHasWorktree": "Henüz bir Karas çalışma alanına bağlı Linear sorunu yok. Burada görmek için bir Linear sorunu üzerinden çalışmaya başlayın.",
-        "linearDueDate": "Son tarih {{date}}",
-        "linearOverdue": "Gecikmiş · {{date}}",
-        "linearOpenAttachedWorkspace": "{{value0}} öğesine bağlı çalışma alanını aç",
-        "linearWorktreesColumn": "Çalışma Alanları",
-        "jiraBoardEmptyColumn": "Sorun yok",
         "backToPullRequests": "Pull request'ler",
-        "backToGitHubList": "GitHub listesi",
-        "noGitHubRepositoryContext": "Bu sorun için GitHub repository bağlamı yok.",
-        "filingInTarget": "{{target}} içinde oluşturulacak",
-        "filingInThisRepository": "Bu repository içinde oluşturulacak",
-        "shortcutToSubmit": "Göndermek için {{shortcut}}.",
-        "projectsFailedToLoad_other": "{{count}} projeden {{failed}} tanesi yüklenemedi",
-        "projectsFailedToLoad_one": "{{count}} projeden {{failed}} tanesi yüklenemedi",
-        "draftPullRequestNumber": "Taslak pull request #{{number}}",
-        "pullRequestNumber": "Pull request #{{number}}",
-        "issueNumber": "Sorun #{{number}}",
-        "loadGitHubWorkFailed": "GitHub işleri yüklenemedi.",
-        "gitlabViewIssues": "Sorunlar",
-        "gitlabViewMrs": "MR'ler",
         "gitlabInvolvementEveryone": "Herkes",
         "gitlabInvolvementReviewing": "İncelemelerim",
-        "gitlabViewTodos": "Yapılacaklarım",
-        "startWorkspaceFromMr": "MR {{number}} üzerinden çalışma alanı başlat",
-        "startWorkspaceFromIssue": "Sorun {{number}} üzerinden çalışma alanı başlat",
-        "shownCount_other": "{{count}} gösteriliyor",
-        "shownCount_one": "{{count}} gösteriliyor",
-        "linearProjectPlaceholder": "Proje",
-        "labelCount_other": "{{count}} etiket",
-        "labelCount_one": "{{count}} etiket",
-        "memberCount_other": "{{count}} üye",
-        "memberCount_one": "{{count}} üye",
-        "groupUnassigned": "Atanmamış",
-        "linearProjectContext": "Proje: {{name}}",
-        "linearViewContext": "Görünüm: {{name}}",
-        "changedFileCount_other": "{{count}} dosya",
-        "changedFileCount_one": "{{count}} dosya",
-        "resumeRestoration": {
-          "linearProjectNotFound": "Kaydedilen Linear projesi bulunamadı.",
-          "linearProjectRestoreFailed": "Kaydedilen Linear projesi geri yüklenemedi.",
-          "linearViewNotFound": "Kaydedilen Linear görünümü bulunamadı.",
-          "linearViewRestoreFailed": "Kaydedilen Linear görünümü geri yüklenemedi."
-        },
-        "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
-        "gitlabSearchIssues": "GitLab sorunlarını veya #123 ara",
-        "gitlabSearchMrs": "GitLab birleştirme isteklerini ara"
+        "resumeRestoration": {}
       },
       "Terminal": {
         "73768427cf": "Kapat",
@@ -6380,68 +5955,15 @@
         "project": {
           "view": {
             "surfaces": {
-              "8bbecb2510": "Yok",
-              "e1fa97d21d": "Genel bakışını görmek için bir proje seçin.",
-              "1748d3b9af": "Etiketler",
-              "65bda65159": "Üyeler",
-              "c5f79616c3": "Takımlar",
-              "25a2196732": "Hedef",
-              "3fb6473111": "Başlangıç",
-              "111bef9aa8": "Sorumlu",
-              "3be47aed6f": "Öncelik",
-              "f5ef24cf46": "Sağlık",
-              "9ddb58edbd": "Durum",
-              "0a6a5a7dd6": "Son güncelleme",
-              "c8db98b73b": "Kaynaklar",
-              "bb1405eff8": "Kilometre Taşları",
-              "5d99315fb8": "Planlama",
-              "563501f191": "İlerleme",
-              "bb5664d456": "Proje açıklaması yok.",
-              "7b147907dc": "Linear",
-              "a9785c7158": "Yenile",
-              "ee3d2caabd": "Sorunlar",
-              "5f79bc76b0": "Projelere dön",
-              "aac9a4afc6": "Linear'da aç",
-              "7616c986c6": "{{value0}} projesindeki sorunları aç",
-              "openInLinear": "{{value0}} öğesini Linear'da aç",
-              "93e1f6bfca": "Yükleniyor",
-              "linearLoginUnreadable": "Kayıtlı Linear oturum açma bilgileri okunamıyor. Ayarlar'dan yeniden bağlayın.",
-              "f2cc1e0ff6": "Linear / Projeler",
-              "906b5e4cb8": "Linear / Projeler / {{value0}}",
-              "85607ff793": "Proje",
-              "20b9d09b7d": "Bilinmiyor",
-              "f059181bd9": "Özel",
-              "27d91cb1a6": "Paylaşılan",
-              "9f0f51fd9e": "Linear'da görünümler oluşturun veya kaydedin, ardından yenileyin.",
-              "f4c79cff5f": "Aşağıdaki çalışma alanı hatasını inceleyin, ardından yenileyin.",
-              "ef90b21366": "Görünüm bulunamadı",
-              "c0a50f96a4": "Görünümler yüklenemedi",
-              "30402d2c6e": "Arayın veya yenilemeyi deneyin.",
-              "a2f31c4cd6": "Linear projesi bulunamadı",
-              "c9b6e9f90d": "Linear projeleri yüklenemedi",
               "scopedIssueCount_other": "Seçili kapsamda {{count}} sorun",
-              "scopedIssueCount_one": "Seçili kapsamda {{count}} sorun",
-              "backlog": "İş birikimi"
+              "scopedIssueCount_one": "Seçili kapsamda {{count}} sorun"
             }
           }
         },
         "scope": {
           "selector": {
-            "91c8871dad": "Takım erişimi ekle",
-            "7783361266": "Tüm takımlar",
-            "e1ae6bebb0": "Takımlar",
-            "a14ce4df2b": "Tüm çalışma alanları",
-            "05baa5ae90": "Çalışma alanı",
-            "89f6580dbf": "Takım ara...",
-            "b3488fad3c": "Hiçbir takım getirilemedi. Erişim; anahtar kapsamına, özel takım üyeliğine, arşivlenmiş takımlara, izinlere veya bir getirme hatasına bağlı olabilir.",
-            "405b33c378": "Getirilen takımlar aramanızla eşleşmiyor.",
             "teamCount_other": "{{count}} ekip",
             "teamCount_one": "{{count}} ekip"
-          }
-        },
-        "priority": {
-          "icon": {
-            "priorityValue": "Öncelik: {{label}}"
           }
         }
       },
@@ -9166,26 +8688,6 @@
           "updateFirstStopped": "Güncelleme tamamlanamadı.",
           "updateFirstTextKept": "Bir sonraki geri bildiriminizde metniniz yerinde olacak."
         },
-        "SidebarFilter": {
-          "e3b3898218": "Proje ekle",
-          "92a23e6d07": "Filtreleri sıfırla",
-          "81ded53722": "SSH",
-          "b9e8802e73": "Eşleşen proje yok",
-          "779b7ba05d": "Temizle",
-          "139877b384": "Tümünü seç",
-          "5f7085a077": "Projeler",
-          "e5cb32a898": "Varsayılan branch'i gizle",
-          "638a2d221d": "Uyuyanları gizle",
-          "f506a1262a": "Çalışma alanlarını filtrele",
-          "75405270ed": "Filtreleri düzenle ({{value0}} etkin)",
-          "489d1c8c9f": "Projelerde ara...",
-          "ee240a39eb": "Filtreleri düzenle",
-          "automationCreated": "Otomasyonla oluşturulanları gizle",
-          "cliCreated": "CLI ile oluşturulanları gizle",
-          "detachedHead": "Detached HEAD durumundakileri gizle",
-          "keepDefaultBranch": "Varsayılan branch hariç",
-          "keepDefaultBranchAria": "Uyuyan çalışma alanlarını gizlerken varsayılan branch'i görünür tut"
-        },
         "SidebarHeader": {
           "92154beb7e": "Yeni çalışma alanı",
           "addProject": "Proje ekle",
@@ -9197,12 +8699,11 @@
           "0c3395fd32": "Worktree'lerde ve tarayıcı sekmelerinde ara",
           "c86d83b5c3": "Yeni",
           "1b5c41caee": "Karas Mobile",
-          "f323383e9a": "Otomasyonlar",
+          "f323383e9a": "Tetikleyiciler",
           "e7ad3c540d": "Jira görevlerini aç",
           "c39ab10000": "Linear görevlerini aç",
           "196c1b5362": "GitLab görevlerini aç",
           "0ccba862b8": "GitHub görevlerini aç",
-          "fee535205b": "Görevler",
           "d599269755": "Kenar çubuğundan gizle",
           "artifacts": "Artifact'ler",
           "skills": "Beceriler"
@@ -9233,11 +8734,7 @@
           "f8a2c91d4e": "Dönüm noktaları",
           "b7e4d2a19c": "Başlangıç"
         },
-        "SidebarToolbar": {
-          "87d0064026": "Çalışma alanı panosu alt çubuğa taşındı",
-          "a30e34eb5c": "Çalışma alanı panosunu kapat",
-          "49f62c5665": "Çalışma alanı panosu"
-        },
+        "SidebarToolbar": {},
         "SidebarWorkspaceFilterSection": {
           "c3fa13dc2e": "Varsayılan branch'i gizle",
           "ed1611b65b": "Uyuyanları gizle",
@@ -9314,46 +8811,6 @@
         "SshTargetRow": {
           "4677394048": "Bağlanıyor…",
           "75ad429b5d": "Bağlan"
-        },
-        "WorkspaceKanbanCard": {
-          "cefae8983e": "Sabitlendi"
-        },
-        "WorkspaceKanbanDrawerHeader": {
-          "f369f5c5a3": "Kapat",
-          "e1a34450fc": "Çalışma alanlarını duruma göre düzenleyin ve çalışma alanı kartlarını açın.",
-          "c6a77ab0f4": "Çalışma alanı panosu",
-          "selectedCount_other": "{{count}} seçili",
-          "selectedCount_one": "{{count}} seçili"
-        },
-        "WorkspaceKanbanPinDropTarget": {
-          "c30151c5ee": "Durumu değiştirmeden sabitlemek için buraya bırakın.",
-          "8fae2d0862": "Sabitlendi"
-        },
-        "WorkspaceKanbanSettingsMenu": {
-          "79eb990aa4": "Durum ekle",
-          "054cb50df7": "{{value0}} durumunu kaldır",
-          "b45b350eb0": "{{value0}} durumunu sola taşı",
-          "moveStatusRight": "{{value0}} durumunu sağa taşı",
-          "8ce44af9a8": "{{value0}} durumunu yeniden adlandır",
-          "395e541d5d": "Durumlar",
-          "34f03eb0de": "Pano ayarları",
-          "26cbc92150": "Çalışma alanı panosu ayarları",
-          "87d24a0c2f": "Panoyu ve sorun durumunu senkronize et",
-          "4c2eaa78cc": "Bağlı bir çalışma alanını taşımak, eşleşen bir iş akışı durumu varsa ilgili Linear sorununun durumunu günceller."
-        },
-        "WorkspaceKanbanStatusLane": {
-          "8ad104642b": "Boş",
-          "3611d1ae7f": "Çalışma alanı panosu sütunlarını yeniden boyutlandır",
-          "2df01a03ff": "Eşleşme yok",
-          "newWorkspaceIn": "{{status}} durumunda yeni çalışma alanı"
-        },
-        "WorkspaceStatusAppearancePopover": {
-          "514be2f569": "{{value0}} rengini {{value1}} olarak ayarla",
-          "setStatusIcon": "{{value0}} simgesini {{value1}} olarak ayarla",
-          "8be427206b": "Simge",
-          "2ac106f6b2": "Renk",
-          "74b1413279": "Görünüm",
-          "ccbd1e2c69": "{{value0}} görünümünü özelleştir"
         },
         "WorktreeCard": {
           "a88c92d0e3": "{{value0}}/{{value1}} zaten var.",
@@ -9736,36 +9193,7 @@
           "windowsDriveOnWslHost": "Windows sürücüsündeki klasörler {{value0}} içinde değil, bu bilgisayarda kalır.",
           "windowsDriveOnWslHostDescription": "WSL'deki Git, Windows sürücülerinde yavaş çalışır. Eklemek için ana makineyi bu bilgisayar olarak değiştirin veya \\\\wsl.localhost\\{{value0}} içinden bir klasör bırakın."
         },
-        "workspace": {
-          "status": {
-            "cb387159f6": "Devam ediyor",
-            "6c1efa2cf8": "İncelemede",
-            "6b8285b8dd": "Tamamlandı",
-            "93ac840dcb": "Engellendi",
-            "2c19d1db33": "Oynat",
-            "111db162bf": "Duraklatıldı",
-            "642da473f2": "Uyarı",
-            "6380517b10": "Bayrak",
-            "251c817bdd": "Zamanlayıcı",
-            "409528031f": "İnceleme",
-            "5f9ca31a84": "Bekliyor",
-            "821d156f54": "Kesikli",
-            "226d1e7773": "İlerleme",
-            "a702bc08d4": "Nokta",
-            "b4a7101fe1": "Daire",
-            "1a9383112b": "Conductor İlerleme",
-            "caebe3c10f": "Conductor İnceleme",
-            "895f381714": "Conductor Tamamlandı",
-            "caabd5ca85": "Çinko Grisi",
-            "7adb43ecf0": "Gül Rengi",
-            "ddf25b6262": "Zümrüt",
-            "7cebab6d4a": "Kehribar",
-            "1b81da243a": "Menekşe",
-            "6437a8c253": "Gök Mavisi",
-            "fc3b92756c": "Mavi",
-            "52e3c6e2a4": "Nötr"
-          }
-        },
+        "workspace": {},
         "worktree": {
           "card": {
             "compact": {
@@ -9863,20 +9291,6 @@
         "FolderWorkspaceComposerDialog": {
           "title": "Klasör Çalışma Alanı Oluştur",
           "create": "Çalışma alanı oluştur"
-        },
-        "WorkspaceKanbanDrawer": {
-          "1975a4e480": "Görev durumu senkronizasyonu başarısız oldu",
-          "e02b0d92ff": "Görev durumu senkronizasyonu atlandı",
-          "c1d2e3f4a5": "{{value0}} kodlu Linear sorunu okunamadı.",
-          "d2e3f4a5b6": "{{value0}} için eşleşen Linear iş akışı durumu yok.",
-          "e3f4a5b6c7": "{{value0}} ile birden fazla Linear iş akışı durumu eşleşiyor.",
-          "f4a5b6c7d8": "{{value0}} kodlu Linear sorunu güncellenemedi.",
-          "a5b6c7d8e9": "{{value0}} kodlu Linear sorunu senkronize edilemedi.",
-          "b6c7d8e9f0": "Görev durumu senkronizasyonu tamamlanamadı.",
-          "f0a1b2c3d4": "{{value0}} kodlu Linear sorunu atlandı: bu çalışma alanı birden fazla ana makinede bulunuyor.",
-          "c7d8e9f0a1": "{{value0}} güncellendi",
-          "d8e9f0a1b2": "{{value0}} atlandı",
-          "e9f0a1b2c3": "{{value0}} başarısız oldu"
         },
         "WorktreeParentPickerPopover": {
           "failedSetParent": "Üst worktree ayarlanamadı",
@@ -10011,15 +9425,6 @@
           "attachImages": "Ekle",
           "preparing": "Ekler hazırlanıyor…",
           "removeImage": "{{fileName}} kaldır"
-        },
-        "WorkspaceKanbanSearchField": {
-          "bdb753c78d": "Eşleşen çalışma alanı yok",
-          "c0cd6bdf6c": "Çalışma alanlarında ara",
-          "3b7ea51793": "Aramayı temizle",
-          "7f1c2e94a5": "Arama metni çok uzun, pano filtrelenmedi",
-          "9a4d0f6b21": "Çok uzun",
-          "workspacesMatch_other": "{{count}} çalışma alanından {{matchCount}} tanesi eşleşiyor",
-          "workspacesMatch_one": "{{count}} çalışma alanından {{matchCount}} tanesi eşleşiyor"
         },
         "WorktreeCardSshHostControl": {
           "connectFailed": "SSH bağlantısı başarısız oldu",
@@ -10234,9 +9639,6 @@
         "folderWorkspaceComposer": {
           "defaultWorkspaceName": "{{name}} çalışma alanı"
         },
-        "workspaceKanbanStatus": {
-          "defaultLabel": "Durum {{number}}"
-        },
         "worktreeCardModel": {
           "sparsePreviewMore_other": "{{preview}}, +{{count}} tane daha",
           "sparsePreviewMore_one": "{{preview}}, +{{count}} tane daha"
@@ -10263,21 +9665,12 @@
           "thisComputer": "Bu bilgisayar",
           "host": "Sunucu"
         },
-        "workspaceBoardStatus": {
-          "todo": "Yapılacak",
-          "inProgress": "Devam ediyor",
-          "inReview": "İncelemede",
-          "done": "Tamamlandı"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "Daha az göster",
           "showMore_one": "{{count}} satır daha göster",
           "showMore_other": "{{count}} satır daha göster"
         },
         "projectOrderSaveFailed": "Proje sırasının tamamı kaydedilemedi",
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "{{status}} durumunda yeni çalışma alanı"
-        },
         "AddProjectMenu": {
           "changeProjectHost": "Proje sunucusu: {{host}}",
           "projectHost": "Proje sunucusu",
@@ -10305,6 +9698,12 @@
           "environment": "Adlandırma ajanı başlatılamadı",
           "emptyName": "Ajan kullanılabilir bir ad döndürmedi",
           "unknown": "Adlandırma ajanı bir hatayla karşılaştı"
+        },
+        "workspaceStatus": {
+          "todo": "Yapılacak",
+          "inProgress": "Devam ediyor",
+          "inReview": "İncelemede",
+          "done": "Tamamlandı"
         }
       },
       "shared": {
@@ -10621,7 +10020,6 @@
             "title": "Sabitlenmiş worktree'leri orijinal listelerinde de göster",
             "description": "Sabitlenmiş worktree'ler Sabitlenenler'de kalır ve ayrıca Tümü, Proje, Durum ve PR listelerinde de görünür."
           },
-          "e0f9902e18": "Görevler Düğmesini Göster",
           "7e958ee950": "Git Tarafından Yok Sayılan Dosyaları Göster",
           "173edfb768": "Arayüz Yakınlaştırma",
           "907888cd09": "Uygulama Simgesi",
@@ -11178,8 +10576,8 @@
           "dc26974909": "Orta Tıkla Seçimden Yapıştır"
         },
         "IntegrationsPane": {
-          "3ba07f933b": "Görevlere göz atmak ve bağlı bağlamla çalışma alanları başlatmak için Karas'nın kullanabileceği sorun izleyicileri bağlayın.",
-          "70e885705b": "Görev sağlayıcıları",
+          "3ba07f933b": "Sorunları aramak ve çalışma alanlarına bağlamak için Linear veya Jira’yı bağlayın.",
+          "70e885705b": "Sorun takibi",
           "1683acbac4": "Karas'nın pull request'ler, merge request'ler, kontroller ve inceleme durumu için kullanabileceği kaynak sunucularını bağlayın.",
           "298c65ecac": "İnceleme sağlayıcıları"
         },
@@ -11846,7 +11244,7 @@
           "7210ac09c4": "Ajan etkinliği ve terminal olayları için yerel masaüstü bildirimleri.",
           "9907545fa3": "Bildirimler",
           "d0b7021d64": "Seçim ve düzenleme davranışı.",
-          "6d1a27e193": "Tema, yakınlaştırma, uygulama ve terminal görünümü, kenar çubukları ve durum çubuğu.",
+          "6d1a27e193": "Language, theme, fonts, window material, sidebars, and status bar.",
           "2b4474780a": "Görünüm",
           "3d9adfe6a5": "Genel terminal, tarayıcı ve markdown sekmeleri.",
           "01f9d36292": "Karas ve kodlama ajanları için mobil emülatör desteğini yapılandırın.",
@@ -11881,11 +11279,9 @@
           "devDescription": "UI durumlarını test etmek için yalnızca geliştiricilere yönelik araçlar.",
           "linearTitle": "Linear",
           "linearDescription": "Linear'ın Karas'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
-          "tasksDescription": "Sağlayıcılara bağlanın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
           "remoteServersDescription": "Buradan başka bir bilgisayarda çalışın.",
           "noSettingsFoundForQuery": "\"{{value0}}\" için ayar bulunamadı",
           "045db77e21": "SSH Sunucuları",
-          "c0900fa64a": "Görev Kaynakları",
           "129ae9859c": "Mobil Emülatör",
           "022effa46f": "Uzak Karas Sunucuları",
           "d09b9d8f00": "Git ve Kaynak Kontrolü",
@@ -12114,36 +11510,6 @@
           "bc9854a353": "Sunucum",
           "8349b7b4fa": "Kimlik Dosyası",
           "92ea40234c": "Değişiklikleri Kaydet"
-        },
-        "TasksPane": {
-          "6b23a34f6d": "Jira",
-          "09ae2d7c51": "Linear",
-          "7c5d7fdc20": "GitLab",
-          "e14063e727": "GitHub",
-          "connectProviderTitle": "{{provider}} bağlantısı kur",
-          "connectCodeHostDescription": "Karas'nın sorunları yükleyebilmesi için CLI'yi Entegrasyonlar altından kurun ve kimlik doğrulayın.",
-          "connectionCheckUnavailable": "Karas bu bağlantıyı kontrol edemedi. Tekrar deneyin veya kurulum ayrıntıları için Entegrasyonlar'ı açın.",
-          "retryConnection": "Tekrar dene",
-          "openIntegrations": "Entegrasyonlar",
-          "connectInIntegrations": "Entegrasyonları aç",
-          "connectJiraTitle": "Jira bağlantısı kur",
-          "connectJiraDescription": "API belirteci veya PAT ile bir Jira Cloud sitesi veya kendi barındırdığınız bir örnek ekleyin.",
-          "manageJira": "Anahtarları yönet",
-          "addJira": "Jira erişimi ekle",
-          "githubDescription": "GitHub sorunlarına göz atın ve bunlardan çalışma alanları başlatın.",
-          "gitlabDescription": "GitLab sorunlarına göz atın ve bunlardan çalışma alanları başlatın.",
-          "linearDescription": "Linear bağlantısı kurun, ajan becerisini yükleyin ve Görevler'de gösterin.",
-          "jiraDescription": "Jira Cloud veya kendi barındırdığınız Jira'ya bağlanın ve Görevler'de gösterin.",
-          "setupTitle": "Görev yönetimi kurulumu",
-          "setupDescription": "Her sağlayıcı için bağlantı ve görünürlüğü tek bir yerden tamamlayın. Linear ayrıca, kodlama ajanlarının biletleri okuyup güncelleyebilmesi için ajan becerisine ihtiyaç duyar. En az bir sağlayıcı görünür kalmalıdır.",
-          "incompleteBannerTitle": "Bazı görünür sağlayıcılar hâlâ kurulum bekliyor",
-          "incompleteBannerBody": "Kullanmadığınız sağlayıcıları gizleyin veya bir kartı genişletip adımlarını tamamlayın.",
-          "providersDescription": "Her kart bağlantı adımlarını (ve Linear için beceriyi) ve Görevler'de görünüp görünmediğini gösterir.",
-          "integrationsHint": "Tüm sağlayıcıların kimlik bilgileri de şurada bulunur:",
-          "integrationsLink": "Entegrasyonlar",
-          "skillHint": ". Linear bağlandıktan sonra kullanım örnekleri Ayarlar → Linear altında kalır.",
-          "incompleteBannerBodyWithLinear": "Kullanmadığınız sağlayıcıları gizleyin veya bir kartı genişletip adımlarını tamamlayın. Linear için: API erişimi, ajan becerisi ve Görevler'de Göster.",
-          "30255b39dc": "Görev Sağlayıcıları"
         },
         "TerminalAppearanceSection": {
           "db632cb50e": "Şu anda etkin olmayan bölmelere uygulanan opaklık.",
@@ -12676,8 +12042,6 @@
             "ae13a0d340": "Sol kenar çubuğunun üstünde Otomasyonlar düğmesini gösterin.",
             "6b846424cc": "linear",
             "2ee4810f38": "github",
-            "0d5a74b606": "görevler",
-            "9a248333c7": "Sol kenar çubuğunun üstünde Görevler düğmesini gösterin.",
             "36e006efc1": "uygulama",
             "bed343b03e": "başlık çubuğu",
             "c1bca1885a": "dosya gezgini",
@@ -12815,7 +12179,6 @@
             "20b33a61c8": "Uzak Sunucular",
             "40c10c4deb": "Codex Kullanımı",
             "19aa904233": "Uygulama Simgesi",
-            "9bc701a4d1": "Görevler Düğmesini Göster",
             "c29089716e": "Kimi Kullanımı",
             "96e32c1118": "MiniMax Kullanımı",
             "aff6e6afdf": "IDE Yazı Tipi",
@@ -13951,26 +13314,6 @@
             "893c8717f2": "SSH Config'den İçe Aktar",
             "50416e3809": "Bağlantıyı Test Et",
             "004ef87a84": "SSH Hedefi Ekle"
-          }
-        },
-        "tasks": {
-          "search": {
-            "58cda6f9c0": "gizle",
-            "44083ae418": "görüntüle",
-            "604d8e4089": "atlassian",
-            "5430396e11": "jira",
-            "412ec3c702": "linear",
-            "11f001cdd4": "gitlab",
-            "c10ac2125e": "github",
-            "3d81c26d78": "kaynak",
-            "cf0e3e0c2f": "sağlayıcı",
-            "2ec54bee51": "görevler",
-            "providersDescription": "Görev sağlayıcılarını bağlayın, Linear ajan becerisini yükleyin ve Görevler'de nelerin görüneceğini seçin.",
-            "setup": "kurulum",
-            "apiKey": "api anahtarı",
-            "skill": "beceri",
-            "connect": "bağlan",
-            "12d2fdff3c": "Görev Sağlayıcıları"
           }
         },
         "terminal": {
@@ -15183,16 +14526,14 @@
           "addAccess": "Erişim ekle",
           "setupSkillTitle": "2. Ajan becerisini yükleyin",
           "setupSkillBody": "Ajanlar sorunları önceliklendirmek, güncelleme paylaşmak ve pull veya merge request bağlamak için /karas-linear kullanır.",
-          "setupVisibleTitle": "3. Linear'ı Görevler'de gösterin",
-          "setupVisibleBody": "Linear'ı Görevler kaynak seçicisinde ve kenar çubuğu kısayollarında tutar.",
           "setupTitle": "Kurulum kontrol listesi",
-          "setupBody": "Tam Görevler + ajan döngüsü için üçü de gereklidir. İlk kurulum yolu da Görev Kaynakları altındadır.",
+          "setupBody": "Connect Linear and install the skill to let agents update linked issues.",
           "setupReady": "Hepsi hazır",
           "setupProgress": "{{total}} adımdan {{done}} tanesi hazır",
           "notesTitle": "Bilmekte fayda var",
           "notesIntro": "Linear bağlandıktan ve beceri yüklendikten sonra hızlı hatırlatmalar.",
           "noteLinkedTitle": "Bir Linear sorunundan başlayın",
-          "noteLinkedBody": "Bilet işlemleri, sorunun bağlam olarak kalması için Görevler'den oluşturulan bir worktree'de en iyi şekilde çalışır.",
+          "noteLinkedBody": "Link a Linear issue to the workspace so agents can use it as context.",
           "noteSlashTitle": "/karas-linear'ı belirtin",
           "noteSlashBody": "Sohbette /karas-linear kullanın (veya sade bir dille isteyin); böylece ajan o tur için beceriyi yükler.",
           "noteKeysTitle": "Anahtarlar çalışma zamanını izler",
@@ -15200,44 +14541,7 @@
           "noteVisibilityTitle": "Gizlemek bağlantıyı kesmek değildir",
           "noteVisibilityBody": "Linear'ı Görev Kaynakları bölümünde gizlemek, onu yalnızca seçiciden kaldırır. Anahtarınızı veya becerinizi kaldırmaz.",
           "setupChecking": "Kontrol ediliyor…",
-          "setupUnverified": "Doğrulanamıyor",
-          "c5cd02806b": "Görev Kaynakları"
-        },
-        "TaskSourceLinearSetup": {
-          "connectTitle": "Linear'ı bağla",
-          "connectDescription": "Karas'nın sorunlara göz atabilmesi ve bilet bağlamıyla çalışma alanları açabilmesi için bir Kişisel API anahtarı ekleyin.",
-          "manageAccess": "Anahtarları yönet",
-          "addAccess": "Linear erişimi ekle",
-          "connectedHint": "Çalışma alanları ve anahtarlar etkin çalışma zamanı için saklanır. İstediğiniz zaman daha fazla erişim ekleyebilirsiniz.",
-          "recheck": "Bağlantıyı yeniden kontrol et",
-          "skillTitle": "Linear ajan becerisini yükle",
-          "skillDescription": "Ajanlara biletleri okuma, güncelleme paylaşma, durum değiştirme ve pull veya merge request ekleme için /karas-linear sağlar.",
-          "skillBlocked": "Önce Linear'ı bağlayın, ardından ajanlar için beceriyi yükleyin.",
-          "skillPanelTitle": "Linear becerisi",
-          "showDescription": "Linear'ı Görevler sayfası kaynak seçicisine ve kenar çubuğu kısayollarına dahil edin."
-        },
-        "TaskSourceProviderCard": {
-          "statusChecking": "Kontrol ediliyor…",
-          "statusReady": "Hazır",
-          "statusConnectRequired": "Bağlantı gerekli",
-          "statusSkillRequired": "Beceri gerekli",
-          "statusUnavailable": "Durum kullanılamıyor",
-          "statusIncomplete": "Kurulum gerekiyor",
-          "collapseSetup": "{{provider}} kurulum adımlarını daralt",
-          "expandSetup": "{{provider}} kurulum adımlarını göster",
-          "statusUnverified": "Doğrulanamıyor",
-          "d2d9e9707b": "Görevler'den gizli"
-        },
-        "TaskSourceShowInTasksStep": {
-          "shown": "Gösteriliyor",
-          "show": "Göster",
-          "hide": "Gizle",
-          "hideProviderAction": "{{provider}} sağlayıcısını Görevler'den gizle",
-          "showProviderAction": "{{provider}} sağlayıcısını Görevler'de göster",
-          "lastProviderAction": "{{provider}} Görevler'de gösteriliyor. En az bir sağlayıcı görünür kalmalıdır.",
-          "lastProviderHint": "Görevler'de en az bir sağlayıcı görünür kalmalıdır.",
-          "description": "Bu sağlayıcıyı Görevler kaynak seçicisine ve kenar çubuğu kısayollarına dahil edin.",
-          "8f0bb9edf3": "Görevler'de göster"
+          "setupUnverified": "Doğrulanamıyor"
         },
         "RuntimeHostAccessForm": {
           "namePlaceholder": "Linux iş istasyonu",
@@ -15384,8 +14688,8 @@
           "mdmManaged": "Kuruluşunuz bu cihazda oturum açmanızı zorunlu kılıyor."
         },
         "automations": {
-          "showButtonDescription": "Otomasyonlar kısayolunu kenar çubuğunda gösterin.",
-          "howItWorksTitle": "Otomasyonlar nasıl çalışır",
+          "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
+          "howItWorksTitle": "How Triggers work",
           "howItWorksDescription": "Ajan çalışmasını bir kez zamanlayın, ardından Karas'nın her çalıştırmayı oluşturup sonuçlarını bir arada tutmasına izin verin.",
           "defineStepTitle": "İşi tanımlayın",
           "defineStepDescription": "Bir proje, ajan, istem ve zamanlama seçin.",
@@ -15394,14 +14698,14 @@
           "reviewStepTitle": "Sonuçları inceleyin",
           "reviewStepDescription": "Son çalıştırmaları inceleyin ve istediğiniz zaman işi devam ettirin.",
           "openAutomationsDescription": "Zamanlamalar oluşturun ve son çalıştırmaları inceleyin.",
-          "title": "Otomasyonlar",
-          "description": "Ajan çalışmasını zamanlayın ve Otomasyonlar'ın kenar çubuğunda görünüp görünmeyeceğini seçin.",
+          "title": "Tetikleyiciler",
+          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
           "keywordAutomations": "otomasyonlar",
           "keywordSchedule": "zamanlama",
           "keywordAgent": "ajan",
           "keywordRuns": "çalıştırmalar",
-          "d92f253d2d": "Otomasyonlar düğmesini göster",
-          "9cb6e73d53": "Otomasyonları aç"
+          "d92f253d2d": "Show Triggers button",
+          "9cb6e73d53": "Open Triggers"
         },
         "AgentAwakeSetting": {
           "on": "Açık",
@@ -15469,7 +14773,7 @@
           "keywordLink": "bağlantı",
           "keywordUnlisted": "listelenmeyen",
           "keywordRevoke": "iptal et",
-          "ca754fefa1": "Becerileri paylaş",
+          "ca754fefa1": "Beceriler",
           "57e360b791": "Beceriler bölümünde yönet",
           "c07ba8ab0b": "Beceriler bölümünü aç"
         },
@@ -19173,14 +18477,6 @@
             "d1a7f15876": "AI ile commit mesajı oluştur",
             "cd8a3a39d7": "3 commit ileride"
           },
-          "TasksAnimatedVisual": {
-            "b68c92fbdc": "Çalışma alanını başlat",
-            "4331c4d0f8": "Aç",
-            "b13375617e": "Worktree seçici isimleri kısaltıyor",
-            "fe47c9c9e8": "Çalışma alanı hazır",
-            "61ffda7601": "Çalışma alanı oluşturuluyor",
-            "readingIssue": "#{{number}} numaralı sorun okunuyor…"
-          },
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Düşünüyor…",
             "932c4b3a97": ">",
@@ -20623,16 +19919,6 @@
               "step": {
                 "copy": {
                   "workspace": {
-                    "board": {
-                      "plan": {
-                        "title": "İşleri panoda planlayın",
-                        "body": "Çalışma alanlarını proje yerine duruma göre görmek istediğinizde panoyu kullanın."
-                      },
-                      "lanes": {
-                        "title": "İşleri sütunlar arasında taşıyın",
-                        "body": "Durumları değiştikçe çalışma alanlarını sütunlar arasında sürükleyin."
-                      }
-                    },
                     "creation": {
                       "project": {
                         "title": "Bir proje seçin",
@@ -20678,20 +19964,6 @@
                         "action": "Chrome Web Store’u aç",
                         "secondaryAction": "Anladım"
                       }
-                    }
-                  },
-                  "tasks": {
-                    "source": {
-                      "title": "İş kaynağını seçin",
-                      "body": "Sayfa değiştirmeden bağlı sağlayıcılar ve proje filtreleri arasında geçiş yapın."
-                    },
-                    "filter": {
-                      "title": "İhtiyacınız olan işleri filtreleyin",
-                      "body": "Sorun, inceleme, merge request veya görev listesini daraltmak için hazır filtreleri ve aramayı kullanın."
-                    },
-                    "start": {
-                      "title": "İş öğelerinden başlayın",
-                      "body": "Bir görev, sorun, inceleme veya merge request üzerindeki Başlat ya da Aç seçeneğini kullanarak bağlamını bir çalışma alanına taşıyın."
                     }
                   },
                   "floating": {
@@ -21900,83 +21172,26 @@
         "project": {
           "source": {
             "combobox": {
-              "noProjects": "Proje yok",
-              "allProjects": "Tüm projeler",
-              "searchProjects": "Projeleri ara...",
-              "noMatches": "Aramanızla eşleşen proje yok.",
-              "chooseSource": "Görev kaynağı seçin",
               "hostCount_other": "{{count}} sunucu",
               "hostCount_one": "{{count}} sunucu",
               "hostCount": "{{value0}} sunucu"
             }
           }
-        },
-        "page": {
-          "hooks": {
-            "use": {
-              "task": {
-                "page": {
-                  "jira": {
-                    "create": {
-                      "dialog": {
-                        "jiraRequiredFieldsLoadFailed": "Gerekli Jira alanları yüklenemedi."
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
         }
       },
-      "taskPageEmptyState": {
-        "noProjectSourcesTitle": "Proje kaynağı seçilmedi",
-        "noProjectSourcesDescription": "Karas'nın görevleri hangi sunucudan/hesaptan alacağını bilmesi için en az bir proje kaynağı seçin.",
-        "noMatchingGitHubWorkTitle": "Eşleşen GitHub işi yok",
-        "changeQueryDescription": "Sorguyu değiştirin veya temizleyin.",
-        "noGitLabIssuesTitle": "GitLab sorunu yok",
-        "noGitLabIssuesDescription": "Bu filtreyle eşleşen GitLab sorunu yok.",
-        "noGitLabMrsTitle": "GitLab merge request'i yok",
-        "noGitLabMrsDescription": "Bu filtreyle eşleşen GitLab MR'ı yok.",
-        "noGitLabWorkTitle": "GitLab işi yok",
-        "noGitLabWorkDescription": "Bu filtreyle eşleşen GitLab işi yok."
-      },
       "taskSourceContextSummary": {
-        "sourceUnavailable": "{{value0}} kaynağı kullanılamıyor: {{value1}}",
-        "someSourceHostsUnavailable": "Bazı {{value0}} kaynak sunucuları kullanılamıyor: {{value1}}",
-        "reconnectOrUpdateTitle": "Bu kaynağı yüklemek için {{value0}} öğesini yeniden bağlayın veya güncelleyin.",
         "providerSourceTitle": "{{provider}} kaynağı",
         "hostTitle": "Sunucu: {{hosts}}",
         "accountTitle": "Hesap: {{accounts}}",
         "sourceTitle": "Kaynak: {{source}}",
         "sourceHostCount_other": "{{count}} kaynak sunucusu",
         "sourceHostCount_one": "{{count}} kaynak sunucusu",
-        "noHost": "Sunucu yok",
         "projectCount_other": "{{count}} proje",
         "projectCount_one": "{{count}} proje",
-        "selectedProject": "Seçili proje",
         "selectedProjectCount_other": "{{count}} seçili proje",
         "selectedProjectCount_one": "{{count}} seçili proje",
-        "currentAccount": "Geçerli hesap",
-        "statusCheckingCapabilities": "sunucu özellikleri kontrol ediliyor",
-        "statusServerUpdateForTaskSources": "görev kaynakları için sunucu güncellemesi gerekli",
-        "statusProviderAuthNeeded": "sağlayıcı kimlik doğrulaması gerekli",
-        "statusSourceToolUnavailable": "kaynak aracı kullanılamıyor",
-        "statusProviderUnsupported": "sağlayıcı bu sunucuda desteklenmiyor",
-        "statusServerUpdateNeeded": "sunucu güncellemesi gerekli",
         "unavailableCount_other": "{{count}} kullanılamıyor",
-        "unavailableCount_one": "{{count}} kullanılamıyor",
-        "statusConnected": "bağlı",
-        "statusAuthNeeded": "kimlik doğrulaması gerekli",
-        "statusConnecting": "bağlanıyor",
-        "statusConnectionIssue": "bağlantı sorunu",
-        "statusDisconnected": "bağlantı kesildi",
-        "hostStatus": "{{host}} {{status}}",
-        "availabilityTitle": "Kullanılabilirlik: {{hosts}}",
-        "statusProvisioning": "hazırlanıyor",
-        "statusSuspended": "askıya alındı",
-        "statusWaking": "uyandırılıyor",
-        "statusAsleep": "uyku modunda"
+        "unavailableCount_one": "{{count}} kullanılamıyor"
       },
       "ShortcutKeyCombo": {
         "07eb4985a1": "{{value0}} tuşuna iki kez basın"
@@ -21997,35 +21212,6 @@
             }
           }
         }
-      },
-      "linear-issue-attribute-filter-dropdowns": {
-        "removeFilter": "{{value0}} filtresini kaldır",
-        "teamRequired": "Bu çalışma alanı için durum, atanan kişi ve etiketleri yüklemek üzere bir takım seçin.",
-        "allWorkspacesTitle": "Bir çalışma alanı seçin",
-        "allWorkspacesBody": "Durum, atanan kişi ve etiket filtreleri tek bir Linear çalışma alanından gelen id'leri kullanır. Bu özelliklere göre filtrelemek için bir çalışma alanı seçin.",
-        "clearAll": "Tüm filtreleri temizle",
-        "partialCoverage": "kısmi",
-        "partialCoverageTitle": "Bazı takımlar bu filtreye dahil edilmemiş olabilir. Ayrıntılar için Filtreler'i açın."
-      },
-      "linear-issue-attribute-filter-coverage-notice": {
-        "statusPartialTeamCoverage": "{{value1}} takım durumundan {{value0}} tanesi filtreleniyor; kalan takımlardaki sorunlar dahil edilmiyor.",
-        "labelsPartialTeamCoverage": "{{value1}} takım etiketinden {{value0}} tanesi filtreleniyor; kalan takımlardaki sorunlar dahil edilmiyor.",
-        "statusAtIdLimit": "Filtreleme sınırına ulaşıldı: {{value0}} takım durumu filtreleniyor. Bu sınırı aşan seçimler dahil edilmiyor.",
-        "labelsAtIdLimit": "Filtreleme sınırına ulaşıldı: {{value0}} takım etiketi filtreleniyor. Bu sınırı aşan seçimler dahil edilmiyor."
-      },
-      "linear-issue-attribute-filter-sections": {
-        "status": "Durum",
-        "priority": "Öncelik",
-        "assignee": "Atanan kişi",
-        "labels": "Etiketler",
-        "countSelected": "{{count}} seçili",
-        "partialCoverageMarker": "· kısmi",
-        "selected": "seçili",
-        "searchPriority": "Önceliği filtrele…",
-        "searchStatus": "Durumu filtrele…",
-        "searchLabels": "Etiketleri filtrele…",
-        "searchAssignee": "Atanan kişiyi filtrele…",
-        "back": "Geri"
       },
       "browser-pane": {
         "markup": {
@@ -22372,23 +21558,6 @@
           }
         }
       },
-      "TaskPageJiraSavedFilters": {
-        "6c381858a1": "Kayıtlı filtreler",
-        "d14121662d": "Henüz kayıtlı filtre yok.",
-        "af0dd8c528": "{{value0}} filtresini düzenle",
-        "bae9bd87bf": "En fazla {{value0}} filtre kaydedebilirsiniz.",
-        "85506127a5": "Geçerli filtreyi kaydet",
-        "7aef259c28": "Jira filtresini düzenle",
-        "4f0e55d2e5": "Jira filtresini kaydet",
-        "466c1b12ce": "Hızlı erişim için bu JQL sorgusuna bir ad verin.",
-        "e4c2f52972": "Ad",
-        "0ab71bb840": "Bu adda kayıtlı bir filtre zaten var.",
-        "42ce360813": "JQL",
-        "7b21c59a26": "Filtreyi sil",
-        "a62f9db53d": "İptal",
-        "c77189bc0c": "Filtreyi güncelle",
-        "19af906d12": "Filtreyi kaydet"
-      },
       "OrcaSignInProgress": {
         "waiting": "Tarayıcınızda oturum açmanız bekleniyor",
         "copyLink": "Oturum açma bağlantısını kopyala",
@@ -22457,27 +21626,6 @@
         "checksPassingOfTotal_other": "{{count}} kontrolden {{passing}} tanesi başarılı",
         "checksPassingOfTotal_one": "{{count}} kontrolden {{passing}} tanesi başarılı",
         "noCheckDetails": "Denetim ayrıntıları yok"
-      },
-      "taskPageJiraBoard": {
-        "changeStatusFailed": "Durum değiştirilemedi."
-      },
-      "jiraIssue": {
-        "loadStatusChangesFailed": "Durum değişiklikleri yüklenemedi.",
-        "loadCommentsFailed": "Yorumlar yüklenemedi."
-      },
-      "taskPageJiraLinkedIssues": {
-        "someIssuesFailed": "Çalışma alanlarına bağlı bazı Jira sorunları yüklenemedi. Yeniden denemek için yenileyin."
-      },
-      "taskPageJiraLoadState": {
-        "failedToLoadIssues": "Jira sorunları yüklenemedi.",
-        "authFailed": "Jira kimlik doğrulaması yapılamadı. Ayarlar bölümünde Jira'ya yeniden bağlanıp tekrar deneyin.",
-        "accessDenied": "Jira bu sorun aramasına erişimi reddetti. Proje izinlerini kontrol edin veya farklı bir JQL sorgusu deneyin.",
-        "rateLimited": "Jira bu sorun aramasını istek sınırı nedeniyle kısıtladı. Biraz sonra yeniden deneyin.",
-        "serverError": "Sorunlar yüklenirken Jira sunucu hatası oluştu. Biraz sonra yeniden deneyin.",
-        "jqlFailed": "Bu JQL sorgusu Jira'da çalıştırılamadı. Sözdizimini kontrol edip yeniden deneyin.",
-        "unreachable": "Jira'ya ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
-        "loadFailed": "Jira sorunları yüklenemedi. Biraz sonra yeniden deneyin.",
-        "errorWithCode": "Hata {{code}}: {{summary}}"
       },
       "cmdJ": {
         "quickActionUnavailable": {
@@ -22622,14 +21770,6 @@
         "folderGoneShort": "Klasörü artık yok.",
         "startFailedShort": "Ajan başlamadı.",
         "commandNotRunnableShort": "Ayarlar’daki komutu ajanı başlatmadı."
-      },
-      "task-page": {
-        "checksPill": {
-          "pipelinePassed": "İşlem hattı başarılı",
-          "pipelineFailed": "İşlem hattı başarısız",
-          "pipelinePending": "İşlem hattı beklemede",
-          "pipelineUnresolved": "İşlem hattı sonuçlanmadı"
-        }
       },
       "NewWorkspaceComposerFooter": {
         "create": "Oluştur"
@@ -22884,7 +22024,7 @@
       "integrations": {
         "capabilities": {
           "startWorkspaceFromIssue": "Herhangi bir GitHub sorunundan veya pull request'inden, başlığı ve bağlamıyla önceden doldurulmuş bir çalışma alanı başlatın",
-          "browseIssues": "Karas'dan çıkmadan Görevler görünümünde GitHub sorunlarına ve pull request'lerine göz atın",
+          "browseIssues": "Search GitHub issues and pull requests in Karas",
           "reviewStatus": "Her worktree'de sorun durumunu, inceleme durumunu ve CI kontrollerini görün",
           "managePullRequests": "Karas'dan çıkmadan pull request'leri okuyun, yorum yapın ve merge edin"
         }
@@ -22943,17 +22083,6 @@
         "agentMessage": "Sorunu buldum. Testte yeniden deneme zamanlayıcısının yerine bir test nesnesi kullanılmamış.",
         "cliReady": "{{agent}} CLI hazır."
       }
-    },
-    "jiraIssueAssigneeField": {
-      "label": "Atanan kişi",
-      "automatic": "Otomatik",
-      "assignToMe": "Bana ata ({{name}})"
-    },
-    "jiraUserPicker": {
-      "select": "{{value0}} seçin",
-      "search": "Kullanıcı ara",
-      "empty": "Kullanıcı bulunamadı",
-      "useKnownId": "Bilinen \"{{value0}}\" kullanıcı kimliğini kullan"
     },
     "native-chat": {
       "install": {
@@ -26325,13 +25454,9 @@
       "ended": "Sona erdi"
     },
     "jiraIssueTitleField": {
-      "generate": "Açıklamadan başlık oluştur",
-      "stop": "Başlık oluşturmayı durdur",
       "canceled": "Oluşturma iptal edildi.",
       "webUnavailable": "Jira başlığı oluşturma web istemcisinde kullanılamıyor.",
-      "hostUpdateRequired": "Jira başlıkları oluşturmak için daha yeni bir Karas sunucusu gerekiyor. Jira bağlantısının bulunduğu ana makineyi güncelleyip yeniden deneyin.",
-      "generating": "Başlık oluşturuluyor. Durdurmak için tıklayın.",
-      "failed": "Açıklamadan özet oluşturulamadı."
+      "hostUpdateRequired": "Jira başlıkları oluşturmak için daha yeni bir Karas sunucusu gerekiyor. Jira bağlantısının bulunduğu ana makineyi güncelleyip yeniden deneyin."
     },
     "markdown-callout": {
       "note": "Not",
@@ -26372,9 +25497,6 @@
       },
       "setupCheckFailed": "Kurulum yapılandırması denetlenemedi. Yeniden deneyin."
     },
-    "JiraIssueWorkspace": {
-      "pendingChange": "Başka bir sorun değişikliği devam ediyor."
-    },
     "jiraProjectPicker": {
       "search": "Jira projelerinde ara",
       "empty": "Proje bulunamadı.",
@@ -26385,7 +25507,7 @@
       "saveFailed": "Varsayılan Jira projesi kaydedilemedi.",
       "runtimeUpdate": "Varsayılan Jira projesi kaydetmek için bu çalışma zamanını güncelleyin.",
       "title": "Varsayılan Jira projesi",
-      "description": "Jira sorun seçicisi ve Görevler listesinde varsayılan olarak bu projeyi kullanın. Her worktree için değiştirebilirsiniz.",
+      "description": "Default the Jira issue picker to this project. You can change it for each worktree.",
       "none": "Varsayılan proje yok",
       "connect": "Proje seçmek için Entegrasyonlar bölümünden Jira'yı bağlayın.",
       "keywordJira": "jira",
@@ -28774,93 +27896,8 @@
       "optionalEmail": "Atlassian e-postası (kapsamı belirlenmiş belirteçler için isteğe bağlı)"
     },
     "workspace": {
-      "startAnother": "Yeni çalışma alanı başlat",
-      "empty": "Bir Jira sorununu çalışma alanına bağlayın veya başka bir görünüm seçin.",
-      "openFailed": "Bu Jira sorununa bağlı çalışma alanı açılamıyor.",
-      "mode": "Çalışma alanı var",
-      "search": "Bağlı sorunlarda ara",
       "linkedCount_other": "{{key}} ile bağlantılı {{count}} çalışma alanı",
       "linkedCount_one": "{{key}} ile bağlantılı {{count}} çalışma alanı"
-    },
-    "prompt": {
-      "dialogTitle": "Şablondan istem kopyala",
-      "template": "Şablon",
-      "custom": "Özel şablon",
-      "templateText": "Şablon metni",
-      "variables": "Sorun bağlamı için $jira-issue, ek talimatlarınız için $other-prompt kullanın. Bu cihazda kaydedilir.",
-      "other": "Ek talimatlar (isteğe bağlı)",
-      "preview": "Önizleme",
-      "implementation": "Geliştirmeyi başlat",
-      "bug": "Hatayı araştır",
-      "testPlan": "Test planı yaz",
-      "prSummary": "PR özeti taslağı oluştur"
-    },
-    "copy": {
-      "context": "{{key}} bağlamını kopyala",
-      "actions": "Sorun bağlamını kopyala"
-    },
-    "savedFilters": {
-      "retry": "Yeniden dene",
-      "find": "Kayıtlı filtre bul",
-      "noMatch": "Eşleşen filtre yok.",
-      "loadFailed": "Kayıtlı Jira filtreleri yüklenemedi.",
-      "saveFailed": "Jira filtreleri kaydedilemedi."
-    },
-    "statusFilters": {
-      "loadFailed": "Jira durum filtreleri yüklenemedi.",
-      "saveFailed": "Jira durum filtreleri kaydedilemedi.",
-      "unavailable": "Bu görünüm için henüz kullanılabilir durum yok.",
-      "manualQuery": "Durum filtreleri hazır görünümlere uygulanır. Kullanmak için aramayı temizleyin.",
-      "favouriteActive": "Durum filtrelerini kullanmak için Jira favorisindeki seçimi temizleyin veya bir ön ayar görünümü seçin.",
-      "label": "Jira sorunlarını duruma göre filtrele",
-      "clear": "Durumları temizle",
-      "jql": "Durum filtresi JQL'i",
-      "editJql": "JQL olarak düzenle",
-      "catalogHint": "Durumlar yüklenen sorunlardan alınır. Bu görünümdeki diğer durumları keşfetmek için durumları temizleyin."
-    },
-    "transitions": {
-      "changeStatus": "Durumu değiştir: {{status}}",
-      "loadError": "Durum değişiklikleri yüklenemedi.",
-      "retry": "Yeniden dene",
-      "loading": "Durum değişiklikleri yükleniyor…",
-      "completeInJira": "“{{name}}” işlemini Jira'da tamamla",
-      "unsupported": "Jira, Karas'nın henüz toplayamadığı alanları gerektiriyor: {{fields}}.",
-      "chooseResolution": "Bir çözüm seçin",
-      "comment": "Yorum",
-      "back": "Geri",
-      "apply": "Durumu değiştir",
-      "empty": "Kullanılabilir durum değişikliği yok."
-    },
-    "board": {
-      "currentSprint": "Mevcut sprint",
-      "viewMode": "Jira görünümü",
-      "list": "Liste",
-      "board": "Pano",
-      "moveIssue": "{{key}} taşı",
-      "moveTitle": "{{key}} sorununu {{column}} sütununa taşı",
-      "moveDescription": "Hangi durum değişikliklerinin kullanılabileceğini ve hangi alanları gerektirdiğini Jira belirler.",
-      "chooseTransition": "Bir durum değişikliği seçin:",
-      "cancel": "İptal",
-      "noTransition": "{{key}} için {{column}} durumuna geçiş kullanılamıyor.",
-      "queryTooLong": "Jira sorgusu çok uzun. Sorguyu kısaltın veya filtreleri temizleyin.",
-      "reorderColumn": "{{column}} sütununu yeniden sırala",
-      "reorderColumnHint": "Bu sütundaki sorun sayısı: {{count}}. Sütunu taşımak için sol ve sağ ok tuşlarını kullanın."
-    },
-    "favourites": {
-      "loadFailed": "Jira favorileri yüklenemedi.",
-      "clearFailed": "Kayıtlı filtre temizlenemedi. Yükleme veya kaydetme işlemi tamamlandıktan sonra yeniden deneyin.",
-      "applyFailed": "Jira favorisi uygulanamadı.",
-      "siteMismatch": "Favorinin Jira sitesinden bir proje seçin veya proje filtresini temizleyin.",
-      "label": "Jira favorileri",
-      "chooseSite": "Favorilerini kullanmak için bağlı Jira sitelerinden birini seçin.",
-      "unsupported": "Favorileri kullanmak için Jira'nın bağlı olduğu ana makineyi güncelleyin.",
-      "refresh": "Yenile",
-      "loading": "Favoriler yükleniyor…",
-      "find": "Jira favorisi bul",
-      "empty": "Jira favorisi bulunamadı.",
-      "truncated": "Bazı favoriler listelenemedi. Listeyi daraltmak için favorilerinizi Jira'da düzenleyin.",
-      "clear": "Jira favorisini temizle",
-      "activeLabel": "Jira favorileri: {{name}}"
     }
   },
   "workspaceSpace": {
@@ -29236,7 +28273,6 @@
       "2f207aa199": "Sözcük kaydırmayı aç/kapat",
       "e316152321": "Ayarlar bölümünü aç",
       "8a1982d598": "Zorla yeniden yükle",
-      "81bcb6ec24": "Görevler bölümünü aç",
       "67ce6cf5a0": "Tarayıcı sayfasını yeniden yükle",
       "23350d5072": "Sayfa öğesini yakala",
       "1d1d2ec47b": "Dosyaya git",
@@ -29253,7 +28289,6 @@
       "2b20f1f14a": "Uzaklaştır",
       "128cce6e6d": "Başlık belirle…",
       "e9da9f872a": "İnceleme notlarını ajana gönder",
-      "1524825c2c": "Çalışma alanı panosunu göster/gizle",
       "d286d1ab85": "Bölme başlığını temizle",
       "botItemPrevious": "Önceki öğe",
       "botItemNext": "Sonraki öğe",
@@ -29550,15 +28585,10 @@
     "linear": {
       "addAccess": "Linear erişimi ekle",
       "apiKeyHint": "Karas'nın kullanmasını istediğiniz Linear çalışma alanı için bir Kişisel API anahtarı yapıştırın. Bu çalışma alanı zaten bağlıysa Karas kayıtlı anahtarını değiştirir.",
-      "commentsLoadFailed": "Yorumlar yüklenemedi.",
       "connect": "Bağlan",
       "connectionFailed": "Bağlantı kurulamadı",
-      "descriptionUpdateFailed": "Açıklama güncellenemedi",
-      "fetchMore": "Daha fazla getir",
       "issuesLoadFailed": "Linear sorunları yüklenemedi.",
-      "listLabel": "Linear listesi",
       "localKeyStorage": "Yerel çalışma zamanı anahtarları bu cihazda saklanır; kullanılabiliyorsa Electron'un şifreli depolaması kullanılır.",
-      "projectNotFound": "Proje bulunamadı.",
       "remoteKeyStorage": "Bu anahtar etkin uzak çalışma zamanı tarafından saklanır.",
       "titleUpdateFailed": "Başlık güncellenemedi",
       "truncated": {
@@ -30165,10 +29195,6 @@
         "title": "Çalışma Alanları",
         "lede": "Karas, ajanların paralel çalışabilmesi için her görevi yalıtılmış bir çalışma alanına yerleştirir."
       },
-      "tasks": {
-        "title": "Görevler",
-        "lede": "Doğrudan GitHub veya Linear üzerinden çalışmaya başlayın."
-      },
       "agents": {
         "title": "Ajanlar",
         "lede": "Birden fazla ajanı aynı anda çalıştırın, ilerlemelerini izleyin ve yararlı olduğunda otomasyonun Karas'yı yönetmesini sağlayın."
@@ -30229,9 +29255,6 @@
       },
       "tile02": {
         "title": "Ghostty düzeyinde terminal"
-      },
-      "tile03": {
-        "title": "GitHub ve Linear, yerleşik entegrasyon"
       },
       "tile04": {
         "title": "Desteklenen CLI ajanları"
@@ -32613,7 +31636,9 @@
       "copiedNoClear": "İşiniz bitince panoyu temizleyin. Bu tarayıcı sizin yerinize panoyu her zaman temizleyemeyebilir.",
       "pausedSignedOut": "{{hooks}} · Oturum kapalı olduğu için duraklatıldı",
       "copied": "Kopyalandı",
-      "startsAutomation": "“{{automation}}” · {{results}}"
+      "startsAutomation": "“{{automation}}” · {{results}}",
+      "automationSwitch": "Automation · {{name}}",
+      "changePending": "Waiting for the cloud to confirm the webhook change."
     },
     "failures": {
       "lookUnfinished": "Son göz atma tamamlanmadı.",
@@ -34452,7 +33477,9 @@
       "t0f9f5503": "GitHub'ın kendi VS Code temaları: Light Default, Dark Default, Dark Dimmed ve yüksek kontrastlı varyantlar.",
       "t0b4f7e19": "VS Code'un varsayılan renk temalarının resmî olmayan portları: Dark Modern, Light Modern, Dark+ ve Light+.",
       "tc86eed7d": "Tek kullanımlık Multipass çalışma alanları için gözden geçirilmiş bir başlangıç yaşam döngüsü."
-    }
+    },
+    "enableFailed": "Couldn’t enable {{name}}.",
+    "disableFailed": "Couldn’t disable {{name}}."
   },
   "checks": {
     "gitlabAllowedFailure": "Başarısız olmasına izin veriliyor",
@@ -35081,7 +34108,7 @@
     "statusAllFull": "Tüm durumlar",
     "search": "Etkinliklerde ara",
     "searchPlaceholder": "Etkinlikleri filtrele…",
-    "clearSearch": "Aramayı temizle",
+    "clearSearch": "Clear search",
     "filterByStatusActive": "Filtre: {{status}}"
   },
   "queueBatch": {

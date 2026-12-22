@@ -1,6 +1,6 @@
 import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ChevronRight } from 'lucide-react'
 import { Button } from '../../ui/button'
 import type { SettingsNavSection, SettingsNavInstallStatus } from './settings-navigation-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -29,6 +29,7 @@ import {
 } from './SettingsProjectGroupNav'
 import type { SettingsProjectTreeNode } from './settings-project-tree'
 import type { SettingsProjectHostSelection } from './settings-project-list'
+import { partitionSettingsSections } from './settings-sidebar-sections'
 import { appStoreActions } from '@/store/actions'
 
 type NavSection = Pick<
@@ -220,6 +221,41 @@ export function SettingsSidebar({
         return t('auto.components.skills.SkillFreshnessStatusPill.needsAttention', 'Review skill')
     }
   }
+  const renderSection = (section: NavSection) => {
+    const Icon = section.icon
+    const isActive = activeSectionId === section.id
+
+    return (
+      <button
+        key={section.id}
+        aria-current={isActive ? 'page' : undefined}
+        data-current={isActive ? 'true' : undefined}
+        onPointerEnter={() => onPreloadSection?.(section.id)}
+        onFocus={() => onPreloadSection?.(section.id)}
+        onClick={() => onSelectSection(section.id)}
+        className={navItemClassName(isActive)}
+      >
+        {section.bot ? (
+          <BotAvatar bot={section.bot} className="size-4 rounded-[4px] text-3xs" />
+        ) : (
+          <Icon
+            className={cn('size-4 shrink-0', !isActive && 'text-worktree-sidebar-foreground/65')}
+          />
+        )}
+        <span className="min-w-0 wrap-anywhere">{section.title}</span>
+        {section.id === 'workspace-cleanup' ? <WorkspaceCleanupNavProgress /> : null}
+        {isVisibleInstallStatus(section.installStatus) ? (
+          <span className={installStatusClassName}>
+            {installStatusLabel(section.installStatus)}
+          </span>
+        ) : section.badge ? (
+          <span className="ml-auto shrink-0 rounded-md bg-worktree-sidebar-foreground/5 px-1.5 text-3xs font-medium leading-4 text-worktree-sidebar-foreground/70">
+            {section.badge}
+          </span>
+        ) : null}
+      </button>
+    )
+  }
   const installStatusClassName =
     'ml-auto shrink-0 rounded-full border border-status-warning-border bg-status-warning-background px-1.5 py-0.5 text-3xs font-medium leading-none text-status-warning-foreground'
 
@@ -298,89 +334,56 @@ export function SettingsSidebar({
             inSheet && 'scrollbar-sleek-persistent'
           )}
         >
-          <div className="space-y-5 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
-            {generalGroups.map((group) => (
-              <div key={group.id} className="space-y-1">
-                <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
-                  {group.title}
-                </p>
-                <div>
-                  {group.sections
-                    .filter((section) => section.id !== 'setup-guide')
-                    .map((section) => {
-                      const Icon = section.icon
-                      const isActive = activeSectionId === section.id
-
-                      return (
-                        <button
-                          key={section.id}
-                          aria-current={isActive ? 'page' : undefined}
-                          data-current={isActive ? 'true' : undefined}
-                          onPointerEnter={() => onPreloadSection?.(section.id)}
-                          onFocus={() => onPreloadSection?.(section.id)}
-                          onClick={() => onSelectSection(section.id)}
-                          className={navItemClassName(isActive)}
+          <div className="space-y-3 ps-3 pe-[max(0px,calc(0.75rem_-_100cqi_+_100%))]">
+            {generalGroups.map((group) => {
+              const { main, extras } = partitionSettingsSections(group.sections)
+              return (
+                <section
+                  key={group.id}
+                  aria-label={group.title}
+                  data-settings-group={group.id}
+                  className="space-y-1"
+                >
+                  <h2 className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
+                    {group.title}
+                  </h2>
+                  <div>
+                    {main.map(renderSection)}
+                    {extras.length ? (
+                      <details className="group/more">
+                        <summary
+                          className={cn(navItemClassName(false), 'cursor-pointer list-none')}
                         >
-                          {section.bot ? (
-                            <BotAvatar
-                              bot={section.bot}
-                              className="size-4 rounded-[4px] text-3xs"
-                            />
-                          ) : (
-                            <Icon
-                              className={cn(
-                                'size-4 shrink-0',
-                                !isActive && 'text-worktree-sidebar-foreground/65'
-                              )}
-                            />
-                          )}
-                          <span className="min-w-0 wrap-anywhere">{section.title}</span>
-                          {section.id === 'workspace-cleanup' ? (
-                            <WorkspaceCleanupNavProgress />
-                          ) : null}
-                          {isVisibleInstallStatus(section.installStatus) ? (
-                            <span className={installStatusClassName}>
-                              {installStatusLabel(section.installStatus)}
-                            </span>
-                          ) : section.badge ? (
-                            <span className="ml-auto shrink-0 rounded-md bg-worktree-sidebar-foreground/5 px-1.5 text-3xs font-medium leading-4 text-worktree-sidebar-foreground/70">
-                              {section.badge}
-                            </span>
-                          ) : null}
-                        </button>
-                      )
-                    })}
-                </div>
-              </div>
-            ))}
-
-            <div className="space-y-1">
-              <p className="px-3 text-xs font-medium text-worktree-sidebar-foreground/65">
-                {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
-              </p>
-
-              {projectTree.length > 0 ? (
-                <div>
-                  <SettingsProjectGroupNav
-                    nodes={projectTree}
-                    collapsedGroupIds={collapsedGroupIds}
-                    onToggleGroup={toggleGroup}
-                    activeSectionId={activeSectionId}
-                    activeCheckout={resolvedActiveCheckout}
-                    projectSuffixes={projectSuffixes}
-                    navItemClassName={navItemClassName}
-                    onSelectSection={onSelectSection}
-                  />
-                </div>
-              ) : (
-                <p className="px-3 text-xs text-muted-foreground">
-                  {t(
-                    'auto.components.settings.SettingsSidebar.df38d612b7',
-                    'No projects added yet.'
-                  )}
-                </p>
-              )}
-            </div>
+                          <ChevronRight className="size-4 shrink-0 group-open/more:rotate-90" />
+                          {t('settings.navigation.more', 'More options')}
+                        </summary>
+                        {extras.map(renderSection)}
+                      </details>
+                    ) : null}
+                    {group.id === 'advanced' && projectTree.length ? (
+                      <details className="group/projects">
+                        <summary
+                          className={cn(navItemClassName(false), 'cursor-pointer list-none')}
+                        >
+                          <ChevronRight className="size-4 shrink-0 group-open/projects:rotate-90" />
+                          {t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')}
+                        </summary>
+                        <SettingsProjectGroupNav
+                          nodes={projectTree}
+                          collapsedGroupIds={collapsedGroupIds}
+                          onToggleGroup={toggleGroup}
+                          activeSectionId={activeSectionId}
+                          activeCheckout={resolvedActiveCheckout}
+                          projectSuffixes={projectSuffixes}
+                          navItemClassName={navItemClassName}
+                          onSelectSection={onSelectSection}
+                        />
+                      </details>
+                    ) : null}
+                  </div>
+                </section>
+              )
+            })}
           </div>
         </div>
       )}
