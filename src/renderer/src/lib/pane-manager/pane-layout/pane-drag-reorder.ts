@@ -14,6 +14,7 @@ import {
   restoreFocusAfterReparent
 } from './pane-reparent-reattach'
 import { findPaneChildren } from './pane-tree-equalization'
+import { requestPaneMoveMotion, revealPaneMove } from './pane-split-motion'
 
 export type DragReorderState = {
   dragSourcePaneId: number | null
@@ -114,9 +115,12 @@ export function handlePaneDrop(
   if (isPaneDropNoOp(sourcePaneId, targetPaneId, zone, panes)) {
     return
   }
-  if (!panes.has(sourcePaneId) || !panes.has(targetPaneId)) {
+  const source = panes.get(sourcePaneId)
+  const target = panes.get(targetPaneId)
+  if (!source || !target) {
     return
   }
+  requestPaneMoveMotion(callbacks.getRoot(), source.container, target.container, zone)
   const move = (): void => movePaneNextTo(sourcePaneId, targetPaneId, zone, callbacks)
   if (!callbacks.takePaneDrop?.({ sourcePaneId, targetPaneId, zone }, move)) {
     move()
@@ -143,6 +147,7 @@ function movePaneNextTo(
   detachPaneFromTree(source, callbacks)
 
   insertPaneNextTo(source, target, zone, callbacks)
+  revealPaneMove(root)
 
   restoreFocusAfterReparent(focusedBefore)
 

@@ -2,6 +2,7 @@ import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-lay
 import type { PaneManagerHost } from '../pane-manager-host'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { movePanesToMatchTree } from './pane-tree-match-moves'
+import { revealPaneMove } from './pane-split-motion'
 import { disposeDivider } from './pane-divider'
 import { findPaneChildren } from './pane-tree-equalization'
 import { safeFit } from '../terminal-fit/pane-fit'
@@ -107,7 +108,11 @@ export function applyPaneLayoutGeometry(
   }
   const writes: GeometryWrite[] = []
   if (!planGeometryWrites(layout, top, writes)) {
-    return followFrameTree ? movePanesToMatchTree(host, layout) : false
+    if (!followFrameTree || !movePanesToMatchTree(host, layout)) {
+      return false
+    }
+    revealPaneMove(host.root)
+    return true
   }
   if (writes.length === 0) {
     return false
@@ -115,6 +120,9 @@ export function applyPaneLayoutGeometry(
   for (const write of writes) {
     if (write.flipOrientation) {
       flipSplitOrientation(write, host.createDivider)
+      if (followFrameTree) {
+        revealPaneMove(host.root)
+      }
     }
     if (write.writeRatio) {
       write.first.style.flex = `${write.ratio} 1 0%`

@@ -1,4 +1,10 @@
 import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { useLayoutEffect, useRef } from 'react'
+import { animateSplit } from '@/lib/split-motion'
+import {
+  takeGroupSplit,
+  watchGroupSplits
+} from '@/runtime/workspace-layout/intents/group-split-motion'
 import TabGroupPanel from './TabGroupPanel'
 import {
   ALL_OUTER_EDGES,
@@ -12,6 +18,7 @@ import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/pers
 import { ResizeHandle } from '../pane-resize/PaneSplitResizeHandle'
 import { MIN_SPLIT_RATIO } from '../pane-resize/pane-split-drag-ratio'
 import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 
 // A tab floor, both scroll buttons, + and pane actions.
 const STRIP_FLOOR_WIDTH = 160
@@ -86,7 +93,11 @@ function SplitNode({
       className="flex flex-1 min-w-0 min-h-0 overflow-hidden"
       style={{ flexDirection: isHorizontal ? 'row' : 'column' }}
     >
-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${ratio} 1 0%` }}>
+      <div
+        data-split-child={node.first.type === 'leaf' ? node.first.groupId : undefined}
+        className="flex min-w-0 min-h-0 overflow-hidden"
+        style={{ flex: `${ratio} 1 0%` }}
+      >
         <SplitNode
           node={node.first}
           nodePath={nodePath.length > 0 ? `${nodePath}.first` : 'first'}
@@ -118,6 +129,7 @@ function SplitNode({
       />
       <div
         className="flex min-w-0 min-h-0 overflow-hidden"
+        data-split-child={node.second.type === 'leaf' ? node.second.groupId : undefined}
         style={{
           flex: `${1 - ratio} 1 0%`,
           minWidth:
@@ -169,6 +181,38 @@ export function TabGroupSplitNodeTree({
 }): React.JSX.Element {
   const hasSplitGroups = layout.type === 'split'
   const edgesByGroupId = resolveTabGroupEdgesById(layout)
+  const previous = useRef(edgesByGroupId)
+  useLayoutEffect(() => {
+    return isWorktreeActive ? watchGroupSplits(worktreeId) : undefined
+  }, [worktreeId, isWorktreeActive])
+  useLayoutEffect(() => {
+    const before = previous.current
+    previous.current = edgesByGroupId
+    if (!isWorktreeActive || before === edgesByGroupId) {
+      return
+    }
+    for (const groupId of edgesByGroupId.keys()) {
+      if (before.has(groupId)) {
+        continue
+      }
+      const group = useAppStore
+        .getState()
+        .groupsByWorktree[worktreeId]?.find((item) => item.id === groupId)
+      if (!group || !takeGroupSplit(worktreeId, groupId, group.tabOrder)) {
+        continue
+      }
+      const id = CSS.escape(groupId)
+      const panel = document.querySelector<HTMLElement>(`[data-split-child="${id}"]`)
+      if (!panel) {
+        continue
+      }
+      const divider = panel.previousElementSibling ?? panel.nextElementSibling
+      if (divider instanceof HTMLElement) {
+        const overlay = document.querySelector<HTMLElement>(`[data-split-overlay="${id}"]`)
+        animateSplit(panel, divider, overlay ?? undefined)
+      }
+    }
+  }, [edgesByGroupId, isWorktreeActive, worktreeId])
   return (
     <SplitNode
       node={layout}

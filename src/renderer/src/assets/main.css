@@ -2432,6 +2432,29 @@ html.native-shell .app-layout {
   z-index: 11;
 }
 
+/* Highlight only the line, leaving the wider terminal grab target intact. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-effects]) .tab-group-split-resize-handle.is-gutter::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: var(--foreground);
+    opacity: 0;
+  }
+
+  :root:not([data-reduce-effects]) .pane-divider::before {
+    background: linear-gradient(var(--foreground), var(--foreground)) left bottom no-repeat;
+    background-size: var(--divider-thickness) 100%;
+    opacity: 0;
+    z-index: 1;
+  }
+
+  :root:not([data-reduce-effects]) .pane-divider.is-horizontal::before {
+    background-size: 100% var(--divider-thickness);
+  }
+}
+
 /* Groups draw no frame: one canvas, painted once behind every group, shows in the strips, the seams and
    around pane cards (painting it per group would stack a translucent --tab-bar). */
 .tab-group-canvas {
