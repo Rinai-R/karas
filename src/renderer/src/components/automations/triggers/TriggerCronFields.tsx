@@ -83,7 +83,6 @@ export function TriggerCronFields({
           data-testid="trigger-timezone"
           aria-invalid={!validZone}
           aria-describedby={`${prefix}-preview`}
-          placeholder="Europe/Berlin"
           variant="code"
           className="h-8"
           spellCheck={false}
