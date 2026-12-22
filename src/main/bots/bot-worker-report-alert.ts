@@ -44,6 +44,7 @@ export async function ensureWorkerReportAlert(
   const key = ALERTS[kind]
   const delivered = await store.putWorkerReportAlert({
     eventId: alertKey(eventId, receipt.receivedAt !== null),
+    replaces: receipt.receivedAt !== null ? eventId : undefined,
     botId,
     linked,
     title: botOwnerNoticeText(key, {}),
@@ -52,8 +53,9 @@ export async function ensureWorkerReportAlert(
   if (!delivered) {
     return false
   }
-  host.numbers.saw(delivered.number)
-  host.changed([delivered])
+  const { withdrawn, ...itemChange } = delivered
+  host.numbers.saw(itemChange.number)
+  host.changed(withdrawn ? [withdrawn, itemChange] : [itemChange])
   return true
 }
 

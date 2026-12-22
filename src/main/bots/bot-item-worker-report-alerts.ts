@@ -9,6 +9,7 @@ const ACTOR = { kind: 'karas', why: 'worker-report' } as const
 
 type AlertInput = {
   eventId: string
+  replaces?: string
   botId: string
   linked: { uid: string; expectedVersion: number } | null
   title: string
@@ -47,16 +48,20 @@ export class BotItemWorkerReportAlerts extends BotItemsOwner {
       .map((row) => text(row, 'event_id'))
   }
 
-  putWorkerReportAlert(input: AlertInput, now = Date.now()): ChangedItem | null {
+  putWorkerReportAlert(
+    input: AlertInput,
+    now = Date.now()
+  ): (ChangedItem & { withdrawn: ChangedItem | null }) | null {
     return this.transaction(() => {
       const prior = this.workerReportAlert(input.eventId)
       if (prior && (prior.retired || prior.botId !== input.botId)) {
         return null
       }
+      const withdrawn = input.replaces ? this.withdrawAlert(input.replaces, now) : null
       // Re-notify on replay in case the worker committed just before the host exited.
       const uid = prior?.uid ?? this.deliverAlert(input, now)
       const { ownerBotId, number } = this.requireItem(uid, true)
-      return { uid, ownerBotId, number }
+      return { uid, ownerBotId, number, withdrawn }
     })
   }
 
@@ -113,36 +118,38 @@ export class BotItemWorkerReportAlerts extends BotItemsOwner {
   }
 
   retireWorkerReportAlert(eventId: string, now = Date.now()): ChangedItem | null {
-    return this.transaction(() => {
-      const row = this.db
-        .prepare(
-          `UPDATE item_worker_report_alerts SET retired = 1 WHERE event_id = ? AND retired = 0
+    return this.transaction(() => this.withdrawAlert(eventId, now))
+  }
+
+  private withdrawAlert(eventId: string, now: number): ChangedItem | null {
+    const row = this.db
+      .prepare(
+        `UPDATE item_worker_report_alerts SET retired = 1 WHERE event_id = ? AND retired = 0
            RETURNING item_uid, status_event, previous_status, previous_wait_event`
-        )
-        .get(eventId)
-      if (!row) {
-        return null
-      }
-      const item = this.get(text(row, 'item_uid'), true)
-      // Delivery writes the question immediately before its status in one transaction.
-      if (
-        !item ||
-        item.status !== 'needs_you' ||
-        item.questionEvent === null ||
-        this.eventsBefore(item.uid, integer(row, 'status_event'), 1)[0]?.id !== item.questionEvent
-      ) {
-        return null
-      }
-      const to = row.previous_status === null ? 'done' : statusOf(row.previous_status)
-      this.writeStatus(item.uid, to, null, ACTOR, now)
-      if (to === 'waiting') {
-        // Restore the original wait's reason, clock and author, including usage-limit waits.
-        this.db
-          .prepare('UPDATE items SET wait_event = ? WHERE uid = ?')
-          .run(optionalInteger(row, 'previous_wait_event'), item.uid)
-      }
-      this.appendEvent(item.uid, 'status', ACTOR, { from: item.status, to }, false, now)
-      return { uid: item.uid, ownerBotId: item.ownerBotId, number: item.number }
-    })
+      )
+      .get(eventId)
+    if (!row) {
+      return null
+    }
+    const item = this.get(text(row, 'item_uid'), true)
+    // Delivery writes the question immediately before its status in one transaction.
+    if (
+      !item ||
+      item.status !== 'needs_you' ||
+      item.questionEvent === null ||
+      this.eventsBefore(item.uid, integer(row, 'status_event'), 1)[0]?.id !== item.questionEvent
+    ) {
+      return null
+    }
+    const to = row.previous_status === null ? 'done' : statusOf(row.previous_status)
+    this.writeStatus(item.uid, to, null, ACTOR, now)
+    if (to === 'waiting') {
+      // Restore the original wait's reason, clock and author, including usage-limit waits.
+      this.db
+        .prepare('UPDATE items SET wait_event = ? WHERE uid = ?')
+        .run(optionalInteger(row, 'previous_wait_event'), item.uid)
+    }
+    this.appendEvent(item.uid, 'status', ACTOR, { from: item.status, to }, false, now)
+    return { uid: item.uid, ownerBotId: item.ownerBotId, number: item.number }
   }
 }

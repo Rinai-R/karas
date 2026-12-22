@@ -22,17 +22,22 @@ export async function reportItemDecision(
   sessionId: string,
   linked: string | null
 ) {
-  const alert =
-    (await store.workerReportAlert(alertKey(receipt.eventId, receipt.receivedAt !== null))) ??
-    (receipt.receivedAt !== null ? await store.workerReportAlert(receipt.eventId) : null)
-  const targets = new Set<string>()
-  if (alert?.botId === botId) {
-    targets.add(alert.uid)
+  const targets = new Map<string, number>()
+  const keys = [receipt.eventId]
+  if (receipt.receivedAt !== null) {
+    keys.push(alertKey(receipt.eventId, true))
   }
-  if (linked) {
-    targets.add(linked)
+  // A decision on either delivery survives retirement and a crash before acknowledgement.
+  for (const key of keys) {
+    const alert = await store.workerReportAlert(key)
+    if (alert?.botId === botId) {
+      targets.set(alert.uid, Math.min(targets.get(alert.uid) ?? Infinity, alert.statusEventId))
+    }
   }
-  for (const uid of targets) {
+  if (linked && !targets.has(linked)) {
+    targets.set(linked, 0)
+  }
+  for (const [uid, statusEventId] of targets) {
     const item = await store.get(uid, true)
     if (!item || item.ownerBotId !== botId) {
       continue
@@ -49,10 +54,7 @@ export async function reportItemDecision(
           continue
         }
         const actor = event.actor
-        const ownerDecision =
-          actor.kind === 'owner' &&
-          !actor.person &&
-          (uid === linked || (uid === alert?.uid && event.id > alert.statusEventId))
+        const ownerDecision = actor.kind === 'owner' && !actor.person && event.id > statusEventId
         const botDecision =
           uid === linked &&
           receipt.receivedAt !== null &&

@@ -42,25 +42,44 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-async function sweep(restart = false) {
+async function sweep(restart = false, interrupt?: { beforeWrite?: () => Promise<void> }) {
   if (restart) {
     close()
     open()
   }
+  let active = true
+  const store = items()
+  const put = store.putWorkerReportAlert
   const runtime = {
     bots: { list: () => [bot] },
     getOrchestrationDb: () => db,
     workerReports: reports(),
     botItems: {
-      store: items,
+      store: () =>
+        interrupt
+          ? {
+              ...store,
+              async putWorkerReportAlert(input: Parameters<typeof put>[0]) {
+                await interrupt.beforeWrite?.()
+                return put(input)
+              }
+            }
+          : store,
       existingStore: async () => items(),
       numbers: { saw() {} },
-      changed() {}
+      changed() {
+        if (interrupt) {
+          active = false
+        }
+      }
     }
   }
   for (let i = 0; i < 2; i++) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the paused host uses real orchestration and Items workers without a window.
-    await reconcileBotReports(runtime as unknown as OrcaRuntimeService, db, () => true)
+    await reconcileBotReports(runtime as unknown as OrcaRuntimeService, db, () => active)
+    if (!active) {
+      break
+    }
   }
   expect(db.db.prepare('SELECT id FROM dispatch_contexts').all()).toEqual([{ id: 'first' }])
   return (
@@ -97,6 +116,71 @@ async function overdue(failed = false) {
   expect(alerts).toHaveLength(1)
   return alerts[0].uid
 }
+async function missedHandlingWindow() {
+  const uid = await overdue()
+  db.db.exec(`UPDATE messages SET read=1,whole_offer_operation_id='op' WHERE id='mail';
+    UPDATE worker_report_receipts SET observed_at=observed_at-920000`)
+  const { eventId, version, observedAt } = (await reports()(db, { kind: 'pending', scope }))
+    .items[0]
+  await reports()(db, {
+    kind: 'receive',
+    eventId,
+    version,
+    scope,
+    sessionId,
+    operationId: 'op',
+    acceptedAt: observedAt + 10000
+  })
+  return { uid, eventId }
+}
+
+it.each(['before write', 'after crash', 'no action'])(
+  'recovers a handling commit interrupted before acknowledgement: %s',
+  async (mode) => {
+    const { uid, eventId } = await missedHandlingWindow()
+    const done = async () => {
+      await items().ownerStatus({ uids: [uid], to: 'done' }, { kind: 'owner' })
+    }
+    if (mode === 'after crash') {
+      // Simulate a prior host that committed both deliveries before withdrawing the first.
+      await items().putWorkerReportAlert({
+        eventId: `handling:${eventId}`,
+        botId: bot.id,
+        linked: null,
+        title: 'Blocked',
+        question: 'Review?'
+      })
+      close()
+      open()
+      await done()
+    } else {
+      const visible = await sweep(false, {
+        beforeWrite: mode === 'before write' ? done : undefined
+      })
+      expect(await items().workerReportAlert(`handling:${eventId}`)).not.toBeNull()
+      if (mode === 'no action') {
+        expect(visible).toHaveLength(1)
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const visible = await sweep(true)
+      const pending = (await reports()(db, { kind: 'pending', scope })).items
+      if (mode === 'no action') {
+        expect(visible).toHaveLength(1)
+        expect(visible[0].uid).toBe((await items().workerReportAlert(`handling:${eventId}`))?.uid)
+        expect(pending).toMatchObject([
+          { eventId, handledAt: null, escalatedAt: expect.any(Number) }
+        ])
+      } else {
+        expect(visible).toEqual([])
+        expect(pending).toEqual([])
+        expect(
+          db.db.prepare('SELECT disposition_ref FROM worker_report_receipts').get()?.disposition_ref
+        ).toContain(`item:${uid}:`)
+      }
+    }
+  }
+)
 it.each(['cancel', 'correct'])(
   'retires the commented question on restart after %s',
   async (mode) => {
