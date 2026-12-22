@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect } from '@stablyai/playwright-test'
+import type { TriggerSnapshot } from '../../../src/shared/automations/trigger-management'
+import type { RuntimeRpcSuccess } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 
@@ -83,7 +85,8 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
       [join(process.cwd(), 'out', 'cli', 'index.js'), 'automations', 'triggers', ...args, '--json'],
       { env: { ...process.env, KARAS_USER_DATA_PATH: profile } }
     )
-    return stdout
+    const response: RuntimeRpcSuccess<TriggerSnapshot> = JSON.parse(stdout)
+    return response.result
   }
   await page.getByTestId('automations-triggers').click()
   const schedule = page.getByTestId('trigger-builtin:schedule')
@@ -95,20 +98,23 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
   await expect(github).toHaveAttribute('data-mode', 'stream')
   await expect(shadow.getByTestId('trigger-enabled')).toHaveAttribute('aria-checked', 'false')
   const all = page.getByTestId('trigger-filter-all')
+  const refresh = page.locator('[data-rail-page-refresh]')
   await expect(all).toHaveText('All')
+  await expect.soft(refresh, 'English refresh button').toBeInViewport({ ratio: 1 })
   await capture('sources', 'dark')
   if (dir) {
     await page.evaluate(() => window.__store!.getState().updateSettings({ theme: 'light' }))
     await capture('sources-light', 'light')
-    await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'zh' }))
-    await expect(all).toHaveText('全部')
-    await expect(schedule.getByTestId('trigger-details')).toContainText(/\p{Script=Han}/u)
-    await capture('sources-zh', 'light')
-    await page.evaluate(() =>
-      window.__store!.getState().updateSettings({ uiLanguage: 'en', theme: 'dark' })
-    )
-    await expect(all).toHaveText('All')
   }
+  await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'zh' }))
+  await expect(all).toHaveText('全部')
+  await expect(schedule.getByTestId('trigger-details')).toContainText(/\p{Script=Han}/u)
+  await expect.soft(refresh, 'Chinese refresh button').toBeInViewport({ ratio: 1 })
+  await capture('sources-zh', 'light')
+  await page.evaluate(() =>
+    window.__store!.getState().updateSettings({ uiLanguage: 'en', theme: 'dark' })
+  )
+  await expect(all).toHaveText('All')
   await page.getByTestId('trigger-filter-stream').click()
   await expect(schedule).toBeHidden()
   await expect(loop).toBeHidden()
@@ -205,8 +211,74 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
       description: expect.stringContaining('"test":2')
     })
   ])
-  expect(await cli('list')).toContain('builtin:loop')
-  expect(await cli('health')).toContain('delivered')
-  expect(await cli('test', 'builtin:schedule', '--key', 'preview')).toContain('2 accepted')
-  expect(await cli('test', 'builtin:schedule', '--key', 'preview')).toContain('0 accepted')
+  expect((await cli('list')).sources).toContainEqual(
+    expect.objectContaining({ id: 'builtin:loop' })
+  )
+  expect((await cli('health')).history).toContainEqual(
+    expect.objectContaining({ status: 'delivered' })
+  )
+  expect((await cli('test', 'builtin:schedule', '--key', 'preview')).result).toContain('2 accepted')
+  expect((await cli('test', 'builtin:schedule', '--key', 'preview')).result).toContain('0 accepted')
+
+  for (const { patch, valid } of [
+    { patch: { repository: '-bad/app', prNumber: 1 }, valid: false },
+    { patch: { repository: 'acme/app', prNumber: 2_147_483_648 }, valid: false },
+    { patch: { repository: 'acme/.github', prNumber: 1 }, valid: true }
+  ]) {
+    const rpc = await page.evaluate(
+      (patch) =>
+        window.api.runtime.call({
+          method: 'automation.triggers',
+          params: { op: 'configure', id: 'builtin:loop', patch }
+        }),
+      patch
+    )
+    const configure = cli(
+      'configure',
+      'builtin:loop',
+      '--repo',
+      patch.repository,
+      '--pr',
+      String(patch.prNumber)
+    )
+    const watch = `${patch.repository}#${patch.prNumber}`
+    if (valid) {
+      const sources = expect.arrayContaining([
+        expect.objectContaining({ id: 'builtin:loop', config: expect.objectContaining(patch) })
+      ])
+      expect.soft(rpc, `RPC accepts ${watch}`).toMatchObject({ ok: true, result: { sources } })
+      await expect.soft(configure, `CLI accepts ${watch}`).resolves.toMatchObject({ sources })
+    } else {
+      expect
+        .soft(rpc, `RPC rejects ${watch}`)
+        .toMatchObject({ ok: false, error: { code: 'invalid_argument' } })
+      await expect.soft(configure, `CLI rejects ${watch}`).rejects.toMatchObject({
+        code: expect.any(Number),
+        stdout: expect.stringMatching(/"code":\s*"invalid_argument"/)
+      })
+    }
+  }
+
+  const id = 'builtin:schedule'
+  await cli(
+    'configure',
+    id,
+    '--bot',
+    botId,
+    '--enabled',
+    '--debounce-ms',
+    '60000',
+    '--max-wait-ms',
+    '60000'
+  )
+  const queued = await cli('test', id, '--key', 'prompt-edit', '--deliver')
+  const pending = queued.history.find((entry) => entry.convKey === 'test/live/prompt-edit')
+  expect.soft(pending).toMatchObject({ source: id, status: 'pending', count: 2 })
+  const prompt = 'Review again'
+  const edited = await cli('configure', id, '--prompt', prompt)
+  expect
+    .soft(edited.sources.find((source) => source.id === id)?.config)
+    .toMatchObject({ botId, prompt, enabled: true })
+  expect.soft(edited.history, 'Prompt edits preserve the pending batch').toContainEqual(pending)
+  await cli('configure', id, '--disabled')
 })
