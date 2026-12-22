@@ -166,6 +166,7 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
   await expect(result).toContainText('2 accepted · 1 duplicate')
   const delivered = history.locator('li[data-status="delivered"][data-source="builtin:schedule"]')
   await expect(delivered).toContainText('Delivered', { timeout: 20_000 })
+  await expect(result).toContainText('2 accepted · 1 duplicate')
   await expect(delivered).not.toContainText('test/live/')
   await page.mouse.move(0, 0)
   await expectSeparateRunDots(electronApp, page, history)

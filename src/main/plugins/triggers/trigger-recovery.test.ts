@@ -85,6 +85,50 @@ it('persists a disabled invalid upgrade before repair and restores replacement f
   }
 })
 
+it('limits available sources while retaining legacy checkpoints through registration and restart', async () => {
+  const db = profile()
+  try {
+    const saved = { ...initialCheckpoint(watch, { enabled: true }, 0), cursor: 'resume' }
+    for (let i = 0; i < 28; i++) {
+      await db.engine.getHost().journal.call('save', `forge${i}/watch`, saved)
+    }
+    let engine = db.restart()
+    const create = () => engine.manage({ op: 'create', templateId: 'builtin:schedule', patch: {} })
+    const { sources } = await engine.manage({ op: 'list' })
+    expect(sources.filter((s) => s.health === 'plugin unavailable')).toHaveLength(28)
+    const first = await create()
+    expect(first.sources).toHaveLength(33)
+    for (let i = 1; i < 28; i++) {
+      await create()
+    }
+    const checkFull = async () => {
+      await expect(create()).rejects.toThrow('Trigger source limit (32) exceeded')
+      const rows = (await engine.manage({ op: 'list' })).sources
+      expect(rows.filter((s) => s.health !== 'plugin unavailable')).toHaveLength(32)
+      expect(rows.find((s) => s.id === 'forge0/watch')).toMatchObject({
+        health: 'plugin unavailable',
+        enabled: false,
+        cursor: 'resume',
+        removable: true
+      })
+    }
+    engine.registerPlugin('forge0', '1', [watch])
+    await checkFull()
+    engine = db.restart()
+    engine.registerPlugin('forge0', '1', [watch])
+    await checkFull()
+    const after = await engine.manage({ op: 'delete', id: first.createdId! })
+    expect(after.sources.find((s) => s.id === 'forge0/watch')).toMatchObject({
+      health: 'disabled',
+      enabled: false,
+      cursor: 'resume'
+    })
+    await expect(create()).rejects.toThrow('Trigger source limit (32) exceeded')
+  } finally {
+    db.close()
+  }
+})
+
 it('exposes 28 missing legacy rows, frees capacity and never revives a missing subscription', async () => {
   const db = profile()
   try {

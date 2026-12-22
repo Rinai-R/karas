@@ -75,9 +75,7 @@ export class TriggerRegistry {
         }
       }
       this.revokedBeforeRecovery.clear()
-      for (const definition of this.templates.values()) {
-        this.restore(definition)
-      }
+      this.fillVacancies()
       this.loaded = true
       for (const entry of this.active.values()) {
         entry.start()
@@ -129,6 +127,16 @@ export class TriggerRegistry {
           this.disable(id, entry.state)
         }
       }
+      this.fillVacancies()
+    }
+  }
+
+  private fillVacancies(): void {
+    for (const definition of this.templates.values()) {
+      if (!this.unavailable.size || this.active.size >= PLUGIN_TRIGGER_LIMIT) {
+        break
+      }
+      this.restore(definition)
     }
   }
 
@@ -155,6 +163,9 @@ export class TriggerRegistry {
   private restore(definition: TriggerDefinition): void {
     const { template } = definition
     for (const [id, saved] of this.unavailable) {
+      if (this.active.size >= PLUGIN_TRIGGER_LIMIT) {
+        break
+      }
       if (
         saved.instance?.templateId !== template.id ||
         saved.instance.pluginId !== template.pluginId
@@ -211,7 +222,7 @@ export class TriggerRegistry {
     if (!definition) {
       throw new Error('Unknown trigger template')
     }
-    if (this.active.size + this.unavailable.size >= PLUGIN_TRIGGER_LIMIT) {
+    if (this.active.size >= PLUGIN_TRIGGER_LIMIT) {
       throw new Error(`Trigger source limit (${PLUGIN_TRIGGER_LIMIT}) exceeded`)
     }
     const { template } = definition
@@ -234,6 +245,7 @@ export class TriggerRegistry {
     } catch (error) {
       entry.detach()
       this.active.delete(id)
+      this.fillVacancies()
       throw error
     }
     entry.start()
@@ -254,6 +266,9 @@ export class TriggerRegistry {
     this.unavailable.delete(id)
     try {
       await this.journal.call('delete', id)
+      if (entry) {
+        this.fillVacancies()
+      }
     } catch (error) {
       this.unavailable.set(id, state)
       const definition = this.templates.get(state.instance.templateId)

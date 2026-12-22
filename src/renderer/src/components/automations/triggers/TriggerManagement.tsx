@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useTriggerRegistry, type Registry } from './use-trigger-registry'
 import type {
-  TriggerRequest,
   TriggerSnapshot,
   TriggerSourceView,
   TriggerTemplate
@@ -10,10 +10,7 @@ import { RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailP
 import { useIsNarrowerThan } from '@/components/rail-page/use-is-narrower-than'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { formatAutomationRelativeTime } from '../automation-page-parts'
-import { REQUEST_TIMEOUT_MS } from '../hosts/automation-capability-probe'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationsPageController } from '../use-automations-page-controller'
 import { TriggerHeader } from './TriggerHeader'
@@ -30,12 +27,6 @@ type PageProps = {
   now: number
   onAutomations: () => void
   onRuns: () => void
-}
-
-type Registry = {
-  hostKey?: string
-  environmentId?: string
-  pairingRevision?: number
 }
 
 export function TriggerManagement({
@@ -64,102 +55,6 @@ export function TriggerManagement({
       pairingRevision={remote?.pairingRevision}
     />
   )
-}
-
-function useTriggerRegistry({ hostKey, environmentId, pairingRevision }: Registry) {
-  const [snapshot, setSnapshot] = useState<TriggerSnapshot | null>(null)
-  const [request, setRequest] = useState<TriggerRequest | null>(null)
-  const [failure, setFailure] = useState<{ id?: string; message: string; create: boolean } | null>(
-    null
-  )
-  const [result, setResult] = useState<{ id: string; message: string } | null>(null)
-  const latest = useRef(0)
-  const send = useCallback(
-    async (action: TriggerRequest, signal?: AbortSignal, background = false) => {
-      const revision = ++latest.current
-      if (!background) {
-        setRequest(action)
-        setFailure(null)
-        setResult(null)
-      }
-      const id = 'id' in action ? action.id : undefined
-      let next: TriggerSnapshot | undefined
-      try {
-        next = await callRuntimeRpc<TriggerSnapshot>(
-          environmentId ? { kind: 'environment', environmentId } : { kind: 'local' },
-          'automation.triggers',
-          action,
-          {
-            timeoutMs: REQUEST_TIMEOUT_MS,
-            expectedEnvironmentPairingRevision: pairingRevision,
-            signal,
-            background
-          }
-        )
-      } catch (error) {
-        if (!signal?.aborted && revision === latest.current) {
-          setFailure({
-            id,
-            message: error instanceof Error ? error.message : String(error),
-            create: action.op === 'create'
-          })
-        }
-      }
-      if (!background && !signal?.aborted) {
-        setRequest(null)
-      }
-      if (!next || signal?.aborted || revision !== latest.current) {
-        return undefined
-      }
-      setSnapshot(next)
-      if (id && next.result) {
-        setResult({ id, message: next.result })
-      }
-      return next
-    },
-    [environmentId, pairingRevision]
-  )
-
-  useEffect(() => {
-    if (!hostKey) {
-      return
-    }
-    const controller = new AbortController()
-    void send({ op: 'list' }, controller.signal)
-    return () => controller.abort()
-  }, [hostKey, send])
-
-  // A test returns as soon as it enters the queue. Refresh until the host records delivery.
-  useEffect(() => {
-    if (request || failure || !snapshot) {
-      return
-    }
-    const queued = snapshot.history.some(
-      ({ status }) => status === 'pending' || status === 'sending'
-    )
-    if (!queued && !snapshot.sources.some((source) => source.enabled)) {
-      return
-    }
-    const controller = new AbortController()
-    const run = (): void => void send({ op: 'list' }, controller.signal, true)
-    if (queued) {
-      const timer = setTimeout(run, 1000)
-      return () => {
-        clearTimeout(timer)
-        controller.abort()
-      }
-    }
-    const stop = installWindowVisibilityInterval({
-      intervalMs: 15000,
-      slowWhileUnfocused: true,
-      run
-    })
-    return () => {
-      stop()
-      controller.abort()
-    }
-  }, [snapshot, request, failure, send])
-  return { snapshot, request, send, failure, result }
 }
 
 const FILTERS = ['all', 'schedule', 'loop', 'stream'] as const
