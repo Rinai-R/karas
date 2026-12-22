@@ -188,7 +188,7 @@ export function TriggerHeader(props: HeaderProps) {
     <RailPageHeader
       title={c.title}
       headingProps={{ 'data-automations-page-title': '', tabIndex: -1 }}
-      className="trigger-header"
+      className="karas-trigger-header"
       actions={
         <>
           <TemplatePicker {...props} />

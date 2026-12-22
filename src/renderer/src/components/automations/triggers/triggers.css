@@ -1,4 +1,4 @@
-.trigger-header {
+.karas-trigger-header {
   background: color-mix(
     in srgb,
     var(--desktop-frame, var(--card)) calc(var(--desktop-chrome-opacity, 1) * 100%),
@@ -6,7 +6,7 @@
   );
 }
 
-.trigger-inspector {
+.karas-trigger-inspector {
   width: min(388px, 100%);
   flex: none;
   background: color-mix(
@@ -16,8 +16,8 @@
   );
 }
 
-.trigger-duration,
-.trigger-editor
+.karas-trigger-duration,
+.karas-trigger-editor
   :is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger']):not(
     .border-none,
     .border-0,
@@ -28,12 +28,12 @@
   box-shadow: none;
 }
 
-.trigger-editor
+.karas-trigger-editor
   :is([data-slot='input'], [data-slot='textarea'])[aria-invalid='true']:not(:focus-visible) {
   border-color: var(--destructive);
 }
 
-.trigger-row {
+.karas-trigger-row {
   --trigger-indent: 28px;
   position: relative;
   margin-inline: -12px;
@@ -42,19 +42,19 @@
   transition: background-color 140ms ease;
 }
 
-.trigger-source[data-current='true'] {
+.karas-trigger-source[data-current='true'] {
   background: var(--desktop-selection, var(--accent));
 }
 
-.trigger-run {
+.karas-trigger-run {
   overflow-anchor: none;
 }
 
-.trigger-run[data-state='open'] {
+.karas-trigger-run[data-state='open'] {
   background: var(--desktop-wash, var(--accent));
 }
 
-.trigger-row + .trigger-row::after {
+.karas-trigger-row + .karas-trigger-row::after {
   content: '';
   pointer-events: none;
   position: absolute;
@@ -65,61 +65,61 @@
   background: color-mix(in srgb, var(--desktop-line, var(--border)) 68%, transparent);
 }
 
-.trigger-row:is([data-current='true'], [data-state='open'])::after,
-.trigger-row:is([data-current='true'], [data-state='open']) + .trigger-row::after {
+.karas-trigger-row:is([data-current='true'], [data-state='open'])::after,
+.karas-trigger-row:is([data-current='true'], [data-state='open']) + .karas-trigger-row::after {
   visibility: hidden;
 }
 
-.trigger-source-target,
-.trigger-run-line {
+.karas-trigger-source-target,
+.karas-trigger-run-line {
   display: grid;
   align-items: center;
   column-gap: calc(var(--trigger-indent) - 16px);
 }
 
-.trigger-source-target {
+.karas-trigger-source-target {
   min-height: 60px;
   grid-template-columns: 16px minmax(0, 1fr) 132px 80px;
 }
 
-.trigger-run-line {
+.karas-trigger-run-line {
   min-height: 38px;
   grid-template-columns: 16px minmax(132px, 29%) minmax(0, 1fr) auto 14px;
 }
 
-.trigger-run-line:active,
-.trigger-source-target:active {
+.karas-trigger-run-line:active,
+.karas-trigger-source-target:active {
   transform: none;
   scale: none;
   translate: none;
 }
 
-.trigger-chevron {
+.karas-trigger-chevron {
   transition: rotate 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-:is(.trigger-inspector, .trigger-run) .collapsible-height-content {
+:is(.karas-trigger-inspector, .karas-trigger-run) .collapsible-height-content {
   --collapsible-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-:is(.trigger-inspector, .trigger-run) .collapsible-height-content[data-state='open'],
-.trigger-run-line[aria-expanded='true'] .trigger-chevron {
+:is(.karas-trigger-inspector, .karas-trigger-run) .collapsible-height-content[data-state='open'],
+.trigger-run-line[aria-expanded='true'] .karas-trigger-chevron {
   animation-duration: 180ms;
   transition-duration: 180ms;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .trigger-row:not([data-current='true'], [data-state='open']):hover {
+  .karas-trigger-row:not([data-current='true'], [data-state='open']):hover {
     background: color-mix(in srgb, var(--accent) 58%, transparent);
   }
-  .trigger-row:hover::after,
-  .trigger-row:hover + .trigger-row::after {
+  .karas-trigger-row:hover::after,
+  .karas-trigger-row:hover + .karas-trigger-row::after {
     visibility: hidden;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .trigger-editor {
+  .karas-trigger-editor {
     transition:
       opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
       translate 180ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -131,14 +131,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .trigger-row,
-  .trigger-chevron {
+  .karas-trigger-row,
+  .karas-trigger-chevron {
     transition: none;
   }
 }
 
 @container rail-page (width < 840px) {
-  .trigger-inspector {
+  .karas-trigger-inspector {
     position: absolute;
     inset: 0 0 0 auto;
     z-index: 1;
@@ -148,36 +148,36 @@
 }
 
 @container sources (width < 40rem) {
-  .trigger-row {
+  .karas-trigger-row {
     --trigger-indent: 25px;
   }
-  .trigger-source-target {
+  .karas-trigger-source-target {
     grid-template-columns: 16px minmax(0, 1fr) 105px 72px;
   }
-  .trigger-run-line {
+  .karas-trigger-run-line {
     grid-template-columns: 16px minmax(96px, 26%) minmax(0, 1fr) auto 14px;
   }
 }
 
 @container sources (width < 32rem) {
-  .trigger-row {
+  .karas-trigger-row {
     --trigger-indent: 22px;
   }
-  .trigger-source-target {
+  .karas-trigger-source-target {
     grid-template-columns: 16px minmax(0, 1fr) 86px 8px;
   }
-  .trigger-run-line {
+  .karas-trigger-run-line {
     grid-template-columns: 16px minmax(0, 1fr) auto 14px;
     padding-block: 7px;
   }
-  .trigger-result {
+  .karas-trigger-result {
     grid-row: 2;
     grid-column: 2 / -1;
   }
 }
 
 @container sources (width < 24rem) {
-  .trigger-source-target {
+  .karas-trigger-source-target {
     grid-template-columns: 16px minmax(0, 1fr) 8px;
   }
 }

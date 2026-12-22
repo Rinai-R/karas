@@ -83,14 +83,14 @@ export function TriggerSourceRow({
       data-mode={mode}
       data-current={selected}
       data-template={source.templateId ?? source.id}
-      className="trigger-source trigger-row flex items-center gap-4 @max-[32rem]/sources:gap-2"
+      className="karas-trigger-source karas-trigger-row flex items-center gap-4 @max-[32rem]/sources:gap-2"
     >
       <button
         type="button"
         aria-pressed={selected}
         data-testid="trigger-details"
         onClick={onSelect}
-        className="trigger-source-target min-w-0 flex-1 cursor-pointer rounded-md py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="karas-trigger-source-target min-w-0 flex-1 cursor-pointer rounded-md py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Icon className={`size-4 ${selected ? 'text-theme-accent' : 'text-muted-foreground'}`} />
         <span className="flex min-w-0 flex-col gap-0.5">

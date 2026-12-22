@@ -89,7 +89,7 @@ export function TriggerDurationField({
       <Label variant="dialog-field" htmlFor={id}>
         {label}
       </Label>
-      <div className="trigger-duration flex min-w-0 items-center rounded-md border border-border pl-2 focus-within:ring-2 focus-within:ring-ring/50">
+      <div className="karas-trigger-duration flex min-w-0 items-center rounded-md border border-border pl-2 focus-within:ring-2 focus-within:ring-ring/50">
         <Input
           id={id}
           data-testid={`trigger-${field}`}

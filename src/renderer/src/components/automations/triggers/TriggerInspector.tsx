@@ -79,10 +79,10 @@ export function TriggerInspector({
       data-testid="trigger-inspector"
       data-source={id}
       aria-label={title}
-      className="trigger-inspector min-w-0 border-l border-border"
+      className="karas-trigger-inspector min-w-0 border-l border-border"
     >
       <form className="flex h-full min-h-0 flex-col" onSubmit={(event) => void save(event)}>
-        <div className="trigger-editor scrollbar-sleek min-h-0 flex-1 overflow-auto px-5 pb-4">
+        <div className="karas-trigger-editor scrollbar-sleek min-h-0 flex-1 overflow-auto px-5 pb-4">
           <div className="flex min-h-18 items-center gap-2.5">
             <Icon className="size-4.5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">

@@ -84,12 +84,12 @@ export function TriggerTimeline({
                 <li
                   data-status={status}
                   data-source={event.source}
-                  className="trigger-run trigger-row"
+                  className="karas-trigger-run karas-trigger-row"
                 >
                   <CollapsibleTrigger asChild>
                     <button
                       type="button"
-                      className="trigger-run-line group w-full cursor-pointer rounded-md text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      className="karas-trigger-run-line group w-full cursor-pointer rounded-md text-left text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <span
                         data-testid="trigger-history-dot"
@@ -98,7 +98,7 @@ export function TriggerTimeline({
                       <span className="truncate" title={title}>
                         {title}
                       </span>
-                      <span className="trigger-result flex min-w-0 items-center gap-1.5 text-settings-detail font-normal text-muted-foreground">
+                      <span className="karas-trigger-result flex min-w-0 items-center gap-1.5 text-settings-detail font-normal text-muted-foreground">
                         {status !== 'dry-run' && status !== 'shadow' && (
                           <>
                             <span className="truncate" title={count}>
@@ -118,7 +118,7 @@ export function TriggerTimeline({
                       >
                         {formatAutomationRelativeTime(event.at, now, t, locale)}
                       </time>
-                      <ChevronRight className="trigger-chevron size-3.5 text-muted-foreground group-data-[state=open]:rotate-90" />
+                      <ChevronRight className="karas-trigger-chevron size-3.5 text-muted-foreground group-data-[state=open]:rotate-90" />
                     </button>
                   </CollapsibleTrigger>
                   <CollapsibleContent animation="height">
