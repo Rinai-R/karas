@@ -31,6 +31,41 @@ On a plain folder project, `new_per_run` creates separate Karas workspace entrie
 
 Use `--extra-agent-args="--model opus --effort high --add-dir docs"` to add arguments after the host's default agent Arguments on every fresh run (always pass it with `=`, since the value starts with `--`). Only model and effort options, plus Claude's `--add-dir`, are accepted, for `antigravity`, `claude`, `codex`, `codebuddy`, `cursor`, `grok`, `omp`, and `pi` (`--model`, `--thinking`). Model or effort in the extras replaces the default's; a default Pi `--provider` stays and scopes the model. Extras can't be combined with `--reuse-session`. `--extra-agent-args=` on edit clears them.
 
+## Trigger templates and instances
+
+Use `KARAS automations triggers` for the Triggers page on the selected host. A template defines a schedule, a loop or an event stream. Each `create` gives you a separate instance with its own ID, configuration and history.
+
+```text
+KARAS automations triggers templates --json
+KARAS automations triggers list --json
+KARAS automations triggers create --template builtin:schedule --name "Morning review" --cron "0 9 * * *" --timezone UTC --prompt "Review open changes" --disabled --json
+KARAS automations triggers configure <id> --name "Weekday review" --cron "0 9 * * 1-5" --bot <botId> --json
+KARAS automations triggers test <id> --key preview --dry-run --json
+KARAS automations triggers health --json
+KARAS automations triggers configure <id> --enabled --json
+KARAS automations triggers delete <id> --json
+```
+
+Copy `--template` from `result.templates[].id`. Each template lists its mode, event types and any `configFields`. Use `result.createdId` from `create` as `<id>` for subsequent commands. To find existing IDs, read `result.sources` and `result.bots` from `list`. Match instances by `id` even if they share a name or `templateId`.
+
+Check `pluginId`, `pluginVersion`, `enabled`, `health` and `config.botId` before changing an instance. Delete only an instance marked `removable` when the user wants it removed. Use `--disabled` to pause it instead. The default `builtin:schedule`, `builtin:loop`, `builtin:github-stream` and `builtin:feishu-stream` instances are protected.
+
+`create` and `configure` accept the same settings. Omit a setting to keep the template default on creation or the current value on edit. Set `--bot`, `--repo`, `--pr` or `--cron` to `none` to clear it.
+
+- For schedules, choose `--cron` or `--interval-ms`. Use `--timezone` for the time zone and `--grace-ms` for late runs.
+- For loops, set `--interval-ms`, `--max-rounds`, `--budget-ms` and `--backoff`. Pair `--repo acme/service` with `--pr 24` to watch a pull request.
+- For GitHub streams, use `--repo acme/service`. Set `--debounce-ms` and `--max-wait-ms` to control batching.
+- For plugin fields, use `--config` with a JSON object keyed by `configFields[].key`. Supply option values, including a string array for `multiselect`. Use only a secret key for `secretRef`. Never pass credentials. Each `--config` replaces the entire object, so start with `config.pluginConfig` from `list` and keep the values you still need.
+
+For example, if `templates` lists the local Git forge plugin, these commands create a disabled poller and change the repository it watches.
+
+```text
+KARAS automations triggers create --template local.git-forge-demo:merge-requests --name "Service reviews" --config '{"baseUrl":"https://git.example.com","repo":"acme/service"}' --disabled --json
+KARAS automations triggers configure <id> --name "Deploy reviews" --config '{"baseUrl":"https://git.example.com","repo":"ops/deploy-scripts"}' --json
+```
+
+`test` sends synthetic events. The default `--dry-run` records a preview without creating a bot item. Reusing `--key` tests duplicate detection. Only use `--deliver` when the user wants a live test. A trusted instance must be enabled and bound to a bot for live delivery. Feishu and external plugin instances stay in shadow mode and cannot bind a bot. Check `result.history` in `health` for entries whose `source` matches the instance ID. The instance's `cursor` and `lastAt` appear in `result.sources`.
+
 ## Bot automations and events
 
 A bot's automation names the bot instead of a provider and place, and can start on an event as well as (or instead of) a schedule, or once at a time (a reminder):

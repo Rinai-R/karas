@@ -27,25 +27,26 @@ Pass `--json` to every `KARAS plugin` command and branch on `error.code`, not on
 
 Use the lowest `execution` profile that covers the request; it decides what the user must approve.
 
-| The user asks for                                                                   | Build (manifest)                                                    | Start from                                        |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
-| An app color theme                                                                  | `data`; `contributes.themes`                                        | `--template theme`                                |
-| A terminal color palette                                                            | `data`; `contributes.terminalThemes`                                | `--template terminal-theme`                       |
-| File icons                                                                          | `data`; `contributes.iconThemes`                                    | `--template icon-theme`                           |
-| Highlighting for a language                                                         | `data`; `contributes.syntaxes` (TextMate grammar)                   | `--template syntax`; example `karas-gleam-syntax` |
-| Karas's UI in another language                                                      | `data`; `contributes.languagePacks`                                 | `--template language-pack`                        |
-| A custom view or editor for a file type                                             | `sandboxed-ui`; `contributes.customEditors`, optionally `newFiles`  | `--template editor`                               |
-| A sidebar panel of lists, forms, buttons, status                                    | `sandboxed-ui`; `panels` entry `.tsx` with `"ui": "components"`     | `--template components`; example `hello-tsx`      |
-| A sidebar panel needing its own HTML, canvas or libraries                           | `sandboxed-ui`; `panels` entry `.html` (or `.ts`/`.tsx`)            | `--template panel`                                |
-| A palette command or shortcut for a built-in Karas action                           | `declarative`; `commands[].action`, `keybindings`                   | hand-written; fields in `references/manifest.md`  |
-| A command that runs code, storage, secrets, terminal text                           | `trusted-worker`; `main`, `commands` (no `action`), `capabilities`  | example `hello-karas`                             |
-| A panel backed by its own Node code, storage or settings                            | `trusted-worker`; `main`, a panel, `capabilities`, `settings`       | `--template worker-panel`                         |
-| Settings the user edits in Karas's Settings                                         | `contributes.settings` and `settings:own`                           | `references/manifest.md`                          |
-| Reacting to workspace or agent status changes                                       | `trusted-worker`; `main`, `contributes.events`, `*:read` capability | example `hello-karas`                             |
-| Changing or refusing terminal text, workspace creates or agent launches and prompts | `trusted-worker`; `main`, `contributes.hooks`                       | `--template hook`; `references/recipes.md`        |
-| A virtual machine environment recipe                                                | `declarative`; `contributes.vmRecipes`                              | hand-written; fields in `references/manifest.md`  |
-| A status bar item (a worker can update it)                                          | `declarative`; `contributes.statusBarItems`                         | `references/recipes.md`                           |
-| An MCP server for agents Karas launches                                             | `declarative`; `contributes.mcpServers`                             | hand-written; fields in `references/manifest.md`  |
+| The user asks for                                                                   | Build (manifest)                                                    | Start from                                         |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------- |
+| An app color theme                                                                  | `data`; `contributes.themes`                                        | `--template theme`                                 |
+| A terminal color palette                                                            | `data`; `contributes.terminalThemes`                                | `--template terminal-theme`                        |
+| File icons                                                                          | `data`; `contributes.iconThemes`                                    | `--template icon-theme`                            |
+| Highlighting for a language                                                         | `data`; `contributes.syntaxes` (TextMate grammar)                   | `--template syntax`; example `karas-gleam-syntax`  |
+| Karas's UI in another language                                                      | `data`; `contributes.languagePacks`                                 | `--template language-pack`                         |
+| A custom view or editor for a file type                                             | `sandboxed-ui`; `contributes.customEditors`, optionally `newFiles`  | `--template editor`                                |
+| A sidebar panel of lists, forms, buttons, status                                    | `sandboxed-ui`; `panels` entry `.tsx` with `"ui": "components"`     | `--template components`; example `hello-tsx`       |
+| A sidebar panel needing its own HTML, canvas or libraries                           | `sandboxed-ui`; `panels` entry `.html` (or `.ts`/`.tsx`)            | `--template panel`                                 |
+| A palette command or shortcut for a built-in Karas action                           | `declarative`; `commands[].action`, `keybindings`                   | hand-written; fields in `references/manifest.md`   |
+| A command that runs code, storage, secrets, terminal text                           | `trusted-worker`; `main`, `commands` (no `action`), `capabilities`  | example `hello-karas`                              |
+| A panel backed by its own Node code, storage or settings                            | `trusted-worker`; `main`, a panel, `capabilities`, `settings`       | `--template worker-panel`                          |
+| Settings the user edits in Karas's Settings                                         | `contributes.settings` and `settings:own`                           | `references/manifest.md`                           |
+| Reacting to workspace or agent status changes                                       | `trusted-worker`; `main`, `contributes.events`, `*:read` capability | example `hello-karas`                              |
+| A trigger template with per-instance settings, polling or webhook events            | `trusted-worker`, `main`, `contributes.triggers`                    | example `git-forge-demo`, `references/host-api.md` |
+| Changing or refusing terminal text, workspace creates or agent launches and prompts | `trusted-worker`; `main`, `contributes.hooks`                       | `--template hook`; `references/recipes.md`         |
+| A virtual machine environment recipe                                                | `declarative`; `contributes.vmRecipes`                              | hand-written; fields in `references/manifest.md`   |
+| A status bar item (a worker can update it)                                          | `declarative`; `contributes.statusBarItems`                         | `references/recipes.md`                            |
+| An MCP server for agents Karas launches                                             | `declarative`; `contributes.mcpServers`                             | hand-written; fields in `references/manifest.md`   |
 
 Examples are in `examples/plugins/` of github.com/Rinai-R/karas. Sidebar cards, task sources,
 connections and skills are reserved and not buildable yet: say so instead of faking
