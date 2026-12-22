@@ -1,5 +1,6 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
 import type { Automation } from '../../shared/automations/automation-definition'
+import type { PluginTriggerHost } from '../plugins/triggers/plugin-trigger-host'
 import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
 import {
   onceClaimed,
@@ -10,10 +11,42 @@ import {
 } from '../../shared/automation-once'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
-import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
+import {
+  runForEvent,
+  runScheduledOccurrence,
+  type EventRunOptions,
+  type AutomationTriggerRunContext
+} from './automation-trigger-runs'
+import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
+import type { HeadlessPluginTriggerService } from '../plugins/triggers/headless-plugin-trigger-service'
+
+export function runWatchedEvent(
+  ctx: AutomationTriggerRunContext,
+  automationId: string,
+  event: AutomationRunEvent,
+  gate?: EventRunOptions,
+  triggers?: HeadlessPluginTriggerService
+) {
+  const run = () => runForEvent(ctx, automationId, event, gate)
+  if (!triggers || (gate && 'inTurn' in gate)) {
+    return run()
+  }
+  return triggers.getHost().routeAutomation(
+    {
+      source: 'builtin:loop',
+      eventType: 'watch',
+      convKey: automationId,
+      dedupeKey: event.key,
+      trusted: true,
+      payload: { source: event.source, trigger: event.triggerId }
+    },
+    run
+  )
+}
 
 /** Runs what is due, in list order; a malformed one never stops the rest. */
 export async function runDueAutomations(input: {
+  triggers?: PluginTriggerHost
   ctx: AutomationTriggerRunContext
   now: number
   /** False once the service stops or restarts; nothing more starts. */
@@ -52,9 +85,23 @@ export async function runDueAutomations(input: {
       continue
     }
     try {
-      await (automation.once
-        ? runOnceDue(ctx, automation.id, now, onceRuns)
-        : runScheduledOccurrence(ctx, input.captureTarget(automation), now))
+      const run = () =>
+        automation.once
+          ? runOnceDue(ctx, automation.id, now, onceRuns)
+          : runScheduledOccurrence(ctx, input.captureTarget(automation), now)
+      await (input.triggers
+        ? input.triggers.routeAutomation(
+            {
+              source: automation.once ? 'builtin:loop' : 'builtin:schedule',
+              eventType: automation.once ? 'wait' : 'scheduled',
+              dedupeKey: `${automation.id}/${onceDueAt(automation) ?? automation.nextRunAt}`,
+              convKey: automation.id,
+              trusted: true,
+              payload: { botId: automation.bot?.botId }
+            },
+            run
+          )
+        : run())
     } catch (error) {
       if (
         !(error instanceof AutomationDispatchCancelledError) &&

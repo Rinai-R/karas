@@ -8,6 +8,7 @@ import {
   AiVaultSearchStatusRequestSchema,
   AiVaultSetSearchEnabledParamsSchema
 } from '../ai-vault/search/ai-vault-search-contract'
+import { triggerRequestSchema } from '../automations/trigger-management'
 import { UsageCallParams } from '../backend/backend-service-contract'
 import {
   BotGroupCreate,
@@ -1473,6 +1474,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.runNow': AutomationRunNow,
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
+  'automation.triggers': triggerRequestSchema,
   'automation.update': AutomationUpdate,
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
@@ -2135,6 +2137,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'jira.status': null,
   'jira.testConnection': SiteSelection,
   'jira.updateIssue': IssueUpdate,
+  'karasd.migration.abortCatalog': OrcadMigrationCatalogParams,
+  'karasd.migration.abortCatalogByReference': OrcadMigrationCatalogReferenceParams,
+  'karasd.migration.catalogState': OrcadMigrationCatalogParams,
+  'karasd.migration.commitCatalog': OrcadMigrationCommitCatalogParams,
+  'karasd.migration.stageBlobChunk': OrcadMigrationBlobChunkRequestSchema,
+  'karasd.migration.stageCatalog': OrcadMigrationCatalogParams,
+  'karasd.migration.stageSnapshotChunk': OrcadMigrationSnapshotChunkRequestSchema,
+  'karasd.terminalCensus': OrcadTerminalCensusParamsSchema,
   'layout.apply': LayoutApplyParams,
   'layout.getRemoteSnapshots': null,
   'layout.reopenHeldPanes': LayoutReopenHeldPanesParams,
@@ -2253,14 +2263,6 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcaAccount.status': null,
   'orcaAccount.subscribe': null,
   'orcaAccount.unsubscribe': OrcaAccountUnsubscribeParams,
-  'karasd.migration.abortCatalog': OrcadMigrationCatalogParams,
-  'karasd.migration.abortCatalogByReference': OrcadMigrationCatalogReferenceParams,
-  'karasd.migration.catalogState': OrcadMigrationCatalogParams,
-  'karasd.migration.commitCatalog': OrcadMigrationCommitCatalogParams,
-  'karasd.migration.stageBlobChunk': OrcadMigrationBlobChunkRequestSchema,
-  'karasd.migration.stageCatalog': OrcadMigrationCatalogParams,
-  'karasd.migration.stageSnapshotChunk': OrcadMigrationSnapshotChunkRequestSchema,
-  'karasd.terminalCensus': OrcadTerminalCensusParamsSchema,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
   'orchestration.brief': BriefParams,

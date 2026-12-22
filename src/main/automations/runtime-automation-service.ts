@@ -4,6 +4,8 @@ import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent
 import { automationRunFailure } from '../../shared/automations/history/automation-run-failure-copy'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { runtimePluginTriggerService } from '../runtime/construction/runtime-plugin-trigger-service'
 import { AutomationService } from './automation-service'
 import { createRuntimeRunTerminalRetention } from './terminal-retention/runtime-run-terminal-retention'
 import {
@@ -146,6 +148,7 @@ export function createRuntimeAutomationService(input: {
     createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
   )
   const service = new AutomationService(store, {
+    triggers: hasAppEnvironment() ? runtimePluginTriggerService.call(runtime) : undefined,
     claudeUsage,
     codexUsage,
     terminalObserver: {

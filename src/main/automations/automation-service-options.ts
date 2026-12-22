@@ -5,8 +5,10 @@ import type * as Launch from './launch/automation-launch'
 import type { AutomationRunTerminalObserver } from './observation/run-completion-watcher'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import type { AutomationService } from './automation-service'
+import type { HeadlessPluginTriggerService } from '../plugins/triggers/headless-plugin-trigger-service'
 
 export type AutomationServiceOptions = {
+  triggers?: HeadlessPluginTriggerService
   tickMs?: number
   claudeUsage?: AutomationUsageClient
   codexUsage?: AutomationUsageClient

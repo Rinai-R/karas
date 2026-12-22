@@ -747,6 +747,7 @@
     "automation.runNow",
     "automation.runs",
     "automation.show",
+    "automation.triggers",
     "automation.update",
     "bitbucket.connect",
     "bitbucket.disconnect",
