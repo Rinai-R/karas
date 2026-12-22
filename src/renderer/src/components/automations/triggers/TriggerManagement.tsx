@@ -7,23 +7,30 @@ import { useDeferredPending } from '@/components/native-chat/mcp/use-deferred-pe
 import { RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
-import { Badge } from '@/components/ui/badge'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { TriggerTimeline } from './TriggerTimeline'
+import { useTriggerCopy } from './trigger-copy'
 import { Button } from '@/components/ui/button'
 import { HostCombobox } from '@/components/host-picker/HostCombobox'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { REQUEST_TIMEOUT_MS } from '../hosts/automation-capability-probe'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import {
   AUTOMATIONS_FLUSH_BAND_CLASS,
-  AUTOMATIONS_FLUSH_TABS_CLASS,
-  TRIGGERS_LABEL
+  AUTOMATIONS_FLUSH_TABS_CLASS
 } from '../use-automations-list-chrome'
 import { TriggerSourceRow } from './TriggerSourceRow'
 
-const TIMESTAMP: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'medium' }
+const TIMESTAMP: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit'
+}
 
 type PageProps = {
   title: string
@@ -68,6 +75,8 @@ function TriggerRegistry({
   pairingRevision: number | undefined
 }): React.JSX.Element {
   const t = useTranslate()
+  const c = useTriggerCopy()
+  const [filter, setFilter] = useState('all')
   const timestamp = uiDateTimeFormat(TIMESTAMP, useIntlLocale())
   const [snapshot, setSnapshot] = useState<TriggerSnapshot | null>(null)
   const [pending, setPending] = useState(false)
@@ -137,10 +146,21 @@ function TriggerRegistry({
     const queued = snapshot.history.find(
       ({ status }) => status === 'pending' || status === 'sending'
     )
-    if (!queued) {
-      return
-    }
     const controller = new AbortController()
+    if (!queued) {
+      if (!snapshot.sources.some((source) => source.enabled)) {
+        return
+      }
+      const stop = installWindowVisibilityInterval({
+        intervalMs: 15000,
+        slowWhileUnfocused: true,
+        run: () => void send({ op: 'list' }, controller.signal, true)
+      })
+      return () => {
+        stop()
+        controller.abort()
+      }
+    }
     const timer = setTimeout(() => void send({ op: 'list' }, controller.signal, true), 1000)
     return () => {
       clearTimeout(timer)
@@ -148,6 +168,8 @@ function TriggerRegistry({
     }
   }, [snapshot, pending, failure, send])
 
+  const latest = snapshot?.history[0]
+  const enabled = snapshot?.sources.filter((s) => s.enabled).length ?? 0
   const refresh = (): void => {
     void send({ op: 'list' })
   }
@@ -159,7 +181,7 @@ function TriggerRegistry({
         title={title}
         headingProps={{
           'data-automations-page-title': '',
-          'aria-label': `${title} · ${TRIGGERS_LABEL}`,
+          'aria-label': `${title} · ${c.title}`,
           tabIndex: -1
         }}
         className={AUTOMATIONS_FLUSH_BAND_CLASS}
@@ -186,7 +208,7 @@ function TriggerRegistry({
       />
       <RailPageToolbar start={tabs} className={AUTOMATIONS_FLUSH_TABS_CLASS} />
       <RailPageScroll className="scrollbar-sleek min-h-0 flex-1 overflow-auto" aria-busy={pending}>
-        <div className={cn('pb-10', RAIL_PAGE_GUTTER_X)}>
+        <div className={cn('mx-auto w-full max-w-[860px] pt-3 pb-12', RAIL_PAGE_GUTTER_X)}>
           {!hostKey && <p className="text-sm text-muted-foreground">{chooseHost}</p>}
           {failure && !failure.id && (
             <div role="alert" className="flex items-center gap-2 py-2 text-sm">
@@ -198,53 +220,62 @@ function TriggerRegistry({
           )}
           {snapshot && (
             <>
-              <div className="divide-y divide-border">
-                {snapshot.sources.map((source) => (
-                  <TriggerSourceRow
-                    key={source.id}
-                    source={source}
-                    bots={snapshot.bots}
-                    timestamp={timestamp}
-                    busy={pending}
-                    error={failure?.id === source.id ? failure.message : undefined}
-                    result={result?.id === source.id ? result.message : undefined}
-                    send={send}
+              <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="text-xl font-semibold tracking-tight">{c.title}</h1>
+                  <p className="mt-1 text-sm text-muted-foreground">{c.subtitle}</p>
+                </div>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                  <span
+                    className={`size-1.5 rounded-full ${enabled ? 'bg-status-success' : 'bg-muted-foreground/50'}`}
                   />
+                  {c.activeCount
+                    .replace('{active}', String(enabled))
+                    .replace('{total}', String(snapshot.sources.length))}
+                  {latest && (
+                    <span className="border-l border-border pl-2">
+                      {c.lastRun} · {timestamp.format(latest.at)}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="mb-3 flex">
+                <ToggleGroup
+                  variant="segmented-card"
+                  className="w-fit grid-cols-4"
+                  size="sm"
+                  type="single"
+                  aria-label={c.title}
+                  value={filter}
+                  onValueChange={(next) => {
+                    if (next) {
+                      setFilter(next)
+                    }
+                  }}
+                >
+                  {(['all', 'schedule', 'loop', 'stream'] as const).map((key) => (
+                    <ToggleGroupItem key={key} value={key} data-testid={`trigger-filter-${key}`}>
+                      {c[key]}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+              <div className="space-y-2.5">
+                {snapshot.sources.map((source) => (
+                  <div key={source.id} hidden={filter !== 'all' && filter !== source.mode}>
+                    <TriggerSourceRow
+                      source={source}
+                      bots={snapshot.bots}
+                      timestamp={timestamp}
+                      busy={pending}
+                      error={failure?.id === source.id ? failure.message : undefined}
+                      result={result?.id === source.id ? result.message : undefined}
+                      send={send}
+                    />
+                  </div>
                 ))}
               </div>
-              <section className="mt-6" data-testid="trigger-history">
-                <h2 className="mb-2 text-sm font-semibold">
-                  {t('browser.history.menuItem', 'History')}
-                </h2>
-                {snapshot.history.length === 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    {t('auto.components.automations.AutomationRunsDashboard.noRuns', 'No runs yet')}
-                  </p>
-                )}
-                <ol className="divide-y divide-border">
-                  {snapshot.history.map((event) => (
-                    <li
-                      key={event.id}
-                      data-source={event.source}
-                      data-status={event.status}
-                      className="space-y-1 py-2 text-xs wrap-anywhere"
-                    >
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <time className="text-muted-foreground tabular-nums">
-                          {timestamp.format(event.at)}
-                        </time>
-                        <code>{event.source}</code>
-                        <Badge variant="compactOutline">{event.status}</Badge>
-                        <span>
-                          {t('automations.botEvents.label', 'Events')} · {event.count}
-                        </span>
-                      </div>
-                      <div className="font-mono text-muted-foreground">{event.convKey}</div>
-                      {event.detail && <p>{event.detail}</p>}
-                    </li>
-                  ))}
-                </ol>
-              </section>
+              <TriggerTimeline snapshot={snapshot} timestamp={timestamp} />
             </>
           )}
         </div>

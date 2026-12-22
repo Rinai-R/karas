@@ -5,6 +5,13 @@ import { expect } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 
+// Material is fixed at window creation. A project-free profile also avoids setup prompts.
+test.use({
+  initialWindowMaterial: 'blur',
+  orcaAppExtraEnv: { KARAS_BACKGROUND_LAUNCH: '1' },
+  seedTestRepo: false
+})
+
 test('trigger batches deliver a single Bot Item and keep shadow traffic local @golden', async ({
   orcaPage: page,
   electronApp
@@ -19,7 +26,12 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
   await waitForSessionReady(page)
   const botId = await page.evaluate(async () => {
     const state = window.__store!.getState()
-    await state.updateSettings({ uiLanguage: 'en', botsEnabled: true, showAutomationsButton: true })
+    await state.updateSettings({
+      uiLanguage: 'en',
+      theme: 'dark',
+      botsEnabled: true,
+      showAutomationsButton: true
+    })
     const response = await window.api.runtime.call({
       method: 'bots.create',
       params: { name: 'Review desk', agent: 'claude', takingOver: true }
@@ -43,6 +55,27 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
     return result.bot.id
   })
   const dir = process.env.KARAS_TRIGGER_EVIDENCE_DIR
+  const root = page.locator('html')
+  const capture = async (name: string, theme: 'dark' | 'light') => {
+    if (!dir) {
+      return
+    }
+    await expect(root).toHaveClass(new RegExp(`\\b${theme}\\b`))
+    await expect(root).toHaveAttribute(
+      'data-window-material',
+      process.platform === 'linux' ? 'translucent' : 'blur'
+    )
+    await expect(root).toHaveAttribute('data-window-chrome-translucent', 'true')
+    await page.mouse.move(0, 0)
+    await expect(page.locator('[data-workspace-board-moved-hint]')).toBeHidden({ timeout: 20_000 })
+    await expect(page.locator('[data-setup-script-prompt-layer]')).toBeHidden()
+    await page.screenshot({
+      path: join(dir, `${name}.png`),
+      animations: 'disabled',
+      omitBackground: true,
+      scale: 'css'
+    })
+  }
   const profile = await electronApp.evaluate(({ app }) => app.getPath('userData'))
   const cli = async (...args: string[]) => {
     const { stdout } = await promisify(execFile)(
@@ -56,19 +89,55 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
   const schedule = page.getByTestId('trigger-builtin:schedule')
   const shadow = page.getByTestId('trigger-builtin:feishu-stream')
   await expect(schedule).toHaveAttribute('data-mode', 'schedule')
-  await expect(page.getByTestId('trigger-builtin:loop')).toHaveAttribute('data-mode', 'loop')
-  await expect(page.getByTestId('trigger-builtin:github-stream')).toHaveAttribute(
-    'data-mode',
-    'stream'
-  )
+  const loop = page.getByTestId('trigger-builtin:loop')
+  const github = page.getByTestId('trigger-builtin:github-stream')
+  await expect(loop).toHaveAttribute('data-mode', 'loop')
+  await expect(github).toHaveAttribute('data-mode', 'stream')
   await expect(shadow.getByTestId('trigger-enabled')).toHaveAttribute('aria-checked', 'false')
+  const all = page.getByTestId('trigger-filter-all')
+  await expect(all).toHaveText('All')
+  await capture('sources', 'dark')
   if (dir) {
-    await expect(page.getByText('Open the workspace board here or from More.').first()).toBeHidden({
-      timeout: 20000
-    })
-    await page.screenshot({ path: join(dir, 'sources.png') })
+    await page.evaluate(() => window.__store!.getState().updateSettings({ theme: 'light' }))
+    await capture('sources-light', 'light')
+    await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'zh' }))
+    await expect(all).toHaveText('全部')
+    await expect(schedule.getByTestId('trigger-details')).toContainText(/\p{Script=Han}/u)
+    await capture('sources-zh', 'light')
+    await page.evaluate(() =>
+      window.__store!.getState().updateSettings({ uiLanguage: 'en', theme: 'dark' })
+    )
+    await expect(all).toHaveText('All')
   }
+  await page.getByTestId('trigger-filter-stream').click()
+  await expect(schedule).toBeHidden()
+  await expect(loop).toBeHidden()
+  await expect(github).toBeVisible()
+  await expect(shadow).toBeVisible()
+  await all.click()
+  await expect(loop).toBeVisible()
   await schedule.getByTestId('trigger-details').click()
+  const advanced = schedule.getByTestId('trigger-advanced')
+  const debounce = schedule.getByTestId('trigger-debounceMs')
+  await expect(debounce).toBeHidden()
+  await advanced.click()
+  await expect(debounce).toBeVisible()
+  await expect(debounce).toHaveValue('0.25')
+  await debounce.fill('-1')
+  await advanced.click()
+  await expect(advanced).toHaveAttribute('aria-expanded', 'true')
+  await debounce.fill('0.125')
+  const unit = schedule.getByTestId('trigger-debounceMs-unit')
+  await unit.click()
+  await page.getByRole('option', { name: 'Minutes' }).click()
+  await expect(debounce).toHaveValue('0.00208')
+  await expect(page.getByRole('listbox')).toHaveCount(0)
+  await unit.press('Enter')
+  await page.getByRole('option', { name: 'Seconds' }).click()
+  await expect(debounce).toHaveValue('0.125')
+  await debounce.fill('0.25')
+  await advanced.click()
+  await expect(debounce).toBeHidden()
   await schedule.getByTestId('trigger-botId').click()
   await page.getByRole('option', { name: 'Review desk' }).click()
   await schedule.getByTestId('trigger-save').click()
@@ -77,16 +146,20 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
   await expect(enabled).toHaveAttribute('aria-checked', 'true')
   await schedule.getByTestId('trigger-dry-run').click()
   const history = page.getByTestId('trigger-history')
-  await expect(history).toContainText('dry-run')
+  await expect(history.locator('[data-status="dry-run"]')).toContainText('Dry run')
   await schedule.getByTestId('trigger-test').click()
-  await expect(schedule.getByTestId('trigger-result')).toContainText('2 accepted · 1 duplicate')
-  await expect(history).toContainText('delivered', { timeout: 20000 })
-  await expect(history.getByRole('listitem').filter({ hasText: 'delivered' })).toContainText(
-    'Events · 2'
+  const result = schedule.getByTestId('trigger-result')
+  await expect(result).toHaveRole('status')
+  await expect(result).toContainText('2 accepted · 1 duplicate')
+  const delivered = history.locator('[data-status="delivered"]')
+  await expect(delivered).toContainText('Delivered', { timeout: 20_000 })
+  await expect(delivered).toContainText('2 events')
+  await page.getByTestId('trigger-filter-schedule').click()
+  await schedule.evaluate((element) =>
+    element.scrollIntoView({ block: 'start', behavior: 'instant' })
   )
-  if (dir) {
-    await page.screenshot({ path: join(dir, 'binding.png') })
-  }
+  await capture('binding', 'dark')
+  await all.click()
   await enabled.click()
   await expect(enabled).toHaveAttribute('aria-checked', 'false')
   await expect(schedule.getByTestId('trigger-test')).toBeDisabled()
@@ -94,14 +167,18 @@ test('trigger batches deliver a single Bot Item and keep shadow traffic local @g
   await shadow.getByTestId('trigger-enabled').click()
   await shadow.getByTestId('trigger-details').click()
   await shadow.getByTestId('trigger-test').click()
-  await expect(history.getByRole('listitem').first()).toContainText('shadow')
+  const latest = history.getByRole('listitem').first()
+  await expect(latest).toHaveAttribute('data-status', 'shadow')
+  await expect(latest).toContainText('Shadow')
   await shadow.getByTestId('trigger-enabled').click()
   await expect(shadow.getByTestId('trigger-enabled')).toHaveAttribute('aria-checked', 'false')
   await shadow.getByTestId('trigger-details').click()
   await history.scrollIntoViewIfNeeded()
-  if (dir) {
-    await page.screenshot({ path: join(dir, 'history.png') })
-  }
+  await capture('history', 'dark')
+  await expect(delivered).not.toContainText('test/live/')
+  await delivered.getByRole('button').click()
+  await expect(delivered).toContainText('test/live/')
+  await expect(delivered).toContainText('Item ID')
   const items = await page.evaluate(async (id) => {
     const response = await window.api.runtime.call({
       method: 'bots.items.owner.list',

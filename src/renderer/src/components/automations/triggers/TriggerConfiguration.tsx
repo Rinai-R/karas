@@ -1,9 +1,11 @@
-import { useId } from 'react'
+import { useId, useRef } from 'react'
+import { ChevronDown, Clock3 } from 'lucide-react'
 import type {
   TriggerPatch,
   TriggerSnapshot,
   TriggerSourceView
 } from '../../../../../shared/automations/trigger-management'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -15,27 +17,21 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale } from '@/i18n/use-translate'
+import { useTriggerCopy } from './trigger-copy'
+import { TriggerCronFields } from './TriggerCronFields'
+import {
+  TriggerDurationField,
+  formatTriggerDuration,
+  type DurationField
+} from './TriggerDurationField'
 
 type Field = Exclude<keyof TriggerPatch, 'enabled'>
-type NumericField = Exclude<Field, 'botId' | 'prompt' | 'repository' | 'timezone' | 'cron'>
 export type TriggerDraft = Partial<Record<Exclude<Field, 'cron'>, string>> & {
   cron?: string | null
 }
 
-const SCHEDULE_MODES = { cron: 'Cron', interval: 'Interval' }
-const EXAMPLES = { repository: 'owner/repo', cron: '0 9 * * *', timezone: 'Europe/Berlin' }
-
-const NUMBERS = {
-  intervalMs: { text: 'Interval (ms)', min: 1000, max: 2147483647 },
-  graceMs: { text: 'Grace period (ms)', min: 0, max: 2147483647 },
-  maxRounds: { text: 'Max rounds', min: 1, max: 10000 },
-  budgetMs: { text: 'Time budget (ms)', min: 1000, max: 2147483647 },
-  backoff: { text: 'Backoff (×)', min: 1, max: 16 },
-  debounceMs: { text: 'Debounce (ms)', min: 0, max: 60000 },
-  maxWaitMs: { text: 'Max wait (ms)', min: 1, max: 300000 },
-  prNumber: { text: 'PR #', min: 1, max: Number.MAX_SAFE_INTEGER }
-}
+const REPOSITORY_EXAMPLE = 'owner/repo'
 
 // Only send edited fields. A refresh may have changed another field while the form was open.
 export function triggerPatch(draft: TriggerDraft, source: TriggerSourceView): TriggerPatch {
@@ -97,8 +93,10 @@ export function TriggerConfiguration({
   setDraft: React.Dispatch<React.SetStateAction<TriggerDraft>>
   disabled: boolean
 }): React.JSX.Element {
-  const t = useTranslate()
+  const copy = useTriggerCopy()
+  const locale = useIntlLocale()
   const prefix = useId()
+  const advanced = useRef<HTMLDivElement>(null)
   const { mode, config, id, shadow } = source
   const github = id === 'builtin:github-stream'
   const value = (key: Field): string => draft[key] ?? String(config[key] ?? '')
@@ -132,193 +130,226 @@ export function TriggerConfiguration({
     }
     setDraft(updated)
   }
-  const number = (key: NumericField): React.JSX.Element => {
-    const field = NUMBERS[key]
-    const pr = key === 'prNumber'
-    return (
-      <div className="min-w-0 space-y-2">
-        <Label variant="dialog-field" htmlFor={`${prefix}-${key}`}>
-          {pr ? (
-            <>
-              {t('auto.lib.worktreePaletteEvidence.pullRequest', 'Pull request')} ·{' '}
-              {t('components.native-chat.automationRun.what.github.pr_closed', 'Closed')}
-            </>
-          ) : (
-            field.text
-          )}
-        </Label>
-        <Input
-          id={`${prefix}-${key}`}
-          data-testid={`trigger-${key}`}
-          type="number"
-          className="h-8"
-          min={github && key === 'intervalMs' ? 60000 : field.min}
-          max={field.max}
-          step={key === 'backoff' ? 'any' : 1}
-          placeholder={pr ? field.text : undefined}
-          required={!pr || !!value('repository').trim()}
-          value={value(key)}
-          onChange={(event) => change(key, event.target.value)}
-        />
-      </div>
-    )
-  }
-  return (
-    <fieldset
+  const duration = (field: DurationField, label: string): React.JSX.Element => (
+    <TriggerDurationField
+      key={field}
+      field={field}
+      label={label}
       disabled={disabled}
-      className="grid min-w-0 grid-cols-1 gap-3 @min-[30rem]/rail-page:grid-cols-2 @min-[52rem]/rail-page:grid-cols-3"
-    >
-      {!shadow && (
-        <div className="min-w-0 space-y-2">
-          <Label variant="dialog-field" htmlFor={`${prefix}-botId`}>
-            {t('auto.components.automations.AutomationListFilterMenu.bot', 'Bot')}
-          </Label>
-          <Select
-            disabled={disabled}
-            value={botId ? `bot:${botId}` : 'none'}
-            onValueChange={(next) => change('botId', next === 'none' ? '' : next.slice(4))}
-          >
-            <SelectTrigger
-              id={`${prefix}-botId`}
-              data-testid="trigger-botId"
-              size="sm"
-              className="w-full"
+      value={value(field)}
+      minimum={github && field === 'intervalMs' ? 60_000 : undefined}
+      onChange={(next) => change(field, next)}
+    />
+  )
+  const number = (
+    field: 'prNumber' | 'maxRounds' | 'backoff',
+    label: string,
+    max: number
+  ): React.JSX.Element => (
+    <div className="min-w-0 space-y-1.5">
+      <Label variant="dialog-field" htmlFor={`${prefix}-${field}`}>
+        {label}
+      </Label>
+      <Input
+        id={`${prefix}-${field}`}
+        data-testid={`trigger-${field}`}
+        type="number"
+        className="h-8"
+        min={1}
+        max={max}
+        step={field === 'backoff' ? 'any' : 1}
+        required={field !== 'prNumber' || !!value('repository').trim()}
+        value={value(field)}
+        onChange={(event) => change(field, event.target.value)}
+      />
+    </div>
+  )
+  const interval = Number(value('intervalMs'))
+  const debounce = value('debounceMs')
+  const maxWait = value('maxWaitMs')
+  return (
+    <fieldset disabled={disabled} className="@container/config min-w-0">
+      <div className="grid min-w-0 grid-cols-1 gap-3 @min-[26rem]/config:grid-cols-2">
+        {!shadow && (
+          <div className="min-w-0 space-y-1.5">
+            <Label variant="dialog-field" htmlFor={`${prefix}-botId`}>
+              {copy.configBot}
+            </Label>
+            <Select
+              disabled={disabled}
+              value={botId ? `bot:${botId}` : 'none'}
+              onValueChange={(next) => change('botId', next === 'none' ? '' : next.slice(4))}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">
-                {bots.length === 0
-                  ? t('components.native-chat.composer.noBots', 'No bots')
-                  : t('auto.components.automations.AutomationDetail.precheckNone', 'None')}
-              </SelectItem>
-              {botId && !bots.some((bot) => bot.id === botId) && (
-                <SelectItem value={`bot:${botId}`} disabled>
-                  {botId} ·{' '}
-                  {t(
-                    'auto.components.automations.automationPageParts.runStatusSkippedUnavailable',
-                    'Unavailable'
-                  )}
+              <SelectTrigger
+                id={`${prefix}-botId`}
+                data-testid="trigger-botId"
+                size="sm"
+                className="w-full min-w-0"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">
+                  {bots.length ? copy.configChooseBot : copy.configNoBots}
                 </SelectItem>
-              )}
-              {bots.map((bot) => (
-                <SelectItem key={bot.id} value={`bot:${bot.id}`}>
-                  {bot.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-      {mode === 'schedule' && (
-        <div className="min-w-0 space-y-2">
-          <Label variant="dialog-field" id={`${prefix}-schedule`}>
-            {t('auto.components.automations.AutomationEditorDialog.c4b19094c2', 'Schedule')}
-          </Label>
-          <ToggleGroup
-            aria-labelledby={`${prefix}-schedule`}
-            type="single"
-            variant="segmented-card"
-            size="sm"
-            value={cron == null ? 'interval' : 'cron'}
-            onValueChange={setSchedule}
-            disabled={disabled}
-          >
-            <ToggleGroupItem value="cron" data-testid="trigger-cron-mode">
-              {SCHEDULE_MODES.cron}
-            </ToggleGroupItem>
-            <ToggleGroupItem value="interval" data-testid="trigger-interval-mode">
-              {SCHEDULE_MODES.interval}
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </div>
-      )}
-      {(github || mode === 'loop') && (
-        <div className="min-w-0 space-y-2">
-          <Label variant="dialog-field" htmlFor={`${prefix}-repository`}>
-            {t('auto.components.TaskPage.repository', 'Repository')}
-          </Label>
-          <Input
-            id={`${prefix}-repository`}
-            data-testid="trigger-repository"
-            variant="code"
-            className="h-8"
-            placeholder={EXAMPLES.repository}
-            maxLength={256}
-            required={github ? source.enabled : !!value('prNumber')}
-            value={value('repository')}
-            onChange={(event) => change('repository', event.target.value)}
-          />
-        </div>
-      )}
-      {mode === 'loop' && number('prNumber')}
-      {mode === 'schedule' && cron != null && (
-        <>
-          <div className="min-w-0 space-y-2">
-            <Label variant="dialog-field" htmlFor={`${prefix}-cron`}>
-              {t(
-                'auto.components.automations.AutomationCustomCronPanel.3e3b2c369f',
-                'Cron expression'
-              )}
+                {botId && !bots.some((bot) => bot.id === botId) && (
+                  <SelectItem value={`bot:${botId}`} disabled>
+                    {botId} · {copy.configUnavailable}
+                  </SelectItem>
+                )}
+                {bots.map((bot) => (
+                  <SelectItem key={bot.id} value={`bot:${bot.id}`}>
+                    <span className="truncate">{bot.name}</span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        {mode === 'schedule' && (
+          <div className="min-w-0 space-y-1.5">
+            <Label variant="dialog-field" id={`${prefix}-schedule`}>
+              {copy.configSchedule}
+            </Label>
+            <ToggleGroup
+              aria-labelledby={`${prefix}-schedule`}
+              type="single"
+              variant="segmented-card"
+              size="sm"
+              value={cron == null ? 'interval' : 'cron'}
+              onValueChange={setSchedule}
+              disabled={disabled}
+            >
+              <ToggleGroupItem value="cron" data-testid="trigger-cron-mode">
+                {copy.configCron}
+              </ToggleGroupItem>
+              <ToggleGroupItem value="interval" data-testid="trigger-interval-mode">
+                {copy.configInterval}
+              </ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+        )}
+        {mode === 'schedule' &&
+          (cron != null ? (
+            <TriggerCronFields cron={cron} timezone={value('timezone')} change={change} />
+          ) : (
+            <>
+              {duration('intervalMs', copy.configRepeat)}
+              <p
+                data-testid="trigger-schedule-preview"
+                role="status"
+                className="flex items-center gap-1.5 self-end text-xs text-muted-foreground @min-[26rem]/config:min-h-8"
+              >
+                {interval >= 1000 && interval <= 2_147_483_647 && (
+                  <>
+                    <Clock3 className="size-3.5 shrink-0" />
+                    {copy.configEvery} {formatTriggerDuration(interval, locale)}
+                  </>
+                )}
+              </p>
+            </>
+          ))}
+        {mode === 'loop' && duration('intervalMs', copy.configInitialInterval)}
+        {(github || mode === 'loop') && (
+          <div className="min-w-0 space-y-1.5">
+            <Label variant="dialog-field" htmlFor={`${prefix}-repository`}>
+              {copy.configRepository}
             </Label>
             <Input
-              id={`${prefix}-cron`}
-              data-testid="trigger-cron"
-              placeholder={EXAMPLES.cron}
+              id={`${prefix}-repository`}
+              data-testid="trigger-repository"
               variant="code"
               className="h-8"
+              placeholder={REPOSITORY_EXAMPLE}
               maxLength={256}
-              required
-              pattern=".*\S.*"
-              value={cron}
-              onChange={(event) => change('cron', event.target.value)}
+              required={github ? source.enabled : !!value('prNumber')}
+              value={value('repository')}
+              onChange={(event) => change('repository', event.target.value)}
             />
           </div>
-          <div className="min-w-0 space-y-2">
-            <Label variant="dialog-field" htmlFor={`${prefix}-timezone`}>
-              {t('plugins.actionConfirmation.field.timezone', 'timezone')}
+        )}
+        {github && (
+          <>
+            {duration('intervalMs', copy.configPoll)}
+            <p className="flex items-center self-end text-xs text-muted-foreground @min-[26rem]/config:min-h-8">
+              {copy.configPollMinimum}
+            </p>
+          </>
+        )}
+        {mode === 'loop' && (
+          <>
+            {number('prNumber', copy.configPrNumber, 2_147_483_647)}
+            <p className="col-span-full -mt-1 text-xs text-muted-foreground">
+              {copy.configCondition}
+            </p>
+          </>
+        )}
+        {!shadow && (
+          <div className="col-span-full min-w-0 space-y-1.5">
+            <Label variant="dialog-field" htmlFor={`${prefix}-prompt`}>
+              {copy.configPrompt}
             </Label>
-            <Input
-              id={`${prefix}-timezone`}
-              data-testid="trigger-timezone"
-              placeholder={EXAMPLES.timezone}
-              variant="code"
-              className="h-8"
-              maxLength={128}
+            <Textarea
+              id={`${prefix}-prompt`}
+              data-testid="trigger-prompt"
+              rows={2}
               required
-              value={value('timezone')}
-              onChange={(event) => change('timezone', event.target.value)}
+              maxLength={4000}
+              value={value('prompt')}
+              onChange={(event) => change('prompt', event.target.value)}
             />
           </div>
-        </>
-      )}
-      {((mode === 'schedule' && cron == null) || mode === 'loop' || github) && number('intervalMs')}
-      {mode === 'schedule' && number('graceMs')}
-      {mode === 'loop' && (
-        <>
-          {number('maxRounds')}
-          {number('budgetMs')}
-          {number('backoff')}
-        </>
-      )}
-      {number('debounceMs')}
-      {number('maxWaitMs')}
-      {!shadow && (
-        <div className="col-span-full space-y-2">
-          <Label variant="dialog-field" htmlFor={`${prefix}-prompt`}>
-            {t('auto.components.automations.AutomationEditorDialog.058c23cb3f', 'Prompt')}
-          </Label>
-          <Textarea
-            id={`${prefix}-prompt`}
-            data-testid="trigger-prompt"
-            rows={2}
-            required
-            maxLength={4000}
-            value={value('prompt')}
-            onChange={(event) => change('prompt', event.target.value)}
-          />
+        )}
+        <div className="col-span-full min-w-0 rounded-lg border border-border/70">
+          <Collapsible>
+            <CollapsibleTrigger
+              type="button"
+              variant="summary"
+              data-testid="trigger-advanced"
+              disabled={disabled}
+              onClick={(event) => {
+                // Collapsing unmounts the inputs, which would bypass native form validation.
+                const invalid = advanced.current?.querySelector<HTMLInputElement>('input:invalid')
+                if (invalid) {
+                  event.preventDefault()
+                  invalid.reportValidity()
+                }
+              }}
+            >
+              <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-xs font-medium text-foreground">{copy.configAdvanced}</span>
+                {debounce && maxWait && (
+                  <span className="text-xs tabular-nums group-data-[state=open]:hidden">
+                    {copy.configDebounce} {formatTriggerDuration(Number(debounce), locale)} ·{' '}
+                    {copy.configMaxWait} {formatTriggerDuration(Number(maxWait), locale)}
+                  </span>
+                )}
+              </span>
+              <ChevronDown className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+            </CollapsibleTrigger>
+            <CollapsibleContent animation="height">
+              <div
+                ref={advanced}
+                className="grid min-w-0 grid-cols-1 gap-3 px-2.5 pt-1 pb-3 @min-[28rem]/config:grid-cols-2 @min-[42rem]/config:grid-cols-3"
+              >
+                {mode === 'schedule' && duration('graceMs', copy.configGrace)}
+                {mode === 'loop' && (
+                  <>
+                    {number('maxRounds', copy.configRounds, 10_000)}
+                    {duration('budgetMs', copy.configBudget)}
+                    {number('backoff', copy.configBackoff, 16)}
+                  </>
+                )}
+                {duration('debounceMs', copy.configDebounce)}
+                {duration('maxWaitMs', copy.configMaxWait)}
+                <p className="col-span-full -mt-1 text-xs text-muted-foreground">
+                  {copy.configBatchHint}
+                </p>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
         </div>
-      )}
+      </div>
     </fieldset>
   )
 }

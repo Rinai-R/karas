@@ -6,7 +6,6 @@ import type { AutomationsPageController } from './use-automations-page-controlle
 export const AUTOMATIONS_FLUSH_BAND_CLASS = 'border-b-0'
 /** The tab band over the list: a short gap stands in for its rule. */
 export const AUTOMATIONS_FLUSH_TABS_CLASS = 'mb-2 border-b-0'
-export const TRIGGERS_LABEL = 'Triggers'
 
 export function useAutomationsListChrome(controller: AutomationsPageController) {
   const t = useTranslate()
@@ -54,7 +53,7 @@ export function useAutomationsListChrome(controller: AutomationsPageController) 
         },
         {
           key: 'triggers',
-          label: TRIGGERS_LABEL,
+          label: t('triggerPanel.title', 'Triggers'),
           current: current === 'triggers',
           itemProps: { 'data-testid': 'automations-triggers' },
           onSelect: navigation.showTriggers
