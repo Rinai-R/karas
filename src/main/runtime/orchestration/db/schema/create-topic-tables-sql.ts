@@ -1,5 +1,6 @@
 import type Database from '../../../../sqlite/sync-database'
 import { TOPIC_OWNER_PARTICIPANT_ID } from '../../../../../shared/topics/topic-schema'
+import { TOPIC_ITEM_PROGRESS_SQL } from '../../../../topics/topic-items-progress'
 
 function columnsOf(db: Database.Database, table: string): Set<string> {
   return new Set(
@@ -24,7 +25,13 @@ export function createTopicTables(db: Database.Database): void {
   if (!columnsOf(db, 'topic_events').has('resolves_seq')) {
     db.exec('ALTER TABLE topic_events ADD COLUMN resolves_seq INTEGER')
   }
-  if (!columnsOf(db, 'topic_members').has('announced_seq')) {
+  const memberColumns = columnsOf(db, 'topic_members')
+  if (!memberColumns.has('notification_mode')) {
+    db.exec(
+      "ALTER TABLE topic_members ADD COLUMN notification_mode TEXT NOT NULL DEFAULT 'mentions'"
+    )
+  }
+  if (!memberColumns.has('announced_seq')) {
     db.exec('ALTER TABLE topic_members ADD COLUMN announced_seq INTEGER NOT NULL DEFAULT 0')
   }
   db.prepare(
@@ -59,6 +66,7 @@ CREATE TABLE IF NOT EXISTS topic_members (
   participant_id         TEXT NOT NULL,
   role_label             TEXT,
   wakeable               INTEGER NOT NULL DEFAULT 0,
+  notification_mode      TEXT NOT NULL DEFAULT 'mentions' CHECK(notification_mode IN ('mentions', 'muted')),
   last_read_seq          INTEGER NOT NULL DEFAULT 0,
   last_notified_seq      INTEGER NOT NULL DEFAULT 0,
   announced_seq          INTEGER NOT NULL DEFAULT 0,
@@ -87,4 +95,15 @@ CREATE TABLE IF NOT EXISTS topic_events (
 );
 CREATE INDEX IF NOT EXISTS idx_topic_events_topic_seq
   ON topic_events(topic_id, seq);
+
+CREATE TABLE IF NOT EXISTS topic_pending_wakes (
+  topic_id TEXT NOT NULL,
+  participant_id TEXT NOT NULL,
+  first_seq INTEGER NOT NULL,
+  last_seq INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK(reason IN ('offline', 'unreachable')),
+  PRIMARY KEY (topic_id, participant_id, last_seq),
+  FOREIGN KEY (topic_id, participant_id) REFERENCES topic_members(topic_id, participant_id) ON DELETE CASCADE
+);
+${TOPIC_ITEM_PROGRESS_SQL}
 `

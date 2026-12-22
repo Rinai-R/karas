@@ -2,30 +2,32 @@ import {
   TOPIC_WAKE_UNREAD_LINES,
   type TopicEventRecord,
   type TopicMemberRecord,
+  type TopicMemberTarget,
   type TopicRecord,
+  type TopicWakeFailure,
   type TopicWakeOutcome
 } from '../../shared/topics/topic-schema'
+import { OrchestrationError } from '../runtime/orchestration/orchestration-error'
 import type { TopicStore } from './topic-store'
 import { TopicWakeLedger, type TopicUnreadHeadlines } from './topic-wake-ledger'
 
-/** Members on this computer; others are reached once Topics cross machines. */
-const LOCAL_HOST_ID = 'local'
-
 export type TopicWakeMail = { subject: string; body: string }
-
-/** Sends one wake; false when the member could not be reached. */
-export type TopicWakeDelivery = (member: TopicMemberRecord, mail: TopicWakeMail) => Promise<boolean>
+export type TopicWakeDelivery = (
+  member: TopicMemberRecord,
+  mail: TopicWakeMail,
+  event: TopicEventRecord
+) => Promise<boolean | TopicWakeFailure>
 
 function headline(event: TopicEventRecord): string {
   return `#${event.seq} ${event.authorId}: ${event.digest}`
 }
 
-/** The wake a mentioned member gets: the post that names it, a few unread headlines before it, and
- *  how to read the rest. Built when it is sent, from the Topic as it is then. */
 export function topicWakeMail(
   topic: TopicRecord,
   event: TopicEventRecord,
-  unread: TopicUnreadHeadlines
+  unread: TopicUnreadHeadlines,
+  earlier: readonly TopicEventRecord[] = [],
+  remote = false
 ): TopicWakeMail {
   const skipped = unread.total - unread.latest.length
   const unreadLines =
@@ -41,60 +43,173 @@ export function topicWakeMail(
     subject: `${event.authorId} mentioned you in "${topic.title}"`,
     body: [
       `${event.authorId} mentioned you in Topic "${topic.title}" (#${event.seq}, ${event.kind}):`,
-      event.digest,
+      ...earlier.map((e) => `- ${headline(e)}`),
+      earlier.length ? headline(event) : event.digest,
       ...(event.body.trim() && event.body.trim() !== event.digest.trim() ? ['', event.body] : []),
       ...unreadLines,
       '',
-      `Read more: karas topic read ${topic.id}`,
-      `Post back only what others need from you (a conclusion, a blocker, a question, a decision, an artifact); keep the work in your own session: karas topic post ${topic.id} --digest <one line> [--body <text>]${event.kind === 'question' ? ` (a decision on this: --resolves ${event.seq})` : ''}`
+      ...(remote
+        ? [`Topic ${topic.id} is on the sending computer.`]
+        : [
+            `Read more: karas topic read ${topic.id}`,
+            `Post back only what others need from you (a conclusion, a blocker, a question, a decision, an artifact); keep the work in your own session: karas topic post ${topic.id} --digest <one line> [--body <text>]${event.kind === 'question' ? ` (a decision on this: --resolves ${event.seq})` : ''}`
+          ])
     ].join('\n')
   }
 }
 
-/** Wakes the members a post mentions. A post without mentions wakes nobody; each wake draws on the
- *  Topic's budget, and one that cannot be delivered is refunded and leaves the member un-notified. */
+type Batch = {
+  member: TopicMemberRecord
+  firstSeq: number
+  event: TopicEventRecord
+  promise: Promise<TopicWakeOutcome>
+}
+
+// RPC calls construct new stores over the same profile database.
+const windows = new WeakMap<TopicStore['database'], Map<string, Batch>>()
+const retries = new WeakMap<TopicStore['database'], Map<string, Promise<TopicWakeOutcome>>>()
+const WINDOW_MS = 500
+
+async function sendBatch(
+  store: TopicStore,
+  { member, firstSeq, event }: Pick<Batch, 'member' | 'firstSeq' | 'event'>,
+  deliver: TopicWakeDelivery
+): Promise<TopicWakeOutcome> {
+  const { topicId, participantId } = member
+  const topic = store.getTopic(topicId)
+  if (topic?.status !== 'active') {
+    return { participantId, woken: false, reason: 'archived' }
+  }
+  const current = store.getMember(topicId, participantId)
+  if (
+    !current?.wakeable ||
+    current.hostId !== member.hostId ||
+    current.participantKind !== member.participantKind
+  ) {
+    return { participantId, woken: false, reason: 'not-wakeable' }
+  }
+  if (current.notificationMode === 'muted') {
+    return { participantId, woken: false, reason: 'muted' }
+  }
+  const ledger = new TopicWakeLedger(store.database)
+  const reservation = ledger.reserve(topicId)
+  if (reservation === null) {
+    return { participantId, woken: false, reason: 'paused' }
+  }
+  const unread = ledger.unreadHeadlines(topicId, participantId, firstSeq, TOPIC_WAKE_UNREAD_LINES)
+  const earlier = ledger.increment(topicId, firstSeq, event.seq)
+  const mail = topicWakeMail(topic, event, unread, earlier, member.hostId !== 'local')
+  const result = await deliver(current, mail, event).catch(() => false)
+  if (result !== true) {
+    ledger.refund(topicId, reservation)
+  }
+  const target = store.getMember(topicId, participantId)
+  const sameTarget =
+    target?.hostId === member.hostId && target.participantKind === member.participantKind
+  if (result === true) {
+    if (sameTarget) {
+      ledger.markNotified(topicId, participantId, event.seq)
+    }
+    return { participantId, woken: true }
+  }
+  const reason = result === 'offline' ? 'offline' : 'unreachable'
+  if (
+    sameTarget &&
+    target.wakeable &&
+    target.notificationMode !== 'muted' &&
+    member.hostId !== 'local' &&
+    store.getTopic(topicId)?.status === 'active'
+  ) {
+    ledger.defer(member, firstSeq, event.seq, reason)
+    return { participantId, woken: false, reason, retryable: true }
+  }
+  return { participantId, woken: false, reason }
+}
+
+function schedule(
+  store: TopicStore,
+  member: TopicMemberRecord,
+  event: TopicEventRecord,
+  deliver: TopicWakeDelivery
+): Promise<TopicWakeOutcome> {
+  const batches = windows.get(store.database) ?? new Map<string, Batch>()
+  windows.set(store.database, batches)
+  const key = JSON.stringify([
+    event.topicId,
+    member.hostId,
+    member.participantKind,
+    member.participantId
+  ])
+  const batch = batches.get(key)
+  if (batch) {
+    batch.firstSeq = Math.min(batch.firstSeq, event.seq)
+    if (event.seq > batch.event.seq) {
+      batch.event = event
+    }
+    return batch.promise
+  }
+  const { promise, resolve, reject } = Promise.withResolvers<TopicWakeOutcome>()
+  const next = { member, firstSeq: event.seq, event, promise }
+  batches.set(key, next)
+  setTimeout(() => {
+    batches.delete(key)
+    void sendBatch(store, next, deliver).then(resolve, reject)
+  }, WINDOW_MS)
+  return promise
+}
+
 export async function wakeTopicMembers(
   store: TopicStore,
   event: TopicEventRecord,
   deliver: TopicWakeDelivery
 ): Promise<{ wakes: TopicWakeOutcome[]; paused: boolean }> {
-  const ledger = new TopicWakeLedger(store.database)
-  const wakes: TopicWakeOutcome[] = []
-  let paused = false
+  const results: Promise<TopicWakeOutcome>[] = []
   for (const participantId of event.mentions) {
     const member = store.getMember(event.topicId, participantId)
-    // Never wake the author, or anyone this post already woke.
     if (!member || participantId === event.authorId || member.lastNotifiedSeq >= event.seq) {
       continue
     }
-    if (!member.wakeable) {
-      wakes.push({ participantId, woken: false, reason: 'not-wakeable' })
-      continue
-    }
-    if (member.hostId !== LOCAL_HOST_ID) {
-      wakes.push({ participantId, woken: false, reason: 'remote-host' })
-      continue
-    }
-    if (paused || !ledger.reserve(event.topicId)) {
-      paused = true
-      wakes.push({ participantId, woken: false, reason: 'paused' })
-      continue
-    }
-    const topic = store.getTopic(event.topicId)!
-    const unread = ledger.unreadHeadlines(
-      event.topicId,
-      participantId,
-      event.seq,
-      TOPIC_WAKE_UNREAD_LINES
-    )
-    const delivered = await deliver(member, topicWakeMail(topic, event, unread)).catch(() => false)
-    if (delivered) {
-      ledger.markNotified(event.topicId, participantId, event.seq)
-      wakes.push({ participantId, woken: true })
+    if (!member.wakeable || member.notificationMode === 'muted') {
+      results.push(
+        Promise.resolve<TopicWakeOutcome>({
+          participantId,
+          woken: false,
+          reason: member.wakeable ? 'muted' : 'not-wakeable'
+        })
+      )
     } else {
-      ledger.refund(event.topicId)
-      wakes.push({ participantId, woken: false, reason: 'unreachable' })
+      results.push(schedule(store, member, event, deliver))
     }
   }
-  return { wakes, paused }
+  const wakes = await Promise.all(results)
+  return { wakes, paused: store.getTopic(event.topicId)?.wakesPaused === true }
+}
+
+export async function retryTopicWake(
+  store: TopicStore,
+  target: TopicMemberTarget,
+  deliver: TopicWakeDelivery
+): Promise<TopicWakeOutcome> {
+  const { topicId, participantId } = target
+  const member = store.getMember(topicId, participantId)
+  const seq = member?.pendingWake?.seq
+  const event = seq && store.views.eventAt(topicId, seq)
+  if (!member || !event) {
+    throw new OrchestrationError('not_found', 'No pending wake for this member.', {
+      effectsApplied: false
+    })
+  }
+  const active = retries.get(store.database) ?? new Map<string, Promise<TopicWakeOutcome>>()
+  retries.set(store.database, active)
+  const key = JSON.stringify([event.id, participantId])
+  const existing = active.get(key)
+  if (existing) {
+    return existing
+  }
+  const firstSeq = new TopicWakeLedger(store.database).firstPendingSeq(target, event.seq)
+  const sending = sendBatch(store, { member, event, firstSeq }, deliver).finally(() =>
+    active.delete(key)
+  )
+  active.set(key, sending)
+  return sending
 }

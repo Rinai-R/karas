@@ -87,7 +87,7 @@ export class TopicStatusbar {
       .filter((topic) => topic.status === 'active')
       .flatMap((topic): TopicDelta[] => {
         const member = store.getMember(topic.id, participantId)
-        if (!member) {
+        if (!member || member.notificationMode === 'muted' || member.hostId !== 'local') {
           return []
         }
         const unseen = store.views.unseenEvents(topic.id, member)

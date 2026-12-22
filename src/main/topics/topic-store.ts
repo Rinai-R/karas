@@ -11,6 +11,7 @@ import {
   type TopicEventRecord,
   type TopicMemberAddInput,
   type TopicMemberRecord,
+  type TopicNotificationInput,
   type TopicPostInput,
   type TopicReadInput,
   type TopicRecord
@@ -28,6 +29,9 @@ import {
   type TopicRow
 } from './topic-store-rows'
 import { TopicViews } from './topic-views'
+import { topicArchiveMarkdown } from './topic-archive'
+import { queueTopicItemProgress } from './topic-items-progress'
+import { clearPendingWakes, TOPIC_MEMBERS_SQL, upsertTopicMember } from './topic-members'
 
 /** A post as stored, and whether this call stored it or found an earlier attempt's. */
 export type TopicPostOutcome = { event: TopicEventRecord; inserted: boolean }
@@ -111,40 +115,47 @@ export class TopicStore {
       : topic
   }
 
+  setItemUid(topicId: string, itemUid: string | undefined): TopicRecord {
+    this.requireActiveTopic(topicId)
+    this.db
+      .prepare('UPDATE topics SET item_uid = ?, updated_at = ? WHERE id = ?')
+      .run(itemUid ?? null, new Date().toISOString(), topicId)
+    return this.requireTopic(topicId)
+  }
+
+  setNotificationMode(input: TopicNotificationInput): TopicMemberRecord {
+    const { topicId, participantId, notificationMode } = input
+    this.requireActiveTopic(topicId)
+    this.requireMember(topicId, participantId)
+    if (participantId === TOPIC_OWNER_PARTICIPANT_ID) {
+      refused('invalid_argument', 'The owner never receives wake mail.')
+    }
+    return this.runInSavepoint(() => {
+      this.db
+        .prepare(
+          'UPDATE topic_members SET notification_mode = ? WHERE topic_id = ? AND participant_id = ?'
+        )
+        .run(notificationMode, topicId, participantId)
+      if (notificationMode === 'muted') {
+        clearPendingWakes(this.db, topicId, participantId)
+      }
+      return this.requireMember(topicId, participantId)
+    })
+  }
+
   addMember(input: TopicMemberAddInput): TopicMemberRecord {
     this.requireActiveTopic(input.topicId)
-    // The person is always this computer's human and never woken; nothing can recast them.
-    const owner = input.participantId === TOPIC_OWNER_PARTICIPANT_ID
-    const now = new Date().toISOString()
-    this.db
-      .prepare(
-        `INSERT INTO topic_members (
-           topic_id, participant_kind, host_id, participant_id, role_label,
-           wakeable, last_read_seq, last_notified_seq, joined_at
-         )
-         VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)
-         ON CONFLICT(topic_id, participant_id) DO UPDATE SET
-           participant_kind = excluded.participant_kind,
-           host_id = excluded.host_id,
-           role_label = excluded.role_label,
-           wakeable = excluded.wakeable`
-      )
-      .run(
-        input.topicId,
-        owner ? 'human' : input.participantKind,
-        owner ? 'local' : input.hostId,
-        input.participantId,
-        input.roleLabel ?? null,
-        input.wakeable === true && !owner ? 1 : 0,
-        now
-      )
-    return this.getMember(input.topicId, input.participantId)!
+    return this.runInSavepoint(() => {
+      const existing = this.getMember(input.topicId, input.participantId)
+      upsertTopicMember(this.db, input, existing)
+      return this.requireMember(input.topicId, input.participantId)
+    })
   }
 
   getMember(topicId: string, participantId: string): TopicMemberRecord | null {
     const row = tableRow<TopicMemberRow>(
       this.db
-        .prepare('SELECT * FROM topic_members WHERE topic_id = ? AND participant_id = ?')
+        .prepare(`${TOPIC_MEMBERS_SQL} WHERE m.topic_id = ? AND m.participant_id = ?`)
         .get(topicId, participantId)
     )
     return row ? mapMemberRow(row) : null
@@ -161,7 +172,7 @@ export class TopicStore {
     return tableRows<TopicMemberRow>(
       this.db
         .prepare(
-          'SELECT * FROM topic_members WHERE topic_id = ? ORDER BY joined_at ASC, participant_id ASC'
+          `${TOPIC_MEMBERS_SQL} WHERE m.topic_id = ? ORDER BY m.joined_at ASC, m.participant_id ASC`
         )
         .all(topicId)
     ).map(mapMemberRow)
@@ -172,7 +183,10 @@ export class TopicStore {
   postEvent(input: TopicPostInput, author: TopicAuthor): TopicPostOutcome {
     return this.runInSavepoint((): TopicPostOutcome => {
       this.requireActiveTopic(input.topicId)
-      this.requireMember(input.topicId, author.id)
+      const member = this.requireMember(input.topicId, author.id)
+      if (member.notificationMode === 'muted') {
+        refused('forbidden', 'Muted Topic members can only read.')
+      }
       const existing = input.clientMessageId
         ? tableRow<TopicEventRow>(
             this.db
@@ -236,7 +250,9 @@ export class TopicStore {
       const stored = tableRow<TopicEventRow>(
         this.db.prepare('SELECT * FROM topic_events WHERE id = ?').get(id)
       )!
-      return { event: mapEventRow(stored), inserted: true }
+      const event = mapEventRow(stored)
+      queueTopicItemProgress(this.db, event)
+      return { event, inserted: true }
     })
   }
 
@@ -269,10 +285,23 @@ export class TopicStore {
 
   archiveTopic(input: TopicArchiveInput, author: TopicAuthor): TopicArchiveResult {
     return this.runInSavepoint((): TopicArchiveResult => {
+      const topic = this.requireActiveTopic(input.topicId)
+      const body = topicArchiveMarkdown(
+        topic,
+        this.listMembers(topic.id),
+        this.views.archiveEvents(topic.id),
+        input.summary
+      )
       const { event } = this.postEvent(
-        { topicId: input.topicId, kind: 'summary', digest: input.summary, body: input.summary },
+        {
+          topicId: input.topicId,
+          kind: 'summary',
+          digest: input.summary ?? 'Topic archived',
+          body
+        },
         author
       )
+      this.db.prepare('DELETE FROM topic_pending_wakes WHERE topic_id = ?').run(topic.id)
       const now = new Date().toISOString()
       this.db
         .prepare("UPDATE topics SET status = 'archived', updated_at = ? WHERE id = ?")

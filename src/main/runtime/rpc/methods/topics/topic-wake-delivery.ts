@@ -1,4 +1,12 @@
 import { parseBotAddress } from '../../../../../shared/bot-roster'
+import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  deliverPeerMail,
+  peerMailMessageId,
+  peerMailPairing,
+  peerMailSenderLabel,
+  requirePeerMailServer
+} from '../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import type { TopicEventRecord, TopicMemberRecord } from '../../../../../shared/topics/topic-schema'
 import type { TopicWakeMail } from '../../../../topics/topic-wake'
 import { readAgentSessionRecordStore } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
@@ -14,6 +22,7 @@ export type TopicWakeRuntime = Parameters<typeof routeBotMail>[0]['runtime'] &
   Pick<
     OrcaRuntimeService,
     | 'ensureStructuredAgentSessionHost'
+    | 'ensureOrchestrationPeerMailRelay'
     | 'getOrchestrationDb'
     | 'getLiveTerminalPaneKey'
     | 'notifyMessageArrived'
@@ -46,6 +55,58 @@ async function liveMailbox(runtime: TopicWakeRuntime, address: string): Promise<
     : null
 }
 
+function recipient(member: TopicMemberRecord): string {
+  return member.participantKind === 'bot' && !parseBotAddress(member.participantId)
+    ? `bot:${member.participantId}`
+    : member.participantId
+}
+
+async function sendRemoteWake(
+  runtime: TopicWakeRuntime,
+  event: TopicEventRecord,
+  member: TopicMemberRecord,
+  mail: TopicWakeMail
+): Promise<true | 'offline' | 'unreachable'> {
+  const parsed = parseExecutionHostId(member.hostId)
+  const selector = parsed?.kind === 'runtime' ? parsed.environmentId : member.hostId
+  const db = runtime.getOrchestrationDb()
+  const sender = topicSender(event.topicId)
+  try {
+    const server = await requirePeerMailServer(
+      runtime,
+      selector,
+      member.participantKind === 'bot',
+      'status'
+    )
+    if (runtime.getOrchestrationDb() !== db || server.environmentId !== selector) {
+      return 'unreachable'
+    }
+    const conversation = db.openHomePeerMailConversation({
+      environmentId: server.environmentId,
+      peerFingerprint: peerMailPairing(server),
+      localParty: sender.address,
+      localPaneKey: null
+    })
+    const id = peerMailMessageId({ callerFingerprint: event.id, requestId: member.participantId })
+    await deliverPeerMail(runtime, server, conversation, {
+      id,
+      to: recipient(member),
+      type: 'status',
+      senderLabel: peerMailSenderLabel(runtime, sender.address),
+      sender: { name: sender.address, computer: runtime.readMachineName() },
+      subject: mail.subject,
+      body: mail.body
+    })
+    runtime.ensureOrchestrationPeerMailRelay(server.environmentId)
+    return true
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : ''
+    return /offline|disconnected|connection_closed|ECONNREFUSED|ENETUNREACH/i.test(code)
+      ? 'offline'
+      : 'unreachable'
+  }
+}
+
 /** Wakes one member as ordinary orchestration mail: a bot by its id, anyone else at the session or
  *  terminal address it joined as. False, with nothing stored, when no one is there to read it. */
 export async function deliverTopicWake(
@@ -53,12 +114,13 @@ export async function deliverTopicWake(
   event: TopicEventRecord,
   member: TopicMemberRecord,
   mail: TopicWakeMail
-): Promise<boolean> {
+): Promise<boolean | 'offline' | 'unreachable'> {
+  if (member.hostId !== 'local') {
+    return sendRemoteWake(runtime, event, member, mail)
+  }
   const sender = topicSender(event.topicId)
   if (member.participantKind === 'bot') {
-    const to = parseBotAddress(member.participantId)
-      ? member.participantId
-      : `bot:${member.participantId}`
+    const to = recipient(member)
     const routed = await routeBotMail(
       { runtime, orchestrationCaller: undefined, recordMutationReceipt: undefined },
       {

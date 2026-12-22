@@ -83,6 +83,13 @@ describe('Topic status notes', () => {
     expect(take()).toContain('karas topic post')
   })
 
+  it('keeps muted mentions out of agent context without hiding them on explicit reads', () => {
+    store.setNotificationMode({ topicId, participantId: ME, notificationMode: 'muted' })
+    post('question', [ME])
+    expect(take()).toBeNull()
+    expect(store.readEvents(ME, { topicId })[0]?.mentions).toEqual([ME])
+  })
+
   it('names at most eight posts and points at the rest', () => {
     take()
     for (let i = 0; i < 12; i += 1) {

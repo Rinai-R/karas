@@ -168,6 +168,18 @@ export class TopicViews {
       }))
   }
 
+  archiveEvents(topicId: string): TopicEventRecord[] {
+    return tableRows<TopicEventRow>(
+      this.db
+        .prepare(
+          `SELECT * FROM topic_events WHERE topic_id = ?
+       AND (kind IN ('question', 'artifact') OR resolves_seq IS NOT NULL OR artifacts_json != '[]')
+       ORDER BY seq`
+        )
+        .all(topicId)
+    ).map(mapEventRow)
+  }
+
   /** One Topic at a glance from its records alone; who waits on the person is the caller's to add. */
   digestOf(topicId: string, viewerId: string): Omit<TopicDigest, 'waitingOnYou'> {
     this.requireTopic(topicId)

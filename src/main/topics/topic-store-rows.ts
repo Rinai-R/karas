@@ -26,6 +26,9 @@ export type TopicMemberRow = {
   participant_id: string
   role_label: string | null
   wakeable: number
+  notification_mode: NonNullable<TopicMemberRecord['notificationMode']>
+  pending_seq?: number | null
+  pending_reason?: 'offline' | 'unreachable' | null
   last_read_seq: number
   last_notified_seq: number
   announced_seq: number
@@ -97,6 +100,10 @@ export function mapMemberRow(row: TopicMemberRow): TopicMemberRecord {
     participantId: row.participant_id,
     ...(row.role_label !== null ? { roleLabel: row.role_label } : {}),
     wakeable: row.wakeable !== 0,
+    notificationMode: row.notification_mode,
+    ...(row.pending_seq && row.pending_reason
+      ? { pendingWake: { seq: row.pending_seq, reason: row.pending_reason } }
+      : {}),
     lastReadSeq: row.last_read_seq,
     lastNotifiedSeq: row.last_notified_seq,
     announcedSeq: row.announced_seq,
