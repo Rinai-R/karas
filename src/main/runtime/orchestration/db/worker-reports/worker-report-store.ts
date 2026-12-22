@@ -149,7 +149,7 @@ function changeReceipt(db: Database.Database, command: Mutation): WorkerReportRe
       if (!consumed || row.receivedAt !== null) {
         throw new Error('Missing worker report consumption evidence')
       }
-      set = 'received_at = ?, operation_id = ?, due_at = ?'
+      set = 'received_at = ?, operation_id = ?, due_at = ?, escalated_at = NULL'
       const acceptedAt = command.acceptedAt ?? now
       if (!Number.isSafeInteger(acceptedAt) || acceptedAt < row.observedAt || acceptedAt > now) {
         throw new Error('Invalid report acceptance time')

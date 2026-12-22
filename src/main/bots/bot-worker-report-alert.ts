@@ -3,6 +3,15 @@ import type { WorkerReportReceipt } from '../runtime/orchestration/db/worker-rep
 import type { BotItemsRemote } from './bot-items-ops'
 import { botOwnerNoticeText } from './bot-owner-notice-copy'
 
+// Existing event IDs identify the receive phase. Handling has an independent replay key.
+const HANDLING = 'handling:'
+export function alertKey(eventId: string, received: boolean) {
+  return received ? `${HANDLING}${eventId}` : eventId
+}
+export function receiptId(key: string) {
+  return key.startsWith(HANDLING) ? key.slice(HANDLING.length) : key
+}
+
 const ALERTS = {
   failed: 'workerFailed',
   blocked: 'workerBlocked',
@@ -34,7 +43,7 @@ export async function ensureWorkerReportAlert(
       : null
   const key = ALERTS[kind]
   const delivered = await store.putWorkerReportAlert({
-    eventId,
+    eventId: alertKey(eventId, receipt.receivedAt !== null),
     botId,
     linked,
     title: botOwnerNoticeText(key, {}),

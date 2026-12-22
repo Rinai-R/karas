@@ -1,3 +1,4 @@
+import { alertKey } from './bot-worker-report-alert'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord } from './bot-items-schema'
 import type { WorkerReportReceipt } from '../runtime/orchestration/db/worker-reports/worker-report-store'
@@ -21,7 +22,9 @@ export async function reportItemDecision(
   sessionId: string,
   linked: string | null
 ) {
-  const alert = await store.workerReportAlert(receipt.eventId)
+  const alert =
+    (await store.workerReportAlert(alertKey(receipt.eventId, receipt.receivedAt !== null))) ??
+    (receipt.receivedAt !== null ? await store.workerReportAlert(receipt.eventId) : null)
   const targets = new Set<string>()
   if (alert?.botId === botId) {
     targets.add(alert.uid)

@@ -9,6 +9,7 @@ export type BotReportFacts = {
   operationId: string | null
   retryId: string | null
   privateItem: boolean
+  received: boolean
 }
 
 // Session creators alone can attest Bot consumption. A parent worker's mailbox is independent.
@@ -41,7 +42,7 @@ export function botReportFacts(db: Database.Database, ids: string[]): BotReportF
     return []
   }
   const rows = db
-    .prepare(`SELECT r.event_id, o.creator_session_id, b.bot_id,
+    .prepare(`SELECT r.event_id, r.received_at, o.creator_session_id, b.bot_id,
  d.acts_for IS NULL AND (d.starter_person IS NULL OR d.starter_person='owner') AS private_item,
  CASE WHEN m.read=1 AND m.delivery_contract <> 'audit_only' AND m.to_handle=${ORIGINAL_MAILBOX}
  THEN m.whole_offer_operation_id END AS operation_id,
@@ -62,6 +63,7 @@ export function botReportFacts(db: Database.Database, ids: string[]): BotReportF
     .all(JSON.stringify(ids))
   return rows.map((row) => ({
     eventId: String(row.event_id),
+    received: row.received_at !== null,
     sessionId: String(row.creator_session_id),
     botId: typeof row.bot_id === 'string' ? row.bot_id : null,
     operationId: typeof row.operation_id === 'string' ? row.operation_id : null,

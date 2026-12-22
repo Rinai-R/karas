@@ -12,7 +12,12 @@ import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-sessio
 import { botOfSession } from './bot-session-tabs'
 import { consumedWorkerReport } from './bot-worker-report-consumption'
 import { reportItemDecision } from './bot-worker-report-action'
-import { ensureWorkerReportAlert, reconcileWorkerReportAlerts } from './bot-worker-report-alert'
+import {
+  alertKey,
+  receiptId,
+  ensureWorkerReportAlert,
+  reconcileWorkerReportAlerts
+} from './bot-worker-report-alert'
 
 const pending = WORKER_REPORT_METHODS.find((m) => m.name === 'workerReports.pending')!
 const receive = WORKER_REPORT_METHODS.find((m) => m.name === 'workerReports.receive')!
@@ -88,7 +93,7 @@ async function processReport(
     return
   }
   const store =
-    linked || row.escalatedAt !== null || row.dueAt <= Date.now()
+    linked || row.receivedAt !== null || row.escalatedAt !== null || row.dueAt <= Date.now()
       ? await runtime.botItems.existingStore(false)
       : null
   const decision =
@@ -157,7 +162,7 @@ export async function reconcileBotReports(
     cursors.delete(db)
   }
   await reconcileWorkerReportAlerts(runtime, async (ids) => {
-    const rows = await facts(ids)
-    return new Set(active() ? rows.map((r) => r.eventId) : ids)
+    const rows = await facts(ids.map(receiptId))
+    return new Set(active() ? rows.map((r) => alertKey(r.eventId, r.received)) : ids)
   })
 }

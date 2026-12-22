@@ -117,15 +117,20 @@ export class BotItemWorkerReportAlerts extends BotItemsOwner {
       const row = this.db
         .prepare(
           `UPDATE item_worker_report_alerts SET retired = 1 WHERE event_id = ? AND retired = 0
-           RETURNING item_uid, version, previous_status, previous_wait_event`
+           RETURNING item_uid, status_event, previous_status, previous_wait_event`
         )
         .get(eventId)
       if (!row) {
         return null
       }
-      // Retire the delivery record even when a newer Item edit owns the visible state.
       const item = this.get(text(row, 'item_uid'), true)
-      if (!item || item.version !== row.version || item.status !== 'needs_you') {
+      // Delivery writes the question immediately before its status in one transaction.
+      if (
+        !item ||
+        item.status !== 'needs_you' ||
+        item.questionEvent === null ||
+        this.eventsBefore(item.uid, integer(row, 'status_event'), 1)[0]?.id !== item.questionEvent
+      ) {
         return null
       }
       const to = row.previous_status === null ? 'done' : statusOf(row.previous_status)
