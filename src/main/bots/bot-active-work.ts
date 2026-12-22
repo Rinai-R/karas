@@ -72,7 +72,7 @@ export type BotTurnNoteRead = (
   botId: string,
   message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun'>,
   clientMessageId?: string
-) => Promise<BotTurnNote | null>
+) => Promise<(BotTurnNote & { activeWork?: BotActiveWorkSection }) | null>
 
 /** `given`, recording `note` as had too. */
 export function withNoteGiven<A extends unknown[]>(

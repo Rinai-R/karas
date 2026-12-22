@@ -154,8 +154,7 @@ export class BotController {
     )
   }
 
-  /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
-   *  first-run rules like any new bot's. */
+  /** A shared link or built-in template supplies an origin and its own setup. */
   create(input: BotCreateParams, origin?: BotOrigin): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
@@ -183,7 +182,7 @@ export class BotController {
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
     const name = freeBotName(store.getBotsIncludingPending?.() ?? store.getBots(), input.name)
-    const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
+    const draft = newBotRecord({ ...input, name }, Date.now(), origin)
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
     if (reply) {

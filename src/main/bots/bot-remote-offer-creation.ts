@@ -1,6 +1,7 @@
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import type {
+  BotOfferDestinationState,
   BotRemoteOfferCreateParams,
   BotRemoteOfferReceipt,
   BotRemoteOfferReservation
@@ -117,13 +118,13 @@ export function botRemoteOfferCreation(deps: Dependencies) {
           if (!latest) {
             throw new Error('The bot was removed before the offer finished.')
           }
-          const ready: Bot = { ...latest, remoteOfferKickoff: true }
-          const entry = {
+          const ready: Bot = latest.firstRun ? { ...latest, remoteOfferKickoff: true } : latest
+          const entry: BotOfferDestinationState = {
             reservation,
             state: 'created',
             botId: ready.id,
-            kickoffPending: true
-          } as const
+            ...(ready.firstRun ? { kickoffPending: true } : {})
+          }
           store.saveBot(ready)
           writeBotOfferDestination(store, entry)
           return { entry, bot: ready }

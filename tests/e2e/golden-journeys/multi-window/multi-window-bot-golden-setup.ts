@@ -125,6 +125,13 @@ export async function seedBotWithChatsAndWorker(
     ) {
       throw new Error(`bots.create failed: ${JSON.stringify(response)}`)
     }
+    const opened = await window.api.runtime.call({
+      method: 'bots.chat.open',
+      params: { botId: rawBot.id }
+    })
+    if (!opened.ok) {
+      throw new Error('Could not open Home Chat')
+    }
     return { id: rawBot.id, name: rawBot.name, folderWorkspaceId: rawBot.folderWorkspaceId }
   }, botName)
   const botId = createdBot.id

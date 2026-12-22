@@ -109,7 +109,6 @@ export function bot(memory: string, turnEndWaitMs?: number) {
     undefined,
     undefined,
     undefined,
-    undefined,
     turnEndWaitMs
   )
   const notes: string[] = []

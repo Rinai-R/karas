@@ -6,8 +6,7 @@ export const UNSET_BOT_SESSION_HOOKS: BotSessionHooks = {
   turnReplied: () => {},
   requestFailed: () => {},
   groupRoomOf: () => null,
-  recentChats: async () => null,
-  unansweredQuestionNote: async () => null,
+  turnNote: async () => null,
   chatsOf: async () => [],
   sendItemMail: async () => false
 }

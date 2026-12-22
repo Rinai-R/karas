@@ -33,8 +33,8 @@ export type BotTurnGiven = BotTurnSkills & {
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
   topicsAtStart: string | null
-  /** The other chats' section the agent was given (its key); null: none yet. */
-  recentChats: string | null
+  /** The last delivered live work section, retained across a resume. */
+  activeWork: string | null
   /** The record's version when `memory` was set: a change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
@@ -75,7 +75,7 @@ export function launchedBotTurnGiven(launch: {
     },
     topics: launch.resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
-    recentChats: null,
+    activeWork: launch.resumed ? (prior?.activeWork ?? null) : null,
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,

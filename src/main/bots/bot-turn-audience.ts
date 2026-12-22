@@ -22,8 +22,7 @@ export type BotTurnAudience =
    *  run), or not recorded yet. */
   | { kind: 'other' }
 
-/** What a turn hears besides its person's items: `ownerWork` the owner's other chats and the bot's
- *  workers, and `ownerAsks` the owner's questions. */
+/** Besides this person's items, whether to include the bot's workers and the owner's questions. */
 export type BotTurnScope = { ownerWork: boolean; ownerAsks: boolean }
 
 const NAME_CHARS = 80

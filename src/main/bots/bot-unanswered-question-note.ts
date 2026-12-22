@@ -1,33 +1,13 @@
-// Every few turns of a chat acting for the bot's owner: put a question they left unanswered on an item.
-// And the reverse: when the chat's own Needs you items change, list them so an answer in chat clears them.
-// The turn number is the chat's ended turns as its journal holds them, read on the journal's reader.
+// When the chat's own Needs you items change, list them so an answer in chat clears them.
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { BOT_KARAS_CLI } from './bot-preamble'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import type { BotNeedsYouItem, BotTurnNote } from './bot-active-work'
 
-// From transcripts: 91% of the owner's replies come within 2 other turns of a question.
-export const UNANSWERED_QUESTION_NOTE_EVERY_TURNS = 5
-
-export const BOT_UNANSWERED_QUESTION_NOTE = `[Karas: if you asked your owner a question in this chat that's clearly still unanswered and still matters, put it on an item as Needs you. Skip questions already on an item and items your owner snoozed. Read the item with ${BOT_KARAS_CLI} bot item show <n>, then use ${BOT_KARAS_CLI} bot item set <n> --expected-version <Version from show> --status needs-you --comment '<context>' --ask '<question>', adding --option '...' per choice when it has choices. Add an item if you need one.]`
-
 /** The id items name a chat by: its /clear root. */
 function chatRoot(sessionId: string): string {
   return isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-}
-
-/** The note for the turn starting now in an owner chat, on its every-fifth. */
-export function createBotUnansweredQuestionNote(
-  /** How many of the chat's turns have ended; rejects when the journal can't say. */
-  endedTurns: (sessionId: string) => Promise<number>
-): (sessionId: string) => Promise<string | null> {
-  return async (sessionId) => {
-    const ended = await endedTurns(sessionId)
-    return (ended + 1) % UNANSWERED_QUESTION_NOTE_EVERY_TURNS === 0
-      ? BOT_UNANSWERED_QUESTION_NOTE
-      : null
-  }
 }
 
 const NEEDS_YOU_MEMO_MAX = 500
