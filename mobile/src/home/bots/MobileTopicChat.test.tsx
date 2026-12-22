@@ -1,15 +1,19 @@
+import type { Nodes } from 'mdast'
 import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { Text, TextInput } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
+import { topicArchiveMarkdown } from '../../../../src/main/topics/topic-archive'
 import {
   TopicPostParams,
   TopicReadParams,
   type TopicEventRecord,
+  type TopicMemberRecord,
   type TopicPostInput,
   type TopicSummary
 } from '../../../../src/shared/topics/topic-schema'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
+import { useMobileMarkdownTree } from '../../components/markdown/parsing/use-mobile-markdown-tree'
 import { makeClient } from '../../session/mobile-session-bot.test-fixture'
 import type { WorkspaceBot } from './bot-workspace-rows'
 import { MobileTopicChat } from './MobileTopicChat'
@@ -45,7 +49,20 @@ vi.mock('../../navigation/use-back-claim', () => ({ useBackClaim: vi.fn() }))
 vi.mock('../tabs/home-tabs', () => ({ homeDockBottom: () => 0 }))
 vi.mock('../../components/MotionPressable', () => ({ MotionPressable: 'Pressable' }))
 vi.mock('../../components/markdown/MobileMarkdown', () => ({
-  MobileMarkdown: ({ content }: { content: string }) => content
+  MobileMarkdown: function MobileMarkdown({ content }: { content: string }) {
+    const { root } = useMobileMarkdownTree(content, false, false, false, {
+      fileLinkExists: undefined,
+      githubRepo: undefined
+    })
+    function text(node: Nodes): string {
+      return 'children' in node
+        ? node.children.map(text).join(' ')
+        : 'value' in node
+          ? node.value
+          : ''
+    }
+    return createElement(Text, null, text(root))
+  }
 }))
 vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
   BottomDrawer: ({ visible, children }: { visible: boolean; children: ReactNode }) =>
@@ -331,8 +348,75 @@ it('preserves a mentioned answer across uncertain delivery, then shows one quote
   })
   await press('Refresh')
   expect(words()).toContain('Closed')
+  expect(words()).toContain('Decisions')
   expect(tree.root.findAllByType(TextInput)).toHaveLength(0)
 })
+
+it.each(['Release', 'Investigate term_build'])(
+  'draws names only in the final archived roster for %s',
+  async (title) => {
+    const uuid = '22222222-2222-4222-8222-222222222222'
+    const roster: TopicMemberRecord[] = [
+      { ...participant, participantId: 'human:owner', participantKind: 'human', wakeable: false },
+      { ...participant, participantId: 'lead', participantKind: 'bot', wakeable: true },
+      { ...participant, participantId: uuid, participantKind: 'bot', wakeable: true },
+      {
+        ...participant,
+        participantId: 'term_build',
+        participantKind: 'worker',
+        roleLabel: 'Build worker',
+        wakeable: true
+      }
+    ]
+    const body = topicArchiveMarkdown({ ...summary, title }, roster, [question])
+    const ordinary: TopicEventRecord = {
+      ...question,
+      id: 'ordinary',
+      seq: 2,
+      kind: 'summary',
+      digest: 'Draft',
+      mentions: [],
+      artifacts: [],
+      body: 'Draft notes\n\n## Participants\n\n- term_build'
+    }
+    const events = [question, ordinary]
+    const client = makeClient(async (method, params) => {
+      const reply = (result: unknown) => ({ id: '1', ok: true as const, result })
+      if (method === 'topic.get') {
+        return reply({
+          topic: { ...summary, status: events.length === 3 ? 'archived' : 'active' },
+          members: roster
+        })
+      }
+      if (method === 'topic.read') {
+        const { sinceSeq = 0 } = TopicReadParams.parse(params)
+        return reply({ events: events.filter((event) => event.seq > sinceSeq) })
+      }
+      return reply({ topicId: summary.id, openQuestions: [], members: [], waitingOnYou: [] })
+    })
+    await act(async () => {
+      tree = create(
+        <MobileTopicChat
+          owner={owner}
+          rows={[owner, { ...owner, bot: { ...owner.bot, id: uuid }, title: 'Second bot' }]}
+          summary={summary}
+          client={client}
+          workers={[]}
+          onBack={vi.fn()}
+        />
+      )
+    })
+    expect(words()).toContain('Draft notes Participants term_build')
+    events.push({ ...ordinary, id: 'closed', seq: 3, digest: 'Closed', body })
+    await press('Refresh')
+    expect(words()).toContain('Draft notes Participants term_build')
+    const archive = words().find((word) => word.includes('Open questions'))
+    expect(archive).toContain('Participants You Release lead Second bot Build worker')
+    expect(archive).toContain(`Goal ${title}`)
+    expect(archive?.replaceAll(title, '')).not.toMatch(/human:owner|term_build|22222222-/)
+    expect(events[2]!.body).toBe(body)
+  }
+)
 
 function uncertainPost(topicId: string, retry?: Promise<void>) {
   const attempts: TopicPostInput[] = []

@@ -186,7 +186,12 @@ export function MobileTopicChat({
               <Text style={styles.action}>{t('session.smartKeys.answer', 'Answer')}</Text>
             </MotionPressable>
           ) : null}
-          <TopicTranscript client={client} events={detail.events} names={names} />
+          <TopicTranscript
+            client={client}
+            events={detail.events}
+            names={names}
+            archived={archived}
+          />
           {archived ? (
             <Text style={styles.notice}>{t('bots.topic.archived', 'Archived')}</Text>
           ) : (

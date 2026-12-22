@@ -1,6 +1,7 @@
 import { FileText } from 'lucide-react-native'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Text, View } from 'react-native'
+import { topicArchiveForReader } from '../../../../src/shared/topics/topic-archive-markdown'
 import {
   TOPIC_READ_DEFAULT_LIMIT,
   type TopicEventRecord
@@ -80,7 +81,13 @@ function QuestionQuote({ client, names, question, event }: MessageProps) {
   )
 }
 
-function TopicMessage({ client, names, event, question }: MessageProps) {
+function TopicMessage({
+  client,
+  names,
+  event,
+  question,
+  finalArchive
+}: MessageProps & { finalArchive: boolean }) {
   const styles = useThemedStyles(topicStyles)
   const locale = intlLocaleFor(useMobileUiLocale())
   const t = useMobileTranslation()
@@ -117,7 +124,13 @@ function TopicMessage({ client, names, event, question }: MessageProps) {
         </Text>
         {body && body !== event.digest.trim() ? (
           event.kind === 'summary' ? (
-            <MobileMarkdown content={body} />
+            <MobileMarkdown
+              content={
+                finalArchive
+                  ? (topicArchiveForReader(body, Array.from(names.values())) ?? body)
+                  : body
+              }
+            />
           ) : (
             <Text selectable style={styles.body}>
               {body}
@@ -143,11 +156,13 @@ function TopicMessage({ client, names, event, question }: MessageProps) {
 }
 
 export function TopicTranscript({
+  archived,
   client,
   events,
   names
 }: {
   client: TopicClient | null
+  archived: boolean
   events: TopicEventRecord[]
   names: ReadonlyMap<string, string>
 }) {
@@ -217,6 +232,7 @@ export function TopicTranscript({
       renderItem={({ item }) => (
         <TopicMessage
           event={item}
+          finalArchive={archived && item === newestFirst[0]}
           client={client}
           names={names}
           question={
