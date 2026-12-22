@@ -9,13 +9,7 @@ import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/Ra
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { HostCombobox } from '@/components/host-picker/HostCombobox'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -171,23 +165,16 @@ function TriggerRegistry({
         className={AUTOMATIONS_FLUSH_BAND_CLASS}
         actions={
           <>
-            <Select value={hostKey ?? ''} onValueChange={onSelectHost} disabled={pending}>
-              <SelectTrigger
-                data-testid="trigger-host"
-                aria-label={hostLabel}
-                size="sm"
-                className="max-w-40"
-              >
-                <SelectValue placeholder={chooseHost} />
-              </SelectTrigger>
-              <SelectContent>
-                {hosts.map((host) => (
-                  <SelectItem key={host.stableKey} value={host.stableKey}>
-                    {host.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <HostCombobox
+              value={hostKey ?? ''}
+              onChange={onSelectHost}
+              options={hosts.map((host) => ({ id: host.stableKey, label: host.label }))}
+              disabled={pending}
+              ariaLabel={hostLabel}
+              placeholder={chooseHost}
+              size="sm"
+              className="max-w-40"
+            />
             <RailPageRefreshButton
               label={t('resourceManager.refresh', 'Refresh')}
               busy={showBusy}
