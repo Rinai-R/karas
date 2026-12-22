@@ -6,7 +6,7 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import { BotItemError } from './bot-item-error'
 import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { migrateBotItems } from './bot-items-schema'
-import { BotItemsOwner } from './bot-items-owner'
+import { BotItemWorkerReportAlerts } from './bot-item-worker-report-alerts'
 import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
@@ -15,19 +15,23 @@ import {
 import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { eventRecordOf } from './bot-items-rows'
+import { eventRecordOf, itemRecordOf, statusOf } from './bot-items-rows'
+import { OWNER_ALERT_CHAT_ID } from './bot-items-input'
+import type { BotItemMail, BotItemRecord } from './bot-items-schema'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import type { BotItemListQuery } from './bot-items-reads'
 
 export { BotItemError }
 
+const OWED_MAIL_PAGE = 50
+
 const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
   AND json_extract(actor, '$.kind') = 'owner'
   AND (json_array_length(data, '$.images') > 0
     OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
 
-export class BotItemsStore extends BotItemsOwner {
+export class BotItemsStore extends BotItemWorkerReportAlerts {
   private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
   private readonly prWatches = new BotPrWatchTables(this.db, this.readOnly, (write) =>
     this.transaction(write)
@@ -63,6 +67,35 @@ export class BotItemsStore extends BotItemsOwner {
     return new BotItemsStore(db, access === 'read-only', access === 'current')
   }
 
+  getStatus(uid: string) {
+    const row = this.db
+      .prepare('SELECT status FROM items WHERE uid = ? AND chat_id <> ?')
+      .get(uid, OWNER_ALERT_CHAT_ID)
+    return row ? statusOf(row.status) : null
+  }
+
+  byNumber(number: number, includeOwnerAlerts = false): BotItemRecord | null {
+    const row = this.db
+      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`)
+      .get(number)
+    return row && (includeOwnerAlerts || row.chat_id !== OWNER_ALERT_CHAT_ID)
+      ? itemRecordOf(row)
+      : null
+  }
+
+  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
+  newestNumber(): number {
+    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
+  }
+
+  /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */
+  latestEventId(botId: string): number {
+    const row = this.db
+      .prepare('SELECT COALESCE(MAX(last_event_id), 0) AS id FROM items WHERE owner_bot_id = ?')
+      .get(botId)
+    return Number(row?.id ?? 0)
+  }
+
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */
   ownerStatusTargets(refs: readonly string[], includeWorkLinks = false) {
     return readOwnerStatusTargets(this.db, this.canMutateSchema, refs, includeWorkLinks)
@@ -76,6 +109,43 @@ export class BotItemsStore extends BotItemsOwner {
     people: Pick<BotItemListQuery, 'actsForAccounts'> = { actsForAccounts: null }
   ) {
     return this.needsYouCounts.read(botIds, now, legacyDays, people)
+  }
+
+  /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
+   *  and chat. `through` is the page's last write, or null when none are left. */
+  owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
+    const columns = this.canMutateSchema ? `${this.columns.event}, action` : '*'
+    const rows = this.db
+      .prepare(
+        `SELECT ${columns} FROM item_events WHERE mail = 'owed' AND action IN (
+           SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
+            ORDER BY action LIMIT ?)
+          ORDER BY id`
+      )
+      .all(afterAction, OWED_MAIL_PAGE)
+    const mails = new Map<string, BotItemMail>()
+    const items = new Map<string, BotItemRecord | null>()
+    let through: number | null = null
+    for (const row of rows) {
+      const event = eventRecordOf(row)
+      let item = items.get(event.itemUid)
+      if (item === undefined) {
+        item = this.get(event.itemUid)
+        items.set(event.itemUid, item)
+      }
+      through = Math.max(through ?? 0, Number(row.action))
+      if (item) {
+        const { ownerBotId, chatId } = item
+        const key = `${String(row.action)} ${ownerBotId} ${chatId}`
+        const mail = mails.get(key)
+        if (mail) {
+          mail.changes.push({ event, item })
+        } else {
+          mails.set(key, { id: event.id, ownerBotId, chatId, changes: [{ event, item }] })
+        }
+      }
+    }
+    return { mails: [...mails.values()], through }
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */

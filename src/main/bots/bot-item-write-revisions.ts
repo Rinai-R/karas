@@ -23,6 +23,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   itemsLinking: 'none',
   activeCleanupHolds: 'none',
   reportFact: 'none',
+  workerReportAlert: 'none',
+  openWorkerReportAlerts: 'none',
   madeActsFor: 'none',
   linkedDispatchRefs: 'none',
   workingDispatchItemUids: 'none',
@@ -64,6 +66,8 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   ownerSnooze: 'ownerSnooze',
   // Writes to whichever items link an automation or wait past 3 days: not known until the worker reads them.
   waitEnded: 'all',
+  putWorkerReportAlert: 'all',
+  retireWorkerReportAlert: 'all',
   waitingCheckBacks: 'all',
   forgetBot: 'all'
 }

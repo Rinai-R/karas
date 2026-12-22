@@ -63,6 +63,7 @@ export type JournalSqlPointRead = {
     | JournalFindRowsRead
     | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
+    | { kind: 'whole-mail-accepted-at'; operationId: string; messageId: string }
     | {
         kind: 'fork-boundary'
         itemId: string
@@ -124,6 +125,7 @@ export type JournalSqlPointReadResult =
   | JournalFindRowsResult
   | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
+  | { kind: 'whole-mail-accepted-at'; at: number | null }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }
   | { kind: 'saved-content'; content: JournalSavedContent }

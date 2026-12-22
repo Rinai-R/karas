@@ -20,6 +20,7 @@ import { BotItemsWrites } from './bot-items-writes'
 import {
   assertBotItemText,
   botItemWaitText,
+  OWNER_ALERT_CHAT_ID,
   type BotItemOwnerActor,
   type BotItemWriteOutcome
 } from './bot-items-input'
@@ -28,9 +29,7 @@ export type { BotItemOwnerStatusInput }
 import { eventRecordOf } from './bot-items-rows'
 import { skippedQuestionsOf } from './bot-item-waiting-ask-keep'
 import { chatQuestionsAnswered } from './bot-item-chat-questions'
-import type { BotItemEventRecord, BotItemMail, BotItemRecord } from './bot-items-schema'
-
-const OWED_MAIL_PAGE = 50
+import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 export type BotItemOwnerOutcome = { uid: string; eventId: number | null; woke: boolean }
 
@@ -65,7 +64,7 @@ export class BotItemsOwner extends BotItemsWrites {
       throw new BotItemError('invalid_argument', 'A comment needs its text.')
     }
     return this.transaction(() => {
-      const item = this.requireItem(uid)
+      const item = this.requireItem(uid, !actor.person)
       const made = requestId === undefined ? null : this.ownerCommentByRequest(uid, requestId)
       if (made !== null) {
         return { uid, eventId: made }
@@ -131,7 +130,11 @@ export class BotItemsOwner extends BotItemsWrites {
       this.endSnooze(uid, actor, now)
       // A reply hands the item back to the bot. A plain one leaves an open ask waiting; with none open
       // (a Needs you comment in prose, or an ask already answered) there is no answer to wait on.
-      if (item.status === 'needs_you' && !(waitingAsk !== null && plain)) {
+      if (
+        item.chatId !== OWNER_ALERT_CHAT_ID &&
+        item.status === 'needs_you' &&
+        !(waitingAsk !== null && plain)
+      ) {
         this.writeStatus(uid, 'working', null, actor, now)
         const moved = { from: item.status, to: 'working', ...(answers ? { cause: 'answer' } : {}) }
         this.appendEvent(uid, 'status', actor, moved, true, now)
@@ -185,7 +188,14 @@ export class BotItemsOwner extends BotItemsWrites {
       ...(skipped.length > 0 ? { skipped } : {}),
       ...chatQuestionsAnswered(this.db, item.uid, answers)
     }
-    return this.appendEvent(item.uid, 'commented', actor, data, true, now)
+    return this.appendEvent(
+      item.uid,
+      'commented',
+      actor,
+      data,
+      item.chatId !== OWNER_ALERT_CHAT_ID,
+      now
+    )
   }
 
   /** One status for every item named, each its own event, in one transaction. */
@@ -215,7 +225,7 @@ export class BotItemsOwner extends BotItemsWrites {
     actor: BotItemOwnerActor,
     now: number
   ): BotItemOwnerOutcome {
-    const item = this.requireItem(uid)
+    const item = this.requireItem(uid, !actor.person)
     const comment = input.comment?.trim()
       ? this.writeOwnerComment(item, input.comment, actor, now)
       : null
@@ -223,12 +233,18 @@ export class BotItemsOwner extends BotItemsWrites {
       if (comment !== null) {
         this.endSnooze(uid, actor, now)
       }
-      return { uid, eventId: comment, woke: comment !== null }
+      return {
+        uid,
+        eventId: comment,
+        woke: comment !== null && item.chatId !== OWNER_ALERT_CHAT_ID
+      }
     }
     this.endSnooze(uid, actor, now)
-    const mail = ownerStatusShouldWake(item, input, uid, comment !== null, wait !== null, () =>
-      this.links(uid)
-    )
+    const mail =
+      item.chatId !== OWNER_ALERT_CHAT_ID &&
+      ownerStatusShouldWake(item, input, uid, comment !== null, wait !== null, () =>
+        this.links(uid)
+      )
     if (wait !== null) {
       return { uid, eventId: this.moveToWait(item, wait, actor, mail, now), woke: mail }
     }
@@ -252,7 +268,7 @@ export class BotItemsOwner extends BotItemsWrites {
     }
     return this.transaction(() => ({
       items: input.items.map(({ uid, othersLastEventId }) => {
-        const item = this.requireItem(uid)
+        const item = this.requireItem(uid, !actor.person)
         if (!isOpenBotItemStatus(item.status)) {
           throw new BotItemError('item_closed', `Item ${item.number} is closed.`)
         }
@@ -285,51 +301,6 @@ export class BotItemsOwner extends BotItemsWrites {
       )
       .get(uid, afterEventId, botItemAuthorViewer(actor) ?? BOT_ITEM_OWNER_VIEWER)
     return row !== undefined
-  }
-
-  /** The newest event on this bot's items: what the owner has seen once its Items tab opens. */
-  latestEventId(botId: string): number {
-    const row = this.db
-      .prepare('SELECT COALESCE(MAX(last_event_id), 0) AS id FROM items WHERE owner_bot_id = ?')
-      .get(botId)
-    return Number(row?.id ?? 0)
-  }
-
-  /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
-   *  and chat. `through` is the page's last write, or null when none are left. */
-  owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
-    const columns = this.canMutateSchema ? `${this.columns.event}, action` : '*'
-    const rows = this.db
-      .prepare(
-        `SELECT ${columns} FROM item_events WHERE mail = 'owed' AND action IN (
-           SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
-            ORDER BY action LIMIT ?)
-          ORDER BY id`
-      )
-      .all(afterAction, OWED_MAIL_PAGE)
-    const mails = new Map<string, BotItemMail>()
-    const items = new Map<string, BotItemRecord | null>()
-    let through: number | null = null
-    for (const row of rows) {
-      const event = eventRecordOf(row)
-      let item = items.get(event.itemUid)
-      if (item === undefined) {
-        item = this.get(event.itemUid)
-        items.set(event.itemUid, item)
-      }
-      through = Math.max(through ?? 0, Number(row.action))
-      if (item) {
-        const { ownerBotId, chatId } = item
-        const key = `${String(row.action)} ${ownerBotId} ${chatId}`
-        const mail = mails.get(key)
-        if (mail) {
-          mail.changes.push({ event, item })
-        } else {
-          mails.set(key, { id: event.id, ownerBotId, chatId, changes: [{ event, item }] })
-        }
-      }
-    }
-    return { mails: [...mails.values()], through }
   }
 
   markMailSent(eventIds: readonly number[]): void {

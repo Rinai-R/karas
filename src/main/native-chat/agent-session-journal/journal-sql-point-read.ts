@@ -2,7 +2,10 @@ import { readJournalDomainCodexHistory } from './journal-domain-codex-history'
 import { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import { readClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
-import { readJournalDomainMailObservation } from './journal-domain-mail-observation'
+import {
+  readJournalDomainMailObservation,
+  readJournalDomainWholeMailAcceptedAt
+} from './journal-domain-mail-observation'
 import { readJournalDomainOutline } from './journal-domain-outline'
 import {
   readJournalDomainForkBoundary,
@@ -78,6 +81,11 @@ function read(
       return {
         kind: operation.kind,
         observation: readJournalDomainMailObservation(scope, operation.attempt)
+      }
+    case 'whole-mail-accepted-at':
+      return {
+        kind: operation.kind,
+        at: readJournalDomainWholeMailAcceptedAt(scope, operation.operationId, operation.messageId)
       }
     case 'rewind-cut':
       return {

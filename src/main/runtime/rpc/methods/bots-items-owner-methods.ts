@@ -39,10 +39,9 @@ import {
   markItemsSeen,
   ownerActor
 } from './bots-items-owner-person'
-import { botItemListScope, botItemsOfPeople } from '../../../bots/bot-item-access'
+import { OWNER_ALERT_CHAT_ID } from '../../../bots/bot-items-input'
 import { parseCursor, resolveItem } from './bots-items-write-support'
-import { itemsAccess } from './bots-items-caller'
-import { allOpenItems, ownerViews } from './bots-items-owner-reads'
+import { allOpenItems, ownerListScope, ownerViews } from './bots-items-owner-reads'
 import {
   botItemCountsForClient,
   botItemEventsForClient,
@@ -55,18 +54,9 @@ const LIST = defineMethod({
   share: SHARE_BY_BOT,
   params: BotItemsOwnerList,
   handler: async (params, context) => {
-    ownerActor(context)
+    const chat = ownerListScope(params, context)
     const { botItems } = context.runtime
     const store = botItems.store()
-    // An older client names one chat; a group's panel names its rooms' member sessions.
-    const chatIds = params.chatIds ?? (params.chatId !== undefined ? [params.chatId] : undefined)
-    // A picked person's items, else the caller's default (a teammate's own) or everyone's when asked:
-    // the same scope the items commands list.
-    const scope =
-      params.person === undefined
-        ? botItemListScope(itemsAccess(context), params.everyone === true)
-        : botItemListScope(botItemsOfPeople(params.person === null ? null : [params.person]))
-    const chat = { ...(chatIds ? { chatIds, viaHandoff: true } : {}), ...scope }
     // Read after the rows, so a mark another device moved meanwhile is the one sent.
     const seenEventId = (): string =>
       botItemEventId(
@@ -130,9 +120,9 @@ const SHOW = defineMethod({
   share: SHARE_BY_BOT,
   params: BotItemsOwnerShow,
   handler: async (params, context) => {
-    ownerActor(context)
+    const actor = ownerActor(context)
     const { botItems } = context.runtime
-    const record = await resolveItem(botItems.store(), params.item)
+    const record = await resolveItem(botItems.store(), params.item, !actor.person)
     assertItemsOfBot(params.botId, [record])
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     const before = params.before !== undefined ? parseBotItemEventId(params.before) : 0
@@ -191,12 +181,14 @@ const STATUS = defineMethod({
       actor
     )
     botItems.changed(items)
-    settleOriginAsksForStatusMove(context.runtime, items, result.items, params.status)
-    await botItems.sendOwedMail()
+    if (items.some((item) => item.chatId !== OWNER_ALERT_CHAT_ID)) {
+      settleOriginAsksForStatusMove(context.runtime, items, result.items, params.status)
+      await botItems.sendOwedMail()
+    }
     if (params.status === 'done' || params.status === 'canceled') {
       const targets = new Map<string, { botId: string; chatId: string }>()
       items.forEach((item, index) => {
-        if (result.items[index]?.eventId !== null) {
+        if (item.chatId !== OWNER_ALERT_CHAT_ID && result.items[index]?.eventId !== null) {
           targets.set(`${item.ownerBotId}:${item.chatId}`, {
             botId: item.ownerBotId,
             chatId: item.chatId
@@ -228,7 +220,9 @@ const SNOOZE = defineMethod({
     const actor = ownerActor(context)
     const { botItems } = context.runtime
     const store = botItems.store()
-    const items = await Promise.all(params.items.map((entry) => resolveItem(store, entry.item)))
+    const items = await Promise.all(
+      params.items.map((entry) => resolveItem(store, entry.item, !actor.person))
+    )
     assertItemsOfBot(params.botId, items)
     const result = await store.ownerSnooze(
       {

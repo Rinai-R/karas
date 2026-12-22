@@ -9,14 +9,19 @@ import {
 import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
-import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
+import {
+  assertBotItemLinkRoom,
+  linkWords,
+  OWNER_ALERT_CHAT_ID,
+  type BotItemLinkInput
+} from './bot-items-input'
 import {
   hasKeptWaitingAsks,
   keepWaitingAsksQuietly,
   waitingAskOf,
   type PendingWaitingAsk
 } from './bot-item-waiting-ask-keep'
-import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
+import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
 export class BotItemsTables {
@@ -69,26 +74,11 @@ export class BotItemsTables {
     }
   }
 
-  get(uid: string): BotItemRecord | null {
+  get(uid: string, includeOwnerAlerts = false): BotItemRecord | null {
     const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?`).get(uid)
-    return row ? itemRecordOf(row) : null
-  }
-
-  getStatus(uid: string): BotItemStatus | null {
-    const row = this.db.prepare('SELECT status FROM items WHERE uid = ?').get(uid)
-    return row ? statusOf(row.status) : null
-  }
-
-  byNumber(number: number): BotItemRecord | null {
-    const row = this.db
-      .prepare(`SELECT ${this.columns.item} FROM items WHERE number = ?`)
-      .get(number)
-    return row ? itemRecordOf(row) : null
-  }
-
-  /** The newest item's number, 0 with none. Items are never deleted, so every number up to it is one. */
-  newestNumber(): number {
-    return Number(this.db.prepare('SELECT MAX(number) AS newest FROM items').get()?.newest ?? 0)
+    return row && (includeOwnerAlerts || row.chat_id !== OWNER_ALERT_CHAT_ID)
+      ? itemRecordOf(row)
+      : null
   }
 
   links(uid: string): BotItemLinkRecord[] {
@@ -171,8 +161,8 @@ export class BotItemsTables {
     return this.keeps
   }
 
-  protected requireItem(uid: string): BotItemRecord {
-    const item = this.get(uid)
+  protected requireItem(uid: string, includeOwnerAlerts = false): BotItemRecord {
+    const item = this.get(uid, includeOwnerAlerts)
     if (!item) {
       throw new BotItemError('not_found', 'No such item.')
     }

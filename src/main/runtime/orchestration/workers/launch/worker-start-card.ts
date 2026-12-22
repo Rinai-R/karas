@@ -15,6 +15,7 @@ import {
 } from '../../addressing/orchestration-caller-identity'
 import { botWorkHostOf } from '../../../../bots/bot-work-runtime'
 import { prepareBotWorkerStart } from '../../../../bots/bot-work-start'
+import { botOfHome } from '../../../../bots/bot-home-membership'
 
 export type AgentCreationCard = AgentJournalAgentStartItem | AgentJournalAgentHandoffItem
 
@@ -100,6 +101,7 @@ export function prepareWorkerStartCard(
           operation: runtimeBotGroups(runtime).captureLiveOperation(callerSession.sessionId)
         }
       : null
+  const creator = botOfHome(runtime.bots, callerSession)
   const botWork = prepareBotWorkerStart(
     {
       bots: runtime.bots,
@@ -129,6 +131,16 @@ export function prepareWorkerStartCard(
         .catch(logStartCardFailure)
     }
     if (!args.reusedTerminal) {
+      if (creator && callerSession) {
+        void runtime
+          .workerReports(runtime.getOrchestrationDb(), {
+            kind: 'bindBot',
+            dispatchId: args.dispatchId,
+            sessionId: callerSession.orcaSessionId,
+            botId: creator.id
+          })
+          .catch(logStartCardFailure)
+      }
       void botWork(args)
     }
   }

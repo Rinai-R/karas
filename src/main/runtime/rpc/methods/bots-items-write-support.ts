@@ -59,11 +59,15 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
 }
 
 /** The item a number (as the CLI shows it) or uid names on this host. */
-export async function resolveItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord> {
+export async function resolveItem(
+  store: BotItemsRemote,
+  ref: string,
+  includeOwnerAlerts = false
+): Promise<BotItemRecord> {
   const trimmed = ref.trim()
   const item = /^\d+$/.test(trimmed)
-    ? await store.byNumber(Number(trimmed))
-    : await store.get(trimmed)
+    ? await store.byNumber(Number(trimmed), includeOwnerAlerts)
+    : await store.get(trimmed, includeOwnerAlerts)
   if (!item) {
     throw new BotItemError(
       'not_found',

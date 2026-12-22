@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { OrchestrationDb } from '../orchestration-db'
 import { runWorkerReportCommand } from './worker-report-store'
+import { bindReportBot, botReportFacts } from '../../worker-reports/bot-report-facts'
 
 function pending() {
   const page = runWorkerReportCommand(store.db, { kind: 'pending', scope })
@@ -245,6 +246,38 @@ describe('worker report receipts', () => {
     expect(pending().find((item) => item.dispatchId === 'retry')?.messageId).toBeNull()
   })
 
+  it('pins the original Bot through offline delivery and retires its alert on cancellation', () => {
+    send('blocked')
+    const { eventId } = pending()[0]
+    expect(bindReportBot(store.db, 'first', 'other', 'foreign')).toBe(false)
+    expect(bindReportBot(store.db, 'first', 'creator', 'original')).toBe(true)
+    expect(bindReportBot(store.db, 'first', 'creator', 'replacement')).toBe(false)
+    const facts = () => botReportFacts(store.db, [eventId])
+    store.db.exec("UPDATE messages SET whole_offer_operation_id='op' WHERE id='blocked'")
+    expect(facts()).toMatchObject([{ botId: 'original', operationId: null, retryId: null }])
+    store.db.exec("UPDATE messages SET read=1 WHERE id='blocked'")
+    expect(facts()).toMatchObject([{ operationId: 'op' }])
+    store.db.exec("UPDATE worker_dispatches SET state='stopping' WHERE dispatch_id='first'")
+    expect(facts()).toEqual([])
+    expect(store.db.prepare('SELECT id FROM dispatch_contexts').all()).toEqual([{ id: 'first' }])
+  })
+
+  it('allows explicit owner closure without manufacturing a Bot receipt', () => {
+    send('blocked')
+    const { eventId, version } = pending()[0]
+    const action = {
+      kind: 'resolve' as const,
+      scope,
+      eventId,
+      version,
+      actionRef: 'item:example:1',
+      ownerDecision: true
+    }
+    const resolved = runWorkerReportCommand(store.db, action)
+    expect(resolved).toMatchObject({ handledAt: expect.any(Number), receivedAt: null })
+    expect(runWorkerReportCommand(store.db, action)).toEqual(resolved)
+    expect(botReportFacts(store.db, [eventId])).toEqual([])
+  })
   it('checks original scope, consumed operations and versions independently of escalation', () => {
     send('blocked')
     const other = { ...scope, creatorSessionId: 'other' }

@@ -102,6 +102,48 @@ it("lists a picked teammate's items alone, and none for one with no items", asyn
   expect(await list(store, 'acct-d')).toMatchObject({ items: [], counts: {} })
 })
 
+it('excludes standalone worker alerts from teammate lists and direct reads, even for everyone', async () => {
+  const store = seeded()
+  const alert = store.putWorkerReportAlert({
+    eventId: 'event',
+    botId: BOT.id,
+    linked: null,
+    title: 'Worker failed',
+    question: 'Review the work.'
+  })!
+  const mine = await list(store, null)
+  expect(rows(mine)).toContain('Worker failed')
+  expect(mine.counts.needs_you).toBe(1)
+  const teammate = {
+    callerScope: { kind: 'bot-share', botId: BOT.id, accountId: 'acct-a' },
+    runtime: {
+      bots: { assertEnabled: () => {}, list: () => [BOT] },
+      botItems: {
+        store: () => store,
+        views: async (items: BotItemRecord[]) => items
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only the caller scope, bot list and Item store here.
+  const context = teammate as unknown as RpcContext
+  const listing = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.list')!
+  for (const filter of [
+    { everyone: true },
+    { person: null },
+    { uids: [alert.uid], everyone: true }
+  ]) {
+    const params = listing.params.parse({ botId: BOT.id, ...filter })
+    const read = await listing.handler(params, context)
+    expect(read.items.some((item) => item.uid === alert.uid)).toBe(false)
+    expect(read.counts.needs_you).toBeUndefined()
+  }
+  const show = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.show')!
+  for (const item of [alert.uid, String(alert.number)]) {
+    const params = show.params.parse({ botId: BOT.id, item })
+    await expect(show.handler(params, context)).rejects.toMatchObject({ code: 'not_found' })
+  }
+})
+
 it('counts old Needs you for each person and keeps snooze deadlines within their scope', async () => {
   const store = seeded()
   const now = 1_800_000_000_000

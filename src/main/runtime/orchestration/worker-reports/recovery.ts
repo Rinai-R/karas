@@ -100,7 +100,8 @@ export async function recoverWorkerReports(
 export function startWorkerReportRecovery(
   host: ReportHost,
   db: OrchestrationDb,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  reconcileBotReports?: (current: () => boolean) => Promise<void>
 ) {
   if (db.dbPath === ':memory:' || hosts.has(db)) {
     return
@@ -114,6 +115,9 @@ export function startWorkerReportRecovery(
     }
     try {
       await recoverWorkerReports(host, db, active)
+      if (active()) {
+        await reconcileBotReports?.(active)
+      }
     } catch (error) {
       if (active()) {
         console.warn('[worker reports] recovery failed', error)

@@ -36,22 +36,15 @@ export function pendingMailAnswer(
     : { kind: 'waiting', handingOver: true }
 }
 
-/** Outcome, immutable accepted source and deletion cause share the reader's one WAL snapshot. */
-export function readJournalDomainMailObservation(
-  scope: JournalSqlScope,
-  attempt: JournalMailAttempt
-): JournalMailObservation {
-  if (attempt.session_id !== scope.sessionId) {
-    throw new Error('mail observation targets another session')
-  }
-  const card = journalDomainQueueRow(scope.db, scope, attempt.operation_id)?.card
+function readMailDispatch(scope: JournalSqlScope, operationId: string) {
+  const card = journalDomainQueueRow(scope.db, scope, operationId)?.card
   let submission = card?.consumedAs
     ? journalDomainSubmission(scope, card.consumedAs)
-    : journalDomainSubmission(scope, attempt.operation_id)
+    : journalDomainSubmission(scope, operationId)
   if (!card && !submission) {
-    for (const linked of journalDomainLinkedInputs(scope, attempt.operation_id)) {
+    for (const linked of journalDomainLinkedInputs(scope, operationId)) {
       if (
-        linked.queuedMessageId === attempt.operation_id &&
+        linked.queuedMessageId === operationId &&
         (!submission || (linked.submittedSequence ?? 0) >= (submission.submittedSequence ?? 0))
       ) {
         submission = linked
@@ -67,12 +60,9 @@ export function readJournalDomainMailObservation(
     }
     if (submission) {
       if (
-        submission.queuedMessageId !== undefined &&
-        submission.queuedMessageId !== attempt.operation_id
+        (submission.queuedMessageId !== undefined || card?.consumedAs) &&
+        submission.queuedMessageId !== operationId
       ) {
-        return { kind: 'unknown' }
-      }
-      if (card?.consumedAs && submission.queuedMessageId !== attempt.operation_id) {
         return { kind: 'unknown' }
       }
       if (submission.dispatchState === 'accepted') {
@@ -106,7 +96,7 @@ export function readJournalDomainMailObservation(
     if (card) {
       return { kind: 'unknown' }
     }
-    const receipt = readCommandReceipt(scope.db, { kind: 'global' }, attempt.operation_id)
+    const receipt = readCommandReceipt(scope.db, { kind: 'global' }, operationId)
     if (receipt.verdict === 'absent') {
       return { kind: 'absent' }
     }
@@ -117,7 +107,7 @@ export function readJournalDomainMailObservation(
       ? { kind: 'refused' }
       : { kind: 'unknown' }
   }
-  let state = answer()
+  const state = answer()
   let body: AgentJournalMessageItem | null = null
   if (state.kind === 'accepted' && submission) {
     const row = scope.db
@@ -131,6 +121,77 @@ export function readJournalDomainMailObservation(
       }
     }
   }
+  return { card, submission, state, body }
+}
+
+/** Only whole offers have field ranges on the immutable admission. A pointer can name the same id. */
+export function readJournalDomainWholeMailAcceptedAt(
+  scope: JournalSqlScope,
+  operationId: string,
+  messageId: string
+): number | null {
+  const { state, submission, body } = readMailDispatch(scope, operationId)
+  // A stopped or closed turn may have accepted a steer without ever reading it.
+  if (
+    state.kind !== 'accepted' ||
+    !submission ||
+    submission.recovered ||
+    submission.notAnswered !== undefined
+  ) {
+    return null
+  }
+  const at = submission.resolvedAt
+  const block = body?.blocks[0]
+  if (
+    body?.role !== 'user' ||
+    body.from?.kind !== 'agent' ||
+    body.blocks.length !== 1 ||
+    block?.type !== 'text' ||
+    typeof at !== 'number' ||
+    !Number.isSafeInteger(at) ||
+    at < 0
+  ) {
+    return null
+  }
+  const mail = orchestrationMailNotice(readAgentMessageSource(body.from))
+  if (!mail) {
+    return null
+  }
+  let found = false
+  for (const member of mail.messages) {
+    if (member.messageId !== messageId) {
+      continue
+    }
+    if (found || !member.content) {
+      return null
+    }
+    const { subject, body: text, payload } = member.content
+    let end = 0
+    for (const range of [subject, text, payload]) {
+      if (!range) {
+        continue
+      }
+      const [start, stop] = range
+      if (start < end || stop <= start || stop > block.text.length) {
+        return null
+      }
+      end = stop
+    }
+    found = true
+  }
+  return found ? at : null
+}
+
+/** Outcome, immutable accepted source and deletion cause share the reader's one WAL snapshot. */
+export function readJournalDomainMailObservation(
+  scope: JournalSqlScope,
+  attempt: JournalMailAttempt
+): JournalMailObservation {
+  if (attempt.session_id !== scope.sessionId) {
+    throw new Error('mail observation targets another session')
+  }
+  const { card, submission, state: answer, body } = readMailDispatch(scope, attempt.operation_id)
+  let state = answer
   const source = card && orchestrationMailNotice(readAgentMessageSource(card.body.from))
   const matchesCard =
     !card ||

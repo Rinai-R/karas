@@ -18,8 +18,15 @@ type Evidence =
       sessionId: string
       eventId: string
       operationId: string
+      acceptedAt?: number
     }
-  | { kind: 'handled'; scope: WorkerReportScope; eventId: string; actionRef: string }
+  | {
+      kind: 'handled'
+      scope: WorkerReportScope
+      eventId: string
+      actionRef: string
+      ownerDecision?: boolean
+    }
   | { kind: 'ownerNotified'; eventId: string }
 
 // Only a host observer can attest consumption, a committed action or a private notification.
@@ -73,7 +80,8 @@ export const WORKER_REPORT_METHODS = requiringOrcadFeature('orchestration', [
         ...params,
         kind: 'receive',
         scope: proof.scope,
-        sessionId: proof.sessionId
+        sessionId: proof.sessionId,
+        acceptedAt: proof.acceptedAt
       })
     }
   }),
@@ -94,6 +102,7 @@ export const WORKER_REPORT_METHODS = requiringOrcadFeature('orchestration', [
       return ctx.runtime.workerReports(ctx.runtime.getOrchestrationDb(), {
         ...params,
         kind: 'resolve',
+        ownerDecision: proof.ownerDecision,
         scope: proof.scope
       })
     }

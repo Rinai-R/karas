@@ -13,6 +13,10 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
 
+/** A standalone owner alert belongs to no session. Unlike ordinary owner Items, even a teammate
+ *  asking for everyone's Items or naming one directly must never receive it. */
+export const OWNER_ALERT_CHAT_ID = 'owner:worker-reports'
+
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
 export type BotItemBotActor = Extract<BotItemActor, { kind: 'bot' }>
 
