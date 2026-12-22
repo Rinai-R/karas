@@ -60,15 +60,20 @@ describe('paired Topic mail', () => {
       reason: 'unreachable',
       retryable: true
     })
+    const mailbox = `karas_session_id:${session}`
+    const received = rig.server.db.getAllMessages(mailbox)
     expect(rig.server.db.getUnreadMessages(`karas_session_id:${session}`)).toMatchObject([
       { body: expect.stringContaining('Run the build') }
     ])
     expect(topics.getTopic(topicId)?.wakesSpent).toBe(0)
-    expect(await retryTopicWake(topics, target, deliver)).toEqual({
+    const reopened = new TopicStore(rig.computer.db.db)
+    expect(await retryTopicWake(reopened, target, deliver)).toEqual({
       participantId: 'Builder',
       woken: true
     })
     expect(rig.server.db.getUnreadMessages(`karas_session_id:${session}`)).toHaveLength(1)
+    expect(rig.server.db.getAllMessages(mailbox)).toEqual(received)
+    expect(received).toHaveLength(1)
     expect(topics.getTopic(topicId)?.wakesSpent).toBe(1)
     expect(topics.getMember(topicId, target.participantId)?.lastNotifiedSeq).toBe(event.seq)
   })

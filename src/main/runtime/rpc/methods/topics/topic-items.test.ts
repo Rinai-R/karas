@@ -4,6 +4,8 @@ import { BotItemsStore } from '../../../../bots/bot-items-store'
 import Database from '../../../../sqlite/sync-database'
 import { TopicStore } from '../../../../topics/topic-store'
 import { CREATE_TOPIC_TABLES_SQL } from '../../../orchestration/db/schema/create-topic-tables-sql'
+import type { RpcContext } from '../../core'
+import { TOPIC_RPC_METHODS } from './topic-methods'
 import {
   getTopicItem,
   linkTopicItem,
@@ -52,20 +54,46 @@ function fixture() {
       'kind' | 'digest' | 'resolvesSeq' | 'artifacts' | 'clientMessageId'
     >
   ) => topics.postEvent({ topicId, body: 'Private discussion', ...fields }, author).event
-  const otherItem = (ownerBotId = bot.id) =>
+  const otherItem = (ownerBotId = bot.id, madeBy?: { botId: string; chatId: string }) =>
     items.add(
       {
         ownerBotId,
         chatId: 'side',
         source: { kind: 'chat', title: null },
         title: 'Another task',
+        madeBy,
         status: 'working',
         links: []
       },
       { kind: 'bot', botId: ownerBotId, chatId: 'side' }
     ).uid
   const comments = (uid: string) => items.events(uid, 0, 100).filter((e) => e.kind === 'commented')
-  return { db, topics, topicId, items, remote, runtime, create, link, post, otherItem, comments }
+  const archive = async () => {
+    const method = TOPIC_RPC_METHODS.find((entry) => entry.name === 'topic.archive')!
+    const runtimeWithTopics = {
+      ...runtime,
+      getOrchestrationDb: () => ({ db }),
+      getTopicStore: () => topics,
+      verifyOrchestrationCompatibilityCaller: () => null
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercise the desktop archive handler with its Topic and Item stores only.
+    const ctx = { runtime: runtimeWithTopics, caller: { kind: 'desktop' } } as unknown as RpcContext
+    return method.handler({ topicId }, ctx)
+  }
+  return {
+    db,
+    topics,
+    topicId,
+    items,
+    remote,
+    runtime,
+    create,
+    link,
+    post,
+    otherItem,
+    comments,
+    archive
+  }
 }
 
 describe('Topic Item links', () => {
@@ -88,6 +116,112 @@ describe('Topic Item links', () => {
       ...first.item,
       status: 'working'
     })
+  })
+
+  it('recovers the committed Item across a failed read and a reopened Topic store', async () => {
+    const f = fixture()
+    vi.spyOn(f.remote, 'add').mockImplementationOnce(async (...args) => {
+      const made = f.items.add(...args)
+      vi.spyOn(f.remote, 'get').mockRejectedValueOnce(new Error('Read failed'))
+      return made
+    })
+    await expect(f.create()).rejects.toThrow('Read failed')
+    const recovered = await linkTopicItem(f.runtime, new TopicStore(f.db), {
+      topicId: f.topicId,
+      action: 'create'
+    })
+    expect(recovered.item?.number).toBe(1)
+    expect(f.items.newestNumber()).toBe(1)
+    expect(recovered.topic.itemUid).toBe(f.items.byNumber(1)?.uid)
+  })
+
+  it('finishes an in-flight creation before archiving', async () => {
+    const f = fixture()
+    const started = Promise.withResolvers<void>()
+    const finish = Promise.withResolvers<void>()
+    vi.spyOn(f.remote, 'add').mockImplementationOnce(async (...args) => {
+      started.resolve()
+      await finish.promise
+      return f.items.add(...args)
+    })
+    const creating = f.create()
+    await started.promise
+    const closing = f.archive()
+    finish.resolve()
+    const [created, closed] = await Promise.all([creating, closing])
+    expect(closed.topic).toMatchObject({ status: 'archived', itemUid: created.item!.uid })
+    expect(f.items.newestNumber()).toBe(1)
+  })
+
+  it('prevents a maker from leaking progress across a reassignment but permits deliberate comments', async () => {
+    const f = fixture()
+    const uid = f.otherItem('other', { botId: actor.botId, chatId: actor.chatId })
+    const move = (botId: string) =>
+      f.items.reassign(
+        uid,
+        {
+          kind: 'bot',
+          botId,
+          name: botId,
+          chatId: `${botId}-home`,
+          source: { kind: 'home', title: null }
+        },
+        { kind: 'owner' }
+      )
+    move(bot.id)
+    await f.link(uid)
+    const event = f.post({ kind: 'artifact', digest: 'Build', artifacts: ['private/build.zip'] })
+    vi.spyOn(f.remote, 'comment').mockImplementationOnce(async (...args) => {
+      move('other')
+      return f.items.comment(...args)
+    })
+    await expect(syncTopicItem(f.runtime, f.topics, event)).rejects.toMatchObject({
+      code: 'not_owner'
+    })
+    f.items.comment(uid, 'Direct comment', actor)
+    expect(f.comments(uid).map(({ data }) => data.text)).toEqual(['Direct comment'])
+  })
+
+  it('a standalone decision drains earlier progress without recording itself', async () => {
+    const f = fixture()
+    const uid = (await f.create()).item!.uid
+    const event = f.post({ kind: 'artifact', digest: 'Saved artifact' })
+    vi.spyOn(f.remote, 'comment').mockRejectedValueOnce(new Error('Offline'))
+    await expect(syncTopicItem(f.runtime, f.topics, event)).rejects.toThrow('Offline')
+    await syncTopicItem(f.runtime, f.topics, f.post({ kind: 'decision', digest: 'Unrelated' }))
+    expect(f.comments(uid).map(({ data }) => data.text)).toEqual([
+      expect.stringContaining('Saved artifact')
+    ])
+  })
+
+  it('leaves the Topic recoverable while delivery fails and drains on archive retry', async () => {
+    const f = fixture()
+    const uid = (await f.create()).item!.uid
+    const event = f.post({ kind: 'artifact', digest: 'Publish', clientMessageId: 'release' })
+    vi.spyOn(f.remote, 'comment')
+      .mockRejectedValueOnce(new Error('Offline'))
+      .mockRejectedValueOnce(new Error('Offline'))
+    await expect(syncTopicItem(f.runtime, f.topics, event)).rejects.toThrow('Offline')
+    await expect(f.archive()).rejects.toThrow()
+    expect(f.topics.getTopic(f.topicId)?.status).toBe('active')
+    expect((await f.archive()).topic.status).toBe('archived')
+    expect(f.comments(uid).map(({ data }) => data.text)).toEqual([
+      expect.stringContaining('Publish')
+    ])
+  })
+
+  it('does not carry pending progress across unlink and relink of the very same Item', async () => {
+    const f = fixture()
+    const uid = (await f.create()).item!.uid
+    const event = f.post({ kind: 'artifact', digest: 'Withdrawn' })
+    vi.spyOn(f.remote, 'comment').mockRejectedValueOnce(new Error('Offline'))
+    await expect(syncTopicItem(f.runtime, f.topics, event)).rejects.toThrow('Offline')
+    await linkTopicItem(f.runtime, f.topics, { topicId: f.topicId, action: 'unlink' })
+    await f.link(uid)
+    await syncTopicItem(f.runtime, f.topics, f.post({ kind: 'artifact', digest: 'Current' }))
+    expect(f.comments(uid).map(({ data }) => data.text)).toEqual([
+      expect.stringContaining('Current')
+    ])
   })
 
   it('never exposes another bot’s Item or sends progress to it after reassignment', async () => {
