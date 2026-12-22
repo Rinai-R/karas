@@ -10,13 +10,13 @@ import {
   Search,
   X
 } from 'lucide-react-native'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AppState, FlatList, Text, TextInput, View } from 'react-native'
-import { BOT_WORK_KINDS } from '../../../../src/shared/bots/bot-change-scope'
+import { useCallback, useMemo, useState } from 'react'
+import { FlatList, Text, TextInput, View } from 'react-native'
 import { CHAT_TREE_CAPS } from '../../../../src/shared/bots/bot-chat-tree'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { TopicSummary } from '../../../../src/shared/topics/topic-schema'
+import { MobileTopicChat } from './MobileTopicChat'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { startHostBotRefresh } from '../../bots/host-bot-refresh'
 import { useNeedsYouAnswer } from '../../bots/items/MobileBotNeedsYouAnswers'
 import {
   CoordinatorApprovalStream,
@@ -32,7 +32,7 @@ import {
   workerStatusLabel
 } from '../../bots/MobileBotWorkspaceWorker'
 import { botPlaceClient } from '../../bots/use-open-bot-home'
-import { usePhoneBotChatTree } from '../../bots/use-phone-bot-chat-tree'
+import { useWorkspaceChatTree } from './use-workspace-chat-tree'
 import { MotionPressable } from '../../components/MotionPressable'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { AutoHeight } from '../../components/motion/AutoHeight'
@@ -79,6 +79,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
   const [search, setSearch] = useState<string | null>(null)
   const [status, setStatus] = useState<Filter | null>(null)
   const [topicKey, setTopicKey] = useState<string | null>(null)
+  const [openTopic, setOpenTopic] = useState<TopicSummary | null>(null)
   const [expanded, setExpanded] = useState(false)
   const { message, action, showToast } = useTransientToast()
   useNeedsYouAnswersOwner(focused, showToast)
@@ -97,29 +98,7 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
     connState: showing ? 'connected' : 'disconnected',
     hostId: local ? pairedHostId : undefined
   })
-  const [reads, setReads] = useState(0)
-  const tree = usePhoneBotChatTree({ client, botId: bot.id, showing, reads })
-  useEffect(() => {
-    if (!showing || !client) {
-      return
-    }
-    // The tree already reads on mount and on focus. Subscribe only for subsequent changes.
-    let initial = true
-    const stop = startHostBotRefresh({
-      client,
-      appState: AppState,
-      interest: () => ({ botId: bot.id, kinds: BOT_WORK_KINDS }),
-      eventsFromThisHost: local,
-      listed: () => true,
-      refresh: () => {
-        if (!initial) {
-          setReads((value) => value + 1)
-        }
-      }
-    })
-    initial = false
-    return stop
-  }, [showing, client, local, bot.id])
+  const tree = useWorkspaceChatTree(client, bot.id, showing, local)
   const openWorker = useOpenWorkspaceWorker({
     client,
     pairedHostId,
@@ -208,6 +187,22 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
     }
   }
   const stale = !showing || tree.refreshFailed
+  const topicClient = showing && (local || paired?.carriesRpcEnvelope?.() !== false) ? client : null
+  if (openTopic) {
+    return (
+      <HostStatusGatesContext.Provider value={gates}>
+        <MobileTopicChat
+          key={openTopic.id}
+          client={topicClient}
+          owner={row}
+          summary={openTopic}
+          rows={data.bots.rows}
+          workers={rows}
+          onBack={() => setOpenTopic(null)}
+        />
+      </HostStatusGatesContext.Provider>
+    )
+  }
   return (
     <HostStatusGatesContext.Provider value={gates}>
       <View style={styles.screen}>
@@ -285,6 +280,9 @@ function WorkspaceContents({ data, row, onBack, onOpenBot }: WorkspaceProps) {
               counts={counts}
               labels={labels}
               matchingTopics={matchingTopics}
+              client={topicClient}
+              ownerBotId={bot.id}
+              onOpenTopic={setOpenTopic}
               onOpenBot={onOpenBot}
               query={query}
               visibleCount={visibleCount}

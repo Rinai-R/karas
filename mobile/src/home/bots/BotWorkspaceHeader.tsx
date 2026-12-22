@@ -3,6 +3,7 @@ import { MessageSquare, SlidersHorizontal, X } from 'lucide-react-native'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { workspaceStylesSheet as stylesSheet } from './bot-workspace-styles'
 import type { WorkspaceTopic } from './bot-workspace-rows'
+import { WorkspaceTopics, type WorkspaceTopicsProps } from './WorkspaceTopics'
 import type { HomeBotRow } from './home-bot-rows'
 import type { usePhoneBotChatTree } from '../../bots/use-phone-bot-chat-tree'
 import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
@@ -24,6 +25,9 @@ export function BotWorkspaceHeader({
   counts,
   labels,
   matchingTopics,
+  client,
+  ownerBotId,
+  onOpenTopic,
   onOpenBot,
   query,
   visibleCount,
@@ -35,25 +39,26 @@ export function BotWorkspaceHeader({
   hostLabel,
   tree,
   empty
-}: WorkspaceProps & {
-  searching: boolean
-  totals: Filter[]
-  status: Filter | null
-  setStatus: (value: Filter | null) => void
-  counts: Record<Filter, number>
-  labels: Record<Filter, string>
-  matchingTopics: WorkspaceTopic[]
-  query: string
-  visibleCount: number
-  filterTitle: string
-  onFilter: () => void
-  filterLabel: string
-  clear: () => void
-  connected: boolean
-  hostLabel: string
-  tree: ReturnType<typeof usePhoneBotChatTree>
-  empty: boolean
-}) {
+}: WorkspaceProps &
+  WorkspaceTopicsProps & {
+    searching: boolean
+    totals: Filter[]
+    status: Filter | null
+    setStatus: (value: Filter | null) => void
+    counts: Record<Filter, number>
+    labels: Record<Filter, string>
+    matchingTopics: WorkspaceTopic[]
+    query: string
+    visibleCount: number
+    filterTitle: string
+    onFilter: () => void
+    filterLabel: string
+    clear: () => void
+    connected: boolean
+    hostLabel: string
+    tree: ReturnType<typeof usePhoneBotChatTree>
+    empty: boolean
+  }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -95,27 +100,23 @@ export function BotWorkspaceHeader({
           </View>
         </>
       ) : null}
-      <View style={styles.section}>
-        <Text accessibilityRole="header" style={styles.heading}>
-          {t('bots.workspace.topics', 'Topics')}
-        </Text>
-        <Text style={styles.secondary}>{matchingTopics.length}</Text>
-      </View>
-      <AutoHeight>
-        {matchingTopics.length ? (
-          <View style={styles.topics}>
-            {matchingTopics.map((entry, index) => (
-              <TopicRow key={entry.key} topic={entry} divider={index > 0} onOpen={onOpenBot} />
-            ))}
-          </View>
-        ) : (
-          <Text style={styles.secondary}>
-            {query
-              ? t('bots.workspace.noTopicsMatch', 'No matching topics.')
-              : t('bots.workspace.noTopics', 'No topics yet.')}
-          </Text>
-        )}
-      </AutoHeight>
+      <WorkspaceTopics
+        client={client}
+        ownerBotId={ownerBotId}
+        onOpenTopic={onOpenTopic}
+        groupCount={matchingTopics.length}
+        query={query}
+      >
+        <AutoHeight>
+          {matchingTopics.length ? (
+            <View style={styles.topics}>
+              {matchingTopics.map((entry, index) => (
+                <TopicRow key={entry.key} topic={entry} divider={index > 0} onOpen={onOpenBot} />
+              ))}
+            </View>
+          ) : null}
+        </AutoHeight>
+      </WorkspaceTopics>
       <View style={[styles.section, styles.workerHeading]}>
         <Text accessibilityRole="header" style={styles.heading}>
           {t('bots.workspace.workers', 'Workers')}
