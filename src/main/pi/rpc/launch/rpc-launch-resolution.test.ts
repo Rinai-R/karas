@@ -5,6 +5,9 @@ import { resolveSpawn } from '@karas/process-host/spawn-resolution'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { botOwnSkillFolders } from '../../../bots/bot-own-skills'
+import { newBotRecord } from '../../../bots/bot-new-record'
+import { preparePrivateLaunch, privateLaunchMatches } from '../../../bots/knowledge/private-launch'
+import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { createNativeChatVisualsDelivery } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import {
@@ -41,7 +44,8 @@ async function writeSkill(folder: string, name: string): Promise<void> {
 async function botChatLaunch(
   readOnly: ReadOnlySessionMode | null,
   overrides: Partial<StructuredAgentLaunchSources> = {},
-  command = join(root, 'bin', 'pi')
+  command = join(root, 'bin', 'pi'),
+  version: string | null = '1.8.0'
 ) {
   const home = join(root, 'bot-home')
   await writeSkill(join(home, 'skills'), 'mac-control')
@@ -92,8 +96,8 @@ async function botChatLaunch(
     sources,
     piRpcLaunchPart({
       resolveCommand: () => command,
-      probeVersion: async () => ({ version: '1.8.0' }),
-      ensureBackgroundWorkBridge: async () => null,
+      probeVersion: async () => ({ version }),
+      ensureBackgroundWorkBridge: async () => ({ extension: 'background.ts', directory: root }),
       dataDirectory: join(root, 'data')
     })
   )
