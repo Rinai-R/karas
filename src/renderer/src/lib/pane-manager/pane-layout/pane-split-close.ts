@@ -21,6 +21,7 @@ import {
 import { reattachWebglIfNeeded } from '../terminal-rendering/pane-webgl-reattach'
 import { toPublicPane } from '../pane-public-view'
 import { findClosedPaneSuccessor } from './pane-close-focus-successor'
+import { revealPaneSplit } from './pane-split-motion'
 import { releaseTerminalScrollIntentKey } from '../terminal-scroll/terminal-scroll-intent-key-store'
 
 type MovedPaneSplitState = {
@@ -84,7 +85,14 @@ export function splitManagedPane(args: SplitManagedPaneArgs): ManagedPane | null
     // Reparenting the source pane drops its focus; give the user's keyboard back.
     focusedBefore.focus({ preventScroll: true })
   }
+  // Fit the reparented pane with its final cell metrics, not the temporary DOM renderer's.
+  for (const { pane, hadWebgl, scrollState } of movedPaneStates) {
+    if (hadWebgl && scrollState.bufferType !== 'alternate' && !pane.webglAttachmentDeferred) {
+      reattachWebglIfNeeded(pane)
+    }
+  }
   openSplitPane(args, newPane, existing.leafId, activate)
+  revealPaneSplit(existing.container, newPane.container, divider)
 
   for (const movedPaneState of movedPaneStates) {
     scheduleSplitScrollRestore(

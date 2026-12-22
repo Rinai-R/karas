@@ -1,7 +1,14 @@
 // Main writes and starts splits under the window's pane id; the window draws the pane from main's frame and attaches to its terminal.
 import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
+import type { Terminal } from '@xterm/xterm'
+import {
+  readTerminalFitMetrics,
+  readTerminalStableCellSize
+} from '@/lib/pane-manager/terminal-fit/read-terminal-stable-cell-size'
+import { terminalGridSizeForBox } from '@/lib/pane-manager/terminal-fit/terminal-grid-size-for-box'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
+import { requestPaneSplitMotion } from '@/lib/pane-manager/pane-layout/pane-split-motion'
 import { refusalActsAsToday } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -14,6 +21,7 @@ export type SplitInMainRequest = {
   worktreeId: string
   tabId: string
   sourceLeafId: string
+  sourceContainer?: HTMLElement
   direction: 'vertical' | 'horizontal'
   /** A promise is awaited before asking main; a known cwd or `inheritCwd` asks at once. */
   cwd?: string | Promise<string>
@@ -74,6 +82,9 @@ function sendPaneSplit(
 ): void {
   const { worktreeId, tabId, sourceLeafId, direction, telemetry } = request
   const newLeafId = mintStablePaneId()
+  if (request.sourceContainer) {
+    requestPaneSplitMotion(request.sourceContainer, direction, newLeafId)
+  }
   const forgetFocus = request.keepSourceFocused
     ? expectPaneToMountUnfocused(tabId, newLeafId)
     : () => {}
@@ -107,11 +118,30 @@ function sendPaneSplit(
   )
 }
 
-/** A first size for the new pane: its share of the source pane's grid, until it is laid out. */
+/** Halve the pane before subtracting its fixed header, padding and scrollbar to avoid a second grid on attachment. */
 export function splitPaneFirstSize(
-  source: { cols: number; rows: number },
+  source: Terminal,
   direction: 'vertical' | 'horizontal'
 ): { cols: number; rows: number } {
+  const host = source.element?.parentElement
+  const pane = host?.parentElement
+  const cell = readTerminalStableCellSize(source)
+  if (source.element && host && pane && cell) {
+    const box = pane.getBoundingClientRect()
+    const terminal = host.getBoundingClientRect()
+    const divider =
+      Number.parseFloat(
+        getComputedStyle(pane).getPropertyValue('--karas-terminal-divider-thickness')
+      ) || 1
+    const width = terminal.width - (direction === 'vertical' ? (box.width + divider) / 2 : 0)
+    const height = terminal.height - (direction === 'horizontal' ? (box.height + divider) / 2 : 0)
+    if (width > 0 && height > 0) {
+      return terminalGridSizeForBox(
+        { width, height },
+        readTerminalFitMetrics(source, cell, getComputedStyle(source.element))
+      )
+    }
+  }
   return direction === 'vertical'
     ? { cols: Math.max(1, Math.floor(source.cols / 2)), rows: source.rows }
     : { cols: source.cols, rows: Math.max(1, Math.floor(source.rows / 2)) }

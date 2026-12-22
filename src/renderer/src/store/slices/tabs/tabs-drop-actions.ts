@@ -4,6 +4,7 @@ import type {
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import { expectGroupSplit } from '@/runtime/workspace-layout/intents/group-split-motion'
 import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import {
   buildSplitNode,
@@ -72,6 +73,7 @@ export function createTabsDropActions(
 
         if (target.splitDirection) {
           const newGroupId = createBrowserUuid()
+          expectGroupSplit(worktreeId, { groupId: newGroupId })
           const newGroup: TabGroup = {
             id: newGroupId,
             worktreeId,

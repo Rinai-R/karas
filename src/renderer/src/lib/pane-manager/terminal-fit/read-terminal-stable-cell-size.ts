@@ -1,6 +1,25 @@
 import type { Terminal } from '@xterm/xterm'
+import type { TerminalFitMetrics } from './terminal-grid-size-for-box'
 
 type CellSizeSource = Pick<Terminal, 'dimensions' | 'element'>
+
+export function readTerminalFitMetrics(
+  terminal: Terminal,
+  cell: TerminalFitMetrics['cell'],
+  style: CSSStyleDeclaration
+): TerminalFitMetrics {
+  return {
+    cell,
+    padding: {
+      top: Number.parseInt(style.paddingTop, 10) || 0,
+      right: Number.parseInt(style.paddingRight, 10) || 0,
+      bottom: Number.parseInt(style.paddingBottom, 10) || 0,
+      left: Number.parseInt(style.paddingLeft, 10) || 0
+    },
+    scrollback: terminal.options.scrollback,
+    scrollbar: terminal.options.scrollbar
+  }
+}
 
 // xterm rounds css.canvas to the nearest pixel; the epsilon absorbs float error.
 const CSS_CANVAS_ROUNDING_SLACK = 0.5 + 1e-6

@@ -21,6 +21,7 @@ import {
   sendEmptyGroupCreated
 } from '@/runtime/workspace-layout/commands/empty-group-layout-owner'
 import { isDesktopActiveTrackedBrowserPage } from '../browser/hosts/browser-host-state'
+import { expectGroupSplit } from '@/runtime/workspace-layout/intents/group-split-motion'
 
 type SplitGroupState = Pick<
   TabsSlice,
@@ -53,6 +54,7 @@ export function splitGroupEntries(
   newGroup: TabGroup
 ): { groups: TabGroup[]; layout: TabGroupLayoutNode; activeGroupId: string | null } {
   const { sourceGroupId, splitDirection } = target
+  expectGroupSplit(worktreeId, { groupId: newGroup.id })
   const currentLayout =
     state.layoutByWorktree[worktreeId] ?? ({ type: 'leaf', groupId: sourceGroupId } as const)
   const replacement = buildSplitNode(
