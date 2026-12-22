@@ -55,7 +55,10 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
     if (!db) {
       return
     }
-    const processIncarnation = this.getTerminalProcessIncarnation(handle)
+    const { exited } = options
+    const processIncarnation = exited?.incarnationId
+      ? `${exited.ptyId}:${exited.incarnationId}`
+      : this.getTerminalProcessIncarnation(handle)
     const fail = (): void =>
       this.observeWorkerTerminalExit(
         db,
@@ -66,7 +69,6 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         lastOutput,
         options.processDeathCertified === true
       )
-    const { exited } = options
     // Without an incarnation (an older relay) the exited process cannot be told apart: fail as before.
     if (exited?.incarnationId) {
       const exitedProcess = `${exited.ptyId}:${exited.incarnationId}`

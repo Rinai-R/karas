@@ -128,31 +128,52 @@ export function beginWorkerStop(
   }
 }
 
-export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): WorkerDispatchRow {
+function markStopped(db: OrchestrationDb, dispatch: DispatchContextRow, worker: WorkerDispatchRow) {
+  const dispatchId = dispatch.id
+  transitionLifecycleWithDb(db.db, {
+    entity: 'worker',
+    id: dispatchId,
+    from: worker.state,
+    to: 'stopped',
+    projection: {
+      stage: 'process_stopped',
+      last_error: null,
+      updated_at: new Date().toISOString()
+    }
+  })
+  if (['pending', 'dispatched'].includes(dispatch.status)) {
+    transitionLifecycleWithDb(db.db, {
+      entity: 'dispatch',
+      id: dispatchId,
+      from: dispatch.status,
+      to: 'failed',
+      projection: {
+        completed_at: dispatch.completed_at ?? new Date().toISOString(),
+        last_failure: 'stopped'
+      }
+    })
+  }
+  reconcileTaskAfterDispatchInterruption(db, dispatch.task_id, dispatchId)
+}
+
+export function settleWorkerStop(
+  this: OrchestrationDb,
+  dispatchId: string,
+  confirmedExit?: { processIncarnation: string }
+): WorkerDispatchRow {
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const worker = this.getWorkerDispatch(dispatchId)
     const dispatch = this.getDispatchContextById(dispatchId)
-    if (!worker || !dispatch || worker.state !== 'stopping') {
+    if (
+      !worker ||
+      !dispatch ||
+      (confirmedExit && confirmedExit.processIncarnation !== dispatch.process_incarnation) ||
+      (worker.state !== 'stopping' && !(confirmedExit && worker.state === 'stop_unknown'))
+    ) {
       throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
     }
-    transitionLifecycleWithDb(this.db, {
-      entity: 'worker',
-      id: dispatchId,
-      from: 'stopping',
-      to: 'stopped',
-      projection: { stage: 'process_stopped', updated_at: new Date().toISOString() }
-    })
-    if (['pending', 'dispatched'].includes(dispatch.status)) {
-      transitionLifecycleWithDb(this.db, {
-        entity: 'dispatch',
-        id: dispatchId,
-        from: dispatch.status,
-        to: 'failed',
-        projection: { completed_at: new Date().toISOString(), last_failure: 'stopped' }
-      })
-    }
-    reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
+    markStopped(this, dispatch, worker)
     // Move helper mail received while the creator was stopping.
     this.closeQuestionsForDispatch(dispatchId)
     // Mail it never read stays for the next send, as a report would keep it.
@@ -191,30 +212,7 @@ export function reconcileFederatedWorkerStop(
         `Federated Dispatch ${dispatchId} cannot reconcile stop from ${worker.state}.`
       )
     }
-    transitionLifecycleWithDb(this.db, {
-      entity: 'worker',
-      id: dispatchId,
-      from: worker.state,
-      to: 'stopped',
-      projection: {
-        stage: 'process_stopped',
-        last_error: null,
-        updated_at: new Date().toISOString()
-      }
-    })
-    if (['pending', 'dispatched'].includes(dispatch.status)) {
-      transitionLifecycleWithDb(this.db, {
-        entity: 'dispatch',
-        id: dispatchId,
-        from: dispatch.status,
-        to: 'failed',
-        projection: {
-          completed_at: dispatch.completed_at ?? new Date().toISOString(),
-          last_failure: 'stopped'
-        }
-      })
-    }
-    reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
+    markStopped(this, dispatch, worker)
     this.closeQuestionsForDispatch(dispatchId)
     commitLifecycleWriteTransaction(this.db, transaction)
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow

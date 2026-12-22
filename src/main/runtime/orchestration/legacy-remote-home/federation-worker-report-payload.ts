@@ -20,6 +20,7 @@ export function parseFederatedWorkerReportPayload(payload: string | null): {
   }
   const report = parsed as Record<string, unknown>
   if (
+    '_orcaLifecycleRejection' in report ||
     typeof report.taskId !== 'string' ||
     typeof report.dispatchId !== 'string' ||
     (report.outcome !== 'succeeded' && report.outcome !== 'failed')
