@@ -1,6 +1,7 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { TRIGGER_REPEATS_NOTE } from './automation-trigger-hints'
+import { TRIGGER_SPECS } from '../automations/trigger-specs'
 
 const THREAD_RESULTS_NOTE =
   '--results-to thread requires --runs-in new. Only Slack, GitHub or Linear events can start these automations. They cannot have a schedule.'
@@ -176,6 +177,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'karas automations edit 2f9e... --agent bot'
     ]
   },
+  ...TRIGGER_SPECS,
   {
     path: ['automations', 'trigger-options'],
     summary: 'List the events a bot automation can start on',

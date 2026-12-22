@@ -57,18 +57,15 @@ export function createAutomationsPageNavigation({
     setSelectedAutomationRunPageId(null)
     setRunNotFound(null)
   }
-  const showList = (): void => {
+  const showTab = (tab: 'automations' | 'runs' | 'triggers'): void => {
     leaveRun()
-    setPageView('automations')
+    setPageView(tab)
     setIsDetailOpen(false)
     setActivePaneTab('overview')
   }
-  const showRuns = (): void => {
-    leaveRun()
-    setPageView('runs')
-    setIsDetailOpen(false)
-    setActivePaneTab('overview')
-  }
+  const showList = (): void => showTab('automations')
+  const showRuns = (): void => showTab('runs')
+  const showTriggers = (): void => showTab('triggers')
   /** The selected automation's detail, or its run history page. */
   const showSelectedAutomation = (paneTab: 'overview' | 'runs' = 'overview'): void => {
     leaveRun()
@@ -136,6 +133,7 @@ export function createAutomationsPageNavigation({
   return {
     showList,
     showRuns,
+    showTriggers,
     showSelectedAutomation,
     openSelectedAutomationRun,
     returnFromRun,

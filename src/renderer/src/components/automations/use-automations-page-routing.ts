@@ -105,33 +105,35 @@ export function useAutomationsPageRouting(
     Boolean(store.pendingAutomationRunNavigation) ||
     isLoading ||
     (local.selectedExternalKey !== null && list.scopedExternal.loading)
-  const location: AutomationsPageLocation | null = isResolving
-    ? null
-    : runNotFound
-      ? automationsPageNotFoundLocation(runNotFound)
-      : pageView === 'runs'
-        ? { page: 'runs' }
-        : pageView === 'run'
-          ? selected && selectedAutomationRunPage
-            ? {
-                page: 'run',
-                automationId: selected.id,
-                runId: selectedAutomationRunPage.id,
-                hostId: selectedHostId,
-                origin: runPageOrigin
-              }
-            : null
-          : isDetailOpen && selectedExternal
-            ? { page: 'external', externalKey: selectedExternal.key }
-            : isDetailOpen && selected
+  // Triggers is local to this page and has no persisted history location.
+  const location: AutomationsPageLocation | null =
+    isResolving || pageView === 'triggers'
+      ? null
+      : runNotFound
+        ? automationsPageNotFoundLocation(runNotFound)
+        : pageView === 'runs'
+          ? { page: 'runs' }
+          : pageView === 'run'
+            ? selected && selectedAutomationRunPage
               ? {
-                  page: activePaneTab === 'runs' ? 'automationRuns' : 'detail',
+                  page: 'run',
                   automationId: selected.id,
-                  hostId: selectedHostId
+                  runId: selectedAutomationRunPage.id,
+                  hostId: selectedHostId,
+                  origin: runPageOrigin
                 }
-              : isDetailOpen
-                ? null
-                : { page: 'list' }
+              : null
+            : isDetailOpen && selectedExternal
+              ? { page: 'external', externalKey: selectedExternal.key }
+              : isDetailOpen && selected
+                ? {
+                    page: activePaneTab === 'runs' ? 'automationRuns' : 'detail',
+                    automationId: selected.id,
+                    hostId: selectedHostId
+                  }
+                : isDetailOpen
+                  ? null
+                  : { page: 'list' }
   useAutomationsPageHistory({ location, navigation })
 
   const focusTarget: AutomationsPageFocusTarget | null = runNotFound
@@ -172,7 +174,12 @@ export function useAutomationsPageRouting(
                 )
               }
             : { key: location.page, page: location.page, parents: [], returnSelector: null }
-  useAutomationsPageFocus(focusTarget, mainRef)
+  useAutomationsPageFocus(
+    pageView === 'triggers'
+      ? { key: 'triggers', page: 'triggers', parents: [], returnSelector: null }
+      : focusTarget,
+    mainRef
+  )
 
   return { isRunNowPending }
 }
