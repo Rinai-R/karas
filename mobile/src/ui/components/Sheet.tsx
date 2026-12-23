@@ -378,7 +378,9 @@ export function Sheet(props: SheetProps): React.JSX.Element | null {
                   keyboardShouldPersistTaps="handled"
                   onScroll={scrollHandler}
                   scrollEventThrottle={16}
-                  contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, keyboardInset) }}
+                  contentContainerStyle={{
+                    paddingBottom: Math.max(insets.bottom + space[2], keyboardInset, space[10])
+                  }}
                 >
                   {children}
                 </Animated.ScrollView>

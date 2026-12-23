@@ -9,6 +9,7 @@ let state: ConnectionState
 const dismissTo = vi.fn()
 const dismissKeyboard = vi.fn()
 vi.mock('expo-router', () => ({ useRouter: () => ({ dismissTo }) }))
+vi.mock('react-native-gesture-handler', () => ({ GestureHandlerRootView: 'GestureRoot' }))
 vi.mock('react-native', () => ({
   Keyboard: { dismiss: () => dismissKeyboard() },
   StyleSheet: { create: Object, absoluteFill: {} },

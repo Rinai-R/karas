@@ -14,21 +14,24 @@ const PAGE_FADE = { duration: 200, easing: Easing.out(Easing.quad) }
 
 export function HomeTabPane(props: {
   visible: boolean
+  direction: number
   spinnerActive: boolean
   children: ReactNode
 }) {
   const reduced = useReduceMotion()
   const opacity = useSharedValue(0)
-  const { visible } = props
+  const { visible, direction } = props
   useEffect(() => {
     opacity.set(reduced ? Number(visible) : withTiming(Number(visible), PAGE_FADE))
   }, [opacity, reduced, visible])
   const motion = useAnimatedStyle(
     () => ({
       opacity: opacity.get(),
-      transform: [{ translateY: reduced ? 0 : (1 - opacity.get()) * 5 }]
+      transform: [
+        { translateX: reduced ? 0 : (1 - opacity.get()) * direction * (visible ? 18 : -18) }
+      ]
     }),
-    [opacity, reduced]
+    [opacity, reduced, direction, visible]
   )
   return (
     <Animated.View

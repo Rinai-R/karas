@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { actionHighlight, themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type SheetPrimaryButtonProps = {
@@ -33,14 +33,14 @@ export function SheetPrimaryButton({
 }: SheetPrimaryButtonProps) {
   const colors = useMobileColors()
   const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
-  const foreground = tone === 'merge' ? colors.onMergeGreen : colors.bgBase
+  const foreground = tone === 'merge' ? colors.onMergeGreen : colors.onActionFill
   return (
     <MobilePendingButton
       label={label}
       icon={Icon ? <Icon size={17} color={foreground} strokeWidth={2.2} /> : undefined}
       style={[
         sheetPrimaryButtonStyles.button,
-        tone === 'merge' && sheetPrimaryButtonStyles.merge,
+        tone === 'merge' ? sheetPrimaryButtonStyles.merge : actionHighlight,
         size === 'compact' && sheetPrimaryButtonStyles.compact
       ]}
       labelStyle={[
@@ -52,7 +52,7 @@ export function SheetPrimaryButton({
       pending={busy}
       disabled={disabled}
       onPress={onPress}
-      hitSlop={size === 'compact' ? 8 : undefined}
+      numberOfLines={0}
       testID={testID}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
@@ -62,18 +62,20 @@ export function SheetPrimaryButton({
 
 export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors) => ({
   button: {
-    height: 48,
-    borderRadius: radii.pill,
-    backgroundColor: colors.textPrimary,
+    minHeight: 48,
+    minWidth: 44,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.surface,
+    backgroundColor: colors.actionFill,
     flexDirection: 'row',
     gap: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.lg
   },
-  compact: { height: 32, paddingHorizontal: spacing.md },
+  compact: { minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radii.control },
   compactLabel: type.buttonCompact,
   merge: { backgroundColor: colors.mergeGreen },
   pressed: { opacity: feedback.pressedOpacity },
-  label: { ...type.button, color: colors.bgBase }
+  label: { ...type.button, color: colors.onActionFill, flexShrink: 1, textAlign: 'center' }
 }))

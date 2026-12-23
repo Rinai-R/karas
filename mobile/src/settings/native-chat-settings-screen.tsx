@@ -108,7 +108,8 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
               segments={nativeChatLineSpacingSegments(t)}
               selected={settings.lineSpacing}
               onSelect={(lineSpacing) => void updateNativeChatTextSettings({ lineSpacing })}
-              fill
+              largeTargets
+              scrollWhenCrowded
               testIDPrefix="chat-text-spacing-"
             />
           </StackedRow>

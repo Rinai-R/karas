@@ -190,6 +190,7 @@ export function ActionSheetContent({
               <ListRow
                 key={action.id ?? action.label}
                 title={action.label}
+                wrapTitle
                 subtitle={action.hint}
                 subtitleLines={action.hintLines}
                 accessibilityLabel={action.accessibilityLabel}
@@ -349,7 +350,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   titledGroup: { marginTop: spacing.lg },
   laterGroup: { marginTop: spacing.md },
-  // A ListRow's 48 pt and 15 pt title, centred: the row answers the sheet rather than naming a thing.
-  cancelRow: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
-  cancelLabel: { fontSize: 15, color: colors.textPrimary }
+  cancelRow: { minHeight: 50, padding: spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  cancelLabel: { fontSize: 15, color: colors.textSecondary, textAlign: 'center' }
 }))

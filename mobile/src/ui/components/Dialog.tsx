@@ -47,13 +47,13 @@ const sheet = uiStyleSheet(({ colors, elevation }) => ({
     // Paper's ring is a shadow outside the 280; the theme's ring is a border inside the width.
     width: ALERT_WIDTH + 2 * borderWidth.input,
     padding: ALERT_PADDING,
-    gap: space[5],
     borderRadius: radius.xl,
     backgroundColor: colors.popover,
     ...elevation.modal
   },
   body: { flexGrow: 0, flexShrink: 1 },
-  bodyContent: { gap: space[2] },
+  bodyContent: { gap: space[5] },
+  message: { gap: space[2] },
   centeredText: { textAlign: 'center' },
   // wrap-reverse stacks a pair that doesn't fit with the verb on top and Cancel under it.
   buttons: { flexDirection: 'row', flexWrap: 'wrap-reverse', gap: ALERT_BUTTON_GAP },
@@ -65,9 +65,10 @@ const sheet = uiStyleSheet(({ colors, elevation }) => ({
     justifyContent: 'center',
     paddingHorizontal: space[2],
     paddingVertical: space[2],
-    borderRadius: radius.full,
-    backgroundColor: colors.fill
-  }
+    borderRadius: radius.md
+  },
+  confirm: { backgroundColor: colors.primary },
+  danger: { backgroundColor: colors.dangerSubtle }
 }))
 
 // Keeps the dialog mounted through its exit; `shown` turns true a commit after mount (and once
@@ -239,7 +240,7 @@ function AlertDialogCard({
     { opacity: shown ? 1 : 0, scale: entered ? 1 : CARD_ENTER_SCALE },
     shown ? DIALOG_ENTER : DIALOG_EXIT
   )
-  // A long message under the largest text sizes scrolls; the buttons stay on the card.
+  // Let the actions scroll with the message when the text alone would exceed the viewport.
   const maxHeight = window.height - insets.top - insets.bottom - 2 * space[6]
   return (
     <DialogModal visible={visible} shown={shown} onCancel={onCancel}>
@@ -256,25 +257,26 @@ function AlertDialogCard({
             contentContainerStyle={styles.bodyContent}
             alwaysBounceVertical={false}
           >
-            <Text nativeID={titleId} weight="semibold" role="heading" style={styles.centeredText}>
-              {title}
-            </Text>
-            {message ? (
-              <Text variant="footnote" tone="mutedForeground" style={styles.centeredText}>
-                {message}
+            <View style={styles.message}>
+              <Text nativeID={titleId} weight="semibold" role="heading" style={styles.centeredText}>
+                {title}
               </Text>
-            ) : null}
+              {message ? (
+                <Text variant="footnote" tone="mutedForeground" style={styles.centeredText}>
+                  {message}
+                </Text>
+              ) : null}
+            </View>
+            <View style={styles.buttons}>
+              <AlertButton label={cancelLabel} onPress={onCancel} disabled={!visible} />
+              <AlertButton
+                label={action.label}
+                onPress={action.onPress}
+                disabled={!visible}
+                tone={action.destructive ? 'dangerText' : 'primaryForeground'}
+              />
+            </View>
           </ScrollView>
-          <View style={styles.buttons}>
-            <AlertButton label={cancelLabel} onPress={onCancel} disabled={!visible} />
-            <AlertButton
-              label={action.label}
-              onPress={action.onPress}
-              disabled={!visible}
-              tone={action.destructive ? 'dangerText' : 'foreground'}
-              verb
-            />
-          </View>
         </MotionView>
       </View>
     </DialogModal>
@@ -285,14 +287,12 @@ function AlertButton({
   label,
   onPress,
   disabled,
-  tone = 'foreground',
-  verb = false
+  tone = 'mutedForeground'
 }: {
   label: string
   onPress: () => void
   disabled: boolean
-  tone?: 'foreground' | 'dangerText'
-  verb?: boolean
+  tone?: 'mutedForeground' | 'dangerText' | 'primaryForeground'
 }): React.JSX.Element {
   const styles = useUiStyles(sheet)
   const reduceMotion = useReduceMotion()
@@ -305,8 +305,19 @@ function AlertButton({
       style={styles.buttonTarget}
     >
       {({ pressed }) => (
-        <MotionView style={[styles.button, pressScaleDimStyle(pressed, reduceMotion)]}>
-          <Text tone={tone} weight={verb ? 'semibold' : undefined} style={styles.centeredText}>
+        <MotionView
+          style={[
+            styles.button,
+            tone === 'dangerText' && styles.danger,
+            tone === 'primaryForeground' && styles.confirm,
+            pressScaleDimStyle(pressed, reduceMotion)
+          ]}
+        >
+          <Text
+            tone={tone}
+            weight={tone === 'mutedForeground' ? 'medium' : 'semibold'}
+            style={styles.centeredText}
+          >
             {label}
           </Text>
         </MotionView>

@@ -84,6 +84,11 @@ const darkColors = {
   createActionFill: '#E6EBF3',
   onCreateActionFill: '#141922',
 
+  actionFill: '#B2C9F4',
+  onActionFill: '#172036',
+  actionText: '#A5C1FF',
+  dangerWash: '#3B1F29',
+  wellInk: '#CED8E8',
   accentBlue: '#3276f2',
   // White text preserves contrast on saturated accent fills.
   onAccent: '#ffffff',
@@ -143,7 +148,9 @@ const darkColors = {
   syntaxTag: '#7ee787',
 
   // Terminal WebView background (Tokyonight) — separate from app chrome
-  terminalBg: '#1a1b26'
+  terminalBg: '#1a1b26',
+  terminalText: '#D5DEEE',
+  terminalSuccess: '#A2D7BD'
 }
 
 export type MobilePalette = { readonly [K in keyof typeof darkColors]: string }
@@ -205,6 +212,11 @@ const lightColors: MobilePalette = {
   createActionFill: '#1B2433',
   onCreateActionFill: '#F8FAFC',
 
+  actionFill: '#46639D',
+  onActionFill: '#FFFFFF',
+  actionText: '#365BAF',
+  dangerWash: '#FEEBEC',
+  wellInk: '#43546B',
   accentBlue: '#225be3',
   onAccent: '#ffffff',
 
@@ -250,7 +262,9 @@ const lightColors: MobilePalette = {
   syntaxMeta: '#0550ae',
   syntaxTag: '#116329',
 
-  terminalBg: '#1a1b26'
+  terminalBg: '#1a1b26',
+  terminalText: '#D5DEEE',
+  terminalSuccess: '#A2D7BD'
 }
 
 const palettes: Record<MobileColorScheme, MobilePalette> = { dark: darkColors, light: lightColors }
@@ -283,9 +297,7 @@ export function applyMobileColorScheme(scheme: MobileColorScheme): void {
 
 export function subscribeMobileColorScheme(listener: () => void): () => void {
   schemeListeners.add(listener)
-  return () => {
-    schemeListeners.delete(listener)
-  }
+  return () => void schemeListeners.delete(listener)
 }
 
 export const spacing = {

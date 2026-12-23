@@ -39,7 +39,7 @@ export function SettingsNavBar({ title, onBack, trailing, center }: SettingsNavB
           accessibilityLabel={t('common.back', 'Back')}
           onPress={onBack}
         >
-          <ChevronLeft size={20} strokeWidth={1.8} color={colors.textPrimary} />
+          <ChevronLeft size={20} strokeWidth={1.8} color={colors.actionText} />
         </MotionPressable>
       }
       title={title}
@@ -162,14 +162,14 @@ export const settingsScreenStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.cardTopRim,
-    boxShadow: '0px 4px 12px rgba(15, 28, 56, 0.06)'
+    boxShadow: '0px 1px 2px rgba(15, 28, 56, 0.04)'
   },
   scrollContent: { paddingHorizontal: spacing.lgx, paddingTop: spacing.lg },
   fill: { flexGrow: 1 },
   untitledGap: { marginTop: spacing.lg },
   note: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.textSecondary,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingTop: spacing.sm

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, radii, type } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { actionHighlight, themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
 type ContentProps = {
@@ -66,7 +66,8 @@ export function ConfirmContent({
       <View style={styles.buttons}>
         {cancelLabel === null ? null : (
           <Pressable
-            style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.button, pressed && styles.pressed]}
             onPress={() => {
               onCancelPress?.()
               onCancel()
@@ -76,6 +77,7 @@ export function ConfirmContent({
           </Pressable>
         )}
         <Pressable
+          accessibilityRole="button"
           style={({ pressed }) => [
             styles.button,
             destructive ? styles.destructiveButton : styles.confirmButton,
@@ -114,37 +116,31 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   buttons: {
     flexDirection: 'row',
+    flexWrap: 'wrap-reverse',
     gap: spacing.sm
   },
   button: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: '45%',
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
     borderRadius: radii.control,
     alignItems: 'center'
   },
-  cancelButton: {
-    backgroundColor: colors.sheetGroup
-  },
-  confirmButton: {
-    backgroundColor: colors.textPrimary
-  },
-  destructiveButton: {
-    backgroundColor: colors.statusRed
-  },
+  confirmButton: { backgroundColor: colors.actionFill, ...actionHighlight },
+  destructiveButton: { backgroundColor: colors.dangerWash },
   pressed: {
     opacity: 0.7
   },
   cancelText: {
     ...type.button,
+    textAlign: 'center',
+    fontWeight: '500',
     color: colors.textSecondary
   },
-  confirmText: {
-    ...type.button,
-    color: colors.bgBase
-  },
-  // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
-  destructiveText: {
-    ...type.button,
-    color: colors.onStatusRed
-  }
+  confirmText: { ...type.button, textAlign: 'center', color: colors.onActionFill },
+  destructiveText: { ...type.button, textAlign: 'center', color: colors.answerCardDestructiveText }
 }))

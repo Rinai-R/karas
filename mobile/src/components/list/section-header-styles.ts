@@ -22,6 +22,7 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
   },
   // 16 + 22 + 6 = 44 pt: exact 44 pt touch band with balanced 6 pt gap above the group card.
   lgBand: { paddingBottom: spacing.xsm },
+  chevron: { minWidth: 44, alignItems: 'flex-end' },
   label: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   pair: {
     flexDirection: 'row',
@@ -33,7 +34,7 @@ export const sectionHeaderStylesSheet = themedStyleSheet((colors) => ({
   },
   first: { paddingTop: spacing.sm },
   pressed: { opacity: 0.6 },
-  title: { ...type.footnote, fontWeight: '600', color: colors.textMuted, flexShrink: 1 },
+  title: { ...type.navSubtitle, fontWeight: '500', color: colors.textSecondary, flexShrink: 1 },
   lg: { ...type.sectionHeaderProminent, color: colors.textPrimary, flexShrink: 1 },
   count: { ...type.footnote, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

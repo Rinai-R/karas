@@ -97,6 +97,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   stackedHeader: {
     minHeight: 32,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md

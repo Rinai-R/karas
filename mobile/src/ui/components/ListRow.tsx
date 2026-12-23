@@ -14,23 +14,22 @@ import { Text, type TextTone } from './Text'
 
 const ICON = 20
 const TILE = 40
+const WELL = 29
 const GAP = space[3]
 
 const sheet = uiStyleSheet(({ colors }) => ({
-  // One line: 12 + 22 + 12, never under 44.
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: GAP,
-    minHeight: space[11],
-    paddingVertical: space[3]
+    minHeight: 50,
+    paddingVertical: space[2]
   },
-  // The 31 switch would make 12 + 31 + 12; 6 around the row and 6 around the label keeps it at 44.
-  toggleRow: { paddingVertical: 6 },
-  toggleLabel: { paddingVertical: 6 },
+  toggleRow: { paddingVertical: 3 },
+  toggleLabel: { paddingVertical: space[1] },
   title: { flexGrow: 1, flexBasis: 0, minWidth: 0 },
-  // Not in Paper: a long detail truncates at half the row instead of pushing the title out.
-  detail: { flexShrink: 1, maxWidth: '50%' },
+  detail: { flexShrink: 1, maxWidth: '45%', textAlign: 'right' },
+  well: { width: WELL, height: WELL, borderRadius: 9 },
   tile: {
     width: TILE,
     height: TILE,
@@ -53,7 +52,7 @@ const sheet = uiStyleSheet(({ colors }) => ({
 
 type CommonProps = {
   title: string
-  // Shown at 20 on one-line rows and in a 40 tile on two-line rows.
+  // Grouped rows have a small well, two-line rows a larger tile.
   icon?: IconSvgObject
   // An empty icon slot, so the title lines up with icon rows in the same section.
   indented?: boolean
@@ -96,19 +95,20 @@ export function ListRow(props: ListRowProps): React.JSX.Element {
   const twoLine = props.variant === 'twoLine'
   // Grouped rows inset 16 inside their card; plain rows take the screen margin.
   const inset = grouped ? space[4] : margin
-  const leadingWidth = icon || indented ? (twoLine ? TILE : ICON) + GAP : 0
+  const slot = twoLine ? TILE : grouped ? WELL : ICON
+  const leadingWidth = icon || indented ? slot + GAP : 0
   const muted: TextTone = disabled ? 'faintForeground' : 'mutedForeground'
 
   const leading = icon ? (
-    twoLine ? (
-      <View style={s.tile}>
+    twoLine || grouped ? (
+      <View style={[s.tile, !twoLine && s.well]}>
         <Icon icon={icon} size={ICON} tone={disabled ? 'disabled' : 'secondary'} />
       </View>
     ) : (
       <Icon icon={icon} size={ICON} tone={disabled ? 'disabled' : 'secondary'} />
     )
   ) : indented ? (
-    <View style={{ width: twoLine ? TILE : ICON }} />
+    <View style={{ width: slot }} />
   ) : null
 
   const titleText = (
@@ -124,7 +124,7 @@ export function ListRow(props: ListRowProps): React.JSX.Element {
   )
 
   const separator = separated ? (
-    <View style={{ paddingLeft: inset + leadingWidth }}>
+    <View style={{ paddingLeft: inset + leadingWidth, paddingRight: grouped ? inset : 0 }}>
       <View style={s.separator} />
     </View>
   ) : null
@@ -156,7 +156,7 @@ export function ListRow(props: ListRowProps): React.JSX.Element {
     trailing = (
       <>
         {props.detail ? (
-          <Text variant="body" tone={muted} numberOfLines={1} style={s.detail}>
+          <Text variant="subhead" tone={muted} style={s.detail}>
             {props.detail}
           </Text>
         ) : null}

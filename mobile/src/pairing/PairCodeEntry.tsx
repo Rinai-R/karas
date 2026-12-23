@@ -28,10 +28,14 @@ export function PairCodeEntry(props: {
   const [error, setError] = useState<string | null>(null)
   const direct = props.method === 'direct'
   const relay = props.method === 'relay'
+  const incomplete = !code.trim() || (relay && !director.trim())
   const label = t('home.addComputer.pairingCodeLabel', 'Pairing code')
   const relayLabel = t('home.addComputer.relayUrlLabel', 'Relay server')
 
   function submit() {
+    if (incomplete) {
+      return
+    }
     const offer = parsePairingCode(code)
     if (!offer) {
       setError(
@@ -94,7 +98,7 @@ export function PairCodeEntry(props: {
       }
       onBack={props.onBack}
     >
-      <View style={styles.card}>
+      <View style={styles.fields}>
         {relay ? (
           <View style={styles.fieldRow}>
             <Text style={styles.label}>{relayLabel}</Text>
@@ -115,13 +119,13 @@ export function PairCodeEntry(props: {
             />
           </View>
         ) : null}
-        <View style={[styles.fieldRow, relay && styles.separated]}>
+        <View style={styles.fieldRow}>
           <Text style={styles.label}>{label}</Text>
           <TextInput
             accessibilityLabel={label}
             placeholder={t('app.pairScan.pasteCode', 'Paste code')}
             placeholderTextColor={colors.textMuted}
-            style={styles.field}
+            style={[styles.field, code.length > 0 && styles.maskedCode]}
             value={code}
             onChangeText={(value) => {
               setError(null)
@@ -144,13 +148,17 @@ export function PairCodeEntry(props: {
           {error}
         </Text>
       ) : null}
-      <View style={styles.actions}>
+      <View style={styles.nextAction}>
         <MotionPressable
           accessibilityRole="button"
-          style={[styles.button, styles.primary]}
+          disabled={incomplete}
+          accessibilityState={{ disabled: incomplete }}
+          style={[styles.button, incomplete ? styles.inactive : styles.primary]}
           onPress={submit}
         >
-          <Text style={styles.primaryText}>{t('home.addComputer.next', 'Next')}</Text>
+          <Text style={incomplete ? styles.inactiveText : styles.primaryText}>
+            {t('home.addComputer.next', 'Next')}
+          </Text>
         </MotionPressable>
       </View>
     </PairingPage>

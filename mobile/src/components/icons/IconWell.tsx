@@ -1,10 +1,10 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { StyleSheet, View } from 'react-native'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-export const ICON_WELL_SIZE = 30
-/** Separator inset aligning with row text after a 30 pt icon well. */
+export const ICON_WELL_SIZE = 29
+/** Separator inset aligning with row text after an icon well. */
 export const LIST_WELL_INSET = spacing.lg + ICON_WELL_SIZE + spacing.md
 
 /** Quiet monochrome icon container for grouped rows and sheets. */
@@ -19,7 +19,7 @@ export function IconWell({
   size?: number
 }) {
   const colors = useMobileColors()
-  const glyphSize = Math.round(size * 0.56)
+  const glyphSize = Math.round(size * 0.62)
   return (
     <View
       style={[
@@ -27,14 +27,13 @@ export function IconWell({
         {
           width: size,
           height: size,
-          backgroundColor: emphasized ? colors.createActionFill : colors.iconWellFill,
-          borderColor: emphasized ? 'transparent' : colors.borderSubtle
+          backgroundColor: emphasized ? colors.createActionFill : colors.iconWellFill
         }
       ]}
     >
       <Icon
         size={glyphSize}
-        color={emphasized ? colors.onCreateActionFill : colors.textPrimary}
+        color={emphasized ? colors.onCreateActionFill : colors.wellInk}
         strokeWidth={1.65}
       />
     </View>
@@ -43,8 +42,7 @@ export function IconWell({
 
 const styles = StyleSheet.create({
   well: {
-    borderRadius: radii.tile,
-    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center'
   }

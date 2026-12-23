@@ -1,15 +1,16 @@
 import { Platform, StyleSheet, View, type HostInstance } from 'react-native'
 import type { BotTabIcon } from '../../../../src/shared/bots/bot-tab-icons'
-import { useEffect, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useState, type RefObject } from 'react'
+import { GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  type SharedValue,
   withTiming
 } from 'react-native-reanimated'
 import { MotionPressable } from '../../components/MotionPressable'
-import { SETTLE_SPRING } from '../../components/motion/sheet-motion-values'
+import { DOCK_HEIGHT, DOCK_PADDING as BAR_PADDING, useHomeTabScrub } from './use-home-tab-scrub'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { GlassSurface } from '../../components/glass/GlassSurface'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
@@ -21,8 +22,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { HOME_TAB_ICONS, type HomeTabIconProps } from './home-tab-icons'
 import { HOME_EASE_OUT, type HomeTabId } from './home-tabs'
 
-export const BAR_HEIGHT = 56
-const BAR_PADDING = (BAR_HEIGHT - 44) / 2
+export const BAR_HEIGHT = DOCK_HEIGHT
 
 export const dockStyles = StyleSheet.create({
   dock: { position: 'absolute', left: spacing.md, right: spacing.md },
@@ -49,67 +49,63 @@ export function MobileHomeTabBar(props: {
     settings: t('common.settings', 'Settings')
   }
   const badges: Partial<Record<HomeTabId, number>> = { bots: props.botsBadge }
-  const activeIndex = props.tabs.indexOf(props.active)
-  return (
-    <GlassSurface
-      target={props.glassTarget}
-      radius={BAR_HEIGHT / 2}
-      style={[styles.floating, styles.bar]}
-      // Android has no 'tabbar' role and crashes on mount; iOS keeps its tab-bar trait.
-      accessibilityRole={Platform.OS === 'ios' ? 'tabbar' : 'tablist'}
-    >
-      <Selection index={activeIndex} count={props.tabs.length} />
-      {props.tabs.map((tab) => (
-        <TabButton
-          key={tab}
-          icon={HOME_TAB_ICONS[tab]}
-          botIcon={tab === 'bots' ? (props.botIcon ?? 'default') : undefined}
-          label={labels[tab]}
-          selected={tab === props.active}
-          badge={badges[tab] ?? 0}
-          onPress={() => {
-            if (props.active !== tab) {
-              triggerSelection()
-            }
-            props.onSelect(tab)
-          }}
-        />
-      ))}
-    </GlassSurface>
+  const { tabs, active, onSelect } = props
+  const select = useCallback(
+    (index: number) => {
+      const tab = tabs[index]
+      if (tab !== active) {
+        triggerSelection()
+      }
+      onSelect(tab)
+    },
+    [active, onSelect, tabs]
   )
-}
-
-function Selection({ index, count }: { index: number; count: number }) {
-  const styles = useThemedStyles(stylesSheet)
-  const reduced = useReduceMotion()
-  const position = useSharedValue(index)
-  const step = useSharedValue(0)
-  useEffect(() => {
-    position.set(reduced ? index : withSpring(index, SETTLE_SPRING))
-  }, [index, position, reduced])
-  const motion = useAnimatedStyle(() => {
-    const value = position.get()
-    const stretch = reduced ? 0 : Math.abs(Math.sin(value * Math.PI)) * 0.045
-    return {
-      transform: [
-        { translateX: value * step.get() },
-        { scaleX: 1 + stretch },
-        { scaleY: 1 - stretch / 2 }
-      ]
-    }
-  }, [position, step, reduced])
+  const { gesture, motion, position, preview, step } = useHomeTabScrub(
+    tabs.indexOf(active),
+    tabs.length,
+    select
+  )
   return (
-    <View
-      pointerEvents="none"
-      style={styles.track}
-      onLayout={(event) => step.set(event.nativeEvent.layout.width / count)}
-    >
-      <Animated.View style={[styles.selection, { width: `${100 / count}%` }, motion]} />
-    </View>
+    <GestureDetector gesture={gesture} touchAction="pan-y">
+      <View collapsable={false} style={styles.floating}>
+        <GlassSurface
+          target={props.glassTarget}
+          radius={BAR_HEIGHT / 2}
+          style={[styles.floating, styles.bar]}
+          // Android has no 'tabbar' role and crashes on mount; iOS keeps its tab-bar trait.
+          accessibilityRole={Platform.OS === 'ios' ? 'tabbar' : 'tablist'}
+        >
+          <View
+            pointerEvents="none"
+            style={styles.track}
+            onLayout={(event) => step.set(event.nativeEvent.layout.width / tabs.length)}
+          >
+            <Animated.View style={[styles.selection, { width: `${100 / tabs.length}%` }, motion]} />
+          </View>
+          {tabs.map((tab, index) => (
+            <TabButton
+              key={tab}
+              icon={HOME_TAB_ICONS[tab]}
+              botIcon={tab === 'bots' ? (props.botIcon ?? 'default') : undefined}
+              label={labels[tab]}
+              selected={tab === props.active}
+              badge={badges[tab] ?? 0}
+              index={index}
+              position={position}
+              preview={preview}
+              onPress={() => select(index)}
+            />
+          ))}
+        </GlassSurface>
+      </View>
+    </GestureDetector>
   )
 }
 
 function TabButton(props: {
+  index: number
+  position: SharedValue<number>
+  preview: SharedValue<number>
   icon: (props: HomeTabIconProps) => React.JSX.Element
   botIcon?: BotTabIcon
   label: string
@@ -120,7 +116,27 @@ function TabButton(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const Icon = props.icon
-  const tint = props.selected ? colors.textPrimary : colors.textMuted
+  const reduced = useReduceMotion()
+  const { position, preview, index } = props
+  const iconMotion = useAnimatedStyle(() => {
+    const raised = !reduced && preview.get() === index
+    return {
+      transform: [
+        { translateY: withTiming(raised ? -2 : 0, { duration: 120, easing: HOME_EASE_OUT }) },
+        { scale: withTiming(raised ? 1.13 : 1, { duration: 120, easing: HOME_EASE_OUT }) }
+      ]
+    }
+  }, [index, preview, reduced])
+  // The glyph fills as the pill covers it, so a drag lights each tab it passes.
+  const filled = useAnimatedStyle(
+    () => ({ opacity: Math.max(0, 1 - Math.abs(position.get() - index)) }),
+    [index, position]
+  )
+  const outlined = useAnimatedStyle(
+    () => ({ opacity: Math.min(1, Math.abs(position.get() - index)) }),
+    [index, position]
+  )
+  const size = props.botIcon ? 24 : 22
   return (
     <MotionPressable
       accessibilityRole="tab"
@@ -130,12 +146,14 @@ function TabButton(props: {
       style={styles.tab}
     >
       <View style={styles.icon}>
-        <Icon
-          size={props.botIcon ? 24 : 22}
-          color={tint}
-          active={props.selected}
-          botIcon={props.botIcon}
-        />
+        <Animated.View style={iconMotion}>
+          <Animated.View style={outlined}>
+            <Icon size={size} color={colors.textMuted} active={false} botIcon={props.botIcon} />
+          </Animated.View>
+          <Animated.View style={[StyleSheet.absoluteFill, filled]}>
+            <Icon size={size} color={colors.textPrimary} active botIcon={props.botIcon} />
+          </Animated.View>
+        </Animated.View>
         <TabBadge count={props.badge} />
       </View>
     </MotionPressable>
@@ -200,7 +218,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderColor: colors.borderSubtle
   },
   // The glass draws the fill and the edge.
-  floating: { height: BAR_HEIGHT, borderRadius: radii.pill },
+  floating: { flex: 1, height: BAR_HEIGHT, borderRadius: radii.pill },
   bar: {
     flex: 1,
     flexDirection: 'row',

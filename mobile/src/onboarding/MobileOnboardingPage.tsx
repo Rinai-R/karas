@@ -1,5 +1,5 @@
 import { ScrollView, Text, View } from 'react-native'
-import { MessageSquare } from 'lucide-react-native'
+import { Check, MessagesSquare, Terminal } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileOnboardingStep } from './mobile-onboarding-plan'
 import { mobileOnboardingStylesSheet } from './mobile-onboarding-styles'
@@ -32,7 +32,6 @@ export function MobileOnboardingPage({
   onSessionChoice,
   onNotificationChoice
 }: Props) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(mobileOnboardingStylesSheet)
   const t = useMobileTranslation()
   const busy = busyChoice !== null
@@ -47,14 +46,8 @@ export function MobileOnboardingPage({
       importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
     >
       <View style={[styles.content, !isSessionView && styles.notificationContent]}>
-        {isSessionView ? (
-          <View style={styles.iconSurface}>
-            <MessageSquare size={30} color={colors.textPrimary} />
-          </View>
-        ) : (
-          <NotificationOnboardingPreview active={active} />
-        )}
-        <Text style={styles.title}>
+        {isSessionView ? <SessionPreview /> : <NotificationOnboardingPreview active={active} />}
+        <Text accessibilityRole="header" style={styles.title}>
           {isSessionView
             ? t('onboarding.onboardingPage.sessionViewTitle', 'How should sessions open?')
             : t(
@@ -92,6 +85,40 @@ export function MobileOnboardingPage({
         )}
       </View>
     </ScrollView>
+  )
+}
+
+function SessionPreview() {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(mobileOnboardingStylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <View
+      style={styles.preview}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+    >
+      <View style={[styles.sample, styles.console]}>
+        <Terminal size={20} color={styles.command.color} />
+        <Text style={styles.command}>$ npm test</Text>
+        <View style={styles.result}>
+          <Check size={16} color={styles.passed.color} />
+          <Text style={styles.passed}>
+            {t('pullRequest.prChecksPresentation.passed_other', '{{count}} passed', { count: 42 })}
+          </Text>
+        </View>
+      </View>
+      <View style={[styles.sample, styles.bubble]}>
+        <MessagesSquare size={20} color={colors.actionText} />
+        <Text style={styles.summary}>
+          {t('pullRequest.prActionsState.checksPassedLabel', 'Checks passed')}
+        </Text>
+        <View style={styles.line} />
+        <View style={[styles.line, styles.shortLine]} />
+      </View>
+    </View>
   )
 }
 

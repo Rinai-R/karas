@@ -28,7 +28,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
   const styles = useThemedStyles(stylesSheet)
   const primaryStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const insets = useSafeAreaInsets()
-  const ink = primary?.secondary ? colors.textPrimary : colors.bgBase
+  const ink = primary?.secondary ? colors.textPrimary : colors.onActionFill
   // With no quiet action, the reason takes the leading slot beside the button.
   const inlineReason = reason && !quiet && primary ? reason : null
   return (

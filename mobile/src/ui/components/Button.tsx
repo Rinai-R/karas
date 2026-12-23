@@ -2,6 +2,7 @@ import type { IconSvgObject } from '@hugeicons/core-free-icons/types'
 import { Platform, Pressable } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { actionHighlight } from '../../theme/themed-styles'
 import { Icon, type IconTone } from '../icons/Icon'
 import { pressScaleDimStyle } from '../motion/press-motion'
 import { controlHeight, hitTarget, radius, space } from '../theme/tokens'
@@ -28,26 +29,27 @@ const ANDROID_HIT_SLOP = Platform.OS === 'android' ? 2 : undefined
 
 const sheet = uiStyleSheet(({ colors }) => ({
   // md and sm hug their label unless the parent stretches them; lg always fills the width.
-  target: { maxWidth: '100%' },
-  smTarget: { paddingVertical: SM_TARGET_INSET, marginVertical: -SM_TARGET_INSET },
+  target: { minWidth: hitTarget, maxWidth: '100%' },
+  smTarget: { paddingVertical: SM_TARGET_INSET },
   lgTarget: { alignSelf: 'stretch' },
   capsule: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: space[2],
-    borderRadius: radius.full
+    paddingVertical: space[1],
+    borderRadius: radius.md
   },
   // minHeight so Dynamic Type can grow the capsule.
   sm: { minHeight: controlHeight.compact, paddingHorizontal: space[3] },
   md: { minHeight: controlHeight.default, paddingHorizontal: space[4] },
-  lg: { minHeight: controlHeight.prominent, paddingHorizontal: space[4] },
-  primary: { backgroundColor: colors.primary },
+  lg: { minHeight: controlHeight.prominent, paddingHorizontal: space[4], borderRadius: radius.lg },
+  primary: { backgroundColor: colors.primary, ...actionHighlight },
   secondary: { backgroundColor: colors.fill },
   tertiary: {},
   destructive: { backgroundColor: colors.dangerSubtle },
   disabled: { backgroundColor: colors.fill },
-  label: { flexShrink: 1 }
+  label: { flexShrink: 1, textAlign: 'center' }
 }))
 
 export type ButtonProps = {
@@ -100,7 +102,6 @@ export function Button({
             variant={size === 'sm' ? 'subhead' : 'body'}
             weight="semibold"
             tone={tones.text}
-            numberOfLines={1}
             style={styles.label}
           >
             {label}

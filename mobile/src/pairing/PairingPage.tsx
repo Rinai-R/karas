@@ -17,7 +17,7 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileNativeChatBackdrop } from '../session/native-chat/MobileNativeChatBackdrop'
 import { radii, spacing, type } from '../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { actionHighlight, themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 export function PairingHeader({ title, onBack }: { title?: string; onBack: () => void }) {
@@ -43,7 +43,7 @@ export function PairingHeader({ title, onBack }: { title?: string; onBack: () =>
             onPress={onBack}
           >
             <GlassSurface target={target} radius={22} style={styles.back}>
-              <ChevronLeft size={22} strokeWidth={1.8} color={colors.textPrimary} />
+              <ChevronLeft size={22} strokeWidth={1.8} color={colors.actionText} />
             </GlassSurface>
           </MotionPressable>
         }
@@ -72,10 +72,13 @@ export function PairingPage(props: {
       <PairingHeader title={props.title} onBack={props.onBack} />
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.xl }]}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: Math.max(40, insets.bottom + spacing.lg) }
+        ]}
       >
         <View style={styles.hero}>
-          <Icon color={colors.textPrimary} size={34} strokeWidth={1.65} />
+          <Icon color={colors.actionText} size={33} strokeWidth={1.65} />
         </View>
         <Text style={styles.heading} accessibilityRole="header">
           {props.heading}
@@ -99,30 +102,29 @@ export const pairingStylesSheet = themedStyleSheet((colors) => ({
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    paddingTop: 48,
+    flexGrow: 1,
+    paddingTop: spacing.xxl,
     paddingHorizontal: spacing.lgx
   },
   hero: {
-    width: 82,
-    height: 82,
-    borderRadius: 28,
-    backgroundColor: colors.glassVeil,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.cardTopRim,
+    width: 68,
+    height: 68,
+    borderRadius: 21,
+    backgroundColor: colors.skillTokenSurface,
     alignSelf: 'center',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xl
+    marginBottom: spacing.lg
   },
-  heading: { ...type.pageTitle, fontSize: 23, textAlign: 'center', color: colors.textPrimary },
+  heading: { ...type.pageTitle, textAlign: 'center', color: colors.textPrimary },
   message: {
     ...type.rowSubtitle,
     lineHeight: 21,
     paddingHorizontal: spacing.md,
     textAlign: 'center',
     color: colors.textSecondary,
-    marginTop: spacing.md,
-    marginBottom: spacing.xl
+    marginTop: spacing.sm,
+    marginBottom: spacing.xxl
   },
   card: {
     backgroundColor: colors.sheetGroup,
@@ -131,9 +133,24 @@ export const pairingStylesSheet = themedStyleSheet((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
   },
-  label: { ...type.rowTitle, maxWidth: '45%', fontWeight: '500', color: colors.textPrimary },
-  field: { flex: 1, minHeight: 54, ...type.body, color: colors.textPrimary, textAlign: 'right' },
-  fieldRow: { flexDirection: 'row', gap: spacing.md, alignItems: 'center' },
+  fields: { gap: spacing.lg },
+  fieldRow: { gap: spacing.sm },
+  label: { ...type.navSubtitle, fontWeight: '500', color: colors.textSecondary },
+  field: {
+    ...type.field,
+    minHeight: 54,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radii.control,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.inputBorder,
+    backgroundColor: colors.sheetGroup,
+    color: colors.textPrimary,
+    textAlign: 'left',
+    writingDirection: 'ltr'
+  },
+  maskedCode: { letterSpacing: spacing.xs },
+  nextAction: { marginTop: 'auto', paddingTop: spacing.xl },
   separated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   identity: { paddingVertical: spacing.lg, gap: spacing.xsm, alignItems: 'center' },
   hint: { ...type.meta, color: colors.textSecondary, textAlign: 'center' },
@@ -155,15 +172,17 @@ export const pairingStylesSheet = themedStyleSheet((colors) => ({
   error: { ...type.footnote, marginTop: spacing.md, color: colors.statusRed },
   actions: { gap: spacing.md, marginTop: spacing.xl },
   button: {
-    minHeight: 48,
-    borderRadius: radii.pill,
+    minHeight: 50,
+    borderRadius: radii.surface,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.lg,
     backgroundColor: colors.iconWellFill,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  primary: { backgroundColor: colors.createActionFill },
-  buttonText: { ...type.button, color: colors.textPrimary, textAlign: 'center' },
-  primaryText: { ...type.button, color: colors.onCreateActionFill, textAlign: 'center' }
+  primary: { backgroundColor: colors.actionFill, ...actionHighlight },
+  inactive: { backgroundColor: colors.translucentFill },
+  inactiveText: { ...type.button, color: colors.textSecondary, textAlign: 'center' },
+  buttonText: { ...type.button, color: colors.textPrimary, textAlign: 'center', flexShrink: 1 },
+  primaryText: { ...type.button, color: colors.onActionFill, textAlign: 'center' }
 }))

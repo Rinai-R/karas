@@ -27,6 +27,7 @@ export function SheetSecondaryButton({
   return (
     <MobilePendingButton
       label={label}
+      numberOfLines={0}
       icon={Icon ? <Icon size={17} color={colors.textSecondary} strokeWidth={2} /> : undefined}
       style={[sheetPrimaryButtonStyles.button, styles.button]}
       labelStyle={styles.label}
@@ -40,6 +41,12 @@ export function SheetSecondaryButton({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  button: { height: 44, backgroundColor: 'transparent' },
-  label: { ...type.button, color: colors.textSecondary }
+  button: { minHeight: 44, backgroundColor: 'transparent' },
+  label: {
+    ...type.button,
+    fontWeight: '500',
+    flexShrink: 1,
+    textAlign: 'center',
+    color: colors.textSecondary
+  }
 }))
