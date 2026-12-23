@@ -6,7 +6,7 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
   getChatTurnActivityEntriesByKey,
@@ -18,15 +18,17 @@ import { useTranslate } from '../../../i18n/use-translate'
 export function ChatTurnActivitySetting({
   settings,
   updateSettings,
-  forceVisible = false
+  forceVisible: forcePage
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  forceVisible?: boolean
+  forceVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const query = useAppStoreKey('settingsSearchQuery')
   const entries = getChatTurnActivityEntriesByKey()
+  const title = getChatTurnActivityTitle(t)
+  const forceVisible = forcePage || matchesSettingsSearch(query, [{ title }])
   if (!forceVisible && !matchesSettingsSearch(query, Object.values(entries))) {
     return null
   }
@@ -34,7 +36,7 @@ export function ChatTurnActivitySetting({
   const openedPullRequestsShown = settings.nativeChatOpenedPullRequests !== false
   const ciResultLinesShown = nativeChatShowsCiResultLines(settings)
   return (
-    <SettingsGroup id="chat-turn-activity" title={getChatTurnActivityTitle(t)}>
+    <SettingsGroupSubsection id="chat-turn-activity" title={title}>
       <SearchableSetting
         {...entries.turnDiffs}
         id={entries.turnDiffs.targetSectionId}
@@ -79,6 +81,6 @@ export function ChatTurnActivitySetting({
           onChange={() => updateSettings({ nativeChatCiResultLines: !ciResultLinesShown })}
         />
       </SearchableSetting>
-    </SettingsGroup>
+    </SettingsGroupSubsection>
   )
 }

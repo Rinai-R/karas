@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import type { SkillUsageExample } from '@/lib/skills/examples/skill-usage-example'
 import { SkillUsageExampleDialog } from './SkillUsageExampleDialog'
+import { SettingsNavigationRow } from '../../settings/form-controls/SettingsNavigationRow'
 import { SettingsGroup } from '../../settings/section-layout/SettingsGroup'
 
-// Share example-card dialogs so orchestration and Linear stay consistent.
+// Share example dialogs so orchestration and Linear stay consistent.
 export function SkillUsageExamplesSection({
   heading,
   description,
@@ -22,35 +22,19 @@ export function SkillUsageExamplesSection({
   const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null)
 
   return (
-    <SettingsGroup
-      title={heading}
-      description={description}
-      bodyClassName="@container/examples py-4"
-    >
-      <div className="grid gap-2 @min-[520px]/examples:grid-cols-2">
-        {examples.map((example) => {
-          const Icon = resolveIcon(example)
-          return (
-            <Button
-              key={example.id}
-              type="button"
-              variant="outline"
-              className="h-auto w-full items-start justify-start @min-[520px]/examples:last:odd:col-span-2 whitespace-normal text-left"
-              onClick={() => setSelectedExampleId(example.id)}
-            >
-              <div className="flex items-start gap-3">
-                <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background text-muted-foreground">
-                  <Icon className="size-4" />
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <p className="text-sm font-medium text-foreground">{example.title}</p>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{example.summary}</p>
-                </div>
-              </div>
-            </Button>
-          )
-        })}
-      </div>
+    <SettingsGroup title={heading} description={description}>
+      {examples.map((example) => {
+        const Icon = resolveIcon(example)
+        return (
+          <SettingsNavigationRow
+            key={example.id}
+            icon={<Icon className="size-4" />}
+            title={example.title}
+            description={example.summary}
+            onClick={() => setSelectedExampleId(example.id)}
+          />
+        )
+      })}
 
       {examples.map((example) => (
         <SkillUsageExampleDialog

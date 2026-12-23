@@ -219,7 +219,7 @@ it('reads and writes the picked server instead of the local default host across 
 
   render(
     <TooltipProvider>
-      <IntegrationsPane hostScope={pickedScope} />
+      <IntegrationsPane showLinearGuide={false} hostScope={pickedScope} />
     </TooltipProvider>
   )
 

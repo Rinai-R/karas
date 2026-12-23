@@ -1,8 +1,9 @@
 import { ArrowUpFromLine, X } from 'lucide-react-native'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useLargeSystemText } from '../theme/use-large-system-text'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 export function AppUpdateCard(props: {
@@ -13,6 +14,7 @@ export function AppUpdateCard(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const largeText = useLargeSystemText()
   const title = t('home.appUpdateCard.title', 'Karas {{version}} is available', {
     version: props.version
   })
@@ -28,12 +30,12 @@ export function AppUpdateCard(props: {
         style={({ pressed }) => [styles.cardMain, pressed && styles.cardPressed]}
         onPress={props.onPress}
       >
-        <ArrowUpFromLine size={20} color={colors.accentBlue} />
-        <Text style={styles.title} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={styles.updateButton}>
-          <Text style={styles.updateLabel}>{t('home.appUpdateCard.update', 'Update')}</Text>
+        <ArrowUpFromLine size={19} color={colors.actionText} />
+        <View style={[styles.copy, largeText && styles.stacked]}>
+          <Text style={[styles.title, !largeText && styles.inlineTitle]}>{title}</Text>
+          <Text style={[styles.updateLabel, !largeText && styles.inlineAction]}>
+            {t('home.appUpdateCard.update', 'Update')}
+          </Text>
         </View>
       </Pressable>
       <Pressable
@@ -43,7 +45,6 @@ export function AppUpdateCard(props: {
           'Dismiss Karas {{version}} update',
           { version: props.version }
         )}
-        hitSlop={8}
         style={({ pressed }) => [styles.dismissButton, pressed && styles.dismissPressed]}
         onPress={props.onDismiss}
       >
@@ -59,6 +60,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     marginTop: spacing.lg,
     borderRadius: radii.surface,
+    borderColor: colors.borderSubtle,
+    borderWidth: StyleSheet.hairlineWidth,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
@@ -67,25 +70,22 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingLeft: spacing.lg,
-    paddingVertical: spacing.md
+    minHeight: 52,
+    gap: spacing.sm,
+    paddingLeft: spacing.md,
+    paddingVertical: spacing.sm
   },
   cardPressed: { backgroundColor: colors.translucentFill },
-  title: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  updateButton: {
-    minHeight: 32,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
-    backgroundColor: colors.translucentFill
-  },
-  updateLabel: { color: colors.accentBlue, fontSize: 15, fontWeight: '600' },
+  copy: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  title: { color: colors.textPrimary, fontSize: 15, fontWeight: '500' },
+  inlineTitle: { flex: 1 },
+  inlineAction: { maxWidth: '40%' },
+  updateLabel: { color: colors.actionText, fontSize: 14, fontWeight: '600' },
   dismissButton: {
-    width: 40,
-    height: 40,
-    marginHorizontal: spacing.xs,
-    borderRadius: radii.control,
+    width: 44,
+    minHeight: 44,
+    alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center'
   },

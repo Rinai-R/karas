@@ -4,8 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { AppearanceWindowGlassSection } from './AppearanceWindowGlassSection'
 
-vi.mock('./WindowMaterialSetting', () => ({ WindowMaterialSetting: () => null }))
-vi.mock('./ReduceVisualEffectsSetting', () => ({ ReduceVisualEffectsSetting: () => null }))
 vi.mock('../../ui/slider', () => ({
   Slider: (props: {
     onValueChange: (values: number[]) => void
@@ -14,8 +12,8 @@ vi.mock('../../ui/slider', () => ({
     onBlur: () => void
   }) => (
     <button
-      onPointerDown={() => props.onValueChange([0.55])}
-      onPointerUp={() => props.onValueCommit([0.55])}
+      onPointerDown={() => props.onValueChange([55])}
+      onPointerUp={() => props.onValueCommit([55])}
       onPointerCancel={props.onPointerCancel}
       onBlur={props.onBlur}
     >
@@ -25,9 +23,11 @@ vi.mock('../../ui/slider', () => ({
 }))
 const root = document.documentElement
 const opacity = '--karas-window-surface-opacity'
+const chromeOpacity = '--karas-window-chrome-opacity'
 afterEach(() => {
   cleanup()
   root.style.removeProperty(opacity)
+  root.style.removeProperty(chromeOpacity)
   root.removeAttribute('data-stock-material')
   root.removeAttribute('data-opacity-preview')
 })
@@ -36,6 +36,7 @@ it.each(['blur', 'cancel', 'unmount', 'commit'])(
   (end) => {
     root.setAttribute('data-stock-material', '')
     root.style.setProperty(opacity, '0.92')
+    root.style.setProperty(chromeOpacity, '0.7')
     const updateSettings = vi.fn()
     const view = render(
       <AppearanceWindowGlassSection
@@ -46,6 +47,7 @@ it.each(['blur', 'cancel', 'unmount', 'commit'])(
     const slider = screen.getByText('Opacity')
     fireEvent.pointerDown(slider)
     expect(root.style.getPropertyValue(opacity)).toBe('0.55')
+    expect(root.style.getPropertyValue(chromeOpacity)).toBe('0.55')
     expect(root.matches('[data-stock-material]:not([data-opacity-preview])')).toBe(false)
     if (end === 'commit') {
       fireEvent.pointerUp(slider)
@@ -61,10 +63,15 @@ it.each(['blur', 'cancel', 'unmount', 'commit'])(
     }
     expect(root.hasAttribute('data-opacity-preview')).toBe(false)
     if (end === 'commit') {
-      expect(updateSettings).toHaveBeenCalledWith({ terminalBackgroundOpacity: 0.55 })
+      expect(updateSettings).toHaveBeenCalledWith({
+        terminalBackgroundOpacity: 0.55,
+        windowChromeOpacity: 0.55,
+        windowChromeTranslucent: true
+      })
     } else {
       expect(updateSettings).not.toHaveBeenCalled()
       expect(root.style.getPropertyValue(opacity)).toBe('0.92')
+      expect(root.style.getPropertyValue(chromeOpacity)).toBe('0.7')
       expect(root.hasAttribute('data-stock-material')).toBe(true)
     }
   }

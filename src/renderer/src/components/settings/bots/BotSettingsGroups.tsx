@@ -11,7 +11,6 @@ import { SlackWorkspacesSettings } from '@/components/bots/slack/SlackWorkspaces
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate } from '@/i18n/use-translate'
-import { useHostBots } from '@/lib/bot-catalog'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useBotHostNeedsBot } from '@/lib/bot-host-page'
 import { botHostNeedsBotMessage } from '@/components/bots/bot-host-copy'
@@ -35,13 +34,6 @@ import { useBotSettingsServerDetail } from './bot-settings-server-detail'
 import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
-import { BotAvatar } from '@/components/bots/BotAvatar'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { openBotSettingsPage } from '@/components/bots/bot-settings-open'
-import {
-  SettingsInsetGroup,
-  SettingsInsetRow
-} from '@/components/bots/settings-view/BotSettingsRows'
 import { ComputerConnectors } from './ComputerConnectors'
 
 /** One group: an icon, its name, then what it is or why it is closed; open unless it has no body. */
@@ -117,33 +109,6 @@ export function BotAccountGroup({ account }: { account: BotSettingsAccount }): R
       />
       <GitHubAccountSettings hostId={account.hostId} hostName={account.hostName} />
     </SettingsGroup>
-  )
-}
-
-/** The computer's bots, each opening its settings in place of this list. */
-function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JSX.Element | null {
-  const t = useTranslate()
-  const bots = useHostBots(computer.hostId)
-  if (bots.length === 0) {
-    return null
-  }
-  return (
-    <SettingsInsetGroup title={t('settings.bots.title', 'Bots')}>
-      {bots.map((bot) => (
-        <SettingsInsetRow
-          key={bot.id}
-          icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
-          title={bot.name}
-          detail={[
-            botAgentLabel(bot.agent),
-            bot.paused
-              ? t('bots.settingsPage.paused', 'Paused')
-              : t('bots.settingsPage.active', 'Active')
-          ].join(' · ')}
-          onOpen={() => openBotSettingsPage(bot)}
-        />
-      ))}
-    </SettingsInsetGroup>
   )
 }
 
@@ -226,7 +191,6 @@ function LiveServerGroup({ computer }: { computer: BotSettingsComputer }): React
         </p>
       ) : null}
       <ServerEnableRow hostId={computer.hostId} host={host} />
-      <ComputerBots computer={computer} />
       <PairedHostServerAccessSwitches hostId={computer.hostId} />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />
@@ -312,7 +276,6 @@ function LocalGroup({ computer }: { computer: BotSettingsComputer }): React.JSX.
   const email = useAppStoreKey('orcaProfileAuthStatus', (s) => s?.cloud?.email ?? null)
   return (
     <SettingsGroup icon={Laptop} title={computer.name} detail={email}>
-      <ComputerBots computer={computer} />
       <LocalPairedServers />
       <ComputerConnectors computer={computer} />
       <GoogleAccountSettings target={botHostTarget(computer.hostId)} />

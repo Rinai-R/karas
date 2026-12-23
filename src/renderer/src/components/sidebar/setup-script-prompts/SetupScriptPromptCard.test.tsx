@@ -189,8 +189,12 @@ it('keeps an edited setup script when the repo is checked again', async () => {
   expect(box.value).toBe('pnpm install')
   expect(inspectImports).toHaveBeenCalledTimes(1)
 
-  const edited = 'pnpm install && cp ../.env .env'
+  fireEvent.change(box, { target: { value: '  \n  ' } })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(true)
+
+  const edited = 'pnpm install\ncp ../.env .env'
   fireEvent.change(box, { target: { value: edited } })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled).toBe(false)
   act(() => useAppStore.setState({ worktreesByRepo: {} }))
   act(() => useAppStore.setState({ worktreesByRepo: withSecondWorktree([repo]) }))
   expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe(edited)

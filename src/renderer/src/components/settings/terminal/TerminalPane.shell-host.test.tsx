@@ -4,21 +4,29 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { TerminalPane } from './TerminalPane'
+import { useTerminalConfigImport } from './configuration/useTerminalConfigImport'
+import { useWarpThemeImport } from './themes/useWarpThemeImport'
 
 vi.mock('./session-management/ManageSessionsSection', () => ({
   ManageSessionsSection: () => null
 }))
+vi.mock('./appearance/TerminalAppearanceSection', () => ({
+  TerminalAppearanceSection: () => null
+}))
 
-beforeEach(() => {
-  useAppStore.setState({ settingsSearchQuery: '' })
-})
-afterEach(cleanup)
+const settings = getDefaultSettings('/tmp/fixture-home')
 
-function renderPane(hosts: { isLocalWindowsHost: boolean; isWindowsTerminalHost: boolean }) {
-  render(
+function Pane(hosts: {
+  isLocalWindowsHost: boolean
+  isWindowsTerminalHost: boolean
+}): React.JSX.Element {
+  return (
     <TerminalPane
-      settings={getDefaultSettings('/tmp/fixture-home')}
+      settings={settings}
       updateSettings={() => {}}
+      systemPrefersDark
+      terminalConfigImport={useTerminalConfigImport(settings)}
+      warpThemes={useWarpThemeImport(settings)}
       scrollbackMode="preset"
       setScrollbackMode={() => {}}
       pwshAvailable
@@ -26,9 +34,18 @@ function renderPane(hosts: { isLocalWindowsHost: boolean; isWindowsTerminalHost:
       {...hosts}
     />
   )
+}
+
+beforeEach(() => {
+  useAppStore.setState({ settingsSearchQuery: '' })
+})
+afterEach(cleanup)
+
+function renderPane(hosts: { isLocalWindowsHost: boolean; isWindowsTerminalHost: boolean }) {
+  render(<Pane {...hosts} />)
   return {
-    posixShell: screen.queryByText('Terminal shell'),
-    windowsShell: screen.queryByText('Windows shell'),
+    posixShell: screen.queryByRole('combobox', { name: 'Default shell' }),
+    windowsShell: screen.queryByRole('radiogroup', { name: /^(Default|Windows) shell$/ }),
     gitBash: screen.queryByRole('radio', { name: 'Git Bash' })
   }
 }

@@ -59,7 +59,6 @@ export function buildUpdateCardErrorModel(
       detail:
         installError ??
         (status.state === 'error' && !status.messageCode ? status.message : undefined),
-      compactActions: true,
       primaryAction: {
         label: t('updates.installOnQuit.quit', 'Quit Karas'),
         onClick: onQuitToInstall

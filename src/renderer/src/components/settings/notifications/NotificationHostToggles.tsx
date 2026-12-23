@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { ChevronDown, Server } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import type { NotificationSourceId } from '../../../../../shared/notifications/notification-source'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
-import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { useNotificationSourceOptions } from './use-notification-source-options'
 import { pickerExecutionHosts } from '../../../../../shared/execution-host/managed-orcad-execution-host'
 import { useTranslate } from '@/i18n/use-translate'
@@ -55,8 +55,7 @@ export function NotificationHostToggles({
       <Collapsible>
         <CollapsibleTrigger variant="row" data-settings-row="">
           <span className="min-w-0 space-y-0.5">
-            <span className="flex items-center gap-2">
-              <Server className="size-4" />
+            <span className="block">
               {t('auto.components.settings.NotificationHostToggles.machines', 'Machines')}
             </span>
             <span className="block text-xs font-normal text-muted-foreground">
@@ -83,13 +82,13 @@ export function NotificationHostToggles({
               <HostListSearchField value={rows.query} onChange={rows.setQuery} />
             ) : null}
             {rows.shown.map((host) => (
-              <NotificationSettingToggle
+              <SettingsSwitchRow
                 key={host.id}
                 label={translateHostDisplayLabel(host, t)}
                 description={translateExecutionHostDetail(host.detail, t)}
                 checked={!isMuted(host)}
                 disabled={disabled}
-                onToggle={() => onChange([host.id, ...(host.aliasHostIds ?? [])], !isMuted(host))}
+                onChange={() => onChange([host.id, ...(host.aliasHostIds ?? [])], !isMuted(host))}
               />
             ))}
             <HostListOverflowNote hiddenCount={rows.hiddenCount} />

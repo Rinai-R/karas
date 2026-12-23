@@ -26,8 +26,13 @@ import { getGeneralUpdatesTitleSearchEntries } from '../general/general-search'
 import { getCheckForUpdatesSearchEntry } from './updates-search'
 
 export function GeneralUpdateSettingsSection({
-  headerAction
-}: { headerAction?: React.ReactNode } = {}): React.JSX.Element {
+  headerAction,
+  children
+}: {
+  headerAction?: React.ReactNode
+  /** Rows that share the card, after the update rows. */
+  children?: React.ReactNode
+} = {}): React.JSX.Element {
   const t = useTranslate()
   useEffect(() => {
     appStoreActions
@@ -141,7 +146,7 @@ export function GeneralUpdateSettingsSection({
   return (
     <SettingsGroup
       key="updates"
-      title={t('settings.general.about.title', 'Karas Updates')}
+      title={t('settings.pages.system.updatesAndPrivacy', 'Updates & privacy')}
       action={
         // The header sits 4px in; this lines a ghost action's text up with the rows' 20px right edge.
         headerAction ? <div className="pe-2">{headerAction}</div> : undefined
@@ -181,6 +186,7 @@ export function GeneralUpdateSettingsSection({
       {showUpdateDelay ? <UpdateDelaySetting forceVisible={showAllRows} /> : null}
       {channelSwitcherRevealed ? <ReleaseChannelSection /> : null}
       <GeneralRemoteServerUpdates forceVisible={showAllRows} />
+      {children}
     </SettingsGroup>
   )
 }

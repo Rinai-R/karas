@@ -1,182 +1,113 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import {
+  MAX_WINDOW_CHROME_OPACITY,
+  MIN_WINDOW_CHROME_OPACITY,
+  normalizeWindowChromeOpacity,
+  resolveWindowMaterial
+} from '../../../../../shared/app-lifecycle/windows/window-material'
+import {
+  activeWindowMaterial,
+  rendererWindowMaterialHost
+} from '@/app-shell/appearance/window-material-runtime'
+import { readPrefersReducedTransparency } from '@/hooks/theme/use-reduce-visual-effects'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../ui/button'
-import { Slider } from '../../ui/slider'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import type { SettingsSearchEntry } from '../search/settings-search'
-import { getWindowGlassEntries } from './appearance-window-glass-search'
-import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
-import { TilingModeRestartBanner } from './TilingModeRestartBanner'
-import { WindowMaterialSetting } from './WindowMaterialSetting'
+import { AppearancePercentSlider } from './AppearancePercentSlider'
+import { getWindowGlassEntriesByKey } from './appearance-window-glass-search'
+import {
+  glassWindowMaterial,
+  selectedWindowMaterial,
+  windowGlassNotice
+} from './window-glass-state'
+import { WindowMaterialRestartRow } from './WindowMaterialRestartRow'
 
-type AppearanceWindowGlassSectionProps = {
-  settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
-  tilingWindowModeEntry?: SettingsSearchEntry
-  forceVisiblePrimary?: boolean
-}
-
-function WindowOpacitySlider({
-  value,
-  ariaLabel,
-  onChange
-}: {
-  value: number
-  ariaLabel: string
-  onChange: (value: number) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const [draft, setDraft] = useState({ saved: value, current: value })
-  if (draft.saved !== value) {
-    setDraft({ saved: value, current: value })
-  }
-  const previewDirtyRef = useRef(false)
-  const savedValueRef = useRef(value)
-  useEffect(() => {
-    savedValueRef.current = value
-  }, [value])
-  useEffect(() => {
-    return () => {
-      if (previewDirtyRef.current) {
-        previewDirtyRef.current = false
-        document.documentElement.removeAttribute('data-opacity-preview')
-        document.documentElement.style.setProperty(
-          '--karas-window-surface-opacity',
-          String(savedValueRef.current)
-        )
-      }
-    }
-  }, [])
-  const rollbackPreview = (): void => {
-    if (!previewDirtyRef.current) {
-      return
-    }
-    previewDirtyRef.current = false
-    document.documentElement.removeAttribute('data-opacity-preview')
-    setDraft({ saved: value, current: value })
-    document.documentElement.style.setProperty('--karas-window-surface-opacity', String(value))
-  }
-  const pct = Math.round(draft.current * 100)
-  return (
-    <div className="flex items-center gap-2.5">
-      <Slider
-        aria-label={ariaLabel}
-        className="w-36"
-        min={0}
-        max={1}
-        step={0.05}
-        value={[draft.current]}
-        onValueChange={([next]) => {
-          if (typeof next === 'number') {
-            previewDirtyRef.current = true
-            document.documentElement.setAttribute('data-opacity-preview', '')
-            setDraft({ saved: value, current: next })
-            document.documentElement.style.setProperty(
-              '--karas-window-surface-opacity',
-              String(next)
-            )
-          }
-        }}
-        onValueCommit={([next]) => {
-          if (typeof next === 'number') {
-            previewDirtyRef.current = false
-            document.documentElement.removeAttribute('data-opacity-preview')
-            const clamped = clampNumber(Math.round(next * 100) / 100, 0, 1)
-            setDraft({ saved: clamped, current: clamped })
-            onChange(clamped)
-          }
-        }}
-        onPointerCancel={rollbackPreview}
-        onBlur={rollbackPreview}
-      />
-      <span className="w-10 text-right font-mono text-xs tabular-nums text-muted-foreground">
-        {pct}%
-      </span>
-      {value < 1 ? (
-        <Button type="button" variant="ghost" size="xs" onClick={() => onChange(1)}>
-          {t('settings.appearance.chat.reset', 'Reset')}
-        </Button>
-      ) : null}
-    </div>
-  )
-}
-
-/** Global window material, macOS vibrancy, translucency opacity, and visual effects settings. */
+/** One switch and one opacity for the whole window; the separate surfaces sit under Advanced. */
 export function AppearanceWindowGlassSection({
   settings,
   updateSettings,
-  tilingWindowModeEntry,
   forceVisiblePrimary = false
-}: AppearanceWindowGlassSectionProps): React.JSX.Element {
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+  forceVisiblePrimary?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
-  const [materialEntry, opacityEntry] = getWindowGlassEntries(t)
-  const hasNativeTitleBarOverlay = window.api?.ui?.hasNativeTitleBarOverlay
-  const tilingModeRestartPending =
-    typeof hasNativeTitleBarOverlay === 'boolean' &&
-    (settings.linuxTilingWindowMode === true) !== !hasNativeTitleBarOverlay
-  const windowOpacity = clampNumber(settings.terminalBackgroundOpacity ?? 1, 0, 1)
+  const entries = getWindowGlassEntriesByKey(t)
+  const host = rendererWindowMaterialHost()
+  const material = selectedWindowMaterial(settings, host)
+  const glassMaterial = glassWindowMaterial(host)
+  const restartPending =
+    resolveWindowMaterial(settings, host, readPrefersReducedTransparency()) !==
+    activeWindowMaterial()
+  const surfaceOpacity = settings.terminalBackgroundOpacity ?? 1
+  const chromeOpacity = normalizeWindowChromeOpacity(settings.windowChromeOpacity) ?? surfaceOpacity
+  const previewOpacity = (percent: number | null): void => {
+    const root = document.documentElement
+    root.toggleAttribute('data-opacity-preview', percent !== null)
+    root.style.setProperty(
+      '--karas-window-surface-opacity',
+      String(percent === null ? surfaceOpacity : percent / 100)
+    )
+    root.style.setProperty(
+      '--karas-window-chrome-opacity',
+      String(percent === null ? chromeOpacity : percent / 100)
+    )
+  }
 
   return (
     <>
-      {isWebClientLocation() ? null : (
-        <SearchableSetting
-          title={materialEntry.title}
-          description={materialEntry.description}
-          keywords={materialEntry.keywords}
-          className="space-y-3 py-2"
-          forceVisible={forceVisiblePrimary}
-        >
-          <WindowMaterialSetting settings={settings} updateSettings={updateSettings} />
-        </SearchableSetting>
-      )}
-
       <SearchableSetting
-        title={opacityEntry.title}
-        description={opacityEntry.description}
-        keywords={opacityEntry.keywords}
+        id={entries.glass.targetSectionId}
+        {...entries.glass}
         forceVisible={forceVisiblePrimary}
       >
-        <SettingsRow
-          label={opacityEntry.title}
-          description={opacityEntry.description}
-          control={
-            <WindowOpacitySlider
-              value={windowOpacity}
-              ariaLabel={opacityEntry.title}
-              onChange={(next) => updateSettings({ terminalBackgroundOpacity: next })}
-            />
+        <SettingsSwitchRow
+          label={entries.glass.title}
+          description={windowGlassNotice(settings, host, t) ?? entries.glass.description}
+          checked={glassMaterial !== null && material === glassMaterial}
+          disabled={glassMaterial === null}
+          onChange={(checked) =>
+            updateSettings({ windowMaterial: checked && glassMaterial ? glassMaterial : 'off' })
           }
         />
       </SearchableSetting>
 
-      <ReduceVisualEffectsSetting
-        enabled={settings.reduceVisualEffects === true}
-        updateSettings={updateSettings}
-        forceVisible={forceVisiblePrimary}
-      />
+      {restartPending ? <WindowMaterialRestartRow /> : null}
 
-      {tilingWindowModeEntry ? (
-        <SearchableSetting
-          {...tilingWindowModeEntry}
-          className="space-y-2"
-          forceVisible={forceVisiblePrimary}
-        >
-          <SettingsSwitchRow
-            label={tilingWindowModeEntry.title}
-            description={tilingWindowModeEntry.description}
-            checked={settings.linuxTilingWindowMode === true}
-            onChange={() =>
-              updateSettings({ linuxTilingWindowMode: settings.linuxTilingWindowMode !== true })
-            }
-          />
-          {tilingModeRestartPending ? <TilingModeRestartBanner /> : null}
-        </SearchableSetting>
-      ) : null}
+      <SearchableSetting
+        id={entries.opacity.targetSectionId}
+        {...entries.opacity}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={entries.opacity.title}
+          control={
+            material === 'off' ? (
+              <span className="text-settings-detail text-muted-foreground">
+                {t('settings.pages.appearance.solidWindow', 'Solid · 100%')}
+              </span>
+            ) : (
+              <AppearancePercentSlider
+                value={Math.round(surfaceOpacity * 100)}
+                min={MIN_WINDOW_CHROME_OPACITY * 100}
+                max={MAX_WINDOW_CHROME_OPACITY * 100}
+                ariaLabel={entries.opacity.title}
+                onPreview={previewOpacity}
+                onCommit={(percent) => {
+                  document.documentElement.removeAttribute('data-opacity-preview')
+                  updateSettings({
+                    terminalBackgroundOpacity: percent / 100,
+                    windowChromeOpacity: percent / 100,
+                    windowChromeTranslucent: true
+                  })
+                }}
+              />
+            )
+          }
+        />
+      </SearchableSetting>
     </>
   )
 }

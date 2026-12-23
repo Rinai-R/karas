@@ -384,7 +384,11 @@ describe('desktop machine consent', () => {
     await advance()
     await advance()
     expect(screen.getByText('Update server to change')).toBeTruthy()
-    expect(screen.getByRole('radio', { checked: true }).className).toContain('bg-accent')
+    // Only the active segment is filled, so the locked choice still reads as chosen.
+    const filled = screen
+      .getAllByRole('radio')
+      .filter((radio) => / bg-/.test(` ${radio.className}`))
+    expect(filled).toEqual([screen.getByRole('radio', { checked: true })])
     expect(screen.getByRole('combobox').title).toMatch(/Auto-update unavailable/)
     rerender(<MachineUpdates settings={settings} hostScope={scope('managed')} />)
     await advance()

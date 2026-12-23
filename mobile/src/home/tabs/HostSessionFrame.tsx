@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Keyboard, StyleSheet, View, type HostInstance } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GlassTarget } from '../../../modules/karas-glass/src'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
@@ -46,7 +47,7 @@ export function HostSessionFrame({
             pointerEvents="none"
           />
           <View style={[dockStyles.dock, { bottom }]}>
-            <View style={dockStyles.row}>
+            <GestureHandlerRootView style={dockStyles.row}>
               <MobileHomeTabBar
                 glassTarget={target}
                 tabs={HOME_TABS}
@@ -57,7 +58,7 @@ export function HostSessionFrame({
                   leaveHostRoute(router)
                 }}
               />
-            </View>
+            </GestureHandlerRootView>
           </View>
         </View>
       ) : null}

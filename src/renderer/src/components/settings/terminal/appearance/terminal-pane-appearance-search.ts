@@ -1,4 +1,8 @@
 import { getTerminalClipboardSearchEntries } from '../terminal-clipboard-search'
+import {
+  getTerminalFastScrollSpeedSearchEntry,
+  getTerminalTuiScrollSpeedSearchEntry
+} from '../terminal-primary-search'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
@@ -62,49 +66,9 @@ export const getTerminalScrollOnUserInputSearchEntry = createLocalizedCatalog(()
 ])
 
 export const getTerminalPaneInteractionSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.scrollSpeed.dd481aaad2',
-      'Scroll speed'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.scrollSpeed.description',
-      'Tune normal terminal scrollback, fast modifier scrolling, and full-screen TUI wheel speed.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.scroll', 'scroll'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.scrolling', 'scrolling'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.speed', 'speed'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.wheel', 'wheel'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.ea364ce6e4', 'mouse'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.trackpad', 'trackpad'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.tui', 'tui')
-    ]
-  },
+  getTerminalFastScrollSpeedSearchEntry(),
+  getTerminalTuiScrollSpeedSearchEntry(),
   ...getTerminalScrollOnUserInputSearchEntry(),
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.1b00063795',
-      'Ask before closing running terminals'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.ask_before_closing_running_terminals_description',
-      'Show a confirmation before closing a terminal that has a running command or agent.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.10f9fb6fea', 'settings'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.a0c44061ee', 'confirm'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.close_terminal', 'close'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.39ea7c0d28', 'terminal'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.running', 'running'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.command', 'command'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.agent', 'agent'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.process', 'process'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.prompt', 'prompt'),
-      ...translateSearchKeyword('auto.components.settings.terminal.search.stop', 'stop')
-    ]
-  },
   {
     title: translate('auto.components.settings.terminal.search.64f6b4fdf6', 'Focus follows mouse'),
     description: translate(

@@ -183,9 +183,37 @@ export function LinuxPackageInstallRecoveryCard({
               'Quit Karas, then run it in a terminal.'
             )}
       </p>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
         <Button
-          variant="default"
+          type="button"
+          variant="ghost-muted"
+          size="toolbar"
+          className="-ml-2 mr-auto"
+          onClick={() => setShowDetails((prev) => !prev)}
+          aria-expanded={showDetails}
+          aria-controls={detailId}
+        >
+          {t('auto.components.UpdateCard.3553a8672f', 'Details')}
+          <ChevronRight
+            className={`size-3 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
+          />
+        </Button>
+        {!commandUnavailable ? (
+          <Button
+            variant="secondary"
+            size="toolbar"
+            className="aria-disabled:cursor-default"
+            aria-disabled={pendingAction !== null}
+            onClick={handleShowPackage}
+          >
+            {pendingAction === 'show' ? CHECKING_LABEL : SHOW_PACKAGE_LABEL}
+          </Button>
+        ) : releaseUrl ? (
+          <Button variant="secondary" size="toolbar" onClick={openRelease}>
+            {t('auto.components.LinuxPackageInstallRecoveryCard.download', 'Download')}
+          </Button>
+        ) : null}
+        <Button
           size="toolbar"
           className="aria-disabled:cursor-default"
           // Pending buttons keep focus during long package hashing; handler guards replace native disabled.
@@ -198,35 +226,6 @@ export function LinuxPackageInstallRecoveryCard({
             : commandUnavailable
               ? SHOW_PACKAGE_LABEL
               : t('auto.components.LinuxPackageInstallRecoveryCard.copyCommand', 'Copy command')}
-        </Button>
-        {!commandUnavailable ? (
-          <Button
-            variant="outline"
-            size="toolbar"
-            className="aria-disabled:cursor-default"
-            aria-disabled={pendingAction !== null}
-            onClick={handleShowPackage}
-          >
-            {pendingAction === 'show' ? CHECKING_LABEL : SHOW_PACKAGE_LABEL}
-          </Button>
-        ) : releaseUrl ? (
-          <Button variant="outline" size="toolbar" onClick={openRelease}>
-            {t('auto.components.LinuxPackageInstallRecoveryCard.download', 'Download')}
-          </Button>
-        ) : null}
-        <Button
-          type="button"
-          variant="link-muted"
-          size="inlineText"
-          className="ml-auto min-h-[28px]"
-          onClick={() => setShowDetails((prev) => !prev)}
-          aria-expanded={showDetails}
-          aria-controls={detailId}
-        >
-          {t('auto.components.UpdateCard.3553a8672f', 'Details')}
-          <ChevronRight
-            className={`size-3 transition-transform motion-reduce:transition-none ${showDetails ? 'rotate-90' : ''}`}
-          />
         </Button>
       </div>
       {actionError ? (

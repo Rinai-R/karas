@@ -105,7 +105,7 @@ export function AddRemoteHostSshConfigPicker({
             <p>{loadError}</p>
             <Button
               type="button"
-              variant="outline"
+              variant="ghost-muted"
               size="sm"
               className="mt-3"
               onClick={onRetry}
@@ -220,13 +220,13 @@ export function AddRemoteHostSshConfigPicker({
         </p>
       ) : null}
 
-      <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
         <Button
           type="button"
           variant="secondary"
           disabled={!canAddAll}
           onClick={onAddAllToOrca}
-          className="w-full sm:w-auto"
+          className="h-auto min-h-8 max-w-full whitespace-normal"
         >
           {isBulkImporting
             ? t(
@@ -255,7 +255,7 @@ export function AddRemoteHostSshConfigPicker({
           variant="outline"
           onClick={onBack}
           disabled={isBulkImporting}
-          className="w-full sm:w-auto"
+          className="h-auto min-h-8 max-w-full whitespace-normal"
         >
           {t('auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerBack', 'Back')}
         </Button>

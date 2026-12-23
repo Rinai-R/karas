@@ -111,7 +111,7 @@ function themeOptionLabels(
   )
 }
 
-/** System, Dark or Light; the Light theme and Dark theme slots pick the colors for each. */
+/** Dark, Light or System; the Light theme and Dark theme slots pick the colors for each. */
 export function AppearanceThemeControl({
   label,
   settings,
@@ -125,37 +125,28 @@ export function AppearanceThemeControl({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {/* Why desktop only: the web client has no plugin catalog to open. */}
-      {isWebClientLocation() ? null : (
-        <Button variant="outline" size="sm" onClick={() => requestPluginBrowse('themes')}>
-          <Store />
-          {browseThemesLabel(t)}
-        </Button>
-      )}
-      <SettingsSegmentedControl
-        ariaLabel={label}
-        value={settings.theme}
-        onChange={(theme) => {
-          updateSettings({ theme })
-          applyTheme(theme)
-        }}
-        options={[
-          {
-            value: 'system',
-            label: t('auto.components.settings.AppearancePane.fb0e0b4453', 'System')
-          },
-          {
-            value: 'dark',
-            label: t('auto.components.settings.AppearancePane.7d26ccabe8', 'Dark')
-          },
-          {
-            value: 'light',
-            label: t('auto.components.settings.AppearancePane.fd89b5487c', 'Light')
-          }
-        ]}
-      />
-    </div>
+    <SettingsSegmentedControl
+      ariaLabel={label}
+      value={settings.theme}
+      onChange={(theme) => {
+        updateSettings({ theme })
+        applyTheme(theme)
+      }}
+      options={[
+        {
+          value: 'dark',
+          label: t('auto.components.settings.AppearancePane.7d26ccabe8', 'Dark')
+        },
+        {
+          value: 'light',
+          label: t('auto.components.settings.AppearancePane.fd89b5487c', 'Light')
+        },
+        {
+          value: 'system',
+          label: t('settings.pages.appearance.themeSystem', 'System')
+        }
+      ]}
+    />
   )
 }
 
@@ -188,6 +179,7 @@ export function AppearanceThemeSlotSelect({
   return (
     <div className="flex flex-col items-end gap-1">
       <SettingsSearchableSelect
+        compact
         ariaLabel={label}
         value={value}
         searchPlaceholder={searchThemesLabel(t)}
@@ -311,6 +303,7 @@ export function CodeEditorThemeSelect({
   )
   return (
     <SettingsSearchableSelect
+      compact
       ariaLabel={label}
       value={selected === null ? FOLLOW_APP : typeof selected === 'string' ? selected : selected.id}
       searchPlaceholder={searchThemesLabel(t)}

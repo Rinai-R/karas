@@ -56,7 +56,6 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
           key={section.id}
           id={section.id}
           title={section.title}
-          description={section.description}
           searchEntries={navigation.getSectionSearchEntries(section.id)}
         >
           {view.isSectionMounted(section.id) ? (

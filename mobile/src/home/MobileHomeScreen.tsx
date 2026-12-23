@@ -53,7 +53,8 @@ export function MobileHomeScreen() {
   const [detailHostId, setDetailHostId] = useState<string | null>(null)
   const { rememberChat, conversation, botIcon } = useRememberedBotChat(data.bots)
   const { pairedComputer } = useLocalSearchParams<{ pairedComputer?: string }>()
-  const [tab, setTab] = useState<HomeTabId>('bots')
+  const [[previous, tab], setTab] = useState<[HomeTabId, HomeTabId]>(['bots', 'bots'])
+  const direction = Math.sign(HOME_TABS.indexOf(tab) - HOME_TABS.indexOf(previous))
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['bots']))
   const [newBotOpen, setNewBotOpen] = useState(false)
@@ -78,7 +79,7 @@ export function MobileHomeScreen() {
   const detailConnected = showDetail && data.hostStates[detailHostId] === 'connected'
 
   const selectTab = useCallback((next: HomeTabId) => {
-    setTab(next)
+    setTab((pair) => (pair[1] === next ? pair : [pair[1], next]))
     setVisitedTabs((visited) => (visited.has(next) ? visited : new Set([...visited, next])))
   }, [])
 
@@ -245,6 +246,7 @@ export function MobileHomeScreen() {
                     <HomeTabPane
                       key={id}
                       visible={id === tab}
+                      direction={direction}
                       spinnerActive={focused && id === tab}
                     >
                       {id === 'bots' ? (
@@ -289,7 +291,11 @@ export function MobileHomeScreen() {
               {/* The native Android glass target consumes touches even when transparent.
                   Keep chat above it and the WebView outside the dock's replayed RenderNode. */}
               {conversation && showChat && (
-                <HomeTabPane visible={tab === 'bots'} spinnerActive={focused && tab === 'bots'}>
+                <HomeTabPane
+                  visible={tab === 'bots'}
+                  direction={direction}
+                  spinnerActive={focused && tab === 'bots'}
+                >
                   <RouteShownContext value={focused && tab === 'bots' && !page}>
                     <BotConversation
                       key={conversation.computerKey + conversation.key}

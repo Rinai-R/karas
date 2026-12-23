@@ -217,13 +217,16 @@
   --color-tab-active-foreground: var(--tab-active-foreground, var(--foreground));
   --color-tab-inactive-foreground: var(--tab-inactive-foreground, var(--muted-foreground));
   /* The theme's accent where one is set (link color); the built-in note blue otherwise. */
-  --color-theme-accent: var(--text-link, var(--callout-note));
+  --color-theme-accent: var(--control-accent, var(--text-link, var(--callout-note)));
   /* A theme-accent button's fill: the accent, unless no label reads on it (then the built-in accent). */
-  --color-theme-accent-fill: var(--theme-accent-fill, var(--text-link, var(--callout-note)));
+  --color-theme-accent-fill: var(
+    --control-fill,
+    var(--theme-accent-fill, var(--text-link, var(--callout-note)))
+  );
   /* Its hover: 12% toward the neutral opposite of the label, so the label keeps 4.5:1 either way. */
   --color-theme-accent-fill-hover: color-mix(
     in srgb,
-    var(--theme-accent-fill, var(--text-link, var(--callout-note))) 88%,
+    var(--control-fill, var(--theme-accent-fill, var(--text-link, var(--callout-note)))) 88%,
     oklch(from var(--theme-accent-foreground) calc(1 - l) 0 0)
   );
   /* The label on a theme-accent fill: derived from the accent (near-black or white, whichever reads better). */
@@ -1298,35 +1301,36 @@ body[data-modal-overlay-open]
   }
 }
 
-/* Outline interaction cues are scoped to dialog footer actions only. #41870 applied them to
-   every Button/Toggle/SelectTrigger, which read as noise on dense toolbar icon buttons.
-   Unlayered on purpose so it beats the Button's `outline-none` utility. Uses :focus-visible so
-   a dialog's auto-focused action usually shows no ring after a pointer open (Chromium's
-   modality heuristic decides), while keyboard focus still shows one. Clears the Button's
-   focus-visible ring so the two cues don't stack; aria-disabled buttons keep that ring. */
-[data-slot='dialog-footer'] [data-slot='button']:not(:disabled, [aria-disabled='true']) {
-  /* Why: Button's transition-all otherwise animates the hover outline in from medium/currentColor, a bright 3px flash. */
-  outline-width: 1px;
-  outline-offset: 1px;
-  outline-color: var(--ring);
+/* Component layer keeps local surface and focus utilities in control. */
+@layer components {
+  .control-primary {
+    color: var(--control-ink, var(--primary-foreground));
+    background-color: var(--control-fill, var(--primary));
+    /* Keep the blue sheen off callers that replace the primary fill (e.g. green merge buttons). */
+    &:not([class*='bg-']) {
+      background-image: linear-gradient(var(--control-glint, transparent), transparent);
+    }
+    box-shadow:
+      inset 0 1px #ffffff36,
+      inset 0 0 0 1px #20345624,
+      0 1px 2px #1d32521c;
 
-  @media (hover: hover) {
-    &:hover {
-      outline: 1px solid var(--ring);
-      outline-offset: 1px;
+    @media (hover: hover) {
+      &:not(:disabled, [aria-disabled='true']):hover {
+        filter: brightness(1.05);
+      }
+    }
+
+    &:not(:disabled, [aria-disabled='true']):active {
+      filter: brightness(0.9);
     }
   }
+}
 
-  &:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-    --tw-ring-shadow: 0 0 #0000;
-  }
-
-  &:active {
-    outline: 2px solid var(--ring);
-    outline-offset: 0;
-  }
+[data-slot='dialog-footer'] [data-slot='button']:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  --tw-ring-shadow: 0 0 #0000;
 }
 
 /* Keep real focus on an overlay's auto-focused button while hiding its ring until keyboard navigation or focus change. */
@@ -1342,16 +1346,6 @@ body[data-modal-overlay-open]
     [data-slot='sheet-close']
   ):focus-visible:not(:hover, :active) {
   outline-style: none;
-}
-
-@media (hover: hover) {
-  [data-suppress-initial-focus-ring]
-    [data-slot='dialog-footer']
-    [data-slot='button']:not(:disabled, [aria-disabled='true']):focus-visible:hover:not(:active) {
-    outline: 1px solid var(--ring);
-    outline-offset: 1px;
-    --tw-ring-shadow: 0 0 #0000;
-  }
 }
 
 [data-suppress-initial-focus-ring]
@@ -3794,11 +3788,7 @@ html.native-shell .app-layout {
 /* Why: the detected command is editable, but a pure app-background fill reads
    like a black box in dark mode and overpowers the prompt card. */
 .setup-script-prompt-command {
-  background: color-mix(in srgb, var(--sidebar-foreground) 2%, var(--sidebar));
-}
-
-.dark .setup-script-prompt-command {
-  background: color-mix(in srgb, var(--sidebar-foreground) 8%, var(--sidebar));
+  background: var(--desktop-field, var(--background));
 }
 
 .worktree-agent-lineage-parent-row {
@@ -4452,6 +4442,19 @@ html.native-shell .app-layout {
   margin-bottom: var(--radius-xl);
 }
 
+/* Settings pages use three text sizes: page title, row title and detail. Every smaller token
+   resolves to detail here, so a pane cannot bring back an in-between size. */
+.settings-view-shell > :not(aside) {
+  --text-2xl: 1.25rem;
+  --text-settings-heading: 0.875rem;
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.35;
+  --text-2xs: 0.78125rem;
+  --text-2xs--line-height: 1.35;
+  --text-3xs: 0.78125rem;
+  --text-3xs--line-height: 1.35;
+}
+
 /* Shared row primitives also render outside Settings; their density stays local to this page. */
 .settings-view-shell > :not(aside) [data-slot='label'],
 .settings-view-shell > :not(aside) [data-source-title] {
@@ -4459,15 +4462,107 @@ html.native-shell .app-layout {
   line-height: 1.4;
 }
 
-.settings-view-shell > :not(aside) p.text-xs,
-.settings-view-shell > :not(aside) p.text-2xs,
-.settings-view-shell > :not(aside) p[class~='text-[10px]'],
-.settings-view-shell > :not(aside) p[class~='text-[11px]'],
-.settings-view-shell > :not(aside) p[class~='text-[12px]'],
-.settings-view-shell > :not(aside) p[class~='text-[13px]'],
-.settings-view-shell > :not(aside) [data-source-path] {
+.settings-view-shell
+  > :not(aside)
+  :is([data-settings-row], [data-settings-group-card])
+  [data-slot='label'] {
+  font-weight: 400;
+}
+
+/* The pick slides between segments. Without anchor positioning the active segment keeps its own fill. */
+@supports (anchor-scope: --settings-segment) {
+  [data-settings-segments] {
+    position: relative;
+    isolation: isolate;
+    anchor-scope: --settings-segment;
+
+    &:has([aria-checked='true'])::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      position-anchor: --settings-segment;
+      inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+      border-radius: var(--radius-md);
+      background: var(--popover);
+      box-shadow:
+        0 1px 3px rgb(0 0 0 / 0.12),
+        inset 0 1px rgb(255 255 255 / 0.12);
+      transition: inset 200ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    & > [aria-checked='true'] {
+      anchor-name: --settings-segment;
+      background: transparent;
+      box-shadow: none;
+    }
+  }
+
+  .dark [data-settings-segments]:has([aria-checked='true'])::before {
+    background: color-mix(in srgb, var(--foreground) 14%, transparent);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-settings-segments]:has([aria-checked='true'])::before {
+      transition: none;
+    }
+  }
+}
+
+.settings-view-shell
+  > :not(aside)
+  :is(
+    [class~='text-[10px]'],
+    [class~='text-[11px]'],
+    [class~='text-[12px]'],
+    [class~='text-[13px]'],
+    [data-source-path]
+  ) {
   font-size: var(--text-settings-detail);
   line-height: 1.35;
+}
+
+/* Row titles are regular weight on every page; only group headings and page titles are heavier. */
+.settings-view-shell
+  > :not(aside)
+  [data-settings-group-card]
+  :is(.text-sm, .text-settings-heading, [class~='text-[15px]']):not(
+    button,
+    [data-slot],
+    [data-settings-group-heading]
+  ) {
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+/* Values and actions share the detail size, so nothing at the right edge competes with a row title.
+   A dialog trigger replaces the button's own slot name, hence the variant and size match. */
+.settings-view-shell
+  > :not(aside)
+  :is(
+    [data-slot='button'],
+    button[data-variant][data-size],
+    [data-slot='select-trigger'],
+    [data-slot='input'],
+    [role='combobox']
+  ) {
+  font-size: var(--text-settings-detail);
+}
+
+/* One button height across panes; auto-height buttons hold their own content. */
+.settings-view-shell
+  > :not(aside)
+  :is([data-slot='button'], button[data-variant][data-size]):is(
+    [data-size='xs'],
+    [data-size='sm'],
+    [data-size='default']
+  ):not(.h-auto, [data-variant='link'], [data-slot^='toggle']) {
+  height: 28px;
+  padding-inline: 10px;
+  gap: 6px;
+}
+
+.settings-view-shell > :not(aside) :is([data-slot='select-trigger'], button[role='combobox']) {
+  font-weight: 400;
 }
 
 .settings-view-shell > :not(aside) [data-slot='select-trigger'],
@@ -4477,15 +4572,17 @@ html.native-shell .app-layout {
 }
 
 .settings-view-shell > :not(aside) [data-settings-row]:not(:has([data-settings-row])) {
-  padding-block: 9px;
-  min-height: 44px;
+  padding-block: 5px;
+  min-height: 42px;
+
+  /* Rows built by hand carry their description as a paragraph. */
+  &:is([data-settings-description], :has(p)) {
+    padding-block: 9px;
+    min-height: 61px;
+  }
 }
 
 .settings-view-shell > :not(aside) [data-settings-group-heading] {
-  font-size: var(--text-settings-heading);
-}
-
-.settings-view-shell > :not(aside) [data-settings-group-description] {
   font-size: var(--text-settings-detail);
 }
 

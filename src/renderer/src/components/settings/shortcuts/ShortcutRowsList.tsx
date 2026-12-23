@@ -1,34 +1,14 @@
 import React from 'react'
 import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
-import { cn } from '../../../lib/class-names'
 import { ShortcutCommandBlock } from './ShortcutCommandBlock'
-import type { ShortcutRowsByGroup } from './ShortcutFilterRail'
+import type { ShortcutRowModel, ShortcutRowsByGroup } from './ShortcutFilterRail'
 import { useTranslate } from '@/i18n/use-translate'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 import { translateShortcutGroupTitle } from './shortcut-action-copy'
 
 const EMPTY_BINDINGS: readonly string[] = []
 
-export function ShortcutRowsList({
-  className,
-  groups,
-  platform,
-  errors,
-  disableMemory,
-  recordingActionId,
-  recordingBindingIndex,
-  onStartRecordingAt,
-  onAppendBinding,
-  onCancelRecording,
-  onCapture,
-  onClearError,
-  onRemoveBindingAt,
-  onResetAction,
-  onDisableAction,
-  onEnableAction
-}: {
-  className?: string
-  groups: ShortcutRowsByGroup[]
+export type ShortcutRowsEditor = {
   platform: NodeJS.Platform
   errors: Partial<Record<KeybindingActionId, string>>
   disableMemory: Partial<Record<KeybindingActionId, string[]>>
@@ -43,57 +23,67 @@ export function ShortcutRowsList({
   onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
   onDisableAction: (actionId: KeybindingActionId) => void
   onEnableAction: (actionId: KeybindingActionId) => void
+}
+
+export function ShortcutRows({
+  rows,
+  labelFor,
+  errors,
+  disableMemory,
+  recordingActionId,
+  recordingBindingIndex,
+  ...editor
+}: ShortcutRowsEditor & {
+  rows: readonly ShortcutRowModel[]
+  /** Short names for the common list, whose rows also leave the terminal policy to the full list. */
+  labelFor?: (actionId: KeybindingActionId) => string | undefined
 }): React.JSX.Element {
+  return (
+    <>
+      {rows.map((row) => (
+        <ShortcutCommandBlock
+          key={row.item.id}
+          item={row.item}
+          label={labelFor?.(row.item.id)}
+          groupTitle={row.groupTitle}
+          effective={row.effective}
+          modified={row.modified}
+          clearOnly={row.clearOnly}
+          error={errors[row.item.id]}
+          warnings={row.warnings}
+          terminalStatus={labelFor ? undefined : row.terminalStatus}
+          previousBindings={disableMemory[row.item.id] ?? EMPTY_BINDINGS}
+          recordingBindingIndex={recordingActionId === row.item.id ? recordingBindingIndex : null}
+          {...editor}
+        />
+      ))}
+    </>
+  )
+}
+
+export function ShortcutRowsList({
+  groups,
+  ...editor
+}: ShortcutRowsEditor & { groups: readonly ShortcutRowsByGroup[] }): React.JSX.Element {
   const t = useTranslate()
   if (groups.length === 0) {
     return (
-      <div
-        className={cn(
-          'rounded-md border border-dashed border-border/70 px-4 py-8 text-center text-sm text-muted-foreground',
-          className
-        )}
-      >
+      <p className="py-8 text-center text-sm text-muted-foreground">
         {t(
           'auto.components.settings.ShortcutRowsList.4ce3cd24d9',
           'No shortcuts match those filters.'
         )}
-      </div>
+      </p>
     )
   }
 
   return (
-    <div className={cn('flex flex-col gap-10', className)}>
+    <>
       {groups.map((group) => (
-        <SettingsGroup key={group.title} title={translateShortcutGroupTitle(group.title)}>
-          {group.rows.map((row) => (
-            <ShortcutCommandBlock
-              key={row.item.id}
-              item={row.item}
-              groupTitle={group.title}
-              platform={platform}
-              effective={row.effective}
-              modified={row.modified}
-              clearOnly={row.clearOnly}
-              error={errors[row.item.id]}
-              warnings={row.warnings}
-              terminalStatus={row.terminalStatus}
-              previousBindings={disableMemory[row.item.id] ?? EMPTY_BINDINGS}
-              recordingBindingIndex={
-                recordingActionId === row.item.id ? recordingBindingIndex : null
-              }
-              onStartRecordingAt={onStartRecordingAt}
-              onAppendBinding={onAppendBinding}
-              onCancelRecording={onCancelRecording}
-              onCapture={onCapture}
-              onClearError={onClearError}
-              onRemoveBindingAt={onRemoveBindingAt}
-              onResetAction={onResetAction}
-              onDisableAction={onDisableAction}
-              onEnableAction={onEnableAction}
-            />
-          ))}
-        </SettingsGroup>
+        <SettingsGroupSubsection key={group.title} title={translateShortcutGroupTitle(group.title)}>
+          <ShortcutRows rows={group.rows} {...editor} />
+        </SettingsGroupSubsection>
       ))}
-    </div>
+    </>
   )
 }

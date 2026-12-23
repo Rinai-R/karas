@@ -1065,11 +1065,11 @@
       "openSettings": "Abrir Configurações",
       "switchedNoteTitle": "Novos agentes serão abertos na interface de chat",
       "switchedNoteBody": "Prefere o terminal? Volte quando quiser: procure <term>Interface de chat</term> em Configurações.",
-      "changeInSettings": "Altere a qualquer momento em <link>Configurações → Interface de chat</link>.",
+      "changeInSettings": "Altere a qualquer momento em <link>Configurações → Chat e agentes</link>.",
       "switchToTerminal": "Mudar para terminal",
-      "saveFailed": "Não foi possível ativar a interface de chat. Ative-a em Configurações → Interface de chat.",
-      "terminalSaveFailed": "Não foi possível mudar para o terminal. Desative a interface de chat em Configurações → Interface de chat.",
-      "switched": "A interface de chat agora é o padrão para novos agentes. Você pode voltar a qualquer momento em Configurações → Interface de chat.",
+      "saveFailed": "Não foi possível ativar a interface de chat. Ative-a em Configurações → Chat e agentes.",
+      "terminalSaveFailed": "Não foi possível mudar para o terminal. Desative a interface de chat em Configurações → Chat e agentes.",
+      "switched": "A interface de chat agora é o padrão para novos agentes. Você pode voltar a qualquer momento em Configurações → Chat e agentes.",
       "dismiss": "Descartar"
     },
     "botsTeammate": {
@@ -2174,9 +2174,6 @@
       },
       "chat": {
         "fontFamilyDescription": "Fonte usada nas mensagens, na atividade e na caixa de mensagem.",
-        "inheritFont": "Mesma fonte do IDE",
-        "systemFont": "Fonte do sistema",
-        "fontPreview": "A rápida raposa marrom salta sobre o cão preguiçoso.",
         "title": "Interface de chat",
         "textSize": "Tamanho do texto",
         "textSizeDescription": "Mensagens, atividade das ferramentas e caixa de mensagem. {{increase}} / {{decrease}} em um chat também alteram este tamanho.",
@@ -2192,7 +2189,6 @@
         "resetAppearance": "Restaurar aparência do chat",
         "resetDescription": "Restaurar os padrões acima.",
         "comfortable": "Confortável",
-        "wide": "Largo",
         "full": "Total",
         "pixels": "px",
         "reset": "Restaurar",
@@ -2546,10 +2542,6 @@
         "off": "A interface de chat está desativada",
         "agents": "Modo de inicialização padrão por agente",
         "agentsDescription": "Escolha se cada agente abre na interface de chat ou em sua CLI.",
-        "chatDescription": "Novos agentes serão iniciados no modo de chat por padrão.",
-        "cliDescription": "Novos agentes serão iniciados na CLI por padrão.",
-        "turnOn": "Ativar",
-        "turnOff": "Desativar",
         "toggle": "Usar a interface de chat por padrão"
       }
     },
@@ -3076,7 +3068,6 @@
         }
       },
       "cli": {
-        "title": "Linha de comando",
         "otherTerminals": "{{command}} em outros terminais",
         "skillTitle": "Skill do Karas para agentes",
         "description": "Os terminais do próprio Karas já têm isso.",
@@ -3313,7 +3304,6 @@
         }
       },
       "dockUnreadBadge": {
-        "label": "Contagem de não lidos no ícone do Dock",
         "description": "Mostra no ícone do Dock quantos espaços de trabalho têm atividade não lida. Desativado por padrão.",
         "search": {
           "dock": "dock",
@@ -3568,11 +3558,9 @@
       "noSlackWorkspaces": "Nenhum workspace do Slack ainda",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "Não foi possível salvar o arquivo",
-      "title": "Bots",
       "description": "Seu colega de equipe de IA, com nome, memória e automações.",
       "slackConnected": "Conectado",
       "enable": "Ativar bots",
-      "enableDescription": "Mostra os bots neste computador, incluindo os bots dos seus servidores, e permite que os bots deste computador recebam mensagens e executem automações. Ao desativar, eles ficam ocultos; as pastas, a memória e os chats deles continuam onde estão.",
       "slackStatus": {
         "unknown": "Não foi possível verificar",
         "notInstalled": "Não instalado",
@@ -3664,7 +3652,6 @@
       "noDiscordBots": "Ainda não há bots no Discord",
       "noTelegramBots": "Ainda não há bots no Telegram",
       "noLarkBots": "Ainda não há bots no Feishu / Lark",
-      "queueFollowUps": "Enfileirar mensagens enquanto o bot trabalha",
       "queueFollowUpsDescription": "Se esta opção estiver ativada, a mensagem aguarda até o bot terminar. Caso contrário, o bot a lê na próxima etapa. As mensagens do Slack não são afetadas.",
       "askAgentSwitch": "Perguntar antes de trocar o agente de um bot",
       "askAgentSwitchDescription": "Confirmar antes de trocar o agente no Home Chat de um bot, o que também altera o agente padrão do bot."
@@ -3743,16 +3730,14 @@
     "navigation": {
       "browse": "Explorar configurações",
       "skip": "Pular para o conteúdo das configurações",
-      "accounts": {
-        "description": "Troca de contas e configuração de uso opcionais para Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax e Grok."
-      },
-      "updatesDescription": "Version, release channel and update preferences.",
-      "appearanceGroup": "Geral e aparência",
       "conversationGroup": "Conversa e terminal",
-      "agentsGroup": "Agentes e recursos",
-      "botsGroup": "Bots e gatilhos",
-      "hostsGroup": "Hosts e opções avançadas",
-      "more": "Mais opções"
+      "interfaceGroup": "Aparência e interação",
+      "collaborationGroup": "Colaboração e conexões",
+      "systemGroup": "Sistema",
+      "chatPage": "Chat e agentes",
+      "botsPage": "Bots e gatilhos",
+      "systemPage": "Contas e sistema",
+      "systemPageDescription": "Contas de IA, ferramentas do sistema, atualizações e privacidade."
     },
     "mcpServers": {
       "custom": {
@@ -4188,7 +4173,6 @@
       }
     },
     "projects": {
-      "showCheckouts": "Mostrar checkouts de {{name}}",
       "scripts": "Scripts",
       "overviewDescription": "Escolha um projeto para configurar seus repositórios, segredos, hooks e padrões de espaço de trabalho."
     },
@@ -4455,6 +4439,168 @@
         "readConfigFallback": "Não foi possível ler a configuração",
         "readFailed": "Não foi possível ler a configuração: {{message}}",
         "readFileFallback": "Não foi possível ler o arquivo de configuração"
+      }
+    },
+    "pages": {
+      "bots": {
+        "mine": "Meus bots",
+        "busy": "Novas mensagens enquanto trabalha",
+        "steer": "Orientar",
+        "queue": "Fila",
+        "manageTriggers": "Gerenciar gatilhos",
+        "manageTriggersDescription": "Execute um bot em um horário ou em resposta a um evento.",
+        "openTriggers": "Abrir",
+        "more": "Conexões e limpeza"
+      },
+      "system": {
+        "tools": "Ferramentas do sistema",
+        "updatesAndPrivacy": "Atualizações e privacidade"
+      },
+      "remote": {
+        "servers": "Servidores remotos",
+        "serversDescription": "Conecte-se a outro dispositivo que execute o Karas.",
+        "sshDescription": "Acesse um ambiente de desenvolvimento por SSH.",
+        "machineNameDescription": "O nome que outros dispositivos veem. Deixe em branco para usar o nome deste computador.",
+        "leaveMobileDescription": "Mantenha os terminais no tamanho do celular ou volte ao tamanho do computador."
+      },
+      "appearance": {
+        "glass": "Vidro fosco",
+        "glassDescription": "Desfoca o fundo atrás de toda a janela.",
+        "windowOpacity": "Opacidade da janela",
+        "solidWindow": "Sólida · 100%",
+        "themeSystem": "Sistema",
+        "appIcon": "Ícone do app",
+        "customAppIcon": "Ícone de app personalizado",
+        "iconTitanium": "Titânio",
+        "iconIndigo": "Índigo",
+        "globalFont": "Fonte global",
+        "globalFontDescription": "Usada na interface, no texto do chat e no código das mensagens.",
+        "resetFonts": "Redefinir fontes",
+        "resetFontsTitle": "Redefinir fontes e tipografia?",
+        "resetFontsDescription": "Redefine todas as fontes, tamanhos, espaçamentos e preferências tipográficas.",
+        "resetFontsConfirm": "Redefinir",
+        "useGlobalFont": "Usar fonte global",
+        "useTerminalFont": "Usar a do terminal",
+        "useTerminalSize": "Usar tamanho do terminal",
+        "useInterfaceFont": "Usar a da interface",
+        "systemMono": "Monoespaçada do sistema",
+        "chatFonts": "Chat",
+        "chatFont": "Texto do chat",
+        "chatSize": "Tamanho do texto",
+        "codeFont": "Código do chat",
+        "codeSize": "Tamanho do código",
+        "adjustCodeSize": "Ajustar tamanho",
+        "hideCodeSize": "Ocultar tamanho",
+        "savedCodeSize": "Tamanho {{size}} px",
+        "autoCodeSize": "Automático · texto menos 1 px",
+        "matchTerminal": "Igualar à aparência do terminal",
+        "matchTerminalDescription": "Usa as fontes, os tamanhos e as cores do terminal em mensagens e código.",
+        "terminalControlled": "Desative “Igualar à aparência do terminal” para alterar.",
+        "chatLineHeight": "Altura da linha do texto",
+        "chatContrast": "Contraste do texto",
+        "terminalSize": "Tamanho do terminal",
+        "terminalWeight": "Peso da fonte",
+        "terminalBoldWeight": "Peso do negrito",
+        "editorSize": "Tamanho do editor",
+        "editorWeight": "Peso da fonte",
+        "codeSmoothing": "Suavização da fonte do código",
+        "previewSettings": "Configurações",
+        "previewAppearance": "Aparência",
+        "previewShortcuts": "Atalhos",
+        "previewChat": "Suas alterações estão prontas para revisão."
+      },
+      "chat": {
+        "visualsTitle": "Visualizações e cartões interativos",
+        "inlineVisuals": "Visualizações HTML nas respostas",
+        "inlineVisualsCopy": "Veja gráficos HTML e SVG diretamente no chat.",
+        "openUi": "Cartões interativos OpenUI",
+        "openUiCopy": "Preencha formulários e envie escolhas ao agente em uma resposta.",
+        "launchTitle": "Modo de abertura dos agentes",
+        "launchDefault": "Padrão",
+        "cliOnlyReason": "{{agent}} não tem chat no Karas, por isso abre na própria CLI.",
+        "showUninstalled": "Mostrar agentes não instalados ({{count}})",
+        "hideUninstalled": "Ocultar agentes não instalados",
+        "layoutTitle": "Layout da conversa",
+        "fontsTypography": "Fontes e tipografia",
+        "contentWidth": "Largura do conteúdo",
+        "widthWide": "Largo",
+        "toolFlowRecent": "Expandir os últimos {{count}}",
+        "reasoning": "Raciocínio",
+        "reasoningCollapsed": "Recolhido",
+        "reasoningExpanded": "Expandido",
+        "reasoningHidden": "Oculto",
+        "behaviorTitle": "Comportamento",
+        "defaultPermission": "Permissão padrão",
+        "scrollOnSend": "Rolar até o fim ao enviar",
+        "queueFollowUps": "Colocar mensagens na fila enquanto o agente trabalha",
+        "agentSettings": "Configurações de inicialização dos agentes",
+        "agentSettingsCopy": "Comando, argumentos e ambiente de cada agente.",
+        "capabilitiesGroup": "Recursos dos agentes"
+      },
+      "notifications": {
+        "desktopGroup": "Notificações na área de trabalho",
+        "enabled": "Permitir notificações na área de trabalho",
+        "enabledDescription": "Receba alertas dos agentes e do terminal.",
+        "agentNeedsInput": "O agente precisa de uma resposta",
+        "agentTaskComplete": "O agente termina o trabalho",
+        "terminalBell": "Campainha do terminal",
+        "quietGroup": "Não perturbe",
+        "suppressWhenFocused": "Silenciar ao usar o Karas",
+        "suppressWhenFocusedDescription": "Ignora notificações quando a worktree que as acionou já está visível.",
+        "dockUnreadBadge": "Mostrar indicador de não lidos no Dock",
+        "sendTest": "Enviar"
+      },
+      "shortcuts": {
+        "frequentGroup": "Usados com frequência",
+        "terminalTabsGroup": "Terminal e abas",
+        "newChat": "Novo chat",
+        "quickSearch": "Pesquisa rápida",
+        "newTerminal": "Novo terminal",
+        "closeTab": "Fechar aba",
+        "all": "Todos os atalhos",
+        "file": "Arquivo de atalhos"
+      },
+      "terminal": {
+        "appearanceGroup": "Aparência do terminal",
+        "typography": "Tipografia do terminal",
+        "cursorBlock": "Bloco",
+        "cursorBlink": "Cursor piscante",
+        "launchGroup": "Rolagem e inicialização",
+        "scrollSpeed": "Velocidade de rolagem",
+        "fastScrollSpeed": "Velocidade de rolagem rápida",
+        "tuiScrollSpeed": "Velocidade de rolagem em apps de tela cheia",
+        "shellDescription": "Aplica-se a novos terminais.",
+        "loginShell": "Shell de login",
+        "shellNotFoundHint": ". Mude para o shell de login ou escolha um executável neste host.",
+        "scrollbackGroup": "Histórico de rolagem e teclado"
+      },
+      "voice": {
+        "inputGroup": "Entrada de voz",
+        "enabled": "Ativar ditado",
+        "enabledDescription": "Transforma a fala em texto no campo de entrada ativo.",
+        "recordingMode": "Modo de gravação",
+        "holdToTalk": "Segurar para falar",
+        "toggleRecording": "Alternar",
+        "recognitionGroup": "Reconhecimento de fala",
+        "speechModel": "Modelo de fala",
+        "localAudio": "O áudio permanece neste computador.",
+        "cloudAudio": "O áudio é enviado ao provedor de nuvem.",
+        "chooseModel": "Escolher um modelo",
+        "manageModels": "Gerenciar modelos",
+        "detectLanguage": "Detectar automaticamente",
+        "dictionary": "Dicionário pessoal",
+        "dictionaryDescription": "Ajuda a reconhecer nomes e termos técnicos.",
+        "editDictionary": "Editar dicionário pessoal",
+        "insertionGroup": "Inserção de texto",
+        "confirmTerminalInsert": "Confirmar antes de inserir em um terminal",
+        "terminalInsertTitle": "Inserir no terminal?",
+        "terminalInsertConfirm": "Inserir",
+        "testMicrophone": "Testar microfone",
+        "dictationCopiedAfterDecline": "A transcrição não foi inserida e foi copiada para a área de transferência."
+      },
+      "connectors": {
+        "linearGuide": "Guia do Linear e habilidade do agente",
+        "linearExamplesDescription": "Abra um exemplo para copiar o prompt. Use-o em um worktree vinculado ao Linear depois de instalar a habilidade."
       }
     }
   },
@@ -5015,7 +5161,6 @@
         "225071c560": "Experimental",
         "e338c507c1": "Configurações de compatibilidade de baixo nível para solução de problemas.",
         "580a04cd81": "Avançado",
-        "8400cfe1c1": "Controles de dados de uso anônimos e telemetria.",
         "3618579df6": "Privacidade e Telemetria",
         "65ec7d1968": "Acesso de privacidade do macOS para ferramentas de desenvolvedor iniciadas pelo terminal.",
         "d91ae31fbd": "Permissões do macOS",
@@ -5062,7 +5207,6 @@
         "b35e92364b": "Uso do Computador",
         "cd50cec5d7": "Coordene vários agentes de código através do Karas.",
         "58a868e8e4": "Orquestração",
-        "f70ac54d38": "Contas de Provedores de IA",
         "4121f7a0a2": "Gerencie agentes de IA, defina um padrão e personalize comandos.",
         "b49abbd2f7": "Agentes",
         "dev": "Ferramentas de Dev",
@@ -5083,7 +5227,6 @@
         "artifactsTitle": "Artefatos",
         "artifactsDescription": "Compartilhe arquivos HTML e Markdown com sua equipe e gerencie seus links públicos.",
         "automationsTitle": "Gatilhos",
-        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
         "shareSkillsTitle": "Skills",
         "shareSkillsDescription": "Compartilhe suas skills com um link não listado. Qualquer pessoa que o tiver pode instalá-las."
       },
@@ -7005,10 +7148,6 @@
             "33031c1465": "tamanho do texto",
             "0fe0073f0c": "Tamanho de fonte padrão do terminal para novos painéis e atualizações em tempo real.",
             "ask_before_closing_running_terminals_description": "Mostra uma confirmação antes de fechar um terminal que tem um comando ou agente em execução.",
-            "scrollSpeed": {
-              "description": "Ajuste a rolagem normal do terminal, a rolagem rápida com modificador e a velocidade da roda em TUIs de tela cheia.",
-              "dd481aaad2": "Velocidade de Rolagem"
-            },
             "theme_target": {
               "keyword_target": "destino",
               "keyword_editing": "edição",
@@ -7021,13 +7160,7 @@
             "wheel": "roda",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirmar",
-            "close_terminal": "fechar",
             "running": "em execução",
-            "command": "comando",
-            "agent": "agente",
-            "process": "processo",
-            "prompt": "prompt",
             "stop": "parar",
             "minimumContrast": {
               "description": "Melhore a legibilidade do texto ou preserve as cores escolhidas pelos programas do terminal.",
@@ -7042,18 +7175,6 @@
               "colors": "cores",
               "26ffe2edb6": "Contraste de Cor"
             },
-            "d31ed1ac1c": "rcfile",
-            "d9e29543a1": "wrapper",
-            "50ba80b6dd": "login",
-            "36ba1a1357": "args",
-            "5304b12d5c": "argumentos",
-            "7c3ede6f12": "nushell",
-            "bf09070e31": "bash",
-            "d26257a80d": "zsh",
-            "454df22a5e": "fish",
-            "ddd5efe113": "shell",
-            "3de504994c": "Shell e argumentos usados em novos painéis locais de terminal interativo",
-            "1733ccd3e9": "Shell do terminal",
             "kitty_import": "Importar da Kitty",
             "kitty_import_description": "Importação única das configurações compatíveis de kitty.conf.",
             "10344a316c": "Separadores de Palavra",
@@ -7072,7 +7193,6 @@
             "cfdaed8dae": "Espaçamento Interno Horizontal",
             "6e795fc619": "Opacidade do Painel Inativo",
             "bf8746544c": "Gerenciar Sessões",
-            "1b00063795": "Perguntar Antes de Fechar Terminais em Execução",
             "e4d3288a81": "Tema Claro",
             "3fdccf0277": "Espaçamento Interno Vertical",
             "651c993c32": "Família de Fonte",
@@ -7318,12 +7438,10 @@
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
           "589eba1eee": "Precisa reautenticar",
-          "b4c9450319": "Nenhuma conta gerenciada do Codex para {{value0}}. O Karas usará o login padrão do sistema do Codex nesse ambiente até que você adicione uma aqui.",
           "93c47b333a": "Precisa entrar",
           "f2a265f8c7": "Padrão do sistema",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "Nenhuma conta gerenciada do Claude para {{value0}}. O Karas usará o login padrão do sistema do Claude nesse ambiente até que você adicione uma aqui.",
           "fcc4093fc1": "Usar o login do Codex em {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Falha ao atualizar a conta do Claude.",
@@ -7338,7 +7456,6 @@
           "0c67a2a1aa": "O WSL não está disponível nesta máquina.",
           "2cd197025c": "Escolha se as contas de provedor são inspecionadas e adicionadas em {{value0}} ou no WSL.",
           "fd62f37c24": "O login do Codex em {{value0}} está desatualizado.",
-          "e4a28e8894": "Faça login novamente no Codex em {{value0}} antes de iniciar novas sessões.",
           "75ca9b718e": "O Codex informou que a conta ativa precisa de um novo login. Reautentique-a antes de iniciar novas sessões do Codex.",
           "e05d0ff737": "Usar o login do Claude em {{value0}}.",
           "2f24f244a4": "O cookie do MiniMax é obrigatório.",
@@ -7595,7 +7712,6 @@
             "b8dc238d07": "Gerenciador de Recursos",
             "20b33a61c8": "Hosts Remotos",
             "40c10c4deb": "Uso do Codex",
-            "19aa904233": "Ícone do App",
             "c29089716e": "Uso do Kimi",
             "96e32c1118": "Uso do MiniMax",
             "e8d2710689": "Uso do Muse",
@@ -8099,7 +8215,6 @@
           "81d86b2dd2": "Linhas de terminal desktop retidas para painéis novos e abertos.",
           "c3810b2b42": "Linhas de terminal desktop retidas.",
           "267d020745": "Histórico de rolagem, limites de palavra e comportamentos de terminal específicos da plataforma.",
-          "5e5f06c82c": "Avançado",
           "6e6480a7df": "Permite que programas no terminal (Zellij, tmux, Neovim, fzf, Grok, SSH) copiem para a área de transferência do sistema.",
           "69c64a479c": "Permite que Zellij, tmux, Neovim, fzf e Grok copiem para a área de transferência do sistema via PTY (inclusive por SSH).",
           "9129b7e805": "Passar o mouse sobre um painel de terminal o ativa sem precisar clicar.",
@@ -8122,16 +8237,10 @@
           "9c178cf8aa": "Clique com o botão direito para colar",
           "af0c3b6e39": "O clique com o botão direito cola a área de transferência no terminal. Use Ctrl+botão direito para abrir o menu de contexto.",
           "scrollSpeed": {
-            "description": "Ajuste a rolagem normal do terminal, a rolagem rápida com modificador e a velocidade da roda em TUIs de tela cheia.",
-            "helper": "Ajuste como a entrada da roda se comporta no histórico de rolagem e em apps de terminal que reconhecem o mouse.",
             "reset": "Redefinir",
-            "normal": "Normal",
             "normalDescription": "Multiplicador da roda no histórico de rolagem.",
-            "fast": "Rápido",
             "fastDescription": "Multiplicador extra ao rolar com uma tecla modificadora.",
-            "tui": "TUI",
-            "tuiDescription": "Relatórios discretos da roda para apps de terminal em tela cheia.",
-            "f7b030e015": "Velocidade de Rolagem"
+            "tuiDescription": "Relatórios discretos da roda para apps de terminal em tela cheia."
           },
           "8dbe0bc942": "Argumentos do shell, um por linha",
           "f58cb71f53": "--rcfile\n/path/to/rcfile",
@@ -8141,14 +8250,10 @@
           "578ec79449": "Digite um argumento por linha. Deixe vazio para não passar argumentos.",
           "884a006065": "Inicia o shell como um shell de login com -l.",
           "01c600daff": "Argumentos do shell",
-          "e3ae5aed18": ". Mude para Shell do sistema ou escolha um executável neste host.",
           "59573d0b33": "Digite um nome de shell no PATH ou um caminho de executável. O Karas o inicia como um shell de login.",
           "5e06e87730": "Executável do shell personalizado",
           "c2bf02ce2f": "fish, nu ou /bin/zsh",
           "f51cc79784": "Shell personalizado",
-          "dd3f4c35da": "Shell do sistema ({{value0}})",
-          "fd05fb109c": "Shell do terminal",
-          "69724e8f0c": "Escolha o que o Karas abre para novos painéis locais de terminal.",
           "c2ddb189e7": "rcfile",
           "73c211e979": "wrapper",
           "4faf688f78": "login",
@@ -8161,8 +8266,6 @@
           "0cbe5ad727": "fish",
           "81694f1584": "terminal",
           "a909136b3f": "shell",
-          "1c29734248": "Shell usado em novos painéis de terminal",
-          "9589abc009": "Shell padrão",
           "5a5eac2f44": "Shell não encontrado: {{value0}}",
           "d54811df09": "Permitir Escrita na Área de Transferência por TUI (OSC 52)",
           "1be0263c55": "Versão do PowerShell",
@@ -8309,15 +8412,12 @@
           "8b017f2506": "Experimental",
           "499c1cd7f9": "Configurações de compatibilidade de baixo nível para solução de problemas.",
           "1c87f8d024": "Avançado",
-          "c1b43dc4e2": "Controles de dados de uso anônimos e telemetria.",
           "9b83cc62c2": "Acesso de privacidade do macOS para ferramentas de desenvolvedor iniciadas pelo terminal.",
           "65660d4548": "Permissões do macOS",
           "c6c01ac209": "Controle terminais e agentes a partir do seu celular.",
-          "c40dadaac8": "Mobile",
           "c2ee313198": "Use máquinas existentes via SSH para arquivos, terminais, Git e espaços de trabalho.",
           "7686cb5c36": "Conecte este navegador a um servidor Karas salvo.",
           "8acf3f22e0": "Estatísticas do Karas, além de análises de tokens do Claude, Codex, OpenCode e uso da assinatura do Grok.",
-          "a737a4bb22": "Atalhos de teclado para ações comuns.",
           "23bf7a1ad4": "Atalhos",
           "7210ac09c4": "Notificações nativas do desktop para atividade de agente e eventos de terminal.",
           "9907545fa3": "Notificações",
@@ -8340,7 +8440,6 @@
           "7118953f14": "Permita que agentes controlem qualquer aplicativo no seu computador.",
           "475980f53d": "Coordene vários agentes de código através do Karas.",
           "00c3a7950d": "Orquestração",
-          "21f09426ea": "Opcional. O Karas funciona com seus logins de provedor existentes; adicione contas somente se quiser que o Karas ajude a alternar entre elas.",
           "ec1ba547f7": "Gerencie agentes de IA, defina um padrão e personalize comandos.",
           "8afa676615": "Agentes",
           "c7ad095d96": "Carregando configurações...",
@@ -8361,7 +8460,6 @@
           "4198aae333": "Contas de Provedores de IA",
           "3f3e11cb5d": "Uso do Computador",
           "084f34826d": "Estatísticas e Uso",
-          "742ca66ea6": "Privacidade e Telemetria",
           "c2bb9fc528": "Espaço de Trabalho Flutuante",
           "f1fddf7764": "Entrada e Edição",
           "d60b7f0e58": "Comandos Rápidos"
@@ -8756,7 +8854,6 @@
         },
         "AppearancePane": {
           "b707773a0d": "Quando ativado, fechar a janela mantém o Karas em execução na bandeja do sistema em vez de encerrá-lo. No Linux, se não for possível confirmar um host da bandeja do sistema, a janela será minimizada.",
-          "0cd9b8228f": "Escolha o ícone do app exibido no Dock e no alternador de janelas.",
           "61d842eca0": "Mostra o atalho do Karas Mobile na barra lateral. Ele continua disponível na Caixa de Ferramentas.",
           "dc29f3cc0d": "Barra Lateral",
           "ef89200c1f": "quando não estiver em um painel de terminal.",
@@ -8776,7 +8873,6 @@
             "tintOpacityRange": "0 a {{max}}"
           },
           "interfaceTitle": "Interface",
-          "windowSidebarSummary": "Barra lateral, barra de status e explorador de arquivos",
           "gitIgnoredGlossary": "Arquivos correspondentes ao .gitignore.",
           "statusBarDescription": "Escolha quais indicadores aparecem na barra de status.",
           "showPinnedWorktreesInGroups": {
@@ -8785,7 +8881,6 @@
           },
           "7e958ee950": "Mostrar Arquivos Ignorados pelo Git",
           "173edfb768": "Zoom da Interface",
-          "907888cd09": "Ícone do App",
           "8e374ce9a3": "Explorador de Arquivos",
           "3a5d06686d": "Barra de Status",
           "7be0027489": "Mostrar Botão de Automações",
@@ -9049,7 +9144,6 @@
         "TerminalAppearanceSection": {
           "db632cb50e": "Opacidade aplicada aos painéis que não estão ativos no momento.",
           "04cdf85dec": "Opacidade do cursor do terminal.",
-          "2de6b5a699": "Usa a variante piscante do formato de cursor selecionado.",
           "74736cc9b1": "Cursor Piscante",
           "2e5aec3cf6": "Sublinhado",
           "52854a5608": "Bloco",
@@ -9069,7 +9163,6 @@
           "4e7d41a9f0": "ativado",
           "dimUnfocusedPanes": "Escurece painéis sem foco.",
           "kitty_import": "Importar da Kitty",
-          "4adb9364f4": "Formato do Cursor",
           "4d8b35c479": "Opacidade do Painel Inativo",
           "55c3f22e7c": "Opacidade do Cursor",
           "e4cccb139e": "Ligaduras de Fonte",
@@ -9134,7 +9227,6 @@
             "4ada6bfde9": "filtragem",
             "fa60d8e4ab": "suprimir",
             "a4c3b29a3c": "em foco",
-            "7247b97a31": "Evita notificar quando o Karas está em foco na worktree ativa.",
             "a2ab73b325": "atenção",
             "ae0487f8fd": "sino",
             "c638ae989d": "terminal",
@@ -9159,13 +9251,8 @@
             "5b9dafd570": "pergunta",
             "009548060d": "entrada",
             "55ecae5b7e": "Enviar Notificação de Teste",
-            "25f58f061f": "Ativar Notificações",
             "fe11c91724": "Volume da Notificação",
-            "8517a2dd51": "Som de Notificação",
-            "209323590a": "Sino do Terminal",
-            "db32fed5aa": "Tarefa do Agente Concluída",
-            "8eeee85a4f": "Suprimir Enquanto em Foco",
-            "32f70cca40": "O agente precisa de interação"
+            "8517a2dd51": "Som de Notificação"
           }
         },
         "developer": {
@@ -9699,19 +9786,15 @@
           "cd9fe37556": "Permissão do microfone concedida",
           "openAiKeyName": "Sua chave de transcrição da OpenAI",
           "dictationModeAuto": "Automático",
-          "speechGpuLabel": "Usar GPU",
-          "c5ea32143e": "Modelo de Voz",
-          "ba4a900d1d": "Modo de Ditado"
+          "speechGpuLabel": "Usar GPU"
         },
         "NotificationsPane": {
           "2772d2f257": "Ignora notificações quando a worktree que as acionou já está visível.",
-          "2a42dd8d6f": "Volume do som de notificação",
           "4aa5085cd7": "Personalizado:",
           "c258cb96dc": "Escolher som de notificação",
           "2a2033c388": "Escolha o alerta que o Karas reproduz quando uma notificação de desktop é entregue.",
           "b6fc369244": "Um terminal em segundo plano emite um caractere de sino.",
           "55f901a59b": "Um agente de código termina e fica inativo.",
-          "deff6d30da": "Notificações nativas do sistema para eventos em segundo plano.",
           "0fadad17ce": "Não foi possível reproduzir o som de notificação",
           "406feb0aa6": "A notificação de teste não foi entregue",
           "6fc3781729": "As notificações estão desativadas",
@@ -9724,17 +9807,11 @@
           "98d70fb261": "Não foi possível reproduzir o som de notificação personalizado",
           "c83b05a055": "As notificações não são suportadas neste sistema",
           "e4b5e909ff": "Quando desativado, os espaços de trabalho ocultos por uma opção Ocultar no menu Filtros da barra lateral não mostram o ponto de não lido nem enviam notificações para este computador ou seu celular.",
-          "e1b1724793": "Um agente de codificação pede permissão ou tem uma dúvida.",
-          "6bc7bd7b6e": "Sino do Terminal",
-          "0acae1066d": "Tarefa do Agente Concluída",
           "3b77513cd0": "Notificar sobre espaços de trabalho ocultos",
           "0b8141ed49": "Alterar Arquivo Personalizado",
-          "badd7ed4cf": "Suprimir Enquanto em Foco",
-          "9c41a0d367": "Ativar Notificações",
           "f5b0498e1f": "Enviar Notificação de Teste",
           "b3c7207c8f": "Som de Notificação",
-          "38e3bbeb25": "Escolher Arquivo Personalizado",
-          "05f5c5ab50": "O agente precisa de interação"
+          "38e3bbeb25": "Escolher Arquivo Personalizado"
         },
         "PluginConsentDialog": {
           "reconsent": "Mudou desde que você aprovou",
@@ -9816,18 +9893,14 @@
               "modelMemoryKeyword": "memória",
               "fillerWordsDescription": "Remove “hã”, “hum” e sons parecidos do texto ditado.",
               "fillerWordsKeyword": "hesitações",
-              "vocabularyTitle": "Vocabulário",
               "vocabularyDescription": "Nomes e termos de código que o ditado escreve do seu jeito, para você ou para um repositório.",
               "vocabularyKeyword": "dicionário",
-              "7f5a2416a6": "Modelo de Voz",
               "9d83747eae": "Idioma do ditado",
               "ffaa3efe7c": "Transcrição da OpenAI",
               "c7a7eaa0da": "Remover hesitações",
-              "d0c230c061": "Modo de Ditado",
               "silenceStopTitle": "Parar após silêncio",
               "silenceStopDescription": "Escolha por quanto tempo o ditado continua ouvindo quando você para de falar.",
               "silenceStopKeyword": "silêncio",
-              "dictationTitle": "Ditado",
               "shortcutTitle": "Atalho",
               "shortcutDescription": "A tecla que inicia o ditado.",
               "shortcutKeyword": "teclado",
@@ -10197,7 +10270,6 @@
           "5f539ff331": "Dispositivos Pareados"
         },
         "SshPane": {
-          "c0f1c80166": "Nenhum destino SSH configurado.",
           "f495689b82": "Falha na importação",
           "68c13b4589": "Falha no teste",
           "81d08bcddf": "Conexão bem-sucedida",
@@ -10559,7 +10631,7 @@
           "c766f8ac75": "Alternar sugestões de fonte",
           "74bcecd5ec": "Limpar",
           "a4ff6143f8": "Limpar seleção de fonte",
-          "b661b034ec": "· Padrão:",
+          "b661b034ec": "Padrão:",
           "builtin_themes": "Integrado",
           "ceefb9d7f1": "Nenhum tema encontrado.",
           "imported_themes": "Importado",
@@ -10616,23 +10688,11 @@
         },
         "automations": {
           "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
-          "howItWorksTitle": "How Triggers work",
-          "howItWorksDescription": "Agende o trabalho do agente uma vez e deixe o Karas criar cada execução e manter seus resultados juntos.",
-          "defineStepTitle": "Descreva o trabalho",
-          "defineStepDescription": "Escolha um projeto, agente, prompt e agendamento.",
-          "runStepTitle": "O Karas inicia cada execução",
-          "runStepDescription": "O agente selecionado recebe um espaço de trabalho novo quando o agendamento vence.",
-          "reviewStepTitle": "Revise os resultados",
-          "reviewStepDescription": "Inspecione as execuções recentes e continue o trabalho quando precisar.",
-          "openAutomationsDescription": "Crie agendamentos e inspecione execuções recentes.",
-          "title": "Gatilhos",
-          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
           "keywordAutomations": "automações",
           "keywordSchedule": "agendar",
           "keywordAgent": "agente",
           "keywordRuns": "execuções",
-          "d92f253d2d": "Show Triggers button",
-          "9cb6e73d53": "Open Triggers"
+          "d92f253d2d": "Show Triggers button"
         },
         "SshPassphraseDialog": {
           "d5a234456f": "Cancelar",
@@ -10976,7 +11036,6 @@
         },
         "ShortcutsPane": {
           "4b7ae34062": "diretamente.",
-          "38e86e206a": "Personalize atalhos visualmente ou edite",
           "f0b35b0b2e": "Desativado enquanto um terminal ou TUI tem o foco do teclado.",
           "5c65d5db9d": "Terminal primeiro",
           "dfa8ff612f": "Também é executado enquanto um terminal ou TUI tem o foco do teclado.",
@@ -10987,7 +11046,6 @@
           "cb02e00202": "Terminal",
           "d8c988dab4": "~/.karas/keybindings.json",
           "shortcutUnavailable": "O atalho não está mais disponível.",
-          "9a3a3ca03d": "Atalhos de Teclado",
           "errors": {
             "disableFailed": "Falha ao desativar atalho.",
             "launchFailed": "Não foi possível abrir esse editor.",
@@ -11090,8 +11148,6 @@
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "Configurar iOS",
-          "installIntro": "Instale o Karas Mobile pela",
-          "installOutro": ", depois pareie abaixo.",
           "androidApkLabel": "APK do Android",
           "e7a3ae8c4e": "Mobile",
           "174f4a3c6d": "Controle terminais e agentes a partir do seu celular.",
@@ -11370,7 +11426,6 @@
           "title": "Linear",
           "description": "Como o Linear funciona no Karas: navegue por issues, inicie espaços de trabalho vinculados e permita que agentes atualizem tickets com /karas-linear.",
           "howToUse": "Exemplos de prompts",
-          "howToUseDescription": "Clique em um cartão para copiar um prompt. Use-os em uma worktree vinculada ao Linear depois que a skill for instalada.",
           "manageConnectionHint": "Revise os espaços de trabalho do Linear conectados e as chaves de API em",
           "manageConnectionLink": "Integrações"
         },
@@ -11443,14 +11498,10 @@
           "f0aa2cfaea": "Receitas de ação"
         },
         "SettingsSidebar": {
-          "e0900f83e7": "SSH",
-          "5c9669ff9c": "Projetos",
           "dbceaa8840": "Pesquisar configurações",
           "60f8a673a7": "Voltar ao app",
-          "6503182299": "Checklist de introdução",
           "82db1b7de4": "Checklist de introdução, {{value0}} de {{value1}} concluído(s). Mostrar guia de configuração.",
-          "df38d612b7": "Nenhum projeto adicionado ainda.",
-          "progressComplete": "{{value0}}/{{value1}} concluído"
+          "df38d612b7": "Nenhum projeto adicionado ainda."
         },
         "computer": {
           "use": {
@@ -11528,7 +11579,9 @@
           "e3970bbbf5": "A telemetria está desativada porque uma variável de ambiente de CI está definida. Remova-a e reinicie.",
           "fe904ac984": "Compartilhar dados de uso anônimos",
           "77410e0566": "Política de privacidade",
-          "8bfdd23a88": "Ajude-nos a descobrir o que construir a seguir. O Karas envia contagens anônimas de quais recursos você usa e onde as coisas quebram."
+          "8bfdd23a88": "Ajude-nos a descobrir o que construir a seguir. O Karas envia contagens anônimas de quais recursos você usa e onde as coisas quebram.",
+          "localOnlyTitle": "Telemetria desativada",
+          "localOnlyDescription": "A telemetria de uso, o login no Karas Cloud e o envio remoto de falhas e comentários estão permanentemente desativados nesta versão local."
         },
         "RepositorySourceControlAiSection": {
           "112f3b934f": "IA de Controle de Versão"
@@ -11567,7 +11620,6 @@
           "d3dba51b15": "Encerrando…"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Filtros de status de atalho",
           "df8466f3fc": "Limpar busca de atalho",
           "f733c4b89f": "Pesquisar comando ou teclas",
@@ -11720,11 +11772,6 @@
           "confirm": "Reverter",
           "descriptionVersion": "Restaura a versão {{value0}}."
         },
-        "AppIconSelector": {
-          "d5a112dc9b": "Próximo ícone",
-          "415fa76f64": "Ícone do app selecionado",
-          "5f5142a62a": "Ícone anterior"
-        },
         "BrowserDefaultZoomSetting": {
           "siteDefault": "Zoom para sites cujo zoom você ainda não alterou.",
           "f3d989184e": "Zoom Padrão"
@@ -11755,7 +11802,6 @@
         },
         "EditorFontFamilySetting": {
           "description": "Fonte usada pelos editores de arquivo e visualizações de diff. Deixe vazio para seguir a fonte do terminal.",
-          "placeholder": "Mesma da fonte do terminal",
           "458ec82128": "Família de Fonte do Editor"
         },
         "TerminalTccAttributionNotice": {
@@ -12421,7 +12467,6 @@
           "updatesCount_many": "{{count}} atualizações disponíveis",
           "manageShare": "Gerenciar",
           "share": "Compartilhar",
-          "serversCaption": "Servidores",
           "updatesCount_one": "{{count}} atualização disponível",
           "addServer": "Adicionar servidor",
           "pasteAccessLink": "Colar link de acesso",
@@ -12460,7 +12505,6 @@
           "useThisComputer": "Usar este computador",
           "notShared": "Não compartilhado",
           "add": "Adicionar",
-          "noServers": "Nenhum servidor",
           "makeLocalDefault": "Abrir novos projetos neste computador",
           "updateArrow": "→ {{version}}",
           "sharedLinks_one": "Compartilhado · {{count}} link",
@@ -15279,7 +15323,7 @@
           "31b8b01a45": "Configurações",
           "4a98f907ae": "Tentar novamente",
           "0a98169776": "Adicione um comando de configuração para executar quando o Karas criar novas worktrees.",
-          "aef6c0a213": "Salve o comando detectado para executá-lo sempre que o Karas criar uma worktree.",
+          "runForRepo": "Executar ao criar uma worktree de <repo>{{name}}</repo>",
           "0155fb9ed3": "Não foi possível verificar o script de configuração deste repositório agora.",
           "eefa756190": "Configurar manualmente",
           "ca4efcbc25": "Salvar",
@@ -15288,7 +15332,6 @@
           "5bfd5c8779": "Descartar scripts de configuração",
           "ignoresSharedSetup": "Este repositório ignora scripts de configuração compartilhados de <yaml>karas.yaml</yaml>. Adicione um comando local ou altere a origem em Configurações.",
           "reviewSetupScript": "Revisar script de configuração",
-          "7275f674cc": "Configuração detectada",
           "detectedFromSource": "Detectado em <file>{{source}}</file>",
           "foundSetupScriptIn": "Encontramos um script de configuração em <file>{{source}}</file>."
         },
@@ -23243,10 +23286,10 @@
         "opensInTerminalFit": "<em>{{agent}} abre em um terminal</em>, por isso a opção Terminal é mais adequada.",
         "useTerminalInstead": "Usar o terminal",
         "terminalTipHow": "Mostrar como iniciar um agente em um terminal",
-        "terminalTip": "Você pode voltar a qualquer momento em <em>Configurações → Interface de chat</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
+        "terminalTip": "Você pode voltar a qualquer momento em <em>Configurações → Chat e agentes</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipWeb": "Você pode voltar a qualquer momento em <em>Configurações → Lista de introdução</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipCaption": "Clique em <em>+</em> na barra de guias e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
-        "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Interface de chat</em>.",
+        "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Chat e agentes</em>.",
         "turnOnChat": "Ativar agora",
         "opensInTerminal": "Abre em um terminal",
         "notInstalled": "Não instalados"
@@ -23266,7 +23309,7 @@
           "label": "Terminal",
           "description": "A CLI própria de cada agente, como é distribuída. Funciona com todos os agentes de CLI."
         },
-        "switchNote": "Esta escolha não é permanente. Mude a qualquer momento em <em>Configurações → Interface de chat</em>.",
+        "switchNote": "Esta escolha não é permanente. Mude a qualquer momento em <em>Configurações → Chat e agentes</em>.",
         "preview": {
           "userMessage": "Adicionar nova tentativa para fetchUser",
           "agentMessage": "Solicitações com falha agora são repetidas até três vezes.",
@@ -24808,8 +24851,8 @@
       },
       "cardKindHidden": {
         "description": "Você pode alterar isso a qualquer momento em",
-        "settingsLink": "Configurações > Interface de chat > Atividade do turno",
-        "failed": "Não foi possível salvar. Você pode desativar em Configurações > Interface de chat > Atividade do turno."
+        "settingsLink": "Configurações > Chat e agentes > Atividade do turno",
+        "failed": "Não foi possível salvar. Você pode desativar em Configurações > Chat e agentes > Atividade do turno."
       },
       "ciResultLine": {
         "failingLead": "CI falhando em",
@@ -26025,16 +26068,11 @@
         }
       },
       "nativeChat": {
-        "followUpBehaviorTitle": "Colocar mensagens de acompanhamento na fila",
-        "scrollToLatestOnSendTitle": "Rolar até o mais recente ao enviar",
         "scrollToLatestOnSendCopy": "Enviar com o chat rolado para cima leva à mensagem mais recente e acompanha a resposta. Desative para manter sua posição.",
         "scrollToLatestOnSendSearchPosition": "posição",
         "markNewMessagesTitle": "Marcar mensagens novas ao voltar para um chat",
         "markNewMessagesCopy": "Ao voltar para um chat, uma linha Novas aparece acima do que chegou enquanto você estava fora, e o chat rola até ela se você estava lendo as mais recentes.",
         "markNewMessagesSearchUnread": "não lida",
-        "inlineVisualsTitle": "Visualizações nas respostas",
-        "inlineVisualsCopy": "Permitir que o agente mostre gráficos, diagramas e mockups nas respostas. Aplica-se a novos chats.",
-        "inlineVisualsToggleLabel": "Ativar ou desativar visualizações nas respostas",
         "followUpBehaviorCopy": "Mensagens enviadas enquanto o agente trabalha aguardam como cartões até o turno terminar, em vez de entrar no turno em andamento. Cmd/Ctrl+Enter faz o contrário para uma mensagem e, quando nada está digitado, encaminha o primeiro cartão em espera para o turno em andamento. Mensagens com imagens também aguardam como cartões.",
         "behaviorTitle": "Comportamento",
         "resumeSearchUpdate": "atualizar",
@@ -26108,8 +26146,6 @@
       "voice": {
         "dictationLanguage": {
           "unsupported": "{{model}} não suporta {{language}}, por isso detecta o idioma sozinho.",
-          "auto": "Detectar automaticamente",
-          "rated": "O idioma que você fala. A qualidade é avaliada para ele.",
           "alwaysUses": "O idioma que você fala. {{model}} sempre usa {{language}}.",
           "detectsItself": "O idioma que você fala. {{model}} o detecta sozinho."
         },
@@ -26117,21 +26153,12 @@
           "cloud": "Modelos na nuvem rodam nos servidores do provedor, então nada fica carregado aqui."
         },
         "fillerWords": {
-          "0134406785": "Remover hesitações",
-          "short": "Remove “hã” e “hum”."
+          "0134406785": "Remover hesitações"
         },
         "input": {
-          "title": "Entrada",
           "shortcut": "Atalho",
           "changeShortcut": "Alterar",
-          "description": "Segue a configuração do sistema, a menos que você escolha um.",
           "missing": "{{microphone}} não está conectado. Usando o padrão do sistema até ele voltar."
-        },
-        "language": {
-          "title": "Idioma"
-        },
-        "advanced": {
-          "title": "Avançado"
         },
         "setup": {
           "savedMicrophone": "Seu microfone"
@@ -26175,7 +26202,6 @@
           }
         },
         "vocabulary": {
-          "title": "Vocabulário",
           "description": "Nomes e termos de código escritos do seu jeito. Adicione como o modelo os ouve errado, se ele continuar errando.",
           "repoScope": "Usado só ao ditar em {{repo}}.",
           "personalScope": "Usado em todos os repositórios.",
@@ -26219,23 +26245,10 @@
           "label": "Parar após silêncio",
           "short": "Encerra o ditado quando você para de falar."
         },
-        "pageDescription": "Fale em vez de digitar em qualquer painel.",
         "dictation": {
-          "label": "Ditado",
-          "ready": "Pressione {{shortcut}} em qualquer painel.",
-          "off": "Ative para ditar com {{shortcut}} em qualquer painel.",
           "noModel": "Baixe um modelo de voz abaixo para começar. Ele roda neste computador, então seu áudio fica aqui.",
           "downloading": "Funciona quando o download de {{model}} terminar.",
           "needsUpdate": "Atualize {{model}} abaixo para continuar ditando."
-        },
-        "mode": {
-          "label": "Modo",
-          "auto": "Toque em {{shortcut}} para iniciar e parar, ou segure enquanto fala.",
-          "hold": "Fale enquanto segura {{shortcut}}.",
-          "toggle": "Pressione {{shortcut}} para iniciar e de novo para parar."
-        },
-        "words": {
-          "title": "Palavras"
         },
         "gpu": {
           "description": "Desative se o ditado travar o computador."
@@ -26301,8 +26314,7 @@
           "edit": "Editar",
           "removeLabel": "Remover provedor compatível com OpenAI",
           "setUp": "Configurar"
-        },
-        "localOnlyNotice": "Fale em vez de digitar em qualquer painel. Estas configurações valem apenas para este computador; {{host}} mantém as próprias."
+        }
       },
       "advanced": {
         "localOnlyNotice": "Configurações de compatibilidade de baixo nível para solução de problemas. Estas configurações ficam salvas neste computador, não em {{host}}."
@@ -26654,7 +26666,6 @@
           "updateFailed": "Não foi possível atualizar as notificações em {{host}}.",
           "unsupported": "Atualize o Karas em {{host}} para alterar as notificações dele aqui.",
           "enabledDescription": "Alertas que {{host}} envia para os agentes e terminais dele, incluindo envios por push para seus celulares.",
-          "sectionDescription": "Alertas que {{host}} envia para os agentes e terminais dele.",
           "loadFailed": "Não foi possível carregar as notificações de {{host}}.",
           "retry": "Tentar novamente"
         }

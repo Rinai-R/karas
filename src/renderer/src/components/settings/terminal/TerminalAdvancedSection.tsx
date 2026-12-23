@@ -22,7 +22,7 @@ import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 
 type TerminalAdvancedSectionProps = {
   hostScope?: SettingsHostScope
@@ -106,13 +106,8 @@ export function TerminalAdvancedSection({
   }
 
   return (
-    <SettingsGroup
-      key="advanced"
-      title={t('auto.components.settings.TerminalPane.5e5f06c82c', 'Advanced')}
-      description={t(
-        'auto.components.settings.TerminalPane.267d020745',
-        'Scrollback, word boundaries, and platform-specific terminal behaviors.'
-      )}
+    <SettingsGroupSubsection
+      title={t('settings.pages.terminal.scrollbackGroup', 'Scrollback & keyboard')}
     >
       <SearchableSetting
         title={scrollbackLabel}
@@ -350,6 +345,6 @@ export function TerminalAdvancedSection({
       {isMac ? (
         <TerminalMacKeyboardSection settings={settings} updateSettings={updateSettings} />
       ) : null}
-    </SettingsGroup>
+    </SettingsGroupSubsection>
   )
 }

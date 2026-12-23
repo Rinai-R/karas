@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { SquareTerminal, TriangleAlert } from 'lucide-react'
+import { Card } from '@/components/ui/card'
 import { RepoBadgeMark } from '@/components/repo/RepoBadgeLabel'
 import {
   ConfigureOnlyAction,
@@ -55,28 +57,38 @@ export function SetupScriptPromptCardShell({
   return (
     <div
       data-setup-script-prompt-layer=""
-      className="pointer-events-none absolute inset-x-0 bottom-full z-40 px-3 pb-2"
+      className="pointer-events-none absolute inset-x-0 bottom-full z-40 px-3 pb-3"
     >
-      <div className="pointer-events-auto rounded-lg border border-border bg-popover p-3 text-popover-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold leading-snug">
+      <Card size="sidebar" className="pointer-events-auto">
+        <div className="flex items-center gap-2">
+          {isInspectionError ? (
+            <TriangleAlert aria-hidden className="size-4 shrink-0 text-status-warning" />
+          ) : (
+            <SquareTerminal aria-hidden className="size-4 shrink-0" />
+          )}
+          <h2 className="min-w-0 flex-1 text-sm font-semibold leading-snug wrap-anywhere">
             {isImport
               ? t(
                   'auto.components.sidebar.SetupScriptPromptCard.importTitle',
                   'Import setup script'
                 )
               : t('auto.components.sidebar.SetupScriptPromptCard.ff1e819a11', 'Add a setup script')}
-          </p>
+          </h2>
           <DismissButton onDismiss={onDismiss} />
         </div>
 
-        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-          <RepoBadgeMark color={repoBadgeColor} />
-          <span className="truncate font-medium text-foreground">{repoDisplayName}</span>
-        </p>
+        {isInspectionError || sharedSetupIgnored || !isPackageManagerSuggestion ? (
+          <p className="mt-1 flex min-w-0 items-center gap-1.5 text-xs font-medium">
+            <RepoBadgeMark color={repoBadgeColor} />
+            <bdi className="truncate" title={repoDisplayName}>
+              {repoDisplayName}
+            </bdi>
+          </p>
+        ) : null}
 
-        <p className="mt-1 text-xs leading-snug text-muted-foreground">
+        <p className="mt-1 text-xs leading-relaxed text-pretty wrap-anywhere text-muted-foreground">
           <SetupScriptPromptBody
+            repoDisplayName={repoDisplayName}
             isInspectionError={isInspectionError}
             sharedSetupIgnored={sharedSetupIgnored}
             isPackageManagerSuggestion={isPackageManagerSuggestion}
@@ -98,6 +110,7 @@ export function SetupScriptPromptCardShell({
           <ConfigureOnlyAction onConfigure={onConfigure} />
         ) : detectedSetupPreview && isPackageManagerSuggestion ? (
           <PackageManagerActions
+            hasCommand={detectedSetupPreview.setup.trim().length > 0}
             isSaving={isImporting}
             onSave={onImport}
             onConfigure={onConfigure}
@@ -107,7 +120,7 @@ export function SetupScriptPromptCardShell({
         ) : renderedStateOk ? (
           <ConfigureOnlyAction onConfigure={onConfigure} />
         ) : null}
-      </div>
+      </Card>
       {/* Imported scripts are saved verbatim, so saving happens from a dialog that can show all of the text. */}
       {isImport ? (
         <SetupScriptReviewDialog

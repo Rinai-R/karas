@@ -1,6 +1,6 @@
 import { Children, createContext, useContext, type ReactNode } from 'react'
 import { useWindowDimensions, View } from 'react-native'
-import { radius, screenMargin, space } from '../theme/tokens'
+import { screenMargin, space } from '../theme/tokens'
 import { uiStyleSheet, useUiStyles } from '../theme/ui-theme'
 import { Text } from './Text'
 
@@ -28,7 +28,7 @@ const sheet = uiStyleSheet(({ colors }) => ({
   footer: { paddingTop: space[2] },
   groupedLabel: { paddingHorizontal: space[4] },
   // Clips the pressed highlight to the card's corners.
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' }
+  card: { backgroundColor: colors.card, borderRadius: 19, overflow: 'hidden' }
 }))
 
 export type ListSectionProps = {
@@ -58,7 +58,7 @@ export function ListSection({
     <View style={grouped ? { marginHorizontal: margin } : null}>
       {header ? (
         <View style={[s.header, label]}>
-          <Text variant="footnote" tone="mutedForeground" role="heading">
+          <Text variant="footnote" weight="medium" tone="mutedForeground" role="heading">
             {header}
           </Text>
         </View>

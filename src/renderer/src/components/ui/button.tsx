@@ -5,7 +5,7 @@ import * as Slot from 'radix-ui/slot'
 import { cn } from '@/lib/class-names'
 
 const outlineButtonClasses =
-  'border border-border bg-background text-foreground shadow-xs hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
+  'border border-border bg-background/70 text-foreground hover:border-muted-foreground/35 hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
 
 const mutedGhostButtonClasses =
   'text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50'
@@ -22,20 +22,21 @@ const insetFocusRingClasses =
   'focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md cursor-pointer text-sm font-medium whitespace-nowrap transition-[color,background-color,opacity] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md cursor-pointer text-sm font-medium whitespace-nowrap transition-[color,background-color,opacity,filter] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
+        default: 'control-primary',
         'composer-primary': `bg-primary text-primary-foreground hover:bg-primary/90 ${composerDisabledButtonClasses}`,
         'composer-secondary': `bg-secondary text-secondary-foreground hover:bg-secondary/80 ${composerDisabledButtonClasses}`,
         destructive:
-          'bg-destructive text-white hover:bg-destructive/90 focus-visible:border-destructive focus-visible:ring-destructive/40 dark:bg-destructive/60 dark:focus-visible:ring-destructive/50',
+          'bg-destructive/10 text-[color:var(--control-danger,var(--destructive))] hover:bg-destructive/16 active:bg-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive/40',
         outline: outlineButtonClasses,
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+        secondary:
+          'bg-secondary text-secondary-foreground inset-ring-1 inset-ring-foreground/8 hover:bg-accent active:bg-foreground/12',
         // A tonal pill in dense app/connector rows: slightly higher contrast and a 1px inset hairline than shared `secondary`.
         'secondary-pill':
           'bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_4.5%)] text-secondary-foreground outline-solid outline-1 -outline-offset-1 outline-black/12 hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_10.5%)] dark:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_6.5%)] dark:outline-white/12 dark:hover:bg-[color-mix(in_srgb,var(--secondary),var(--secondary-foreground)_11.5%)]',
@@ -47,8 +48,9 @@ const buttonVariants = cva(
           'bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover',
         'theme-accent-soft':
           'border border-theme-accent/20 bg-theme-accent/10 text-theme-accent hover:bg-theme-accent/16',
-        'notice-primary': 'bg-popover-foreground text-popover transition-none hover:underline',
-        ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+        'notice-primary': 'control-primary',
+        ghost:
+          'hover:bg-accent hover:text-accent-foreground active:bg-foreground/12 dark:hover:bg-accent/50',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
@@ -143,14 +145,14 @@ const buttonVariants = cva(
           '[-webkit-app-region:no-drag] text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground focus-visible:ring-1 focus-visible:ring-ring dark:hover:bg-pill-hover-bg'
       },
       size: {
-        default: 'h-9 px-4 py-2 has-[>svg]:px-3',
+        default: 'h-8 gap-1.5 px-3 py-1.5 text-[13px] has-[>svg]:px-2.5',
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 11px with tighter horizontal padding for equal-width paired buttons in narrow sidebars.
         'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 13px with a 6px radius, for the one action in a 36px browser notice bar.
         'xs-notice': 'h-6 gap-1 rounded-sm px-2.5 text-[13px]',
-        // `sm` at 13px/600, for primary and ghost action buttons inside toast cards.
-        'sm-notice': 'h-8 gap-1.5 rounded-[9px] px-3 text-[13px] font-semibold',
+        // Compact primary and ghost actions inside toast cards.
+        'sm-notice': 'h-7 gap-1.5 rounded-md px-2.5 text-[13px] font-medium',
         // `xs` trimmed to its text, for an action inside a 32px status line.
         'xs-compact':
           "h-5 gap-1 rounded-md px-1.5 py-0.5 text-xs [&_svg:not([class*='size-'])]:size-3",
@@ -180,6 +182,8 @@ const buttonVariants = cva(
         'menu-launch': 'h-9 gap-2 px-2 text-[13px] leading-4',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
+        'icon-preview':
+          'size-11 rounded-xl p-1 aria-pressed:ring-[1.5px] aria-pressed:ring-theme-accent',
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
         // The dictation pill's round finish button.
         'icon-xs-round': "size-6 rounded-full [&_svg:not([class*='size-'])]:size-3",

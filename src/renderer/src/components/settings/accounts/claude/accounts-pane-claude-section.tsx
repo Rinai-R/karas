@@ -151,19 +151,15 @@ function ClaudeAccounts({
               t={t}
               getSearchText={searchText}
               emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
-                        'No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.3fe7862418',
-                        "No managed Claude accounts for {{value0}}. Karas will use that environment's system default Claude login until you add one here.",
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
+                isRemoteAccountScope ? (
+                  <AccountCardPlaceholder>
+                    {t(
+                      'auto.components.settings.AccountsPane.remoteEmptyClaudeAccounts',
+                      'No managed Claude accounts on {{value0}}. It uses its system default Claude login; add accounts on that server.',
+                      { value0: accountRuntimeSentenceLabel }
+                    )}
+                  </AccountCardPlaceholder>
+                ) : null
               }
               renderAccount={(account, handle) =>
                 renderClaudeAccountRow(account, model, t, intlLocale, handle)

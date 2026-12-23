@@ -15,8 +15,7 @@ import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
   type SettingsHostScope
@@ -133,7 +132,7 @@ export function ChatNamingSetting({
   }
   return (
     // The anchor wraps the group so navigation lands on the Chat names heading.
-    <SettingsGroup id="chat-names" title={searchEntry.title}>
+    <SettingsGroupSubsection id="chat-names" title={searchEntry.title}>
       <SearchableSetting
         {...searchEntry}
         forceVisible={forceVisible || dirty}
@@ -172,67 +171,65 @@ export function ChatNamingSetting({
         />
       ) : null}
       {settings.nativeChatAutoName !== false || dirty ? (
-        <SettingsGroupDisclosure forceOpen={dirty || isSaving}>
-          <div className="space-y-3 pt-1 pb-2">
-            {recipe?.agentId === CUSTOM_AGENT_ID ||
-            cliAgent === CUSTOM_AGENT_ID ||
-            customCommandDirty ? (
-              <CustomAgentCommandField
-                id="chat-name-custom-command"
-                value={customCommand}
-                onChange={updateCustomCommandDraft}
-                description={t(
-                  'settings.chat.names.customCommandDescription',
-                  'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
-                )}
-              />
-            ) : null}
-            <SourceControlActionRecipeRow
-              actionId="conversationName"
-              sectionId={CHAT_NAME_AGENT_SECTION_ID}
-              source={config}
-              onTextModelChoiceChange={(_id, modelChoice, agentArgs, modelEdits) =>
-                updateDraft({ ...value, modelChoice, agentArgs, modelEdits })
-              }
-              writeSourceControlAiSettings={writeSourceControlAiSettings}
-              selectedAgent={recipe?.agentId ?? null}
-              defaultAgentLabel={defaultAgentLabel}
-              defaultAgentSupportText={
-                cliRecipe && !cliRecipe.ok
-                  ? cliRecipe.error
-                  : cliRecipe
-                    ? t(
-                        'settings.chat.names.clearCliArguments',
-                        'Clear CLI arguments to use each chat’s agent.'
-                      )
-                    : undefined
-              }
-              defaultAgentArgsPlaceholder={
-                cliAgent
-                  ? undefined
-                  : t(
-                      'settings.chat.names.cliArgumentsPlaceholder',
-                      'Optional arguments for a configured CLI naming agent'
-                    )
-              }
-
-              draftValue={value}
-              baseValue={persisted}
-              hasUnsavedChanges={dirty}
-              isSavingTemplate={isSaving}
-              onAgentChange={(_id, selected) => void saveAgent(selected)}
-              onTemplateChange={(_id, template) =>
-                updateDraft({ ...value, commandInputTemplate: template })
-              }
-              onAgentArgsChange={(_id, agentArgs) => updateDraft({ ...value, agentArgs })}
-              onAppendVariable={(_id, variable) => appendVariable(variable)}
-              onDiscard={discard}
-              onSave={() => void save()}
+        <div className="space-y-3 border-t border-border pt-3 pb-2">
+          {recipe?.agentId === CUSTOM_AGENT_ID ||
+          cliAgent === CUSTOM_AGENT_ID ||
+          customCommandDirty ? (
+            <CustomAgentCommandField
+              id="chat-name-custom-command"
+              value={customCommand}
+              onChange={updateCustomCommandDraft}
+              description={t(
+                'settings.chat.names.customCommandDescription',
+                'Command line shared by recipes that select Custom command. Use {prompt} to pass the input as an argument; otherwise it is piped to stdin.'
+              )}
             />
-          </div>
-        </SettingsGroupDisclosure>
+          ) : null}
+          <SourceControlActionRecipeRow
+            actionId="conversationName"
+            sectionId={CHAT_NAME_AGENT_SECTION_ID}
+            source={config}
+            onTextModelChoiceChange={(_id, modelChoice, agentArgs, modelEdits) =>
+              updateDraft({ ...value, modelChoice, agentArgs, modelEdits })
+            }
+            writeSourceControlAiSettings={writeSourceControlAiSettings}
+            selectedAgent={recipe?.agentId ?? null}
+            defaultAgentLabel={defaultAgentLabel}
+            defaultAgentSupportText={
+              cliRecipe && !cliRecipe.ok
+                ? cliRecipe.error
+                : cliRecipe
+                  ? t(
+                      'settings.chat.names.clearCliArguments',
+                      'Clear CLI arguments to use each chat’s agent.'
+                    )
+                  : undefined
+            }
+            defaultAgentArgsPlaceholder={
+              cliAgent
+                ? undefined
+                : t(
+                    'settings.chat.names.cliArgumentsPlaceholder',
+                    'Optional arguments for a configured CLI naming agent'
+                  )
+            }
+
+            draftValue={value}
+            baseValue={persisted}
+            hasUnsavedChanges={dirty}
+            isSavingTemplate={isSaving}
+            onAgentChange={(_id, selected) => void saveAgent(selected)}
+            onTemplateChange={(_id, template) =>
+              updateDraft({ ...value, commandInputTemplate: template })
+            }
+            onAgentArgsChange={(_id, agentArgs) => updateDraft({ ...value, agentArgs })}
+            onAppendVariable={(_id, variable) => appendVariable(variable)}
+            onDiscard={discard}
+            onSave={() => void save()}
+          />
+        </div>
       ) : null}
-    </SettingsGroup>
+    </SettingsGroupSubsection>
   )
 }
 

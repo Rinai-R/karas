@@ -14,7 +14,6 @@ const INSET = space[0.5]
 const TRAVEL = TRACK_WIDTH - KNOB - INSET * 2
 const DISABLED_OPACITY = 0.5
 const KNOB_SHADOW = '0px 3px 8px #00000026, 0px 1px 1px #0000000F'
-const HIT_SLOP = { top: (hitTarget - TRACK_HEIGHT) / 2, bottom: (hitTarget - TRACK_HEIGHT) / 2 }
 
 export type SwitchProps = {
   value: boolean
@@ -40,12 +39,11 @@ export function Switch({
         onValueChange(!value)
       }}
       disabled={disabled}
-      hitSlop={HIT_SLOP}
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
       // The one checked prop both native and the page read.
       aria-checked={value}
-      style={disabled ? styles.disabled : undefined}
+      style={[styles.target, disabled && styles.disabled]}
     >
       <MotionView style={[styles.track, value ? styles.on : styles.off, TRACK_TRANSITION]}>
         <MotionView ref={knob.ref} style={[styles.knob, knob.style]} />
@@ -57,6 +55,7 @@ export function Switch({
 const TRACK_TRANSITION = cssTransition(['backgroundColor'], duration.fast, ease.out)
 
 const sheet = uiStyleSheet(({ colors }) => ({
+  target: { minHeight: hitTarget, justifyContent: 'center' },
   disabled: { opacity: DISABLED_OPACITY },
   track: {
     width: TRACK_WIDTH,

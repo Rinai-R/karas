@@ -16,9 +16,30 @@
   --desktop-wash: #2339570d;
   --desktop-selection: #325e9e1c;
   --desktop-send: #223046;
+  --settings-card: var(--desktop-panel);
+  --control-fill: #3c5993;
+  --control-glint: #516da6;
+  --control-ink: white;
+  --control-danger: #ac2936;
+  /* One blue for every state mark: switches, sliders, focus rings and picks. */
+  --control-accent: #45659f;
+  --dialog-surface: #fcfdfff7;
+  --floating-surface: #f8fafde0;
+  --floating-border-default: #182c4824;
+  --notice-border: var(--desktop-line);
+  --notice-shadow: var(--desktop-shadow);
   --desktop-send-ink: white;
   --desktop-field: #ffffffeb;
   --desktop-shadow: 0 8px 24px #18284510, 0 2px 4px #1828450a, inset 0 1px white;
+
+  /* Glass shows through the card; an opaque window needs the panel color to lift it. */
+  &[data-window-material] {
+    --settings-card: #ffffffa6;
+  }
+
+  &.dark[data-window-material] {
+    --settings-card: #e6edff0e;
+  }
 
   &.dark {
     --desktop-frame: #171a21;
@@ -36,6 +57,15 @@
     --desktop-wash: #e6edff0d;
     --desktop-selection: #c7daff24;
     --desktop-send: #eff3fa;
+    --control-fill: #a5bfef;
+    --control-glint: #bed2f9;
+    --control-ink: #172036;
+    --control-danger: #ff9298;
+    --control-accent: #6b92dc;
+    --dialog-surface: #1c1f26f7;
+    --floating-surface: #1a1d24e0;
+    --panel-surface: #1f222a;
+    --floating-border-default: #e3e9fa24;
     --desktop-send-ink: #171a21;
     --desktop-field: #252933ec;
     --desktop-shadow: 0 8px 22px #00030b30, 0 2px 4px #00030b24, inset 0 1px #ffffff14;
@@ -63,7 +93,10 @@
   --muted: color-mix(in srgb, var(--foreground) 6%, var(--background));
   --accent: color-mix(in srgb, var(--foreground) 8%, var(--background));
   --accent-foreground: var(--foreground);
+  --secondary: color-mix(in srgb, var(--foreground) 7%, var(--desktop-panel));
+  --secondary-foreground: var(--foreground);
   --border: var(--desktop-line);
+  --ring: var(--control-accent);
   --sidebar-border: var(--desktop-line);
   --worktree-sidebar: var(--desktop-frame);
   --worktree-sidebar-foreground: var(--foreground);
@@ -566,12 +599,14 @@
   & [data-settings-sidebar] {
     background-color: var(--desktop-frame);
   }
+  & [data-settings-group-card] {
+    background-color: var(--settings-card);
+  }
   & [data-settings-sidebar] [data-current='true'],
   & [data-slot='sidebar-topic-row'][aria-current='true'] {
     background-color: var(--desktop-selection);
     color: var(--desktop-ink);
   }
-  & [data-settings-group-body],
   & [data-slot='topic-overview-panel'] {
     background-color: var(--desktop-panel);
     border-color: var(--desktop-line);

@@ -72,7 +72,6 @@ function MobileSettingsSection({
         <ListRow
           key={id}
           title={label}
-          emphasis="content"
           wrapTitle
           accessibilityRole={external ? 'link' : 'button'}
           value={value}

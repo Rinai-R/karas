@@ -100,7 +100,7 @@ type ListRowProps = {
   testID?: string
 }
 
-/** One row of a grouped list: 48 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
+/** One row of a grouped list: 50 pt, or 60 with a subtitle, with a trailing value, chevron, ⇕ or check. */
 export function ListRow({
   title,
   titleContent,
@@ -219,21 +219,26 @@ export function ListRow({
         main
       )}
       {value !== undefined ? (
-        <WithIcon icon={valueIcon} shrink>
+        <WithIcon icon={valueIcon} shrink limitWidth={wrapTitle}>
           <Text
             style={[
               listRowStyles.value,
+              wrapTitle && listRowStyles.wrappedValue,
+              wrapTitle &&
+                (valueIcon != null
+                  ? listRowStyles.wrappedValueText
+                  : listRowStyles.wrappedValueLimit),
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
-            numberOfLines={1}
+            numberOfLines={wrapTitle ? undefined : 1}
           >
             {value}
           </Text>
         </WithIcon>
       ) : null}
       {accessory}
-      {selected ? <Check size={17} color={colors.textPrimary} strokeWidth={2.4} /> : null}
+      {selected ? <Check size={17} color={colors.actionText} strokeWidth={2.4} /> : null}
       {selected === false ? <View style={listRowStyles.checkSpace} /> : null}
       {navigates ? <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} /> : null}
       {picker ? <ChevronsUpDown size={14} color={colors.textMuted} strokeWidth={2.2} /> : null}
@@ -298,10 +303,12 @@ export function ListRow({
 function WithIcon({
   icon,
   shrink = false,
+  limitWidth = false,
   children
 }: {
   icon: ReactNode
   shrink?: boolean
+  limitWidth?: boolean
   children: ReactNode
 }) {
   const listRowStyles = useThemedStyles(listRowStylesSheet)
@@ -309,7 +316,13 @@ function WithIcon({
     return <>{children}</>
   }
   return (
-    <View style={[listRowStyles.withIcon, shrink && listRowStyles.shrink]}>
+    <View
+      style={[
+        listRowStyles.withIcon,
+        shrink && listRowStyles.shrink,
+        limitWidth && listRowStyles.wrappedValueLimit
+      ]}
+    >
       {icon}
       {children}
     </View>
@@ -318,7 +331,7 @@ function WithIcon({
 
 const listRowStylesSheet = themedStyleSheet((colors) => ({
   row: {
-    minHeight: 48,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
@@ -353,6 +366,13 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 1,
     maxWidth: 180
   },
+  wrappedValue: {
+    ...type.footnote,
+    color: colors.textSecondary,
+    textAlign: 'right'
+  },
+  wrappedValueLimit: { maxWidth: '45%' },
+  wrappedValueText: { maxWidth: undefined },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

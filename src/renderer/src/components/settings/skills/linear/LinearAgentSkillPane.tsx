@@ -96,7 +96,7 @@ export function LinearAgentSkillPane(): React.JSX.Element {
         'How Linear works in Karas: browse issues, start linked workspaces, and let agents update tickets with /karas-linear.'
       )}
       keywords={getLinearAgentSkillPaneSearchEntries()[0].keywords}
-      className="space-y-10"
+      className="space-y-7"
     >
       <LinearAgentSkillGuide
         readiness={{
@@ -115,8 +115,8 @@ export function LinearAgentSkillPane(): React.JSX.Element {
       <SkillUsageExamplesSection
         heading={t('auto.components.settings.LinearAgentSkillPane.howToUse', 'Example prompts')}
         description={t(
-          'auto.components.settings.LinearAgentSkillPane.howToUseDescription',
-          'Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.'
+          'settings.pages.connectors.linearExamplesDescription',
+          'Open an example to copy its prompt. Use it in a Linear-linked worktree after the skill is installed.'
         )}
         examples={getLinearUsageExamples()}
         resolveIcon={resolveLinearExampleIcon}

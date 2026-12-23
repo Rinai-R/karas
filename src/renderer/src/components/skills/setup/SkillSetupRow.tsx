@@ -30,7 +30,7 @@ export function SkillSetupRow({
         )}
       >
         <div className={cn('min-w-0', checklist ? 'flex-[1_1_16rem]' : 'flex-1')}>
-          <p className={cn('text-sm', checklist && 'font-medium')}>{title}</p>
+          <p className="text-sm">{title}</p>
           {description ? (
             <p className="mt-0.5 text-settings-detail text-muted-foreground">{description}</p>
           ) : null}

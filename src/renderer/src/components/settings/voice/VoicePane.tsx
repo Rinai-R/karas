@@ -13,16 +13,23 @@ import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
 } from './voice-dictation-toggle'
-import { VoiceWordsSettings } from './VoiceWordsSettings'
 import { VoiceCleanupSettings } from './VoiceCleanupSettings'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { VoiceInputSettings } from './VoiceInputSettings'
+import { VoiceMicrophoneTestSetting } from './VoiceMicrophoneTestSetting'
+import { VoiceRecognitionSettings } from './VoiceRecognitionSettings'
+import { VoiceShortcutSetting } from './VoiceShortcutSetting'
+import { VoiceSilenceStopSetting } from './VoiceSilenceStopSetting'
+import { VoiceTextInsertionSettings } from './VoiceTextInsertionSettings'
+import { getVoiceAdvancedSearchEntries } from './voice-advanced-search'
+import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VoiceDictationSettings } from './VoiceDictationSettings'
 import { startSpeechModelDownload } from './speech-model-download'
 import { VoiceModelUnloadSetting } from './VoiceModelUnloadSetting'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { VoiceSpeechGpuSetting } from './VoiceSpeechGpuSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -50,6 +57,7 @@ export function VoicePane({
   const [defaultVoiceSettings] = useState(getDefaultVoiceSettings)
   const voiceSettings = settings.voice ?? defaultVoiceSettings
   const modelStates = useAppStoreKey('modelStates')
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const refreshModelStates = appStoreActions.refreshModelStates
   const markFeatureTipsSeen = appStoreActions.markFeatureTipsSeen
   const systemLanguageTag = useLanguageReadiness((s) => s.detection?.detectedTag)
@@ -268,15 +276,15 @@ export function VoicePane({
   }
 
   // Recommend a model only while dictation has none to use or already on its way.
-  const setUpModelId =
+  const setUpModel =
     selectedState?.status === 'ready' ||
     selectedState?.needsUpdate ||
     isSpeechModelDownloading(selectedState)
       ? undefined
-      : suggestedModel?.id
+      : suggestedModel
 
   return (
-    <div ref={handlePaneRef} className="flex flex-col gap-10">
+    <div ref={handlePaneRef} className="flex flex-col gap-9">
       <VoiceDictationSettings
         voiceSettings={voiceSettings}
         catalogLoaded={loadedCatalog !== null}
@@ -287,81 +295,113 @@ export function VoicePane({
         onUpdateVoiceSettings={updateVoiceSettings}
       />
 
-      {loadedCatalog ? (
-        <VoiceSpeechModelSection
-          voiceSettings={voiceSettings}
-          catalog={catalog}
-          modelStates={modelStates}
-          ratingLanguage={ratingLanguage}
-          setUpModelId={setUpModelId}
-          setUpPending={permissionPending}
-          onSetUp={setUpDictation}
-          onUpdateVoiceSettings={updateVoiceSettings}
-          onOpenCloudSetup={openCloudSetup}
-          onRefreshModelStates={refreshModelStates}
-          cloudSettings={
-            <>
-              {voiceSettings.openAiApiKeyConfigured ? (
-                <>
-                  <div data-settings-row="" className="py-3 empty:hidden">
-                    <UnsealedCredentialNotice
-                      protection={openAiKeyProtection}
-                      credentialName={t(
-                        'auto.components.settings.VoicePane.openAiKeyName',
-                        'Your OpenAI transcription key'
-                      )}
-                    />
-                  </div>
-                  <OpenAiTranscriptionSettingsRow
-                    configured
-                    disabled={openAiKeyPending}
-                    onConfigure={() => openOpenAiDialog(null)}
-                    onClear={() => void clearOpenAiApiKey()}
-                  />
-                </>
-              ) : null}
-              {compatibleConfigured ? (
-                <OpenAiTranscriptionSettingsRow
-                  variant="compatible"
-                  configured
-                  disabled={false}
-                  onConfigure={() => openCompatibleDialog(null)}
-                  onClear={() => void removeCompatibleProvider()}
-                />
-              ) : null}
-            </>
+      <VoiceRecognitionSettings
+        voiceSettings={voiceSettings}
+        catalog={loadedCatalog}
+        modelStates={modelStates}
+        selectedModel={selectedModel}
+        setUpModel={setUpModel}
+        setUpPending={permissionPending}
+        onSetUp={setUpDictation}
+        onUpdateVoiceSettings={updateVoiceSettings}
+      />
+
+      <VoiceTextInsertionSettings
+        voiceSettings={voiceSettings}
+        onUpdateVoiceSettings={updateVoiceSettings}
+      />
+
+      <SettingsGroup>
+        <SettingsGroupDisclosure
+          forceOpen={
+            normalizeSettingsSearchQuery(searchQuery) !== '' &&
+            matchesSettingsSearch(searchQuery, getVoiceAdvancedSearchEntries())
           }
-        />
-      ) : null}
-
-      <VoiceInputSettings
-        voiceSettings={voiceSettings}
-        readyModel={selectedState?.status === 'ready' ? selectedModel : undefined}
-        onUpdateVoiceSettings={updateVoiceSettings}
-      />
-
-      <VoiceWordsSettings
-        voiceSettings={voiceSettings}
-        onUpdateVoiceSettings={updateVoiceSettings}
-      />
-
-      <VoiceCleanupSettings
-        settings={settings}
-        voiceSettings={voiceSettings}
-        onUpdateVoiceSettings={updateVoiceSettings}
-        writeSourceControlAiSettings={writeSourceControlAiSettings}
-      />
-
-      <SettingsGroup title={t('components.settings.voice.advanced.title', 'Advanced')}>
-        <VoiceSpeechGpuSetting
-          voiceSettings={voiceSettings}
-          onUpdateVoiceSettings={updateVoiceSettings}
-        />
-        <VoiceModelUnloadSetting
-          voiceSettings={voiceSettings}
-          selectedModel={selectedModel}
-          onUpdateVoiceSettings={updateVoiceSettings}
-        />
+          flush
+        >
+          <VoiceShortcutSetting />
+          <VoiceMicrophoneTestSetting
+            voiceSettings={voiceSettings}
+            readyModel={selectedState?.status === 'ready' ? selectedModel : undefined}
+          />
+          <VoiceSilenceStopSetting
+            voiceSettings={voiceSettings}
+            onUpdateVoiceSettings={updateVoiceSettings}
+          />
+          <SettingsSwitchRow
+            label={t(
+              'components.settings.voice.vocabulary.repoNameHint',
+              'Use the repo name as a hint'
+            )}
+            description={t(
+              'components.settings.voice.vocabulary.repoNameHintDescription',
+              "Helps recognize the repo's name."
+            )}
+            checked={voiceSettings.dictationRepoNameHint !== false}
+            onChange={(dictationRepoNameHint) => updateVoiceSettings({ dictationRepoNameHint })}
+          />
+          <VoiceSpeechGpuSetting
+            voiceSettings={voiceSettings}
+            onUpdateVoiceSettings={updateVoiceSettings}
+          />
+          <VoiceModelUnloadSetting
+            voiceSettings={voiceSettings}
+            selectedModel={selectedModel}
+            onUpdateVoiceSettings={updateVoiceSettings}
+          />
+          {loadedCatalog ? (
+            <VoiceSpeechModelSection
+              voiceSettings={voiceSettings}
+              catalog={catalog}
+              modelStates={modelStates}
+              ratingLanguage={ratingLanguage}
+              setUpModelId={setUpModel?.id}
+              setUpPending={permissionPending}
+              onSetUp={setUpDictation}
+              onUpdateVoiceSettings={updateVoiceSettings}
+              onOpenCloudSetup={openCloudSetup}
+              onRefreshModelStates={refreshModelStates}
+              cloudSettings={
+                <>
+                  {voiceSettings.openAiApiKeyConfigured ? (
+                    <>
+                      <div data-settings-row="" className="py-3 empty:hidden">
+                        <UnsealedCredentialNotice
+                          protection={openAiKeyProtection}
+                          credentialName={t(
+                            'auto.components.settings.VoicePane.openAiKeyName',
+                            'Your OpenAI transcription key'
+                          )}
+                        />
+                      </div>
+                      <OpenAiTranscriptionSettingsRow
+                        configured
+                        disabled={openAiKeyPending}
+                        onConfigure={() => openOpenAiDialog(null)}
+                        onClear={() => void clearOpenAiApiKey()}
+                      />
+                    </>
+                  ) : null}
+                  {compatibleConfigured ? (
+                    <OpenAiTranscriptionSettingsRow
+                      variant="compatible"
+                      configured
+                      disabled={false}
+                      onConfigure={() => openCompatibleDialog(null)}
+                      onClear={() => void removeCompatibleProvider()}
+                    />
+                  ) : null}
+                </>
+              }
+            />
+          ) : null}
+          <VoiceCleanupSettings
+            settings={settings}
+            voiceSettings={voiceSettings}
+            onUpdateVoiceSettings={updateVoiceSettings}
+            writeSourceControlAiSettings={writeSourceControlAiSettings}
+          />
+        </SettingsGroupDisclosure>
       </SettingsGroup>
 
       <OpenAiCompatibleProviderDialog

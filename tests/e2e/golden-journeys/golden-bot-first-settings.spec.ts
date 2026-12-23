@@ -46,29 +46,79 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
   const nav = page.locator('[data-settings-sidebar]')
   const headings = nav.locator('[data-settings-group] > h2')
   const en = [
-    'General & Appearance',
+    'Appearance & Interaction',
     'Chat & Terminal',
-    'Agents & Capabilities',
-    'Bots & Triggers',
-    'Hosts & Advanced'
+    'Collaboration & Connections',
+    'System'
   ]
   await expect(headings).toHaveText(en)
+  await expect(nav.locator('[data-settings-group] button')).toHaveText([
+    'Appearance',
+    'Notifications',
+    'Shortcuts',
+    'Chat & Agents',
+    'Terminal',
+    'Voice',
+    'Bots & Triggers',
+    'Connectors',
+    'Remote Control',
+    'Accounts & System'
+  ])
   await expect(nav.getByText(/^(Tasks|Task Sources|Workspace board|Automations)$/i)).toHaveCount(0)
   const select = (name: string) => nav.getByRole('button', { name, exact: true }).click()
   const section = (id: string) => page.locator(`[data-settings-section="${id}"]`).first()
+  const openPane = (pane: 'integrations' | 'plugins') =>
+    page.evaluate(
+      (target) => window.__store!.getState().openSettingsTarget({ pane: target, repoId: null }),
+      pane
+    )
+  // Panes without a sidebar entry stay reachable from the features that own them and from search.
+  for (const [pane, title] of [
+    ['agents', 'Chat & Agents'],
+    ['automations', 'Bots & Triggers'],
+    ['accounts', 'Accounts & System'],
+    ['updates', 'Accounts & System'],
+    ['privacy', 'Accounts & System'],
+    ['ssh', 'Remote Control'],
+    ['orchestration', 'Chat & Agents'],
+    ['computer-use', 'Chat & Agents'],
+    ['input', 'Terminal']
+  ] as const) {
+    await page.evaluate(
+      (target) => window.__store!.getState().openSettingsTarget({ pane: target, repoId: null }),
+      pane
+    )
+    await expect(nav.locator('[aria-current="page"]')).toHaveText(title)
+  }
+  for (const id of [
+    'general',
+    'git',
+    'browser',
+    'orchestration',
+    'computer-use',
+    'artifacts'
+  ] as const) {
+    await page.evaluate(
+      (target) => window.__store!.getState().openSettingsTarget({ pane: target, repoId: null }),
+      id
+    )
+    await expect(section(id)).toBeVisible()
+  }
   await select('Appearance')
   const appearance = section('appearance')
-  await expect(appearance.getByText('Window & glass', { exact: true })).toBeVisible()
+  await expect(appearance.getByText('Window', { exact: true })).toBeVisible()
   await expect(appearance.getByText('Fonts', { exact: true }).first()).toBeVisible()
+  await appearance.getByRole('button', { name: 'Advanced', exact: true }).click()
   await expect(appearance.getByText(/^Turn off blur behind dialogs and menus/)).toBeVisible()
   await capture('en-light-appearance')
   await select('Terminal')
   await expect(section('terminal')).toBeVisible()
   await expect(section('terminal').getByText('Window material', { exact: true })).toHaveCount(0)
-  await select('Connectors')
+  await openPane('integrations')
   const provider = page.locator('#integrations-github')
   const expand = provider.locator('button[aria-expanded]').first()
-  const include = provider.getByRole('switch', { name: /Include GitHub in issue search/ })
+  const issueSwitch = page.locator('#integrations-github-issue-search').getByRole('switch')
+  const include = page.getByRole('switch', { name: /Include GitHub in issue search/ })
   await expect(include).toBeChecked()
   await expect(expand).toHaveAttribute('aria-expanded', 'false')
   const search = nav.locator('input').first()
@@ -82,7 +132,7 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
     await expect(results.first()).toContainText('GitHub')
     await capture(`search-${locale}`)
     await search.press('Enter')
-    const target = provider.getByRole('switch')
+    const target = issueSwitch
     await expect(target).toBeFocused()
     await expect(target).toBeChecked()
     await expect(expand).toHaveAttribute('aria-expanded', 'false')
@@ -106,7 +156,7 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
   await expand.click()
   await expect(expand).toHaveAttribute('aria-expanded', 'true')
   await capture('en-light-connectors')
-  await select('Plugins')
+  await openPane('plugins')
   await page.getByRole('tab', { name: /^Installed/ }).click()
   const key = await page
     .locator('li[data-plugin-key]')
@@ -142,7 +192,6 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
     window.__store!.getState().openSettingsTarget({ pane: 'git', repoId: null })
   )
   await expect(section('git')).toBeVisible()
-  await expect(nav.locator('details [aria-current="page"]')).toBeVisible()
   await search.fill('Window material')
   await expect(nav.getByRole('option').first()).toContainText('Window material')
   await search.press('ArrowDown')
@@ -156,21 +205,18 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
   await capture('en-dark-appearance')
   await appearance.getByRole('combobox', { name: 'Language', exact: true }).click()
   await page.getByRole('option', { name: /中文（简体）/ }).click()
-  await expect(headings).toHaveText([
-    '通用与外观',
-    '对话与终端',
-    '智能体与能力',
-    '机器人与触发器',
-    '主机与高级'
-  ])
+  await expect(headings).toHaveText(['外观与交互', '对话与终端', '协作与连接', '系统'])
+  const editorFonts = appearance.getByRole('button', { name: /^编辑器/ })
+  await editorFonts.click()
+  await expect(editorFonts).toHaveAttribute('aria-expanded', 'true')
   await expect(appearance.getByText('编辑器字体', { exact: true })).toBeVisible()
   await expect(appearance.getByText(/^关闭对话框和菜单背后的模糊效果/)).toBeVisible()
-  const opacity = appearance.getByText('窗口背景不透明度', { exact: true })
+  const opacity = appearance.getByText('窗口不透明度', { exact: true })
   await expect(opacity).toBeVisible()
   await opacity.scrollIntoViewIfNeeded()
   await capture('zh-dark-appearance')
-  await select('连接器')
-  await expect(provider.getByRole('switch', { name: /在议题搜索中包含 GitHub/ })).toBeChecked()
+  await openPane('integrations')
+  await expect(page.getByRole('switch', { name: /在议题搜索中包含 GitHub/ })).toBeChecked()
   await capture('zh-dark-connectors')
   await findIssueSwitch('议题搜索', 'zh')
   for (const name of ['GitLab', 'Linear', 'Jira']) {
@@ -180,7 +226,7 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
     await expect(toggle).toBeEnabled()
   }
   await findIssueSwitch('Issue search', 'zh-alias')
-  const last = provider.getByRole('switch')
+  const last = issueSwitch
   await expect(last).toBeDisabled()
   await last.press('Space')
   await expect(last).toBeChecked()
@@ -189,7 +235,7 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
   ).toEqual(['github'])
   await page.evaluate(async () => window.__store!.getState().updateSettings({ theme: 'light' }))
   await expect(page.locator('html')).not.toHaveClass(/dark/)
-  await select('触发器')
-  await expect(section('automations').getByRole('switch', { name: '显示触发器按钮' })).toBeChecked()
+  await select('Bot 与触发器')
+  await expect(section('bots').getByRole('switch', { name: '显示触发器按钮' })).toBeChecked()
   await capture('zh-light-triggers')
 })

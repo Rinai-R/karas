@@ -6,6 +6,7 @@ import {
 import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { setSourceControlActionDefault } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { VoiceCleanupSettings } from './VoiceCleanupSettings'
 
 function customCommandFixture(customAgentCommand: string, aiCleanup: boolean) {
@@ -35,12 +36,14 @@ function customCommandFixture(customAgentCommand: string, aiCleanup: boolean) {
     width: 640,
     store: { settings },
     render: () => (
-      <VoiceCleanupSettings
-        settings={settings}
-        voiceSettings={voice}
-        onUpdateVoiceSettings={() => {}}
-        writeSourceControlAiSettings={async () => {}}
-      />
+      <SettingsGroup>
+        <VoiceCleanupSettings
+          settings={settings}
+          voiceSettings={voice}
+          onUpdateVoiceSettings={() => {}}
+          writeSourceControlAiSettings={async () => {}}
+        />
+      </SettingsGroup>
     )
   })
 }

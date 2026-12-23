@@ -2,19 +2,10 @@ import { cn } from '@/lib/class-names'
 
 export type IntegrationStatusTone = 'connected' | 'attention' | 'neutral'
 
-const TONE_CLASSES: Record<IntegrationStatusTone, { pill: string; dot: string }> = {
-  connected: {
-    pill: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-    dot: 'bg-emerald-500'
-  },
-  attention: {
-    pill: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-    dot: 'bg-amber-500'
-  },
-  neutral: {
-    pill: 'border-border bg-background text-muted-foreground',
-    dot: 'bg-muted-foreground'
-  }
+const DOT_CLASSES: Record<IntegrationStatusTone, string> = {
+  connected: 'bg-emerald-500',
+  attention: 'bg-amber-500',
+  neutral: 'bg-muted-foreground/60'
 }
 
 export function IntegrationStatusPill({
@@ -25,13 +16,8 @@ export function IntegrationStatusPill({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium',
-        TONE_CLASSES[tone].pill
-      )}
-    >
-      <span className={cn('size-1.5 rounded-full', TONE_CLASSES[tone].dot)} />
+    <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+      <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', DOT_CLASSES[tone])} />
       {children}
     </span>
   )

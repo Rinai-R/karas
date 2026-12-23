@@ -1,4 +1,4 @@
-import { Info, Loader2 } from 'lucide-react'
+import { Info, Loader2, Server } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -56,20 +56,21 @@ export function SshDestructiveActionDialog({
         onOpenChange(nextOpen)
       }}
     >
-      <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent size="confirm" scrollable busy={isBusy} initialFocus="cancel">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         {targetLabel ? (
-          <div className="scrollbar-sleek max-h-32 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
-            <div className="break-words text-muted-foreground">{targetLabel}</div>
+          <div className="scrollbar-sleek flex max-h-32 items-start gap-2.5 overflow-y-auto rounded-xl bg-foreground/5 px-3 py-2.5 text-xs text-muted-foreground">
+            <Server aria-hidden className="mt-0.5 size-4 shrink-0" />
+            <div className="min-w-0 wrap-anywhere">{targetLabel}</div>
           </div>
         ) : null}
 
         {shownLabels.length > 0 ? (
-          <ul className="scrollbar-sleek max-h-56 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
+          <ul className="scrollbar-sleek max-h-56 overflow-y-auto rounded-xl bg-foreground/5 px-3 py-2 text-xs text-muted-foreground">
             {shownLabels.map((label, index) => (
               <li key={`${index}:${label}`} className="break-words py-0.5">
                 {label}
@@ -95,10 +96,15 @@ export function SshDestructiveActionDialog({
         ) : null}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isBusy}>
+          <Button
+            data-dialog-cancel=""
+            variant="ghost-muted"
+            onClick={() => onOpenChange(false)}
+            disabled={isBusy}
+          >
             {t('auto.components.settings.SshDestructiveActionDialog.895b216267', 'Cancel')}
           </Button>
-          <Button variant="destructive" onClick={onConfirm} disabled={isBusy} className="gap-1.5">
+          <Button variant="destructive" onClick={onConfirm} disabled={isBusy} className="min-w-16">
             {isBusy ? <Loader2 className="size-3 animate-spin" /> : null}
             {isBusy ? (busyLabel ?? actionLabel) : actionLabel}
           </Button>

@@ -243,7 +243,7 @@ export function WorktreeCardsIntroPanel({
       // Paint-only: native views (docked DevTools) step aside, without making this an Escape owner.
       data-paints-over-native-views=""
       // Why z-[47]: above floating terminal (45) and its toggle (46), below dialogs/sheets (50) and popovers/menus/tooltips.
-      className="fixed z-[47] rounded-[14px] border border-(--notice-border) bg-(--notice-surface) text-[13px] text-popover-foreground shadow-notice dark:border-foreground/[0.26]"
+      className="fixed z-[47] rounded-xl border border-(--notice-border) bg-(--notice-surface) text-[13px] text-popover-foreground shadow-notice"
       style={{
         ...(position?.panelPosition ?? { left: 0, top: 0, visibility: 'hidden' }),
         width: layout?.width ?? MAX_WIDTH
@@ -262,7 +262,7 @@ export function WorktreeCardsIntroPanel({
         arrowRef={arrowRef}
         placement={position?.panelPlacement ?? side ?? 'right'}
         style={position?.arrowPosition ?? { visibility: 'hidden' }}
-        className="fill-(--notice-surface) stroke-(--notice-border) dark:stroke-foreground/[0.26]"
+        className="fill-(--notice-surface) stroke-(--notice-border)"
       />
       <div className="scrollbar-sleek max-h-[calc(100vh-24px)] overflow-y-auto px-4 py-3.5">
         {children}

@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import {
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
   useWindowDimensions,
@@ -29,7 +30,9 @@ const SHEET_ENTER: MotionSpec = { spring: { ...spring.default, overshootClamping
 const sheet = uiStyleSheet(({ colors }) => ({
   boxNone: { pointerEvents: 'box-none' },
   bottom: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' },
-  actionSheet: { gap: space[2] },
+  actionSheet: { flexGrow: 0 },
+  choices: { gap: space[3] },
+  danger: { backgroundColor: colors.dangerSubtle },
   group: { overflow: 'hidden', borderRadius: radius.lg, backgroundColor: colors.popover },
   header: { paddingVertical: space[3], paddingHorizontal: space[4] },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.separator },
@@ -110,17 +113,21 @@ function ActionSheetPanel({
       <View style={[styles.bottom, styles.boxNone]}>
         {/* Remounts once measured so the slide starts from the measured offset. */}
         <SheetMotion key={height === null ? 'measure' : 'live'} offset={height} shown={shown}>
-          <View
+          <ScrollView
             onLayout={onLayout}
+            alwaysBounceVertical={false}
             role="dialog"
             aria-labelledby={title ? titleId : undefined}
             style={[
               styles.actionSheet,
-              styles.boxNone,
               {
-                paddingHorizontal: margin,
-                paddingBottom: Math.max(insets.bottom, space[4])
+                marginHorizontal: margin,
+                maxHeight: window.height - insets.top - margin
               }
+            ]}
+            contentContainerStyle={[
+              styles.choices,
+              { paddingBottom: Math.max(insets.bottom + space[2], space[10]) }
             ]}
           >
             <View style={styles.group}>
@@ -151,7 +158,7 @@ function ActionSheetPanel({
             <View style={styles.group}>
               <SheetRow label={cancelLabel} onPress={onCancel} disabled={!visible} cancel />
             </View>
-          </View>
+          </ScrollView>
         </SheetMotion>
       </View>
     </DialogModal>
@@ -202,11 +209,20 @@ function SheetRow({
   const styles = useUiStyles(sheet)
   const colors = useUiColors()
   return (
-    <Pressable onPress={onPress} disabled={disabled} role="button" style={styles.row}>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      role="button"
+      style={[styles.row, tone === 'dangerText' && styles.danger]}
+    >
       {({ pressed }) => (
         <>
           <MotionView style={rowHighlightStyle(pressed, colors)} />
-          <Text tone={tone} weight={cancel ? 'semibold' : undefined} style={styles.centeredText}>
+          <Text
+            tone={cancel ? 'mutedForeground' : tone}
+            weight={cancel ? 'medium' : undefined}
+            style={styles.centeredText}
+          >
             {label}
           </Text>
         </>

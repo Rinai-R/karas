@@ -1,6 +1,6 @@
 import type { ChangelogData } from '../../../../../shared/updater/update-status-types'
 import { Button } from '../../ui/button'
-import { NoticeCloseButton } from '../../ui/notice-close-button'
+import { NotificationDismissButton } from '@/components/notifications/NotificationDismissButton'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -19,6 +19,40 @@ function ExternallyManagedNote(): React.JSX.Element {
         'Your system package manager installed Karas, so update it from there — Karas cannot install this release itself.'
       )}
     </p>
+  )
+}
+
+function UpdateActions({
+  releaseUrl,
+  externallyManaged,
+  onUpdate
+}: {
+  releaseUrl?: string
+  externallyManaged: boolean
+  onUpdate: () => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (externallyManaged && !releaseUrl) {
+    return null
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {releaseUrl && (
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost-muted"
+          onClick={(event) => openAppHttpLink(releaseUrl, { event })}
+        >
+          {t('auto.components.UpdateCard.aad383aecc', 'Release notes')}
+        </Button>
+      )}
+      {!externallyManaged && (
+        <Button size="sm" onClick={onUpdate}>
+          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
+        </Button>
+      )}
+    </div>
   )
 }
 
@@ -50,13 +84,15 @@ export function UpdateAvailableRichContent({
     release.mediaUrl && !mediaFailed && !(prefersReducedMotion && isAnimatedGif(release.mediaUrl))
   return (
     <div className="flex flex-col gap-3 p-4">
-      <NoticeCloseButton
-        label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-        onClick={onClose}
-      />
-      <h3 className="text-sm font-semibold">
-        {t('auto.components.UpdateCard.f58b5c57a6', 'New:')} {release.title}
-      </h3>
+      <div className="flex items-start gap-2">
+        <h3 className="text-sm font-semibold wrap-anywhere">
+          {t('auto.components.UpdateCard.f58b5c57a6', 'New:')} {release.title}
+        </h3>
+        <NotificationDismissButton
+          label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+          onClick={onClose}
+        />
+      </div>
       {showMedia && (
         <div className="relative overflow-hidden rounded-md">
           {!mediaLoaded && (
@@ -94,20 +130,12 @@ export function UpdateAvailableRichContent({
           </>
         )}
       </p>
-      <button
-        type="button"
-        className="text-xs text-muted-foreground underline hover:text-foreground self-start"
-        onClick={(event) => openAppHttpLink(release.releaseNotesUrl, { event })}
-      >
-        {t('auto.components.UpdateCard.aad383aecc', 'Release notes')}
-      </button>
-      {externallyManaged ? (
-        <ExternallyManagedNote />
-      ) : (
-        <Button variant="default" size="sm" onClick={onUpdate} className="w-full cursor-pointer">
-          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
-        </Button>
-      )}
+      {externallyManaged && <ExternallyManagedNote />}
+      <UpdateActions
+        releaseUrl={release.releaseNotesUrl}
+        externallyManaged={externallyManaged}
+        onUpdate={onUpdate}
+      />
     </div>
   )
 }
@@ -130,13 +158,15 @@ export function UpdateAvailableSimpleContent({
   const reassuranceSeen = useAppStoreKey('updateReassuranceSeen')
   return (
     <div className="flex flex-col gap-2.5 p-3.5">
-      <NoticeCloseButton
-        label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
-        onClick={onClose}
-      />
-      <h3 className="text-sm font-semibold">
-        {t('auto.components.UpdateCard.9abc59f814', 'Update Available')}
-      </h3>
+      <div className="flex items-start gap-2">
+        <h3 className="text-sm font-semibold wrap-anywhere">
+          {t('auto.components.UpdateCard.9abc59f814', 'Update Available')}
+        </h3>
+        <NotificationDismissButton
+          label={t('auto.components.UpdateCard.318d3b4bc7', 'Dismiss update')}
+          onClick={onClose}
+        />
+      </div>
       <p className="text-sm text-muted-foreground">
         {t('auto.components.UpdateCard.05ad78a6d1', 'Karas v{{value0}} is ready.', {
           value0: version
@@ -154,25 +184,11 @@ export function UpdateAvailableSimpleContent({
           </p>
         )
       )}
-      {releaseUrl && (
-        <button
-          type="button"
-          className="text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground self-start"
-          onClick={(event) => openAppHttpLink(releaseUrl, { event })}
-        >
-          {t('auto.components.UpdateCard.44324ef542', 'Release notes')}
-        </button>
-      )}
-      {!externallyManaged && (
-        <Button
-          variant="default"
-          size="sm"
-          onClick={onUpdate}
-          className="mt-0.5 w-full cursor-pointer"
-        >
-          {t('auto.components.UpdateCard.ec8fe71cfc', 'Update')}
-        </Button>
-      )}
+      <UpdateActions
+        releaseUrl={releaseUrl}
+        externallyManaged={externallyManaged}
+        onUpdate={onUpdate}
+      />
     </div>
   )
 }

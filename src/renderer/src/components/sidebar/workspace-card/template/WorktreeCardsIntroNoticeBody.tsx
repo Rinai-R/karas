@@ -68,10 +68,7 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
     return (
       <WorktreeCardsIntroPanel labelledBy={HEADING_ID} onEscape={() => finish(false)}>
         <div className="flex items-start justify-between gap-2">
-          <p
-            id={HEADING_ID}
-            className="min-w-0 flex-1 text-[13px] font-semibold leading-snug tracking-[-0.01em]"
-          >
+          <p id={HEADING_ID} className="min-w-0 flex-1 text-sm font-semibold leading-snug">
             {t('sidebar.worktreeCardsIntroNotice.minimalTitle', 'Customize your cards')}
           </p>
           <Button
@@ -88,11 +85,13 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
           {body}
         </p>
         <WorktreeCardDisplayTiles identityScope={identityScope} />
-        <div className="mt-3.5 flex items-center justify-between gap-2.5">
-          <button
+        <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+          <Button
             type="button"
+            size="toolbar"
+            variant="ghost-muted"
+            className="-ml-2 mr-auto"
             onClick={() => finish(true)}
-            className="-ml-1.5 inline-flex h-[26px] cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-xs text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground dark:text-foreground/70 dark:hover:bg-foreground/[0.08] dark:hover:text-foreground"
           >
             <SlidersHorizontal aria-hidden="true" className="size-3 shrink-0" />
             <span>
@@ -101,8 +100,8 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
                 'Workspace options'
               )}
             </span>
-          </button>
-          <Button size="toolbar" className="shrink-0" onClick={() => finish(true)}>
+          </Button>
+          <Button size="toolbar" onClick={() => finish(true)}>
             {t('sidebar.worktreeCardsIntroNotice.gotIt', 'Got it')}
           </Button>
         </div>
@@ -141,10 +140,7 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
   return (
     <WorktreeCardsIntroPanel labelledBy={HEADING_ID} onEscape={dismiss}>
       <div className="flex items-start justify-between gap-2">
-        <p
-          id={HEADING_ID}
-          className="min-w-0 flex-1 text-[13.5px] font-semibold leading-snug tracking-[-0.012em]"
-        >
+        <p id={HEADING_ID} className="min-w-0 flex-1 text-sm font-semibold leading-snug">
           {isV1Upgrade
             ? t('sidebar.worktreeCardsIntroNotice.v1Title', 'Meet Minimal cards')
             : t('sidebar.worktreeCardsIntroNotice.classicTitle', 'Try Minimal cards')}
@@ -184,8 +180,8 @@ export function WorktreeCardsIntroNoticeBody(): React.JSX.Element | null {
         }}
       />
       <WorktreeCardDisplayTiles identityScope={identityScope} disabled={saving} />
-      <div className="mt-3.5 flex items-center justify-between gap-2.5">
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground dark:text-foreground/70">
+      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+        <span className="mr-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
           <SlidersHorizontal aria-hidden="true" className="size-3 shrink-0" />
           <span>
             {t(

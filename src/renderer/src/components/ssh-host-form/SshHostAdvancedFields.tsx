@@ -1,5 +1,4 @@
 import { ChevronDown } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -32,11 +31,13 @@ export function SshHostAdvancedFields({
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="col-span-2 sm:col-span-2">
       <CollapsibleTrigger asChild>
-        {/* Avoid negative margins that clip button highlights in dialog/Settings containers. */}
-        <Button type="button" variant="ghost" size="sm" className="px-2 text-xs">
+        <button
+          type="button"
+          className="inline-flex h-7 items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-theme-accent/30"
+        >
           {t('auto.components.sidebar.AddRemoteHostDialog.advanced', 'Advanced')}
-          <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} />
-        </Button>
+          <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+        </button>
       </CollapsibleTrigger>
       <CollapsibleContent className="collapsible-height-content">
         <div className="space-y-4 pt-3">

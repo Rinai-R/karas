@@ -9,12 +9,14 @@ import { Button } from '../../ui/button'
 type SettingsHeaderProps = {
   navigationToggle?: ReactNode
   groupTitle?: string
-  title: string
+  /** Absent on a sidebar page: the page's own heading names it. */
+  title?: string
   subPageTitle?: string
   hostPicker?: ReactNode
   /** The pane scroller; the header's hairline shows only once it scrolls under the header. */
   scrollElement?: HTMLElement | null
-  /** The root crumb: back to the top-level Settings overview. */
+  /** The root crumb: the sidebar page this pane sits under. */
+  rootTitle?: string
   onRoot?: () => void
   /** The group crumb: back to the section group overview (e.g. Project Settings). */
   onGroup?: () => void
@@ -30,6 +32,7 @@ export function SettingsHeader({
   subPageTitle,
   hostPicker,
   scrollElement,
+  rootTitle,
   onRoot,
   onGroup,
   onParent,
@@ -38,7 +41,7 @@ export function SettingsHeader({
   const t = useTranslate()
   const scrolled = useIsScrolledPastTop(scrollElement)
   const closeLabel = t('settings.breadcrumb.close', 'Close settings')
-  const rootLabel = t('settings.breadcrumb.settings', 'Settings')
+  const rootLabel = rootTitle ?? t('settings.breadcrumb.settings', 'Settings')
   const separator = <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
   return (
     <header
@@ -52,50 +55,52 @@ export function SettingsHeader({
       )}
     >
       {navigationToggle}
-      <nav
-        aria-label={t('settings.breadcrumb.label', 'Settings breadcrumb')}
-        className="flex min-w-0 items-center gap-2"
-      >
-        <span
-          className={cn(
-            'flex shrink-0 items-center gap-2',
-            (subPageTitle || groupTitle) && '@max-2xl/header:hidden'
-          )}
+      {title ? (
+        <nav
+          aria-label={t('settings.breadcrumb.label', 'Settings breadcrumb')}
+          className="flex min-w-0 items-center gap-2"
         >
-          {onRoot ? (
-            <BreadcrumbButton onClick={onRoot}>{rootLabel}</BreadcrumbButton>
-          ) : (
-            <span className="text-muted-foreground">{rootLabel}</span>
-          )}
-          {separator}
-        </span>
-        {groupTitle ? (
           <span
             className={cn(
-              'flex min-w-0 items-center gap-2',
-              subPageTitle && '@max-3xl/header:hidden'
+              'flex shrink-0 items-center gap-2',
+              (subPageTitle || groupTitle) && '@max-2xl/header:hidden'
             )}
           >
-            {onGroup ? (
-              <BreadcrumbButton onClick={onGroup}>{groupTitle}</BreadcrumbButton>
+            {onRoot ? (
+              <BreadcrumbButton onClick={onRoot}>{rootLabel}</BreadcrumbButton>
             ) : (
-              <span className="truncate text-muted-foreground">{groupTitle}</span>
+              <span className="text-muted-foreground">{rootLabel}</span>
             )}
             {separator}
           </span>
-        ) : null}
-        {subPageTitle ? (
-          <>
-            <BreadcrumbButton className="max-w-[50%]" onClick={onParent}>
-              {title}
-            </BreadcrumbButton>
-            {separator}
-          </>
-        ) : null}
-        <span aria-current="page" className="truncate font-medium">
-          {subPageTitle ?? title}
-        </span>
-      </nav>
+          {groupTitle ? (
+            <span
+              className={cn(
+                'flex min-w-0 items-center gap-2',
+                subPageTitle && '@max-3xl/header:hidden'
+              )}
+            >
+              {onGroup ? (
+                <BreadcrumbButton onClick={onGroup}>{groupTitle}</BreadcrumbButton>
+              ) : (
+                <span className="truncate text-muted-foreground">{groupTitle}</span>
+              )}
+              {separator}
+            </span>
+          ) : null}
+          {subPageTitle ? (
+            <>
+              <BreadcrumbButton className="max-w-[50%]" onClick={onParent}>
+                {title}
+              </BreadcrumbButton>
+              {separator}
+            </>
+          ) : null}
+          <span aria-current="page" className="truncate font-medium">
+            {subPageTitle ?? title}
+          </span>
+        </nav>
+      ) : null}
       <div className="ml-auto flex min-w-0 items-center gap-2">{hostPicker}</div>
       <Tooltip>
         <TooltipTrigger asChild>

@@ -1,4 +1,5 @@
 import { Platform, StyleSheet } from 'react-native'
+import { paletteForScheme } from '../../theme/mobile-theme'
 
 // Orca Mobile foundations, copied from the Paper file "Orca Mobile" (Foundations page).
 // Values are Paper's as drawn; the board each group comes from is named above it.
@@ -18,15 +19,15 @@ export const lightColors = {
   separator: '#D9D9E0',
   input: '#CDCED6',
   borderStrong: '#B9BBC6',
-  primary: '#1C2024',
-  primaryForeground: '#FCFCFD',
+  primary: paletteForScheme('light').actionFill,
+  primaryForeground: paletteForScheme('light').onActionFill,
   brand: '#5B5BD6',
   brandPressed: '#5151CD',
   brandSubtle: '#F0F1FE',
   brandSubtlePressed: '#DADCFF',
   brandBorder: '#B8BAF8',
   brandRing: '#9B9EF0',
-  brandText: '#5753C6',
+  brandText: paletteForScheme('light').actionText,
   brandForeground: '#FFFFFF',
   overlay: 'rgba(0, 0, 0, 0.6)',
   success: '#30A46C',
@@ -62,15 +63,15 @@ export const darkColors: UiColors = {
   separator: '#363A3F',
   input: '#43484E',
   borderStrong: '#5A6169',
-  primary: '#EDEEF0',
-  primaryForeground: '#111113',
+  primary: paletteForScheme('dark').actionFill,
+  primaryForeground: paletteForScheme('dark').onActionFill,
   brand: '#5B5BD6',
   brandPressed: '#6E6ADE',
   brandSubtle: '#202248',
   brandSubtlePressed: '#303374',
   brandBorder: '#4A4A95',
   brandRing: '#5958B1',
-  brandText: '#B1A9FF',
+  brandText: paletteForScheme('dark').actionText,
   brandForeground: '#FFFFFF',
   overlay: 'rgba(0, 0, 0, 0.9)',
   success: '#30A46C',

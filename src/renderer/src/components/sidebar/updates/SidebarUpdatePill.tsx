@@ -11,9 +11,9 @@ import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installat
 import * as model from './sidebar-update-pill-model'
 
 const PILL =
-  'mx-2 mb-1.5 flex min-h-8 items-center gap-1.5 rounded-lg px-2 py-1 text-xs transition-colors'
+  'mx-3 mb-2 flex min-h-9 items-center gap-2 rounded-xl border border-worktree-sidebar-border py-1 pr-1 pl-3 text-xs transition-colors'
 const TRIG =
-  'flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-ring'
+  'flex min-h-7 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-sm text-left outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 export function SidebarUpdatePill() {
   const t = useTranslate()
@@ -94,8 +94,8 @@ export function SidebarUpdatePill() {
             : [Download, 'text-muted-foreground']
   const tone =
     v.phase === 'failed'
-      ? 'bg-destructive/12 text-destructive hover:bg-destructive/18'
-      : 'bg-worktree-sidebar-accent/70 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-accent'
+      ? 'bg-destructive/10 text-destructive hover:bg-destructive/15'
+      : 'bg-card text-card-foreground hover:bg-worktree-sidebar-accent'
   const appMeta =
     v.appVer && !['dl', 'prep', 'fail'].includes(v.appKind) ? `v${v.appVer}` : notice?.status
   const appBtn =
@@ -125,8 +125,8 @@ export function SidebarUpdatePill() {
           {v.action && (
             <Button
               type="button"
-              size="xs"
-              variant={v.phase === 'failed' ? 'destructive-chip' : 'outline'}
+              size="toolbar"
+              variant="ghost"
               disabled={v.action.disabled}
               onClick={onPrimary}
             >
@@ -158,8 +158,8 @@ export function SidebarUpdatePill() {
               </span>
               <Button
                 type="button"
-                variant="outline"
-                size="xs"
+                variant="secondary"
+                size="toolbar"
                 disabled={v.appKind === 'ready' && v.localCliBusy}
                 onClick={() =>
                   v.appKind === 'avail' || v.appKind === 'ready' ? runApp() : openCard()
@@ -171,7 +171,7 @@ export function SidebarUpdatePill() {
           </div>
           {v.canDismiss && (
             <div className="flex shrink-0 items-center justify-end bg-muted/30 px-2 py-1.5">
-              <Button type="button" variant="ghost-muted" size="xs" onClick={onDismiss}>
+              <Button type="button" variant="ghost-muted" size="toolbar" onClick={onDismiss}>
                 {t('updates.installOnQuit.later', 'Later')}
               </Button>
             </div>

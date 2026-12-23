@@ -6,17 +6,15 @@ import { getReduceVisualEffectsEntry } from './appearance-reduce-visual-effects-
 
 export function ReduceVisualEffectsSetting({
   enabled,
-  updateSettings,
-  forceVisible = false
+  updateSettings
 }: {
   enabled: boolean
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  forceVisible?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const entry = getReduceVisualEffectsEntry(t)
   return (
-    <SearchableSetting {...entry} forceVisible={forceVisible}>
+    <SearchableSetting {...entry}>
       <SettingsSwitchRow
         label={entry.title}
         description={entry.description}

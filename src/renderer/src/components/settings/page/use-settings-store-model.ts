@@ -5,6 +5,7 @@ import type { GeneralSubPage } from '../general/general-sub-pages'
 import type { McpServerSubPage } from '../mcp-servers/mcp-server-sub-page'
 import type { ProjectSettingsSubpage } from '../repository/project/ProjectSettingsHub'
 import { useCallback, useMemo, useState } from 'react'
+import { DEFAULT_SETTINGS_PAGE_ID } from '../navigation/settings-pages'
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import { useAppStore } from '../../../store/index'
@@ -159,7 +160,7 @@ export function useSettingsStoreModel() {
     () => withPluginFontSuggestions(installedFontSuggestions, pluginFontFamilies),
     [installedFontSuggestions, pluginFontFamilies]
   )
-  const [activeSectionId, setActiveSectionId] = useState('general')
+  const [activeSectionId, setActiveSectionId] = useState<string>(DEFAULT_SETTINGS_PAGE_ID)
   const [generalSubPage, setGeneralSubPage] = useState<GeneralSubPage | null>(null)
   const [mcpServerSubPage, setMcpServerSubPage] = useState<McpServerSubPage | null>(null)
   const [projectSubPage, setProjectSubPage] = useState<ProjectSettingsSubpage | null>(null)

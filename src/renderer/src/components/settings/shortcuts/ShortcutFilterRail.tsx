@@ -3,9 +3,10 @@ import { Search, X } from 'lucide-react'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
 import type { KeybindingDefinition } from '../../../../../shared/keybindings/types'
-import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
+import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import { getCommonShortcutLabel } from './common-shortcuts'
 import type { ShortcutTerminalStatus } from './shortcut-terminal-status'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
 import { translate } from '@/i18n/i18n'
@@ -54,6 +55,7 @@ export function normalizeShortcutLocalSearchQuery(query: string): string | null 
 }
 
 export function getShortcutSearchEntry(row: ShortcutRowModel): SettingsSearchEntry {
+  const commonLabel = getCommonShortcutLabel(row.item.id)
   return {
     title: row.item.title,
     description: translate(
@@ -61,7 +63,7 @@ export function getShortcutSearchEntry(row: ShortcutRowModel): SettingsSearchEnt
       '{{value0}} shortcut',
       { value0: row.groupTitle }
     ),
-    keywords: [...row.item.searchKeywords]
+    keywords: [...row.item.searchKeywords, ...(commonLabel ? [commonLabel] : [])]
   }
 }
 
@@ -129,28 +131,18 @@ export function ShortcutFilterRail({
   totalCount: number
 }): React.JSX.Element {
   const t = useTranslate()
-  const filters = (Object.keys(SHORTCUT_FILTER_LABELS) as ShortcutFilter[]).map((id) => ({
-    id,
-    label: SHORTCUT_FILTER_LABELS[id](),
-    count: filterCounts[id]
-  }))
 
   return (
-    <aside className="flex min-h-0 flex-col gap-5 @min-[720px]/shortcuts:h-full">
-      <div className="shrink-0 space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="shortcut-filter-search" className="text-xs font-medium">
-            {t('auto.components.settings.ShortcutFilterRail.02dc7d4251', 'Find shortcuts')}
-          </label>
-          <span className="text-[11px] text-muted-foreground">
-            {visibleCount}/{totalCount}
-          </span>
-        </div>
-        <div className="relative">
+    <div data-settings-row="" className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <div className="flex min-w-0 grow basis-56 items-center gap-3">
+        <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             ref={searchInputRef}
-            id="shortcut-filter-search"
+            aria-label={t(
+              'auto.components.settings.ShortcutFilterRail.02dc7d4251',
+              'Find shortcuts'
+            )}
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder={t(
@@ -175,37 +167,28 @@ export function ShortcutFilterRail({
             </Button>
           ) : null}
         </div>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+          {visibleCount}/{totalCount}
+        </span>
       </div>
-
-      <nav
-        aria-label={t(
+      <SettingsSegmentedControl
+        size="sm"
+        value={filter}
+        onChange={onFilterChange}
+        ariaLabel={t(
           'auto.components.settings.ShortcutFilterRail.8a1e78c14b',
           'Shortcut status filters'
         )}
-        className="shrink-0 space-y-2"
-      >
-        <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
-          {t('auto.components.settings.ShortcutFilterRail.28b63545bf', 'Status')}
-        </p>
-        <div className="grid gap-1 @min-[310px]/shortcuts:@max-[720px]/shortcuts:grid-cols-2">
-          {filters.map((option) => (
-            <button
-              key={option.id}
-              type="button"
-              onClick={() => onFilterChange(option.id)}
-              className={cn(
-                'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                filter === option.id
-                  ? 'bg-accent font-medium text-accent-foreground'
-                  : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
-              )}
-            >
-              <span className="truncate">{option.label}</span>
-              <span className="text-[11px] tabular-nums opacity-80">{option.count}</span>
-            </button>
-          ))}
-        </div>
-      </nav>
-    </aside>
+        options={(Object.keys(SHORTCUT_FILTER_LABELS) as ShortcutFilter[]).map((id) => ({
+          value: id,
+          label: (
+            <>
+              {SHORTCUT_FILTER_LABELS[id]()}{' '}
+              <span className="tabular-nums opacity-80">{filterCounts[id]}</span>
+            </>
+          )
+        }))}
+      />
+    </div>
   )
 }

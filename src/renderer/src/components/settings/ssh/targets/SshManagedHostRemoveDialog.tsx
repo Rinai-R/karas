@@ -54,7 +54,7 @@ export function SshManagedHostRemoveDialog({
   }
   return (
     <Dialog open={label !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent size="confirm" scrollable>
         <DialogHeader>
           <DialogTitle>
             {t(
@@ -71,7 +71,7 @@ export function SshManagedHostRemoveDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="ghost-muted" onClick={onClose}>
             {t('auto.components.settings.SshDestructiveActionDialog.895b216267', 'Cancel')}
           </Button>
           <Button onClick={openManagedServers}>

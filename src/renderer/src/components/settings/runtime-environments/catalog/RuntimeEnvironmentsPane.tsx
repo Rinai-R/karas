@@ -194,10 +194,10 @@ export function RuntimeEnvironmentsPane({
       title={searchEntry.title}
       description={searchEntry.description}
       keywords={searchEntry.keywords}
-      className="max-w-none space-y-6"
+      className="max-w-none"
     >
       {/* Default-host deep links land on the list, where each row's menu changes the default. */}
-      <div data-settings-section="default-runtime" className="scroll-mt-8 space-y-2">
+      <div data-settings-section="default-runtime" className="scroll-mt-8">
         <RuntimeServerListHeader />
         <RuntimeServerList
           environments={environments}

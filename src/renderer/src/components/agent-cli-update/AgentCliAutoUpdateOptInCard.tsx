@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { NoticeCloseButton } from '@/components/ui/notice-close-button'
+import { NotificationDismissButton } from '@/components/notifications/NotificationDismissButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
@@ -122,13 +122,15 @@ export function AgentCliAutoUpdateOptInCard({
         }
       }}
     >
-      <NoticeCloseButton
-        label={t('agentCliUpdate.toastClose', 'Close')}
-        onClick={onFinish}
-        disabled={saving}
-      />
-      <div className="overflow-hidden rounded-[inherit] p-4">
-        <p className="text-sm font-medium">{title}</p>
+      <div className="p-4">
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-semibold">{title}</p>
+          <NotificationDismissButton
+            label={t('agentCliUpdate.toastClose', 'Close')}
+            onClick={onFinish}
+            disabled={saving}
+          />
+        </div>
         <p className="mt-1 text-xs text-[var(--notice-description)]">
           {t(
             'settings.agents.cliUpdateCheck.description',
@@ -140,15 +142,20 @@ export function AgentCliAutoUpdateOptInCard({
             {t('settings.automaticUpdates.saveFailed', 'Could not save automatic updates.')}
           </p>
         ) : null}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button size="sm" disabled={saving} onClick={() => save('auto')}>
-            {t('agentCliUpdate.auto', 'Auto-update')}
+        <div className="mt-3 flex flex-wrap justify-end gap-2">
+          <Button size="toolbar" variant="ghost" disabled={saving} onClick={() => save('off')}>
+            {t('settings.automaticUpdates.modeOff', 'Off')}
           </Button>
-          <Button size="sm" variant="secondary" disabled={saving} onClick={() => save('remind')}>
+          <Button
+            size="toolbar"
+            variant="secondary"
+            disabled={saving}
+            onClick={() => save('remind')}
+          >
             {t('agentCliUpdate.keep', 'Keep reminders')}
           </Button>
-          <Button size="sm" variant="ghost" disabled={saving} onClick={() => save('off')}>
-            {t('settings.automaticUpdates.modeOff', 'Off')}
+          <Button size="toolbar" disabled={saving} onClick={() => save('auto')}>
+            {t('agentCliUpdate.auto', 'Auto-update')}
           </Button>
         </div>
       </div>

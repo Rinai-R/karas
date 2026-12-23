@@ -23,14 +23,9 @@ import type { SettingsStoreModel } from '../page/use-settings-store-model'
 import type { SettingsInteractionController } from '../page/use-settings-interaction-controller'
 import { hasReadyVoiceModel } from './settings-navigation-foundations'
 import { buildSettingsSearchResults } from './settings-search-results'
-import { getGeneralWorkspaceSearchDescriptors } from '../general/general-search'
-import { getGeneralEditorSearchDescriptors } from '../editor/general-editor-search'
-import { GENERAL_SUB_PAGE_ENTRY_ANCHORS } from '../general/general-setting-anchors'
-import { getGeneralSubPageTitle } from '../general/general-sub-pages'
-import { translate } from '@/i18n/i18n'
 import { createSettingsProjectHeaderRepoLookup } from './settings-project-tree'
 import { useSettingsProjectTree } from './use-settings-project-tree'
-import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+import type { SettingsProjectNavSection } from './SettingsCheckoutHostIcon'
 
 const EMPTY_SECTION_SEARCH_ENTRIES: SettingsSearchEntry[] = []
 
@@ -148,20 +143,7 @@ export function useSettingsNavigationModel(
     () => new Map(navSections.map((section) => [section.id, section] as const)),
     [navSections]
   )
-  const searchCandidates = useMemo(() => {
-    // General sub-page rows carry anchors in descriptors, not in their search entries.
-    const generalAnchorByTitle = new Map<string, string>([
-      ...[...getGeneralWorkspaceSearchDescriptors(), ...getGeneralEditorSearchDescriptors()].map(
-        (descriptor) => [descriptor.entry.title, descriptor.sectionId] as const
-      ),
-      ...GENERAL_SUB_PAGE_ENTRY_ANCHORS.map(
-        ([page, anchor]) => [getGeneralSubPageTitle(page, translate), anchor] as const
-      )
-    ])
-    return buildSettingsSearchResults(navSections, (section, entry) =>
-      section.id === 'general' ? generalAnchorByTitle.get(entry.title) : undefined
-    )
-  }, [navSections])
+  const searchCandidates = useMemo(() => buildSettingsSearchResults(navSections), [navSections])
   const sectionSearchEntriesById = useMemo(
     () =>
       new Map(

@@ -60,7 +60,7 @@ export function SheetBar(props: SheetBarProps): React.JSX.Element {
       <Pressable onPress={props.onDismiss} role="button" style={styles.textSlot}>
         {({ pressed }) => (
           <MotionView style={pressScaleDimStyle(pressed, reduceMotion)}>
-            <Text numberOfLines={1}>{props.cancelLabel}</Text>
+            <Text tone="mutedForeground">{props.cancelLabel}</Text>
           </MotionView>
         )}
       </Pressable>
@@ -77,7 +77,6 @@ export function SheetBar(props: SheetBarProps): React.JSX.Element {
             <Text
               weight="semibold"
               tone={confirmDisabled ? 'faintForeground' : 'brandText'}
-              numberOfLines={1}
               style={styles.trailingLabel}
             >
               {props.confirmLabel}
@@ -101,7 +100,12 @@ const sheet = uiStyleSheet(({ colors }) => ({
   pickerBar: { paddingHorizontal: PICKER_BAR_INSET },
   title: { flex: 1, textAlign: 'center' },
   // minWidth, not Paper's fixed 72, so a longer translation isn't cut off.
-  textSlot: { minWidth: FORM_SLOT, minHeight: hitTarget, justifyContent: 'center' },
+  textSlot: {
+    minWidth: FORM_SLOT,
+    maxWidth: '36%',
+    minHeight: hitTarget,
+    justifyContent: 'center'
+  },
   trailingLabel: { textAlign: 'right' },
   closeTarget: {
     width: hitTarget,

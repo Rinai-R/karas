@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Collapsible } from '../../ui/collapsible'
 import { IntegrationRow } from '../../integrations/presentation/integration-card-shell'
+import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -26,8 +27,13 @@ import { IntegrationCardPresentationProvider } from '../../integrations/presenta
 import { usePickedPreflightCardStatuses } from '../../integrations/source-control/source-control-preflight-card-status'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useIntegrationProviderStatusRefresh } from '../../../runtime/hosts/observations/use-integration-provider-status-refresh'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { INTEGRATION_SETTING_TARGET_IDS, issueSearchTargetId } from './integrations-search'
+import {
+  INTEGRATION_SETTING_TARGET_IDS,
+  ISSUE_PROVIDER_NAMES,
+  issueSearchTargetId
+} from './integrations-search'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
@@ -37,18 +43,17 @@ function ProviderRow({
   id,
   expanded,
   setExpanded,
-  searchControl,
+  extraAction,
   children
 }: {
   expanded: string | null
-  searchControl: (provider: TaskProvider, name: string) => React.ReactNode
+  extraAction?: React.ReactNode
   setExpanded: (id: string | null) => void
   id: string
   children: React.ReactNode
 }): React.JSX.Element {
   const reveal = useSettingsTargetReveal<HTMLDivElement>(() => setExpanded(id))
   const open = expanded === id
-  const provider = TASK_PROVIDERS.find((key) => INTEGRATION_SETTING_TARGET_IDS[key] === id)
   return (
     <Collapsible
       ref={reveal}
@@ -57,11 +62,7 @@ function ProviderRow({
       onOpenChange={(next) => setExpanded(next ? id : null)}
       className="scroll-mt-6 @container"
     >
-      <IntegrationRow
-        value={{ open, control: provider ? (name) => searchControl(provider, name) : undefined }}
-      >
-        {children}
-      </IntegrationRow>
+      <IntegrationRow value={{ open, extraAction }}>{children}</IntegrationRow>
     </Collapsible>
   )
 }
@@ -101,8 +102,11 @@ export function IntegrationsHostBadge({
 }
 
 export function IntegrationsPane({
-  hostScope
+  hostScope,
+  showLinearGuide
 }: {
+  /** The guide needs a connected Linear account. */
+  showLinearGuide: boolean
   /** The host the Settings Host menu names; the cards that follow it read and change that host. */
   hostScope: SettingsHostScope
 }): React.JSX.Element {
@@ -132,35 +136,7 @@ export function IntegrationsPane({
     }
     setSaving(null)
   }
-  // The switch is outside the disclosure's content. Revealing it must leave sign-in details alone.
-  const revealSwitch = useSettingsTargetReveal<HTMLButtonElement>((event) =>
-    event.stopPropagation()
-  )
-  const searchControl = (provider: TaskProvider, name: string) => {
-    const included = visible.includes(provider)
-    return (
-      <label className="flex shrink-0 items-center gap-2 pr-5 text-settings-detail text-muted-foreground">
-        <span className="@max-[440px]:sr-only">
-          {t('settings.integrations.searchLabel', 'Issue search')}
-        </span>
-        <Switch
-          id={issueSearchTargetId(provider)}
-          ref={revealSwitch}
-          aria-label={t(
-            'settings.integrations.searchProvider',
-            'Include {{provider}} in issue search',
-            { provider: name }
-          )}
-          checked={included}
-          disabled={configured === undefined}
-          aria-disabled={saving !== null || (included && visible.length === 1) || undefined}
-          pending={saving === provider ? 'saving' : undefined}
-          onCheckedChange={(next) => void saveVisibility(provider, next)}
-        />
-      </label>
-    )
-  }
-  const directory = { expanded, setExpanded, searchControl }
+  const directory = { expanded, setExpanded }
   const reviewHostScope = isWebClientLocation() ? undefined : hostScope
   const usesStorePreflight = useIntegrationProviderStatusRefresh(hostScope, reviewHostScope)
   const pickedPreflight = usePickedPreflightCardStatuses(
@@ -170,20 +146,7 @@ export function IntegrationsPane({
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
-      <div className="space-y-10">
-        <div className="space-y-1 text-settings-detail text-muted-foreground">
-          <p>
-            {t(
-              'settings.integrations.searchScope',
-              'Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.'
-            )}
-          </p>
-          {failed ? (
-            <p role="alert" className="text-destructive">
-              {t('settings.integrations.searchFailed', 'Couldn’t save issue search settings.')}
-            </p>
-          ) : null}
-        </div>
+      <div className="space-y-7">
         <SettingsGroup
           title={t('auto.components.settings.IntegrationsPane.298c65ecac', 'Review providers')}
           description={t(
@@ -215,12 +178,75 @@ export function IntegrationsPane({
             'Connect Linear or Jira to search issues and link them to workspaces.'
           )}
         >
-          <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.linear}>
+          <ProviderRow
+            {...directory}
+            id={INTEGRATION_SETTING_TARGET_IDS.linear}
+            extraAction={
+              showLinearGuide ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    appStoreActions.openSettingsTarget({ pane: 'linear', repoId: null })
+                  }
+                >
+                  {t('settings.pages.connectors.linearGuide', 'Linear guide and agent skill')}
+                </Button>
+              ) : null
+            }
+          >
             <LinearIntegrationCard hostScope={hostScope} />
           </ProviderRow>
           <ProviderRow {...directory} id={INTEGRATION_SETTING_TARGET_IDS.jira}>
             <JiraIntegrationCard hostScope={hostScope} />
           </ProviderRow>
+        </SettingsGroup>
+
+        <SettingsGroup
+          title={t('settings.integrations.searchLabel', 'Issue search')}
+          description={
+            <>
+              {t(
+                'settings.integrations.searchScope',
+                'Issue search applies across hosts. Keep at least one provider on. Sign-ins stay unchanged.'
+              )}
+              {failed ? (
+                <span role="alert" className="block text-destructive">
+                  {t('settings.integrations.searchFailed', 'Couldn’t save issue search settings.')}
+                </span>
+              ) : null}
+            </>
+          }
+        >
+          {TASK_PROVIDERS.map((provider) => {
+            const included = visible.includes(provider)
+            const name = ISSUE_PROVIDER_NAMES[provider]
+            return (
+              <SettingsRow
+                key={provider}
+                id={issueSearchTargetId(provider)}
+                className="scroll-mt-6"
+                label={name}
+                control={
+                  <Switch
+                    aria-label={t(
+                      'settings.integrations.searchProvider',
+                      'Include {{provider}} in issue search',
+                      { provider: name }
+                    )}
+                    checked={included}
+                    disabled={configured === undefined}
+                    aria-disabled={
+                      saving !== null || (included && visible.length === 1) || undefined
+                    }
+                    pending={saving === provider ? 'saving' : undefined}
+                    onCheckedChange={(next) => void saveVisibility(provider, next)}
+                  />
+                }
+              />
+            )
+          })}
         </SettingsGroup>
       </div>
     </IntegrationCardPresentationProvider>

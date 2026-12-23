@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { getAppearancePaneSearchEntries } from '../appearance/appearance-search'
 import { buildSettingsNavigationMetadata } from './useSettingsNavigationMetadata'
-import { partitionSettingsSections } from './settings-sidebar-sections'
+import { isSettingsPage } from './settings-pages'
 import {
   buildSettingsSearchResults,
   getSettingsSearchTitleMatchRanges,
@@ -31,11 +31,25 @@ describe('Remote Control search', () => {
         isWebClient: false,
         repos: []
       })
-      const { main } = partitionSettingsSections(sections)
-      expect(main.filter(({ id }) => ['servers', 'ssh', 'mobile'].includes(id))).toMatchObject([
-        { id: 'servers', group: 'advanced', title: locale === 'en' ? 'Remote Control' : '远程控制' }
-      ])
-      const results = buildSettingsSearchResults(sections, () => undefined)
+      const pages = sections.filter(({ id }) => isSettingsPage(id))
+      expect(pages.map(({ id }) => id).toSorted()).toEqual(
+        [
+          'appearance',
+          'notifications',
+          'shortcuts',
+          'chat',
+          'terminal',
+          'voice',
+          'bots',
+          'integrations',
+          'servers',
+          'system'
+        ].toSorted()
+      )
+      expect(pages.find(({ id }) => id === 'servers')?.title).toBe(
+        locale === 'en' ? 'Remote Control' : '远程控制'
+      )
+      const results = buildSettingsSearchResults(sections)
       for (const [targetId, queries] of [
         ['servers', ['Remote Control', '远程控制']],
         ['default-runtime', ['Remote Karas Servers', 'Server', '服务器']],
@@ -68,8 +82,7 @@ describe('Remote Control search', () => {
       repos: []
     })
     const results = buildSettingsSearchResults(
-      sections.filter(({ id }) => ['servers', 'ssh', 'mobile'].includes(id)),
-      () => undefined
+      sections.filter(({ id }) => ['servers', 'ssh', 'mobile'].includes(id))
     )
     expect(rankSettingsSearchResults('远程控制', results)[0]?.targetId).toBe('servers')
     expect(rankSettingsSearchResults('pairing code', results)[0]?.targetId).toBe('default-runtime')
@@ -95,7 +108,7 @@ describe('Issue search switches', () => {
       isWebClient: false,
       repos: []
     })
-    const results = buildSettingsSearchResults(sections, () => undefined)
+    const results = buildSettingsSearchResults(sections)
     const providers = ['GitHub', 'GitLab', 'Linear', 'Jira']
     for (const query of new Set([label, 'Issue search'])) {
       const matches = rankSettingsSearchResults(query, results)
@@ -134,7 +147,7 @@ describe('Settings search with the shipped Chinese catalog', () => {
       isWebClient: false,
       repos: []
     })
-    const results = buildSettingsSearchResults(sections, () => undefined)
+    const results = buildSettingsSearchResults(sections)
     const targetIds = (query: string): string[] =>
       rankSettingsSearchResults(query, results).map((result) => result.targetId)
 
@@ -142,8 +155,9 @@ describe('Settings search with the shipped Chinese catalog', () => {
     for (const query of ['DeepSeek balance', 'Account balance']) {
       expect(targetIds(query).filter((id) => id === 'accounts-deepseek')).toHaveLength(1)
     }
+    expect(targetIds('全局字体')).toContain('appearance-font-global')
     const noisy = rankSettingsSearchResults('on us', results)
-    expect(noisy.filter((result) => result.section.id === 'accounts')).toEqual([])
+    expect(noisy.filter((result) => result.section.id === 'system')).toEqual([])
   })
 })
 
@@ -290,18 +304,17 @@ describe('getSettingsSearchTitleMatchRanges', () => {
 })
 
 describe('Settings search ranking in English', () => {
-  it('ranks AI Provider Accounts first for incremental, multi-word, and typo queries', () => {
+  it('ranks AI accounts first for incremental, multi-word, and typo queries', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: true,
       isWindows: false,
       isWebClient: false,
       repos: []
     })
-    const results = buildSettingsSearchResults(sections, () => undefined)
-    for (const query of ['AI A', 'AI Ac', 'AI Accounts', 'accounts', 'ai acounts', 'aiprovider']) {
+    const results = buildSettingsSearchResults(sections)
+    for (const query of ['AI A', 'AI Ac', 'AI Accounts', 'accounts', 'ai acounts', 'aiaccounts']) {
       const top = rankSettingsSearchResults(query, results)[0]
-      expect(top?.section.id, query).toBe('accounts')
-      expect(top?.isPane, query).toBe(true)
+      expect(top?.section.id, query).toBe('system')
     }
   })
 })

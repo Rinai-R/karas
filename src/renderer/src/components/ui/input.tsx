@@ -22,11 +22,16 @@ const inputVariants = cva('', {
     },
     surface: {
       default: '',
+      'inline-picker':
+        'border-transparent bg-transparent pr-8 text-end text-muted-foreground shadow-none hover:bg-foreground/5 focus-visible:pr-18 focus-visible:text-start focus-visible:text-foreground dark:bg-transparent',
       background:
         'bg-background text-foreground placeholder:text-muted-foreground dark:bg-background',
       // A bare text run inside a field that draws its own fill, border and focus ring.
       embedded:
         'h-auto border-0 bg-transparent px-0 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent',
+      // A number beside its unit, inside a field that draws the box.
+      'embedded-number':
+        'number-input-clean h-auto border-0 bg-transparent p-0 text-end tabular-nums shadow-none focus-visible:ring-0 dark:bg-transparent',
       // Text edited in place, such as a name: one line of the surrounding type, no box, so nothing moves.
       inline:
         'h-[1lh] rounded-none border-0 bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent'
@@ -87,8 +92,8 @@ const Input = React.forwardRef<
         type={type}
         data-slot="input"
         className={cn(
-          'h-9 w-full min-w-0 appearance-none rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30',
-          'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
+          'h-8 w-full min-w-0 appearance-none rounded-md border border-input bg-background/60 px-2.5 py-1 text-base transition-[border-color,box-shadow] outline-none selection:bg-primary selection:text-primary-foreground file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm dark:bg-input/30',
+          'focus-visible:border-theme-accent/60 focus-visible:ring-2 focus-visible:ring-theme-accent/20',
           'aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40',
           inputVariants({
             variant,

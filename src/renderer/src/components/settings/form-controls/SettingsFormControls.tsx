@@ -52,6 +52,7 @@ export function SettingsRow({
     <div
       id={id}
       data-settings-row=""
+      data-settings-description={description ? '' : undefined}
       className={cn(
         // A narrow host (a bot's right panel) puts the control under the label.
         'flex flex-wrap gap-x-4 gap-y-2',
@@ -77,7 +78,9 @@ export function SettingsRow({
         ) : null}
         {note}
       </div>
-      <div className="max-w-full shrink-0">{control}</div>
+      <div className="ms-auto max-w-full shrink-0 has-[>[data-slot=select-trigger]]:-me-2.5 has-[>[data-variant^=ghost-muted]]:-me-2.5 [&>[data-slot=select-trigger]]:max-w-full [&>[data-slot=select-trigger]]:justify-end [&>[data-slot=select-trigger]]:border-transparent [&>[data-slot=select-trigger]]:bg-transparent [&>[data-slot=select-trigger]]:text-muted-foreground [&>[data-slot=select-trigger]:hover]:bg-foreground/5">
+        {control}
+      </div>
     </div>
   )
 }
@@ -322,8 +325,9 @@ export function NumberField({
           <>
             {description}
             {defaultValue !== undefined ? (
-              <span className="ml-1 text-muted-foreground/70">
-                {t('auto.components.settings.SettingsFormControls.b661b034ec', '· Default:')}{' '}
+              <span>
+                {description ? ' · ' : null}
+                {t('auto.components.settings.SettingsFormControls.b661b034ec', 'Default:')}{' '}
                 {defaultValue}
               </span>
             ) : null}
@@ -331,7 +335,7 @@ export function NumberField({
         ) : undefined
       }
       control={
-        <div className="flex items-center gap-2">
+        <div className="flex h-8 items-center gap-1.5 rounded-md border border-transparent bg-foreground/5 px-2.5 focus-within:border-theme-accent/60 focus-within:ring-2 focus-within:ring-theme-accent/20">
           <SettingsDisabledControlTooltip reason={disabled ? disabledReason : undefined}>
             <Input
               type="number"
@@ -349,7 +353,8 @@ export function NumberField({
                   commit()
                 }
               }}
-              className="number-input-clean w-24 tabular-nums"
+              surface="embedded-number"
+              className="w-14"
             />
           </SettingsDisabledControlTooltip>
           {suffix ? <span className="shrink-0 text-xs text-muted-foreground">{suffix}</span> : null}

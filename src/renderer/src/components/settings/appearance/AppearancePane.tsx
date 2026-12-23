@@ -1,54 +1,22 @@
 import type React from 'react'
 import { useLayoutEffect, useState } from 'react'
-
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-
-import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
-import { AppearanceFontsSection } from './fonts/AppearanceFontsSection'
-import {
-  getAppearanceFontSearchEntries,
-  getAppearanceFontsTitle
-} from './fonts/appearance-fonts-search'
-import { AppearanceWindowGlassSection } from './AppearanceWindowGlassSection'
-import { AppearanceWindowSidebarSection } from './AppearanceWindowSidebarSection'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { matchesSettingsSearch } from '../search/settings-search'
-import { useAppStore } from '../../../store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  isWorktreeCardStyleInSettings,
-  selectDrawsNewWorktreeCards
-} from '@/store/appearance/worktree-card-style'
-import { getWorktreeCardStyleEntry } from './appearance-worktree-card-style-search'
-import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
-import { getAppIconEntries } from './appearance-app-icon-search'
-import {
-  getCodeEditorThemeEntries,
-  getLanguageEntries,
-  getLayoutEntries,
-  getStatusBarEntries,
-  getThemeEntries,
-  getTilingWindowModeEntry,
-  getZoomEntries
-} from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
-import {
-  getSidebarEntries,
-  getLeftSidebarAppearanceEntry,
-  getWorkspaceCardLayoutEntry
-} from './appearance-sidebar-search'
-import { getReduceVisualEffectsEntry } from './appearance-reduce-visual-effects-search'
-import { getWindowGlassEntries } from './appearance-window-glass-search'
-import {
-  getPluginIconThemeSearchEntry,
-  getThemeSlotSearchEntries
-} from './appearance-theme-slot-search'
-import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { matchesSettingsSearch } from '../search/settings-search'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { AppearanceAdvancedSettings } from './AppearanceAdvancedSettings'
+import { AppearanceInterfaceSection } from './AppearanceInterfaceSection'
+import { AppearanceWindowGlassSection } from './AppearanceWindowGlassSection'
+import { getAppIconEntry } from './appearance-app-icon-search'
+import { getLanguageEntries, getThemeEntries } from './appearance-search'
+import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
+import { getWindowGlassEntriesByKey } from './appearance-window-glass-search'
+import { AppearanceFontsSection } from './fonts/AppearanceFontsSection'
+import { useAppIconChoice } from './use-app-icon-choice'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -71,26 +39,14 @@ export function AppearancePane({
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const appearanceAccordionDeepLink = useAppStoreKey('appearanceAccordionDeepLink')
   const clearAppearanceAccordionDeepLink = appStoreActions.clearAppearanceAccordionDeepLink
-  const isWebClient = isWebClientLocation()
-  // Web clients have no local system tray; require desktop Electron.
-  const supportsSystemTray = ['win32', 'linux'].includes(getRendererAppPlatform()) && !isWebClient
-  const isDesktopMac = getRendererAppPlatform() === 'darwin' && !isWebClient
-  const tilingWindowModeEntry =
-    getRendererAppPlatform() === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
-  // The new card style ignores the layout, and switching it would reset the user's card picks.
-  const drawsNewWorktreeCards = useAppStore(selectDrawsNewWorktreeCards)
-  const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
-  const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
-    ? getWorktreeCardStyleEntry()
-    : undefined
-  const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
-  const [revealStatusBar, setRevealStatusBar] = useState(false)
+  const appIcon = useAppIconChoice(settings.appIcon, (icon) => updateSettings({ appIcon: icon }))
+  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
       return
     }
-    setRevealStatusBar(true)
+    setAdvancedOpen(true)
     clearAppearanceAccordionDeepLink()
     const frameId = requestAnimationFrame(() => {
       document
@@ -101,117 +57,59 @@ export function AppearancePane({
       cancelAnimationFrame(frameId)
     }
   }, [appearanceAccordionDeepLink, clearAppearanceAccordionDeepLink])
+
   const interfaceTitle = t('auto.components.settings.AppearancePane.interfaceTitle', 'Interface')
-  const windowGlassTitle = t('settings.windowGlass.title', 'Window & glass')
-  const windowGlassDescription = t(
-    'settings.windowGlass.description',
-    'Global window blur, translucency, and visual effects across chat, sidebars, and terminals.'
-  )
-  const sidebarStatusBarTitle = t(
-    'settings.appearance.sidebarStatusBarTitle',
-    'Sidebar & status bar'
-  )
-  const windowSidebarSummary = t(
-    'auto.components.settings.AppearancePane.windowSidebarSummary',
-    'Sidebar, status bar, and file explorer'
-  )
-
-  const fontsTitle = getAppearanceFontsTitle(t)
-  const fontsSearchEntries = [{ title: fontsTitle }, ...getAppearanceFontSearchEntries(t)]
-  const interfaceSearchEntries = [
+  const windowTitle = t('auto.components.settings.TerminalWindowSection.b96ba13ed1', 'Window')
+  const { glass, opacity } = getWindowGlassEntriesByKey(t)
+  const interfaceMatches = matchesSettingsSearch(searchQuery, [
     { title: interfaceTitle },
-    ...getThemeEntries(),
-    ...Object.values(getThemeSlotSearchEntries()),
-    ...(hasPluginIconThemes ? [getPluginIconThemeSearchEntry()] : []),
-    ...getCodeEditorThemeEntries(),
-    ...getZoomEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
-    ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
-    ...getAppIconEntries()
-  ]
-  const windowGlassSearchEntries = [
-    { title: windowGlassTitle, description: windowGlassDescription },
-    ...getWindowGlassEntries(t),
-    getReduceVisualEffectsEntry(t),
-    ...(tilingWindowModeEntry ? [tilingWindowModeEntry] : [])
-  ]
-  const sidebarSearchEntries = [
-    { title: sidebarStatusBarTitle, description: windowSidebarSummary },
-    ...getStatusBarEntries(),
-    ...getSidebarEntries(),
-    ...getLayoutEntries(),
-    getLeftSidebarAppearanceEntry(),
-    ...(worktreeCardStyleEntry ? [worktreeCardStyleEntry] : []),
-    ...(workspaceCardLayoutEntry ? [workspaceCardLayoutEntry] : [])
-  ]
-
-  const fontsMatches = matchesSettingsSearch(searchQuery, fontsSearchEntries)
-  const fontsLabelMatches = matchesSettingsSearch(searchQuery, { title: fontsTitle })
-  const interfaceMatches = matchesSettingsSearch(searchQuery, interfaceSearchEntries)
-  const windowGlassMatches = matchesSettingsSearch(searchQuery, windowGlassSearchEntries)
-  const sidebarMatches = matchesSettingsSearch(searchQuery, sidebarSearchEntries)
-  const interfaceLabelMatches = matchesSettingsSearch(searchQuery, { title: interfaceTitle })
-  const windowGlassLabelMatches = matchesSettingsSearch(searchQuery, {
-    title: windowGlassTitle,
-    description: windowGlassDescription
-  })
-  const sidebarLabelMatches = matchesSettingsSearch(searchQuery, {
-    title: sidebarStatusBarTitle,
-    description: windowSidebarSummary
-  })
+    ...getThemeEntries(),
+    getAppIconEntry()
+  ])
+  const windowMatches =
+    !isWebClientLocation() &&
+    matchesSettingsSearch(searchQuery, [{ title: windowTitle }, glass, opacity])
 
   return (
     <>
-      {fontsMatches ? (
-        <SettingsGroup title={fontsTitle}>
-          <AppearanceFontsSection
-            settings={settings}
-            updateSettings={updateSettings}
-            fontSuggestions={fontSuggestions}
-            onRequestFontSuggestions={onRequestFontSuggestions}
-            forceVisiblePrimary={fontsLabelMatches}
-          />
-        </SettingsGroup>
-      ) : null}
-
       {interfaceMatches ? (
         <SettingsGroup title={interfaceTitle}>
           <AppearanceInterfaceSection
             settings={settings}
             updateSettings={updateSettings}
             applyTheme={applyTheme}
-            isDesktopMac={isDesktopMac}
-            supportsSystemTray={supportsSystemTray}
-            systemPrefersDark={systemPrefersDark}
-            forceVisiblePrimary={interfaceLabelMatches}
+            appIcon={appIcon}
+            forceVisiblePrimary={matchesSettingsSearch(searchQuery, { title: interfaceTitle })}
           />
         </SettingsGroup>
       ) : null}
 
-      {windowGlassMatches ? (
-        <SettingsGroup title={windowGlassTitle} description={windowGlassDescription}>
+      {windowMatches ? (
+        <SettingsGroup title={windowTitle}>
           <AppearanceWindowGlassSection
             settings={settings}
             updateSettings={updateSettings}
-            tilingWindowModeEntry={tilingWindowModeEntry}
-            forceVisiblePrimary={windowGlassLabelMatches}
+            forceVisiblePrimary={matchesSettingsSearch(searchQuery, { title: windowTitle })}
           />
         </SettingsGroup>
       ) : null}
 
-      {sidebarMatches ? (
-        <SettingsGroup title={sidebarStatusBarTitle}>
-          <AppearanceWindowSidebarSection
-            settings={settings}
-            updateSettings={updateSettings}
-            worktreeCardStyleEntry={worktreeCardStyleEntry}
-            workspaceCardLayoutEntry={workspaceCardLayoutEntry}
-            forceOpenDetails={revealStatusBar}
-            forceVisiblePrimary={sidebarLabelMatches}
-          />
-        </SettingsGroup>
-      ) : null}
+      <AppearanceFontsSection
+        settings={settings}
+        updateSettings={updateSettings}
+        fontSuggestions={fontSuggestions}
+        onRequestFontSuggestions={onRequestFontSuggestions}
+      />
+
+      <AppearanceAdvancedSettings
+        settings={settings}
+        updateSettings={updateSettings}
+        systemPrefersDark={systemPrefersDark}
+        appIcon={appIcon}
+        open={advancedOpen}
+        onOpenChange={setAdvancedOpen}
+      />
     </>
   )
 }

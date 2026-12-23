@@ -191,6 +191,7 @@ export function AppearanceLanguageSetting({
         }
         control={
           <SettingsSearchableSelect
+            compact
             ariaLabel={languageTitle}
             value={uiLanguage}
             groups={dropdownGroups}

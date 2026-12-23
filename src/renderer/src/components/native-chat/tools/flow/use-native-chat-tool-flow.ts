@@ -1,6 +1,7 @@
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  resolveNativeChatReasoningDisplay,
   resolveNativeChatToolFlowMode,
   resolveNativeChatToolFlowRecentCount,
   type NativeChatToolFlowMode
@@ -10,6 +11,7 @@ import { writeNativeChatAppearance } from '../../appearance/native-chat-appearan
 export type NativeChatToolFlowSettings = {
   toolFlowMode: NativeChatToolFlowMode
   toolFlowRecentCount: number
+  hidesReasoning: boolean
 }
 
 export function useNativeChatToolFlow(): NativeChatToolFlowSettings {
@@ -19,7 +21,9 @@ export function useNativeChatToolFlow(): NativeChatToolFlowSettings {
       toolFlowMode: resolveNativeChatToolFlowMode(settings?.nativeChatAppearance?.toolFlowMode),
       toolFlowRecentCount: resolveNativeChatToolFlowRecentCount(
         settings?.nativeChatAppearance?.toolFlowRecentCount
-      )
+      ),
+      hidesReasoning:
+        resolveNativeChatReasoningDisplay(settings?.nativeChatReasoningDisplay) === 'hidden'
     }))
   )
 }

@@ -8,18 +8,14 @@ import {
   dictationShortcutModeSettings,
   type DictationShortcutMode
 } from '../../../../../shared/speech/dictation/dictation-shortcut-mode'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { useShortcutKeyDetails, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { localizeUnassignedDisplay } from '@/i18n/unassigned-label'
-import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { speechModelLabel } from './speech-model-label'
-import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
-import { appStoreActions } from '@/store/actions'
+import { VoiceMicrophoneSetting } from './VoiceMicrophoneSetting'
+import { VOICE_SETTING_ANCHORS } from './voice-setting-anchors'
 
 type VoiceDictationSettingsProps = {
   voiceSettings: VoiceSettings
@@ -32,10 +28,9 @@ type VoiceDictationSettingsProps = {
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
 }
 
-/** What the Dictation switch row says: what to do next, or how to dictate. */
-function dictationStatus(
-  { voiceSettings, selectedModel, selectedState }: VoiceDictationSettingsProps,
-  shortcut: string,
+/** What stops dictation from working yet, or what it does once a model is ready. */
+function dictationDescription(
+  { catalogLoaded, selectedModel, selectedState }: VoiceDictationSettingsProps,
   t: Translate
 ): string {
   const model = selectedModel ? speechModelLabel(selectedModel, t) : ''
@@ -43,9 +38,7 @@ function dictationStatus(
     return t(
       'components.settings.voice.dictation.needsUpdate',
       'Update {{model}} below to keep dictating.',
-      {
-        model
-      }
+      { model }
     )
   }
   if (isSpeechModelDownloading(selectedState)) {
@@ -55,59 +48,35 @@ function dictationStatus(
       { model }
     )
   }
-  if (!selectedModel || selectedState?.status !== 'ready') {
+  if (catalogLoaded && (!selectedModel || selectedState?.status !== 'ready')) {
     return t(
       'components.settings.voice.dictation.noModel',
       'Download a speech model below to start. It runs on this computer, so your audio stays here.'
     )
   }
-  return voiceSettings.enabled
-    ? t('components.settings.voice.dictation.ready', 'Press {{shortcut}} in any pane.', {
-        shortcut
-      })
-    : t(
-        'components.settings.voice.dictation.off',
-        'Turn on to dictate with {{shortcut}} in any pane.',
-        {
-          shortcut
-        }
-      )
+  return t(
+    'settings.pages.voice.enabledDescription',
+    'Turn speech into text in the active input field.'
+  )
 }
 
 export function VoiceDictationSettings(props: VoiceDictationSettingsProps): React.JSX.Element {
   const { voiceSettings, permissionPending, onToggleVoiceDictation, onUpdateVoiceSettings } = props
   const t = useTranslate()
-  const openSettingsTarget = appStoreActions.openSettingsTarget
-  const shortcut = localizeUnassignedDisplay(useShortcutLabel('voice.dictation'))
-  const shortcutKeys = useShortcutKeyDetails('voice.dictation')
-  const mode = dictationShortcutMode(voiceSettings)
-  const dictationLabel = t('components.settings.voice.dictation.label', 'Dictation')
-  const modeLabel = t('components.settings.voice.mode.label', 'Mode')
-  const modeDescription = {
-    auto: t(
-      'components.settings.voice.mode.auto',
-      'Tap {{shortcut}} to start and stop, or hold it while you talk.',
-      { shortcut }
-    ),
-    hold: t('components.settings.voice.mode.hold', 'Talk while you hold {{shortcut}}.', {
-      shortcut
-    }),
-    toggle: t(
-      'components.settings.voice.mode.toggle',
-      'Press {{shortcut}} to start, and again to stop.',
-      { shortcut }
-    )
-  }[mode]
+  const enabledLabel = t('settings.pages.voice.enabled', 'Enable dictation')
+  const modeLabel = t('settings.pages.voice.recordingMode', 'Recording mode')
+  const disabled = !voiceSettings.enabled
 
   return (
-    <SettingsGroup>
+    <SettingsGroup title={t('settings.pages.voice.inputGroup', 'Voice input')}>
       <SettingsRow
-        label={dictationLabel}
-        description={props.catalogLoaded ? dictationStatus(props, shortcut, t) : undefined}
+        setting="voice"
+        label={enabledLabel}
+        description={dictationDescription(props, t)}
         control={
           <Switch
             checked={voiceSettings.enabled}
-            aria-label={dictationLabel}
+            aria-label={enabledLabel}
             aria-busy={permissionPending}
             disabled={permissionPending}
             onCheckedChange={onToggleVoiceDictation}
@@ -115,40 +84,33 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
           />
         }
       />
-      <SettingsRow
-        label={t('components.settings.voice.input.shortcut', 'Shortcut')}
-        control={
-          <div className="flex items-center gap-2">
-            <ShortcutKeyCombo keys={shortcutKeys.keys} doubleTap={shortcutKeys.doubleTap} />
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => openSettingsTarget({ pane: 'shortcuts', repoId: null })}
-            >
-              {t('components.settings.voice.input.changeShortcut', 'Change')}
-            </Button>
-          </div>
-        }
+      <VoiceMicrophoneSetting
+        voiceSettings={voiceSettings}
+        onUpdateVoiceSettings={onUpdateVoiceSettings}
       />
       <SettingsRow
         id={VOICE_SETTING_ANCHORS.mode}
         label={modeLabel}
-        description={modeDescription}
         control={
           <SettingsSegmentedControl<DictationShortcutMode>
-            size="sm"
-            value={mode}
+            value={dictationShortcutMode(voiceSettings)}
             onChange={(next) => onUpdateVoiceSettings(dictationShortcutModeSettings(next))}
-            ariaLabel={t('auto.components.settings.VoicePane.ba4a900d1d', 'Dictation Mode')}
+            ariaLabel={modeLabel}
             options={[
               {
-                value: 'auto',
-                label: t('auto.components.settings.VoicePane.dictationModeAuto', 'Auto')
+                value: 'hold',
+                label: t('settings.pages.voice.holdToTalk', 'Hold to talk'),
+                disabled
               },
-              { value: 'hold', label: t('auto.components.settings.VoicePane.174da92062', 'Hold') },
               {
                 value: 'toggle',
-                label: t('auto.components.settings.VoicePane.118b3c2dee', 'Toggle')
+                label: t('settings.pages.voice.toggleRecording', 'Toggle'),
+                disabled
+              },
+              {
+                value: 'auto',
+                label: t('auto.components.settings.VoicePane.dictationModeAuto', 'Auto'),
+                disabled
               }
             ]}
           />

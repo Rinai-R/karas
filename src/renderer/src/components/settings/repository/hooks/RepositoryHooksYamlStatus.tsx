@@ -185,7 +185,7 @@ function YamlScriptsDisclosure({
         )}
       </div>
       <CollapsibleContent animation="height">
-        <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 text-foreground">
+        <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-xs leading-5 text-foreground">
           {loaded ? renderYamlScriptPreview(yamlHooks, presentation) : presentation.template}
         </pre>
       </CollapsibleContent>
@@ -256,7 +256,7 @@ export function RepositoryHooksYamlStatus({
                       'The file is present, but Karas could not find valid `scripts` or `issueCommand` definitions.'
                     )}
               </p>
-              <ol className="space-y-1.5 pl-4 text-[11.5px]">
+              <ol className="space-y-1.5 pl-4 text-xs">
                 {parseErrorFixes.map((fix) => (
                   <li key={fix} className="list-decimal leading-5">
                     {fix}

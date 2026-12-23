@@ -11,7 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
 import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 
 type TerminalRenderingSectionProps = {
   settings: GlobalSettings
@@ -25,13 +25,8 @@ export function TerminalRenderingSection({
   const t = useTranslate()
   const [boldBright] = getTerminalBoldBrightSearchEntry()
   return (
-    <SettingsGroup
-      key="rendering"
+    <SettingsGroupSubsection
       title={t('auto.components.settings.TerminalPane.2fba319f21', 'Rendering')}
-      description={t(
-        'auto.components.settings.TerminalPane.72bc9334a0',
-        'Terminal renderer behavior for live panes and new panes.'
-      )}
     >
       <SearchableSetting
         title={t('auto.components.settings.TerminalPane.37389522c6', 'GPU acceleration')}
@@ -190,6 +185,6 @@ export function TerminalRenderingSection({
           }
         />
       </SearchableSetting>
-    </SettingsGroup>
+    </SettingsGroupSubsection>
   )
 }

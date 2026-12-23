@@ -1133,10 +1133,6 @@
         "off": "聊天介面已關閉",
         "agents": "各代理程式的預設啟動模式",
         "agentsDescription": "選擇各代理程式要在聊天介面或 CLI 中開啟。",
-        "chatDescription": "新代理程式預設會以聊天模式啟動。",
-        "cliDescription": "新代理程式預設會以 CLI 啟動。",
-        "turnOn": "開啟",
-        "turnOff": "關閉",
         "toggle": "預設使用聊天介面"
       }
     },
@@ -1259,9 +1255,6 @@
       },
       "chat": {
         "fontFamilyDescription": "訊息、活動與訊息輸入框使用的字型。",
-        "inheritFont": "與 IDE 字型相同",
-        "systemFont": "系統字型",
-        "fontPreview": "敏捷的棕色狐狸躍過懶狗。",
         "title": "聊天介面",
         "textSize": "文字大小",
         "textSizeDescription": "訊息、工具活動和訊息輸入框。在聊天中按 {{increase}} / {{decrease}} 也會更改此設定。",
@@ -1278,7 +1271,6 @@
         "resetDescription": "恢復上述預設設定。",
         "resetKeyword": "重設 重置",
         "comfortable": "舒適",
-        "wide": "寬",
         "full": "全寬",
         "pixels": "px",
         "reset": "重設",
@@ -2000,11 +1992,9 @@
       "noSlackWorkspaces": "還沒有 Slack 工作區",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "無法儲存檔案",
-      "title": "Bots",
       "description": "你的 AI 隊友，有名字、有記憶，也有自動化。",
       "slackConnected": "已連線",
       "enable": "啟用機器人",
-      "enableDescription": "在這台電腦上顯示機器人（包含你伺服器上的機器人），並讓這台電腦的機器人接收訊息及執行自動化。關閉後會隱藏它們；它們的資料夾、記憶和聊天仍會保留在原處。",
       "slackStatus": {
         "unknown": "無法檢查",
         "notInstalled": "未安裝",
@@ -2268,7 +2258,6 @@
       "noDiscordBots": "Discord 上還沒有機器人",
       "noTelegramBots": "Telegram 上還沒有機器人",
       "noLarkBots": "Feishu / Lark 上還沒有機器人",
-      "queueFollowUps": "機器人工作時將後續訊息排入佇列",
       "queueFollowUpsDescription": "開啟後，機器人會等目前的工作完成再處理新訊息。關閉後，機器人會在下一步處理新訊息。Slack 訊息不受影響。",
       "askAgentSwitch": "切換機器人的代理程式前先詢問",
       "askAgentSwitchDescription": "在機器人的 Home Chat 中切換代理程式前先確認，這也會變更該機器人的預設代理程式。"
@@ -2439,7 +2428,6 @@
         }
       },
       "dockUnreadBadge": {
-        "label": "Dock 圖示上的未讀數量",
         "description": "在 Dock 圖示上顯示有多少工作區有未讀活動。預設為關閉。",
         "search": {
           "dock": "Dock",
@@ -2750,16 +2738,14 @@
     "navigation": {
       "browse": "瀏覽設定",
       "skip": "跳至設定內容",
-      "accounts": {
-        "description": "選用的 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 與 Grok 帳戶切換及用量設定。"
-      },
-      "updatesDescription": "Version, release channel and update preferences.",
-      "appearanceGroup": "一般與外觀",
       "conversationGroup": "對話與終端機",
-      "agentsGroup": "代理程式與功能",
-      "botsGroup": "機器人與觸發器",
-      "hostsGroup": "主機與進階",
-      "more": "更多選項"
+      "interfaceGroup": "外觀與互動",
+      "collaborationGroup": "協作與連線",
+      "systemGroup": "系統",
+      "chatPage": "對話與智慧代理",
+      "botsPage": "Bot 與觸發器",
+      "systemPage": "帳號與系統",
+      "systemPageDescription": "AI 帳號、系統工具、更新與隱私。"
     },
     "general": {
       "openInMenu": {
@@ -2830,7 +2816,6 @@
         }
       },
       "cli": {
-        "title": "命令列",
         "otherTerminals": "在其他終端機中使用 {{command}}",
         "skillTitle": "給代理程式用的 Karas 技能",
         "description": "Karas 內建的終端機已經可以使用。",
@@ -3111,7 +3096,6 @@
       }
     },
     "projects": {
-      "showCheckouts": "顯示 {{name}} 的檢出",
       "scripts": "指令碼",
       "overviewDescription": "選擇專案以設定其存放庫、機密、掛鉤與工作區預設值。"
     },
@@ -3373,6 +3357,168 @@
         "readConfigFallback": "無法讀取設定",
         "readFailed": "無法讀取設定：{{message}}",
         "readFileFallback": "無法讀取設定檔"
+      }
+    },
+    "pages": {
+      "bots": {
+        "mine": "我的 Bot",
+        "busy": "忙碌時收到新訊息",
+        "steer": "即時引導",
+        "queue": "排隊",
+        "manageTriggers": "管理觸發器",
+        "manageTriggersDescription": "依時間或事件自動啟動 Bot。",
+        "openTriggers": "開啟",
+        "more": "連線與清理"
+      },
+      "system": {
+        "tools": "系統工具",
+        "updatesAndPrivacy": "更新與隱私"
+      },
+      "remote": {
+        "servers": "遠端伺服器",
+        "serversDescription": "連線至另一台執行 Karas 的裝置。",
+        "sshDescription": "透過 SSH 存取開發環境。",
+        "machineNameDescription": "其他裝置看到的名稱。留空則使用這部電腦自己的名稱。",
+        "leaveMobileDescription": "終端機保持手機尺寸，或恢復為桌面尺寸。"
+      },
+      "appearance": {
+        "glass": "毛玻璃",
+        "glassDescription": "為整個視窗加入背景模糊。",
+        "windowOpacity": "視窗不透明度",
+        "solidWindow": "實底 · 100%",
+        "themeSystem": "跟隨系統",
+        "appIcon": "應用程式圖示",
+        "customAppIcon": "自訂應用程式圖示",
+        "iconTitanium": "鈦金",
+        "iconIndigo": "靛藍",
+        "globalFont": "統一字型",
+        "globalFontDescription": "用於介面、對話正文和對話中的程式碼。",
+        "resetFonts": "還原預設值",
+        "resetFontsTitle": "要還原預設字型與排版嗎？",
+        "resetFontsDescription": "將還原所有字型、字級、行高與字重等排版設定。",
+        "resetFontsConfirm": "還原預設值",
+        "useGlobalFont": "跟隨統一字型",
+        "useTerminalFont": "跟隨終端機",
+        "useTerminalSize": "跟隨終端機",
+        "useInterfaceFont": "跟隨介面",
+        "systemMono": "系統等寬",
+        "chatFonts": "對話",
+        "chatFont": "對話正文",
+        "chatSize": "正文字級",
+        "codeFont": "對話程式碼",
+        "codeSize": "程式碼字級",
+        "adjustCodeSize": "調整字級",
+        "hideCodeSize": "收起字級",
+        "savedCodeSize": "字級 {{size}} px",
+        "autoCodeSize": "自動 · 正文減 1 px",
+        "matchTerminal": "對話跟隨終端機外觀",
+        "matchTerminalDescription": "正文和程式碼使用終端機的字型、字級與配色。",
+        "terminalControlled": "關閉「對話跟隨終端機外觀」後即可變更此項。",
+        "chatLineHeight": "正文行高",
+        "chatContrast": "文字對比度",
+        "terminalSize": "終端機字級",
+        "terminalWeight": "一般字重",
+        "terminalBoldWeight": "粗體字重",
+        "editorSize": "編輯器字級",
+        "editorWeight": "字重",
+        "codeSmoothing": "程式碼字型平滑",
+        "previewSettings": "設定",
+        "previewAppearance": "外觀與互動",
+        "previewShortcuts": "快速鍵",
+        "previewChat": "已整理好今天的變更。"
+      },
+      "chat": {
+        "visualsTitle": "視覺化與互動卡片",
+        "inlineVisuals": "HTML 內嵌視覺化",
+        "inlineVisualsCopy": "在聊天中直接檢視 HTML 圖表和 SVG 圖形。",
+        "openUi": "OpenUI 互動卡片",
+        "openUiCopy": "在回覆中填寫表單、選擇選項並提交給代理程式。",
+        "launchTitle": "代理程式開啟方式",
+        "launchDefault": "預設方式",
+        "cliOnlyReason": "{{agent}} 在 Karas 中沒有聊天介面，因此在 CLI 中開啟。",
+        "showUninstalled": "顯示 {{count}} 個未安裝的代理程式",
+        "hideUninstalled": "收合未安裝的代理程式",
+        "layoutTitle": "對話流樣式",
+        "fontsTypography": "字型與排版",
+        "contentWidth": "內容寬度",
+        "widthWide": "寬螢幕",
+        "toolFlowRecent": "展開最近 {{count}} 個",
+        "reasoning": "思考過程",
+        "reasoningCollapsed": "預設收合",
+        "reasoningExpanded": "預設展開",
+        "reasoningHidden": "隱藏",
+        "behaviorTitle": "基本行為",
+        "defaultPermission": "預設權限模式",
+        "scrollOnSend": "傳送後捲動到底部",
+        "queueFollowUps": "代理程式忙碌時將後續訊息排入佇列",
+        "agentSettings": "代理程式啟動設定",
+        "agentSettingsCopy": "每個代理程式的命令、參數和環境變數。",
+        "capabilitiesGroup": "智慧代理能力"
+      },
+      "notifications": {
+        "desktopGroup": "桌面通知",
+        "enabled": "允許桌面通知",
+        "enabledDescription": "接收來自智慧代理和終端機的提醒。",
+        "agentNeedsInput": "智慧代理需要輸入時",
+        "agentTaskComplete": "智慧代理完成任務時",
+        "terminalBell": "終端機響鈴時",
+        "quietGroup": "勿擾",
+        "suppressWhenFocused": "使用 Karas 時靜音",
+        "suppressWhenFocusedDescription": "正在查看的工作區不顯示桌面通知。",
+        "dockUnreadBadge": "在 Dock 中顯示未讀標記",
+        "sendTest": "傳送"
+      },
+      "shortcuts": {
+        "frequentGroup": "常用操作",
+        "terminalTabsGroup": "終端機與分頁",
+        "newChat": "新增對話",
+        "quickSearch": "快速搜尋",
+        "newTerminal": "新增終端機",
+        "closeTab": "關閉分頁",
+        "all": "所有快速鍵",
+        "file": "快速鍵檔案"
+      },
+      "terminal": {
+        "appearanceGroup": "終端機外觀",
+        "typography": "終端機字型與排版",
+        "cursorBlock": "方塊",
+        "cursorBlink": "游標閃爍",
+        "launchGroup": "捲動與啟動",
+        "scrollSpeed": "捲動速度",
+        "fastScrollSpeed": "快速捲動速度",
+        "tuiScrollSpeed": "全螢幕應用程式捲動速度",
+        "shellDescription": "僅套用於新增的終端機。",
+        "loginShell": "登入 Shell",
+        "shellNotFoundHint": "。請改用登入 Shell，或選擇此主機上的執行檔。",
+        "scrollbackGroup": "捲動緩衝與鍵盤"
+      },
+      "voice": {
+        "inputGroup": "語音輸入",
+        "enabled": "啟用聽寫",
+        "enabledDescription": "說出要輸入的內容，轉換為文字後插入目前的輸入框。",
+        "recordingMode": "錄音方式",
+        "holdToTalk": "按住說話",
+        "toggleRecording": "按鍵切換",
+        "recognitionGroup": "語音辨識",
+        "speechModel": "辨識模型",
+        "localAudio": "在本機處理音訊。",
+        "cloudAudio": "音訊會傳送給雲端服務商。",
+        "chooseModel": "選擇模型",
+        "manageModels": "管理模型",
+        "detectLanguage": "自動偵測",
+        "dictionary": "個人詞典",
+        "dictionaryDescription": "優先辨識專有名詞和常用術語。",
+        "editDictionary": "編輯個人詞典",
+        "insertionGroup": "插入文字",
+        "confirmTerminalInsert": "插入終端機前確認",
+        "terminalInsertTitle": "插入到終端機？",
+        "terminalInsertConfirm": "插入",
+        "testMicrophone": "測試麥克風",
+        "dictationCopiedAfterDecline": "聽寫內容未插入，已複製到剪貼簿。"
+      },
+      "connectors": {
+        "linearGuide": "Linear 用法與代理技能",
+        "linearExamplesDescription": "開啟範例即可複製提示詞。安裝技能後，在關聯 Linear 的工作區中使用。"
       }
     }
   },
@@ -4730,7 +4876,6 @@
         "225071c560": "實驗性",
         "e338c507c1": "用於故障排除的低階相容性設定。",
         "580a04cd81": "進階",
-        "8400cfe1c1": "匿名使用資料和遙測控制。",
         "3618579df6": "隱私與遙測",
         "65ec7d1968": "由終端機啟動的開發者工具所需的 macOS 隱私存取權限。",
         "d91ae31fbd": "macOS 權限",
@@ -4777,7 +4922,6 @@
         "b35e92364b": "電腦控制",
         "cd50cec5d7": "透過 Karas 協調多個程式開發代理程式。",
         "58a868e8e4": "編排",
-        "f70ac54d38": "AI 供應商帳戶",
         "4121f7a0a2": "管理 AI 代理程式、設定預設值並自訂命令。",
         "b49abbd2f7": "代理程式",
         "dev": "開發工具",
@@ -4798,7 +4942,6 @@
         "artifactsTitle": "成品",
         "artifactsDescription": "與團隊分享 HTML 和 Markdown 檔案，並管理公開連結。",
         "automationsTitle": "觸發器",
-        "automationsDescription": "排定代理程式的工作，並選擇是否在側邊欄顯示觸發器。",
         "shareSkillsTitle": "技能",
         "shareSkillsDescription": "透過未公開列出的連結分享技能。任何取得連結的人都能安裝。"
       },
@@ -8632,7 +8775,7 @@
           "31b8b01a45": "設定",
           "4a98f907ae": "重試",
           "0a98169776": "新增在 Karas 建立新工作樹時執行的設定命令。",
-          "aef6c0a213": "儲存已偵測的命令，以便在 Karas 建立工作樹時執行它。",
+          "runForRepo": "建立 <repo>{{name}}</repo> 工作樹時執行",
           "0155fb9ed3": "目前無法驗證此存放庫的設定指令碼。",
           "eefa756190": "手動設定",
           "ca4efcbc25": "儲存",
@@ -8642,7 +8785,6 @@
           "ignoresSharedSetup": "此存放庫會忽略共用的 <yaml>karas.yaml</yaml> 設定指令碼。請新增本機命令，或在「設定」中變更來源。",
           "reviewSetupScript": "檢查設定指令碼",
           "foundSetupScriptIn": "在 <file>{{source}}</file> 中找到設定指令碼。",
-          "7275f674cc": "已偵測的設定",
           "detectedFromSource": "從 <file>{{source}}</file> 偵測到"
         },
         "SetupScriptReviewDialog": {
@@ -9793,12 +9935,10 @@
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
           "589eba1eee": "需要重新驗證",
-          "b4c9450319": "{{value0}} 沒有受管理的 Codex 帳戶。Karas 將使用該環境的系統預設 Codex 登入，直到你在此處新增一個。",
           "93c47b333a": "需要登入",
           "f2a265f8c7": "系統預設",
           "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} 沒有受管理的 Claude 帳戶。Karas 將使用該環境的系統預設 Claude 登入，直到你在此處新增一個。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登入資訊。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 帳戶更新失敗。",
@@ -9813,7 +9953,6 @@
           "0c67a2a1aa": "WSL 在此電腦上不可用。",
           "2cd197025c": "選擇要在 {{value0}} 還是 WSL 中檢查並新增供應商帳戶。",
           "fd62f37c24": "{{value0}} 上的 Codex 登入資訊已過期。",
-          "e4a28e8894": "開始新工作階段前，請先在 {{value0}} 上重新登入 Codex。",
           "75ca9b718e": "Codex 報告目前使用的帳戶需要重新登入。請先重新進行身分驗證，再啟動新的 Codex 工作階段。",
           "e05d0ff737": "使用 {{value0}} 上的 Claude 登入資訊。",
           "2f24f244a4": "需要 MiniMax Cookie。",
@@ -9966,14 +10105,8 @@
           "noAgentsDetected": "未偵測到代理程式。若已安裝代理程式，可能是偵測作業逾時。",
           "9f30095d49": "代理程式權限"
         },
-        "AppIconSelector": {
-          "d5a112dc9b": "下一個圖示",
-          "415fa76f64": "選定的應用程式圖示",
-          "5f5142a62a": "上一個圖示"
-        },
         "AppearancePane": {
           "b707773a0d": "啟用後，關閉視窗會讓 Karas 繼續在系統匣中執行，而不是結束程式。 在 Linux 上，若無法確認系統匣服務可用，則改為一般的視窗最小化。",
-          "0cd9b8228f": "選擇 Dock 和視窗切換器中顯示的應用程式圖示。",
           "61d842eca0": "在側邊欄中顯示 Karas Mobile 捷徑。仍可從工具箱開啟。",
           "dc29f3cc0d": "側邊欄",
           "ef89200c1f": "當不在終端機窗格中時。",
@@ -9993,7 +10126,6 @@
             "tintOpacityRange": "0 至 {{max}}"
           },
           "interfaceTitle": "介面",
-          "windowSidebarSummary": "側邊欄、狀態列和檔案瀏覽器",
           "gitIgnoredGlossary": "與 .gitignore 符合的檔案。",
           "statusBarDescription": "選擇狀態列中顯示哪些指示器。",
           "showPinnedWorktreesInGroups": {
@@ -10002,7 +10134,6 @@
           },
           "7e958ee950": "顯示 Git 忽略的檔案",
           "173edfb768": "使用者介面縮放",
-          "907888cd09": "應用程式圖示",
           "8e374ce9a3": "檔案瀏覽器",
           "3a5d06686d": "狀態列",
           "7be0027489": "顯示自動化按鈕",
@@ -10695,8 +10826,6 @@
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "iOS 安裝指南",
-          "installIntro": "安裝 Karas Mobile，請前往",
-          "installOutro": "，然後在下方配對。",
           "androidApkLabel": "Android APK",
           "e7a3ae8c4e": "行動版",
           "174f4a3c6d": "透過手機控制終端機和代理程式。",
@@ -10706,14 +10835,12 @@
         },
         "NotificationsPane": {
           "2772d2f257": "當觸發工作樹已經可見時跳過通知。",
-          "2a42dd8d6f": "通知音量",
           "4aa5085cd7": "自訂：",
           "c258cb96dc": "選擇通知聲音",
           "2a2033c388": "選擇傳送桌面通知時 Karas 播放的警報。",
           "b6fc369244": "背景終端機發出響鈴字元。",
           "e4b5e909ff": "關閉時，被側邊欄「篩選條件」選單中的「隱藏」開關隱藏的工作區不顯示未讀圓點，也不會向這臺電腦或你的手機傳送通知。",
           "55f901a59b": "程式設計代理程式完成工作並進入閒置狀態。",
-          "deff6d30da": "背景事件的原生系統通知。",
           "0fadad17ce": "無法播放通知聲音",
           "406feb0aa6": "測試通知未送達",
           "6fc3781729": "通知已停用",
@@ -10725,17 +10852,11 @@
           "7f45542625": "已要求測試通知",
           "98d70fb261": "自訂通知聲音無法播放",
           "c83b05a055": "該系統不支援通知",
-          "e1b1724793": "程式設計代理程式要求權限或提出問題。",
-          "6bc7bd7b6e": "終端機響鈴",
-          "0acae1066d": "代理程式任務完成",
           "3b77513cd0": "接收已隱藏工作區的通知",
           "0b8141ed49": "變更自訂檔案",
-          "badd7ed4cf": "取得焦點時抑制通知",
-          "9c41a0d367": "啟用通知",
           "f5b0498e1f": "傳送測試通知",
           "b3c7207c8f": "通知聲音",
-          "38e3bbeb25": "選擇自訂檔案",
-          "05f5c5ab50": "代理程式需要輸入"
+          "38e3bbeb25": "選擇自訂檔案"
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "本機執行階段金鑰使用 Electron 加密儲存（如果可用）儲存在 ~/.karas 中。",
@@ -10838,7 +10959,9 @@
           "e3970bbbf5": "由於設定了 CI 環境變數，遙測被停用。取消設定並重新啟動。",
           "fe904ac984": "共用匿名使用資料",
           "77410e0566": "隱私權政策",
-          "8bfdd23a88": "幫助我們弄清楚下一步要建置什麼。Karas 會傳送匿名計數，記錄你使用的功能以及出現故障的位置。"
+          "8bfdd23a88": "幫助我們弄清楚下一步要建置什麼。Karas 會傳送匿名計數，記錄你使用的功能以及出現故障的位置。",
+          "localOnlyTitle": "遙測已關閉",
+          "localOnlyDescription": "這個本機優先版本永久關閉了使用遙測、Karas Cloud 登入，以及當機和意見回饋的遠端上傳。"
         },
         "QuickCommandsList": {
           "noSearchMatches": "沒有命令與此搜尋相符。"
@@ -11211,15 +11334,12 @@
           "8b017f2506": "實驗性",
           "499c1cd7f9": "用於故障排除的低階相容性設定。",
           "1c87f8d024": "進階",
-          "c1b43dc4e2": "匿名使用資料和遙測控制。",
           "9b83cc62c2": "從終端機啟動的開發工具所需的 macOS 隱私權限。",
           "65660d4548": "macOS 權限",
           "c6c01ac209": "透過手機控制終端機和代理程式。",
-          "c40dadaac8": "行動版",
           "c2ee313198": "透過 SSH 使用已有機器處理檔案、終端機、Git 和工作區。",
           "7686cb5c36": "將此瀏覽器連線到已儲存的 Karas 伺服器。",
           "8acf3f22e0": "Karas 統計、Claude／Codex／OpenCode／Muse token 分析及 Grok 訂閱用量。",
-          "a737a4bb22": "常見操作的鍵盤快速鍵。",
           "23bf7a1ad4": "快速鍵",
           "7210ac09c4": "針對代理程式活動和終端機事件的原生桌面通知。",
           "9907545fa3": "通知",
@@ -11242,7 +11362,6 @@
           "7118953f14": "使代理程式能夠控制你電腦上的任何應用程式。",
           "475980f53d": "透過 Karas 協調多個程式開發代理程式。",
           "00c3a7950d": "編排",
-          "21f09426ea": "可選。Karas 可與你現有的供應商登入配合使用；僅當你希望 Karas 幫助在帳戶之間切換時才新增帳戶。",
           "ec1ba547f7": "管理 AI 代理程式、設定預設代理程式並自訂命令。",
           "8afa676615": "代理程式",
           "c7ad095d96": "正在載入設定...",
@@ -11263,7 +11382,6 @@
           "4198aae333": "AI 供應商帳戶",
           "3f3e11cb5d": "電腦控制",
           "084f34826d": "統計和用量",
-          "742ca66ea6": "隱私與遙測",
           "c2bb9fc528": "浮動工作區",
           "f1fddf7764": "輸入與編輯",
           "d60b7f0e58": "快速命令"
@@ -11274,7 +11392,7 @@
           "c766f8ac75": "切換字型建議",
           "74bcecd5ec": "清除",
           "a4ff6143f8": "清除字型選擇",
-          "b661b034ec": "· 預設：",
+          "b661b034ec": "預設：",
           "builtin_themes": "內建",
           "ceefb9d7f1": "未找到主題。",
           "imported_themes": "已匯入",
@@ -11283,17 +11401,12 @@
           "delete_imported_theme": "刪除 {{value0}}"
         },
         "SettingsSidebar": {
-          "e0900f83e7": "SSH",
-          "5c9669ff9c": "專案",
           "dbceaa8840": "搜尋設定",
           "60f8a673a7": "返回應用程式",
-          "6503182299": "入門清單",
           "82db1b7de4": "入門清單，已完成 {{value0}}/{{value1}}。顯示設定指南。",
-          "df38d612b7": "尚未新增專案。",
-          "progressComplete": "已完成 {{value0}}/{{value1}}"
+          "df38d612b7": "尚未新增專案。"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "狀態",
           "8a1e78c14b": "快速鍵狀態篩選條件",
           "df8466f3fc": "清除快速鍵搜尋",
           "f733c4b89f": "搜尋命令或按鍵",
@@ -11315,7 +11428,6 @@
         },
         "ShortcutsPane": {
           "4b7ae34062": "。",
-          "38e86e206a": "透過圖形介面自訂快速鍵，或直接編輯",
           "f0b35b0b2e": "當終端機或 TUI 具有鍵盤焦點時停用。",
           "5c65d5db9d": "終端機優先",
           "dfa8ff612f": "也在終端機或 TUI 具有鍵盤焦點時執行。",
@@ -11326,7 +11438,6 @@
           "cb02e00202": "終端機",
           "d8c988dab4": "~/.karas/keybindings.json",
           "shortcutUnavailable": "此快速鍵已不再可用。",
-          "9a3a3ca03d": "鍵盤快速鍵",
           "errors": {
             "disableFailed": "無法停用快速鍵。",
             "launchFailed": "無法啟動該編輯器。",
@@ -11384,7 +11495,6 @@
           "moreTargets": "另有 {{count}} 個"
         },
         "SshPane": {
-          "c0f1c80166": "未設定 SSH 目標。",
           "f495689b82": "匯入失敗",
           "68c13b4589": "測試失敗",
           "81d08bcddf": "連線成功",
@@ -11488,7 +11598,6 @@
         "TerminalAppearanceSection": {
           "db632cb50e": "不透明度套用於目前非作用中的窗格。",
           "04cdf85dec": "終端機游標的不透明度。",
-          "2de6b5a699": "使用所選游標形狀的閃爍變體。",
           "74736cc9b1": "閃爍游標",
           "2e5aec3cf6": "底線",
           "52854a5608": "塊狀",
@@ -11508,7 +11617,6 @@
           "4e7d41a9f0": "已啟用",
           "dimUnfocusedPanes": "調暗未聚焦的窗格。",
           "kitty_import": "從 Kitty 匯入",
-          "4adb9364f4": "游標形狀",
           "4d8b35c479": "非作用中窗格不透明度",
           "55c3f22e7c": "游標不透明度",
           "e4cccb139e": "字型連字",
@@ -11556,7 +11664,6 @@
           "81d86b2dd2": "桌面終端機在新窗格和已開啟窗格中保留的列數。",
           "c3810b2b42": "桌面終端機保留的列數。",
           "267d020745": "回捲、字詞邊界和各平台專屬的終端機行為。",
-          "5e5f06c82c": "進階",
           "6e6480a7df": "讓終端機中的程式（Zellij、tmux、Neovim、fzf、Grok、SSH）複製到系統剪貼簿。",
           "69c64a479c": "讓 Zellij、tmux、Neovim、fzf 和 Grok 透過 PTY（包括透過 SSH）複製到系統剪貼簿。",
           "9129b7e805": "將滑鼠游標移到終端機窗格上即可讓該窗格取得焦點，無需按一下。",
@@ -11579,16 +11686,10 @@
           "9c178cf8aa": "右鍵按一下貼上",
           "af0c3b6e39": "右鍵按一下將剪貼簿貼上到終端機中。使用 Ctrl+右鍵按一下開啟快顯選單。",
           "scrollSpeed": {
-            "description": "調整終端機的一般回捲速度、使用修飾鍵時的快速捲動速度，以及全螢幕 TUI 的滾輪速度。",
-            "helper": "調整滾輪輸入在回捲和支援滑鼠的終端機應用程式中的手感。",
             "reset": "重設",
-            "normal": "普通",
             "normalDescription": "回捲滾輪倍數。",
-            "fast": "快速",
             "fastDescription": "按住修飾鍵捲動時的額外倍數。",
-            "tui": "TUI",
-            "tuiDescription": "傳送給全螢幕終端機應用程式的個別滾輪事件。",
-            "f7b030e015": "捲動速度"
+            "tuiDescription": "傳送給全螢幕終端機應用程式的個別滾輪事件。"
           },
           "8dbe0bc942": "shell 引數，每行一個",
           "f58cb71f53": "--rcfile\n/path/to/rcfile",
@@ -11598,14 +11699,10 @@
           "578ec79449": "每行輸入一個引數。留空則不傳遞任何引數。",
           "884a006065": "使用 -l 將 shell 作為登入 shell 啟動。",
           "01c600daff": "shell 引數",
-          "e3ae5aed18": "。請切換到系統 shell 或選擇此主機上的執行檔。",
           "59573d0b33": "輸入 PATH 中的 shell 名稱或執行檔路徑。Karas 會將其作為登入 shell 啟動。",
           "5e06e87730": "自訂 shell 執行檔",
           "c2bf02ce2f": "fish、nu 或 /bin/zsh",
           "f51cc79784": "自訂 shell",
-          "dd3f4c35da": "系統 shell ({{value0}})",
-          "fd05fb109c": "終端機 shell",
-          "69724e8f0c": "選擇 Karas 為新的本機終端機窗格開啟的 shell。",
           "c2ddb189e7": "rcfile",
           "73c211e979": "wrapper",
           "4faf688f78": "登入",
@@ -11618,8 +11715,6 @@
           "0cbe5ad727": "fish",
           "81694f1584": "終端機",
           "a909136b3f": "shell",
-          "1c29734248": "用於新終端機窗格的 shell",
-          "9589abc009": "預設 shell",
           "5a5eac2f44": "未找到 shell：{{value0}}",
           "d54811df09": "允許 TUI 剪貼簿寫入 (OSC 52)",
           "1be0263c55": "PowerShell 版本",
@@ -11752,9 +11847,7 @@
           "cd9fe37556": "已授予麥克風權限",
           "openAiKeyName": "你的 OpenAI 轉錄金鑰",
           "dictationModeAuto": "自動",
-          "speechGpuLabel": "使用 GPU",
-          "c5ea32143e": "語音模型",
-          "ba4a900d1d": "聽寫模式"
+          "speechGpuLabel": "使用 GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "刪除 {{value0}}",
@@ -12162,7 +12255,6 @@
             "b8dc238d07": "資源管理員",
             "20b33a61c8": "遠端主機",
             "40c10c4deb": "Codex 用量",
-            "19aa904233": "應用程式圖示",
             "c29089716e": "Kimi 用量",
             "96e32c1118": "MiniMax 用量",
             "e8d2710689": "Muse 用量",
@@ -12974,7 +13066,6 @@
             "4ada6bfde9": "篩選",
             "fa60d8e4ab": "抑制",
             "a4c3b29a3c": "已聚焦",
-            "7247b97a31": "當 Karas 聚焦於作用中的工作樹時，避免發出通知。",
             "a2ab73b325": "注意力",
             "ae0487f8fd": "響鈴",
             "c638ae989d": "終端機",
@@ -12998,14 +13089,9 @@
             "b8bf5471d1": "權限",
             "5b9dafd570": "問題",
             "009548060d": "輸入",
-            "32f70cca40": "代理程式需要輸入",
             "55ecae5b7e": "傳送測試通知",
-            "25f58f061f": "啟用通知",
             "fe11c91724": "通知音量",
-            "8517a2dd51": "通知聲音",
-            "209323590a": "終端機響鈴",
-            "db32fed5aa": "代理程式任務完成",
-            "8eeee85a4f": "聚焦時抑制"
+            "8517a2dd51": "通知聲音"
           }
         },
         "orchestration": {
@@ -13460,10 +13546,6 @@
             "33031c1465": "文字大小",
             "0fe0073f0c": "新窗格的預設終端機字型大小，變更會即時套用。",
             "ask_before_closing_running_terminals_description": "在關閉有執行中命令或代理程式的終端機前顯示確認。",
-            "scrollSpeed": {
-              "description": "調整一般終端機回捲、按住修飾鍵時的快速捲動，以及全螢幕 TUI 的滾輪速度。",
-              "dd481aaad2": "捲動速度"
-            },
             "theme_target": {
               "keyword_target": "目標",
               "keyword_editing": "編輯",
@@ -13476,13 +13558,7 @@
             "wheel": "滾輪",
             "trackpad": "觸控板",
             "tui": "TUI",
-            "a0c44061ee": "確認",
-            "close_terminal": "關閉",
             "running": "執行中",
-            "command": "命令",
-            "agent": "代理程式",
-            "process": "行程",
-            "prompt": "提示詞",
             "stop": "停止",
             "minimumContrast": {
               "description": "提高文字可讀性或保留終端機程式選擇的顏色。",
@@ -13497,18 +13573,6 @@
               "colors": "顏色",
               "26ffe2edb6": "色彩對比"
             },
-            "d31ed1ac1c": "rcfile",
-            "d9e29543a1": "包裝程式",
-            "50ba80b6dd": "登入",
-            "36ba1a1357": "引數",
-            "5304b12d5c": "引數",
-            "7c3ede6f12": "nushell",
-            "bf09070e31": "bash",
-            "d26257a80d": "zsh",
-            "454df22a5e": "fish",
-            "ddd5efe113": "殼層",
-            "3de504994c": "用於新開啟的本機互動式終端機窗格的殼層與引數",
-            "1733ccd3e9": "終端機殼層",
             "kitty_import": "從 Kitty 匯入",
             "kitty_import_description": "從 kitty.conf 一次性匯入支援的設定。",
             "10344a316c": "字詞分隔字元",
@@ -13527,7 +13591,6 @@
             "cfdaed8dae": "水平內距",
             "6e795fc619": "非作用中窗格不透明度",
             "bf8746544c": "管理工作階段",
-            "1b00063795": "關閉執行中的終端機前詢問",
             "e4d3288a81": "淺色主題",
             "3fdccf0277": "垂直內距",
             "651c993c32": "字型家族",
@@ -13625,18 +13688,14 @@
               "modelMemoryKeyword": "記憶體",
               "fillerWordsDescription": "從聽寫文字中移除「嗯」「呃」之類的語氣詞。",
               "fillerWordsKeyword": "語氣詞",
-              "vocabularyTitle": "詞彙",
               "vocabularyDescription": "聽寫依你的寫法拼寫的名稱和程式碼術語，可用於個人或某個儲存庫。",
               "vocabularyKeyword": "詞典",
-              "7f5a2416a6": "語音模型",
               "9d83747eae": "聽寫語言",
               "ffaa3efe7c": "OpenAI 轉錄",
               "c7a7eaa0da": "移除語氣詞",
-              "d0c230c061": "聽寫模式",
               "silenceStopTitle": "靜音後停止",
               "silenceStopDescription": "選擇你停止說話後聽寫還會繼續聽多久。",
               "silenceStopKeyword": "靜音",
-              "dictationTitle": "聽寫",
               "shortcutTitle": "快速鍵",
               "shortcutDescription": "開始聽寫的按鍵。",
               "shortcutKeyword": "鍵盤",
@@ -14181,7 +14240,6 @@
           "title": "Linear",
           "description": "在 Karas 中瀏覽 Linear 議題、啟動關聯工作區，並讓代理程式透過 /karas-linear 更新議題。",
           "howToUse": "提示詞範例",
-          "howToUseDescription": "點選卡片即可複製提示詞。安裝技能後，請在關聯 Linear 的工作樹中使用。",
           "manageConnectionHint": "檢視已連線的 Linear 工作區和 API 金鑰，請前往",
           "manageConnectionLink": "整合"
         },
@@ -14190,7 +14248,6 @@
         },
         "EditorFontFamilySetting": {
           "description": "檔案編輯器和差異檢視使用的字型。留空則使用終端機字型。",
-          "placeholder": "與終端機字型相同",
           "458ec82128": "編輯器字型"
         },
         "GeneralRemoteServerUpdates": {
@@ -14663,23 +14720,11 @@
         },
         "automations": {
           "showButtonDescription": "在側邊欄顯示觸發器捷徑。",
-          "howItWorksTitle": "觸發器如何運作",
-          "howItWorksDescription": "只需設定一次代理程式工作的排程，Karas 就會建立每次執行並將結果集中儲存。",
-          "defineStepTitle": "描述工作",
-          "defineStepDescription": "選擇專案、代理程式、提示詞和排程。",
-          "runStepTitle": "Karas 啟動每次執行作業",
-          "runStepDescription": "排程時間一到，所選的代理程式就會取得一個全新的工作區。",
-          "reviewStepTitle": "查看結果",
-          "reviewStepDescription": "檢查最近的執行並在需要時繼續工作。",
-          "openAutomationsDescription": "建立排程並檢查最近的執行。",
-          "title": "觸發器",
-          "description": "排定代理程式的工作，並選擇是否在側邊欄顯示觸發器。",
           "keywordAutomations": "自動化",
           "keywordSchedule": "排程",
           "keywordAgent": "代理程式",
           "keywordRuns": "執行",
-          "d92f253d2d": "顯示觸發器按鈕",
-          "9cb6e73d53": "開啟觸發器"
+          "d92f253d2d": "顯示觸發器按鈕"
         },
         "AgentAwakeSetting": {
           "on": "開啟",
@@ -15329,7 +15374,6 @@
           "updateAll": "全部更新",
           "manageShare": "管理",
           "share": "分享",
-          "serversCaption": "伺服器",
           "updatesCount_other": "有 {{count}} 項可用更新",
           "addServer": "新增伺服器",
           "pasteAccessLink": "貼上存取連結",
@@ -15368,7 +15412,6 @@
           "useThisComputer": "使用此電腦",
           "notShared": "未分享",
           "add": "新增",
-          "noServers": "沒有伺服器",
           "makeLocalDefault": "在此電腦上開啟新專案",
           "updateArrow": "→ {{version}}",
           "sharedLinks_other": "已分享 · {{count}} 個連結",
@@ -22012,10 +22055,10 @@
         "opensInTerminalFit": "<em>{{agent}} 會在終端機中開啟</em>，因此終端機更適合。",
         "useTerminalInstead": "改用終端機",
         "terminalTipHow": "顯示如何在終端機中啟動代理程式",
-        "terminalTip": "隨時可在<em>設定 → 聊天介面</em>中切換回來。你也可以從 <em>+</em> 選單在終端機中啟動任何代理程式。",
+        "terminalTip": "隨時可在<em>設定 → 對話與智慧代理</em>中切換回來。你也可以從 <em>+</em> 選單在終端機中啟動任何代理程式。",
         "terminalTipWeb": "隨時可在<em>設定 → 入門清單</em>中切換回來。你也可以從 <em>+</em> 選單在終端機中啟動任何代理程式。",
         "terminalTipCaption": "按一下分頁列中的 <em>+</em>，然後選擇標示 <em>(CLI)</em> 的代理程式。如果已安裝聊天代理程式的 CLI，將游標移到該列上，再按一下終端機圖示即可使用 CLI。",
-        "chatTip": "也想使用聊天？隨時可在<em>設定 → 聊天介面</em>中開啟。",
+        "chatTip": "也想使用聊天？隨時可在<em>設定 → 對話與智慧代理</em>中開啟。",
         "turnOnChat": "立即開啟",
         "opensInTerminal": "在終端機中開啟",
         "notInstalled": "未安裝"
@@ -22035,7 +22078,7 @@
           "label": "終端機",
           "description": "各代理程式自己的 CLI，與原版完全相同。支援所有 CLI 代理程式。"
         },
-        "switchNote": "這不是永久的選擇。隨時可在<em>設定 → 聊天介面</em>中切換。",
+        "switchNote": "這不是永久的選擇。隨時可在<em>設定 → 對話與智慧代理</em>中切換。",
         "preview": {
           "userMessage": "為 fetchUser 加入重試",
           "agentMessage": "失敗的要求現在最多會重試 3 次。",
@@ -23584,8 +23627,8 @@
       },
       "cardKindHidden": {
         "description": "你可以隨時在此處變更",
-        "settingsLink": "設定 > 聊天介面 > 回合活動",
-        "failed": "無法儲存。你可以在「設定 > 聊天介面 > 回合活動」中將其關閉。"
+        "settingsLink": "設定 > 對話與智慧代理 > 回合活動",
+        "failed": "無法儲存。你可以在「設定 > 對話與智慧代理 > 回合活動」中將其關閉。"
       },
       "ciResultLine": {
         "failingLead": "CI 失敗於",
@@ -24701,16 +24744,11 @@
         }
       },
       "nativeChat": {
-        "followUpBehaviorTitle": "將後續訊息加入佇列",
-        "scrollToLatestOnSendTitle": "傳送時捲動到最新訊息",
         "scrollToLatestOnSendCopy": "向上捲動時傳送訊息會跳到最新訊息並跟隨回覆。關閉後會保留目前位置。",
         "scrollToLatestOnSendSearchPosition": "位置",
         "markNewMessagesTitle": "返回聊天時標記新訊息",
         "markNewMessagesCopy": "返回聊天時，在你離開期間收到的內容上方顯示「新訊息」分隔線；如果你之前在看最新訊息，會捲動到該處。",
         "markNewMessagesSearchUnread": "未讀",
-        "inlineVisualsTitle": "內嵌視覺化",
-        "inlineVisualsCopy": "允許代理程式在其回覆中顯示圖表、示意圖和原型圖。適用於新啟動的聊天。",
-        "inlineVisualsToggleLabel": "切換內嵌視覺化",
         "followUpBehaviorCopy": "代理程式執行時傳送的訊息會以卡片形式等待至回合結束，而不會進入目前的回合。Cmd/Ctrl+Enter 可針對單則訊息反轉此行為；輸入框為空時，會將第一張等待中的卡片引入目前回合。含圖片的訊息也會以卡片形式等待。",
         "behaviorTitle": "行為",
         "resumeSearchUpdate": "更新",
@@ -24784,8 +24822,6 @@
       "voice": {
         "dictationLanguage": {
           "unsupported": "{{model}} 不支援{{language}}，因此會自動偵測語言。",
-          "auto": "自動偵測",
-          "rated": "你說的語言。品質依此語言評分。",
           "alwaysUses": "你說的語言。{{model}} 一律使用{{language}}。",
           "detectsItself": "你說的語言。{{model}} 會自動辨識。"
         },
@@ -24793,8 +24829,7 @@
           "cloud": "雲端模型在服務商的伺服器上執行，因此這裡不會載入任何內容。"
         },
         "fillerWords": {
-          "0134406785": "移除語氣詞",
-          "short": "移除「嗯」和「呃」。"
+          "0134406785": "移除語氣詞"
         },
         "openAiCompatible": {
           "updateFailed": "無法更新供應商",
@@ -24815,17 +24850,9 @@
           "setUp": "設定"
         },
         "input": {
-          "title": "輸入",
           "shortcut": "快速鍵",
           "changeShortcut": "變更",
-          "description": "除非你另選，否則跟隨系統設定。",
           "missing": "{{microphone}} 未連接。在它重新連接前使用系統預設裝置。"
-        },
-        "language": {
-          "title": "語言"
-        },
-        "advanced": {
-          "title": "進階"
         },
         "setup": {
           "savedMicrophone": "你的麥克風"
@@ -24869,7 +24896,6 @@
           }
         },
         "vocabulary": {
-          "title": "詞彙",
           "description": "依你的寫法拼寫的名稱和程式碼術語。如果模型總是聽錯，可以加上它聽成的說法。",
           "repoScope": "僅在 {{repo}} 中聽寫時使用。",
           "personalScope": "在所有儲存庫中使用。",
@@ -24913,23 +24939,10 @@
           "label": "靜音後停止",
           "short": "你停止說話時結束聽寫。"
         },
-        "pageDescription": "在任何窗格中用說話取代打字。",
         "dictation": {
-          "label": "聽寫",
-          "ready": "在任何窗格中按 {{shortcut}}。",
-          "off": "開啟後，可在任何窗格中按 {{shortcut}} 聽寫。",
           "noModel": "在下方下載一個語音模型即可開始。它在這台電腦上執行，音訊不會離開這裡。",
           "downloading": "{{model}} 下載完成後即可使用。",
           "needsUpdate": "在下方更新 {{model}} 以繼續聽寫。"
-        },
-        "mode": {
-          "label": "模式",
-          "auto": "輕按 {{shortcut}} 開始和停止，或說話時按住。",
-          "hold": "按住 {{shortcut}} 時說話。",
-          "toggle": "按 {{shortcut}} 開始，再按一次停止。"
-        },
-        "words": {
-          "title": "詞語"
         },
         "gpu": {
           "description": "如果聽寫導致電腦當機，請關閉。"
@@ -24972,7 +24985,6 @@
           "correctionWordDescription": "說出此詞即可收回剛才的話，例如：「四點，{{word}}，五點」。",
           "correctionWordOff": "無"
         },
-        "localOnlyNotice": "在任何窗格中用說話取代打字。這些設定僅適用於這台電腦；{{host}} 保有自己的設定。",
         "keepLoaded": {
           "label": "保持模型載入",
           "description": "模型載入期間，聽寫會立即開始。",
@@ -25334,7 +25346,6 @@
           "updateFailed": "無法更新 {{host}} 上的通知。",
           "unsupported": "請更新 {{host}} 上的 Karas，才能在這裡變更其通知。",
           "enabledDescription": "{{host}} 為其代理程式和終端機發出的提醒，包括推播到你的手機。",
-          "sectionDescription": "{{host}} 為其代理程式和終端機發出的提醒。",
           "loadFailed": "無法從 {{host}} 載入通知。",
           "retry": "重試"
         }
@@ -25988,13 +25999,13 @@
       "offTerminal": "比較喜歡終端機？終端機仍會獲得完整支援。在你選擇聊天之前，代理程式都會繼續在終端機中開啟。",
       "onIntro": "聊天介面已結束實驗階段，正式成為 Karas 的一部分。你的代理程式會繼續以聊天方式開啟，支援豐富訊息、視覺內容和圖片。",
       "onTerminal": "終端機同樣會獲得完整支援。你隨時可以把任何代理程式切換回終端機。",
-      "changeInSettings": "隨時可在<link>設定 → 聊天介面</link>中變更。",
+      "changeInSettings": "隨時可在<link>設定 → 對話與智慧代理</link>中變更。",
       "stayInTerminal": "繼續使用終端機",
       "switchToTerminal": "切換到終端機",
       "cta": "使用聊天介面",
-      "saveFailed": "無法開啟聊天介面。請在「設定 → 聊天介面」中開啟。",
-      "terminalSaveFailed": "無法切換到終端機。請在「設定 → 聊天介面」中關閉聊天介面。",
-      "switched": "聊天介面現在是新代理程式的預設。你隨時可以在「設定 → 聊天介面」中切換回來。",
+      "saveFailed": "無法開啟聊天介面。請在「設定 → 對話與智慧代理」中開啟。",
+      "terminalSaveFailed": "無法切換到終端機。請在「設定 → 對話與智慧代理」中關閉聊天介面。",
+      "switched": "聊天介面現在是新代理程式的預設。你隨時可以在「設定 → 對話與智慧代理」中切換回來。",
       "demoTabTitle": "說明登入流程",
       "demoPrompt": "說明登入是怎麼運作的",
       "demoReply": "登入從 {{file}} 開始：瀏覽器送出到 /login，伺服器檢查密碼並建立工作階段，然後將你重新導向到應用程式。流程如下：",

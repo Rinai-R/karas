@@ -2,7 +2,6 @@ import { useAppStore } from '@/store'
 import { SharedLinksSettingsPane } from '../bots/SharedLinksSettingsPane'
 import { SessionHistorySettingsPane } from '../session-history/SessionHistorySettingsPane'
 import { ArtifactsSettingsPane } from '../artifacts/ArtifactsSettingsPane'
-import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { GeneralPane } from '../general/GeneralPane'
 import { IntegrationsHostBadge, IntegrationsPane } from '../integrations/IntegrationsPane'
@@ -14,27 +13,6 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsRenderContext } from './settings-render-context'
 import { WorkspaceCleanupSettingsPane } from '../workspace-cleanup/WorkspaceCleanupSettingsPane'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-
-import { GeneralSupportStarAction } from '../general/GeneralSupportSection'
-import { GeneralUpdateSettingsSection } from '../updates/GeneralUpdateSettingsSection'
-
-export function renderUpdatesSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { navigation, view } = context
-  return (
-    <SettingsSection
-      id="updates"
-      title={t('settings.general.about.title', 'Karas Updates')}
-      searchEntries={navigation.getSectionSearchEntries('updates')}
-    >
-      {view.isSectionMounted('updates') ? (
-        <GeneralUpdateSettingsSection headerAction={<GeneralSupportStarAction />} />
-      ) : null}
-    </SettingsSection>
-  )
-}
 
 export function renderSetupGuideSettingsSection(
   context: SettingsRenderContext,
@@ -118,36 +96,13 @@ export function renderIntegrationsSettingsSection(
       id="integrations"
       title={t('settings.bots.connectors', 'Connectors')}
       badgeAccessory={<IntegrationsHostBadge hostScope={model.settingsHostScope} />}
-      description={t(
-        'auto.components.settings.Settings.b07041697f',
-        'Connect GitHub, GitLab, Linear, and source-hosting services.'
-      )}
       searchEntries={navigation.getSectionSearchEntries('integrations')}
     >
       {view.isSectionMounted('integrations') ? (
-        <IntegrationsPane hostScope={model.settingsHostScope} />
-      ) : null}
-    </SettingsSection>
-  )
-}
-
-export function renderAutomationsSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { model, navigation, view } = context
-  return (
-    <SettingsSection
-      id="automations"
-      title={t('auto.components.settings.automations.title', 'Triggers')}
-      description={t(
-        'auto.components.settings.automations.description',
-        'Schedule agent work and choose whether Triggers appears in the sidebar.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('automations')}
-    >
-      {view.isSectionMounted('automations') ? (
-        <AutomationsSettingsPane settings={model.settings} updateSettings={model.updateSettings} />
+        <IntegrationsPane
+          hostScope={model.settingsHostScope}
+          showLinearGuide={model.linearConnected}
+        />
       ) : null}
     </SettingsSection>
   )

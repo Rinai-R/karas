@@ -185,8 +185,6 @@
       "permissionsAgentList": "新聊天的权限（按智能体）",
       "permissionsDescription": "仅适用于新聊天。各智能体的默认设置位于设置 → 智能体",
       "description": "选择聊天的外观和行为方式",
-      "launchTitle": "启动方式",
-      "moreBehaviorDescription": "重启恢复、空闲处理、输入框选项、链接预览与 Shell 环境",
       "names": {
         "title": "聊天名称",
         "description": "新聊天会使用首条消息作为标题。如需自动生成名称，请为 Antigravity 聊天开启“用 Antigravity 生成聊天标题”，或在“高级”中设置自定义命名方案。",
@@ -221,10 +219,6 @@
         "off": "聊天界面已关闭",
         "agents": "每个智能体的默认启动模式",
         "agentsDescription": "选择每个智能体在聊天界面还是 CLI 中打开",
-        "chatDescription": "新智能体默认以聊天模式启动",
-        "cliDescription": "新智能体默认以 CLI 启动",
-        "turnOn": "开启",
-        "turnOff": "关闭",
         "toggle": "默认使用聊天界面"
       }
     },
@@ -354,9 +348,6 @@
         "toolFlowRecentCountDescription": "回复进行中保持展开的最新工具调用数量，回复结束后全部折叠。",
         "fontFamilyDescription": "用于消息、活动和消息输入框的字体",
         "inheritCodeFont": "与对话流字体相同",
-        "inheritFont": "与 IDE 字体相同",
-        "systemFont": "系统字体",
-        "fontPreview": "这段文字用于预览聊天字体",
         "title": "聊天界面",
         "textSize": "文字大小",
         "textSizeDescription": "消息、工具活动和消息输入框，在聊天中按 {{increase}} / {{decrease}} 也会更改此设置",
@@ -372,7 +363,6 @@
         "resetAppearance": "重置聊天外观",
         "resetDescription": "恢复上述默认设置",
         "comfortable": "舒适",
-        "wide": "宽",
         "full": "全宽",
         "pixels": "px",
         "reset": "重置",
@@ -401,9 +391,6 @@
           "syntax": "语法"
         }
       },
-      "sidebarStatusBarTitle": "侧边栏与状态栏",
-      "moreInterfaceDescription": "另一模式配色、菜单栏图标与应用图标",
-      "moreSidebarStatusDescription": "状态栏指示器、侧边栏按钮显隐与文件浏览器",
       "tilingWindowMode": {
         "title": "平铺式窗口管理器模式",
         "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小",
@@ -426,8 +413,6 @@
         "removeCustom": "移除自定义图标",
         "classicName": "炭银",
         "whiteName": "墨白",
-        "sunsetName": "靛灰",
-        "watercolorName": "钛黑",
         "customName": "自定义",
         "customKeyword": "自定义",
         "importKeyword": "导入",
@@ -467,11 +452,7 @@
         "themesLabel": "Warp 主题"
       },
       "fonts": {
-        "systemMonoFont": "系统等宽字体",
         "title": "字体",
-        "global": "全局字体",
-        "globalDescription": "界面、对话流和代码默认使用此字体，除非在下方单独设置。",
-        "default": "默认",
         "keywordDefault": "默认",
         "interface": "界面字体",
         "interfaceDescription": "菜单、侧边栏及 Karas 界面的其余部分。",
@@ -480,9 +461,7 @@
         "codeDescription": "对话流中的代码块、差异、命令和工具输出。",
         "keywordMonospace": "等宽",
         "terminal": "终端字体",
-        "editor": "编辑器字体",
-        "sameAsGlobal": "跟随全局字体",
-        "previewLabel": "字体预览"
+        "editor": "编辑器字体"
       }
     },
     "browser": {
@@ -1191,7 +1170,6 @@
         }
       },
       "dockUnreadBadge": {
-        "label": "程序坞图标上的未读数",
         "description": "在程序坞图标上显示有未读活动的工作区数量。默认关闭。",
         "search": {
           "dock": "程序坞",
@@ -1269,7 +1247,6 @@
         }
       },
       "cli": {
-        "title": "命令行",
         "otherTerminals": "在其他终端中使用 {{command}}",
         "skillTitle": "供智能体使用的 Karas 技能",
         "description": "Karas 自带的终端已内置该命令",
@@ -1357,8 +1334,6 @@
       }
     },
     "windowGlass": {
-      "title": "窗口与毛玻璃",
-      "description": "全局窗口毛玻璃、半透明不透明度与视觉效果（统一作用于对话区、侧边栏和终端）",
       "backgroundOpacity": "窗口背景不透明度",
       "backgroundOpacityDescription": "控制对话区、终端与窗口背景的透明度，调低即可透出桌面与毛玻璃"
     },
@@ -1533,11 +1508,9 @@
       "noSlackWorkspaces": "还没有 Slack 工作区",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "无法保存文件",
-      "title": "Bots",
       "description": "你的 AI 队友，拥有名字、记忆和自动化",
       "slackConnected": "已连接",
-      "enable": "启用 bots",
-      "enableDescription": "在此电脑上显示 bots（包括你服务器上的 bots），并允许此电脑上的 bots 接收消息和运行自动化。关闭后会隐藏它们；它们的文件夹、记忆和聊天仍保留在原处",
+      "enable": "启用 Bot",
       "slackStatus": {
         "unknown": "无法检查",
         "notInstalled": "未安装",
@@ -1751,7 +1724,6 @@
       "noDiscordBots": "Discord 上还没有 bots",
       "noTelegramBots": "Telegram 上还没有 bots",
       "noLarkBots": "飞书 / Lark 上还没有 bots",
-      "queueFollowUps": "bot 工作时将后续消息排队",
       "queueFollowUpsDescription": "开启后，机器人会等当前任务完成再处理新消息。关闭后，机器人会在下一步处理新消息。Slack 消息不受影响。",
       "askAgentSwitch": "切换 bot 的智能体前询问",
       "askAgentSwitchDescription": "在 bot 的主聊天中切换智能体前先确认，这也会更改该 bot 的默认智能体。"
@@ -2055,16 +2027,14 @@
     "navigation": {
       "browse": "浏览设置",
       "skip": "跳到设置内容",
-      "accounts": {
-        "description": "可以选择为 Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax 和 Grok 配置账户切换和用量"
-      },
-      "updatesDescription": "版本、发布渠道与更新偏好。",
-      "appearanceGroup": "通用与外观",
       "conversationGroup": "对话与终端",
-      "agentsGroup": "智能体与能力",
-      "botsGroup": "机器人与触发器",
-      "hostsGroup": "主机与高级",
-      "more": "更多选项"
+      "interfaceGroup": "外观与交互",
+      "collaborationGroup": "协作与连接",
+      "systemGroup": "系统",
+      "chatPage": "对话与智能体",
+      "botsPage": "Bot 与触发器",
+      "systemPage": "账号与系统",
+      "systemPageDescription": "AI 账号、系统工具、更新与隐私。"
     },
     "pairedServerAccess": {
       "thisServer": "此服务器",
@@ -2251,7 +2221,6 @@
       }
     },
     "projects": {
-      "showCheckouts": "显示 {{name}} 的检出目录",
       "scripts": "脚本",
       "overviewDescription": "选择一个项目，以配置其仓库、密钥、钩子和工作区默认值。"
     },
@@ -2513,6 +2482,168 @@
         "readConfigFallback": "无法读取配置",
         "readFailed": "无法读取配置：{{message}}",
         "readFileFallback": "无法读取配置文件"
+      }
+    },
+    "pages": {
+      "bots": {
+        "mine": "我的 Bot",
+        "busy": "忙碌时收到新消息",
+        "steer": "即时引导",
+        "queue": "排队",
+        "manageTriggers": "管理触发器",
+        "manageTriggersDescription": "按时间或事件自动启动 Bot。",
+        "openTriggers": "打开",
+        "more": "连接与清理"
+      },
+      "system": {
+        "tools": "系统工具",
+        "updatesAndPrivacy": "更新与隐私"
+      },
+      "remote": {
+        "servers": "远程服务器",
+        "serversDescription": "连接另一台运行 Karas 的设备。",
+        "sshDescription": "通过 SSH 访问开发环境。",
+        "machineNameDescription": "其他设备看到的名称。留空则使用这台电脑自己的名称。",
+        "leaveMobileDescription": "终端保持手机尺寸，或恢复为桌面尺寸。"
+      },
+      "appearance": {
+        "glass": "毛玻璃",
+        "glassDescription": "为整个窗口添加背景模糊。",
+        "windowOpacity": "窗口不透明度",
+        "solidWindow": "实底 · 100%",
+        "themeSystem": "跟随系统",
+        "appIcon": "应用图标",
+        "customAppIcon": "自定义应用图标",
+        "iconTitanium": "钛金",
+        "iconIndigo": "靛蓝",
+        "globalFont": "统一字体",
+        "globalFontDescription": "用于界面、对话正文和对话中的代码。",
+        "resetFonts": "恢复默认",
+        "resetFontsTitle": "恢复默认字体与排版？",
+        "resetFontsDescription": "将恢复所有字体、字号、行高与字重等排版设置。",
+        "resetFontsConfirm": "恢复默认",
+        "useGlobalFont": "跟随统一字体",
+        "useTerminalFont": "跟随终端",
+        "useTerminalSize": "跟随终端",
+        "useInterfaceFont": "跟随界面",
+        "systemMono": "系统等宽",
+        "chatFonts": "对话",
+        "chatFont": "对话正文",
+        "chatSize": "正文字号",
+        "codeFont": "对话代码",
+        "codeSize": "代码字号",
+        "adjustCodeSize": "调整字号",
+        "hideCodeSize": "收起字号",
+        "savedCodeSize": "字号 {{size}} px",
+        "autoCodeSize": "自动 · 正文减 1 px",
+        "matchTerminal": "对话跟随终端外观",
+        "matchTerminalDescription": "正文和代码使用终端的字体、字号与配色。",
+        "terminalControlled": "关闭“对话跟随终端外观”后可更改此项。",
+        "chatLineHeight": "正文行高",
+        "chatContrast": "文字对比度",
+        "terminalSize": "终端字号",
+        "terminalWeight": "常规字重",
+        "terminalBoldWeight": "粗体字重",
+        "editorSize": "编辑器字号",
+        "editorWeight": "字重",
+        "codeSmoothing": "代码字体平滑",
+        "previewSettings": "设置",
+        "previewAppearance": "外观与交互",
+        "previewShortcuts": "快捷键",
+        "previewChat": "已整理好今天的改动。"
+      },
+      "chat": {
+        "visualsTitle": "可视化与交互卡片",
+        "inlineVisuals": "HTML 内嵌可视化",
+        "inlineVisualsCopy": "在对话中直接查看 HTML 图表和 SVG 图形。",
+        "openUi": "OpenUI 交互卡片",
+        "openUiCopy": "在回复中填写表单、选择选项并提交给智能体。",
+        "launchTitle": "智能体打开方式",
+        "launchDefault": "默认方式",
+        "cliOnlyReason": "{{agent}} 在 Karas 中没有聊天界面，因此在 CLI 中打开。",
+        "showUninstalled": "显示 {{count}} 个未安装智能体",
+        "hideUninstalled": "收起未安装智能体",
+        "layoutTitle": "对话流样式",
+        "fontsTypography": "字体与排版",
+        "contentWidth": "内容宽度",
+        "widthWide": "宽屏",
+        "toolFlowRecent": "展开最近 {{count}} 个",
+        "reasoning": "思考过程",
+        "reasoningCollapsed": "默认折叠",
+        "reasoningExpanded": "默认展开",
+        "reasoningHidden": "隐藏",
+        "behaviorTitle": "基础行为",
+        "defaultPermission": "默认权限模式",
+        "scrollOnSend": "发送后滚动到底部",
+        "queueFollowUps": "智能体忙碌时将追问排队",
+        "agentSettings": "智能体启动设置",
+        "agentSettingsCopy": "每个智能体的命令、参数和环境变量。",
+        "capabilitiesGroup": "智能体能力"
+      },
+      "notifications": {
+        "desktopGroup": "桌面通知",
+        "enabled": "允许桌面通知",
+        "enabledDescription": "接收来自智能体和终端的提醒。",
+        "agentNeedsInput": "智能体需要输入时",
+        "agentTaskComplete": "智能体完成任务时",
+        "terminalBell": "终端响铃时",
+        "quietGroup": "免打扰",
+        "suppressWhenFocused": "使用 Karas 时静音",
+        "suppressWhenFocusedDescription": "正在查看的工作区不弹出桌面通知。",
+        "dockUnreadBadge": "在程序坞中显示未读角标",
+        "sendTest": "发送"
+      },
+      "shortcuts": {
+        "frequentGroup": "常用操作",
+        "terminalTabsGroup": "终端与标签页",
+        "newChat": "新建对话",
+        "quickSearch": "快速搜索",
+        "newTerminal": "新建终端",
+        "closeTab": "关闭标签页",
+        "all": "全部快捷键",
+        "file": "快捷键文件"
+      },
+      "terminal": {
+        "appearanceGroup": "终端外观",
+        "typography": "终端字体与排版",
+        "cursorBlock": "方块",
+        "cursorBlink": "光标闪烁",
+        "launchGroup": "滚动与启动",
+        "scrollSpeed": "滚屏速度",
+        "fastScrollSpeed": "快速滚屏速度",
+        "tuiScrollSpeed": "全屏应用滚屏速度",
+        "shellDescription": "只应用于新建终端。",
+        "loginShell": "登录 Shell",
+        "shellNotFoundHint": "。请改用登录 Shell，或选择此主机上的可执行文件。",
+        "scrollbackGroup": "回滚与键盘"
+      },
+      "voice": {
+        "inputGroup": "语音输入",
+        "enabled": "启用听写",
+        "enabledDescription": "说出要输入的内容，转换为文字后插入当前输入框。",
+        "recordingMode": "录音方式",
+        "holdToTalk": "按住说话",
+        "toggleRecording": "按键切换",
+        "recognitionGroup": "语音识别",
+        "speechModel": "识别模型",
+        "localAudio": "在本机处理音频。",
+        "cloudAudio": "音频会发送给云端服务商。",
+        "chooseModel": "选择模型",
+        "manageModels": "管理模型",
+        "detectLanguage": "自动检测",
+        "dictionary": "个人词典",
+        "dictionaryDescription": "优先识别专有名词和常用术语。",
+        "editDictionary": "编辑个人词典",
+        "insertionGroup": "插入文字",
+        "confirmTerminalInsert": "插入终端前确认",
+        "terminalInsertTitle": "插入到终端？",
+        "terminalInsertConfirm": "插入",
+        "testMicrophone": "测试麦克风",
+        "dictationCopiedAfterDecline": "听写内容未插入，已复制到剪贴板。"
+      },
+      "connectors": {
+        "linearGuide": "Linear 用法与智能体技能",
+        "linearExamplesDescription": "打开示例即可复制提示词。安装技能后，在关联 Linear 的工作区中使用。"
       }
     }
   },
@@ -3870,7 +4001,6 @@
         "225071c560": "实验性",
         "e338c507c1": "排查问题用的底层兼容性设置",
         "580a04cd81": "高级",
-        "8400cfe1c1": "匿名使用数据与遥测控制",
         "3618579df6": "隐私与遥测",
         "65ec7d1968": "终端启动的开发者工具所需的 macOS 隐私权限",
         "d91ae31fbd": "macOS 权限",
@@ -3917,7 +4047,6 @@
         "b35e92364b": "计算机控制",
         "cd50cec5d7": "通过 Karas 协调多个编码智能体",
         "58a868e8e4": "编排",
-        "f70ac54d38": "AI 提供商账户",
         "4121f7a0a2": "管理智能体、默认项与命令",
         "b49abbd2f7": "智能体",
         "dev": "开发工具",
@@ -3938,7 +4067,6 @@
         "artifactsTitle": "产物",
         "artifactsDescription": "与团队分享 HTML 和 Markdown 文件，并管理其公开链接",
         "automationsTitle": "触发器",
-        "automationsDescription": "安排智能体工作，并选择是否在侧栏显示触发器。",
         "shareSkillsTitle": "技能",
         "shareSkillsDescription": "通过非公开链接分享技能，任何拥有链接的人都可以安装"
       },
@@ -7717,7 +7845,7 @@
           "31b8b01a45": "设置",
           "4a98f907ae": "重试",
           "0a98169776": "添加 Karas 创建新工作树时运行的设置命令",
-          "aef6c0a213": "保存已检测的命令，以便在 Karas 创建工作树时运行它",
+          "runForRepo": "创建 <repo>{{name}}</repo> 工作树时运行",
           "0155fb9ed3": "目前无法验证此仓库的设置脚本",
           "eefa756190": "手动配置",
           "ca4efcbc25": "保存",
@@ -7726,7 +7854,6 @@
           "5bfd5c8779": "关闭安装脚本",
           "ignoresSharedSetup": "此仓库会忽略共享的 <yaml>karas.yaml</yaml> 设置脚本。请添加本地命令，或在“设置”中更改来源",
           "reviewSetupScript": "查看设置脚本",
-          "7275f674cc": "已检测的设置",
           "detectedFromSource": "从 <file>{{source}}</file> 已检测",
           "foundSetupScriptIn": "在 <file>{{source}}</file> 中发现了设置脚本"
         },
@@ -8877,10 +9004,10 @@
       },
       "settings": {
         "AccountsPane": {
-          "locationSaveFailed": "无法保存账户位置。请重试",
+          "locationSaveFailed": "无法保存账号位置。请重试",
           "dbb9626ed1": "取消",
-          "63843e37e2": "删除 Claude 账户？",
-          "0d47394635": "删除 Codex 账户？",
+          "63843e37e2": "删除 Claude 账号？",
+          "0d47394635": "删除 Codex 账号？",
           "ae3b21eb6c": "opencode.ai/workspace/wrk_…/go",
           "51c9104e13": "登录 opencode.ai 后在 URL 中找到此内容(例如",
           "b398b834c9": "清除",
@@ -8899,28 +9026,25 @@
           "0c64dc2a64": "Gemini CLI（旧版）",
           "3d245ef7d9": "Codex 报告此登录已过时",
           "589eba1eee": "需要重新授权",
-          "b4c9450319": "{{value0}} 没有受管理的 Codex 账户，Karas 将使用该环境的系统默认 Codex 登录，直到你在此处添加一个",
           "93c47b333a": "需要登录",
           "f2a265f8c7": "系统默认",
-          "94d351af4a": "AI 账户",
+          "94d351af4a": "AI 账号",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} 没有受管理的 Claude 账户，Karas 将使用该环境的系统默认 Claude 登录，直到你在此处添加一个",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登录信息。",
           "26ef4b55be": "Claude",
-          "2743cdc0af": "Claude 账户更新失败",
-          "f921d32606": "Claude 账户已更新",
-          "5bf8764953": "Codex 账户更新失败",
+          "2743cdc0af": "Claude 账号更新失败",
+          "f921d32606": "Claude 账号已更新",
+          "5bf8764953": "Codex 账号更新失败",
           "9baf45d071": "当前设备",
           "2358ac71d2": "WSL",
           "ad47a33f72": "正在加载 WSL",
           "8619f9afa9": "WSL",
-          "46cf7e7495": "账户位置",
-          "0b4591ff93": "选择要检查的本地环境以及添加新的托管 Claude 和 Codex 账户的位置",
+          "46cf7e7495": "账号位置",
+          "0b4591ff93": "选择要检查的本地环境以及添加新的托管 Claude 和 Codex 账号的位置",
           "0c67a2a1aa": "WSL 在此计算机上不可用",
-          "2cd197025c": "选择是否在 {{value0}} 或 WSL 中检查并添加提供商账户",
+          "2cd197025c": "选择是否在 {{value0}} 或 WSL 中检查并添加提供商账号",
           "fd62f37c24": "{{value0}} 上的 Codex 登录信息已过期。",
-          "e4a28e8894": "请先在 {{value0}} 上重新登录 Codex，再开始新会话。",
-          "75ca9b718e": "Codex 报告活动账户需要重新登录，在开始新的 Codex 会话之前重新对其进行身份验证",
+          "75ca9b718e": "Codex 报告活动账号需要重新登录，在开始新的 Codex 会话之前重新对其进行身份验证",
           "e05d0ff737": "使用 {{value0}} 上的 Claude 登录信息。",
           "2f24f244a4": "需要 MiniMax Cookie",
           "8e6f0cb1d8": "MiniMax Cookie 未保存",
@@ -8955,25 +9079,25 @@
           "7492fb3bba": "在此粘贴并点击保存",
           "9fec52de4b": "如何复制 Cookie",
           "remoteServerFallback": "远程服务器",
-          "loadAccountsFailed": "无法加载提供商账户",
+          "loadAccountsFailed": "无法加载提供商账号",
           "accountScopeRemoteServerUnnamed": "远程服务器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 上没有受管理的 Claude 账户，它使用其系统默认的 Claude 登录，请在该服务器上添加账户",
-          "remoteEmptyCodexAccounts": "{{value0}} 上没有受管理的 Codex 账户，它使用其系统默认的 Codex 登录，请在该服务器上添加账户",
+          "remoteEmptyClaudeAccounts": "{{value0}} 上没有受管理的 Claude 账号，它使用其系统默认的 Claude 登录，请在该服务器上添加账号",
+          "remoteEmptyCodexAccounts": "{{value0}} 上没有受管理的 Codex 账号，它使用其系统默认的 Codex 登录，请在该服务器上添加账号",
           "codexSystemDefaultCustomProvider": "自定义提供商 — 不跟踪使用情况",
-          "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登录信息",
+          "codexSystemDefaultNeedsSignIn": "{{value0}}上没有 Codex 登录信息",
           "codexConfigSyncMissingSource": "由于缺少 {{value0}}，Codex 仍在使用上次同步的设置，请恢复该文件以恢复同步",
           "codexConfigSyncBlankSource": "由于 {{value0}} 为空，Codex 仍在使用上次同步的设置，同步文件夹完成下载前出现这种情况是正常的",
-          "codexConfigSyncManagedHomeUnavailable": "Karas 暂时无法读取此账户的 Codex 文件，因此设置可能尚未同步，这通常会自行恢复——防病毒软件或备份工具可能只是短暂锁定了这些文件",
+          "codexConfigSyncManagedHomeUnavailable": "Karas 暂时无法读取此账号的 Codex 文件，因此设置可能尚未同步，这通常会自行恢复——防病毒软件或备份工具可能只是短暂锁定了这些文件",
           "codexConfigSyncUnreadableSource": "由于无法读取 {{value0}}，Codex 仍在使用上次同步的设置，请检查该文件的权限",
           "d6f1b9b6a2": "请填写 MiniMax API 密钥",
           "7c5d8a4e1b": "MiniMax API 密钥未保存",
           "4d2c7b9e83": "MiniMax API 密钥已保存",
           "f8a4b9d210": "MiniMax 端点",
-          "0b3a9f6c2e": "选择与你的账户匹配的端点，海外 (platform.minimax.io) 和中国 (platform.minimaxi.com) 均支持会话 Cookie 或 API 密钥",
+          "0b3a9f6c2e": "选择与你的账号匹配的端点，海外 (platform.minimax.io) 和中国 (platform.minimaxi.com) 均支持会话 Cookie 或 API 密钥",
           "83b6a1f7c4": "MiniMax API 密钥",
           "4f2c8a7e1b": "粘贴你的 MiniMax API 密钥",
           "a7b1e3c5d2": "忘记密钥",
-          "usageTracking": "为你的账户配置 MiniMax 用量跟踪",
+          "usageTracking": "为你的账号配置 MiniMax 用量跟踪",
           "credentialsNotSet": "尚未设置凭据",
           "selectedEndpointStorage": "保存在本地，并发送到所选的 MiniMax 端点以刷新用量",
           "openSelectedConsole": "在浏览器中打开 {{url}} 并登录",
@@ -9004,14 +9128,14 @@
             }
           },
           "apiKeyUpdateFailed": "MiniMax API 密钥更新失败",
-          "91a1b78e67": "账户位置",
-          "699680a328": "删除账户",
-          "89b9a151c3": "Claude 账户",
-          "bd16d363ed": "Codex 账户",
+          "91a1b78e67": "账号位置",
+          "699680a328": "删除账号",
+          "89b9a151c3": "Claude 账号",
+          "bd16d363ed": "Codex 账号",
           "4d274a02f0": "OpenCode Go 会话 Cookie",
           "4d41177f74": "MiniMax 会话 Cookie",
           "109431f707": "OpenCode Go 工作区 ID",
-          "340d6f7a85": "每个账户在 Karas 中都保留自己的本地登录上下文，账户身份验证保留在此设备上"
+          "340d6f7a85": "每个账号在 Karas 中都保留自己的本地登录上下文，账号身份验证保留在此设备上"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新启动",
@@ -9076,16 +9200,10 @@
           "noAgentsDetected": "未检测到任何智能体，如果已安装智能体，检测可能已超时",
           "9f30095d49": "智能体权限"
         },
-        "AppIconSelector": {
-          "d5a112dc9b": "下一个图标",
-          "415fa76f64": "选定的应用程序图标",
-          "5f5142a62a": "上一个图标"
-        },
         "AppearancePane": {
-          "0cd9b8228f": "选择程序坞和窗口切换器中显示的应用程序图标",
           "61d842eca0": "在侧边栏中显示 Karas 手机端 快捷方式，它仍然可以从工具箱中获取",
           "dc29f3cc0d": "侧边栏",
-          "ef89200c1f": "当不在终端窗格中时",
+          "ef89200c1f": "在终端以外可用",
           "fd89b5487c": "浅色",
           "7d26ccabe8": "深色",
           "fb0e0b4453": "系统",
@@ -9103,7 +9221,6 @@
           },
           "b707773a0d": "启用后，关闭窗口会让 Karas 继续在系统托盘中运行，而不是退出。在 Linux 上，若无法确认系统托盘服务可用，则改为普通的窗口最小化。",
           "interfaceTitle": "界面",
-          "windowSidebarSummary": "侧边栏、状态栏和文件浏览器",
           "gitIgnoredGlossary": "与 .gitignore 匹配的文件",
           "statusBarDescription": "选择状态栏中显示哪些指示器",
           "showPinnedWorktreesInGroups": {
@@ -9111,8 +9228,7 @@
             "description": "已固定的工作树会保留在“已固定”列表中，同时也显示在全部、项目、状态和 PR 列表中"
           },
           "7e958ee950": "显示 Git 忽略的文件",
-          "173edfb768": "用户界面缩放",
-          "907888cd09": "应用程序图标",
+          "173edfb768": "界面缩放",
           "8e374ce9a3": "文件浏览器",
           "3a5d06686d": "状态栏",
           "7be0027489": "显示自动化按钮",
@@ -9769,22 +9885,18 @@
           "e7a3ae8c4e": "移动端",
           "174f4a3c6d": "用手机控制终端和智能体",
           "682293cadf": "在左侧边栏顶部显示 Karas 手机端按钮",
-          "d4f2b65f30": "在边栏中显示 Karas 手机端 快捷入口",
-          "installIntro": "从",
-          "installOutro": " 安装 Karas Mobile，然后在下方配对",
+          "d4f2b65f30": "在边栏中显示 Karas 手机端快捷入口",
           "androidApkLabel": "Android APK",
           "49089c92b3": "显示 Karas 手机端按钮"
         },
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
-          "2a42dd8d6f": "通知音量",
           "4aa5085cd7": "自定义：",
           "c258cb96dc": "选择通知声音",
           "2a2033c388": "选择发送桌面通知时 Karas 播放的警报",
           "b6fc369244": "后台终端发出响铃字符",
           "e4b5e909ff": "关闭时，被侧边栏“筛选条件”菜单中的隐藏开关隐藏的工作区不显示未读圆点，也不会向这台电脑或你的手机发送通知",
           "55f901a59b": "编码智能体完成并变得空闲",
-          "deff6d30da": "后台事件的本机系统通知",
           "0fadad17ce": "无法播放通知声音",
           "406feb0aa6": "测试通知未送达",
           "6fc3781729": "通知已禁用",
@@ -9796,17 +9908,11 @@
           "7f45542625": "要求测试通知",
           "98d70fb261": "自定义通知声音无法播放",
           "c83b05a055": "该系统不支持通知",
-          "6bc7bd7b6e": "终端响铃",
-          "0acae1066d": "智能体任务完成",
           "3b77513cd0": "通知已隐藏的工作区",
           "0b8141ed49": "更改自定义文件",
-          "badd7ed4cf": "专注时抑制",
-          "9c41a0d367": "启用通知",
           "f5b0498e1f": "发送测试通知",
           "b3c7207c8f": "通知声音",
-          "38e3bbeb25": "选择自定义文件",
-          "e1b1724793": "编码智能体请求权限或提出问题",
-          "05f5c5ab50": "智能体需要输入"
+          "38e3bbeb25": "选择自定义文件"
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "本地运行时密钥使用 Electron 加密存储(如果可用)存储在 ~/.karas 中",
@@ -9909,7 +10015,9 @@
           "e3970bbbf5": "由于设置了 CI 环境变量，遥测被禁用，取消设置并重新启动",
           "fe904ac984": "共享匿名使用数据",
           "77410e0566": "隐私政策",
-          "8bfdd23a88": "帮助我们弄清楚下一步要构建什么，Karas 会发送匿名计数，记录你使用的功能以及出现故障的位置"
+          "8bfdd23a88": "帮助我们弄清楚下一步要构建什么，Karas 会发送匿名计数，记录你使用的功能以及出现故障的位置",
+          "localOnlyTitle": "遥测已关闭",
+          "localOnlyDescription": "这个本地优先版本永久关闭了使用遥测、Karas Cloud 登录，以及崩溃和反馈的远程上传。"
         },
         "QuickCommandsPane": {
           "8764c6e9e4": "删除 {{value0}}",
@@ -10276,15 +10384,12 @@
           "8b017f2506": "实验性",
           "499c1cd7f9": "排查问题用的底层兼容性设置",
           "1c87f8d024": "高级",
-          "c1b43dc4e2": "匿名使用数据与遥测控制",
           "9b83cc62c2": "终端启动的开发者工具所需的 macOS 隐私权限",
           "65660d4548": "macOS 权限",
           "c6c01ac209": "用手机控制终端和智能体",
-          "c40dadaac8": "移动端",
           "c2ee313198": "通过 SSH 在已有机器上处理文件、终端、Git 和工作区",
           "7686cb5c36": "将此浏览器连接到已保存的 Karas 服务器",
           "8acf3f22e0": "Karas 统计，以及 Claude、Codex、OpenCode、Muse Token 分析和 Grok 订阅使用量",
-          "a737a4bb22": "常用操作的键盘快捷键",
           "23bf7a1ad4": "快捷键",
           "7210ac09c4": "智能体与终端事件的桌面通知",
           "9907545fa3": "通知",
@@ -10307,7 +10412,6 @@
           "7118953f14": "让智能体控制本机应用",
           "475980f53d": "通过 Karas 协调多个编码智能体",
           "00c3a7950d": "编排",
-          "21f09426ea": "Karas 可直接使用你现有的提供商登录，需要在账户间切换时再添加账户",
           "ec1ba547f7": "管理智能体、默认项与命令",
           "8afa676615": "智能体",
           "c7ad095d96": "正在加载设置...",
@@ -10328,7 +10432,6 @@
           "4198aae333": "AI 提供商账户",
           "3f3e11cb5d": "计算机控制",
           "084f34826d": "统计和使用情况",
-          "742ca66ea6": "隐私与遥测",
           "c2bb9fc528": "浮动工作区",
           "f1fddf7764": "输入与编辑",
           "d60b7f0e58": "快捷命令"
@@ -10339,7 +10442,7 @@
           "c766f8ac75": "切换字体建议",
           "74bcecd5ec": "清除",
           "a4ff6143f8": "清除字体选择",
-          "b661b034ec": "· 默认：",
+          "b661b034ec": "默认：",
           "ceefb9d7f1": "未找到主题",
           "builtin_themes": "内置",
           "imported_themes": "已导入",
@@ -10348,17 +10451,12 @@
           "delete_imported_theme": "删除 {{value0}}"
         },
         "SettingsSidebar": {
-          "e0900f83e7": "SSH",
-          "5c9669ff9c": "项目",
           "dbceaa8840": "搜索设置",
           "60f8a673a7": "返回应用",
-          "6503182299": "入门清单",
           "82db1b7de4": "入门清单，已完成 {{value0}}/{{value1}}，显示设置指南",
-          "df38d612b7": "尚未添加项目",
-          "progressComplete": "已完成 {{value0}}/{{value1}}"
+          "df38d612b7": "尚未添加项目"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "状态",
           "8a1e78c14b": "快捷键状态筛选条件",
           "df8466f3fc": "清除快捷方式搜索",
           "f733c4b89f": "搜索命令或按键",
@@ -10380,7 +10478,6 @@
         },
         "ShortcutsPane": {
           "4b7ae34062": "，直接编辑该文件即可",
-          "38e86e206a": "自定义或编辑快捷键",
           "f0b35b0b2e": "当终端或 TUI 具有键盘焦点时禁用",
           "5c65d5db9d": "终端优先",
           "dfa8ff612f": "也在终端或 TUI 具有键盘焦点时运行",
@@ -10391,7 +10488,6 @@
           "cb02e00202": "终端",
           "d8c988dab4": "~/.karas/keybindings.json",
           "shortcutUnavailable": "此快捷键已不再可用",
-          "9a3a3ca03d": "键盘快捷键",
           "errors": {
             "disableFailed": "无法停用快捷键。",
             "launchFailed": "无法启动该编辑器。",
@@ -10449,7 +10545,6 @@
           "moreTargets": "另外 {{count}} 个"
         },
         "SshPane": {
-          "c0f1c80166": "未配置 SSH 目标",
           "f495689b82": "导入失败",
           "68c13b4589": "测试失败",
           "81d08bcddf": "连接成功",
@@ -10525,11 +10620,11 @@
           "f42d844544": "例如 cloudflared access ssh --hostname %h",
           "c7d0e18ecb": "代理命令",
           "cb91f6375c": "可选，默认使用 SSH 代理",
-          "d6a5f2ee5c": "~/.ssh/id_ed25519(SSH 代理留空)",
+          "d6a5f2ee5c": "~/.ssh/id_ed25519（使用 SSH 代理则留空）",
           "c94cfa634c": "端口",
-          "47e082bc17": "部署",
+          "47e082bc17": "deploy",
           "dc1dc52aaa": "用户名",
-          "2ee9bcd2e8": "服务器，部署@服务器：2222，ssh：//服务器",
+          "2ee9bcd2e8": "server、deploy@server:2222、ssh://server",
           "ce370ce674": "主机或别名 *",
           "298de87a88": "标签",
           "8c922dffba": "复用 SSH 连接以加快设置",
@@ -10553,7 +10648,6 @@
         "TerminalAppearanceSection": {
           "db632cb50e": "不透明度应用于当前不活动的窗格",
           "04cdf85dec": "终端光标的不透明度",
-          "2de6b5a699": "使用所选光标形状的闪烁变体",
           "74736cc9b1": "闪烁光标",
           "2e5aec3cf6": "下划线",
           "52854a5608": "块状",
@@ -10572,7 +10666,6 @@
           "4415beb958": "已禁用",
           "4e7d41a9f0": "已启用",
           "dimUnfocusedPanes": "调暗未聚焦的窗格",
-          "4adb9364f4": "光标形状",
           "4d8b35c479": "非活动窗格不透明度",
           "55c3f22e7c": "光标不透明度",
           "e4cccb139e": "字体连字",
@@ -10617,7 +10710,6 @@
           "81d86b2dd2": "为新窗格和已打开窗格保留的桌面终端行数",
           "c3810b2b42": "保留的桌面终端行数",
           "267d020745": "回滚、字边界和特定于平台的终端行为",
-          "5e5f06c82c": "高级",
           "6e6480a7df": "允许终端程序(Zellij、tmux、Neovim、fzf、Grok、SSH)复制到系统剪贴板",
           "69c64a479c": "允许 Zellij、tmux、Neovim、fzf、Grok 等通过 PTY(含 SSH)复制到系统剪贴板",
           "9129b7e805": "将鼠标悬停在终端窗格上即可将其激活，无需单击",
@@ -10640,16 +10732,10 @@
           "9c178cf8aa": "右键单击粘贴",
           "af0c3b6e39": "右键单击将剪贴板粘贴到终端中，使用 Ctrl+右键单击打开上下文菜单",
           "scrollSpeed": {
-            "description": "调整普通终端回滚、修饰键快速滚动以及全屏 TUI 滚轮速度",
-            "helper": "调整滚轮输入在回滚和支持鼠标的终端应用中的手感",
             "reset": "重置",
-            "normal": "普通",
             "normalDescription": "回滚滚轮倍数",
-            "fast": "快速",
             "fastDescription": "按住修饰键滚动时的额外倍数",
-            "tui": "TUI",
-            "tuiDescription": "面向全屏终端应用的离散滚轮报告",
-            "f7b030e015": "滚动速度"
+            "tuiDescription": "面向全屏终端应用的离散滚轮报告"
           },
           "8dbe0bc942": "shell 参数，每行一个",
           "f58cb71f53": "--rcfile\n/path/to/rcfile",
@@ -10659,14 +10745,10 @@
           "578ec79449": "每行输入一个参数，留空则不传递任何参数",
           "884a006065": "使用 -l 将 shell 作为登录 shell 启动",
           "01c600daff": "shell 参数",
-          "e3ae5aed18": "，请切换到系统 shell 或选择此主机上的可执行文件",
           "59573d0b33": "输入 PATH 中的 shell 名称或可执行文件路径，Karas 会将其作为登录 shell 启动",
           "5e06e87730": "自定义 shell 可执行文件",
           "c2bf02ce2f": "fish、nu 或 /bin/zsh",
           "f51cc79784": "自定义 shell",
-          "dd3f4c35da": "系统 shell ({{value0}})",
-          "fd05fb109c": "终端 shell",
-          "69724e8f0c": "选择 Karas 为新本地终端窗格打开的 shell",
           "c2ddb189e7": "rcfile",
           "73c211e979": "wrapper",
           "4faf688f78": "登录",
@@ -10679,8 +10761,6 @@
           "0cbe5ad727": "fish",
           "81694f1584": "终端",
           "a909136b3f": "shell",
-          "1c29734248": "用于新终端窗格的 shell",
-          "9589abc009": "默认 shell",
           "5a5eac2f44": "未找到 shell：{{value0}}",
           "d54811df09": "允许 TUI 剪贴板写入 (OSC 52)",
           "1be0263c55": "PowerShell版本",
@@ -10798,7 +10878,6 @@
         "VoicePane": {
           "68de13f72c": "删除模型失败",
           "cfde55c7b0": "下载模型失败",
-          "ba4a900d1d": "听写模式",
           "62d2a84d31": "无法清除 OpenAI API 密钥",
           "37aba8bb63": "OpenAI API 密钥已清除",
           "8572bbb537": "无法保存 OpenAI API 密钥",
@@ -10814,8 +10893,7 @@
           "6fa734ed95": "删除 {{value0}}",
           "openAiKeyName": "你的 OpenAI 转录密钥",
           "dictationModeAuto": "自动",
-          "speechGpuLabel": "使用 GPU",
-          "c5ea32143e": "语音模型"
+          "speechGpuLabel": "使用 GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "删除 {{value0}}",
@@ -10878,23 +10956,23 @@
             "f2d666a886": "可选",
             "8b06729e0f": "活跃",
             "5b3f18ef4a": "切换",
-            "06662af91e": "账户",
+            "06662af91e": "账号",
             "70d1b8def5": "codex",
-            "87a4a8584e": "选择哪个可选的已保存 Codex 账户支持实时配额读取",
+            "87a4a8584e": "选择哪个可选的已保存 Codex 账号支持实时配额读取",
             "042885c07c": "过时",
             "02c438bc7b": "已到期",
             "77e32a2ad3": "重新验证",
             "c759741d77": "配额",
-            "b40d5b6570": "Codex 和实时速率限制提取的可选账户切换",
+            "b40d5b6570": "Codex 和实时速率限制提取的可选账号切换",
             "e14049e1a8": "claude",
-            "dd75a73991": "Claude 的可选账户切换，同时保留共享聊天上下文",
+            "dd75a73991": "Claude 的可选账号切换，同时保留共享聊天上下文",
             "e02c136ad0": "授权",
             "9f70aa706c": "提供者",
             "488a7e9206": "操作系统",
             "0b4d948eb5": "wsl",
             "bdbd1e668e": "视窗",
             "593720c17f": "位置",
-            "b84a5b0c8a": "选择是否在此设备上或 WSL 中检查和添加提供商账户",
+            "b84a5b0c8a": "选择是否在此设备上或 WSL 中检查和添加提供商账号",
             "f8374c3151": "配置 MiniMax 用量跟踪，选择海外或中国端点，然后粘贴会话 Cookie 或保存适用于该端点的 API 密钥",
             "f4a8c2e1b7": "Grok (xAI) 使用情况",
             "e3b7d1f9a2": "通过 Grok CLI(grok login)OAuth 登录以查看每周额度使用量",
@@ -10932,12 +11010,12 @@
               },
               "0db9d0465f": "GLM Coding Plan 用量"
             },
-            "5e2101f61f": "账户位置",
+            "5e2101f61f": "账号位置",
             "f0e6678f99": "OpenCode Go 会话 Cookie",
             "8eef999193": "OpenCode Go 工作区 ID",
-            "54c541fc6e": "Codex 账户",
-            "4518496456": "活跃 Codex 账户",
-            "be3a748ebb": "Claude 账户",
+            "54c541fc6e": "Codex 账号",
+            "4518496456": "活跃 Codex 账号",
+            "be3a748ebb": "Claude 账号",
             "9b6ce52c36": "MiniMax 使用情况",
             "deepseek": {
               "description": "在状态栏和手机上查看你的 DeepSeek API 预付余额",
@@ -11213,7 +11291,6 @@
             "b8dc238d07": "资源管理器",
             "20b33a61c8": "远程主机",
             "40c10c4deb": "Codex 使用情况",
-            "19aa904233": "应用程序图标",
             "c29089716e": "Kimi 使用情况",
             "96e32c1118": "MiniMax 使用情况",
             "aff6e6afdf": "IDE字体",
@@ -12035,7 +12112,6 @@
             "4ada6bfde9": "搜索",
             "fa60d8e4ab": "压制",
             "a4c3b29a3c": "聚焦",
-            "7247b97a31": "当 Karas 聚焦于活动工作树时，避免发出通知",
             "a2ab73b325": "注意力",
             "ae0487f8fd": "钟",
             "c638ae989d": "终端",
@@ -12056,17 +12132,12 @@
             "ssh": "ssh",
             "mute": "静音",
             "55ecae5b7e": "发送测试通知",
-            "25f58f061f": "启用通知",
             "fe11c91724": "通知音量",
             "8517a2dd51": "通知声音",
-            "209323590a": "终端响铃",
-            "db32fed5aa": "智能体任务完成",
-            "8eeee85a4f": "专注时抑制",
             "c9b2b656e0": "编码智能体请求权限或提出问题时通知",
             "b8bf5471d1": "权限",
             "5b9dafd570": "问题",
-            "009548060d": "输入",
-            "32f70cca40": "智能体需要输入"
+            "009548060d": "输入"
           }
         },
         "orchestration": {
@@ -12525,10 +12596,6 @@
               "keyword_custom": "自定义"
             },
             "ask_before_closing_running_terminals_description": "在关闭有运行中命令或智能体的终端前显示确认",
-            "scrollSpeed": {
-              "description": "调整普通终端回滚、修饰键快速滚动以及全屏 TUI 滚轮速度",
-              "dd481aaad2": "滚动速度"
-            },
             "theme_target": {
               "keyword_target": "目标",
               "keyword_editing": "编辑",
@@ -12541,13 +12608,7 @@
             "wheel": "滚轮",
             "trackpad": "触控板",
             "tui": "TUI",
-            "a0c44061ee": "确认",
-            "close_terminal": "关闭",
             "running": "运行中",
-            "command": "命令",
-            "agent": "智能体",
-            "process": "进程",
-            "prompt": "提示词",
             "stop": "停止",
             "minimumContrast": {
               "description": "提高文本可读性，或保留终端程序设置的颜色",
@@ -12562,18 +12623,6 @@
               "colors": "颜色",
               "26ffe2edb6": "色彩对比"
             },
-            "d31ed1ac1c": "rcfile",
-            "d9e29543a1": "wrapper",
-            "50ba80b6dd": "登录",
-            "36ba1a1357": "参数",
-            "5304b12d5c": "参数",
-            "7c3ede6f12": "nushell",
-            "bf09070e31": "bash",
-            "d26257a80d": "zsh",
-            "454df22a5e": "fish",
-            "ddd5efe113": "shell",
-            "3de504994c": "用于新本地交互式终端窗格的 shell 和参数",
-            "1733ccd3e9": "终端 shell",
             "10344a316c": "单词分隔符",
             "b1061a2826": "GPU加速",
             "8afdce471f": "字体大小",
@@ -12590,7 +12639,6 @@
             "cfdaed8dae": "水平内边距",
             "6e795fc619": "非活动窗格不透明度",
             "bf8746544c": "管理会话",
-            "1b00063795": "关闭运行中的终端前询问",
             "e4d3288a81": "浅色主题",
             "3fdccf0277": "垂直内边距",
             "651c993c32": "字体家族",
@@ -12690,18 +12738,14 @@
               "modelMemoryKeyword": "内存",
               "fillerWordsDescription": "从听写文本中去掉“嗯”“呃”之类的语气词",
               "fillerWordsKeyword": "语气词",
-              "vocabularyTitle": "词汇",
               "vocabularyDescription": "听写按你的写法拼写的名称和代码术语，可用于个人或某个仓库",
               "vocabularyKeyword": "词典",
-              "7f5a2416a6": "语音模型",
               "9d83747eae": "听写语言",
               "ffaa3efe7c": "OpenAI 转录",
               "c7a7eaa0da": "移除语气词",
-              "d0c230c061": "听写模式",
               "silenceStopTitle": "静音后停止",
               "silenceStopDescription": "选择你停止说话后听写还会继续听多久",
               "silenceStopKeyword": "静音",
-              "dictationTitle": "听写",
               "shortcutTitle": "快捷键",
               "shortcutDescription": "开始听写的按键",
               "shortcutKeyword": "键盘",
@@ -13323,7 +13367,6 @@
           "title": "Linear",
           "description": "在 Karas 中浏览 Linear 议题、启动工作区，并用 /karas-linear 更新议题",
           "howToUse": "提示词示例",
-          "howToUseDescription": "点击卡片即可复制提示词，安装技能后，请在关联 Linear 的工作区中使用",
           "manageConnectionHint": "可在此查看已连接的 Linear 工作区和 API 密钥：",
           "manageConnectionLink": "集成"
         },
@@ -13332,7 +13375,6 @@
         },
         "EditorFontFamilySetting": {
           "description": "文件编辑器和差异视图使用的字体，留空则跟随终端字体",
-          "placeholder": "与终端字体相同",
           "458ec82128": "编辑器字体"
         },
         "GeneralRemoteServerUpdates": {
@@ -13873,23 +13915,11 @@
         },
         "automations": {
           "showButtonDescription": "在侧栏显示触发器入口。",
-          "howItWorksTitle": "触发器如何工作",
-          "howItWorksDescription": "安排一次智能体工作，随后由 Karas 创建每次运行并集中保存结果",
-          "defineStepTitle": "描述工作",
-          "defineStepDescription": "选择项目、智能体、提示和计划",
-          "runStepTitle": "Karas 启动每次运行",
-          "runStepDescription": "计划到期时，所选智能体会获得一个新工作区",
-          "reviewStepTitle": "评审结果",
-          "reviewStepDescription": "查看最近运行，并在需要时继续工作",
-          "openAutomationsDescription": "创建计划并查看最近运行",
-          "title": "触发器",
-          "description": "安排智能体工作，并选择是否在侧栏显示触发器。",
           "keywordAutomations": "自动化",
           "keywordSchedule": "计划",
           "keywordAgent": "智能体",
           "keywordRuns": "运行",
-          "d92f253d2d": "显示触发器按钮",
-          "9cb6e73d53": "打开触发器"
+          "d92f253d2d": "显示触发器按钮"
         },
         "shareSkills": {
           "description": "通过非公开链接分享技能，任何拥有链接的人都可以安装",
@@ -14493,7 +14523,6 @@
           "updateAll": "全部更新",
           "manageShare": "管理",
           "share": "共享",
-          "serversCaption": "服务器",
           "updatesCount_other": "有 {{count}} 个可用更新",
           "addServer": "添加服务器",
           "pasteAccessLink": "粘贴访问链接",
@@ -14532,7 +14561,6 @@
           "useThisComputer": "使用本机",
           "notShared": "未共享",
           "add": "添加",
-          "noServers": "暂无服务器",
           "makeLocalDefault": "在本机打开新项目",
           "updateArrow": "→ {{version}}",
           "sharedLinks_other": "已共享 · {{count}} 个链接",
@@ -22599,8 +22627,8 @@
       },
       "cardKindHidden": {
         "description": "你可以随时在此处更改",
-        "settingsLink": "设置 > 聊天界面 > 回合活动",
-        "failed": "无法保存。你可以在“设置 > 聊天界面 > 回合活动”中将其关闭"
+        "settingsLink": "设置 > 对话与智能体 > 回合活动",
+        "failed": "无法保存。你可以在“设置 > 对话与智能体 > 回合活动”中将其关闭"
       },
       "openedPullRequests": {
         "one": "已创建 {{name}}",
@@ -23390,7 +23418,6 @@
         "stateCollapsed": "工具流：全部折叠",
         "optionAlwaysExpanded": "总是展开",
         "optionWhileRunning": "运行中展开",
-        "optionRecentCount": "最近 {{count}} 个",
         "optionAllCollapsed": "全部折叠",
         "label": "工具流",
         "copyCommand": "复制命令",
@@ -23767,10 +23794,10 @@
         "opensInTerminalFit": "<em>{{agent}} 会在终端中打开</em>，因此更适合选择终端",
         "useTerminalInstead": "改用终端",
         "terminalTipHow": "查看如何在终端中启动智能体",
-        "terminalTip": "可随时在<em>设置 → 聊天界面</em>中切换回来，也可以通过 <em>+</em> 菜单在终端中启动任意智能体",
+        "terminalTip": "可随时在<em>设置 → 对话与智能体</em>中切换回来，也可以通过 <em>+</em> 菜单在终端中启动任意智能体",
         "terminalTipWeb": "可随时在<em>设置 → 入门清单</em>中切换回来，也可以通过 <em>+</em> 菜单在终端中启动任意智能体",
         "terminalTipCaption": "点击标签栏中的 <em>+</em>，然后选择标有 <em>(CLI)</em> 的智能体，如果已安装聊天智能体的 CLI，将鼠标悬停在其所在行上并点击终端图标即可使用 CLI",
-        "chatTip": "也想用聊天？可随时在<em>设置 → 聊天界面</em>中开启",
+        "chatTip": "也想用聊天？可随时在<em>设置 → 对话与智能体</em>中开启",
         "turnOnChat": "立即开启",
         "opensInTerminal": "在终端中打开",
         "notInstalled": "未安装"
@@ -23790,7 +23817,7 @@
           "label": "终端",
           "description": "使用各智能体原生的 CLI，与官方发布版本完全一致，支持所有 CLI 智能体"
         },
-        "switchNote": "这不是永久选择，可随时在<em>设置 → 聊天界面</em>中切换",
+        "switchNote": "这不是永久选择，可随时在<em>设置 → 对话与智能体</em>中切换",
         "preview": {
           "userMessage": "为 fetchUser 添加重试",
           "agentMessage": "失败的请求现在最多会重试 3 次",
@@ -23877,17 +23904,9 @@
         }
       },
       "nativeChat": {
-        "followUpBehaviorTitle": "将后续消息加入队列",
-        "scrollToLatestOnSendTitle": "发送时滚动到最新消息",
         "scrollToLatestOnSendCopy": "向上滚动时发送消息会跳到最新消息并跟随回复。关闭后将保持当前位置",
         "scrollToLatestOnSendSearchPosition": "位置",
         "followUpBehaviorCopy": "智能体工作时发送的消息会作为卡片等待，直到本轮结束，而不是进入当前轮次。Cmd/Ctrl+Enter 对单条消息执行相反操作；输入框为空时，该快捷键会将第一张等待中的卡片引入当前轮次。带图片的消息也会作为卡片等待",
-        "inlineVisualsTitle": "内嵌可视化",
-        "inlineVisualsCopy": "允许智能体在回复中展示图表、示意图和原型图，适用于新开始的聊天",
-        "inlineVisualsToggleLabel": "切换内嵌可视化",
-        "openUiTitle": "OpenUI 交互卡片",
-        "openUiCopy": "在回复中本地显示表单、图表和交互卡片。提交的内容会发送到当前对话。智能体指引对新启动的对话生效。",
-        "openUiToggleLabel": "切换 OpenUI 交互卡片",
         "openUiPreview": "预览",
         "openUiSource": "源码",
         "openUiGenerating": "正在生成",
@@ -23988,8 +24007,6 @@
       "voice": {
         "dictationLanguage": {
           "unsupported": "{{model}} 不支持{{language}}，因此会自动检测语言",
-          "auto": "自动检测",
-          "rated": "你说的语言，质量按此语言评分",
           "alwaysUses": "你说的语言，{{model}} 始终使用{{language}}",
           "detectsItself": "你说的语言，{{model}} 会自动识别"
         },
@@ -23997,21 +24014,12 @@
           "cloud": "云端模型在服务商的服务器上运行，因此这里不会加载任何内容"
         },
         "fillerWords": {
-          "0134406785": "移除语气词",
-          "short": "去掉“嗯”和“呃”"
+          "0134406785": "移除语气词"
         },
         "input": {
-          "title": "输入",
           "shortcut": "快捷键",
           "changeShortcut": "更改",
-          "description": "除非你另选，否则跟随系统设置",
           "missing": "{{microphone}} 未连接，在它重新连接前使用系统默认设备"
-        },
-        "language": {
-          "title": "语言"
-        },
-        "advanced": {
-          "title": "高级"
         },
         "setup": {
           "savedMicrophone": "你的麦克风"
@@ -24055,7 +24063,6 @@
           }
         },
         "vocabulary": {
-          "title": "词汇",
           "description": "按你的写法拼写的名称和代码术语，如果模型总是听错，可以加上它听成的说法",
           "repoScope": "仅在 {{repo}} 中听写时使用",
           "personalScope": "在所有仓库中使用",
@@ -24099,23 +24106,10 @@
           "label": "静音后停止",
           "short": "你停止说话时结束听写"
         },
-        "pageDescription": "在任意面板中用说话代替打字",
         "dictation": {
-          "label": "听写",
-          "ready": "在任意面板中按 {{shortcut}}",
-          "off": "开启后，可在任意面板中按 {{shortcut}} 听写",
           "noModel": "在下方下载一个语音模型即可开始，模型在这台电脑上运行，音频不会离开这里",
           "downloading": "{{model}} 下载完成后即可使用",
           "needsUpdate": "在下方更新 {{model}} 以继续听写"
-        },
-        "mode": {
-          "label": "模式",
-          "auto": "轻按 {{shortcut}} 开始和停止，或说话时按住",
-          "hold": "按住 {{shortcut}} 时说话",
-          "toggle": "按 {{shortcut}} 开始，再按一次停止"
-        },
-        "words": {
-          "title": "词语"
         },
         "gpu": {
           "description": "如果听写导致电脑卡死，请关闭"
@@ -24181,8 +24175,7 @@
           "correctionWord": "更正词",
           "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
           "correctionWordOff": "无"
-        },
-        "localOnlyNotice": "在任意面板中用说话代替打字。这些设置仅对此电脑生效，{{host}} 会保留自己的设置"
+        }
       },
       "advanced": {
         "localOnlyNotice": "排查问题用的底层兼容性设置。这些设置保存在此电脑上，而不是 {{host}}"
@@ -24519,7 +24512,6 @@
           "updateFailed": "无法更新 {{host}} 上的通知设置",
           "unsupported": "请更新 {{host}} 上的 Karas 以在这里更改其通知设置",
           "enabledDescription": "{{host}} 为其智能体和终端发出的通知，包括发送到你手机的推送",
-          "sectionDescription": "{{host}} 为其智能体和终端发出的通知",
           "loadFailed": "无法从 {{host}} 加载通知",
           "retry": "重试"
         }
@@ -26240,11 +26232,11 @@
       "switchedNoteTitle": "新智能体将在聊天界面中打开",
       "switchedNoteBody": "更喜欢终端？随时可以切换回来：在设置中搜索 <term>聊天界面</term>",
       "openSettings": "打开设置",
-      "changeInSettings": "随时可在<link>设置 → 聊天界面</link>中更改",
+      "changeInSettings": "随时可在<link>设置 → 对话与智能体</link>中更改",
       "switchToTerminal": "切换到终端",
-      "saveFailed": "无法开启聊天界面，请在设置 → 聊天界面中开启",
-      "terminalSaveFailed": "无法切换到终端，请在设置 → 聊天界面中关闭聊天界面",
-      "switched": "新智能体现在默认使用聊天界面，你可以随时在设置 → 聊天界面中切换回来",
+      "saveFailed": "无法开启聊天界面，请在设置 → 对话与智能体中开启",
+      "terminalSaveFailed": "无法切换到终端，请在设置 → 对话与智能体中关闭聊天界面",
+      "switched": "新智能体现在默认使用聊天界面，你可以随时在设置 → 对话与智能体中切换回来",
       "dismiss": "关闭"
     },
     "botsTeammate": {
@@ -26998,18 +26990,18 @@
   },
   "accounts": {
     "wslAccountNotApplied": {
-      "title": "未在 {{distro}} 中应用账户选择",
-      "description": "在 WSL 中的 Karas 更新之前，那里的智能体将使用该发行版默认的 Claude 和 Codex 账户"
+      "title": "未在 {{distro}} 中应用账号选择",
+      "description": "在 WSL 中的 Karas 更新之前，那里的智能体将使用该发行版默认的 Claude 和 Codex 账号"
     },
     "managedData": {
-      "description": "在 Karas 主机的终端中运行此命令以添加账户，选择适用于该主机上新启动的智能体，直接 SSH 连接和 Windows 托管的 WSL 使用各自的凭据",
+      "description": "在 Karas 主机的终端中运行此命令以添加账号，选择适用于该主机上新启动的智能体，直接 SSH 连接和 Windows 托管的 WSL 使用各自的凭据",
       "copied": "已复制",
       "add": "复制设置命令",
-      "refresh": "刷新账户",
-      "upgrade": "如果账户未显示，请更新或重启 Karas 主机",
+      "refresh": "刷新账号",
+      "upgrade": "如果账号未显示，请更新或重启 Karas 主机",
       "system": "系统默认",
       "remove": "移除",
-      "removeTitle": "移除托管账户？",
+      "removeTitle": "移除托管账号？",
       "removeDescription": "请先停止使用此配置的智能体，移除将删除其保存的凭据和对话数据，系统登录不受影响",
       "cancel": "取消"
     },
@@ -27026,28 +27018,28 @@
       "chatFailed": "登录失败，请重试",
       "chatReadFailed": "无法检查 {{host}} 上的登录",
       "retry": "重试",
-      "changed": "本机账户已更改，在启动 agy 之前再次选择已保存的账户",
-      "refresh": "刷新账户",
-      "saved": "已保存的 Google 账户",
+      "changed": "本机账号已更改，在启动 agy 之前再次选择已保存的账号",
+      "refresh": "刷新账号",
+      "saved": "已保存的 Google 账号",
       "remove": "移除",
-      "searchDescription": "在执行主机上保存并选择本机 agy Google 账户",
+      "searchDescription": "在执行主机上保存并选择本机 agy Google 账号",
       "title": "Antigravity",
       "keyword": {
         "antigravity": "反重力",
         "agy": "阿吉",
         "google": "谷歌",
-        "accounts": "账户"
+        "accounts": "账号"
       },
-      "personal": "Google 账户",
+      "personal": "Google 账号",
       "gcpProject": "Google Cloud 项目",
-      "settingsIncomplete": "请选择 Antigravity 账户类型并输入其 Google Cloud 项目和位置",
+      "settingsIncomplete": "请选择 Antigravity 账号类型并输入其 Google Cloud 项目和位置",
       "settingsLoadFailed": "Karas 无法加载 Antigravity 登录设置。请重试",
       "settingsSaveFailed": "Karas 无法保存 Antigravity 登录设置。请重试",
-      "fd47b5a5dd": "Antigravity账户",
-      "windowsChanged": "主机默认账户已更改，请选择已保存的账户以重新应用",
+      "fd47b5a5dd": "Antigravity账号",
+      "windowsChanged": "主机默认账号已更改，请选择已保存的账号以重新应用",
       "switched": "已切换到 {{account}}",
       "switchedDescription": "新聊天现在就会使用它，正在执行本轮的聊天会在下一条消息时切换",
-      "switchFailedToast": "Antigravity 账户更新失败",
+      "switchFailedToast": "Antigravity 账号更新失败",
       "enterprise": "Gemini Enterprise",
       "projectPlaceholder": "my-project-id",
       "locationPlaceholder": "us-central1",
@@ -27068,13 +27060,13 @@
       "apiKeyRemove": "移除",
       "location": "位置",
       "signInEllipsis": "登录…",
-      "loadFailed": "无法加载 agy 账户",
-      "loading": "正在加载账户…",
+      "loadFailed": "无法加载 agy 账号",
+      "loading": "正在加载账号…",
       "notSignedIn": "未登录",
       "runAgy": "在此主机上运行 agy 以登录",
       "signInHelp": "登录帮助",
-      "currentLogin": "当前 agy 登录账户",
-      "currentNotSaved": "当前 agy 登录账户 · 未保存",
+      "currentLogin": "当前 agy 登录账号",
+      "currentNotSaved": "当前 agy 登录账号 · 未保存",
       "noEmailNotSaved": "agy 未提供邮箱 · 未保存",
       "adcAuth": "已设置 AGY_ADC_AUTH，因此 agy 和聊天使用 gcloud · 取消设置即可使用 Google 账号",
       "adcAuthTerminal": "已设置 AGY_ADC_AUTH，因此终端中的 agy 使用 gcloud · 取消设置即可使用 Google 账号",
@@ -27088,8 +27080,8 @@
       "saveShort": "保存",
       "chatTitle": "Antigravity 聊天",
       "terminalTitle": "终端中的 agy",
-      "terminalDescription": "使用 agy 自己保存的账户。切换会应用于新的 agy 会话",
-      "addAccountHelp": "要添加账户，请在 agy 中运行 /logout 并重新登录，然后在这里点击“保存”",
+      "terminalDescription": "使用 agy 自己保存的账号。切换会应用于新的 agy 会话",
+      "addAccountHelp": "要添加账号，请在 agy 中运行 /logout 并重新登录，然后在这里点击“保存”",
       "apiKeyGet": "获取 API 密钥",
       "chatCancelSignIn": "取消登录",
       "chatCopied": "已复制",
@@ -27099,8 +27091,8 @@
       "chatPageDidntOpen": "页面没有打开？",
       "chatPasteCode": "粘贴授权码",
       "chatPasteCodeLabel": "登录后 Google 显示的授权码，或该页面的地址",
-      "description": "聊天和终端中的 agy 共用 agy 的 Google 账户。聊天也可以改用 Gemini API 密钥或 gcloud 登录",
-      "descriptionWindows": "聊天和终端中的 agy 共用 agy 的 Google 账户。切换只影响这台主机的默认 agy 凭据。聊天也可以改用 Gemini API 密钥或 gcloud 登录",
+      "description": "聊天和终端中的 agy 共用 agy 的 Google 账号。聊天也可以改用 Gemini API 密钥或 gcloud 登录",
+      "descriptionWindows": "聊天和终端中的 agy 共用 agy 的 Google 账号。切换只影响这台主机的默认 agy 凭据。聊天也可以改用 Gemini API 密钥或 gcloud 登录",
       "agentPlatform": "Google Agent Platform",
       "locationGlobal": "global",
       "signInGoogle": "使用 Google 登录",
@@ -27109,8 +27101,8 @@
       "chatBillingShort": "GCP",
       "loginNow": "agy 当前的登录",
       "signedInUnread": "agy 已登录",
-      "unreadDetail": "显示账户以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
-      "showAccount": "显示账户",
+      "unreadDetail": "显示账号以查看是哪一个。macOS 可能会要求你允许访问钥匙串。",
+      "showAccount": "显示账号",
       "agyCli": "agy CLI",
       "agyUpdateAvailable": "v{{installed}} · 有可用的 v{{latest}}",
       "agyNotInstalled": "此主机上未安装",
@@ -27142,39 +27134,39 @@
       "lastReadAgo": "上次读取 {{time}}",
       "gateway": "已配置的网关",
       "gatewayOption": "已配置的 Antigravity 网关",
-      "selectedAccount": "所选账户",
+      "selectedAccount": "所选账号",
       "terminalAccountFallbackActual": "Antigravity 已使用 {{account}} 打开",
-      "terminalAccountFallbackCurrent": "Antigravity 已打开，账户未切换",
+      "terminalAccountFallbackCurrent": "Antigravity 已打开，账号未切换",
       "terminalAccountFallbackDescription": "无法使用 {{selected}}：{{reason}}",
       "errors": {
-        "accountsLoadFailed": "无法加载 Antigravity 账户。",
+        "accountsLoadFailed": "无法加载 Antigravity 账号。",
         "missingGcpFields": "请输入 Google Cloud 项目和区域。"
       },
-      "addAdc": "此主机使用 gcloud。取消设置 AGY_ADC_AUTH 以添加 Google 账户。",
+      "addAdc": "此主机使用 gcloud。取消设置 AGY_ADC_AUTH 以添加 Google 账号。",
       "addCheck": "正在检查 Antigravity 登录可用性…",
-      "addExpired": "请先重新登录已过期的账户。",
-      "addInstall": "请在此主机上安装 agy CLI 以添加账户。",
+      "addExpired": "请先重新登录已过期的账号。",
+      "addInstall": "请在此主机上安装 agy CLI 以添加账号。",
       "addPlatform": "请在终端中使用 agy 在此主机上登录。",
-      "addWsl": "请在 WSL 终端中使用 agy 登录以添加账户。"
+      "addWsl": "请在 WSL 终端中使用 agy 登录以添加账号。"
     },
     "claude": {
-      "added": "已添加账户，选择它即可将其用于你下次启动的 Claude",
-      "nextLaunch": "{{value0}} → {{value1}}。你下次启动的 Claude 终端将使用此账户。正在运行的 Claude 终端会保留其账户",
+      "added": "已添加账号，选择它即可将其用于你下次启动的 Claude",
+      "nextLaunch": "{{value0}} → {{value1}}。你下次启动的 Claude 终端将使用此账号。正在运行的 Claude 终端会保留其账号",
       "systemDefault": "系统默认",
-      "unnamedAccount": "Claude 账户",
+      "unnamedAccount": "Claude 账号",
       "systemDefaultNamed": "系统默认：{{value0}}",
-      "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登录信息。",
+      "systemDefaultMissingSignIn": "{{value0}}上没有 Claude 登录信息。",
       "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登录需要重新登录。",
-      "systemDefaultIsSaved": "系统默认已登录为 {{value0}}，它同时也是一个已保存的账户，较早版本的 Karas 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择系统默认并运行 claude /login",
+      "systemDefaultIsSaved": "系统默认已登录为 {{value0}}，它同时也是一个已保存的账号，较早版本的 Karas 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择系统默认并运行 claude /login",
       "systemDefaultIsSavedDismiss": "关闭",
-      "signInRequired": "请重新登录以使用此账户",
+      "signInRequired": "请重新登录以使用此账号",
       "signInAgain": "重新登录",
       "usageSignInLabel": "重新登录",
-      "usageSignInMessage": "此账户需要你重新登录",
+      "usageSignInMessage": "此账号需要你重新登录",
       "signIn": "登录",
       "moreSignInOptions": "更多登录选项",
       "copySignInLink": "改为复制登录链接",
-      "signInLinkCopied": "已复制登录链接，请在隐私窗口中打开它以使用其他账户登录",
+      "signInLinkCopied": "已复制登录链接，请在隐私窗口中打开它以使用其他账号登录",
       "signInLinkCopyFailed": "无法复制链接",
       "switchSessions": {
         "busy": "工作中",
@@ -27188,7 +27180,7 @@
         "keep": "保持不变",
         "restartOne": "重启会话",
         "title": "已切换到 {{account}}",
-        "dontAskAgainHint": "可在设置 → AI 服务商账户中关闭此选项",
+        "dontAskAgainHint": "可在设置 → AI 服务商账号中关闭此选项",
         "listLabel": "待重启的 Claude 会话",
         "settingTitle": "运行中的 Claude 终端",
         "settingDescription": "空闲会话会自动在新账号上恢复。忙碌中的会话会继续运行并提供重启选项。",
@@ -27205,7 +27197,7 @@
         "selectGroup": "选择 {{group}} 中的所有会话",
         "reasonWsl": "WSL 终端",
         "reasonOwnFolder": "使用你自己的 Claude 文件夹",
-        "reasonUnknownAccount": "账户未知",
+        "reasonUnknownAccount": "账号未知",
         "reasonNoSession": "无法恢复",
         "notMovedOne": "另有 1 个会话未移动",
         "notMovedOther": "另有 {{count}} 个会话未移动",
@@ -27245,7 +27237,7 @@
     "codex": {
       "usageSignInLabel": "已退出登录",
       "usageSignInMessage": "登录后即可查看使用量",
-      "usageSignInSettingsMessage": "打开“设置 → 账户”登录",
+      "usageSignInSettingsMessage": "打开“设置 → 账号”登录",
       "signInAgain": "重新登录"
     },
     "hostSignIn": {
@@ -27259,60 +27251,60 @@
       "verifying": "正在 {{host}} 上完成登录...",
       "starting": "开始在 {{host}} 上登录...",
       "pasteCodeHelp": "登录后，页面会显示一段代码。请将其粘贴到此处",
-      "waiting": "在此设备上打开此页面并登录。账户保存在 {{host}} 上",
+      "waiting": "在此设备上打开此页面并登录。账号保存在 {{host}} 上",
       "enterCode": "在该页面输入此代码：",
       "cancelFailed": "暂时无法连接到服务器以取消操作",
       "errors": {
         "ownerSilent": "发起此次登录的设备已停止响应",
-        "superseded": "此主机上的账户变更中断了登录。请重新开始",
+        "superseded": "此主机上的账号变更中断了登录。请重新开始",
         "noPrompt": "服务器上的登录命令在一分钟内没有显示登录链接。请更新服务器上的 Karas，然后重试。",
         "failed": "登录失败。请重试"
       }
     },
-    "remoteCodexAddFailed": "无法在 {{value0}} 上添加 Codex 账户。",
+    "remoteCodexAddFailed": "无法在 {{value0}} 上添加 Codex 账号。",
     "rename": {
       "action": "重命名",
       "unsupportedHost": "请更新 {{host}} 上的 Karas 以在那里更改此设置",
-      "inputLabel": "账户名称"
+      "inputLabel": "账号名称"
     },
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账户切回系统默认",
-      "claudeSwitchesHostOnly": "仅切换主机，WSL 保留当前 Claude 账户",
-      "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账户",
+      "claudeRemoteWslDefaultUnavailable": "暂时还不能把这台主机的 WSL 账号切回系统默认",
+      "claudeSwitchesHostOnly": "仅切换主机，WSL 保留当前 Claude 账号",
+      "claudeWslLanesNotReset": "暂时还不能从这里重置 WSL 的 Claude 账号",
       "codexSystemDefaultIncludingWsl": "使用 {{value0}} 上的 Codex 登录信息（包括 WSL）。",
       "systemDefaultIncludingWsl": "{{value0}} · 包括 WSL"
     },
     "automaticSwitch": {
-      "saveFailed": "无法保存自动切换账户设置",
-      "title": "自动切换账户"
+      "saveFailed": "无法保存自动切换账号设置",
+      "title": "自动切换账号"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
-      "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
-      "allPaused": "{{agent}} 用量已用尽，且你的其他账户已暂停。请在设置中恢复其中一个账户以进行切换",
-      "notSignedIn": "{{agent}} 用量已用尽。请先重新登录你的其他账户，Karas 才能切换",
-      "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
-      "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账户继续。请新建对话以使用其他账户",
+      "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账号，因此没有可切换的其他账号",
+      "allCoolingDown": "所有已保存的 {{agent}} 账号用量均已用尽。任一账号重置后，此对话将继续",
+      "allPaused": "{{agent}} 用量已用尽，且你的其他账号已暂停。请在设置中恢复其中一个账号以进行切换",
+      "notSignedIn": "{{agent}} 用量已用尽。请先重新登录你的其他账号，Karas 才能切换",
+      "couldNotCheck": "无法检查其他 {{agent}} 账号，因此此对话继续使用当前账号",
+      "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账号继续。请新建对话以使用其他账号",
       "onwardMoved": "{{from}} 未登录，已切换至 {{to}}",
-      "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
+      "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账号。请登录 {{from}} 以继续",
       "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。"
     },
     "order": {
       "handle": "调整 {{account}} 的顺序",
       "moveDown": "向下移动",
       "moveUp": "向上移动",
-      "saveFailed": "无法保存账户顺序"
+      "saveFailed": "无法保存账号顺序"
     },
     "pause": {
-      "pause": "暂停将此账户用于自动切换",
-      "resume": "恢复将此账户用于自动切换"
+      "pause": "暂停将此账号用于自动切换",
+      "resume": "恢复将此账号用于自动切换"
     },
     "lastSignedInTooltip": "上次登录：{{value0}}",
     "search": {
-      "noMatches": "没有与“{{value0}}”匹配的账户",
+      "noMatches": "没有与“{{value0}}”匹配的账号",
       "clear": "清除搜索",
       "clearButton": "清除",
-      "resultsStatus": "{{value1}} 个账户中的 {{value0}} 个"
+      "resultsStatus": "{{value1}} 个账号中的 {{value0}} 个"
     },
     "rowMenu": {
       "moreActions": "更多操作",
@@ -27327,35 +27319,35 @@
       "oldAgy": "请更新 agy 以读取此账号的用量",
       "notReadInactive": "此账号处于活跃状态时更新"
     },
-    "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账户。新账户将在那里登录，你需要在此设备的浏览器中完成操作",
+    "remoteScopeAccountsAddHere": "当前显示由 {{value0}} 管理的账号。新账号将在那里登录，你需要在此设备的浏览器中完成操作",
     "directory": {
       "active": "当前使用",
-      "addProvider": "添加 {{provider}} 账户",
-      "auto": "达到用量上限时尝试下一个可用账户。",
+      "addProvider": "添加 {{provider}} 账号",
+      "auto": "达到用量上限时尝试下一个可用账号。",
       "autoShort": "自动切换",
-      "busy": "请等待账户更新完成。",
+      "busy": "请等待账号更新完成。",
       "checkWsl": "正在检查 WSL 可用性…",
-      "codexSessions": "新的 Codex 会话将使用所选账户。正在运行的会话保留其原有登录。",
+      "codexSessions": "新的 Codex 会话将使用所选账号。正在运行的会话保留其原有登录。",
       "copyClaude": "复制 Claude 登录链接",
       "details": "详情",
       "done": "完成",
       "include": "纳入自动切换",
-      "keep": "正在运行的会话保留在原账户上。",
-      "loadError": "无法加载账户",
-      "loading": "正在加载账户…",
+      "keep": "正在运行的会话保留在原账号上。",
+      "loadError": "无法加载账号",
+      "loading": "正在加载账号…",
       "more": "更多提供商",
       "multiple": "{{value0}} 个活跃",
       "noWsl": "此主机上无法使用 WSL。",
-      "order": "拖动已保存的账户调整优先级顺序。已暂停的账户仍可手动切换。",
+      "order": "拖动已保存的账号调整优先级顺序。已暂停的账号仍可手动切换。",
       "pending": "请先完成或取消当前登录。",
-      "reapply": "重新应用账户",
+      "reapply": "重新应用账号",
       "refresh": "刷新 Claude 和 Codex 用量",
-      "restart": "符合条件的会话将在新账户上重启，正在进行的工作将被中断。",
+      "restart": "符合条件的会话将在新账号上重启，正在进行的工作将被中断。",
       "restartAgy": "忙碌的会话将停止当前工作并重启。没有已保存聊天的会话将开始新聊天。",
       "retry": "重试",
-      "search": "搜索所有提供商和账户",
-      "searchShort": "搜索账户",
-      "selected": "当前账户",
+      "search": "搜索所有提供商和账号",
+      "searchShort": "搜索账号",
+      "selected": "当前账号",
       "settings": "{{provider}} 设置",
       "signInClaude": "使用 Claude 登录",
       "signInCodex": "使用 Codex 登录",

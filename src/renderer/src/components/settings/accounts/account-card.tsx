@@ -36,11 +36,7 @@ export function AccountCardPlaceholder({
 }: {
   children: React.ReactNode
 }): React.JSX.Element {
-  return (
-    <div className="rounded-md border border-dashed border-border/70 px-3 py-4 text-xs text-muted-foreground">
-      {children}
-    </div>
-  )
+  return <p className="py-2 text-xs text-muted-foreground">{children}</p>
 }
 
 export function AccountCard({

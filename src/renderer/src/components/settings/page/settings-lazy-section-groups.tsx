@@ -17,6 +17,7 @@ type SettingsSectionGroupId =
   | 'interface-primary'
   | 'interface-secondary'
   | 'remote-security'
+  | 'system'
   | 'advanced'
   | 'project'
   | 'bots'
@@ -24,7 +25,6 @@ type SettingsSectionGroupId =
 const CAPABILITY_SECTIONS = new Set([
   'agents',
   'mcp-servers',
-  'accounts',
   'orchestration',
   'linear',
   'computer-use',
@@ -32,11 +32,9 @@ const CAPABILITY_SECTIONS = new Set([
 ])
 
 const SETUP_WORKFLOW_SECTIONS = new Set([
-  'updates',
   'setup-guide',
   'general',
   'integrations',
-  'automations',
   'artifacts',
   'share-skills',
   'shared-links',
@@ -48,20 +46,18 @@ const INTERFACE_PRIMARY_SECTIONS = new Set([
   'terminal',
   'quick-commands',
   'browser',
-  'mobile-emulator',
-  'floating-workspace'
+  'mobile-emulator'
 ])
 
 const INTERFACE_SECONDARY_SECTIONS = new Set([
   'appearance',
   'chat',
-  'input',
   'notifications',
   'shortcuts',
   'stats'
 ])
 
-const REMOTE_SECURITY_SECTIONS = new Set(['servers', 'developer-permissions', 'privacy'])
+const REMOTE_SECURITY_SECTIONS = new Set(['servers', 'developer-permissions'])
 
 const LazyCapabilityGroup = lazyWithPreload(() =>
   import('./settings-capability-section-renderers').then((m) => ({
@@ -70,7 +66,6 @@ const LazyCapabilityGroup = lazyWithPreload(() =>
         <>
           {m.renderAgentsSettingsSection(context, t)}
           {m.renderMcpServersSettingsSection(context, t)}
-          {m.renderAccountsSettingsSection(context, t)}
           {m.renderOrchestrationSettingsSection(context, t)}
           {m.renderLinearSettingsSection(context, t)}
           {m.renderDesktopCapabilitySettingsSections(context, t)}
@@ -85,12 +80,10 @@ const LazySetupWorkflowGroup = lazyWithPreload(() =>
     default: function SetupWorkflowSettingsGroup({ context, t }: SectionGroupProps) {
       return (
         <>
-          {m.renderUpdatesSettingsSection(context, t)}
           {m.renderSetupGuideSettingsSection(context, t)}
           {m.renderGeneralSettingsSection(context, t)}
           {m.renderWorkspaceCleanupSettingsSection(context, t)}
           {m.renderIntegrationsSettingsSection(context, t)}
-          {m.renderAutomationsSettingsSection(context, t)}
           {m.renderArtifactsSettingsSection(context, t)}
           {m.renderShareSkillsSettingsSection(context, t)}
           {m.renderSharedLinksSettingsSection(context, t)}
@@ -118,7 +111,6 @@ const LazyInterfacePrimaryGroup = lazyWithPreload(() =>
           {m.renderQuickCommandsSettingsSection(context, t)}
           {m.renderBrowserSettingsSection(context, t)}
           {m.renderMobileEmulatorSettingsSection(context, t)}
-          {m.renderFloatingWorkspaceSettingsSection(context, t)}
         </>
       )
     }
@@ -132,7 +124,6 @@ const LazyInterfaceSecondaryGroup = lazyWithPreload(() =>
         <>
           {m.renderAppearanceSettingsSection(context, t)}
           {m.renderChatSettingsSection(context)}
-          {m.renderInputSettingsSection(context, t)}
           {m.renderNotificationsSettingsSection(context, t)}
           {m.renderShortcutsSettingsSection(context, t)}
           {m.renderStatsSettingsSection(context, t)}
@@ -149,9 +140,16 @@ const LazyRemoteSecurityGroup = lazyWithPreload(() =>
         <>
           {m.renderServersSettingsSection(context, t)}
           {m.renderDeveloperPermissionsSettingsSection(context, t)}
-          {m.renderPrivacySettingsSection(context, t)}
         </>
       )
+    }
+  }))
+)
+
+const LazySystemGroup = lazyWithPreload(() =>
+  import('./settings-system-section-renderer').then((m) => ({
+    default: function SystemSettingsGroup({ context, t }: SectionGroupProps) {
+      return m.renderSystemSettingsSection(context, t)
     }
   }))
 )
@@ -195,6 +193,7 @@ const GROUP_ORDER: readonly SettingsSectionGroupId[] = [
   'interface-primary',
   'interface-secondary',
   'remote-security',
+  'system',
   'advanced',
   'project'
 ]
@@ -206,6 +205,7 @@ const GROUP_COMPONENTS: Record<SettingsSectionGroupId, typeof LazyCapabilityGrou
   'interface-primary': LazyInterfacePrimaryGroup,
   'interface-secondary': LazyInterfaceSecondaryGroup,
   'remote-security': LazyRemoteSecurityGroup,
+  system: LazySystemGroup,
   advanced: LazyAdvancedGroup,
   project: LazyProjectGroup,
   bots: LazyBotsGroup
@@ -218,8 +218,8 @@ export function resolveSettingsSectionGroup(sectionId: string): SettingsSectionG
   if (SETUP_WORKFLOW_SECTIONS.has(sectionId)) {
     return 'setup-workflow'
   }
-  if (sectionId === 'git') {
-    return 'git'
+  if (sectionId === 'git' || sectionId === 'system') {
+    return sectionId
   }
   if (INTERFACE_PRIMARY_SECTIONS.has(sectionId)) {
     return 'interface-primary'

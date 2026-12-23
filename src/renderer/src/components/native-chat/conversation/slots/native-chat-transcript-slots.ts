@@ -7,10 +7,7 @@ import { nativeChatActingTurnKeys } from '../../../../../../shared/native-chat/t
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { nativeChatTurnBarRows } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-grouping'
-import {
-  nativeChatTurnFold,
-  nativeChatTurnFoldRow
-} from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { nativeChatTurnFold } from '../../../../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
 import { nativeChatRowRendersContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
@@ -42,6 +39,10 @@ import {
 import { chargeNativeChatResponseControls } from './native-chat-response-controls-height'
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
 import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
+import {
+  hidesNativeChatReasoningRow,
+  nativeChatTranscriptFoldRows
+} from './native-chat-transcript-fold-rows'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
 import { drawsNativeChatToolFlowCards } from '../../tools/flow/native-chat-tool-flow-mode'
@@ -129,9 +130,7 @@ export function buildNativeChatTranscript(
       nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
   )
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
-  const foldRows = messages.map((message, index) =>
-    nativeChatTurnFoldRow(message, turnKeys[index], receipts.get(message.id), input.botAnswers)
-  )
+  const foldRows = nativeChatTranscriptFoldRows(input, messages)
   const { foldedRows, foldableTurnKeys } = nativeChatTurnFold({
     rows: foldRows,
     settledTurnKeys: expandedFlow ? NO_SETTLED_TURNS : settledTurnKeys,
@@ -191,7 +190,8 @@ export function buildNativeChatTranscript(
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
-        message.id !== liveReasoningId)
+        message.id !== liveReasoningId &&
+        !hidesNativeChatReasoningRow(input, message))
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
         kind: 'message',

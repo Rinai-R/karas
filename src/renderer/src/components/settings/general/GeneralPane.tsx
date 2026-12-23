@@ -3,7 +3,6 @@ import { AppWindow, Folder, GitFork } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { CliSection } from '../cli/install/CliSection'
 import { GeneralEditorSettingsSection } from '../editor/GeneralEditorSettingsSection'
 import { GeneralAutoSaveSetting } from '../editor/GeneralAutoSaveSetting'
 import {
@@ -14,7 +13,6 @@ import { useWorkspaceDirSetting } from './RemoteWorkspaceDirectorySetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import {
-  getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry
 } from './general-search'
@@ -271,15 +269,6 @@ function GeneralRootSettings({
         </SettingsGroup>
       ) : null}
       <GeneralConfirmationsSection settings={settings} updateSettings={updateSettings} />
-      {matchesSettingsSearch(query, getGeneralCliSearchEntries()) ? (
-        <CliSection
-          currentPlatform={getDesktopPlatformFromUserAgent(navigator.userAgent)}
-          settings={settings}
-          wslSupportedPlatform={wslSupportedPlatform}
-          wslAvailable={wslAvailable}
-          wslCapabilitiesLoading={wslCapabilitiesLoading}
-        />
-      ) : null}
     </>
   )
 }

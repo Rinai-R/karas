@@ -43,6 +43,8 @@ export type NativeChatTranscriptSlotsInput = {
   leavingTurnKeys?: ReadonlySet<string>
   /** The open reasoning block the live activity line discloses: its row takes no slot meanwhile. */
   liveReasoningId?: string | null
+  /** The reader hides reasoning: its rows take no slot and add nothing to fold. */
+  hidesReasoning?: boolean
   /** Agent rows here are a bot's answers, whose quiet marker never draws. */
   botAnswers?: boolean
   /** A bot's own chat: item bookkeeping leaves it, asks draw as Needs you cards, and background

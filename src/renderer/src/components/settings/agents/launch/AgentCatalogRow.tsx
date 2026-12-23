@@ -70,6 +70,10 @@ export type AgentCatalogRowProps = {
   opensAs?: AgentOpensAs
   /** Leaves room for the Chat | CLI choice on rows without it, so columns line up. */
   reserveOpensAsSlot?: boolean
+  /** True when the agent opens in Chat UI (configured on Chat & Agents) so command notes stay accurate. */
+  opensInChat?: boolean
+  /** True when a chat program is usable even without a detected CLI on PATH. */
+  availableWithoutCli?: boolean
   /** The downloaded chat program's install and sign-in, shown in the row's details. */
   chatRuntime?: React.ReactNode
   /** Update for the user's own CLI, shown while a newer release is out. */
@@ -107,6 +111,8 @@ export function AgentCatalogRow({
   launchArgs = argsOverride,
   opensAs,
   reserveOpensAsSlot = false,
+  opensInChat = false,
+  availableWithoutCli = false,
   chatRuntime,
   cliUpdate,
   expanded: cmdOpen,
@@ -118,7 +124,7 @@ export function AgentCatalogRow({
     useAgentCatalogRowExpansion(cmdOpen, setCmdOpen)
   const panelId = useId()
   const chatCommand =
-    opensAs?.value === 'chat' ? acpChatCommandIgnoringTerminal(agentId) : undefined
+    opensAs?.value === 'chat' || opensInChat ? acpChatCommandIgnoringTerminal(agentId) : undefined
   const command = chatCommand ?? [cmdOverride || defaultCmd, launchArgs].filter(Boolean).join(' ')
   const chatCommandNote = chatCommand
     ? t(
@@ -133,7 +139,7 @@ export function AgentCatalogRow({
       data-agent-opens-as={opensAs ? '' : undefined}
       className={cn(
         '@container/agent-row py-3',
-        !isDetected && !opensAs?.cliMissing && 'opacity-70'
+        !isDetected && !opensAs?.cliMissing && !availableWithoutCli && 'opacity-70'
       )}
     >
       {/* Clicking the row's empty space expands it; its controls and the name button handle their own clicks. */}

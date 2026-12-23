@@ -1,5 +1,6 @@
 import type { MatchRange } from '../../../../../shared/palette-match/normalized-text'
 import type { SettingsNavSection } from './settings-navigation-types'
+import { isSettingsPage } from './settings-pages'
 import {
   foldSettingsSearchText,
   getSettingsSectionSearchEntries,
@@ -77,17 +78,23 @@ export type SettingsSearchResult = {
 }
 
 export function buildSettingsSearchResults(
-  sections: readonly SettingsNavSection[],
-  resolveAnchorId: (section: SettingsNavSection, entry: SettingsSearchEntry) => string | undefined
+  sections: readonly SettingsNavSection[]
 ): SettingsSearchResult[] {
   const results: SettingsSearchResult[] = []
-  for (const section of sections) {
+  const pages = sections.filter((section) => isSettingsPage(section.id))
+  const pageTitles = new Set<string>()
+  // Pages go first so they win ties; a pane under one never repeats a row the page shows.
+  for (const section of [...pages, ...sections.filter((section) => !isSettingsPage(section.id))]) {
+    const isPage = isSettingsPage(section.id)
     const seenTitles = new Set<string>()
     getSettingsSectionSearchEntries(section).forEach((entry, index) => {
-      if (seenTitles.has(entry.title)) {
+      if (seenTitles.has(entry.title) || (!isPage && pageTitles.has(entry.title))) {
         return
       }
       seenTitles.add(entry.title)
+      if (isPage) {
+        pageTitles.add(entry.title)
+      }
       const isPane = index === 0
       results.push({
         key: `${section.id}\u0000${entry.title}`,
@@ -96,9 +103,7 @@ export function buildSettingsSearchResults(
         isPane,
         targetId: isPane
           ? section.id
-          : (entry.targetSectionId ??
-            resolveAnchorId(section, entry) ??
-            getSettingsTitleTargetId(entry.title))
+          : (entry.targetSectionId ?? getSettingsTitleTargetId(entry.title))
       })
     })
   }

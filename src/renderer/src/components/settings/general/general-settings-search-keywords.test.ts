@@ -13,7 +13,7 @@ import {
   isZcodeCliSetupVisible
 } from '../agents/launch/zcode-cli-setup-search'
 import { getFloatingWorkspaceSearchEntries } from '../floating-workspaces/floating-workspace-search'
-import { getInputPaneSearchEntries } from '../input/input-search'
+import { getPrimarySelectionPasteSearchEntries } from '../input/input-search'
 import { buildSettingsNavigationMetadata } from '../navigation/useSettingsNavigationMetadata'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
@@ -59,25 +59,19 @@ describe('Remaining settings search keywords and gates across locales', () => {
     }
     const sections = buildSettingsNavigationMetadata(desktop)
     const ids = sections.map((section) => section.id)
-    expect(new Set(sections.map((section) => section.group))).toEqual(
-      new Set(['interface', 'conversation', 'capabilities', 'bots', 'advanced'])
-    )
     expect(ids).not.toContain('tasks')
     expect(ids).not.toContain('ssh')
     expect(ids).not.toContain('mobile')
-    expect(sections.find((section) => section.id === 'updates')?.group).toBe('advanced')
     expect(ids).toEqual(
       expect.arrayContaining([
         'general',
         'appearance',
         'chat',
-        'input',
         'notifications',
         'shortcuts',
         'stats',
         'agents',
         'mcp-servers',
-        'accounts',
         'orchestration',
         'linear',
         'computer-use',
@@ -90,7 +84,6 @@ describe('Remaining settings search keywords and gates across locales', () => {
         'bot-b',
         'bot-c',
         'bot-d',
-        'automations',
         'artifacts',
         'share-skills',
         'shared-links',
@@ -100,10 +93,9 @@ describe('Remaining settings search keywords and gates across locales', () => {
         'quick-commands',
         'browser',
         'mobile-emulator',
-        'floating-workspace',
         'servers',
         'developer-permissions',
-        'privacy',
+        'system',
         'advanced',
         'dev',
         'experimental',
@@ -150,7 +142,9 @@ describe('Remaining settings search keywords and gates across locales', () => {
     )
     expect(matchesSettingsSearch('Versionshinweise', [getCheckForUpdatesSearchEntry()])).toBe(true)
 
-    expect(matchesSettingsSearch('Zwischenablage', getInputPaneSearchEntries())).toBe(true)
+    expect(matchesSettingsSearch('Zwischenablage', getPrimarySelectionPasteSearchEntries())).toBe(
+      true
+    )
     expect(matchesSettingsSearch('Proxy', getAdvancedNetworkSearchEntries())).toBe(true)
     expect(matchesSettingsSearch('Dauer', [getAgentCacheTimerDurationSearchEntry()])).toBe(true)
     expect(matchesSettingsSearch('Anmeldung', [getZcodeCliSetupSearchEntry()])).toBe(true)
@@ -202,18 +196,18 @@ describe('Remaining settings search keywords and gates across locales', () => {
 
     // Automatic updates: desktop only
     expect(
-      matchesSettingsSearch('Verhalten', getSectionEntries('updates', { isWebClient: false }))
+      matchesSettingsSearch('Verhalten', getSectionEntries('system', { isWebClient: false }))
     ).toBe(true)
     expect(
-      matchesSettingsSearch('Verhalten', getSectionEntries('updates', { isWebClient: true }))
+      matchesSettingsSearch('Verhalten', getSectionEntries('system', { isWebClient: true }))
     ).toBe(false)
 
     // Update delay: gated by showUpdateDelay
     expect(
-      matchesSettingsSearch('Lieferkette', getSectionEntries('updates', { showUpdateDelay: true }))
+      matchesSettingsSearch('Lieferkette', getSectionEntries('system', { showUpdateDelay: true }))
     ).toBe(true)
     expect(
-      matchesSettingsSearch('Lieferkette', getSectionEntries('updates', { showUpdateDelay: false }))
+      matchesSettingsSearch('Lieferkette', getSectionEntries('system', { showUpdateDelay: false }))
     ).toBe(false)
     expect(
       matchesSettingsSearch(
@@ -226,13 +220,13 @@ describe('Remaining settings search keywords and gates across locales', () => {
     expect(
       matchesSettingsSearch(
         'Alle aktualisieren',
-        getSectionEntries('updates', { showRemoteServerUpdates: true })
+        getSectionEntries('system', { showRemoteServerUpdates: true })
       )
     ).toBe(true)
     expect(
       matchesSettingsSearch(
         'Alle aktualisieren',
-        getSectionEntries('updates', { showRemoteServerUpdates: false })
+        getSectionEntries('system', { showRemoteServerUpdates: false })
       )
     ).toBe(false)
 
@@ -257,19 +251,19 @@ describe('Remaining settings search keywords and gates across locales', () => {
     expect(
       matchesSettingsSearch(
         'GLM mit ZCode verwenden',
-        getSectionEntries('accounts', { isWebClient: false })
+        getSectionEntries('system', { isWebClient: false })
       )
     ).toBe(true)
     expect(
       matchesSettingsSearch(
         'GLM mit ZCode verwenden',
-        getSectionEntries('accounts', { isWebClient: true })
+        getSectionEntries('system', { isWebClient: true })
       )
     ).toBe(false)
     expect(
       matchesSettingsSearch(
         'GLM mit ZCode verwenden',
-        getSectionEntries('accounts', { isWebClient: false, showZcodeCliSetup: false })
+        getSectionEntries('system', { isWebClient: false, showZcodeCliSetup: false })
       )
     ).toBe(false)
     expect(
@@ -283,7 +277,7 @@ describe('Remaining settings search keywords and gates across locales', () => {
     expect(
       matchesSettingsSearch(
         'browser',
-        getSectionEntries('floating-workspace', {
+        getSectionEntries('appearance', {
           floatingWorkspaceInSettings: true,
           isWebClient: false
         })
@@ -292,7 +286,7 @@ describe('Remaining settings search keywords and gates across locales', () => {
     expect(
       matchesSettingsSearch(
         'browser',
-        getSectionEntries('floating-workspace', {
+        getSectionEntries('appearance', {
           floatingWorkspaceInSettings: true,
           isWebClient: true
         })
@@ -428,7 +422,7 @@ describe('Remaining settings search keywords and gates across locales', () => {
           defaultHost: localHost,
           runtimeEnvironments
         })
-      }).find((section) => section.id === 'accounts')?.searchEntries ?? []
+      }).find((section) => section.id === 'system')?.searchEntries ?? []
     expect(matchesSettingsSearch('GLM mit ZCode verwenden', wslAccountsEntries)).toBe(true)
 
     const defaultRemoteAccountsEntries =
@@ -442,7 +436,7 @@ describe('Remaining settings search keywords and gates across locales', () => {
           defaultHost: remoteHost,
           runtimeEnvironments
         })
-      }).find((section) => section.id === 'accounts')?.searchEntries ?? []
+      }).find((section) => section.id === 'system')?.searchEntries ?? []
     expect(matchesSettingsSearch('GLM mit ZCode verwenden', defaultRemoteAccountsEntries)).toBe(
       false
     )

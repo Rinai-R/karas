@@ -1,3 +1,4 @@
+import { GENERAL_SETTING_ANCHORS } from '@/components/settings/general/general-setting-anchors'
 import React, { useCallback, useState } from 'react'
 import {
   AlertTriangle,
@@ -74,7 +75,11 @@ function openManageHost(row: HostHeaderRow): void {
   } else if (row.kind === 'ssh') {
     state.openSettingsTarget({ pane: 'ssh', repoId: null, sectionId: 'ssh' })
   } else {
-    state.openSettingsTarget({ pane: 'general', repoId: null })
+    state.openSettingsTarget({
+      pane: 'general',
+      repoId: null,
+      sectionId: GENERAL_SETTING_ANCHORS.folder
+    })
   }
   state.openSettingsPage()
 }

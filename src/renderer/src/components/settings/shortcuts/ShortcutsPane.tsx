@@ -3,20 +3,21 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import React, { useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { KeybindingsFileActions } from './KeybindingsFileActions'
-import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
-import { ShortcutFilterRail } from './ShortcutFilterRail'
-import type { ShortcutFilter } from './ShortcutFilterRail'
-import { ShortcutRowsList } from './ShortcutRowsList'
+import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { getShortcutSearchEntry, ShortcutFilterRail } from './ShortcutFilterRail'
+import type { ShortcutFilter, ShortcutRowModel } from './ShortcutFilterRail'
+import { ShortcutRows, ShortcutRowsList, type ShortcutRowsEditor } from './ShortcutRowsList'
 import { ShortcutTerminalPolicyControl } from './ShortcutTerminalPolicyControl'
 import { getTerminalShortcutPolicySearchEntry } from './shortcuts-search'
-import { matchesSettingsSearch } from '../search/settings-search'
-import { clearRecordingActionForShortcutMutation } from './shortcut-recording-state'
+import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
 import { adjustRecordingIndexAfterRemove, removeBindingAt } from './shortcut-binding-list-mutations'
 import { useTranslate } from '@/i18n/use-translate'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { buildShortcutRowVisibility } from './shortcut-row-visibility'
 import { KeybindingFileDiagnostics } from './KeybindingFileDiagnostics'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import { COMMON_SHORTCUT_GROUPS, getCommonShortcutLabel } from './common-shortcuts'
 import { useKeybindingActionEditor } from './use-keybinding-action-editor'
 import { useShortcutRecorderFocus } from './use-shortcut-recorder-focus'
 import type {
@@ -27,6 +28,18 @@ import type {
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_COMMON_OVERRIDES: KeybindingOverrides = {}
+const COMMON_ACTION_IDS: ReadonlySet<KeybindingActionId> = new Set(
+  COMMON_SHORTCUT_GROUPS.flatMap((group) => group.actionIds)
+)
+
+/** A common action has a row in both lists, so a recording names the list it was started from. */
+type ShortcutListId = 'common' | 'all'
+
+type ShortcutRecording = {
+  list: ShortcutListId
+  actionId: KeybindingActionId
+  bindingIndex: number
+}
 
 export function ShortcutsPane(): React.JSX.Element {
   const t = useTranslate()
@@ -62,20 +75,28 @@ export function ShortcutsPane(): React.JSX.Element {
     'settings',
     (settings) => settings?.experimentalAgentDashboardPopout === true
   )
-  const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
-  const [recordingBindingIndex, setRecordingBindingIndex] = useState<number | null>(null)
+  const [recording, setRecording] = useState<ShortcutRecording | null>(null)
   const [disableMemory, setDisableMemory] = useState<Partial<Record<KeybindingActionId, string[]>>>(
     {}
   )
   const [shortcutQuery, setShortcutQuery] = useState('')
   const [shortcutFilter, setShortcutFilter] = useState<ShortcutFilter>('all')
+  const [seenSearchQuery, setSeenSearchQuery] = useState(searchQuery)
   const shortcutSearchRef = useRef<HTMLInputElement>(null)
+  const searching = normalizeSettingsSearchQuery(searchQuery) !== ''
 
-  if (!agentDashboardEnabled && recordingActionId === 'dashboard.toggle') {
-    setRecordingActionId(null)
-    setRecordingBindingIndex(null)
+  // A settings search must reach every row, so it drops the list's own filters.
+  if (searchQuery !== seenSearchQuery) {
+    setSeenSearchQuery(searchQuery)
+    if (searching) {
+      setShortcutQuery('')
+      setShortcutFilter('all')
+    }
   }
-  useShortcutRecorderFocus(recordingActionId !== null)
+  if (!agentDashboardEnabled && recording?.actionId === 'dashboard.toggle') {
+    setRecording(null)
+  }
+  useShortcutRecorderFocus(recording !== null)
 
   const { groups, conflictByAction } = catalog
   const commonOverrides = keybindingSnapshot?.commonOverrides ?? EMPTY_COMMON_OVERRIDES
@@ -114,16 +135,6 @@ export function ShortcutsPane(): React.JSX.Element {
       terminalShortcutPolicy
     ]
   )
-
-  const captureBinding = async (
-    actionId: KeybindingActionId,
-    input: KeybindingInput
-  ): Promise<void> => {
-    if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
-      setRecordingActionId(null)
-      setRecordingBindingIndex(null)
-    }
-  }
 
   const removeBinding = async (actionId: KeybindingActionId, index: number): Promise<void> => {
     setErrors((prev) => ({ ...prev, [actionId]: undefined }))
@@ -166,53 +177,117 @@ export function ShortcutsPane(): React.JSX.Element {
     }
   }
 
-  const clearRecordingForAction = (actionId: KeybindingActionId): void => {
-    if (recordingActionId === actionId) {
-      setRecordingBindingIndex(null)
-    }
-    setRecordingActionId((current) => clearRecordingActionForShortcutMutation(current, actionId))
+  const clearRecordingForAction = (actionId: KeybindingActionId): void =>
+    setRecording((current) => (current?.actionId === actionId ? null : current))
+
+  const startRecording = (
+    list: ShortcutListId,
+    actionId: KeybindingActionId,
+    bindingIndex: number
+  ): void => {
+    setRecording({ list, actionId, bindingIndex })
+    // Click-away keeps a row's error; drop every stale one once any new recording starts.
+    setErrors({})
   }
 
-  const showPolicy = matchesSettingsSearch(searchQuery, getTerminalShortcutPolicySearchEntry())
+  const captureBinding = async (
+    actionId: KeybindingActionId,
+    input: KeybindingInput
+  ): Promise<void> => {
+    if (await captureBindingAt(actionId, input, recording?.bindingIndex ?? null)) {
+      setRecording(null)
+    }
+  }
+
+  const editorFor = (list: ShortcutListId): ShortcutRowsEditor => ({
+    platform,
+    errors,
+    disableMemory,
+    recordingActionId: recording?.list === list ? recording.actionId : null,
+    recordingBindingIndex: recording?.list === list ? recording.bindingIndex : null,
+    onStartRecordingAt: (actionId, index) => startRecording(list, actionId, index),
+    onAppendBinding: (actionId) =>
+      startRecording(list, actionId, effectiveBindingsForAction(actionId).length),
+    onCancelRecording: () => setRecording(null),
+    onCapture: (actionId, input) => void captureBinding(actionId, input),
+    onClearError: clearError,
+    onRemoveBindingAt: (actionId, index) => {
+      // Adjust pending capture after removal shifts slots, or clear it if its row was removed.
+      if (recording?.actionId === actionId) {
+        const bindingIndex = adjustRecordingIndexAfterRemove(recording.bindingIndex, index)
+        setRecording(bindingIndex === null ? null : { ...recording, bindingIndex })
+      }
+      void removeBinding(actionId, index)
+    },
+    onResetAction: (actionId, button) => {
+      clearRecordingForAction(actionId)
+      void resetBinding(actionId, button)
+    },
+    onDisableAction: (actionId) => {
+      const current = effectiveBindingsForAction(actionId)
+      setDisableMemory((memory) => ({ ...memory, [actionId]: current }))
+      clearRecordingForAction(actionId)
+      void disableBinding(actionId)
+    },
+    onEnableAction: (actionId) => {
+      const remembered = disableMemory[actionId]
+      if (remembered && remembered.length > 0) {
+        void saveBindings(actionId, remembered)
+      }
+    }
+  })
+
+  const policyEntry = getTerminalShortcutPolicySearchEntry()
+  const policyMatches = matchesSettingsSearch(searchQuery, policyEntry)
+  const matchedRows = searching
+    ? shortcutRows.filter((row) => matchesSettingsSearch(searchQuery, getShortcutSearchEntry(row)))
+    : shortcutRows
+  // A query that only names the page matches no row; keep the page as it is then.
+  const commonRowPool = matchedRows.length > 0 || policyMatches ? matchedRows : shortcutRows
+  const forceOpenAll =
+    searching && (policyMatches || matchedRows.some((row) => !COMMON_ACTION_IDS.has(row.item.id)))
 
   return (
-    <div className="@container/shortcuts flex h-full min-h-0 flex-col gap-6 overflow-hidden">
-      <section className="flex min-h-0 flex-1 flex-col space-y-3 @max-[720px]/shortcuts:overflow-y-auto @max-[720px]/shortcuts:scrollbar-sleek">
-        {showPolicy ? (
-          <SettingsGroup>
+    <>
+      <KeybindingFileDiagnostics diagnostics={keybindingSnapshot?.diagnostics ?? []} />
+
+      {COMMON_SHORTCUT_GROUPS.map((group) => {
+        const rows = group.actionIds
+          .map((actionId) => commonRowPool.find((row) => row.item.id === actionId))
+          .filter((row): row is ShortcutRowModel => row !== undefined)
+        return rows.length > 0 ? (
+          <SettingsGroup key={group.id} title={group.title()}>
+            <ShortcutRows rows={rows} labelFor={getCommonShortcutLabel} {...editorFor('common')} />
+          </SettingsGroup>
+        ) : null
+      })}
+
+      <SettingsGroup>
+        <SettingsGroupDisclosure
+          label={t('settings.pages.shortcuts.all', 'All shortcuts')}
+          forceOpen={forceOpenAll}
+          flush
+        >
+          {policyMatches ? (
             <ShortcutTerminalPolicyControl
               terminalShortcutPolicy={terminalShortcutPolicy}
-              keywords={getTerminalShortcutPolicySearchEntry().keywords}
+              keywords={policyEntry.keywords}
               updateSettings={updateSettings}
             />
-          </SettingsGroup>
-        ) : null}
-
-        <SettingsSubsectionHeader
-          title={t('auto.components.settings.ShortcutsPane.9a3a3ca03d', 'Keyboard shortcuts')}
-          description={
-            <>
-              {t(
-                'auto.components.settings.ShortcutsPane.38e86e206a',
-                'Customize shortcuts visually or edit'
-              )}{' '}
-              <span className="font-mono text-[11px]">
+          ) : null}
+          <SettingsRow
+            label={t('settings.pages.shortcuts.file', 'Keybindings file')}
+            description={
+              <span className="break-all font-mono text-xs">
                 {keybindingSnapshot?.path ??
                   t(
                     'auto.components.settings.ShortcutsPane.d8c988dab4',
                     '~/.karas/keybindings.json'
                   )}
-              </span>{' '}
-              {t('auto.components.settings.ShortcutsPane.4b7ae34062', 'directly.')}
-            </>
-          }
-          action={<KeybindingsFileActions />}
-        />
-
-        <KeybindingFileDiagnostics diagnostics={keybindingSnapshot?.diagnostics ?? []} />
-
-        {/* Scroll filters and bindings together when stacked so short windows cannot hide the list. */}
-        <div className="grid shrink-0 grid-cols-1 gap-6 @min-[720px]/shortcuts:min-h-0 @min-[720px]/shortcuts:flex-1 @min-[720px]/shortcuts:grid-cols-[16rem_minmax(0,1fr)]">
+              </span>
+            }
+            control={<KeybindingsFileActions />}
+          />
           <ShortcutFilterRail
             searchInputRef={shortcutSearchRef}
             query={shortcutQuery}
@@ -223,64 +298,9 @@ export function ShortcutsPane(): React.JSX.Element {
             visibleCount={visibleShortcutCount}
             totalCount={shortcutRows.length}
           />
-
-          <ShortcutRowsList
-            // Hide overflow-x to avoid a phantom horizontal scrollbar from overflow-y-auto.
-            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
-            groups={visibleShortcutGroups}
-            platform={platform}
-            errors={errors}
-            disableMemory={disableMemory}
-            recordingActionId={recordingActionId}
-            recordingBindingIndex={recordingBindingIndex}
-            onStartRecordingAt={(actionId, index) => {
-              setRecordingActionId(actionId)
-              setRecordingBindingIndex(index)
-              // Click-away keeps a row's error; drop every stale one once any new recording starts.
-              setErrors({})
-            }}
-            onAppendBinding={(actionId) => {
-              const current = effectiveBindingsForAction(actionId)
-              setRecordingActionId(actionId)
-              setRecordingBindingIndex(current.length)
-              setErrors({})
-            }}
-            onCancelRecording={() => {
-              setRecordingActionId(null)
-              setRecordingBindingIndex(null)
-            }}
-            onCapture={(actionId, input) => void captureBinding(actionId, input)}
-            onClearError={clearError}
-            onRemoveBindingAt={(actionId, index) => {
-              // Adjust pending capture after removal shifts slots, or clear it if its row was removed.
-              if (recordingActionId === actionId) {
-                const nextIndex = adjustRecordingIndexAfterRemove(recordingBindingIndex, index)
-                setRecordingBindingIndex(nextIndex)
-                if (nextIndex === null) {
-                  setRecordingActionId(null)
-                }
-              }
-              void removeBinding(actionId, index)
-            }}
-            onResetAction={(actionId, button) => {
-              clearRecordingForAction(actionId)
-              void resetBinding(actionId, button)
-            }}
-            onDisableAction={(actionId) => {
-              const current = effectiveBindingsForAction(actionId)
-              setDisableMemory((memory) => ({ ...memory, [actionId]: current }))
-              clearRecordingForAction(actionId)
-              void disableBinding(actionId)
-            }}
-            onEnableAction={(actionId) => {
-              const remembered = disableMemory[actionId]
-              if (remembered && remembered.length > 0) {
-                void saveBindings(actionId, remembered)
-              }
-            }}
-          />
-        </div>
-      </section>
-    </div>
+          <ShortcutRowsList groups={visibleShortcutGroups} {...editorFor('all')} />
+        </SettingsGroupDisclosure>
+      </SettingsGroup>
+    </>
   )
 }

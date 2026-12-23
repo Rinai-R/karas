@@ -341,12 +341,9 @@ export function MobilePane(): React.JSX.Element {
 
   return (
     <>
-      {/* empty:hidden drops the row (and its rule) when the field renders nothing on web clients. */}
-      <div data-settings-row="" className="py-4 empty:hidden">
-        <MachineNameField id="mobile-machine-name" />
-      </div>
+      <MachineNameField id="mobile-machine-name" row />
 
-      <div id={MOBILE_SETTING_ANCHORS.pairing} data-settings-row="" className="space-y-6 py-4">
+      <div id={MOBILE_SETTING_ANCHORS.pairing} className="[&>:not(section,.sr-only)]:mb-4">
         <MobilePairingSetupSection
           connectionMode={connectionMode}
           canGenerate={canGenerate}
@@ -415,7 +412,7 @@ export function MobilePane(): React.JSX.Element {
         <WslHostsSignedOutMobileNotice visible={signedIn && connectionMode === 'automatic'} />
       </div>
 
-      <div id={MOBILE_SETTING_ANCHORS.devices} data-settings-row="" className="py-4">
+      <div id={MOBILE_SETTING_ANCHORS.devices}>
         <MobilePairedDevicesSection
           devices={devices}
           hasQrCode={qrDataUrl != null}
@@ -423,12 +420,10 @@ export function MobilePane(): React.JSX.Element {
         />
       </div>
 
-      <div data-settings-row="" className="py-4">
-        <MobileAutoRestoreFitSection
-          autoRestoreFitMs={autoRestoreFitMs}
-          onAutoRestoreFitChange={(ms) => void updateSettings({ mobileAutoRestoreFitMs: ms })}
-        />
-      </div>
+      <MobileAutoRestoreFitSection
+        autoRestoreFitMs={autoRestoreFitMs}
+        onAutoRestoreFitChange={(ms) => void updateSettings({ mobileAutoRestoreFitMs: ms })}
+      />
     </>
   )
 }

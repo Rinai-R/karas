@@ -50,30 +50,57 @@ export const mobileOnboardingStylesSheet = themedStyleSheet((colors) => ({
   // Allow landscape/accessibility scrolling because Back and swipe-to-skip are disabled.
   pageContent: {
     flexGrow: 1,
-    paddingHorizontal: spacing.lg
+    paddingHorizontal: spacing.xl
   },
   content: {
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: spacing.lg,
-    paddingBottom: spacing.md
+    paddingBottom: spacing.xxl
   },
   notificationContent: {
     justifyContent: 'flex-start',
     paddingTop: spacing.xl
   },
-  iconSurface: {
-    width: 64,
-    height: 64,
-    borderRadius: radii.tile,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    marginBottom: spacing.xl
+  preview: {
+    width: '100%',
+    maxWidth: 350,
+    marginVertical: 'auto',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xxl
   },
+  sample: {
+    width: '72%',
+    minHeight: 132,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    borderRadius: 20,
+    boxShadow: '0px 12px 28px rgba(19, 26, 39, 0.12)'
+  },
+  console: { backgroundColor: colors.terminalBg, transform: [{ rotate: '-10deg' }] },
+  command: { ...type.code, color: colors.terminalText },
+  result: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  passed: { ...type.code, color: colors.terminalSuccess, flexShrink: 1 },
+  bubble: {
+    alignSelf: 'flex-end',
+    marginTop: -42,
+    backgroundColor: colors.composerSurface,
+    borderColor: colors.borderSubtle,
+    borderWidth: 1,
+    transform: [{ rotate: '7deg' }]
+  },
+  summary: { ...type.button, color: colors.textPrimary },
+  line: {
+    height: 6,
+    width: '85%',
+    borderRadius: radii.mark,
+    backgroundColor: colors.translucentFill
+  },
+  shortLine: { width: '60%' },
   title: {
     ...type.pageTitle,
+    fontSize: 23,
     maxWidth: 420,
     color: colors.textPrimary,
     textAlign: 'center'
@@ -91,7 +118,7 @@ export const mobileOnboardingStylesSheet = themedStyleSheet((colors) => ({
     maxWidth: 420,
     alignSelf: 'center',
     gap: spacing.sm,
-    paddingBottom: spacing.lg
+    paddingBottom: spacing.xl
   },
   error: {
     color: colors.statusRed,

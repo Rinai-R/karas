@@ -87,19 +87,21 @@ export function UpdateDownloadingContent({
             })}
       </p>
       {showReleaseNotes && releaseNotesUrl && (
-        <button
+        <Button
           type="button"
-          className="text-xs text-muted-foreground underline hover:text-foreground self-start"
+          size="toolbar"
+          variant="ghost-muted"
+          className="-ml-2 self-start"
           onClick={(event) => openAppHttpLink(releaseNotesUrl, { event })}
         >
           {release
             ? t('auto.components.UpdateCard.aad383aecc', 'Release notes')
             : t('auto.components.UpdateCard.44324ef542', 'Release notes')}
-        </button>
+        </Button>
       )}
-      <div className="flex flex-col gap-2 mt-1">
-        <Progress value={percent} className="h-1.5" />
-        <p className="text-xs text-muted-foreground">
+      <div className="flex items-center gap-3">
+        <Progress value={percent} className="h-1.5 min-w-12 flex-1" />
+        <p className="text-xs text-muted-foreground tabular-nums">
           {t('auto.components.UpdateCard.downloadingPercent', 'Downloading... {{percent}}%', {
             percent
           })}
@@ -170,7 +172,7 @@ export function UpdateReadyToInstallContent({
           )}
         </p>
       )}
-      <Button variant="default" size="sm" onClick={onRestart} className="w-full">
+      <Button size="sm" onClick={onRestart} className="self-end">
         {t('auto.components.UpdateCard.68b235d264', 'Restart to Update')}
       </Button>
     </div>

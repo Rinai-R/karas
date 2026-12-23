@@ -1,11 +1,10 @@
-import { Bot, MessageCircleQuestion, Siren } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
 import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useServerSettingValue, type HostSettingsReply } from '../host-scope/use-host-setting'
-import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 
 function readHostNotificationSettings(
   settings: HostSettingsReply
@@ -46,13 +45,13 @@ export function ServerNotificationsPane({
     )
   })
   const values = setting.state === 'ready' ? setting.value : null
-  const toggle = (key: keyof HostNotificationSettings): void => {
+  const change = (key: keyof HostNotificationSettings, checked: boolean): void => {
     if (values) {
-      void update({ hostNotifications: { [key]: !values[key] } })
+      void update({ hostNotifications: { [key]: checked } })
     }
   }
   return (
-    <SettingsGroup>
+    <SettingsGroup title={t('settings.pages.notifications.desktopGroup', 'Desktop notifications')}>
       {setting.state === 'error' && (
         <div
           role="alert"
@@ -70,8 +69,8 @@ export function ServerNotificationsPane({
           </Button>
         </div>
       )}
-      <NotificationSettingToggle
-        label={t('auto.components.settings.NotificationsPane.9c41a0d367', 'Enable notifications')}
+      <SettingsSwitchRow
+        label={t('settings.pages.notifications.enabled', 'Allow desktop notifications')}
         description={
           setting.state === 'unsupported'
             ? t(
@@ -87,40 +86,25 @@ export function ServerNotificationsPane({
         }
         checked={values?.enabled ?? false}
         disabled={!values}
-        onToggle={() => toggle('enabled')}
+        onChange={(checked) => change('enabled', checked)}
       />
-      <NotificationSettingToggle
-        icon={<Bot className="size-4" />}
-        label={t('auto.components.settings.NotificationsPane.0acae1066d', 'Agent task complete')}
-        description={t(
-          'auto.components.settings.NotificationsPane.55f901a59b',
-          'A coding agent finishes and becomes idle.'
-        )}
-        checked={values?.agentTaskComplete ?? false}
-        disabled={!values?.enabled}
-        onToggle={() => toggle('agentTaskComplete')}
-      />
-      <NotificationSettingToggle
-        icon={<MessageCircleQuestion className="size-4" />}
-        label={t('auto.components.settings.NotificationsPane.05f5c5ab50', 'Agent needs input')}
-        description={t(
-          'auto.components.settings.NotificationsPane.e1b1724793',
-          'A coding agent asks for permission or has a question.'
-        )}
+      <SettingsSwitchRow
+        label={t('settings.pages.notifications.agentNeedsInput', 'Agent needs input')}
         checked={values?.agentNeedsInput ?? false}
         disabled={!values?.enabled}
-        onToggle={() => toggle('agentNeedsInput')}
+        onChange={(checked) => change('agentNeedsInput', checked)}
       />
-      <NotificationSettingToggle
-        icon={<Siren className="size-4" />}
-        label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
-        description={t(
-          'auto.components.settings.NotificationsPane.b6fc369244',
-          'A background terminal emits a bell character.'
-        )}
+      <SettingsSwitchRow
+        label={t('settings.pages.notifications.agentTaskComplete', 'Agent finishes work')}
+        checked={values?.agentTaskComplete ?? false}
+        disabled={!values?.enabled}
+        onChange={(checked) => change('agentTaskComplete', checked)}
+      />
+      <SettingsSwitchRow
+        label={t('settings.pages.notifications.terminalBell', 'Terminal bell')}
         checked={values?.terminalBell ?? false}
         disabled={!values?.enabled}
-        onToggle={() => toggle('terminalBell')}
+        onChange={(checked) => change('terminalBell', checked)}
       />
     </SettingsGroup>
   )

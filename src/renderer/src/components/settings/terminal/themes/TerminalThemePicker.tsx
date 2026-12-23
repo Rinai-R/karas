@@ -9,7 +9,7 @@ import type { TerminalThemeOption } from '@/lib/terminal/appearance/terminal-the
 
 type ThemePickerProps = {
   label: string
-  description: string
+  description?: string
   selectedTheme: string
   themeOptions: TerminalThemeOption[]
   onSelectTheme: (theme: string) => void
@@ -95,6 +95,7 @@ export function ThemePicker({
       className="flex-wrap"
       control={
         <SettingsSearchableSelect
+          compact
           ariaLabel={label}
           value={selectedTheme}
           groups={groups}

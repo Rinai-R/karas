@@ -52,10 +52,6 @@
         "off": "チャット UI はオフです",
         "agents": "Agent ごとのデフォルト起動モード",
         "agentsDescription": "各 Agent をチャット UI と CLI のどちらで開くか選択します。",
-        "chatDescription": "新しい Agent はデフォルトでチャットモードで起動します。",
-        "cliDescription": "新しい Agent はデフォルトで CLI として起動します。",
-        "turnOn": "オンにする",
-        "turnOff": "オフにする",
         "toggle": "デフォルトでチャット UI を使用"
       },
       "permissionsAgentsLink": "設定 → Agent",
@@ -212,9 +208,6 @@
       },
       "chat": {
         "fontFamilyDescription": "メッセージ、アクティビティ、入力欄に使用するフォント。",
-        "inheritFont": "IDE と同じフォント",
-        "systemFont": "システムフォント",
-        "fontPreview": "この文章でチャットのフォントを確認できます。",
         "title": "チャット UI",
         "textSize": "テキストサイズ",
         "textSizeDescription": "メッセージ、ツールの動作、メッセージ入力欄。チャット内の {{increase}} / {{decrease}} でも変更できます。",
@@ -230,7 +223,6 @@
         "resetAppearance": "チャットの外観をリセット",
         "resetDescription": "上記の既定値に戻します。",
         "comfortable": "標準",
-        "wide": "広い",
         "full": "全幅",
         "pixels": "px",
         "reset": "リセット",
@@ -825,7 +817,6 @@
         }
       },
       "cli": {
-        "title": "コマンドライン",
         "otherTerminals": "他のターミナルでの {{command}}",
         "skillTitle": "Agent 用の Karas スキル",
         "description": "Karas 自身のターミナルではすでに使用できます。",
@@ -1216,7 +1207,6 @@
         }
       },
       "dockUnreadBadge": {
-        "label": "Dock アイコンの未読数",
         "description": "未読のアクティビティがあるワークスペースの数を Dock アイコンに表示します。デフォルトではオフです。",
         "search": {
           "dock": "ドック",
@@ -1287,11 +1277,9 @@
       "noSlackWorkspaces": "Slack ワークスペースはまだありません",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "ファイルを保存できませんでした",
-      "title": "Bots",
       "description": "名前、メモリー、オートメーションを持つ、あなたの AI チームメイトです。",
       "slackConnected": "接続済み",
       "enable": "ボットを有効にする",
-      "enableDescription": "サーバー上のボットも含め、このコンピュータにボットを表示します。このコンピュータ上のボットはメッセージの受信とオートメーションの実行ができるようになります。オフにすると非表示になりますが、フォルダー、メモリー、チャットはそのまま残ります。",
       "slackStatus": {
         "unknown": "確認できません",
         "notInstalled": "未インストール",
@@ -1555,7 +1543,6 @@
       "noDiscordBots": "Discord にボットはまだありません",
       "noTelegramBots": "Telegram にボットはまだありません",
       "noLarkBots": "Feishu / Lark にボットはまだありません",
-      "queueFollowUps": "ボットの作業中は追加メッセージをキューに入れる",
       "queueFollowUpsDescription": "オンにすると、ボットは作業を終えてから新しいメッセージを処理します。オフにすると、次のステップで処理します。Slack のメッセージには影響しません。",
       "askAgentSwitch": "ボットの Agent を切り替える前に確認する",
       "askAgentSwitchDescription": "ボットのホームチャットで Agent を切り替える前に確認します。この操作ではボットのデフォルト Agent も変更されます。"
@@ -1643,16 +1630,14 @@
     "navigation": {
       "browse": "設定を一覧表示",
       "skip": "設定内容に移動",
-      "accounts": {
-        "description": "Claude、Codex、Gemini、Antigravity、OpenCode Go、MiniMax、Grok のアカウント切り替えと使用量の設定（任意）。"
-      },
-      "updatesDescription": "Version, release channel and update preferences.",
-      "appearanceGroup": "一般と外観",
       "conversationGroup": "チャットとターミナル",
-      "agentsGroup": "Agent と機能",
-      "botsGroup": "ボットとトリガー",
-      "hostsGroup": "ホストと詳細設定",
-      "more": "その他のオプション"
+      "interfaceGroup": "外観と操作",
+      "collaborationGroup": "連携と接続",
+      "systemGroup": "システム",
+      "chatPage": "チャットとAgent",
+      "botsPage": "Bot とトリガー",
+      "systemPage": "アカウントとシステム",
+      "systemPageDescription": "AI アカウント、システムツール、アップデート、プライバシー。"
     },
     "mcpServers": {
       "custom": {
@@ -2064,7 +2049,6 @@
       }
     },
     "projects": {
-      "showCheckouts": "{{name}} のチェックアウトを表示",
       "scripts": "スクリプト",
       "overviewDescription": "プロジェクトを選択して、リポジトリ、シークレット、フック、ワークスペースのデフォルトを設定します。"
     },
@@ -2326,6 +2310,168 @@
         "readConfigFallback": "設定を読み取れませんでした",
         "readFailed": "設定を読み取れませんでした: {{message}}",
         "readFileFallback": "設定ファイルを読み取れませんでした"
+      }
+    },
+    "pages": {
+      "bots": {
+        "mine": "マイ Bot",
+        "busy": "作業中の新着メッセージ",
+        "steer": "すぐ反映",
+        "queue": "キューに追加",
+        "manageTriggers": "トリガーを管理",
+        "manageTriggersDescription": "スケジュールまたはイベントで Bot を起動します。",
+        "openTriggers": "開く",
+        "more": "接続とクリーンアップ"
+      },
+      "system": {
+        "tools": "システムツール",
+        "updatesAndPrivacy": "アップデートとプライバシー"
+      },
+      "remote": {
+        "servers": "リモートサーバー",
+        "serversDescription": "Karas を実行している別のデバイスに接続します。",
+        "sshDescription": "SSH で開発環境にアクセスします。",
+        "machineNameDescription": "ほかのデバイスに表示される名前です。空欄の場合はこのコンピューターの名前を使います。",
+        "leaveMobileDescription": "ターミナルをスマートフォンのサイズのままにするか、デスクトップのサイズに戻します。"
+      },
+      "appearance": {
+        "glass": "すりガラス",
+        "glassDescription": "ウィンドウ全体の背景をぼかします。",
+        "windowOpacity": "ウィンドウの不透明度",
+        "solidWindow": "不透明 · 100%",
+        "themeSystem": "システム",
+        "appIcon": "アプリアイコン",
+        "customAppIcon": "カスタムアプリアイコン",
+        "iconTitanium": "チタン",
+        "iconIndigo": "インディゴ",
+        "globalFont": "共通フォント",
+        "globalFontDescription": "インターフェース、チャット本文、メッセージ内のコードに使われます。",
+        "resetFonts": "フォントをリセット",
+        "resetFontsTitle": "フォントと文字組みをリセットしますか？",
+        "resetFontsDescription": "すべてのフォント、サイズ、行間、文字組みの設定をリセットします。",
+        "resetFontsConfirm": "リセット",
+        "useGlobalFont": "共通フォントを使用",
+        "useTerminalFont": "ターミナルに合わせる",
+        "useTerminalSize": "ターミナルのサイズを使用",
+        "useInterfaceFont": "インターフェースに合わせる",
+        "systemMono": "システム等幅",
+        "chatFonts": "チャット",
+        "chatFont": "チャット本文",
+        "chatSize": "本文サイズ",
+        "codeFont": "チャットのコード",
+        "codeSize": "コードサイズ",
+        "adjustCodeSize": "サイズを調整",
+        "hideCodeSize": "サイズを隠す",
+        "savedCodeSize": "サイズ {{size}} px",
+        "autoCodeSize": "自動 · 本文より 1 px 小さく",
+        "matchTerminal": "ターミナルの外観に合わせる",
+        "matchTerminalDescription": "メッセージとコードにターミナルのフォント、サイズ、配色を使います。",
+        "terminalControlled": "変更するには「ターミナルの外観に合わせる」をオフにしてください。",
+        "chatLineHeight": "本文の行の高さ",
+        "chatContrast": "文字のコントラスト",
+        "terminalSize": "ターミナルの文字サイズ",
+        "terminalWeight": "フォントの太さ",
+        "terminalBoldWeight": "太字の太さ",
+        "editorSize": "エディターの文字サイズ",
+        "editorWeight": "フォントの太さ",
+        "codeSmoothing": "コードフォントのスムージング",
+        "previewSettings": "設定",
+        "previewAppearance": "外観",
+        "previewShortcuts": "ショートカット",
+        "previewChat": "変更はレビューの準備ができました。"
+      },
+      "chat": {
+        "visualsTitle": "ビジュアルとインタラクティブカード",
+        "inlineVisuals": "HTML インライン表示",
+        "inlineVisualsCopy": "HTML のグラフと SVG 画像をチャット内で直接表示します。",
+        "openUi": "OpenUI インタラクティブカード",
+        "openUiCopy": "返信内でフォームに入力し、選択内容を Agent に送信します。",
+        "launchTitle": "Agent の開き方",
+        "launchDefault": "既定",
+        "cliOnlyReason": "{{agent}} は Karas でチャットに対応していないため、CLI で開きます。",
+        "showUninstalled": "未インストールの Agent を表示（{{count}}）",
+        "hideUninstalled": "未インストールの Agent を隠す",
+        "layoutTitle": "会話のレイアウト",
+        "fontsTypography": "フォントと文字組み",
+        "contentWidth": "コンテンツの幅",
+        "widthWide": "広い",
+        "toolFlowRecent": "直近 {{count}} 件を展開",
+        "reasoning": "推論",
+        "reasoningCollapsed": "折りたたむ",
+        "reasoningExpanded": "展開する",
+        "reasoningHidden": "表示しない",
+        "behaviorTitle": "動作",
+        "defaultPermission": "既定の権限",
+        "scrollOnSend": "送信時に一番下までスクロール",
+        "queueFollowUps": "Agent の作業中はフォローアップをキューに入れる",
+        "agentSettings": "Agent の起動設定",
+        "agentSettingsCopy": "Agent ごとのコマンド、引数、環境変数。",
+        "capabilitiesGroup": "Agent の機能"
+      },
+      "notifications": {
+        "desktopGroup": "デスクトップ通知",
+        "enabled": "デスクトップ通知を許可",
+        "enabledDescription": "Agentとターミナルからの通知を受け取ります。",
+        "agentNeedsInput": "Agentが入力を必要とするとき",
+        "agentTaskComplete": "Agentが作業を終えたとき",
+        "terminalBell": "ターミナルのベル",
+        "quietGroup": "おやすみモード",
+        "suppressWhenFocused": "Karas の使用中は通知しない",
+        "suppressWhenFocusedDescription": "トリガー元のワークツリーがすでに表示されている場合は、通知をスキップします。",
+        "dockUnreadBadge": "Dock に未読バッジを表示",
+        "sendTest": "送信"
+      },
+      "shortcuts": {
+        "frequentGroup": "よく使う操作",
+        "terminalTabsGroup": "ターミナルとタブ",
+        "newChat": "新しいチャット",
+        "quickSearch": "クイック検索",
+        "newTerminal": "新しいターミナル",
+        "closeTab": "タブを閉じる",
+        "all": "すべてのショートカット",
+        "file": "キーバインドファイル"
+      },
+      "terminal": {
+        "appearanceGroup": "ターミナルの外観",
+        "typography": "ターミナルの文字組み",
+        "cursorBlock": "ブロック",
+        "cursorBlink": "カーソルを点滅",
+        "launchGroup": "スクロールと起動",
+        "scrollSpeed": "スクロール速度",
+        "fastScrollSpeed": "高速スクロールの速度",
+        "tuiScrollSpeed": "全画面アプリのスクロール速度",
+        "shellDescription": "新しいターミナルに適用されます。",
+        "loginShell": "ログインシェル",
+        "shellNotFoundHint": "。ログインシェルに切り替えるか、このホスト上の実行ファイルを選択してください。",
+        "scrollbackGroup": "スクロールバックとキーボード"
+      },
+      "voice": {
+        "inputGroup": "音声入力",
+        "enabled": "音声入力を有効にする",
+        "enabledDescription": "話した内容を文字に変換し、現在の入力欄に挿入します。",
+        "recordingMode": "録音方法",
+        "holdToTalk": "押している間録音",
+        "toggleRecording": "押して切り替え",
+        "recognitionGroup": "音声認識",
+        "speechModel": "認識モデル",
+        "localAudio": "音声はこのコンピューター内で処理されます。",
+        "cloudAudio": "音声はクラウドプロバイダーに送信されます。",
+        "chooseModel": "モデルを選択",
+        "manageModels": "モデルを管理",
+        "detectLanguage": "自動検出",
+        "dictionary": "個人辞書",
+        "dictionaryDescription": "固有名詞や専門用語を認識しやすくします。",
+        "editDictionary": "個人辞書を編集",
+        "insertionGroup": "テキストの挿入",
+        "confirmTerminalInsert": "ターミナルに挿入する前に確認",
+        "terminalInsertTitle": "ターミナルに挿入しますか？",
+        "terminalInsertConfirm": "挿入",
+        "testMicrophone": "マイクをテスト",
+        "dictationCopiedAfterDecline": "音声入力は挿入されなかったため、クリップボードにコピーしました。"
+      },
+      "connectors": {
+        "linearGuide": "Linear の使い方と Agent スキル",
+        "linearExamplesDescription": "例を開いてプロンプトをコピーします。スキルのインストール後、Linear に関連付けた worktree で使えます。"
       }
     }
   },
@@ -3683,7 +3829,6 @@
         "225071c560": "実験的機能",
         "e338c507c1": "トラブルシューティングのための低レベルの互換性設定。",
         "580a04cd81": "詳細設定",
-        "8400cfe1c1": "匿名の使用状況データとテレメトリ制御。",
         "3618579df6": "プライバシーとテレメトリ",
         "65ec7d1968": "ターミナルで起動される開発者ツールの macOS プライバシーアクセス。",
         "d91ae31fbd": "macOS のアクセス許可",
@@ -3730,7 +3875,6 @@
         "b35e92364b": "コンピュータ操作",
         "cd50cec5d7": "Karas を通じて複数のコーディング Agent を調整します。",
         "58a868e8e4": "オーケストレーション",
-        "f70ac54d38": "AI プロバイダーアカウント",
         "4121f7a0a2": "AI Agent を管理し、デフォルトを設定し、コマンドをカスタマイズします。",
         "b49abbd2f7": "Agent",
         "dev": "開発者ツール",
@@ -3751,7 +3895,6 @@
         "artifactsTitle": "アーティファクト",
         "artifactsDescription": "HTML および Markdown ファイルをチームと共有し、パブリックリンクを管理します。",
         "automationsTitle": "トリガー",
-        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
         "shareSkillsTitle": "スキル",
         "shareSkillsDescription": "非公開リンクを使用してスキルを共有してください。持っている人なら誰でもインストールできます。"
       },
@@ -7535,7 +7678,7 @@
           "31b8b01a45": "設定",
           "4a98f907ae": "再試行",
           "0a98169776": "Karas が新規ワークツリーを作成するときに実行するセットアップコマンドを追加します。",
-          "aef6c0a213": "Karas がワークツリーを作成するたびに実行できるように、検出されたコマンドを保存します。",
+          "runForRepo": "<repo>{{name}}</repo> のワークツリー作成時に実行",
           "0155fb9ed3": "現在、このリポジトリのセットアップスクリプトを確認できませんでした。",
           "eefa756190": "手動で構成する",
           "ca4efcbc25": "保存",
@@ -7545,7 +7688,6 @@
           "ignoresSharedSetup": "このリポジトリは共有の <yaml>karas.yaml</yaml> セットアップスクリプトを無視します。ローカルコマンドを追加するか、設定でソースを変更してください。",
           "reviewSetupScript": "セットアップスクリプトを確認",
           "foundSetupScriptIn": "<file>{{source}}</file> にセットアップスクリプトが見つかりました。",
-          "7275f674cc": "検出されたセットアップ",
           "detectedFromSource": "<file>{{source}}</file> から検出"
         },
         "SetupScriptReviewDialog": {
@@ -8712,12 +8854,10 @@
           "0c64dc2a64": "Gemini CLI (レガシー)",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
           "589eba1eee": "再認証が必要です",
-          "b4c9450319": "{{value0}} の管理対象 Codex アカウントはありません。ここで追加するまで、Karas はその環境のシステムデフォルトの Codex ログインを使用します。",
           "93c47b333a": "サインインが必要です",
           "f2a265f8c7": "システムのデフォルト",
           "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} の管理対象 Claude アカウントはありません。ここで追加するまで、Karas はその環境のシステムデフォルトの Claude ログインを使用します。",
           "fcc4093fc1": "{{value0}} の Codex ログインを使用します。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude アカウントの更新に失敗しました。",
@@ -8732,7 +8872,6 @@
           "0c67a2a1aa": "このマシンでは WSL を利用できません。",
           "2cd197025c": "プロバイダーアカウントを検査し、{{value0}} または WSL で追加するかどうかを選択します。",
           "fd62f37c24": "{{value0}} の Codex ログインが古くなっています。",
-          "e4a28e8894": "新しいセッションを開始する前に、{{value0}} で Codex に再度サインインしてください。",
           "75ca9b718e": "Codex は、アクティブなアカウントには新たにサインインする必要があると報告しました。新規 Codex セッションを開始する前に、再認証してください。",
           "e05d0ff737": "{{value0}} の Claude ログインを使用します。",
           "2f24f244a4": "MiniMax Cookie が必要です。",
@@ -8889,13 +9028,7 @@
           "noAgentsDetected": "Agent が検出されませんでした。プローブがインストールされている場合、プローブがタイムアウトした可能性があります。",
           "9f30095d49": "Agent の権限"
         },
-        "AppIconSelector": {
-          "d5a112dc9b": "次へのアイコン",
-          "415fa76f64": "選択したアプリのアイコン",
-          "5f5142a62a": "前のアイコン"
-        },
         "AppearancePane": {
-          "0cd9b8228f": "Dock とウィンドウのスイッチャーに表示されるアプリのアイコンを選択します。",
           "61d842eca0": "Karas Mobile のショートカットをサイドバーに表示します。ツールボックスから引き続き利用できます。",
           "dc29f3cc0d": "サイドバー",
           "ef89200c1f": "ターミナルペインにないとき。",
@@ -8916,7 +9049,6 @@
           },
           "b707773a0d": "有効にすると、ウィンドウを閉じても Karas は終了せず、システムトレイで実行を続けます。 Linux では、システムトレイのホストを確認できない場合、代わりにウィンドウを最小化します。",
           "interfaceTitle": "インターフェース",
-          "windowSidebarSummary": "サイドバー、ステータスバー、ファイルエクスプローラー",
           "gitIgnoredGlossary": ".gitignore に一致するファイル。",
           "statusBarDescription": "ステータスバーに表示するインジケーターを選択します。",
           "showPinnedWorktreesInGroups": {
@@ -8925,7 +9057,6 @@
           },
           "7e958ee950": "Git で無視されたファイルを表示する",
           "173edfb768": "UIズーム",
-          "907888cd09": "アプリアイコン",
           "8e374ce9a3": "ファイルエクスプローラー",
           "3a5d06686d": "ステータスバー",
           "7be0027489": "オートメーションボタンを表示",
@@ -9622,21 +9753,17 @@
           "174f4a3c6d": "スマートフォンからターミナルと Agent を操作します。",
           "682293cadf": "左サイドバー上部に Karas Mobile ボタンを表示します。",
           "d4f2b65f30": "サイドバーに Karas Mobile ショートカットを表示します。",
-          "installIntro": "Karas Mobile は",
-          "installOutro": "からインストールし、以下でペアリングしてください。",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Karas Mobile ボタンを表示"
         },
         "NotificationsPane": {
           "2772d2f257": "トリガー元のワークツリーがすでに表示されている場合は、通知をスキップします。",
-          "2a42dd8d6f": "通知音の音量",
           "4aa5085cd7": "カスタム：",
           "c258cb96dc": "通知音を選択する",
           "2a2033c388": "デスクトップ通知が配信されたときに Karas が再生するアラートを選択します。",
           "b6fc369244": "バックグラウンドターミナルはベルの文字を発します。",
           "e4b5e909ff": "オフの場合、サイドバーのフィルターメニューの「非表示」スイッチで隠したワークスペースは、未読ドットを表示せず、このコンピューターにもスマートフォンにも通知を送りません。",
           "55f901a59b": "コーディング Agent が終了し、アイドル状態になります。",
-          "deff6d30da": "バックグラウンドイベントのネイティブシステム通知。",
           "0fadad17ce": "通知音が再生できませんでした",
           "406feb0aa6": "テスト通知が配信されませんでした",
           "6fc3781729": "通知が無効になっています",
@@ -9648,17 +9775,11 @@
           "7f45542625": "テスト通知が要求されました",
           "98d70fb261": "カスタム通知音を再生できませんでした",
           "c83b05a055": "このシステムでは通知はサポートされていません",
-          "e1b1724793": "コーディング Agent が許可を求めたとき、または質問があるとき。",
-          "6bc7bd7b6e": "ターミナルベル",
-          "0acae1066d": "Agent のタスクが完了しました",
           "3b77513cd0": "非表示のワークスペースを通知",
           "0b8141ed49": "カスタムファイルの変更",
-          "badd7ed4cf": "集中中は抑制",
-          "9c41a0d367": "通知を有効にする",
           "f5b0498e1f": "テスト通知を送信する",
           "b3c7207c8f": "通知音",
-          "38e3bbeb25": "カスタムファイルの選択",
-          "05f5c5ab50": "Agent が入力を求めている"
+          "38e3bbeb25": "カスタムファイルの選択"
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "ローカルランタイムキーは、利用可能な場合は Electron 暗号化ストレージを使用して ~/.karas に保存されます。",
@@ -9761,7 +9882,9 @@
           "e3970bbbf5": "CI 環境変数が設定されているため、テレメトリは無効になっています。設定を解除して再起動してください。",
           "fe904ac984": "匿名の使用状況データを共有する",
           "77410e0566": "プライバシーポリシー",
-          "8bfdd23a88": "次に何を構築するかを考えるのに協力してください。 Karas は、使用した機能と問題が発生した場所の匿名のカウントを送信します。"
+          "8bfdd23a88": "次に何を構築するかを考えるのに協力してください。 Karas は、使用した機能と問題が発生した場所の匿名のカウントを送信します。",
+          "localOnlyTitle": "テレメトリは無効です",
+          "localOnlyDescription": "このローカル優先ビルドでは、使用状況テレメトリ、Karas Cloud へのサインイン、クラッシュやフィードバックのリモート送信が常に無効です。"
         },
         "QuickCommandsPane": {
           "8764c6e9e4": "{{value0}} を削除",
@@ -10128,15 +10251,12 @@
           "8b017f2506": "実験的機能",
           "499c1cd7f9": "トラブルシューティングのための低レベルの互換性設定。",
           "1c87f8d024": "詳細設定",
-          "c1b43dc4e2": "匿名の使用状況データとテレメトリ制御。",
           "9b83cc62c2": "ターミナルで起動される開発者ツールの macOS プライバシーアクセス。",
           "65660d4548": "macOS のアクセス許可",
           "c6c01ac209": "スマートフォンからターミナルと Agent を操作します。",
-          "c40dadaac8": "モバイル",
           "c2ee313198": "ファイル、ターミナル、Git、ワークスペースに既存のマシンを SSH 経由で使用します。",
           "7686cb5c36": "このブラウザを保存された Karas サーバーに接続します。",
           "8acf3f22e0": "Karas の統計に加え、Claude、Codex、OpenCode、Muse のトークン分析と Grok サブスクリプション使用状況。",
-          "a737a4bb22": "よく使う操作のキーボードショートカット。",
           "23bf7a1ad4": "ショートカット",
           "7210ac09c4": "Agent のアクティビティとターミナルイベントに関するネイティブのデスクトップ通知。",
           "9907545fa3": "通知",
@@ -10159,7 +10279,6 @@
           "7118953f14": "Agent がコンピュータ上の任意のアプリを制御できるようにします。",
           "475980f53d": "Karas を通じて複数のコーディング Agent を調整します。",
           "00c3a7950d": "オーケストレーション",
-          "21f09426ea": "任意。Karas は既存のプロバイダーのログインと連携します。Karas に切り替えを任せたい場合にのみ、アカウントを追加してください。",
           "ec1ba547f7": "AI Agent を管理し、デフォルトを設定し、コマンドをカスタマイズします。",
           "8afa676615": "Agent",
           "c7ad095d96": "設定を読み込んでいます…",
@@ -10180,7 +10299,6 @@
           "4198aae333": "AI プロバイダーアカウント",
           "3f3e11cb5d": "コンピュータ操作",
           "084f34826d": "統計と使用状況",
-          "742ca66ea6": "プライバシーとテレメトリ",
           "c2bb9fc528": "フローティングワークスペース",
           "f1fddf7764": "入力と編集",
           "d60b7f0e58": "クイックコマンド"
@@ -10191,7 +10309,7 @@
           "c766f8ac75": "フォントの候補を切り替えます",
           "74bcecd5ec": "クリア",
           "a4ff6143f8": "フォントの選択をクリア",
-          "b661b034ec": "・デフォルト：",
+          "b661b034ec": "デフォルト：",
           "builtin_themes": "組み込み",
           "ceefb9d7f1": "テーマが見つかりませんでした。",
           "imported_themes": "インポート済み",
@@ -10200,17 +10318,12 @@
           "delete_imported_theme": "{{value0}} を削除"
         },
         "SettingsSidebar": {
-          "e0900f83e7": "SSH",
-          "5c9669ff9c": "プロジェクト",
           "dbceaa8840": "設定を検索",
           "60f8a673a7": "アプリに戻る",
-          "6503182299": "オンボーディングチェックリスト",
           "82db1b7de4": "オンボーディングチェックリスト、{{value0}}/{{value1}} 完了。セットアップガイドを表示。",
-          "df38d612b7": "まだ追加されたプロジェクトはありません。",
-          "progressComplete": "{{value0}}/{{value1}} 完了"
+          "df38d612b7": "まだ追加されたプロジェクトはありません。"
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "状態",
           "8a1e78c14b": "ショートカットステータスフィルター",
           "df8466f3fc": "ショートカット検索のクリア",
           "f733c4b89f": "コマンドまたはキーを検索する",
@@ -10232,7 +10345,6 @@
         },
         "ShortcutsPane": {
           "4b7ae34062": "直接。",
-          "38e86e206a": "ショートカットを視覚的にカスタマイズまたは編集する",
           "f0b35b0b2e": "ターミナルまたは TUI にキーボードフォーカスがある間は無効になります。",
           "5c65d5db9d": "ターミナルファースト",
           "dfa8ff612f": "ターミナルまたは TUI にキーボードフォーカスがあるときにも実行されます。",
@@ -10243,7 +10355,6 @@
           "cb02e00202": "ターミナル",
           "d8c988dab4": "~/.karas/keybindings.json",
           "shortcutUnavailable": "ショートカットは利用できなくなりました。",
-          "9a3a3ca03d": "キーボードショートカット",
           "errors": {
             "disableFailed": "ショートカットの無効化に失敗しました。",
             "launchFailed": "そのエディターを起動できませんでした。",
@@ -10301,7 +10412,6 @@
           "moreTargets": "ほか {{count}} 件"
         },
         "SshPane": {
-          "c0f1c80166": "SSH ターゲットが設定されていません。",
           "f495689b82": "インポートに失敗しました",
           "68c13b4589": "テストが失敗しました",
           "81d08bcddf": "接続成功",
@@ -10405,7 +10515,6 @@
         "TerminalAppearanceSection": {
           "db632cb50e": "現在アクティブではないペインに不透明度が適用されます。",
           "04cdf85dec": "ターミナルカーソルの不透明度。",
-          "2de6b5a699": "選択したカーソル形状の点滅バリアントを使用します。",
           "74736cc9b1": "カーソルの点滅",
           "2e5aec3cf6": "下線",
           "52854a5608": "ブロック",
@@ -10425,7 +10534,6 @@
           "4e7d41a9f0": "有効",
           "dimUnfocusedPanes": "フォーカスされていないペインを暗くします。",
           "kitty_import": "Kitty からインポート",
-          "4adb9364f4": "カーソル形状",
           "4d8b35c479": "非アクティブなペインの不透明度",
           "55c3f22e7c": "カーソルの不透明度",
           "e4cccb139e": "フォントの合字",
@@ -10469,7 +10577,6 @@
           "81d86b2dd2": "新規および開いているペインで保持するデスクトップターミナル行数。",
           "c3810b2b42": "保持するデスクトップターミナル行数。",
           "267d020745": "スクロールバック、単語境界、およびプラットフォーム固有のターミナル動作。",
-          "5e5f06c82c": "詳細設定",
           "6e6480a7df": "ターミナル内のプログラム (Zellij、tmux、Neovim、fzf、Grok、SSH) をシステムのクリップボードにコピーします。",
           "69c64a479c": "Zellij、tmux、Neovim、fzf、および Grok が PTY 経由 (SSH 経由を含む) でシステムクリップボードにコピーできるようにします。",
           "9129b7e805": "ターミナルペインにマウスを移動すると、クリックしなくてもターミナルペインがアクティブになります。",
@@ -10492,16 +10599,10 @@
           "9c178cf8aa": "右クリックして貼り付けます",
           "af0c3b6e39": "右クリックしてクリップボードをターミナルに貼り付けます。 Ctrl キーを押しながら右クリックしてコンテキストメニューを開きます。",
           "scrollSpeed": {
-            "description": "通常のターミナルスクロールバック、修飾キーでの高速スクロール、全画面 TUI のホイール速度を調整します。",
-            "helper": "ホイール入力の感触をスクロールバックとマウス対応のターミナルアプリで調整します。",
             "reset": "リセット",
-            "normal": "通常",
             "normalDescription": "スクロールバックのホイール倍率。",
-            "fast": "高速",
             "fastDescription": "修飾キーを押しながらスクロールするときの追加倍率。",
-            "tui": "TUI",
-            "tuiDescription": "全画面ターミナルアプリ向けの離散的なホイール通知。",
-            "f7b030e015": "スクロール速度"
+            "tuiDescription": "全画面ターミナルアプリ向けの離散的なホイール通知。"
           },
           "8dbe0bc942": "シェル引数、1 行に 1 つ",
           "f58cb71f53": "--rcfile\n/path/to/rcfile",
@@ -10511,14 +10612,10 @@
           "578ec79449": "1 行に 1 つの引数を入力します。空欄にすると引数を渡しません。",
           "884a006065": "-l を指定してシェルをログインシェルとして起動します。",
           "01c600daff": "シェル引数",
-          "e3ae5aed18": "。システムシェルに切り替えるか、このホスト上の実行ファイルを選択してください。",
           "59573d0b33": "PATH 上のシェル名または実行ファイルのパスを入力してください。Karas はログインシェルとして起動します。",
           "5e06e87730": "カスタムシェルの実行ファイル",
           "c2bf02ce2f": "fish、nu、または /bin/zsh",
           "f51cc79784": "カスタムシェル",
-          "dd3f4c35da": "システムシェル ({{value0}})",
-          "fd05fb109c": "ターミナルのシェル",
-          "69724e8f0c": "新規ローカルターミナルペインで Karas が開くシェルを選択します。",
           "c2ddb189e7": "rcfile",
           "73c211e979": "ラッパー",
           "4faf688f78": "ログイン",
@@ -10531,8 +10628,6 @@
           "0cbe5ad727": "fish",
           "81694f1584": "ターミナル",
           "a909136b3f": "シェル",
-          "1c29734248": "新規ターミナルペインで使用するシェル",
-          "9589abc009": "デフォルトのシェル",
           "5a5eac2f44": "シェルが見つかりません: {{value0}}",
           "d54811df09": "TUI クリップボードへの書き込みを許可する (OSC 52)",
           "1be0263c55": "PowerShell のバージョン",
@@ -10665,9 +10760,7 @@
           "6fa734ed95": "{{value0}} を削除",
           "openAiKeyName": "OpenAI 転写キー",
           "dictationModeAuto": "自動",
-          "speechGpuLabel": "GPU を使用",
-          "c5ea32143e": "音声モデル",
-          "ba4a900d1d": "ディクテーションモード"
+          "speechGpuLabel": "GPU を使用"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "{{value0}} を削除",
@@ -11075,7 +11168,6 @@
             "b8dc238d07": "リソースマネージャー",
             "20b33a61c8": "リモートホスト",
             "40c10c4deb": "Codex 使用量",
-            "19aa904233": "アプリアイコン",
             "c29089716e": "Kimi 使用量",
             "96e32c1118": "MiniMax 使用量",
             "e8d2710689": "Muse 使用量",
@@ -11887,7 +11979,6 @@
             "4ada6bfde9": "フィルタリング",
             "fa60d8e4ab": "抑制する",
             "a4c3b29a3c": "集中した",
-            "7247b97a31": "Karas がアクティブなワークツリーにフォーカスしているときは、通知を行わないようにしてください。",
             "a2ab73b325": "注意",
             "ae0487f8fd": "ベル",
             "c638ae989d": "ターミナル",
@@ -11911,14 +12002,9 @@
             "b8bf5471d1": "許可",
             "5b9dafd570": "質問",
             "009548060d": "入力",
-            "32f70cca40": "Agent が入力を求めている",
             "55ecae5b7e": "テスト通知を送信する",
-            "25f58f061f": "通知を有効にする",
             "fe11c91724": "通知音量",
-            "8517a2dd51": "通知音",
-            "209323590a": "ターミナルベル",
-            "db32fed5aa": "Agent のタスクが完了しました",
-            "8eeee85a4f": "集中中は抑制"
+            "8517a2dd51": "通知音"
           }
         },
         "orchestration": {
@@ -12377,10 +12463,6 @@
             "33031c1465": "文字サイズ",
             "0fe0073f0c": "新規ペインとライブアップデートのデフォルトのターミナルフォントサイズ。",
             "ask_before_closing_running_terminals_description": "実行中のコマンドや Agent があるターミナルを閉じる前に確認を表示します。",
-            "scrollSpeed": {
-              "description": "通常のターミナルスクロールバック、修飾キーでの高速スクロール、全画面 TUI のホイール速度を調整します。",
-              "dd481aaad2": "スクロール速度"
-            },
             "theme_target": {
               "keyword_target": "対象",
               "keyword_editing": "編集",
@@ -12393,13 +12475,7 @@
             "wheel": "ホイール",
             "trackpad": "トラックパッド",
             "tui": "トゥイ",
-            "a0c44061ee": "確認",
-            "close_terminal": "閉じる",
             "running": "実行中",
-            "command": "コマンド",
-            "agent": "Agent",
-            "process": "プロセス",
-            "prompt": "プロンプト",
             "stop": "停止",
             "minimumContrast": {
               "description": "テキストの読みやすさを向上させるか、ターミナルプログラムによって選択された色を保持します。",
@@ -12414,18 +12490,6 @@
               "colors": "色",
               "26ffe2edb6": "色のコントラスト"
             },
-            "d31ed1ac1c": "rcfile",
-            "d9e29543a1": "ラッパー",
-            "50ba80b6dd": "ログイン",
-            "36ba1a1357": "引数",
-            "5304b12d5c": "引数",
-            "7c3ede6f12": "nushell",
-            "bf09070e31": "bash",
-            "d26257a80d": "zsh",
-            "454df22a5e": "fish",
-            "ddd5efe113": "シェル",
-            "3de504994c": "新規ローカル対話型ターミナルペインで使用するシェルと引数",
-            "1733ccd3e9": "ターミナルのシェル",
             "kitty_import": "Kitty からインポート",
             "kitty_import_description": "kitty.conf から対応する設定を一度だけインポートします。",
             "10344a316c": "単語の区切り文字",
@@ -12444,7 +12508,6 @@
             "cfdaed8dae": "水平方向のパディング",
             "6e795fc619": "非アクティブなペインの不透明度",
             "bf8746544c": "セッションの管理",
-            "1b00063795": "実行中のターミナルを閉じる前に確認",
             "e4d3288a81": "ライトテーマ",
             "3fdccf0277": "垂直パディング",
             "651c993c32": "フォントファミリー",
@@ -12542,18 +12605,14 @@
               "modelMemoryKeyword": "メモリ",
               "fillerWordsDescription": "「えーと」「うーん」などのつなぎ言葉を音声入力のテキストから取り除きます。",
               "fillerWordsKeyword": "フィラー",
-              "vocabularyTitle": "語彙",
               "vocabularyDescription": "音声入力が自分の書き方で表記する名前やコード用語。個人用またはリポジトリ用。",
               "vocabularyKeyword": "辞書",
-              "7f5a2416a6": "音声モデル",
               "9d83747eae": "音声入力の言語",
               "ffaa3efe7c": "OpenAI 文字起こし",
               "c7a7eaa0da": "フィラーを削除",
-              "d0c230c061": "ディクテーションモード",
               "silenceStopTitle": "無音で停止",
               "silenceStopDescription": "話すのをやめた後、音声入力が聞き取りを続ける時間を選びます。",
               "silenceStopKeyword": "無音",
-              "dictationTitle": "音声入力",
               "shortcutTitle": "ショートカット",
               "shortcutDescription": "音声入力を開始するキー。",
               "shortcutKeyword": "キーボード",
@@ -13136,7 +13195,6 @@
           "title": "Linear",
           "description": "Karas で Linear の Issue を参照し、リンク済みワークスペースを開始して、/karas-linear で Agent から更新できます。",
           "howToUse": "プロンプト例",
-          "howToUseDescription": "カードをクリックするとプロンプトをコピーできます。スキルのインストール後、Linear にリンクしたワークツリーで使用してください。",
           "manageConnectionHint": "接続済みの Linear ワークスペースと API キーは次の場所で確認できます：",
           "manageConnectionLink": "連携"
         },
@@ -13145,7 +13203,6 @@
         },
         "EditorFontFamilySetting": {
           "description": "ファイルエディターと差分ビューで使用されるフォント。空の場合はターミナルフォントに従います。",
-          "placeholder": "ターミナルフォントと同じ",
           "458ec82128": "エディターフォント"
         },
         "GeneralRemoteServerUpdates": {
@@ -13686,23 +13743,11 @@
         },
         "automations": {
           "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
-          "howItWorksTitle": "How Triggers work",
-          "howItWorksDescription": "Agent の作業を一度スケジュールすると、Karas が各実行を作成し、その結果をまとめて保持します。",
-          "defineStepTitle": "作品の説明",
-          "defineStepDescription": "プロジェクト、Agent、プロンプト、スケジュールを選択します。",
-          "runStepTitle": "Karas が各ランを開始します",
-          "runStepDescription": "選択した Agent は、スケジュールの期限が来ると新しいワークスペースを取得します。",
-          "reviewStepTitle": "結果を確認する",
-          "reviewStepDescription": "最近の実行を検査し、必要に応じていつでも作業を続行します。",
-          "openAutomationsDescription": "スケジュールを作成し、最近の実行を検査します。",
-          "title": "トリガー",
-          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
           "keywordAutomations": "自動化",
           "keywordSchedule": "スケジュール",
           "keywordAgent": "Agent",
           "keywordRuns": "実行",
-          "d92f253d2d": "Show Triggers button",
-          "9cb6e73d53": "Open Triggers"
+          "d92f253d2d": "Show Triggers button"
         },
         "shareSkills": {
           "description": "非公開リンクを使用してスキルを共有してください。持っている人なら誰でもインストールできます。",
@@ -14333,7 +14378,6 @@
           "updateAll": "すべて更新",
           "manageShare": "管理",
           "share": "共有",
-          "serversCaption": "サーバー",
           "updatesCount_other": "{{count}} 件の更新があります",
           "addServer": "サーバーを追加",
           "pasteAccessLink": "アクセスリンクを貼り付け",
@@ -14372,7 +14416,6 @@
           "useThisComputer": "このコンピューターを使う",
           "notShared": "未共有",
           "add": "追加",
-          "noServers": "サーバーなし",
           "makeLocalDefault": "新しいプロジェクトをこのコンピューターで開く",
           "updateArrow": "→ {{version}}",
           "sharedLinks_other": "共有中 · リンク{{count}}件",
@@ -20961,14 +21004,14 @@
         "agentsOpenIn": "Agent を開く場所",
         "terminalUi": "ターミナル UI",
         "noAgentsForChat": "<em>PATH 上に Agent が見つかりません。</em>チャット UI は {{agents}} で使えます。いずれかをインストールするか、このまま続行して後で Agent を追加してください。",
-        "noChatAgentsDetected": "<em>チャット UI に対応している Agent がありません。</em>すべてターミナルで開くため、ターミナルのほうが適しています。",
+        "noChatAgentsDetected": "<em>チャットとAgent に対応している Agent がありません。</em>すべてターミナルで開くため、ターミナルのほうが適しています。",
         "opensInTerminalFit": "<em>{{agent}} はターミナルで開く</em>ため、ターミナルのほうが適しています。",
         "useTerminalInstead": "代わりにターミナルを使用",
         "terminalTipHow": "ターミナルで Agent を起動する方法を表示",
-        "terminalTip": "<em>設定 → チャット UI</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
+        "terminalTip": "<em>設定 → チャットとAgent</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
         "terminalTipWeb": "<em>設定 → オンボーディングチェックリスト</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
         "terminalTipCaption": "タブバーの <em>+</em> をクリックし、<em>(CLI)</em> と表示された Agent を選択します。チャット Agent の CLI がインストールされている場合は、その行にカーソルを合わせてターミナルアイコンをクリックすると CLI を使用できます。",
-        "chatTip": "チャットも使いたい場合は、<em>設定 → チャット UI</em> でいつでもオンにできます。",
+        "chatTip": "チャットも使いたい場合は、<em>設定 → チャットとAgent</em> でいつでもオンにできます。",
         "turnOnChat": "今すぐオンにする",
         "opensInTerminal": "ターミナルで開く",
         "notInstalled": "未インストール"
@@ -20988,7 +21031,7 @@
           "label": "ターミナル",
           "description": "各 Agent 独自の CLI を、提供されているそのままの形で使用します。すべての CLI Agent で使えます。"
         },
-        "switchNote": "この選択は固定ではありません。<em>設定 → チャット UI</em> でいつでも切り替えられます。",
+        "switchNote": "この選択は固定ではありません。<em>設定 → チャットとAgent</em> でいつでも切り替えられます。",
         "preview": {
           "userMessage": "fetchUser に再試行を追加して",
           "agentMessage": "失敗したリクエストは最大 3 回まで再試行されるようになりました。",
@@ -22600,8 +22643,8 @@
       },
       "cardKindHidden": {
         "description": "いつでも次の場所で変更できます：",
-        "settingsLink": "設定 > チャット UI > ターンのアクティビティ",
-        "failed": "保存できませんでした。「設定 > チャット UI > ターンのアクティビティ」でオフにできます。"
+        "settingsLink": "設定 > チャットとAgent > ターンのアクティビティ",
+        "failed": "保存できませんでした。「設定 > チャットとAgent > ターンのアクティビティ」でオフにできます。"
       },
       "ciResultLine": {
         "failingLead": "CI 失敗:",
@@ -23654,17 +23697,12 @@
         }
       },
       "nativeChat": {
-        "followUpBehaviorTitle": "フォローアップをキューに入れる",
-        "scrollToLatestOnSendTitle": "送信時に最新までスクロール",
         "scrollToLatestOnSendCopy": "上にスクロールした状態で送信すると、最新のメッセージに移動して返信を追従します。オフにすると現在の位置を維持します。",
         "scrollToLatestOnSendSearchPosition": "位置",
         "markNewMessagesTitle": "チャットに戻ったときに新着メッセージを示す",
         "markNewMessagesCopy": "チャットに戻ると、離れている間に届いたメッセージの上に「新着」の線を表示します。最新のメッセージを読んでいた場合は、そこまでスクロールします。",
         "markNewMessagesSearchUnread": "未読",
         "followUpBehaviorCopy": "Agent の作業中に送信したメッセージは、実行中のターンに送られず、ターンが終わるまでカードとして待機します。Cmd/Ctrl+Enter では 1 件だけその逆になり、何も入力されていない場合は最初の待機カードを実行中のターンに送ります。画像付きメッセージもカードとして待機します。",
-        "inlineVisualsTitle": "インライン表示",
-        "inlineVisualsCopy": "Agent が返信内でグラフ、図、モックアップを表示できるようにします。新しく開始したチャットに適用されます。",
-        "inlineVisualsToggleLabel": "インライン表示を切り替え",
         "behaviorTitle": "動作",
         "resumeSearchUpdate": "更新",
         "resumeSearchRelaunch": "再起動",
@@ -23737,8 +23775,6 @@
       "voice": {
         "dictationLanguage": {
           "unsupported": "{{model}} は{{language}}に対応していないため、言語を自動で判定します。",
-          "auto": "自動検出",
-          "rated": "話す言語。品質はこの言語で評価されます。",
           "alwaysUses": "話す言語。{{model}} は常に{{language}}を使います。",
           "detectsItself": "話す言語。{{model}} は自動で判別します。"
         },
@@ -23746,8 +23782,7 @@
           "cloud": "クラウドモデルはプロバイダーのサーバーで動くため、ここには何も読み込まれません。"
         },
         "fillerWords": {
-          "0134406785": "フィラーを削除",
-          "short": "「えーと」「うーん」を取り除きます。"
+          "0134406785": "フィラーを削除"
         },
         "openAiCompatible": {
           "updateFailed": "プロバイダーを更新できませんでした",
@@ -23768,17 +23803,9 @@
           "setUp": "セットアップ"
         },
         "input": {
-          "title": "入力",
           "shortcut": "ショートカット",
           "changeShortcut": "変更",
-          "description": "選ばない限り、システムの設定に従います。",
           "missing": "{{microphone}} が接続されていません。戻るまでシステムの既定を使います。"
-        },
-        "language": {
-          "title": "言語"
-        },
-        "advanced": {
-          "title": "詳細設定"
         },
         "setup": {
           "savedMicrophone": "選択したマイク"
@@ -23822,7 +23849,6 @@
           }
         },
         "vocabulary": {
-          "title": "語彙",
           "description": "名前やコード用語を自分の書き方で入力します。モデルが繰り返し聞き間違える場合は、聞き取られる言い方も追加してください。",
           "repoScope": "{{repo}} で音声入力するときだけ使います。",
           "personalScope": "すべてのリポジトリで使います。",
@@ -23866,23 +23892,10 @@
           "label": "無音で停止",
           "short": "話し終えると音声入力を終了します。"
         },
-        "pageDescription": "どのペインでも、入力の代わりに話せます。",
         "dictation": {
-          "label": "音声入力",
-          "ready": "どのペインでも {{shortcut}} を押します。",
-          "off": "オンにすると、どのペインでも {{shortcut}} で音声入力できます。",
           "noModel": "下の音声モデルをダウンロードして始めましょう。このコンピューター上で動くので、音声は外に出ません。",
           "downloading": "{{model}} のダウンロードが終わると使えます。",
           "needsUpdate": "音声入力を続けるには、下で {{model}} を更新してください。"
-        },
-        "mode": {
-          "label": "モード",
-          "auto": "{{shortcut}} をタップして開始・停止、または話す間押し続けます。",
-          "hold": "{{shortcut}} を押している間だけ話します。",
-          "toggle": "{{shortcut}} を押して開始、もう一度押して停止します。"
-        },
-        "words": {
-          "title": "単語"
         },
         "gpu": {
           "description": "音声入力でコンピューターがフリーズする場合はオフにしてください。"
@@ -23930,8 +23943,7 @@
           "description": "読み込まれている間は、音声入力がすぐに始まります。",
           "always": "常に",
           "never": "しない"
-        },
-        "localOnlyNotice": "どのペインでも、入力する代わりに話せます。これらの設定はこのコンピュータにのみ適用され、{{host}} は独自の設定を保持します。"
+        }
       },
       "advanced": {
         "localOnlyNotice": "トラブルシューティングのための低レベルの互換性設定。これらの設定は {{host}} ではなく、このコンピュータに保存されます。"
@@ -24021,7 +24033,6 @@
           "updateFailed": "{{host}} の通知を更新できませんでした。",
           "unsupported": "ここで通知を変更するには、{{host}} の Karas を更新してください。",
           "enabledDescription": "{{host}} がその Agent とターミナルについて送信する通知です（スマートフォンへのプッシュ通知を含む）。",
-          "sectionDescription": "{{host}} がその Agent とターミナルについて送信する通知です。",
           "loadFailed": "{{host}} の通知を読み込めませんでした。",
           "retry": "再試行"
         }
@@ -25972,13 +25983,13 @@
       "offTerminal": "ターミナルのほうが好みですか？ターミナルは引き続き完全にサポートされます。チャットを選ぶまで、Agent はこれまでどおりターミナルで開きます。",
       "onIntro": "チャット UI は実験的機能を卒業し、Karas の標準機能になりました。Agent はこれまでどおりチャットとして開き、リッチなメッセージ、ビジュアル、画像を表示できます。",
       "onTerminal": "ターミナルも引き続き完全にサポートされます。どの Agent もいつでもターミナルに戻せます。",
-      "changeInSettings": "<link>設定 → チャット UI</link> でいつでも変更できます。",
+      "changeInSettings": "<link>設定 → チャットとAgent</link> でいつでも変更できます。",
       "stayInTerminal": "ターミナルのまま使う",
       "switchToTerminal": "ターミナルに切り替え",
       "cta": "チャット UI を使う",
-      "saveFailed": "チャット UI をオンにできませんでした。設定 → チャット UI でオンにしてください。",
-      "terminalSaveFailed": "ターミナルに切り替えられませんでした。設定 → チャット UI でチャット UI をオフにしてください。",
-      "switched": "新しい Agent のデフォルトがチャット UI になりました。設定 → チャット UI でいつでも元に戻せます。",
+      "saveFailed": "チャット UI をオンにできませんでした。設定 → チャットとAgent でオンにしてください。",
+      "terminalSaveFailed": "ターミナルに切り替えられませんでした。設定 → チャットとAgent でチャット UI をオフにしてください。",
+      "switched": "新しい Agent のデフォルトがチャット UI になりました。設定 → チャットとAgent でいつでも元に戻せます。",
       "demoTabTitle": "ログインの説明",
       "demoPrompt": "ログインの仕組みを図にして",
       "demoReply": "ログインは {{file}} から始まります。ブラウザが /login に送信し、サーバーがパスワードを確認してセッションを作成し、アプリにリダイレクトします。流れは次のとおりです:",

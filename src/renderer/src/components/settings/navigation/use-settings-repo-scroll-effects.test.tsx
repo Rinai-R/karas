@@ -216,6 +216,43 @@ describe('Remote Control deep links', () => {
   })
 })
 
+describe('Links to panes merged into other pages', () => {
+  it.each([
+    ['general', undefined, 'general', 'general'],
+    ['general', 'cli', 'system', 'cli'],
+    ['general', 'general-open-in-apps', 'general', 'general-open-in-apps'],
+    ['agents', undefined, 'chat', 'chat-agents'],
+    ['agents', 'agents-default-surface', 'chat', 'chat-launch-default'],
+    ['agents', 'agents-installed', 'agents', 'agents-installed'],
+    ['agents', 'agents-codex-terminal-server-isolation', 'agents', undefined],
+    ['bots', 'bot-triggers', 'bots', 'bot-triggers'],
+    ['bots', 'review-desk', 'bot-review-desk', 'bot-review-desk'],
+    ['automations', undefined, 'bots', 'bot-triggers'],
+    ['accounts', 'accounts-codex', 'system', 'accounts-codex'],
+    ['karas-account', undefined, 'system', 'accounts'],
+    ['updates', undefined, 'system', 'updates'],
+    ['privacy', undefined, 'system', 'privacy']
+  ] as const)('opens %s/%s on %s', (pane, sectionId, paneSectionId, scrollTargetId) => {
+    expect(
+      getSettingsNavigationDestination({ pane, repoId: null, sectionId }, new Map(), true)
+    ).toEqual({ paneSectionId, scrollTargetId: scrollTargetId ?? sectionId })
+  })
+
+  it('keeps the Agents pane when an explicit hostScope is passed', () => {
+    expect(
+      getSettingsNavigationDestination(
+        {
+          pane: 'agents',
+          repoId: null,
+          hostScope: { kind: 'environment', environmentId: 'env-1' }
+        },
+        new Map(),
+        true
+      )
+    ).toEqual({ paneSectionId: 'agents', scrollTargetId: 'agents' })
+  })
+})
+
 describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
   it('waits for agent inventory layout to settle before scrolling to a title target below it', async () => {
     vi.useFakeTimers()

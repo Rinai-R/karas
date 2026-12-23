@@ -122,9 +122,9 @@ export function SettingsSection({
           {description ? (
             <p
               className={cn(
-                'max-w-3xl text-sm leading-5 wrap-anywhere text-muted-foreground',
+                'max-w-3xl text-settings-detail wrap-anywhere text-muted-foreground',
                 fullWidthDescriptionOnNarrow &&
-                  '@max-lg/settings-section:col-span-2 @max-lg/settings-section:row-start-2 @max-xs/settings-section:text-settings-detail'
+                  '@max-lg/settings-section:col-span-2 @max-lg/settings-section:row-start-2'
               )}
             >
               {description}
@@ -144,7 +144,7 @@ export function SettingsSection({
         ) : null}
       </div>
       {/* Panes are built from SettingsGroup cards; the body draws no card of its own. */}
-      <div className={cn('flex flex-col gap-10', bodyClassName)}>
+      <div className={cn('flex flex-col gap-7', bodyClassName)}>
         <SettingsSectionSearchProvider entries={searchEntries}>
           {children}
         </SettingsSectionSearchProvider>

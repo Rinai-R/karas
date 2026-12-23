@@ -2,12 +2,15 @@ import {
   DEFAULT_NATIVE_CHAT_CODE_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_FONT_SIZE,
   DEFAULT_NATIVE_CHAT_LINE_HEIGHT,
+  DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT,
   MAX_NATIVE_CHAT_CODE_FONT_SIZE,
   MAX_NATIVE_CHAT_FONT_SIZE,
   MAX_NATIVE_CHAT_LINE_HEIGHT,
+  MAX_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT,
   MIN_NATIVE_CHAT_CODE_FONT_SIZE,
   MIN_NATIVE_CHAT_FONT_SIZE,
   MIN_NATIVE_CHAT_LINE_HEIGHT,
+  MIN_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT,
   normalizeNativeChatAppearanceSettings,
   resetNativeChatAppearanceSettings,
   resolveNativeChatAppearanceSettings,
@@ -19,27 +22,22 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AppearanceChatContrastControls } from './AppearanceChatContrastControls'
 import { Button } from '../../../ui/button'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import {
-  NumberField,
-  SettingsRow,
-  SettingsSegmentedControl
-} from '../../form-controls/SettingsFormControls'
+import { NumberField, SettingsRow } from '../../form-controls/SettingsFormControls'
 import {
   chatTerminalControlledHint,
   chatTerminalControlledTooltip,
-  getChatAppearanceEntriesByKey,
-  getChatWidthOptions
+  getChatAppearanceEntriesByKey
 } from './chat-appearance-search'
 import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
-import { NativeChatToolFlowSettingRow } from '../../../native-chat/appearance/NativeChatToolFlowSettingRow'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
-export type AppearanceChatSectionProps = {
+type AppearanceChatSectionProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
   forceVisiblePrimary?: boolean
 }
 
+/** Chat typography, plus how many recent tool calls stay open. */
 export function AppearanceChatSection({
   settings,
   updateSettings,
@@ -65,7 +63,23 @@ export function AppearanceChatSection({
         onChange={update}
         forceVisiblePrimary={forceVisiblePrimary}
       />
-      <NativeChatToolFlowSettingRow settings={settings} update={update} />
+      <SearchableSetting
+        id={entries.recentToolCalls.targetSectionId}
+        {...entries.recentToolCalls}
+        forceVisible={forceVisiblePrimary}
+      >
+        <NumberField
+          label={entries.recentToolCalls.title}
+          description={entries.recentToolCalls.description}
+          value={appearance.toolFlowRecentCount}
+          defaultValue={DEFAULT_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT}
+          disabled={appearance.toolFlowMode !== 'recent'}
+          min={MIN_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT}
+          max={MAX_NATIVE_CHAT_TOOL_FLOW_RECENT_COUNT}
+          integer
+          onChange={(toolFlowRecentCount) => update({ toolFlowRecentCount })}
+        />
+      </SearchableSetting>
       <SearchableSetting
         id={entries.textSize.targetSectionId}
         {...entries.textSize}
@@ -119,24 +133,6 @@ export function AppearanceChatSection({
           step={0.1}
           placeholder={`${MIN_NATIVE_CHAT_LINE_HEIGHT}-${MAX_NATIVE_CHAT_LINE_HEIGHT}`}
           onChange={(lineHeight) => update({ lineHeight })}
-        />
-      </SearchableSetting>
-      <SearchableSetting
-        id={entries.width.targetSectionId}
-        {...entries.width}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={entries.width.title}
-          description={entries.width.description}
-          control={
-            <SettingsSegmentedControl
-              value={appearance.width}
-              onChange={(width) => update({ width, contentMaxWidthPx: undefined })}
-              options={getChatWidthOptions(t)}
-              ariaLabel={entries.width.title}
-            />
-          }
         />
       </SearchableSetting>
       <SearchableSetting

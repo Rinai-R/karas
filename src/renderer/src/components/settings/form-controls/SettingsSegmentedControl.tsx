@@ -84,12 +84,12 @@ export function SettingsSegmentedControl<T extends string | number>({
   return (
     <div
       role="radiogroup"
+      data-settings-segments=""
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       aria-describedby={ariaDescribedBy}
       className={cn(
-        'inline-flex items-center rounded-md border border-border bg-background/50 p-0.5',
-        size === 'icon' && 'gap-0.5',
+        'inline-flex items-center gap-0.5 rounded-lg bg-foreground/8 p-0.5 dark:bg-foreground/12',
         equalWidth && 'w-full',
         wrap && 'max-w-full flex-wrap'
       )}
@@ -132,20 +132,20 @@ export function SettingsSegmentedControl<T extends string | number>({
               }
             }}
             className={cn(
-              'rounded-sm text-center outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50',
+              'min-h-[26px] rounded-md text-center font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none forced-colors:aria-checked:outline-2 forced-colors:aria-checked:outline-[Highlight]',
               size === 'icon'
                 ? 'grid h-[26px] w-7 place-items-center'
                 : size === 'sm'
                   ? 'px-2.5 py-0.5 text-xs'
-                  : 'px-3 py-1 text-sm',
+                  : 'px-[11px] py-0.5 text-settings-detail',
               equalWidth && 'min-w-0 flex-1 wrap-anywhere',
               wrap && size !== 'icon' && 'grow [overflow-wrap:anywhere]',
               active && opt.disabled && 'cursor-not-allowed',
               active
-                ? 'bg-accent font-medium text-accent-foreground'
+                ? 'bg-popover font-semibold text-popover-foreground shadow-[0_1px_3px_rgb(0_0_0/0.12),inset_0_1px_rgb(255_255_255/0.12)] dark:bg-foreground/12 dark:text-foreground'
                 : opt.disabled
                   ? 'cursor-not-allowed text-muted-foreground/50'
-                  : 'text-muted-foreground hover:text-foreground'
+                  : 'text-muted-foreground hover:bg-foreground/5 hover:text-foreground active:bg-foreground/10'
             )}
           >
             {opt.label}

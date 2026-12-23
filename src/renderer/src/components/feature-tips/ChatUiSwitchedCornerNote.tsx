@@ -2,8 +2,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type JSX 
 import { Trans } from 'react-i18next'
 import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { NoticeCloseButton } from '@/components/ui/notice-close-button'
+import { Card, CardDescription, CardTitle } from '@/components/ui/card'
+import { NotificationDismissButton } from '@/components/notifications/NotificationDismissButton'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openChatUiFeatureTipSettings } from './chat-ui-here-actions'
@@ -49,7 +49,7 @@ export function ChatUiSwitchedCornerNote({
       role="status"
       aria-live="polite"
       aria-labelledby="chat-ui-switched-note-heading"
-      size="sm"
+      size="notice"
       className="relative"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
@@ -60,18 +60,22 @@ export function ChatUiSwitchedCornerNote({
         }
       }}
     >
-      <NoticeCloseButton label={t('featureTips.chatUiHere.dismiss', 'Dismiss')} onClick={onClose} />
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <span className="flex size-4.5 items-center justify-center rounded-full bg-status-success-background text-status-success">
-            <Check className="size-3" />
-          </span>
-          <CardTitle id="chat-ui-switched-note-heading">
-            {t('featureTips.chatUiHere.switchedNoteTitle', 'New agents will open in Chat UI')}
-          </CardTitle>
-        </div>
-      </CardHeader>
-      <CardContent>
+      <div className="space-y-2 p-4">
+        <header className="flex items-center gap-2">
+          <div className="flex items-center gap-2">
+            <span className="flex size-4.5 items-center justify-center rounded-full bg-status-success-background text-status-success">
+              <Check className="size-3" />
+            </span>
+            <CardTitle id="chat-ui-switched-note-heading">
+              {t('featureTips.chatUiHere.switchedNoteTitle', 'New agents will open in Chat UI')}
+            </CardTitle>
+            <NotificationDismissButton
+              label={t('featureTips.chatUiHere.dismiss', 'Dismiss')}
+              onClick={onClose}
+            />
+          </div>
+        </header>
+
         <div className="space-y-3">
           <CardDescription>
             <Trans
@@ -83,22 +87,21 @@ export function ChatUiSwitchedCornerNote({
               components={{ term: <span className="font-medium text-foreground" /> }}
             />
           </CardDescription>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button variant="ghost" size="sm" onClick={onClose}>
               {t('featureTips.gotIt', 'Got it')}
             </Button>
             <Button
               ref={settingsButtonRef}
-              variant="outline"
+              variant="secondary"
               size="sm"
-              className="flex-1"
               onClick={handleOpenSettings}
             >
               {t('featureTips.chatUiHere.openSettings', 'Open Settings')}
             </Button>
           </div>
         </div>
-      </CardContent>
+      </div>
     </Card>
   )
 }

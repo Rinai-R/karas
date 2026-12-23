@@ -35,7 +35,7 @@ export function ListGroup({
 }: ListGroupProps) {
   const styles = useThemedStyles(stylesSheet)
   const scheme = useMobileColorScheme()
-  const shadow = scheme === 'dark' ? styles.groupShadowDark : styles.groupShadowLight
+  const shadow = scheme === 'light' && styles.groupShadowLight
   const rows = Children.toArray(children).filter(isValidElement)
   if (cards) {
     return (
@@ -65,17 +65,12 @@ export function ListGroup({
 const stylesSheet = themedStyleSheet((colors) => ({
   cards: { gap: spacing.sm },
   group: {
-    borderRadius: 20,
+    borderRadius: 19,
     backgroundColor: colors.sheetGroup,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
     overflow: 'hidden'
   },
   groupShadowLight: {
-    boxShadow: '0px 4px 16px rgba(15, 28, 56, 0.05)'
-  },
-  groupShadowDark: {
-    boxShadow: '0px 6px 22px rgba(3, 6, 14, 0.36)'
+    boxShadow: '0px 1px 2px rgba(23, 38, 66, 0.03)'
   },
   topRim: {
     position: 'absolute',
@@ -87,6 +82,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     zIndex: 1
   },
   separator: {
+    marginRight: LIST_ROW_PADDING,
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
   }
@@ -141,9 +137,7 @@ export function SectionHeader({
         {clipMiddle ? (
           <MiddleClippedText style={titleStyle}>{title}</MiddleClippedText>
         ) : (
-          <Text style={titleStyle} numberOfLines={1}>
-            {title}
-          </Text>
+          <Text style={titleStyle}>{title}</Text>
         )}
         {count !== undefined ? <Text style={s.count}>{count}</Text> : null}
       </View>
@@ -186,7 +180,7 @@ export function SectionHeader({
         accessible={false}
         tabIndex={-1}
         importantForAccessibility="no-hide-descendants"
-        style={({ pressed }) => [...band, pressed && s.pressed]}
+        style={({ pressed }) => [...band, s.chevron, pressed && s.pressed]}
       >
         <DisclosureChevron expanded={open} collapsedDeg={-90} expandedDeg={0}>
           <ChevronDown size={15} color={colors.textMuted} strokeWidth={2.2} />

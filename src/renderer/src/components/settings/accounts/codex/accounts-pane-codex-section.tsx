@@ -63,7 +63,6 @@ function CodexAccounts({
     codexConfigSyncWarning,
     isRemoteAccountScope,
     accountOwner,
-    systemCodexMissingSignIn,
     visibleCodexAccounts,
     wslCapabilitiesLoading
   } = model
@@ -100,26 +99,14 @@ function CodexAccounts({
         )}
         className="@container"
       >
-        {activeCodexAuthWarning ? (
+        {activeCodexAuthWarning && activeCodexAccountId ? (
           <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
             <span>
-              {systemCodexMissingSignIn
-                ? t(
-                    'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-                    'No Codex sign-in was found for {{value0}}.',
-                    { value0: accountRuntimeSentenceLabel }
-                  )
-                : activeCodexAccountId
-                  ? t(
-                      'auto.components.settings.AccountsPane.75ca9b718e',
-                      'Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.'
-                    )
-                  : t(
-                      'auto.components.settings.AccountsPane.e4a28e8894',
-                      'Sign in to Codex again on {{value0}} before starting new sessions.',
-                      { value0: accountRuntimeSentenceLabel }
-                    )}
+              {t(
+                'auto.components.settings.AccountsPane.75ca9b718e',
+                'Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.'
+              )}
             </span>
           </div>
         ) : null}
@@ -168,19 +155,15 @@ function CodexAccounts({
               t={t}
               getSearchText={searchText}
               emptyState={
-                <AccountCardPlaceholder>
-                  {isRemoteAccountScope
-                    ? t(
-                        'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
-                        'No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.',
-                        { value0: accountRuntimeSentenceLabel }
-                      )
-                    : t(
-                        'auto.components.settings.AccountsPane.b4c9450319',
-                        "No managed Codex accounts for {{value0}}. Karas will use that environment's system default Codex login until you add one here.",
-                        { value0: accountRuntimeSentenceLabel }
-                      )}
-                </AccountCardPlaceholder>
+                isRemoteAccountScope ? (
+                  <AccountCardPlaceholder>
+                    {t(
+                      'auto.components.settings.AccountsPane.remoteEmptyCodexAccounts',
+                      'No managed Codex accounts on {{value0}}. It uses its system default Codex login; add accounts on that server.',
+                      { value0: accountRuntimeSentenceLabel }
+                    )}
+                  </AccountCardPlaceholder>
+                ) : null
               }
               renderAccount={(account, handle) =>
                 renderCodexAccountRow(account, model, t, intlLocale, handle)

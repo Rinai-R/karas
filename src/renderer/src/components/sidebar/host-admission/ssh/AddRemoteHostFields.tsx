@@ -38,7 +38,7 @@ export function SshHostFields({
   const [advancedOpen, setAdvancedOpen] = useState(preferAdvancedOpen)
   return (
     <form
-      className="grid gap-3 sm:grid-cols-2"
+      className="grid grid-cols-2 gap-x-3.5 gap-y-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] [&>div>label]:text-xs [&>div>label]:text-muted-foreground [&>div>input]:h-8"
       onSubmit={(event) => {
         event.preventDefault()
         onSubmit()
@@ -60,23 +60,6 @@ export function SshHostFields({
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="add-ssh-host">
-          {t('auto.components.sidebar.AddRemoteHostDialog.sshHost', 'Host or alias')}
-        </Label>
-        <Input
-          id="add-ssh-host"
-          value={form.host}
-          disabled={disabled}
-          autoFocus
-          onBlur={() => onFormChange(applyParsedSshHostInput)}
-          onChange={(event) => onFormChange((draft) => ({ ...draft, host: event.target.value }))}
-          placeholder={t(
-            'auto.components.sidebar.AddRemoteHostDialog.sshHostPlaceholder',
-            'deploy@server:22'
-          )}
-        />
-      </div>
-      <div className="space-y-1.5">
         <Label htmlFor="add-ssh-username">
           {t('auto.components.sidebar.AddRemoteHostDialog.username', 'Username')}
         </Label>
@@ -90,6 +73,23 @@ export function SshHostFields({
           placeholder={t(
             'auto.components.sidebar.AddRemoteHostDialog.usernamePlaceholder',
             'deploy'
+          )}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="add-ssh-host">
+          {t('auto.components.sidebar.AddRemoteHostDialog.sshHost', 'Host or alias')}
+        </Label>
+        <Input
+          id="add-ssh-host"
+          value={form.host}
+          disabled={disabled}
+          autoFocus
+          onBlur={() => onFormChange(applyParsedSshHostInput)}
+          onChange={(event) => onFormChange((draft) => ({ ...draft, host: event.target.value }))}
+          placeholder={t(
+            'auto.components.sidebar.AddRemoteHostDialog.sshHostPlaceholder',
+            'deploy@server:22'
           )}
         />
       </div>
@@ -108,7 +108,7 @@ export function SshHostFields({
           placeholder="22"
         />
       </div>
-      <div className="space-y-1.5 sm:col-span-2">
+      <div className="col-span-2 space-y-1.5">
         <Label htmlFor="add-ssh-identity-file">
           {t('auto.components.sidebar.AddRemoteHostDialog.identityFile', 'Identity file')}
         </Label>

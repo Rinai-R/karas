@@ -64,33 +64,32 @@ export function AddRemoteHostSshFormPanel({
         offerProxyConnectionReuse={!serverLabel}
       />
 
-      <DialogFooter className="sm:justify-between">
-        {onFillFromConfig ? (
-          <Button
-            type="button"
-            variant="link"
-            className="h-auto self-center justify-start p-0 text-xs text-muted-foreground hover:text-foreground"
-            onClick={onFillFromConfig}
-            disabled={disabled}
-          >
-            {t(
-              'auto.components.sidebar.AddRemoteHostDialog.fillFromSshConfig',
-              'Fill from ~/.ssh/config…'
-            )}
-          </Button>
-        ) : (
-          <span />
-        )}
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={onCancel} disabled={disabled}>
-            {t('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}
-          </Button>
-          <Button type="button" onClick={onSubmit} disabled={disabled}>
-            {disabled
-              ? t('auto.components.sidebar.AddRemoteHostDialog.saving', 'Saving...')
-              : t('auto.components.sidebar.AddRemoteHostDialog.save', 'Save')}
-          </Button>
-        </div>
+      <DialogFooter
+        start={
+          onFillFromConfig ? (
+            <Button
+              type="button"
+              variant="theme-accent-link"
+              size="inline"
+              onClick={onFillFromConfig}
+              disabled={disabled}
+            >
+              {t(
+                'auto.components.sidebar.AddRemoteHostDialog.fillFromSshConfig',
+                'Fill from ~/.ssh/config…'
+              )}
+            </Button>
+          ) : null
+        }
+      >
+        <Button type="button" variant="ghost-muted" onClick={onCancel} disabled={disabled}>
+          {t('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}
+        </Button>
+        <Button type="button" className="min-w-16" onClick={onSubmit} disabled={disabled}>
+          {disabled
+            ? t('auto.components.sidebar.AddRemoteHostDialog.saving', 'Saving...')
+            : t('auto.components.sidebar.AddRemoteHostDialog.save', 'Save')}
+        </Button>
       </DialogFooter>
     </>
   )

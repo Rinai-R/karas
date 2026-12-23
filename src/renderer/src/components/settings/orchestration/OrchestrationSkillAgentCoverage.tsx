@@ -82,22 +82,10 @@ function getAgentCoverageSummary(
 function AgentCoverageChip({ status }: { status: AgentCoverageStatus }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
-        status.installed
-          ? 'border-status-success-border bg-status-success-background text-foreground'
-          : 'border-border/60 bg-muted/20 text-muted-foreground'
-      )}
-    >
-      <AgentIcon agent={status.agent} size={12} />
-      <span className="font-medium text-foreground">{status.label}</span>
-      <span
-        className={cn(
-          'text-[10px] font-medium',
-          status.installed ? 'text-status-success' : 'text-muted-foreground'
-        )}
-      >
+    <span className="inline-flex items-center gap-1.5 text-xs">
+      <AgentIcon agent={status.agent} size={14} />
+      <span className="text-foreground">{status.label}</span>
+      <span className={status.installed ? 'text-status-success' : 'text-muted-foreground'}>
         {status.needsAttention
           ? t('auto.components.skills.skillPlanOpCopy.needsAttention', 'Needs attention')
           : status.installed
@@ -115,7 +103,7 @@ export function OrchestrationSkillAgentCoverage(props: {
   loading: boolean
   embedded?: boolean
   className?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const { skills, sources, loading: skillsLoading, embedded = false, className } = props
   const { detectedIds, isLoading: agentsLoading } = useDetectedAgents(
@@ -156,6 +144,10 @@ export function OrchestrationSkillAgentCoverage(props: {
   const fullCoverage = !loading && totalCount > 0 && installedCount === totalCount
   const noCoverage = !loading && totalCount > 0 && installedCount === 0
   const showAgentChips = !loading && totalCount > 0 && !fullCoverage
+  // Every agent missing the skill says no more than the install row above.
+  if (embedded && noCoverage && !agentStatuses.some((status) => status.needsAttention)) {
+    return null
+  }
   const summary = getAgentCoverageSummary(
     {
       loading,
@@ -170,12 +162,12 @@ export function OrchestrationSkillAgentCoverage(props: {
   return (
     <div
       className={cn(
-        embedded ? 'space-y-2.5' : 'space-y-4 border-t border-border/60 pt-6',
+        embedded ? 'mt-3 space-y-2' : 'space-y-4 border-t border-border/60 pt-6',
         className
       )}
     >
       <div className="space-y-1">
-        <h3 className="text-sm font-medium text-foreground">
+        <h3 className="text-xs font-medium text-foreground">
           {t(
             'auto.components.settings.OrchestrationSkillAgentCoverage.6dec5ce2d2',
             'Agent coverage'
@@ -185,7 +177,7 @@ export function OrchestrationSkillAgentCoverage(props: {
       </div>
 
       {showAgentChips ? (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
           {agentStatuses.map((status) => (
             <AgentCoverageChip key={status.agent} status={status} />
           ))}

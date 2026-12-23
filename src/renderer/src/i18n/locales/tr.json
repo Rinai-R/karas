@@ -1133,10 +1133,6 @@
         "off": "Chat UI kapalı",
         "agents": "Ajan başına varsayılan başlatma modu",
         "agentsDescription": "Her ajanın Chat UI veya CLI içinde açılacağını seçin.",
-        "chatDescription": "Yeni ajanlar varsayılan olarak sohbet modunda başlatılır.",
-        "cliDescription": "Yeni ajanlar varsayılan olarak CLI olarak başlatılır.",
-        "turnOn": "Aç",
-        "turnOff": "Kapat",
         "toggle": "Varsayılan olarak Chat UI kullan"
       }
     },
@@ -1259,9 +1255,6 @@
       },
       "chat": {
         "fontFamilyDescription": "Mesajlarda, etkinliklerde ve mesaj kutusunda kullanılan yazı tipi.",
-        "inheritFont": "IDE yazı tipiyle aynı",
-        "systemFont": "Sistem yazı tipi",
-        "fontPreview": "Pijamalı hasta yağız şoföre çabucak güvendi.",
         "title": "Sohbet arayüzü",
         "textSize": "Metin boyutu",
         "textSizeDescription": "Mesajlar, araç etkinlikleri ve mesaj kutusu. Sohbet içindeki {{increase}} / {{decrease}} kısayolları da bu ayarı değiştirir.",
@@ -1278,7 +1271,6 @@
         "resetDescription": "Yukarıdaki varsayılanları geri yükleyin.",
         "resetKeyword": "sıfırla",
         "comfortable": "Rahat",
-        "wide": "Geniş",
         "full": "Tam",
         "pixels": "px",
         "reset": "Sıfırla",
@@ -2043,7 +2035,6 @@
         }
       },
       "dockUnreadBadge": {
-        "label": "Dock simgesinde okunmamış sayısı",
         "description": "Okunmamış etkinliği olan çalışma alanı sayısını Dock simgesinde gösterir. Varsayılan olarak kapalıdır.",
         "search": {
           "dock": "dock",
@@ -2102,16 +2093,14 @@
     "navigation": {
       "browse": "Ayarlara göz at",
       "skip": "Ayarlar içeriğine geç",
-      "accounts": {
-        "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax ve Grok için isteğe bağlı hesap değiştirme ve kullanım ayarları."
-      },
-      "updatesDescription": "Version, release channel and update preferences.",
-      "appearanceGroup": "Genel ve görünüm",
       "conversationGroup": "Sohbet ve terminal",
-      "agentsGroup": "Ajanlar ve özellikler",
-      "botsGroup": "Botlar ve tetikleyiciler",
-      "hostsGroup": "Ana makineler ve gelişmiş",
-      "more": "Diğer seçenekler"
+      "interfaceGroup": "Görünüm ve etkileşim",
+      "collaborationGroup": "İş birliği ve bağlantılar",
+      "systemGroup": "Sistem",
+      "chatPage": "Sohbet ve ajanlar",
+      "botsPage": "Botlar ve tetikleyiciler",
+      "systemPage": "Hesaplar ve sistem",
+      "systemPageDescription": "Yapay zekâ hesapları, sistem araçları, güncellemeler ve gizlilik."
     },
     "general": {
       "openInMenu": {
@@ -2221,7 +2210,6 @@
       },
       "cli": {
         "otherTerminals": "Diğer terminallerde {{command}}",
-        "title": "Komut satırı",
         "description": "Karas'nın kendi terminallerinde zaten kullanılabilir.",
         "skillTitle": "Ajanlar için Karas becerisi",
         "windowsUserPathRegistry": {
@@ -2433,11 +2421,9 @@
       "noSlackWorkspaces": "Henüz Slack çalışma alanı yok",
       "pageTitle": "Botlar > {{name}}",
       "fileSaveFailed": "Dosya kaydedilemedi",
-      "title": "Botlar",
       "description": "Adı, hafızası ve otomasyonları olan yapay zekâ ekip arkadaşınız.",
       "slackConnected": "Bağlandı",
       "enable": "Botları etkinleştir",
-      "enableDescription": "Sunucularınızdakiler dahil botları bu bilgisayarda gösterir. Bu bilgisayardaki botların mesaj almasını ve otomasyon çalıştırmasını sağlar. Kapatınca botlar gizlenir; klasörleri, hafızaları ve sohbetleri korunur.",
       "slackStatus": {
         "unknown": "Kontrol edilemiyor",
         "notInstalled": "Kurulu değil",
@@ -2605,7 +2591,6 @@
       "noDiscordBots": "Discord'da henüz bot yok",
       "noTelegramBots": "Telegram'da henüz bot yok",
       "noLarkBots": "Feishu / Lark üzerinde henüz bot yok",
-      "queueFollowUps": "Bot çalışırken takip mesajlarını sıraya al",
       "queueFollowUpsDescription": "Açıksa mesajınız botun işini bitirmesini bekler. Kapalıysa bot mesajı bir sonraki adımda okur. Slack mesajları etkilenmez.",
       "askAgentSwitch": "Bir botun ajanını değiştirmeden önce sor",
       "askAgentSwitchDescription": "Bir botun Ana sohbetinde ajanı değiştirmeden önce onay iste; bu işlem botun varsayılan ajanını da değiştirir."
@@ -3111,7 +3096,6 @@
       }
     },
     "projects": {
-      "showCheckouts": "{{name}} için checkout'ları göster",
       "scripts": "Betikler",
       "overviewDescription": "Repository'lerini, gizli bilgilerini, kancalarını ve çalışma alanı varsayılanlarını yapılandırmak için bir proje seçin."
     },
@@ -3373,6 +3357,168 @@
         "readConfigFallback": "Yapılandırma okunamadı",
         "readFailed": "Yapılandırma okunamadı: {{message}}",
         "readFileFallback": "Yapılandırma dosyası okunamadı"
+      }
+    },
+    "pages": {
+      "bots": {
+        "mine": "Botlarım",
+        "busy": "Meşgulken gelen yeni mesajlar",
+        "steer": "Yönlendir",
+        "queue": "Sıraya al",
+        "manageTriggers": "Tetikleyicileri yönet",
+        "manageTriggersDescription": "Bir botu zamanlamaya göre veya bir olaya yanıt olarak çalıştırın.",
+        "openTriggers": "Aç",
+        "more": "Bağlantılar ve temizlik"
+      },
+      "system": {
+        "tools": "Sistem araçları",
+        "updatesAndPrivacy": "Güncellemeler ve gizlilik"
+      },
+      "remote": {
+        "servers": "Uzak sunucular",
+        "serversDescription": "Karas çalıştıran başka bir aygıta bağlanın.",
+        "sshDescription": "SSH ile bir geliştirme ortamına erişin.",
+        "machineNameDescription": "Diğer aygıtların gördüğü ad. Bu bilgisayarın kendi adını kullanmak için boş bırakın.",
+        "leaveMobileDescription": "Terminalleri telefon boyutunda tut veya masaüstü boyutuna döndür."
+      },
+      "appearance": {
+        "glass": "Buzlu cam",
+        "glassDescription": "Tüm pencerenin arkasındaki arka planı bulanıklaştırır.",
+        "windowOpacity": "Pencere opaklığı",
+        "solidWindow": "Düz · %100",
+        "themeSystem": "Sistem",
+        "appIcon": "Uygulama simgesi",
+        "customAppIcon": "Özel uygulama simgesi",
+        "iconTitanium": "Titanyum",
+        "iconIndigo": "Çivit mavisi",
+        "globalFont": "Genel yazı tipi",
+        "globalFontDescription": "Arayüzde, sohbet metninde ve mesajlardaki kodda kullanılır.",
+        "resetFonts": "Yazı tiplerini sıfırla",
+        "resetFontsTitle": "Yazı tipleri ve tipografi sıfırlansın mı?",
+        "resetFontsDescription": "Tüm yazı tiplerini, boyutları, aralıkları ve tipografi tercihlerini sıfırlar.",
+        "resetFontsConfirm": "Sıfırla",
+        "useGlobalFont": "Genel yazı tipini kullan",
+        "useTerminalFont": "Terminaldekini kullan",
+        "useTerminalSize": "Terminal boyutunu kullan",
+        "useInterfaceFont": "Arayüzdekini kullan",
+        "systemMono": "Sistem eş aralıklı",
+        "chatFonts": "Sohbet",
+        "chatFont": "Sohbet metni",
+        "chatSize": "Metin boyutu",
+        "codeFont": "Sohbet kodu",
+        "codeSize": "Kod boyutu",
+        "adjustCodeSize": "Boyutu ayarla",
+        "hideCodeSize": "Boyutu gizle",
+        "savedCodeSize": "Boyut {{size}} px",
+        "autoCodeSize": "Otomatik · metinden 1 px küçük",
+        "matchTerminal": "Terminal görünümüyle eşleştir",
+        "matchTerminalDescription": "Mesajlar ve kod için terminalin yazı tiplerini, boyutlarını ve renklerini kullanır.",
+        "terminalControlled": "Değiştirmek için “Terminal görünümüyle eşleştir” seçeneğini kapatın.",
+        "chatLineHeight": "Metin satır yüksekliği",
+        "chatContrast": "Metin kontrastı",
+        "terminalSize": "Terminal yazı boyutu",
+        "terminalWeight": "Yazı tipi kalınlığı",
+        "terminalBoldWeight": "Kalın yazı ağırlığı",
+        "editorSize": "Düzenleyici yazı boyutu",
+        "editorWeight": "Yazı tipi kalınlığı",
+        "codeSmoothing": "Kod yazı tipi yumuşatma",
+        "previewSettings": "Ayarlar",
+        "previewAppearance": "Görünüm",
+        "previewShortcuts": "Kısayollar",
+        "previewChat": "Değişiklikleriniz incelemeye hazır."
+      },
+      "chat": {
+        "visualsTitle": "Görseller ve etkileşimli kartlar",
+        "inlineVisuals": "Yanıtlarda HTML görselleri",
+        "inlineVisualsCopy": "HTML grafiklerini ve SVG görsellerini doğrudan sohbette görüntüleyin.",
+        "openUi": "OpenUI etkileşimli kartları",
+        "openUiCopy": "Bir yanıtta form doldurun ve seçimlerinizi ajana gönderin.",
+        "launchTitle": "Ajan açılış modu",
+        "launchDefault": "Varsayılan",
+        "cliOnlyReason": "{{agent}} için Karas’ta sohbet yok, bu yüzden CLI’da açılır.",
+        "showUninstalled": "Yüklü olmayan {{count}} ajanı göster",
+        "hideUninstalled": "Yüklü olmayan ajanları gizle",
+        "layoutTitle": "Sohbet düzeni",
+        "fontsTypography": "Yazı tipleri ve tipografi",
+        "contentWidth": "İçerik genişliği",
+        "widthWide": "Geniş",
+        "toolFlowRecent": "Son {{count}} çağrıyı genişlet",
+        "reasoning": "Akıl yürütme",
+        "reasoningCollapsed": "Daraltılmış",
+        "reasoningExpanded": "Genişletilmiş",
+        "reasoningHidden": "Gizli",
+        "behaviorTitle": "Davranış",
+        "defaultPermission": "Varsayılan izin",
+        "scrollOnSend": "Gönderince en alta kaydır",
+        "queueFollowUps": "Ajan meşgulken takip mesajlarını sıraya al",
+        "agentSettings": "Ajan başlatma ayarları",
+        "agentSettingsCopy": "Her ajanın komutu, argümanları ve ortamı.",
+        "capabilitiesGroup": "Ajan yetenekleri"
+      },
+      "notifications": {
+        "desktopGroup": "Masaüstü bildirimleri",
+        "enabled": "Masaüstü bildirimlerine izin ver",
+        "enabledDescription": "Aracılardan ve terminalden uyarı alın.",
+        "agentNeedsInput": "Aracı girdi beklediğinde",
+        "agentTaskComplete": "Aracı işi bitirdiğinde",
+        "terminalBell": "Terminal zili",
+        "quietGroup": "Rahatsız etme",
+        "suppressWhenFocused": "Karas kullanılırken sessize al",
+        "suppressWhenFocusedDescription": "Tetikleyen worktree zaten görünürken bildirimleri atlayın.",
+        "dockUnreadBadge": "Dock'ta okunmamış rozetini göster",
+        "sendTest": "Gönder"
+      },
+      "shortcuts": {
+        "frequentGroup": "Sık kullanılanlar",
+        "terminalTabsGroup": "Terminal ve sekmeler",
+        "newChat": "Yeni sohbet",
+        "quickSearch": "Hızlı arama",
+        "newTerminal": "Yeni terminal",
+        "closeTab": "Sekmeyi kapat",
+        "all": "Tüm kısayollar",
+        "file": "Kısayol dosyası"
+      },
+      "terminal": {
+        "appearanceGroup": "Terminal görünümü",
+        "typography": "Terminal tipografisi",
+        "cursorBlock": "Blok",
+        "cursorBlink": "İmleci yanıp söndür",
+        "launchGroup": "Kaydırma ve başlatma",
+        "scrollSpeed": "Kaydırma hızı",
+        "fastScrollSpeed": "Hızlı kaydırma hızı",
+        "tuiScrollSpeed": "Tam ekran uygulamalarda kaydırma hızı",
+        "shellDescription": "Yeni terminallere uygulanır.",
+        "loginShell": "Oturum açma kabuğu",
+        "shellNotFoundHint": ". Oturum açma kabuğuna geçin veya bu ana makinede bir yürütülebilir dosya seçin.",
+        "scrollbackGroup": "Geri kaydırma ve klavye"
+      },
+      "voice": {
+        "inputGroup": "Sesle giriş",
+        "enabled": "Dikteyi etkinleştir",
+        "enabledDescription": "Konuşmayı etkin giriş alanında metne dönüştürür.",
+        "recordingMode": "Kayıt modu",
+        "holdToTalk": "Konuşmak için basılı tut",
+        "toggleRecording": "Aç/kapat",
+        "recognitionGroup": "Konuşma tanıma",
+        "speechModel": "Konuşma modeli",
+        "localAudio": "Ses bu bilgisayarda kalır.",
+        "cloudAudio": "Ses bulut sağlayıcısına gönderilir.",
+        "chooseModel": "Model seç",
+        "manageModels": "Modelleri yönet",
+        "detectLanguage": "Otomatik algıla",
+        "dictionary": "Kişisel sözlük",
+        "dictionaryDescription": "Adları ve teknik terimleri tanımaya yardımcı olur.",
+        "editDictionary": "Kişisel sözlüğü düzenle",
+        "insertionGroup": "Metin ekleme",
+        "confirmTerminalInsert": "Terminale eklemeden önce onay iste",
+        "terminalInsertTitle": "Terminale eklensin mi?",
+        "terminalInsertConfirm": "Ekle",
+        "testMicrophone": "Mikrofonu test et",
+        "dictationCopiedAfterDecline": "Dikte eklenmedi, bunun yerine panoya kopyalandı."
+      },
+      "connectors": {
+        "linearGuide": "Linear kılavuzu ve ajan becerisi",
+        "linearExamplesDescription": "İstemi kopyalamak için bir örnek açın. Beceri yüklendikten sonra Linear bağlantılı bir çalışma ağacında kullanın."
       }
     }
   },
@@ -4730,7 +4876,6 @@
         "225071c560": "Deneysel",
         "e338c507c1": "Sorun giderme için düşük seviyeli uyumluluk ayarları.",
         "580a04cd81": "Gelişmiş",
-        "8400cfe1c1": "Anonim kullanım verisi ve telemetri denetimleri.",
         "3618579df6": "Gizlilik ve Telemetri",
         "65ec7d1968": "Terminalden başlatılan geliştirici araçları için macOS gizlilik erişimi.",
         "d91ae31fbd": "macOS İzinleri",
@@ -4777,7 +4922,6 @@
         "b35e92364b": "Bilgisayar Kullanımı",
         "cd50cec5d7": "Karas üzerinden birden fazla kodlama ajanını koordine edin.",
         "58a868e8e4": "Orkestrasyon",
-        "f70ac54d38": "AI Sağlayıcı Hesapları",
         "4121f7a0a2": "AI ajanlarını yönetin, bir varsayılan belirleyin ve komutları özelleştirin.",
         "b49abbd2f7": "Ajanlar",
         "dev": "Geliştirici Araçları",
@@ -4798,7 +4942,6 @@
         "artifactsTitle": "Artifact'ler",
         "artifactsDescription": "HTML ve Markdown dosyalarını ekibinizle paylaşın ve genel bağlantılarını yönetin.",
         "automationsTitle": "Tetikleyiciler",
-        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
         "shareSkillsTitle": "Beceriler",
         "shareSkillsDescription": "Becerilerinizi listelenmemiş bir bağlantıyla paylaşın. Bağlantıya sahip olan herkes onları yükleyebilir."
       },
@@ -8627,7 +8770,7 @@
           "31b8b01a45": "Ayarlar",
           "4a98f907ae": "Yeniden dene",
           "0a98169776": "Karas yeni worktree'ler oluşturduğunda çalıştırılacak bir kurulum komutu ekleyin.",
-          "aef6c0a213": "Karas bir worktree oluşturduğunda çalıştırmak için algılanan komutu kaydedin.",
+          "runForRepo": "<repo>{{name}}</repo> için worktree oluştururken çalıştır",
           "0155fb9ed3": "Bu reponun kurulum betiği şu anda doğrulanamadı.",
           "eefa756190": "Manuel yapılandır",
           "ca4efcbc25": "Kaydet",
@@ -8636,7 +8779,6 @@
           "5bfd5c8779": "Kurulum betiklerini kapat",
           "ignoresSharedSetup": "Bu repo, paylaşılan <yaml>karas.yaml</yaml> kurulum betiklerini yok sayıyor. Yerel bir komut ekleyin veya Ayarlar bölümünde kaynağı değiştirin.",
           "reviewSetupScript": "Kurulum betiğini incele",
-          "7275f674cc": "Algılanan kurulum",
           "detectedFromSource": "<file>{{source}}</file> kaynağından algılandı",
           "foundSetupScriptIn": "<file>{{source}}</file> içinde bir kurulum betiği bulundu."
         },
@@ -9796,12 +9938,10 @@
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
           "589eba1eee": "Yeniden kimlik doğrulama gerekli",
-          "b4c9450319": "{{value0}} için yönetilen Codex hesabı yok. Siz burada bir hesap ekleyene kadar Karas, o ortamın sistem varsayılan Codex girişini kullanacak.",
           "93c47b333a": "Giriş gerekli",
           "f2a265f8c7": "Sistem varsayılanı",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} için yönetilen Claude hesabı yok. Siz burada bir hesap ekleyene kadar Karas, o ortamın sistem varsayılan Claude girişini kullanacak.",
           "fcc4093fc1": "{{value0}} üzerindeki Codex oturumunu kullanın.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude hesabı güncellemesi başarısız oldu.",
@@ -9816,7 +9956,6 @@
           "0c67a2a1aa": "WSL bu makinede kullanılamıyor.",
           "2cd197025c": "Sağlayıcı hesaplarının {{value0}} içinde mi yoksa WSL'de mi incelenip ekleneceğini seçin.",
           "fd62f37c24": "{{value0}} üzerindeki Codex oturumu güncel değil.",
-          "e4a28e8894": "Yeni oturumlar başlatmadan önce {{value0}} üzerinde Codex’te yeniden oturum açın.",
           "75ca9b718e": "Codex, etkin hesabın yeni bir oturum açma gerektirdiğini bildirdi. Yeni Codex oturumları başlatmadan önce yeniden kimlik doğrulaması yapın.",
           "e05d0ff737": "{{value0}} üzerindeki Claude oturumunu kullanın.",
           "2f24f244a4": "MiniMax çerezi gereklidir.",
@@ -9969,14 +10108,8 @@
           "noAgentsDetected": "Ajan algılanmadı. Bir tanesi yüklüyse, yoklama zaman aşımına uğramış olabilir.",
           "9f30095d49": "Ajan İzinleri"
         },
-        "AppIconSelector": {
-          "d5a112dc9b": "Sonraki simge",
-          "415fa76f64": "Seçili uygulama simgesi",
-          "5f5142a62a": "Önceki simge"
-        },
         "AppearancePane": {
           "b707773a0d": "Etkinleştirildiğinde, pencereyi kapatmak Karas'dan çıkmak yerine onu sistem tepsisinde çalışır durumda tutar. Linux’ta sistem tepsisi sunucusu doğrulanamazsa pencere bunun yerine simge durumuna küçültülür.",
-          "0cd9b8228f": "Dock ve pencere değiştiricide gösterilen uygulama simgesini seçin.",
           "61d842eca0": "Karas Mobile kısayolunu kenar çubuğunda gösterin. Araç kutusundan erişilebilir olmaya devam eder.",
           "dc29f3cc0d": "Kenar Çubuğu",
           "ef89200c1f": "bir terminal bölmesinde değilken.",
@@ -9996,7 +10129,6 @@
             "tintOpacityRange": "0 ile {{max}} arası"
           },
           "interfaceTitle": "Arayüz",
-          "windowSidebarSummary": "Kenar çubuğu, durum çubuğu ve dosya gezgini",
           "gitIgnoredGlossary": ".gitignore ile eşleşen dosyalar.",
           "statusBarDescription": "Durum çubuğunda hangi göstergelerin görüneceğini seçin.",
           "showPinnedWorktreesInGroups": {
@@ -10005,7 +10137,6 @@
           },
           "7e958ee950": "Git Tarafından Yok Sayılan Dosyaları Göster",
           "173edfb768": "Arayüz Yakınlaştırma",
-          "907888cd09": "Uygulama Simgesi",
           "8e374ce9a3": "Dosya Gezgini",
           "3a5d06686d": "Durum Çubuğu",
           "7be0027489": "Otomasyonlar Düğmesini Göster",
@@ -10698,8 +10829,6 @@
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "iOS kurulumu",
-          "installIntro": "Karas Mobile'ı",
-          "installOutro": " üzerinden yükleyin, ardından aşağıdan eşleştirin.",
           "androidApkLabel": "Android APK",
           "e7a3ae8c4e": "Mobil",
           "174f4a3c6d": "Terminalleri ve ajanları telefonunuzdan kontrol edin.",
@@ -10709,14 +10838,12 @@
         },
         "NotificationsPane": {
           "2772d2f257": "Tetikleyen worktree zaten görünürken bildirimleri atlayın.",
-          "2a42dd8d6f": "Bildirim sesi düzeyi",
           "4aa5085cd7": "Özel:",
           "c258cb96dc": "Bildirim sesini seçin",
           "2a2033c388": "Karas'nın masaüstü bildirimi teslim edildiğinde çalacağı uyarı sesini seçin.",
           "b6fc369244": "Arka plandaki bir terminal zil karakteri yayınlar.",
           "e4b5e909ff": "Kapalı olduğunda, kenar çubuğunun Filtreler menüsündeki Gizle anahtarıyla gizlenen çalışma alanlarında okunmamış göstergesi görünmez; bu bilgisayara veya telefonunuza bildirim gönderilmez.",
           "55f901a59b": "Bir kodlama ajanı işini bitirip boşa geçer.",
-          "deff6d30da": "Arka plan olayları için yerel sistem bildirimleri.",
           "0fadad17ce": "Bildirim sesi çalınamadı",
           "406feb0aa6": "Test bildirimi teslim edilemedi",
           "6fc3781729": "Bildirimler devre dışı",
@@ -10728,17 +10855,11 @@
           "7f45542625": "Test bildirimi istendi",
           "98d70fb261": "Özel bildirim sesi çalınamadı",
           "c83b05a055": "Bu sistemde bildirimler desteklenmiyor",
-          "6bc7bd7b6e": "Terminal Zili",
-          "0acae1066d": "Ajan Görevi Tamamlandı",
           "3b77513cd0": "Gizli çalışma alanları hakkında bildirim gönder",
           "0b8141ed49": "Özel Dosyayı Değiştir",
-          "badd7ed4cf": "Odaktayken Gizle",
-          "9c41a0d367": "Bildirimleri Etkinleştir",
           "f5b0498e1f": "Test Bildirimi Gönder",
           "b3c7207c8f": "Bildirim Sesi",
-          "38e3bbeb25": "Özel Dosya Seç",
-          "e1b1724793": "Bir kodlama ajanı izin istiyor veya soru soruyor.",
-          "05f5c5ab50": "Ajan yanıt bekliyor"
+          "38e3bbeb25": "Özel Dosya Seç"
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "Yerel çalışma zamanı anahtarları, mevcut olduğunda Electron şifreli depolama kullanılarak ~/.karas içinde saklanır.",
@@ -10841,7 +10962,9 @@
           "e3970bbbf5": "Bir CI ortam değişkeni ayarlandığı için telemetri devre dışı. Değişkeni kaldırın ve yeniden başlatın.",
           "fe904ac984": "Anonim kullanım verilerini paylaş",
           "77410e0566": "Gizlilik politikası",
-          "8bfdd23a88": "Sırada neyi geliştireceğimizi belirlememize yardımcı olun. Karas, hangi özellikleri kullandığınızın ve nerede sorun yaşandığının anonim sayımlarını gönderir."
+          "8bfdd23a88": "Sırada neyi geliştireceğimizi belirlememize yardımcı olun. Karas, hangi özellikleri kullandığınızın ve nerede sorun yaşandığının anonim sayımlarını gönderir.",
+          "localOnlyTitle": "Telemetri kapalı",
+          "localOnlyDescription": "Bu yerel öncelikli sürümde kullanım telemetrisi, Karas Cloud oturumu ve çökme/geri bildirim yüklemeleri kalıcı olarak kapalıdır."
         },
         "QuickCommandsList": {
           "noSearchMatches": "Bu aramayla eşleşen komut yok."
@@ -11214,15 +11337,12 @@
           "8b017f2506": "Deneysel",
           "499c1cd7f9": "Sorun giderme için düşük seviyeli uyumluluk ayarları.",
           "1c87f8d024": "Gelişmiş",
-          "c1b43dc4e2": "Anonim kullanım verileri ve telemetri kontrolleri.",
           "9b83cc62c2": "Terminalden başlatılan geliştirici araçları için macOS gizlilik erişimi.",
           "65660d4548": "macOS İzinleri",
           "c6c01ac209": "Terminalleri ve ajanları telefonunuzdan kontrol edin.",
-          "c40dadaac8": "Mobil",
           "c2ee313198": "Dosyalar, terminaller, Git ve çalışma alanları için SSH üzerinden mevcut makineleri kullanın.",
           "7686cb5c36": "Kayıtlı bir Karas sunucusuna bağlanın.",
           "8acf3f22e0": "Karas istatistikleri; Claude, Codex, OpenCode ve Muse token analizleri ile Grok abonelik kullanımı.",
-          "a737a4bb22": "Yaygın eylemler için klavye kısayolları.",
           "23bf7a1ad4": "Kısayollar",
           "7210ac09c4": "Ajan etkinliği ve terminal olayları için yerel masaüstü bildirimleri.",
           "9907545fa3": "Bildirimler",
@@ -11245,7 +11365,6 @@
           "7118953f14": "Ajanların bilgisayarınızdaki herhangi bir uygulamayı kontrol etmesini sağlayın.",
           "475980f53d": "Karas üzerinden birden fazla kodlama ajanını koordine edin.",
           "00c3a7950d": "Orkestrasyon",
-          "21f09426ea": "İsteğe bağlı. Karas, mevcut sağlayıcı girişlerinizle çalışır; hesapları yalnızca Karas'nın aralarında geçiş yapmanıza yardımcı olmasını istiyorsanız ekleyin.",
           "ec1ba547f7": "AI ajanlarını yönetin, bir varsayılan belirleyin ve komutları özelleştirin.",
           "8afa676615": "Ajanlar",
           "c7ad095d96": "Ayarlar yükleniyor...",
@@ -11266,7 +11385,6 @@
           "4198aae333": "AI Sağlayıcı Hesapları",
           "3f3e11cb5d": "Bilgisayar Kullanımı",
           "084f34826d": "İstatistikler ve Kullanım",
-          "742ca66ea6": "Gizlilik ve Telemetri",
           "c2bb9fc528": "Yüzen Çalışma Alanı",
           "f1fddf7764": "Girdi ve Düzenleme",
           "d60b7f0e58": "Hızlı Komutlar"
@@ -11277,7 +11395,7 @@
           "c766f8ac75": "Yazı tipi önerilerini aç/kapat",
           "74bcecd5ec": "Temizle",
           "a4ff6143f8": "Yazı tipi seçimini temizle",
-          "b661b034ec": "· Varsayılan:",
+          "b661b034ec": "Varsayılan:",
           "builtin_themes": "Yerleşik",
           "ceefb9d7f1": "Tema bulunamadı.",
           "imported_themes": "İçe Aktarılan",
@@ -11286,17 +11404,12 @@
           "delete_imported_theme": "{{value0}} öğesini sil"
         },
         "SettingsSidebar": {
-          "e0900f83e7": "SSH",
-          "5c9669ff9c": "Projeler",
           "dbceaa8840": "Ayarlarda ara",
           "60f8a673a7": "Uygulamaya dön",
-          "6503182299": "Başlangıç kontrol listesi",
           "82db1b7de4": "Başlangıç kontrol listesi, {{value1}} adımdan {{value0}} tanesi tamamlandı. Kurulum kılavuzunu göster.",
-          "df38d612b7": "Henüz proje eklenmedi.",
-          "progressComplete": "{{value0}}/{{value1}} tamamlandı"
+          "df38d612b7": "Henüz proje eklenmedi."
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Durum",
           "8a1e78c14b": "Kısayol durumu filtreleri",
           "df8466f3fc": "Kısayol aramasını temizle",
           "f733c4b89f": "Komut veya tuş ara",
@@ -11318,7 +11431,6 @@
         },
         "ShortcutsPane": {
           "4b7ae34062": "dosyasını doğrudan düzenleyin.",
-          "38e86e206a": "Kısayolları arayüzden özelleştirin veya",
           "f0b35b0b2e": "Bir terminal veya TUI klavye odağındayken devre dışıdır.",
           "5c65d5db9d": "Önce terminal",
           "dfa8ff612f": "Bir terminal veya TUI klavye odağındayken de çalışır.",
@@ -11329,7 +11441,6 @@
           "cb02e00202": "Terminal",
           "d8c988dab4": "~/.karas/keybindings.json",
           "shortcutUnavailable": "Kısayol artık kullanılamıyor.",
-          "9a3a3ca03d": "Klavye Kısayolları",
           "errors": {
             "disableFailed": "Kısayol devre dışı bırakılamadı.",
             "launchFailed": "Bu düzenleyici başlatılamadı.",
@@ -11387,7 +11498,6 @@
           "moreTargets": "+{{count}} daha"
         },
         "SshPane": {
-          "c0f1c80166": "Yapılandırılmış SSH hedefi yok.",
           "f495689b82": "İçe aktarma başarısız oldu",
           "68c13b4589": "Test başarısız oldu",
           "81d08bcddf": "Bağlantı başarılı",
@@ -11491,7 +11601,6 @@
         "TerminalAppearanceSection": {
           "db632cb50e": "Şu anda etkin olmayan bölmelere uygulanan opaklık.",
           "04cdf85dec": "Terminal imlecinin opaklığı.",
-          "2de6b5a699": "Seçilen imleç şeklinin yanıp sönen varyantını kullanır.",
           "74736cc9b1": "Yanıp Sönen İmleç",
           "2e5aec3cf6": "Alt Çizgi",
           "52854a5608": "Blok",
@@ -11510,7 +11619,6 @@
           "4415beb958": "devre dışı",
           "4e7d41a9f0": "etkin",
           "dimUnfocusedPanes": "Odaklanılmayan bölmeleri soluklaştır.",
-          "4adb9364f4": "İmleç Şekli",
           "4d8b35c479": "Etkin Olmayan Bölme Opaklığı",
           "55c3f22e7c": "İmleç Opaklığı",
           "e4cccb139e": "Yazı Tipi Bitişik Harfleri",
@@ -11559,7 +11667,6 @@
           "81d86b2dd2": "Yeni ve açık bölmeler için tutulan masaüstü terminal satırları.",
           "c3810b2b42": "Tutulan masaüstü terminal satırları.",
           "267d020745": "Geri kaydırma, kelime sınırları ve platforma özgü terminal davranışları.",
-          "5e5f06c82c": "Gelişmiş",
           "6e6480a7df": "Terminaldeki programların (Zellij, tmux, Neovim, fzf, Grok, SSH) sistem panonuza kopyalamasına izin verin.",
           "69c64a479c": "Zellij, tmux, Neovim, fzf ve Grok'un PTY üzerinden (SSH dahil) sistem panosuna kopyalamasına izin verin.",
           "9129b7e805": "Bir terminal bölmesinin üzerine gelmek, tıklamaya gerek kalmadan onu etkinleştirir.",
@@ -11582,16 +11689,10 @@
           "9c178cf8aa": "Yapıştırmak için sağ tıklayın",
           "af0c3b6e39": "Sağ tık, panoyu terminale yapıştırır. Bağlam menüsünü açmak için Ctrl+sağ tık kullanın.",
           "scrollSpeed": {
-            "description": "Normal terminal geri kaydırmasını, hızlı değiştirici kaydırmasını ve tam ekran TUI tekerlek hızını ayarlayın.",
-            "helper": "Geri kaydırmada ve fareye duyarlı terminal uygulamalarında tekerlek girişinin nasıl hissettirdiğini ayarlayın.",
             "reset": "Sıfırla",
-            "normal": "Normal",
             "normalDescription": "Geri kaydırma tekerlek çarpanı.",
-            "fast": "Hızlı",
             "fastDescription": "Bir değiştirici tuşla kaydırırken ek çarpan.",
-            "tui": "TUI",
-            "tuiDescription": "Tam ekran terminal uygulamaları için ayrık tekerlek raporları.",
-            "f7b030e015": "Kaydırma Hızı"
+            "tuiDescription": "Tam ekran terminal uygulamaları için ayrık tekerlek raporları."
           },
           "8dbe0bc942": "Kabuk argümanları, her satıra bir tane",
           "f58cb71f53": "--rcfile\n/path/to/rcfile",
@@ -11601,14 +11702,10 @@
           "578ec79449": "Her satıra bir argüman girin. Argüman geçirmemek için boş bırakın.",
           "884a006065": "Kabuğu -l ile oturum açma kabuğu olarak başlatır.",
           "01c600daff": "Kabuk argümanları",
-          "e3ae5aed18": ". Sistem kabuğuna geçin veya bu ana makinede bir çalıştırılabilir dosya seçin.",
           "59573d0b33": "PATH üzerinde bulunan bir kabuk adı veya çalıştırılabilir dosya yolu girin. Karas bunu oturum açma kabuğu olarak başlatır.",
           "5e06e87730": "Özel kabuk çalıştırılabilir dosyası",
           "c2bf02ce2f": "fish, nu veya /bin/zsh",
           "f51cc79784": "Özel kabuk",
-          "dd3f4c35da": "Sistem kabuğu ({{value0}})",
-          "fd05fb109c": "Terminal kabuğu",
-          "69724e8f0c": "Karas'nın yeni yerel terminal bölmelerinde ne açacağını seçin.",
           "c2ddb189e7": "rcfile",
           "73c211e979": "sarmalayıcı",
           "4faf688f78": "oturum açma",
@@ -11621,8 +11718,6 @@
           "0cbe5ad727": "fish",
           "81694f1584": "terminal",
           "a909136b3f": "kabuk",
-          "1c29734248": "Yeni terminal bölmelerinde kullanılan kabuk",
-          "9589abc009": "Varsayılan kabuk",
           "5a5eac2f44": "Kabuk bulunamadı: {{value0}}",
           "d54811df09": "TUI Pano Yazmalarına İzin Ver (OSC 52)",
           "1be0263c55": "PowerShell Sürümü",
@@ -11755,9 +11850,7 @@
           "cd9fe37556": "Mikrofon izni verildi",
           "openAiKeyName": "OpenAI transkripsiyon anahtarınız",
           "dictationModeAuto": "Otomatik",
-          "speechGpuLabel": "GPU kullan",
-          "c5ea32143e": "Konuşma Modeli",
-          "ba4a900d1d": "Dikte Modu"
+          "speechGpuLabel": "GPU kullan"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "{{value0}} kaldırılsın mı",
@@ -12155,7 +12248,6 @@
             "b8dc238d07": "Kaynak Yöneticisi",
             "20b33a61c8": "Uzak Sunucular",
             "40c10c4deb": "Codex Kullanımı",
-            "19aa904233": "Uygulama Simgesi",
             "c29089716e": "Kimi Kullanımı",
             "96e32c1118": "MiniMax Kullanımı",
             "aff6e6afdf": "IDE Yazı Tipi",
@@ -12977,7 +13069,6 @@
             "4ada6bfde9": "filtreleme",
             "fa60d8e4ab": "bastır",
             "a4c3b29a3c": "odaklanmış",
-            "7247b97a31": "Karas etkin worktree'ye odaklanmışken bildirim göndermekten kaçının.",
             "a2ab73b325": "dikkat",
             "ae0487f8fd": "zil",
             "c638ae989d": "terminal",
@@ -12998,17 +13089,12 @@
             "ssh": "ssh",
             "mute": "sessize al",
             "55ecae5b7e": "Test Bildirimi Gönder",
-            "25f58f061f": "Bildirimleri Etkinleştir",
             "fe11c91724": "Bildirim Ses Düzeyi",
             "8517a2dd51": "Bildirim Sesi",
-            "209323590a": "Terminal Zili",
-            "db32fed5aa": "Ajan Görevi Tamamlandı",
-            "8eeee85a4f": "Odaklanmışken Bastır",
             "c9b2b656e0": "Bir kodlama ajanı izin istediğinde veya soru sorduğunda bildirim gönder.",
             "b8bf5471d1": "izin",
             "5b9dafd570": "soru",
-            "009548060d": "girdi",
-            "32f70cca40": "Ajan yanıt bekliyor"
+            "009548060d": "girdi"
           }
         },
         "orchestration": {
@@ -13463,10 +13549,6 @@
             "33031c1465": "metin boyutu",
             "0fe0073f0c": "Yeni bölmeler ve canlı güncellemeler için varsayılan terminal yazı tipi boyutu.",
             "ask_before_closing_running_terminals_description": "Çalışan bir komutu veya ajanı olan bir terminali kapatmadan önce onay gösterin.",
-            "scrollSpeed": {
-              "description": "Normal terminal geçmiş kaydırmasını, hızlı değiştirici tuşuyla kaydırmayı ve tam ekran TUI tekerlek hızını ayarlayın.",
-              "dd481aaad2": "Kaydırma Hızı"
-            },
             "theme_target": {
               "keyword_target": "hedef",
               "keyword_editing": "düzenleme",
@@ -13479,13 +13561,7 @@
             "wheel": "tekerlek",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "onayla",
-            "close_terminal": "kapat",
             "running": "çalışıyor",
-            "command": "komut",
-            "agent": "ajan",
-            "process": "işlem",
-            "prompt": "prompt",
             "stop": "durdur",
             "minimumContrast": {
               "description": "Metin okunabilirliğini artırın veya terminal programlarının seçtiği renkleri koruyun.",
@@ -13500,18 +13576,6 @@
               "colors": "renkler",
               "26ffe2edb6": "Renk Kontrastı"
             },
-            "d31ed1ac1c": "rcfile",
-            "d9e29543a1": "sarmalayıcı",
-            "50ba80b6dd": "oturum açma",
-            "36ba1a1357": "argümanlar",
-            "5304b12d5c": "argümanlar",
-            "7c3ede6f12": "nushell",
-            "bf09070e31": "bash",
-            "d26257a80d": "zsh",
-            "454df22a5e": "fish",
-            "ddd5efe113": "kabuk",
-            "3de504994c": "Yeni yerel etkileşimli terminal bölmelerinde kullanılan kabuk ve argümanlar",
-            "1733ccd3e9": "Terminal kabuğu",
             "10344a316c": "Kelime Ayırıcıları",
             "b1061a2826": "GPU Hızlandırma",
             "8afdce471f": "Yazı Tipi Boyutu",
@@ -13528,7 +13592,6 @@
             "cfdaed8dae": "Yatay İç Boşluk",
             "6e795fc619": "Etkin Olmayan Bölme Opaklığı",
             "bf8746544c": "Oturumları Yönet",
-            "1b00063795": "Çalışan Terminalleri Kapatmadan Önce Sor",
             "e4d3288a81": "Açık Mod Teması",
             "3fdccf0277": "Dikey İç Boşluk",
             "651c993c32": "Yazı Tipi Ailesi",
@@ -13628,18 +13691,14 @@
               "modelMemoryKeyword": "bellek",
               "fillerWordsDescription": "Dikte edilen metinden “hmm” gibi duraksama seslerini çıkarır.",
               "fillerWordsKeyword": "dolgu",
-              "vocabularyTitle": "Sözcük dağarcığı",
               "vocabularyDescription": "Diktenin senin yazımınla yazdığı adlar ve kod terimleri, senin için veya bir depo için.",
               "vocabularyKeyword": "sözlük",
-              "7f5a2416a6": "Konuşma Modeli",
               "9d83747eae": "Dikte dili",
               "ffaa3efe7c": "OpenAI Yazıya Dökme",
               "c7a7eaa0da": "Dolgu seslerini kaldır",
-              "d0c230c061": "Dikte Modu",
               "silenceStopTitle": "Sessizlikten sonra durdur",
               "silenceStopDescription": "Konuşmayı bıraktığınızda diktenin ne kadar dinlemeye devam edeceğini seçin.",
               "silenceStopKeyword": "sessizlik",
-              "dictationTitle": "Dikte",
               "shortcutTitle": "Kısayol",
               "shortcutDescription": "Dikteyi başlatan tuş.",
               "shortcutKeyword": "klavye",
@@ -14184,7 +14243,6 @@
           "title": "Linear",
           "description": "Linear'ın Karas'daki işleyişi: sorunlara göz atın, bağlantılı çalışma alanları başlatın ve ajanların /karas-linear ile sorunları güncellemesine izin verin.",
           "howToUse": "Örnek istemler",
-          "howToUseDescription": "Bir istemi kopyalamak için karta tıklayın. Beceri yüklendikten sonra bunları Linear'a bağlı bir worktree'de kullanın.",
           "manageConnectionHint": "Bağlı Linear çalışma alanlarını ve API anahtarlarını şurada gözden geçirin:",
           "manageConnectionLink": "Entegrasyonlar"
         },
@@ -14193,7 +14251,6 @@
         },
         "EditorFontFamilySetting": {
           "description": "Dosya düzenleyicilerinde ve diff görünümlerinde kullanılan yazı tipi. Terminal yazı tipini kullanmak için boş bırakın.",
-          "placeholder": "Terminal yazı tipiyle aynı",
           "458ec82128": "Düzenleyici yazı tipi ailesi"
         },
         "GeneralRemoteServerUpdates": {
@@ -14666,23 +14723,11 @@
         },
         "automations": {
           "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
-          "howItWorksTitle": "How Triggers work",
-          "howItWorksDescription": "Ajan çalışmasını bir kez zamanlayın, ardından Karas'nın her çalıştırmayı oluşturup sonuçlarını bir arada tutmasına izin verin.",
-          "defineStepTitle": "İşi tanımlayın",
-          "defineStepDescription": "Bir proje, ajan, istem ve zamanlama seçin.",
-          "runStepTitle": "Karas her çalıştırmayı başlatır",
-          "runStepDescription": "Zamanlama geldiğinde seçilen ajan yeni bir çalışma alanı alır.",
-          "reviewStepTitle": "Sonuçları inceleyin",
-          "reviewStepDescription": "Son çalıştırmaları inceleyin ve istediğiniz zaman işi devam ettirin.",
-          "openAutomationsDescription": "Zamanlamalar oluşturun ve son çalıştırmaları inceleyin.",
-          "title": "Tetikleyiciler",
-          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
           "keywordAutomations": "otomasyonlar",
           "keywordSchedule": "zamanlama",
           "keywordAgent": "ajan",
           "keywordRuns": "çalıştırmalar",
-          "d92f253d2d": "Show Triggers button",
-          "9cb6e73d53": "Open Triggers"
+          "d92f253d2d": "Show Triggers button"
         },
         "AgentAwakeSetting": {
           "on": "Açık",
@@ -15367,12 +15412,10 @@
           "newerThanApp": "Bu uygulamadan daha yeni (v{{version}})",
           "manageShare": "Yönet",
           "share": "Paylaş",
-          "serversCaption": "Sunucular",
           "defaultHostFallback": "Yeni proje konumu: {{name}}",
           "useThisComputer": "Bu bilgisayarı kullan",
           "notShared": "Paylaşılmıyor",
           "add": "Ekle",
-          "noServers": "Sunucu yok",
           "makeLocalDefault": "Yeni projeleri bu bilgisayarda aç",
           "updateArrow": "→ {{version}}",
           "sharedLinks_one": "Paylaşılıyor · {{count}} bağlantı",
@@ -22012,10 +22055,10 @@
         "opensInTerminalFit": "<em>{{agent}} terminalde açılır</em>; bu yüzden Terminal seçeneği daha uygun.",
         "useTerminalInstead": "Bunun yerine terminali kullan",
         "terminalTipHow": "Terminalde ajan başlatmayı göster",
-        "terminalTip": "<em>Ayarlar → Sohbet arayüzü</em> bölümünden istediğiniz zaman geri dönebilirsiniz. Ayrıca <em>+</em> menüsünden herhangi bir ajanı terminalde başlatabilirsiniz.",
+        "terminalTip": "<em>Ayarlar → Sohbet ve ajanlar</em> bölümünden istediğiniz zaman geri dönebilirsiniz. Ayrıca <em>+</em> menüsünden herhangi bir ajanı terminalde başlatabilirsiniz.",
         "terminalTipWeb": "<em>Ayarlar → Başlangıç kontrol listesi</em> bölümünden istediğiniz zaman geri dönebilirsiniz. Ayrıca <em>+</em> menüsünden herhangi bir ajanı terminalde başlatabilirsiniz.",
         "terminalTipCaption": "Sekme çubuğunda <em>+</em> düğmesine tıklayıp <em>(CLI)</em> etiketli bir ajan seçin. Bir sohbet ajanının CLI'si kuruluysa CLI'yi kullanmak için ilgili satırın üzerine gelip terminal simgesine tıklayın.",
-        "chatTip": "Sohbeti de kullanmak ister misiniz? <em>Ayarlar → Sohbet arayüzü</em> bölümünden istediğiniz zaman açabilirsiniz.",
+        "chatTip": "Sohbeti de kullanmak ister misiniz? <em>Ayarlar → Sohbet ve ajanlar</em> bölümünden istediğiniz zaman açabilirsiniz.",
         "turnOnChat": "Şimdi aç",
         "opensInTerminal": "Terminalde açılır",
         "notInstalled": "Yüklü değil"
@@ -22035,7 +22078,7 @@
           "label": "Terminal",
           "description": "Her ajanın kendi CLI'si, yayımlandığı haliyle. Tüm CLI ajanlarıyla çalışır."
         },
-        "switchNote": "Bu seçimi daha sonra <em>Ayarlar → Sohbet arayüzü</em> bölümünden değiştirebilirsiniz.",
+        "switchNote": "Bu seçimi daha sonra <em>Ayarlar → Sohbet ve ajanlar</em> bölümünden değiştirebilirsiniz.",
         "preview": {
           "userMessage": "fetchUser işlevine yeniden deneme ekle",
           "agentMessage": "Başarısız istekler artık en fazla 3 kez yeniden deneniyor.",
@@ -23674,8 +23717,8 @@
       },
       "cardKindHidden": {
         "description": "Bunu istediğiniz zaman şuradan değiştirebilirsiniz:",
-        "settingsLink": "Ayarlar > Chat UI > Tur etkinliği",
-        "failed": "Kaydedilemedi. Ayarlar > Chat UI > Tur etkinliği bölümünden kapatabilirsiniz."
+        "settingsLink": "Ayarlar > Sohbet ve ajanlar > Tur etkinliği",
+        "failed": "Kaydedilemedi. Ayarlar > Sohbet ve ajanlar > Tur etkinliği bölümünden kapatabilirsiniz."
       },
       "openedPullRequests": {
         "one": "Pull request oluşturuldu: {{name}}",
@@ -24701,16 +24744,11 @@
         }
       },
       "nativeChat": {
-        "followUpBehaviorTitle": "Takip mesajlarını sıraya al",
-        "scrollToLatestOnSendTitle": "Gönderirken en son mesaja kaydır",
         "scrollToLatestOnSendCopy": "Yukarı kaydırılmışken göndermek en son mesaja atlar ve yanıtı takip eder. Konumunuzu korumak için kapatın.",
         "scrollToLatestOnSendSearchPosition": "konum",
         "markNewMessagesTitle": "Bir sohbete dönünce yeni mesajları işaretle",
         "markNewMessagesCopy": "Bir sohbete döndüğünüzde, siz yokken gelenlerin üstünde bir Yeni çizgisi gösterilir. En son mesajları okuyorduysanız sohbet oraya kaydırılır.",
         "markNewMessagesSearchUnread": "okunmamış",
-        "inlineVisualsTitle": "Yanıtlarda görseller",
-        "inlineVisualsCopy": "Ajanın yanıtlarında grafikler, diyagramlar ve taslaklar göstermesine izin verin. Yeni başlatılan sohbetlere uygulanır.",
-        "inlineVisualsToggleLabel": "Yanıtlardaki görselleri aç/kapat",
         "followUpBehaviorCopy": "Ajan çalışırken gönderilen mesajlar, çalışan tura girmek yerine tur bitene kadar kart olarak bekler. Cmd/Ctrl+Enter tek bir mesaj için bunun tersini yapar; hiçbir şey yazılmadığında ise bekleyen ilk kartı çalışan tura yönlendirir. Görsel içeren mesajlar da kart olarak bekler.",
         "behaviorTitle": "Davranış",
         "resumeSearchUpdate": "güncelle",
@@ -24784,8 +24822,6 @@
       "voice": {
         "dictationLanguage": {
           "unsupported": "{{model}} {{language}} dilini desteklemiyor, bu yüzden dili kendisi algılar.",
-          "auto": "Otomatik algıla",
-          "rated": "Konuştuğunuz dil. Kalite buna göre puanlanır.",
           "alwaysUses": "Konuştuğunuz dil. {{model}} her zaman {{language}} kullanır.",
           "detectsItself": "Konuştuğunuz dil. {{model}} dili kendisi algılar."
         },
@@ -24793,21 +24829,12 @@
           "cloud": "Bulut modelleri sağlayıcının sunucularında çalışır, bu yüzden burada hiçbir şey yüklü kalmaz."
         },
         "fillerWords": {
-          "0134406785": "Dolgu seslerini kaldır",
-          "short": "“ıı” ve “hmm” seslerini çıkarır."
+          "0134406785": "Dolgu seslerini kaldır"
         },
         "input": {
-          "title": "Giriş",
           "shortcut": "Kısayol",
           "changeShortcut": "Değiştir",
-          "description": "Siz seçmedikçe sistem ayarını izler.",
           "missing": "{{microphone}} bağlı değil. Geri gelene kadar sistem varsayılanı kullanılıyor."
-        },
-        "language": {
-          "title": "Dil"
-        },
-        "advanced": {
-          "title": "Gelişmiş"
         },
         "setup": {
           "savedMicrophone": "Mikrofonunuz"
@@ -24851,7 +24878,6 @@
           }
         },
         "vocabulary": {
-          "title": "Sözcük dağarcığı",
           "description": "Kendi yazımınla yazılacak adlar ve kod terimleri. Model sürekli yanlış duyuyorsa nasıl duyduğunu da ekle.",
           "repoScope": "Yalnızca {{repo}} içinde dikte ederken kullanılır.",
           "personalScope": "Her depoda kullanılır.",
@@ -24895,23 +24921,10 @@
           "label": "Sessizlikten sonra durdur",
           "short": "Konuşmayı bıraktığınızda dikteyi bitirir."
         },
-        "pageDescription": "Her bölmede yazmak yerine konuşun.",
         "dictation": {
-          "label": "Dikte",
-          "ready": "Herhangi bir bölmede {{shortcut}} tuşuna basın.",
-          "off": "Her bölmede {{shortcut}} ile dikte etmek için açın.",
           "noModel": "Başlamak için aşağıdan bir konuşma modeli indirin. Bu bilgisayarda çalışır, sesiniz burada kalır.",
           "downloading": "{{model}} indirildiğinde çalışır.",
           "needsUpdate": "Dikteye devam etmek için aşağıdan {{model}} modelini güncelleyin."
-        },
-        "mode": {
-          "label": "Mod",
-          "auto": "Başlatıp durdurmak için {{shortcut}} tuşuna dokunun veya konuşurken basılı tutun.",
-          "hold": "{{shortcut}} basılıyken konuşun.",
-          "toggle": "Başlatmak için {{shortcut}} tuşuna, durdurmak için yine basın."
-        },
-        "words": {
-          "title": "Kelimeler"
         },
         "gpu": {
           "description": "Dikte bilgisayarınızı donduruyorsa kapatın."
@@ -24954,7 +24967,6 @@
           "correctionWordDescription": "Az önce söylediğinizi geri almak için bu sözcüğü söyleyin: “saat dörtte, {{word}}, saat beşte”.",
           "correctionWordOff": "Yok"
         },
-        "localOnlyNotice": "Herhangi bir bölmede yazmak yerine konuşun. Bu ayarlar yalnızca bu bilgisayar için geçerlidir; {{host}} kendi ayarlarını korur.",
         "keepLoaded": {
           "label": "Modeli yüklü tut",
           "description": "Yüklü olduğu sürece dikte hemen başlar.",
@@ -25315,7 +25327,6 @@
           "updateFailed": "{{host}} üzerindeki bildirim ayarları güncellenemedi.",
           "unsupported": "Bildirimleri buradan değiştirebilmek için {{host}} üzerinde Karas’yı güncelleyin.",
           "enabledDescription": "{{host}} üzerindeki ajan ve terminaller için gönderilen uyarılar. Telefonlarınıza gönderilen anlık bildirimler de buna dâhildir.",
-          "sectionDescription": "{{host}} üzerindeki ajan ve terminaller için gönderilen uyarılar.",
           "loadFailed": "{{host}} üzerindeki bildirim ayarları yüklenemedi.",
           "retry": "Yeniden dene"
         }
@@ -26001,11 +26012,11 @@
       "switchedNoteTitle": "Yeni ajanlar Chat UI’da açılacak",
       "switchedNoteBody": "Terminali mi tercih ediyorsunuz? İstediğiniz zaman geri dönün: Ayarlar’da <term>Chat UI</term> arayın.",
       "openSettings": "Ayarları aç",
-      "changeInSettings": "Bu seçimi istediğiniz zaman <link>Ayarlar → Sohbet arayüzü</link> bölümünden değiştirebilirsiniz.",
+      "changeInSettings": "Bu seçimi istediğiniz zaman <link>Ayarlar → Sohbet ve ajanlar</link> bölümünden değiştirebilirsiniz.",
       "switchToTerminal": "Terminale geç",
-      "saveFailed": "Sohbet arayüzü açılamadı. Ayarlar → Sohbet arayüzü bölümünden açın.",
-      "terminalSaveFailed": "Terminale geçilemedi. Ayarlar → Sohbet arayüzü bölümünden sohbet arayüzünü kapatın.",
-      "switched": "Yeni ajanlar artık varsayılan olarak sohbet arayüzünde açılır. Ayarlar → Sohbet arayüzü bölümünden istediğiniz zaman önceki seçime dönebilirsiniz.",
+      "saveFailed": "Sohbet arayüzü açılamadı. Ayarlar → Sohbet ve ajanlar bölümünden açın.",
+      "terminalSaveFailed": "Terminale geçilemedi. Ayarlar → Sohbet ve ajanlar bölümünden sohbet arayüzünü kapatın.",
+      "switched": "Yeni ajanlar artık varsayılan olarak sohbet arayüzünde açılır. Ayarlar → Sohbet ve ajanlar bölümünden istediğiniz zaman önceki seçime dönebilirsiniz.",
       "dismiss": "Kapat"
     },
     "botsTeammate": {

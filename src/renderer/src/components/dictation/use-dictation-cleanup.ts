@@ -41,7 +41,8 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
     const kept = keptRef.current
     const heard = kept?.deliver.held() ?? null
     const cleanUp = window.api.speech.cleanUpDictation
-    if (!kept || heard === null || !cleanUp) {
+    // Words held only for the terminal question are not sent to an agent.
+    if (!kept || heard === null || !cleanUp || !shouldHoldForCleanup()) {
       kept?.deliver.releaseHeld()
       return
     }

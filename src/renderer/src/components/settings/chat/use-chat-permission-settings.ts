@@ -16,5 +16,5 @@ export function useChatPermissionSettings(settings: GlobalSettings) {
   const permission = useHostAgentPermissionSettings(
     environmentId && capability === 'supported' ? environmentId : null
   )
-  return { capability, settings: web ? permission : settings }
+  return { capability, web, settings: web ? permission : settings }
 }

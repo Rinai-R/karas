@@ -22,6 +22,7 @@ import {
   cancelPendingSettingsDeepLinkTargetWatch,
   cancelPendingSettingsSubsectionScrollFrame,
   getSettingsScrollTarget,
+  isFullyVisibleIn,
   readSourceControlAiSettings,
   scrollSubsectionIntoView,
   SETTINGS_TARGET_HIGHLIGHT_MS
@@ -50,12 +51,6 @@ export type SettingsInteractionModel = Pick<
 >
 
 const SETTINGS_REVEAL_SETTLE_MS = 250
-
-function isFullyVisibleIn(target: HTMLElement, container: HTMLElement): boolean {
-  const targetRect = target.getBoundingClientRect()
-  const containerRect = container.getBoundingClientRect()
-  return targetRect.top >= containerRect.top && targetRect.bottom <= containerRect.bottom
-}
 
 export function useSettingsInteractionController(model: SettingsInteractionModel) {
   const {
@@ -190,20 +185,31 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     const highlighted = resolveSettingsHighlightElement(target)
     highlighted.classList.add(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
     applySettingsTargetHighlightBleed(highlighted)
+    // Someone already using the page must not have it scroll away under them.
+    let userActed = false
+    const listeners = new AbortController()
+    for (const name of ['pointerdown', 'keydown', 'wheel']) {
+      document.addEventListener(name, () => (userActed = true), {
+        capture: true,
+        passive: true,
+        signal: listeners.signal
+      })
+    }
     // A section the jump just revealed grows over ~200ms; re-scroll once if the row is still cut off.
-    const settle = isAgentSettingsRowId(targetId)
-      ? undefined
-      : window.setTimeout(() => {
-          const container = contentScrollRef.current
-          if (container && !isFullyVisibleIn(target, container)) {
-            scrollSubsectionIntoView(targetId, container)
-          }
-          applySettingsTargetHighlightBleed(highlighted)
-        }, SETTINGS_REVEAL_SETTLE_MS)
-    return () => {
-      if (settle !== undefined) {
-        window.clearTimeout(settle)
+    const settle = window.setTimeout(() => {
+      // Agent rows wait for their own layout before the jump.
+      if (isAgentSettingsRowId(targetId)) {
+        return
       }
+      const container = contentScrollRef.current
+      if (!userActed && container && !isFullyVisibleIn(target, container)) {
+        scrollSubsectionIntoView(targetId, container)
+      }
+      applySettingsTargetHighlightBleed(highlighted)
+    }, SETTINGS_REVEAL_SETTLE_MS)
+    return () => {
+      window.clearTimeout(settle)
+      listeners.abort()
       clearSettingsTargetHighlightBleed(highlighted)
       highlighted.classList.remove(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
     }

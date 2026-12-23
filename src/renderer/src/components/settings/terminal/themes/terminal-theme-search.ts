@@ -92,6 +92,7 @@ export const getTerminalLightThemeSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
+    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate('auto.components.settings.terminal.search.e4d3288a81', 'Light theme'),
     description: translate(
       'auto.components.settings.terminal.search.1dee533bd9',

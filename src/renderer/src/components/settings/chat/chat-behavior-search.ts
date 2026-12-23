@@ -3,11 +3,12 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
+import { getChatAgentSettingsEntriesByKey } from './chat-agent-settings-search'
 import { NATIVE_CHAT_RESUME_SETTING_SECTION_ID } from './native-chat-resume-setting-target'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID } from './native-chat-usage-limit-continue-setting-target'
 
 export const getChatBehaviorTitle = (t: Translate = translate): string =>
-  t('components.settings.nativeChat.behaviorTitle', 'Behavior')
+  t('settings.pages.chat.behaviorTitle', 'Behavior')
 
 export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   resumeOnRestart: {
@@ -111,7 +112,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   },
   queueFollowUps: {
     targetSectionId: 'chat-queue-follow-ups',
-    title: translate('components.settings.nativeChat.followUpBehaviorTitle', 'Queue follow-ups'),
+    title: translate('settings.pages.chat.queueFollowUps', 'Queue follow-ups while busy'),
     description: translate(
       'components.settings.nativeChat.followUpBehaviorCopy',
       'Messages sent while the agent works wait as cards until the turn ends, instead of going into the running turn. Cmd/Ctrl+Enter does the opposite for one message, and with nothing typed steers the first waiting card into the running turn. Messages with images wait as cards too.'
@@ -123,10 +124,7 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
   },
   scrollToLatestOnSend: {
     targetSectionId: 'chat-scroll-to-latest-on-send',
-    title: translate(
-      'components.settings.nativeChat.scrollToLatestOnSendTitle',
-      'Scroll to latest when sending'
-    ),
+    title: translate('settings.pages.chat.scrollOnSend', 'Scroll to bottom on send'),
     description: translate(
       'components.settings.nativeChat.scrollToLatestOnSendCopy',
       'Sending while scrolled up jumps to the latest message and follows the reply. Turn off to keep your place.'
@@ -297,5 +295,9 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
 }))
 
 export function getChatBehaviorSearchEntries(t?: Translate): SettingsSearchEntry[] {
-  return [{ title: getChatBehaviorTitle(t) }, ...Object.values(getChatBehaviorEntriesByKey())]
+  return [
+    { title: getChatBehaviorTitle(t), targetSectionId: 'chat-behavior' },
+    ...Object.values(getChatBehaviorEntriesByKey()),
+    ...Object.values(getChatAgentSettingsEntriesByKey())
+  ]
 }

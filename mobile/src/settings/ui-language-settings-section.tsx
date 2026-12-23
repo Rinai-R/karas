@@ -1,6 +1,4 @@
 import { useState } from 'react'
-import { Languages } from 'lucide-react-native'
-import { IconWell } from '../components/icons/IconWell'
 import { ListRow } from '../components/list/ListGroup'
 import { PickerModal } from '../components/sheets/PickerModal'
 import { SUPPORTED_UI_LOCALES } from '../../../src/shared/i18n/ui-locale'
@@ -51,10 +49,12 @@ export function UiLanguageSettingsSection() {
   ]
   const selected = pseudo ? PSEUDO : preference
   const title = t('settings.appearance.language.heading', 'Language')
+  const current = options.find((option) => option.value === selected)?.label ?? label(preference)
 
   return (
     <>
       <SettingsSection
+        title={title}
         footer={t(
           'settings.appearance.language.footer',
           'Permission prompts use the device language.'
@@ -62,11 +62,10 @@ export function UiLanguageSettingsSection() {
       >
         <ListRow
           key="language"
-          leading={<IconWell icon={Languages} />}
           wrapTitle
-          title={title}
-          value={options.find((option) => option.value === selected)?.label}
-          picker
+          title={current}
+          accessibilityLabel={`${title}, ${current}`}
+          navigates
           onPress={() => setPickerOpen(true)}
         />
       </SettingsSection>

@@ -2,6 +2,7 @@ import type { BotRef } from '@/lib/bot-hosts'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 export const BOTS_SETTINGS_SECTION_ID = 'bots'
+export const BOT_TRIGGERS_SECTION_ID = 'bot-triggers'
 
 const BOT_SECTION_PREFIX = 'bot-'
 
@@ -17,6 +18,9 @@ export function botSettingsSectionId(botId: string): string {
 }
 
 export function botIdFromSettingsSectionId(sectionId: string): string | null {
+  if (sectionId === BOT_TRIGGERS_SECTION_ID) {
+    return null
+  }
   return sectionId.startsWith(BOT_SECTION_PREFIX)
     ? sectionId.slice(BOT_SECTION_PREFIX.length)
     : null

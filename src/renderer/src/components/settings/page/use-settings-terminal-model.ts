@@ -47,6 +47,8 @@ export function useSettingsTerminalModel(
   const needsLocalWindowsRuntimeCapabilities =
     (model.isWindows || model.isWebClient) &&
     (navigation.neededSectionIds.has('agents') ||
+      navigation.neededSectionIds.has('chat') ||
+      navigation.neededSectionIds.has('system') ||
       navigation.neededSectionIds.has('general') ||
       navigation.neededSectionIds.has('terminal') ||
       needsRepoWindowsRuntimeCapabilities)
@@ -56,7 +58,7 @@ export function useSettingsTerminalModel(
     (hasActiveRuntimeEnvironment ||
       ((model.isWindows || model.isWebClient) &&
         (navigation.neededSectionIds.has('terminal') ||
-          navigation.neededSectionIds.has('accounts') ||
+          navigation.neededSectionIds.has('system') ||
           needsRepoWindowsRuntimeCapabilities ||
           (runtimeTarget.kind === 'local' && needsLocalWindowsRuntimeCapabilities))))
   // Capabilities describe the host selected in Settings.

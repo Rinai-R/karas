@@ -26,7 +26,6 @@ export function FeatureTipActions({
   onSkip,
   showSkip = true,
   swapButtons = false,
-  fullWidth = false,
   primaryButtonRef,
   label,
   secondaryLabel
@@ -37,8 +36,6 @@ export function FeatureTipActions({
   onSkip: () => void
   showSkip?: boolean
   swapButtons?: boolean
-  /** Fills the footer row, or what a sibling button leaves of it. */
-  fullWidth?: boolean
   primaryButtonRef?: Ref<HTMLButtonElement>
   /** Overrides the tip's CTA for tips whose button changes with their state. */
   label?: string
@@ -50,7 +47,8 @@ export function FeatureTipActions({
     <Button
       ref={swapButtons ? primaryButtonRef : undefined}
       variant={swapButtons ? 'default' : 'ghost'}
-      className={fullWidth && swapButtons ? 'w-full flex-1' : undefined}
+      size="sm"
+      className="max-w-full"
       onClick={onSkip}
       disabled={primaryBusy}
     >
@@ -65,13 +63,14 @@ export function FeatureTipActions({
       <Button
         ref={swapButtons ? undefined : primaryButtonRef}
         variant={swapButtons ? 'ghost' : 'default'}
-        className={fullWidth && !swapButtons ? 'w-full flex-1' : undefined}
+        size="sm"
+        className="max-w-full"
         onClick={onPrimaryAction}
         disabled={primaryBusy}
       >
         {primaryBusy ? (
           <>
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
             {getPrimaryBusyLabel(currentTip.action, t)}
           </>
         ) : (

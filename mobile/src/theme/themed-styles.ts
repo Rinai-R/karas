@@ -2,6 +2,11 @@ import { StyleSheet, type ImageStyle, type TextStyle, type ViewStyle } from 'rea
 import { paletteForScheme, radii, type MobileColorScheme, type MobilePalette } from './mobile-theme'
 import { useMobileColorScheme } from './use-mobile-color-scheme'
 
+// A translucent highlight over the theme's action fill keeps the same depth on native and web.
+export const actionHighlight = {
+  backgroundImage: 'linear-gradient(to bottom, rgba(255,255,255,0.08), rgba(13,31,65,0.06))'
+} satisfies ViewStyle
+
 // RN 0.88's generated types dropped StyleSheet.NamedStyles; this mapped constraint keeps literal inference.
 type NamedStyles<T> = { [P in keyof T]: ViewStyle | TextStyle | ImageStyle }
 

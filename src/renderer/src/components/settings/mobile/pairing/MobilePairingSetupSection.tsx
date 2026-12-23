@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDown, Loader2, QrCode, RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../../ui/collapsible'
+import { SettingsRow } from '../../form-controls/SettingsFormControls'
+import { SettingsGroupDisclosure } from '../../section-layout/SettingsGroupDisclosure'
 import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
 import { MOBILE_SETTING_ANCHORS } from '../mobile-pane-search'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
@@ -122,6 +124,14 @@ export function MobilePairingSetupSection({
       </p>
     </div>
   )
+  const connectionSummary = usingRelay
+    ? t('auto.components.settings.MobilePairingConnectionOptions.anywhereTitle', 'Karas Relay')
+    : [
+        t('auto.components.settings.MobilePairingConnectionOptions.localTitle', 'LAN'),
+        selectedAddress
+      ]
+        .filter(Boolean)
+        .join(' · ')
   const relayPathControls = (
     <div className="space-y-3">
       <MobilePairingLocalPathSwitch />
@@ -130,97 +140,94 @@ export function MobilePairingSetupSection({
   )
 
   return (
-    <section className="space-y-5">
-      <div className="space-y-1">
-        <h3 className="text-sm font-medium">
-          {t('auto.components.settings.MobilePairingSetupSection.title', 'Pair a phone')}
-        </h3>
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.MobilePairingSetupSection.overview',
-            'Generate a QR code, then scan it in Karas Mobile under Pair Desktop.'
-          )}
-        </p>
-      </div>
-
-      <div className="space-y-2">
-        <p className="text-xs font-medium text-foreground">
-          {t('auto.components.settings.MobilePairingSetupSection.step1Title', 'Connection')}
-        </p>
-        {connectionPathControl}
-      </div>
-
-      {usingRelay && addressDisclosurePinned ? (
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-foreground">{relayAddressLabel}</p>
-          <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-3">
-            {relayPathControls}
-          </div>
-        </div>
-      ) : usingRelay ? (
-        // Keep Relay’s optional direct path available in a disclosure without dominating setup.
-        <Collapsible
-          ref={addressRevealRef}
-          open={addressDisclosureOpen}
-          onOpenChange={setAddressDisclosureOpen}
-        >
-          <CollapsibleTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="-ml-2 h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-            >
-              {relayAddressLabel}
-              <ChevronDown
-                className={cn(
-                  'size-3.5 transition-transform',
-                  addressDisclosureOpen && 'rotate-180'
-                )}
-              />
+    <section>
+      <SettingsRow
+        label={t('auto.components.settings.MobilePairingSetupSection.title', 'Pair a phone')}
+        description={t(
+          'auto.components.settings.MobilePairingSetupSection.overview',
+          'Generate a QR code, then scan it in Karas Mobile under Pair Desktop.'
+        )}
+        control={
+          showGenerateAction ? (
+            <Button variant="outline" onClick={onGenerateQr} disabled={generateDisabled} size="xs">
+              {loading ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : hasQrCode ? (
+                <RefreshCw className="size-3.5" />
+              ) : (
+                <QrCode className="size-3.5" />
+              )}
+              {hasQrCode
+                ? t(
+                    'auto.components.settings.MobilePairingSetupSection.regenerate',
+                    'Regenerate QR code'
+                  )
+                : t(
+                    'auto.components.settings.MobilePairingSetupSection.generate',
+                    'Generate QR code'
+                  )}
             </Button>
-          </CollapsibleTrigger>
-          {/* Mounted while closed so a settings jump can find and reveal the address picker. */}
-          <CollapsibleContent forceMount className="data-[state=closed]:hidden">
-            <div className="mt-2 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
-              {relayPathControls}
+          ) : null
+        }
+      />
+      <SettingsGroupDisclosure
+        label={t('auto.components.settings.MobilePairingSetupSection.step1Title', 'Connection')}
+        description={connectionSummary}
+        // Generate stays off until an address is picked, so the picker must be in view.
+        forceOpen={addressDisclosureForcedOpen || (!usingRelay && !selectedAddress)}
+      >
+        <div className="space-y-5 pt-1 pb-4">
+          {connectionPathControl}
+          {usingRelay && addressDisclosurePinned ? (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-foreground">{relayAddressLabel}</p>
+              <div className="rounded-md border border-border/60 bg-muted/20 px-3 py-3">
+                {relayPathControls}
+              </div>
             </div>
-          </CollapsibleContent>
-        </Collapsible>
-      ) : (
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-foreground">
-            {t(
-              'auto.components.settings.MobilePairingSetupSection.step2Title',
-              'This computer’s address'
-            )}
-          </p>
-          {addressControls}
-        </div>
-      )}
-
-      {showGenerateAction ? (
-        <div className="space-y-2">
-          <Button onClick={onGenerateQr} disabled={generateDisabled} size="sm" className="gap-1.5">
-            {loading ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : hasQrCode ? (
-              <RefreshCw className="size-3.5" />
-            ) : (
-              <QrCode className="size-3.5" />
-            )}
-            {hasQrCode
-              ? t(
-                  'auto.components.settings.MobilePairingSetupSection.regenerate',
-                  'Regenerate QR code'
-                )
-              : t(
-                  'auto.components.settings.MobilePairingSetupSection.generate',
-                  'Generate QR code'
+          ) : usingRelay ? (
+            // Keep Relay’s optional direct path available in a disclosure without dominating setup.
+            <Collapsible
+              ref={addressRevealRef}
+              open={addressDisclosureOpen}
+              onOpenChange={setAddressDisclosureOpen}
+            >
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="-ml-2 h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
+                >
+                  {relayAddressLabel}
+                  <ChevronDown
+                    className={cn(
+                      'size-3.5 transition-transform',
+                      addressDisclosureOpen && 'rotate-180'
+                    )}
+                  />
+                </Button>
+              </CollapsibleTrigger>
+              {/* Mounted while closed so a settings jump can find and reveal the address picker. */}
+              <CollapsibleContent forceMount className="data-[state=closed]:hidden">
+                <div className="mt-2 rounded-md border border-border/60 bg-muted/20 px-3 py-3">
+                  {relayPathControls}
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-foreground">
+                {t(
+                  'auto.components.settings.MobilePairingSetupSection.step2Title',
+                  'This computer’s address'
                 )}
-          </Button>
+              </p>
+              {addressControls}
+            </div>
+          )}
         </div>
-      ) : null}
+      </SettingsGroupDisclosure>
     </section>
   )
 }

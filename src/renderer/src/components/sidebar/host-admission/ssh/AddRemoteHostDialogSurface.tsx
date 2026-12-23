@@ -329,10 +329,15 @@ export function AddRemoteHostDialog({
       }}
     >
       <DialogContent
+        size={renderMode === 'ssh' ? (showSshConfigPicker ? 'list' : 'form') : 'default'}
+        showCloseButton
+        scrollable={!showSshConfigPicker}
         className={
           showSshConfigPicker
-            ? 'flex max-h-[min(90vh,560px)] flex-col gap-0 overflow-hidden sm:max-w-xl'
-            : 'scrollbar-sleek max-h-[min(90vh,560px)] overflow-y-auto sm:max-w-xl'
+            ? 'flex max-h-[min(90vh,560px)] flex-col overflow-hidden'
+            : renderMode === 'ssh'
+              ? 'max-h-[90vh]'
+              : 'max-h-[min(90vh,560px)] sm:max-w-xl'
         }
       >
         {showSshConfigPicker ? (

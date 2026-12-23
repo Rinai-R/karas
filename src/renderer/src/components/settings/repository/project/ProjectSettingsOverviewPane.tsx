@@ -14,8 +14,8 @@ import { RepoIconGlyph } from '../../../repo/repo-icon'
 import { SettingsNavigationRow } from '../../form-controls/SettingsNavigationRow'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { groupSettingsCheckoutsByHost } from '../../navigation/settings-checkout-list'
-import { useSettingsProjectSuffixes } from '../../navigation/SettingsProjectGroupNav'
-import type { SettingsProjectNavSection } from '../../navigation/SettingsProjectNavRow'
+import { useSettingsProjectSuffixes } from '../../navigation/use-settings-project-suffixes'
+import type { SettingsProjectNavSection } from '../../navigation/SettingsCheckoutHostIcon'
 import type {
   SettingsProjectGroupScriptsEntry,
   SettingsProjectGroupTreeNode,

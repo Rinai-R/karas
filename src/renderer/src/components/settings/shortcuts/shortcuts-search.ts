@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { localizeKeybindingDefinition } from './keybinding-title-copy'
+import { getCommonShortcutLabel } from './common-shortcuts'
 
 export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
@@ -37,18 +38,21 @@ export const getTerminalShortcutPolicySearchEntry = createLocalizedCatalog(
 )
 
 const getShortcutDefinitionSearchEntries = createLocalizedCatalog(() =>
-  KEYBINDING_DEFINITIONS.map(localizeKeybindingDefinition).map((item) => ({
-    actionId: item.id,
-    searchEntry: {
-      title: item.title,
-      description: translate(
-        'auto.components.settings.shortcuts.search.groupShortcut',
-        '{{value0}} shortcut',
-        { value0: item.group }
-      ),
-      keywords: [...item.searchKeywords]
+  KEYBINDING_DEFINITIONS.map(localizeKeybindingDefinition).map((item) => {
+    const commonLabel = getCommonShortcutLabel(item.id)
+    return {
+      actionId: item.id,
+      searchEntry: {
+        title: item.title,
+        description: translate(
+          'auto.components.settings.shortcuts.search.groupShortcut',
+          '{{value0}} shortcut',
+          { value0: item.group }
+        ),
+        keywords: [...item.searchKeywords, ...(commonLabel ? [commonLabel] : [])]
+      }
     }
-  }))
+  })
 )
 
 export function getShortcutsPaneSearchEntries(options?: {

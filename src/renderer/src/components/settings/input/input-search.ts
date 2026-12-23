@@ -2,8 +2,11 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
-export const getInputPaneSearchEntries = createLocalizedCatalog(() => [
+export const PRIMARY_SELECTION_PASTE_TARGET_ID = 'terminal-primary-selection-paste'
+
+export const getPrimarySelectionPasteSearchEntries = createLocalizedCatalog(() => [
   {
+    targetSectionId: PRIMARY_SELECTION_PASTE_TARGET_ID,
     title: translate(
       'auto.components.settings.input.search.0e98af0293',
       'Middle-click paste from selection'

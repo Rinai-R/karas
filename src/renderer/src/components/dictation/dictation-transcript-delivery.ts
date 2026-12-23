@@ -10,7 +10,7 @@ export type DictationTranscriptDelivery = ((
 ) => void) & {
   /** Everything this session has typed into its target so far. */
   landedText: () => string
-  /** Waits for every final so far to land; false if any went to the clipboard instead. */
+  /** Waits for every final so far to land; false if any went to the clipboard or was declined. */
   settled: () => Promise<boolean>
   /** What AI cleanup is holding back, or null when nothing is held. */
   held: () => string | null
@@ -20,17 +20,31 @@ export type DictationTranscriptDelivery = ((
   hold: () => void
 }
 
-/** One session's finals, inserted in order; text that can't land goes to the clipboard so it isn't lost. With `hold`, finals wait for AI cleanup and land together. */
-export function createDictationTranscriptDelivery(hold = false): DictationTranscriptDelivery {
+/**
+ * One session's finals, inserted in order; text that can't land goes to the clipboard so it isn't lost.
+ * With `hold`, finals wait for AI cleanup and land together. `confirmInsert` also holds them, so it asks once.
+ */
+export function createDictationTranscriptDelivery(
+  hold = false,
+  confirmInsert?: (text: string) => Promise<boolean>
+): DictationTranscriptDelivery {
   let lastLanded = ''
   let allLanded = ''
   let missed = ''
+  let declined = false
   let queue = Promise.resolve()
-  let holding = hold
+  let holding = hold || confirmInsert !== undefined
   let held = ''
   let heldTarget: DictationInsertionTarget | null = null
   const insert = (text: string, target: DictationInsertionTarget | null): void => {
     queue = queue.then(async () => {
+      if (confirmInsert) {
+        declined = !(await confirmInsert(text))
+        if (declined) {
+          await copyDeclinedDictation(text)
+          return
+        }
+      }
       const landed = target ? await insertText(text, target, lastLanded).catch(() => false) : false
       if (landed) {
         lastLanded = text
@@ -51,7 +65,7 @@ export function createDictationTranscriptDelivery(hold = false): DictationTransc
   }
   return Object.assign(deliver, {
     landedText: () => allLanded,
-    settled: () => queue.then(() => missed === ''),
+    settled: () => queue.then(() => missed === '' && !declined),
     held: () => (holding && held ? held : null),
     hold: (): void => {
       holding = true
@@ -67,6 +81,29 @@ export function createDictationTranscriptDelivery(hold = false): DictationTransc
       }
     }
   })
+}
+
+async function copyDeclinedDictation(text: string): Promise<void> {
+  const id = 'dictation-missed-text'
+  try {
+    await window.api.ui.writeClipboardText(text)
+  } catch (error) {
+    toast.error(
+      translate(
+        'auto.components.dictation.dictation-transcript-delivery.lost',
+        "Dictation couldn't be inserted or copied."
+      ),
+      { id, description: describeClipboardWriteFailure(error) }
+    )
+    return
+  }
+  toast.message(
+    translate(
+      'settings.pages.voice.dictationCopiedAfterDecline',
+      "Dictation wasn't inserted, so it was copied to the clipboard."
+    ),
+    { id }
+  )
 }
 
 async function copyMissedDictation(text: string, hadTarget: boolean): Promise<void> {

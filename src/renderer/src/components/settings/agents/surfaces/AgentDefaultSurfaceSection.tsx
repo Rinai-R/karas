@@ -18,7 +18,7 @@ import {
 import { AGENT_DEFAULT_SURFACE_SECTION_ID } from '../agents-search'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
-import { Button } from '../../../ui/button'
+import { SettingsSegmentedControl } from '../../form-controls/SettingsSegmentedControl'
 import { saveAgentDefaultSurface } from '../../../../lib/agent-session/launch/native-chat-provider-choice'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../../host-scope/settings-host-scope'
@@ -78,7 +78,7 @@ function SurfaceTile({
         'block min-w-0 cursor-pointer rounded-xl border p-2.5 pb-3.5 transition-[border-color,box-shadow,background-color] duration-150 motion-reduce:transition-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[3px] has-[:focus-visible]:outline-ring',
         pending && 'cursor-wait opacity-60',
         checked
-          ? 'border-foreground bg-card shadow-[0_0_0_1px_var(--foreground),0_4px_14px_rgb(0_0_0/0.08)]'
+          ? 'border-theme-accent bg-theme-accent/5'
           : 'group border-foreground/15 bg-card/60 hover:border-foreground/40 hover:bg-card'
       )}
     >
@@ -99,7 +99,7 @@ function SurfaceTile({
           className={cn(
             'flex size-[18px] shrink-0 items-center justify-center rounded-full border',
             checked
-              ? 'border-foreground bg-foreground text-background'
+              ? 'border-transparent bg-theme-accent-fill text-theme-accent-foreground'
               : 'border-foreground/30 group-hover:border-foreground'
           )}
         >
@@ -109,9 +109,9 @@ function SurfaceTile({
             <Check className="size-3" strokeWidth={3} />
           ) : null}
         </span>
-        <span className="text-[15px] font-semibold">{title}</span>
+        <span className="text-sm font-semibold">{title}</span>
       </div>
-      <p className="mt-0.5 pr-1 pl-[34px] text-[12.5px] leading-[18px] text-muted-foreground">
+      <p className="mt-0.5 pr-1 pl-[34px] text-xs leading-[18px] text-muted-foreground">
         {description}
       </p>
     </label>
@@ -172,39 +172,33 @@ export function AgentDefaultSurfaceSection({
   }
   if (presentation === 'switch') {
     return (
-      <SettingsGroup>
-        <SettingsRow
-          label={
-            <span className="text-lg font-semibold">
-              {surface === 'chat'
-                ? t('settings.chat.launch.on', 'Chat UI is on')
-                : t('settings.chat.launch.off', 'Chat UI is off')}
-            </span>
-          }
-          description={
-            surface === 'chat'
-              ? t(
-                  'settings.chat.launch.chatDescription',
-                  'New agents will launch in chat mode by default.'
-                )
-              : t(
-                  'settings.chat.launch.cliDescription',
-                  'New agents will launch as CLI by default.'
-                )
-          }
-          control={
-            <Button
-              variant={surface === 'chat' ? 'outline' : 'default'}
-              disabled={pending}
-              onClick={() => choose(surface === 'chat' ? 'terminal' : 'chat')}
-            >
-              {surface === 'chat'
-                ? t('settings.chat.launch.turnOff', 'Turn off')
-                : t('settings.chat.launch.turnOn', 'Turn on')}
-            </Button>
-          }
-        />
-      </SettingsGroup>
+      <SettingsRow
+        label={t('settings.pages.chat.launchDefault', 'Default')}
+        control={
+          <SettingsSegmentedControl<AgentDefaultSurface>
+            ariaLabel={title}
+            value={surface ?? 'terminal'}
+            size="sm"
+            onChange={(next) => {
+              if (next !== surface) {
+                choose(next)
+              }
+            }}
+            options={[
+              {
+                value: 'chat',
+                label: t('settings.agents.defaultOpensAsChat', 'Chat'),
+                disabled: pending
+              },
+              {
+                value: 'terminal',
+                label: t('settings.agents.defaultOpensAsCli', 'CLI'),
+                disabled: pending
+              }
+            ]}
+          />
+        }
+      />
     )
   }
   return (
