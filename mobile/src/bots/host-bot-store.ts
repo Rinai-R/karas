@@ -12,6 +12,7 @@ import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 type HostBotsEntry = {
   bots: readonly PhoneBot[]
   hideBotCreated: boolean
+  botTui?: true
   /** The status the host list rolled up for each bot, which its header shows too. */
   statusByBotId: ReadonlyMap<string, BotRowStatus>
   /** Each bot's Needs you items that aren't stale, by bot id; empty from an older host. */
@@ -56,7 +57,7 @@ export function subscribeHostBots(listener: () => void): () => void {
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
-    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>
+    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies' | 'botTui'>>
 ): void {
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
   for (const bot of bots) {
@@ -65,6 +66,7 @@ export function publishHostBots(
   entries.set(key, {
     bots,
     hideBotCreated,
+    botTui: read.botTui,
     needsYou,
     connectorStatus,
     threadReplies,
@@ -83,7 +85,9 @@ export function publishHostBot(key: string, bot: PhoneBot): void {
   botHostKeys.set(bot, key)
   entries.set(key, {
     ...entry,
-    bots: entry.bots.map((current) => (current.id === bot.id ? bot : current))
+    bots: entry.bots.map((current) =>
+      current.id === bot.id && (bot.generation ?? 0) >= (current.generation ?? 0) ? bot : current
+    )
   })
   notifyBots()
 }

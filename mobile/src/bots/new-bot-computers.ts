@@ -17,6 +17,7 @@ export type NewBotComputer = {
   refusal?: string
   /** It makes bots from template packages; otherwise New bot sends a template's seed only. */
   templatePackages?: boolean
+  botTui?: true
 }
 
 /** Who an update notice for a bot computer names: the paired computer (with its Update), or a server it updates. */
@@ -93,7 +94,8 @@ export function newBotComputers(args: {
       hostId,
       label,
       ...(refusal === undefined ? {} : { refusal }),
-      ...(templatePackages ? { templatePackages } : {})
+      ...(templatePackages ? { templatePackages } : {}),
+      ...(listing?.kind === 'listed' && listing.botTui ? { botTui: true } : {})
     }
   }
   return [
@@ -165,7 +167,8 @@ export function pairedNewBotComputers(
             const paired = own.get(computer.pairedHostId)
             return {
               label: paired ? labelOf(paired) : label,
-              takesCreate: paired?.answer.kind === 'bots' && paired.answer.takesCreate
+              takesCreate: paired?.answer.kind === 'bots' && paired.answer.takesCreate,
+              botTui: paired?.answer.kind === 'bots' && paired.answer.botTui
             }
           })()
     const refusal = answerRefusal(computer.answer, label, desktop, t)
@@ -175,6 +178,11 @@ export function pairedNewBotComputers(
         hostId: computer.executionHost,
         label,
         ...(refusal === undefined ? {} : { refusal }),
+        ...(computer.answer.kind === 'bots' &&
+        computer.answer.botTui &&
+        (!desktop || desktop.botTui)
+          ? { botTui: true }
+          : {}),
         ...(computer.answer.kind === 'bots' && computer.answer.takesTemplates
           ? { templatePackages: true }
           : {})

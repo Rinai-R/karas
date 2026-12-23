@@ -7058,6 +7058,18 @@
     }
   },
   "bots": {
+    "surface": {
+      "title": "机器人主页",
+      "detail": "切换会关闭当前会话，保留历史记录和待收消息。",
+      "agent": "请选择 omp 或 Claude 来使用终端。",
+      "update": "请更新这台电脑上的 Karas 以使用终端。",
+      "access": "请在已配对的电脑上允许访问终端，然后重试。",
+      "changed": "机器人已更改。请检查设置后重试。",
+      "closeTitle": "关闭当前会话？",
+      "closeDetail": "正在进行的工作会停止，未发送的草稿可能丢失。历史记录和待收消息会保留。",
+      "confirm": "关闭并应用",
+      "switching": "正在切换…"
+    },
     "topic": {
       "loadFailed": "无法加载话题",
       "archived": "已归档",

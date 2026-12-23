@@ -30,6 +30,7 @@ import {
 } from '../../../src/shared/bots/bot-agent-choices'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { botStatusLine } from '../bots/host-bot-row-facts'
+import { terminalHomeStatus } from '../bots/bot-home-status'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
 import { readListedHostBots } from '../bots/host-bot-store'
 import { readBotItemNumberTarget } from '../bots/items/bot-item-number-open'
@@ -269,6 +270,9 @@ export function useMobileSessionBot(
     if (!routeBot) {
       return null
     }
+    if (routeBot.bot.surface === 'tui') {
+      return terminalHomeStatus(routeBot.bot.homeState, routeBot.bot.paused, t)
+    }
     // The host list's roll-up when it has drawn this bot.
     const homeDots: AgentDotState[] = visibleTabs.flatMap((tab) =>
       tab.type === 'terminal' && tab.agentStatus && !tab.agentStatus.restoredUnconfirmed
@@ -293,7 +297,8 @@ export function useMobileSessionBot(
   // The agents enabled on the host, as its + menu lists them, read as + opens; only the bot's own
   // until then, or when the host can't say. A list read for another bot, agent, host or connection
   // is never shown.
-  const routeBotAgent = routeBot?.bot.agent
+  const chatHome = (routeBot?.bot.surface ?? 'chat') === 'chat'
+  const routeBotAgent = chatHome ? routeBot?.bot.agent : undefined
   const sideChatsKey =
     routeBotId && routeBotsKey && routeBotAgent
       ? `${routeBotsKey}\n${routeBotId}\n${routeBotAgent}`
@@ -359,7 +364,7 @@ export function useMobileSessionBot(
 
   const startNewHomeChat = (botId: string) => {
     setConfirmingHomeChat(false)
-    if (client) {
+    if (client && chatHome) {
       void openBotChat(async () => {
         const { sessionId } = botHomeChatReset.interpret(
           await botHomeChatReset.request(client, { botId })
@@ -372,7 +377,7 @@ export function useMobileSessionBot(
   }
 
   let botNewTabActions: MobileNewTabBotActions | null = null
-  if (routeBot) {
+  if (routeBot && chatHome) {
     const homeChatHint = t('bots.newHomeChat.hint', 'starts fresh')
     botNewTabActions = {
       homeChat: {
@@ -426,7 +431,7 @@ export function useMobileSessionBot(
     openBotPanel,
     openItemNumber: itemsOnPhone ? openItemNumber : null,
     botNewTabActions,
-    confirmingHomeChat,
+    confirmingHomeChat: chatHome && confirmingHomeChat,
     setConfirmingHomeChat,
     startNewHomeChat
   }

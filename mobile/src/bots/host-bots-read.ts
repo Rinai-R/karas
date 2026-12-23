@@ -17,7 +17,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { noteListedBots } from './bot-avatar-uploads'
-import { publishHostBots } from './host-bot-store'
+import { publishHostBots, readListedHostBots } from './host-bot-store'
 import { botsListRead, type PhoneBot } from './host-bots-operations'
 import { mobileAgentSessionRefusalText } from '../session/native-chat/agent-session/mobile-agent-session-refusal-text'
 import { readAgentSessionErrorRefusal } from '../../../src/shared/agent-session/failures/agent-session-write-failure'
@@ -26,7 +26,7 @@ import type { BotListWaits } from '../../../src/shared/bots/bot-list-waits'
 import { translate } from '../i18n/mobile-i18n'
 
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
-export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'>
+export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId' | 'surface' | 'generation'>
 
 /** What one paired host said about its bots; `no-capability` is a host too old to list them for phones. */
 export type HostBotsAnswer =
@@ -44,6 +44,7 @@ export type HostBotsRead =
       enabled: boolean
       /** The host is new enough to take bots.create from a phone. */
       takesCreate: boolean
+      botTui?: true
       /** The host makes group rooms; not kept, so only a live read offers New group. */
       takesGroups?: true
       sessionItemLinks?: true
@@ -133,6 +134,17 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     options?.beforeSend?.()
+    // An in-flight list can finish after a switch has already published a new generation.
+    const previous = readListedHostBots(key)
+    if (previous.length && read.botTui) {
+      const byId = new Map(previous.map((bot) => [bot.id, bot]))
+      read.bots.forEach((bot, index) => {
+        const known = byId.get(bot.id)
+        if (known && (known.generation ?? 0) > (bot.generation ?? 0)) {
+          read.bots[index] = known
+        }
+      })
+    }
     publishHostBots(key, read)
     noteListedBots(client, key, read.bots)
     return read

@@ -3,7 +3,11 @@
 import { useState, type ReactElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
-import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-types'
+import {
+  BOT_NAME_MAX_LENGTH,
+  type BotAgent,
+  type BotSurface
+} from '../../../../src/shared/bot-types'
 import { freeBotName } from '../../../../src/shared/bots/bot-template-view'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
@@ -60,6 +64,7 @@ export function MobileBotShareCreate(props: {
   client: RpcClient | null
   bots: readonly ListedBot[]
   agent: BotAgent
+  surface?: BotSurface
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
@@ -109,6 +114,7 @@ export function MobileBotShareCreate(props: {
         await botCreate.request(props.client, {
           name: trimmed,
           agent: props.agent,
+          ...(props.surface ? { surface: props.surface } : {}),
           ...(permission === 'chats' ? {} : { permissionMode: permission }),
           ...(picked ? { avatar: picked } : {}),
           fromShare: { reviewId: review.reviewId, toolIds: props.toolIds }

@@ -6509,6 +6509,18 @@
     }
   },
   "bots": {
+    "surface": {
+      "title": "Bot home",
+      "detail": "Switching closes the current session. History and pending messages are kept.",
+      "agent": "Choose omp or Claude to use Terminal.",
+      "update": "Update Karas on this computer to use Terminal.",
+      "access": "Allow terminal access on the paired computer, then try again.",
+      "changed": "This bot changed. Review its settings and try again.",
+      "closeTitle": "Close the current session?",
+      "closeDetail": "Work in progress will stop and unsent drafts may be lost. History and pending messages are kept.",
+      "confirm": "Close and apply",
+      "switching": "Switching…"
+    },
     "topic": {
       "loadFailed": "Couldn’t load topics",
       "archived": "Archived",

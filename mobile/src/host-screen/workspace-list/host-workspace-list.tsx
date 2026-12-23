@@ -187,7 +187,11 @@ export function HostWorkspaceList({
               hideRepo={groupBy === 'repo' && !view.showProjectName}
               cardDetails={cardDetails}
               agentActivityDisplayMode={agentActivityDisplayMode}
-              onPress={openWorktreeSession}
+              onPress={
+                view.botFacts
+                  ? (row) => bots.openBotChat(row, undefined, view.botFacts?.botId)
+                  : openWorktreeSession
+              }
               onAgentPress={openWorktreeSession}
               statusLive={statusLive && !view.hostContextHealthLabel}
               // A bot's home goes through the bot's own delete, not the workspace menu.

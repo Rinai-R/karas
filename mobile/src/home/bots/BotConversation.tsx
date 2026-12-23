@@ -15,7 +15,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/e
 import { MobileBotAvatar } from '../../bots/MobileBotAvatar'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
-import { botHomeWorktreeId, ensureBotHomeChat } from '../../bots/host-bots-read'
+import { botHomeWorktreeId } from '../../bots/host-bots-read'
+import { resolveBotHome } from '../../bots/bot-home-target'
 import { botPlaceClient } from '../../bots/use-open-bot-home'
 import { MotionPressable } from '../../components/MotionPressable'
 import { BotPicker, status } from './BotPicker'
@@ -62,45 +63,65 @@ function HomeChat({
     executionHost,
     bot: { id, chatSessionId }
   } = bot
-  const [opened, setOpened] = useState<{ sessionId: string | null; refusal: string | null } | null>(
-    null
-  )
-  const sessionId = chatSessionId || opened?.sessionId
+  const [opened, setOpened] = useState<{ paneKey?: string; refusal?: string } | null>(null)
+  const paneKey = chatSessionId ? chatPaneKey(chatSessionId) : opened?.paneKey
+  const { computerKey, bot: record } = bot
+  const { generation, folderWorkspaceId, name } = record
   useEffect(() => {
-    if (!client || sessionId || opened) {
+    if (!client || paneKey || opened) {
       return
     }
     let active = true
-    void ensureBotHomeChat(botPlaceClient(client, { pairedHostId, executionHost }), id).then(
-      (result) => {
-        if (active) {
-          setOpened(result)
-        }
+    void resolveBotHome(botPlaceClient(client, { pairedHostId, executionHost }), computerKey, {
+      id,
+      name,
+      folderWorkspaceId,
+      generation
+    }).then((result) => {
+      if (active) {
+        setOpened(
+          'refusal' in result
+            ? result
+            : 'surface' in result && result.surface === 'chat'
+              ? result
+              : {}
+        )
       }
-    )
+    })
     return () => {
       active = false
     }
-  }, [client, id, pairedHostId, executionHost, sessionId, opened])
+  }, [
+    client,
+    id,
+    pairedHostId,
+    executionHost,
+    paneKey,
+    opened,
+    computerKey,
+    generation,
+    name,
+    folderWorkspaceId
+  ])
   const worktree = botHomeWorktreeId(bot.bot)
   const route = useMemo(
     () =>
-      sessionId &&
+      paneKey &&
       shellScreenRoute({
         pathname: mobileSessionPathname(pairedHostId, worktree),
         params: {
           botHome: '1',
           standalone: '1',
-          paneKey: chatPaneKey(sessionId),
+          paneKey,
           ...(executionHost === LOCAL_EXECUTION_HOST_ID ? {} : { executionHost })
         }
       }),
-    [pairedHostId, worktree, executionHost, sessionId]
+    [pairedHostId, worktree, executionHost, paneKey]
   )
-  if (sessionId && route) {
+  if (paneKey && route) {
     return (
       <MobileWebShellScreen
-        key={sessionId}
+        key={paneKey}
         hostId={pairedHostId}
         route={route}
         minimumPage={{
@@ -112,7 +133,7 @@ function HomeChat({
               </Text>
               <MotionPressable
                 accessibilityRole="button"
-                onPress={() => onOpenPane(chatPaneKey(sessionId))}
+                onPress={() => onOpenPane(paneKey)}
                 style={styles.directory}
               >
                 <Text style={styles.name}>{t('home.conversation.open', 'Open conversation')}</Text>
@@ -126,7 +147,7 @@ function HomeChat({
   }
   return (
     <View style={styles.empty}>
-      {opened || sessionId ? (
+      {opened || paneKey ? (
         <>
           <Text style={styles.preview}>
             {opened?.refusal ||
@@ -134,11 +155,11 @@ function HomeChat({
           </Text>
           <MotionPressable
             accessibilityRole="button"
-            onPress={sessionId ? onDirectory : () => setOpened(null)}
+            onPress={paneKey ? onDirectory : () => setOpened(null)}
             style={styles.directory}
           >
             <Text style={styles.name}>
-              {sessionId
+              {paneKey
                 ? t('home.conversation.all', 'All bots and groups')
                 : t('common.retry', 'Retry')}
             </Text>
@@ -229,6 +250,7 @@ export function BotConversation(props: Props) {
       </View>
       <HostProtocolGate hostId={bot.pairedHostId}>
         <HomeChat
+          key={bot.bot.generation}
           bot={bot}
           client={props.client}
           onDirectory={props.onDirectory}

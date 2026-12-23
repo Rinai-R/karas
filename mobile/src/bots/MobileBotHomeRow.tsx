@@ -57,14 +57,20 @@ export function MobileBotHomeRow({
   const bot = view.botFacts!
   // The desktop row's line, from its Chat's and threads' agent rows; waits while nothing works. A
   // search that found the bot by what it's for shows that in its place.
-  const line = bot.searchPurpose ? null : mobileBotRowLine(bot, item.agents ?? [], now, t)
+  const line =
+    bot.searchPurpose || bot.terminalHome ? null : mobileBotRowLine(bot, item.agents ?? [], now, t)
   // The line's count, so the badge never disagrees with it; a down host's row keeps its last, greyed.
-  const needsYou = mobileBotRowNeedsYou(bot.line, item.agents ?? [], now, bot.othersWork)
+  const needsYou = mobileBotRowNeedsYou(
+    bot.line,
+    bot.terminalHome ? [] : (item.agents ?? []),
+    now,
+    bot.othersWork
+  )
   // A down server's bot shows only where it runs and that computer's word: its last activity isn't live.
   const down = bot.host?.word !== undefined
   const asking = !down && line?.kind === 'needYouElsewhere'
   // A server's sessions aren't on its paired computer's feed; a search's purpose line keeps its place.
-  const feedHost = down || bot.host || bot.searchPurpose ? null : pairedHostId
+  const feedHost = down || bot.host || bot.searchPurpose || bot.terminalHome ? null : pairedHostId
   const stop = useMobileBotUsageLimitStop(feedHost, bot.workspaceIds, now)
   const { limitText, previewPaneKey } = mobileBotRowLimitAndPane(
     stop,
@@ -80,7 +86,9 @@ export function MobileBotHomeRow({
     (line ? mobileBotRowLineText(line, now, t) : (bot.searchPurpose?.text ?? bot.statusLine))
   // The line names who waits on an access answer, since nothing else on the row says it.
   const preview = down
-    ? ''
+    ? bot.terminalHome
+      ? bot.statusLine
+      : ''
     : asking && bot.askedForAccess
       ? `${lineText} · ${t('bots.needs.access', '{{person}} asked for access', { person: bot.askedForAccess })}`
       : lineText
@@ -134,7 +142,7 @@ export function MobileBotHomeRow({
       dimmed={view.dimmed}
       divider={view.botDivider === true}
       disabled={isReadOnly}
-      onPress={() => onPress(previewPaneKey)}
+      onPress={() => onPress(bot.terminalHome ? undefined : previewPaneKey)}
       onLongPress={onLongPress}
       // The chevron sits inside the row's button, which VoiceOver reads as one element.
       accessibilityAction={

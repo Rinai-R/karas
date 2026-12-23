@@ -7155,6 +7155,18 @@
     }
   },
   "bots": {
+    "surface": {
+      "title": "Início do bot",
+      "detail": "A troca encerra a sessão atual. O histórico e as mensagens pendentes são mantidos.",
+      "agent": "Escolha omp ou Claude para usar o terminal.",
+      "update": "Atualize o Karas neste computador para usar o terminal.",
+      "access": "Permita o acesso ao terminal no computador pareado e tente novamente.",
+      "changed": "Este bot mudou. Confira as configurações e tente novamente.",
+      "closeTitle": "Encerrar a sessão atual?",
+      "closeDetail": "O trabalho em andamento será interrompido e os rascunhos não enviados poderão ser perdidos. O histórico e as mensagens pendentes serão mantidos.",
+      "confirm": "Encerrar e aplicar",
+      "switching": "Alternando…"
+    },
     "topic": {
       "loadFailed": "Não foi possível carregar os tópicos",
       "archived": "Arquivado",

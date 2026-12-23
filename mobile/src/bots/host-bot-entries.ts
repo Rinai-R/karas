@@ -14,6 +14,7 @@ import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../worktree/row-presentation/worktree-host-context-labels'
 import { botStatusLine, mobileBotAvatarSource } from './host-bot-row-facts'
+import { terminalHomeStatus, terminalNeedsYou } from './bot-home-status'
 import { matchBotSearchText } from '../../../src/shared/bots/bot-sidebar-search'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { botTemplateText } from '../../../src/shared/bots/bot-template-text'
@@ -124,17 +125,20 @@ export function drawHostBotEntries(
 
     const groupKey = hostBotFoldKey(hostId, home.id)
     // The bot's own workspaces count, as on the desktop; their children only show under them.
-    const own = getWorktreeDotStatus(home.row)
+    const terminal =
+      bot.surface === 'tui' ? terminalHomeStatus(bot.homeState, bot.paused, inputs.t) : null
+    const own = terminal?.status ?? getWorktreeDotStatus(home.row)
+    const unread = bot.homeState ? bot.homeState.unread > 0 : home.row.unread
     const workspaceStatuses = statusWorkers.map(getWorktreeDotStatus)
     const preview = botPreviewFacts({
       own,
       workspaces: workspaceStatuses,
-      homeUnread: home.row.unread,
+      homeUnread: unread,
       paused: bot.paused
     })
     const status = foldBotStatus(preview.status, bot.paused)
     const upNext = offline ? 0 : (listing.unseen?.[bot.id] ?? 0)
-    const needsYou = listing.needsYou?.[bot.id] ?? 0
+    const needsYou = (listing.needsYou?.[bot.id] ?? 0) + Number(terminalNeedsYou(bot.homeState))
     // A down host's requests are its last read, so its line leaves them out.
     const access = offline
       ? []
@@ -146,7 +150,9 @@ export function drawHostBotEntries(
     })
     // The row's own dot and words are its own turn; its workspaces' work shows on the fold, as on the desktop.
     // A down host's last read is not live: no dot, no fold status.
-    const dot: BotRowStatus = offline ? 'inactive' : foldBotStatus(own, bot.paused)
+    const dot: BotRowStatus = offline
+      ? 'inactive'
+      : (terminal?.status ?? foldBotStatus(own, bot.paused))
     const drawnHome = shown(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
@@ -193,7 +199,7 @@ export function drawHostBotEntries(
       ...(othersWork ? { othersWork } : {}),
       ...(upNext > 0 ? { upNext } : {}),
       line: {
-        chatSessionId: bot.chatSessionId ?? null,
+        chatSessionId: terminal ? null : (bot.chatSessionId ?? null),
         chatStartedAt: bot.chatStartedAt,
         links: listing.links?.[home.id] ?? [],
         ...(listing.ownChats?.[bot.id] ? { chats: listing.ownChats[bot.id] } : {}),
@@ -203,13 +209,14 @@ export function drawHostBotEntries(
         itemsNeedingYou: needsYou + access.length
       },
       ...(access[0] ? { askedForAccess: accessRequestPerson(access[0]) } : {}),
-      statusLine: botStatusLine(dot, bot.paused, inputs.t),
+      ...(terminal ? { terminalHome: true as const } : {}),
+      statusLine: terminal?.line ?? botStatusLine(dot, bot.paused, inputs.t),
       ...(purposeMatch ? { searchPurpose: purposeMatch } : {}),
       paused: bot.paused,
       ...(host ? { host } : {})
     }
     const botRow: WorkspaceListItem = {
-      row: { ...drawnHome.row, displayName: bot.name },
+      row: { ...drawnHome.row, displayName: bot.name, unread },
       view: {
         ...drawnHome.view,
         sectionListKey: `bot:${identity(home.row)}`,
@@ -236,23 +243,28 @@ export function drawHostBotEntries(
       // Every listed workspace counts, nested ones too: Hide bot workspaces lists them under this bot alone.
       live:
         !offline &&
-        [home.row, ...allLines.map((line) => line.row)].some((row) =>
-          isLiveStatus(getWorktreeDotStatus(row))
-        ),
+        (isLiveStatus(own) ||
+          allLines.some((line) => isLiveStatus(getWorktreeDotStatus(line.row)))),
       preview: {
         ...preview,
         // What its row's Needs you count reads, which the folded header adds up; a down host's is
         // its last read, not live.
         needs: offline
           ? { line: {}, agents: [] }
-          : { line: botFacts.line, agents: readersRows(home.row.agents ?? [], othersWork) },
+          : {
+              line: botFacts.line,
+              agents: terminal ? [] : readersRows(home.row.agents ?? [], othersWork)
+            },
         // A down host's bots carry no live mark.
         ...(offline ? { status: 'inactive' as const, attention: false, unread: false } : {})
       },
       activity: {
         ...hostBotActivity(preview, botFacts.line, offline, [drawnHome, ...lines]),
         // Other people's work never moves it up the list.
-        activityAt: activityAt([home.row, ...statusWorkers])
+        activityAt: Math.max(
+          bot.homeState?.lastActivityAt ?? 0,
+          activityAt([home.row, ...statusWorkers])
+        )
       }
     })
   }

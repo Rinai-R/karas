@@ -6985,6 +6985,18 @@
     }
   },
   "bots": {
+    "surface": {
+      "title": "Bot-Startseite",
+      "detail": "Beim Wechsel wird die aktuelle Sitzung geschlossen. Verlauf und ausstehende Nachrichten bleiben erhalten.",
+      "agent": "Wähle omp oder Claude, um das Terminal zu verwenden.",
+      "update": "Aktualisiere Karas auf diesem Computer, um das Terminal zu verwenden.",
+      "access": "Erlaube den Terminalzugriff auf dem gekoppelten Computer und versuche es erneut.",
+      "changed": "Dieser Bot wurde geändert. Prüfe die Einstellungen und versuche es erneut.",
+      "closeTitle": "Aktuelle Sitzung schließen?",
+      "closeDetail": "Laufende Arbeiten werden gestoppt. Ungesendete Entwürfe können verloren gehen. Verlauf und ausstehende Nachrichten bleiben erhalten.",
+      "confirm": "Schließen und anwenden",
+      "switching": "Wechsel läuft…"
+    },
     "topic": {
       "loadFailed": "Themen konnten nicht geladen werden",
       "archived": "Archiviert",

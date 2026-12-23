@@ -6,6 +6,7 @@ import { Text, View } from 'react-native'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react-native'
 import { isBotMascotId } from '../../../../../../src/shared/bot-avatar'
 import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
+import { supportsBotTui } from '../../../../../../src/shared/bot-types'
 import {
   type BotOfferAgentCheck,
   botCreateOfferAgent,
@@ -159,7 +160,8 @@ function MobileSameHostBotOfferCard({
   const client = host?.client ?? null
   const proposer = useHostBotById(offer.botId)
   const teammate = proposer?.shareViewer !== undefined
-  const bots = useHostBotsEntry(host?.hostKey ?? null)?.bots ?? NO_BOTS
+  const listing = useHostBotsEntry(host?.hostKey ?? null)
+  const bots = listing?.bots ?? NO_BOTS
   const takesTemplates = useRouteCapability(BOTS_TEMPLATES_RUNTIME_CAPABILITY)
   const [open, setOpen] = useMobileNativeChatDisclosure(`bot-create-card:${cardId}`, false)
   const [busy, setBusy] = useState(false)
@@ -203,11 +205,28 @@ function MobileSameHostBotOfferCard({
             : { kind: 'ready' },
           botAgentLabel,
           say,
-          created,
+          created
+            ? {
+                agent: created.agent,
+                launch: created.launch,
+                surface:
+                  created.surface === 'tui' || created.surface === 'chat'
+                    ? created.surface
+                    : undefined
+              }
+            : undefined,
           mobileNativeChatSessionOptionSay(t)
         )
       : null
   const agent = runs?.create === 'ready' ? runs.agent : null
+  const terminalRefusal =
+    proposal.surface !== 'tui'
+      ? null
+      : !listing?.botTui
+        ? t('bots.surface.update', 'Update Karas on this computer to use Terminal.')
+        : agent && !supportsBotTui(agent)
+          ? t('bots.surface.agent', 'Choose omp or Claude to use Terminal.')
+          : null
   const edit = () =>
     host.editOffer({
       proposal,
@@ -223,7 +242,7 @@ function MobileSameHostBotOfferCard({
     setError(caught instanceof Error ? caught.message : String(caught))
 
   const create = () => {
-    if (!client || !agent) {
+    if (!client || !agent || terminalRefusal) {
       return
     }
     setBusy(true)
@@ -259,6 +278,11 @@ function MobileSameHostBotOfferCard({
       title={view.title}
       meta={
         <>
+          {!asked && (created?.surface ?? proposal.surface) === 'tui' ? (
+            <MobileBotCardMeta fontScale={fontScale} lines={1}>
+              {t('session.sheets.terminal', 'Terminal')}
+            </MobileBotCardMeta>
+          ) : null}
           <MobileBotOfferRunMetadata
             host={
               host.executionHost && host.executionHost !== LOCAL_EXECUTION_HOST_ID
@@ -327,6 +351,11 @@ function MobileSameHostBotOfferCard({
           )}
         </MobileBotCardMeta>
       ) : null}
+      {view.open && !teammate && terminalRefusal ? (
+        <MobileBotCardMeta fontScale={fontScale} lines={3}>
+          {terminalRefusal}
+        </MobileBotCardMeta>
+      ) : null}
       {(error ?? answer.error) ? (
         <Text style={[styles.error, scaledType(typography.metaSize, fontScale)]}>
           {error ?? answer.error}
@@ -351,7 +380,7 @@ function MobileSameHostBotOfferCard({
               <MobileNativeChatNoticePill
                 label={say('create')}
                 primary
-                disabled={busy || !agent}
+                disabled={busy || !agent || !!terminalRefusal}
                 onPress={create}
               />
             </>

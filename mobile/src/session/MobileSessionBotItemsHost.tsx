@@ -5,6 +5,8 @@ import { setMobileNativeChatDraftText } from './native-chat/composer/drafts/mobi
 import { mobileNativeChatScopeKey } from './native-chat/conversation/mobile-native-chat-scope-key'
 import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { useSessionRouteRequest } from './use-session-route-request'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import { notificationPaneTab } from './tabs/notification-pane-tab'
 import { loadMobileNativeChatDrafts } from './native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { MobileBotPanel } from '../bots/MobileBotPanel'
 import {
@@ -93,10 +95,19 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
       isStarting
     ]
   )
-  const homeChatId = routeBot?.bot.chatSessionId
-  const homeTab = homeChatId
-    ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === homeChatId)
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  const destination = paneRequest?.value
+    ? notificationPaneTab(sessionTabs, paneRequest.value)
     : undefined
+  const terminalHome = routeBot?.bot.surface === 'tui'
+  const homeChatId = terminalHome ? undefined : routeBot?.bot.chatSessionId
+  const homeTab = terminalHome
+    ? destination?.type === 'terminal'
+      ? destination
+      : undefined
+    : homeChatId
+      ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === homeChatId)
+      : undefined
   const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
   const latest = {
     client,
@@ -134,12 +145,15 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
               return
             }
             leaveBotItemsPage(cur.pageKey)
-            // The Home Chat's own draft, as the desktop does, whichever chat is showing.
+            // This tab's composer keeps a draft without sending anything to the agent.
             const scope = mobileNativeChatScopeKey(cur.hostId, cur.worktreeId, cur.homeTab.id)
             if (scope) {
               setMobileNativeChatDraftText(scope, (current) =>
                 appendReturnedDraftText(current, ask)
               )
+            }
+            if (cur.homeTab.type === 'terminal') {
+              cur.nativeChatController.setTabView(cur.homeTab.id, 'chat')
             }
             if (cur.activeSessionTabId !== cur.homeTab.id) {
               cur.switchSessionTab(cur.homeTab)
@@ -148,8 +162,8 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
         : null,
     [hasHomeTab]
   )
-  // An opener's draft (Update from Import) waits for the Home Chat's tab and its saved draft, then is spent.
-  const homeDraft = useSessionRouteRequest('homeDraft')
+  // A new intent cancels a pending draft before it can land on a different pane.
+  const homeDraft = useSessionRouteRequest('homeDraft', SESSION_PANE_INTENT_PARAM, 'paneKey')
   const appliedHomeDraft = useRef<typeof homeDraft>(null)
   const askHomeDraft = useEffectEvent((request: NonNullable<typeof homeDraft>) => {
     if (appliedHomeDraft.current !== request) {
@@ -159,7 +173,13 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
   })
   const homeTabId = homeTab?.id
   useEffect(() => {
-    if (!homeDraft?.value || !homeTabId || !hostId || appliedHomeDraft.current === homeDraft) {
+    if (
+      !homeDraft?.value ||
+      !homeTabId ||
+      !hostId ||
+      appliedHomeDraft.current === homeDraft ||
+      (paneRequest?.value && destination?.id !== homeTabId)
+    ) {
       return
     }
     let live = true
@@ -172,7 +192,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     return () => {
       live = false
     }
-  }, [homeDraft, homeTabId, hostId, worktreeId])
+  }, [homeDraft, homeTabId, hostId, worktreeId, paneRequest, destination?.id])
   const { connectTrips, signInTrip, signInTab } = useMobileConnectSignIn(controller, closePanel)
   const treeActions = useMemo<BotChatTreeActions>(
     () => ({

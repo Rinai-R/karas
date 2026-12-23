@@ -25,6 +25,10 @@ export const phoneBotSchema = z.looseObject({
   avatarOutfit: BotSchema.shape.avatarOutfit,
   paused: z.boolean(),
   agent: z.string(),
+  // Keep an unknown surface visible so opening can ask for an upgrade instead of starting Chat.
+  surface: z.string().optional(),
+  generation: BotSchema.shape.generation,
+  homeState: BotSchema.shape.homeState,
   permissionMode: salvagedOptional('permissionMode', z.enum(AGENT_CHAT_PERMISSION_MODES)),
   launch: BotSchema.shape.launch,
   notifications: BotNotificationsSchema,
@@ -65,7 +69,15 @@ export type PhoneBot = z.output<typeof phoneBotSchema>
 /** What the host list draws of a bot. */
 export type ListedBot = Pick<
   PhoneBot,
-  'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
+  | 'id'
+  | 'name'
+  | 'folderWorkspaceId'
+  | 'avatar'
+  | 'paused'
+  | 'chatSessionId'
+  | 'surface'
+  | 'generation'
+  | 'homeState'
 > &
   Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'chatStartedAt'>>
 
@@ -92,6 +104,7 @@ export const botsListRead = bindDeferredRpcOperation(
         .looseObject({
           bots: salvagingArray(phoneBotSchema),
           botsEnabled: z.boolean(),
+          botTui: z.boolean().optional(),
           hideBotCreatedWorkspaces: z.boolean(),
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
@@ -109,6 +122,7 @@ export const botsListRead = bindDeferredRpcOperation(
         // Off, the host's own sidebar lists its bot homes as ordinary folders, so the phone does too.
         .transform((listing) => ({
           enabled: listing.botsEnabled,
+          ...(listing.botTui ? { botTui: true as const } : {}),
           bots: listing.botsEnabled ? listing.bots : [],
           hideBotCreated: listing.hideBotCreatedWorkspaces,
           view: normalizeBotSidebarView(listing.botSidebarView),

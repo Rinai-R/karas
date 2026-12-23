@@ -2,7 +2,7 @@
 // created until Create. The desktop's BotShareReceiveFlow, review and New bot from a link.
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import type { BotAgent } from '../../../../src/shared/bot-types'
+import type { BotAgent, BotSurface } from '../../../../src/shared/bot-types'
 import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
@@ -52,6 +52,7 @@ export function MobileBotShareReceiveSheet(props: {
   /** The bots on that computer: a link one was made from offers it first, and names stay free. */
   bots: readonly ListedBot[]
   agent: BotAgent
+  surface?: BotSurface
   /** Runs on and Agent, as New bot's rows, and the note under them. */
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
@@ -258,6 +259,7 @@ export function MobileBotShareReceiveSheet(props: {
           client={client}
           bots={props.bots}
           agent={props.agent}
+          surface={props.surface}
           pickerRows={props.pickerRows}
           pickerNote={props.pickerNote}
           ready={props.ready}
@@ -293,6 +295,7 @@ function ReviewSteps(props: {
   client: RpcClient | null
   bots: readonly ListedBot[]
   agent: BotAgent
+  surface?: BotSurface
   pickerRows: readonly ReactElement[]
   pickerNote: ReactNode
   ready: boolean
@@ -323,6 +326,7 @@ function ReviewSteps(props: {
         client={props.client}
         bots={props.bots}
         agent={props.agent}
+        surface={props.surface}
         pickerRows={props.pickerRows}
         pickerNote={props.pickerNote}
         ready={props.ready}

@@ -1,6 +1,6 @@
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../src/shared/agent-session/lifecycle/agent-session-resume'
 import {
   buildAiVaultLocalResumeStartup,
@@ -41,7 +41,7 @@ export type MobileAiVaultResumeLaunch = {
   command: string
   env?: Record<string, string>
   envToDelete?: string[]
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   launchAgent?: TuiAgent
   resumeProviderSession?: AgentProviderSessionMetadata
 }

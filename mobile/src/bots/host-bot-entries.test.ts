@@ -51,7 +51,7 @@ function chat(chatId: string, origin: 'home' | 'side', tab: boolean): BotChatTre
 
 const WORKERS = ['mine-live', 'mine-idle', 'theirs-live']
 
-function drawn(): string[] {
+function botRows(terminal = false) {
   const home = row('folder:home', {
     displayName: 'Bot',
     workspaceKind: 'folder-workspace',
@@ -81,7 +81,13 @@ function drawn(): string[] {
         folderWorkspaceId: 'home',
         avatar: null,
         paused: false,
-        chatSessionId: null
+        chatSessionId: null,
+        ...(terminal
+          ? {
+              surface: 'tui',
+              homeState: { phase: 'waiting', needsYou: true, unread: 2, lastActivityAt: 420 }
+            }
+          : {})
       }
     ],
     hideBotCreated: true,
@@ -119,13 +125,25 @@ function drawn(): string[] {
     chatSteps: {},
     t
   })
-  return drawnHostBotSections(result, false, false)[0].data.map(
-    ({ row: drawnRow, view }) => view.botChat?.chat.chatId ?? drawnRow.displayName
-  )
+  return drawnHostBotSections(result, false, false)[0].data
 }
 
 describe('drawHostBotEntries', () => {
   it('lists the reader’s own live worker from a chat with no tab under Home Chat, and no one else’s', () => {
-    expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
+    expect(botRows().map(({ row, view }) => view.botChat?.chat.chatId ?? row.displayName)).toEqual([
+      'Bot',
+      'home',
+      'mine-live'
+    ])
+  })
+
+  it('marks a waiting terminal unread and counts one question even if the host flags both', () => {
+    const [home] = botRows(true)
+    expect(home?.row.unread).toBe(true)
+    expect(home?.view.botFacts).toMatchObject({
+      dot: 'permission',
+      statusLine: 'Terminal · Waiting for input',
+      line: { itemsNeedingYou: 1 }
+    })
   })
 })

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { MobileNewBotSheet } from '../../bots/MobileNewBotSheet'
-import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
+import { botPlaceClient, useOpenBotHome, type OpenBotHome } from '../../bots/use-open-bot-home'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { homeNewBotComputers, type HomeBots } from './home-bot-rows'
@@ -13,6 +13,8 @@ export function HomeNewBotSheet(props: {
   clientOf: (pairedHostId: string) => RpcClient | null
   onClose: () => void
 }) {
+  // Opening the selected pane may outlive the departing sheet.
+  const openBotHome = useOpenBotHome({ standalone: true })
   const [mounted, setMounted] = useState(props.visible)
   if (props.visible && !mounted) {
     setMounted(true)
@@ -23,7 +25,9 @@ export function HomeNewBotSheet(props: {
       setMounted(false)
     }
   }, [visible])
-  return mounted ? <OpenHomeNewBotSheet {...props} onAfterClose={unmount} /> : null
+  return mounted ? (
+    <OpenHomeNewBotSheet {...props} openBotHome={openBotHome} onAfterClose={unmount} />
+  ) : null
 }
 
 function OpenHomeNewBotSheet(props: {
@@ -32,8 +36,9 @@ function OpenHomeNewBotSheet(props: {
   clientOf: (pairedHostId: string) => RpcClient | null
   onClose: () => void
   onAfterClose: () => void
+  openBotHome: OpenBotHome
 }) {
-  const openBotHome = useOpenBotHome({ standalone: true })
+  const { openBotHome } = props
   const t = useMobileTranslation()
   const { bots, clientOf } = props
   const computers = useMemo(() => homeNewBotComputers(bots, t), [bots, t])
