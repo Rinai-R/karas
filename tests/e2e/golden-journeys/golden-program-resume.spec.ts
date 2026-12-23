@@ -34,6 +34,7 @@ if(process.argv[2]==='second'){
 // oxlint-disable-next-line no-empty-pattern -- This journey owns both launches.
 test('a signed program survives daemon loss and clears before returning to a shell', async ({}, testInfo) => {
   test.skip(process.platform === 'win32', 'The initial fixture command uses POSIX shell quoting.')
+  // Two cold desktop launches and daemon shutdown share this deadline.
   test.setTimeout(180000)
   const repo = createSeededTestRepo({ publishPath: false })
   const session = createRestartSession(testInfo)

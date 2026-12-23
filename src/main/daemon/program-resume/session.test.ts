@@ -17,15 +17,17 @@ const open = (id = 'first', pane = 'tab:leaf') => {
 const encode = (s: string) => Buffer.from(s).toString('base64')
 function wire(token: string, argv?: string[]) {
   const fields = argv ? `argv=${argv.map(encode).join(',')}:cwd=${encode(root)}` : 'clear=1'
-  const body = `pid=${process.pid}:time=${Math.floor(Date.now() / 1000)}:${fields}`
+  const body = `pid=${process.pid}:time=1700000000:${fields}`
   const signature = createHash('sha256').update(`${body}:${token}`).digest('hex')
   return `\x1b]7577;${body}:mac=${signature}\x07`
 }
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: 1700000000000 })
   root = await mkdtemp(join(tmpdir(), 'program-session-'))
   vi.stubEnv('KARAS_USER_DATA_PATH', root)
 })
 afterEach(async () => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })

@@ -419,7 +419,6 @@
 2 src/renderer/src/components/terminal-pane/controller/TerminalPaneLazyOverlays.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/controller/use-terminal-pane-foundation.ts:wildcard
 1 src/renderer/src/components/terminal-pane/layout/close/RunningTerminalCloseDialogSurface.tsx:wildcard
-1 src/renderer/src/components/terminal-pane/parking/lifecycle/use-terminal-tab-cold-parking.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/agent-presence/agent-terminal-presence.ts:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/claude-account-shell/ClaudeOldTerminalBanner.tsx:wildcard
 1 src/renderer/src/components/terminal-pane/provider-notices/codex-server-isolation/codex-terminal-server-isolation-notice.ts:wildcard
@@ -510,7 +509,6 @@
 1 src/renderer/src/lib/agent-session/messaging/paste/agent-paste-draft.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/bot-thread-open-navigation.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
-1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard
 5 src/renderer/src/lib/agent-session/tab-identity/use-tab-agent.ts:wildcard
 2 src/renderer/src/lib/bot-catalog.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
