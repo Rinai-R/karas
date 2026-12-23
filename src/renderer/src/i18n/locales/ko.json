@@ -29728,6 +29728,32 @@
       "mentionLabelChat": "멘션된 봇: {{name}}, 채팅"
     },
     "newChatWithAgent": "{{name}}과(와) 사이드 채팅 · {{agent}}",
+    "surface": {
+      "label": "홈을 여는 위치",
+      "chat": "채팅",
+      "terminal": "터미널 (TUI)",
+      "agent": "터미널에서 메시지 수신을 확인할 수 있는 Claude 또는 omp를 선택하세요.",
+      "host": "터미널을 사용하려면 호스트를 업데이트하세요.",
+      "switch": "전환하면 현재 세션이 닫힙니다. 기록과 대기 중인 메시지는 유지됩니다.",
+      "confirm": "{{name}}의 현재 세션을 닫을까요?",
+      "warning": "진행 중인 작업이 중단되며 보내지 않은 초안이 사라질 수 있습니다. 기록과 대기 중인 메시지는 유지됩니다.",
+      "busy": "현재 작업 중입니다.",
+      "apply": "닫고 적용",
+      "conflict": "다른 기기에서 홈이 변경되었습니다. 현재 설정을 확인하고 다시 시도하세요.",
+      "failed": "홈을 열 수 없습니다. 호스트 연결과 권한을 확인하고 다시 시도하세요.",
+      "attention": "터미널에서 확인이 필요합니다."
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "기본값",
+      "launch": "로컬 CLI가 터미널 봇의 모델이나 추론 강도를 변경하도록 허용할까요?",
+      "launchDetail": "봇 {{id}}에서 모델 {{model}} 및 추론 강도 {{effort}}을 사용합니다.",
+      "create": "로컬 CLI가 봇을 생성하도록 허용할까요?",
+      "update": "로컬 CLI가 봇의 홈을 변경하도록 허용할까요?",
+      "createDetail": "{{agent}}를 사용하는 {{name}}을 만들고 홈을 {{surface}}로 설정합니다.",
+      "updateDetail": "봇 {{id}}의 홈을 {{surface}}로 설정합니다.",
+      "close": "현재 홈({{generation}}세대)을 닫습니다. 작업이 중단되거나 전송하지 않은 입력이 사라질 수 있습니다.",
+      "allowOnce": "한 번 허용"
+    },
     "agentSwitch": {
       "title": "{{name}}을(를) {{agent}}(으)로 전환할까요?",
       "description": "{{name}}의 홈 채팅이 {{agent}}에서 새로 시작됩니다. 현재 대화는 기록에 남습니다.",

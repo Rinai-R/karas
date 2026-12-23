@@ -12,9 +12,8 @@ import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useBotHome } from '../../settings/bots/use-bot-home-file'
-import { updateBotReporting } from '../bot-update-reporting'
+import { useBotSettingsUpdate } from '../BotSurfaceConfirmation'
 import {
   type BotItemOpenRequest,
   declineBotItemOpenRequest,
@@ -167,10 +166,7 @@ export function BotSettingsView({
   const computer = useBotComputerName(bot)
   const t = useTranslate()
   const onPaste = useBotPicturePaste(bot)
-  const update = useCallback(
-    (updates: BotUpdateParams['updates']) => updateBotReporting(bot, updates),
-    [bot]
-  )
+  const update = useBotSettingsUpdate(bot)
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
   // The subpage Back left, whose row takes focus on the root, and the root scroll position to restore.
   const cameFrom = useRef<BotSettingsPage | null>(null)

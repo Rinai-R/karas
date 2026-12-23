@@ -29635,6 +29635,32 @@
       "mentionLabelChat": "已提及機器人：{{name}}，聊天"
     },
     "newChatWithAgent": "與 {{name}} 的旁支聊天 · {{agent}}",
+    "surface": {
+      "label": "首頁開啟方式",
+      "chat": "對話流",
+      "terminal": "終端機 TUI",
+      "agent": "終端機需要能確認收件的代理程式。請選擇 Claude 或 omp。",
+      "host": "請更新主機以使用終端機。",
+      "switch": "切換會關閉目前的工作階段，保留歷史記錄和待收訊息。",
+      "confirm": "關閉 {{name}} 目前的工作階段？",
+      "warning": "這會停止進行中的工作，未送出的草稿可能會遺失。歷史記錄和待收訊息會保留。",
+      "busy": "代理程式正在工作。",
+      "apply": "關閉並套用",
+      "conflict": "首頁已在其他裝置上變更。請檢查目前設定後再試一次。",
+      "failed": "無法開啟首頁。請檢查主機連線和權限後再試一次。",
+      "attention": "終端機需要你處理。"
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "預設",
+      "launch": "允許本機 CLI 變更終端機機器人的模型或推理強度？",
+      "launchDetail": "機器人 {{id}} 將使用模型 {{model}}，推理強度為 {{effort}}。",
+      "create": "允許本機 CLI 建立機器人？",
+      "update": "允許本機 CLI 變更機器人的首頁？",
+      "createDetail": "建立 {{name}}，使用代理程式 {{agent}}，首頁設為 {{surface}}。",
+      "updateDetail": "將機器人 {{id}} 的首頁設為 {{surface}}。",
+      "close": "關閉目前第 {{generation}} 代首頁。這可能會中斷工作並捨棄未送出的輸入。",
+      "allowOnce": "僅允許一次"
+    },
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",

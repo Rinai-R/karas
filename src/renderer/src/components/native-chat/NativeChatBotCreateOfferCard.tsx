@@ -1,11 +1,12 @@
 // The card a bot shows with `orca bot create --offer`: a new bot it proposes. Nothing is created until the
 // owner presses Create bot (or creates it from Edit); the card then reads Created, from the bots there are.
-import { Suspense, useRef } from 'react'
+import { Suspense, useRef, useState } from 'react'
+import { BotSurfacePicker, useBotTerminalRestriction } from '../bots/BotSurfacePicker'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { ArrowUpRight, ChevronRight, Pencil } from 'lucide-react'
+import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { NativeChatBotOfferEdit } from './NativeChatBotOfferEdit'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useCardBot } from '@/lib/bot-catalog'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -112,7 +113,13 @@ function OfferCard({
   const guard = useNativeChatViewGuard(`bot-create:${messageId}`, false)
   const creating = guard[0]
   const [editing, setEditing, isEditing] = useNativeChatViewGuard(undefined, false)
+  const [surface, setSurface] = useState<NonNullable<Bot['surface']>>(proposal.surface ?? 'chat')
   const card = useBotOfferCard({ ...props, teammate, editing, setEditing, creating: guard })
+  const restriction = useBotTerminalRestriction(
+    proposal.agent ?? proposer.agent,
+    card.checkHostId,
+    proposer.hostId
+  )
   const showProposerHost = proposer.hostId !== LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
   const pairedHost = useAppStore((app) =>
     !card.hostLabel && showProposerHost
@@ -164,12 +171,15 @@ function OfferCard({
           sayNativeChatSessionOptionTranslated
         )
       : null
-  const editLabel = say('edit')
   const createDisabled =
-    creating || editing || (agent !== null && agent.create !== 'ready') || card.createBlocked
+    creating ||
+    editing ||
+    (agent !== null && agent.create !== 'ready') ||
+    card.createBlocked ||
+    (surface === 'tui' && restriction !== null)
   const create = (): void => {
     if (!createDisabled && !isEditing()) {
-      void card.accept().catch((error: unknown) => toast.error(botErrorMessage(error)))
+      void card.accept(surface).catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }
 
@@ -198,25 +208,7 @@ function OfferCard({
         heading={t('components.native-chat.botCreateOffer.heading', 'New bot')}
         trailing={
           !teammate && !card.checkCreation && view.open?.actions === 'editAndCreate' ? (
-            <Tooltip>
-              <span className="-my-1 flex opacity-0 group-hover/card:opacity-100 group-focus-within/card:opacity-100 [@media(hover:none)]:opacity-100">
-                <TooltipTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost-muted"
-                    size="icon-xs"
-                    aria-label={editLabel}
-                    disabled={creating}
-                    onClick={card.edit}
-                  >
-                    <Pencil aria-hidden />
-                  </Button>
-                </TooltipTrigger>
-              </span>
-              <TooltipContent side="top" sideOffset={4}>
-                {editLabel}
-              </TooltipContent>
-            </Tooltip>
+            <NativeChatBotOfferEdit label={say('edit')} disabled={creating} onEdit={card.edit} />
           ) : null
         }
         status={
@@ -343,6 +335,16 @@ function OfferCard({
             />
           </Button>
         ) : null}
+        {view.open && !teammate && !card.checkCreation ? (
+          <div className="mt-2">
+            <BotSurfacePicker
+              value={surface}
+              onChange={setSurface}
+              restriction={restriction}
+              disabled={creating || editing}
+            />
+          </div>
+        ) : null}
         {agent?.warning ? (
           <p className="mt-1 text-xs text-status-warning-text">{agent.warning}</p>
         ) : null}
@@ -365,7 +367,7 @@ function OfferCard({
           <LazyNewBotDialog
             open
             onOpenChange={setEditing}
-            proposal={proposal}
+            proposal={{ ...proposal, surface }}
             offerAcceptance={card.dialog}
             initialSetup={
               proposal.agent ? { agent: proposal.agent, launch: proposal.launch } : undefined

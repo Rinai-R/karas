@@ -51,6 +51,7 @@ import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-b
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotTabIconPicker } from './BotTabIconPicker'
+import { BotSurfaceSetting } from '../BotSurfacePicker'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
@@ -340,6 +341,9 @@ export function BotSettingsRoot({
         />
       </div>
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
+        {bot.shareViewer ? null : (
+          <BotSurfaceSetting bot={bot} update={update} disabled={controlsOff} />
+        )}
         <SettingsInsetRow
           icon={<BotIcon />}
           title={t('settings.bots.agent', 'Agent')}

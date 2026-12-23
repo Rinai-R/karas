@@ -1,7 +1,6 @@
 import type { Bot } from '../../../../shared/bot-types'
 import type { PairedServerAskCard } from '../../../../shared/rpc-contract/paired-server-asks-params'
-import { openBotChat } from '@/lib/bot-catalog'
-import { openBotSession } from './bot-session-open'
+import { openBotHomeTab } from '@/lib/bot-catalog'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
 import { NeedRow } from './BotNeedRow'
@@ -35,8 +34,7 @@ export function PairedAskNeedRow({
       detail={t('bots.row.permissionNeeded', 'Permission needed')}
       action={{
         label: t('bots.needs.open', 'Open'),
-        // The prompt waits in the agent's Home chat, on whichever host runs it.
-        onOpen: () => void openBotChat(bot).then((sessionId) => openBotSession(bot, sessionId))
+        onOpen: () => void openBotHomeTab(bot)
       }}
     />
   )

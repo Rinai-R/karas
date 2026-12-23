@@ -236,7 +236,9 @@ export function useBotSidebarArrangement(
             entry.home,
             getFolderWorkspaceHostIdentity(entry.home)
           ),
-          entry.kind === 'group' ? (entry.group.latest?.at ?? 0) : 0,
+          entry.kind === 'group'
+            ? (entry.group.latest?.at ?? 0)
+            : (entry.bot.homeState?.lastActivityAt ?? 0),
           ...workers.map((worker) =>
             selectWorkspaceLastActivityAt(
               selectActivityStampsFor(activityStamps, worker.id),

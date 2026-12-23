@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
+import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -227,6 +228,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
+  publishBots([], { threadReplies: false, webhooks: false })
   Reflect.set(window, 'api', originalApi)
   useAppStore.setState(originalStore)
   replaceRuntimeEnvironmentRevisions([])
@@ -302,6 +305,50 @@ it('opens the prefilled edit dialog from the header pencil by keyboard', async (
   await user.keyboard('{Enter}')
   expect(await screen.findByRole('dialog', { name: 'New bot' })).toBeTruthy()
   expect(screen.getByDisplayValue('Ledger')).toBeTruthy()
+})
+
+it('preserves the owner’s choice at both ends of a remote offer', async () => {
+  setBotHostListing({
+    hosts: [
+      { hostId: 'local', state: 'live' },
+      { hostId: 'runtime:studio', state: 'live' }
+    ],
+    updateNeeded: []
+  })
+  const flags = { threadReplies: false, webhooks: false, botTui: true }
+  publishBots([], flags)
+  publishBots([], flags, 'runtime:studio')
+  card()
+  const chat = screen.getByRole('radio', { name: 'Chat' })
+  const terminal = screen.getByRole('radio', { name: 'Terminal (TUI)' })
+  expect(chat.getAttribute('aria-checked')).toBe('true')
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+  await waitFor(() => expect(create.disabled).toBe(false))
+  fireEvent.keyDown(chat, { key: 'ArrowRight' })
+  expect(terminal.getAttribute('aria-checked')).toBe('true')
+  fireEvent.click(create)
+  await screen.findByRole('button', { name: 'Open Ledger' })
+  for (const method of ['bots.offer.reserve', 'bots.offer.create']) {
+    expect(calls.find((call) => call.method === method)?.params).toMatchObject({
+      create: { name: 'Ledger', agent: 'claude', surface: 'tui' }
+    })
+  }
+})
+
+it('requires an explicit Chat choice when an offer asks an older host for Terminal', async () => {
+  card({ ...offer, proposal: { ...offer.proposal, surface: 'tui' } })
+  const terminal = screen.getByRole('radio', { name: 'Terminal (TUI)' })
+  expect(terminal.getAttribute('aria-checked')).toBe('true')
+  expect(terminal.getAttribute('aria-disabled')).toBe('true')
+  const create = screen.getByRole<HTMLButtonElement>('button', { name: 'Create bot' })
+  expect(create.disabled).toBe(true)
+  fireEvent.click(screen.getByRole('radio', { name: 'Chat' }))
+  await waitFor(() => expect(create.disabled).toBe(false))
+  fireEvent.click(create)
+  await screen.findByRole('button', { name: 'Open Ledger' })
+  expect(calls.find(({ method }) => method === 'bots.offer.create')?.params).toMatchObject({
+    create: { surface: 'chat' }
+  })
 })
 
 it('does not create an offer when Edit wins the same-frame race', async () => {

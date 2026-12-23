@@ -24,6 +24,7 @@ import {
   readBotWaits,
   readBotPairedServerAsk,
   readBotWebhooks,
+  readBotTuiSupport,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -207,27 +208,45 @@ export async function createBot(
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
+  if (params.surface === 'tui' && !readBotTuiSupport(hostId)) {
+    throw new Error('bot_terminal_unavailable')
+  }
   const target = botHostTarget(hostId)
   const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
   await refreshBotHost(hostId)
   return stampBotHost(hostId, bot)
 }
 
-/** Shown at once, so a second change made before the first lands builds on it. */
-export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
+export async function updateBot(
+  target: BotRef,
+  updates: BotUpdateParams['updates'],
+  close?: Pick<BotUpdateParams, 'confirmClose' | 'expectedGeneration'>
+): Promise<Bot> {
   const { hostId } = target
-  publish(
-    readHostBots(hostId).map((entry) =>
-      entry.id === target.id ? applyBotUpdates(entry, updates) : entry
-    ),
-    undefined,
-    hostId
-  )
+  if (updates.surface !== undefined && !readBotTuiSupport(hostId)) {
+    throw new Error('bot_terminal_unavailable')
+  }
+  // Publishing a new Home before the host closes the old one can start the wrong adapter.
+  if (!(
+    'surface' in updates ||
+    'agent' in updates ||
+    'launch' in updates ||
+    'permissionMode' in updates
+  )) {
+    publish(
+      readHostBots(hostId).map((entry) =>
+        entry.id === target.id ? applyBotUpdates(entry, updates) : entry
+      ),
+      undefined,
+      hostId
+    )
+  }
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const { bot } = await callBotRpc<{ bot: Bot }>(target, 'bots.update', {
       botId: target.id,
-      updates
+      updates,
+      ...close
     })
     return stampBotHost(hostId, bot)
   } finally {

@@ -125,6 +125,9 @@ export function botErrorMessage(error: unknown): string {
     return error.message
   }
   // Runtime errors carry the controller's code as their message.
+  if (error instanceof Error && error.message === 'bot_terminal_unavailable') {
+    return translate('bots.surface.host', 'Update the host to use Terminal.')
+  }
   if (error instanceof Error && error.message === 'bot_name_taken') {
     return translate('bots.errors.nameTaken', 'Another bot already has that name.')
   }

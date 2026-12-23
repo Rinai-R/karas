@@ -15,6 +15,28 @@ import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
 import { useNeedsYouRowCommit } from './use-needs-you-focus'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotItemRowFace } from './items/BotItemRowFace'
+import { terminalHomeDetail } from './bot-terminal-status'
+
+export function HomeNeedRow({
+  bot,
+  title,
+  onOpen
+}: {
+  bot: Bot
+  title: string
+  onOpen: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const terminal = bot.surface === 'tui'
+  return (
+    <NeedRow
+      kind="question"
+      title={title}
+      detail={terminal ? terminalHomeDetail(bot, t) : t('bots.needs.waiting', 'Waiting for you')}
+      action={{ label: t('bots.needs.open', 'Open'), onOpen }}
+    />
+  )
+}
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */
 export const NeedRowBot = createContext<Bot | null>(null)

@@ -116,6 +116,7 @@ export async function createNewBotFromShare(
   made: {
     name: string
     setup: BotAgentSetup
+    surface?: Bot['surface']
     intent: BotPermissionIntent | undefined
     projectId?: string
   },
@@ -125,6 +126,7 @@ export async function createNewBotFromShare(
   const keepsShared = sharedPng !== undefined && picture.shownUpload === sharedPng
   const bot = await createBotFromShare(source, hostId, {
     name: made.name,
+    surface: made.surface,
     ...sharedBotSetup(made.setup, made.intent),
     ...(made.projectId ? { projectId: made.projectId } : {}),
     ...(keepsShared

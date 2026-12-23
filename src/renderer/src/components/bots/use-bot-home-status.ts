@@ -3,6 +3,8 @@
 import { useAppStore } from '@/store'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
+import type { Bot } from '../../../../shared/bot-types'
+import { botHomeActivity } from './bot-terminal-status'
 import {
   isWorkspaceOwnedByThisWindow,
   useWindowOwnershipSnapshot
@@ -27,7 +29,7 @@ export function useBotWorkspaceActivityStatus(homeWorkspaceId: string): Worktree
 
 /** The Home workspace's status; while another person's row is live there, the reader's own rows'. */
 export function useBotHomeStatus(
-  bot: BotRef,
+  bot: BotRef & Pick<Bot, 'surface' | 'homeState' | 'shareViewer'>,
   homeWorkspaceId: string,
   options?: { readonly skipHostReads?: boolean }
 ): WorktreeStatus {
@@ -43,8 +45,8 @@ export function useBotHomeStatus(
     selectWorktreeTitleActivityStatus(state, homeWorkspaceId)
   )
   // Ranked for bot rows over terminal titles, from the reader's rows alone.
-  if (ownedHere) {
-    return readersWorktreeStatus(localEntries, scope, titleStatus) ?? status
-  }
-  return rankBotFeedHomeStatus(localEntries, feedEntries, scope, status, titleStatus)
+  const local = ownedHere
+    ? (readersWorktreeStatus(localEntries, scope, titleStatus) ?? status)
+    : rankBotFeedHomeStatus(localEntries, feedEntries, scope, status, titleStatus)
+  return botHomeActivity(bot, local)
 }

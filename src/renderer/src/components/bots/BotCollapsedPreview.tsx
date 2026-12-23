@@ -29,6 +29,7 @@ import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { BotAvatar } from './BotAvatar'
+import { botHomeActivity, botHomeUnread } from './bot-terminal-status'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { openBotHomePanelFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
@@ -74,9 +75,9 @@ export function useBotPreviewFacts(
         const entry = homeWorkersByHostIdentity.get(getFolderWorkspaceHostIdentity(home))
         const mark = hostMarks[index]
         const facts = botPreviewFacts({
-          own: entry?.own ?? 'inactive',
+          own: botHomeActivity(bot, entry?.own ?? 'inactive'),
           workspaces: entry?.workerStatuses ?? EMPTY_WORKER_STATUSES,
-          homeUnread: home.isUnread,
+          homeUnread: botHomeUnread(bot, home.isUnread),
           paused: bot.paused
         })
         const attention = facts.attention || mark === 'a'

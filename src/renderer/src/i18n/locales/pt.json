@@ -33384,6 +33384,32 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Chat paralelo com {{name}} · {{agent}}",
+    "surface": {
+      "label": "Abrir Início em",
+      "chat": "Conversa",
+      "terminal": "Terminal (TUI)",
+      "agent": "O terminal requer um agente que confirme o recebimento de mensagens. Escolha Claude ou omp.",
+      "host": "Atualize o host para usar o terminal.",
+      "switch": "A mudança fecha a sessão atual. O histórico e as mensagens pendentes são mantidos.",
+      "confirm": "Fechar a sessão atual de {{name}}?",
+      "warning": "O trabalho em andamento será interrompido e os rascunhos não enviados poderão ser perdidos. O histórico e as mensagens pendentes são mantidos.",
+      "busy": "O agente está trabalhando.",
+      "apply": "Fechar e aplicar",
+      "conflict": "O Início foi alterado em outro dispositivo. Revise as configurações atuais e tente novamente.",
+      "failed": "Não foi possível abrir o Início. Verifique a conexão e as permissões do host e tente novamente.",
+      "attention": "O terminal precisa da sua atenção."
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "Padrão",
+      "launch": "Permitir que a CLI local altere o modelo ou o esforço de um bot de terminal?",
+      "launchDetail": "O bot {{id}} usará o modelo {{model}} e o esforço {{effort}}.",
+      "create": "Permitir que a CLI local crie um bot?",
+      "update": "Permitir que a CLI local altere o Início de um bot?",
+      "createDetail": "Criar {{name}} com o agente {{agent}} e o Início em {{surface}}.",
+      "updateDetail": "Definir o Início do bot {{id}} como {{surface}}.",
+      "close": "Fechar o Início atual da geração {{generation}}. Isso pode interromper o trabalho e descartar o texto não enviado.",
+      "allowOnce": "Permitir uma vez"
+    },
     "agentSwitch": {
       "title": "Trocar {{name}} para {{agent}}?",
       "description": "O Home Chat de {{name}} começa do zero em {{agent}}. A conversa atual fica no histórico.",

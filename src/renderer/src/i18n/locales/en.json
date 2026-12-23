@@ -30389,6 +30389,32 @@
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
     "newChatWithAgent": "Side chat with {{name}} · {{agent}}",
+    "surface": {
+      "label": "Open Home in",
+      "chat": "Chat",
+      "terminal": "Terminal (TUI)",
+      "agent": "Terminal requires an agent that can confirm messages. Choose Claude or omp.",
+      "host": "Update the host to use Terminal.",
+      "switch": "Switching closes the current session. History and pending messages are kept.",
+      "confirm": "Close the current session for {{name}}?",
+      "warning": "This stops active work and may discard unsent drafts. History and pending messages are kept.",
+      "busy": "The agent is working.",
+      "apply": "Close and apply",
+      "conflict": "Home changed on another device. Review the current settings and try again.",
+      "failed": "Could not open Home. Check the host connection and permissions, then try again.",
+      "attention": "Terminal needs your attention."
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "Default",
+      "launch": "Allow the local CLI to change a terminal bot’s model or effort?",
+      "launchDetail": "Bot {{id}} will use model {{model}} and effort {{effort}}.",
+      "create": "Allow the local CLI to create a bot?",
+      "update": "Allow the local CLI to change a bot’s Home?",
+      "createDetail": "Create {{name}} with agent {{agent}} and Home {{surface}}.",
+      "updateDetail": "Set Home for bot {{id}} to {{surface}}.",
+      "close": "Close the current Home at generation {{generation}}. This can interrupt work and discard unsent input.",
+      "allowOnce": "Allow once"
+    },
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",

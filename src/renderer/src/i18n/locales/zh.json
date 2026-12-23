@@ -32633,6 +32633,32 @@
       "expandAll": "展开所有 bots",
       "collapseAll": "折叠所有 bots"
     },
+    "surface": {
+      "label": "主页打开方式",
+      "chat": "对话流",
+      "terminal": "终端 TUI",
+      "agent": "终端需要能确认收件的智能体。请选择 Claude 或 omp。",
+      "host": "请更新主机以使用终端。",
+      "switch": "切换会关闭当前会话，保留历史记录和待收消息。",
+      "confirm": "关闭 {{name}} 的当前会话？",
+      "warning": "这会停止正在进行的工作，未发送的草稿可能丢失。历史记录和待收消息会保留。",
+      "busy": "智能体正在工作。",
+      "apply": "关闭并应用",
+      "conflict": "主页已在其他设备上更改。请检查当前设置后重试。",
+      "failed": "无法打开主页。请检查主机连接和权限后重试。",
+      "attention": "终端需要你处理。"
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "默认",
+      "launch": "允许本地 CLI 更改终端机器人的模型或推理强度？",
+      "launchDetail": "机器人 {{id}} 将使用模型 {{model}}，推理强度为 {{effort}}。",
+      "create": "允许本地 CLI 创建机器人？",
+      "update": "允许本地 CLI 更改机器人的主页？",
+      "createDetail": "创建 {{name}}，使用智能体 {{agent}}，主页设为 {{surface}}。",
+      "updateDetail": "将机器人 {{id}} 的主页设为 {{surface}}。",
+      "close": "关闭当前第 {{generation}} 代主页。这可能中断工作并丢弃未发送的输入。",
+      "allowOnce": "仅允许一次"
+    },
     "agentSwitch": {
       "title": "将 {{name}} 切换到 {{agent}}？",
       "description": "{{name}} 的主聊天将在 {{agent}} 上重新开始。当前对话会保留在历史记录中",

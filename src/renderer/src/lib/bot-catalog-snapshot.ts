@@ -55,10 +55,36 @@ export function stampBotHost(hostId: ExecutionHostId, bot: Bot): Bot {
   return stampBotHostEntries(hostId, [bot])[0]
 }
 
+/** A late listing from a retired Home cannot restore its writer or its attention state. */
+function listedBotGenerations(previous: readonly Bot[], next: readonly Bot[]): readonly Bot[] {
+  let byId: Map<string, Bot> | undefined
+  let kept: Bot[] | undefined
+  for (const [index, bot] of next.entries()) {
+    if (bot.generation === undefined) {
+      continue
+    }
+    let prior = previous[index]
+    if (prior?.id !== bot.id) {
+      byId ??= new Map(previous.map((entry) => [entry.id, entry]))
+      const match = byId.get(bot.id)
+      if (!match) {
+        continue
+      }
+      prior = match
+    }
+    if ((prior.generation ?? 0) > bot.generation) {
+      kept ??= next.slice()
+      kept[index] = prior
+    }
+  }
+  return kept ?? next
+}
+
 /** An edit's optimistic list leaves the host's answer as it was. Unlisted hosts are ignored. */
 export function publishBots(
   next: readonly Bot[],
   answer?: {
+    botTui?: boolean
     threadReplies: boolean
     webhooks: boolean | undefined
     waits?: BotListWaits
@@ -78,9 +104,14 @@ export function publishBots(
   }
   const before = botHostEntryFacts(entry)
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
-  entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
+  const stamped = stampBotHostEntries(hostId, next)
+  entry.bots = reuseEqualJson(
+    entry.bots,
+    answer && entry.listed === 'read' ? listedBotGenerations(entry.bots, stamped) : stamped
+  )
   if (answer) {
     entry.listed = 'read'
+    entry.botTui = answer.botTui === true
     entry.threadReplies = answer.threadReplies
     entry.webhooks = answer.webhooks
     entry.waits = reuseEqualJson(entry.waits, answer.waits ?? {})
@@ -181,6 +212,9 @@ export function setBotHostListing(
     const fill = entry.listed === 'pending' && entry.bots.length === 0 ? placeholder : undefined
     entry.bots = fill ? stampBotHostEntries(hostId, [fill]) : entry.bots
     changed ||= fill !== undefined
+    if (entry.state !== state) {
+      entry.botTui = undefined
+    }
     entry.state = state
     nextHosts.set(hostId, entry)
   }
@@ -262,6 +296,11 @@ export function readKnownNoBot(): boolean {
     const entry = entryOf(id)
     return entry?.listed === 'read' && entry.bots.length === 0
   })
+}
+
+/** Capabilities belong to this connection and never come from a saved host listing. */
+export function readBotTuiSupport(hostId: ExecutionHostId): boolean | undefined {
+  return entryOf(hostId)?.botTui
 }
 
 export function readBotThreadReplies(hostId: ExecutionHostId): boolean {
