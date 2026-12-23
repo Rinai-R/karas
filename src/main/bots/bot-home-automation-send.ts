@@ -13,7 +13,6 @@ export async function sendBotHomeAutomation(
   text: string,
   run: BotRunFields = {},
   opening?: {
-    sessionId?: string
     beforeFirstMessage?: () => void | Promise<void>
     beforeDelivery?: () => boolean
   }
@@ -21,8 +20,8 @@ export async function sendBotHomeAutomation(
   if (bot.shareViewer || run.automationRun?.home || run.automationRun?.toConversation) {
     throw new Error('This run requires its original Bot chat.')
   }
-  const messageId = run.messageId ?? opening?.sessionId ?? randomUUID()
-  const runId = run.runId ?? run.automationRun?.runId ?? opening?.sessionId ?? messageId
+  const messageId = run.messageId ?? randomUUID()
+  const runId = run.runId ?? run.automationRun?.runId ?? messageId
   const beforeDelivery = () =>
     !run.signal?.aborted &&
     run.beforeDelivery?.() !== false &&

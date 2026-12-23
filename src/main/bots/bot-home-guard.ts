@@ -8,11 +8,13 @@ export function isBotHomeSwitching(botId: string): boolean {
   return transitions.has(botId)
 }
 
-export function assertBotChatWritable(bot: Pick<Bot, 'id' | 'surface'>): void {
+/** `readOnly`: a run the host recorded as one that may only read, in a session of its own. It writes
+ *  nothing a terminal Home owns, so only a switch in progress holds it back. */
+export function assertBotChatWritable(bot: Pick<Bot, 'id' | 'surface'>, readOnly = false): void {
   if (isBotHomeSwitching(bot.id)) {
     throw new Error('Bot Home is switching. Try again after the change finishes.')
   }
-  if (bot.surface === 'tui') {
+  if (bot.surface === 'tui' && !readOnly) {
     throw new Error('surface_requires_terminal')
   }
 }

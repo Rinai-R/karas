@@ -128,9 +128,10 @@ export function botAutomationSessions(
       bot,
       { text, title, sessionId: named, run, actsFor, beforeFirstMessage, beforeDelivery }
     ) => {
-      if (bot.surface === 'tui') {
+      // A named session is a read-only run. The terminal has the bot's own rights, so such a run
+      // gets its own session or none: the start refuses one the host has no record of.
+      if (bot.surface === 'tui' && !named) {
         return terminal(bot, actsForOwner(actsFor.actsFor))(bot, text, run, {
-          sessionId: named,
           beforeFirstMessage,
           beforeDelivery
         })

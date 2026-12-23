@@ -12,10 +12,16 @@ type RunRecord = {
   lastTurn?: { prompt?: string }
 }
 
+/** Whether this session is a run the store holds to reading: a look by its allow-list, a tidy-up to
+ *  its reply alone. A name or a prompt proves no such limit. */
+export function isReadOnlyRun(runs: BotBackgroundRuns, sessionId: string): boolean {
+  return runs.botOfLook(sessionId) !== null || runs.botOfTidyUp(sessionId) !== null
+}
+
 /** A run the store knows; or a run from before the store kept every run's session, known by the
  *  name Orca gave it and the prompt it opens with. */
 export function isBotBackgroundRun(runs: BotBackgroundRuns, record: RunRecord): boolean {
-  if (runs.botOfLook(record.sessionId) !== null || runs.botOfTidyUp(record.sessionId) !== null) {
+  if (isReadOnlyRun(runs, record.sessionId)) {
     return true
   }
   if (record.conversationNameSource === 'user') {

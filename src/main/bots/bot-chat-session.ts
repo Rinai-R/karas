@@ -11,6 +11,7 @@ import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
+import { isReadOnlyRun } from './bot-background-run-records'
 import { admitBotHome, assertBotChatWritable } from './bot-home-guard'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
@@ -268,8 +269,11 @@ async function startChat(runtime: OrcaRuntimeService, bot: Bot, input: BotSessio
   if (!current || (current.generation ?? 0) !== (bot.generation ?? 0)) {
     throw new Error('Bot Home changed before the chat started.')
   }
-  assertBotChatWritable(current)
   const sessionId = input.sessionId ?? randomUUID()
+  assertBotChatWritable(
+    current,
+    current.surface === 'tui' && isReadOnlyRun(runtime.lookAround, sessionId)
+  )
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }

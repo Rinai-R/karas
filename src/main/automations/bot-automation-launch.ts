@@ -26,7 +26,8 @@ import { errorMessage } from '../../shared/errors/error-message'
 
 /** Where a bot run's prompt goes; each resolves to the structured session and message that took it. */
 export type BotAutomationSessions = {
-  /** A new conversation in the bot's home, opened by the text; `sessionId` when the caller names it first. */
+  /** A new conversation in the bot's home, opened by the text; `sessionId` when the caller recorded
+   *  it first as a run that may only read (Look around, Tidy-up). */
   startConversation(
     bot: Bot,
     input: {
