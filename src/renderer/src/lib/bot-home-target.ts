@@ -5,6 +5,10 @@ import { toWebTerminalSurfaceTabId } from '../../../shared/workspace-layout/term
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_WORKSPACE_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
 import { resolveLocalTabIdForHostSessionTab } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -113,7 +117,7 @@ async function waitForTerminalTab(
       resolve(tabId)
     }
     const unsubscribe = subscribeAppStoreKeys(
-      ['tabsByWorktree', 'activeWorktreeId', 'activeTabId', 'groupsByWorktree'],
+      [SEAM_TAB_MAP_FIELDS[0], 'activeWorktreeId', SEAM_WORKSPACE_RECORD_FIELDS[0]],
       () => {
         if (!wanted()) {
           return finish()
