@@ -37,7 +37,10 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
   const surface = props.grouped ? colors.sheetGroup : undefined
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
-    row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
+    row.kind === 'bot' &&
+    row.bot.surface !== 'tui' &&
+    row.dot !== null &&
+    row.executionHost === LOCAL_EXECUTION_HOST_ID
   // Only a live row's stop can end, so only it redraws on the clock.
   const now = useSharedNowSnapshot(60_000, live ? keepNow : noClock)
   const homeId = row.kind === 'bot' ? botHomeWorktreeId(row.bot) : null
@@ -94,7 +97,12 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
           : null
       }
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
-      onPress={() => props.onOpen(row, previewPaneKey)}
+      onPress={() =>
+        props.onOpen(
+          row,
+          row.kind === 'bot' && row.bot.surface === 'tui' ? undefined : previewPaneKey
+        )
+      }
       titleMark={
         row.kind === 'shared' ? (
           <Users size={14} color={colors.textSecondary} accessibilityLabel={row.preview} />

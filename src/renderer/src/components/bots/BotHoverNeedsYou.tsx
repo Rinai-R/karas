@@ -12,6 +12,7 @@ import { botActivityRowTitle } from './bot-activity-row-title'
 import { botConnectorTitleText } from './bot-connector-titles'
 import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
+import { terminalHomeDetail } from './bot-terminal-status'
 import { visibleWithOverflow } from '../../../../shared/list-overflow'
 
 /** Asks listed by name; the rest are counted. */
@@ -28,8 +29,11 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
       return {
         key: need.key,
         icon: question,
-        title: t('bots.needs.chat', 'Your chat with {{name}}', { name: bot.name }),
-        detail: answer
+        title:
+          bot.surface === 'tui'
+            ? t('bots.surface.terminal', 'Terminal (TUI)')
+            : t('bots.needs.chat', 'Your chat with {{name}}', { name: bot.name }),
+        detail: bot.surface === 'tui' ? terminalHomeDetail(bot, t) : answer
       }
     case 'side-chat':
       return {

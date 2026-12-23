@@ -5,9 +5,12 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot } from './bot'
+import { applyOwnerChange, closeOptions, explainSwitchError } from './bot-surface'
 
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
-  'bot set': async ({ flags, client, json }) => {
+  'bot set': async (context) => {
+    const { flags, client, json } = context
+    const close = closeOptions(flags)
     const selector = getRequiredStringFlag(flags, 'bot')
     const edit = getBotAgentSetupEdit(flags)
     if (edit?.kind !== 'set') {
@@ -24,10 +27,26 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Invalid launch choice')
     }
 
-    const result = await callBots<{ bot: Bot }>(client, 'bots.update', {
+    const params = {
       botId: bot.id,
-      updates: { launch }
-    })
+      updates: { launch },
+      ...(bot.surface === 'tui' ? { expectedGeneration: bot.generation ?? 0 } : {}),
+      ...close
+    }
+    if (close.confirmClose) {
+      return applyOwnerChange(context, { method: 'bots.update', params })
+    }
+    const result = await callBots<{ bot: Bot }>(client, 'bots.update', params).catch(
+      (error: unknown) => {
+        if (
+          error instanceof RuntimeClientError &&
+          (error.message === 'close_required' || error.message === 'conflict')
+        ) {
+          return explainSwitchError(client, bot.id, error)
+        }
+        throw error
+      }
+    )
     printResult(result, json, ({ bot: updated }) => {
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort

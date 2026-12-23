@@ -573,6 +573,12 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     expect(readWholeOfferOpId(db, message.id)).toBe(h.sends[2]!.operationId)
   })
 
+  function removeWholeOfferColumn(db: ReturnType<typeof openDb>) {
+    // The old database predates the revision trigger that references this column.
+    db.db.exec(`DROP TRIGGER temp.worker_report_revised;
+      ALTER TABLE messages DROP COLUMN whole_offer_operation_id`)
+  }
+
   it('upgrade backfill: an older-shaped DB with an in-flight structured_mail_sends row backfills the marker on open and gives B a pointer after unknown + handover', async () => {
     const dbPath = makeTempDbPath()
     const db1 = openDb(dbPath)
@@ -591,7 +597,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       .all()
       .map((row) => row.name)
     if (cols.includes('whole_offer_operation_id')) {
-      db1.db.exec('ALTER TABLE messages DROP COLUMN whole_offer_operation_id')
+      removeWholeOfferColumn(db1)
     }
     closeDb(db1)
 
@@ -680,7 +686,7 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     })
     // Simulate routing moving to_handle while the prior structured_mail_sends row is still present.
     db1.db.prepare('UPDATE messages SET to_handle = ? WHERE id = ?').run(SESSION_B, message.id)
-    db1.db.exec('ALTER TABLE messages DROP COLUMN whole_offer_operation_id')
+    removeWholeOfferColumn(db1)
     closeDb(db1)
 
     const db2 = openDb(dbPath)

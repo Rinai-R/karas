@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { RotateCcw } from 'lucide-react-native'
-import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import { isBotAgent, supportsBotTui, type BotAgent } from '../../../src/shared/bot-types'
 import {
   botLaunchFromChoices,
   botLaunchWithPicks,
@@ -157,7 +157,7 @@ export function MobileBotAgentPage(props: {
             name: bot.name,
             agent
           })}
-          details={<AgentSwitchDetails agent={switching} />}
+          details={bot.surface === 'tui' ? undefined : <AgentSwitchDetails agent={switching} />}
           confirmLabel={t('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })}
           onCancel={() => setSwitching(null)}
           onConfirm={() => void props.onSwitch(switching)}
@@ -184,7 +184,12 @@ export function MobileBotAgentPage(props: {
               label={botAgentLabel(agent)}
               radio
               checked={agent === bot.agent}
-              disabled={props.disabled}
+              disabled={props.disabled || (bot.surface === 'tui' && !supportsBotTui(agent))}
+              detail={
+                bot.surface === 'tui' && !supportsBotTui(agent)
+                  ? t('bots.surface.agent', 'Choose omp or Claude to use Terminal.')
+                  : undefined
+              }
               onPress={() => {
                 if (agent !== bot.agent) {
                   setSwitching(agent)

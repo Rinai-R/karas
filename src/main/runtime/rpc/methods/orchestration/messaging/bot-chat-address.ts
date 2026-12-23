@@ -13,6 +13,7 @@ import {
   type OrcaSessionAddress
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botHomeMailbox } from '../../../../../bots/bot-home-mail'
 import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -98,7 +99,7 @@ async function chatUnlessClosed(
   }
   const name = parseBotAddress(to)
   const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
-  if (!bot) {
+  if (!bot || bot.surface === 'tui') {
     return chat
   }
   const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
@@ -137,6 +138,15 @@ async function chatForItem(
       'invalid_argument',
       `Item ${record.number} is not ${bot.name}'s, so pick one that \`karas bot item list --bot ${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` lists.`
     )
+  }
+  if (bot.surface === 'tui') {
+    if (
+      record.actsForAccounts !== null ||
+      (record.chatId !== botHomeMailbox(bot.id) && record.chatId !== bot.chatSessionId)
+    ) {
+      throw new OrchestrationError('invalid_argument', 'This Item requires its original Bot chat.')
+    }
+    return undefined
   }
   return (await botChatTakingMail(runtime, bot, record.chatId)) ? record.chatId : undefined
 }

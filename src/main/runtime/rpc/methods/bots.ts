@@ -7,10 +7,10 @@ import {
   BotAvatarUpload,
   BotChatReset,
   BotDelete,
+  BotOwnerUpdate,
   BotRoster,
   BotSessionStart,
   BotSkillProjectsScan,
-  BotUpdate,
   type BotChatResetParams
 } from '../../../../shared/rpc-contract/bots-params'
 import {
@@ -27,6 +27,9 @@ import { botOfSession } from '../../../bots/bot-session-tabs'
 import { openEmptyBotChat, runtimeBotChatTreeHost } from '../../../bots/bot-chat-tree-host'
 import { BOT_CREATE_METHOD } from './bots-create'
 import { updateBot } from './bots-update'
+import { BOT_OWNER_CONFIRM_METHOD } from './bot-owner-confirmation'
+import { botInboxMethods } from './bots-inbox'
+import { changeBotHome } from '../../../bots/bot-home-guard'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots-agent-choices'
 import { BOT_CHATS_METHODS, botChatsSummary, readBotChatsNow } from './bots-chats'
 import { BOT_ASKS_METHOD } from './bots-asks'
@@ -42,8 +45,12 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/bot-own-skills'
 import { botHomeFolder } from '../../../bots/bot-home'
-import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
-import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
+import {
+  listedBotsFacts,
+  listedNeedsYouFacts,
+  listedOwnerBots,
+  needsLegacyBotCounts
+} from './bots-list-facts'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
@@ -70,6 +77,8 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
+  BOT_OWNER_CONFIRM_METHOD,
+  ...botInboxMethods,
   defineMethod({
     name: 'bots.list',
     permission: 'workspace',
@@ -100,17 +109,11 @@ export const BOT_METHODS = [
           ...(await listedNeedsYouFacts(runtime, { legacy, teammate: scope }))
         }
       }
-      const viewer = itemsViewerOf(context)
       const webhooks = runtime.getWebhooks()
       const signInServer = orcaSignInServer(runtime)
       return {
         ...listing,
-        // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
-        bots: listing.bots.map((bot) => ({
-          ...bot,
-          itemsSeen: itemsSeenForViewer(viewer, bot),
-          itemActivityMarks: bot.itemActivityMarks ?? {}
-        })),
+        bots: listedOwnerBots(context, listing.bots),
         // The host's Bot options, so a phone lists its bots as this sidebar does.
         botSidebarView: normalizeBotSidebarView(runtime.getUIState().botSidebarView),
         ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
@@ -190,7 +193,7 @@ export const BOT_METHODS = [
     name: 'bots.update',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    params: BotUpdate,
+    params: BotOwnerUpdate,
     handler: updateBot
   }),
   defineMethod({
@@ -264,7 +267,8 @@ export const BOT_METHODS = [
     name: 'bots.delete',
     ...notShared('workspace'),
     params: BotDelete,
-    handler: (params, { runtime }) => deleteBotHandler(params, runtime)
+    handler: (params, { runtime }) =>
+      changeBotHome(params.botId, () => deleteBotHandler(params, runtime))
   }),
   ...BOT_KICKOFF_METHODS,
   defineMethod({

@@ -7155,6 +7155,18 @@
     }
   },
   "bots": {
+    "surface": {
+      "title": "Inicio del bot",
+      "detail": "Al cambiar, se cierra la sesión actual. Se conservan el historial y los mensajes pendientes.",
+      "agent": "Elige omp o Claude para usar la terminal.",
+      "update": "Actualiza Karas en este equipo para usar la terminal.",
+      "access": "Permite el acceso a la terminal en el equipo vinculado y vuelve a intentarlo.",
+      "changed": "Este bot cambió. Revisa su configuración y vuelve a intentarlo.",
+      "closeTitle": "¿Cerrar la sesión actual?",
+      "closeDetail": "El trabajo en curso se detendrá y los borradores sin enviar podrían perderse. Se conservan el historial y los mensajes pendientes.",
+      "confirm": "Cerrar y aplicar",
+      "switching": "Cambiando…"
+    },
     "topic": {
       "loadFailed": "No se pudieron cargar los temas",
       "archived": "Archivado",

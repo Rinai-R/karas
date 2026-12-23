@@ -24,9 +24,9 @@ import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-deliver
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
-import { botSessionAgent } from './bot-preamble'
+import { prepareBotChat } from './bot-chat-preparation'
 import { botFirstRun } from './bot-first-run'
-import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
+import { botOwnSkillFolders } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { preparePrivateLaunch } from './knowledge/private-launch'
 import { createBotSessionMentions } from './bot-session-mentions'
@@ -78,6 +78,7 @@ export function botStructuredSessionWiring(
     turnReplied: (sessionId: string, turnId: string) => void
     /** The bots the host holds when this is installed; none when it has no store yet. */
     botsAtInstall?: readonly Bot[]
+    isDispatchedWorker?: (sessionId: string) => boolean
     turnNote?: BotTurnNoteRead
     /** A bot's chats on this host, each with whether it takes mail, as `sessionId` asks. */
     botChats?: (bot: Bot, sessionId: string) => Promise<readonly BotChatRow[]>
@@ -217,11 +218,7 @@ export function botStructuredSessionWiring(
     prepareSessionLaunch: async (record) => {
       const bot = botOfRecord(record)
       if (bot) {
-        const agent = botSessionAgent(bot.agent, record.provider)
-        await deps.scrubToolSecrets?.(bot, agent)
-        await linkBotOwnSkills(botHomeFolder(bot), { agent }).catch((error: unknown) => {
-          console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
-        })
+        await prepareBotChat(bot, record, deps)
       }
     },
     ...createBotProviderSwitchWiring({

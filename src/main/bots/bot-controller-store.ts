@@ -11,7 +11,7 @@ import {
   type BotHomeOf,
   type BotHomePointer
 } from '../../shared/bots/bot-home-of'
-import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
+import { botHomeConfigChanged, type BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
@@ -108,6 +108,33 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
 
 export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }
 
+/** A failed durable save must leave the old Home in both the profile and its folder. */
+export async function persistBotHomeChange(
+  deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
+  store: BotStore,
+  previous: Bot,
+  previousHome: Bot | null,
+  next: Bot
+): Promise<void> {
+  try {
+    await persistBotStore(store)
+  } catch (error) {
+    store.saveBot(previous)
+    if (next.name !== previous.name) {
+      store.updateFolderWorkspace(previous.folderWorkspaceId, { name: previous.name })
+    }
+    if (previousHome) {
+      await writeBotHome(
+        deps.filesystem,
+        botHomeFolder(previousHome, deps.botsRoot()),
+        previousHome
+      ).catch(() => undefined)
+    }
+    await persistBotStore(store).catch(() => undefined)
+    throw error
+  }
+}
+
 export async function saveBotHomeChange(
   deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
   store: BotStore,
@@ -119,6 +146,9 @@ export async function saveBotHomeChange(
   const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
+  if (bot.surface === 'tui') {
+    throw new Error('surface_requires_terminal')
+  }
   const previousHome = botHome(bot, of)
   const previousHomeAgent = botHomeAgent(bot, of)
   const homeAgentChanged = previousHomeAgent !== undefined && previousHomeAgent !== pointer.agent
@@ -154,6 +184,9 @@ export async function saveBotHomeChange(
     ),
     updatedAt: now
   }
+  if (botHomeConfigChanged(bot, next)) {
+    next.generation = (bot.generation ?? 0) + 1
+  }
   if (home?.known) {
     await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
   }
@@ -166,16 +199,7 @@ export async function saveBotHomeChange(
     agentChanged ||
     launchChanged
   ) {
-    await persistBotStore(store).catch(async (error: unknown) => {
-      store.saveBot(bot)
-      if (home?.known) {
-        await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
-          () => undefined
-        )
-      }
-      await persistBotStore(store).catch(() => undefined)
-      throw error
-    })
+    await persistBotHomeChange(deps, store, bot, home?.known ? base : null, next)
   }
   return { previous: bot, next }
 }

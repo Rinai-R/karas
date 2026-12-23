@@ -1,7 +1,7 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useRememberedBotChat } from './bots/use-remembered-bot-chat'
 import { Alert, BackHandler, Keyboard, StyleSheet, View, type HostInstance } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { HomeBackdrop } from './HomeBackdrop'
@@ -41,8 +41,6 @@ import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { BAR_HEIGHT, MobileHomeTabBar, dockStyles } from './tabs/MobileHomeTabBar'
 
-const BOT_KEY = 'home.lastOpenedBot'
-
 export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -53,7 +51,7 @@ export function MobileHomeScreen() {
   const insets = useSafeAreaInsets()
   const pager = useOptionPager<'workspace'>()
   const [detailHostId, setDetailHostId] = useState<string | null>(null)
-  const [lastBotKey, setLastBotKey] = useState<string | null>()
+  const { rememberChat, conversation, botIcon } = useRememberedBotChat(data.bots)
   const { pairedComputer } = useLocalSearchParams<{ pairedComputer?: string }>()
   const [tab, setTab] = useState<HomeTabId>('bots')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
@@ -135,23 +133,24 @@ export function MobileHomeScreen() {
   const openComputers = useCallback(() => selectTab('computers'), [selectTab])
   const openAddComputer = useCallback(() => setAddComputerOpen(true), [])
   const closeAddComputer = useCallback(() => setAddComputerOpen(false), [])
-  useEffect(() => {
-    void AsyncStorage.getItem(BOT_KEY)
-      .catch(() => null)
-      .then((key) => setLastBotKey((current) => (current === undefined ? key : current)))
-  }, [])
   const selectBot = useCallback(
     (row: ConversationBot) => {
-      setLastBotKey(row.key)
+      if ((row.bot.surface ?? 'chat') !== 'chat') {
+        openBotHome(row, row.bot)
+        return
+      }
+      rememberChat(row.key)
       setBotsSearch(null)
       setDetailHostId(null)
       selectTab('bots')
-      void AsyncStorage.setItem(BOT_KEY, row.key).catch(() => undefined)
     },
-    [selectTab]
+    [openBotHome, selectTab, rememberChat]
   )
   const openBot = useCallback(
     (row: HomeBotRow, paneKey?: string) => {
+      if (row.kind === 'bot' && (row.bot.surface ?? 'chat') !== 'chat') {
+        return openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
+      }
       if (row.kind === 'bot' && !row.offline && !paneKey) {
         return selectBot(row)
       }
@@ -175,24 +174,6 @@ export function MobileHomeScreen() {
     [openBotHome, router, t, selectBot]
   )
   const { bots, allClients } = data
-  const remembered = bots.rows.find(
-    (row): row is ConversationBot => row.kind === 'bot' && row.key === lastBotKey
-  )
-  // Pin the first live choice. Resorting by unread count must never redirect the composer.
-  const fallback =
-    !remembered && lastBotKey !== undefined && (!lastBotKey || !bots.awaiting)
-      ? bots.rows.find(
-          (row): row is ConversationBot => row.kind === 'bot' && !!row.dot && !row.offline
-        )
-      : undefined
-  const lastBot = remembered ?? fallback
-  useEffect(() => {
-    if (fallback) {
-      setLastBotKey(fallback.key)
-    }
-  }, [fallback])
-  // Keep the same document across a transport gap, even when its live dot is gone.
-  const conversation = lastBot && (lastBot.dot || lastBot.bot.chatSessionId) ? lastBot : null
   const showChat = !!conversation && !botsSearch
   const chatVisible = tab === 'bots' && showChat
   const openDirectory = () => setBotsSearch(NEW_HOME_BOTS_SEARCH)
@@ -373,7 +354,7 @@ export function MobileHomeScreen() {
                     tabs={HOME_TABS}
                     active={tab}
                     botsBadge={data.bots.needsYou}
-                    botIcon={lastBot?.bot.tabIcon}
+                    botIcon={botIcon}
                     onSelect={selectTab}
                   />
                 </View>

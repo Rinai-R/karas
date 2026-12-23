@@ -15,7 +15,7 @@ import {
 
 type ServingRuntime = Pick<
   OrcaRuntimeService,
-  'openAgentSessionRecordStore' | 'startPullRequestWatches'
+  'openAgentSessionRecordStore' | 'startPullRequestWatches' | 'resumeBotHomes'
 > &
   Parameters<typeof listenForPairedServerAsksIfWanted>[0]
 
@@ -79,6 +79,9 @@ export function agentSessionRecordStoreHostServing(runtime: ServingRuntime): voi
   startOldChatHistoryCleanup(runtime)
   runtime.startPullRequestWatches({ admit: true })
   listenForPairedServerAsksIfWanted(runtime)
+  void runtime
+    .resumeBotHomes()
+    .catch(() => console.warn('[bots] Could not restore terminal Homes.'))
   // Desktop and headless hosts both serve through here; a naming home a crash or a failed removal
   // left may hold a copy of the agent's login, whatever the naming settings now say.
   void import('../../../acp/text-task/acp-text-task-homes-at-launch')

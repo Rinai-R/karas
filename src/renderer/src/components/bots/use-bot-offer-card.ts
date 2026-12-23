@@ -251,7 +251,11 @@ export function useBotOfferCard({
         setEditing(true)
       }
     },
-    accept: () => submit(createTarget, proposalCreateParams(offer.proposal, createAgent, options)),
+    accept: (surface: NonNullable<Bot['surface']>) =>
+      submit(
+        createTarget,
+        proposalCreateParams({ ...offer.proposal, surface }, createAgent, options)
+      ),
     createBlocked:
       teammate || Boolean(explicit && (!destination || blockedHint || remote !== null)),
     checkCreation:

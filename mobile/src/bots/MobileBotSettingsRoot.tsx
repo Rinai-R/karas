@@ -116,6 +116,7 @@ export function MobileBotSettingsRoot(props: {
   locked: boolean
   open: (page: SettingsRootPage) => void
   setActive: (active: boolean) => void
+  surfacePicker: ReactNode
   setNotification: (key: keyof BotNotifications, on: boolean) => void
   onDelete: () => void
   /** Above the list, under the page's header. */
@@ -174,6 +175,7 @@ export function MobileBotSettingsRoot(props: {
           {rowsIn('identity')}
         </Section>
         <Section title={t('bots.settings.agent', 'Agent')}>
+          {props.surfacePicker}
           <DrillRow
             label={t('bots.settings.agentAndModel', 'Agent and model')}
             value={`${agent} · ${bot.launch?.model ?? t('bots.settings.chatDefault', 'your chat default')}`}

@@ -1,4 +1,5 @@
 import { bindReportBot, botReportFacts } from './bot-report-facts'
+import { runBotHomeCommand } from '../db/bot-home/events'
 import Database from '../../../sqlite/sync-database'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import { runWorkerReportCommand } from '../db/worker-reports/worker-report-store'
@@ -28,6 +29,8 @@ export function openWorkerReports(path: string) {
 
 function execute(db: Database.Database, command: ReportCommand) {
   switch (command.kind) {
+    case 'botHome':
+      return runBotHomeCommand(db, command.command)
     case 'botFacts':
       return botReportFacts(db, command.eventIds)
     case 'bindBot':

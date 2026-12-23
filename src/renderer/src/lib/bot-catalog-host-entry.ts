@@ -23,6 +23,7 @@ export type BotHostEntry = {
   // Until the first full read, an empty list says nothing about whether the host has a bot. A list kept
   // from an earlier launch shows, but only this session's read says a bot missing from it is gone.
   listed: 'pending' | 'kept' | 'read' | 'failed'
+  botTui?: boolean
   // Whether the host's Orca Cloud binds an event's run to its thread, from the last full read.
   threadReplies: boolean
   // Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say.
@@ -142,6 +143,7 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
   return [
     entry.bots,
     entry.listed,
+    entry.botTui,
     entry.threadReplies,
     entry.webhooks,
     entry.waits,

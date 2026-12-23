@@ -29574,6 +29574,32 @@
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
     "newChatWithAgent": "Nebenchat mit {{name}} · {{agent}}",
+    "surface": {
+      "label": "Home öffnen in",
+      "chat": "Chat",
+      "terminal": "Terminal (TUI)",
+      "agent": "Das Terminal erfordert einen Agenten, der den Empfang von Nachrichten bestätigen kann. Wähle Claude oder omp.",
+      "host": "Aktualisiere den Host, um das Terminal zu verwenden.",
+      "switch": "Beim Wechsel wird die aktuelle Sitzung geschlossen. Verlauf und ausstehende Nachrichten bleiben erhalten.",
+      "confirm": "Aktuelle Sitzung für {{name}} schließen?",
+      "warning": "Laufende Arbeiten werden gestoppt. Ungesendete Entwürfe können verloren gehen. Verlauf und ausstehende Nachrichten bleiben erhalten.",
+      "busy": "Der Agent arbeitet.",
+      "apply": "Schließen und anwenden",
+      "conflict": "Home wurde auf einem anderen Gerät geändert. Überprüfe die aktuellen Einstellungen und versuche es erneut.",
+      "failed": "Home konnte nicht geöffnet werden. Überprüfe die Hostverbindung und die Berechtigungen und versuche es erneut.",
+      "attention": "Das Terminal braucht deine Aufmerksamkeit."
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "Standard",
+      "launch": "Darf die lokale CLI das Modell oder den Denkaufwand eines Terminal-Bots ändern?",
+      "launchDetail": "Bot {{id}} verwendet das Modell {{model}} mit dem Denkaufwand {{effort}}.",
+      "create": "Darf die lokale CLI einen Bot erstellen?",
+      "update": "Darf die lokale CLI das Home eines Bots ändern?",
+      "createDetail": "{{name}} mit dem Agenten {{agent}} und dem Home {{surface}} erstellen.",
+      "updateDetail": "Home für Bot {{id}} auf {{surface}} setzen.",
+      "close": "Aktuelles Home der Generation {{generation}} schließen. Dadurch können Arbeiten unterbrochen und nicht gesendete Eingaben verworfen werden.",
+      "allowOnce": "Einmal erlauben"
+    },
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
       "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",

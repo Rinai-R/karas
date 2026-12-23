@@ -30279,6 +30279,32 @@
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Chat secundario con {{name}} · {{agent}}",
+    "surface": {
+      "label": "Abrir Inicio en",
+      "chat": "Chat",
+      "terminal": "Terminal (TUI)",
+      "agent": "El terminal requiere un agente que pueda confirmar la recepción de mensajes. Elige Claude u omp.",
+      "host": "Actualiza el host para usar el terminal.",
+      "switch": "Al cambiar se cierra la sesión actual. Se conservan el historial y los mensajes pendientes.",
+      "confirm": "¿Cerrar la sesión actual de {{name}}?",
+      "warning": "Se detendrá el trabajo en curso y podrían perderse los borradores sin enviar. Se conservan el historial y los mensajes pendientes.",
+      "busy": "El agente está trabajando.",
+      "apply": "Cerrar y aplicar",
+      "conflict": "Inicio cambió en otro dispositivo. Revisa la configuración actual y vuelve a intentarlo.",
+      "failed": "No se pudo abrir Inicio. Comprueba la conexión y los permisos del host e inténtalo de nuevo.",
+      "attention": "El terminal necesita tu atención."
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "Predeterminado",
+      "launch": "¿Permitir que la CLI local cambie el modelo o el esfuerzo de un bot de terminal?",
+      "launchDetail": "El bot {{id}} usará el modelo {{model}} y el esfuerzo {{effort}}.",
+      "create": "¿Permitir que la CLI local cree un bot?",
+      "update": "¿Permitir que la CLI local cambie el Inicio de un bot?",
+      "createDetail": "Crear {{name}} con el agente {{agent}} e Inicio en {{surface}}.",
+      "updateDetail": "Establecer el Inicio del bot {{id}} en {{surface}}.",
+      "close": "Cerrar el Inicio actual de la generación {{generation}}. Esto puede interrumpir el trabajo y descartar el texto sin enviar.",
+      "allowOnce": "Permitir una vez"
+    },
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "description": "El chat principal de {{name}} empieza de cero con {{agent}}. La conversación actual se queda en el historial.",

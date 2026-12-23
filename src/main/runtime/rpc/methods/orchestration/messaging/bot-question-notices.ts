@@ -8,10 +8,8 @@ import {
   chatAwaitsPerson,
   type ChatStateReader
 } from '../../../../../native-chat/agent-session-wire/observations/chat-turn-running'
-import {
-  BOT_REQUEST_DROP_REASONS,
-  type BotRequestNoticeWhy
-} from '../../../../../bots/bot-request-view'
+import { isBotRequestDropReason } from '../../../../../bots/bot-request-drop-reasons'
+import type { BotRequestNoticeWhy } from '../../../../../bots/bot-request-view'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -35,10 +33,6 @@ export function noteBotQuestionFailure(sessionId: string, words: FailureWords): 
   }
 }
 
-function isDropReason(why: string): why is (typeof BOT_REQUEST_DROP_REASONS)[number] {
-  return BOT_REQUEST_DROP_REASONS.some((reason) => reason === why)
-}
-
 type NoticeWords = {
   why: BotRequestNoticeWhy
   reason?: string
@@ -46,10 +40,22 @@ type NoticeWords = {
   awaitsPerson?: boolean
 }
 
-async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<NoticeWords> {
+const TERMINAL = 'terminal:'
+
+async function noticeWords(
+  runtime: OrcaRuntimeService,
+  taker: string,
+  readChat?: ChatStateReader
+): Promise<NoticeWords> {
   if (taker.startsWith('dropped:')) {
     const why = taker.slice('dropped:'.length)
-    return { why: isDropReason(why) ? why : 'withdrawn' }
+    return { why: isBotRequestDropReason(why) ? why : 'withdrawn' }
+  }
+  if (taker.startsWith(TERMINAL)) {
+    const paneKey = runtime.getLiveTerminalPaneKey(taker.slice(TERMINAL.length))
+    const awaitsPerson =
+      paneKey !== null && runtime.agentTransitions.phaseOf(paneKey) === 'needs-you'
+    return { why: 'ended', awaitsPerson }
   }
   if (!taker.startsWith('session:')) {
     return { why: 'ended' }
@@ -82,7 +88,7 @@ export async function botQuestionNotices(
     runtime,
     messageIds.map((id) => db.getMessageById(id))
   )
-  const words = await noticeWords(taker, readChat)
+  const words = await noticeWords(runtime, taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
     const message = db.getMessageById(messageId)

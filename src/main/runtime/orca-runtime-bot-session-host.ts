@@ -92,6 +92,9 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     const wiring = botStructuredSessionWiring({
       store,
       botsAtInstall: this.store?.getBots?.() ?? [],
+      isDispatchedWorker: (id) =>
+        isOrcaSessionId(id) &&
+        resolveOrcaSessionParty(id, this.getOrchestrationDbIfAvailable()).terminalHandle !== null,
       bots: this.bots,
       rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
       chats: botChatJournal(),

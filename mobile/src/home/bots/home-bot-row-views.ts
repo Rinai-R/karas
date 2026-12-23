@@ -1,7 +1,7 @@
 // One Home row per bot or room: drawn live from its computer's answer, or kept from its last one.
 import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
 import { botGroupStatusOf } from '../../../../src/shared/bots/bot-group-status'
-import { foldBotStatus, type BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
+import type { BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
 import { botGroupMemberBots } from '../../../../src/shared/bots/bot-sidebar-entries'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -9,8 +9,7 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import type { BotRowLine, BotRowLineChat } from '../../../../src/shared/bots/bot-row-line'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
-import { agentStatusGroup, listedAgentVerdict } from '../../agents/agent-list-rows'
+import { listedAgentVerdict } from '../../agents/agent-list-rows'
 import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import type { PhoneBot } from '../../bots/host-bots-operations'
@@ -24,12 +23,9 @@ import {
 import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { botsOfflineWord } from '../../bots/host-bot-listing'
+import { chatHomeDot, terminalHomeStatus, terminalNeedsYou } from '../../bots/bot-home-status'
 import { waitsLine } from './home-bot-row-words'
-import {
-  agentDotState,
-  agentRowTimeAt,
-  formatTimeAgo
-} from '../../worktree/agent-lineage/agent-row-display'
+import { agentRowTimeAt, formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { BotWorkspaceLiveCounts } from '../../../../src/shared/bots/bot-sidebar-workspaces'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
@@ -139,21 +135,6 @@ export function workersByHome(
   }
 }
 
-/** The bot's own turn, folded as on its computer's Bots list: needs you, working, else available or paused. */
-function botDot(agents: readonly HomeAgentEntry[], paused: boolean, now: number): BotRowStatus {
-  let status: WorktreeStatus = 'inactive'
-  for (const { agent } of agents) {
-    const group = agentStatusGroup(agentDotState(agent, now))
-    if (group === 'needs-you') {
-      return 'permission'
-    }
-    if (group === 'working') {
-      status = 'working'
-    }
-  }
-  return foldBotStatus(status, paused)
-}
-
 /** Where a row runs, kept apart from which paired computer reached it. */
 export function placeKey(computer: BotComputerAnswer): string {
   return computer.executionHost !== LOCAL_EXECUTION_HOST_ID && computer.installationId
@@ -183,6 +164,7 @@ export function botRow(
 ): HomeBotRow {
   const access = asks.access.filter((request) => request.botId === bot.id).length
   const othersWork = asks.own?.others
+  const terminal = bot.surface === 'tui' ? terminalHomeStatus(bot.homeState, bot.paused, t) : null
   const facts = {
     paused: bot.paused,
     ...(othersWork ? { othersWork } : {}),
@@ -193,51 +175,50 @@ export function botRow(
       ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
       waits: answer.waits[bot.id] ?? [],
       ...(asks.workers ? { workers: asks.workers } : {}),
-      itemsNeedingYou: (answer.needsYou[bot.id] ?? 0) + access
+      itemsNeedingYou:
+        (answer.needsYou[bot.id] ?? 0) + access + Number(terminalNeedsYou(bot.homeState))
     }
   }
-  const rows = readersRows(
-    agents.map((entry) => entry.agent),
-    othersWork
-  )
-  const line = mobileBotRowLine(facts, rows, now, t)
-  const lineAt = line?.kind === 'activity' ? line.at : null
+  const rows = terminal
+    ? []
+    : readersRows(
+        agents.map((entry) => entry.agent),
+        othersWork
+      )
+  const line = terminal ? null : mobileBotRowLine(facts, rows, now, t)
+  const lineAt = bot.homeState?.lastActivityAt ?? (line?.kind === 'activity' ? line.at : null)
   const needsYou = mobileBotRowNeedsYou(facts.line, rows, now)
   // One question says itself; a count of several, or one the line can't name, says what makes it up.
   const asking = line?.kind !== 'paused' && (needsYou > 1 || line?.kind === 'needYouElsewhere')
   return {
     kind: 'bot',
     key: `${place.placeKey}\nbot:${bot.id}`,
-    placeKey: place.placeKey,
-    computerKey: place.computerKey,
-    pairedHostId: place.pairedHostId,
-    executionHost: place.executionHost,
-    hostLabel: place.hostLabel,
+    ...place,
     title: bot.name,
     bot,
-    dot: botDot(
-      agents.filter(({ agent }) => readersRows([agent], othersWork).length > 0),
-      bot.paused,
-      now
-    ),
+    dot: terminal?.status ?? chatHomeDot(rows, bot.paused, now),
     line,
-    asking,
+    asking: terminal ? terminalNeedsYou(bot.homeState) : asking,
     ...(asks.workers ? { workers: asks.workers } : {}),
-    preview: asking
-      ? waitsLine(
-          {
-            asks: needsYou - (asks.workers?.permission ?? 0) - facts.line.itemsNeedingYou,
-            access,
-            workers: asks.workers?.permission ?? 0,
-            items: answer.needsYou[bot.id] ?? 0
-          },
-          t
-        )
-      : line
-        ? mobileBotRowLineText(line, now, t)
-        : '',
+    preview: terminal
+      ? terminal.line
+      : asking
+        ? waitsLine(
+            {
+              asks: needsYou - (asks.workers?.permission ?? 0) - facts.line.itemsNeedingYou,
+              access,
+              workers: asks.workers?.permission ?? 0,
+              items: answer.needsYou[bot.id] ?? 0
+            },
+            t
+          )
+        : line
+          ? mobileBotRowLineText(line, now, t)
+          : '',
     age: lineAt === null ? null : formatTimeAgo(lineAt, now, t),
-    unread: agents.some((entry) => listedAgentVerdict(entry.agent)?.unread === true),
+    unread: bot.homeState
+      ? bot.homeState.unread > 0
+      : rows.some((agent) => listedAgentVerdict(agent)?.unread === true),
     needsYou,
     activityAt: Math.max(lineAt ?? 0, ...rows.map(agentRowTimeAt))
   }
@@ -261,11 +242,7 @@ export function groupRow(
   return {
     kind: 'group',
     key: `${place.placeKey}\ngroup:${group.id}`,
-    placeKey: place.placeKey,
-    computerKey: place.computerKey,
-    pairedHostId: place.pairedHostId,
-    executionHost: place.executionHost,
-    hostLabel: place.hostLabel,
+    ...place,
     title: group.name,
     group,
     faces,
@@ -290,6 +267,7 @@ export function keptRows(
   t: Translate
 ): HomeBotRow[] {
   const offline = mode === 'offline'
+  const offlineWord = offline ? botsOfflineWord(t) : ''
   const kept = (key: string, title: string) => {
     const at = lastActivity[key] ?? 0
     return {
@@ -301,7 +279,7 @@ export function keptRows(
       hostLabel: place.hostLabel,
       title,
       // Nothing names the computer on the row, so the line says why it's dimmed.
-      preview: offline ? botsOfflineWord(t) : '',
+      preview: offlineWord,
       age: offline && at > 0 ? formatTimeAgo(at, now, t) : null,
       unread: false,
       needsYou: 0,
@@ -314,6 +292,14 @@ export function keptRows(
   return [
     ...bots.map((bot): HomeBotRow => ({
       ...kept(`${place.placeKey}\nbot:${bot.id}`, bot.name),
+      ...(offline && bot.surface === 'tui'
+        ? {
+            preview: [offlineWord, terminalHomeStatus(bot.homeState, bot.paused, t).line].join(
+              ' · '
+            ),
+            unread: (bot.homeState?.unread ?? 0) > 0
+          }
+        : {}),
       kind: 'bot',
       bot,
       dot: null,

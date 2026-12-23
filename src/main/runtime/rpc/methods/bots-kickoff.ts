@@ -1,6 +1,10 @@
-import { BotChat } from '../../../../shared/rpc-contract/bots-params'
+import { BotChat, BotHomeOpen } from '../../../../shared/rpc-contract/bots-params'
+import { ensureBotHome } from '../../../bots/bot-home-surface'
+import { wakeBotHomeInbox } from '../../../bots/bot-home-inbox'
+import { isPersonRpcCaller } from '../callers/rpc-caller-identity'
 import type { Bot } from '../../../../shared/bot-types'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
+import { sendBotSetupHome } from './bots-setup-home'
 import { releaseReplacedHomes } from '../../../bots/bot-home-chat-name'
 import { retryBotKickoff } from '../../../bots/bot-kickoff-retry'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
@@ -30,9 +34,12 @@ function kickoffReads(runtime: RpcContext['runtime']) {
   }
 }
 
-export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot) {
+export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot, offerId: string) {
   if (!bot.firstRun) {
     return
+  }
+  if (bot.surface === 'tui') {
+    return sendBotSetupHome(runtime, bot, botFirstKickoff(bot), offerId)
   }
   runtime.bots.assertEnabled()
   if (bot.chatSessionId && (await kickoffReads(runtime).fingerprints(bot.chatSessionId)).length) {
@@ -49,35 +56,59 @@ export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot)
   }
 }
 
+async function openHomeChat(params: { botId: string }, context: RpcContext) {
+  const { runtime } = context
+  runtime.bots.assertEnabled()
+  const of = callerHomeOf(botShareScopeOf(context))
+  const chats = runtimeBotChats(runtime)
+  const current = () => runtime.bots.list().find((entry) => entry.id === params.botId)
+  // Under the Home's lock, a Home replaced before replaced Homes were renamed is renamed too.
+  const sessionId = await chats.withChat(params.botId, of, async (id) => {
+    const opened = current()
+    if (opened) {
+      await releaseReplacedHomes(await requireStructuredHost(runtime), opened)
+    }
+    return id
+  })
+  // The bot's page opens this, at launch too: a kickoff that ended silent gets its one retry.
+  const bot = current()
+  if (bot && of === 'owner') {
+    void retryBotKickoff(bot, {
+      ...kickoffReads(runtime),
+      send: (botId) => chats.sendToChat(botId, 'owner', botFirstKickoff(bot), 'bot-created')
+    }).catch((error: unknown) => console.warn('[bots] first-run kickoff retry failed:', error))
+  }
+  return { sessionId }
+}
+
 export const BOT_KICKOFF_METHODS = [
   defineMethod({
     name: 'bots.chat.open',
     permission: 'workspace',
     share: SHARE_BY_BOT,
     params: BotChat,
+    handler: openHomeChat
+  }),
+  defineMethod({
+    name: 'bots.home.open',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: BotHomeOpen,
     handler: async (params, context) => {
-      const { runtime } = context
-      runtime.bots.assertEnabled()
-      const of = callerHomeOf(botShareScopeOf(context))
-      const chats = runtimeBotChats(runtime)
-      const current = () => runtime.bots.list().find((entry) => entry.id === params.botId)
-      // Under the Home's lock, a Home replaced before replaced Homes were renamed is renamed too.
-      const sessionId = await chats.withChat(params.botId, of, async (id) => {
-        const opened = current()
-        if (opened) {
-          await releaseReplacedHomes(await requireStructuredHost(runtime), opened)
-        }
-        return id
-      })
-      // The bot's page opens this, at launch too: a kickoff that ended silent gets its one retry.
-      const bot = current()
-      if (bot && of === 'owner') {
-        void retryBotKickoff(bot, {
-          ...kickoffReads(runtime),
-          send: (botId) => chats.sendToChat(botId, 'owner', botFirstKickoff(bot), 'bot-created')
-        }).catch((error: unknown) => console.warn('[bots] first-run kickoff retry failed:', error))
+      if (!isPersonRpcCaller(context) || botShareScopeOf(context)) {
+        throw new InvalidArgumentError('Only the owner can open a bot terminal.')
       }
-      return { sessionId }
+      const target = await ensureBotHome(
+        context.runtime,
+        params.botId,
+        async () => (await openHomeChat(params, context)).sessionId
+      )
+      if (target.surface === 'chat') {
+        return target
+      }
+      wakeBotHomeInbox(context.runtime, params.botId)
+      const { surface, worktreeId, paneKey, handle, generation } = target
+      return { surface, worktreeId, paneKey, handle, generation }
     }
   }),
   defineMethod({

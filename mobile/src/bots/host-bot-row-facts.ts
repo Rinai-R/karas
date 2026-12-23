@@ -51,6 +51,7 @@ export type MobileBotRowFacts = {
   /** The first person asking for access, whom the Needs you line names. */
   askedForAccess?: string
   statusLine: string
+  terminalHome?: true
   /** What it's for, cut to show the match and its matched words, when a search found it by that
    *  and not its name. */
   searchPurpose?: { text: string; ranges: readonly BotSearchRange[] }

@@ -57,6 +57,7 @@ async function bots() {
   setStructuredAgentSessionHost(running.host)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a bot conversation's start reads only these
   const runtime = {
+    bots: { list: () => [bot] },
     ensureStructuredAgentSessionHost: async () => {},
     requireStore: () => ({ getSettings: () => ({}) }),
     getOrchestrationDb: () => ({ recordBotConversationActsFor: () => {} }),

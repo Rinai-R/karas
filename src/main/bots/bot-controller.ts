@@ -13,7 +13,6 @@ import {
   saveHomePermissionFollowed,
   requireStoredBot,
   protectHistory,
-  assertShareableHistory,
   saveBotHomeChange
 } from './bot-controller-store'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
@@ -22,26 +21,17 @@ import { join } from 'node:path'
 import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
-import { assertBotNameFree, freeBotName } from './bot-free-name'
+import { freeBotName } from './bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from './bot-team-policy'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../shared/bot-roster'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams
-} from '../../shared/rpc-contract/bots-params'
+import type { BotCreateParams, BotDeleteParams } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from './bot-offer-creation'
-import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotOwnsHome, type BotHomeFilesystem, botHomeFolder } from './bot-home'
 import { type BotSlackIcons, botSlackIconsOf } from './bot-slack-icon-store'
 import { type BotMemoryRecord, hostBotMemoryRecord } from './bot-memory-record'
-import { stampBotLinkOwners } from '../../shared/bot-link-owners'
-import {
-  botForManualPicture,
-  knownBotPicture,
-  readBotHomePicture,
-  writeBotAvatarImage
-} from './bot-avatar-revision'
+import { saveBotUpdate } from './bot-controller-update'
+import { knownBotPicture, readBotHomePicture, writeBotAvatarImage } from './bot-avatar-revision'
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
 import { withoutBotHandover } from './bot-side-chat-handover'
 import { newBotRecord } from './bot-new-record'
@@ -132,9 +122,15 @@ export class BotController {
   }
 
   /** The list with what a client needs to draw it as this host's own sidebar does. */
-  listing(): { bots: Bot[]; botsEnabled: boolean; hideBotCreatedWorkspaces: boolean } {
+  listing(): {
+    bots: Bot[]
+    botsEnabled: boolean
+    botTui: true
+    hideBotCreatedWorkspaces: boolean
+  } {
     return {
       bots: this.list(),
+      botTui: true,
       botsEnabled: this.enabled(),
       hideBotCreatedWorkspaces: this.deps.getStore()?.getUI?.().hideBotCreatedWorkspaces !== false
     }
@@ -206,49 +202,10 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit): Promise<Bot> {
-    return this.serialize(async () => {
-      const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
-      const updates = typeof edit === 'function' ? edit(home.bot) : edit
-      if (updates === null) {
-        return home.bot
-      }
-      const pictureChoice = [updates.avatar, updates.avatarColor, updates.avatarOutfit].some(
-        (value) => value !== undefined
-      )
-      const bot =
-        updates.avatar !== undefined
-          ? botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
-          : pictureChoice
-            ? knownBotPicture(home)
-            : home.bot
-      if (updates.name !== undefined) {
-        assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
-      }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
-      assertShareableHistory(updated)
-      // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
-      // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
-      if (pictureChoice) {
-        delete updated.generatedOverMascot
-        updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
-      }
-      const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
-        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
-      }
-      if (next.name !== bot.name) {
-        store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
-      }
-      store.saveBot(next)
-      this.shareNames.saved(bot, next)
-      this.deps.notifyBotsWritten(next.name !== bot.name)
-      if (next.agent !== bot.agent) {
-        this.deps.botAgentChanged?.(next)
-      }
-      return next
-    })
+  update(botId: string, edit: BotEdit, expectedGeneration?: number): Promise<Bot> {
+    return this.serialize(() =>
+      saveBotUpdate(this.deps, this.shareNames, botId, edit, expectedGeneration)
+    )
   }
 
   /** A square PNG of at least Slack's 512 px becomes the bot's picture, kept in its home. With

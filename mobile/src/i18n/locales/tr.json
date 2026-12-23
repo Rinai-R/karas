@@ -6968,6 +6968,18 @@
     }
   },
   "bots": {
+    "surface": {
+      "title": "Bot ana sayfası",
+      "detail": "Geçiş yaptığınızda mevcut oturum kapanır. Geçmiş ve bekleyen mesajlar korunur.",
+      "agent": "Terminali kullanmak için omp veya Claude seçin.",
+      "update": "Terminali kullanmak için bu bilgisayarda Karas’ı güncelleyin.",
+      "access": "Eşleştirilmiş bilgisayarda terminal erişimine izin verip tekrar deneyin.",
+      "changed": "Bu bot değişti. Ayarlarını kontrol edip tekrar deneyin.",
+      "closeTitle": "Mevcut oturum kapatılsın mı?",
+      "closeDetail": "Devam eden işler duracak ve gönderilmemiş taslaklar kaybolabilir. Geçmiş ve bekleyen mesajlar korunur.",
+      "confirm": "Kapat ve uygula",
+      "switching": "Geçiş yapılıyor…"
+    },
     "topic": {
       "loadFailed": "Konular yüklenemedi",
       "archived": "Arşivlendi",

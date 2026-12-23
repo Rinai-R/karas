@@ -1,3 +1,9 @@
+import {
+  CAPTURE_BOT_HOME_DISPATCH,
+  KEEP_BOT_HOME_DISPATCHES,
+  TERMINAL_DIRECT
+} from '../bot-home/dispatches'
+
 // The dispatch id is the execution id. A retry has a new dispatch, a reconnect does not.
 export const WORKER_REPORT_SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS worker_report_origins (
@@ -56,9 +62,13 @@ INSERT INTO worker_report_scan(id, history, active, pending)
   SELECT 1, '', '', '' WHERE NOT EXISTS (SELECT 1 FROM worker_report_scan);
 `
 
-// Reuse the exact mailbox the original creator still owns. A rebind, even back to the same
-// address, fences this worker. A delegated worker can only wake its original parent.
+// Reuse the exact mailbox the original creator still owns. For a chat, a rebind, even back to the
+// same address, fences this worker. A delegated worker can only wake its original parent.
 export const ORIGINAL_MAILBOX = `CASE
+  WHEN o.creator_session_id IS NULL AND EXISTS (
+    SELECT 1 FROM bot_home_dispatches h JOIN dispatch_contexts d ON d.id=h.dispatch_id
+    WHERE h.dispatch_id=o.dispatch_id AND ${TERMINAL_DIRECT}
+  ) THEN 'run:' || runs.id
   WHEN o.creator_session_id IS NULL THEN NULL
   WHEN o.creator_dispatch_id IS NOT NULL THEN (
     SELECT 'dispatch:' || parent.id FROM dispatch_contexts parent
@@ -131,7 +141,7 @@ export function retireReports(where: string): string[] {
   return [
     `UPDATE messages SET delivery_contract='audit_only' WHERE id IN (
  SELECT m.id FROM ${DISPATCH} ${REPORT_MAIL} WHERE ${where} AND ${MAIL_FOR_DISPATCH}
- AND m.read=0 AND m.type IN ('escalation','worker_done') AND (${obsolete} OR ${failed}));`,
+ AND m.type IN ('escalation','worker_done') AND ((m.read=0 AND ${obsolete}) OR ${failed}));`,
     `UPDATE worker_report_receipts SET handled_at=${NOW},disposition_ref='attempt:superseded',version=version+1
  WHERE kind='blocked' AND handled_at IS NULL AND dispatch_id IN (
  SELECT d.id FROM ${DISPATCH} WHERE ${where} AND (${stopped} OR d.status IN ${TERMINAL}));`,
@@ -226,6 +236,11 @@ BEGIN
       (SELECT consumer_generation FROM dispatch_contexts WHERE id = NEW.creator_dispatch_id),
       NEW.origin_ref, r.consumer_generation FROM runs r WHERE r.id = NEW.run_id
     ON CONFLICT DO NOTHING;
+  ${CAPTURE_BOT_HOME_DISPATCH}
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS worker_home_run_moved AFTER UPDATE OF consumer_generation ON main.runs
+WHEN NEW.consumer_generation IS NOT OLD.consumer_generation
+BEGIN ${KEEP_BOT_HOME_DISPATCHES}
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS worker_report_terminal_insert AFTER INSERT ON main.dispatch_contexts
 WHEN NEW.status IN ${TERMINAL}
@@ -251,6 +266,29 @@ WHEN EXISTS (SELECT 1 FROM messages WHERE id = NEW.message_id AND type IN ('work
 BEGIN
   ${blockedReports('m.id = NEW.message_id')}
   ${linkTerminalMail('dispatch_id = NEW.dispatch_id')}
+END;
+CREATE TRIGGER IF NOT EXISTS worker_home_dispatch_remove AFTER DELETE ON dispatch_contexts
+BEGIN
+  DELETE FROM bot_home_dispatches WHERE dispatch_id=OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS worker_home_report_remove AFTER DELETE ON worker_report_receipts
+BEGIN
+  UPDATE bot_home_events SET state='cancelled',body='' WHERE source='worker'
+    AND source_key=OLD.event_id AND accepted_at IS NULL;
+END;
+CREATE TRIGGER IF NOT EXISTS worker_home_report_retired AFTER UPDATE OF handled_at ON worker_report_receipts
+WHEN NEW.handled_at IS NOT NULL
+BEGIN
+  UPDATE bot_home_events SET state='cancelled',body='' WHERE source='worker'
+    AND source_key=NEW.event_id AND accepted_at IS NULL;
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS worker_report_revised AFTER UPDATE OF subject,body,payload ON main.messages
+WHEN NEW.subject IS NOT OLD.subject OR NEW.body IS NOT OLD.body OR NEW.payload IS NOT OLD.payload
+BEGIN
+  UPDATE worker_report_receipts SET version=version+1
+    WHERE message_id=NEW.id AND received_at IS NULL AND handled_at IS NULL;
+  UPDATE messages SET whole_offer_operation_id=NULL WHERE id=NEW.id AND whole_offer_operation_id IS NOT NULL
+    AND EXISTS (SELECT 1 FROM worker_report_receipts WHERE message_id=NEW.id AND received_at IS NULL);
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS worker_report_heartbeat AFTER UPDATE OF last_heartbeat_at ON main.dispatch_contexts
 WHEN NEW.last_heartbeat_at IS NOT NULL AND NEW.status = 'dispatched'

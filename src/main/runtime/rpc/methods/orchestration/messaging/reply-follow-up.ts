@@ -14,7 +14,9 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { verifiedTerminalCaller } from '../../../../../bots/bot-terminal-caller'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
@@ -71,14 +73,21 @@ export function refusedReplyFollowUp(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   original: MessageRow,
-  replier: { identity: OrchestrationCallerIdentity; sessionId: string | null }
+  replier: {
+    identity: OrchestrationCallerIdentity
+    sessionId: string | null
+    /** The Bot whose terminal Home the caller was verified to run in. */
+    terminalBotId?: string | null
+  }
 ): ReportFollowUpAction | null {
   const request = db.getBotRequest(original.id)
   const senderSession = parseOrcaSessionAddress(original.from_handle)
   const senderBot = senderSession ? botOfSession(runtime.bots, senderSession) : null
   if (request) {
-    const replierBot = replier.sessionId ? botOfSession(runtime.bots, replier.sessionId) : null
-    if (replierBot?.id === request.to_bot_id) {
+    const replierBotId = replier.sessionId
+      ? botOfSession(runtime.bots, replier.sessionId)?.id
+      : replier.terminalBotId
+    if (replierBotId === request.to_bot_id) {
       return null
     }
   } else if (senderBot) {
@@ -125,6 +134,7 @@ export function resolveCheckedReplyRecipient(
   replying: {
     from: string | undefined
     caller: OrchestrationSessionCaller | undefined
+    evidence: OrchestrationCompatibilityEvidence | undefined
     terminalRecipient: TerminalAgentRecipient
   }
 ): ReturnType<typeof resolveReplyRecipient> {
@@ -135,7 +145,10 @@ export function resolveCheckedReplyRecipient(
   })
   const followUp = refusedReplyFollowUp(runtime, db, original, {
     identity,
-    sessionId: replying.caller?.sessionId ?? null
+    sessionId: replying.caller?.sessionId ?? null,
+    terminalBotId: replying.caller
+      ? null
+      : (verifiedTerminalCaller(runtime, replying.evidence)?.botId ?? null)
   })
   if (followUp) {
     throw new OrchestrationError('bot_reply_not_yours', formatNotYoursReplyRefusal(followUp), {

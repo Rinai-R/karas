@@ -15,11 +15,15 @@ import { PAIRED_SERVER_ASKS_SCHEMA_SQL } from '../federation/paired-server-asks-
 import { WORKER_BOUND_TERMINAL_SCHEMA_SQL } from '../worker-terminal/worker-bound-terminals'
 import { WORKER_REPORT_SCHEMA_SQL } from '../worker-reports/worker-report-schema'
 import { WORKER_FAILURE_OBSERVATIONS_SQL } from '../../worker-reports/observation-schema'
+import { BOT_HOME_EVENTS_SQL } from '../bot-home/schema'
+import { BOT_HOME_DISPATCHES_SQL } from '../bot-home/dispatches'
 
 export function createTables(this: OrchestrationDb): void {
   this.db.exec(
     `${createCoreTablesSql()}\n${createGraphTablesSql()}\n${REMOVED_WORK_SCHEMA_SQL}\n${BOT_REQUEST_SCHEMA_SQL}\n${BOT_REQUEST_OUTCOME_SCHEMA_SQL}\n${BOT_REQUEST_PENDING_NOTICE_SCHEMA_SQL}\n${BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL}\n${BOT_RUN_RESEND_SCHEMA_SQL}\n${REMOTE_OWNED_SCHEMA_SQL}\n${PEER_RUN_SCHEMA_SQL}\n${WORKER_PRESENCE_SCHEMA_SQL}\n${PAIRED_SERVER_ASKS_SCHEMA_SQL}\n${WORKER_BOUND_TERMINAL_SCHEMA_SQL}\n${WORKER_REPORT_SCHEMA_SQL}\n${WORKER_FAILURE_OBSERVATIONS_SQL}`
   )
+  this.db.exec(BOT_HOME_EVENTS_SQL)
+  this.db.exec(BOT_HOME_DISPATCHES_SQL)
   // Unreleased builds saved each send's fence as NOT NULL; nothing reads it, and new rows carry none.
   if (this.hasColumn('structured_mail_sends', 'fence')) {
     this.db.exec('ALTER TABLE structured_mail_sends DROP COLUMN fence')

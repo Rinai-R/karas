@@ -75,6 +75,7 @@ function pairedFixture(
   options: {
     old?: boolean
     legacyNameCheck?: boolean
+    botTui?: boolean
     unavailable?: boolean
     ambiguous?: boolean
     replace?: boolean
@@ -110,6 +111,13 @@ function pairedFixture(
           }
         })
       }),
+      defineMethod({
+        name: 'bots.list',
+        permission: 'workspace',
+        share: 'not-shared',
+        params: null,
+        handler: () => ({ bots: [], botTui: options.botTui })
+      }),
       options.taken || options.off || options.signedOut
         ? BOT_AGENT_CHOICES_METHOD
         : defineMethod({
@@ -118,7 +126,7 @@ function pairedFixture(
             share: 'not-shared',
             params: options.legacyNameCheck ? null : BotAgentChoices,
             handler: (params) => ({
-              agents: [proposer.agent],
+              agents: [proposer.agent, 'omp'],
               ...(params?.proposedName !== undefined
                 ? {
                     offer: {
@@ -217,6 +225,52 @@ beforeEach(() => appendAgentStart.mockClear())
 afterEach(() => vi.restoreAllMocks())
 
 describe('a bot offering to create on a paired server', () => {
+  it('rejects Terminal on an older destination before publishing a card', async () => {
+    const { offer } = pairedFixture()
+    expect(await offer({ on: alias, agent: 'omp', surface: 'tui' })).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('Update Karas') }
+    })
+    expect(appendAgentStart).not.toHaveBeenCalled()
+  })
+
+  it('keeps the requested surface in the saved remote offer and its acceptance', async () => {
+    const { offer } = pairedFixture({ botTui: true })
+    expect(await offer({ on: alias, agent: 'omp', surface: 'tui' })).toMatchObject({
+      ok: true,
+      result: { offered: true }
+    })
+    const body = savedStatus()
+    const saved = BotCreateOfferSchema.parse(JSON.parse(body.providerFrame?.payload.head ?? ''))
+    expect(body.text).toContain('Terminal')
+    expect(proposalCreateParams(saved.proposal, 'omp', { templatePackages: true })).toMatchObject({
+      agent: 'omp',
+      surface: 'tui'
+    })
+  })
+
+  it('rejects an inherited unsupported agent before contacting a destination', async () => {
+    const { offer, methods } = pairedFixture()
+    expect(await offer({ on: alias, surface: 'tui' })).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('Terminal requires') }
+    })
+    expect(methods).toEqual([])
+    expect(appendAgentStart).not.toHaveBeenCalled()
+  })
+
+  it('preserves Terminal in a local card after journal storage', async () => {
+    const { offer } = pairedFixture()
+    expect(await offer({ name: 'Local', agent: 'claude', surface: 'tui' })).toMatchObject({
+      ok: true,
+      result: { offered: true }
+    })
+    expect(botCreateOfferOf(savedStatus())?.proposal).toMatchObject({
+      agent: 'claude',
+      surface: 'tui'
+    })
+  })
+
   it('checks the destination and keeps its stable identity in the asking chat', async () => {
     const { offer, methods } = pairedFixture()
     expect(await offer({ on: alias })).toMatchObject({ ok: true, result: { offered: true } })

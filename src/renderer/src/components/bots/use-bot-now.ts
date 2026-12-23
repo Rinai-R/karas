@@ -25,6 +25,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useBotSessionFeedState } from './bot-feed-home-status'
+import { terminalHomeActivity } from './bot-terminal-status'
 
 export type BotNowView = BotNow<BotConnectorEntry, HostAccessRequest>
 export type BotNeedView = BotNeed<BotConnectorEntry, HostAccessRequest>
@@ -53,7 +54,8 @@ export function useBotNow(bot: Bot | null): BotNowView {
     bot?.chatSessionId ?? null,
     !ownedHere && storeChatState === null
   )
-  const chatState = storeChatState ?? feedChatState
+  const chatState =
+    bot?.surface === 'tui' ? terminalHomeActivity(bot) : (storeChatState ?? feedChatState)
   const { chats } = useBotChatTree(bot)
   const waitingChats = useMemo(() => botWaitingChats(chats), [chats])
   const entries = useBotConnectorEntries(bot)

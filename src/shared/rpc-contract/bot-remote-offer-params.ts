@@ -1,21 +1,24 @@
 import * as z from 'zod'
 import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import { BotCreate } from './bots-lifecycle-params'
+import { BOT_TUI_AGENT_ERROR, supportedBotSurface } from '../bot-types'
+import { BotCreateFields } from './bots-lifecycle-params'
 
 const InstallationId = RuntimeHostDescriptorSchema.shape.installationId
 
-export const BotOfferKey = lazyZodSchema(() => BotCreate.shape.fromOffer.unwrap().strict())
+export const BotOfferKey = lazyZodSchema(() => BotCreateFields.shape.fromOffer.unwrap().strict())
 export type BotOfferKey = z.infer<typeof BotOfferKey>
 
 export const BotRemoteOfferCreateParams = lazyZodSchema(() =>
-  BotCreate.omit({
+  BotCreateFields.omit({
     fromOffer: true,
     fromShare: true,
     handOff: true,
     takingOver: true,
     importFrom: true
-  }).strict()
+  })
+    .strict()
+    .refine(supportedBotSurface, BOT_TUI_AGENT_ERROR)
 )
 export type BotRemoteOfferCreateParams = z.infer<typeof BotRemoteOfferCreateParams>
 

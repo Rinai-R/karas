@@ -14,7 +14,7 @@ import {
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { readWhileBotLinkConnected } from './bot-link-connection-read'
 import { locateBotSessionLink } from './bot-session-link-locate'
-import { botHomeWorktreeId, ensureBotHomeChat } from './host-bots-read'
+import { resolveBotHome } from './bot-home-target'
 import {
   botLinkAmbiguousLine,
   botLinkMissingLine,
@@ -174,7 +174,7 @@ export function BotSessionLinkResolver({
           const opened = await readWhileBotLinkConnected(
             home.client,
             (signal) =>
-              ensureBotHomeChat(home.client, home.bot.id, {
+              resolveBotHome(home.client, home.computer.key, home.bot, {
                 signal,
                 timeoutMs: 5000,
                 budgetSpansConnect: true,
@@ -188,12 +188,20 @@ export function BotSessionLinkResolver({
             { signal: attempt.signal }
           )
           if (live && !attempt.signal.aborted && home.current()) {
+            if ('refusal' in opened || 'superseded' in opened) {
+              unavailable(
+                'refusal' in opened
+                  ? opened.refusal
+                  : botLinkOpenFailureLine(t, nameOf(home.computer))
+              )
+              return
+            }
             open({
               hostId: home.computer.pairedHostId,
               executionHost: home.computer.executionHost,
-              worktreeId: botHomeWorktreeId(home.bot),
+              worktreeId: opened.worktreeId,
               name: home.bot.name,
-              ...(opened.sessionId ? { paneKey: chatPaneKey(opened.sessionId) } : {})
+              ...(opened.paneKey ? { paneKey: opened.paneKey } : {})
             })
           }
         } else if (found.kind === 'update-needed') {

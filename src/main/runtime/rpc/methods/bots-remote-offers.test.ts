@@ -36,6 +36,22 @@ async function pairedHosts(filesystem?: typeof localBotHomeFilesystem) {
 }
 
 describe('paired bot offer acceptance', () => {
+  it('binds the surface to the reservation and saves it on the destination', async () => {
+    const { destination, reserve } = await pairedHosts()
+    const approved = { ...create, agent: 'omp', surface: 'tui' }
+    const reservation = await reserve(approved)
+    await expect(
+      destination.call('bots.offer.create', {
+        reservation,
+        create: { ...approved, surface: 'chat' }
+      })
+    ).rejects.toThrow('do not match')
+    expect(destination.bots.list()).toEqual([])
+    await destination.call('bots.offer.create', { reservation, create: approved })
+    expect(destination.bots.list()[0]).toMatchObject({ ...approved, generation: 0 })
+    expect(sendToChat).not.toHaveBeenCalled()
+  })
+
   it('keeps the prior Home available after a remote-offer first-run checkpoint fails', async () => {
     const { bots, store } = host('destination')
     const bot = makeTestBot({

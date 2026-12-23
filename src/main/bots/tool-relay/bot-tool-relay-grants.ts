@@ -9,7 +9,7 @@ import { resolve } from 'node:path'
 export type RelayFolders = { bot?: string; host?: string }
 
 /** Whom a token was granted to: a bot, or every other session (`MCP_HOST_LIST_RELAY_OWNER`). */
-export type RelayGrant = { owner: string; folders: RelayFolders }
+export type RelayGrant = { owner: string; folders: RelayFolders; current?: () => boolean }
 
 /** The one owner every non-bot session's grant is under; it never names a bot (bot ids are UUIDs). */
 export const MCP_HOST_LIST_RELAY_OWNER = 'mcp-host-list'
@@ -134,7 +134,7 @@ export class RelayGrants {
     // Every token of the owner, kept agents' included, reaches only what its latest launch named.
     for (const hash of this.hashesOf.get(owner) ?? []) {
       const grant = this.grants.get(hash)
-      if (grant) {
+      if (grant && !grant.current) {
         grant.folders = reach
       }
     }
@@ -181,8 +181,21 @@ export class RelayGrants {
     }
   }
 
+  /** A terminal gets a grant for just its process. Never make it the shared chat token. */
+  bindTerminal(hash: string, owner: string, bot: string, current: () => boolean): () => void {
+    const grant = { owner, folders: { bot: resolve(bot) }, current }
+    this.set(hash, grant)
+    return () => {
+      if (this.grants.get(hash) === grant) {
+        this.grants.delete(hash)
+        this.hashesOf.get(owner)?.delete(hash)
+      }
+    }
+  }
+
   of(token: string): RelayGrant | undefined {
-    return this.grants.get(hashToken(token))
+    const grant = this.grants.get(hashToken(token))
+    return grant?.current && !grant.current() ? undefined : grant
   }
 
   /** Every token of the owner stops working, kept agents' included. */

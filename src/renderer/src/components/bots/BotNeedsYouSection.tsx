@@ -28,7 +28,7 @@ import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '../../../../shared/bots/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
-import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
+import { HomeNeedRow, NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { connectorNeed } from './bot-connector-need'
@@ -203,9 +203,12 @@ const NeedItem = memo(function NeedItem({
   const t = useTranslate()
   switch (need.kind) {
     case 'chat': {
-      const title = t('bots.needs.chat', 'Your chat with {{name}}', { name: bot.name })
+      const terminal = bot.surface === 'tui'
+      const title = terminal
+        ? t('bots.surface.terminal', 'Terminal (TUI)')
+        : t('bots.needs.chat', 'Your chat with {{name}}', { name: bot.name })
       const onOpen = (): void => void openBotHomeTab(bot)
-      return bot.chatSessionId ? (
+      return !terminal && bot.chatSessionId ? (
         <SessionNeedRow
           bot={bot}
           needKey={need.key}
@@ -215,12 +218,7 @@ const NeedItem = memo(function NeedItem({
           onApproval={onApproval}
         />
       ) : (
-        <NeedRow
-          kind="question"
-          title={title}
-          detail={t('bots.needs.waiting', 'Waiting for you')}
-          action={{ label: t('bots.needs.open', 'Open'), onOpen }}
-        />
+        <HomeNeedRow bot={bot} title={title} onOpen={onOpen} />
       )
     }
     case 'side-chat':

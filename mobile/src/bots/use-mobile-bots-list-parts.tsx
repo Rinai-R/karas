@@ -1,8 +1,8 @@
 import { useCallback, useEffect, type ReactElement, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
-import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
+import { useOpenBotHome } from './use-open-bot-home'
 import type {
   Section,
   WorkspaceListItem,
@@ -16,7 +16,6 @@ import {
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
-import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
 import { MobileBotGroupRow } from './MobileBotGroupRow'
 import { MobileBotChatPaging, MobileBotChatRow } from './MobileBotChatRows'
@@ -45,8 +44,7 @@ export function useMobileBotsListParts(
   const {
     newBot,
     hostId,
-    client,
-    hostCapabilities,
+    bots,
     actions: { openWorktreeSession, navigationSeqRef }
   } = controller
   useEffect(
@@ -55,28 +53,24 @@ export function useMobileBotsListParts(
     },
     [navigationSeqRef]
   )
-  /** Opens a chat row; an unmade Home Chat starts on the host first so it lands on Home Chat. */
+  const openBotHome = useOpenBotHome()
   const openBotChat = useCallback(
     (home: Worktree, paneKey?: string, botId?: string) => {
       const seq = ++navigationSeqRef.current
-      if (paneKey || !botId || !client) {
+      if (paneKey || !botId) {
         openWorktreeSession(home, paneKey)
         return
       }
-      const rowClient = rpcClientForExecutionHost(client, hostCapabilities, home.hostId)
-      if (!rowClient) {
-        openWorktreeSession(home)
-        return
+      const executionHost = home.hostId ?? LOCAL_EXECUTION_HOST_ID
+      const listing = bots.find((entry) => entry.hostId === executionHost)
+      const bot = listing?.kind === 'listed' && listing.bots.find((entry) => entry.id === botId)
+      if (bot && hostId) {
+        openBotHome({ pairedHostId: hostId, executionHost }, bot, {
+          current: () => navigationSeqRef.current === seq
+        })
       }
-      void ensureBotHomeChat(rowClient, botId, { failWhenDisconnected: true }).then(
-        ({ sessionId }) => {
-          if (navigationSeqRef.current === seq) {
-            openWorktreeSession(home, sessionId ? chatPaneKey(sessionId) : undefined)
-          }
-        }
-      )
     },
-    [openWorktreeSession, navigationSeqRef, client, hostCapabilities]
+    [openWorktreeSession, navigationSeqRef, bots, hostId, openBotHome]
   )
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
@@ -173,5 +167,5 @@ export function useMobileBotsListParts(
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot }
+  return { header, footer, groupRow, toggleBot, openBotChat }
 }

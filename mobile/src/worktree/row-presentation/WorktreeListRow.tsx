@@ -31,7 +31,6 @@ import { getWorktreeMetaGlyphPresence } from './worktree-meta-glyph-presence'
 import { MobileBotHomeRow } from '../../bots/MobileBotHomeRow'
 import { MobileBotWorkerLine } from '../../bots/MobileBotChatRows'
 import { botWorkspaceLineAgent } from '../../../../src/shared/bots/bot-sidebar-workspaces'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { BotLineAgentLogos } from './BotLineAgentLogos'
 import { agentDotState } from '../agent-lineage/agent-row-display'
 import { useNow } from '../../hooks/use-now'
@@ -175,15 +174,10 @@ function WorktreeListRowComponent({
         view={view}
         isReadOnly={isReadOnly}
         pairedHostId={pairedHostId}
-        // Open the chat the row previews when it names a side chat or thread; otherwise Home Chat.
+        // Side chat previews keep their explicit pane. The host resolves Home on every visit.
         onPress={(previewPaneKey) => {
-          const targetPaneKey =
-            previewPaneKey ??
-            (view.botFacts?.line.chatSessionId
-              ? chatPaneKey(view.botFacts.line.chatSessionId)
-              : undefined)
-          if (targetPaneKey && onAgentPress) {
-            onAgentPress(item, targetPaneKey)
+          if (previewPaneKey && onAgentPress) {
+            onAgentPress(item, previewPaneKey)
           } else {
             onPress(item)
           }

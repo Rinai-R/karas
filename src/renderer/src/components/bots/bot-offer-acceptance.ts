@@ -1,4 +1,5 @@
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
+import { readBotTuiSupport } from '@/lib/bot-catalog-snapshot'
 import { createBot, openBotHomeTab, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useAppStore } from '@/store'
@@ -130,6 +131,12 @@ export async function acceptBotOffer(
   if (source.hostId === destination.hostId) {
     requireOfferRoute(source)
     return createBot(source.hostId, { ...params, fromOffer: offer }, routeOptions(source))
+  }
+  if (
+    params.surface === 'tui' &&
+    (!readBotTuiSupport(source.hostId) || !readBotTuiSupport(destination.hostId))
+  ) {
+    throw new Error('bot_terminal_unavailable')
   }
   const destinationInstallationId = destination.installationId
   if (!destinationInstallationId) {

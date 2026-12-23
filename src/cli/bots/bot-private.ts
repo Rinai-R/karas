@@ -65,9 +65,11 @@ function privateCommand(action?: string): CommandHandler {
 
 export const BOT_PRIVATE_HANDLERS: Record<string, CommandHandler> = {
   'bots guide': async ({ client, flags, json }) => {
+    const sessionId = readInjectedAgentSessionId()
+    const botToken = sessionId || client.isRemote ? undefined : readInjectedBotToken()
     const result = await client.call<{ text: string }>('bots.guide', {
       topic: getRequiredStringFlag(flags, 'topic'),
-      sessionId: readInjectedAgentSessionId()
+      ...(botToken ? { botToken } : { sessionId })
     })
     printResult(result, json, (value) => value.text)
   },

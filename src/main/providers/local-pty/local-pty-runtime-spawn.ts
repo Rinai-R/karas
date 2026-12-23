@@ -15,6 +15,7 @@ import {
 } from '../shell-launch/macos/tcc-login-shell'
 import { formatLocalPtyEnvironmentDiag } from '../working-directory/validation'
 import {
+  spawnPtyExecutable,
   spawnShellWithFallback,
   type ShellSpawnParams,
   type ShellSpawnResult
@@ -22,9 +23,11 @@ import {
 
 const UNIX_SHELL_FALLBACKS = ['/bin/zsh', '/bin/bash', '/bin/sh'] as const
 
-type LocalPtySpawn = (
-  params: Omit<ShellSpawnParams, 'ptySpawn'> & { signal?: AbortSignal }
-) => ShellSpawnResult | Promise<ShellSpawnResult>
+type LocalSpawnParams = Omit<ShellSpawnParams, 'ptySpawn'> & {
+  signal?: AbortSignal
+  direct?: boolean
+}
+type LocalPtySpawn = (params: LocalSpawnParams) => ShellSpawnResult | Promise<ShellSpawnResult>
 
 async function isExecutableUnixShell(shellPath: string): Promise<boolean> {
   try {
@@ -37,7 +40,7 @@ async function isExecutableUnixShell(shellPath: string): Promise<boolean> {
 
 async function spawnWithRustHost(
   rustHost: RustPtyHostClient,
-  params: Omit<ShellSpawnParams, 'ptySpawn'> & { signal?: AbortSignal }
+  params: LocalSpawnParams
 ): Promise<ShellSpawnResult> {
   const {
     shellPath,
@@ -66,6 +69,14 @@ async function spawnWithRustHost(
       dropInheritedNiceBoost(spawned.pid)
     }
     return spawned
+  }
+
+  if (params.direct) {
+    return {
+      process: await launchOne(shellPath, shellArgs, cwd),
+      shellPath,
+      reportsChildExitStatus: true
+    }
   }
 
   let primaryError: string | null =
@@ -173,5 +184,16 @@ export async function loadLocalPtyRuntimeSpawn(): Promise<LocalPtySpawn> {
     }
     return spawned
   }
-  return (params) => spawnShellWithFallback({ ...params, ptySpawn })
+  return (params) => {
+    if (!params.direct) {
+      return spawnShellWithFallback({ ...params, ptySpawn })
+    }
+    params.signal?.throwIfAborted()
+    const { shellPath, shellArgs } = params
+    return {
+      process: spawnPtyExecutable({ ...params, ptySpawn, file: shellPath, args: shellArgs }),
+      shellPath,
+      reportsChildExitStatus: true
+    }
+  }
 }

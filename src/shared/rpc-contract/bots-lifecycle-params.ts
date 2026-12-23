@@ -10,6 +10,9 @@ import {
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_MEMBERS,
+  BOT_TUI_AGENT_ERROR,
+  BotSurfaceSchema,
+  supportedBotSurface,
   BotMemberSchema,
   BotItemsStaleSchema,
   BotNameSchema,
@@ -49,10 +52,11 @@ const HandedWorkspaces = lazyZodSchema(() =>
   z.array(HandedWorkspaceSchema).min(1).max(HANDED_WORKSPACES_MAX)
 )
 
-export const BotCreate = lazyZodSchema(() =>
+export const BotCreateFields = lazyZodSchema(() =>
   z.object({
     name: NewBotNameSchema,
     agent: z.enum(BOT_AGENTS).optional(),
+    surface: BotSurfaceSchema.optional(),
     /** The model and options picked for `agent`; absent, its chats start on the native chat defaults. */
     launch: BotLaunchSchema.optional(),
     /** Absent, its chats follow the native chat permission default. */
@@ -106,6 +110,10 @@ export const BotCreate = lazyZodSchema(() =>
   })
 )
 
+export const BotCreate = lazyZodSchema(() =>
+  BotCreateFields.refine(supportedBotSurface, BOT_TUI_AGENT_ERROR)
+)
+
 /** `karas bot create --offer`: a card in the calling bot's chat proposing a new bot; Karas picks its mascot. */
 export const BotCreateOfferRequest = lazyZodSchema(() =>
   BotProposalSchema.omit({ mascot: true, destination: true })
@@ -116,6 +124,7 @@ export const BotCreateOfferRequest = lazyZodSchema(() =>
         .refine((value) => value.trim().length > 0, 'Missing saved Karas server for --on.')
         .optional()
     })
+    .refine(supportedBotSurface, BOT_TUI_AGENT_ERROR)
     .refine(({ on, worktrees }) => on === undefined || !worktrees?.length, {
       message: '--on cannot be combined with --worktree.'
     })
@@ -147,10 +156,13 @@ const BotMemberKeySchema = lazyZodSchema(() =>
 export const BotUpdate = lazyZodSchema(() =>
   z.object({
     botId: requiredString('Missing bot id'),
+    expectedGeneration: z.number().int().nonnegative().optional(),
+    confirmClose: z.boolean().optional(),
     updates: z
       .object({
         name: BotNameSchema.optional(),
         agent: z.enum(BOT_AGENTS).optional(),
+        surface: BotSurfaceSchema.optional(),
         avatar: SettableBotAvatar.optional(),
         tabIcon: z.enum(BOT_TAB_ICONS).optional(),
         /** The mascot revision visible when its color or outfit was picked. */
@@ -206,7 +218,42 @@ export const BotUpdate = lazyZodSchema(() =>
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()
+      .refine(supportedBotSurface, BOT_TUI_AGENT_ERROR)
   })
+)
+
+const Confirmation = lazyZodSchema(() => z.uuid().optional())
+export const BotOwnerCreate = lazyZodSchema(() =>
+  BotCreate.safeExtend({ ownerConfirmation: Confirmation })
+)
+export const BotOwnerUpdate = lazyZodSchema(() =>
+  BotUpdate.safeExtend({ ownerConfirmation: Confirmation })
+)
+
+// Only fields the owner can review in the native dialog may be authorized by the CLI.
+export const BotOwnerConfirmation = lazyZodSchema(() =>
+  z.discriminatedUnion('method', [
+    z.strictObject({
+      method: z.literal('bots.create'),
+      params: z.strictObject({
+        name: BotNameSchema,
+        agent: BotCreate.shape.agent,
+        surface: BotSurfaceSchema.optional()
+      })
+    }),
+    z.strictObject({
+      method: z.literal('bots.update'),
+      params: z.strictObject({
+        botId: BotUpdate.shape.botId,
+        updates: z.union([
+          z.strictObject({ surface: BotSurfaceSchema }),
+          z.strictObject({ launch: BotLaunchSchema })
+        ]),
+        expectedGeneration: BotUpdate.shape.expectedGeneration,
+        confirmClose: BotUpdate.shape.confirmClose
+      })
+    })
+  ])
 )
 
 /** Projects' skills as a bot would load them; ids that name no project read as missing. */

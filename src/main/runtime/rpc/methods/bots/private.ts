@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/bots/bot-private-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { botGuide, botSessionAgent } from '../../../../bots/bot-preamble'
+import { findBotTerminalCaller } from '../../../../bots/bot-home-terminal'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { isBotSessionThreadLinked } from '../../../../bots/bot-chat-replacement'
 import { requireStructuredHost } from '../../../../bots/bot-structured-host'
@@ -163,7 +164,25 @@ export const BOT_PRIVATE_METHODS = [
     name: 'bots.guide',
     ...notShared('workspace'),
     params: BotGuide,
-    handler: async ({ topic, sessionId }, { runtime, pairedDeviceId }) => {
+    handler: async ({ topic, sessionId, botToken }, context) => {
+      const { runtime, pairedDeviceId } = context
+      if (botToken !== undefined) {
+        if (
+          sessionId !== undefined ||
+          context.caller?.kind !== 'local-cli' ||
+          context.plugin ||
+          pairedDeviceId !== undefined ||
+          (context.callerScope && context.callerScope.kind !== 'owner')
+        ) {
+          throw new InvalidArgumentError('Use the bot’s own local terminal Home.')
+        }
+        const caller = findBotTerminalCaller(runtime, botToken)
+        const bot = caller && runtime.bots.list().find((entry) => entry.id === caller.botId)
+        if (!bot) {
+          throw new InvalidArgumentError('This bot terminal is no longer active.')
+        }
+        return { text: botGuide(topic, bot.agent) }
+      }
       const host = sessionId && !pairedDeviceId ? await requireStructuredHost(runtime) : null
       const provider =
         host && sessionId ? host.deps.store.getConversation(sessionId)?.provider : undefined

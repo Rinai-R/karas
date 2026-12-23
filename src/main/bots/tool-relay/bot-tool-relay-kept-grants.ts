@@ -131,6 +131,10 @@ export class KeptRelayGrants {
     return this.serving
   }
 
+  bindTerminal(hash: string, owner: string, bot: string, current: () => boolean): () => void {
+    return this.grants.bindTerminal(hash, owner, bot, current)
+  }
+
   of(token: string): RelayGrant | undefined {
     return this.grants.of(token)
   }

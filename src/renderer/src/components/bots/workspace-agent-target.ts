@@ -62,6 +62,9 @@ function requireTarget(resolved: ResolvedWorkspaceAction): RuntimeClientTarget {
 /** Keeps the workspace's Home Chat, or creates one if it has none that still fits. */
 export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): Promise<string> {
   const resolved = resolveWorkspaceAction(agent, workspaceId)
+  if ((resolved.agent.surface ?? 'chat') !== 'chat') {
+    throw new Error('surface_requires_terminal')
+  }
   const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
     requireTarget(resolved),
     'bots.chat.open',

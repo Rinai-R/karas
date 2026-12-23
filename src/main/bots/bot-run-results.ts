@@ -38,7 +38,6 @@ import { ANSWERED_TOGETHER_NOTICE } from '../../shared/automations/history/autom
 import * as resultNote from './bot-run-result-note'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { automationHome } from './bot-conversation-acts-for'
-import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../automations/bot-automation-place-refs'
 import {
   botTurnStartFailureFlags,
@@ -280,7 +279,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
       watchBotTurnEnds(await requireStructuredHost(runtime), { waitForBackgroundWork: true }),
     couldNotStart: (bot, automation, notStarted) => {
       alertBotCouldNotStart(runtimeBotOwnerNotice(runtime), bot, automation)
-      if (notStarted) {
+      if (notStarted && bot.surface !== 'tui') {
         void showBotRunNotStarted(
           runtimeBotRunNotStarted(runtime, chats),
           bot,
@@ -300,16 +299,11 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
           cloudSignedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
           signInServer: () => orcaSignInServer(runtime),
-          noteToRun: async (sessionId, noteId, text) =>
-            writeStructuredAgentSessionOrcaNote(
-              await requireStructuredHost(runtime),
-              sessionId,
-              noteId,
-              { kind: 'status', text }
-            ),
+          noteToRun: resultNote.runtimeNoteToRun(runtime, result),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
           // The host delivers the run's own result: no request to verify.
-          turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
+          turnForOf: async (sessionId) =>
+            result.bot.surface === 'tui' ? 'owner' : botTurnFor(runtime, sessionId, 'host'),
           sessionProvider: (id) =>
             getStructuredAgentSessionHost()?.deps.store.getConversation(id)?.provider,
           ...runtimeBotOwnerNotice(runtime)

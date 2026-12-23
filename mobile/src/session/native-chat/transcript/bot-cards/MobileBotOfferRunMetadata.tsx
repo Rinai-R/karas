@@ -95,6 +95,11 @@ export function MobileRemoteBotOfferCard({
       meta={
         <>
           <MobileBotOfferRunMetadata host={destination.label} runs={runs} fontScale={fontScale} />
+          {!proposal.agent && proposal.surface === 'tui' ? (
+            <MobileBotCardMeta fontScale={fontScale} lines={1}>
+              {t('session.sheets.terminal', 'Terminal')}
+            </MobileBotCardMeta>
+          ) : null}
           <MobileBotCardMeta fontScale={fontScale} lines={3}>
             {canAccept
               ? t('chat.botCards.offer.respondOnDesktop', 'Open this chat on desktop to respond.')

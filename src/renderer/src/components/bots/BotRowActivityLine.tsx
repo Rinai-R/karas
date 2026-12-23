@@ -37,6 +37,7 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useBotHomeFeedAgentStatusEntries } from './bot-feed-home-status'
 import { useBotHomeStatus } from './use-bot-home-status'
+import { terminalHomeLine } from './bot-terminal-status'
 import {
   botRowLimit,
   usageLimitStopText,
@@ -159,32 +160,35 @@ export function useBotRowLine(
   const hasNeedsYou = useMemo(
     () =>
       !bot.paused &&
-      (pairedServerAsk ||
+      (homeStatus === 'permission' ||
+        pairedServerAsk ||
         workers.permission > 0 ||
         rows.some(
           (row) =>
             row.rowSource !== 'subagent' && (row.state === 'blocked' || row.state === 'waiting')
         )),
-    [bot.paused, pairedServerAsk, rows, workers.permission]
+    [bot.paused, homeStatus, pairedServerAsk, rows, workers.permission]
   )
-  const line = selectBotRowLine(
-    {
-      paused: bot.paused,
-      pairedServerAsk,
-      startingSessionIds,
-      rows,
-      chatSessionId: bot.chatSessionId,
-      chatStartedAt: bot.chatStartedAt,
-      links,
-      chats,
-      waits,
-      workers,
-      needsYou: needsYou ?? published ?? undefined,
-      itemsNeedingYou: listedItems ?? undefined,
-      now
-    },
-    t
-  )
+  const line =
+    terminalHomeLine(bot, t) ??
+    selectBotRowLine(
+      {
+        paused: bot.paused,
+        pairedServerAsk,
+        startingSessionIds,
+        rows,
+        chatSessionId: bot.chatSessionId,
+        chatStartedAt: bot.chatStartedAt,
+        links,
+        chats,
+        waits,
+        workers,
+        needsYou: needsYou ?? published ?? undefined,
+        itemsNeedingYou: listedItems ?? undefined,
+        now
+      },
+      t
+    )
   const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
   return { line, limit, now, needsYou: hasNeedsYou }
 }

@@ -1,0 +1,141 @@
+import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import { automationRunOperationId } from '../automations/launch/automation-run-operation'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { AcceptedBotHomeEvent } from '../runtime/orchestration/db/bot-home/event-types'
+import { watchBotTurnEnds, type BotRunSend, type BotTurnEnd } from './bot-run-turn-watch'
+import { requireStructuredHost } from './bot-chat-session'
+
+type Listener = (ended: BotTurnEnd) => void
+const listeners = new WeakMap<OrcaRuntimeService, Map<string, Set<Listener>>>()
+const REPLY_LIMIT_MS = 30 * 60 * 1000
+
+export function runKey(runId: string, messageId: string) {
+  return JSON.stringify([runId, messageId])
+}
+
+/** A restart has no in-memory gate. Only the scheduler can still own an unaccepted run. */
+export function isBotHomeAutomationActive(
+  runtime: OrcaRuntimeService,
+  event: Pick<AcceptedBotHomeEvent, 'sourceKey' | 'messageId' | 'botId'>
+): boolean {
+  const key: unknown = JSON.parse(event.sourceKey)
+  if (!Array.isArray(key) || key.length !== 2 || key[1] !== event.messageId) {
+    return false
+  }
+  const run = runtime
+    .listAutomationRuns()
+    .find((entry) => entry.status === 'dispatching' && entry.id === key[0])
+  if (!run || automationRunOperationId(run, 'run-message') !== event.messageId) {
+    return false
+  }
+  const target = runtime.showAutomation(run.automationId).bot
+  return target?.botId === event.botId && !target.home
+}
+
+export function botHomeRunEvent(runtime: OrcaRuntimeService, botId: string, run: AutomationRun) {
+  const messageId = automationRunOperationId(run, 'run-message')
+  const row = runtime
+    .getOrchestrationDb()
+    .db.prepare(
+      `SELECT id, operation_id FROM bot_home_events WHERE bot_id=? AND source='automation' AND source_key=? AND message_id=?`
+    )
+    .get(botId, runKey(run.id, messageId), messageId)
+  return row ? { id: String(row.id), operationId: String(row.operation_id) } : null
+}
+
+function readReply(runtime: OrcaRuntimeService, id: string): string | null {
+  const row = runtime
+    .getOrchestrationDb()
+    .db.prepare('SELECT reply FROM bot_home_automation_replies WHERE event_id=?')
+    .get(id)
+  return row ? String(row.reply) : null
+}
+
+/** The inbox RPC has checked this generation, incarnation and acceptance before handling a reply. */
+export async function finishBotAutomation(
+  runtime: OrcaRuntimeService,
+  event: AcceptedBotHomeEvent,
+  reply: string
+): Promise<void> {
+  if (event.source !== 'automation' || !reply.trim()) {
+    throw new Error('Expected a result for an accepted automation.')
+  }
+  const db = runtime.getOrchestrationDb().db
+  db.prepare(`INSERT OR IGNORE INTO bot_home_automation_replies(event_id, reply)
+    SELECT id, ? FROM bot_home_events WHERE id=? AND bot_id=? AND source='automation'
+      AND message_id=? AND accepted_at=?`).run(
+    reply,
+    event.id,
+    event.botId,
+    event.messageId,
+    event.acceptedAt
+  )
+  if (readReply(runtime, event.id) !== reply) {
+    throw new Error('This automation has no matching receipt or already has another result.')
+  }
+  for (const finish of listeners.get(runtime)?.get(event.id) ?? []) {
+    finish({ outcome: 'success', message: reply })
+  }
+}
+
+/** A queued event can cross to Chat before being accepted. Only its own turn can answer it. */
+export function watchBotHomeChatAutomation(
+  runtime: OrcaRuntimeService,
+  event: AcceptedBotHomeEvent,
+  send: BotRunSend
+): void {
+  const observe = async () => {
+    const watcher = watchBotTurnEnds(await requireStructuredHost(runtime))
+    try {
+      const ended = await watcher.next(send)
+      if ('outcome' in ended && ended.outcome === 'success' && ended.message.trim()) {
+        await finishBotAutomation(runtime, event, ended.message)
+        return
+      }
+      for (const finish of listeners.get(runtime)?.get(event.id) ?? []) {
+        finish(
+          'outcome' in ended && ended.outcome === 'failure' ? ended : { unavailable: 'unread' }
+        )
+      }
+    } finally {
+      watcher.dispose()
+    }
+  }
+  void observe().catch(() => {
+    for (const finish of listeners.get(runtime)?.get(event.id) ?? []) {
+      finish({ unavailable: 'unread' })
+    }
+  })
+}
+
+/** A reply can arrive before the launch sees its ack. Never infer one from an idle terminal. */
+export async function botHomeRunTurn(
+  runtime: OrcaRuntimeService,
+  id: string,
+  signal?: AbortSignal
+): Promise<BotTurnEnd> {
+  const saved = readReply(runtime, id)
+  if (saved !== null) {
+    return { outcome: 'success', message: saved }
+  }
+  const pending = listeners.get(runtime) ?? new Map<string, Set<Listener>>()
+  listeners.set(runtime, pending)
+  const waiting = pending.get(id) ?? new Set<Listener>()
+  pending.set(id, waiting)
+  const { resolve, promise } = Promise.withResolvers<BotTurnEnd>()
+  const stop = () => resolve({ unavailable: 'unread' })
+  waiting.add(resolve)
+  const timer = setTimeout(stop, REPLY_LIMIT_MS)
+  timer.unref()
+  signal?.addEventListener('abort', stop, { once: true })
+  try {
+    return signal?.aborted ? { unavailable: 'removed' } : await promise
+  } finally {
+    signal?.removeEventListener('abort', stop)
+    clearTimeout(timer)
+    waiting.delete(resolve)
+    if (!waiting.size) {
+      pending.delete(id)
+    }
+  }
+}

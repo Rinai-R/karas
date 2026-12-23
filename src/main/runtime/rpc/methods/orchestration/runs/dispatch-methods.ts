@@ -54,6 +54,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         runtime,
         revalidateLegacyCoordinator,
         orchestrationMutation,
+        orchestrationCompatibilityEvidence,
         callerScope
       },
       { task }
@@ -168,7 +169,17 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
         hostScope: dispatchAuthority?.hostScope
           ? JSON.stringify(dispatchAuthority.hostScope)
           : null,
-        creator: startingDispatchCreator(runtime, params.from, orchestrationCaller, callerScope),
+        creator: startingDispatchCreator(
+          runtime,
+          params.from,
+          orchestrationCaller,
+          callerScope,
+          orchestrationCompatibilityEvidence
+            ? runtime.verifyOrchestrationCompatibilityCaller(orchestrationCompatibilityEvidence, {
+                currentRuntimeLaunchSufficient: true
+              })
+            : null
+        ),
         maxDepth: runtime.getNestedWorkerMaxDepth()
       })
 

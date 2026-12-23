@@ -243,6 +243,7 @@ import {
   ConnectorConnectWait
 } from './bots-connector-setup-params'
 import { BotImportDoneCard, BotImportPlanCard, BotImportSources } from './bots-import-params'
+import { BotInboxAck, BotInboxRead, BotInboxReply } from './bots-inbox-params'
 import {
   BotItemsAdd,
   BotItemsCancel,
@@ -266,11 +267,12 @@ import {
   BotAccessDecide,
   BotAccessRedeem,
   BotAgentChoices,
-  BotCreate,
   BotCreateOfferRequest,
   BotDelete,
+  BotOwnerConfirmation,
+  BotOwnerCreate,
+  BotOwnerUpdate,
   BotSkillProjectsScan,
-  BotUpdate,
   WorktreeReleaseBotHome
 } from './bots-lifecycle-params'
 import {
@@ -297,6 +299,7 @@ import {
   BotChats,
   BotChatsOwn,
   BotChatsSeen,
+  BotHomeOpen,
   BotMemoryEdit,
   BotMemoryForget,
   BotMemoryUndo,
@@ -1537,7 +1540,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.connect.wait': ConnectorConnectWait,
   'bots.connector.offer': BotConnectorOffer,
   'bots.connectors': BotConnectors,
-  'bots.create': BotCreate,
+  'bots.create': BotOwnerCreate,
   'bots.createOffer': BotCreateOfferRequest,
   'bots.delete': BotDelete,
   'bots.discord.disconnect': BotDiscordGuild,
@@ -1569,10 +1572,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.groups.turnRows': BotGroupTurnRows,
   'bots.groups.update': BotGroupUpdate,
   'bots.guide': BotGuide,
+  'bots.home.open': BotHomeOpen,
   'bots.imessage.setup': BotIMessageSetup,
   'bots.import.done': BotImportDoneCard,
   'bots.import.plan': BotImportPlanCard,
   'bots.import.sources': BotImportSources,
+  'bots.inbox.ack': BotInboxAck,
+  'bots.inbox.read': BotInboxRead,
+  'bots.inbox.reply': BotInboxReply,
   'bots.inspect': BotInspect,
   'bots.items.add': BotItemsAdd,
   'bots.items.cancel': BotItemsCancel,
@@ -1623,6 +1630,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.offer.reservation': BotOfferKey,
   'bots.offer.reserve': BotRemoteOfferReserve,
   'bots.offer.settle': BotRemoteOfferReceipt,
+  'bots.owner.confirm': BotOwnerConfirmation,
   'bots.request.outcome': BotRequestOutcomeParams,
   'bots.roster': BotRoster,
   'bots.sendRunAgain': BotRunSendAgainParams,
@@ -1685,7 +1693,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.tools.update': BotToolUpdate,
   'bots.upNext.seen': BotUpNextSeen,
   'bots.upNext.unseen': null,
-  'bots.update': BotUpdate,
+  'bots.update': BotOwnerUpdate,
   'bots.work.forget': BotWorkForget,
   'bots.work.list': BotWorkList,
   'browser.addWordToDictionary': PageMenuWord,

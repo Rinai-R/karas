@@ -1,6 +1,10 @@
 // Whose Home a Google or Composio setup's cards and turns land in: the person who started it, or the
 // Home whose agent asked for it, stamped when it starts and kept across restarts. Every setup card
 // and turn finds its chat here; with none known, it posts nowhere rather than in someone else's.
+import { randomUUID } from 'node:crypto'
+import type { Bot } from '../../../../shared/bot-types'
+import { enqueueBotHomeEvent } from '../../../bots/bot-home-inbox'
+import { verifiedTerminalCaller } from '../../../bots/bot-terminal-caller'
 import {
   botHome,
   botHomeOfSession,
@@ -45,7 +49,7 @@ export function setupChatOf(
 ): string | undefined {
   const home = setupHomeOf(kind, botId)
   const bot = home ? runtime.bots.list().find((entry) => entry.id === botId) : undefined
-  return (bot && home && botHome(bot, home)) ?? undefined
+  return bot?.surface === 'tui' ? undefined : ((bot && home && botHome(bot, home)) ?? undefined)
 }
 
 /** The setup's Home; refused when it isn't known, before anything changes. */
@@ -58,14 +62,42 @@ export async function requireSetupHome(kind: SetupKind, botId: string): Promise<
   return home
 }
 
+/** The same offer can be accepted again after its Bot was saved but before the kickoff was queued. */
+export async function sendBotSetupHome(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  text: string,
+  sourceKey: string
+): Promise<void> {
+  runtime.bots.assertEnabled()
+  if (bot.surface !== 'tui' || bot.shareViewer) {
+    throw new InvalidArgumentError(SETUP_HOME_NOT_YOURS)
+  }
+  await enqueueBotHomeEvent(runtime, {
+    botId: bot.id,
+    source: 'setup',
+    sourceKey,
+    messageId: sourceKey,
+    body: text
+  })
+}
+
 /** A turn for the agent in the setup's Home; refused when the Home isn't known. */
 export async function tellSetupHome(
   runtime: OrcaRuntimeService,
   kind: SetupKind,
   botId: string,
   line: string
-): Promise<{ sessionId: string }> {
+): Promise<{ sessionId?: string }> {
   const home = await requireSetupHome(kind, botId)
+  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  if (bot?.surface === 'tui') {
+    if (home !== 'owner') {
+      throw new InvalidArgumentError(SETUP_HOME_NOT_YOURS)
+    }
+    await sendBotSetupHome(runtime, bot, line, `${kind}:${randomUUID()}`)
+    return {}
+  }
   return runtimeBotChats(runtime).sendToChat(botId, home, line, 'card-answer')
 }
 
@@ -81,6 +113,13 @@ export function callerSetupHome(
     return teammate ? { accountId: teammate.accountId } : 'owner'
   }
   const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  if (bot?.surface === 'tui') {
+    const terminal = verifiedTerminalCaller(
+      context.runtime,
+      context.orchestrationCompatibilityEvidence
+    )
+    return terminal?.botId === botId ? 'owner' : null
+  }
   if (
     !bot ||
     !callerSessionId ||
@@ -139,7 +178,7 @@ export async function requireSetupCaller(
 
 /** The Composio setup's chat deps, through the same Home. */
 export function composioSetupChatDeps(runtime: OrcaRuntimeService): {
-  tellBot: (botId: string, line: string) => Promise<{ sessionId: string }>
+  tellBot: (botId: string, line: string) => Promise<{ sessionId?: string }>
   chatOf: (botId: string) => string | undefined
 } {
   void composioSetupHomes().load()

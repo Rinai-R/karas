@@ -284,9 +284,7 @@ export type WorkerDispatchStartMethods = {
 }
 
 export function attachWorkerDispatchStart(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    createStartingWorkerDispatch
-  })
+  Object.assign(ctor.prototype, { createStartingWorkerDispatch })
 }
 
 /** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */

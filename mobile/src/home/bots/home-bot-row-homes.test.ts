@@ -117,6 +117,16 @@ describe('Home bot dots by host-qualified home', () => {
   const serverBot = makeBot('server-bot', 'fw-shared')
   const home = botHomeWorktreeId(desktopBot)
 
+  it('uses terminal status on the listing host even before the pane is visible', () => {
+    const state = { phase: 'busy', needsYou: false, unread: 0, lastActivityAt: NOW }
+    const remote = phoneBotSchema.parse({ ...serverBot, surface: 'tui', homeState: state })
+    expect(dots([], [desktopBot, remote])['server-bot']).toBe('working')
+    const waiting = { ...remote, homeState: { ...state, phase: 'waiting', needsYou: true } }
+    expect(dots([working(home, 'old', true)], [desktopBot, waiting])['server-bot']).toBe(
+      'permission'
+    )
+  })
+
   it("keeps a relayed server's agents out of the desktop bot whose home shares their worktree id", () => {
     const quiet = dots([], [desktopBot, serverBot])
     const serverBusy = dots([working(home, 'pane-1', true)], [desktopBot, serverBot])

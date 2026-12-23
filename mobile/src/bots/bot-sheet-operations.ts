@@ -9,6 +9,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/r
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
 import { botMemberSource, type BotMember } from '../../../src/shared/bot-types'
+import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
 export type SheetBot = PhoneBot
@@ -22,6 +23,22 @@ export const botUpdate = bindDeferredRpcOperation(
     read: rpcResultVariant('sheet-bot-updated', phoneBotReply)
   })
 )
+
+/** Keep the generation the user reviewed, even if a newer list arrives behind the confirmation. */
+export async function saveBotSettings(client: RpcClient, request: BotUpdateParams) {
+  try {
+    const response = await botUpdate.request(client, request, { failWhenDisconnected: true })
+    return { kind: 'saved' as const, bot: botUpdate.interpret(response).bot }
+  } catch (error) {
+    if (error instanceof Error && error.message === 'close_required' && !request.confirmClose) {
+      return { kind: 'confirm' as const }
+    }
+    if (error instanceof Error && error.message === 'conflict') {
+      return { kind: 'conflict' as const }
+    }
+    throw error
+  }
+}
 
 export const botAvatarUpload = bindDeferredRpcOperation(
   defineRpcOperation({

@@ -10,6 +10,7 @@ import {
 } from './attempt-task-settlement'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
+import { linkTerminalMail, terminalReports } from '../worker-reports/worker-report-schema'
 import {
   isWorkerStateIn,
   reportCorrectsUnobservedPrompt,
@@ -213,6 +214,19 @@ export function settleWorkerReportInTransaction(
       correction: 'unobserved_prompt_report'
     })
     this.db.prepare('DELETE FROM peer_run_corrections WHERE dispatch_id = ?').run(params.dispatchId)
+    // A corrected failure can leave status unchanged, so the status trigger cannot replace its mail.
+    if (params.outcome === 'failed') {
+      this.db
+        .prepare(`UPDATE messages SET delivery_contract='audit_only'
+        WHERE id IN (SELECT message_id FROM worker_report_receipts WHERE dispatch_id=? AND kind='failed')
+          AND 'worker_report:' || id IS NOT ?`)
+        .run(params.dispatchId, params.observation?.id ?? null)
+      this.db
+        .prepare(`DELETE FROM worker_report_receipts WHERE dispatch_id=? AND kind='failed'`)
+        .run(params.dispatchId)
+      this.db.prepare(terminalReports('d.id = ?')).run(params.dispatchId)
+      this.db.prepare(linkTerminalMail('dispatch_id = ?')).run(params.dispatchId)
+    }
   } else if ((unprovenWorker || reportingStart) && params.outcome === 'succeeded') {
     transitionLifecycleWithDb(this.db, {
       entity: 'worker',

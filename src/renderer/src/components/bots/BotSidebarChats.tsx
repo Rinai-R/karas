@@ -332,7 +332,9 @@ function BotSidebarChat({
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title =
     chat.origin === 'home'
-      ? t('bots.chats.home', 'Home Chat')
+      ? bot.surface === 'tui' && !bot.shareViewer
+        ? t('bots.surface.terminal', 'Terminal (TUI)')
+        : t('bots.chats.home', 'Home Chat')
       : chat.title || t('bots.chats.kindSide', 'Side chat')
   const label = useBotChatLabel(chat, title)
   const trailing = trailingText(t, view.trailing, intlLocale)

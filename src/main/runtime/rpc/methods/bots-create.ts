@@ -1,10 +1,10 @@
-// `bots.create`: the owner's New bot, in Karas (desktop or phone). A bot only proposes one
-// (`bots.createOffer`); creating from its card records the new bot against that card.
-import { BotCreate } from '../../../../shared/rpc-contract/bots-params'
+// `bots.create`: the owner's New bot, or an exact CLI request approved in Karas.
+import { BotOwnerCreate } from '../../../../shared/rpc-contract/bots-params'
+import { requireBotOwner } from './bot-owner-confirmation'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { botMadeForWorkspacesKickoff } from '../../../../shared/bots/bot-made-for-workspaces'
 import { runtimeBotChats } from '../../../bots/bot-chat-session'
-import { ownerOnly } from './bots-caller-gates'
+import { sendBotSetupHome } from './bots-setup-home'
 import { createBotFromShare } from '../../../bots/sharing/bot-share-create'
 import { botTemplateCreation, createBotFromTemplate } from '../../../bots/bot-template-create'
 import { botShareCreateDeps } from './bots-share-create-deps'
@@ -14,16 +14,14 @@ export const BOT_CREATE_METHOD = defineMethod({
   name: 'bots.create',
   permission: 'workspace',
   share: 'not-shared',
-  params: BotCreate,
-  handler: async ({ fromOffer, fromShare, fromTemplate, ...params }, context) => {
+  params: BotOwnerCreate,
+  handler: async (input, context) => {
     const { runtime } = context
+    requireBotOwner('bots.create', input, context)
     runtime.bots.assertEnabled()
-    // A bot proposes new bots (`bot create --offer`); only its owner creates one, in Karas.
-    ownerOnly(
-      context,
-      'A bot can’t create a bot. Propose one with `karas bot create --offer`; your owner creates it from the card.'
-    )
+    const { fromOffer, fromShare, fromTemplate, ownerConfirmation: _approval, ...params } = input
     let bot
+    let existing = false
     if (fromShare) {
       bot = await createBotFromShare(botShareCreateDeps(runtime), { ...params, fromShare })
     } else if (fromOffer) {
@@ -42,29 +40,27 @@ export const BOT_CREATE_METHOD = defineMethod({
       if (!made.bot) {
         throw new InvalidArgumentError('A bot was already created from that card, then deleted.')
       }
-      if (made.existing) {
-        // Another window accepted the same card. Never send its setup twice.
-        return { bot: made.bot }
-      }
+      existing = made.existing
       bot = made.bot
     } else if (fromTemplate) {
       bot = await createBotFromTemplate(botShareCreateDeps(runtime), { ...params, fromTemplate })
     } else {
       bot = await runtime.bots.create(params)
     }
-    if (bot.projectId) {
+    if (!existing && bot.projectId) {
       runtime.notifyMcpServersChanged?.()
     }
     // Ordinary bots wait for their owner. Takeover sends its own turn after the workspace moves.
-    if (!bot.firstRun || params.takingOver) {
+    if (!bot.firstRun || params.takingOver || (existing && bot.surface !== 'tui')) {
       return { bot }
     }
-    const first = runtimeBotChats(runtime).sendToChat(
-      bot.id,
-      'owner',
-      params.handOff ? botMadeForWorkspacesKickoff(params.handOff) : botFirstKickoff(bot),
-      'bot-created'
-    )
+    const text = params.handOff ? botMadeForWorkspacesKickoff(params.handOff) : botFirstKickoff(bot)
+    if (bot.surface === 'tui') {
+      // A repeat repairs a crash between saving the card and enqueueing its setup.
+      await sendBotSetupHome(runtime, bot, text, fromOffer?.offerId ?? bot.id)
+      return { bot }
+    }
+    const first = runtimeBotChats(runtime).sendToChat(bot.id, 'owner', text, 'bot-created')
     first.catch((error: unknown) => console.warn('[bots] first-run kickoff failed:', error))
     return { bot }
   }

@@ -7155,6 +7155,18 @@
     }
   },
   "bots": {
+    "surface": {
+      "title": "Accueil du bot",
+      "detail": "Le changement ferme la session en cours. L’historique et les messages en attente sont conservés.",
+      "agent": "Choisissez omp ou Claude pour utiliser le terminal.",
+      "update": "Mettez à jour Karas sur cet ordinateur pour utiliser le terminal.",
+      "access": "Autorisez l’accès au terminal sur l’ordinateur associé, puis réessayez.",
+      "changed": "Ce bot a changé. Vérifiez ses paramètres et réessayez.",
+      "closeTitle": "Fermer la session en cours ?",
+      "closeDetail": "Le travail en cours sera interrompu et les brouillons non envoyés risquent d’être perdus. L’historique et les messages en attente seront conservés.",
+      "confirm": "Fermer et appliquer",
+      "switching": "Changement en cours…"
+    },
     "topic": {
       "loadFailed": "Impossible de charger les sujets",
       "archived": "Archivé",

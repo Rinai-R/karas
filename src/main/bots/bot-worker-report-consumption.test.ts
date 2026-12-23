@@ -15,7 +15,7 @@ import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { consumedWorkerReport } from './bot-worker-report-consumption'
+import { acceptedWorkerHomeChat, consumedWorkerReport } from './bot-worker-report-consumption'
 
 const sessionId = 'original-chat'
 const report = { messageId: 'report', runId: 'run', from: 'dispatch:worker' }
@@ -137,6 +137,24 @@ it('requires unambiguous whole content in the accepted direct submission', async
   expect(await consumed('ambiguous')).toBeNull()
   expect(await consumed('truncated')).toBeNull()
   expect(await consumed('stopped')).toBeNull()
+})
+
+it('matches a terminal-origin report against the full immutable Home Chat offer', async () => {
+  await submit('home-offer', mail(whole))
+  const expected = { runId: 'run', from: 'dispatch:worker', text: 'Update\nFailed\nretry later' }
+  const read = (change: Partial<typeof expected>) =>
+    acceptedWorkerHomeChat(sessionId, 'home-offer', 'report', { ...expected, ...change })
+  expect(await read({})).toBeNull()
+  await journal.resolveDispatch({
+    clientMessageId: 'home-offer',
+    state: 'accepted',
+    fence: 1,
+    providerIdentity: null
+  })
+  expect(await read({})).toBe(rig.clock.now)
+  expect(await read({ text: 'Update\nFailed\nretry' })).toBeNull()
+  expect(await read({ runId: 'replacement' })).toBeNull()
+  expect(await read({ from: 'dispatch:other' })).toBeNull()
 })
 
 it('leaves rejected and unconfirmed handovers pending', async () => {

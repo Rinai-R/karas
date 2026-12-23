@@ -36,9 +36,9 @@ async function offerHost(context: RpcContext, expected?: string) {
 }
 
 const sendKickoff =
-  ({ runtime }: RpcContext) =>
+  ({ runtime }: RpcContext, offerId: string) =>
   (bot: Bot) =>
-    sendOfferKickoff(runtime, bot)
+    sendOfferKickoff(runtime, bot, offerId)
 
 export const BOT_REMOTE_OFFER_METHODS = [
   defineMethod({
@@ -122,7 +122,7 @@ export const BOT_REMOTE_OFFER_METHODS = [
           )
           return { create: template.params, origin: template.origin, install: template.finish }
         },
-        sendKickoff(context)
+        sendKickoff(context, reservation.offer.offerId)
       )
     }
   }),
@@ -133,7 +133,10 @@ export const BOT_REMOTE_OFFER_METHODS = [
     params: BotRemoteOfferReservation,
     handler: async (reservation, context) => {
       await offerHost(context, reservation.destinationInstallationId)
-      return context.runtime.bots.offers.remote.lookup(reservation, sendKickoff(context))
+      return context.runtime.bots.offers.remote.lookup(
+        reservation,
+        sendKickoff(context, reservation.offer.offerId)
+      )
     }
   }),
   defineMethod({

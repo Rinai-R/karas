@@ -32205,6 +32205,32 @@
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
     "newChatWithAgent": "{{name}} ile yan sohbet · {{agent}}",
+    "surface": {
+      "label": "Ana sayfayı şurada aç",
+      "chat": "Sohbet",
+      "terminal": "Terminal (TUI)",
+      "agent": "Terminal, iletilerin alındığını doğrulayabilen bir ajan gerektirir. Claude veya omp seçin.",
+      "host": "Terminali kullanmak için ana makineyi güncelleyin.",
+      "switch": "Geçiş, mevcut oturumu kapatır. Geçmiş ve bekleyen iletiler korunur.",
+      "confirm": "{{name}} için mevcut oturum kapatılsın mı?",
+      "warning": "Devam eden çalışma durur ve gönderilmemiş taslaklar kaybolabilir. Geçmiş ve bekleyen iletiler korunur.",
+      "busy": "Ajan çalışıyor.",
+      "apply": "Kapat ve uygula",
+      "conflict": "Ana sayfa başka bir cihazda değişti. Mevcut ayarları gözden geçirip tekrar deneyin.",
+      "failed": "Ana sayfa açılamadı. Ana makine bağlantısını ve izinleri kontrol edip tekrar deneyin.",
+      "attention": "Terminal ilgilenmenizi bekliyor."
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "Varsayılan",
+      "launch": "Yerel CLI bir terminal botunun modelini veya çaba düzeyini değiştirebilsin mi?",
+      "launchDetail": "{{id}} botu {{model}} modelini ve {{effort}} çaba düzeyini kullanacak.",
+      "create": "Yerel CLI bir bot oluşturabilsin mi?",
+      "update": "Yerel CLI bir botun ana sayfasını değiştirebilsin mi?",
+      "createDetail": "{{name}} botunu {{agent}} ajanı ve {{surface}} ana sayfasıyla oluştur.",
+      "updateDetail": "{{id}} botunun ana sayfasını {{surface}} olarak ayarla.",
+      "close": "{{generation}} nesline ait mevcut ana sayfayı kapat. Bu işlem çalışmayı kesintiye uğratabilir ve gönderilmemiş girdileri silebilir.",
+      "allowOnce": "Bir kez izin ver"
+    },
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",

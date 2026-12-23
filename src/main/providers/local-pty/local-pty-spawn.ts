@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { openProgramSession } from '../../daemon/program-resume/session'
-import { programLaunch } from '../../daemon/program-resume/launch'
+import { terminalProgramLaunch } from '../../bots/bot-home-resume'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -117,7 +117,7 @@ export async function spawnLocalPty(
         return concurrentWinner
       }
       const program = await openProgramSession(id, finalEnv)
-      const resume = await programLaunch(
+      const { resume, direct } = await terminalProgramLaunch(
         program,
         plan.shellPath,
         finalEnv,
@@ -151,14 +151,18 @@ export async function spawnLocalPty(
             shellPath: resume.shellPath,
             shellArgs: resume.shellArgs,
             cwd: resume.cwd,
+            direct,
             windowsFallbackAttempts: []
           })
           failed = spawnResult.shellPath !== resume.shellPath
           if (failed) {
             program.shellReturned()
           }
-        } catch {
+        } catch (error) {
           checkCanceled()
+          if (direct) {
+            throw error
+          }
           failed = true
           program.shellReturned()
           spawnResult = await spawn(normal)

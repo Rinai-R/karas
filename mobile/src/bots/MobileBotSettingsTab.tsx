@@ -1,10 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
+import { useBotSettingsSave } from './use-bot-settings-save'
 import {
   BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY,
   BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY
 } from '../../../src/shared/bot-runtime-capabilities'
-import type { BotUpdateParams } from '../../../src/shared/rpc-contract/bots-params'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../src/shared/worktree/removal/removal'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
@@ -12,7 +11,8 @@ import { ConfirmContent } from '../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botAvatarUpload, botDelete, botUpdate } from './bot-sheet-operations'
+import { botAvatarUpload, botDelete } from './bot-sheet-operations'
+import { MobileBotSurfacePicker } from './MobileBotSurfacePicker'
 import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
 import { phoneAccessHost } from './bot-access-request-copy'
 import type { BotAccessRequests } from './use-bot-access-requests'
@@ -33,12 +33,10 @@ import { MobileBotIdentityPage } from './MobileBotIdentityPage'
 import { MobileBotAgentPage } from './MobileBotAgentPage'
 import { MobileBotComputerPage } from './MobileBotComputerPage'
 import { MobileBotWhoCanAskPage } from './MobileBotWhoCanAskPage'
-import { ensureBotHomeChat } from './host-bots-read'
 import { useMobileBotConnectorSettings } from './connectors/MobileBotConnectors'
 import { useBotSoulMemorySkills } from './use-bot-soul-memory-skills'
 import { useMobileBotSharingSettings } from './sharing/MobileBotSharing'
 import { useBotSharedFromSettings } from './sharing/MobileBotSharedFrom'
-import { botSaveErrorMessage } from './mobile-bot-sheet-copy'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'
@@ -69,25 +67,43 @@ export function MobileBotSettingsTab(props: {
   initialPage?: BotSettingsTarget
 }) {
   const t = useMobileTranslation()
-  const hostUpdateLine = useHostUpdateToast().message
   const { bot, applyBot } = props.routeBot
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
   const accessBot = { ...bot, accessHost: phoneAccessHost(status) }
-  const [saving, setSaving] = useState(false)
-  const locked = saving || !props.online
-  const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
+  const {
+    save,
+    setSaving,
+    locked,
+    errorMessage,
+    pendingClose,
+    cancelClose,
+    confirmClose,
+    supportsTerminal
+  } = useBotSettingsSave(props)
+  const offlineBanner = (
+    <MobileBotSettingsOffline
+      hostName={props.hostName}
+      client={props.client}
+      online={props.online}
+    />
+  )
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const closePage = () => setPage(null)
   useBackClaim(
-    page && !OWN_BACK.includes(page)
+    pendingClose
       ? () => {
-          closePage()
+          cancelClose()
           return true
         }
-      : null
+      : page && !OWN_BACK.includes(page)
+        ? () => {
+            closePage()
+            return true
+          }
+        : null
   )
   const access = props.accessRequests
   const sharing = useMobileBotSharingSettings(props, offlineBanner)
@@ -96,30 +112,6 @@ export function MobileBotSettingsTab(props: {
     onPress: closePage
   }
 
-  const errorMessage = (error: unknown) => botSaveErrorMessage(error, props.hostName)
-
-  const save = async (updates: BotUpdateParams['updates']): Promise<boolean> => {
-    if (!props.client) {
-      return false
-    }
-    setSaving(true)
-    try {
-      const reply = botUpdate.interpret(
-        await botUpdate.request(
-          props.client,
-          { botId: bot.id, updates },
-          { failWhenDisconnected: true }
-        )
-      )
-      applyBot(reply.bot)
-      return true
-    } catch (error) {
-      props.showToast(errorMessage(error), 1800)
-      return false
-    } finally {
-      setSaving(false)
-    }
-  }
   const connectors = useMobileBotConnectorSettings(props, offlineBanner, {
     accessBot,
     save,
@@ -216,6 +208,24 @@ export function MobileBotSettingsTab(props: {
 
   const featurePage = features.find((feature) => feature.page)?.page
   const levelNode = (): ReactNode => {
+    if (pendingClose) {
+      return (
+        <>
+          {offlineBanner}
+          <ConfirmContent
+            title={t('bots.surface.closeTitle', 'Close the current session?')}
+            message={t(
+              'bots.surface.closeDetail',
+              'Work in progress will stop and unsent drafts may be lost. History and pending messages are kept.'
+            )}
+            confirmLabel={t('bots.surface.confirm', 'Close and apply')}
+            destructive
+            onCancel={cancelClose}
+            onConfirm={confirmClose}
+          />
+        </>
+      )
+    }
     if (featurePage) {
       return featurePage
     }
@@ -272,12 +282,7 @@ export function MobileBotSettingsTab(props: {
           onBack={backToSettings}
           onLaunch={(launch) => void save({ launch })}
           onSwitch={async (agent) => {
-            // The Home Chat starts fresh now, not on its next message, as the desktop's switch does.
-            if ((await save({ agent, launch: null })) && props.client) {
-              await ensureBotHomeChat(props.client, bot.id, undefined, hostUpdateLine).then(
-                ({ refusal }) => refusal && props.showToast(refusal, 3000)
-              )
-            }
+            await save({ agent, launch: null })
           }}
         />
       )
@@ -332,6 +337,17 @@ export function MobileBotSettingsTab(props: {
         locked={locked}
         open={setPage}
         setActive={(active) => void save({ paused: !active })}
+        surfacePicker={
+          bot.shareViewer === undefined ? (
+            <MobileBotSurfacePicker
+              selected={bot.surface ?? 'chat'}
+              supported={supportsTerminal}
+              agent={bot.agent}
+              disabled={locked || !supportsTerminal}
+              onSelect={(surface) => void save({ surface })}
+            />
+          ) : null
+        }
         setNotification={(key, on) =>
           void save({ notifications: { ...bot.notifications, [key]: on } })
         }
@@ -349,7 +365,7 @@ export function MobileBotSettingsTab(props: {
     )
   }
   // Each page slides in over the list, and back off it, as the pages the Items page pushes do.
-  const level = page ?? (featurePage ? 'feature' : null)
+  const level = pendingClose ? 'confirm-close' : (page ?? (featurePage ? 'feature' : null))
   return (
     <PushLevels level={level ?? 'list'} depth={level ? 1 : 0}>
       {levelNode()}

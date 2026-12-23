@@ -21,8 +21,8 @@ const FROM_LABEL: Record<ComposioSetupStartedFrom, string> = {
 
 export type ComposioSetupChat = {
   botName: (botId: string) => string
-  /** Tells the bot, with nothing drawn in the chat; returns the chat it went to. */
-  tellBot: (botId: string, line: string) => Promise<{ sessionId: string }>
+  /** Terminal Homes have no chat for setup cards. */
+  tellBot: (botId: string, line: string) => Promise<{ sessionId?: string }>
   /** The bot's chat, if it has one. */
   chatOf: (botId: string) => string | undefined
   /** A Karas status line, or a setup card, in a chat. */

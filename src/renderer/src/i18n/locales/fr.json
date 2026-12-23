@@ -30279,6 +30279,32 @@
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
     "newChatWithAgent": "Chat annexe avec {{name}} · {{agent}}",
+    "surface": {
+      "label": "Ouvrir l’accueil dans",
+      "chat": "Discussion",
+      "terminal": "Terminal (TUI)",
+      "agent": "Le terminal nécessite un agent capable de confirmer la réception des messages. Choisissez Claude ou omp.",
+      "host": "Mettez à jour l’hôte pour utiliser le terminal.",
+      "switch": "Le changement ferme la session en cours. L’historique et les messages en attente sont conservés.",
+      "confirm": "Fermer la session en cours de {{name}} ?",
+      "warning": "Le travail en cours sera interrompu et les brouillons non envoyés risquent d’être perdus. L’historique et les messages en attente sont conservés.",
+      "busy": "L’agent travaille.",
+      "apply": "Fermer et appliquer",
+      "conflict": "L’accueil a été modifié sur un autre appareil. Vérifiez les réglages actuels et réessayez.",
+      "failed": "Impossible d’ouvrir l’accueil. Vérifiez la connexion à l’hôte et les autorisations, puis réessayez.",
+      "attention": "Le terminal nécessite votre attention."
+    },
+    "ownerConfirmation": {
+      "defaultChoice": "Par défaut",
+      "launch": "Autoriser la CLI locale à modifier le modèle ou l’effort d’un bot de terminal ?",
+      "launchDetail": "Le bot {{id}} utilisera le modèle {{model}} et l’effort {{effort}}.",
+      "create": "Autoriser la CLI locale à créer un bot ?",
+      "update": "Autoriser la CLI locale à modifier l’accueil d’un bot ?",
+      "createDetail": "Créer {{name}} avec l’agent {{agent}} et l’accueil dans {{surface}}.",
+      "updateDetail": "Définir {{surface}} comme accueil du bot {{id}}.",
+      "close": "Fermer l’accueil actuel de génération {{generation}}. Le travail risque d’être interrompu et le texte non envoyé perdu.",
+      "allowOnce": "Autoriser une fois"
+    },
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",

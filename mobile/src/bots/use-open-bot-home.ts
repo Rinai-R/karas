@@ -1,5 +1,5 @@
-import { useCallback } from 'react'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import { useCallback, useEffect, useRef } from 'react'
+import { resolveBotHome } from './bot-home-target'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -8,7 +8,7 @@ import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
-import { botHomeWorktreeId, ensureBotHomeChat, type HostBot } from './host-bots-read'
+import { botHomeWorktreeId, hostBotsKey, type HostBot } from './host-bots-read'
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../src/shared/bots/bot-notification-pane-keys'
 import { translate } from '../i18n/mobile-i18n'
@@ -36,77 +36,103 @@ type OpenBotHomeOptions = {
   hostBots?: readonly HostBot[]
 }
 
-/** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
- *  shown; the host starts that chat first, which never fails the open. `paneKey` opens an existing
- *  pane in that Home directly (such as a previewed side chat or thread) without ensuring Home Chat.
- *  `homeDraft` lands in Home Chat's composer. `item`: the bot's item with that number opens on its
- *  page instead. `current` false by the time the host answers drops the open. `standalone` opens
- *  it in place of that computer's list, for Home, whose bot lists span computers. */
-export function useOpenBotHome({ standalone = false } = {}): (
-  place: BotHomePlace,
-  bot: HostBot,
-  options?: OpenBotHomeOptions
-) => void {
+export type OpenBotHome = (place: BotHomePlace, bot: HostBot, options?: OpenBotHomeOptions) => void
+
+/** Resolve Home on each visit. An explicit item or history pane never starts a Home. */
+export function useOpenBotHome({ standalone = false } = {}): OpenBotHome {
   const openMobileSession = useOpenMobileSession()
   const clients = useRpcClientContext()
+  const sequence = useRef(0)
+  useEffect(
+    () => () => {
+      sequence.current += 1
+    },
+    []
+  )
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
       const { homeDraft, current, item, paneKey, hostBots = [] } = options
-      const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
+      const attempt = ++sequence.current
+      const active = () => sequence.current === attempt && current?.() !== false
+      const openHome = (
+        targetPaneKey?: string,
+        home: HostBot = bot,
+        worktreeId = botHomeWorktreeId(home)
+      ) =>
         openMobileSession({
           hostId: place.pairedHostId,
-          worktreeId: botHomeWorktreeId(home),
+          worktreeId,
           name: home.name,
-          ...(itemUid
-            ? { paneKey: botItemPaneKey(itemUid) }
-            : targetPaneKey
-              ? { paneKey: targetPaneKey }
-              : {}),
+          ...(targetPaneKey ? { paneKey: targetPaneKey } : {}),
           standalone,
-          ...(homeDraft ? { homeDraft } : {}),
+          ...(homeDraft && item === undefined ? { homeDraft } : {}),
           ...(place.executionHost === LOCAL_EXECUTION_HOST_ID
             ? {}
             : { executionHost: place.executionHost })
         })
-      if (paneKey && item === undefined && !homeDraft) {
-        if (current?.() !== false) {
-          openHome(paneKey)
-        }
+      if (!active()) {
         return
       }
-      const client = clients
-        .getAllClients()
-        .find((entry) => entry.hostId === place.pairedHostId)?.client
-      if (!client) {
-        // An item is read on its computer; Home Chat would be the wrong place to land.
-        if (item !== undefined) {
-          Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
+      if (paneKey && item === undefined && !homeDraft) {
+        openHome(paneKey)
+        return
+      }
+      const retry = (message: string) => {
+        Alert.alert(bot.name, message, [
+          { text: translate('common.cancel', 'Cancel'), style: 'cancel' },
+          { text: translate('common.retry', 'Retry'), onPress: () => run() }
+        ])
+      }
+      const run = () => {
+        if (!active()) {
           return
         }
-        openHome()
-        return
-      }
-      const scoped = botPlaceClient(client, place)
-      if (item !== undefined) {
-        void readBotItemNumberTarget(scoped, item, bot, () => hostBots, translate).then(
-          (target) => {
-            if (current?.() === false) {
-              return
-            }
-            if (target.kind === 'failed') {
-              Alert.alert(target.line)
-              return
-            }
-            openHome(null, target.uid, target.panel)
-          }
-        )
-        return
-      }
-      void ensureBotHomeChat(scoped, bot.id).then(({ sessionId }) => {
-        if (current?.() !== false) {
-          openHome(sessionId ? chatPaneKey(sessionId) : null)
+        const client = clients
+          .getAllClients()
+          .find((entry) => entry.hostId === place.pairedHostId)?.client
+        if (!client || client.getState() !== 'connected') {
+          client?.notifyDemand?.()
+          retry(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
+          return
         }
-      })
+        const scoped = botPlaceClient(client, place)
+        if (item !== undefined) {
+          void readBotItemNumberTarget(scoped, item, bot, () => hostBots, translate).then(
+            (target) => {
+              if (!active()) {
+                return
+              }
+              if (target.kind === 'failed') {
+                Alert.alert(target.line)
+                return
+              }
+              openHome(botItemPaneKey(target.uid), target.panel)
+            }
+          )
+          return
+        }
+        const key = hostBotsKey(place.pairedHostId, place.executionHost)
+        void resolveBotHome(scoped, key, bot).then((target) => {
+          if (!active()) {
+            return
+          }
+          if ('superseded' in target) {
+            retry(
+              translate(
+                'bots.surface.changed',
+                'This bot changed. Review its settings and try again.'
+              )
+            )
+            return
+          }
+          if ('refusal' in target) {
+            retry(target.refusal)
+            return
+          }
+          openHome(target.paneKey, bot, target.worktreeId)
+        })
+      }
+      run()
     },
     [clients, openMobileSession, standalone]
   )

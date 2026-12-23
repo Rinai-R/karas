@@ -64,13 +64,15 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
       return
     }
     if (
-      !(await confirmAgentSwitch(bot, agent)) ||
+      (bot.surface !== 'tui' && !(await confirmAgentSwitch(bot, agent))) ||
       !(await update({ agent, launch: launch ?? null }))
     ) {
       return
     }
     // The Home Chat starts fresh now, not on its next message, so its tab already runs the new agent.
-    await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
+    if (bot.surface !== 'tui') {
+      await openBotChat(bot).catch((error: unknown) => toast.error(botErrorMessage(error)))
+    }
   }
   return (
     <SettingsInsetGroup>
@@ -78,10 +80,15 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
         <div className="min-w-0 text-[13px]">
           <div className="font-medium leading-[18px]">{t('settings.bots.agent', 'Agent')}</div>
           <p className="text-xs leading-4 text-muted-foreground">
-            {t(
-              'settings.bots.agentModelDescription',
-              'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
-            )}
+            {bot.surface === 'tui'
+              ? t(
+                  'bots.surface.switch',
+                  'Switching closes the current session. History and pending messages are kept.'
+                )
+              : t(
+                  'settings.bots.agentModelDescription',
+                  'Used for bot conversations and automations. Model and option changes apply to existing Home Chats on their next message.'
+                )}
           </p>
         </div>
         <BotAgentLaunchPicker
@@ -362,7 +369,7 @@ export function BotPermissionSettings({
           </button>
         </p>
       ) : null}
-      {asksNoApprovals ? null : (
+      {asksNoApprovals || bot.surface === 'tui' ? null : (
         <p className="px-3 text-xs leading-[17px] text-muted-foreground">
           {t(
             'settings.bots.permissionsDescription',

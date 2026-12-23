@@ -5,6 +5,7 @@ import {
 } from '../../shared/connector-action-contract'
 import type { CommandSpec } from '../discovery/command-spec'
 import { BOT_PRIVATE_SPECS } from '../bots/bot-private-specs'
+import { BOT_HOME_SPECS } from './bot-home'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { SLACK_MARKDOWN, SLACK_MENTION, TEXT_FILE } from './slack'
 
@@ -12,38 +13,7 @@ const BOT_NOTES = ['A bot lives on the computer that runs the command, in ~/.kar
 
 export const BOT_COMMAND_SPECS: CommandSpec[] = [
   ...BOT_PRIVATE_SPECS,
-  {
-    path: ['bot', 'create'],
-    summary:
-      'Propose a new bot to your owner as a card in your chat; it is created only when they accept',
-    usage:
-      'karas bot create --offer --name <name> --purpose <one sentence> [--on <saved Karas server>] [--template <id>] [--agent <agent>] [--model <id>] [--effort <level>] [--watches <text>] [--does <text>] [--reports <text>] [--worktree <selector>]... [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'name',
-      'offer',
-      'on',
-      'purpose',
-      'template',
-      'agent',
-      'model',
-      'effort',
-      'watches',
-      'does',
-      'reports',
-      'worktree'
-    ],
-    repeatableFlags: ['worktree'],
-    booleanFlags: ['offer'],
-    notes: [
-      "Run it from a bot's chat when your owner asks for a new bot, or work fits no bot `karas bot list` shows. Nothing is created until they press Create bot (or Edit it first).",
-      '--on names the saved Karas server where the bot would live. Omit it to propose a bot on this chat’s computer. --environment still selects the runtime receiving the command. A remote offer requires remote creation support to accept and cannot include --worktree.',
-      '--purpose becomes the first line of its SOUL.md, written before its first turn; it starts by reading and reporting only. --template takes a built-in template id (pr-review, release, support…; a wrong id lists them all) and fills --name, --purpose, --watches, --does and --reports when you leave them out.',
-      "--worktree takes id:<id> or name:<workspace name>, as `karas worktree ps` shows them; the new bot's first turn takes each over. Repeat it for several.",
-      '--agent: the agent the new bot runs on (claude, codex…; a wrong id lists them all). Your owner sees it on the card and can change it. Default: the agent you run on.',
-      '--model and --effort propose a model id and reasoning effort for that agent.'
-    ]
-  },
+  ...BOT_HOME_SPECS,
   {
     path: ['bot', 'list'],
     summary: 'List the bots you can reach, what each is for, and the address that reaches it',
@@ -58,10 +28,20 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['bot', 'set'],
     summary: 'Set the model or reasoning effort an existing bot uses',
-    usage: 'karas bot set --bot <name> [--model <id>] [--effort <level>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'model', 'effort'],
+    usage:
+      'karas bot set --bot <name> [--model <id>] [--effort <level>] [--confirm-close --expected-generation <number>] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'bot',
+      'model',
+      'effort',
+      'confirm-close',
+      'expected-generation'
+    ],
+    booleanFlags: ['confirm-close'],
     notes: [
       'Pass --model, --effort or both. A choice you leave out keeps its current value.',
+      'To change a terminal bot, review any active work, then confirm with the generation returned by the host and approve in Karas.',
       'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
     ]
   },

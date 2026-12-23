@@ -1,5 +1,13 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
-import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import {
+  applyBotUpdates,
+  botHomeConfigChanged,
+  type BotUpdateParams
+} from '../../../../shared/rpc-contract/bots-params'
+import { requireBotOwner } from './bot-owner-confirmation'
+import { changeBotHome } from '../../../bots/bot-home-guard'
+import { replaceBotHome } from '../../../bots/bot-home-surface'
+import { wakeBotHomeInbox } from '../../../bots/bot-home-inbox'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -26,6 +34,12 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
+  if (u.surface !== undefined || params.confirmClose !== undefined) {
+    if (isTeammate) {
+      throw new InvalidArgumentError('Only the owner can change the bot surface.')
+    }
+    requireBotOwner('bots.update', params, context)
+  }
   if (u.slackMirror !== undefined) {
     const refusal = 'Only the owner can change what posts to Slack'
     ownerOnly(context, refusal)
@@ -76,13 +90,51 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const bot = await context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
-    projectChanged =
-      params.updates.projectId !== undefined && current.projectId !== normalized.projectId
-    return normalized
-  })
+  const save = (generation?: number) =>
+    context.runtime.bots.update(
+      params.botId,
+      (current) => {
+        prior.setup = {
+          agent: current.agent,
+          ...(current.launch ? { launch: current.launch } : {})
+        }
+        const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+        projectChanged =
+          params.updates.projectId !== undefined && current.projectId !== normalized.projectId
+        return normalized
+      },
+      generation
+    )
+  const changesLaunch =
+    u.surface !== undefined ||
+    u.agent !== undefined ||
+    u.launch !== undefined ||
+    u.permissionMode !== undefined
+  const bot = changesLaunch
+    ? await changeBotHome(params.botId, async () => {
+        const current = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+        if (!current) {
+          throw new InvalidArgumentError('bot_not_found')
+        }
+        const generation = current.generation ?? 0
+        if (params.expectedGeneration !== undefined && params.expectedGeneration !== generation) {
+          throw new InvalidArgumentError('conflict')
+        }
+        if (current.surface === 'tui' || u.surface === 'tui') {
+          const next = applyBotUpdates(current, u)
+          if (botHomeConfigChanged(current, next)) {
+            if (!params.confirmClose || params.expectedGeneration === undefined) {
+              throw new InvalidArgumentError('close_required')
+            }
+            return replaceBotHome(context.runtime, current, () => save(generation))
+          }
+        }
+        return save(generation)
+      })
+    : await save()
+  if ((changesLaunch && params.confirmClose) || (bot.surface === 'tui' && u.paused === false)) {
+    wakeBotHomeInbox(context.runtime, bot.id)
+  }
   const launchChanged =
     params.updates.launch !== undefined &&
     prior.setup !== null &&
@@ -92,10 +144,10 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
           ...(bot.launch ? { launch: bot.launch } : {})
         })
       : bot.launch !== undefined)
-  if (launchChanged && prior.setup) {
+  if (bot.surface !== 'tui' && launchChanged && prior.setup) {
     await syncBotLaunchOptions(context.runtime, bot.id, bot.agent, prior.setup)
   }
-  if (params.updates.permissionMode !== undefined) {
+  if (bot.surface !== 'tui' && params.updates.permissionMode !== undefined) {
     await syncBotHomePermission(context.runtime, bot.id)
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {

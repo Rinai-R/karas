@@ -5,6 +5,7 @@
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { botHomeMailbox } from '../../../../../bots/bot-home-mail'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botRequestRecord } from './bot-request-record'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
@@ -274,17 +275,21 @@ function ownedRunMailboxes(db: OrchestrationDb, onlyTo: string): Set<string> {
   )
 }
 
-/** Requests a bot will never answer: it was paused or deleted, or its Chat replaced or deleted. */
+/** Requests a bot will never answer: it was paused or deleted, its Chat was replaced or deleted, or it
+ *  moved to a terminal, which reads only the mail that moved with it. */
 export async function dropUnreadBotRequests(
   runtime: OrcaRuntimeService,
   botId: string,
-  why: 'paused' | 'deleted' | 'new-chat' | 'chat-deleted',
+  why: 'paused' | 'deleted' | 'new-chat' | 'chat-deleted' | 'moved-to-terminal',
   /** Only those mailed to this conversation (the Chat a new one replaced, or a deleted chat). */
   onlyTo?: string
 ): Promise<void> {
   try {
     const db = runtime.getOrchestrationDb()
-    const matchesTarget = (message: MessageRow) => !onlyTo || message.to_handle.endsWith(onlyTo)
+    const matchesTarget = (message: MessageRow) =>
+      why === 'moved-to-terminal'
+        ? message.to_handle !== botHomeMailbox(botId)
+        : !onlyTo || message.to_handle.endsWith(onlyTo)
     const unread = db.listUnreadBotRequests(botId).filter(({ message }) => matchesTarget(message))
     // A question is dropped as a take: the reconciler tells its asker, and retries an asker it
     // can't verify yet. One being handed to the chat now is taken unread; a handover that still

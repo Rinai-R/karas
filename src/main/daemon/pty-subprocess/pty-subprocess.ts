@@ -5,7 +5,7 @@ import { normalizePtySize } from '../protocol/daemon-pty-size'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { createDaemonPtyEnvironment } from './spawn-environment'
 import { openProgramSession } from '../program-resume/session'
-import { programLaunch } from '../program-resume/launch'
+import { terminalProgramLaunch } from '../../bots/bot-home-resume'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
 import { spawnNativeDaemonPty, type SpawnedDaemonPty } from './native-pty-spawn'
 import {
@@ -86,7 +86,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
     }
 
     const program = await openProgramSession(opts.sessionId, env)
-    const resume = await programLaunch(
+    const { resume, direct } = await terminalProgramLaunch(
       program,
       launch.shellPath,
       env,
@@ -116,7 +116,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         try {
           spawned = await start(true)
         } catch (error) {
-          if (opts.cancelSignal?.aborted || opts.isCanceled?.()) {
+          if (direct || opts.cancelSignal?.aborted || opts.isCanceled?.()) {
             throw error
           }
           program.shellReturned()

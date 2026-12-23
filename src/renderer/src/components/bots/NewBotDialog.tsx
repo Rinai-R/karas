@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 // Its copy is fixed: a bot from someone else's link is made here, on the security surface.
-import React, { useId, useRef, useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -17,14 +17,15 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import { NewBotNameField } from './NewBotNameField'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useHostBots } from '@/lib/bot-catalog'
 import { handleScreenFormSubmitKey } from '@/lib/keyboard/screen-submit-shortcut'
-import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../shared/bot-types'
+import type { Bot } from '../../../../shared/bot-types'
 import { botCreateErrorMessage } from './bot-presentation'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
+import { BotSurfacePicker, useBotTerminalRestriction } from './BotSurfacePicker'
 import { NewBotDialogFooter, NewBotTopBand } from './NewBotDialogFooter'
 import { BotImportNudge } from './BotImportNudge'
 import { openCreatedBot } from './bot-create-open'
@@ -45,7 +46,7 @@ import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
-import { BARE_HEADING_CLASS, FIELD_ERROR, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
+import { keyboardNavMarkerHandlers } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { pictureTintFor } from './avatar-picture-tint'
 import {
@@ -93,7 +94,6 @@ export function NewBotDialog({
   offerAcceptance
 }: NewBotDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const nameErrorId = useId()
   const nameRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
   // A link's name is only suggested until the owner types one: free on the picked computer.
@@ -113,6 +113,13 @@ export function NewBotDialog({
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
   const agentSetup = useBotAgentSetup(menu, hostId, initialSetup, fromShare && 'ask', runnable)
+  const [surface, setSurface] = useState<NonNullable<Bot['surface']>>(proposal?.surface ?? 'chat')
+  const restriction = useBotTerminalRestriction(
+    agentSetup.setup.agent,
+    hostId,
+    offerAcceptance?.sourceHostId
+  )
+  const surfaceBlocked = surface === 'tui' && restriction !== null
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
@@ -127,7 +134,6 @@ export function NewBotDialog({
   const { intake, face } = useNewBotDialogPicture(picture, creating)
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
-  const nameInvalid = submitted && !trimmedName
   // From Bot templates itself (Blank bot), the row would only lead back to it.
   const fromTemplates = useAppStoreKey(
     'activeModal',
@@ -154,6 +160,7 @@ export function NewBotDialog({
       setupDirty:
         picture.dirty ||
         agentSetup.dirty ||
+        surface !== (proposal?.surface ?? 'chat') ||
         projectField.dirty ||
         Boolean(hostChoice.dirty) ||
         intake.reading,
@@ -170,6 +177,7 @@ export function NewBotDialog({
     projectField.reset()
     setDraft(draftOf(proposal, initialPurpose))
     agentSetup.reset()
+    setSurface(proposal?.surface ?? 'chat')
     picture.reset()
     intake.dismiss()
     face.reset()
@@ -195,7 +203,7 @@ export function NewBotDialog({
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault()
-    if (createInFlight.current || hostChoice.busy) {
+    if (createInFlight.current || hostChoice.busy || surfaceBlocked) {
       return
     }
     if (!trimmedName || purposeTooLong || blocked || !menu.choices.length || intake.reading) {
@@ -215,7 +223,7 @@ export function NewBotDialog({
           createNewBotFromShare(
             fromShare,
             hostId,
-            { name: trimmedName, setup, intent, projectId: projectField.projectId },
+            { name: trimmedName, setup, intent, surface, projectId: projectField.projectId },
             picture
           )
         )
@@ -234,6 +242,7 @@ export function NewBotDialog({
                 )
               : { name: trimmedName }),
             ...agentSetup.setup,
+            surface,
             launch: agentSetup.setup.launch,
             avatar: picture.avatar,
             avatarColor: picture.avatarColor,
@@ -321,27 +330,12 @@ export function NewBotDialog({
             ) : null}
             <div className="space-y-3 pt-1">
               <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
-                <ImeInput
-                  ref={nameRef}
-                  className={cn(
-                    BARE_HEADING_CLASS,
-                    'aria-invalid:px-2 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:outline-destructive'
-                  )}
-                  aria-label={t('bots.new.name', 'Name')}
-                  aria-invalid={nameInvalid || undefined}
-                  aria-describedby={nameInvalid ? nameErrorId : undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={name}
-                  maxLength={BOT_NAME_MAX_LENGTH}
-                  placeholder={t('bots.new.name', 'Name')}
-                  onChange={(event) => setName(event.target.value)}
+                <NewBotNameField
+                  nameRef={nameRef}
+                  name={name}
+                  submitted={submitted}
+                  setName={setName}
                 />
-                {nameInvalid ? (
-                  <p id={nameErrorId} role="alert" className={FIELD_ERROR}>
-                    {t('bots.new.validation.addName', 'Add a name')}
-                  </p>
-                ) : null}
               </NewBotPictureButton>
               {fromShare ? null : (
                 <NewBotPurposeField
@@ -370,6 +364,12 @@ export function NewBotDialog({
                   ? { by: agentAskedBy, agent: initialSetup.agent, on: agentSetup.initial }
                   : undefined
               }
+            />
+            <BotSurfacePicker
+              value={surface}
+              onChange={setSurface}
+              restriction={restriction}
+              disabled={creating}
             />
             <BotProjectPicker
               hostId={hostId}
@@ -404,7 +404,7 @@ export function NewBotDialog({
             shareSource={fromShare}
             onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
             creating={creating}
-            hostBusy={hostChoice.busy}
+            hostBusy={hostChoice.busy || surfaceBlocked}
           />
         </form>
       </DialogContent>

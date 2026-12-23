@@ -7,6 +7,8 @@ import type {
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { ORCHESTRATION_LEGACY_RUN_ID } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
 import type { ReplyParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { botHomeMailbox } from '../../../../../bots/bot-home-mail'
+import { verifiedTerminalCaller } from '../../../../../bots/bot-terminal-caller'
 import { resolveRunScope } from '../runs/run-scope'
 import type { OrchestrationAccessRuleInput } from '../access/orchestration-method-access'
 import { helperQuestionAnswerer } from './helper-question-answerer'
@@ -89,6 +91,16 @@ export function replyAccess({
       : undefined
   if (answerer) {
     return { kind: 'helper', original, question, answerer }
+  }
+  // A question moved out of a closed Chat is its Bot's to answer from the terminal that read it, though
+  // the Run still names the Chat.
+  const homeBot = verifiedTerminalCaller(runtime, ctx.orchestrationCompatibilityEvidence)?.botId
+  const movedRun =
+    homeBot && original.to_handle === botHomeMailbox(homeBot)
+      ? db.getRun(question.run_id)
+      : undefined
+  if (movedRun && (params.run === undefined || params.run === movedRun.id)) {
+    return { kind: 'run', original, question, run: movedRun }
   }
   const run = resolveRunScope(runtime, {
     runId: params.run ?? question.run_id,

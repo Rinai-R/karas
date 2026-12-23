@@ -94,7 +94,7 @@ export function MobileBotCardHostProvider({
     }),
     [client, pairedHostId, executionHost, server, hostTitle, chatOpener, openMobileAutomations, t]
   )
-  const bots = useHostBotsEntry(editing ? host.hostKey : null)?.bots
+  const listing = useHostBotsEntry(editing ? host.hostKey : null)
   const hostId = host.executionHost ?? LOCAL_EXECUTION_HOST_ID
   return (
     <MobileBotCardHostContext.Provider value={host}>
@@ -108,10 +108,11 @@ export function MobileBotCardHostProvider({
               id: hostId,
               hostId,
               label: host.hostLabel,
+              botTui: listing?.botTui,
               ...(editing.templatePackages ? { templatePackages: true } : {})
             }
           ]}
-          botsOn={() => bots ?? []}
+          botsOn={() => listing?.bots ?? []}
           clientFor={() => host.client}
           pairedClientFor={() => host.client}
           seed={editing}

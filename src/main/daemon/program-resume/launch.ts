@@ -34,7 +34,8 @@ export async function programLaunch(
   session: ProgramSession,
   shell: string,
   env: Record<string, string>,
-  explicit: boolean
+  explicit: boolean,
+  direct = false
 ) {
   if (!session.saved) {
     return null
@@ -56,7 +57,7 @@ export async function programLaunch(
     return { failed: true as const }
   }
   const args = argv.slice(1)
-  return process.platform === 'win32'
+  return direct || process.platform === 'win32'
     ? { failed: false as const, shellPath: command, shellArgs: args, cwd }
     : {
         failed: false as const,

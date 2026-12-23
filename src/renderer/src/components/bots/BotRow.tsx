@@ -38,6 +38,7 @@ import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems, BotRowWindowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from './bot-home-reveal'
+import { botHomeUnread } from './bot-terminal-status'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { usageLimitStopBadgeTip } from './BotUsageLimitMark'
 import { BotUpNextCount } from './BotUpNextCount'
@@ -87,7 +88,7 @@ export function BotRow({
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
-  const isUnread = home.isUnread && !offline
+  const isUnread = botHomeUnread(bot, home.isUnread) && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
   const shareLine = useBotShareLine(bot)
@@ -110,7 +111,7 @@ export function BotRow({
     if (event.detail > 1 || event.repeat) {
       return
     }
-    if (windowMarkerKey) {
+    if (windowMarkerKey && bot.surface !== 'tui') {
       void focusWindowByKey(windowMarkerKey).catch((error: unknown) => {
         console.warn('[ownership] Focus bot window failed:', error)
       })
@@ -256,7 +257,7 @@ export function openBotFromSidebar(bot: Bot, onOpened?: () => void): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
-  if (routeWorkspaceSelectionToOwner(home, bot.hostId)) {
+  if (bot.surface !== 'tui' && routeWorkspaceSelectionToOwner(home, bot.hostId)) {
     return false
   }
   const active = useAppStore.getState().activeWorktreeId

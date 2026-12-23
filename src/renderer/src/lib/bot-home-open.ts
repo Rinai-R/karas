@@ -16,7 +16,10 @@ import {
   activateStructuredAgentSessionById,
   activateStructuredAgentSessionTabOnOwner
 } from './agent-session/structured-agent-session-tab-activation'
-import { readHostBots } from './bot-catalog-snapshot'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { readBotTuiSupport, readHostBots } from './bot-catalog-snapshot'
+import { currentBotHomeTarget, resolveBotHomeTarget, revealBotTerminal } from './bot-home-target'
 import { refreshBotHost } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, type BotRef } from './bot-hosts'
 import {
@@ -34,7 +37,8 @@ import {
 import {
   isBotHomeTabOwnedLocally,
   isFromOwnerRouting,
-  routeBotHomeTabToOwner
+  routeBotHomeTabToOwner,
+  routeBotOpen
 } from './workspace/ownership/route-bot-open'
 
 /** Keeps the bot's Chat, its Home tab, or creates one if it has none that still fits. */
@@ -55,7 +59,7 @@ export const openBotHome = (bot: Bot): boolean =>
     executionHostId: bot.hostId,
     // Bots are not rows of the workspace list, so there is nothing there to reveal.
     revealInSidebar: false,
-    // Its surface is this account's Home chat, which BotHomeChat opens on the page: never a seeded terminal.
+    // The host provides Home. Never seed a second terminal.
     providesInitialSurface: true,
     ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
   }) !== false
@@ -100,6 +104,9 @@ export async function openBotWorkspace(
   cancelPendingChatOpen()
   if (options?.current?.() === false) {
     return false
+  }
+  if ((bot.surface ?? 'chat') !== 'chat') {
+    return openBotHomeTab(bot, options)
   }
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   // Route popped-out bots via workspace selection so the owning window keeps its active chat instead of forcing Home.
@@ -151,6 +158,15 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     )
   }
   cancelPendingBotThreadOpen()
+  if (options?.current?.() === false) {
+    return false
+  }
+  const shared = sharedBotHostOf(bot.hostId) !== null || Boolean(bot.shareViewer)
+  const chat = (bot.surface ?? 'chat') === 'chat'
+  if (!chat && (shared || bot.surface !== 'tui')) {
+    return false
+  }
+  const resolveHome = !shared && (!chat || readBotTuiSupport(bot.hostId) === true)
   const readChatSessionId = (): Promise<string | null> =>
     openBotChat(bot, options?.rpc).catch((error: unknown) => {
       if (options?.rpc) {
@@ -159,7 +175,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       console.error('Failed to open the bot chat:', error)
       return null
     })
-  if (!isBotHomeTabOwnedLocally(bot)) {
+  if (!resolveHome && !isBotHomeTabOwnedLocally(bot)) {
     const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
       draft: options?.draft
     })
@@ -182,12 +198,16 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     }
     return opened
   }
-  const shared = sharedBotHostOf(bot.hostId) !== null
   // Switch to the bot's page and known Home tab right away when its home is already in the catalog,
   // so a slow or offline paired host never stalls the click or flashes a stale thread tab.
   let homeOpened = false
   let activatedSessionId: string | null = null
-  if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
+  if (
+    chat &&
+    callerCurrent() &&
+    isBotHomeTabOwnedLocally(bot) &&
+    useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)
+  ) {
     homeOpened = openHomeNow()
     const knownSessionId = bot.chatSessionId
     if (
@@ -207,7 +227,28 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
-    const chatSessionId = await readChatSessionId()
+    const target = resolveHome ? await resolveBotHomeTarget(bot, options?.rpc) : null
+    if (resolveHome && !target) {
+      return false
+    }
+    if (target) {
+      if (!stillWanted() || !currentBotHomeTarget(bot, target)) {
+        return false
+      }
+      void refreshBotHost(bot.hostId)
+      if (target.surface === 'tui') {
+        const show = (): boolean => {
+          const opened = homeOpened || openHomeNow()
+          pickFence.resetBaseline()
+          return opened
+        }
+        return await revealBotTerminal(bot, target, show, stillWanted, options)
+      }
+      if (routeBotOpen(bot, { kind: 'chat', sessionId: target.sessionId, draft: options?.draft })) {
+        return true
+      }
+    }
+    const chatSessionId = target ? target.sessionId : await readChatSessionId()
     pickFence.setSessionId(chatSessionId)
     if (!stillWanted(chatSessionId)) {
       return false
@@ -259,6 +300,19 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       }
     }
     return true
+  } catch (error) {
+    if (options?.rpc || !resolveHome) {
+      throw error
+    }
+    if (callerCurrent() && !intent.moved()) {
+      toast.error(
+        translate(
+          'bots.surface.failed',
+          'Could not open Home. Check the host connection and permissions, then try again.'
+        )
+      )
+    }
+    return false
   } finally {
     pickFence.stop()
     intent.stop()

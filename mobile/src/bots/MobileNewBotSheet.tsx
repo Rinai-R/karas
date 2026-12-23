@@ -7,26 +7,25 @@ import { TextField } from '../components/composer-input/TextField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../src/shared/bot-avatar'
-import {
-  BOT_PURPOSE_MAX_LENGTH,
-  proposalCreateParams,
-  type BotProposal
-} from '../../../src/shared/bots/bot-proposal'
-import { botTemplate } from '../../../src/shared/bots/bot-templates'
-import { botTemplateWord } from '../../../src/shared/bots/bot-template-text'
+import { BOT_PURPOSE_MAX_LENGTH, type BotProposal } from '../../../src/shared/bots/bot-proposal'
 import { MobileBotTemplatesSheet } from './MobileBotTemplatesSheet'
 import { MobileBotImportSheet, type BotImportFrom } from './MobileBotImportSheet'
 import { MobileBotShareReceiveSheet } from './sharing/MobileBotShareReceiveSheet'
 import { useBotImportSources } from './bot-import-host-reads'
 import { botImportNudge } from '../../../src/shared/bots/bot-import'
-import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../src/shared/bot-types'
-import { botCreate } from './bot-sheet-operations'
+import {
+  BOT_NAME_MAX_LENGTH,
+  supportsBotTui,
+  type BotAgent,
+  type BotSurface
+} from '../../../src/shared/bot-types'
+import { MobileBotSurfacePicker } from './MobileBotSurfacePicker'
+import { useCreateMobileBot } from './use-create-mobile-bot'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import type { NewBotComputer } from './new-bot-computers'
@@ -42,7 +41,6 @@ import {
   NewBotPicture,
   NewBotImportUpdateNotice,
   NewBotPurposeUpdateNotice,
-  isOlderHostPurposeRefusal,
   NewBotRunsOnRow,
   useNewBotAgentChoices,
   useOtherOrcaAccount
@@ -95,15 +93,13 @@ function NewBotForm(props: NewBotSheetProps) {
   const [computerId, setComputerId] = useState(props.computerId)
   // The owner's own pick; until then the seed's agent (`keptAgent`).
   const [picked, setPicked] = useState<BotAgent | undefined>()
+  const [surface, setSurface] = useState<BotSurface>(seed?.proposal.surface ?? 'chat')
   const [avatar, setAvatar] = useState(() =>
     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
       ? mascotAvatar(seed.proposal.mascot)
       : randomMascotAvatar(null)
   )
-  const [creating, setCreating] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
-  const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
+  const { creating, error, setError, purposeRefusedBy, submit } = useCreateMobileBot()
   // From a template: its purpose seeds the bot's SOUL.md.
   const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
     seed ? { value: seed.proposal, origin: seed.origin } : null
@@ -142,9 +138,14 @@ function NewBotForm(props: NewBotSheetProps) {
   // Runs on shows when there is another computer to pick, and, locked, for a seed's pinned one.
   const choosesComputer = props.computers.length > 1 || seed !== undefined || !listed
   const trimmed = name.trim()
-  const template = botTemplate(proposal?.value.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
-  const agentsReady = client !== null && choices !== null && choices.length > 0
+  const canUseTerminal = computer?.botTui === true && supportsBotTui(agent)
+  const agentsReady =
+    client !== null &&
+    choices !== null &&
+    choices.length > 0 &&
+    (surface === 'chat' || canUseTerminal)
+  const selectedSurface = computer?.botTui ? surface : undefined
   const ready = trimmed.length > 0 && agentsReady
 
   // An import names its bot on its own page.
@@ -152,50 +153,26 @@ function NewBotForm(props: NewBotSheetProps) {
     if (!(imported ? agentsReady : ready) || creating || !client || !computer) {
       return
     }
-    setCreating(true)
-    setError(null)
-    setPurposeRefusedBy(null)
-    // A typed purpose seeds SOUL.md as a template's does.
-    const made = proposal?.value ?? { name: trimmed, purpose: purpose.trim() }
-    try {
-      const { bot } = botCreate.interpret(
-        await botCreate.request(
-          client,
-          imported
-            ? { name: imported.name, agent, avatar, importFrom: imported.importFrom }
-            : {
-                // A workspace with no note or branch words seeds no purpose: a plain bot, as on the desktop.
-                ...(made.purpose.trim()
-                  ? proposalCreateParams({ ...made, name: trimmed }, agent, {
-                      templatePackages: computer?.templatePackages === true,
-                      templateNameShown: template
-                        ? botTemplateWord(template, 'name', t)
-                        : undefined,
-                      ...(seed?.fromOffer ? { fromOffer: seed.fromOffer } : {})
-                    })
-                  : { name: trimmed, agent }),
-                avatar,
-                ...(seed?.takingOver ? { takingOver: true as const } : {})
-              }
-        )
-      )
+    const bot = await submit(
+      client,
+      computer,
+      {
+        name: trimmed,
+        purpose,
+        avatar,
+        agent,
+        surface: selectedSurface,
+        proposal: proposal?.value,
+        seed
+      },
+      imported
+    )
+    if (bot) {
       setName('')
       setPurpose('')
       setProposal(null)
       setAvatar(randomMascotAvatar(null))
-      triggerSuccess()
       props.onCreated(bot, computer)
-    } catch (error) {
-      triggerError()
-      if (isOlderHostPurposeRefusal(error, made.purpose)) {
-        setPurposeRefusedBy(computer.id)
-        return
-      }
-      setError(
-        error instanceof Error ? error.message : t('bots.new.failed', 'Couldn’t create the bot')
-      )
-    } finally {
-      setCreating(false)
     }
   }
 
@@ -225,6 +202,14 @@ function NewBotForm(props: NewBotSheetProps) {
       agent={choices?.length === 0 ? null : agent}
       loading={client !== null && choices === null}
       onPick={() => pick('agent')}
+    />,
+    <MobileBotSurfacePicker
+      key="surface"
+      agent={agent}
+      supported={computer?.botTui === true}
+      selected={surface}
+      disabled={creating || !choices?.length}
+      onSelect={setSurface}
     />
   ]
   const note = newBotComputerNote(t, {
@@ -251,6 +236,9 @@ function NewBotForm(props: NewBotSheetProps) {
             return
           }
           setProposal({ value: pick.proposal, origin: pick.origin })
+          if (pick.proposal.surface) {
+            setSurface(pick.proposal.surface)
+          }
           setName(pick.proposal.name)
           if (pick.proposal.mascot) {
             setAvatar(mascotAvatar(pick.proposal.mascot))
@@ -303,6 +291,7 @@ function NewBotForm(props: NewBotSheetProps) {
           client={client}
           bots={computer ? props.botsOn(computer.id) : []}
           agent={agent}
+          surface={selectedSurface}
           pickerRows={pickerRows}
           pickerNote={pickerNote}
           ready={agentsReady}

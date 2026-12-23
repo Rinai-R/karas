@@ -48,6 +48,9 @@ export type PluginTriggerHostOptions = {
   now?: () => number
 }
 
+/** The Item is durable, but its inbox write must resume under the same batch uid. */
+export class TriggerInboxWriteError extends Error {}
+
 export class PluginTriggerHost extends TriggerGuards {
   private draining?: Promise<void>
   private drainRequested = false
@@ -255,7 +258,10 @@ export class PluginTriggerHost extends TriggerGuards {
           )
         }
       } catch (error) {
-        if (!this.closed) {
+        if (error instanceof TriggerInboxWriteError && !this.closed) {
+          // Keep the leased batch intact. The next claim rechecks its guards and binding.
+          this.schedule(await this.journal.call('nextDue'))
+        } else if (!this.closed) {
           await this.journal.call('finish', id, batch.uid, 'failed', errorMessage(error))
         }
         if (only !== undefined) {
