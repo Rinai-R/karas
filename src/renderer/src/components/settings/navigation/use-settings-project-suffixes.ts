@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { getSettingsProjectNameSuffixes } from './settings-checkout-list'
 import {
   selectSettingsCheckoutHostLabel,
@@ -25,7 +25,15 @@ export function useSettingsProjectSuffixes(
       return setup ? [{ id, title, setup }] : []
     })
   }, [repoSections])
-  const sameNameHosts = useAppStore(
+  const sameNameHosts = useAppStoreFields(
+    [
+      'settings',
+      'runtimeEnvironments',
+      'runtimeStatusByEnvironmentId',
+      'sshTargetLabels',
+      'removedSshTargetLabels',
+      'sshStateByEnvironment'
+    ],
     useShallow((state) =>
       sameNameProjects.map(({ setup }) => selectSettingsCheckoutHostLabel(state, setup, t))
     )

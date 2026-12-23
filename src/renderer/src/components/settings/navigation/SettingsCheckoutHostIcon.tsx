@@ -3,9 +3,11 @@ import type { ProjectHostSetup } from '../../../../../shared/project/project-typ
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GitHubRepositoryIdentity } from '../../../../../shared/github/repositories/repository-identity'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import type { AppState } from '@/store/types'
 import type { Translate } from '@/i18n/use-translate'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  selectExecutionHostDisplayLabel,
+  type ExecutionHostLabelState
+} from '@/runtime/hosts/display/execution-host-display-label'
 import type { SettingsProject } from './settings-project-list'
 import { getSettingsCheckoutHostId } from './settings-checkout-list'
 
@@ -20,7 +22,7 @@ export function SettingsCheckoutHostIcon({
 }
 
 export function selectSettingsCheckoutHostLabel(
-  state: AppState,
+  state: ExecutionHostLabelState,
   setup: ProjectHostSetup,
   t: Translate
 ): string {

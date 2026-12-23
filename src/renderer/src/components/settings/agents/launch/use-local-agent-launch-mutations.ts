@@ -18,6 +18,33 @@ import {
 
 const LOCAL_TARGET = { kind: 'local' } as const
 
+/** Resets each selected agent to the shared default, rereading the selection before every write. */
+async function resetPermissionOverrides(
+  readSelected: () => Promise<ReturnType<SelectPermissionOverrides>>,
+  failed: (agent: TuiAgent | undefined) => (error: unknown) => void
+): Promise<void> {
+  let agent: TuiAgent | undefined
+  let attempted = false
+  try {
+    for (agent of await readSelected()) {
+      if ((await readSelected()).includes(agent)) {
+        attempted = true
+        await callRuntimeRpc(LOCAL_TARGET, 'settings.mutateAgentLaunch', {
+          type: 'permission',
+          agent,
+          choice: 'default'
+        })
+      }
+    }
+  } catch (error) {
+    failed(agent)(error)
+  } finally {
+    if (attempted) {
+      await useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
+    }
+  }
+}
+
 /** Serialized writes of this computer's agent launch settings, with the kept-override notice. */
 export function useLocalAgentLaunchMutations(settings: GlobalSettings): {
   mutate: (mutation: AgentLaunchSettingsMutation) => Promise<void>
@@ -72,28 +99,12 @@ export function useLocalAgentLaunchMutations(settings: GlobalSettings): {
       await write(agent, compute)
     })
   const follow = (select: SelectPermissionOverrides) =>
-    enqueue(async () => {
-      let agent: TuiAgent | undefined
-      let attempted = false
-      try {
-        for (agent of select(permissions(await window.api.settings.get()))) {
-          if (select(permissions(await window.api.settings.get())).includes(agent)) {
-            attempted = true
-            await callRuntimeRpc(LOCAL_TARGET, 'settings.mutateAgentLaunch', {
-              type: 'permission',
-              agent,
-              choice: 'default'
-            })
-          }
-        }
-      } catch (error) {
-        failed(agent)(error)
-      } finally {
-        if (attempted) {
-          await useAppStore.getState().fetchSettings({ deferOwnerWorktreeVisibilityDefaults: true })
-        }
-      }
-    })
+    enqueue(() =>
+      resetPermissionOverrides(
+        async () => select(permissions(await window.api.settings.get())),
+        failed
+      )
+    )
   const mutate = (mutation: AgentLaunchSettingsMutation): Promise<void> =>
     enqueue(async () => {
       const before = permissions()

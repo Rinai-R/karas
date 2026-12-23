@@ -22,7 +22,7 @@ type TypographyRowProps = {
 
 export function FontPickerRow({
   entry,
-  label = entry.title,
+  label,
   forceVisible,
   description,
   value,
@@ -49,7 +49,7 @@ export function FontPickerRow({
   return (
     <SearchableSetting id={entry.targetSectionId} {...entry} forceVisible={forceVisible}>
       <SettingsRow
-        label={label}
+        label={label ?? entry.title}
         description={description}
         control={
           <div className="-me-3 flex flex-wrap items-center justify-end gap-2">
@@ -57,7 +57,7 @@ export function FontPickerRow({
             <SettingsDisabledControlTooltip reason={disabledReason}>
               <FontAutocomplete
                 value={value}
-                ariaLabel={label}
+                ariaLabel={label ?? entry.title}
                 suggestions={source.suggestions}
                 placeholder={defaultLabel ?? fallbackValue}
                 defaultOptionLabel={defaultLabel}
@@ -78,7 +78,7 @@ export function FontPickerRow({
 
 export function TypographySelectRow({
   entry,
-  label = entry.title,
+  label,
   forceVisible,
   value,
   choices,
@@ -93,7 +93,7 @@ export function TypographySelectRow({
   return (
     <SearchableSetting id={entry.targetSectionId} {...entry} forceVisible={forceVisible}>
       <SettingsRow
-        label={label}
+        label={label ?? entry.title}
         control={
           <SettingsDisabledControlTooltip reason={disabledReason}>
             <Select
@@ -106,7 +106,7 @@ export function TypographySelectRow({
                 }
               }}
             >
-              <SelectTrigger size="sm" surface="inline" aria-label={label}>
+              <SelectTrigger size="sm" surface="inline" aria-label={label ?? entry.title}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -126,7 +126,7 @@ export function TypographySelectRow({
 
 export function LigaturesRow({
   entry,
-  label = entry.title,
+  label,
   forceVisible,
   value,
   onChange
@@ -138,10 +138,10 @@ export function LigaturesRow({
   return (
     <SearchableSetting id={entry.targetSectionId} {...entry} forceVisible={forceVisible}>
       <SettingsRow
-        label={label}
+        label={label ?? entry.title}
         control={
           <SettingsSegmentedControl
-            ariaLabel={label}
+            ariaLabel={label ?? entry.title}
             value={value}
             onChange={onChange}
             options={[

@@ -35,13 +35,11 @@ export function useTerminalInsertQuestion() {
   const confirm = useConfirmationDialog()
   const openRef = useRef(false)
   return useMemo(() => {
-    const ask = async (options: ConfirmationDialogOptions): Promise<boolean> => {
+    const ask = (options: ConfirmationDialogOptions): Promise<boolean> => {
       openRef.current = true
-      try {
-        return await confirm(options)
-      } finally {
+      return confirm(options).finally(() => {
         openRef.current = false
-      }
+      })
     }
     return {
       isOpen: () => openRef.current,

@@ -4,8 +4,7 @@ import {
   isWorktreeCardStyleInSettings,
   selectDrawsNewWorktreeCards
 } from '@/store/appearance/worktree-card-style'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -64,7 +63,10 @@ export function AppearanceAdvancedSettings({
   const tilingWindowModeEntry =
     platform === 'linux' && !isWebClient ? getTilingWindowModeEntry(t) : undefined
   // The new card style ignores the layout, and switching it would reset the user's card picks.
-  const drawsNewWorktreeCards = useAppStore(selectDrawsNewWorktreeCards)
+  const drawsNewWorktreeCards = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawsNewWorktreeCards
+  )
   const workspaceCardLayoutEntry = drawsNewWorktreeCards ? undefined : getWorkspaceCardLayoutEntry()
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
