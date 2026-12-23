@@ -95,7 +95,7 @@ export type ProgramHandover = {
 }
 
 export function adoptProgramSession(state: ProgramHandover) {
-  if (!/^[A-Za-z0-9_-]{43}$/.test(state.token) || typeof state.key !== 'string') {
+  if (!/^(?:P7577_)?[A-Za-z0-9_-]{43}$/.test(state.token) || typeof state.key !== 'string') {
     throw new Error('Invalid program handover')
   }
   return trackProgram(state.key, state.token, state.active, state.scanner)
@@ -154,6 +154,12 @@ function trackProgram(
   return {
     saved,
     handover: (): ProgramHandover => ({ key, token, active, scanner: scanner.checkpoint() }),
+    drain(emit: (tail: string) => void) {
+      const tail = scanner.drain()
+      if (tail) {
+        emit(tail)
+      }
+    },
     feed: (data: string) => scanner.feed(data),
     observeShell(check: () => Promise<boolean>) {
       foreground = check

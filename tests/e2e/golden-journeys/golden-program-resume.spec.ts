@@ -14,7 +14,7 @@ import { cleanupTestRepository } from '../global-teardown'
 const program = `
 const {createHash}=require('node:crypto')
 const token=process.env.OSC7577_TOKEN
-if(!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) process.exit(2)
+if(!token || !/^P7577_[A-Za-z0-9_-]{43}$/.test(token)) process.exit(2)
 const encode=value=>Buffer.from(value).toString('base64')
 function report(payload){
  const body='pid='+process.pid+':time='+Math.floor(Date.now()/1000)+':'+payload

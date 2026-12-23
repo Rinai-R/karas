@@ -117,3 +117,18 @@ it.each(['clear', 'exit', 'operator', 'shell'])(
     expect((await open()).session.saved).toBeNull()
   }
 )
+it('keeps a same-second clear across replay, handover and loss', async () => {
+  const { session, token } = await open()
+  const report = wire(token, ['tool'])
+  session.feed(report + wire(token) + report)
+  expect(session.handover().active).toBeNull()
+  const next = adoptProgramSession(session.handover())
+  session.finish(false)
+  next.feed(report)
+  next.finish(false)
+  expect((await open()).session.saved).toBeNull()
+  const other = adoptProgramSession(session.handover())
+  other.feed(wire(token, ['different']))
+  expect(other.handover().active?.argv).toEqual(['different'])
+  other.finish(true)
+})

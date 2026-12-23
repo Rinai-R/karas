@@ -194,6 +194,7 @@ export function activateLocalPtySession(args: {
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
     const wasTerminationRequested = ptyTerminationMode.has(id)
+    program?.drain((tail) => readiness.acceptData(tail))
     program?.finish(wasTerminationRequested || (exitCode >= 0 && !signal))
     ptyPhysicalExits.get(id)?.markExited()
     // Why: neutralize proc.kill before destroy — node-pty SIGHUPs on socket 'close', which can race here and signal a reaped/recycled pid.

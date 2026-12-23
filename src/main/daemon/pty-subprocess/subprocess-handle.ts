@@ -129,6 +129,7 @@ export function createDaemonPtySubprocessHandle(args: {
     // Exit listeners may re-enter cleanup; retire signal authority before notifying them.
     dead = true
     clearMasterRetiredTimer()
+    program?.drain((tail) => events.acceptData(tail))
     foreground.markDead()
     // Neutralize kill before an async socket-close SIGHUP can target a recycled PID.
     if (process.platform !== 'win32') {

@@ -4,6 +4,9 @@ import { isAbsolute } from 'node:path'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 
 const PREFIX = '\x1b]7577;'
+// Only the public marker may cross a read boundary before redaction.
+const MARKER = 'P7577_'
+const ECHO_LIMIT = MARKER.length
 const MAX_FRAME_BYTES = 4096
 const MAX_CLOCK_SKEW_SECONDS = 300
 // oxlint-disable-next-line no-control-regex -- BEL, CAN, SUB, ESC and C1 ST end or abort an OSC.
@@ -16,7 +19,7 @@ const MESSAGE =
 export type ProgramReport = { pid: number; time: number; argv: string[]; cwd: string }
 
 export function createProgramToken(): string {
-  return randomBytes(32).toString('base64url')
+  return MARKER + randomBytes(32).toString('base64url')
 }
 
 /** Apply the same command constraints to signed reports and records loaded from disk. */
@@ -54,6 +57,7 @@ export class ProgramResumeScanner {
   readonly #token: string
   private readonly onRecord: (record: ProgramReport | null) => void
   private readonly now: () => number
+  private readonly reports = new Set<string>()
   private lastTime = 0
   private pending = ''
   private tokenPrefixLength = 0
@@ -62,6 +66,7 @@ export class ProgramResumeScanner {
 
   checkpoint() {
     return {
+      reports: [...this.reports],
       lastTime: this.lastTime,
       pending: this.pending,
       payload: this.#payload,
@@ -76,6 +81,9 @@ export class ProgramResumeScanner {
     checkpoint?: ReturnType<ProgramResumeScanner['checkpoint']>
   ) {
     if (checkpoint) {
+      for (const mac of checkpoint.reports ?? []) {
+        this.reports.add(mac)
+      }
       this.lastTime = checkpoint.lastTime
       this.pending = checkpoint.pending
       this.#payload = checkpoint.payload
@@ -95,11 +103,15 @@ export class ProgramResumeScanner {
     if (!output) {
       return ''
     }
+    const displayed = Math.min(ECHO_LIMIT, this.tokenPrefixLength)
     if (this.tokenPrefixLength) {
       output = this.#token.slice(0, this.tokenPrefixLength) + output
       this.tokenPrefixLength = 0
     }
     if (output.includes(this.#token)) {
+      if (displayed && output.startsWith(this.#token)) {
+        output = `${output.slice(0, displayed)}[redacted]${output.slice(this.#token.length)}`
+      }
       output = output.replaceAll(this.#token, '[redacted]')
     }
     // Only a suffix shorter than the token can still become an echo on the next read.
@@ -108,11 +120,20 @@ export class ProgramResumeScanner {
     while (start !== -1) {
       if (this.#token.startsWith(output.slice(start))) {
         this.tokenPrefixLength = output.length - start
-        return output.slice(0, start)
+        return output.slice(displayed, start + ECHO_LIMIT)
       }
       start = output.indexOf(first, start + 1)
     }
-    return output
+    return output.slice(displayed)
+  }
+
+  drain(): string {
+    const tail = this.tokenPrefixLength > ECHO_LIMIT ? '[redacted]' : ''
+    this.tokenPrefixLength = 0
+    const escape = this.#payload === undefined ? this.pending : ''
+    this.pending = ''
+    this.#payload = undefined
+    return tail + escape
   }
 
   private stripFrames(data: string): string {
@@ -211,6 +232,16 @@ export class ProgramResumeScanner {
         return
       }
       record = { pid, time, argv, cwd }
+    }
+    if (time > this.lastTime) {
+      this.reports.clear()
+    }
+    // Clears remain valid even when the per-second report budget is exhausted.
+    if (record) {
+      if (this.reports.has(mac) || this.reports.size >= 256) {
+        return
+      }
+      this.reports.add(mac)
     }
     this.lastTime = time
     this.onRecord(record)

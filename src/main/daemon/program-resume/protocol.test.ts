@@ -56,8 +56,8 @@ describe('isProgramCommand', () => {
 describe('ProgramResumeScanner', () => {
   it('creates an independent 32-byte base64url secret for each PTY', () => {
     const other = createProgramToken()
-    expect(/^[A-Za-z0-9_-]{43}$/.test(other)).toBe(true)
-    expect(Buffer.from(other, 'base64url').length).toBe(32)
+    expect(/^P7577_[A-Za-z0-9_-]{43}$/.test(other)).toBe(true)
+    expect(Buffer.from(other.slice(6), 'base64url').length).toBe(32)
     expect(other === TOKEN).toBe(false)
   })
 
@@ -78,19 +78,24 @@ describe('ProgramResumeScanner', () => {
       const { scanner } = capture()
       const left = scanner.feed(`before${TOKEN.slice(0, split)}`)
       const right = scanner.feed(`${TOKEN.slice(split)} ${TOKEN}after`)
-      expect(left + right === 'before[redacted] [redacted]after').toBe(true)
+      expect(
+        left + right ===
+          `before${TOKEN.slice(0, split === TOKEN.length ? 0 : Math.min(split, 6))}[redacted] [redacted]after`
+      ).toBe(true)
     }
     const { scanner } = capture()
     const echo = `${TOKEN.slice(0, 10)}${frame(CLEAR)}${TOKEN.slice(10)}`
-    expect([...echo].map((char) => scanner.feed(char)).join('') === '[redacted]').toBe(true)
+    expect(
+      [...echo].map((char) => scanner.feed(char)).join('') === `${TOKEN.slice(0, 6)}[redacted]`
+    ).toBe(true)
     expect(scanner.feed(TOKEN) === '[redacted]').toBe(true)
   })
 
   it('releases a partial token match unchanged as soon as it diverges', () => {
     const { scanner } = capture()
     const part = TOKEN.slice(0, -1)
-    expect(scanner.feed(`prompt ${part}`) === 'prompt ').toBe(true)
-    expect(scanner.feed(`!${TOKEN}\r\n`) === `${part}![redacted]\r\n`).toBe(true)
+    expect(scanner.feed(`prompt ${part}`) === `prompt ${part.slice(0, 6)}`).toBe(true)
+    expect(scanner.feed(`!${TOKEN}\r\n`) === `${part.slice(6)}![redacted]\r\n`).toBe(true)
   })
 
   it('passes ordinary data and unrelated escapes unchanged, including split partial matches', () => {
@@ -216,4 +221,17 @@ describe('ProgramResumeScanner', () => {
       TIME + 30
     ])
   })
+})
+it('echoes ordinary typing immediately and preserves the final suffix', () => {
+  const scanner = new ProgramResumeScanner('x'.repeat(43), () => {})
+  expect(['x', 'a', 'suffix'].map((text) => scanner.feed(text))).toEqual(['x', 'a', 'suffix'])
+})
+
+it('drains an unfinished escape but never writes a long partial secret at exit', () => {
+  const { scanner } = capture()
+  expect(scanner.feed('end\x1b]75') + scanner.drain()).toBe('end\x1b]75')
+  expect((scanner.feed(TOKEN.slice(0, -1)) + scanner.drain()).includes(TOKEN.slice(0, -1))).toBe(
+    false
+  )
+  expect(scanner.drain()).toBe('')
 })
