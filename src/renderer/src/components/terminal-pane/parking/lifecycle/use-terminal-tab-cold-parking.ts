@@ -1,6 +1,5 @@
 /** Own per-tab park clocks, deadlines, and watcher reconciliation so the overlay consumes only the final render verdict. */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useShallow } from '@/store/shallow'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -27,7 +26,6 @@ import {
 import { withholdUnparkableTerminalTabs } from '../retention/terminal-cold-park-withheld-tabs'
 import { getTerminalParkingPolicyOverrides } from '../instrumentation/terminal-parking-e2e-overrides'
 import { selectEvictionExemptTerminalTabIds } from '../retention/terminal-eviction-exempt-tabs'
-import { selectSleepingRecordParkExemptTabIds } from '../retention/sleeping-record-park-exemption'
 import { usePendingStartupParkPresence } from '../retention/terminal-pending-startup-park-presence'
 import '../output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../output-watchers/parked-terminal-tab-coverage'
@@ -102,9 +100,6 @@ export function useTerminalTabColdParking(args: {
   )
   const pairedRuntimeParkingEnvironmentIds = usePairedRuntimeParkingEnvironmentIds()
   // Subscribe to worktree-scoped presence; the app-global map rerenders this worktree for unrelated writes.
-  const sleepingRecordOwnedTabIds = useAppStore(
-    useShallow((state) => selectSleepingRecordParkExemptTabIds(state, worktreeId))
-  )
   const terminalTabHiddenSinceRef = useRef(new Map<string, number>())
   // Why: view switches hide every tab at once, so the park clock cannot rank them.
   const terminalTabActivationOrderRef = useRef<ReturnType<typeof createTerminalTabActivationOrder>>(
@@ -271,11 +266,7 @@ export function useTerminalTabColdParking(args: {
           tabId: terminalTab.id
         }) !== null
       if (
-        (coldParkTerminalPanes ||
-          (!isVisible &&
-            coldParkedTerminalTabIds.has(terminalTab.id) &&
-            // Active worktree sleeping sessions need mountable panes for cold restore; worktree-level parks clear on activation.
-            !sleepingRecordOwnedTabIds.has(terminalTab.id))) &&
+        (coldParkTerminalPanes || (!isVisible && coldParkedTerminalTabIds.has(terminalTab.id))) &&
         !hasActivityTerminalPortal &&
         // Retain force-park exemptions to avoid orphaning live PTYs; ordinary parks require every tab restorable.
         !evictionExemptTerminalTabIds.has(terminalTab.id) &&
@@ -305,7 +296,6 @@ export function useTerminalTabColdParking(args: {
     evictionExemptTerminalTabIds,
     isWorktreeActive,
     shouldMeasureHiddenWorktree,
-    sleepingRecordOwnedTabIds,
     terminalTabs,
     terminalPaneSplitMountLeaseTabIds,
     parkingInputs,

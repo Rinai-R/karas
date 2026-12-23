@@ -36,7 +36,6 @@ function makeRuntimeStub(): OrcaRuntimeService {
   const stub = {
     getOrchestrationDb: () => db,
     getOrchestrationFleetAgentStatusSnapshot: () => [],
-    sleptAgentHandleForPane: () => undefined,
     getTerminalStatuses: () => [],
     listAgentTerminals: async () => []
   }

@@ -11,7 +11,7 @@ import {
 } from '../../pty-transport/ipc/local-pty-effective-shell'
 import { createIpcPtyTransport } from '../../pty-transport/ipc/pty-transport'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
-import { installSleepingRecordAccess } from '../startup/sleeping-record-access'
+import { installPaneLaunchRegistration } from '../startup/pane-launch-registration'
 import { installPaneAgentIdentity } from './pane-agent-identity'
 import { installPaneAgentTitleLifecycle } from './pane-agent-title-lifecycle'
 
@@ -51,7 +51,7 @@ function makeTestSession(
     },
     transport
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies every ConnectPanePtySession field read by installPaneAgentIdentity and installSleepingRecordAccess.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies every ConnectPanePtySession field read by installPaneAgentIdentity and installPaneLaunchRegistration.
   return partialSession as unknown as ConnectPanePtySession
 }
 
@@ -329,7 +329,7 @@ describe('installPaneAgentIdentity Windows ConPTY reconfirmation and WSL classif
     })
 
     const session = makeTestSession(paneKey)
-    installSleepingRecordAccess(session)
+    installPaneLaunchRegistration(session)
     installPaneAgentIdentity(session)
     useAppStore.getState().setAgentStatus(paneKey, {
       agentType: 'pi',

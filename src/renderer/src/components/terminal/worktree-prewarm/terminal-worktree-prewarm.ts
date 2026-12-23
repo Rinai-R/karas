@@ -85,7 +85,6 @@ export function planTerminalPrewarmTabMount(args: {
   revealTabIds: ReadonlySet<string>
   isTabLive: (tabId: string) => boolean
   isTabRestorable: (tab: TerminalTab) => boolean
-  isTabSleeping: (tabId: string) => boolean
   /** Mounting reattaches the PTY, and a reattach to a lost session spawns a new one; admit only daemon-confirmed sessions. */
   isSessionConfirmedLive: (tab: TerminalTab) => boolean
 }): TerminalPrewarmTabMountPlan | null {
@@ -95,7 +94,7 @@ export function planTerminalPrewarmTabMount(args: {
   for (const tab of args.tabs) {
     const live = args.isTabLive(tab.id)
     // Prewarm must never spawn a shell or wake an agent: only reattach PTYs a snapshot can restore.
-    const restorable = !live && args.isTabRestorable(tab) && !args.isTabSleeping(tab.id)
+    const restorable = !live && args.isTabRestorable(tab)
     if (live || (restorable && args.revealTabIds.has(tab.id) && args.isSessionConfirmedLive(tab))) {
       allowedTabIds.add(tab.id)
       admitsRevealTab ||= args.revealTabIds.has(tab.id)

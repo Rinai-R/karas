@@ -177,31 +177,6 @@ export function fleet(): WorkspaceSessionState {
   return session
 }
 
-export const sleptRecord = (workspace: string, tabId: string, leafId: string) => ({
-  paneKey: `${tabId}:${leafId}`,
-  tabId,
-  worktreeId: workspace,
-  agent: 'claude' as const,
-  providerSession: { key: 'session_id' as const, id: `s-${tabId}` },
-  prompt: 'hi',
-  state: 'done' as const,
-  capturedAt: 1000,
-  updatedAt: 1000
-})
-
-export const withSleptPane = (
-  session: WorkspaceSessionState,
-  workspace: string,
-  tabId: string,
-  leafId: string
-): WorkspaceSessionState => ({
-  ...session,
-  sleepingAgentSessionsByPaneKey: {
-    ...session.sleepingAgentSessionsByPaneKey,
-    [`${tabId}:${leafId}`]: sleptRecord(workspace, tabId, leafId)
-  }
-})
-
 /** Two tabs in one group of workspace 30, added once per session. */
 export function withPair(session: WorkspaceSessionState): WorkspaceSessionState {
   if (!session.tabGroups![key(30)]) {

@@ -28,16 +28,6 @@ const CLAUDE_COMPOSER_WRAP_INSET_COLUMNS = 4
 type AgentPromptRenderWaitEnd = NonNullable<RuntimeTerminalPromptSubmit['renderWait']>
 
 export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRuntimeWithSubmitTerminalAgentPrompt {
-  /** A wait on an Agent-slept pane, answered as for an idle agent; null when the handle isn't slept. */
-  protected abstract waitForSleptAgent(
-    handle: string,
-    options?: {
-      condition?: RuntimeTerminalWaitCondition
-      timeoutMs?: number
-      signal?: AbortSignal
-    }
-  ): Promise<RuntimeTerminalWait> | null
-
   protected createAgentPromptRenderGate(
     ptyId: string,
     pasteIngestMs: number,
@@ -258,11 +248,6 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
       outlivesRenderer?: true
     }
   ): Promise<RuntimeTerminalWait> {
-    // A slept agent waits as an idle one rather than waking for a read.
-    const slept = this.waitForSleptAgent(handle, options)
-    if (slept) {
-      return slept
-    }
     // A saved pane main holds with no terminal yet starts first (once, shared).
     const starting = this.startRestoredHandlePane(handle, options ?? {})
     if (starting) {
@@ -280,22 +265,6 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
         }
       })
     }
-    const condition = options?.condition ?? 'exit'
-    const timeoutMs = options?.timeoutMs
-    const deadline = timeoutMs && timeoutMs > 0 ? Date.now() + timeoutMs : null
-    const settled = this.terminalWait.wait(handle, options)
-    // Why: Agent Sleep's stop ends the process, not the agent; the handle waits on as a slept agent.
-    return condition !== 'exit'
-      ? settled
-      : settled.then(
-          (result) =>
-            (result.status === 'exited' &&
-              this.waitForSleptAgent(handle, {
-                condition,
-                signal: options?.signal,
-                ...(deadline === null ? {} : { timeoutMs: Math.max(1, deadline - Date.now()) })
-              })) ||
-            result
-        )
+    return this.terminalWait.wait(handle, options)
   }
 }

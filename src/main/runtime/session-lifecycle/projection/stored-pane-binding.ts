@@ -31,11 +31,3 @@ export function storedPaneBindingForTab(
   const session = (hostId ? sessionForHost(hostId) : null) ?? sessionForWorktree(pane.worktreeId)
   return storedPaneBindingIn(session, pane)
 }
-
-/** The pane keeps a sleep or resume record: it resumes from that, whatever its last terminal did. */
-export function storedPaneResumeRecordIn(
-  session: WorkspaceSessionState | null | undefined,
-  { tabId, leafId }: RestoredPane
-): boolean {
-  return session?.sleepingAgentSessionsByPaneKey?.[`${tabId}:${leafId}`] !== undefined
-}

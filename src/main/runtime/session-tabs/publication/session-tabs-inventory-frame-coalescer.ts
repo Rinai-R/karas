@@ -8,7 +8,6 @@ import type {
   RuntimeSyncedTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
@@ -81,7 +80,6 @@ export type RuntimeSessionTabsFrameCollectorHost = {
   readonly getLeafKey: (tabId: string, leafId: string) => string
   readonly getUnpersistedTrackedTitleForPty: (ptyId: string | null) => string | null
   readonly getPtyTitleDisplayClear: (ptyId: string | null) => unknown
-  readonly readPaneAgentIdentity: (paneKey: string) => Parameters<typeof endedByUser>[0]
   readonly getListedBrowserTabsByPageId: (worktreeId: string) => Map<string, BrowserTabInfo>
   readonly getMobileSessionProjectionHost: () => RuntimeMobileSessionProjectionHost
   readonly toMobileSessionTabsResult: (

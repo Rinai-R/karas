@@ -75,7 +75,6 @@ export type IncrementalWindowGraphHost = {
   patchLeaves: (
     upserts: ReadonlyMap<string, RuntimeLeafRecord>,
     removedKeys: readonly string[],
-    changedProcesslessLeaves: readonly string[] | null,
     canonicalLeaves?: readonly CanonicalLeafEntry[] | (() => readonly CanonicalLeafEntry[]),
     workspaceScope?: WorkspaceLeafOrderScope
   ) => boolean
@@ -104,7 +103,6 @@ export type IncrementalWindowGraphHost = {
   ) => void
   retainOrInvalidateLeafHandle: (
     leafKey: string,
-    nextLeaf: RuntimeLeafRecord,
     previousPtyId: string | null,
     ptyId: string | null,
     ptyGeneration: number
@@ -112,11 +110,8 @@ export type IncrementalWindowGraphHost = {
   reconcileRemovedLeaf: (
     oldLeafKey: string,
     oldLeaf: RuntimeLeafRecord,
-    nextPtyIds: ReadonlySet<string>,
-    upsertedRecords: ReadonlyMap<string, RuntimeLeafRecord>,
-    removedLeafKeySet: ReadonlySet<string>
+    nextPtyIds: ReadonlySet<string>
   ) => void
-  pruneSleptLeafHandles: () => void
   followExportedPaneKeys: () => void
   reconcilePtyIncarnationHandles: () => void
   bumpGraphOnlyMobileChangedWorktrees: (

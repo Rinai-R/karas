@@ -123,10 +123,7 @@ export function buildMirroredTerminalTabs(
       }
       const handle =
         terminalPtyMode === 'local' ? ptyId : (parseRemoteRuntimePtyId(ptyId)?.handle ?? null)
-      if (
-        surface.agentStatus?.paneSleep ||
-        (handle !== null && isHostTerminalCurrentlySlept(environmentId, handle))
-      ) {
+      if (handle !== null && isHostTerminalCurrentlySlept(environmentId, handle)) {
         sleptPtyIds.add(ptyId)
       }
     }

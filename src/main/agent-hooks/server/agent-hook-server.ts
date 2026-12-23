@@ -104,16 +104,6 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     }
   }
 
-  /** A sleep settles every pane's exit proofs together, so their fresh process-table reads
-   *  coalesce into one; the capture's own presence reads then find them answered. */
-  async settleExitProofForSleep(paneKey: string): Promise<null> {
-    const resolved = this.resolvePaneKeyAlias(paneKey)
-    if (!this.forgetUnowedExitProof(resolved)) {
-      await this.unprovenExits.settled(resolved, true)
-    }
-    return null
-  }
-
   /** A pane's agent that now reports a process its presence probe can check, became a shared
    *  host's, or already ended is owed no shell proof. Only a local row's process is probed; a WSL
    *  guest's PID is not main's to check. */
@@ -127,14 +117,6 @@ export class AgentHookServer extends AgentHookServerLifecycle {
         this.hasVerifiableAgentProcess(resolved)
       )
     )
-  }
-
-  private forgetUnowedExitProof(resolved: string): boolean {
-    if (!this.unprovenExits.has(resolved) || this.exitProofOwed(resolved)) {
-      return false
-    }
-    this.unprovenExits.forget(resolved)
-    return true
   }
 
   /** Include retained exits proven at or after `exitedSince`. */
@@ -160,9 +142,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     return exit !== undefined && exit.at >= exitedSince ? 'exited' : null
   }
 
-  /** A prompt's mark with no launch held: an agent typed there, or one an earlier mark left
-   *  unproven, may have ended. Only a hook row or a tracked pane can hold one, so the mark of a
-   *  plain shell, which lands on every prompt, skips the saved-record read. */
+  /** A mark can end an agent typed directly at a shell prompt. */
   protected noticeLaunchlessCommandMark(resolved: string): void {
     const row = this.state.lastStatusByPaneKey.get(resolved)
     if (!this.unprovenExits.has(resolved) && !row) {
@@ -172,8 +152,6 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       this.unprovenExits.forget(resolved)
       return
     }
-    // Main retired a local pane's record when its shell came back; a POSIX host now proves that,
-    // and Windows and WSL, which give no proof, let the mark stand. SSH retires it in the window.
     this.unprovenExits.onCommandFinished(resolved, isLocalHookConnectionId(row?.connectionId))
   }
 

@@ -81,16 +81,6 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
       return stopFencedRendererPty(deps, args)
     }
   )
-  // Agent Sleep asks before capturing anything; the kill itself still enforces it.
-  getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
-    const terminalHandle = deps.runtime?.getTerminalHandleForPaneKey(args.paneKey) ?? null
-    try {
-      deps.runtime?.assertAgentSleepAdmitted(args.id)
-      return { admitted: true, terminalHandle }
-    } catch {
-      return { admitted: false, terminalHandle }
-    }
-  })
 }
 
 /** Label successful replacement stops as handoff; failed stops leave no label. */
@@ -111,10 +101,6 @@ export async function stopRendererOwnedPty(
   if (args?.replaced === true) {
     await stopReplacedPanePty(deps, args.id)
     return
-  }
-  // Hibernation must retain the pane's wake binding.
-  if (args?.keepHistory === true && typeof args.id === 'string') {
-    deps.runtime?.assertAgentSleepAdmitted(args.id)
   }
   await stopRendererOwnedPtyAs(deps, args, args?.keepHistory === true ? 'reversible' : null)
 }

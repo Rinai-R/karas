@@ -4,13 +4,11 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 
 /** What one held pane did once released through the normal restore path. */
-export type HeldPaneReopenOutcome = { reopened: boolean; agentResumed: boolean }
+export type HeldPaneReopenOutcome = { reopened: boolean }
 
 export type NewerDaemonHoldPhase = 'held' | 'reopening' | 'failed'
 
 type HeldPane = {
-  /** The cold-restore resume test passed when the pane was held. */
-  resumable: boolean
   // Why a phase per pane: a pane held after a failed attempt has not failed anything yet.
   phase: NewerDaemonHoldPhase
   /** Banner hidden for this app session; the pane stays held. */
@@ -57,7 +55,7 @@ export function dismissHeldPaneBanner(paneKey: string): void {
 /** Registers a held pane; the returned teardown forgets it if it unmounts while held. */
 export function holdPaneForNewerDaemon(
   paneKey: string,
-  pane: { resumable: boolean; release: () => Promise<HeldPaneReopenOutcome> }
+  pane: { release: () => Promise<HeldPaneReopenOutcome> }
 ): () => void {
   newerDaemonHoldStore.setState(({ panes }) => ({
     panes: {
@@ -78,15 +76,13 @@ export function holdPaneForNewerDaemon(
 /** This pane's banner state, null when not held or dismissed; heldCount is every pane one Reopen releases. */
 export function useNewerDaemonHold(
   paneKey: string
-): { resumable: boolean; phase: NewerDaemonHoldPhase; heldCount: number } | null {
+): { phase: NewerDaemonHoldPhase; heldCount: number } | null {
   const pane = useStore(newerDaemonHoldStore, (state) => state.panes[paneKey])
   const heldCount = useStore(
     newerDaemonHoldStore,
     (state) => Object.values(state.panes).filter((held) => held.host === pane?.host).length
   )
-  return pane && !pane.dismissed
-    ? { resumable: pane.resumable, phase: pane.phase, heldCount }
-    : null
+  return pane && !pane.dismissed ? { phase: pane.phase, heldCount } : null
 }
 
 export function announceReopenedTerminals(outcomes: readonly HeldPaneReopenOutcome[]): void {
@@ -94,21 +90,11 @@ export function announceReopenedTerminals(outcomes: readonly HeldPaneReopenOutco
   if (reopened === 0) {
     return
   }
-  const resumed = outcomes.filter((outcome) => outcome.reopened && outcome.agentResumed).length
   toast.success(
     translate('terminal.newerDaemonBanner.reopened', 'Reopened {{count}} terminals', {
       count: reopened,
       defaultValue_one: 'Reopened {{count}} terminal'
-    }),
-    resumed > 0
-      ? {
-          description: translate(
-            'terminal.newerDaemonBanner.resumed',
-            '{{count}} agent sessions resumed.',
-            { count: resumed, defaultValue_one: '{{count}} agent session resumed.' }
-          )
-        }
-      : undefined
+    })
   )
 }
 
@@ -133,7 +119,7 @@ export function showServerHeldPanes(
     const next = Object.fromEntries(Object.entries(panes).filter(([, pane]) => pane.host !== host))
     for (const key of paneKeys) {
       // A pane still held keeps its phase; one this machine holds keeps its own hold.
-      next[key] ??= panes[key] ?? { resumable: false, phase: 'held', dismissed: false, host }
+      next[key] ??= panes[key] ?? { phase: 'held', dismissed: false, host }
     }
     return { panes: next }
   })
@@ -173,9 +159,7 @@ export async function reopenHeldTerminals(paneKey: string): Promise<void> {
     )
   })
   const outcomes = await Promise.all(
-    releases.map((release) =>
-      release().catch((): HeldPaneReopenOutcome => ({ reopened: false, agentResumed: false }))
-    )
+    releases.map((release) => release().catch((): HeldPaneReopenOutcome => ({ reopened: false })))
   )
   announceReopenedTerminals(outcomes)
 }

@@ -3,6 +3,7 @@ import type { WorkspaceLineage } from '../../../shared/worktree/lineage-types'
 import { normalizeFeatureInteractions } from '../../../shared/feature-education/interactions/feature-interactions'
 import { normalizeContextualTourIds } from '../../../shared/feature-education/contextual-tours/contextual-tours'
 import { normalizeFeatureTipIds } from '../../../shared/feature-education/feature-tips'
+import type { LegacyAgentSessionFields } from '../loading-store/workspace-sessions/workspace-session-required-maps'
 import {
   type WorkspaceKey,
   isWorkspaceKey
@@ -57,12 +58,15 @@ export function stripMainOwnedTelemetryMarkerFromUI(
   if (!value || typeof value !== 'object') {
     return {}
   }
-  const { featureInteractionTelemetryBuckets: _reserved, ...ui } = value as Partial<
-    PersistedState['ui']
-  > & {
-    featureInteractionTelemetryBuckets?: unknown
-  }
-  void _reserved
+  const {
+    featureInteractionTelemetryBuckets: _reserved,
+    sleepingAgents: _legacyAgents,
+    sleepingAgentSessionsByPaneKey: _legacyPaneAgents,
+    ...ui
+  }: Partial<PersistedState['ui']> &
+    LegacyAgentSessionFields & {
+      featureInteractionTelemetryBuckets?: unknown
+    } = value
   return ui
 }
 

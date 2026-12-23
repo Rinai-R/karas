@@ -122,9 +122,7 @@ export function installTerminalPaneMountEvents(args: {
       closeTabPreservingPty: () => {
         const store = useAppStore.getState()
         if (detail.retireSurface && detail.leafId) {
-          store.retireAgentPaneAuthority(makePaneKey(deps.tabId, detail.leafId), {
-            preserveSleepingAgentSession: true
-          })
+          store.retireAgentPaneAuthority(makePaneKey(deps.tabId, detail.leafId))
         }
         store.closeTab(deps.tabId, {
           reason: 'pty-exit',

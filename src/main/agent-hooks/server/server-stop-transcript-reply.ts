@@ -176,8 +176,7 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
   }
 
   /** The pane's row while it is still this claim's Stop. The claim ends with any later hook, even
-   *  one in the same millisecond; the receipt check rejects rows Orca rebuilt meanwhile (a pane
-   *  sleeping, an exited agent's resume row) while an identity settling keeps it. */
+   *  one in the same millisecond. The receipt check rejects rows rebuilt meanwhile. */
   private currentStopRow(claim: StopReplyClaim): AgentHookEventPayload | undefined {
     const row = this.state.lastStatusByPaneKey.get(claim.paneKey)
     const stop = claim.row
@@ -186,7 +185,6 @@ export abstract class AgentHookServerStopTranscriptReply extends AgentHookServer
       this.statusHookGeneration === claim.generation &&
       this.stopReplyClaims.get(claim.paneKey) === claim &&
       row &&
-      !('paneSleep' in row && row.paneSleep) &&
       !('providerSessionOnly' in row && row.providerSessionOnly) &&
       'receivedAt' in row &&
       row.receivedAt === stop.receivedAt &&

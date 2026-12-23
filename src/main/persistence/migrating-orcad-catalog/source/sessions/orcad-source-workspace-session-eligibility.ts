@@ -1,43 +1,27 @@
 import { isWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import {
-  orcadMigrationOwnerKeyIsAmbiguous,
   orcadMigrationOwnerMatchesScope,
   orcadMigrationOwnsRepoId,
   orcadMigrationScopeOwnsWholeHost,
   unqualifyOrcadMigrationOwnerKey,
   type OrcadMigrationSourceScope
 } from '../catalog/orcad-source-scope'
-import {
-  paneBelongsToTabs,
-  paneBelongsToTerminalLayout
-} from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 
 /** Name unsupported live work and remedies; stale/unowned rows stay in the retained profile. */
 export function collectUnsupportedSessionItems(
   session: WorkspaceSessionState,
   scope: OrcadMigrationSourceScope,
-  sourceHostPartition: boolean,
-  terminalTabIds: ReadonlySet<string>,
-  /** A resume record is orphaned only if no partition lists its tab. */
-  sourceTerminalTabIds: ReadonlySet<string>
+  sourceHostPartition: boolean
 ): string[] {
   const owns = (ownerKey: string): boolean => orcadMigrationOwnerMatchesScope(ownerKey, scope)
   // A WSL move takes some of host `local`'s projects; the others, and rows a past move retained,
   // stay on this desktop untouched, so only the selected projects' rows can refuse it.
   const wholeHost = sourceHostPartition && orcadMigrationScopeOwnsWholeHost(scope)
-  // In a WSL move, an unattributable key that may be the selected project's refuses rather than
-  // staying behind; an SSH conversion keeps its own matching.
-  const matches = (ownerKey: string): boolean =>
-    Boolean(ownerKey) &&
-    (wholeHost ||
-      owns(ownerKey) ||
-      (scope.kind === 'local-wsl' && orcadMigrationOwnerKeyIsAmbiguous(ownerKey, scope)))
   const items: string[] = []
   // Foreign projects stay behind; unsaved drafts still require preservation.
   if (wholeHost) {
@@ -45,21 +29,6 @@ export function collectUnsupportedSessionItems(
       if (!owns(ownerKey)) {
         items.push(...unsavedDraftItems(files, ownerKey))
       }
-    }
-  }
-  // The terminal gate proves exit before moves, so PTY bindings and shutdown markers can be dropped.
-  for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
-    const touchesSource =
-      matches(record.worktreeId) ||
-      (scope.targetId !== null && record.connectionId === scope.targetId)
-    if (
-      touchesSource &&
-      !transferableSleepingAgentSession(record, session, scope, terminalTabIds) &&
-      !retainedOrphanedSleepingAgentSession(record, scope, sourceTerminalTabIds)
-    ) {
-      items.push(
-        `a ${record.agent} session saved in ${worktreeLabel(record.worktreeId)} that cannot resume on the server: resume it here and let it finish, or close its tab`
-      )
     }
   }
   // Client-hosted pages stay behind; the server rebuilds presentation state.
@@ -182,44 +151,4 @@ export function projectSessionToDestination(
     }
   }
   return projected
-}
-
-export function transferableSleepingAgentSession(
-  record: SleepingAgentSessionRecord,
-  session: WorkspaceSessionState,
-  scope: OrcadMigrationSourceScope,
-  terminalTabIds: ReadonlySet<string>
-): boolean {
-  return (
-    sleepingAgentSessionMayLeave(record, scope) &&
-    ((record.origin ?? 'worktree-sleep') === 'worktree-sleep' ||
-      paneBelongsToTerminalLayout(record, session, terminalTabIds))
-  )
-}
-
-/** Closed panes keep their resume evidence on the source; migrating must not resurrect their tabs. */
-function retainedOrphanedSleepingAgentSession(
-  record: SleepingAgentSessionRecord,
-  scope: OrcadMigrationSourceScope,
-  sourceTerminalTabIds: ReadonlySet<string>
-): boolean {
-  const ownTab = record.tabId ?? record.paneKey.slice(0, record.paneKey.lastIndexOf(':'))
-  return (
-    sleepingAgentSessionMayLeave(record, scope) &&
-    (record.origin === 'quit' || record.origin === 'live') &&
-    paneBelongsToTabs(record.paneKey, new Set([ownTab])) &&
-    !paneBelongsToTabs(record.paneKey, sourceTerminalTabIds)
-  )
-}
-
-function sleepingAgentSessionMayLeave(
-  record: SleepingAgentSessionRecord,
-  scope: OrcadMigrationSourceScope
-): boolean {
-  return (
-    orcadMigrationOwnerMatchesScope(record.worktreeId, scope) &&
-    (record.connectionId == null || record.connectionId === scope.targetId) &&
-    // Legacy worker fences remain authoritative even after removal from the current type.
-    (!('automaticResumeBlockedBy' in record) || record.automaticResumeBlockedBy === undefined)
-  )
 }

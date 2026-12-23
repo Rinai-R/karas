@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { applyLayoutCommand } from '../workspace-layout-commands'
-import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
+import type { LayoutCommand } from '../workspace-layout-command-types'
 import { build, terminalTab, testContext, WS } from './workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import '../persistence/workspace-layout-save'
@@ -78,67 +78,26 @@ describe('layout command refusals', () => {
     expect(shellTab).not.toHaveProperty('viewMode')
   })
 
-  it('startPane refuses a missing pane and starts a slept one from its record; restartPane refuses a missing one', () => {
-    const { model, tabB, leafB } = setup()
-    const paneKey = `${tabB}:${leafB}`
+  it('startPane and restartPane refuse a missing pane', () => {
+    const { model } = setup()
     expect(refusal(model, { type: 'startPane', workspace: WS, paneKey: 'nope:x' })).toBe(
       'pane_not_found'
     )
     expect(refusal(model, { type: 'restartPane', workspace: WS, paneKey: 'nope:x' })).toBe(
       'pane_not_found'
     )
-    const record = {
-      paneKey,
-      tabId: tabB,
-      worktreeId: WS,
-      agent: 'codex' as const,
-      providerSession: { key: 'session_id' as const, id: 's' },
-      prompt: 'p',
-      state: 'done' as const,
-      capturedAt: 1,
-      updatedAt: 1
-    }
-    const slept = build(
-      testContext(),
-      [{ type: 'sleep', workspace: WS, records: [record] }],
-      model
-    ).model
-    // The runtime's start resumes the agent the record names, so a slept pane starts from it.
-    expect(
-      applyLayoutCommand(slept, { type: 'startPane', workspace: WS, paneKey }, context)
-    ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
-    // A wake starts the pane and keeps its record; a record-only wake drops it.
-    const woken = applyLayoutCommand(slept, { type: 'wake', workspace: WS }, context)
-    expect(woken).toMatchObject({
-      ok: true,
-      result: { woken: [paneKey] },
-      effects: { startPaneKeys: [paneKey] }
-    })
-    expect(woken.ok && woken.model).toEqual(slept)
-    const dropped = build(testContext(), [{ type: 'wake', workspace: WS, recordOnly: true }], slept)
-    expect(dropped.results[0]!.woken).toEqual([paneKey])
-    expect(dropped.model.workspaces[WS]!.leaves?.[leafB]?.sleeping).toBeUndefined()
   })
 
-  it('startPane leaves a live pane with a resume record alone, and starts one restoring from its record', () => {
+  it('startPane starts only unbound panes or bindings the host knows are gone', () => {
     const { model, tabB, leafB } = setup()
     const paneKey = `${tabB}:${leafB}`
-    const sleeping = {
-      agent: 'codex' as const,
-      providerSession: { key: 'session_id' as const, id: 's' },
-      prompt: 'p',
-      state: 'working' as const,
-      capturedAt: 1,
-      updatedAt: 1,
-      origin: 'live' as const
-    }
     const withLeaf = (leaf: { ptyId?: string }): WorkspaceLayoutModel => {
       const workspace = model.workspaces[WS]!
       return {
         ...model,
         workspaces: {
           ...model.workspaces,
-          [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ...leaf, sleeping } } }
+          [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: leaf } }
         }
       }
     }
@@ -160,7 +119,7 @@ describe('layout command refusals', () => {
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
   })
 
-  it('startPane runs a consumed start again only from a resume record', () => {
+  it('startPane keeps an exited terminal closed after its start was consumed', () => {
     const { model, tabB, leafB } = setup()
     const paneKey = `${tabB}:${leafB}`
     const workspace = model.workspaces[WS]!
@@ -185,120 +144,6 @@ describe('layout command refusals', () => {
     expect(
       applyLayoutCommand(exited, start, { ...consumed, isStartConsumed: () => false })
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
-    const slept = build(
-      testContext(),
-      [
-        {
-          type: 'sleep',
-          workspace: WS,
-          records: [
-            {
-              paneKey,
-              tabId: tabB,
-              worktreeId: WS,
-              agent: 'codex' as const,
-              providerSession: { key: 'session_id' as const, id: 's' },
-              prompt: 'p',
-              state: 'done' as const,
-              capturedAt: 1,
-              updatedAt: 1
-            }
-          ]
-        }
-      ],
-      exited
-    ).model
-    expect(applyLayoutCommand(slept, start, consumed)).toMatchObject({
-      ok: true,
-      effects: { startPaneKeys: [paneKey] }
-    })
-  })
-
-  it('startPane replaces an empty shell a hibernated agent left, as a restart does', () => {
-    const { model, tabB, leafB } = setup()
-    const paneKey = `${tabB}:${leafB}`
-    const workspace = model.workspaces[WS]!
-    const bound: WorkspaceLayoutModel = {
-      ...model,
-      workspaces: {
-        ...model.workspaces,
-        [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ptyId: 'pty-b' } } }
-      }
-    }
-    const start = { type: 'startPane', workspace: WS, paneKey } as const
-
-    const applied = applyLayoutCommand(bound, start, {
-      ...context,
-      retiresBinding: (key, ptyId) => key === paneKey && ptyId === 'pty-b'
-    })
-
-    expect(applied).toMatchObject({
-      ok: true,
-      effects: { stopPtyIds: ['pty-b'], startPaneKeys: [paneKey] }
-    })
-    expect(applied.ok && applied.model.workspaces[WS]!.leaves?.[leafB]?.ptyId).toBeUndefined()
-  })
-
-  it('a record-only sleep and wake change the resume record and stop or start nothing', () => {
-    const { model, tabB, leafB } = setup()
-    const paneKey = `${tabB}:${leafB}`
-    const workspace = model.workspaces[WS]!
-    const bound: WorkspaceLayoutModel = {
-      ...model,
-      workspaces: {
-        ...model.workspaces,
-        [WS]: { ...workspace, leaves: { ...workspace.leaves, [leafB]: { ptyId: 'pty-b' } } }
-      }
-    }
-    const record = {
-      paneKey,
-      tabId: tabB,
-      worktreeId: WS,
-      agent: 'codex' as const,
-      providerSession: { key: 'session_id' as const, id: 's' },
-      prompt: 'p',
-      state: 'working' as const,
-      capturedAt: 1,
-      updatedAt: 1,
-      origin: 'live' as const
-    }
-    const sleep: CommandOf<'sleep'> = {
-      type: 'sleep',
-      workspace: WS,
-      paneKeys: [paneKey],
-      records: [record]
-    }
-    expect(applyLayoutCommand(bound, sleep, context)).toMatchObject({
-      effects: { stopPtyIds: ['pty-b'] }
-    })
-
-    const recorded = applyLayoutCommand(bound, { ...sleep, recordOnly: true }, context)
-    expect(recorded).toMatchObject({ ok: true, effects: { stopPtyIds: [] } })
-    const recordedModel = recorded.ok ? recorded.model : bound
-    // A running agent's capture is its resume record, not a sleep.
-    expect(recordedModel.workspaces[WS]!.leaves![leafB]).toEqual({
-      ptyId: 'pty-b',
-      resume: {
-        agent: 'codex',
-        providerSession: { key: 'session_id', id: 's' },
-        prompt: 'p',
-        state: 'working',
-        capturedAt: 1,
-        updatedAt: 1,
-        origin: 'live'
-      }
-    })
-    const cleared = applyLayoutCommand(
-      recordedModel,
-      { type: 'wake', workspace: WS, paneKeys: [paneKey], recordOnly: true },
-      context
-    )
-    expect(cleared).toMatchObject({
-      ok: true,
-      result: { woken: [paneKey] },
-      effects: { startPaneKeys: [] }
-    })
-    expect(cleared.ok && cleared.model.workspaces[WS]!.leaves![leafB]).toEqual({ ptyId: 'pty-b' })
   })
 })
 

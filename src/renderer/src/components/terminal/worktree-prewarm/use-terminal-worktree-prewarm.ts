@@ -23,8 +23,7 @@ import { hasRetainedWorkspaceTerminalFrames } from './terminal-worktree-retained
 import {
   resolveReattachPtyIds,
   scheduleTerminalPrewarmStage,
-  selectRevealTerminalTabIds,
-  selectSleepingTabIds
+  selectRevealTerminalTabIds
 } from './terminal-worktree-prewarm-targets'
 
 // Lets the parking pass re-park siblings once the cool-down ends, before the narrowing lifts.
@@ -179,7 +178,6 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       const narrowsLiveMount = mounted && !restrictions.has(worktreeId) && !parked && hasNonLiveTab
       let narrowedLiveMount: PrewarmLease['narrowedLiveMount'] = null
       if (needsTabPlan) {
-        const sleepingTabIds = selectSleepingTabIds(state, worktreeId)
         const tabs = state.tabsByWorktree[worktreeId] ?? []
         const revealTabIds = selectRevealTerminalTabIds(state, worktreeId)
         const isTabLive = (tabId: string): boolean =>
@@ -192,7 +190,6 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
               revealTabIds.has(tab.id) &&
               tab.ptyId !== null &&
               !isTabLive(tab.id) &&
-              !sleepingTabIds.has(tab.id) &&
               isTabRestorable(tab)
           )
           if (reattachTabs.length > 0) {
@@ -205,7 +202,6 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
           revealTabIds,
           isTabLive,
           isTabRestorable,
-          isTabSleeping: (tabId) => sleepingTabIds.has(tabId),
           isSessionConfirmedLive: (tab) =>
             areTabSessionsConfirmed(
               resolveReattachPtyIds(tab, state),

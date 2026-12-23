@@ -160,7 +160,6 @@ export abstract class OrcaRuntimeWithScheduleMobileSessionTabsChanged extends Or
         getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
         getUnpersistedTrackedTitleForPty: (ptyId) => this.getUnpersistedTrackedTitleForPty(ptyId),
         getPtyTitleDisplayClear: (ptyId) => this.getPtyTitleDisplayClear(ptyId),
-        readPaneAgentIdentity: (paneKey) => this.readPaneAgentIdentity(paneKey),
         getListedBrowserTabsByPageId: (w) => this.getListedBrowserTabsByPageId(w),
         getMobileSessionProjectionHost: () => this.getMobileSessionProjectionHost(),
         toMobileSessionTabsResult: (s, h) => this.toMobileSessionTabsResult(s, h),

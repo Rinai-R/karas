@@ -40,9 +40,7 @@ export function localAgentConversationAcceptance(
       findAgentPaneWorktreeId(state, paneKey) ??
       undefined,
     connectionId:
-      routing?.connectionId === undefined
-        ? (existing?.connectionId ?? state.sleepingAgentSessionsByPaneKey[paneKey]?.connectionId)
-        : routing.connectionId
+      routing?.connectionId === undefined ? existing?.connectionId : routing.connectionId
   }
   return { ...classifyAgentPaneConversation(state, owner, source), source }
 }

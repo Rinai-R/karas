@@ -160,12 +160,12 @@ export function initializeMainProcessRuntime(
   providePairedDesktopComputerName(() => runtime.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
   runtime.attachAgentStatusStore(agentHookServer)
-  agentHookServer.subscribeEnrichedStatus((enriched) =>
-    recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
-  )
   deps.registerCleanup(
-    bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
+    agentHookServer.subscribeEnrichedStatus((enriched) =>
+      recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
+    )
   )
+  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
   // Main owns paired-server upstream layout streams.
   runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),

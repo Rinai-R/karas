@@ -2,7 +2,6 @@ import { ipcMain, type BrowserWindow } from 'electron'
 import type { AgentListVerdictUpdate } from '../../shared/agent-status/presentation/agent-list-status'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { addFanoutListener } from '../runtime/events/event-listener-fanout'
-import { registerSleepingMailAvailability } from './renderer-relays/sleeping-mail-window-relay'
 import {
   clearProcessRuntimeNotifier,
   ensureProcessRuntimeNotifier
@@ -41,7 +40,6 @@ export function registerRuntimeWindowLifecycle(
       }
     }
   )
-  const releaseSleepingMailAvailability = registerSleepingMailAvailability(mainWindow, runtime)
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()
     runtime.withholdAgentList()
@@ -56,8 +54,6 @@ export function registerRuntimeWindowLifecycle(
   })
   mainWebContents.on('did-finish-load', () => {
     rendererNotifications.onMainFrameLoadFinished()
-    // Sleeping-mail changes sent while the page loaded were dropped.
-    runtime.resendSleepingMailWorktrees()
   })
   mainWebContents.on('render-process-gone', () => {
     rendererNotifications.onRendererProcessGone()
@@ -65,7 +61,6 @@ export function registerRuntimeWindowLifecycle(
   })
   mainWindow.on('closed', () => {
     releaseAgentListVerdicts()
-    releaseSleepingMailAvailability()
     runtime.setAgentListPublication(null)
     rendererNotifications.close()
     runtime.markGraphUnavailable(mainWindow.id)

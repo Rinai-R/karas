@@ -59,7 +59,7 @@ export function recordRuntimeTerminalInputForPtyId(ptyId: string, timestamp = Da
     return
   }
   try {
-    // PTY-ID remote sends can bypass xterm.onData; still stamp hibernation’s user-input activity.
+    // PTY-ID remote sends can bypass xterm.onData; still stamp user-input activity.
     state.recordTerminalInput(paneKey, timestamp)
   } catch {
     // Ignore malformed legacy layout; unmatched live PTYs keep the planner conservative.

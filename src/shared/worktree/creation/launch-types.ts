@@ -4,7 +4,7 @@ import type {
   LaunchSource,
   RequestKind
 } from '../../telemetry/schemas/telemetry-property-schemas'
-import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SetupRunnerShell } from '../../agent-launch/startup/setup-runner-command'
 import type { OrcaDefaultTabTemplate } from '../../workspace-setup/orca-yaml-hook-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
@@ -22,7 +22,7 @@ export type WorktreeSetupLaunch = {
 export type WorktreeStartupLaunch = {
   command: string
   env?: Record<string, string>
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   launchToken?: string
   launchAgent?: TuiAgent
   viewMode?: 'terminal' | 'chat'

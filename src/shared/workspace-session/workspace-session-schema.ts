@@ -19,7 +19,6 @@ import {
 import { workspaceSessionCloseIntentFieldSchemas } from './workspace-session-close-intent-schema'
 import { persistedClientHostedBrowserPageSchema } from './client-hosted-browser-page-record'
 import { persistedOpenFileSchema } from './workspace-session-editor-schema'
-import { sleepingAgentSessionsByPaneKeySchema } from './workspace-session-sleeping-agents'
 import { workspaceVisibleTabTypeSchema } from './workspace-session-tab-type-schema'
 import {
   salvagedField,
@@ -157,10 +156,6 @@ export const workspaceSessionStateSchema: z.ZodType<WorkspaceSessionState> = laz
     defaultTerminalTabsAppliedByWorktreeId: salvagedOptional(
       'defaultTerminalTabsAppliedByWorktreeId',
       salvagingRecord(worktreeIdSchema, z.literal(true))
-    ),
-    sleepingAgentSessionsByPaneKey: salvagedOptional(
-      'sleepingAgentSessionsByPaneKey',
-      sleepingAgentSessionsByPaneKeySchema
     ),
     terminalPtyIncarnationsByPaneKey: salvagedOptional(
       'terminalPtyIncarnationsByPaneKey',

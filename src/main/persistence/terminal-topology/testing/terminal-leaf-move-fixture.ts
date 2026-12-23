@@ -2,7 +2,6 @@ import { mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { vi } from 'vitest'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { closeTestStores, createSqliteTestStore } from '../../persistence-test-harness'
 import { Store } from '../../loading-store/store'
@@ -36,20 +35,6 @@ export function openStore(dataFile: string): Store {
   const store = createSqliteTestStore(Store, { dataFile })
   stores.push(store)
   return store
-}
-
-export function sleeping(paneKey: string, tabId: string): SleepingAgentSessionRecord {
-  return {
-    paneKey,
-    tabId,
-    worktreeId: WT,
-    agent: 'codex',
-    providerSession: { key: 'session_id', id: 'codex-1' },
-    prompt: 'go',
-    state: 'working',
-    capturedAt: 1,
-    updatedAt: 1
-  }
 }
 
 export async function seedSplitSource(store: Store, hostId?: string): Promise<void> {

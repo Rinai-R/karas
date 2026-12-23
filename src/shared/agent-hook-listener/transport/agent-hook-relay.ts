@@ -59,8 +59,6 @@ export type AgentHookRelayEnvelope = {
   source: AgentHookSource
   paneKey: string
   agentPresence?: AgentProcessPresence
-  /** The agent's end hook named a user's quit; older relays omit it, leaving the command mark. */
-  endedByUser?: true
   /** Ephemeral Karas launch identity stamped into the PTY env for this process. */
   launchToken?: string
   /** Optional support proof and exact host turn fence for explicit interrupt reconciliation. */
@@ -93,9 +91,9 @@ export type AgentHookRelayEnvelope = {
   teammateName?: string
   /** Claude agent type, used only as a lower-confidence identity fallback. */
   toolAgentType?: string
-  /** Provider-owned conversation/session id needed to resume a sleeping agent. */
+  /** Provider-reported conversation identity for activity and session history. */
   providerSession?: AgentProviderSessionMetadata
-  /** True when this envelope updates resume identity without changing turn status. */
+  /** True when this envelope updates provider identity without changing turn status. */
   providerSessionOnly?: boolean
   /** The relay had no row for this Pi change, so the payload's turn fields are placeholders. */
   restatesClientRow?: true
@@ -187,7 +185,7 @@ function hasMatchingTurnIdentity(
   )
 }
 
-/** Restore a shed roster only with matching digest and turn identity or live children could disappear and permit hibernation. Never restore prose from a prior turn. */
+/** Restore a shed roster only with matching digest and turn identity or live children could disappear. Never restore prose from a prior turn. */
 export function restoreShedStatusFields(
   payload: ParsedAgentStatusPayload,
   shedFields: unknown,

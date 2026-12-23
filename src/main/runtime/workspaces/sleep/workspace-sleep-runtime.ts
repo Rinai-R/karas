@@ -10,7 +10,6 @@ import {
 } from './recipe-vm-operations'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSleepNotice,
@@ -26,7 +25,6 @@ import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
-import type { RestoredPane, StartedPty } from '../../terminal/recovery/restored-pane-start'
 import {
   explicitKey,
   observeTerminals,
@@ -50,14 +48,6 @@ export type WorkspaceSleepRuntime = {
   sleepTerminalsForWorktree: (selector: string) => Promise<RuntimeWorktreeTerminalSleepResult>
   ensureStructuredAgentSessionHost: () => Promise<void>
   notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) => void
-  wakeRecordsForWorktree: (worktreeId: string) => SleepingAgentSessionRecord[]
-  resumeSleptWorkspaceAgents: (worktreeId: string) => Promise<void>
-  ensureRestoredPaneStarted: (
-    pane: RestoredPane,
-    trigger?: { automatic?: boolean }
-  ) => Promise<StartedPty | null>
-  /** The window's wake of its own completed-agent hibernation, which main does not hold. */
-  wakeWindowHibernatedAgents: (worktreeId: string) => void
 }
 
 /** The paired server's answer, as a call that throws its refusal with the code kept. */
@@ -137,18 +127,6 @@ export class WorkspaceSleepCoordinator {
 
   noteReopened(worktreeId: string): void {
     this.reopenings.set(worktreeId, (this.reopenings.get(worktreeId) ?? 0) + 1)
-  }
-
-  /** Queue wake behind sleep and await agent starts so later sleep/delete cannot overtake it. */
-  wake(worktreeId: string): Promise<void> {
-    this.noteReopened(worktreeId)
-    return queueTerminalWorkspaceCommand(this.runtime, `id:${worktreeId}`, {
-      kind: 'wake',
-      run: async () => {
-        await this.runtime.resumeSleptWorkspaceAgents(worktreeId)
-        this.runtime.wakeWindowHibernatedAgents(worktreeId)
-      }
-    })
   }
 
   /** The one path that resumes a workspace's recipe VM. Each workspace's VM resumes and suspends
@@ -268,17 +246,6 @@ export class WorkspaceSleepCoordinator {
     return run
   }
 
-  /** A slept pane was opened: main resumes it, queued like any wake, and the opener attaches. */
-  resumePane(pane: RestoredPane, automatic = false): Promise<boolean> {
-    if (!automatic) {
-      this.noteReopened(pane.worktreeId)
-    }
-    return queueTerminalWorkspaceCommand(this.runtime, `id:${pane.worktreeId}`, {
-      kind: 'wake',
-      run: async () => (await this.runtime.ensureRestoredPaneStarted(pane, { automatic })) !== null
-    })
-  }
-
   private deps(): WorkspaceSleepDeps {
     const { runtime } = this
     const platform = runtime.workspaceSleepPlatform
@@ -299,7 +266,6 @@ export class WorkspaceSleepCoordinator {
         : null,
       vmWakeSettled: (worktreeId) =>
         pendingVmWake(this.pendingVmOperations.get(worktreeId) ?? []).catch(() => {}),
-      ownRecords: (worktreeId) => runtime.wakeRecordsForWorktree(worktreeId),
       watchReopen: (worktreeId) => {
         const at = this.reopenings.get(worktreeId) ?? 0
         return () => (this.reopenings.get(worktreeId) ?? 0) !== at

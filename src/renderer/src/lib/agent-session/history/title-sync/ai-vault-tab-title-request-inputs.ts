@@ -10,7 +10,6 @@ export type AiVaultTitleRequestInputs = Pick<
   AppState,
   | 'agentStatusByPaneKey'
   | 'agentConversationsByPaneKey'
-  | 'sleepingAgentSessionsByPaneKey'
   | 'tabsByWorktree'
   | 'terminalLayoutsByTabId'
   | 'repos'
@@ -31,7 +30,6 @@ export function aiVaultTitleRequestInputs(state: AppState): AiVaultTitleRequestI
   return {
     agentStatusByPaneKey: state.agentStatusByPaneKey,
     agentConversationsByPaneKey: state.agentConversationsByPaneKey,
-    sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
     tabsByWorktree: state.tabsByWorktree,
     terminalLayoutsByTabId: state.terminalLayoutsByTabId,
     repos: state.repos,

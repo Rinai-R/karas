@@ -55,7 +55,6 @@ import {
   clearWebSessionTerminalPlacementsForEnvironment
 } from '../../hosted-terminals/placement/web-session-terminal-placement'
 import { clearHostSessionMirrorHydration } from '../hydration/host-session-mirror-hydration'
-import { clearHostMirrorHandleGapVerdictsForEnvironment } from '@/lib/agent-session/resume/host-mirror-handle-gap-wait'
 import { createBoundedGenerationMap } from '@/lib/bounded-generation-map'
 import { clearHostSessionTabIdMappings } from '../identity/tracking-mappings'
 import { untrackWebSessionTabsWorktree, removeWebSessionTabsEnvironment } from './tracking'
@@ -214,7 +213,6 @@ export function clearWebSessionTabsTrackingForEnvironment(environmentId: string)
   clearWebSessionBrowserPlacementsForEnvironment(trimmedEnvironmentId)
   clearWebSessionTerminalPlacementsForEnvironment(trimmedEnvironmentId)
   clearHostSessionMirrorHydration(trimmedEnvironmentId)
-  clearHostMirrorHandleGapVerdictsForEnvironment(trimmedEnvironmentId)
   clearAllWebRuntimeWakeTerminalRespawn()
   clearWebRuntimeInitialTerminalBootstrapsForEnvironment(trimmedEnvironmentId)
   forgetMirroredTerminalHandles(trimmedEnvironmentId)

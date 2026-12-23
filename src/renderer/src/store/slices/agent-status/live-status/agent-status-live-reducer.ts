@@ -1,4 +1,3 @@
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import type { AppState } from '../../../types'
@@ -7,7 +6,6 @@ import { MAX_LIVE_AGENT_STATUSES } from './agent-status-capacity-eviction'
 import type { AgentLaunchConfigRegistryEntry } from '../contracts/agent-status-contract'
 import type { AgentStatusLiveEntryBuild } from './agent-status-live-entry-contract'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { liveResumeRecordChange } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { retiresLaunch } from '../launch-config/agent-status-launch-config'
 
 export type AgentStatusLiveUpdateReduction = {
@@ -24,13 +22,10 @@ export function reduceAgentStatusLiveUpdate(
 ): AgentStatusLiveUpdateReduction {
   const {
     entry,
-    existingSleepingRecord,
-    liveRecoveryRecord,
     registryEntry,
     registryMatched,
     providerSession,
     providerSessionChanged,
-    conversationReset,
     migrationUnsupported,
     aggregateRelevantChange,
     sortRelevantChange
@@ -57,12 +52,6 @@ export function reduceAgentStatusLiveUpdate(
   ) {
     launchConfig = { ...registryEntry, identity: { ...registryEntry.identity, providerSession } }
   }
-  const recordChange = liveResumeRecordChange(
-    existingSleepingRecord,
-    liveRecoveryRecord,
-    entry,
-    conversationReset
-  )
   const nextLive = previousLive.replace([[paneKey, entry]])
   const evictedPaneKeys = nextLive.projection.evictionKeys(
     nextLive,
@@ -77,7 +66,7 @@ export function reduceAgentStatusLiveUpdate(
     const row = nextLive.get(key)
     return row ? [row] : []
   })
-  // Preserve resume/launch records for placed panes evicted over capacity; only drop records for unplaced/dead panes.
+  // Preserve launch records for placed panes evicted over capacity; only drop records for unplaced/dead panes.
   const evictedUnplacedPaneKeys = evictedOrphans
     ? evictedPaneKeys.filter(
         (key) => !nextLive.projection.isLivePaneKey(key, state.terminalLayoutsByTabId)
@@ -87,12 +76,6 @@ export function reduceAgentStatusLiveUpdate(
     state.agentLaunchConfigByPaneKey,
     paneKey,
     launchConfig,
-    evictedUnplacedPaneKeys
-  )
-  const sleepingRecordReplacements = paneRecordReplacements<SleepingAgentSessionRecord>(
-    state.sleepingAgentSessionsByPaneKey,
-    paneKey,
-    recordChange === 'clear' ? null : recordChange?.set,
     evictedUnplacedPaneKeys
   )
   nextLive.replace(evictedPaneKeys.map((key) => [key, null] as const))
@@ -108,9 +91,6 @@ export function reduceAgentStatusLiveUpdate(
     ...(nextConversations !== state.agentConversationsByPaneKey
       ? { agentConversationsByPaneKey: nextConversations }
       : {}),
-    sleepingAgentSessionsByPaneKey: sleepingRecordReplacements
-      ? replaceRecordEntries(state.sleepingAgentSessionsByPaneKey, sleepingRecordReplacements)
-      : state.sleepingAgentSessionsByPaneKey,
     agentLaunchConfigByPaneKey: launchConfigReplacements
       ? replaceRecordEntries(state.agentLaunchConfigByPaneKey, launchConfigReplacements)
       : state.agentLaunchConfigByPaneKey,

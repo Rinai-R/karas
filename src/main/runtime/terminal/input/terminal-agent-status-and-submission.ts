@@ -107,11 +107,7 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
       if (this.ptysById.get(ptyId) !== current || current?.incarnationId !== incarnation) {
         return
       }
-      const suspended = () =>
-        paneKeys.some((paneKey) => this.readPaneAgentIdentity(paneKey)?.suspended === true)
-      if (verdict === 'unverifiable' && suspended()) {
-        this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
-      } else if (verdict === null || verdict === 'unverifiable') {
+      if (verdict === null || verdict === 'unverifiable') {
         this.confirmLegacyPtyAgentExit(ptyId, recoverCompletedHook, verdict === 'unverifiable')
       } else if (verdict === 'exited' && !recoverCompletedHook) {
         this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })

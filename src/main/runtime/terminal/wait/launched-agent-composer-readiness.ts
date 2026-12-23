@@ -40,10 +40,7 @@ export type LaunchedAgentReadinessRuntime = Pick<
   'waitForTerminal' | 'waitForFreshWorkerComposer'
 > &
   Partial<
-    Pick<
-      OrcaRuntimeService,
-      'getPtyLivenessVerdict' | 'readExitedLaunchOutput' | 'wakeSleptAgentHandle'
-    > &
+    Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
       LaunchedAgentExitRuntime &
       AntigravityAnnouncementDismissRuntime
   >
@@ -226,13 +223,6 @@ export async function waitForWorkerAgentReady(
 ): Promise<RuntimeTerminalWait> {
   const { agent, carriedPrompt } = args
   try {
-    if (args.reusesTerminal) {
-      // A reused slept agent resumes in place first, so its authority is read from the woken process.
-      await runtime.wakeSleptAgentHandle?.(handle, {
-        timeoutMs: args.timeoutMs,
-        ...(args.signal ? { signal: args.signal } : {})
-      })
-    }
     const result = await (agent && !args.reusesTerminal
       ? waitWatchingForAgentExit(runtime, handle, agent, args.creation, args.signal, (signal) =>
           carriedPrompt

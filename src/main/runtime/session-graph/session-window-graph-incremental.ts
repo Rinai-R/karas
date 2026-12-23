@@ -1,6 +1,6 @@
 // Incremental window-graph install and shared post-install finalization for OrcaRuntimeWithSyncWindowGraph.
 
-import { OrcaRuntimeWithSleptLeafHandles } from './slept-leaf-handles'
+import { OrcaRuntimeWithAdmitWindowPublisher } from './session-window-publisher'
 import {
   HEADLESS_RUNTIME_WINDOW_ID,
   type RuntimeRendererSyncWindowGraph,
@@ -20,7 +20,7 @@ import * as windowGraphLeaves from './window-graph-stale-leaves'
 
 type Graph = RuntimeSyncWindowGraph
 
-export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithSleptLeafHandles {
+export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeWithAdmitWindowPublisher {
   protected readonly leafRecordReuse = new LeafRecordReuse()
   protected lastInstalledGraphToken: symbol | null = null
   protected lastInstalledGraphStructureVersion = -1
@@ -30,6 +30,18 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
   private dirtyInstallPtySubscribed = false
   private lastInstalledAuthoritativeWindowId: number | null = null
   private hadDispatchContextsOnLastInstall = false
+
+  /** Mobile may already be subscribed to the pane's handle before its first process starts. */
+  protected retainOrInvalidateLeafHandle(
+    leafKey: string,
+    previousPtyId: string | null,
+    ptyId: string | null,
+    ptyGeneration: number
+  ): void {
+    if (previousPtyId !== null || !this.adoptFirstPtyForLeafHandle(leafKey, ptyId, ptyGeneration)) {
+      this.invalidateLeafHandle(leafKey)
+    }
+  }
 
   private ensureDirtyInstallPtySubscription(): void {
     if (this.dirtyInstallPtySubscribed) {
@@ -175,14 +187,8 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
       getLeafKey: (tabId, leafId) => this.getLeafKey(tabId, leafId),
       patchTabs: (upsertTabs, removedTabIds, canonicalTabs, workspaceScope) =>
         this.terminalIdentity.patchTabs(upsertTabs, removedTabIds, canonicalTabs, workspaceScope),
-      patchLeaves: (upserts, removedKeys, processless, canonicalLeaves, workspaceScope) =>
-        this.terminalIdentity.patchLeaves(
-          upserts,
-          removedKeys,
-          processless,
-          canonicalLeaves,
-          workspaceScope
-        ),
+      patchLeaves: (upserts, removedKeys, canonicalLeaves, workspaceScope) =>
+        this.terminalIdentity.patchLeaves(upserts, removedKeys, canonicalLeaves, workspaceScope),
       setLeavesByPtyId: (next) => {
         this.leavesByPtyId = next
       },
@@ -237,12 +243,9 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
           startedMainTerminalSurfaces(this)?.ownedWorkspaces() ?? null
         )
       },
-      retainOrInvalidateLeafHandle: (leafKey, nextLeaf, previousPtyId, ptyId, ptyGeneration) => {
-        if (!this.retainLeafHandle(nextLeaf, previousPtyId, ptyId, ptyGeneration)) {
-          this.invalidateLeafHandle(leafKey)
-        }
-      },
-      reconcileRemovedLeaf: (oldLeafKey, oldLeaf, nextPtyIds, upsertedRecords, removedSet) =>
+      retainOrInvalidateLeafHandle: (leafKey, previousPtyId, ptyId, ptyGeneration) =>
+        this.retainOrInvalidateLeafHandle(leafKey, previousPtyId, ptyId, ptyGeneration),
+      reconcileRemovedLeaf: (oldLeafKey, oldLeaf, nextPtyIds) =>
         reconcileRemovedWindowGraphLeaf({
           oldLeafKey,
           oldLeaf,
@@ -252,13 +255,9 @@ export abstract class OrcaRuntimeWithIncrementalWindowGraph extends OrcaRuntimeW
           getIncarnationHandle: (ptyId) => this.handleByPtyIncarnation.get(ptyId),
           getHandleByPtyId: (ptyId) => this.handleByPtyId.get(ptyId),
           getHandleByLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
-          onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
           unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
-          carrySleptLeafHandle: (leafKey) =>
-            this.carrySleptLeafHandleIncremental(leafKey, upsertedRecords, removedSet),
           invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
         }),
-      pruneSleptLeafHandles: () => this.pruneSleptLeafHandles(),
       followExportedPaneKeys: () => this.followExportedPaneKeys(),
       reconcilePtyIncarnationHandles: () => this.reconcilePtyIncarnationHandles(),
       bumpGraphOnlyMobileChangedWorktrees: (visibleChanged, changedMobile) =>

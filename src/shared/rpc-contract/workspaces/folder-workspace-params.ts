@@ -10,7 +10,7 @@ import {
   DiffCommentDeliverySnapshotSchema,
   DiffCommentSchema
 } from '../../file-review/diff-comment-schema'
-import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
+import { agentLaunchConfigSchema } from '../../agent-launch/startup/agent-launch-config'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
 
@@ -22,7 +22,7 @@ export const FolderWorkspaceHookCreateShape = {
   agentLaunchMode: lazyZodSchema(() => z.literal('structured').optional()),
   startupCommand: OptionalString,
   startupEnv: lazyZodSchema(() => z.record(z.string(), z.string()).optional()),
-  startupLaunchConfig: sleepingAgentLaunchConfigSchema,
+  startupLaunchConfig: agentLaunchConfigSchema,
   startupCommandDelivery: lazyZodSchema(() => z.enum(['fast', 'shell-ready']).optional()),
   startupAgent: lazyZodSchema(() => z.string().refine(isTuiAgent).optional()),
   startupPrompt: OptionalString,

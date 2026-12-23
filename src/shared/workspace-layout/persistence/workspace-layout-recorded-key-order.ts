@@ -40,7 +40,6 @@ export function createRecordedLeafReader(session: WorkspaceSessionState) {
       const distinct = new Set<string>()
       for (const records of [
         session.terminalPtyIncarnationsByPaneKey,
-        session.sleepingAgentSessionsByPaneKey,
         session.terminalSurfaceTombstonesByPaneKey
       ]) {
         for (const paneKey of Object.keys(records ?? {})) {

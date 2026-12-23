@@ -1,7 +1,7 @@
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import '../../agent-status/process/shell-process-detection'
-import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import {
   clearEnvCommand,
   commandSeparator,
@@ -12,7 +12,7 @@ import {
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 import type { StartupCommandDelivery } from './codex-startup-delivery'
-import { buildSleepingAgentLaunchConfig } from '../../agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { buildAgentLaunchConfig } from './agent-launch-config'
 import { planHermesStartupQuery } from './hermes-startup-query'
 import { inlineAgentDraftFitsPlatform } from './agent-draft-platform-limit'
 import type { TuiAgent } from '../catalog/tui-agent'
@@ -27,7 +27,7 @@ export type AgentStartupPlan = {
   launchCommand: string
   expectedProcess: string
   followupPrompt: string | null
-  launchConfig: SleepingAgentLaunchConfig
+  launchConfig: AgentLaunchConfig
   launchToken?: string
   draftPrompt?: string | null
   env?: Record<string, string>
@@ -90,7 +90,7 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
         isRemote: args.isRemote
       })
     : baseCommand
-  const launchConfig = buildSleepingAgentLaunchConfig({
+  const launchConfig = buildAgentLaunchConfig({
     ...args,
     ...(recordedCommand.ok ? recordedCommand.resumeLaunch : baseCommand.resumeLaunch)
   })
@@ -220,7 +220,7 @@ export type AgentDraftLaunchPlan = {
   agent: TuiAgent
   launchCommand: string
   expectedProcess: string
-  launchConfig: SleepingAgentLaunchConfig
+  launchConfig: AgentLaunchConfig
   env?: Record<string, string>
   startupCommandDelivery?: StartupCommandDelivery
   sessionOptions?: Record<string, SessionOptionValue>
@@ -260,7 +260,7 @@ export function buildAgentDraftLaunchPlan(args: {
   }
   const launchCommand =
     agent === 'omp' ? withFreshOmpLaunch(baseCommand.command, shell) : baseCommand.command
-  const launchConfig = buildSleepingAgentLaunchConfig({
+  const launchConfig = buildAgentLaunchConfig({
     ...args,
     ...baseCommand.resumeLaunch
   })

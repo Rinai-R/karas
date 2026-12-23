@@ -16,7 +16,6 @@ import {
 } from '../../../terminals/tabs/recently-closed-terminal-tabs'
 import '../../tabs/worktree-layout-lifecycle'
 import { renameWorktreeLayoutKeys } from '../../tabs/rename-worktree-layout'
-import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 
 // Inventory non-layout worktree-keyed maps; layout migrates separately, while surviving tab/file IDs keep their keys.
@@ -204,17 +203,6 @@ export function buildWorktreeRenameState(
   const pairedTerminalTabCloseIntentsByEnvironment = repointRowsByEnvironment(
     s.pairedTerminalTabCloseIntentsByEnvironment
   )
-  const currentSleepingAgentSessionsByPaneKey = s.sleepingAgentSessionsByPaneKey ?? {}
-  const repointedSleepingSessions = Object.entries(currentSleepingAgentSessionsByPaneKey).flatMap(
-    ([paneKey, record]) =>
-      record.worktreeId === oldWorktreeId
-        ? [[paneKey, { ...record, worktreeId: newWorktreeId }] as const]
-        : []
-  )
-  const sleepingAgentSessionsByPaneKey =
-    repointedSleepingSessions.length > 0
-      ? replaceRecordEntries(currentSleepingAgentSessionsByPaneKey, repointedSleepingSessions)
-      : s.sleepingAgentSessionsByPaneKey
   // Groups keep their ids across the rename, so their chooser marks move with them.
   const splitLandingGroupIds = Object.values(s.splitLandingGroupIds ?? {}).includes(oldWorktreeId)
     ? Object.fromEntries(
@@ -237,9 +225,6 @@ export function buildWorktreeRenameState(
       : {}),
     ...(pendingReconnectWorktreeIds !== s.pendingReconnectWorktreeIds
       ? { pendingReconnectWorktreeIds }
-      : {}),
-    ...(sleepingAgentSessionsByPaneKey !== s.sleepingAgentSessionsByPaneKey
-      ? { sleepingAgentSessionsByPaneKey }
       : {}),
     ...(splitLandingGroupIds !== s.splitLandingGroupIds ? { splitLandingGroupIds } : {}),
     ...(closedTerminalTabTombstonesByTabId !== s.closedTerminalTabTombstonesByTabId

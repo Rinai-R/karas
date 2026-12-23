@@ -7,10 +7,10 @@ import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
-  type SleepingAgentLaunchConfig
+  type AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/manual-agent-resume'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
@@ -34,17 +34,16 @@ export type MobileTerminalCommandOptions = {
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   agent?: TuiAgent
   agentPrompt?: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   launchAgent?: TuiAgent
 }
 
-/** What a resume reads from a recorded session; a SleepingAgentSessionRecord is one. */
 export type ResumableAgentSessionSource = {
   agent: TuiAgent
   providerSession: AgentProviderSessionMetadata
   /** The capture's connection; undefined when the caller compared hosts itself. */
   connectionId?: string | null
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   /** Explicit launch model/effort to carry onto the resumed command (e.g. worker follow-up). */
   launchPreferences?: AgentLaunchPreferences
 }
@@ -54,7 +53,7 @@ export type MobileTerminalCommand = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   launchAgent?: TuiAgent
   /** Options `command` applies, shown on paired phones until the agent is typed into. */
   sessionOptions?: Record<string, SessionOptionValue>
@@ -96,7 +95,6 @@ export abstract class OrcaRuntimeWithResolveMobileSessionTerminalCommand extends
     const sessionOptions = this.toAgentSessionOptions(record.launchPreferences)
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, record.agent)
     const { launchConfig } = record
-    // Throws WslHostWindowsOnlyAgentError; callers choose refusal or a plain-shell restore.
     const resumeInputs = resolveWslHostAgentResumeInputs({
       agent: record.agent,
       providerSession,

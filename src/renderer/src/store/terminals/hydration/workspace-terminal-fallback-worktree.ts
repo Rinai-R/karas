@@ -13,7 +13,7 @@ export function pickFallbackActiveWorktree({
   tabsByWorktree: Record<string, TerminalTab[]>
 }): Worktree | null {
   // Selecting a slept workspace wakes it and resumes its agents; a startup fallback is not a click.
-  // Only the shutdown list tells sleep apart: running agents keep resume records, and slept tabs keep ptyIds.
+  // Only the shutdown list tells sleep apart: slept tabs keep ptyIds.
   // Under main-owned layout, session.tabsByWorktree is stripped, so an empty map cannot mark a workspace awake.
   const listed = session.activeWorktreeIdsOnShutdown
   const live = listed ? new Set(listed) : null

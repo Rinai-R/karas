@@ -9,7 +9,6 @@ import CloseTerminalDialog from '../layout/close/CloseTerminalDialog'
 import TerminalPaneHeaderOverlay from '../titles/TerminalPaneHeaderOverlay'
 import { showsPaneHeaders } from '../titles/split-pane-header-mode'
 import { AgentLaunchPaneNoticePortal } from '../launch-outcome/AgentLaunchPaneNotice'
-import { SessionRestoredBannerPortals } from '../session-restore/SessionRestoredBannerPortals'
 import { handleInternalTerminalFileDrop } from '../input/file-drop/terminal-drop-handler'
 import { TerminalPaneNativeChatPortal } from '../chat/TerminalPaneNativeChatPortal'
 import { TerminalPaneSleepingPortals } from '../session-restore/spawn-deferral/TerminalPaneSleepingPortals'
@@ -96,7 +95,6 @@ export function TerminalPaneSurface({
     renameValue,
     renamingPaneId,
     searchOpen,
-    sessionRestoredBannerPaneIds,
     setContainerRef,
     setRenameValue,
     showSplitButton,
@@ -214,10 +212,6 @@ export function TerminalPaneSurface({
         errorReplacedByStartCard={errorReplacedByStartCard}
         hasOpenedSearch={hasOpenedSearch}
       />
-      {/* Pane headers carry the restore notice themselves. */}
-      {hasPaneHeader ? null : (
-        <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
-      )}
       <TerminalPaneNativeChatPortal controller={controller} />
       {Boolean(terminalManager) && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
         <Suspense fallback={null}>
@@ -296,7 +290,6 @@ export function TerminalPaneSurface({
           chatPaneHeader={chatPaneHeader}
           panes={managedPanes}
           paneTitles={paneTitles}
-          sessionRestoredBannerPaneIds={sessionRestoredBannerPaneIds}
           paneTitleOverlayRects={paneTitleOverlayRects}
           renamingPaneId={renamingPaneId}
           renameValue={renameValue}

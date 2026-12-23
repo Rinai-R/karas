@@ -1,4 +1,3 @@
-import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalColdRestore } from '../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
@@ -17,7 +16,7 @@ import type { ParsedAgentStatusPayload } from '../../../../../shared/agent-statu
 import type {
   TerminalLaunchResult,
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentLaunchPreferences,
@@ -112,7 +111,7 @@ export type PtyConnectResult = TerminalLaunchResult & {
    *  Startup commands may be ignored; recovery still requires separate ownership evidence. */
   isReattach?: boolean
   launchAgent?: TuiAgent
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   snapshot?: string
   snapshotCols?: number
   snapshotRows?: number
@@ -131,11 +130,6 @@ export type PtyConnectResult = TerminalLaunchResult & {
   coldRestore?: TerminalColdRestore
   replay?: string
   startupCwdFallback?: { kind: 'worktree'; cwd: string }
-  /** Main declined an unverifiable provider-session resume and launched fresh. */
-  agentResumeUnavailable?: true
-  /** Main refused the resume and started the plain shell: a native chat is the conversation's home
-   *  or may be writing it, or no record could be checked (the saved session is kept to retry). */
-  agentResumeRefused?: 'chat-home' | 'chat-writing' | 'unverifiable'
   /** Write daemon’s trailing partial escape after reset so racing live bytes can complete it (#7329). */
   pendingEscapeTailAnsi?: string
 }
@@ -187,8 +181,8 @@ export type PtyTransportRecoveryState = {
   attempt: number
 }
 
-/** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
-export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
+/** True once the pane reopened, false when held again. */
+export type PaneOwnerRetryOutcome = boolean
 
 export type PtyTransport = {
   getPendingEscapeTailAnsi?: () => string
@@ -205,20 +199,12 @@ export type PtyTransport = {
     attachPane?: { onReply: (reply: PaneAttachReply<unknown>) => void }
     /** Skip the incarnation-blind early pre-handler exit shortcut so reused PTY IDs verify host incarnation first. */
     verifyPreHandlerExitIncarnation?: true
+    /** Replacement shells inherit pane identity but no startup command, launch token, or provider session. */
+    replacementShellEnv?: Record<string, string>
     /** Sent only when this connect resumes an agent, and only to hosts that accept it. */
     resumeSpawnIntent?: RestoreSpawnIntent
     /** A restore no user act asked for: main holds a stopped WSL distro's pane instead of starting it. */
     wslPassiveRestore?: true
-    command?: string
-    commandDelivery?: 'renderer' | 'provider'
-    env?: Record<string, string>
-    envToDelete?: string[]
-    launchConfig?: SleepingAgentLaunchConfig
-    resumeProviderSession?: AgentProviderSessionMetadata
-    resumeOrigin?: 'saved'
-    launchToken?: string
-    launchAgent?: TuiAgent
-    startupCommandDelivery?: StartupCommandDelivery
     /** Consume only at fresh spawn dispatch; main stops the returned predecessor before resolving ownership. Reattach leaves retirement with the caller. */
     claimReplacedPtyId?: () => string | null
     /** Reject a stale pane after any pre-spawn test gate but before creating a PTY. */
@@ -329,8 +315,6 @@ export type IpcPtyTransportOptions = {
   keepTypeAheadForNewTerminal?: (phase: 'connect' | 'bind') => boolean
   /** A slept pane's wake: typing before its terminal binds goes to the terminal the wake binds. */
   keepTypeAheadThroughWake?: () => boolean
-  /** The conversation this client saved for a mirrored pane, offered to its host on a user's open. */
-  resumeHintForUserOpen?: () => PaneResumeHint | undefined
   /** Re-checked when held input would flush; false drops it (startup work appeared after the hold began). */
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
@@ -343,11 +327,8 @@ export type IpcPtyTransportOptions = {
   envToDelete?: string[]
   command?: string
   commandDelivery?: 'renderer' | 'provider'
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   resumeProviderSession?: AgentProviderSessionMetadata
-  resumeOrigin?: 'saved'
-  /** The pane a saved restore resumes, when it opens in another pane. */
-  resumeSourcePaneKey?: string
   agentPrompt?: string
   agentPromptDelivery?: AgentPromptDelivery
   freshAgentLaunch?: FreshWorkspaceAgentLaunch

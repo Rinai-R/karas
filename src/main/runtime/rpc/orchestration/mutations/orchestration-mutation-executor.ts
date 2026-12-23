@@ -14,7 +14,7 @@ import {
   retryNotReplayable
 } from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import type { RpcRequest } from '../../core'
-import { isTerminalSendRefusedBeforeWake } from '../../methods/terminal/terminal-send-pre-wake-refusal'
+import { isTerminalSendRefused } from '../../methods/terminal/terminal-send-refusal'
 import { markEffectFreeRefusal } from '../../responses/effect-free-refusal'
 import {
   attachMutationReceipt,
@@ -105,12 +105,9 @@ export class OrchestrationMutationExecutor {
     let newPromptBindingHash: string | null = null
     if (isPromptMutation && !existingPromptReceipt) {
       try {
-        // Input the handler always refuses keeps no receipt, so nothing binds to (or wakes) a slept agent; a replay gets the same refusal.
-        if (await isTerminalSendRefusedBeforeWake(params)) {
+        if (await isTerminalSendRefused(params)) {
           return await invoke()
         }
-        // A slept agent resumes in place first, so the prompt binds to its woken process.
-        await this.runtime.wakeSleptAgentHandle((params as { terminal: string }).terminal, {})
         newPromptBindingHash = hashCanonical(
           this.runtime.getTerminalPromptRequestBinding((params as { terminal: string }).terminal)
         )

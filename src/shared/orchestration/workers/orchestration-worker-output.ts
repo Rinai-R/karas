@@ -1,6 +1,6 @@
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
@@ -36,7 +36,7 @@ export type ExactWorkerProviderSession = {
   agent: AgentType
   providerSession: AgentProviderSessionMetadata
   /** The recipe Orca launched this worker's agent with; a reopen replays it. */
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   observedAt: number
 }
 

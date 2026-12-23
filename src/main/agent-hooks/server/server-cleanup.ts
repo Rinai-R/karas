@@ -1,5 +1,6 @@
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { AgentHookServerPaneSleep } from './server-pane-sleep'
+import { AgentHookServerAuthorityFences } from './server-authority-fences'
+import { AGENT_STATUS_HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentProcessPresence } from '../../../shared/agent-status/process/agent-process-presence'
 import {
   admitLegacyAgentStatus,
@@ -30,7 +31,22 @@ export type EndedProcessReconciliationOptions = {
   known?: { paneKey: string; identity: ReturnType<AgentHookServerCleanup['paneAgentIdentity']> }
 }
 
-export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
+export abstract class AgentHookServerCleanup extends AgentHookServerAuthorityFences {
+  /** Prune expired hook rows whose panes are no longer placed. */
+  pruneUnplacedPanes(): void {
+    const ttlCutoff = Date.now() - AGENT_STATUS_HYDRATE_MAX_AGE_MS
+    for (const [paneKey, entry] of this.state.lastStatusByPaneKey) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the server caches enriched accepted rows, while the listener contract exposes their base shape.
+      const row = entry as EnrichedAgentHookEventPayload
+      // Unknown placement keeps a live row; an unsaved one is gone at the next restart anyway.
+      if (this.terminalPaneLifecycle?.isPlaced(row) !== false) {
+        continue
+      }
+      if (row.receivedAt < ttlCutoff && !row.structuredHost) {
+        this.dropStatusEntry(paneKey, { preserveResumeIdentity: false })
+      }
+    }
+  }
   /** Resume identity survives teardown without claiming live work. */
   protected toRetainedProviderSessionRow(
     entry: EnrichedAgentHookEventPayload | null | undefined
@@ -42,7 +58,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
     ) {
       return null
     }
-    const { launchToken: _launchToken, paneSleep: _paneSleep, ...resumeIdentity } = entry
+    const { launchToken: _launchToken, ...resumeIdentity } = entry
     return { ...resumeIdentity, providerSessionOnly: true, retainedForLiveness: true }
   }
 
@@ -105,9 +121,9 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
             ? endedPresenceOf(previous)
             : { agent: identityOf()?.status.agentType ?? 'unknown', ended: true }
           : undefined)
-      const recorded = endedPresence
-        ? this.recordPaneAgentExit(paneKey, endedPresence, identityOf()?.status)
-        : undefined
+      if (endedPresence) {
+        this.recordPaneAgentExit(paneKey, endedPresence)
+      }
       if (!this.hasLiveClaimsForPaneKey(resolvedPaneKey)) {
         untouched.push(resolvedPaneKey)
         continue
@@ -115,7 +131,8 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
       const resumeRow = options?.preserveResumeIdentity
         ? this.toRetainedProviderSessionRow(previous)
         : null
-      const retained = resumeRow && recorded ? { ...resumeRow, agentPresence: recorded } : resumeRow
+      const retained =
+        resumeRow && endedPresence ? { ...resumeRow, agentPresence: endedPresence } : resumeRow
       clearPane(resolvedPaneKey)
       if (retained) {
         admitLegacyAgentStatus(
@@ -217,7 +234,7 @@ export abstract class AgentHookServerCleanup extends AgentHookServerPaneSleep {
     for (const [paneKey, rawEntry] of this.state.lastStatusByPaneKey) {
       const entry = rawEntry as EnrichedAgentHookEventPayload
       // Why: unstamped rows can't be attributed to one host; leave them for normal pane teardown.
-      if (entry.paneSleep || entry.connectionId !== normalizedConnectionId) {
+      if (entry.connectionId !== normalizedConnectionId) {
         continue
       }
       const deleted = this.deleteStatusEntry(paneKey, { preserveAuthority: true })

@@ -69,10 +69,7 @@ function hasSleptWakeablePane(
     }
     for (const leafId of collectLeafIds(layout?.root)) {
       const paneKey = paneKeyOf(tab.id, leafId)
-      if (
-        state.terminalPaneStartsByPaneKey[paneKey]?.status === 'sleeping' ||
-        Boolean(state.agentStatusByPaneKey.get(paneKey)?.paneSleep)
-      ) {
+      if (state.terminalPaneStartsByPaneKey[paneKey]?.status === 'sleeping') {
         return true
       }
     }

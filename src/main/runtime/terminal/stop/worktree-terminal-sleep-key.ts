@@ -28,8 +28,7 @@ export type WorktreeSleepScope = {
   fence: WorktreePtyHostFence
   /** Whose terminals: the host list's, or a teammate's own list's in a shared agent's Home. */
   list: PtyList
-  /** The list's workspace, which its sleep state, events and resume records name: the workspace
-   *  itself for the host list, the teammate's own workspace (`person:`) for theirs. */
+  /** Sleep state and events use the list owner's workspace, including a teammate's `person:` scope. */
   listWorkspaceId: string
 }
 

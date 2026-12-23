@@ -1,3 +1,4 @@
+import type { ProgramHandover } from '../program-resume/session'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { TerminalForegroundSample } from '../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
@@ -16,6 +17,7 @@ export type ForegroundAgentIdentity = {
 export type ChildProcessVerdictRead = PtyChildProcessVerdict | Promise<PtyChildProcessVerdict>
 
 export type RustPtySubprocessMeta = {
+  programHandover?: () => ProgramHandover
   readonly ptyId: number
   readonly pid: number
   readonly ptsName?: string
@@ -32,6 +34,7 @@ export type RustPtySubprocessMeta = {
 }
 
 export type SubprocessHandle = {
+  retireProgram?: () => void
   /** Present only for sessions backed by the Rust PTY host (`orca-terminal-host`). */
   readonly rustPtyMeta?: RustPtySubprocessMeta
   /** Detach listeners/resources without killing the underlying PTY (used after live handover). */

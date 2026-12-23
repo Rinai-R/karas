@@ -87,10 +87,6 @@ export function classifyEvictionCandidate(
       expiresAt: entry.updatedAt + AGENT_STATUS_STALE_AFTER_MS
     }
   }
-  // Placed sleeping panes must remain visible and resumable (#53209).
-  if (entry.paneSleep !== undefined) {
-    return null
-  }
   const isUnconfirmed = entry.restoredUnconfirmed === true
   const isHostOwned = entry.structuredHostOwned === true
   const evidenceAt = agentStatusEvidenceObservedAt(entry)

@@ -35,6 +35,9 @@ export abstract class SessionProcessInspection {
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
 
+  retireProgram = (): void => this.subprocess.retireProgram?.()
+  programHandover = () => this.subprocess.rustPtyMeta?.programHandover?.()
+
   get hasRustPtyBacking(): boolean {
     return this.subprocess.rustPtyMeta !== undefined
   }

@@ -5,7 +5,6 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
 
 import { workspaceSessionPatchNeedsFullNormalization } from './terminal-session-cleanup'
@@ -27,7 +26,10 @@ import {
   setHostWorkspaceSession
 } from './session-host-partitions'
 import { storePartitionSession } from './teammate-tab-list-stamp'
-import { withRequiredWorkspaceSessionMaps } from './workspace-session-required-maps'
+import {
+  withRequiredWorkspaceSessionMaps,
+  withoutLegacyAgentSessions
+} from './workspace-session-required-maps'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
@@ -36,7 +38,6 @@ import {
   withStoreRewrites,
   type WrittenWorkspaceScope
 } from './workspace-session-write-listeners'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
@@ -165,37 +166,6 @@ export class SessionSnapshotOperations {
     this.publishSession(next, resolved, written, undefined, false)
   }
 
-  /** Drops one pane's saved resume when `retire` accepts it. Topology is untouched, so rows keep
-   *  their order and the next coalesced save persists it. */
-  retireSleepingAgentSession(
-    paneKey: string,
-    retire: (saved: SleepingAgentSessionRecord) => boolean,
-    hostId?: string | null
-  ): boolean {
-    const resolved = resolveHostId(hostId)
-    const session = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
-    const records = session.sleepingAgentSessionsByPaneKey
-    const saved = records?.[paneKey]
-    if (!records || !saved || !retire(saved)) {
-      return false
-    }
-    this.assertSnapshotAdmission()
-    const { [paneKey]: _retired, ...kept } = records
-    let next: WorkspaceSessionState = { ...session, sleepingAgentSessionsByPaneKey: kept }
-    if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      next = keepWslMoveFrozenSessionsForStore(next, session)
-    }
-    const pane = parsePaneKey(paneKey)
-    const written: WrittenWorkspaceScope | undefined = pane
-      ? {
-          workspaces: new Set(saved.worktreeId ? [saved.worktreeId] : []),
-          refs: new Set([rowShareRef(pane.tabId)])
-        }
-      : undefined
-    this.publishSession(next, resolved, written, undefined, false, session)
-    return true
-  }
-
   /** Main's retirement of an exited terminal's surface: `retire` only removes from the stored
    *  session, inside `written`, so the whole-session normalization a window snapshot needs is
    *  skipped. */
@@ -244,6 +214,7 @@ export class SessionSnapshotOperations {
     topologyChanged = true,
     previous?: WorkspaceSessionState
   ): void {
+    session = withoutLegacyAgentSessions(session)
     if (topologyChanged) {
       const beforeRowOrder = session
       const rowReordered = rewrites ? new Set<string>() : undefined

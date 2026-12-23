@@ -8,8 +8,6 @@ export const PANE_AGENT_EVIDENCE_SOURCES = [
   'launch',
   /** A provider hook from a turn that finished. Still authoritative about identity. */
   'completed-hook',
-  /** A sleeping session record restored for this pane. */
-  'sleeping-session',
   /** Another pane in the same tab. Tab-level surfaces only; never pane-scoped routing. */
   'sibling',
   /** Parsed from the terminal title. A decoration channel; anyone can type an agent's name. */

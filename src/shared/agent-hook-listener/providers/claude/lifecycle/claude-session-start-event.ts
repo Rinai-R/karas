@@ -13,7 +13,7 @@ export function normalizeClaudeSessionStart(
   leadModel: string | undefined
 ): ParsedAgentStatusPayload | null {
   const eventName = 'SessionStart'
-  // SessionStart supplies resume identity before prompts; mark idle/sessionBoundary to avoid phantom work/completion notifications (STA-3386).
+  // SessionStart supplies provider identity before prompts; mark idle/sessionBoundary to avoid phantom work/completion notifications (STA-3386).
   const sessionStartSource = hookPayload['source']
   if (eventAgentId !== undefined || !CLAUDE_NEW_SESSION_START_SOURCES.has(sessionStartSource)) {
     // Only known idle sources qualify; compact restarts and child SessionStart cannot settle a live lead.

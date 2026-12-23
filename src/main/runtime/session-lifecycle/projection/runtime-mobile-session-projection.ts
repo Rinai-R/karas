@@ -177,11 +177,8 @@ export function projectRuntimeMobileSessionTabs(
       ? getPtyDisplayRecord(nativeStatusPty, host.getTitleDisplayClear(nativeStatusPty.ptyId))
       : null
     const acceptedRow = retainedAgentStatus ?? hookAgentStatus.live
-    // A published sleep marker refers to the host owner; it cannot outlive that record.
     const resolvedHostProjection =
-      tab.agentStatus &&
-      (tab.agentStatus.paneSleep ||
-        (acceptedRow?.payload.state === 'done' && tab.agentStatus.state === 'done'))
+      acceptedRow?.payload.state === 'done' && tab.agentStatus?.state === 'done'
         ? host.buildPtyStatus(statusPty, tab, null, retainedAgentStatus, getHookRowsForPane)
         : null
     const normalizedTabAgentStatus = resolvedHostProjection
@@ -261,8 +258,7 @@ export function projectRuntimeMobileSessionTabs(
     const { projectedTurnCompletedAt, ...clientAgentStatus } = frameAgentStatus(
       projectedAgentStatus.agentStatus,
       snapshot.worktree,
-      terminalPty,
-      () => host.paneResumeRetired?.(paneKey) === true
+      terminalPty
     )
     const title = surfaceTitles.title(tab, agentTitle, {
       worktreeId: snapshot.worktree,

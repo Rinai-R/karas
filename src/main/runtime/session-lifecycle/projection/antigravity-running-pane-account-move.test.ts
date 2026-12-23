@@ -77,22 +77,7 @@ async function runtimeWithAgyTerminal(
         expandedLeafId: null,
         ptyIdsByLeafId: { [LEAF]: AGY }
       }
-    },
-    sleepingAgentSessionsByPaneKey: conversation
-      ? {
-          [`${TAB}:${LEAF}`]: {
-            paneKey: `${TAB}:${LEAF}`,
-            tabId: TAB,
-            worktreeId: WORKSPACE,
-            agent: 'antigravity',
-            providerSession: { key: 'conversation_id', id: conversation },
-            prompt: '',
-            state: 'working',
-            capturedAt: 1,
-            updatedAt: 1
-          }
-        }
-      : {}
+    }
   }
   const workspace = storeFolderWorkspace({ id: 'ws', projectGroupId: 'group', folderPath: folder })
   const store = withDurableRuntimeStore(
@@ -148,8 +133,31 @@ async function runtimeWithAgyTerminal(
     const records = runtime as unknown as { ptysById: Map<string, { launchAgent: string }> }
     records.ptysById.get(AGY)!.launchAgent = 'antigravity'
   }
-  const sleeping = session.sleepingAgentSessionsByPaneKey!
-  return { runtime, events, restarts, sleeping }
+  let currentConversation = conversation
+  vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockImplementation((paneKey) =>
+    paneKey === `${TAB}:${LEAF}` && currentConversation
+      ? [
+          {
+            paneKey,
+            connectionId: null,
+            agentType: 'antigravity',
+            providerSession: { key: 'conversation_id', id: currentConversation },
+            prompt: '',
+            state: 'done',
+            receivedAt: 1,
+            stateStartedAt: 1
+          }
+        ]
+      : []
+  )
+  return {
+    runtime,
+    events,
+    restarts,
+    changeConversation: (id: string) => {
+      currentConversation = id
+    }
+  }
 }
 
 type CreateTerminal = (
@@ -314,13 +322,13 @@ it('lists a kept terminal on the account it runs on, so switching back moves not
 })
 
 it('lists agy started again in a kept terminal on the account selected as it started', async () => {
-  const { runtime, sleeping } = await runtimeWithAgyTerminal()
+  const { runtime, changeConversation } = await runtimeWithAgyTerminal()
   expect(await listedForWindow(runtime, 'prev', 'next')).toEqual([
     { ptyId: AGY, accountId: 'prev' }
   ])
 
   // The user quit agy and ran it again: its hooks name a new conversation.
-  sleeping[`${TAB}:${LEAF}`]!.providerSession = { key: 'conversation_id', id: 'conv-2' }
+  changeConversation('conv-2')
 
   expect(await listedForWindow(runtime, 'next', 'third')).toEqual([
     { ptyId: AGY, accountId: 'next' }

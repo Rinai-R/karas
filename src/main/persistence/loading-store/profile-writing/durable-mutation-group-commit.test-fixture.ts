@@ -193,14 +193,12 @@ export type Op =
   | {
       kind: 'cloneRollback'
       hostId: ExecutionHostId
-      worktreeId: string
       paneKey: string
       marker: string
     }
   | {
       kind: 'unflaggedNoRollback'
       hostId: ExecutionHostId
-      worktreeId: string
       paneKey: string
       marker: string
     }
@@ -245,18 +243,9 @@ export function executeOp(store: Store, op: Op): Promise<unknown> {
       return store.runDurableMutation(() => {
         const original = cloneWorkspaceSessionState(store.getWorkspaceSession(op.hostId))
         const next = cloneWorkspaceSessionState(original)
-        next.sleepingAgentSessionsByPaneKey = {
-          ...next.sleepingAgentSessionsByPaneKey,
-          [op.paneKey]: {
-            paneKey: op.paneKey,
-            worktreeId: op.worktreeId,
-            agent: 'claude',
-            providerSession: { key: 'session_id', id: op.marker },
-            prompt: '',
-            state: 'done',
-            capturedAt: 1,
-            updatedAt: 1
-          }
+        next.terminalPtyIncarnationsByPaneKey = {
+          ...next.terminalPtyIncarnationsByPaneKey,
+          [op.paneKey]: op.marker
         }
         store.setWorkspaceSession(next, op.hostId)
         const staged = cloneWorkspaceSessionState(store.getWorkspaceSession(op.hostId))
@@ -281,18 +270,9 @@ export function executeOp(store: Store, op: Op): Promise<unknown> {
         store.setWorkspaceSession(
           {
             ...current,
-            sleepingAgentSessionsByPaneKey: {
-              ...current.sleepingAgentSessionsByPaneKey,
-              [op.paneKey]: {
-                paneKey: op.paneKey,
-                worktreeId: op.worktreeId,
-                agent: 'claude',
-                providerSession: { key: 'session_id', id: op.marker },
-                prompt: '',
-                state: 'done',
-                capturedAt: 1,
-                updatedAt: 1
-              }
+            terminalPtyIncarnationsByPaneKey: {
+              ...current.terminalPtyIncarnationsByPaneKey,
+              [op.paneKey]: op.marker
             }
           },
           op.hostId

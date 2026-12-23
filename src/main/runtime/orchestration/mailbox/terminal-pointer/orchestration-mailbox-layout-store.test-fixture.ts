@@ -31,7 +31,6 @@ export function mailboxLayoutStore(): RuntimeStore {
       branchPrefixCustom: ''
     })
   }
-  // Session writes notify main, as the profile store does, so saved sleep records reach it.
   announceSessionWrites(store)
   return store
 }

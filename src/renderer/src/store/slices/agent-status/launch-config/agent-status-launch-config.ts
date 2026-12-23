@@ -5,7 +5,7 @@ import type {
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type {
@@ -16,7 +16,7 @@ import {
   getLeafIdFromPaneKey,
   getTabIdFromPaneKey
 } from '../pane-authority/agent-status-pane-key-tab-binding'
-import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
+import { launchConfigsEqual } from '../../../../../../shared/agent-launch/startup/agent-launch-config'
 
 export function normalizeLaunchConfigRegistrationMetadata(
   paneKey: string,
@@ -116,7 +116,7 @@ export function registryEntryMatchesStatus(args: {
 export function getLaunchConfigForEntry(
   state: AppState,
   entry: AgentStatusEntry
-): SleepingAgentLaunchConfig | undefined {
+): AgentLaunchConfig | undefined {
   const registryEntry = state.agentLaunchConfigByPaneKey[entry.paneKey]
   return invocationLaunchConfig({
     launchAttested: entry.launchAttested,
@@ -132,39 +132,25 @@ export function getLaunchConfigForEntry(
       providerSessionChanged: false
     })
       ? registryEntry?.launchConfig
-      : undefined,
-    record: state.sleepingAgentSessionsByPaneKey[entry.paneKey],
-    agentType: entry.agentType,
-    providerSession: entry.providerSession
+      : undefined
   })
 }
 
 /** Every reader's note for a pane's invocation: the owner's word decides; without one, the same conversation. */
 export function invocationLaunchConfig(args: {
-  statement?: SleepingAgentLaunchConfig | null
+  statement?: AgentLaunchConfig | null
   launchAttested: boolean | undefined
-  registry: SleepingAgentLaunchConfig | undefined
-  record: AppState['sleepingAgentSessionsByPaneKey'][string] | undefined
-  agentType: AgentStatusEntry['agentType']
-  providerSession: AgentProviderSessionMetadata | undefined
-}): SleepingAgentLaunchConfig | undefined {
-  const { record, agentType, providerSession } = args
+  registry: AgentLaunchConfig | undefined
+}): AgentLaunchConfig | undefined {
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? undefined
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
-    return args.registry
-  }
-  return args.launchAttested ||
-    (!!providerSession &&
-      agentProviderSessionsEqual(agentType, record.providerSession, providerSession))
-    ? record.launchConfig
-    : undefined
+  return args.registry
 }
 
 /** A statement (note or null) replaces the owner's word; anything else keeps the same agent's. */
 export function ownerLaunchAttested(
-  statement: SleepingAgentLaunchConfig | null | undefined,
+  statement: AgentLaunchConfig | null | undefined,
   existing: AgentStatusEntry | undefined,
   agentType: AgentStatusEntry['agentType']
 ): boolean | undefined {
@@ -182,24 +168,13 @@ export function retiresLaunch(
   return next.launchAttested === false && existing?.launchAttested !== false
 }
 
-type PaneNoteCopies = Partial<
-  Pick<AppState, 'agentLaunchConfigByPaneKey' | 'sleepingAgentSessionsByPaneKey'>
->
+type PaneNoteCopies = Partial<Pick<AppState, 'agentLaunchConfigByPaneKey'>>
 
-/** An accepted retirement ends the pane's note: its launch registry entry and its saved record's note. */
 export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): PaneNoteCopies {
   const patch: PaneNoteCopies = {}
   if (state.agentLaunchConfigByPaneKey?.[paneKey]) {
     const { [paneKey]: _retired, ...rest } = state.agentLaunchConfigByPaneKey
     patch.agentLaunchConfigByPaneKey = rest
-  }
-  const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
-  if (record?.launchConfig) {
-    const { launchConfig: _note, ...withoutNote } = record
-    patch.sleepingAgentSessionsByPaneKey = {
-      ...state.sleepingAgentSessionsByPaneKey,
-      [paneKey]: withoutNote
-    }
   }
   return patch
 }

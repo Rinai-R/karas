@@ -26,9 +26,7 @@ describe("overlapping command marks in a local agent's pane", () => {
     await server.start({ env: 'production', userDataPath })
     exits = []
     server.setTerminalPaneLifecycle({
-      ownsProcess: () => true,
       isStopping: () => false,
-      isReversibleStop: () => false,
       isPlaced: () => true,
       agentExited: (paneKey) => exits.push(paneKey)
     })

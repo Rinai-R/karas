@@ -1,9 +1,6 @@
 import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
 import type { paneAgentIdentity } from '../../agent-hooks/server/pane-agent-identity'
-import type {
-  SleepingAgentSessionRecord,
-  AgentProviderSessionMetadata
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { CliWriterObservation } from '../../agent-hooks/server/cli-writer-observation'
 import type { ExecutionHostScope } from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
@@ -39,11 +36,7 @@ export type RuntimeConstructionDependencies = {
   onTerminalProgramStatusFacet?: (event: RuntimeTerminalProgramStatusFacetEvent) => void
   onTerminalSideEffects?: (batch: TerminalSideEffectBatch) => void
   onClaudeTerminalEvidence?: (paneKey: string, evidence: ClaudeTerminalEvidence) => void
-  /** `savedRecord` null: the caller already read it and found none. */
-  getPaneAgentIdentity?: (
-    paneKey: string,
-    savedRecord?: SleepingAgentSessionRecord | null
-  ) => ReturnType<typeof paneAgentIdentity>
+  getPaneAgentIdentity?: (paneKey: string) => ReturnType<typeof paneAgentIdentity>
   getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
   getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
   getPublicAgentStatusSnapshotForPane?: (
@@ -72,26 +65,18 @@ export type RuntimeConstructionDependencies = {
     connectionId: string | null
     terminalProvenance: 'current_runtime' | 'restored'
   }) => AgentHookAuthorityAttestation | null
-  /** `launchRetired`: a command finished after an earlier mark already retired the launch.
-   *  `userEnded`: the mark's status (0 or 130) says the user quit, ahead of what it retires; its
-   *  value is when the finished command started (0 when the shell did not say). */
+  /** `launchRetired` means a prior command mark already retired the launch. */
   retireAgentHookCompatibilityAuthority?: (
     paneKey: string,
-    options?: { confirmedExit?: boolean; launchRetired?: true; userEnded?: number }
+    options?: { confirmedExit?: boolean; launchRetired?: true }
   ) => void
   readHookCliWriterObservation?: (row: AgentStatusIpcPayload) => CliWriterObservation | null
   /** `exitedSince`: also answer `exited` for an exit the hook store proved at or after it. */
-  /** `settleForSleep`: only settle the pane's exit proofs for a sleep capture (a fresh one for a
-   *  pane whose agent may have ended unseen); answers null without probing. */
   checkHookAgentPresence?: (
     paneKey: string,
-    exitedSince?: number,
-    options?: { settleForSleep?: true }
+    exitedSince?: number
   ) => Promise<'live' | 'unverifiable' | 'exited' | null>
-  reconcileAgentStatusForEndedProcess?: (
-    paneKeys: Iterable<string>,
-    sleep?: { ptyId: string; incarnationId?: string }
-  ) => void
+  reconcileAgentStatusForEndedProcess?: (paneKeys: Iterable<string>) => void
   /** A worker attached to these panes; an exit the hook store proved before then is not its own. */
   forgetHookAgentExit?: (paneKeys: Iterable<string>) => void
   dropAgentStatusForRemovedWorktree?: (worktreeId: string, host?: ExecutionHostScope) => void

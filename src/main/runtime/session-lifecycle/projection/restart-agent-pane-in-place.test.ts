@@ -53,19 +53,6 @@ function savedLayout(savedPtyId: string, savedTabs: TerminalTab[]): WorkspaceSes
         expandedLeafId: null,
         ptyIdsByLeafId: { [LEAF]: savedPtyId }
       }
-    },
-    sleepingAgentSessionsByPaneKey: {
-      [`${TAB}:${LEAF}`]: {
-        paneKey: `${TAB}:${LEAF}`,
-        tabId: TAB,
-        worktreeId: WORKSPACE,
-        agent: 'claude',
-        providerSession,
-        prompt: '',
-        state: 'working',
-        capturedAt: 1,
-        updatedAt: 1
-      }
     }
   }
 }

@@ -3,7 +3,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
@@ -28,13 +28,12 @@ export type WorktreeActivationStore = Partial<WorktreeRuntimeOwnerState> & {
       pendingStartup?: {
         command: string
         env?: Record<string, string>
-        launchConfig?: SleepingAgentLaunchConfig
+        launchConfig?: AgentLaunchConfig
         resumeProviderSession?: AgentProviderSessionMetadata
         launchToken?: string
         launchAgent?: TuiAgent
         draftPrompt?: string
         initialAgentStatus?: { agent: TuiAgent; prompt: string }
-        showSessionRestoredBanner?: boolean
         telemetry?: AgentStartedTelemetry
       }
     }

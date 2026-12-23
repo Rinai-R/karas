@@ -5,8 +5,6 @@
  * automation runs and live orchestration dispatches from their own stores. This only reads.
  */
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { getAgentResumeArgv } from '../../../../shared/agent-launch/startup/agent-resume-argv'
-import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
@@ -198,15 +196,9 @@ function agentFacts(
   if (!current) {
     return undefined
   }
-  const { agentType, providerSession } = current
-  const resumable =
-    isResumableTuiAgent(agentType) &&
-    providerSession !== undefined &&
-    getAgentResumeArgv(agentType, providerSession) !== null
   return {
     state: current.state,
-    resumable,
-    ownsForeground: agentType !== undefined && foregroundAgent === agentType
+    ownsForeground: current.agentType !== undefined && foregroundAgent === current.agentType
   }
 }
 

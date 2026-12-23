@@ -5,7 +5,7 @@ import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-
 
 /** Statuses for an unbound pane that is still sleeping or resuming, not failed or exited. */
 export function isPendingPaneStartStatus(status: PaneStartStatus | undefined): boolean {
-  return status === 'sleeping' || status === 'starting' || status === 'resuming'
+  return status === 'sleeping' || status === 'starting'
 }
 
 export function hasPendingPaneStart(

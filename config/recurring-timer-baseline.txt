@@ -70,7 +70,6 @@
 1 src/main/telemetry/wsl-usage-reporter.ts
 1 src/main/webhooks/webhook-recovery-sweep.ts
 1 src/main/wsl/orcad/wsl-orcad-connect-stop-fence.ts
-1 src/renderer/src/app-shell/storage/use-app-session-persistence.ts
 1 src/renderer/src/components/bots/google/google-account-readiness.ts
 1 src/renderer/src/components/browser-pane/host-guest/viewport/browser-client-page-position-driver.ts
 1 src/renderer/src/components/contextual-tours/use-contextual-tour.ts
@@ -85,7 +84,6 @@
 1 src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/recovery/RemoteRuntimeRecoveryCard.tsx
 1 src/renderer/src/components/terminal-pane/render-health/terminal-render-desync-sentinel.ts
 1 src/renderer/src/diagnostics/crash-reporting/crash-diagnostics.ts
-1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-schedule.ts
 1 src/renderer/src/lib/window-activity/use-now.ts
 1 src/renderer/src/lib/window-activity/window-visibility-interval.ts
 1 src/renderer/src/runtime/hosts/wsl/wsl-refused-read-watch.ts

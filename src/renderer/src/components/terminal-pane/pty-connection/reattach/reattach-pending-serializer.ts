@@ -1,43 +1,16 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-/** Builds the cold-restore fields and admission intent sent on a deferred reattach connect. */
+/** A missing PTY may cold-start here. Never forward the pane’s original startup request. */
 export function buildDeferredReattachConnectFields(args: {
   session: ConnectPanePtySession
-  coldRestoreStartup: ColdRestoreAgentResumeStartup | null
-  requestedUserResume: boolean
   wslArgs: { wslPassiveRestore?: true }
   attachOnlyView: boolean
   afterMainStart: boolean
 }) {
-  const {
-    session,
-    coldRestoreStartup,
-    requestedUserResume,
-    wslArgs,
-    attachOnlyView,
-    afterMainStart
-  } = args
+  const { session, wslArgs, attachOnlyView, afterMainStart } = args
   return {
-    ...(coldRestoreStartup?.command ? { command: coldRestoreStartup.command } : {}),
-    ...(coldRestoreStartup?.env
-      ? { env: session.mergeStartupEnvWithPaneIdentity(coldRestoreStartup.env) }
-      : {}),
-    ...(coldRestoreStartup?.launchConfig ? { launchConfig: coldRestoreStartup.launchConfig } : {}),
-    ...(coldRestoreStartup?.resumeProviderSession
-      ? { resumeProviderSession: coldRestoreStartup.resumeProviderSession }
-      : {}),
-    ...(coldRestoreStartup
-      ? {
-          resumeOrigin: coldRestoreStartup.resumeOrigin,
-          resumeSpawnIntent: requestedUserResume
-            ? ('user-resume' as const)
-            : ('automatic-restore' as const)
-        }
-      : {}),
-    ...(coldRestoreStartup?.launchToken ? { launchToken: coldRestoreStartup.launchToken } : {}),
-    ...(coldRestoreStartup?.agent ? { launchAgent: coldRestoreStartup.agent } : {}),
+    replacementShellEnv: session.paneIdentityEnv,
     ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
     ...(attachOnlyView ? { attachOnlyView: true as const } : {}),
     ...(afterMainStart ? { verifyPreHandlerExitIncarnation: true as const } : {}),

@@ -26,8 +26,7 @@ const MERGED_SESSION_RECORD_FIELDS = [
   'lastVisitedAtByWorktreeId',
   'defaultTerminalTabsAppliedByWorktreeId',
   'terminalPtyIncarnationsByPaneKey',
-  'terminalSurfaceTombstonesByPaneKey',
-  'sleepingAgentSessionsByPaneKey'
+  'terminalSurfaceTombstonesByPaneKey'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
 
 export type PreparedOrcadMigrationWorkspaceSession = {

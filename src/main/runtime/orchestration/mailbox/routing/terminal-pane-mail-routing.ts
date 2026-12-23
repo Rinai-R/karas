@@ -5,7 +5,7 @@ import {
   mainSurfacesPtysForPane
 } from '../../../terminal/surface/main-terminal-surfaces'
 import type { RuntimeTerminalAgentPresenceOptions } from '../../../terminal/query/runtime-terminal-agent-presence'
-import { RuntimeSleptAgentWakes } from './slept-agent-wake-runtime'
+import { OrcaRuntimeWithPruneMobileSessionTabGroupLayout } from '../../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import {
   isTerminalLeafId,
@@ -36,7 +36,7 @@ import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/te
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSleptAgentWakes {
+export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends OrcaRuntimeWithPruneMobileSessionTabGroupLayout {
   protected terminalIdentitySources = () => ({
     handles: this.handles,
     sshTerminals: this.orchestrationCompatibilitySshTerminals,
@@ -128,11 +128,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
     handle: string,
     options?: RuntimeTerminalAgentPresenceOptions
   ): Promise<boolean> {
-    // A slept agent is an idle one to every caller: input wakes it in place.
-    return (
-      this.sleptAgentPaneForHandle(handle) !== null ||
-      this.terminalAgentPresence.isRunning(handle, options)
-    )
+    return this.terminalAgentPresence.isRunning(handle, options)
   }
 
   async isTerminalRunningSettledPromptAgent(handle: string): Promise<boolean> {
@@ -252,9 +248,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
    *  longer owes. Visible cleanup only: it never holds up the action that called it. `mailboxes`:
    *  only those the action touched; without it, every mailbox (a reset, a store becoming readable). */
   withdrawStaleChatMail(touched?: Iterable<string>): void {
-    const mailboxes = touched && [...touched]
-    this.publishSleepingMail(mailboxes ? { mailboxes } : undefined)
-    this.orchestrationStructuredMailboxPointerDelivery.withdrawStale(mailboxes)
+    this.orchestrationStructuredMailboxPointerDelivery.withdrawStale(touched)
   }
 
   /** Read current mailbox custody without settling a card or its reservation. */

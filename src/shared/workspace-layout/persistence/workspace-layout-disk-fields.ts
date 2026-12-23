@@ -1,6 +1,5 @@
 // Map every disk field to one source; Loader diffs through these tables and fact-location tests mutate each source to verify ownership.
 
-import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
 import type { BrowserWorkspace } from '../../browser/workspaces/browser-workspace-types'
 import type { ClosedTerminalTabTombstone } from '../terminal-surfaces/closed-terminal-tab-tombstones'
 import type { Tab, TabGroup } from '../tab-groups/tab-types'
@@ -23,7 +22,6 @@ import type {
   LayoutEditorFile,
   LayoutGroup,
   LayoutLeaf,
-  LayoutSleepingRecord,
   LayoutTerminalCreation,
   LayoutTerminalPanes,
   LayoutTerminalTab,
@@ -64,11 +62,8 @@ type PartSources = {
     | Prefixed<'group', keyof LayoutGroup>
     | Prefixed<'file', keyof LayoutEditorFile>
     | Prefixed<'browserTab', keyof LayoutBrowserTab>
-    // `$key`: the map key the entry is stored under.
     // `ptyGeneration` is in memory only: a load starts every pane's count afresh.
-    | Prefixed<'leaf', Exclude<keyof LayoutLeaf, 'sleeping' | 'resume' | 'ptyGeneration'> | '$key'>
-    | Prefixed<'leaf.sleeping', keyof LayoutSleepingRecord>
-    | Prefixed<'leaf.resume', keyof LayoutSleepingRecord>
+    | Prefixed<'leaf', Exclude<keyof LayoutLeaf, 'ptyGeneration'>>
     | Prefixed<'closedTab', keyof LayoutClosedTab>
   desktopView:
     | Prefixed<'view', Exclude<keyof DesktopLayoutView, 'groups' | 'panes' | 'editorDrafts'>>
@@ -91,9 +86,9 @@ export type LayoutSource = {
   [Part in keyof LoadedWorkspaceLayout]: PartSources[Part]
 }[keyof LoadedWorkspaceLayout]
 
-/** from names the writer; via only selects/validates. orFrom permits a second holder, but each record belongs to exactly one. */
+/** from names the writer and via selects or validates the value. */
 export type DiskFieldWritten =
-  | { from: LayoutSource; orFrom?: LayoutSource; via?: readonly LayoutSource[] }
+  | { from: LayoutSource; via?: readonly LayoutSource[] }
   | 'unwritten'
   /** A map of per-workspace lists: only which keys it holds is compared. */
   | 'container'
@@ -224,36 +219,8 @@ const BROWSER = {
 } as const satisfies Record<keyof BrowserWorkspace, DiskFieldWritten>
 
 // Write records only for mounted tree panes; derive keys from tab and leaf IDs.
-const PANE_KEY = { from: 'leaf.$key', via: ['tab.entityId', 'tab.panes.root'] } as const
-const paneRecord = <Source extends `leaf.${string}`>(from: Source) =>
-  ({ from, via: ['tab.panes.root'] }) as const
-/** A resume record field: from a slept pane's record or a running agent's, never both. */
-const resumeRecord = <Field extends keyof LayoutSleepingRecord>(field: Field) =>
-  ({ ...paneRecord(`leaf.sleeping.${field}`), orFrom: `leaf.resume.${field}` }) as const
-
-const SLEEPING = {
-  paneKey: PANE_KEY,
-  tabId: PANE_KEY,
-  worktreeId: { from: 'workspace.worktreeId', via: ['tab.panes.root'] },
-  agent: resumeRecord('agent'),
-  providerSession: resumeRecord('providerSession'),
-  prompt: resumeRecord('prompt'),
-  state: resumeRecord('state'),
-  capturedAt: resumeRecord('capturedAt'),
-  updatedAt: resumeRecord('updatedAt'),
-  terminalTitle: resumeRecord('terminalTitle'),
-  lastAssistantMessage: resumeRecord('lastAssistantMessage'),
-  interrupted: resumeRecord('interrupted'),
-  mainAgent: resumeRecord('mainAgent'),
-  connectionId: resumeRecord('connectionId'),
-  launchConfig: resumeRecord('launchConfig'),
-  origin: resumeRecord('origin'),
-  restoreOnTabOpenOnly: resumeRecord('restoreOnTabOpenOnly'),
-  terminalHandle: resumeRecord('terminalHandle')
-} as const satisfies Record<keyof SleepingAgentSessionRecord, DiskFieldWritten>
-
 const INCARNATION = {
-  incarnationId: paneRecord('leaf.incarnationId')
+  incarnationId: { from: 'leaf.incarnationId', via: ['tab.entityId', 'tab.panes.root'] }
 } as const satisfies Record<'incarnationId', DiskFieldWritten>
 
 const CLOSED_TAB = {
@@ -281,7 +248,6 @@ const LAYOUT_SESSION = {
   tabsByWorktree: own('legacy', 'terminalRowOwners'),
   // Entries no terminal tab, pane or workspace owns, carried as stored; the rest are own tables.
   terminalLayoutsByTabId: own('carried', 'unownedTerminalLayouts'),
-  sleepingAgentSessionsByPaneKey: own('carried', 'unplacedSleepingRecords'),
   terminalPtyIncarnationsByPaneKey: own('carried', 'unplacedIncarnations'),
   closedTerminalTabTombstonesByTabId: own('carried', 'unplacedClosedTabs'),
   unifiedTabs: 'container',
@@ -313,7 +279,6 @@ export const DISK_TABLES = {
   layout: LAYOUT,
   file: FILE,
   browser: BROWSER,
-  sleeping: SLEEPING,
   incarnation: INCARNATION,
   closedTab: CLOSED_TAB,
   session: sessionFields()
@@ -326,9 +291,7 @@ type TableEntry = {
     Table in Exclude<DiskTable, 'session'>
   ]: (typeof DISK_TABLES)[Table][keyof (typeof DISK_TABLES)[Table]]
 }[Exclude<DiskTable, 'session'>]
-type FromOf<Entry> = Entry extends { from: infer From }
-  ? From | (Entry extends { orFrom: infer OrFrom } ? OrFrom : never)
-  : never
+type FromOf<Entry> = Entry extends { from: infer From } ? From : never
 
 /** Sources no disk field is written from; must stay `never`. */
 export type UnwrittenLayoutSource = Exclude<

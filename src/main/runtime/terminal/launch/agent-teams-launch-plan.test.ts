@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/manual-agent-resume'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import { buildRuntimeAgentTeamsLaunchPlan } from './agent-teams-launch-plan'
 

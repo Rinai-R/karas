@@ -9,7 +9,6 @@ export function makeRuntimePtySpawnTestDeps(
   const noCodexResumeLaunch: PtyRuntimeControllerDeps['noCodexResumeLaunch'] = (command) => ({
     codexResumeHome: null,
     command,
-    notifyResumeUnavailable: false,
     droppedResumeArgv: false,
     providerSession: null
   })

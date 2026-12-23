@@ -255,16 +255,11 @@ export async function activateBackendRuntime(
   runtime.agentTransitions.seedRestoredRows()
   void runtime.sidebarFacts?.reconcileSortStampTiers(getLocalPtyProvider())
 
-  registerOrcadRuntimeShutdownSteps(runtime, profileStore, registerCleanup)
+  registerOrcadRuntimeShutdownSteps(runtime, registerCleanup)
   returnFreePagesAtStop = () => maintainOrcadOrchestrationDbAtQuit(runtime)
-  // Recovery establishes terminal/dispatch identities before fencing observations; replay startup statuses into the resume recorder too.
-  const hooks = bindSharedRuntimeAgentHooks(
-    runtime,
-    agentHookServer,
-    observedPaneIdentities,
-    observedStatusCapture
-  )
-  registerCleanup(hooks)
+  // Resolve startup observations after recovery establishes terminal and dispatch identities.
+  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
+  observedStatusCapture.attach(runtime)
   await publishOrcadRuntimeGraph(runtime)
 
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)

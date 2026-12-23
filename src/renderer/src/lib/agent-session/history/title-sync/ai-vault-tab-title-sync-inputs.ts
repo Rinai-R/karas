@@ -1,8 +1,5 @@
 import type { AgentProviderSessionMetadata } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import {
-  isAiVaultTitleAgent,
-  sameAiVaultSessionTitle
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { sameAiVaultSessionTitle } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { AppState } from '@/store/types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
@@ -75,33 +72,17 @@ function agentRecordsEqual(
     return false
   }
 
-  const relevantSleeping = (entry: AppState['sleepingAgentSessionsByPaneKey'][string]): boolean =>
-    isAiVaultTitleAgent(entry.agent) && Boolean(entry.providerSession.id)
-  const sleepingEqual = relevantRecordEqual(
-    current.sleepingAgentSessionsByPaneKey,
-    previous.sleepingAgentSessionsByPaneKey,
-    relevantSleeping,
+  return relevantRecordEqual(
+    current.agentConversationsByPaneKey ?? {},
+    previous.agentConversationsByPaneKey ?? {},
+    titleRelevant,
     (left, right) =>
       left.agent === right.agent &&
       left.paneKey === right.paneKey &&
-      left.tabId === right.tabId &&
       left.worktreeId === right.worktreeId &&
+      left.executionHostId === right.executionHostId &&
+      left.connectionId === right.connectionId &&
       providerSessionEqual(left.providerSession, right.providerSession)
-  )
-  return (
-    sleepingEqual &&
-    relevantRecordEqual(
-      current.agentConversationsByPaneKey ?? {},
-      previous.agentConversationsByPaneKey ?? {},
-      titleRelevant,
-      (left, right) =>
-        left.agent === right.agent &&
-        left.paneKey === right.paneKey &&
-        left.worktreeId === right.worktreeId &&
-        left.executionHostId === right.executionHostId &&
-        left.connectionId === right.connectionId &&
-        providerSessionEqual(left.providerSession, right.providerSession)
-    )
   )
 }
 
@@ -154,7 +135,6 @@ type RequestWorktreeIdsInputs = Pick<
   AppState,
   | 'agentStatusByPaneKey'
   | 'agentConversationsByPaneKey'
-  | 'sleepingAgentSessionsByPaneKey'
   | 'tabsByWorktree'
   | 'terminalLayoutsByTabId'
 >
@@ -166,7 +146,6 @@ function requestInputsMatch(inputs: RequestWorktreeIdsInputs, state: AppState): 
     inputs.agentStatusByPaneKey.sharesOwner(state.agentStatusByPaneKey) &&
     inputs.agentStatusByPaneKey.titleRevision === state.agentStatusByPaneKey.titleRevision &&
     inputs.agentConversationsByPaneKey === state.agentConversationsByPaneKey &&
-    inputs.sleepingAgentSessionsByPaneKey === state.sleepingAgentSessionsByPaneKey &&
     inputs.tabsByWorktree === state.tabsByWorktree &&
     inputs.terminalLayoutsByTabId === state.terminalLayoutsByTabId
   )
@@ -185,7 +164,6 @@ function requestWorktreeIds(state: AppState): string[] {
     inputs: {
       agentStatusByPaneKey: state.agentStatusByPaneKey,
       agentConversationsByPaneKey: state.agentConversationsByPaneKey,
-      sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
       tabsByWorktree: state.tabsByWorktree,
       terminalLayoutsByTabId: state.terminalLayoutsByTabId
     },
@@ -236,8 +214,7 @@ function requestFactsChanged(
 ): boolean {
   const agentRecordsChanged =
     current.agentStatusByPaneKey !== previous.agentStatusByPaneKey ||
-    current.agentConversationsByPaneKey !== previous.agentConversationsByPaneKey ||
-    current.sleepingAgentSessionsByPaneKey !== previous.sleepingAgentSessionsByPaneKey
+    current.agentConversationsByPaneKey !== previous.agentConversationsByPaneKey
   if (agentRecordsChanged && !agentRecordsEqual(current, previous)) {
     return true
   }

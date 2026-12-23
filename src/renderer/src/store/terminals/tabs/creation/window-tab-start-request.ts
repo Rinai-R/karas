@@ -12,21 +12,11 @@ import { commandSessionOptions } from '@/lib/agent-session/launch/startup/comman
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
-/** Starts only the window runs: a saved resume until main publishes its outcome (L251), and a window-typed startup. */
+/** Window-delivered startup input needs a mounted pane. */
 export function startupNeedsWindowSpawn(
-  startup:
-    | Pick<TabStartup, 'resumeSource' | 'resumeOrigin' | 'showSessionRestoredBanner' | 'delivery'>
-    | null
-    | undefined
+  startup: Pick<TabStartup, 'delivery'> | null | undefined
 ): boolean {
-  return Boolean(
-    startup &&
-    (startup.resumeSource ||
-      startup.resumeOrigin ||
-      startup.showSessionRestoredBanner ||
-      // Typed into the pane by the window itself after the shell starts.
-      startup.delivery === 'terminal-paste')
-  )
+  return startup?.delivery === 'terminal-paste'
 }
 
 /** The draft main pastes once its agent is ready: one the agent's launch cannot carry itself. */

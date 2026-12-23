@@ -30,23 +30,10 @@ import {
 /** Clear provider-scoped state while preserving requested claim fences across reconnect. */
 export function clearProviderPtyState(
   id: string,
-  opts: { preserveAgentSessionOwners?: boolean; exitProven?: true } = {}
+  opts: { preserveAgentSessionOwners?: boolean; pendingRendererExit?: boolean } = {}
 ): void {
   const paneKey = ptyPaneKey.get(id)
-  const incarnationId = ptyIncarnationById.get(id)
-  const existingSleep = paneKey
-    ? agentHookServer.getStatusSnapshotForPane(paneKey)[0]?.paneSleep
-    : undefined
   const stillOwnsPaneKey = paneKey ? paneKeyPtyId.get(paneKey) === id : false
-  const preserveSleepingAgent = Boolean(
-    stillOwnsPaneKey &&
-    paneKey &&
-    ((existingSleep?.ptyId === id &&
-      (!existingSleep.incarnationId ||
-        !incarnationId ||
-        existingSleep.incarnationId === incarnationId)) ||
-      (opts.exitProven && agentHookServer.settleTerminalPaneSleep(paneKey, id, incarnationId)))
-  )
   if (!opts.preserveAgentSessionOwners) {
     agentSessionOwners.release(id)
     // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
@@ -72,7 +59,7 @@ export function clearProviderPtyState(
     invalidatePendingPtyDrainPolicy(id, false)
   }
   clearBackgroundedDeliverySyncForPty(id)
-  if (!opts.exitProven && !opts.preserveAgentSessionOwners) {
+  if (!opts.pendingRendererExit && !opts.preserveAgentSessionOwners) {
     // Non-exit cleanup (e.g. failed spawn) never reaches finalizePtyExitForRenderer; drop holder here.
     clearPtyWindowHolder(id)
   }
@@ -86,9 +73,6 @@ export function clearProviderPtyState(
   clearMigrationUnsupportedPty(id)
   agentHookServer.clearPaneKeyAliasesForPty(id, {
     shouldClearStablePaneKey: (stablePaneKey) => {
-      if (preserveSleepingAgent && stablePaneKey === paneKey) {
-        return false
-      }
       // Without rebuilt spawn mapping, alias ownership must protect a newer PTY on the same stable pane.
       const stablePaneOwner = paneKeyPtyId.get(stablePaneKey)
       if (stablePaneOwner && stablePaneOwner !== id) {
@@ -101,9 +85,7 @@ export function clearProviderPtyState(
   if (paneKey) {
     if (stillOwnsPaneKey) {
       // Preserve proven agent-exit evidence across reconnectable disconnects.
-      if (preserveSleepingAgent) {
-        // Keep the sleeping turn or surviving shared conversation through runtime exit reconciliation.
-      } else if (opts.preserveAgentSessionOwners) {
+      if (opts.preserveAgentSessionOwners) {
         agentHookServer.clearPaneState(paneKey)
       } else {
         agentHookServer.clearPaneState(paneKey, { forgetAgentExit: true })

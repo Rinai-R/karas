@@ -28,7 +28,6 @@ export type AgentPaneConversation<Agent extends AgentType> = {
 }
 
 export type TabConversationRecordSources = {
-  sleepingKeysForTab: (tabId: string) => Iterable<string>
   conversationKeysForTab: (tabId: string) => Iterable<string>
 }
 
@@ -99,28 +98,6 @@ export function findLastTabWithId(
   return byId.get(tabId)
 }
 
-export function sleepingRecordTabId(
-  paneKey: string,
-  record: AppState['sleepingAgentSessionsByPaneKey'][string]
-): string | null {
-  return record.providerSession?.id ? tabIdFromPaneKey(paneKey, record.tabId) : null
-}
-
-export function sameSleepingRecordFact(
-  left: AppState['sleepingAgentSessionsByPaneKey'][string],
-  right: AppState['sleepingAgentSessionsByPaneKey'][string]
-): boolean {
-  return (
-    left.agent === right.agent &&
-    left.paneKey === right.paneKey &&
-    left.tabId === right.tabId &&
-    left.worktreeId === right.worktreeId &&
-    left.providerSession?.key === right.providerSession?.key &&
-    left.providerSession?.id === right.providerSession?.id &&
-    left.providerSession?.transcriptPath === right.providerSession?.transcriptPath
-  )
-}
-
 export function conversationIdentityTabId(
   _paneKey: string,
   identity: AgentPaneConversationIdentity
@@ -154,7 +131,7 @@ function liveCandidateFields(entry: AgentStatusEntry) {
   }
 }
 
-/** Resolves one tab's winning conversation from only that tab's live, sleeping, and last-reported panes. */
+/** Resolves one tab's winning conversation from only that tab's live, then last-reported panes. */
 export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   state: AppState,
   tab: TerminalTab,
@@ -227,28 +204,6 @@ export function resolveTabAgentPaneConversation<Agent extends AgentType>(
     })
     if (winner && winner.priority >= 130) {
       break
-    }
-  }
-
-  if (!options.runningAgentsOnly && (!winner || winner.priority < 120)) {
-    const sleepingKeys = singlePaneKey ? [singlePaneKey] : sources.sleepingKeysForTab(tab.id)
-    for (const paneKey of sleepingKeys) {
-      const record = state.sleepingAgentSessionsByPaneKey[paneKey]
-      if (!record || !isAgent(record.agent) || !record.providerSession?.id) {
-        continue
-      }
-      winner = consider(winner, {
-        agent: record.agent,
-        paneKey: record.paneKey,
-        priority: 20,
-        providerSession: record.providerSession,
-        refresh: false,
-        tabId: record.tabId,
-        worktreeId: record.worktreeId
-      })
-      if (winner && winner.priority >= 120) {
-        break
-      }
     }
   }
 

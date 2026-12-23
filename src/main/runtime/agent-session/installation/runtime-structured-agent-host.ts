@@ -236,10 +236,6 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
           ),
         isCodexPaneAccountsWarm,
         warmCodexPaneAccounts,
-        sleepingAgentSessionForPane: (worktreeId, paneKey) =>
-          this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-            paneKey
-          ],
         getAgentStatusRowsForPane: (paneKey) => this.getAgentStatusRowsForPane(paneKey),
         getAgentStatusRowsForSessionId: (sessionId) =>
           agentHookServer.getProviderSessionSourceRowsForSessionId(sessionId),

@@ -52,7 +52,6 @@ export type AgentStatusOrchestrationContext = {
 }
 
 export type AgentStatusEntry = {
-  paneSleep?: { ptyId: string; incarnationId?: string }
   /** Renderer-local status-feed confirmation for children; absent on hook rows. */
   subagentObservation?: 'live' | 'unverifiable'
   state: AgentStatusState
@@ -125,17 +124,13 @@ export type AgentStatusEntry = {
   /** The host's child-work views for this session, when it publishes them; child rows then read
    *  these instead of `subagents`. Absent from older hosts. */
   children?: AgentChildWorkView[]
-  /** Provider-owned conversation/session id captured from hook payloads.
-   *  Used only for exact CLI resume; Karas terminal ids are not agent-session ids. */
+  /** Conversation identity reported by the provider for activity and explicit session actions. */
   providerSession?: AgentProviderSessionMetadata
   /** The execution host's Karas id for this terminal agent's conversation; null while that host
    *  has not named it yet; absent from older hosts. */
   orcaSessionId?: string | null
   /** The launch owner's last word: its admitted launch runs (true) or none (false); absent from older hosts. */
   launchAttested?: boolean
-  /** Host-only: the host saw its user end this pane's agent, so the conversation is not resumed.
-   *  Clients drop their saved record of it. Older hosts omit it. */
-  resumeRetired?: true
   /** False when the status belongs to a non-terminal owner that restores itself. */
   terminalResumeEligible?: false
   /** A tmux or shared server, not this pane, runs this conversation: never the pane's resume. */

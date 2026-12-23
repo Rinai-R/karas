@@ -4,6 +4,8 @@ import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import { normalizePtySize } from '../protocol/daemon-pty-size'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
 import { createDaemonPtyEnvironment } from './spawn-environment'
+import { openProgramSession } from '../program-resume/session'
+import { programLaunch } from '../program-resume/launch'
 import { createPtyShellLaunchPlan } from './shell-launch-plan'
 import { spawnNativeDaemonPty, type SpawnedDaemonPty } from './native-pty-spawn'
 import {
@@ -83,24 +85,47 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
       throw new TerminalAttachCanceledError(opts.sessionId)
     }
 
-    let spawned: SpawnedDaemonPty
-    try {
-      spawned = await spawnNativeDaemonPty({
+    const program = await openProgramSession(opts.sessionId, env)
+    const resume = await programLaunch(
+      program,
+      launch.shellPath,
+      env,
+      Boolean(opts.command || opts.launchAgent)
+    )
+    let failed = resume?.failed
+    const start = (restore: boolean) =>
+      spawnNativeDaemonPty({
         creationWork: work,
         assertCreateAllowed: opts.assertCreateAllowed,
-        shellPath: launch.shellPath,
-        shellArgs: launch.shellArgs,
-        spawnCwd: launch.spawnCwd,
+        shellPath: restore && resume && !resume.failed ? resume.shellPath : launch.shellPath,
+        shellArgs: restore && resume && !resume.failed ? resume.shellArgs : launch.shellArgs,
+        spawnCwd: restore && resume && !resume.failed ? resume.cwd : launch.spawnCwd,
         env,
         cols: size.cols,
         rows: size.rows,
-        windowsFallbackAttempts: launch.windowsFallbackAttempts,
+        windowsFallbackAttempts: restore ? [] : launch.windowsFallbackAttempts,
         // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
         primaryArgsRespawnSafe:
-          !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
+          !restore && !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
         onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
+    let spawned: SpawnedDaemonPty
+    try {
+      if (resume && !failed) {
+        try {
+          spawned = await start(true)
+        } catch (error) {
+          if (opts.cancelSignal?.aborted || opts.isCanceled?.()) {
+            throw error
+          }
+          program.shellReturned()
+          failed = true
+          spawned = await start(false)
+        }
+      } else {
+        spawned = await start(false)
+      }
     } catch (error) {
       // A cancel that lands while ConPTY's startup is awaited is a cancel, not a spawn failure.
       if (opts.cancelSignal?.aborted) {
@@ -120,8 +145,11 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
     )
     const handle = createDaemonPtySubprocessHandle({
       process: spawned.process,
+      program,
+      resumeFailed: failed,
       physicalOwner: spawned.physicalOwner,
-      shellPath: spawned.shellPath,
+      shellPath:
+        resume && !failed && process.platform !== 'win32' ? launch.shellPath : spawned.shellPath,
       spawnCwd: spawned.spawnCwd,
       env,
       startupCommandDeliveredInShellArgs:

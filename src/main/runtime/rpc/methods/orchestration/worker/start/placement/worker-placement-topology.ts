@@ -270,7 +270,6 @@ export function createWorkerTerminalBinder(args: {
       }
     | undefined
   external: boolean
-  sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
 }): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
@@ -289,8 +288,7 @@ export function createWorkerTerminalBinder(args: {
         worktreeId,
         effects,
         setupState: setup.state,
-        terminalOwnership: args.external ? 'external' : 'created',
-        sleptProcessIncarnation: args.sleptProcessIncarnation
+        terminalOwnership: args.external ? 'external' : 'created'
       })
     }
     bound = true

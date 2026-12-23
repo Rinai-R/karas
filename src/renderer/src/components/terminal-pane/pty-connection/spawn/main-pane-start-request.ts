@@ -105,8 +105,8 @@ export function startPaneThroughMainThenAttach(
       if (resolved || session.runtimeEnvironmentId === null) {
         return
       }
-      // Do not count time the server actively reports the pane as starting/resuming (R3-1).
-      if (status === 'starting' || status === 'resuming') {
+      // Do not count time the server actively reports the pane as starting (R3-1).
+      if (status === 'starting') {
         clearTimer()
         return
       }
@@ -215,7 +215,7 @@ export function defersToMainPaneStart(
   if (session.deps.isVisibleRef.current) {
     startOnView()
   } else {
-    // Why: a hidden pane waits for its first view, as a hidden sleeping agent does (#29459).
+    // Why: a hidden pane waits for its first view.
     session.mainPaneStartOnReveal = startOnView
   }
   return true

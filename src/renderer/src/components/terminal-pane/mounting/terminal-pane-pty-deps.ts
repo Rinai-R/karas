@@ -63,7 +63,6 @@ export function createTerminalPanePtyDeps(args: {
     clearRuntimePaneTitle: deps.clearRuntimePaneTitle,
     updateTabPtyId: deps.updateTabPtyId,
     markTerminalBell: deps.markTerminalBell,
-    onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
     dispatchNotification: deps.dispatchNotification,
     setCacheTimerStartedAt: deps.setCacheTimerStartedAt,
     syncPanePtyLayoutBinding: (paneId: number, ptyId: string | null) => {

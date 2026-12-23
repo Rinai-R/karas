@@ -4,7 +4,6 @@ import { adoptedOutcome, type PtySpawnOutcome } from './spawn-outcome'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { beginPtySpawn, reportPtyPaneAdoption } from './spawn-begin'
 import { executePtySpawn } from './spawn-execute'
-import { prepareSavedPtyResume } from './spawn-resume'
 import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey
@@ -23,14 +22,6 @@ import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/perso
 import { listOfPty } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { releaseStoppedPaneBinding } from '../pane/pane-owner-replacement'
-import {
-  admitColdRestoreReattach,
-  captureSavedResumeCleanup,
-  forgetRefusedResume,
-  resumeSpawnRefusal,
-  savedResumeRecord,
-  savedResumeResult
-} from '../host-env/saved-resume-admission'
 
 type SpawnAdapter<State extends PtySpawnOperationState> = {
   state: State
@@ -38,7 +29,6 @@ type SpawnAdapter<State extends PtySpawnOperationState> = {
   commit: () => Promise<PtySpawnOutcome>
   facts: () => PtySpawnExecutionFacts
   admission?: Promise<void>
-  drainsExitedStart?: true
   onCommitted?: () => void
   onOutcome?: (outcome: PtySpawnOutcome) => void
   onError?: (error: unknown) => unknown
@@ -139,57 +129,9 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
         workspaceIdentityOf(spawnTarget.hostId, spawnTarget.id)
       )
     }
-    const chooseFresh = await prepareSavedPtyResume(ctx, facts)
-    await executePtySpawn(ctx, facts, chooseFresh)
-    if (!ctx.resumeAdmission) {
-      ctx.resumeAdmission = await admitColdRestoreReattach(
-        runtime,
-        ctx.result,
-        {
-          paneKey: facts.savedResumePaneKey ?? null,
-          saved: savedResumeRecord(ctx.deps.store, facts.savedResumePaneKey ?? null)
-        },
-        ctx.expectedWslDistro
-      )
-      await captureSavedResumeCleanup(
-        runtime,
-        ctx.deps.store,
-        facts.savedResumePaneKey ?? null,
-        ctx.resumeAdmission,
-        args.worktreeId
-      )
-    }
-    if (!ctx.result.isReattach) {
-      Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))
-    }
+    await executePtySpawn(ctx, facts)
     const outcome = await adapter.commit()
-    if (
-      outcome.kind === 'committed' ||
-      (outcome.kind === 'registration-exited' && adapter.drainsExitedStart)
-    ) {
-      const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
-      forgetRefusedResume(facts.savedResumePaneKey ?? null, refusal)
-      if (
-        args.worktreeId &&
-        facts.savedResumePaneKey &&
-        refusal &&
-        refusal.verdict !== 'unverifiable'
-      ) {
-        void runtime
-          ?.forgetRefusedSavedResume?.(
-            args.worktreeId,
-            facts.savedResumePaneKey,
-            refusal.refused,
-            refusal.sourceRecord
-          )
-          .catch((error: unknown) => console.warn('[pty] refused resume cleanup failed', error))
-      }
-      if (!ctx.result.isReattach) {
-        runtime?.rememberSavedTerminalLaunchResult?.(outcome.result.id, outcome.result)
-      }
-    }
-    // Read again: a refused launch drops its options with its command.
-    const launchSessionOptions = adapter.facts().launchSessionOptions
+    const { launchSessionOptions } = facts
     if (outcome.kind === 'committed' && !ctx.result.isReattach && launchSessionOptions) {
       runtime?.terminalRunFacts?.noteLaunchSessionOptions(
         ctx.result.id,

@@ -39,7 +39,7 @@ export type AutomationRunPaneTarget = {
   tabId: string
   paneKey: string
   leafId: string
-  /** Null while a hibernated run pane waits for its tab to wake it. */
+  /** Null while a run waits for its terminal to bind. */
   ptyId: string | null
 }
 

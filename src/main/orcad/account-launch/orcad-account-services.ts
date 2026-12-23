@@ -28,7 +28,7 @@ type StructuredLaunchInput = {
 type OrcadAccountServices = {
   prepareCodexHome: ReturnType<typeof createCodexRuntimeHomeLaunchPreparation>
   prepareClaudeAuth: PrepareClaudeAuth
-  /** Pin auto-resume to the account home that recorded the session. */
+  /** Pin a requested resume to the account home that recorded the session. */
   prepareCodexSessionResume: PrepareCodexSessionResume
   runtimeDeps: {
     prepareCodexStructuredLaunch: (input: StructuredLaunchInput) => Promise<string | null>

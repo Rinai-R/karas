@@ -57,7 +57,6 @@ function semanticRowsEqual(
       publishedOrcaSessionId(before.agentIdentity),
       publishedOrcaSessionId(after.agentIdentity)
     ) &&
-    structuralValuesEqualIgnoringUndefined(before.paneSleep, after.paneSleep) &&
     structuralValuesEqualIgnoringUndefined(before.providerSession, after.providerSession) &&
     structuralValuesEqualIgnoringUndefined(before.programStatus, after.programStatus) &&
     structuralValuesEqualIgnoringUndefined(before.payload, after.payload)

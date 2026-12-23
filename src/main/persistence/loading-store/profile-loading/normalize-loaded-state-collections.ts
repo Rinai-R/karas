@@ -20,6 +20,7 @@ import {
 } from '../automation-state/automation-runs-change-tracker'
 import { repairAnsweredTogetherRun } from '../../../../shared/automations/history/automation-run-answered-together'
 import { withoutTeammateWorkspaces } from '../../window-session-write'
+import { hasLegacyAgentSessions } from '../workspace-sessions/workspace-session-required-maps'
 import {
   parseWorkspaceSessionsByHostId,
   workspaceSessionSalvageLogDetails
@@ -32,6 +33,11 @@ export function normalizeLoadedLocalSession(
 ): WorkspaceSessionState {
   if (parsed.workspaceSession === undefined) {
     return defaults.workspaceSession
+  }
+  // The session schema discards obsolete terminal launches. Rewrite the old profile even
+  // when no other field needs repair, so a later downgrade cannot run those commands.
+  if (hasLegacyAgentSessions(parsed.workspaceSession)) {
+    markNeedsSave()
   }
   const result = parseWorkspaceSessionSalvaging(parsed.workspaceSession)
   if (!result.ok) {

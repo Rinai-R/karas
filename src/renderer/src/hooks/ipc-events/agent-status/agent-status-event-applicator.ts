@@ -142,11 +142,7 @@ export function createAgentStatusEventApplicator(
       typeof data.connectionId === 'string'
         ? transientClearWatermarkByConnectionId.get(data.connectionId)
         : undefined
-    if (
-      !data.paneSleep &&
-      transientClearWatermark !== undefined &&
-      data.receivedAt <= transientClearWatermark
-    ) {
+    if (transientClearWatermark !== undefined && data.receivedAt <= transientClearWatermark) {
       return 'dropped'
     }
     const canAcceptPendingRemoteOwnership =
@@ -200,8 +196,7 @@ export function createAgentStatusEventApplicator(
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
       // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
-      programStatus,
-      ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})
+      programStatus
     }
     if (
       existingStatus &&

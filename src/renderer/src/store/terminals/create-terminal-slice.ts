@@ -16,7 +16,6 @@ import { createTerminalPtyBindingActions } from './pty/terminal-pty-bindings'
 import { createTerminalPtyReleaseActions } from './pty/terminal-pty-release'
 import { createTerminalUnverifiedPtyLossActions } from './pty/terminal-unverified-pty-loss'
 import { createTerminalDisownedPtySourceActions } from './pty/terminal-disowned-pty-sources'
-import { createTerminalPaneHibernationActions } from './sleep/terminal-pane-hibernation'
 import { createTerminalShutdownActions } from './sleep/terminal-shutdown'
 import { createTerminalRestartActions } from './pty/terminal-restart-state'
 import { createTerminalLayoutActions } from './layout/terminal-layout-state'
@@ -48,13 +47,11 @@ export const createTerminalSlice: (
   canExpandPaneByTabId: {},
   terminalLayoutsByTabId: {},
   terminalPaneStartsByPaneKey: {},
-  terminalPaneResumeOutcomesByPaneKey: {},
   terminalPaneLaunchStatusesByPaneKey: {},
   localOnlyScrollbackByTabId: {},
   pendingStartupByTabId: {},
   pendingInitialCwdByTabId: {},
   pendingIssueCommandSplitByTabId: {},
-  automaticAgentResumeClaimsByTabId: {},
   nativeChatLaunchPromptByTabId: {},
   nativeChatLaunchDraftByTabId: {},
   tabBarOrderByWorktree: {},
@@ -103,7 +100,6 @@ export const createTerminalSlice: (
   ...createTerminalPtyReleaseActions(set, get),
   ...createTerminalUnverifiedPtyLossActions(set),
   ...createTerminalDisownedPtySourceActions(set),
-  ...createTerminalPaneHibernationActions(set, get),
   ...createTerminalShutdownActions(set, get),
   ...createTerminalRestartActions(set, get),
   ...createTerminalLayoutActions(set, get),

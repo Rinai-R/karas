@@ -599,7 +599,7 @@ describe('batched side-effect title replay equivalence', () => {
     expect(firstClear.paneTitle).toBe('Terminal 1')
     expect(typeof firstClear.paneTitleAuthoritativeRevision).toBe('number')
 
-    // Cloning the inner pane-title record (e.g. hibernation, drafts, tab creation) between the clear
+    // Cloning the inner pane-title record (e.g. drafts, tab creation) between the clear
     // and the next graph sync must keep paneTitleAuthoritativeRevision intact.
     const prevInnerRecord = store.getState().runtimePaneTitlesByTabId['tab-1']
     store.setState((state) => ({

@@ -1,4 +1,3 @@
-import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { useAppStore } from '@/store/index'
 import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import {
@@ -6,14 +5,9 @@ import {
   PTY_SESSION_ID_SEPARATOR,
   windowsDriveSeparatorKey
 } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import { listActivationPtySessions } from './worktree-activation-pty-inventory'
-import { resumeSleepingAgentSessionsForWorktree } from '../../agent-session/resume/resume-sleeping-agent-session'
-import type { ResumeSleepingAgentSessionsOptions } from '../../agent-session/resume/sleeping-agent-session-launch'
-import '../../agent-session/resume/sleeping-agent-pane-ownership'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import {
   adoptLiveWorkspacePtySurfaces,
   type LiveSurfaceAdoptionStore
@@ -23,17 +17,13 @@ import {
   type LiveTerminalSurfaceOwnerIndex,
   readWorktreeLiveTerminalSurfaceOwners
 } from '../ownership/worktree-live-terminal-surface-owners'
-import { isStructuredAgentSyntheticSleepingRecord } from '../../agent-session/resume/structured-agent-synthetic-sleeping-record'
 import {
   readWorktreeStructuredActivationInventory,
   type StructuredActivationInventory
 } from './worktree-agent-structured-inventory'
 
 type ActivationStore = LiveSurfaceAdoptionStore &
-  Pick<
-    ReturnType<typeof useAppStore.getState>,
-    'sleepingAgentSessionsByPaneKey' | 'unifiedTabsByWorktree'
-  >
+  Pick<ReturnType<typeof useAppStore.getState>, 'unifiedTabsByWorktree'>
 
 type ActivationGateDeps = {
   getState: () => ActivationStore
@@ -42,15 +32,9 @@ type ActivationGateDeps = {
   /** Host-recorded PTY→surface ownership; null when the host could not answer. */
   listSurfaceOwners: (worktreeId: string) => Promise<LiveTerminalSurfaceOwnerIndex | null>
   hasStructuredSession?: (worktreeId: string) => Promise<boolean | StructuredActivationInventory>
-  resume: (worktreeId: string, options?: ResumeSleepingAgentSessionsOptions) => number
 }
 
-export type WorktreeAgentActivationOutcome =
-  | 'adopted'
-  | 'structured'
-  | 'resumed'
-  | 'empty'
-  | 'blocked'
+export type WorktreeAgentActivationOutcome = 'adopted' | 'structured' | 'empty' | 'blocked'
 
 const inFlightByWorktreeId = new Map<string, Promise<WorktreeAgentActivationOutcome>>()
 const WORKSPACE_SESSION_READY_TIMEOUT_MS = 30_000
@@ -82,16 +66,6 @@ export function waitForWorkspaceSessionReady(): Promise<boolean> {
   })
 }
 
-export function workspaceHasSleepingAgentSessions(
-  state: Pick<ReturnType<typeof useAppStore.getState>, 'sleepingAgentSessionsByPaneKey'>,
-  worktreeId: string
-): boolean {
-  return sleepingAgentRecordIndex
-    .entries(state.sleepingAgentSessionsByPaneKey, worktreeId)
-    .map(([, record]) => record)
-    .some((record) => record.worktreeId === worktreeId)
-}
-
 function hasStructuredSession(store: ActivationStore, worktreeId: string): boolean {
   return (store.unifiedTabsByWorktree[worktreeId] ?? []).some(
     (tab) => tab.contentType === 'agent-session'
@@ -112,54 +86,6 @@ function sessionBelongsToWorkspace(sessionId: string, worktreeId: string): boole
     sessionId.startsWith(`${worktreeId}${PTY_SESSION_ID_SEPARATOR}`) &&
     sessionId.length > worktreeId.length + PTY_SESSION_ID_SEPARATOR.length
   )
-}
-
-function liveSleepingAgentClaims(
-  store: ActivationStore,
-  worktreeId: string,
-  liveSessions: readonly PtyListedSession[],
-  structuredInventory: StructuredActivationInventory | null
-): { keys: Set<string>; claimedPtyIds: Set<string> } {
-  const keys = new Set<string>()
-  const claimedPtyIds = new Set<string>()
-  const livePtyIds = new Set(liveSessions.map((session) => session.id))
-  // PTYs may be re-keyed (#21235) or spawned by peers; the agent still reports its original spawn pane key.
-  const livePtyIdBySpawnPaneKey = new Map(
-    liveSessions.flatMap((session) =>
-      session.paneKey ? [[session.paneKey, session.id] as const] : []
-    )
-  )
-  for (const record of sleepingAgentRecordIndex
-    .entries(store.sleepingAgentSessionsByPaneKey, worktreeId)
-    .map(([, record]) => record)) {
-    if (record.worktreeId !== worktreeId) {
-      continue
-    }
-    const stable = parsePaneKey(record.paneKey)
-    const tabId = record.tabId ?? stable?.tabId
-    const layoutPtyId = stable
-      ? store.terminalLayoutsByTabId[stable.tabId]?.ptyIdsByLeafId?.[stable.leafId]
-      : undefined
-    const tabPtyIds = tabId ? store.ptyIdsByTabId[tabId] : undefined
-    const structuredOwner =
-      stable && isStructuredAgentSyntheticSleepingRecord(record)
-        ? structuredInventory?.ownerBySessionId.get(record.providerSession.id)
-        : undefined
-    if (structuredOwner?.owner === 'native') {
-      keys.add(getProviderSessionClaimKey(record))
-      continue
-    }
-    const persistedPtyId = layoutPtyId ?? (tabPtyIds?.length === 1 ? tabPtyIds[0] : undefined)
-    const livePtyId =
-      persistedPtyId && livePtyIds.has(persistedPtyId)
-        ? persistedPtyId
-        : livePtyIdBySpawnPaneKey.get(record.paneKey)
-    if (livePtyId) {
-      claimedPtyIds.add(livePtyId)
-      keys.add(getProviderSessionClaimKey(record))
-    }
-  }
-  return { keys, claimedPtyIds }
 }
 
 export async function runWorktreeAgentActivationGate(
@@ -198,14 +124,6 @@ export async function runWorktreeAgentActivationGate(
   if (structuredTabs?.some((tab) => !structuredInventory?.ownerBySessionId.has(tab.sessionId))) {
     return 'blocked'
   }
-  if (
-    structured &&
-    !structuredInventory &&
-    workspaceHasSleepingAgentSessions(deps.getState(), worktreeId)
-  ) {
-    return 'blocked'
-  }
-
   let sessions: PtyListedSession[]
   try {
     sessions = await deps.listSessions()
@@ -224,7 +142,6 @@ export async function runWorktreeAgentActivationGate(
   const adoptablePtyIds = liveWorkspaceSessions
     .filter((session) => session.exiting !== true)
     .map((session) => session.id)
-  let liveSurfaceAdopted = false
   if (adoptablePtyIds.length > 0) {
     // Unreadable census neither adopts nor mints; report empty so caller can provide a usable surface, not adopted-with-nothing (STA-5701).
     const adoption = await adoptLiveWorkspacePtySurfaces(
@@ -233,7 +150,6 @@ export async function runWorktreeAgentActivationGate(
       adoptablePtyIds,
       deps.listSurfaceOwners
     )
-    liveSurfaceAdopted = adoption.surfaced
     // A live agent the user can no longer see has to be diagnosable from the console.
     if (adoption.declinedPtyIds.length > 0) {
       console.warn('[worktree-activation] live PTYs left without a surface', {
@@ -241,65 +157,20 @@ export async function runWorktreeAgentActivationGate(
         declinedPtyIds: adoption.declinedPtyIds
       })
     }
-    if (liveSurfaceAdopted && !workspaceHasSleepingAgentSessions(deps.getState(), worktreeId)) {
+    if (adoption.surfaced) {
       return 'adopted'
     }
   }
 
-  if (structured && !workspaceHasSleepingAgentSessions(deps.getState(), worktreeId)) {
-    return 'structured'
-  }
-  const store = deps.getState()
-  const claims = liveSleepingAgentClaims(
-    store,
-    worktreeId,
-    liveWorkspaceSessions,
-    structuredInventory
-  )
-  const hasUnclaimedRecovery = sleepingAgentRecordIndex
-    .entries(store.sleepingAgentSessionsByPaneKey, worktreeId)
-    .map(([, record]) => record)
-    .some(
-      (record) =>
-        record.worktreeId === worktreeId && !claims.keys.has(getProviderSessionClaimKey(record))
-    )
-  // A surfaced PTY without a conversation claim may still own the sleeping session.
-  if (
-    hasUnclaimedRecovery &&
-    liveWorkspaceSessions.some(
-      (session) => session.agentOwnership !== 'absent' && !claims.claimedPtyIds.has(session.id)
-    )
-  ) {
-    return 'blocked'
-  }
-  const launched = deps.resume(worktreeId, { skipClaimKeys: claims.keys })
-  // Empty directs caller to seed, not a claim the host has nothing; caller rechecks its own guards.
-  return launched > 0
-    ? 'resumed'
-    : liveSurfaceAdopted
-      ? 'adopted'
-      : structured
-        ? 'structured'
-        : 'empty'
+  return structured ? 'structured' : 'empty'
 }
 
 export function gateWorktreeAgentActivation(
-  worktreeId: string,
-  resumeOptions?: ResumeSleepingAgentSessionsOptions
+  worktreeId: string
 ): Promise<WorktreeAgentActivationOutcome> {
   const existing = inFlightByWorktreeId.get(worktreeId)
   if (existing) {
     return existing
-  }
-  const resume = (id: string, options?: ResumeSleepingAgentSessionsOptions): number => {
-    if (!resumeOptions) {
-      return resumeSleepingAgentSessionsForWorktree(id, options)
-    }
-    const skipClaimKeys = new Set([
-      ...(resumeOptions.skipClaimKeys ?? []),
-      ...(options?.skipClaimKeys ?? [])
-    ])
-    return resumeSleepingAgentSessionsForWorktree(id, { ...resumeOptions, skipClaimKeys })
   }
   const gate = runWorktreeAgentActivationGate(worktreeId, {
     getState: () => useAppStore.getState(),
@@ -309,8 +180,7 @@ export function gateWorktreeAgentActivation(
         ? Promise.resolve([])
         : listActivationPtySessions(useAppStore.getState(), worktreeId),
     listSurfaceOwners: readWorktreeLiveTerminalSurfaceOwners,
-    hasStructuredSession: readWorktreeStructuredActivationInventory,
-    resume
+    hasStructuredSession: readWorktreeStructuredActivationInventory
   }).finally(() => {
     if (inFlightByWorktreeId.get(worktreeId) === gate) {
       inFlightByWorktreeId.delete(worktreeId)

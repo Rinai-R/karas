@@ -140,13 +140,6 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
     action: { text?: string; enter?: boolean; interrupt?: boolean },
     options: RuntimeTerminalWriteOptions
   ): Promise<RuntimeTerminalSend> {
-    // An idle agent ignores a bare interrupt; a slept one is not woken for it, nor for a terminal's
-    // query reply, which answers the stopped process and is refused as on a disconnected pane.
-    const queryReply = options.inputKind === 'query-reply'
-    if ((queryReply || (!action.text && !action.enter)) && this.sleptAgentHandle(handle)) {
-      return { handle, accepted: !queryReply, bytesWritten: 0 }
-    }
-    // A slept agent wakes first; with the switch, a saved pane main holds with no terminal starts first (once, shared).
     const starting = this.startRestoredHandlePane(handle, { signal: options.signal })
     if (starting) {
       const target = await starting
@@ -254,7 +247,6 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
         agentPromptTakesLeadLine(agent) ? options.leadLine : undefined
       )
     }
-    // A slept agent wakes first; with the switch, a saved pane main holds with no terminal starts first (once, shared).
     const starting = this.startRestoredHandlePane(handle, {
       signal: agentPromptObservationSignal(options)
     })

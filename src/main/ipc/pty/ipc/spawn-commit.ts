@@ -10,7 +10,6 @@ import type { PtySpawnPaneBinding } from '../spawn/spawn-commit-binding'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 import { parseTerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
-import { resumeSpawnRefusal, savedResumeResult } from '../host-env/saved-resume-admission'
 import {
   getPtyEffectiveShell,
   recordPtyEffectiveShell
@@ -127,7 +126,7 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
   return {
     ...provenSpawnResponse(providerResult, ctx.provedSnapshotSeq),
     ...(effectiveShellOverride ? { effectiveShellOverride } : {}),
-    ...(!ctx.result.isReattach && !resumeSpawnRefusal(ctx.resumeAdmission)
+    ...(!ctx.result.isReattach
       ? {
           launchAgent: args.launchAgent,
           launchToken: typeof args.launchToken === 'string' ? args.launchToken : undefined,
@@ -142,23 +141,6 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
     ...(!ctx.result.isReattach && ctx.antigravityAccountNotice
       ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
       : {}),
-    ...(startupCwdFallback ? { startupCwdFallback } : {}),
-    ...resumeDisposition(ctx)
-  }
-}
-
-/** What became of a requested resume, on every result the renderer receives. */
-function resumeDisposition(ctx: PtyIpcSpawnState) {
-  // Why: the pane asked to resume and got a fresh session instead; only the
-  // renderer can say so, and a reattach never ran this launch command.
-  if (ctx.result.isReattach) {
-    return {}
-  }
-  const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
-  return {
-    ...(ctx.codexResumeLaunch.notifyResumeUnavailable || refusal
-      ? { agentResumeUnavailable: true as const }
-      : {}),
-    ...savedResumeResult(ctx.resumeAdmission)
+    ...(startupCwdFallback ? { startupCwdFallback } : {})
   }
 }

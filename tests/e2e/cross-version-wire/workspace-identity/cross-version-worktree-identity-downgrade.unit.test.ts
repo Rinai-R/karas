@@ -19,7 +19,6 @@ type Row = {
 }
 type CrossVersionSession = {
   tabsByWorktree: Record<string, unknown[]>
-  sleepingAgentSessionsByPaneKey: Record<string, Row & { agent: string }>
   terminalSurfaceTombstonesByPaneKey: Record<string, Row & { retiredAt: number }>
   closedTerminalTabTombstonesByTabId: Record<string, Row & { closedAt: number }>
   clientHostedBrowserCloseIntentsByEnvironment: Record<string, (Row & { url: string })[]>
@@ -55,7 +54,6 @@ function migrateExportOf(module: MigrationModuleNamespace): Migrate {
 function sessionWithRows(): CrossVersionSession {
   return {
     tabsByWorktree: { [OLD_ID]: [] },
-    sleepingAgentSessionsByPaneKey: { [PANE_KEY]: { worktreeId: OLD_ID, agent: 'claude' } },
     terminalSurfaceTombstonesByPaneKey: { [PANE_KEY]: { worktreeId: OLD_ID, retiredAt: 1 } },
     closedTerminalTabTombstonesByTabId: { tab: { worktreeId: OLD_ID, closedAt: 1 } },
     clientHostedBrowserCloseIntentsByEnvironment: {
@@ -79,7 +77,6 @@ function persistedStateAfterRename(): CrossVersionPersistedState {
 function rowsById(state: CrossVersionPersistedState): Record<string, string | undefined> {
   const session = state.workspaceSession
   return {
-    sleepingAgentSessionsByPaneKey: session.sleepingAgentSessionsByPaneKey[PANE_KEY]?.worktreeId,
     terminalSurfaceTombstonesByPaneKey:
       session.terminalSurfaceTombstonesByPaneKey[PANE_KEY]?.worktreeId,
     closedTerminalTabTombstonesByTabId: session.closedTerminalTabTombstonesByTabId.tab?.worktreeId,
@@ -111,7 +108,6 @@ describe('cross-version worktree identity downgrade', () => {
     // The rolled-back build must preserve rows it does not understand.
     expect(() => preStackMigrate(state, NEW_ID, THIRD_ID)).not.toThrow()
     expect(rowsById(state)).toEqual({
-      sleepingAgentSessionsByPaneKey: THIRD_ID,
       terminalSurfaceTombstonesByPaneKey: THIRD_ID,
       // Old readers retain these new-build ids without repointing; downgrade must preserve them (#19955).
       closedTerminalTabTombstonesByTabId: NEW_ID,
@@ -124,7 +120,6 @@ describe('cross-version worktree identity downgrade', () => {
     preStackMigrate(state, OLD_ID, NEW_ID)
     stackMigrate(state, NEW_ID, THIRD_ID)
     expect(rowsById(state)).toEqual({
-      sleepingAgentSessionsByPaneKey: THIRD_ID,
       terminalSurfaceTombstonesByPaneKey: THIRD_ID,
       // These rows never reached the renamed id; new renames cannot repair ids already stranded on disk.
       closedTerminalTabTombstonesByTabId: OLD_ID,

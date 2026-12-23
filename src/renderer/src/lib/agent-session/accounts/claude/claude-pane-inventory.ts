@@ -1,4 +1,4 @@
-/** Local terminal panes that run Claude, found from status rows, saved records, process reads or launches. */
+/** Local terminal panes that run Claude, found from status rows, process reads or launches. */
 import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
@@ -73,7 +73,7 @@ export type LocalClaudePane = ClaudeSessionMoveCandidate & {
   inLane: boolean
   transcriptPath: string | undefined
   sessionId: string | undefined
-  /** False when neither a live row nor a saved record names the session, so no restart can resume it. */
+  /** Whether the live row names a session. */
   resumable: boolean
   /** A live process read, since any Orca command shares Agent Teams' executable name. */
   agentTeams: boolean
@@ -119,17 +119,12 @@ export function* localClaudePanes(
         if (entry && (entry.agentType !== 'claude' || entry.structuredHostOwned)) {
           continue
         }
-        // Why the record: a dismissed row leaves the saved session the restart itself resumes.
-        const record = state.sleepingAgentSessionsByPaneKey[paneKey]
-        const saved = record?.agent === 'claude' ? record.providerSession : undefined
         const hasClaudeEvidence = hasRowlessClaudeEvidence(state, paneKey, launchAgent)
-        if (!entry && !saved && !hasClaudeEvidence) {
+        if (!entry && !hasClaudeEvidence) {
           continue
         }
         const { laneKey } = resolveCodexPaneSelectionLane({ state, tab, ptyId })
-        const providerSession =
-          normalizeAgentProviderSession(entry?.providerSession) ??
-          normalizeAgentProviderSession(saved)
+        const providerSession = normalizeAgentProviderSession(entry?.providerSession)
         const foreground = state.paneForegroundAgentByPaneKey[paneKey]
         yield {
           ptyId,

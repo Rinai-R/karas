@@ -1,6 +1,5 @@
 import type { BrowserWindow } from 'electron'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import {
   MAIN_WINDOW_KEY,
   type WorkspaceIdentity
@@ -58,9 +57,6 @@ export function createRuntimeNotifierTargets(
   const sendToWorktreeOwner = (worktreeId: string, channel: string, payload?: unknown): boolean =>
     sendToWorkspaceOwner(runtime.resolveWorkspaceIdentity(worktreeId), channel, payload)
 
-  const resolveWindowForWorktree = (worktreeId: string): BrowserWindow | null =>
-    resolveOwnerWindow(runtime.resolveWorkspaceIdentity(worktreeId))
-
   // R4: a tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
   const resolveTabOwnerWindow = (ws: WorkspaceIdentity, tabId: string): BrowserWindow | null =>
     resolveLiveWindow(runtime.windowOwnership.groups.ownerOfTab(ws, tabId))
@@ -83,17 +79,6 @@ export function createRuntimeNotifierTargets(
     const ws = runtime.resolveWorkspaceIdentity(worktreeId)
     const windowKey = runtime.windowOwnership.groups.ownerOfFile(ws, payload)
     return sendToWindow(resolveLiveWindow(windowKey), channel, payload)
-  }
-
-  /** A pane's window, or with no pane the workspace's (resuming every sleeping agent in it). */
-  const resolveWindowForWorktreePane = (
-    worktreeId: string,
-    paneKey: string | null | undefined
-  ): BrowserWindow | null => {
-    const tabId = paneKey ? parsePaneKey(paneKey)?.tabId : undefined
-    return tabId
-      ? resolveWindowForWorktreeTab(worktreeId, tabId)
-      : resolveWindowForWorktree(worktreeId)
   }
 
   const sendToWorktreeTabOwner = (
@@ -168,10 +153,8 @@ export function createRuntimeNotifierTargets(
     resolveOwnerWindow,
     sendToWorkspaceOwner,
     sendToWorktreeOwner,
-    resolveWindowForWorktree,
     resolveWindowForTab,
     resolveWindowForWorktreeTab,
-    resolveWindowForWorktreePane,
     sendToWorktreeTabOwner,
     sendTabEvent,
     sendToWorktreeFileOwner,

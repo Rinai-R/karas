@@ -85,8 +85,7 @@ export function hostAgentStatusPiercesClientAuthority(entry: AgentStatusEntry): 
   // Why: a row restored across a host restart is unverifiable, so it never outranks live bytes.
   return (
     entry.restoredUnconfirmed !== true &&
-    (entry.paneSleep !== undefined ||
-      hostOwnsCommandCodeStatus(entry) ||
+    (hostOwnsCommandCodeStatus(entry) ||
       entry.state === 'blocked' ||
       entry.interactivePrompt != null)
   )

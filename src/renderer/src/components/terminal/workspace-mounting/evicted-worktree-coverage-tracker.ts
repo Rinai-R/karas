@@ -14,7 +14,6 @@ export type CoverageSnapshot = {
   layouts: AppStoreState['terminalLayoutsByTabId']
   ptys: AppStoreState['ptyIdsByTabId']
   relayPtys: AppStoreState['lastKnownRelayPtyIdByTabId']
-  sleeping: AppStoreState['sleepingAgentSessionsByPaneKey']
 }
 
 export type EvictedWorktreeCoverageTracker = {

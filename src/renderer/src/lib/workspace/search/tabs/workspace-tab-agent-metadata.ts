@@ -1,6 +1,5 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentStatusEvidenceObservedAt } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -33,7 +32,6 @@ export function maxAgentActivityAt(metadata: readonly AgentMetadata[]): number |
 
 export type WorkspaceTabAgentMetadataState = {
   agentStatusByPaneKey: AcceptedAgentStatuses
-  sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
 }
 
 function normalizeText(value: string | null | undefined): string {
@@ -111,26 +109,10 @@ export function collectLiveMetadata(
   return { textParts, snippetCandidates, lastActivityAt: agentStatusEvidenceObservedAt(entry) }
 }
 
-export function collectSleepingMetadata(
-  record: SleepingAgentSessionRecord
-): Pick<AgentMetadata, 'snippetCandidates' | 'textParts' | 'lastActivityAt'> {
-  const textParts: string[] = []
-  const snippetCandidates: string[] = []
-  addText(textParts, record.prompt)
-  addText(snippetCandidates, record.prompt)
-  addText(textParts, record.agent)
-  addText(textParts, record.state)
-  addText(textParts, record.terminalTitle)
-  addText(snippetCandidates, record.terminalTitle)
-  addProviderSession(textParts, record.providerSession)
-  return { textParts, snippetCandidates, lastActivityAt: record.updatedAt }
-}
-
 export function collectAgentMetadataForTerminal({
   terminalTabId,
   worktreeId,
-  agentStatusByPaneKey,
-  sleepingAgentSessionsByPaneKey
+  agentStatusByPaneKey
 }: WorkspaceTabAgentMetadataState & {
   terminalTabId: string
   worktreeId: string
@@ -148,23 +130,6 @@ export function collectAgentMetadataForTerminal({
       })
     ) {
       metadataByPaneKey.set(paneKey, { paneKey, ...collectLiveMetadata(entry) })
-    }
-  }
-
-  for (const [paneKey, record] of Object.entries(sleepingAgentSessionsByPaneKey)) {
-    if (metadataByPaneKey.has(paneKey)) {
-      continue
-    }
-    if (
-      agentRecordMatchesTab({
-        paneKey,
-        recordWorktreeId: record.worktreeId,
-        recordTabId: record.tabId,
-        terminalTabId,
-        worktreeId
-      })
-    ) {
-      metadataByPaneKey.set(paneKey, { paneKey, ...collectSleepingMetadata(record) })
     }
   }
 
@@ -197,35 +162,17 @@ export function buildAgentMetadataTabIndex(
   state: WorkspaceTabAgentMetadataState
 ): AgentMetadataTabIndex {
   const index = new Map<string, IndexedAgentEntry[]>()
-  const seenPaneKeys = new Set<string>()
 
   for (const [paneKey, entry] of Array.from(state.agentStatusByPaneKey.entries())) {
     const tabId = entry.tabId || getPaneKeyTabId(paneKey)
     if (!tabId) {
       continue
     }
-    seenPaneKeys.add(paneKey)
     pushToIndex(index, tabId, {
       paneKey,
       worktreeId: entry.worktreeId,
       connectionId: entry.connectionId,
       metadata: { paneKey, ...collectLiveMetadata(entry) }
-    })
-  }
-
-  for (const [paneKey, record] of Object.entries(state.sleepingAgentSessionsByPaneKey)) {
-    if (seenPaneKeys.has(paneKey)) {
-      continue
-    }
-    const tabId = record.tabId || getPaneKeyTabId(paneKey)
-    if (!tabId) {
-      continue
-    }
-    pushToIndex(index, tabId, {
-      paneKey,
-      worktreeId: record.worktreeId,
-      connectionId: record.connectionId,
-      metadata: { paneKey, ...collectSleepingMetadata(record) }
     })
   }
 

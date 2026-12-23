@@ -15,10 +15,7 @@ import {
   type WorkerAttentionInput
 } from '../../../../../orchestration/db/worker-terminal/worker-terminal-attention-query'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import {
-  createSessionWorkerLivenessReader,
-  withSleptAgentWorkers
-} from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
+import { createSessionWorkerLivenessReader } from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import {
   applyFederatedFleetObservations,
   readFederatedFleetSnapshots
@@ -150,13 +147,9 @@ export async function projectWorkerListFleet(
     now,
     completeProjection: options.completeProjection,
     includeModelWait: options.includeModelWait,
-    observeSession: withSleptAgentWorkers(
-      createSessionWorkerLivenessReader(db, statuses, undefined, {
-        includeResumeGuidance: true
-      }),
-      statuses,
-      (paneKey) => runtime.sleptAgentHandleForPane(paneKey)
-    )
+    observeSession: createSessionWorkerLivenessReader(db, statuses, undefined, {
+      includeResumeGuidance: true
+    })
   })
   const federated = options.includeRemote
     ? await readFederatedFleetSnapshots({

@@ -84,10 +84,9 @@
 :root:is([data-theme-background], [data-window-material])
   [data-terminal-chat-pane]
   .pane:has(> .native-chat-pane-shell)
-  > :is(.xterm-container, .session-restored-banner, .pane-top-banner) {
+  > :is(.xterm-container, .pane-top-banner) {
   opacity: 0;
 }
-
 :root:is([data-theme-background], [data-window-material])
   :is(
     [data-terminal-chat-pane],

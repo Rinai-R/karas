@@ -1,6 +1,5 @@
 // Real-shaped stored partitions: the desktop's own, a relay-fallback SSH host's, a remote server's.
 
-import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../workspace/identity/floating-workspace-id'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -20,25 +19,6 @@ import {
   SERVER_KEY,
   SSH_KEY
 } from './workspace-layout-session.test-fixture'
-
-export function sleepingRecord(
-  worktreeId: string,
-  tabId: string,
-  leafId: string
-): SleepingAgentSessionRecord {
-  return {
-    paneKey: `${tabId}:${leafId}`,
-    tabId,
-    worktreeId,
-    agent: 'claude',
-    providerSession: { key: 'session_id', id: `session-${tabId}` },
-    prompt: 'fix the flaky test',
-    state: 'done',
-    capturedAt: 1_700_000_500_000,
-    updatedAt: 1_700_000_500_000,
-    origin: 'quit'
-  }
-}
 
 /** Desktop partition with git and folder workspaces, including split groups. */
 export function localDesktopSession(): WorkspaceSessionState {
@@ -183,9 +163,6 @@ export function localDesktopSession(): WorkspaceSessionState {
       [`local|${FOLDER_KEY}`]: 1_700_000_300_000
     },
     workspaceDocHistory: [],
-    sleepingAgentSessionsByPaneKey: {
-      [`term-agent:${leaf(3)}`]: sleepingRecord(GIT_KEY, 'term-agent', leaf(3))
-    },
     terminalPtyIncarnationsByPaneKey: {
       [`tab-shell:${leaf(1)}`]: 'inc-1',
       [`term-agent:${leaf(3)}`]: 'inc-3'

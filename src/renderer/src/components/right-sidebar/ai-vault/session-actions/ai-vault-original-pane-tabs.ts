@@ -69,21 +69,6 @@ export function findAllOriginalAiVaultSessionPanes(
     )
   }
 
-  for (const record of Object.values(state.sleepingAgentSessionsByPaneKey)) {
-    if (
-      matchesHistoryAgent(session, record.agent) &&
-      record.providerSession?.id === session.sessionId
-    ) {
-      add(
-        resolveOriginalPaneTarget({
-          state,
-          paneKey: record.paneKey,
-          worktreeIdHint: record.worktreeId,
-          tabIdHint: record.tabId
-        })
-      )
-    }
-  }
   return [...panesByLeaf.values()]
 }
 

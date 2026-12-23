@@ -10,8 +10,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig,
-  SleepingAgentSessionRecord
+  AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
@@ -34,21 +33,18 @@ import type {
 import type {
   AccountRestartAgent,
   TerminalCreationExecutionFacts,
-  AutomaticAgentResumeClaim,
   CodexRestartConsent,
   CodexRestartNotice,
   HydrateWorkspaceSessionOptions
 } from './terminal-contracts'
 
-/** Main's answer to a sleep it ran; on success, the wake records it keeps (null: another host's). */
 export type HostTerminalStop =
-  | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
+  | { failed: false }
   | { failed: true; stoppedPtyIds: readonly string[] }
 
 export type TerminalActions = {
   setTerminalStartupRestorationReady: (value: boolean) => void
   setRecentQuickCommandForGroup: (groupId: string, quickCommandId: string) => void
-  claimAutomaticAgentResume: (tabId: string, claim: AutomaticAgentResumeClaim) => void
   seedNativeChatLaunchPrompt: (prompt: NativeChatLaunchPrompt) => void
   markNativeChatLaunchPromptFailed: (tabId: string) => void
   clearNativeChatLaunchPrompt: (tabId: string) => void
@@ -87,7 +83,6 @@ export type TerminalActions = {
       /** The first terminal's cwd only, published with the tab so whoever starts it reads it. */
       initialCwd?: string
       /** Published atomically with pendingStartup for automatic resume ownership. */
-      automaticResumeClaim?: AutomaticAgentResumeClaim
       activate?: boolean
       /** Places the new tab immediately after this in-group tab on initial draw and in main. */
       afterTabId?: string
@@ -182,25 +177,11 @@ export type TerminalActions = {
     opts?: {
       keepIdentifiers?: boolean
       shutdownReason?: AgentStatusWorktreeShutdownReason
-      sleepingPaneKeys?: string[]
       expectedRuntimePtyIds?: string[]
       backendOwnsPtyTeardown?: boolean
       /** Main stops these terminals itself: the window only guards and then commits its panes. */
       hostStop?: Promise<HostTerminalStop>
       onAdmitted?: () => void
-    }
-  ) => Promise<void>
-  /** Captures resumable pane evidence and publishes suppression before exact physical teardown. */
-  shutdownCompletedAgentPaneForHibernation: (
-    worktreeId: string,
-    opts: {
-      paneKey: string
-      tabId: string
-      leafId: string
-      ptyId: string
-      expectedRuntimePtyId?: string
-      /** Re-checked after main's sleep admission: the user may have come back to the pane meanwhile. */
-      stillEligible?: () => Promise<boolean>
     }
   ) => Promise<void>
   suppressPtyExit: (ptyId: string) => void
@@ -257,9 +238,8 @@ export type TerminalActions = {
       startupCommandDelivery?: StartupCommandDelivery
       env?: Record<string, string>
       envToDelete?: string[]
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       resumeProviderSession?: AgentProviderSessionMetadata
-      resumeOrigin?: 'saved'
       launchToken?: string
       launchAgent?: TuiAgent
       freshAgentLaunch?: FreshWorkspaceAgentLaunch
@@ -270,7 +250,6 @@ export type TerminalActions = {
         agent: TuiAgent
         prompt: string
       }
-      showSessionRestoredBanner?: boolean
       telemetry?: AgentStartedTelemetry
     }
   ) => void
@@ -285,9 +264,8 @@ export type TerminalActions = {
     startupCommandDelivery?: StartupCommandDelivery
     env?: Record<string, string>
     envToDelete?: string[]
-    launchConfig?: SleepingAgentLaunchConfig
+    launchConfig?: AgentLaunchConfig
     resumeProviderSession?: AgentProviderSessionMetadata
-    resumeOrigin?: 'saved'
     launchToken?: string
     launchAgent?: TuiAgent
     freshAgentLaunch?: FreshWorkspaceAgentLaunch
@@ -298,7 +276,6 @@ export type TerminalActions = {
       agent: TuiAgent
       prompt: string
     }
-    showSessionRestoredBanner?: boolean
     telemetry?: AgentStartedTelemetry
   } | null
   queueTabIssueCommandSplit: (

@@ -32,7 +32,7 @@ import {
 
 import { installRunDeferredConnect } from './run-deferred-connect'
 
-import { installSleepingRecordAccess } from './startup/sleeping-record-access'
+import { installPaneLaunchRegistration } from './startup/pane-launch-registration'
 import { installShellCommandInference } from './agent-identity/shell-command-inference'
 import { installInterruptInputIntent } from './agent-identity/interrupt-input-intent'
 import { installTerminalKeydownIntent } from './input/terminal-keydown-intent'
@@ -43,7 +43,6 @@ import { installPaneAgentCompletion } from './agent-identity/pane-agent-completi
 import { installTerminalLaunchInputAttempt } from './startup/terminal-launch-input-attempt'
 import { bindPaneAgentStatusRouting } from './agent-identity/pane-agent-status-routing'
 import { initializePanePtyExit, bindPanePtyExit } from './lifecycle/pane-pty-exit'
-import { installHibernatedPaneWake } from './lifecycle/hibernated-pane-wake'
 
 import { installPaneTitleObservation } from './agent-identity/pane-title-observation'
 import { bindInitialAgentStatus } from './startup/initial-agent-status'
@@ -176,9 +175,6 @@ export function connectPanePty(
   session.waitTeardowns = []
   // Consume startup once from this shallow-copied deps; callers must clear their separate outer reference.
   session.paneStartup = session.deps.startup ?? null
-  if (session.paneStartup?.resumeOrigin === 'saved') {
-    session.paneStartup.resumeSource ??= { cancelled: false }
-  }
   session.deps.startup = undefined
   // Hold replacement PTY retirement until main takes it in a spawn request or disposal kills it.
   session.pendingReplacedPtyId = session.deps.replacesPtyId ?? null
@@ -193,7 +189,7 @@ export function connectPanePty(
 
   // Use stable leaf UUIDs for keys crossing env, hook IPC and replay; numeric pane IDs are renderer-local.
   session.cacheKey = makePaneKey(session.deps.tabId, session.pane.leafId)
-  installSleepingRecordAccess(session)
+  installPaneLaunchRegistration(session)
   installShellCommandInference(session)
   installInterruptInputIntent(session)
   installTerminalKeydownIntent(session)
@@ -204,7 +200,6 @@ export function connectPanePty(
 
   installTerminalLaunchInputAttempt(session)
   initializePanePtyExit(session)
-  installHibernatedPaneWake(session)
   bindPanePtyExit(session)
 
   // Seed idle cache timing only on reattach; already-idle restored Claude emits no transition, while fresh idle launches have no prompt cache.

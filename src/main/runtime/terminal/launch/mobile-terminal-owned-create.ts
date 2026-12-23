@@ -1,7 +1,7 @@
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { OrcaRuntimeWithResolveMobileSessionTerminalCommand } from './mobile-terminal-startup'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
@@ -10,7 +10,7 @@ import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-
 import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
 import { randomUUID } from 'node:crypto'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
-import { copySleepingAgentLaunchConfig } from './runtime-agent-launch-resolution'
+import { copyAgentLaunchConfig } from './runtime-agent-launch-resolution'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import {
   insertOwnedTabAfterDesktopAnchor,
@@ -42,7 +42,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
   private readonly ownedMobileDispatchRecipes = new Map<
     string,
     {
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       launchAgent?: TuiAgent
       connectionId: string | null
       recordedAt: number
@@ -97,7 +97,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
               connectionId: workspace.connectionId ?? null,
               recordedAt: Date.now(),
               ...(launch.launchConfig
-                ? { launchConfig: copySleepingAgentLaunchConfig(launch.launchConfig) }
+                ? { launchConfig: copyAgentLaunchConfig(launch.launchConfig) }
                 : {}),
               ...(launch.launchAgent ? { launchAgent: launch.launchAgent } : {})
             })
@@ -117,7 +117,6 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.resumeProviderSession && { resumeProviderSession: opts.resumeProviderSession }),
         ...(opts.spawnIntent ? { spawnIntent: opts.spawnIntent } : {}),
         ...(opts.wslUserAct ? { wslUserAct: true } : {}),
-        ...(opts.resumeOrigin ? { resumeOrigin: opts.resumeOrigin } : {}),
         ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
         ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
         ...(opts.launchRuntime ? { launchRuntime: opts.launchRuntime } : {}),
@@ -141,7 +140,6 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         deferMobileSessionPublish: true,
         signal: opts.signal,
         ...(opts.refuseSleptWorktree ? { refuseSleptWorktree: true } : {}),
-        ...(opts.resumesSleepingRecord ? { resumesSleepingRecord: true } : {}),
         ...(opts.reopensPane ? { reopensPane: true } : {})
       })
     const terminal = await (opts.createMutation
@@ -189,7 +187,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
           recipe.launchConfig &&
           livePty.pty.launchEvidence?.kind !== 'gone'
         ) {
-          livePty.pty.launchConfig = copySleepingAgentLaunchConfig(recipe.launchConfig)
+          livePty.pty.launchConfig = copyAgentLaunchConfig(recipe.launchConfig)
         }
       }
       livePty.pty.runtimeSessionOwned = true
@@ -253,7 +251,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ? { startupCwd: terminal.savedStartupCwd ?? cwd }
         : {}),
       ...(livePty.pty.launchAgent ? { launchAgent: livePty.pty.launchAgent } : {}),
-      ...(!terminal.agentResumeRefused && opts.viewMode ? { viewMode: opts.viewMode } : {}),
+      ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
       parentLayout,
       isActive: activate
     }

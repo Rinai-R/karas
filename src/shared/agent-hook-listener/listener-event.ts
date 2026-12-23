@@ -39,8 +39,6 @@ export type AgentHookEventPayload = {
   promptInteractionKey?: string
   /** Raw agent hook event name, used by main-process transition guards. */
   hookEventName?: string
-  /** The agent's end hook named a user's quit, so its conversation ended too; in-process only. */
-  endedByUser?: true
   /** Provider-owned turn identity (Claude UUID or opaque Grok prompt id). */
   providerPromptId?: string
   /** This row belongs to an observed Grok prompt boundary even when its opaque id is absent. */
@@ -57,11 +55,11 @@ export type AgentHookEventPayload = {
   teammateName?: string
   /** Agent/subagent type from the source hook payload, when present. */
   toolAgentType?: string
-  /** Provider-owned conversation/session id needed to resume a sleeping agent. */
+  /** Provider-reported conversation identity for activity and session history. */
   providerSession?: AgentProviderSessionMetadata
   /** In-process status correlation only; never a new locator, persisted field or relay field. */
   statusAdmissionSession?: string
-  /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
+  /** A session identity update carries no turn-state transition. */
   providerSessionOnly?: boolean
   /** A relay had no row for this Pi change, so the client applies it to its own; never stored. */
   restatesClientRow?: true

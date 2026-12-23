@@ -27,13 +27,7 @@ export type PublishedTabRow = Omit<PublishedTab, 'terminal'> & {
 
 export type PublishedTreePane = Omit<
   PublishedPane,
-  | 'ptyId'
-  | 'terminalHandle'
-  | 'ptyGeneration'
-  | 'status'
-  | 'statusReason'
-  | 'resumeOutcome'
-  | 'launchStatus'
+  'ptyId' | 'terminalHandle' | 'ptyGeneration' | 'status' | 'statusReason' | 'launchStatus'
 >
 
 export type PublishedPaneTree = Pick<PublishedTerminal, 'root' | 'chatLeafId'> & {
@@ -42,7 +36,7 @@ export type PublishedPaneTree = Pick<PublishedTerminal, 'root' | 'chatLeafId'> &
   panes: PublishedTreePane[]
 }
 
-/** Separate binding/status/resume outcome from the tree so terminal starts and respawns do not rewrite it. */
+/** Separate bindings and status from the tree so terminal starts and respawns do not rewrite it. */
 export type PublishedPaneBinding = Pick<
   PublishedPane,
   | 'leafId'
@@ -51,7 +45,6 @@ export type PublishedPaneBinding = Pick<
   | 'ptyGeneration'
   | 'status'
   | 'statusReason'
-  | 'resumeOutcome'
   | 'launchStatus'
 >
 

@@ -161,26 +161,7 @@ describe('folder upgrade renderer state migration invariants', () => {
       openFiles: [
         makeFile('file-local', '/a/local.ts'),
         makeFile('file-remote-entity', '/r/remote.ts')
-      ],
-      sleepingAgentSessionsByPaneKey: Object.fromEntries(
-        [
-          ['local-term-tab:11111111-1111-4111-8111-111111111111', 's-local'],
-          ['remote-term-tab:22222222-2222-4222-8222-222222222222', 's-remote']
-        ].map(([paneKey, id]) => [
-          paneKey,
-          {
-            paneKey,
-            worktreeId: OLD_ID,
-            agent: 'claude' as const,
-            providerSession: { key: 'session_id' as const, id },
-            prompt: '',
-            state: 'done' as const,
-            capturedAt: 1,
-            updatedAt: 1,
-            connectionId: null
-          }
-        ])
-      )
+      ]
     })
 
     const patch = buildLocalFolderUpgradeRenameState(useAppStore.getState(), OLD_ID, NEW_ID)
@@ -202,13 +183,5 @@ describe('folder upgrade renderer state migration invariants', () => {
       ['file-local', NEW_ID],
       ['file-remote-entity', OLD_ID]
     ])
-    expect(
-      patch.sleepingAgentSessionsByPaneKey?.['local-term-tab:11111111-1111-4111-8111-111111111111']
-        ?.worktreeId
-    ).toBe(NEW_ID)
-    expect(
-      patch.sleepingAgentSessionsByPaneKey?.['remote-term-tab:22222222-2222-4222-8222-222222222222']
-        ?.worktreeId
-    ).toBe(OLD_ID)
   })
 })

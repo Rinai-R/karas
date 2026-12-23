@@ -140,15 +140,10 @@ export function reconcileRemovedWindowGraphLeaf(args: {
   ) => { handle: string; incarnationId: string | null } | undefined
   getHandleByPtyId: (ptyId: string) => string | undefined
   getHandleByLeafKey: (leafKey: string) => string | undefined
-  onProcesslessLeafDropped: (leafKey: string) => void
   unbindLeaf: (leafKey: string) => void
-  carrySleptLeafHandle: (leafKey: string) => boolean
   invalidateLeafHandle: (leafKey: string) => void
 }): void {
   const { oldLeafKey, oldLeaf, nextPtyIds } = args
-  if (oldLeaf.ptyId === null) {
-    args.onProcesslessLeafDropped(oldLeafKey)
-  }
   if (oldLeaf.ptyId && !nextPtyIds.has(oldLeaf.ptyId)) {
     args.markPtyColdParked(oldLeaf.ptyId)
   }
@@ -164,7 +159,7 @@ export function reconcileRemovedWindowGraphLeaf(args: {
     } else {
       args.invalidateLeafHandle(oldLeafKey)
     }
-  } else if (!args.carrySleptLeafHandle(oldLeafKey)) {
+  } else {
     args.invalidateLeafHandle(oldLeafKey)
   }
 }
@@ -218,53 +213,4 @@ export function summarizeTouchedLeafChanges(args: {
     }
   }
   return orchestrationRelevantChanged
-}
-
-/** Collects processless leaf candidates sharing `leafId` without scanning the whole leaf map. */
-export function collectSleptMoveCandidates(
-  oldLeafKey: string,
-  leafId: string,
-  candidateKeysForLeafId: Iterable<string>,
-  currentLeaves: ReadonlyMap<string, RuntimeLeafRecord>,
-  upsertedRecords: ReadonlyMap<string, RuntimeLeafRecord>,
-  removedLeafKeys: ReadonlySet<string>
-): Map<string, RuntimeLeafRecord> {
-  const candidates = new Map<string, RuntimeLeafRecord>()
-  for (const key of candidateKeysForLeafId) {
-    if (key === oldLeafKey || removedLeafKeys.has(key)) {
-      continue
-    }
-    const leaf = upsertedRecords.get(key) ?? currentLeaves.get(key)
-    if (leaf && leaf.ptyId === null) {
-      candidates.set(key, leaf)
-    }
-  }
-  for (const [key, leaf] of upsertedRecords) {
-    if (key !== oldLeafKey && leaf.leafId === leafId && leaf.ptyId === null) {
-      candidates.set(key, leaf)
-    }
-  }
-  return candidates
-}
-
-const processlessLeafIndexes = new WeakMap<
-  ReadonlyMap<string, RuntimeLeafRecord>,
-  Map<string, [string, RuntimeLeafRecord][]>
->()
-
-/** One pass per graph: each removed slept pane finds its moved leaf by id, not by scanning the graph. */
-export function processlessLeavesById(
-  leaves: ReadonlyMap<string, RuntimeLeafRecord>
-): Map<string, [string, RuntimeLeafRecord][]> {
-  let index = processlessLeafIndexes.get(leaves)
-  if (!index) {
-    index = new Map()
-    for (const [leafKey, leaf] of leaves) {
-      if (leaf.ptyId === null) {
-        index.set(leaf.leafId, [...(index.get(leaf.leafId) ?? []), [leafKey, leaf]])
-      }
-    }
-    processlessLeafIndexes.set(leaves, index)
-  }
-  return index
 }

@@ -170,7 +170,6 @@ export function useWorktreeJumpPaletteStoreState({
   )
   const activeGroupIdByWorktree = useAppStoreKey('activeGroupIdByWorktree')
   const groupsByWorktree = useAppStoreKey('groupsByWorktree')
-  const sleepingAgentSessionsByPaneKey = useAppStoreKey('sleepingAgentSessionsByPaneKey')
   const paneForegroundAgentByPaneKey = useAppStoreKey('paneForegroundAgentByPaneKey')
   const settings = useAppStoreKey('settings')
   const worktreeVisibilityDefaultsByHost = useAppStoreKey('worktreeVisibilityDefaultsByHost')
@@ -246,7 +245,6 @@ export function useWorktreeJumpPaletteStoreState({
     openFiles,
     activeGroupIdByWorktree,
     groupsByWorktree,
-    sleepingAgentSessionsByPaneKey,
     paneForegroundAgentByPaneKey,
     settings,
     worktreeVisibilityDefaultsByHost,

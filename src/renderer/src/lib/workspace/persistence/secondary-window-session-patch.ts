@@ -37,7 +37,6 @@ import { SECONDARY_PRESERVED_GLOBAL_FIELDS } from '../../../../../shared/window-
 const NON_VIEW_LAYOUT_FIELDS: ReadonlySet<string> = new Set([
   'tabGroupLayouts',
   'defaultTerminalTabsAppliedByWorktreeId',
-  'sleepingAgentSessionsByPaneKey',
   'clientHostedBrowserPagesByWorktree'
 ])
 

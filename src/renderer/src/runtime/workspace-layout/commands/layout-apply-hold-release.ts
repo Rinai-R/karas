@@ -68,8 +68,6 @@ export function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand):
     case 'setPaneRatios':
     case 'setChatPane':
     case 'movePaneToNewTab':
-    case 'sleep':
-    case 'wake':
     case 'startPane':
     case 'restartPane':
     case 'setDefaultTabsApplied':

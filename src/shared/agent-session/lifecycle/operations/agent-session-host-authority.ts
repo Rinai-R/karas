@@ -103,35 +103,26 @@ export const OPENCODE_RESUME_PREFERENCES_REFUSAL =
 
 export type AgentPromptDelivery = 'auto-submit' | 'draft'
 
-export type RuntimeEnsureAgentSessionRequest =
-  | {
-      kind: 'automatic'
-      sleepingCheckpointId: string
-      presentation?: RuntimeTerminalPresentation
-    }
-  | {
-      kind: 'explicit'
-      resumeOrigin?: 'saved'
-      /** The pane a saved restore resumes; `placement` names the pane it opens in. */
-      restoreSourcePaneKey?: string
-      worktree: string
-      agent: ResumableTuiAgent
-      providerSession: AgentProviderSessionMetadata
-      ompResumeFilePath?: string
-      terminalKittyKeyboardProtocol?: boolean
-      /** Explicit client override. Omission keeps launch defaults host-owned. */
-      agentArgs?: string | null
-      launchPreferences?: AgentLaunchPreferences
-      presentation?: RuntimeTerminalPresentation
-      placement?: { tabId?: string; leafId?: string }
-      spawnIntent?: SpawnIntent
-      /** Account routing env a desktop prepared for a host with no account services (WSL orcad). */
-      accountEnv?: Record<string, string>
-      /** The launching client's terminal theme, pinned to this PTY's OSC 10/11 answers. */
-      terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
-      /** The creator's palette and cursor for hidden OSC 4/12 and ?996n replies. */
-      terminalViewAttributes?: unknown
-    }
+export type RuntimeEnsureAgentSessionRequest = {
+  kind: 'explicit'
+  worktree: string
+  agent: ResumableTuiAgent
+  providerSession: AgentProviderSessionMetadata
+  ompResumeFilePath?: string
+  terminalKittyKeyboardProtocol?: boolean
+  /** Explicit client override. Omission keeps launch defaults host-owned. */
+  agentArgs?: string | null
+  launchPreferences?: AgentLaunchPreferences
+  presentation?: RuntimeTerminalPresentation
+  placement?: { tabId?: string; leafId?: string }
+  spawnIntent?: SpawnIntent
+  /** Account routing env a desktop prepared for a host with no account services (WSL orcad). */
+  accountEnv?: Record<string, string>
+  /** The launching client's terminal theme, pinned to this PTY's OSC 10/11 answers. */
+  terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
+  /** The creator's palette and cursor for hidden OSC 4/12 and ?996n replies. */
+  terminalViewAttributes?: unknown
+}
 
 export type RuntimeEnsureAgentSessionResult = {
   terminal: RuntimeTerminalCreate

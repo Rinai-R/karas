@@ -185,7 +185,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     return summary ? { summary, restart } : undefined
   }
 
-  /** This host's own live terminals with Claude evidence: a status row, a saved record or the launch. */
+  /** This host's own live terminals with Claude evidence: a status row or the launch. */
   protected listClaudePanes(): ClaudePane[] {
     const panes: ClaudePane[] = []
     for (const [ptyId, pty] of this.ptysById) {
@@ -213,18 +213,12 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     if (row?.structuredHost) {
       return null
     }
-    const record = this.getWorkspaceSessionForWorktree(pty.worktreeId)
-      ?.sleepingAgentSessionsByPaneKey?.[recorded]
-    const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
     // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
     if (rowSession && !row?.providerSessionOnly) {
       this.restartedClaudePanes.delete(pty.ptyId)
     }
-    const session =
-      this.restartedClaudePanes.get(pty.ptyId)?.session ??
-      rowSession ??
-      normalizeAgentProviderSession(savedSession)
+    const session = this.restartedClaudePanes.get(pty.ptyId)?.session ?? rowSession
     if (!row && !session && pty.launchAgent !== 'claude' && pty.foregroundAgent !== 'claude') {
       return null
     }
@@ -306,7 +300,7 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
         () => this.claudePaneStillMoves(restarting, session, attempt > 0)
       )
       if (!result.ok) {
-        // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
+        // After a stop (create_failed) the pane shows a failed start; a view or Start opens a shell.
         console.warn('[runtime] a Claude terminal did not move to the selected account', {
           ptyId: restarting,
           reason: result.reason

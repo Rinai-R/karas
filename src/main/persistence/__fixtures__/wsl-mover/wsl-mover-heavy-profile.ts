@@ -133,19 +133,6 @@ export function heavyWslMoverProfile(paths: WslMoverPaths): WslMoveProjectionInp
     remoteSessionIdsByTabId: { 'tab-1': 'session-1' },
     lastVisitedAtByWorktreeId: { [wtA]: 10, [wtB]: 9 },
     defaultTerminalTabsAppliedByWorktreeId: { [wtA]: true },
-    sleepingAgentSessionsByPaneKey: {
-      'tab-1:leaf-2': {
-        paneKey: 'tab-1:leaf-2',
-        tabId: 'tab-1',
-        worktreeId: wtA,
-        agent: 'claude',
-        providerSession: { key: 'session_id', id: 'claude-session-1' },
-        prompt: 'fix the build',
-        state: 'done',
-        capturedAt: 3,
-        updatedAt: 4
-      }
-    },
     terminalPtyIncarnationsByPaneKey: { 'tab-1:leaf-1': 'incarnation-1' },
     terminalTopologyRevisionByRepoId: {
       'repo-a': paths.side === 'source' ? 7 : 1

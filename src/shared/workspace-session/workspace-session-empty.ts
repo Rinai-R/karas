@@ -18,7 +18,6 @@ const SESSION_RECORD_FIELDS = [
   'activeGroupIdByWorktree',
   'lastVisitedAtByWorktreeId',
   'defaultTerminalTabsAppliedByWorktreeId',
-  'sleepingAgentSessionsByPaneKey',
   'closedTerminalTabTombstonesByTabId',
   'clientHostedBrowserCloseIntentsByEnvironment',
   'pairedTerminalTabCloseIntentsByEnvironment',

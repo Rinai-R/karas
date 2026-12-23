@@ -241,7 +241,6 @@ export async function composeDesktopCore(
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
-    (session) => runtime.quitResumeRecordsFor(session),
     (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
     {
       ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),

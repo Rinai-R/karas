@@ -208,8 +208,7 @@ export function reconcileMountedWorktreeLruEviction(
     storeState.openFiles,
     storeState.terminalLayoutsByTabId,
     storeState.ptyIdsByTabId,
-    storeState.lastKnownRelayPtyIdByTabId,
-    storeState.sleepingAgentSessionsByPaneKey
+    storeState.lastKnownRelayPtyIdByTabId
   ]
   if (inputsEqual(recency.lastEvictionInputs, evictionInputs)) {
     return

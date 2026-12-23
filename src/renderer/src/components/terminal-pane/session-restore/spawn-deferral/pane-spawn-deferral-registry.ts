@@ -13,8 +13,6 @@ export type PaneSpawnDeferral = {
 
 // Why module state: the pane session is imperative and outlives renders; overlays only read it.
 const deferralsByPaneKey = new Map<string, PaneSpawnDeferral>()
-// Why: a hidden pane holding its sleeping agent's resume until shown owns that session too, with no overlay.
-const revealHoldsByPaneKey = new Map<string, () => boolean>()
 const listenersByPaneKey = new Map<string, Set<() => void>>()
 
 function notify(paneKey: string): void {
@@ -40,22 +38,6 @@ export function clearPaneSpawnDeferral(paneKey: string): void {
 
 export function getPaneSpawnDeferral(paneKey: string): PaneSpawnDeferral | undefined {
   return deferralsByPaneKey.get(paneKey)
-}
-
-/** A mounted pane holding a restore its host deferred, or one held until shown; it owns that session's resume. */
-export function isPaneSpawnDeferred(paneKey: string): boolean {
-  return deferralsByPaneKey.has(paneKey) || revealHoldsByPaneKey.get(paneKey)?.() === true
-}
-
-export function holdPaneResumeUntilShown(paneKey: string, isHolding: () => boolean): void {
-  revealHoldsByPaneKey.set(paneKey, isHolding)
-}
-
-/** Only the hold's own pane releases it; a remount may already have replaced it. */
-export function releasePaneResumeHold(paneKey: string, isHolding: () => boolean): void {
-  if (revealHoldsByPaneKey.get(paneKey) === isHolding) {
-    revealHoldsByPaneKey.delete(paneKey)
-  }
 }
 
 // An in-place resumed start owns its session until settlement even while main clears the old terminal binding.

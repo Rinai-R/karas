@@ -20,7 +20,6 @@ import {
   labelTerminalReadSource,
   readTerminalTail
 } from '../output/tail/terminal-tail-read'
-import { readSleptAgentTerminal } from './slept-agent-terminal-read'
 import { getTerminalState } from '../wait/terminal-wait-results'
 import { readStructuredWorkerTerminal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-read'
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
@@ -107,8 +106,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
   }
 
   async showTerminal(handle: string): Promise<RuntimeTerminalShow> {
-    // A slept agent shows as the idle agent in its pane, not as its stopped process.
-    const pty = this.sleptAgentHandle(handle) ? null : this.getLivePtyForHandle(handle)
+    const pty = this.getLivePtyForHandle(handle)
     if (pty) {
       const worktreesById = await this.getResolvedWorktreeMap()
       const summary = this.buildPtyTerminalSummary(pty.pty, worktreesById)
@@ -130,7 +128,7 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     const graphEpoch = this.captureReadyGraphEpoch()
     const worktreesById = await this.getResolvedWorktreeMap()
     this.assertStableReadyGraph(graphEpoch)
-    const leaf = this.unmountedSleptAgentLeaf(handle) ?? this.getLiveLeafForHandle(handle).leaf
+    const leaf = this.getLiveLeafForHandle(handle).leaf
     const summary = this.buildTerminalSummary(leaf, worktreesById)
     const preview = leaf.ptyId
       ? await this.visibleSnapshotPreview(leaf.ptyId, summary.preview)
@@ -165,13 +163,6 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     if (structured) {
       // `screen` asks for a rendered grid; there is none, and the journal is the whole record.
       return { ...structured, source: opts.screen ? 'screen-unavailable' : 'stream' }
-    }
-    // A slept agent reads as idle, without waking.
-    const slept = this.sleptAgentHandle(handle)
-    if (slept) {
-      return readSleptAgentTerminal(handle, slept, opts, (pty) =>
-        this.readPtyTerminal(handle, pty, opts)
-      )
     }
     // A saved pane main holds with no terminal yet starts first (once, shared).
     const starting = this.startRestoredHandlePane(handle)

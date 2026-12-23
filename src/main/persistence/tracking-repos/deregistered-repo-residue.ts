@@ -147,9 +147,6 @@ export function collectDeregisteredRepoIds(state: PersistedState): Set<string> {
       }
     }
     // Bare repo-keyed revisions cannot prove ownership; locator evidence seeds their eventual cleanup.
-    for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
-      addWorktreeId(record.worktreeId)
-    }
     for (const tombstone of Object.values(session.terminalSurfaceTombstonesByPaneKey ?? {})) {
       addWorktreeId(tombstone.worktreeId)
     }

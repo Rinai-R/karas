@@ -16,7 +16,6 @@ import {
   ownedEditorFileId
 } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   BrowserPage,
   BrowserWorkspace
@@ -37,14 +36,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import * as layoutApplySend from '../commands/layout-apply-send'
-import {
-  recordPaneSleepThroughLayoutOwner,
-  recordPaneWakeThroughLayoutOwner,
-  recordSleepingRecordChangesThroughLayoutOwner
-} from '@/store/terminals/sleep/terminal-sleep-layout-owner'
 import type { ConnectPanePtySession } from '@/components/terminal-pane/pty-connection/connect-pane-pty-session'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 
 const ENV = 'env-remote-1'
 const ENV_OTHER = 'env-remote-2'
@@ -190,21 +182,8 @@ function desktopOwnBrowserDrawn(browserTabId: string, isDesktopOwn: boolean): Se
   }
 }
 
-function terminalTab(id: string, worktreeId: string): TerminalTab {
-  return {
-    id,
-    ptyId: null,
-    worktreeId,
-    title: 'shell',
-    customTitle: null,
-    color: null,
-    sortOrder: 0,
-    createdAt: 1
-  }
-}
-
-describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', () => {
-  it('routes all 9 remoteClient commands with server-ID translation and rejects them on unrouted servers', () => {
+describe('layout.remoteClient.v1 command routing and starts', () => {
+  it('routes remoteClient commands with server-ID translation and rejects them on unrouted servers', () => {
     const desktopEditorA = ownedEditorFileId('/repo/a.ts', WS_A, ENV)
     const desktopEditorB = ownedEditorFileId('/repo/b.ts', WS_A, ENV)
     const desktopDiffA = diffEditorFileId(WS_A, 'unstaged', 'a.ts', ENV)
@@ -450,7 +429,6 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
       )
     ).toBeNull()
 
-    // 7. startPane, 8. restartPane, 9. wake (non-recordOnly only; recordOnly stays blocked)
     const desktopPaneKey = makePaneKey(WEB_TAB_1, LEAF_1)
     const serverPaneKey = makePaneKey(HOST_TAB_1, LEAF_1)
     expect(
@@ -467,22 +445,6 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
         paneKey: desktopPaneKey
       })?.command
     ).toEqual({ type: 'restartPane', tabId: HOST_TAB_1, paneKey: serverPaneKey })
-    expect(
-      serverLayoutApplyFor(ENV, WS_A, {
-        type: 'wake',
-        tabId: WEB_TAB_1,
-        paneKeys: [desktopPaneKey]
-      })?.command
-    ).toEqual({ type: 'wake', tabId: HOST_TAB_1, paneKeys: [serverPaneKey] })
-    expect(
-      serverLayoutApplyFor(ENV, WS_A, {
-        type: 'wake',
-        tabId: WEB_TAB_1,
-        paneKeys: [desktopPaneKey],
-        recordOnly: true
-      })
-    ).toBeNull()
-    // Old server without layout.remoteClient.v1 refuses startPane/restartPane/wake.
     expect(
       serverLayoutApplyFor(ENV_OTHER, WS_A, {
         type: 'startPane',
@@ -531,94 +493,6 @@ describe('layout.remoteClient.v1 command routing, starts, and sleep ownership', 
 
     expect(mainStartsPane(localSession)).toBe(true)
     expect(isPureClientPairedPane(localSession)).toBe(false)
-  })
-
-  it('skips pure-client paired workspaces when following sleeping records while still mirroring local workspaces', () => {
-    registerRoute(ENV, { [WS_A]: {} })
-    const recordSpy = vi.spyOn(layoutApplySend, 'recordLayoutApply').mockImplementation(() => {})
-
-    const remotePaneKey = makePaneKey(WEB_TAB_1, LEAF_1)
-    const localPaneKey = makePaneKey('local-tab-1', LEAF_1)
-    const makeRecord = (worktreeId: string, paneKey: string): SleepingAgentSessionRecord => ({
-      paneKey,
-      tabId: paneKey.split(':')[0]!,
-      worktreeId,
-      agent: 'claude',
-      providerSession: { key: 'session_id', id: `sess-${worktreeId}` },
-      prompt: 'resume',
-      state: 'waiting',
-      updatedAt: 1,
-      capturedAt: 1
-    })
-
-    const state: Parameters<typeof recordSleepingRecordChangesThroughLayoutOwner>[0] = {
-      worktreesByRepo: {
-        'repo-remote': [
-          {
-            id: WS_A,
-            repoId: 'repo-remote',
-            hostId: `runtime:${ENV}`,
-            runtimeOwnerEnvironmentId: ENV
-          }
-        ],
-        'repo-local': [{ id: WS_LOCAL, repoId: 'repo-local' }]
-      },
-      runtimeEnvironments: [{ id: ENV }],
-      tabsByWorktree: {
-        [WS_A]: [terminalTab(WEB_TAB_1, WS_A)],
-        [WS_LOCAL]: [terminalTab('local-tab-1', WS_LOCAL)]
-      }
-    }
-
-    const remoteRecord = makeRecord(WS_A, remotePaneKey)
-    const localRecord = makeRecord(WS_LOCAL, localPaneKey)
-
-    recordSleepingRecordChangesThroughLayoutOwner(
-      state,
-      {},
-      { [remotePaneKey]: remoteRecord, [localPaneKey]: localRecord }
-    )
-    expect(recordSpy).toHaveBeenCalledTimes(1)
-    expect(recordSpy.mock.calls[0]?.[1]).toBe(WS_LOCAL)
-    expect(recordSpy.mock.calls[0]?.[2]).toMatchObject({ type: 'sleep', recordOnly: true })
-
-    recordSpy.mockClear()
-    recordSleepingRecordChangesThroughLayoutOwner(
-      state,
-      { [remotePaneKey]: remoteRecord, [localPaneKey]: localRecord },
-      {}
-    )
-    expect(recordSpy).toHaveBeenCalledTimes(1)
-    expect(recordSpy.mock.calls[0]?.[1]).toBe(WS_LOCAL)
-    expect(recordSpy.mock.calls[0]?.[2]).toMatchObject({ type: 'wake', recordOnly: true })
-
-    // S2: desktop pane-level hibernation (non-recordOnly) routes translated sleep record to the pure-client server
-    // so the pane marks sleeping and resumes on wake; recordOnly sleep and store-mirroring wake stay skipped.
-    recordSpy.mockClear()
-    recordPaneSleepThroughLayoutOwner(state, WS_A, { [remotePaneKey]: remoteRecord })
-    expect(recordSpy).toHaveBeenCalledTimes(1)
-    expect(recordSpy.mock.calls[0]?.[1]).toBe(WS_A)
-    const routedSleep = serverLayoutApplyFor(ENV, WS_A, recordSpy.mock.calls[0]![2])
-    expect(routedSleep?.command).toEqual({
-      type: 'sleep',
-      tabId: HOST_TAB_1,
-      paneKeys: [`${HOST_TAB_1}:${LEAF_1}`],
-      records: [{ ...remoteRecord, tabId: HOST_TAB_1, paneKey: `${HOST_TAB_1}:${LEAF_1}` }]
-    })
-
-    recordSpy.mockClear()
-    recordPaneSleepThroughLayoutOwner(state, WS_A, { [remotePaneKey]: remoteRecord }, true)
-    recordPaneWakeThroughLayoutOwner(state, WS_A, remotePaneKey)
-    expect(recordSpy).not.toHaveBeenCalled()
-    expect(
-      serverLayoutApplyFor(ENV, WS_A, {
-        type: 'sleep',
-        tabId: WEB_TAB_1,
-        paneKeys: [remotePaneKey],
-        records: [remoteRecord],
-        recordOnly: true
-      })
-    ).toBeNull()
   })
 
   it('routes split-workspace group commands through desktop main for S6/S7 claim joining on layout.remoteClient.v1 servers (S4)', () => {

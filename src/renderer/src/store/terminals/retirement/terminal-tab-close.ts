@@ -160,20 +160,7 @@ export function createTerminalTabCloseActions(
             s.lastTerminalInputAtByPaneKey,
             tabId
           )
-          // Same pane-key/tab match as removeSleepingAgentSessionsForTab, as delete operations.
-          const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
-          if (retiresSession) {
-            for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {
-              if (paneKey.startsWith(`${tabId}:`) || record.tabId === tabId) {
-                sleepingDraft.delete(paneKey)
-              }
-            }
-          }
-          const nextSleepingAgentSessionsByPaneKey = sleepingDraft.finish()
           const nextPendingStartupByTabId = omitAddressedByTabId(s.pendingStartupByTabId)
-          const nextAutomaticAgentResumeClaimsByTabId = omitByTabId(
-            s.automaticAgentResumeClaimsByTabId
-          )
           const nextNativeChatLaunchPromptByTabId = omitByTabId(s.nativeChatLaunchPromptByTabId)
           const nextNativeChatLaunchDraftByTabId = omitByTabId(s.nativeChatLaunchDraftByTabId)
           const nextPendingInitialCwdByTabId = omitByTabId(s.pendingInitialCwdByTabId)
@@ -231,9 +218,6 @@ export function createTerminalTabCloseActions(
             ...(nextUnverifiedPtyLossTabIds !== s.unverifiedPtyLossTabIds
               ? { unverifiedPtyLossTabIds: nextUnverifiedPtyLossTabIds }
               : {}),
-            ...(nextSleepingAgentSessionsByPaneKey !== s.sleepingAgentSessionsByPaneKey
-              ? { sleepingAgentSessionsByPaneKey: nextSleepingAgentSessionsByPaneKey }
-              : {}),
             ...(nextClosedTombstones !== s.closedTerminalTabTombstonesByTabId
               ? { closedTerminalTabTombstonesByTabId: nextClosedTombstones }
               : {}),
@@ -244,7 +228,6 @@ export function createTerminalTabCloseActions(
             terminalLayoutsByTabId: nextLayouts,
             localOnlyScrollbackByTabId: nextLocalOnlyScrollback,
             pendingStartupByTabId: nextPendingStartupByTabId,
-            automaticAgentResumeClaimsByTabId: nextAutomaticAgentResumeClaimsByTabId,
             nativeChatLaunchPromptByTabId: nextNativeChatLaunchPromptByTabId,
             nativeChatLaunchDraftByTabId: nextNativeChatLaunchDraftByTabId,
             pendingInitialCwdByTabId: nextPendingInitialCwdByTabId,

@@ -294,7 +294,6 @@ export function loadWorkspaceLayoutParts(
         ([tabId]) => !terminalHomes.has(tabId)
       )
     ),
-    unplacedSleepingRecords: {},
     unplacedIncarnations: {},
     unplacedClosedTabs: {}
   }

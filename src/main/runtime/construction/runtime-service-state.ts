@@ -1,4 +1,3 @@
-import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-host-deps'
 import { CrewChanges } from '../orchestration/crew/crew-changes'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
@@ -47,11 +46,6 @@ import { mainListsEveryPane } from '../terminal/surface/main-terminal-surfaces'
 import { structuredMailboxCustody } from '../orchestration/mailbox/routing/structured-session-mail-target'
 
 export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWithAgentOrchestrationDependencies {
-  protected abstract isSleptAgentLeaf(leaf: RuntimeLeafRecord): boolean
-  protected abstract unmountedSleptAgents(
-    worktreeId?: string,
-    handles?: readonly string[]
-  ): Iterable<RuntimeLeafRecord>
   protected abstract alternateScreenGridPreview(ptyId: string | null, preview: string): string
   protected readonly stopRequestedPtyIds = new Set<string>()
 
@@ -140,8 +134,6 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     getTopologyRevision: (worktreeId) => this.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (targetWorktreeId, terminals, worktrees, queriedHostIds) =>
       this.buildTerminalListHostScope(targetWorktreeId, terminals, worktrees, queriedHostIds),
-    isSleptAgentLeaf: (leaf) => this.isSleptAgentLeaf(leaf),
-    unmountedSleptAgents: (worktreeId, handles) => this.unmountedSleptAgents(worktreeId, handles),
     listsEveryPane: (id) => mainListsEveryPane(this, id)
   })
 
@@ -230,7 +222,6 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   })
 
   protected readonly orchestrationMailboxPointerDelivery = new OrchestrationMailboxPointerDelivery({
-    wakeSleepingRecipient: this.requestSleptMailboxWake.bind(this),
     mailboxOwner: this.orchestrationMailboxOwner,
     deliveryTarget: this.orchestrationMailboxDeliveryTarget,
     getDb: () => this._orchestrationDb,
@@ -318,11 +309,10 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
     return this.store?.getSettings?.()?.orchestrationCoordinatorApprovalsEnabled === true
   }
 
-  /** Resumes terminal workers a reboot or terminal daemon crash took; built where the runtime is whole. */
+  /** Handles explicit restart offers and live worker replacements. */
   protected abstract readonly terminalWorkerRestartResume: TerminalWorkerRestartResume
 
-  /** Keeps a lost worker's Dispatch for its restart resume; false leaves today's outcome. */
-  /** Today's lost-worker outcome for an offered or resumed worker, read from its Dispatch. */
+  /** Report a lost worker after dismissal or a failed restart. */
   protected abstract failLostRestartWorker(dispatchId: string): void
   protected abstract holdLostWorkerForRestartResume(
     candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]

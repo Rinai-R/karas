@@ -1,6 +1,5 @@
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { AgentHibernationGate } from '../lib/agent-session/hibernation/AgentHibernationGate'
 import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync/AiVaultTabTitleSyncGate'
 import { TerminalSessionNameSyncGate } from '../lib/agent-session/history/session-names/TerminalSessionNameSyncGate'
 import { WorkspacePortScanner } from '../components/ports/WorkspacePortScanner'
@@ -56,7 +55,6 @@ export function AppBackgroundServices(): React.JSX.Element {
           <DashboardPopoutBridge />
         </Suspense>
       ) : null}
-      <AgentHibernationGate />
       {/* Paired phones list agents with the desktop Agents list's verdicts; web clients have no host to tell. */}
       {canPublishAgentList && hasPairedDevice ? (
         <Suspense fallback={null}>

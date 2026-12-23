@@ -205,7 +205,6 @@ function generateRoundOps(
       ops.push({
         kind: 'cloneRollback',
         hostId,
-        worktreeId: workspace,
         paneKey: `clone-pane-${id}`,
         marker: `clone-session-${id}`
       })
@@ -213,7 +212,6 @@ function generateRoundOps(
       ops.push({
         kind: 'unflaggedNoRollback',
         hostId,
-        worktreeId: workspace,
         paneKey: `unflagged-pane-${id}`,
         marker: `unflagged-session-${id}`
       })
@@ -245,19 +243,6 @@ function generateRoundOps(
         tabId: target.tabId,
         leafId: target.leafId!,
         ptyId: target.ptyId!
-      })
-    } else if (knownTabs.some((t) => t.leafId)) {
-      const target = pick(knownTabs.filter((t) => t.leafId))
-      ops.push({
-        kind: 'layout',
-        hostId: target.hostId,
-        command: {
-          type: 'sleep',
-          workspace: target.workspace,
-          paneKeys: [`${target.tabId}:${target.leafId!}`],
-          records: [],
-          recordOnly: true
-        }
       })
     }
   }

@@ -6,7 +6,6 @@ import {
   resolveRuntimeNavigationTarget
 } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { phoneWakeReport } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -58,7 +57,6 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     worktreeSelector: string,
     opts: {
       notifyClients?: boolean
-      clientKind?: 'mobile' | 'runtime'
       navigation?: RuntimeNavigationTarget
       /** Whose read clears the unread mark: a teammate's leaves the owner's (rule 6). */
       reader: RpcCallerScope | undefined
@@ -67,8 +65,6 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
     repoId: string
     worktreeId: string
     activated: boolean
-    /** unsupported-headless means no renderer holds wake records; clients must not claim agents resumed. */
-    sleepingAgentWake: 'requested' | 'unsupported-headless' | 'not-applicable'
     /** Request delivery to the host window, without an acknowledgement of navigation. */
     hostWindow?: HostWindowOutcome
   }> {
@@ -99,8 +95,6 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       this.notifyWorktreesChanged(repo.id)
     }
 
-    let sleepingAgentWake: 'requested' | 'unsupported-headless' | 'not-applicable' =
-      'not-applicable'
     let hostWindow: HostWindowOutcome | undefined
     if (targetsHost || targetsClients) {
       // Inactive renderer-owned panes may need desktop activation to gain PTYs.
@@ -131,26 +125,11 @@ export abstract class OrcaRuntimeWithActivateManagedWorktree extends OrcaRuntime
       })
       await this.refreshMobileSessionPtyRecords()
       this.notifyMobileSessionTabsChanged(worktree.id)
-      // Why: main resumes a workspace sleep's agents; only a window wakes its own hibernation.
-      if (opts.clientKind === 'mobile') {
-        // Not awaited: behind a running sleep it would outlast the phone's request timeout.
-        const worktreeId = worktree.id
-        void this.queueSleepingAgentWake(worktreeId)
-        // Wake records live in the repo host's partition, including SSH.
-        const records = this.store?.getWorkspaceSession?.(getRepoExecutionHostId(repo))
-        sleepingAgentWake = phoneWakeReport(
-          records?.sleepingAgentSessionsByPaneKey,
-          worktreeId,
-          Boolean(this.hasAuthoritativeWindow()),
-          (paneKey) => this.mainHoldsSleptPane(worktreeId, paneKey)
-        )
-      }
     }
     return {
       repoId: repo.id,
       worktreeId: worktree.id,
       activated: true,
-      sleepingAgentWake,
       ...(hostWindow ? { hostWindow } : {})
     }
   }

@@ -9,7 +9,6 @@ import {
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import { useHasSleepingMail } from '@/attention/sleeping-mail-worktrees'
 import { useWorktreeHasHeldBrowserPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import {
   selectActivityStampsFor,
@@ -159,7 +158,6 @@ export function WorktreeCardTitleStatusProvider({
   const v2 = card.newCardStyleV2
   const agents = card.inlineAgentRows
   const signals = useSlotAgentSignals(agents)
-  const sleepingMail = useHasSleepingMail(worktree.id, v2)
   const pendingBrowserPrompt = useWorktreeHasHeldBrowserPrompt(worktree.id, v2)
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
   // Why: only v2's title shows VM state; v1's status lane already subscribes to it.
@@ -278,9 +276,7 @@ export function WorktreeCardTitleStatusProvider({
   const exceptions = slot.kind === 'status' ? slot.exceptions : NO_EXCEPTIONS
   const at = slot.kind === 'status' ? slot.at : null
   // Why: v1 shows sleeping mail as its lane dot; v2 has no lane, so it bolds the title instead.
-  const unread =
-    (v2 && sleepingMail) ||
-    titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
+  const unread = titleRowUnread({ lines: signals.allSignals, collapsedLineage, workspaceUnread })
   // v2 rolls workspace-wide working/monitoring up to the title row's time slot. Direct children's
   // terminal status already rolls up on ChildToggle when it renders; agent rows of every collapsed
   // descendant (collapsedLineage) always roll up here, since the chip only sees direct children.

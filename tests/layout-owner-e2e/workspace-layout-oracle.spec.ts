@@ -24,7 +24,7 @@ import {
 import {
   addHostCreatedSplitWorktree,
   openHostSplitWorktree,
-  sleepAgentPane,
+  sleepSplitWorkspace,
   wakeByClick
 } from './helpers/host-split-and-sleep-journeys'
 import { runOracleScenario, type OracleRun } from './helpers/workspace-layout-oracle-session'
@@ -450,7 +450,7 @@ const SCENARIOS: Scenario[] = [
     id: 'sleep-quit-resume',
     endMarkers: false,
     journey: async (run, worktreeId) => {
-      await sleepAgentPane(run.page, worktreeId)
+      await sleepSplitWorkspace(run.page, worktreeId)
       await run.oracle.step('sleep agent pane', { worktreeId, panesPerTab: [2] })
       await run.relaunch({
         worktreeId,

@@ -45,7 +45,7 @@ import {
   setPaneRatios,
   splitPane
 } from './commands/workspace-layout-pane-commands'
-import { restartPane, sleep, startPane, wake } from './commands/workspace-layout-process-commands'
+import { restartPane, startPane } from './commands/workspace-layout-process-commands'
 import {
   closeTabs,
   createTerminalTab,
@@ -191,10 +191,6 @@ function applyCommand(
       return startPane(model, command, context)
     case 'restartPane':
       return restartPane(model, command)
-    case 'sleep':
-      return sleep(model, command)
-    case 'wake':
-      return wake(model, command)
   }
 }
 

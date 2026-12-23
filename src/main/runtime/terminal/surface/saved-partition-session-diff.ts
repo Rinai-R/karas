@@ -179,10 +179,7 @@ export function diffChangedPartitionWorkspaces(
       }
       continue
     }
-    if (
-      field === 'terminalPtyIncarnationsByPaneKey' ||
-      field === 'sleepingAgentSessionsByPaneKey'
-    ) {
+    if (field === 'terminalPtyIncarnationsByPaneKey') {
       if (
         !diffMapKeys(prevValue, nextValue, (paneKey) => {
           changedPaneKeys.push(paneKey)

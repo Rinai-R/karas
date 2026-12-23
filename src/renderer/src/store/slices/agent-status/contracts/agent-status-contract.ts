@@ -11,15 +11,10 @@ import type { ProgramStatusFacet } from '../../../../../../shared/program-status
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
-export type AgentStatusWorktreeShutdownReason =
-  | 'manual-sleep'
-  | 'remove-worktree'
-  | 'auto-hibernate-completed-agent'
-
-export type AllAgentSessionCaptureMode = 'periodic' | 'quit'
+export type AgentStatusWorktreeShutdownReason = 'manual-sleep' | 'remove-worktree'
 
 export type DropAgentStatusByWorktreeOptions = {
   shutdownReason?: AgentStatusWorktreeShutdownReason
@@ -46,13 +41,12 @@ export type AgentLaunchConfigRegistrationMetadata = {
 }
 
 export type AgentLaunchConfigRegistryEntry = {
-  launchConfig: SleepingAgentLaunchConfig
+  launchConfig: AgentLaunchConfig
   registeredAt: number
   identity: AgentLaunchConfigRegistrationMetadata
 }
 
 export type AgentStatusPayload = ParsedAgentStatusPayload & {
-  paneSleep?: AgentStatusEntry['paneSleep']
   subagentObservation?: AgentStatusEntry['subagentObservation']
   /** The host's child views for a structured session; see `AgentStatusEntry.children`. */
   children?: AgentStatusEntry['children']
@@ -94,7 +88,7 @@ export type AgentStatusMetadata = {
   providerSession?: AgentProviderSessionMetadata
   orcaSessionId?: string | null
   /** Null is a host statement that no Orca launch runs; absent says nothing. */
-  launchConfig?: SleepingAgentLaunchConfig | null
+  launchConfig?: AgentLaunchConfig | null
   launchToken?: string
   terminalResumeEligible?: false
   executionHost?: 'shared'
@@ -121,7 +115,7 @@ export type AgentProviderSessionRouting = {
 
 export type AgentProviderSessionRecordMetadata = {
   launchToken?: string
-  launchConfig?: SleepingAgentLaunchConfig | null
+  launchConfig?: AgentLaunchConfig | null
 }
 
 export type AgentProviderSessionUpdate = {

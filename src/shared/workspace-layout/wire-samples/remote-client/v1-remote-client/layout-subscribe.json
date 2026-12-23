@@ -138,8 +138,7 @@
                 "leafId": "00000000-0000-4000-8000-0000000000b3",
                 "ptyId": "pty-v1-3",
                 "ptyGeneration": 2,
-                "terminalHandle": "term_handle_v1_3",
-                "resumeOutcome": "restored"
+                "terminalHandle": "term_handle_v1_3"
               }
             ]
           }

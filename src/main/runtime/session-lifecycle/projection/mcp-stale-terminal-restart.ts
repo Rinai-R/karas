@@ -127,16 +127,6 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
           this.addSessionHolder(holders, `${normalizeMcpAgentId(agent)}\0${session.id}`, pty.ptyId)
         }
       }
-      const saved = this.getWorkspaceSessionForWorktree(pty.worktreeId)
-        ?.sleepingAgentSessionsByPaneKey?.[recorded]
-      const savedSession = normalizeAgentProviderSession(saved?.providerSession)
-      if (saved && savedSession) {
-        this.addSessionHolder(
-          holders,
-          `${normalizeMcpAgentId(saved.agent)}\0${savedSession.id}`,
-          pty.ptyId
-        )
-      }
     }
     return holders
   }
@@ -223,15 +213,7 @@ export abstract class OrcaRuntimeWithMcpStaleTerminals extends OrcaRuntimeWithAn
         (candidate.agentType !== undefined &&
           normalizeMcpAgentId(candidate.agentType) === canonicalAgent)
     )
-    const saved = this.getWorkspaceSessionForWorktree(pty.worktreeId)
-      ?.sleepingAgentSessionsByPaneKey?.[recorded]
-    const providerSession =
-      normalizeAgentProviderSession(row?.providerSession) ??
-      normalizeAgentProviderSession(
-        saved && normalizeMcpAgentId(saved.agent) === canonicalAgent
-          ? saved.providerSession
-          : undefined
-      )
+    const providerSession = normalizeAgentProviderSession(row?.providerSession)
     if (!providerSession) {
       return null
     }

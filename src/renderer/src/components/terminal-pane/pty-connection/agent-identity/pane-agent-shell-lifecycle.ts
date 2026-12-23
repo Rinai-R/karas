@@ -10,29 +10,16 @@ export function settlePaneShellForeground(
 ): void {
   const state = useAppStore.getState()
   const ptyId = session.transport.getPtyId()
-  const sleepingRecord = session.getSleepingRecordForPane(state)
-  const wake = session.hibernatedWakeTarget
-  const isHibernationWakeRecord =
-    (ptyId && state.suppressedPtyExitIds[ptyId]) ||
-    (wake && wake.record === sleepingRecord?.record && (ptyId === null || wake.ptyId === ptyId))
-  // Main proves a local agent's exit (shell alone, no stopped job) before retiring its record; a
-  // remote host has no such proof yet, so its returning shell retires the record as before.
-  if (sleepingRecord && !isHibernationWakeRecord && ptyId && isRemoteExecutionHostPtyId(ptyId)) {
-    session.clearSleepingRecordProviderDuplicates(state, sleepingRecord)
-  }
   session.clearStaleAgentTabTitleOnConfirmedShell()
   session.writeInputModeGround(CONFIRMED_SHELL_MODE_RESET)
-  if (!isHibernationWakeRecord) {
-    session.deps.onAgentExitedRef.current(session.pane.leafId)
-  }
+  session.deps.onAgentExitedRef.current(session.pane.leafId)
   if (reason === 'process-exit') {
     session.visibleForegroundSamplePending = false
     session.visibleForegroundSampleSettled = false
   }
   if (reason === 'visible-pty' || reason === 'process-exit') {
     state.clearAgentLaunchConfig(session.cacheKey)
-    if (ptyId && !isRemoteExecutionHostPtyId(ptyId) && !isHibernationWakeRecord) {
-      // Quiet wake launches can exit without ever posting a hook row or command mark.
+    if (ptyId && !isRemoteExecutionHostPtyId(ptyId)) {
       session.reconcileEndedProcessIfPaneQuiet(
         state.agentStatusByPaneKey.get(session.cacheKey)?.acceptedStatusSeq
       )

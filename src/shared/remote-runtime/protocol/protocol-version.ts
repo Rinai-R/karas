@@ -70,15 +70,10 @@ export const NATIVE_REMOTE_RUNTIME_CLIENT_CAPABILITIES = [
   agentLaunchCapabilities.AGENT_LAUNCH_RUNTIME_CAPABILITY
 ] as const
 
-// Each area lists what it publishes in its own module; a new capability edits only that module.
-export const SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY =
-  'agent-session.saved-resume-origin.v1' as const
-
 // Individual protocol exports must not retain the unused host capability aggregate.
 export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   [
     ...EMULATOR_RUNTIME_CAPABILITIES,
-    SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY,
     ...HOST_RUNTIME_CAPABILITIES,
     ...DEVICE_KEY_RUNTIME_CAPABILITIES,
     E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY,

@@ -21,7 +21,7 @@ const heldCards = new WeakMap<ConnectPanePtySession, () => void>()
 
 /** The starts this gate waits on; a sleeping or held pane starts on its first view (C1c). */
 const gated = (status: PaneStartStatus | undefined): boolean =>
-  status === 'starting' || status === 'resuming' || status === 'failed'
+  status === 'starting' || status === 'failed'
 
 /** Call connect after main’s start ends, or onFailed on its published failure. */
 export function waitsForMainPaneStart(

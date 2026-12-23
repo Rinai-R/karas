@@ -13,12 +13,9 @@ import { createAgentStatusLiveActions } from './live-status/agent-status-live-ac
 import { createAgentStatusOrchestrationActions } from './orchestration/agent-status-orchestration-actions'
 import { createAgentStatusProviderSessionActions } from './live-status/agent-status-provider-session-actions'
 import { createAgentStatusProgramStatusActions } from './live-status/agent-status-program-status-actions'
-import { createAgentStatusRecoveryActions } from './sleep-recovery/agent-status-recovery-actions'
 
 // Keep this path as the public contract for callers while implementation details live beside it.
 
-import './sleep-recovery/agent-status-recovery-collection'
-import './sleep-recovery/agent-status-sleeping-records'
 import './retirement/agent-status-drop-reducer'
 import './live-status/agent-status-capacity-eviction'
 import './pane-authority/agent-status-pane-keyed-records'
@@ -48,8 +45,7 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
     ...createAgentStatusLiveActions(runtime),
     ...createAgentStatusOrchestrationActions(runtime),
     ...createAgentStatusProviderSessionActions(runtime),
-    ...createAgentStatusProgramStatusActions(runtime),
-    ...createAgentStatusRecoveryActions(runtime)
+    ...createAgentStatusProgramStatusActions(runtime)
   }
   composedActions = {
     setAgentStatus: actions.setAgentStatus,
@@ -73,7 +69,6 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
     migrationUnsupportedByPtyId: {},
     agentStatusEpoch: 0,
     transientClearedAgentStatusConnectionIds: {},
-    sleepingAgentSessionsByPaneKey: {},
     agentLaunchConfigByPaneKey: {},
     recentlyClosedAgentStatusTabIds: {},
     recentlyRetiredAgentStatusPaneKeys: {}

@@ -126,7 +126,6 @@ describe('closeUnmountedTerminalSplitPane fleet-scale inventory contract', () =>
     getStoreState.mockReturnValue({
       agentStatusByPaneKey,
       agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
       tabsByWorktree: {
         'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }, ...unrelatedTabs]
       },

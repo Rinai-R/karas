@@ -424,14 +424,14 @@ test.describe('cold server reboot with dead PTYs: every pane becomes startable',
                 keys.filter((key) => {
                   const status =
                     window.__store?.getState().terminalPaneStartsByPaneKey[key]?.status ?? null
-                  return status === 'starting' || status === 'resuming' || status === 'failed'
+                  return status === 'starting' || status === 'failed'
                 }),
               allPaneKeys
             ),
           {
             timeout: 25_000,
             intervals: [500],
-            message: 'Dead-PTY panes stayed stuck in starting/resuming/failed after cold reboot'
+            message: 'Dead-PTY panes stayed stuck in starting/failed after cold reboot'
           }
         )
         .toEqual([])

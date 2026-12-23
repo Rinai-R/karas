@@ -58,7 +58,7 @@ function createTabHookAgentResolver(): (
   }
 }
 
-/** Resolve pane identity, separate from activity, without foreground probes: live focused hook → process (normalized to owner group) → reuse/hookless title → completed focused identity → sleeping session → launch → sibling fallback. Native OpenCode titles cannot displace durable ownership; local OSC 133;D suppresses exited idle identity. */
+/** Resolve pane identity, separate from activity, without foreground probes: live focused hook → process (normalized to owner group) → reuse/hookless title → completed focused identity → launch → sibling fallback. Native OpenCode titles cannot displace durable ownership; local OSC 133;D suppresses exited idle identity. */
 export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
   const [resolveHookAgents] = useState(createTabHookAgentResolver)
   const focusedHookAgent = useAppStore((s) => resolveHookAgents(s, tab.id).focused)
@@ -86,12 +86,6 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
       focusedPaneKey
         ? Boolean(paneForegroundAgentByPaneKey[focusedPaneKey]?.shellForeground)
         : false
-  )
-  // Why: a hibernated pane's session record is the freshest identity once PTY, hook, and process signals are all gone.
-  const sleepingSessionAgent = useAppStoreKey(
-    'sleepingAgentSessionsByPaneKey',
-    (sleepingAgentSessionsByPaneKey) =>
-      focusedPaneKey ? (sleepingAgentSessionsByPaneKey[focusedPaneKey]?.agent ?? null) : null
   )
 
   // Focused pane's PTY; only used to reset per-process-generation signals on respawn.
@@ -209,7 +203,6 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     siblingCompletedHookAgent,
     processAgent,
     processShellForeground,
-    sleepingSessionAgent,
     launchAgent: tab.launchAgent
   })
 }

@@ -38,12 +38,7 @@ function samePaneLaidFact(left: PaneLaidFact | null, right: PaneLaidFact | null)
       right.launchStatus !== undefined &&
       left.launchStatus.agent === right.launchStatus.agent &&
       left.launchStatus.prompt === right.launchStatus.prompt)
-  return (
-    left.status === right.status &&
-    left.reason === right.reason &&
-    left.resumeOutcome === right.resumeOutcome &&
-    sameLaunch
-  )
+  return left.status === right.status && left.reason === right.reason && sameLaunch
 }
 
 export function sameLiveFacts(left: LiveFacts, right: LiveFacts): boolean {

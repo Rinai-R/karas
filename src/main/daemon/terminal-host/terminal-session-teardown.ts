@@ -45,6 +45,7 @@ export class TerminalSessionTeardown {
       if (idleGuard || !(immediate || pending.guarded)) {
         return pending.promise
       }
+      pending.session.retireProgram?.()
       killedTombstones.record(sessionId)
       if (!immediate) {
         pending.gracefulJoin = true
@@ -59,9 +60,13 @@ export class TerminalSessionTeardown {
         ...idleGuard,
         verifyIdle: () => {
           verifyIdle()
+          session.retireProgram?.()
           killedTombstones.record(sessionId)
         }
       }
+    }
+    if (!idleGuard) {
+      session.retireProgram?.()
     }
     const killed = this.killSession(sessionId, session, immediate === true, idleGuard)
     if (!idleGuard) {

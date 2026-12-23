@@ -171,7 +171,6 @@ describe('findAiVaultSessionOpenTabs', () => {
         ]
       ]),
       agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
       tabsByWorktree: {
         'wt-local': [
           { id: 'tab-local-1' },
@@ -242,7 +241,6 @@ describe('findAiVaultSessionOpenTabs', () => {
     const state = makeLookupState({
       agentStatusByPaneKey: new Map(),
       agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
       tabsByWorktree: {},
       terminalLayoutsByTabId: {},
       unifiedTabsByWorktree: {
@@ -278,7 +276,6 @@ describe('closeAiVaultSessionTabs', () => {
         ]
       ]),
       agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
       tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
       terminalLayoutsByTabId: {
         'tab-split': {
@@ -348,7 +345,6 @@ describe('closeAiVaultSessionTabs', () => {
         ]
       ]),
       agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
       tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
       unifiedTabsByWorktree: {},
       ptyIdsByTabId: { 'tab-split': ['pty-keep', 'pty-delete'] },
@@ -449,7 +445,6 @@ describe('closeAiVaultSessionTabs', () => {
         ]
       ]),
       agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
       tabsByWorktree: { 'wt-remote': [{ id: 'tab-remote-split', ptyId: ptyKeep }] },
       unifiedTabsByWorktree: {},
       ptyIdsByTabId: { 'tab-remote-split': [ptyKeep, ptyDelete] },

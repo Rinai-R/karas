@@ -1,10 +1,10 @@
-import { sleepingAgentLaunchConfigSchema } from '../../../../../shared/workspace-session/workspace-session-sleeping-agents'
+import { agentLaunchConfigSchema } from '../../../../../shared/agent-launch/startup/agent-launch-config'
 import { resolveWorkerLineageFacts, FOLLOW_UP_MESSAGE_TYPES } from './worker-follow-up-plan'
 
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
-  type SleepingAgentLaunchConfig
+  type AgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   getConnectionExecutionHostId,
@@ -32,7 +32,7 @@ export type WorkerResumeSession = {
   providerSession: AgentProviderSessionMetadata
   captureHostId: ExecutionHostId
   /** The recipe the worker launched with; its pane's own record is gone once it closes (#37693). */
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
 }
 
 export function getFollowUpDispatch(
@@ -136,7 +136,7 @@ export function readWorkerResumeSession(
     const providerSession = normalizeAgentProviderSession(
       'providerSession' in parsed ? parsed.providerSession : undefined
     )
-    const launchConfig = sleepingAgentLaunchConfigSchema.parse(
+    const launchConfig = agentLaunchConfigSchema.parse(
       'launchConfig' in parsed ? parsed.launchConfig : undefined
     )
     return isTuiAgent(agent) &&
@@ -190,7 +190,7 @@ function recordedLaunchConfigOf(
   resourceId: string,
   session: ExactWorkerProviderSession,
   connectionId: string | null
-): SleepingAgentLaunchConfig | undefined {
+): AgentLaunchConfig | undefined {
   const stored = readWorkerResumeSession(db.getWorkerTerminalResource(resourceId))
   return stored &&
     stored.agent === session.agent &&

@@ -3,9 +3,8 @@ import type { EventProps } from '../../../../../../shared/telemetry/telemetry-ev
 import type { StartupCommandDelivery } from '../../../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
-  SavedResumeStartupSource,
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
 import type { AgentPaneLaunchRequest } from '../../../../../../shared/agent-launch/contracts/agent-pane-launch-request'
@@ -19,11 +18,8 @@ export type PtyPaneStartup = {
   startupCommandDelivery?: StartupCommandDelivery
   env?: Record<string, string>
   envToDelete?: string[]
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   resumeProviderSession?: AgentProviderSessionMetadata
-  /** `saved`: a resume built from saved facts, which the host refuses for a chat's conversation. */
-  resumeOrigin?: 'saved'
-  resumeSource?: SavedResumeStartupSource
   launchToken?: string
   launchAgent?: TuiAgent
   /** The agent launch the pane's own spawn starts, instead of `command`. */
@@ -39,6 +35,4 @@ export type PtyPaneStartup = {
   telemetry?: EventProps<'agent_started'>
   /** Initial prompt-start status for agents that lack native prompt hooks. */
   initialAgentStatus?: { agent: TuiAgent; prompt: string }
-  /** Show the restored-session banner when this startup command mounts. */
-  showSessionRestoredBanner?: boolean
 } | null

@@ -332,7 +332,7 @@ describe('pty-ownership-release-hold', () => {
     const transport = createIpcPtyTransport()
     transport.attach({ existingPtyId: 'pty-1', callbacks: {} })
     const payload = 's'.repeat(65_537)
-    const recordTerminalInputForHibernation = vi.fn()
+    const recordTerminalInputActivity = vi.fn()
     const paneTransports = new Map([[1, transport]])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double covering fields read by bindStartupDraftPaste
     const session = {
@@ -349,7 +349,7 @@ describe('pty-ownership-release-hold', () => {
       unservedSshTargetId: null,
       startupDraftPrompt: payload,
       startupDraftAgentConfig: { draftPasteReadySignal: 'render-cursor-after-bracketed-paste' },
-      recordTerminalInputForHibernation
+      recordTerminalInputActivity
     } as unknown as ConnectPanePtySession
 
     try {
@@ -378,7 +378,7 @@ describe('pty-ownership-release-hold', () => {
         }
       }
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(recordTerminalInputForHibernation).toHaveBeenCalledTimes(1)
+      expect(recordTerminalInputActivity).toHaveBeenCalledTimes(1)
       expect(oldWindowWrites).toEqual([])
     } finally {
       session.cleanupStartupDraftPasteTimers?.()

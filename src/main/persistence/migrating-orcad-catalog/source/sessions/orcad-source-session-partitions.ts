@@ -59,17 +59,12 @@ export function orcadMigrationSessionPartitions(
   })
 }
 
-/** Retain local copies with worker fences or closes contradicting the host's tabs. */
+/** Retain local closes contradicting the host's tabs. */
 function copiesThatStillDisagree(
   local: WorkspaceSessionState,
   host: WorkspaceSessionState
 ): Set<string> {
   const kept = new Set<string>()
-  for (const record of Object.values(local.sleepingAgentSessionsByPaneKey ?? {})) {
-    if ('automaticResumeBlockedBy' in record && record.automaticResumeBlockedBy !== undefined) {
-      kept.add(normalizeWorkspaceSessionKeyToWorkspaceId(record.worktreeId))
-    }
-  }
   for (const [key, tabs] of Object.entries(host.tabsByWorktree ?? {})) {
     const closed = tabs.some((tab) =>
       [local, host].some((copy) =>

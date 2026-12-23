@@ -2,7 +2,7 @@ import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation
 import type { TeammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -29,8 +29,6 @@ export type TerminalCreateOptions = {
   envToDelete?: string[]
   launchConfig?: WorktreeStartupLaunch['launchConfig']
   resumeProviderSession?: AgentProviderSessionMetadata
-  /** `saved`: built from a pane's saved facts, which the host refuses for a chat's conversation. */
-  resumeOrigin?: 'saved'
   launchToken?: string
   launchAgent?: TuiAgent
   trustWorktreeId?: string
@@ -96,8 +94,6 @@ export type TerminalCreateOptions = {
   startFailure?: Error
   /** With `keepPaneOnStartFailure`: what a failed start's pane shows; null shows nothing. */
   startFailureShown?: (error: unknown) => unknown
-  /** Main-owned sleep wake publishes resume outcomes instead of relying on window restore. */
-  resumesSleepingRecord?: true
   /** May start an existing pane again rather than new work in the workspace: a saved pane's
    *  restore, a lost pane's recovery, or a paired window mounting its panes. */
   reopensPane?: true
@@ -125,7 +121,7 @@ export type TerminalCreateOptions = {
   onBeforeProviderSpawn?: () => void
   /** Called before the spawn request leaves this process; a throw before it proves nothing spawned. */
   onPtySpawnDispatched?: (launch?: {
-    launchConfig?: SleepingAgentLaunchConfig
+    launchConfig?: AgentLaunchConfig
     launchAgent?: TuiAgent
   }) => void
   deferMobileSessionPublish?: boolean

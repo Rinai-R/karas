@@ -14,7 +14,6 @@ import {
   sameTerminalParkingTitleSlots,
   sameTerminalParkingAssignmentChanges
 } from './terminal-parking-input-equality'
-import { sleepingAgentRecordIndex } from '../sleep/sleeping-agent-record-index'
 import {
   getTerminalTab,
   getTerminalTabOwnerWorktreeIds,
@@ -198,18 +197,6 @@ export function acceptTerminalParkingInputs(
       if (before?.[tabId] !== after[tabId]) {
         changedTabs.add(tabId)
       }
-    }
-  }
-  if (previous?.sleepingAgentSessionsByPaneKey !== state.sleepingAgentSessionsByPaneKey) {
-    const changed = sleepingAgentRecordIndex.acceptTransition(
-      previous?.sleepingAgentSessionsByPaneKey ?? null,
-      state.sleepingAgentSessionsByPaneKey
-    )
-    for (const id of changed.worktreeIds) {
-      dirty.add(id)
-    }
-    for (const tabId of changed.tabIds) {
-      changedTabs.add(tabId)
     }
   }
   for (const tabId of changedTabs) {

@@ -1,7 +1,3 @@
-import {
-  isResumableTuiAgent,
-  normalizeAgentProviderSession
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
@@ -109,16 +105,10 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   if (
     rememberedPaneKey &&
     !result.isReattach &&
-    result.agentSessionEnsure?.disposition !== 'adopted'
+    result.agentSessionEnsure?.disposition !== 'adopted' &&
+    agentHookServer.paneAgentIdentity(rememberedPaneKey)?.executionHost === 'shared'
   ) {
-    const providerSession =
-      !input.resumeArgvDropped && normalizeAgentProviderSession(args.resumeProviderSession)
-    agentHookServer.retireSleepingPaneOnSpawn(
-      rememberedPaneKey,
-      providerSession && isResumableTuiAgent(args.launchAgent)
-        ? { agentType: args.launchAgent, providerSession }
-        : undefined
-    )
+    agentHookServer.clearPaneState(rememberedPaneKey, { forgetAgentExit: true })
   }
   if (input.paneKeyAliases) {
     registerSpawnPaneKeyAliases(result, input.paneKey, input.paneKeyAliases)

@@ -141,8 +141,7 @@ export async function applyWindowLayoutCommand(
     return reply
   }
   if (command.type !== 'closePane') {
-    // Move sleeping records with panes in every holding partition.
-    const target = command.type === 'sleep' || command.type === 'wake' ? holders : [hostIds[0]]
+    const target = [hostIds[0]]
     return run
       ? store.applyLayoutCommand(command, target, run)
       : store.applyLayoutCommand(command, target)

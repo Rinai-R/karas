@@ -14,8 +14,6 @@ type PaneHeaderTitleProps = {
   userTitle: string | undefined
   folderPath: string
   tabSources: PaneHeaderTabSources
-  /** Session-restore notice; takes the sub-label's place while the pane's banner would be covered. */
-  notice: string | null
   onStartRename: (paneId: number, prefill: string) => void
 }
 
@@ -40,7 +38,6 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   userTitle,
   folderPath,
   tabSources,
-  notice,
   onStartRename
 }: PaneHeaderTitleProps): React.JSX.Element {
   const t = useTranslate()
@@ -59,7 +56,7 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
     agentType && !isProgramStatus
       ? t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
       : t('sidebar.cardSlot.unread', 'Unread result')
-  const detail = notice ?? subLabel
+  const detail = subLabel
   const statusPill = unread ? null : statusPillForDotState(dotState)
   const leadDotState = statusPill ? null : dotState
   // Attention/failure pills live on inactive split panes and dismiss naturally when the user focuses the pane.

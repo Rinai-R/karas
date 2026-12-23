@@ -1,9 +1,7 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { shutdownBufferCaptures } from '@/components/terminal-pane/snapshots/shutdown-buffer-captures'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import '../../slices/agent-status/agent-status'
-import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
 import type { AgentStatusWorktreeShutdownReason } from '../../slices/agent-status/contracts/agent-status-contract'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
@@ -11,7 +9,6 @@ import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-work
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { createTerminalShutdownGuardController } from './terminal-shutdown-guards'
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
-import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
 
 type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
@@ -52,19 +49,6 @@ export function createTerminalShutdownActions(
         teardownOwner.kind === 'resolved' ? teardownOwner.runtimeEnvironmentId : null
       // Only renderer-bound ids emit pane exit callbacks; raw RPC handles never enter this guard.
       const exitGuardPtyIds = rendererShutdownPtyIds
-      // Main records a sleep it runs; the window takes main's records from its answer below.
-      let sleepingAgentSessionRecords: Record<string, SleepingAgentSessionRecord> =
-        keepIdentifiers && !hostStop
-          ? collectSleepingAgentSessionRecordsForWorktree(get(), worktreeId, {
-              paneKeys: opts?.sleepingPaneKeys,
-              ...(shutdownReason === 'manual-sleep'
-                ? { captureMode: 'manual-worktree-sleep' }
-                : {}),
-              ...(shutdownReason === 'auto-hibernate-completed-agent'
-                ? { captureMode: 'completed-agent-hibernation' }
-                : {})
-            })
-          : {}
       const guards = createTerminalShutdownGuardController({
         exitGuardPtyIds,
         get,
@@ -101,9 +85,6 @@ export function createTerminalShutdownActions(
               guards.settlePartialRendererStop([...stop.stoppedPtyIds])
               throw new Error('host_terminal_stop_failed')
             }
-            sleepingAgentSessionRecords = Object.fromEntries(
-              (stop.records ?? []).map((record) => [record.paneKey, record])
-            )
           } else {
             if (runtimeEnvironmentId && !backendOwnsPtyTeardown) {
               // Backend ownership is opt-in; the owner RPC prevents remote PTY leaks.
@@ -177,18 +158,12 @@ export function createTerminalShutdownActions(
       }
 
       guards.commitHandlerSnapshots()
-      // Main records a sleep's resumes once the terminals stopped (none on removal).
-      if (!hostStop) {
-        recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
-      }
       commitTerminalShutdownState({
         exitGuardPtyIds,
         get,
         keepIdentifiers,
         set,
         shutdownReason,
-        sleepingAgentSessionRecords,
-        sleepingPaneKeys: opts?.sleepingPaneKeys,
         tabs,
         worktreeId
       })

@@ -215,7 +215,6 @@ export function canCreateTabMainFirst(options: CreateTabOptions): boolean {
     !options?.initialPtyId &&
     !options?.pendingStartup &&
     !options?.initialCwd &&
-    !options?.automaticResumeClaim &&
     !options?.agentLaunchPane &&
     !options?.pendingActivationSpawn &&
     !options?.mirroredHostTab &&

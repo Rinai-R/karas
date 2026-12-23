@@ -7,7 +7,6 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { collectWorktreePurgeDoomedIds } from './worktree-purge-doomed-ids'
 import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
-import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
 import { omitDirectPerWorktreeRecords } from './per-worktree-state-maps'
 import { omitRecordKeys } from './record-key-omission'
@@ -136,8 +135,7 @@ export function buildFullWorktreePurgeState(
   const {
     omitWorkspaceLineageByWorktree,
     omitWorkspaceSessionKeyByWorktree,
-    pruneRightSidebarTabByWorktree,
-    omitByPaneKey
+    pruneRightSidebarTabByWorktree
   } = omitters
 
   const removedActive = s.activeWorktreeId != null && worktreeIdSet.has(s.activeWorktreeId)
@@ -160,16 +158,6 @@ export function buildFullWorktreePurgeState(
     }
     return next
   })()
-  const tabPrefixedSleeping = {
-    sleepingAgentSessionsByPaneKey: omitByPaneKey(s.sleepingAgentSessionsByPaneKey),
-    agentLaunchConfigByPaneKey: omitByPaneKey(s.agentLaunchConfigByPaneKey)
-  }
-  // Why both: tab-prefix omission misses a sleeping record whose tab is already gone.
-  const nextSleeping = {
-    ...tabPrefixedSleeping,
-    ...omitSleepingAgentSessionsForWorktrees(tabPrefixedSleeping, worktreeIdSet)
-  }
-
   const patch: Partial<AppState> = {
     editorBufferKeepRequest,
     ...removeWorkspaceUnreadState(
@@ -185,7 +173,7 @@ export function buildFullWorktreePurgeState(
       tabIds: doomed.doomedTabIds,
       activeFileCleared
     }),
-    ...buildWorktreePurgeSurfacePatch(s, omitters, nextSleeping, changedPaneKeys),
+    ...buildWorktreePurgeSurfacePatch(s, omitters, changedPaneKeys),
     ...omitDirectPerWorktreeRecords(s, worktreeIdSet),
     workspaceLineageByChildKey: omitWorkspaceLineageByWorktree(s.workspaceLineageByChildKey),
     contestedPrimaryHostBySessionKey: omitWorkspaceSessionKeyByWorktree(

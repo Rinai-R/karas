@@ -1,7 +1,6 @@
 import { BACKGROUND_MOUNT_TERMINAL_WORKTREE_EVENT } from '@/constants/terminal'
 import type { BackgroundMountTerminalWorktreeDetail } from '@/constants/terminal'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { requestSleepingAgentWakeOnMount } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { carryActivationAdmissionDrained } from './activation-deferred-tab-admission'
 
 const pendingMounts = new Map<string, BackgroundMountTerminalWorktreeDetail>()
@@ -33,10 +32,6 @@ export function requestBackgroundTerminalWorktreeMount(
 ): void {
   if (!detail.worktreeId) {
     return
-  }
-  // Only targeted wakes mark sleeping agents; whole-worktree mounts must not authorize every hidden remount.
-  if (detail.tabIds) {
-    requestSleepingAgentWakeOnMount(detail.worktreeId, detail.tabIds, detail.wakePaneKey)
   }
   mergePendingMount(detail)
   if (!hasRequestedMount) {

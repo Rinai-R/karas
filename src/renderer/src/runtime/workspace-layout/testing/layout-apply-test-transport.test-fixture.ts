@@ -99,12 +99,6 @@ function acceptedResult(command: LayoutCommand): LayoutCommandResult {
   if (command.type === 'closeTabs') {
     return { ...result, closed: [...command.tabIds], refused: [] }
   }
-  if (command.type === 'sleep') {
-    return { ...result, slept: [...(command.paneKeys ?? [])] }
-  }
-  if (command.type === 'wake') {
-    return { ...result, woken: [...(command.paneKeys ?? [])] }
-  }
   if (command.type === 'splitPane' && command.newLeafId) {
     return { ...result, leafId: command.newLeafId }
   }

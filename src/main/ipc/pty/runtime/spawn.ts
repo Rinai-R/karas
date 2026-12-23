@@ -39,16 +39,7 @@ export async function spawnPtyFromRuntimeController(
     },
     facts: () => ({
       sessionId: ctx.sessionId,
-      savedResumePaneKey: ctx.spawnIdentityPaneKey,
-      launchConfig: ctx.args.launchConfig,
       launchSessionOptions,
-      suppressRefusedLaunch: () => {
-        ctx.launchCommand = undefined
-        launchSessionOptions = undefined
-        ctx.env = ctx.spawnOptions.env
-        ctx.antigravityLaunchAccountId = undefined
-        ctx.antigravityLaunchSelectionRevision = undefined
-      },
       paneKey: ctx.spawnIdentityPaneKey,
       preAllocatedHandle: args.preAllocatedHandle,
       replacedPaneOwner: ctx.replacedPaneOwner,
@@ -61,7 +52,6 @@ export async function spawnPtyFromRuntimeController(
     commit: () => {
       if (!ctx.result.isReattach) {
         Object.assign(ctx.result, {
-          ...(ctx.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
           ...(ctx.antigravityAccountNotice
             ? { antigravityAccountNotice: ctx.antigravityAccountNotice }
             : {}),

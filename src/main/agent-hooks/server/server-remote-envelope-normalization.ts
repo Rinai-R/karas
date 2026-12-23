@@ -42,7 +42,6 @@ export type RemoteAgentStatusEnvelope = {
   hasExplicitPrompt?: boolean
   promptInteractionKey?: string
   agentPresence?: unknown
-  endedByUser?: unknown
   hookEventName?: string
   source?: unknown
   providerPromptId?: unknown
@@ -89,7 +88,6 @@ export type RemoteEnvelopeFields = {
   toolAgentType?: string
   providerSession?: NonNullable<ReturnType<typeof normalizeAgentProviderSession>>
   agentPresence?: AgentProcessPresence
-  endedByUser?: true
   spooledAgeMs?: number
 }
 
@@ -158,7 +156,6 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   toolAgentType?: string
   providerSession?: unknown
   agentPresence?: unknown
-  endedByUser?: unknown
   spooledAgeMs?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
@@ -227,8 +224,6 @@ export function normalizeRemoteEnvelopeFields(envelope: {
         : undefined,
     providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined,
     agentPresence: readAgentProcessPresence(envelope.agentPresence),
-    // A relayed quit hook retires the pane's resume as a local one does; older relays omit it.
-    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined,
     ...(envelope.isReplay === true &&
     typeof envelope.spooledAgeMs === 'number' &&
     Number.isSafeInteger(envelope.spooledAgeMs) &&

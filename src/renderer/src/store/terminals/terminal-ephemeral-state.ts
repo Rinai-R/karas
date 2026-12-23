@@ -17,7 +17,6 @@ export function createTerminalEphemeralActions(
   | 'markDefaultTerminalTabsApplied'
   | 'setHydrationSucceeded'
   | 'setRecentQuickCommandForGroup'
-  | 'claimAutomaticAgentResume'
   | 'seedNativeChatLaunchPrompt'
   | 'markNativeChatLaunchPromptFailed'
   | 'clearNativeChatLaunchPrompt'
@@ -56,14 +55,6 @@ export function createTerminalEphemeralActions(
         recentQuickCommandIdByGroup: {
           ...s.recentQuickCommandIdByGroup,
           [groupId]: quickCommandId
-        }
-      }))
-    },
-    claimAutomaticAgentResume: (tabId, claim) => {
-      set((s) => ({
-        automaticAgentResumeClaimsByTabId: {
-          ...s.automaticAgentResumeClaimsByTabId,
-          [tabId]: claim
         }
       }))
     },

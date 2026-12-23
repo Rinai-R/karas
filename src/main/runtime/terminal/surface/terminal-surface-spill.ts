@@ -35,7 +35,6 @@ export function collectWorkspacePaneFacts(
         `${tab.entityId}::${leafId}`,
         {
           binding: bindingOf(leaf),
-          sleeping: leaf.sleeping !== undefined,
           ...(leaf.incarnationId ? { incarnationId: leaf.incarnationId } : {})
         }
       ])

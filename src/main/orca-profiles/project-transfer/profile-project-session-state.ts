@@ -115,14 +115,6 @@ export function mergeWorkspaceSessions(
       ...base.terminalSurfaceTombstonesByPaneKey,
       ...incoming.terminalSurfaceTombstonesByPaneKey
     },
-    ...(base.sleepingAgentSessionsByPaneKey || incoming.sleepingAgentSessionsByPaneKey
-      ? {
-          sleepingAgentSessionsByPaneKey: {
-            ...base.sleepingAgentSessionsByPaneKey,
-            ...incoming.sleepingAgentSessionsByPaneKey
-          }
-        }
-      : {}),
     activeWorktreeIdsOnShutdown: [
       ...(base.activeWorktreeIdsOnShutdown ?? []),
       ...(incoming.activeWorktreeIdsOnShutdown ?? [])

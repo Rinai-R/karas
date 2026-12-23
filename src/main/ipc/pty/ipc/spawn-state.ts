@@ -9,9 +9,8 @@ import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/code
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type {
   AntigravityTerminalAccountNotice,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { type PtySpawnTiming, createPtySpawnTiming } from '../spawn/pty-spawn-timing'
 import { noCodexResumeLaunch, type CodexResumeLaunch } from '../host-env/codex-resume'
@@ -73,7 +72,7 @@ export type PtyIpcSpawnState = {
   gitBashAvailable?: boolean
   wslHoldReadAnchor: number | undefined
   baseEnv: Record<string, string> | undefined
-  effectiveLaunchConfig: SleepingAgentLaunchConfig | undefined
+  effectiveLaunchConfig: AgentLaunchConfig | undefined
   preAllocatedHandle: string | null
   /** Leader handle this spawn allocated Agent Teams state for; must be released if the spawn is abandoned. */
   agentTeamsLeaderHandle: string | null
@@ -96,8 +95,6 @@ export type PtyIpcSpawnState = {
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   antigravityLaunchAccountId?: string
   antigravityLaunchSelectionRevision?: number
-  /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
-  resumeAdmission: ResumeSpawnAdmission | null
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null
@@ -182,7 +179,6 @@ export function createPtyIpcSpawnState(
     codexSelectionTarget: { runtime: 'host' },
     codexResumeLaunch: noCodexResumeLaunch(undefined),
     antigravityAccountNotice: undefined,
-    resumeAdmission: null,
     launchCommand: undefined,
     env: undefined,
     selectedCodexHomePath: null,

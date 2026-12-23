@@ -132,66 +132,46 @@ export const TerminalColorQueryReplyColorsParam = lazyZodSchema(() =>
   })
 )
 
-export const AutomaticEnsure = lazyZodSchema(() =>
-  z
-    .object({
-      kind: z.literal('automatic'),
-      sleepingCheckpointId: z
-        .string()
-        .min(32)
-        .max(128)
-        .regex(/^[A-Za-z0-9_-]+$/),
-      presentation: Presentation.optional()
-    })
-    .strict()
-)
-
-export const ExplicitEnsure = lazyZodSchema(() =>
-  z
-    .object({
-      kind: z.literal('explicit'),
-      resumeOrigin: z.literal('saved').optional(),
-      /** The pane a saved restore resumes; `placement` names the pane it opens in. */
-      restoreSourcePaneKey: z.string().min(1).max(300).optional(),
-      worktree: WorktreeSelector,
-      agent: z.enum(RESUMABLE_TUI_AGENTS),
-      providerSession: ProviderSession,
-      ompResumeFilePath: OmpResumeFilePath.optional(),
-      terminalKittyKeyboardProtocol: z.boolean().optional(),
-      agentArgs: AgentArgs.optional(),
-      launchPreferences: LaunchPreferences.optional(),
-      presentation: Presentation.optional(),
-      placement: Placement.optional(),
-      spawnIntent: SpawnIntentParam.optional(),
-      /** Sent only to hosts advertising `agent-session.account-env.v1`; outside replay identity. */
-      accountEnv: AgentLaunchAccountEnv.optional(),
-      /** Sent only to hosts advertising `agent-session.theme-params.v1`; outside replay identity. */
-      terminalColorQueryReplies: TerminalColorQueryReplyColorsParam.optional(),
-      terminalViewAttributes: z.unknown().optional()
-    })
-    .strict()
-    .superRefine((value, context) => {
-      if (value.ompResumeFilePath !== undefined && value.agent !== 'omp') {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['ompResumeFilePath'],
-          message: 'OMP resume path requires the OMP agent'
-        })
-      }
-      if (
-        getAgentResumeArgv(value.agent, value.providerSession, value.ompResumeFilePath) === null
-      ) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['providerSession'],
-          message: 'Provider session is not resumable for this agent'
-        })
-      }
-    })
-)
-
 export const EnsureAgentSessionParams: z.ZodType<RuntimeEnsureAgentSessionRequest> = lazyZodSchema(
-  () => z.discriminatedUnion('kind', [AutomaticEnsure, ExplicitEnsure])
+  () =>
+    z
+      .object({
+        kind: z.literal('explicit'),
+        worktree: WorktreeSelector,
+        agent: z.enum(RESUMABLE_TUI_AGENTS),
+        providerSession: ProviderSession,
+        ompResumeFilePath: OmpResumeFilePath.optional(),
+        terminalKittyKeyboardProtocol: z.boolean().optional(),
+        agentArgs: AgentArgs.optional(),
+        launchPreferences: LaunchPreferences.optional(),
+        presentation: Presentation.optional(),
+        placement: Placement.optional(),
+        spawnIntent: SpawnIntentParam.optional(),
+        /** Sent only to hosts advertising `agent-session.account-env.v1`; outside replay identity. */
+        accountEnv: AgentLaunchAccountEnv.optional(),
+        /** Sent only to hosts advertising `agent-session.theme-params.v1`; outside replay identity. */
+        terminalColorQueryReplies: TerminalColorQueryReplyColorsParam.optional(),
+        terminalViewAttributes: z.unknown().optional()
+      })
+      .strict()
+      .superRefine((value, context) => {
+        if (value.ompResumeFilePath !== undefined && value.agent !== 'omp') {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['ompResumeFilePath'],
+            message: 'OMP resume path requires the OMP agent'
+          })
+        }
+        if (
+          getAgentResumeArgv(value.agent, value.providerSession, value.ompResumeFilePath) === null
+        ) {
+          context.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['providerSession'],
+            message: 'Provider session is not resumable for this agent'
+          })
+        }
+      })
 )
 
 export const CreateAgentSessionParams: z.ZodType<RuntimeCreateAgentSessionRequest> = lazyZodSchema(

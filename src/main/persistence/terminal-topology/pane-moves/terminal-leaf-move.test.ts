@@ -14,7 +14,6 @@ import {
   openStore,
   ownersOf,
   seedSplitSource,
-  sleeping,
   SOURCE,
   TARGET,
   tabsHoldingLeaf,
@@ -46,10 +45,6 @@ describe('moving a pane to a new tab', () => {
   it('moves the leaf and its binding in one write and re-keys pane-keyed records', async () => {
     const store = openStore(newDataFile())
     await seedSplitSource(store)
-    store.setWorkspaceSession({
-      ...store.getWorkspaceSession(),
-      sleepingAgentSessionsByPaneKey: { [FROM]: sleeping(FROM, SOURCE) }
-    })
     store.updateUI({
       acknowledgedAgentsByPaneKey: { [FROM]: 10 },
       activityClearedAtByPaneKey: { [FROM]: 11 },
@@ -73,9 +68,6 @@ describe('moving a pane to a new tab', () => {
     expect(session.terminalPtyIncarnationsByPaneKey).toEqual({
       [`${SOURCE}:${LEFT}`]: 'inc-left',
       [TO]: 'inc-1'
-    })
-    expect(session.sleepingAgentSessionsByPaneKey).toEqual({
-      [TO]: expect.objectContaining({ paneKey: TO, tabId: TARGET })
     })
     expect(store.getUI()).toMatchObject({
       acknowledgedAgentsByPaneKey: { [TO]: 10 },

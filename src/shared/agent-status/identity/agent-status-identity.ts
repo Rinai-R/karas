@@ -2,7 +2,7 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   isFreshNonDoneAgentStatus
 } from '../contracts/agent-status-freshness'
-import type { AgentStatusState, AgentType } from '../contracts/agent-status-types'
+import type { AgentStatusEntry, AgentStatusState, AgentType } from '../contracts/agent-status-types'
 import {
   hasOtherAgentProcessOwner,
   type AgentProcessIdentity,
@@ -22,6 +22,18 @@ type ExistingAgentIdentity = {
 type AgentIdentityResolution = {
   agentType: AgentType
   inheritedFromActivePane: boolean
+}
+
+/** A status without a provider session keeps the one its pane's previous status named. */
+export function canReuseStatusProviderSession(
+  previous: Pick<AgentStatusEntry, 'agentType' | 'state'> | undefined,
+  next: Pick<AgentStatusEntry, 'agentType' | 'state'>
+): previous is Pick<AgentStatusEntry, 'agentType' | 'state'> {
+  return (
+    previous !== undefined &&
+    previous.agentType === next.agentType &&
+    (previous.state !== 'done' || next.state === 'done')
+  )
 }
 
 export function shouldSuppressInheritedTerminalStatus(args: {
@@ -125,7 +137,7 @@ export function resolveAgentStatusIdentity(args: {
     (otherProcessOwner || isActiveExistingIdentity(args.existing, args.now, staleAfterMs))
   ) {
     return {
-      // Inherited ORCA_PANE_KEY does not grant child CLI ownership; idle leaves foreground process/resume identity intact.
+      // Inherited ORCA_PANE_KEY does not grant child CLI ownership; idle leaves foreground process and conversation identity intact.
       agentType: existingAgentType,
       inheritedFromActivePane: true
     }

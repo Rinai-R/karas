@@ -65,11 +65,7 @@ function createTerminalWorkerRestartResume(
   runtime: RestartResumeRuntime,
   owners: Pick<
     TerminalWorkerRestartResumeDeps,
-    | 'resumeWorkOnRestart'
-    | 'reportResting'
-    | 'reportContinueWithheld'
-    | 'decideHeldRest'
-    | 'offersChanged'
+    'reportResting' | 'reportContinueWithheld' | 'decideHeldRest' | 'offersChanged'
   >
 ): TerminalWorkerRestartResume {
   const resume = new TerminalWorkerRestartResume({
@@ -123,7 +119,6 @@ function createTerminalWorkerRestartResume(
 export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRuntimeWithWindowlessTerminalActivity {
   private offersNoticeQueued = false
   protected readonly terminalWorkerRestartResume = createTerminalWorkerRestartResume(this, {
-    resumeWorkOnRestart: () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
     reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>
       this.reportWithheldRestartContinue(dispatchId, handle, hold),

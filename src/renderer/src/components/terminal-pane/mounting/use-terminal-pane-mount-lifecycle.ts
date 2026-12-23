@@ -196,7 +196,6 @@ function mountTerminalPane(
     syncCanExpandState: preparation.syncCanExpandState,
     applyAppearance: preparation.applyAppearance,
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
-    onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
     releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
     shouldPersistLayout: () => shouldPersistLayout && !deps.suppressLayoutPersistRef?.current,
     osc7UncHost: preparation.osc7UncHost

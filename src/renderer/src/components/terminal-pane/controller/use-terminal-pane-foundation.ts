@@ -22,7 +22,6 @@ import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-com
 import { useDaemonActions } from '@/components/shared/useDaemonActions'
 import { useMobileOverlayTicks } from '../mobile-driver/use-mobile-overlay-ticks'
 import type { TerminalPaneProps } from './terminal-pane-types'
-import { useVisibleTerminalTabClaim } from '../viewport/visibility/use-visible-terminal-tab-claim'
 import type { VisiblePtyRecoveryState } from '../pty-transport/remote-runtime/recovery/terminal-remote-runtime-recovery-ui-state'
 import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
@@ -93,7 +92,6 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     void hydrateRuntimeEnvironmentSshState(sshReconnectEnvironmentId).catch(() => {})
   }, [sshReconnectEnvironmentId])
 
-  useVisibleTerminalTabClaim({ isVisible, tabId })
   const [expandedPaneId, setExpandedPaneId] = useState<number | null>(null)
   const [paneCount, setPaneCount] = useState<number>(0)
   const [paneLayoutRevision, setPaneLayoutRevision] = useState(0)

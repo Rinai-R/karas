@@ -200,7 +200,7 @@ export function configureLocalPtyProvider(args: {
       const viewShown = visibleRendererPtys.has(id)
       // Flush any withheld hidden-drop marker before teardown wipes drop memory so kept panes still restore final output.
       args.invalidateHiddenRendererPtyTail?.(id)
-      clearProviderPtyState(id, { exitProven: true })
+      clearProviderPtyState(id, { pendingRendererExit: true })
       ptyOwnership.delete(id)
       runtime?.onPtyExit(id, code, incarnationId, {
         providerExitObserved: true,

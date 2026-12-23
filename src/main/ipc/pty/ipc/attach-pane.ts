@@ -89,10 +89,6 @@ export async function attachPaneView(
   ) {
     return { state: start.status, ...(start.reason ? { reason: start.reason } : {}) }
   }
-  // A slept pane (its terminal stopped, its record kept): the view asks main to wake it.
-  if (found.resumable) {
-    return { state: 'sleeping' }
-  }
   return found.consumed || found.ptyId ? { state: 'exited' } : { state: 'unstarted' }
 }
 

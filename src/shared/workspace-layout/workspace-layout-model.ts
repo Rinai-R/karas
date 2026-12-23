@@ -1,6 +1,5 @@
 // Per-execution-host layout data; view selection, content facts and drafts stay beside it. Disk-field tables assign each persisted field one source.
 
-import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AiVaultSessionTitle } from '../ai-vault/contracts/ai-vault-session-title'
 import type { PersistedClientHostedBrowserPage } from '../workspace-session/client-hosted-browser-page-record'
@@ -70,12 +69,6 @@ export type LayoutBrowserTab = Pick<
   'id' | 'label' | 'sessionProfileId' | 'sessionPartition' | 'pageIds' | 'createdAt' | 'clientHost'
 >
 
-/** A sleeping agent record minus what its pane key and workspace already say. */
-export type LayoutSleepingRecord = Omit<
-  SleepingAgentSessionRecord,
-  'paneKey' | 'tabId' | 'worktreeId'
->
-
 export type LayoutClosedTab = Omit<ClosedTerminalTabTombstone, 'worktreeId'>
 
 /** Key pane data by partition-unique leaf ID so moving a pane does not move its records. */
@@ -88,10 +81,6 @@ export type LayoutLeaf = {
   title?: string
   /** Last grid used to size the terminal at startup. */
   lastGrid?: TerminalGrid
-  /** Slept pane record; mutually exclusive with resume. */
-  sleeping?: LayoutSleepingRecord
-  /** Running-agent resume record (live/quit origin); mutually exclusive with sleeping. */
-  resume?: LayoutSleepingRecord
 }
 
 export type WorkspaceLayout = {

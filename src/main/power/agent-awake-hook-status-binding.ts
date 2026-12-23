@@ -28,8 +28,7 @@ export function bindAgentAwakeToHookStatus(
               paneKey,
               state: isAgentExecuting(row) ? 'working' : row.state,
               receivedAt: row.receivedAt,
-              observedInCurrentRuntime:
-                row.isReplay !== true && row.restoredUnconfirmed !== true && !row.paneSleep,
+              observedInCurrentRuntime: row.isReplay !== true && row.restoredUnconfirmed !== true,
               ...(row.structuredHost === 'owned' ? { untilReleased: true as const } : {}),
               ...(row.workingMode === 'monitoring' ? { monitoring: true } : {}),
               ...(row.worktreeId ? { worktreeId: row.worktreeId } : {}),

@@ -197,8 +197,7 @@ export class TerminalTabIdentity {
 
   constructor(
     private readonly onChanged: (binding?: boolean) => void,
-    private readonly onStructureChanged: () => void,
-    private readonly onCleared: () => void
+    private readonly onStructureChanged: () => void
   ) {}
 
   get records(): ReadonlyMap<string, Readonly<RuntimeSyncedTab>> {
@@ -257,7 +256,6 @@ export class TerminalTabIdentity {
       this.tabRecords = WorkspacePartitionedMap.empty<Readonly<RuntimeSyncedTab>>()
       this.onStructureChanged()
       this.onChanged()
-      this.onCleared()
     }
   }
 }

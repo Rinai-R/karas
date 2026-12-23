@@ -6,7 +6,7 @@ import '../../../../../orchestration/db/attempt-outcome-projection'
 import { buildAgentStartupPlan } from '../../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { tokenizeStartupCommand } from '../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { buildSleepingAgentLaunchConfig } from '../../../../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { buildAgentLaunchConfig } from '../../../../../../../shared/agent-launch/startup/agent-launch-config'
 import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   agentSessionLeaseFixture,
@@ -203,7 +203,7 @@ function createFollowUpLaunchFixture() {
         },
         launchConfig:
           resumeAgent === launch.agent && plan
-            ? buildSleepingAgentLaunchConfig(plan.launchConfig)
+            ? buildAgentLaunchConfig(plan.launchConfig)
             : undefined,
         observedAt: 0
       })

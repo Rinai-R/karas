@@ -20,10 +20,9 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
   // Providers own startup delivery across renderer replacement; only explicit terminal paste stays renderer-owned.
   session.pendingStartupCommand = session.shouldDeliverStartupViaTerminalPaste
     ? session.paneStartup?.command
-      ? { command: session.paneStartup.command, resumeSource: session.paneStartup.resumeSource }
+      ? { command: session.paneStartup.command }
       : null
     : null
-  const startupSource = session.paneStartup?.resumeSource
   const createStartupDraftReadyScanner = (): ReturnType<typeof createDraftPasteReadyScanner> =>
     createDraftPasteReadyScanner(
       session.startupDraftAgentConfig?.draftPasteReadySignal ?? 'render-quiet-after-bracketed-paste'
@@ -54,7 +53,6 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     const ptyId = session.transport.getPtyId()
     if (
       !ptyId ||
-      startupSource?.cancelled ||
       session.disposed ||
       session.deps.paneTransportsRef.current.get(session.pane.id) !== session.transport
     ) {
@@ -81,9 +79,8 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     session.cleanupStartupDraftPasteTimers()
     const recordStartupDraftInput = (accepted: boolean): boolean => {
       if (accepted && !startupDraftInputRecorded) {
-        // Transport paste bypasses xterm’s input signal; record it so hibernation cannot discard the composed draft.
         startupDraftInputRecorded = true
-        session.recordTerminalInputForHibernation()
+        session.recordTerminalInputActivity()
       }
       return accepted
     }

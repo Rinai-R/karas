@@ -107,9 +107,6 @@ function collectWorkspaceSessionKeys(
       addKey(page.worktreeId)
     }
   }
-  for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
-    addKey(record.worktreeId)
-  }
 
   return [...keys]
 }

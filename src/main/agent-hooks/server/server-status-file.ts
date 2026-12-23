@@ -47,16 +47,14 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
       const enrichedPayload = payload as EnrichedAgentHookEventPayload
       this.statusCacheExpiry.set(
         `entry\0${paneKey}`,
-        !enrichedPayload.paneSleep && enrichedPayload.receivedAt >= ttlCutoff
+        enrichedPayload.receivedAt >= ttlCutoff
           ? enrichedPayload.receivedAt + HYDRATE_MAX_AGE_MS
           : undefined
       )
       // Journal projections must not compete with unconfirmed copies hydrated from this cache.
       if (
         enrichedPayload.structuredHost ||
-        (!enrichedPayload.paneSleep &&
-          enrichedPayload.receivedAt < ttlCutoff &&
-          !this.placementKeepsRow(enrichedPayload))
+        (enrichedPayload.receivedAt < ttlCutoff && !this.placementKeepsRow(enrichedPayload))
       ) {
         continue
       }

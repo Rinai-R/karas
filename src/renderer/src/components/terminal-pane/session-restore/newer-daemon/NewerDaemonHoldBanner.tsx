@@ -35,14 +35,6 @@ export function NewerDaemonHoldBanner({
               'This terminal was opened in a newer version of Karas'
             )
       }
-      body={
-        !failed && hold.resumable
-          ? t(
-              'terminal.newerDaemonBanner.resumableBody',
-              'Reopen it here to keep working. Your agent session will resume.'
-            )
-          : undefined
-      }
       primaryAction={
         <Button
           type="button"

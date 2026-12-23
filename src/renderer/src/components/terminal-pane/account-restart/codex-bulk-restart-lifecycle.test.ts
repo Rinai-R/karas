@@ -131,8 +131,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
         [makePaneKey('tab-1', LEAF_1), makeDoneCodexStatus('tab-1', LEAF_1)],
         [makePaneKey('tab-2', LEAF_2), makeDoneCodexStatus('tab-2', LEAF_2)]
       ]),
-      lastTerminalInputAtByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {}
+      lastTerminalInputAtByPaneKey: {}
     })
   })
 

@@ -1,6 +1,4 @@
 import { useAppStore } from '@/store/index'
-import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
-import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { notifyBlockedFolderWorkspacePath } from '../paths/folder-workspace-path-status'
@@ -99,19 +97,15 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
       state.recordWorktreeVisit(workspaceKey)
     }
   }
-  // Why: same ordering as the worktree path — gate first, then resume only when not deferring.
   const shouldGateAgentActivation =
     !opts?.startup &&
     !opts?.setup &&
     !opts?.backendStartupTerminalSpawned &&
-    (workspaceHasSleepingAgentSessions(state, workspaceKey) ||
-      (canInspectAgentActivationInventory() &&
-        shouldAutoCreateInitialTerminal(
-          state.reconcileWorktreeTabModel(workspaceKey).renderableTabCount
-        )))
-  if (!shouldGateAgentActivation) {
-    resumeSleepingAgentSessionsForWorktree(workspaceKey)
-  } else {
+    canInspectAgentActivationInventory() &&
+    shouldAutoCreateInitialTerminal(
+      state.reconcileWorktreeTabModel(workspaceKey).renderableTabCount
+    )
+  if (shouldGateAgentActivation) {
     gateAndReseedEmptyWorkspace(workspaceKey, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
       seedUserDefaultSurface,

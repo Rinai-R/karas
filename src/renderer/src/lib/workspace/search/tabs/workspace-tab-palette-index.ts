@@ -236,7 +236,6 @@ export function createWorkspaceTabPaletteIndex() {
               launchAgent: terminal?.launchAgent,
               layout: options.terminalLayoutsByTabId?.[tabId],
               agentStatusByPaneKey: options.agentStatusByPaneKey,
-              sleepingAgentSessionsByPaneKey: options.sleepingAgentSessionsByPaneKey,
               paneForegroundAgentByPaneKey: options.paneForegroundAgentByPaneKey
             })
           }

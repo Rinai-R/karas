@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from './tui-agent-startup'
-import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from './manual-agent-resume'
 import { withCodexStartupImageCommand } from './codex-startup-image-command'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
 import {

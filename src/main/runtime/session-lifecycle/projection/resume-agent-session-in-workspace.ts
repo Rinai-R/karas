@@ -3,9 +3,8 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
-  type SleepingAgentLaunchConfig
+  type AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
@@ -14,13 +13,10 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal as OwnedMobileTerminalCreate } from '../../terminal/launch/mobile-terminal-owned-create'
 import { deterministicAgentSessionUuid } from '../../terminal/launch/runtime-agent-launch-resolution'
-import { isUnclaimedRunningSleepRecord } from './sleep-record-pane-claim'
 import type { ResumedAgentSession } from './agent-session-resume-claims'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { WslHostWindowsOnlyAgentError } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 
 export type AgentSessionResumeRefusal =
-  | 'window_owns_wake'
   | 'held_elsewhere'
   | 'no_resume_command'
   | 'aborted'
@@ -48,8 +44,7 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
       captureHostId: ExecutionHostId
       /** Names the new pane, so a retry of one request reconciles the pane it may have started. */
       mutationId: string
-      /** The caller's complete recipe; without one, the conversation's own pane record supplies it. */
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       /** Explicit launch model/effort to apply on resume (e.g. worker follow-up). */
       launchPreferences?: AgentLaunchPreferences
       signal?: AbortSignal
@@ -100,7 +95,7 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
     request: {
       captureHostId: ExecutionHostId
       mutationId: string
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       launchPreferences?: AgentLaunchPreferences
       signal?: AbortSignal
     },
@@ -137,27 +132,11 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
     if (await this.isProviderSessionLiveInAnotherPane(session, ownPaneKey)) {
       return refuse('held_elsewhere')
     }
-    const records = Object.values(
-      this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey ?? {}
-    ).filter(
-      (record) =>
-        worktreeIdsEqual(record.worktreeId, worktreeId) &&
-        record.agent === session.agent &&
-        agentProviderSessionsEqual(record.agent, record.providerSession, session.providerSession)
-    )
-    if (records.some((record) => !this.isPaneOwnedResumeRecord(record))) {
-      return refuse('window_owns_wake')
-    }
-    // A session recorded by two panes cannot resume automatically (resolvePaneOwnedResumeStartup).
-    if (records.length > 1) {
-      return refuse('held_elsewhere')
-    }
-    const record = records[0]
     let resume
     try {
       resume = this.resolveMobileSessionResumeCommand(workspace, {
         ...session,
-        launchConfig: request.launchConfig ?? record?.launchConfig,
+        launchConfig: request.launchConfig,
         ...(request.launchPreferences ? { launchPreferences: request.launchPreferences } : {})
       })
     } catch (error) {
@@ -168,12 +147,6 @@ export abstract class OrcaRuntimeWithResumeAgentSessionInWorkspace extends OrcaR
     }
     if (!resume) {
       return refuse('no_resume_command')
-    }
-    // Claim pane ownership before spawn to prevent a second resume writer.
-    if (record && isUnclaimedRunningSleepRecord(record)) {
-      if (!(await this.claimSleepRecord(worktreeId, record))) {
-        return refuse('held_elsewhere')
-      }
     }
     if (request.signal?.aborted) {
       return refuse('aborted')

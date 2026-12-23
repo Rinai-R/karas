@@ -14,7 +14,7 @@ import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/qui
 import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { WrittenWorkspaceScope } from '../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import { parseWindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
-import { stagedSessionForMain, type QuitResumeRecordsFor } from './renderer-shutdown-main-stage'
+import { stagedSessionForMain } from './renderer-shutdown-main-stage'
 import { formatShutdownCheckpointFailureReason } from '../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import { windowSaveKeepingRelayOwnership } from '../persistence/window-save-relay-ownership'
 import { windowSessionWrite, withoutTeammateWindowView } from '../persistence/window-session-write'
@@ -61,8 +61,6 @@ export type ShutdownCheckpointOwnershipFence = {
   runtimeRehydration?: RuntimeRehydrationReader
 }
 
-export type { QuitResumeRecordsFor }
-
 /** Matches the will-quit teardown budget so a stalled disk can't strand a restart. */
 export const SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS = 20_000
 
@@ -98,7 +96,6 @@ function flushStagedStateWithDeadline(store: Store): Promise<ShutdownCheckpointR
 /** Stages synchronously so beforeunload can answer; durability is joined separately. */
 export function createRendererShutdownCheckpointService(
   store: Store,
-  quitResumeRecordsFor: QuitResumeRecordsFor = () => [],
   reconnectFactsFor?: ReconnectFactsFor,
   ownershipFence?: ShutdownCheckpointOwnershipFence
 ): RendererShutdownCheckpointService {
@@ -206,7 +203,6 @@ export function createRendererShutdownCheckpointService(
               fencedState,
               hostId,
               fencedView,
-              quitResumeRecordsFor,
               reconnectFactsFor
             )
             if (staged.unchanged) {

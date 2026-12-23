@@ -167,7 +167,6 @@ export function installMainWindowAgentStatusListeners(
       structuredHost,
       programStatus,
       programStatusOnly,
-      paneSleep,
       agentIdentity,
       identityOnly,
       agentPresence
@@ -266,7 +265,6 @@ export function installMainWindowAgentStatusListeners(
       ...(orchestration ? { orchestration } : {}),
       ...(programStatus ? { programStatus } : {}),
       ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
-      ...(paneSleep ? { paneSleep } : {}),
       ...shared,
       ...(agentPresence?.session && !agentPresence.ended
         ? { paneOwner: { agent: agentPresence.agent, session: agentPresence.session } }

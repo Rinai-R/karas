@@ -4,7 +4,6 @@ import type { OpenBrowserTabFields } from './workspace-layout-browser-open-comma
 import type { DrawnTabPlacement } from './workspace-layout-tab-placement'
 import type { LayoutClientVisibility } from './client-views/workspace-layout-client-visibility'
 import type { LiveTerminalAdoption } from './commands/workspace-layout-terminal-adoption'
-import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AiVaultSessionTitle } from '../ai-vault/contracts/ai-vault-session-title'
 import type { TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
@@ -224,15 +223,6 @@ export type LayoutCommand =
   | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
   | (On & { type: 'startPane'; paneKey: string })
   | (On & { type: 'restartPane'; paneKey: string })
-  | (On & {
-      type: 'sleep'
-      paneKeys?: string[]
-      records: SleepingAgentSessionRecord[]
-      /** Records how each agent resumes and stops nothing: the window's live and quit captures. */
-      recordOnly?: true
-    })
-  /** Starts the slept panes, which keep their records. `recordOnly`: drops them, starts nothing. */
-  | (On & { type: 'wake'; paneKeys?: string[]; recordOnly?: true })
   /** The workspace's default tabs were applied (or it had none): never apply them again. */
   | (On & { type: 'setDefaultTabsApplied' })
   /** A workspace's default terminal tabs, in order, and the mark: nothing once it is marked. */
@@ -314,8 +304,6 @@ export type LayoutRefusalCode =
   | 'pane_structure_changed'
   | 'same_pane'
   | 'last_pane'
-  /** Sent by older hosts only: a startPane of an unbound pane with a sleeping record. */
-  | 'pane_sleeping'
   | 'pane_already_bound'
   | 'workspace_exists'
   | 'tab_exists'
@@ -341,8 +329,6 @@ export type LayoutCommandResult = {
   alreadyClosed?: boolean
   closed?: string[]
   refused?: { tabId: string; code: 'tab_pinned' | 'editor_tab_has_unsaved_draft' }[]
-  slept?: string[]
-  woken?: string[]
   /** Old tab-bar id → new, for tabs a file rename re-ided; views move their selection with it. */
   renamedTabIds?: Record<string, string>
   /** `renameTabs`: the titles main did not give; every other tab has its title. */
@@ -379,9 +365,7 @@ export type LayoutContext = {
   droppedLeafReason?: DroppedLeafReason
   /** Missing callback means live; dead/start-status bindings instead identify what a pane restores from. */
   isBindingLive?: (paneKey: string, ptyId: string) => boolean
-  /** Whether the live bound terminal is an empty shell a hibernated agent left: startPane replaces it. */
-  retiresBinding?: (paneKey: string, ptyId: string) => boolean
-  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane or a resume record runs it again. */
+  /** The pane's start ran its course on this terminal (it ended on its own): only restartPane runs it again. */
   isStartConsumed?: (paneKey: string, ptyId: string | undefined) => boolean
   /** The chat that leads its group in a workspace (a bot's Home); a pin change keeps it first. */
   leadChatOf?: (workspace: string) => string | null

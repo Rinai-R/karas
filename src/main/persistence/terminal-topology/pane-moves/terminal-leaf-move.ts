@@ -38,7 +38,6 @@ export function moveRecordKey<T>(
   record: Record<string, T> | undefined,
   fromKey: string,
   toKey: string | null,
-  remap: (value: T) => T = (value) => value,
   /** Preserve existing destination values on collision. */
   keepTarget = false
 ): Record<string, T> | undefined {
@@ -49,7 +48,7 @@ export function moveRecordKey<T>(
   const value = next[fromKey]
   delete next[fromKey]
   if (toKey !== null && value !== undefined && !(keepTarget && Object.hasOwn(next, toKey))) {
-    next[toKey] = remap(value)
+    next[toKey] = value
   }
   return next
 }
@@ -158,12 +157,6 @@ function moveLeafInPartition(
         session.terminalPtyIncarnationsByPaneKey,
         fromPaneKey,
         boundHere && boundHere !== ptyId ? null : toPaneKey
-      ),
-      sleepingAgentSessionsByPaneKey: moveRecordKey(
-        session.sleepingAgentSessionsByPaneKey,
-        fromPaneKey,
-        toPaneKey,
-        (record) => ({ ...record, paneKey: toPaneKey, tabId: targetTabId })
       )
     },
     worktreeId

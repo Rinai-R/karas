@@ -27,7 +27,7 @@ export type PaneStatusFacts = {
   host: PaneHostReach
 }
 
-/** First match wins: outcomes and sleeping records outrank host reachability. A bound terminal unknown to the registry is restorable on view. */
+/** First match wins: outcomes and sleeping terminals outrank host reachability. A bound terminal unknown to the registry is restorable on view. */
 export function derivePaneStatus(facts: PaneStatusFacts): PaneStatus {
   if (facts.starting) {
     return 'starting'

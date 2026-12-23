@@ -21,23 +21,8 @@ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
 import { usePaneHeaderTabSources } from './use-pane-header-title'
-import {
-  SESSION_RESTORED_BANNER_TEXT,
-  SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
-} from '../session-restore/SessionRestoredBanner'
-import type { SessionRestoredBannerPaneReasons } from '../session-restore/session-restored-banner-pane-state'
 
 const paneTitleBackgroundProperty: string = '--karas-pane-title-bg'
-
-function restoredNotice(reasons: SessionRestoredBannerPaneReasons, paneId: number): string | null {
-  const reason = reasons.get(paneId)
-  if (!reason) {
-    return null
-  }
-  return reason === 'resume-unavailable'
-    ? SESSION_RESUME_UNAVAILABLE_BANNER_TEXT
-    : SESSION_RESTORED_BANNER_TEXT
-}
 
 type TerminalPaneHeaderOverlayProps = {
   tabId: string
@@ -55,7 +40,6 @@ type TerminalPaneHeaderOverlayProps = {
   panes: readonly ManagedPane[]
   paneTitles: Readonly<Record<number, string>>
   /** Pane headers cover the pane's restore banner, so they carry its notice instead. */
-  sessionRestoredBannerPaneIds: SessionRestoredBannerPaneReasons
   paneTitleOverlayRects: Readonly<Record<number, PaneTitleOverlayRect>>
   renamingPaneId: number | null
   renameValue: string
@@ -100,7 +84,6 @@ export default function TerminalPaneHeaderOverlay({
   chatPaneHeader = null,
   panes,
   paneTitles,
-  sessionRestoredBannerPaneIds,
   paneTitleOverlayRects,
   renamingPaneId,
   renameValue,
@@ -223,7 +206,6 @@ export default function TerminalPaneHeaderOverlay({
                   userTitle={title}
                   folderPath={cwd}
                   tabSources={tabSources}
-                  notice={restoredNotice(sessionRestoredBannerPaneIds, pane.id)}
                   onStartRename={onStartRename}
                 />
               ) : title ? (

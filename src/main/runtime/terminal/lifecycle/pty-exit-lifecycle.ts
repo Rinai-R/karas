@@ -120,12 +120,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     const exitIncarnation = exitIncarnationId ?? pty?.incarnationId
     const intentionalStops = this.intentionalPtyStops.claimExit(ptyId, exitIncarnation)
     if (processDeathCertified && exitPaneKeys.size > 0) {
-      this.reconcileAgentStatusForEndedProcessFn?.(
-        exitPaneKeys,
-        intentionalStops.includes('reversible')
-          ? { ptyId, incarnationId: exitIncarnation ?? undefined }
-          : undefined
-      )
+      this.reconcileAgentStatusForEndedProcessFn?.(exitPaneKeys)
     }
     const incarnationId =
       exitIncarnationId ??
@@ -133,7 +128,6 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       `runtime:${this.runtimeId}:${this.getPtyLifecycleGeneration(ptyId)}`
     this.advancePtyLifecycleGeneration(ptyId)
     let retirement: Promise<void> | undefined
-    // Why all kinds: a sleep keeps its wake hint, and a restart's replacement takes the pane.
     const preservesIntentionallyStoppedSurface = intentionalStops.length > 0
     try {
       const exactSurfaceByKey = new Map<

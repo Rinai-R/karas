@@ -9,7 +9,6 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
     folderWorkspaces: unknown[]
     projectGroups: unknown[]
     runtimeEnvironments: unknown[]
-    terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
     deleteStateByWorktreeId: Record<string, unknown>
     tabsByWorktree: Record<string, TabEntry[]>
     terminalLayoutsByTabId: Record<
@@ -42,7 +41,6 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
     folderWorkspaces: [],
     projectGroups: [],
     runtimeEnvironments: [],
-    terminalPaneResumeOutcomesByPaneKey: {},
     deleteStateByWorktreeId: {},
     tabsByWorktree: {},
     terminalLayoutsByTabId: {},
@@ -178,11 +176,9 @@ function makeSession() {
     prepareFreshShellViewportForSpawn: noop,
     shouldDeclareHiddenAtSpawn: () => false,
     mergeStartupEnvWithPaneIdentity: (env: Record<string, string>) => env,
-    buildColdRestoreAgentResumeStartup: () => null,
     beginReattachLiveDataDeferral: noop,
     finishReattachLiveDataDeferral: noop,
     clearRegisteredStartupLaunchConfig: noop,
-    keepResumeRecordAfterColdRestoreSpawn: noop,
     bindActivePanePty: (ptyId: string) => {
       const tab = storeState.tabsByWorktree[WORKTREE_ID]?.find((t) => t.id === TAB_ID)
       if (tab) {

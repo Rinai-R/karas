@@ -98,7 +98,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       getLivenessVerdict: (ptyId) => this.getPtyLivenessVerdict(ptyId),
       getSummary
     })
-    const { mirroredWorktreeIdByTabId, connectedPtyEvidence, savedAgentRecords } =
+    const { mirroredWorktreeIdByTabId, connectedPtyEvidence } =
       ps.applyRuntimeWorktreePsSessionActivity({
         store: this.store,
         summaries,
@@ -119,7 +119,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
     const rowSources = ps.collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
-      hookSnapshots: this.paneAgentStatuses(undefined, savedAgentRecords),
+      hookSnapshots: this.paneAgentStatuses(),
       readStructuredSummary,
       screenMayHoldDialog: (ptyId) => this.screenMayHoldAgentDialog(ptyId)
     })

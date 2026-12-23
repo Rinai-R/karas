@@ -25,7 +25,7 @@ beforeEach(() => {
     }
   )
   vi.stubGlobal('api', { ...window.api, ui })
-  registerMobileAndTerminalCloseIpcBridge(unsubs, () => undefined)
+  registerMobileAndTerminalCloseIpcBridge(unsubs)
 })
 
 afterEach(() => {

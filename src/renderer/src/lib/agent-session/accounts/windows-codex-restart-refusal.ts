@@ -15,7 +15,7 @@ export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVA
 const RESTART_TOAST_ID = 'codex-restart-shared-windows-history'
 const RESTART_STARTUP_KEYS = (
   'command commandDelivery startupCommandDelivery launchConfig resumeProviderSession ' +
-  'resumeOrigin launchToken launchAgent agentLaunch freshAgentLaunch'
+  'launchToken launchAgent agentLaunch freshAgentLaunch'
 ).split(' ')
 
 type KeptCodexRestartSession = {

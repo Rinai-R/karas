@@ -71,10 +71,6 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
       )
     // Without an incarnation (an older relay) the exited process cannot be told apart: fail as before.
     if (exited?.incarnationId) {
-      const exitedProcess = `${exited.ptyId}:${exited.incarnationId}`
-      if (this.terminalWorkerRestartResume.takeLostProcessExit(exitedProcess, fail)) {
-        return
-      }
       // A live terminal took the handle over (a restart reusing it) and the Dispatch moved to it.
       const named = this.handles.get(handle)?.ptyId
       const taker = named && named !== exited.ptyId ? this.ptysById.get(named) : undefined
@@ -85,7 +81,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
         return
       }
     }
-    // Its pane is starting again in place (daemon loss or restart-with-resume): the Dispatch waits for it.
+    // Keep custody when the replacement process reports the same conversation.
     const respawning = (options.paneRespawning || options.replacedWithResume) && paneKey
     const dispatch = respawning ? db.getActiveDispatchForTerminal(handle, paneKey) : undefined
     if (

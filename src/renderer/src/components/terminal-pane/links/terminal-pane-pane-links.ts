@@ -43,7 +43,6 @@ import {
 } from '@/lib/clipboard/primary-selection/primary-selection'
 import { formatTerminalUrlTooltip } from './terminal-url-tooltip'
 import { terminalSelectionExceedsPrimaryLimit } from '../input/selection/terminal-primary-selection-limit'
-import { seedStartupSessionRestoredBanner } from '../session-restore/session-restored-banner-pane-state'
 
 type PaneLinkContext = {
   pane: ManagedPane
@@ -73,8 +72,6 @@ type PaneLinkContext = {
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   getPaneLinkCwd: (paneId: number) => string
   getUrlOpenLinkHint: (paneId: number) => string
-  onShowSessionRestoredBanner: (paneId: number) => void
-  ptyStartup: Parameters<typeof seedStartupSessionRestoredBanner>[0]
 }
 
 export function installTerminalPaneLinkHandling(context: PaneLinkContext): void {
@@ -90,9 +87,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     getHttpLinkActionDestinations,
     getLinkActionContext,
     getPaneLinkCwd,
-    getUrlOpenLinkHint,
-    onShowSessionRestoredBanner,
-    ptyStartup
+    getUrlOpenLinkHint
   } = context
   const linkPointerGesture = installTerminalLinkPointerGesture(pane.terminal)
   refs.linkPointerGesturesRef.current.set(pane.id, linkPointerGesture)
@@ -144,7 +139,6 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       getActionDestinations: (url) => getHttpLinkActionDestinations(pane.id, url)
     })
   )
-  seedStartupSessionRestoredBanner(ptyStartup, pane.id, onShowSessionRestoredBanner)
 
   refs.nativeCopyDisposablesRef.current.set(
     pane.id,

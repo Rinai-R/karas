@@ -15,7 +15,6 @@ import type {
 } from './structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 
 /** Where a running worker a recovery pass finds gone is reported, with its terminal's last lines. */
 export type LostWorkerReport = {
@@ -59,7 +58,7 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
           if (!hostId || !session) {
             continue
           }
-          let next =
+          const next =
             resolution === 'exited'
               ? retireTerminalSurfaceFromPersistence(session, {
                   worktreeId: candidate.worktreeId,
@@ -69,12 +68,6 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
                   incarnationId: candidate.incarnationId
                 })
               : session
-          const record = next.sleepingAgentSessionsByPaneKey?.[candidate.paneKey]
-          if (record && worktreeIdsEqual(record.worktreeId, candidate.worktreeId)) {
-            const sleeping = { ...next.sleepingAgentSessionsByPaneKey }
-            delete sleeping[candidate.paneKey]
-            next = { ...next, sleepingAgentSessionsByPaneKey: sleeping }
-          }
           if (next !== session) {
             originals.set(hostId, originals.get(hostId) ?? cloneWorkspaceSessionState(session))
             setWorkspaceSession(next, hostId)

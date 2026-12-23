@@ -8,12 +8,6 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type Database from '../../../../sqlite/sync-database'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimeWorktreeScanResult } from '../../../workspaces/catalog/repo-worktree-resolution-scan'
-import type { SleptPaneResume } from '../routing/slept-pane-resume'
-import type {
-  RestoredPane,
-  RestoredPaneTrigger,
-  StartedPty
-} from '../../../terminal/recovery/restored-pane-start'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import { MAILBOX_REPO, mailboxLayoutStore } from './orchestration-mailbox-layout-store.test-fixture'
@@ -84,11 +78,6 @@ export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subje
 }
 
 class MailboxRuntime extends OrcaRuntimeService {
-  /** Stands in for the process main spawns into a restored pane: resolves to the started terminal. */
-  startRestoredPane:
-    | ((pane: RestoredPane, trigger: RestoredPaneTrigger) => Promise<string>)
-    | null = null
-
   get idleEvidenceSource() {
     return this.tuiIdleEvidenceSource
   }
@@ -106,22 +95,6 @@ class MailboxRuntime extends OrcaRuntimeService {
       isMainWorktree: true
     }
     return { ok: true, worktrees: [{ path: MAILBOX_REPO.path, ...checkout }] }
-  }
-
-  /** The one resume every slept-pane wake takes. */
-  resumeSleptPaneForTest(
-    worktreeId: string,
-    paneKey: string,
-    opts: SleptPaneResume
-  ): Promise<boolean> {
-    return this.resumeSleptPaneTerminal(worktreeId, paneKey, opts)
-  }
-
-  protected override async startRestoredPaneTerminal(
-    ...args: Parameters<OrcaRuntimeService['startRestoredPaneTerminal']>
-  ): Promise<StartedPty> {
-    const start = this.startRestoredPane
-    return start ? { id: await start(args[0], args[2]) } : super.startRestoredPaneTerminal(...args)
   }
 }
 

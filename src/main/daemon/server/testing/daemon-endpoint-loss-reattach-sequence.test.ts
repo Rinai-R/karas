@@ -227,7 +227,7 @@ describe.skipIf(process.platform === 'win32')(
 
     afterEach(async () => {
       setPtyHostBindings({})
-      clearProviderPtyState(ptyId, { exitProven: true })
+      clearProviderPtyState(ptyId)
       await runtime.onPtyExit(ptyId, 0)
       adapter.dispose()
       await server.shutdown()
@@ -358,7 +358,7 @@ describe.skipIf(process.platform === 'win32')(
       ctx.provider = adapter
       ctx.spawnOptions = { cols: 80, rows: 24, sessionId: ptyId }
 
-      await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null }, async () => {})
+      await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null })
       expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
       expect(ctx.provedSnapshotSeq).toBe(15)
 

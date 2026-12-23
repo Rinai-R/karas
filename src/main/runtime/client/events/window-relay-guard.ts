@@ -63,7 +63,6 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   accountSelectedElsewhere: 'host',
   workspaceCleanupRunFinished: 'host',
   restartOffersChanged: 'host',
-  sleepingMailChanged: 'host',
   // The owner's Agents-list read marks, across workspaces; a teammate writes none (teammate-rules.ts).
   applyAgentPaneActivity: 'host',
   activateWorktree: act((_repoId, worktreeId) => ({ worktreeId })),
@@ -89,7 +88,6 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]-?: WindowRelayRow<M> } 
   closeTerminalPane: act((_tabId, _leafId, worktreeId) => ({ worktreeId })),
   closeTerminalTab: act((_tabId, worktreeId) => ({ worktreeId }), true),
   workspaceSleepChanged: notice((sleep) => ({ worktreeId: sleep.worktreeId })),
-  resumeSleepingAgents: act((worktreeId) => ({ worktreeId }), true),
   terminalFitOverrideChanged: notice((ptyId) => ({ ptyId })),
   terminalDriverChanged: notice((ptyId) => ({ ptyId })),
   nativeChatLaunchDraftResolved: notice((_tabId, _resolution, worktreeId) => ({ worktreeId })),

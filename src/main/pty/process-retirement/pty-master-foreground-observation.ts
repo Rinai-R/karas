@@ -51,6 +51,17 @@ export function ptyForegroundGroupReader(proc: unknown): PtyForegroundGroupReade
   return process.platform === 'win32' ? undefined : () => readPtyForegroundGroup(proc)
 }
 
+export function hasAsyncForegroundGroupReader(
+  proc: unknown
+): proc is { getForegroundProcessGroupAsync(): Promise<number | null> } {
+  return (
+    !!proc &&
+    typeof proc === 'object' &&
+    'getForegroundProcessGroupAsync' in proc &&
+    typeof proc.getForegroundProcessGroupAsync === 'function'
+  )
+}
+
 export function resolvePtyForegroundMembers(
   rows: readonly ProcessTableRow[],
   group: number
@@ -112,12 +123,7 @@ export async function readPtyForegroundGroupLive(
   if (isRetiredPtyMaster(proc)) {
     return null
   }
-  if (
-    proc &&
-    typeof proc === 'object' &&
-    'getForegroundProcessGroupAsync' in proc &&
-    typeof proc.getForegroundProcessGroupAsync === 'function'
-  ) {
+  if (hasAsyncForegroundGroupReader(proc)) {
     try {
       const group: unknown = await proc.getForegroundProcessGroupAsync()
       return typeof group === 'number' && Number.isSafeInteger(group) && group > 0 ? group : null

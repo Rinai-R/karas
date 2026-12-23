@@ -221,12 +221,8 @@ export function sliceWorkspaceSession(
   if (remoteSessions) {
     slice.remoteSessionIdsByTabId = remoteSessions
   }
-  const sleeping = pick(session.sleepingAgentSessionsByPaneKey, paneKeys)
   const incarnations = pick(session.terminalPtyIncarnationsByPaneKey, paneKeys)
   const closed = session.closedTerminalTabTombstonesByTabId
-  if (sleeping) {
-    slice.sleepingAgentSessionsByPaneKey = sleeping
-  }
   if (incarnations) {
     slice.terminalPtyIncarnationsByPaneKey = incarnations
   }

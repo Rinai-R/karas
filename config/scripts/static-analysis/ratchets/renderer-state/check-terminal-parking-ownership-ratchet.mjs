@@ -36,18 +36,9 @@ const ROOTS = new Map([
     ['useTerminalTabColdParking']
   ],
   [`${WATCHERS}terminal-parked-tab-watchers.ts`, ['syncParkedTerminalTabWatchers']],
-  [`${WATCHERS}parked-terminal-tab-coverage.ts`, ['canWatcherCoverParkedTerminalTab']],
-  [
-    `${RENDERER}lib/agent-session/resume/resume-sleeping-agent-session.ts`,
-    ['resumeSleepingAgentSessionsForWorktree']
-  ]
+  [`${WATCHERS}parked-terminal-tab-coverage.ts`, ['canWatcherCoverParkedTerminalTab']]
 ])
-const HOT_MAPS = new Set([
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'terminalLayoutsByTabId',
-  'sleepingAgentSessionsByPaneKey'
-])
+const HOT_MAPS = new Set(['tabsByWorktree', 'unifiedTabsByWorktree', 'terminalLayoutsByTabId'])
 const OWNER_ROOTS = [
   {
     rel: 'store/terminals/parking/terminal-parking-input-owner.ts',
@@ -70,16 +61,6 @@ const OWNER_ROOTS = [
     inputs: ['tabsByWorktree']
   },
   {
-    rel: 'store/terminals/sleep/sleeping-agent-record-index.ts',
-    name: 'update',
-    inputs: ['records']
-  },
-  {
-    rel: 'store/terminals/sleep/sleeping-agent-record-index.ts',
-    name: 'acceptTransition',
-    inputs: ['previous', 'next']
-  },
-  {
     rel: 'lib/workspace/tabs/worktree-tab-bucket-projection.ts',
     name: 'project',
     inputs: ['source']
@@ -88,12 +69,10 @@ const OWNER_ROOTS = [
 const KEY_DIFFS = new Set([
   `${RENDERER}store/terminals/parking/terminal-parking-input-owner.ts#diffUnknownParkingRecordKeys`,
   `${RENDERER}store/terminals/ownership/terminal-tab-owner-index.ts#diffUnknownTabOwnerKeys`,
-  `${RENDERER}store/terminals/sleep/sleeping-agent-record-index.ts#diffUnknownSleepingRecordKeys`,
   `${RENDERER}lib/workspace/tabs/worktree-tab-bucket-projection.ts#diffUnknownProjectionKeys`
 ])
 const COLD_RESYNCS = new Set([
-  `${RENDERER}store/terminals/parking/terminal-parking-input-owner.ts#resyncTerminalParkingWorkspaceIds`,
-  `${RENDERER}store/terminals/sleep/sleeping-agent-record-index.ts#resyncSleepingAgentRecordKeys`
+  `${RENDERER}store/terminals/parking/terminal-parking-input-owner.ts#resyncTerminalParkingWorkspaceIds`
 ])
 
 function isColdResyncCall(node, source) {
@@ -137,7 +116,6 @@ const EFFECT_BOUNDARIES = new Set([
   `${RENDERER}components/terminal/workspace-mounting/use-terminal-startup-activation.ts#useTerminalStartupActivation`,
   `${WATCHERS}terminal-parked-pty-watcher.ts#startParkedPtyWatcher`,
   `${RENDERER}components/terminal-pane/parking/capture/parked-terminal-buffer-capture.ts#captureParkedTerminalBuffers`,
-  `${RENDERER}lib/agent-session/resume/sleeping-agent-session-launch.ts#launchSleepingAgentSession`,
   `${RENDERER}lib/agent-session/resume/host-mirror-handle-gap-wait.ts#parkUntilHostMirrorHandleLands`,
   `${RENDERER}runtime/web-session-tabs-sync/hydration/host-session-mirror-hydration.ts#parkUntilHostSessionMirrorHydrates`
 ])
@@ -148,12 +126,10 @@ const ADDRESSED_FIELDS = new Set([
   'ptyIdsByTabId',
   'lastKnownRelayPtyIdByTabId',
   'runtimePaneTitlesByTabId',
-  'pendingStartupByTabId',
-  'sleepingAgentSessionsByPaneKey'
+  'pendingStartupByTabId'
 ])
 const ORDINARY_WRITERS = [
   'store/terminals/layout/terminal-layout-state.ts',
-  'store/terminals/sleep/terminal-pane-hibernation.ts',
   'store/terminals/pty/terminal-pty-bindings.ts',
   'store/terminals/pty/terminal-pty-release.ts',
   'store/terminals/retirement/terminal-orphan-cleanup.ts',
@@ -164,7 +140,6 @@ const ORDINARY_WRITERS = [
   'store/slices/agent-status/live-status/agent-status-live-reducer.ts',
   'store/slices/agent-status/launch-config/agent-status-launch-actions.ts',
   'store/slices/agent-status/live-status/agent-status-provider-session-actions.ts',
-  'store/slices/agent-status/sleep-recovery/agent-status-recovery-actions.ts',
   'store/slices/agent-status/pane-authority/agent-status-authority-actions.ts'
 ].map((rel) => RENDERER + rel)
 const RECORD_TRANSITIONS = new Set([

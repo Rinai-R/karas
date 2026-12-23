@@ -8,7 +8,7 @@ import {
 } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { buildMirroredTerminalTabs } from './terminal-build'
 
-const pendingSurface = (parentTabId: string, leafId: string, agentSlept = false) => ({
+const pendingSurface = (parentTabId: string, leafId: string) => ({
   type: 'terminal',
   id: `${parentTabId}::${leafId}`,
   parentTabId,
@@ -16,18 +16,7 @@ const pendingSurface = (parentTabId: string, leafId: string, agentSlept = false)
   title: 'Terminal',
   isActive: true,
   status: 'pending-handle',
-  terminal: null,
-  ...(agentSlept
-    ? {
-        agentStatus: {
-          state: 'done',
-          prompt: '',
-          updatedAt: 1,
-          agentType: 'claude',
-          paneSleep: { ptyId: 'host-pty' }
-        }
-      }
-    : {})
+  terminal: null
 })
 
 const makeSnapshot = (tabs: ReturnType<typeof pendingSurface>[]): RuntimeMobileSessionTabsResult =>
@@ -39,12 +28,10 @@ afterEach(() => {
 })
 
 describe('buildMirroredTerminalTabs', () => {
-  it('drops host-slept agent and plain-shell panes from live activity while keeping briefly pending panes live', () => {
-    const agentTab = toWebTerminalSurfaceTabId('agent')
+  it('drops host-slept panes from live activity while keeping briefly pending panes live', () => {
     const shellTab = toWebTerminalSurfaceTabId('shell')
     const pendingTab = toWebTerminalSurfaceTabId('pending')
     const sleptShellPtyId = toRemoteRuntimePtyId('term-shell', 'env')
-    const sleptAgentPtyId = toRemoteRuntimePtyId('term-agent', 'env')
     const pendingPtyId = toRemoteRuntimePtyId('term-pending', 'env')
 
     applyHostSleptTerminals('env', {
@@ -64,9 +51,8 @@ describe('buildMirroredTerminalTabs', () => {
     })
 
     const snapshot = makeSnapshot([
-      pendingSurface('agent', 'leaf', true),
-      pendingSurface('shell', 'leaf', false),
-      pendingSurface('pending', 'leaf', false)
+      pendingSurface('shell', 'leaf'),
+      pendingSurface('pending', 'leaf')
     ])
 
     const byId = new Map(
@@ -75,12 +61,10 @@ describe('buildMirroredTerminalTabs', () => {
         'env',
         new Map(),
         {
-          [agentTab]: layout(sleptAgentPtyId),
           [shellTab]: layout(sleptShellPtyId),
           [pendingTab]: layout(pendingPtyId)
         },
         {
-          [agentTab]: [sleptAgentPtyId],
           [shellTab]: [sleptShellPtyId],
           [pendingTab]: [pendingPtyId]
         },
@@ -89,9 +73,6 @@ describe('buildMirroredTerminalTabs', () => {
       ).map((entry) => [entry.tab.id, entry])
     )
 
-    expect(byId.get(agentTab)?.ptyIds).toEqual([])
-    expect(byId.get(agentTab)?.layout.ptyIdsByLeafId).toEqual({ leaf: sleptAgentPtyId })
-    expect(byId.get(agentTab)?.tab.ptyId).toBe(sleptAgentPtyId)
     expect(byId.get(shellTab)?.ptyIds).toEqual([])
     expect(byId.get(shellTab)?.tab.ptyId).toBe(sleptShellPtyId)
     expect(byId.get(pendingTab)?.ptyIds).toEqual([pendingPtyId])
@@ -107,7 +88,7 @@ describe('buildMirroredTerminalTabs', () => {
     })
     const afterWake = new Map(
       buildMirroredTerminalTabs(
-        makeSnapshot([pendingSurface('shell', 'leaf', false)]),
+        makeSnapshot([pendingSurface('shell', 'leaf')]),
         'env',
         new Map(),
         { [shellTab]: layout(sleptShellPtyId) },
@@ -123,10 +104,15 @@ describe('buildMirroredTerminalTabs', () => {
     const splitTab = toWebTerminalSurfaceTabId('split')
     const ptyA = toRemoteRuntimePtyId('term-a', 'env')
     const ptyB = toRemoteRuntimePtyId('term-b', 'env')
-    const snapshot = makeSnapshot([
-      pendingSurface('split', 'a', true),
-      pendingSurface('split', 'b', false)
-    ])
+    applyHostSleptTerminals('env', {
+      type: 'worktreeTerminalSleepState',
+      worktreeId: 'ws',
+      generation: 1,
+      phase: 'committed',
+      ptyIds: ['pty-a'],
+      terminalHandles: ['term-a']
+    })
+    const snapshot = makeSnapshot([pendingSurface('split', 'a'), pendingSurface('split', 'b')])
 
     const [entry] = buildMirroredTerminalTabs(
       snapshot,

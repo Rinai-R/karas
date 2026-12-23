@@ -18,7 +18,6 @@ const WORKSPACE_KEYED_INPUTS: readonly ((
 
 function stableEntryInputs({
   agentStatusByPaneKey: _agentStatusByPaneKey,
-  sleepingAgentSessionsByPaneKey: _sleepingAgentSessionsByPaneKey,
   terminalLayoutsByTabId: _terminalLayoutsByTabId,
   paneForegroundAgentByPaneKey: _paneForegroundAgentByPaneKey,
   unifiedTabsByWorktree: _unifiedTabsByWorktree,

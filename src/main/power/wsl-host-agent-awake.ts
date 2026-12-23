@@ -277,8 +277,8 @@ function workingHostObservedAt(tab: unknown): { observedAt: number; monitoring: 
     return null
   }
   const status = tab.agentStatus
-  // Restored and sleeping rows keep identity only, matching what local keep-awake ignores.
-  if (status.restoredUnconfirmed === true || status.paneSleep) {
+  // A restored row needs fresh evidence before it can keep the host awake.
+  if (status.restoredUnconfirmed === true) {
     return null
   }
   const monitoring = status.state === 'working' && status.workingMode === 'monitoring'

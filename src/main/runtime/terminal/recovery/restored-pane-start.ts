@@ -1,9 +1,8 @@
-// Share one main-owned restored-pane start across CLI, mobile and orchestration triggers; resume only from this workspace's stored terminal/agent.
+// Share one main-owned restored-pane start across CLI, mobile and orchestration triggers.
 
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
 import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
 export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
@@ -21,20 +20,14 @@ export type RestoredPaneTrigger = {
   wslUserAct?: true
   targetsHost?: boolean
   targetGroupId?: string
-  /** A mail wake's attempt id: the resumed process launches under it. */
-  launchToken?: string
-  /** A layout command's start (Restart, wake, startPane): the command already ruled on a spent start. */
+  /** A layout command has already decided whether a spent pane should start. */
   byLayoutCommand?: true
-  /** A user open's client-held conversation, resumed only when the host holds no record. */
-  resumeHint?: PaneResumeHint
 }
 
 export type RestoredPaneStartPorts = {
   /** The pane's stored terminal, or null for a pane main no longer holds. */
   boundPtyId: (pane: RestoredPane) => string | null | undefined
   isLive: (ptyId: string) => boolean
-  /** The pane keeps a sleep or resume record: it resumes from that, whatever its last terminal did. */
-  hasResumeRecord?: (pane: RestoredPane) => boolean
   /** Main shows the pane held: a newer build's terminal service may still run it. */
   isHeld?: (pane: RestoredPane, boundPtyId: string | undefined) => boolean
   /** Shows the pane starting, before any await, so no view starts it too. */
@@ -45,7 +38,7 @@ export type RestoredPaneStartPorts = {
   startEnded?: (pane: RestoredPane) => void
   /** The pane already has a live terminal or is no longer held: clear any stale start status. */
   clearStatus?: (pane: RestoredPane) => void
-  /** Starts the pane in place, resuming its recorded agent; resolves to the terminal bound to it. */
+  /** Starts the pane in place and returns its bound terminal. */
   start: (
     pane: RestoredPane,
     plan: RestoredPaneStartPlan,
@@ -208,18 +201,16 @@ export class PaneStarter {
 
   /**
    * The pane's window-tab start ran its course: its terminal ended on its own, no later terminal
-   * replaced it, and the pane keeps no record to resume from. Stops and replacements never spend it.
+   * replaced it. Stops and replacements never spend it.
    */
   isSpent(
     pane: RestoredPane,
     bound: string | null | undefined = this.ports.boundPtyId(pane)
   ): boolean {
     const ran = this.windowStarts.get(makePaneKey(pane.tabId, pane.leafId))
-    const ended =
-      ran === NO_TERMINAL
-        ? bound === undefined
-        : ran !== undefined && this.endedOnItsOwn.has(ran) && (bound === undefined || bound === ran)
-    return ended && !this.ports.hasResumeRecord?.(pane)
+    return ran === NO_TERMINAL
+      ? bound === undefined
+      : ran !== undefined && this.endedOnItsOwn.has(ran) && (bound === undefined || bound === ran)
   }
 
   /** Main is stopping this terminal to replace it: a start it made no longer answers for the pane. */

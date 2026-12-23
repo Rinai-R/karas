@@ -24,9 +24,7 @@ it('routes WSL-relayed Claude hooks through server-model-wait and clears on Stop
   const observed: TerminalModelWait[] = []
   let cleared = 0
   server.setTerminalPaneLifecycle({
-    ownsProcess: () => true,
     isStopping: () => false,
-    isReversibleStop: () => false,
     isPlaced: () => true,
     modelWaitElapsed: async (_paneKey, wait) => {
       observed.push(wait)
@@ -86,9 +84,7 @@ it('deletes batching pane keys when panes close without SessionEnd across create
   const server = new AgentHookServer()
   const observedPanes: { paneKey: string; toolMaybeOpen: boolean }[] = []
   server.setTerminalPaneLifecycle({
-    ownsProcess: () => true,
     isStopping: () => false,
-    isReversibleStop: () => false,
     isPlaced: () => true,
     modelWaitElapsed: async (paneKey, wait) => {
       observedPanes.push({ paneKey, toolMaybeOpen: wait.toolMaybeOpen })
@@ -144,9 +140,7 @@ it('applies spooled Claude events at their own age, skips older ones, keeps cach
   const server = new AgentHookServer()
   const observed: { paneKey: string; wait: TerminalModelWait }[] = []
   server.setTerminalPaneLifecycle({
-    ownsProcess: () => true,
     isStopping: () => false,
-    isReversibleStop: () => false,
     isPlaced: () => true,
     modelWaitElapsed: async (paneKey, wait) => {
       observed.push({ paneKey, wait })

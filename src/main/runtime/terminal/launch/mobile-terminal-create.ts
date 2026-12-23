@@ -5,7 +5,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -38,7 +38,7 @@ export type MobileTerminalCreateOptions = {
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
   agent?: TuiAgent
   agentPrompt?: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   launchAgent?: TuiAgent
   trustWorktreeId?: string
   viewMode?: 'terminal' | 'chat'
@@ -77,17 +77,14 @@ export type OwnedMobileTerminalCreateOptions = {
   presentation?: RuntimeTerminalPresentation
   surfaceOwner?: false
   supportsSplitGroupPlacement?: boolean
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   appliedSessionOptions?: TerminalCreateOptions['appliedSessionOptions']
-  /** A mail wake's attempt id, so main can tell the process it started. */
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
-  resumeOrigin?: 'saved'
   spawnIntent?: SpawnIntent
   launchRuntime?: AgentLaunchRuntime
   signal?: AbortSignal
   refuseSleptWorktree?: boolean
-  resumesSleepingRecord?: true
   reopensPane?: true
   historySeed?: PtyHistorySeed
   /** See TerminalCreateOptions; a create that throws before it proves nothing spawned. */
@@ -126,7 +123,7 @@ export abstract class OrcaRuntimeWithCreateMobileSessionTerminal extends OrcaRun
       startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']
       agent?: TuiAgent
       agentPrompt?: string
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       resumeProviderSession?: AgentProviderSessionMetadata
       launchAgent?: TuiAgent
       trustWorktreeId?: string

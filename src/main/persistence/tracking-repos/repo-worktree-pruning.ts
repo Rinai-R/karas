@@ -68,11 +68,6 @@ export function pruneWorktreeStateForRepo(
   const collectScannedRecordOwners = (session: WorkspaceSessionState | undefined): void => {
     collectPrefixedKeys(Object.keys(session?.lastVisitedAtByWorktreeId ?? {}))
     collectPrefixedKeys(
-      Object.values(session?.sleepingAgentSessionsByPaneKey ?? {}).map(
-        (record) => record.worktreeId
-      )
-    )
-    collectPrefixedKeys(
       Object.values(session?.terminalSurfaceTombstonesByPaneKey ?? {}).map(
         (tombstone) => tombstone.worktreeId
       )

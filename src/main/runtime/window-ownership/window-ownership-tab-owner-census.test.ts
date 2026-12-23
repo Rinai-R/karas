@@ -13,7 +13,6 @@ const WORKSPACE_ONLY = new Set([
   'resolveOwnerWindow',
   'sendToWorkspaceOwner',
   'sendToWorktreeOwner',
-  'resolveWindowForWorktree',
   'ownerWindowKeyForWorkspaceKey'
 ])
 const TAB_NAMES = new Set(['tabId', 'paneKey', 'leafId', 'ptyId', 'browserPageId', 'sourceTabId'])
@@ -38,9 +37,7 @@ const ALLOWED = new Set([
   'runtime/window-ownership/window-group-release.ts:ownerOfWorkspace',
   // An unbound PTY (not yet in a tab) belongs to its workspace's window.
   'window/ownership/desktop-window-ownership-adapter.ts:ownerWindow',
-  'window/runtime-notifier/runtime-notifier-targets.ts:sendToWorkspaceOwner',
-  // A resume with no pane wakes every sleeping agent of the workspace.
-  'window/runtime-notifier/runtime-notifier-targets.ts:resolveWindowForWorktree'
+  'window/runtime-notifier/runtime-notifier-targets.ts:sendToWorkspaceOwner'
 ])
 
 const MAIN = path.resolve(__dirname, '../..')

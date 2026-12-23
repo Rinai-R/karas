@@ -38,9 +38,6 @@ import {
   KARAS_RENDERER_UNLOAD_PREVENTED_EVENT
 } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 
-// Capture unchanged-skipping resume records each minute to bound hard-kill loss.
-const SLEEPING_AGENT_RESUME_CAPTURE_INTERVAL_MS = 60_000
-
 /** Persist renderer sessions through per-host debounced writes and a synchronous shutdown checkpoint. */
 export function useAppSessionPersistence(): void {
   useEffect(() => registerUpdaterBeforeUnloadBypass(), [])
@@ -111,7 +108,6 @@ export function useAppSessionPersistence(): void {
         }
       },
       // Persist in-memory provider session IDs for cold resume after daemon death (#5232); layout-owner main captures its own panes during quit staging.
-      captureSleepingAgentSessions: () => {},
       // Reread after capture setters populate scrollback; the earlier gating snapshot lacks it.
       buildSessionSnapshots: () => {
         const freshState = useAppStore.getState()
@@ -170,17 +166,6 @@ export function useAppSessionPersistence(): void {
         shutdownCheckpoint.abandonAttempt
       )
     }
-  }, [])
-
-  // Hard kills skip beforeunload; periodically retain agent resume IDs, without expensive scrollback capture.
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (!shouldPersistWorkspaceSession(useAppStore.getState())) {
-        return
-      }
-      useAppStore.getState().captureAllSleepingAgentSessions('periodic')
-    }, SLEEPING_AGENT_RESUME_CAPTURE_INTERVAL_MS)
-    return () => window.clearInterval(timer)
   }, [])
 
   // App remains mounted on Landing, where File→Exit/Ctrl+Q still need a listener (#5144).

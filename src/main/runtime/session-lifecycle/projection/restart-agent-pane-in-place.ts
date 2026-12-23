@@ -6,7 +6,6 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-r
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
@@ -20,7 +19,6 @@ export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
   private readonly agentPaneRestartsByPaneKey = new Set<string>()
-  protected abstract readonly sleepResumeRecords: WorktreeSleepResumeRecorder
   protected abstract captureAgentRestartHistorySeed(
     ptyId: string
   ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
@@ -118,11 +116,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
               t.leafId === pane.leafId &&
               t.isActive
           ) === true
-      // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
-      // a failed replacement still resumes from it.
-      const resumeRecord = await this.sleepResumeRecords
-        .capture(pty.worktreeId, new Set([ptyId]))
-        .catch(() => null)
       const seedCapture = await this.captureAgentRestartHistorySeed(ptyId)
       if (seedCapture.busy) {
         return refuse('busy')
@@ -152,15 +145,11 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       }
       let stopped = false
       const paneRef = { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId }
-      // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
-      const failedStart = async (): Promise<AgentPaneRestartResult> => {
+      const failedStart = (): AgentPaneRestartResult => {
         // A closed tab or a successor terminal owns the pane now: its saved state stays theirs.
         const bound = this.storedPaneBinding(paneRef)
         if (bound === null || (bound !== undefined && bound !== ptyId)) {
           return { ok: false, reason: 'create_failed' }
-        }
-        if (resumeRecord) {
-          await this.sleepResumeRecords.persist(pty.worktreeId, resumeRecord, [ptyId])
         }
         this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, pane.leafId, ptyId)
         return { ok: false, reason: 'create_failed' }
@@ -184,7 +173,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         stopped = stopResult.stopped
         if (!stopResult.ok) {
           claim.settleFailure(false)
-          return stopped ? await failedStart() : { ok: false, reason: stopResult.refusal }
+          return stopped ? failedStart() : { ok: false, reason: stopResult.refusal }
         }
         if (session.alreadyAtRest) {
           this.terminalWorkerRestartResume.skipContinueForHeldPane(ownPaneKey)
@@ -241,14 +230,14 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           }
         }
         claim.settleFailure(dispatched)
-        return await failedStart()
+        return failedStart()
       } catch (error) {
         const refusedBeforeSpawn =
           error instanceof Error &&
           (error.message === 'tab_not_found' || error.message === 'terminal_split_source_not_found')
         claim.settleFailure(dispatched && !refusedBeforeSpawn, error)
         console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
-        return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
+        return stopped ? failedStart() : { ok: false, reason: 'stop_failed' }
       } finally {
         releaseRestart?.()
       }

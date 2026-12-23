@@ -43,10 +43,10 @@ export const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
   entry({
     caller: 'main-status-cleanup',
     sourcePath: 'src/main/agent-hooks/server/server-cleanup.ts',
-    reason: 'Legacy provider-session remnants preserve resume identity during pane cleanup.',
+    reason: 'Legacy provider-session remnants preserve conversation identity during pane cleanup.',
     owner: 'main-agent-hooks',
     destination: '2B',
-    gate: 'Canonical run retirement and resume-identity mutation',
+    gate: 'Canonical run retirement and conversation identity updates',
     allowedModes: ['current-producer']
   }),
   entry({

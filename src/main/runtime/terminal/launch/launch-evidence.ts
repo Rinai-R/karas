@@ -1,5 +1,5 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { sameAgentIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
@@ -14,7 +14,7 @@ export type LaunchEvidence =
       readonly incarnationId: PtyIncarnationId | null
       readonly agent: TuiAgent
       readonly token: string
-      readonly config: SleepingAgentLaunchConfig
+      readonly config: AgentLaunchConfig
       /** Date.now() of a fresh launch; absent when a reattach proved it. */
       readonly startedAt?: number
     }
@@ -22,17 +22,17 @@ export type LaunchEvidence =
 export type PtyLaunchFacts = {
   incarnationId: PtyIncarnationId | null
   launchEvidence?: LaunchEvidence
-  launchConfig?: SleepingAgentLaunchConfig | null
+  launchConfig?: AgentLaunchConfig | null
 }
 
-type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
+type HeldLaunch = { agent: TuiAgent; token: string; config: AgentLaunchConfig }
 
 /** The recipe of the Orca launch running in this PTY's process as `agent`; a typed agent gets none.
  *  A wrapper launch (Claude agent teams) reports its wrapped agent, which is still that launch. */
 export function heldLaunchConfig(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
-): SleepingAgentLaunchConfig | undefined {
+): AgentLaunchConfig | undefined {
   const evidence = pty?.launchEvidence
   return evidence?.kind === 'held' &&
     // A launch recorded before its process id was known belongs to the process until a replacement.
@@ -62,7 +62,7 @@ export function isLaunchStarting(pty: PtyLaunchFacts, agent: TuiAgent): boolean 
 export function launchStatement(
   pty: PtyLaunchFacts | null | undefined,
   agent: string | null | undefined
-): SleepingAgentLaunchConfig | null | undefined {
+): AgentLaunchConfig | null | undefined {
   const kind = pty?.launchEvidence?.kind ?? 'unknown'
   return kind === 'unknown' ? undefined : (heldLaunchConfig(pty, agent) ?? null)
 }

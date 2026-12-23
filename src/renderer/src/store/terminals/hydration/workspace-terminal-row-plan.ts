@@ -1,21 +1,11 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  collectReleasedLeafIds,
-  hydrateWorkspaceTerminalRows
-} from './terminal-session-row-hydration'
-import { removeSleepingAgentSessionsForTab } from '../retirement/terminal-tab-retirement'
+import { hydrateWorkspaceTerminalRows } from './terminal-session-row-hydration'
 
 export type WorkspaceTerminalRowPlan = {
   canonicalTabIdBySubsumedTabId: Map<string, string>
   reconnectPtyIdByRetainedTabId: Map<string, string>
   releasedPtyIdsByTabId: Map<string, Set<string>>
-  sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
   tabsByWorktree: Record<string, TerminalTab[]>
   validTabIds: Set<string>
 }
@@ -56,42 +46,10 @@ export function buildWorkspaceTerminalRowPlan(
       .flat()
       .map((tab) => tab.id)
   )
-  let sleepingAgentSessionsByPaneKey = Object.fromEntries(
-    Object.entries(session.sleepingAgentSessionsByPaneKey ?? {}).filter(([, record]) =>
-      validWorktreeIds.has(record.worktreeId)
-    )
-  )
-
-  // Dropped rows never reach retirement, so remove their otherwise-stranded sleeping records.
-  for (const [, hydration] of rowHydrationByWorktree) {
-    for (const tabId of [...hydration.subsumedTabIds, ...hydration.invalidTabIds]) {
-      sleepingAgentSessionsByPaneKey = removeSleepingAgentSessionsForTab(
-        sleepingAgentSessionsByPaneKey,
-        tabId
-      )
-    }
-  }
-  // Released leaves transferred to canonical rows and must not retain a duplicate sleeping owner.
-  const releasedPaneKeys = new Set<string>(
-    [...releasedPtyIdsByTabId].flatMap(([tabId, releasedPtyIds]) =>
-      collectReleasedLeafIds(session.terminalLayoutsByTabId[tabId], releasedPtyIds)
-        .filter(isTerminalLeafId)
-        .map((leafId) => makePaneKey(tabId, leafId))
-    )
-  )
-  if (releasedPaneKeys.size > 0) {
-    sleepingAgentSessionsByPaneKey = Object.fromEntries(
-      Object.entries(sleepingAgentSessionsByPaneKey).filter(
-        ([paneKey]) => !releasedPaneKeys.has(paneKey)
-      )
-    )
-  }
-
   return {
     canonicalTabIdBySubsumedTabId,
     reconnectPtyIdByRetainedTabId,
     releasedPtyIdsByTabId,
-    sleepingAgentSessionsByPaneKey,
     tabsByWorktree,
     validTabIds
   }

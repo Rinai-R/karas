@@ -108,41 +108,24 @@ export async function openHostSplitWorktree(page: Page, userDataDir: string): Pr
   return setupWorktreeId!
 }
 
-export async function sleepAgentPane(page: Page, worktreeId: string): Promise<void> {
+export async function sleepSplitWorkspace(page: Page, worktreeId: string): Promise<void> {
   await splitActiveTerminalPane(page, 'vertical')
   await waitForBoundPanes(page, 2)
-  await page.evaluate((id) => {
-    const state = window.__store!.getState()
-    const tabId = state.activeTabId!
-    const manager = window.__paneManagers!.get(tabId)!
-    const leafId = manager.getLeafId(manager.getActivePane()!.id)!
-    state.setAgentStatus(
-      `${tabId}:${leafId}`,
-      { state: 'working', prompt: 'finish the task', agentType: 'codex' },
-      'Codex',
-      undefined,
-      { worktreeId: id },
-      { providerSession: { key: 'session_id', id: 'parity-sleep-session' } }
-    )
-  }, worktreeId)
   await sleepWorkspaceViaSidebar(page, worktreeId)
   await expect
     .poll(() =>
       page.evaluate((id) => {
         const state = window.__store!.getState()
-        const slept = Object.values(state.sleepingAgentSessionsByPaneKey).some(
-          (record) => record.worktreeId === id
-        )
         const live = (state.tabsByWorktree[id] ?? []).some(
           (tab) => (state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0
         )
-        return slept && !live
+        return !live
       }, worktreeId)
     )
     .toBe(true)
 }
 
-/** A slept worktree is not active after relaunch; the user's click wakes it and resumes the agent. */
+/** A slept worktree is not active after relaunch; the user's click wakes it. */
 export async function wakeByClick(page: Page, worktreeId: string): Promise<void> {
   await waitForSessionReady(page)
   await activateWorkspaceByClick(page, worktreeId)

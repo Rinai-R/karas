@@ -8,7 +8,6 @@ export type WorkspaceSessionFieldOwnership =
   | 'tabKeyed'
   | 'browserWorkspaceKeyed'
   | 'fileKeyed'
-  | 'sleepingAgentKeyed'
   | 'paneKeyed'
   | 'surfaceTombstoneKeyed'
 
@@ -42,14 +41,13 @@ export const WORKSPACE_SESSION_FIELD_OWNERSHIP = {
   activeWorkspaceKey: 'global',
   activeWorktreeIdsOnShutdown: 'worktreeArray',
   terminalLayoutsByTabId: 'tabKeyed',
-  // Local-only scrollback never uploads but follows its tab’s host partition; do not merge it across hosts like sleeping-agent rows.
+  // Local-only scrollback never uploads but follows its tab’s host partition.
   localOnlyScrollbackByTabId: 'tabKeyed',
   remoteSessionIdsByTabId: 'tabKeyed',
   desktopRelayOwnerByTabId: 'hostPrivate',
   desktopRelayAdoptionVersion: 'hostPrivate',
   browserPagesByWorkspace: 'browserWorkspaceKeyed',
   markdownFrontmatterVisible: 'fileKeyed',
-  sleepingAgentSessionsByPaneKey: 'sleepingAgentKeyed',
   terminalPtyIncarnationsByPaneKey: 'paneKeyed',
   // Why: this host-issued fence must never collide while unified renderer state merges equal repo ids across hosts.
   terminalTopologyRevisionByRepoId: 'hostPrivate',

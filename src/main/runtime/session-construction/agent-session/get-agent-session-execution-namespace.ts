@@ -14,7 +14,7 @@ import {
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/manual-agent-resume'
 import {
   agentLaunchQuotingShell,
   localAgentHostPlatform
@@ -22,10 +22,6 @@ import {
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { withAgentSessionAccountEnv } from '../../agent-session/environment/agent-session-account-env'
 import { resolveWslHostAgentResumeInputs } from '../../terminal/launch/wsl-host-agent-terminal-launch'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { resolveSavedRestoreLaunchRecipe } from './saved-restore-launch-recipe'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   resolveTuiAgentLaunchRawArgs,
   resolveTuiAgentLaunchEnv
@@ -94,44 +90,10 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     return Object.keys(options).length > 0 ? options : undefined
   }
 
-  /** A saved restore replays the source pane as this host ran it; History and other user resumes keep current settings. */
-  private savedRestoreRecipe(
-    worktreeId: string,
-    request: Extract<RuntimeEnsureAgentSessionRequest, { kind: 'explicit' }>
-  ): SleepingAgentLaunchConfig {
-    // Why the source pane: a Wake opens a new tab, so `placement` names a pane that never ran it.
-    const { tabId, leafId } = request.placement ?? {}
-    const sourcePaneKey =
-      request.restoreSourcePaneKey ??
-      // A legacy non-UUID leaf names no saved record, so it gets the no-note rule instead of throwing.
-      (tabId && !tabId.includes(':') && leafId && isTerminalLeafId(leafId)
-        ? makePaneKey(tabId, leafId)
-        : null)
-    const record = sourcePaneKey
-      ? this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-          sourcePaneKey
-        ]
-      : undefined
-    return resolveSavedRestoreLaunchRecipe({
-      agent: request.agent,
-      providerSession: request.providerSession,
-      record: record && worktreeIdsEqual(record.worktreeId, worktreeId) ? record : undefined,
-      liveRow: sourcePaneKey
-        ? this.getAgentProviderSessionRowsForPaneFn?.(sourcePaneKey).find(
-            (row) => row.paneKey === sourcePaneKey
-          )
-        : undefined
-    })
-  }
-
   async ensureAgentSession(
     request: RuntimeEnsureAgentSessionRequest,
     _caller: RuntimeAgentSessionRpcCaller = {}
   ): Promise<RuntimeEnsureAgentSessionResult> {
-    if (request.kind === 'automatic') {
-      // Legacy renderer sleep records are migration evidence, not host authority.
-      throw new Error('agent_session_resume_not_authorized')
-    }
     if (
       request.agent === 'opencode' &&
       Object.values(request.launchPreferences ?? {}).some((value) => value !== undefined)
@@ -141,7 +103,6 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    // An explicit ensure is the caller's own act (automatic is refused above), as its spawn below.
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(request.worktree, undefined, {
       wslUserAct: true
     })
@@ -169,21 +130,17 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     const shell = agentLaunchQuotingShell(launchRuntime)
     // Use the resolved PTY route, not display repo metadata that may belong to another host.
     const isRemote = Boolean(workspace.connectionId)
-    const restored =
-      request.resumeOrigin === 'saved' ? this.savedRestoreRecipe(workspace.id, request) : undefined
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,
         providerSession: identity.providerSession,
         cmdOverrides: settings.agentCmdOverrides ?? {},
-        ...(restored ?? {
-          agentArgs:
-            request.agentArgs !== undefined
-              ? request.agentArgs
-              : resolveTuiAgentLaunchRawArgs(request.agent, settings, undefined, shell),
-          agentEnv: resolveTuiAgentLaunchEnv(request.agent, settings)
-        }),
-        ompResumeFilePath: restored?.ompResumeFilePath ?? request.ompResumeFilePath,
+        agentArgs:
+          request.agentArgs !== undefined
+            ? request.agentArgs
+            : resolveTuiAgentLaunchRawArgs(request.agent, settings, undefined, shell),
+        agentEnv: resolveTuiAgentLaunchEnv(request.agent, settings),
+        ompResumeFilePath: request.ompResumeFilePath,
         sessionOptions: this.toAgentSessionOptions(request.launchPreferences),
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,
@@ -211,7 +168,6 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       launchAgent: request.agent,
       // Host-built resumes must name their session so readers can address it.
       resumeProviderSession: identity.providerSession,
-      ...(request.resumeOrigin ? { resumeOrigin: request.resumeOrigin } : {}),
       terminalImageViewerSupported: _caller.terminalImageViewerSupported,
       launchRuntime,
       terminalKittyKeyboardProtocol: request.terminalKittyKeyboardProtocol,

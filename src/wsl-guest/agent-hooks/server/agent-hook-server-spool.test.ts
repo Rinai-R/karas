@@ -169,9 +169,7 @@ it('delivers a lone spooled lead PostToolBatch from a fresh relay and app status
   const appServer = new AgentHookServer()
   const observed: TerminalModelWait[] = []
   appServer.setTerminalPaneLifecycle({
-    ownsProcess: () => true,
     isStopping: () => false,
-    isReversibleStop: () => false,
     isPlaced: () => true,
     modelWaitElapsed: async (_key, wait) => {
       observed.push(wait)

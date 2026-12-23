@@ -116,22 +116,6 @@ export const KARASD_MIGRATION_PATH_FIELDS: readonly {
     kind: 'owner-key'
   },
   {
-    at: 'dormantState.workspaceSession.sleepingAgentSessionsByPaneKey{}.worktreeId',
-    kind: 'worktree-id'
-  },
-  {
-    at: 'dormantState.workspaceSession.sleepingAgentSessionsByPaneKey{}.providerSession.transcriptPath',
-    kind: 'absolute'
-  },
-  {
-    at: 'dormantState.workspaceSession.sleepingAgentSessionsByPaneKey{}.providerSession.cwd',
-    kind: 'absolute'
-  },
-  {
-    at: 'dormantState.workspaceSession.sleepingAgentSessionsByPaneKey{}.launchConfig.ompResumeFilePath',
-    kind: 'absolute'
-  },
-  {
     at: 'dormantState.workspaceSession.terminalSurfaceTombstonesByPaneKey{}.worktreeId',
     kind: 'worktree-id'
   },
@@ -190,10 +174,6 @@ export const KARASD_MIGRATION_UNREWRITTEN_PATH_FIELDS: readonly { at: string; wh
     why: 'relative paths only'
   },
   { at: 'repositories[].repoIcon.label', why: 'relative path only' },
-  {
-    at: 'dormantState.workspaceSession.sleepingAgentSessionsByPaneKey{}.launchConfig.agentEnv{}',
-    why: 'free-form'
-  },
   { at: 'repositories[].hookSettings', why: 'free-form shell text' },
   { at: 'repositories[].gitRemoteIdentity.remoteUrl', why: 'git remote URL' }
 ]

@@ -89,7 +89,7 @@ describe('Codex browser completion surfaces', () => {
     const items = [codexMessage('Check my settings', 'user'), codexMessage('All set.')]
     items.push(codexMessage(MARKER))
     expect(latestStructuredAgentSessionAssistantMessage(items)).toBe('All set.')
-    // Status preview, notifications and the resume record all read this summary field.
+    // Status previews and notifications read this summary field.
     expect(projectStructuredAgentSessionStatusSummary(items).lastAssistantMessage).toBe('All set.')
   })
 })

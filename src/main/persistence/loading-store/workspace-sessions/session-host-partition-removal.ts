@@ -25,6 +25,7 @@ import {
   runtimePartitionFencePrior
 } from './runtime-partition-topology-fence'
 import { withRequiredWorkspaceSessionMaps } from './session-host-partition-reads'
+import { withoutLegacyAgentSessions } from './workspace-session-required-maps'
 import {
   preserveMissingWorkspaceSessionTerminalBindings,
   sshTargetIdForWorkspaceSessionHost
@@ -99,7 +100,7 @@ export function normalizeHostWorkspaceSessionWrite(
   const prior = persisted ? withRequiredWorkspaceSessionMaps(persisted) : undefined
   const rewrites = membershipRewritesFor(written)
   // Empty host slices omit maps that retirement/rebase checks iterate.
-  let session = withRequiredWorkspaceSessionMaps(incoming)
+  let session = withRequiredWorkspaceSessionMaps(withoutLegacyAgentSessions(incoming))
   // Enforce at this shared boundary: quit staging bypasses per-caller normalization.
   session = dropClosedTerminalTabs(
     preserveRuntimeAuthoredWorkspaceSessionFields(session, prior),

@@ -192,7 +192,6 @@ function makeRestartHarness(transportPtyId: string | null) {
     setRuntimePaneTitle: () => {},
     setTerminalError: () => {},
     setTerminalErrorsByPaneId: () => {},
-    showRestoredSessionBanner: () => {},
     suppressPtyExit: () => {},
     syncPanePtyLayoutBinding: () => {},
     tabId: TAB_ID,

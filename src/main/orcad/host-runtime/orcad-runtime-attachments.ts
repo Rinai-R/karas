@@ -8,7 +8,6 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { installOrcadRelayAndAccount } from '../orcad-orca-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitOrcadProviderRelaySpawn } from '../host-lifecycle/managed-stop/orcad-stop-terminal-admission'
-import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
 
 /** Before the chat journal opens, so chats kept by the daemon across an karasd restart reattach. */
 export function installOrcadDaemonProviderRelayRoute(
@@ -147,11 +146,8 @@ export async function maintainOrcadOrchestrationDbAtQuit(
 
 export function registerOrcadRuntimeShutdownSteps(
   runtime: OrcaRuntimeService,
-  store: Store,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): void {
-  // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
-  registerCleanup(() => persistLocalQuitResumeRecords(runtime, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.

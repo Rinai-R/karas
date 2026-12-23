@@ -1,6 +1,6 @@
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentLaunchPreferences,
@@ -30,7 +30,7 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   env?: Record<string, string>
   envToDelete?: string[]
   startupCommandDelivery?: StartupCommandDelivery
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   launchToken?: string
   agent?: TuiAgent
   launchAgent?: TuiAgent

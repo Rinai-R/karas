@@ -1,6 +1,5 @@
 import { useQueuedTabStartupAcknowledgement } from '../mounting/use-queued-tab-startup-acknowledgement'
 import { useVisibleTerminalMeasurement } from '../viewport/use-visible-terminal-measurement'
-import { useRestoredSessionBannerActions } from '../session-restore/use-restored-session-banner-actions'
 import { useTerminalSessionSaveRecovery } from '../errors/use-terminal-session-save-recovery'
 import { useTerminalQuickCommandEditor } from '../quick-commands/use-terminal-quick-command-editor'
 import { useTerminalLinkRoutingPreference } from '../links/use-terminal-link-routing-preference'
@@ -16,19 +15,15 @@ import type { TerminalPaneStoreController } from './use-terminal-pane-store-bind
 export function useTerminalPaneStartupActions(controller: TerminalPaneStoreController) {
   const {
     consumeTabStartupCommand,
-    containerRef,
     isVisible,
-    managerRef,
     onPtyExit,
     openSpacePage,
     quickCommandEditorHostId,
     refreshWorkspaceSpace,
     requestLinkRoutingPreference,
-    sessionRestoredBannerPaneIds,
     setQuickCommandDraft,
     setQuickCommandEditorHostId,
     setQuickCommandEditorOpen,
-    setSessionRestoredBannerPaneIds,
     setSessionStateSaveFailureMessage,
     setShouldMeasureHiddenStartup,
     setTerminalError,
@@ -53,16 +48,6 @@ export function useTerminalPaneStartupActions(controller: TerminalPaneStoreContr
     setTerminalError,
     setTerminalErrorsByPaneId,
     shouldMeasureHiddenStartup
-  })
-  const {
-    clearSessionRestoredBannerForPane,
-    showRestoredSessionBanner,
-    dismissSessionRestoredBanner
-  } = useRestoredSessionBannerActions({
-    setSessionRestoredBannerPaneIds,
-    managerRef,
-    sessionRestoredBannerPaneIds,
-    containerRef
   })
   const { openDiskSpaceAnalyzer } = useTerminalSessionSaveRecovery({
     setSessionStateSaveFailureMessage,
@@ -107,9 +92,6 @@ export function useTerminalPaneStartupActions(controller: TerminalPaneStoreContr
   const { setCacheTimerStartedAt } = useTerminalPaneStoreActions()
 
   return {
-    clearSessionRestoredBannerForPane,
-    showRestoredSessionBanner,
-    dismissSessionRestoredBanner,
     openDiskSpaceAnalyzer,
     quickCommandRepoId,
     quickCommandRepoLabel,

@@ -21,12 +21,11 @@ import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { PtyBindingSourceExpectation } from '../../../persistence/loading-store/store'
 import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AntigravityTerminalAccountNotice,
-  SleepingAgentLaunchConfig,
+  AgentLaunchConfig,
   AgentProviderSessionMetadata
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
@@ -35,7 +34,6 @@ import type {
   AgentSessionSurfaceBinding
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { localProvider } from '../provider/registry'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -66,8 +64,6 @@ export type RuntimePtySpawnState = {
   expectedWslDistro: string | null
   gitBashAvailable?: boolean
   wslHoldReadAnchor: number | undefined
-  /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
-  resumeAdmission: ResumeSpawnAdmission | null
   codexSelectionTarget: CodexAccountSelectionTarget
   antigravityAccountNotice: AntigravityTerminalAccountNotice | undefined
   antigravityLaunchAccountId?: string
@@ -91,10 +87,7 @@ export type RuntimePtySpawnState = {
   requestedAgentTeamsPath: string | undefined
   selectedCodexHomePath: string | null
   codexResumeHomeSelected: boolean
-  agentResumeUnavailable: boolean
   codexResumeArgvDropped: boolean
-  /** The dropped resume owes the user a notice: the pane runs a fresh session. */
-  codexResumeUnavailable: boolean
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
@@ -135,7 +128,7 @@ export type RuntimePtySpawnArgs = {
   command?: string
   launchAgent?: TuiAgent
   trustWorktreeId?: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   /** Options `command` applies, recorded for the process once it commits. */
   appliedSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   launchToken?: string
@@ -149,8 +142,6 @@ export type RuntimePtySpawnArgs = {
   env?: Record<string, string>
   envToDelete?: string[]
   resumeProviderSession?: AgentProviderSessionMetadata
-  /** `saved`: built from a pane's saved facts, which the host refuses for a chat's conversation. */
-  resumeOrigin?: 'saved'
   /** The user's own act (a CLI command, a paired client's create, a launch); without it a stopped WSL distro holds the start. */
   wslUserAct?: true
   connectionId?: string | null
@@ -186,8 +177,6 @@ export type RuntimePtySpawnArgs = {
   onPtySpawnCommitted?: () => void
   /** Right before the provider spawn; a throw refuses the start. */
   onBeforeProviderSpawn?: () => void
-  /** Publish fresh resume outcome before writing its pane binding. */
-  onResumeOutcome?: (ptyId: string, outcome: PaneResumeOutcome) => void
   paneSpawnOperation?: PaneSpawnOperation
   adoptedStablePane?: {
     operation?: PaneSpawnOperation
@@ -232,7 +221,6 @@ export function createRuntimePtySpawnState(
     ownsNewIncarnation: false,
     expectedWslDistro: null,
     wslHoldReadAnchor: undefined,
-    resumeAdmission: null,
     codexSelectionTarget: { runtime: 'host' },
     antigravityAccountNotice: undefined,
     launchCommand: undefined,
@@ -243,9 +231,7 @@ export function createRuntimePtySpawnState(
     requestedAgentTeamsPath: undefined,
     selectedCodexHomePath: null,
     codexResumeHomeSelected: false,
-    agentResumeUnavailable: false,
     codexResumeArgvDropped: false,
-    codexResumeUnavailable: false,
     skipCodexHomeEnv: false,
     stripInheritedOrcaCodexHome: false,
     spawnOptions: { cols: args.cols, rows: args.rows },

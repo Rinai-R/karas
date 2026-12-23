@@ -1,14 +1,11 @@
-import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import { isIndexKey } from '@/store/record-transitions/keyed-record-index-keys'
 import {
   collectLiveMetadata,
-  collectSleepingMetadata,
   getPaneKeyTabId,
   type IndexedAgentEntry,
   type WorkspaceTabAgentMetadataState
 } from './workspace-tab-agent-metadata'
 
-type IndexedPane = { tabId: string; entry: IndexedAgentEntry; live: boolean; order: number }
+type IndexedPane = { tabId: string; entry: IndexedAgentEntry; order: number }
 
 /** Palette-local projection; authoritative rows and their existing change signals own invalidation. */
 export function createWorkspaceTabAgentIndex() {
@@ -16,8 +13,10 @@ export function createWorkspaceTabAgentIndex() {
   let cursor = 0
   let nextOrder = 0
   const liveOrder = new Map<string, number>()
-  const sleepingOrder = new Map<string, number>()
-  const records = new Map<string, readonly unknown[]>()
+  const records = new Map<
+    string,
+    ReturnType<WorkspaceTabAgentMetadataState['agentStatusByPaneKey']['get']>
+  >()
   const panes = new Map<string, IndexedPane>()
   const buckets = new Map<string, Map<string, IndexedPane>>()
   const index = new Map<string, readonly IndexedAgentEntry[]>()
@@ -36,18 +35,6 @@ export function createWorkspaceTabAgentIndex() {
         } else {
           changed.forEach((key) => keys.add(key))
         }
-        const sleeping = readRecordChanges(
-          state.sleepingAgentSessionsByPaneKey,
-          previous!.sleepingAgentSessionsByPaneKey
-        )
-        if (sleeping?.kind === 'full-resync') {
-          full = true
-        } else if (sleeping) {
-          for (const key of sleeping.added) {
-            sleepingOrder.set(key, nextOrder++)
-          }
-          sleeping.keys.forEach((key) => keys.add(key))
-        }
       }
       if (full) {
         records.clear()
@@ -55,14 +42,9 @@ export function createWorkspaceTabAgentIndex() {
         buckets.clear()
         index.clear()
         liveOrder.clear()
-        sleepingOrder.clear()
         nextOrder = 0
         for (const key of statuses.keys()) {
           liveOrder.set(key, nextOrder++)
-          keys.add(key)
-        }
-        for (const key of Object.keys(state.sleepingAgentSessionsByPaneKey)) {
-          sleepingOrder.set(key, nextOrder++)
           keys.add(key)
         }
       }
@@ -73,17 +55,16 @@ export function createWorkspaceTabAgentIndex() {
           dirtyTabs.add(paneTab)
         }
         const live = statuses.get(key)
-        const sleeping = state.sleepingAgentSessionsByPaneKey[key]
         const priorRecords = records.get(key)
-        if (priorRecords && priorRecords[0] === live && priorRecords[1] === sleeping) {
+        if (priorRecords && priorRecords === live) {
           const tabId = panes.get(key)?.tabId
           if (tabId) {
             dirtyTabs.add(tabId)
           }
           continue
         }
-        if (live || sleeping) {
-          records.set(key, [live, sleeping])
+        if (live) {
+          records.set(key, live)
         } else {
           records.delete(key)
         }
@@ -96,32 +77,25 @@ export function createWorkspaceTabAgentIndex() {
         if (!live) {
           liveOrder.delete(key)
         }
-        if (!sleeping) {
-          sleepingOrder.delete(key)
-        }
         if (live && !liveOrder.has(key)) {
           liveOrder.set(key, nextOrder++)
         }
-        if (sleeping && !sleepingOrder.has(key)) {
-          sleepingOrder.set(key, nextOrder++)
-        }
         const liveTabId = live && (live.tabId || paneTab)
-        const record = liveTabId ? live : sleeping
-        const tabId = liveTabId || (sleeping && (sleeping.tabId || paneTab))
+        const record = live
+        const tabId = liveTabId
         if (!record || !tabId) {
           continue
         }
         const pane: IndexedPane = {
           tabId,
-          live: !!liveTabId,
-          order: (liveTabId ? liveOrder : sleepingOrder).get(key)!,
+          order: liveOrder.get(key)!,
           entry: {
             paneKey: key,
             worktreeId: record.worktreeId,
             connectionId: record.connectionId,
             metadata: {
               paneKey: key,
-              ...(liveTabId ? collectLiveMetadata(live!) : collectSleepingMetadata(sleeping!))
+              ...collectLiveMetadata(record)
             }
           }
         }
@@ -142,23 +116,7 @@ export function createWorkspaceTabAgentIndex() {
         }
         index.set(
           tabId,
-          [...bucket.values()]
-            .sort((a, b) => {
-              if (a.live !== b.live) {
-                return a.live ? -1 : 1
-              }
-              if (!a.live) {
-                const aKey = a.entry.paneKey
-                const bKey = b.entry.paneKey
-                const aNumeric = isIndexKey(aKey)
-                const bNumeric = isIndexKey(bKey)
-                if (aNumeric || bNumeric) {
-                  return aNumeric && bNumeric ? Number(aKey) - Number(bKey) : aNumeric ? -1 : 1
-                }
-              }
-              return a.order - b.order
-            })
-            .map((pane) => pane.entry)
+          [...bucket.values()].sort((a, b) => a.order - b.order).map((pane) => pane.entry)
         )
       }
       previous = state

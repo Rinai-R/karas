@@ -22,7 +22,7 @@ export const AGENT_STATUS_OBSERVATION_ORIGINS = [
 ] as const
 export type AgentStatusObservationOrigin = (typeof AGENT_STATUS_OBSERVATION_ORIGINS)[number]
 
-/** transition asserts a state change; snapshot is repaint/replay, never a new-turn proof; identity-only refreshes resume identity with placeholder status fields (providerSessionOnly). */
+/** transition asserts a state change; snapshot is repaint/replay, never a new-turn proof; identity-only refreshes provider identity with placeholder status fields (providerSessionOnly). */
 export type AgentStatusObservationKind = 'transition' | 'snapshot' | 'identity-only'
 
 export type AgentStatusObservation = {

@@ -107,10 +107,7 @@ export function selectOpenTabSearchBrowserPageState(
 
 export type OpenTabSearchAgentState = Pick<
   AppState,
-  | 'agentStatusByPaneKey'
-  | 'paneForegroundAgentByPaneKey'
-  | 'sleepingAgentSessionsByPaneKey'
-  | 'terminalLayoutsByTabId'
+  'agentStatusByPaneKey' | 'paneForegroundAgentByPaneKey' | 'terminalLayoutsByTabId'
 >
 
 export function selectOpenTabSearchEntryState(
@@ -165,7 +162,6 @@ export function selectOpenTabSearchAgentState(state: AppState): OpenTabSearchAge
   return {
     agentStatusByPaneKey: state.agentStatusByPaneKey,
     paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey,
-    sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
     terminalLayoutsByTabId: state.terminalLayoutsByTabId
   }
 }
@@ -218,7 +214,6 @@ export function buildOpenTabSearchEntries(
       tabsByWorktree: state.tabsByWorktree,
       openFiles: state.openFiles,
       agentStatusByPaneKey: agentState.agentStatusByPaneKey,
-      sleepingAgentSessionsByPaneKey: agentState.sleepingAgentSessionsByPaneKey,
       terminalLayoutsByTabId: agentState.terminalLayoutsByTabId,
       paneForegroundAgentByPaneKey: agentState.paneForegroundAgentByPaneKey,
       activeGroupIdByWorktree: state.activeGroupIdByWorktree,

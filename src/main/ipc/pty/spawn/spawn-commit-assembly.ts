@@ -33,7 +33,6 @@ import type { PtySpawnOutcome } from './spawn-outcome'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import { seedHeadlessTerminalFromSpawnResult } from '../pane/terminal-spawn-restore'
 import type { RuntimePtySpawnArgs } from '../runtime/spawn-state'
-import { reportRuntimeResumeOutcome } from '../runtime/spawn-commit-response'
 import { savePtySpawnPaneBinding, type PtySpawnPaneBinding } from './spawn-commit-binding'
 import { publishCommittedPtySpawn, type PtySpawnPaneKeyAliases } from './spawn-commit-publication'
 
@@ -55,7 +54,6 @@ export type PtySpawnCommitState = {
     | 'tabId'
     | 'launchAgent'
     | 'resumeProviderSession'
-    | 'onResumeOutcome'
     | 'telemetry'
   >
   result: PtySpawnResult
@@ -69,7 +67,6 @@ export type PtySpawnCommitState = {
   provisionalPtySize: PtySpawnSizeSeed | undefined
   isDaemonHostSpawn: boolean
   codexResumeHomeSelected: boolean
-  codexResumeUnavailable?: boolean
   selectedCodexHomePath: string | null
   codexSelectionTarget: CodexAccountSelectionTarget
   codexHomeLaunchStartedAt: Date | undefined
@@ -140,12 +137,6 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       providerReattachLaunchIdentity
     )
   }
-  reportRuntimeResumeOutcome({
-    args: state.args,
-    result,
-    codexResumeUnavailable: state.codexResumeUnavailable,
-    codexResumeArgvDropped: input.resumeArgvDropped
-  })
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.

@@ -211,12 +211,6 @@ export const WORKSPACE_SESSION_FIELD_DISPOSITION = {
     onTransfer: 'copiedByOwnerKey',
     onWorkspaceRemoval: 'ownerKey'
   },
-  // Owner scans prune by worktreeId, but cross-profile source removal has no scan and leaves residue.
-  sleepingAgentSessionsByPaneKey: {
-    onRepoRemoval: 'notRepoScoped',
-    onTransfer: 'notTransferred',
-    onWorkspaceRemoval: 'ownerRow'
-  },
   terminalPtyIncarnationsByPaneKey: {
     onRepoRemoval: 'prunedByBespokeRule',
     onTransfer: 'copiedByBespokeRule',

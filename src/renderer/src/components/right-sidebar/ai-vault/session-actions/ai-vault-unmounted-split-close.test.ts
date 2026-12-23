@@ -167,7 +167,6 @@ function registerWatcher(
 type HarnessState = {
   agentStatusByPaneKey: Map<string, Record<string, unknown>>
   agentConversationsByPaneKey: Record<string, unknown>
-  sleepingAgentSessionsByPaneKey: Record<string, unknown>
   tabsByWorktree: Record<string, { id: string; ptyId: string | null }[]>
   unifiedTabsByWorktree: Record<string, unknown[]>
   ptyIdsByTabId: Record<string, string[]>
@@ -207,7 +206,6 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
   let current: HarnessState = {
     agentStatusByPaneKey: new Map(),
     agentConversationsByPaneKey: {},
-    sleepingAgentSessionsByPaneKey: {},
     tabsByWorktree: {},
     unifiedTabsByWorktree: {},
     ptyIdsByTabId: {},

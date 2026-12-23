@@ -5,10 +5,9 @@ import { SessionTabListPerson } from './session-tab-list-person-params'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
 import { TAB_ACTIVATION_INTENTS } from '../../workspace-layout/tab-groups/tab-activation-intent'
 import { OptionalBoolean } from '../rpc-param-primitives'
-import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
+import { agentLaunchConfigSchema } from '../../agent-launch/startup/agent-launch-config'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
-import { SessionTabResumeHint } from './session-tab-resume-hint-params'
 import { LEGACY_MAX_QUICK_COMMAND_AGENT_PROMPT_LENGTH } from '../../terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   ResumeProviderSessionParam,
@@ -51,10 +50,7 @@ export const ActivateTab = lazyZodSchema(() =>
 export const BotLinkActivateTab = lazyZodSchema(() =>
   ActivateTab.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
-    person: SessionTabListPerson.optional(),
-    // Sent ungated: older hosts' non-strict schema strips it.
-    // A malformed hint is dropped, never the open.
-    resumeHint: SessionTabResumeHint.optional().catch(undefined)
+    person: SessionTabListPerson.optional()
   })
 )
 
@@ -157,7 +153,7 @@ export const CreateTerminalTab = lazyZodSchema(() =>
     env: z.record(z.string(), z.string()).optional(),
     envToDelete: z.array(z.string().min(1).max(256)).max(32).optional(),
     startupCommandDelivery: z.enum(['fast', 'shell-ready']).optional(),
-    launchConfig: sleepingAgentLaunchConfigSchema,
+    launchConfig: agentLaunchConfigSchema,
     launchToken: z.string().min(1).max(128).optional(),
     // Record the resumed conversation before hook reports; drop malformed hints, never the create (#10923).
     resumeProviderSession: ResumeProviderSessionParam.optional().catch(undefined),

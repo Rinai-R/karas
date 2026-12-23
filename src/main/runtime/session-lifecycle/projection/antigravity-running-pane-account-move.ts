@@ -321,18 +321,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     if (row?.structuredHost) {
       return null
     }
-    const rec = this.getWorkspaceSessionForWorktree(pty.worktreeId)
-      ?.sleepingAgentSessionsByPaneKey?.[recorded]
-    const session =
-      normalizeAgentProviderSession(row?.providerSession) ??
-      normalizeAgentProviderSession(
-        rec?.agent === 'antigravity' ? rec.providerSession : undefined
-      ) ??
-      null
-    return row ||
-      session ||
-      pty.launchAgent === 'antigravity' ||
-      pty.foregroundAgent === 'antigravity'
+    const session = normalizeAgentProviderSession(row?.providerSession) ?? null
+    return row || pty.launchAgent === 'antigravity' || pty.foregroundAgent === 'antigravity'
       ? { pty, session }
       : null
   }

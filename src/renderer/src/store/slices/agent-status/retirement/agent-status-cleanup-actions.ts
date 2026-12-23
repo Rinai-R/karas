@@ -171,7 +171,7 @@ export function createAgentStatusCleanupActions(
         const worktreeIdsOnConnection = collectWorktreeIdsForConnection(s, connectionId)
         let next: typeof s.agentStatusByPaneKey | null = null
         for (const [paneKey, existing] of Array.from(s.agentStatusByPaneKey.entries())) {
-          if (existing.paneSleep || existing.updatedAt > clearedAt) {
+          if (existing.updatedAt > clearedAt) {
             continue
           }
           const belongsToConnection =

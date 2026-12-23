@@ -73,7 +73,7 @@ export function sanitizeHydratedEntry(
   if (record.paneKey !== paneKey) {
     return null
   }
-  // Structured rows come from the journal projection, never this cache.
+  // Structured rows come from the journal.
   if (record.structuredHost !== undefined) {
     return null
   }
@@ -157,10 +157,6 @@ export function sanitizeHydratedEntry(
   const hostTurn = readHostTurnRecord(record.hostTurn)
   return {
     paneKey,
-    // A sleep also settles a conversation that had no turn yet (a session boundary).
-    ...(payload.state === 'done' && !providerSessionOnly
-      ? { paneSleep: readPaneSleep(record.paneSleep) }
-      : {}),
     agentPresence: withoutUncheckablePresenceProcess(
       readAgentProcessPresence(fromSavedAgentPresence(record.agentPresence))
     ),
@@ -273,4 +269,3 @@ export function authorityCommitmentsMatch(
     left.worktreeId === right.worktreeId
   )
 }
-import { readPaneSleep } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'

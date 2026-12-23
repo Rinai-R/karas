@@ -65,7 +65,6 @@ export type LayoutFrameSlices = Pick<
 
 const NOTHING_CARRIED: CarriedSessionFields = {
   unownedTerminalLayouts: {},
-  unplacedSleepingRecords: {},
   unplacedIncarnations: {},
   unplacedClosedTabs: {}
 }

@@ -1,13 +1,7 @@
-import type { SleepingAgentLaunchConfig } from './resume/sleeping-agent-launch-config'
+import type { AgentLaunchConfig } from '../../agent-launch/startup/agent-launch-config'
 import { readAgentEffortLevel } from '../../agent-launch/choices/agent-effort-level'
 import { readClaudePermissionMode } from './resume/provider-session-live-settings'
 import type { AgentHookSource } from '../../agent-hook-listener/transport/agent-hook-relay'
-import type {
-  AgentStatusCacheIdentity,
-  RefusedPaneResume
-} from '../../agent-status/contracts/agent-status-ipc-payload'
-import type { AgentStatusState } from '../../agent-status/contracts/agent-status-types'
-import type { AgentMainAgentStatus } from '../../agent-status/lifecycle/main-agent-status'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
 export const RESUMABLE_TUI_AGENTS = [
@@ -56,52 +50,7 @@ export type AgentProviderSessionMetadata = {
   permissionMode?: string
 }
 
-export type { SleepingAgentLaunchConfig } from './resume/sleeping-agent-launch-config'
-
-export type SleepingAgentSessionRecord = {
-  paneKey: string
-  tabId?: string
-  worktreeId: string
-  agent: ResumableTuiAgent
-  providerSession: AgentProviderSessionMetadata
-  prompt: string
-  state: AgentStatusState
-  capturedAt: number
-  updatedAt: number
-  terminalTitle?: string
-  lastAssistantMessage?: string
-  interrupted?: boolean
-  /** The main agent's own status when captured, copied with `interrupted` by `agentVerdictFields`;
-   *  read the verdict through `agentMainAgentVerdict`. */
-  mainAgent?: AgentMainAgentStatus
-  connectionId?: string | null
-  launchConfig?: SleepingAgentLaunchConfig
-  /** Worktree-sleep/legacy records open fresh tabs on activation. quit/live records belong to restored panes; only their cold-restore path consumes them to avoid duplicating warm sessions (#5232). */
-  origin?: 'worktree-sleep' | 'quit' | 'live'
-  /** Explicit-sleep finished panes resume only when their own tab opens; mobile wake must not mount/respawn every slept tab (#11598). */
-  restoreOnTabOpenOnly?: boolean
-  /** The handle main named this pane by when Agent Sleep stopped it; the pane answers to it again after a restart. */
-  terminalHandle?: string
-}
-
-/** A record of a slept pane (worktree sleep, or a legacy record); 'quit'/'live' resume a running agent. */
-export function isPaneSleepRecord(record: Pick<SleepingAgentSessionRecord, 'origin'>): boolean {
-  return record.origin === undefined || record.origin === 'worktree-sleep'
-}
-
-/** Only host-wake sleep records count: live/quit panes restore themselves, and done or tab-open-only panes wait for their tab. */
-export function hasSleptAgentToWake(
-  records: Record<string, SleepingAgentSessionRecord> | undefined,
-  worktreeId: string
-): boolean {
-  return Object.values(records ?? {}).some(
-    (record) =>
-      record.worktreeId === worktreeId &&
-      isPaneSleepRecord(record) &&
-      record.state !== 'done' &&
-      record.restoreOnTabOpenOnly !== true
-  )
-}
+export type { AgentLaunchConfig } from '../../agent-launch/startup/agent-launch-config'
 
 const RESUMABLE_TUI_AGENT_SET: ReadonlySet<string> = new Set(RESUMABLE_TUI_AGENTS)
 const PROVIDER_SESSION_ID_MAX_LENGTH = 512
@@ -289,15 +238,6 @@ export function extractAgentProviderSession(
   }
 }
 
-// Preserve the existing import path.
-
-/** A host home check for this exact saved continuation, not a terminal writer claim. */
-export type SavedResumeDecision = {
-  agent: string
-  providerSession: AgentProviderSessionMetadata
-  verdict: 'admitted' | 'chat-home' | 'chat-writing' | 'unverifiable'
-}
-
 /** Antigravity terminal opened on its current login because the selected account could not be restored. */
 export type AntigravityTerminalAccountNotice = {
   selectedAccount?: string
@@ -305,35 +245,17 @@ export type AntigravityTerminalAccountNotice = {
   reason: string
 }
 
-/** Effective facts of a terminal launch; a refused shell carries no rejected agent metadata. */
 export type TerminalLaunchResult = {
-  savedResumeDecision?: SavedResumeDecision
-  agentResumeUnavailable?: true
-  agentResumeRefused?: 'chat-home' | 'chat-writing' | 'unverifiable'
-  refusedResume?: RefusedPaneResume
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   launchAgent?: TuiAgent
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
   antigravityAccountNotice?: AntigravityTerminalAccountNotice
 }
 
-/** Runtime-only source shared by copies of one saved startup. Never persisted or sent to a host. */
-export type SavedResumeStartupSource = {
-  cancelled: boolean
-  record?: SleepingAgentSessionRecord
-  expectedStatus?: AgentStatusCacheIdentity
-}
-
 /** Forward only effective launch facts through each existing terminal envelope. */
 export function terminalLaunchFacts(result: TerminalLaunchResult): TerminalLaunchResult {
   return {
-    ...(result.savedResumeDecision ? { savedResumeDecision: result.savedResumeDecision } : {}),
-    ...(result.agentResumeUnavailable
-      ? { agentResumeUnavailable: result.agentResumeUnavailable }
-      : {}),
-    ...(result.agentResumeRefused ? { agentResumeRefused: result.agentResumeRefused } : {}),
-    ...(result.refusedResume ? { refusedResume: result.refusedResume } : {}),
     ...(result.launchConfig ? { launchConfig: result.launchConfig } : {}),
     ...(result.launchAgent ? { launchAgent: result.launchAgent } : {}),
     ...(result.launchToken ? { launchToken: result.launchToken } : {}),

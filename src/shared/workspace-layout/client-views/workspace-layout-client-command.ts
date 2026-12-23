@@ -241,8 +241,6 @@ export function clientLayoutCommand(
     case 'setBrowserTabProfile':
     case 'startPane':
     case 'restartPane':
-    case 'sleep':
-    case 'wake':
     case 'setDefaultTabsApplied':
     case 'applyDefaultTabs':
       return command

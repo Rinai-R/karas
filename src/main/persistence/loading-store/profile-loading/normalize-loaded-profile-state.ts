@@ -48,6 +48,10 @@ import {
 } from './normalize-loaded-state-collections'
 import { normalizeRetiredNameRegistryMap } from '../project-catalog/retired-name-registry-normalization'
 import { hydrateWorktreeMetaAliasProjection } from '../worktree-metadata/worktree-meta-alias-projection'
+import {
+  hasLegacyAgentSessions,
+  type LegacyAgentSessionFields
+} from '../workspace-sessions/workspace-session-required-maps'
 
 export function normalizeLoadedProfileState(
   parsed: PersistedState,
@@ -151,13 +155,22 @@ export function normalizeLoadedProfileState(
     return decoded
   })
 
+  if (
+    hasLegacyAgentSessions(parsed) ||
+    hasLegacyAgentSessions(parsed.settings) ||
+    hasLegacyAgentSessions(parsed.ui)
+  ) {
+    markNeedsSave()
+  }
   const {
+    sleepingAgents: _legacyAgents,
+    sleepingAgentSessionsByPaneKey: _legacyPaneAgents,
     botsNewerAgents: _parsedBotsNewerAgents,
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,
     ...restParsed
-  } = parsed
+  }: PersistedState & LegacyAgentSessionFields = parsed
 
   const state: PersistedState = {
     ...defaults,

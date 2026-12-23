@@ -37,8 +37,7 @@ const WS_OTHER = 'repo-1::/workspace-other'
 const ApplyReply = z.looseObject({
   ok: z.boolean(),
   code: z.string().optional(),
-  frameSeq: z.number().int().optional(),
-  result: z.looseObject({ woken: z.array(z.string()).optional() }).optional()
+  frameSeq: z.number().int().optional()
 })
 
 function streamingMethod(name: string): RpcStreamingMethod {
@@ -268,7 +267,7 @@ describe('layout.remoteClient.v1 server contract', () => {
     expect(views.viewOf(WS, false)).toBeNull()
   })
 
-  it('commits all 9 layout.remoteClient.v1 layout.apply commands with verified state effects and frameSeq', async () => {
+  it('commits all layout.remoteClient.v1 layout.apply commands with verified state effects and frameSeq', async () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const layoutApply = unaryMethod(eraseRpcMethods(LAYOUT_APPLY_METHODS), 'layout.apply')
     const callApply = async (command: Record<string, unknown>) =>
@@ -441,44 +440,6 @@ describe('layout.remoteClient.v1 server contract', () => {
     })
     expect(missingPaneReply.ok).toBe(false)
     expect(missingPaneReply.code).toBe('pane_not_found')
-
-    // 9. wake: seed a sleeping record via sleep, then wake (recordOnly) clears it and returns woken paneKey.
-    const paneKeyA = `${TAB_ID}:${LEAF_A}`
-    assertCommitted(
-      await callApply({
-        type: 'sleep',
-        workspace: WS,
-        tabId: TAB_ID,
-        paneKeys: [paneKeyA],
-        recordOnly: true,
-        records: [
-          {
-            paneKey: paneKeyA,
-            tabId: TAB_ID,
-            worktreeId: WS,
-            agent: 'claude',
-            providerSession: { key: 'session_id', id: 'sess-1' },
-            prompt: 'resume task',
-            state: 'waiting',
-            updatedAt: 1,
-            capturedAt: 1
-          }
-        ]
-      }),
-      false
-    )
-    expect(readWs(WS)?.leaves?.[LEAF_A]?.sleeping).toBeDefined()
-
-    const wakeReply = await callApply({
-      type: 'wake',
-      workspace: WS,
-      tabId: TAB_ID,
-      paneKeys: [paneKeyA],
-      recordOnly: true
-    })
-    assertCommitted(wakeReply, false)
-    expect(wakeReply.result?.woken).toEqual([paneKeyA])
-    expect(readWs(WS)?.leaves?.[LEAF_A]?.sleeping).toBeUndefined()
 
     streamSub.unsubscribe()
   })

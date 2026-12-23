@@ -85,7 +85,6 @@ export function createWorkspaceTerminalHydrationActions(
           canonicalTabIdBySubsumedTabId,
           reconnectPtyIdByRetainedTabId,
           releasedPtyIdsByTabId,
-          sleepingAgentSessionsByPaneKey,
           tabsByWorktree,
           validTabIds
         } = buildWorkspaceTerminalRowPlan(session, validWorktreeIds)
@@ -226,8 +225,6 @@ export function createWorkspaceTerminalHydrationActions(
                 : null
             )
           ),
-          automaticAgentResumeClaimsByTabId: {},
-          sleepingAgentSessionsByPaneKey,
           pendingReconnectWorktreeIds,
           pendingReconnectTabByWorktree,
           pendingReconnectPtyIdByTabId,

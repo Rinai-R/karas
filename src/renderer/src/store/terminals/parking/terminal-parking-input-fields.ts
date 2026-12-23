@@ -18,7 +18,6 @@ export type TerminalParkingInputs = Pick<
   AppState,
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
-  | 'sleepingAgentSessionsByPaneKey'
   | (typeof SEAM_PARKING_TAB_FIELDS)[number]
   | (typeof SEAM_PARKING_WORKSPACE_FIELDS)[number]
 > & {
@@ -37,7 +36,6 @@ export function captureTerminalParkingInputs(state: AppState): TerminalParkingIn
     lastKnownRelayPtyIdByTabId: state.lastKnownRelayPtyIdByTabId,
     runtimePaneTitlesByTabId: state.runtimePaneTitlesByTabId,
     pendingStartupByTabId: state.pendingStartupByTabId,
-    sleepingAgentSessionsByPaneKey: state.sleepingAgentSessionsByPaneKey,
     settings: state.settings
       ? { terminalSshViewParking: state.settings.terminalSshViewParking }
       : null
@@ -59,7 +57,6 @@ export function sameTerminalParkingInputs(
     previous.lastKnownRelayPtyIdByTabId === state.lastKnownRelayPtyIdByTabId &&
     previous.runtimePaneTitlesByTabId === state.runtimePaneTitlesByTabId &&
     previous.pendingStartupByTabId === state.pendingStartupByTabId &&
-    previous.sleepingAgentSessionsByPaneKey === state.sleepingAgentSessionsByPaneKey &&
     previous.settings?.terminalSshViewParking === state.settings?.terminalSshViewParking
   )
 }

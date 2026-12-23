@@ -27,8 +27,7 @@ export function createWorkspaceTabBuildScope(
     worktrees,
     ownershipWorktrees,
     openFiles,
-    agentStatusByPaneKey,
-    sleepingAgentSessionsByPaneKey
+    agentStatusByPaneKey
   }: BuildSearchableWorkspaceTabsOptions,
   context?: WorkspaceTabPaletteBuildContext
 ): WorkspaceTabBuildScope {
@@ -46,8 +45,7 @@ export function createWorkspaceTabBuildScope(
     agentIndex:
       context?.agentIndex ??
       buildAgentMetadataTabIndex({
-        agentStatusByPaneKey,
-        sleepingAgentSessionsByPaneKey
+        agentStatusByPaneKey
       }),
     documentFor:
       context?.document ??

@@ -127,7 +127,6 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     if (startupResumeWorktreeIdsRef.current.has(activeWorktreeId)) {
       return
     }
-    // Do not consume recovery while the host is unanswered or sleeping agents remain stranded for this session.
     if (activeWorktreeHostAuthority === 'unverifiable') {
       return
     }

@@ -10,8 +10,7 @@ export type AgentPaneRestartRefusal =
   | 'saved_layout_differs'
   /** The stop was sent but its exit unconfirmed: the terminal may still end, with no replacement. */
   | 'stop_failed'
-  /** Stopped, but no new terminal took the pane: it is left as a slept pane, so its next view
-   *  starts it afresh and resumes the conversation. */
+  /** No terminal took the stopped pane. Its next start opens a shell. */
   | 'create_failed'
 
 export type AgentPaneRestartResult =

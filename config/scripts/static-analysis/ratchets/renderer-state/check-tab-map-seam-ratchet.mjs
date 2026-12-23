@@ -127,7 +127,6 @@ export const SEAM_FIELDS = new Set([
   'runtimePaneTitlesByTabId',
   'pendingStartupByTabId',
   'pendingReconnectPtyIdByTabId',
-  'sleepingAgentSessionsByPaneKey',
   'layoutByWorktree',
   'groupsByWorktree',
   'activeGroupIdByWorktree'
