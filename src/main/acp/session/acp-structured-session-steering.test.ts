@@ -200,6 +200,30 @@ describe('ACP orchestration mail steering', () => {
     expect(turn).not.toHaveProperty('steered')
   })
 
+  it('records Stop during retry backoff as cancellation without an error row', async () => {
+    const chat = await openChat(STEERING)
+    const retry = { sessionId: SESSION, attempt: 1 }
+    chat.agent.notify('_omp/retry/start', {
+      ...retry,
+      maxAttempts: 3,
+      delayMs: 1000,
+      errorMessage: '502 EOF'
+    })
+    const stopped = chat.rig.stop()
+    await chat.request(CANCEL)
+    chat.agent.notify('_omp/retry/end', { ...retry, success: false, finalError: 'Retry cancelled' })
+    chat.agent.reply(chat.first, { stopReason: 'cancelled' })
+    expect(await stopped).toMatchObject({ ok: true })
+    expect((await chat.endedTurns(1))[0]).toMatchObject({ outcome: 'cancellation' })
+    const history = await chat.rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
+    const statuses =
+      history.ok && history.page.items.flatMap(({ body }) => (body.kind === 'status' ? [body] : []))
+    expect(statuses).toContainEqual(
+      expect.objectContaining({ failure: expect.objectContaining({ kind: 'providerRetrying' }) })
+    )
+    expect(statuses).not.toContainEqual(expect.objectContaining({ tone: 'error' }))
+  })
+
   it("keeps a steering extension's Stop after an injected Steer a plain stop", async () => {
     const chat = await openChat(STEERING)
     await chat.mail()

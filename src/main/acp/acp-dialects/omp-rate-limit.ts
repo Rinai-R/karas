@@ -32,7 +32,13 @@ const ompRetryStartSchema = lazyZodSchema(() =>
   })
 )
 const ompRetryEndSchema = lazyZodSchema(() =>
-  z.object({ sessionId: z.string(), success: z.boolean(), finalError: z.string().optional() })
+  z.object({
+    sessionId: z.string(),
+    // Transport retries can be exhausted before OMP schedules its first retry.
+    attempt: z.number().int().nonnegative(),
+    success: z.boolean(),
+    finalError: z.string().optional()
+  })
 )
 
 type OmpFailure = Pick<
@@ -106,7 +112,8 @@ export function ompFailureNotification(
     if (!end) {
       return undefined
     }
-    if (end.success) {
+    // Stop during backoff emits this end before the prompt settles as cancelled.
+    if (end.success || end.finalError === 'Retry cancelled') {
       return { disposition: 'map', retry: null }
     }
     const text = end.finalError?.trim() || 'OMP exhausted its retries.'

@@ -97,6 +97,60 @@ it.each(['success', 'content'])('revises one live retry until %s', (end) => {
   expect(result.turnEnd).toMatchObject({ outcome: 'success' })
 })
 
+it.each([{}, { attempt: '2' }, { attempt: -1 }, { attempt: 1.5 }])(
+  'ignores malformed retry ends %j until the assistant responds',
+  (fields) => {
+    const lane = new AcpTimelineTranslator({ sessionId: 'omp-session', dialect: OMP_ACP_DIALECT })
+    lane.openPrompt('prompt', AT)
+    const start = startRetry(2)
+    lane.notification(start.method, start.params, AT + 1)
+    for (const success of [true, false]) {
+      expect
+        .soft(
+          lane.notification(
+            '_omp/retry/end',
+            {
+              sessionId: 'omp-session',
+              ...fields,
+              success,
+              ...(!success ? { finalError: '502 EOF' } : {})
+            },
+            AT + 2
+          )
+        )
+        .toEqual([])
+    }
+    const reply = lane.notification(
+      'session/update',
+      {
+        sessionId: 'omp-session',
+        update: {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: 'Recovered' }
+        }
+      },
+      AT + 3
+    )
+    expect(reply).toContainEqual({ type: 'activity', text: null })
+    expect(lane.promptResult('prompt', { stopReason: 'end_turn' }, AT + 4)).toContainEqual(
+      expect.objectContaining({ type: 'turn.end', outcome: 'success' })
+    )
+  }
+)
+
+it('retains transport exhaustion at attempt zero without a retry start', () => {
+  const result = translateOmpTurn({
+    updates: [
+      {
+        method: '_omp/retry/end',
+        params: { sessionId: 'omp-session', attempt: 0, success: false, finalError: '502 EOF' }
+      }
+    ]
+  })
+  expect(result.statusRows).toEqual([expect.objectContaining({ tone: 'error', text: '502 EOF' })])
+  expect(result.turnEnd).toMatchObject({ outcome: 'failure' })
+})
+
 it.each(['502 EOF', 'Request timed out', undefined])(
   'reports exhausted retries for %s',
   (finalError) => {
