@@ -136,7 +136,7 @@ export function MobileSharedAgentChat() {
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <MobileSharedAgentNavBar
-        name={params.title || t('bots.chats.untitled', 'New chat')}
+        name={params.title || t('bots.chats.kindSide', 'Side chat')}
         avatar={mobileBotAvatarSource(bot ?? { id: view.botId, name, avatar: null })}
         subtitle={t('bots.shared.chatOf', '{{name}} · Shared by {{owner}}', {
           name,

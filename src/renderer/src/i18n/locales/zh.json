@@ -30834,7 +30834,6 @@
       "pairedServerAccess": "允许 {{server}} 上的智能体向这里的 bots 发送消息？"
     },
     "chats": {
-      "untitled": "新聊天",
       "home": "主聊天",
       "replying": "正在回复…",
       "replyingState": "正在回复",
@@ -32110,7 +32109,7 @@
       "webhooksNotReaching": "Karas Cloud 无法连接到 {{name}}，因此暂时无法创建 Webhook",
       "discord": "Discord 通过 Karas Cloud 连接。请登录 Karas 以继续。"
     },
-    "newChatWithAgent": "与 {{name}} 的新聊天 · {{agent}}",
+    "newChatWithAgent": "与 {{name}} 的支线聊天 · {{agent}}",
     "webhooks": {
       "hookCount": "{{count}} 个 Webhook",
       "hookCount_one": "{{count}} 个 Webhook",
@@ -34242,7 +34241,6 @@
   },
   "sidebarPanels": {
     "title": "侧边面板",
-    "chat": "新对话",
     "search": "搜索与命令",
     "projects": "项目区",
     "showProjects": "显示项目区",

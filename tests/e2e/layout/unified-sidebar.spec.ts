@@ -228,6 +228,11 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
   }
   await ensureTerminalVisible(page)
   await expect(page.locator('.xterm:visible').first()).toBeVisible()
+  const checkNavigation = async () => {
+    await expect(nav.getByRole('button').first()).toHaveAccessibleName('Search and commands')
+    await expect(nav.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(0)
+  }
+  await checkNavigation()
   await checkGlass('pty')
   await bot.click()
   await expect(page.locator('[data-native-chat-root]:visible').first()).toBeVisible()
@@ -248,6 +253,7 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
   await resizeWindow(1200, 740)
   await resizeWindow(1291, 874)
   await resizeWindow(1440, 900)
+  await checkNavigation()
   await capture('bot')
   await checkGlass('bot')
   if (process.platform === 'darwin') {

@@ -16,21 +16,27 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
 import { useNativeChatVisualOwner } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
 import { NativeChatToolFlowOutput } from '../flow/NativeChatToolFlowOutput'
+import {
+  executionOutput,
+  type CodeExecution
+} from '../../../../../../shared/native-chat/tools/native-chat-code-execution'
 
 /** Read full output from its owning host on request; keep expansion state independent of live revisions. */
 export function NativeChatToolOutput({
   body,
   embedded = false,
+  execution,
   filePath,
   startLine = 1,
   showLineNumbers = false
 }: {
   body: NativeChatToolResultBlock
   embedded?: boolean
+  execution?: CodeExecution
   filePath?: string | null
   startLine?: number
   showLineNumbers?: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const [expanded, setExpanded] = useState(false)
@@ -84,11 +90,16 @@ export function NativeChatToolOutput({
     }
   }
 
+  const raw = full?.head ?? body.output
+  const text = execution ? executionOutput(execution, raw) : raw
+  if (execution && !text && !body.fullOutputItemId && !body.isError) {
+    return null
+  }
   if (embedded) {
     const embeddedClipped = !full && body.fullOutputItemId !== undefined
     return (
       <NativeChatToolFlowOutput
-        text={full ? full.head : body.output}
+        text={text}
         isError={body.isError === true}
         filePath={filePath}
         startLine={startLine}

@@ -30278,7 +30278,7 @@
       "mentionOwnChats": "Vos autres chats",
       "mentionLabelChat": "Bot mentionné : {{name}}, chat"
     },
-    "newChatWithAgent": "Nouveau chat avec {{name}} · {{agent}}",
+    "newChatWithAgent": "Chat annexe avec {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "Passer {{name}} à {{agent}} ?",
       "description": "Le Home Chat de {{name}} repart de zéro avec {{agent}}. La conversation actuelle reste dans l’historique.",
@@ -31642,7 +31642,6 @@
       "fromClosedChatInline": "d’un chat fermé",
       "newTag": "Nouveau",
       "olderStep": "Afficher 8 de plus · {{count}} plus anciens",
-      "untitled": "Nouveau chat",
       "unread": "Non lu",
       "fold": "Replier {{name}}",
       "unfold": "Déplier {{name}}",

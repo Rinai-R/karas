@@ -6717,7 +6717,6 @@
       "description": "{{name}} keeps its soul and memory, but not this conversation."
     },
     "sideChatsWith": "Side chats with {{name}}",
-    "newAgentChat": "New {{agent}} Chat",
     "upNext": {
       "title": "Suggestions",
       "looked": "Looked {{time}}",
@@ -7408,7 +7407,6 @@
       "automationTerminal": "Automation run · terminal",
       "untitledWorker": "Worker",
       "home": "Home Chat",
-      "untitled": "New chat",
       "fold": "Fold {{name}}",
       "unfold": "Unfold {{name}}",
       "unread": "Unread",
@@ -9121,7 +9119,6 @@
       "removedTitleUnnamed": "You no longer have access to this bot",
       "removedBody": "{{owner}} stopped sharing it with you.",
       "backToBots": "Back to bots",
-      "newChat": "New chat",
       "yourChats": "Your chats",
       "backLabel": "Bots",
       "reconnecting": "Reconnecting to {{owner}}’s computer…"

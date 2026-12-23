@@ -7606,7 +7606,6 @@
       "sheetLabel": "홈 채팅"
     },
     "sideChatsWith": "{{name}}과(와) 사이드 채팅",
-    "newAgentChat": "새 {{agent}} 채팅",
     "upNext": {
       "title": "제안",
       "looked": "{{time}}에 둘러봄",
@@ -9088,7 +9087,6 @@
       "automationTerminal": "자동화 실행 · 터미널",
       "untitledWorker": "워커",
       "home": "홈 채팅",
-      "untitled": "새 채팅",
       "fold": "{{name}} 접기",
       "unfold": "{{name}} 펼치기",
       "unread": "읽지 않음",
@@ -9576,7 +9574,6 @@
       "removedTitleUnnamed": "더 이상 이 봇에 액세스할 수 없습니다",
       "removedBody": "{{owner}}님이 공유를 중지했습니다.",
       "backToBots": "봇 목록으로 돌아가기",
-      "newChat": "새 채팅",
       "yourChats": "내 채팅",
       "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"

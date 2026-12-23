@@ -7126,7 +7126,6 @@
       "sheetLabel": "ホームチャット"
     },
     "sideChatsWith": "{{name}} とのサイドチャット",
-    "newAgentChat": "新規 {{agent}} チャット",
     "upNext": {
       "title": "提案",
       "looked": "{{time}} に見回り済み",
@@ -8570,7 +8569,6 @@
       "automationTerminal": "オートメーションの実行 · ターミナル",
       "untitledWorker": "ワーカー",
       "home": "ホームチャット",
-      "untitled": "新規チャット",
       "fold": "{{name}} を折りたたむ",
       "unfold": "{{name}} を展開",
       "unread": "未読",
@@ -9570,7 +9568,6 @@
       "removedTitleUnnamed": "このボットへのアクセス権がなくなりました",
       "removedBody": "{{owner}} さんが共有を停止しました。",
       "backToBots": "ボット一覧に戻る",
-      "newChat": "新しいチャット",
       "yourChats": "自分のチャット",
       "backLabel": "ボット",
       "reconnecting": "{{owner}} さんのコンピューターに再接続中…"

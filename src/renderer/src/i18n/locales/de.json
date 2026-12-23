@@ -29573,7 +29573,7 @@
       "mentionOwnChats": "Deine anderen Chats",
       "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
-    "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
+    "newChatWithAgent": "Nebenchat mit {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "{{name}} zu {{agent}} wechseln?",
       "description": "Der Home-Chat von {{name}} beginnt neu mit {{agent}}. Die aktuelle Unterhaltung bleibt im Verlauf.",
@@ -31047,7 +31047,6 @@
       "fromClosedChatInline": "aus geschlossenem Chat",
       "newTag": "Neu",
       "olderStep": "8 weitere anzeigen · {{count}} ältere",
-      "untitled": "Neuer Chat",
       "unread": "Ungelesen",
       "fold": "{{name}} einklappen",
       "unfold": "{{name}} ausklappen",

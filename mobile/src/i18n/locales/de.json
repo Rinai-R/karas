@@ -7130,7 +7130,6 @@
       "sheetLabel": "Home-Chat"
     },
     "sideChatsWith": "Neben-Chats mit {{name}}",
-    "newAgentChat": "Neuer {{agent}}-Chat",
     "upNext": {
       "title": "Vorschläge",
       "looked": "Zuletzt umgesehen: {{time}}",
@@ -8574,7 +8573,6 @@
       "automationTerminal": "Automatisierungslauf · Terminal",
       "untitledWorker": "Worker",
       "home": "Home-Chat",
-      "untitled": "Neuer Chat",
       "fold": "{{name}} einklappen",
       "unfold": "{{name}} ausklappen",
       "unread": "Ungelesen",
@@ -9574,7 +9572,6 @@
       "removedTitleUnnamed": "Du hast keinen Zugriff mehr auf diesen Bot",
       "removedBody": "{{owner}} teilt ihn nicht mehr mit dir.",
       "backToBots": "Zurück zu den Bots",
-      "newChat": "Neuer Chat",
       "yourChats": "Deine Chats",
       "backLabel": "Bots",
       "reconnecting": "Verbindung zum Computer von {{owner}} wird wiederhergestellt…"

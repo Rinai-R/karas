@@ -28,6 +28,7 @@ import {
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
+import { NativeChatExecutionDetail } from './NativeChatExecutionDetail'
 import { NativeChatToolFlowCard } from '../flow/NativeChatToolFlowCard'
 import {
   drawsNativeChatToolFlowCards,
@@ -219,13 +220,17 @@ export function NativeChatToolLine({
       </button>
       {hasDetail ? (
         <NativeChatExpandable open={expanded}>
-          <ToolLineDetail
-            block={block}
-            body={body}
-            fullCommand={fullCommand}
-            commandLanguage={label?.commandLanguage ?? null}
-            results={results}
-          />
+          {label?.execution ? (
+            <NativeChatExecutionDetail execution={label.execution} body={body} />
+          ) : (
+            <ToolLineDetail
+              block={block}
+              body={body}
+              fullCommand={fullCommand}
+              commandLanguage={label?.commandLanguage ?? null}
+              results={results}
+            />
+          )}
         </NativeChatExpandable>
       ) : null}
     </div>

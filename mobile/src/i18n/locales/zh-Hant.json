@@ -7246,7 +7246,6 @@
       "sheetLabel": "主聊天"
     },
     "sideChatsWith": "與 {{name}} 的旁聊",
-    "newAgentChat": "新的 {{agent}} 聊天",
     "upNext": {
       "title": "建議",
       "looked": "檢視於 {{time}}",
@@ -8869,7 +8868,6 @@
       "automationTerminal": "自動化執行 · 終端機",
       "untitledWorker": "工作者",
       "home": "主聊天",
-      "untitled": "新聊天",
       "fold": "收合 {{name}}",
       "unfold": "展開 {{name}}",
       "unread": "未讀",
@@ -9690,7 +9688,6 @@
       "removedTitleUnnamed": "你已無法存取此機器人",
       "removedBody": "{{owner}} 已停止與你分享。",
       "backToBots": "返回機器人",
-      "newChat": "新聊天",
       "yourChats": "你的聊天",
       "backLabel": "機器人",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"

@@ -228,7 +228,7 @@ const NeedItem = memo(function NeedItem({
         <SessionNeedRow
           bot={bot}
           needKey={need.key}
-          title={need.title || t('bots.chats.untitled', 'New chat')}
+          title={need.title || t('bots.chats.kindSide', 'Side chat')}
           sessionId={need.sessionId}
           onOpen={() => openBotSession(bot, need.sessionId)}
           onApproval={onApproval}

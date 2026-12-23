@@ -7717,7 +7717,6 @@
       "sheetLabel": "Ana sohbet"
     },
     "sideChatsWith": "{{name}} ile yan sohbetler",
-    "newAgentChat": "Yeni {{agent}} sohbeti",
     "lookAround": {
       "looking": "Bakılıyor…",
       "save": "Kaydet",
@@ -9016,7 +9015,6 @@
       "automationTerminal": "Otomasyon çalıştırması · terminal",
       "untitledWorker": "Alt ajan",
       "home": "Ana sohbet",
-      "untitled": "Yeni sohbet",
       "fold": "{{name}} bölümünü daralt",
       "unfold": "{{name}} bölümünü genişlet",
       "unread": "Okunmadı",
@@ -9557,7 +9555,6 @@
       "removedTitleUnnamed": "Bu bota artık erişiminiz yok",
       "removedBody": "{{owner}} artık sizinle paylaşmıyor.",
       "backToBots": "Botlara dön",
-      "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
       "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"

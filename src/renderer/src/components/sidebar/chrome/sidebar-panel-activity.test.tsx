@@ -13,6 +13,18 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
+it('starts navigation with search and leaves chat creation to the workspace', () => {
+  render(
+    <TooltipProvider>
+      <SidebarNav />
+    </TooltipProvider>
+  )
+  expect(screen.getAllByRole('button')[0]).toBe(
+    screen.getByRole('button', { name: 'Search and commands' })
+  )
+  expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull()
+})
+
 it('ignores a retired activity shortcut even in a legacy profile', async () => {
   const settings = {
     ...getDefaultSettings('/home/test'),

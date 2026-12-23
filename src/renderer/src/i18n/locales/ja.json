@@ -29787,7 +29787,7 @@
       "mentionOwnChats": "自分のほかのチャット",
       "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
-    "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
+    "newChatWithAgent": "{{name}} とのサイドチャット · {{agent}}",
     "agentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "description": "{{name}} のホームチャットは {{agent}} で新しく始まります。現在の会話は履歴に残ります。",
@@ -31366,7 +31366,6 @@
       "fromClosedChatInline": "閉じたチャットから",
       "newTag": "新規",
       "olderStep": "さらに 8 件を表示 · 以前の {{count}} 件",
-      "untitled": "新しいチャット",
       "unread": "未読",
       "fold": "{{name}} を折りたたむ",
       "unfold": "{{name}} を展開",

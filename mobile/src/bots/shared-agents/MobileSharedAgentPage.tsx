@@ -134,7 +134,7 @@ export function MobileSharedAgentPage() {
           onPress={() => void startChat().catch(() => {})}
         >
           <SquarePen size={18} color={colors.accentBlue} />
-          <Text style={styles.newChatText}>{t('bots.shared.newChat', 'New chat')}</Text>
+          <Text style={styles.newChatText}>{t('bots.chats.kindSide', 'Side chat')}</Text>
         </Pressable>
         {chats.length > 0 ? (
           <View style={styles.chats}>

@@ -31765,7 +31765,6 @@
       "closedOn": "закрыто {{date}}",
       "sayHi": "Поздоровайтесь с {{name}}",
       "home": "Главный чат",
-      "untitled": "Новый чат",
       "unread": "Непрочитанные",
       "fold": "Свернуть {{name}}",
       "unfold": "Развернуть {{name}}",
@@ -32652,7 +32651,7 @@
       "mentionOwnChats": "Ваши другие чаты",
       "mentionLabelChat": "Упомянут бот: {{name}}, чат"
     },
-    "newChatWithAgent": "Новый чат с {{name}} · {{agent}}",
+    "newChatWithAgent": "Побочный чат с {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "Переключить {{name}} на {{agent}}?",
       "description": "Главный чат {{name}} начнётся заново на {{agent}}. Текущий разговор останется в истории.",

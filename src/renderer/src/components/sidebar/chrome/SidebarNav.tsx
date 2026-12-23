@@ -1,10 +1,5 @@
 import React from 'react'
-import { Search, SquarePen } from 'lucide-react'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { captureAgentTabLaunchContext } from '@/lib/agent-session/launch/pane/agent-tab-launch-context'
-import { openAgentSettingsAction } from '../../settings/navigation/open-agent-settings'
-import { toast } from 'sonner'
-import { agentLaunchCheckSettingsMessage } from '@/lib/agent-session/launch/failure/agent-launch-failure'
+import { Search } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -19,11 +14,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { appStoreActions } from '@/store/actions'
-import { useBotForWorkspace } from '../../bots/bot-workspace'
-import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
-import type { Bot } from '../../../../../shared/bot-types'
 import { activateRailDestination } from '../../app-rail/app-rail-destinations'
-import { returnToTerminalView } from '../../app-rail/app-rail-navigation'
 import { setPanelShown, sidebarPanels, type SidebarPanelId } from '../../app-rail/sidebar-panels'
 import { useSidebarPanels } from '../../app-rail/use-sidebar-panels'
 import { SidebarMore, type SidebarMoreHandle } from './SidebarMore'
@@ -34,91 +25,6 @@ const AgentDashboardSidebarEntry = lazyWithRetry(
 
 const row =
   'flex h-[35px] w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] hover:bg-worktree-sidebar-foreground/5'
-
-function NewChatButton({ launch }: { launch: () => void }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <button type="button" className={row} onClick={launch}>
-      <SquarePen className="size-4 shrink-0 opacity-75" strokeWidth={1.65} />
-      {t('sidebarPanels.chat', 'New chat')}
-    </button>
-  )
-}
-
-function BotChatButton({ bot, workspaceId }: { bot: Bot; workspaceId: string }): React.JSX.Element {
-  const { startSideChat } = useBotNewChatLaunch(bot, workspaceId)
-  return (
-    <NewChatButton
-      launch={() => {
-        openTerminalView()
-        startSideChat(bot.agent)
-      }}
-    />
-  )
-}
-
-function loadNewChatCommands() {
-  return Promise.all([
-    import('@/lib/agent-session/launch/shortcuts/agent-tab-shortcuts'),
-    import('@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab')
-  ])
-}
-
-function openTerminalView(): void {
-  returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
-}
-
-function SidebarNewChat(): React.JSX.Element {
-  const workspaceId = useAppStoreKey('activeWorktreeId')
-  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId')
-  const bot = useBotForWorkspace(workspaceId, hostId ?? undefined)
-  if (bot && workspaceId) {
-    return <BotChatButton bot={bot} workspaceId={workspaceId} />
-  }
-  const launch = async (): Promise<void> => {
-    if (!workspaceId) {
-      appStoreActions.openModal('worktree-palette')
-      return
-    }
-    const context = captureAgentTabLaunchContext(workspaceId)
-    const view = useAppStore.getState().activeView
-    try {
-      const [{ resolveDefaultAgentForWorktreeNewTab }, { launchAgentInNewTabWithOutcome }] =
-        await loadNewChatCommands()
-      const agent = await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, workspaceId)
-      const current = useAppStore.getState()
-      if (
-        current.activeView !== view ||
-        current.activeWorktreeId !== workspaceId ||
-        current.activeWorkspaceExecutionHostId !== hostId
-      ) {
-        context.focusIntent.cancel()
-        return
-      }
-      if (!agent) {
-        context.focusIntent.cancel()
-        openAgentSettingsAction(undefined).onClick()
-        return
-      }
-      openTerminalView()
-      launchAgentInNewTabWithOutcome({
-        ...context,
-        requestId: createNonSecureContextUuid(),
-        worktreeId: workspaceId,
-        workspaceExecutionHostId: hostId ?? undefined,
-        agent,
-        requestedSurface: 'chat',
-        launchSource: 'sidebar'
-      })
-    } catch (error) {
-      context.focusIntent.cancel()
-      if (!(error instanceof DOMException && error.name === 'AbortError')) {
-        toast.error(agentLaunchCheckSettingsMessage())
-      }
-    }
-  }
-  return <NewChatButton launch={() => void launch()} />
-}
 
 type SidebarNavProps = {
   projectScoped?: boolean
@@ -217,7 +123,6 @@ const SidebarNav = React.memo(function SidebarNav({
       className="flex shrink-0 flex-col px-4 pt-1 pb-2 text-worktree-sidebar-foreground"
       data-contextual-tour-target="sidebar-navigation"
     >
-      {projectScoped ? null : <SidebarNewChat />}
       <button
         type="button"
         aria-label={search}

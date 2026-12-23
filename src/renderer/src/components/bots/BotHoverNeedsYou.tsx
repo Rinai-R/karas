@@ -35,7 +35,7 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
       return {
         key: need.key,
         icon: question,
-        title: need.title || t('bots.chats.untitled', 'New chat'),
+        title: need.title || t('bots.chats.kindSide', 'Side chat'),
         detail: answer
       }
     case 'session': {

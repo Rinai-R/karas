@@ -1,6 +1,7 @@
 // Pi RPC stub for the chat tool-flow golden. "run tool flow check": four fast tool calls paced like a
 // real agent (each settles 60ms after it starts), then a fifth held open by a confirm dialog so the
 // turn stays live. "send malformed call": one tool call whose path is not a string.
+// "Compare the samples": a Python result echoing the call and a JavaScript result with output only.
 const fs = require('node:fs')
 const path = require('node:path')
 const readline = require('node:readline')
@@ -77,6 +78,29 @@ function runToolFlow() {
   })
 }
 
+function runSamples() {
+  const python = {
+    language: 'py',
+    title: 'Summarize response times',
+    code: 'from statistics import median\n\ntimes = [18, 24, 31]\nprint(f"Median: {median(times)} ms")'
+  }
+  const javascript = {
+    language: 'js',
+    title: 'Count fast responses',
+    code: 'const times = [18, 24, 31]\nconst fast = times.filter(ms => ms < 30)\nconsole.log(`${fast.length} fast responses`)'
+  }
+  const samples = [
+    [python, `[py] ${python.title}\n${python.code}\n[backgrounded as samples-1]`],
+    [javascript, '2 fast responses']
+  ]
+  for (const [args, output] of samples) {
+    const call = { toolCallId: `flow-${args.language}`, toolName: 'eval' }
+    write({ type: 'tool_execution_start', ...call, args })
+    write({ type: 'tool_execution_end', ...call, result: text(output), isError: false })
+  }
+  endTurn('Two of the three responses took less than 30 ms.')
+}
+
 function runMalformedCall() {
   const call = { toolCallId: 'flow-bad-1', toolName: 'edit' }
   write({ type: 'tool_execution_start', ...call, args: { path: { nested: true }, oldText: 1 } })
@@ -108,6 +132,8 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity }).on('line
     write({ type: 'message_start', message: msg('') })
     if (String(req.message ?? '').includes('malformed')) {
       runMalformedCall()
+    } else if (String(req.message ?? '').includes('Compare the samples')) {
+      runSamples()
     } else {
       runToolFlow()
     }

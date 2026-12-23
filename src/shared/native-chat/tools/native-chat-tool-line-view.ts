@@ -33,7 +33,12 @@ export function nativeChatToolLineView(
 ): NativeChatToolLineView {
   const call = isToolCallBlock(block) ? block : undefined
   const label = call ? nativeChatToolLineLabel(call, result) : null
-  const body = call ? result : block.type === 'tool-result' ? block : undefined
+  const inlineOutput = label?.execution?.inlineOutput
+  const body: NativeChatToolResultBlock | undefined = call
+    ? (result ?? (inlineOutput ? { type: 'tool-result', output: inlineOutput } : undefined))
+    : block.type === 'tool-result'
+      ? block
+      : undefined
   // A call the reader stopped was cut short, not failed.
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : null
   const failed = lifecycle === 'failed' || (lifecycle !== 'interrupted' && result?.isError === true)

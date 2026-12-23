@@ -64,7 +64,7 @@ export function BotNewChatMenuItems({
         <div>
           {entries.map(({ agent, unavailable }) => {
             const label = botAgentLabel(agent)
-            const fullLabel = t('bots.newChatWithAgent', 'New chat with {{name}} · {{agent}}', {
+            const fullLabel = t('bots.newChatWithAgent', 'Side chat with {{name}} · {{agent}}', {
               name: bot.name,
               agent: label
             })

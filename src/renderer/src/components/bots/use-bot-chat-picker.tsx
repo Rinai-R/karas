@@ -229,7 +229,7 @@ function mailableChats(
   const unlisted = [...mailable.values()]
     .filter((row) => !listedIds.has(row.id))
     .sort((a, b) => Number(b.home) - Number(a.home) || b.lastActivityAt - a.lastActivityAt)
-  const untitled = t('bots.chats.untitled', 'New chat')
+  const untitled = t('bots.chats.kindSide', 'Side chat')
   return [
     ...listed.map((chat): NativeChatMentionChat => {
       const title = chat.title || untitled
@@ -291,7 +291,7 @@ function chatPick(
   }
   const chat = row.home
     ? t('bots.chats.home', 'Home Chat')
-    : row.title || t('bots.chats.untitled', 'New chat')
+    : row.title || t('bots.chats.kindSide', 'Side chat')
   const values = { name: bot.name, chat }
   if (row.self) {
     return {

@@ -7215,7 +7215,6 @@
       "sheetLabel": "主聊天"
     },
     "sideChatsWith": "与 {{name}} 的支线聊天",
-    "newAgentChat": "新的 {{agent}} 聊天",
     "upNext": {
       "title": "建议",
       "looked": "巡视于 {{time}}",
@@ -9591,7 +9590,6 @@
       "automationTerminal": "自动化运行 · 终端",
       "untitledWorker": "工作者",
       "home": "主聊天",
-      "untitled": "新聊天",
       "fold": "折叠 {{name}}",
       "unfold": "展开 {{name}}",
       "unread": "未读",
@@ -9670,7 +9668,6 @@
       "removedTitleUnnamed": "你不再拥有对此 bot 的访问权限",
       "removedBody": "{{owner}} 已停止与你共享。",
       "backToBots": "返回 bots",
-      "newChat": "新建聊天",
       "yourChats": "你的聊天",
       "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
