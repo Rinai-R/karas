@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botChatInputsKey, type BotChatInputs } from './bot-chat-tree-base'
+import { botChatInputsKey, type BotChatBaseChat, type BotChatInputs } from './bot-chat-tree-base'
+import { overlayBotChats } from './bot-chat-tree-overlay'
 import { makeTestBot } from './bot.test-fixture'
 
 function makeRun(
@@ -55,4 +56,41 @@ it('keys a bot chat base on the runs that have a chat or a pane, and on no other
   )
   // A skipped run that later gets a chat must rebuild the base.
   expect(keyOf([makeRun('run-skip-1', { chatSessionId: 'session-1' })])).not.toBe(keyOf(skipped))
+})
+
+it('leaves only the empty side chat’s default title for the client to localize', () => {
+  const bot = makeTestBot()
+  const side: BotChatBaseChat = {
+    chatId: 'blank',
+    title: 'Codex Chat',
+    paneKey: 'pane',
+    origin: 'side',
+    empty: true,
+    home: false,
+    closed: false,
+    lastActiveAt: 0
+  }
+  const tabTitles = new Map([
+    ['blank', 'Codex Chat'],
+    ['renamed', 'Release notes'],
+    ['started', 'Codex Chat']
+  ])
+  const chats = overlayBotChats(
+    [side, { ...side, chatId: 'renamed' }, { ...side, chatId: 'started', empty: false }],
+    {
+      bot,
+      workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
+      links: [],
+      automationById: new Map(),
+      runs: []
+    },
+    {
+      rowByPaneKey: new Map(),
+      readVerdicts: undefined,
+      tabTitles,
+      tabbed: new Set(tabTitles.keys()),
+      unseen: new Set()
+    }
+  )
+  expect(chats.map((chat) => chat.title)).toEqual(['', 'Release notes', 'Codex Chat'])
 })

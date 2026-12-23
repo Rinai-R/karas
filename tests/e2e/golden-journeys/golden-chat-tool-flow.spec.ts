@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test, type Locator, type Page } from '@stablyai/playwright-test'
+import { expect, test, type Locator, type Page, type TestInfo } from '@stablyai/playwright-test'
 import {
   attachRepoAndOpenTerminal,
   createRestartSession
@@ -12,6 +12,7 @@ import {
   waitForSessionReady
 } from '../desktop/renderer-probes/store'
 import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
+import { dismissSetupScriptPrompts } from '../workspaces/sidebar/sidebar-setup-prompt'
 import { cleanupTestRepository } from '../global-teardown'
 
 const STUB = path.join(
@@ -100,8 +101,14 @@ async function rowExpandedStates(chat: Locator): Promise<(string | null)[]> {
     )
 }
 
-test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold after the reply @golden', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
-{}, testInfo) => {
+const T = { timeout: 30_000 }
+const F = { force: true }
+
+async function withPiChat(
+  testInfo: TestInfo,
+  run: (page: Page, chat: Locator) => Promise<void>,
+  capture = false
+) {
   test.setTimeout(150_000)
   const repoPath = createSeededTestRepo({ publishPath: false })
   const stub = createPiStubBin()
@@ -111,9 +118,19 @@ test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold 
   })
   let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
   try {
-    const launched = await session.launch()
+    const launched = await session.launch({
+      extraArgs: capture ? ['--force-device-scale-factor=2'] : []
+    })
     app = launched.app
     const page = launched.page
+    if (capture) {
+      const win = await app.browserWindow(page)
+      try {
+        await win.evaluate((window) => window.setContentSize(1360, 900))
+      } finally {
+        await win.dispose()
+      }
+    }
     await waitForSessionReady(page)
 
     // Fresh profile defaults: chat surface, recent-2 tool flow, native fonts with nothing bundled or installed.
@@ -146,14 +163,23 @@ test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold 
       })
     }, stub.wrapperPath)
 
-    const T = { timeout: 30_000 }
-    const F = { force: true }
     await page.getByRole('button', { name: 'New tab', exact: true }).last().click(F)
     const piItem = page.getByRole('menuitem', { name: /^Pi(?:\s|$)/i }).first()
     await expect(piItem).toBeVisible(T)
     await piItem.click(F)
     const chat = page.locator('[data-native-chat-root="true"]').last()
     await expect(chat).toBeVisible(T)
+    await run(page, chat)
+  } finally {
+    await session.dispose(app)
+    cleanupTestRepository(repoPath)
+    fs.rmSync(stub.dir, { recursive: true, force: true })
+  }
+}
+
+test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold after the reply @golden', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
+{}, testInfo) => {
+  await withPiChat(testInfo, async (page, chat) => {
     await chat.getByRole('textbox').click(F)
     await page.keyboard.type('run tool flow check')
     await recordToolRowFrames(page)
@@ -239,9 +265,96 @@ test('chat tool flow: fresh defaults, aligned rows, one font, recent calls fold 
     await chat.locator(ROW).last().locator('button').first().click(F)
     await expect(page.getByRole('alert').filter({ hasText: 'couldn’t be shown' })).toHaveCount(0)
     await expect(chat.getByRole('textbox')).toBeVisible()
-  } finally {
-    await session.dispose(app)
-    cleanupTestRepository(repoPath)
-    fs.rmSync(stub.dir, { recursive: true, force: true })
-  }
+  })
+})
+
+async function expectHighlighted(code: Locator) {
+  await expect(code).toBeVisible(T)
+  await expect
+    .poll(
+      () =>
+        code.locator('span[style*="color"]').evaluateAll((tokens) => {
+          const colors = tokens.map((token) => getComputedStyle(token).color)
+          return new Set(colors).size
+        }),
+      T
+    )
+    .toBeGreaterThan(1)
+}
+
+test('chat tool flow: Python and JavaScript execution summaries, highlighted code and distinct output @golden', async (// oxlint-disable-next-line no-empty-pattern -- Owns its app launch through a restart session.
+{}, testInfo) => {
+  const dir = process.env.KARAS_EVAL_SHOTS
+  await withPiChat(
+    testInfo,
+    async (page, chat) => {
+      const sidebar = page.locator('[data-contextual-tour-target="sidebar-navigation"]')
+      await expect(sidebar).toBeVisible(T)
+      await expect(sidebar.getByRole('button', { name: 'New chat', exact: true })).toHaveCount(0)
+      await chat.getByRole('textbox').click(F)
+      await page.keyboard.type('Compare the samples in Python and JavaScript.')
+      await chat.getByRole('button', { name: 'Send', exact: true }).click(F)
+      await expect(chat).toContainText('Two of the three responses took less than 30 ms.', T)
+      const rows = chat.locator(ROW)
+      await expect(rows).toHaveCount(2, T)
+      const samples = [
+        {
+          language: 'Python',
+          title: 'Summarize response times',
+          code: 'from statistics import median\n\ntimes = [18, 24, 31]\nprint(f"Median: {median(times)} ms")',
+          output: '[backgrounded as samples-1]'
+        },
+        {
+          language: 'JavaScript',
+          title: 'Count fast responses',
+          code: 'const times = [18, 24, 31]\nconst fast = times.filter(ms => ms < 30)\nconsole.log(`${fast.length} fast responses`)',
+          output: '2 fast responses'
+        }
+      ]
+      for (const [index, sample] of samples.entries()) {
+        const row = rows.nth(index)
+        const header = row.locator('button[aria-expanded]')
+        await expect(header).toHaveAttribute('aria-expanded', 'false', T)
+        await expect(header).toContainText(sample.language, { useInnerText: true })
+        await expect(header).toContainText(sample.title, { useInnerText: true })
+        await expect(header).not.toContainText(/[{}]|"(?:language|code|title)"|\[py\]|\[js\]/)
+        await header.click(F)
+        const code = row.getByTestId('native-chat-execution-code')
+        const output = row.getByTestId('native-chat-execution-output')
+        await expect(code).toHaveText(sample.code, T)
+        await expectHighlighted(code)
+        await expect(output).toBeVisible(T)
+        await expect(output).toHaveText(sample.output)
+        await expect(row).not.toContainText(/"(?:language|code|title)"\s*:|\[py\]/)
+      }
+      if (!dir) {
+        return
+      }
+      await page.mouse.move(0, 0)
+      await expect(page.locator('[data-workspace-board-moved-hint]')).toBeHidden(T)
+      await dismissSetupScriptPrompts(page)
+      for (const theme of ['dark', 'light'] as const) {
+        await page.evaluate((theme) => window.__store!.getState().updateSettings({ theme }), theme)
+        await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${theme}\\b`))
+        for (const row of await rows.all()) {
+          await expectHighlighted(row.getByTestId('native-chat-execution-code'))
+          await expect(row).toBeInViewport({ ratio: 1 })
+        }
+        const updates = page.getByRole('complementary', { name: 'Agent CLI updates' })
+        if (await updates.isVisible()) {
+          await updates.getByRole('button', { name: 'Close' }).click(F)
+          await expect(updates).toBeHidden(T)
+          await page.mouse.move(0, 0)
+        }
+        const png = await page.screenshot({
+          path: path.join(dir, `${theme}.png`),
+          animations: 'disabled',
+          omitBackground: true,
+          scale: 'device'
+        })
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([2720, 1800])
+      }
+    },
+    Boolean(dir)
+  )
 })

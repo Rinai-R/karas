@@ -6,11 +6,10 @@ import {
 import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 import { beginPatchFirstPath } from './native-chat-begin-patch'
+import { codeExecution, executionSummary } from './native-chat-code-execution'
 import * as textSlice from '../../text/surrogate-safe-text-slice'
+import { boundedPreviewValue } from './bounded-tool-preview'
 
-const MAX_PREVIEW_STRING_INPUT = 160
-const MAX_PREVIEW_COLLECTION_ITEMS = 8
-const MAX_PREVIEW_DEPTH = 2
 const MAX_TOOL_RUN_SUMMARY_PARTS = 3
 // Prefer search term over command when classified rows carry both. directory labels scans/listings but is not an open-file target:
 // mobile would offer a dead file link to that folder.
@@ -35,6 +34,10 @@ export type ToolInputDisplay = {
 }
 
 export function summarizeToolInput(input: unknown): string {
+  const execution = codeExecution(input)
+  if (execution) {
+    return executionSummary(execution)
+  }
   // Strip shell wrappers before clipping because their closing quote proves the match.
   const collapsed = collapsedToolInputPrefix(unwrapLoginShellCommand(formatToolInputPreview(input)))
   return collapsed.length <= MAX_TOOL_PREVIEW_LENGTH
@@ -50,6 +53,15 @@ export function createToolInputDisplay(input: unknown): ToolInputDisplay {
 /** Build display metadata for an input that was already passed through `normalizeToolInput`. */
 export function createNormalizedToolInputDisplay(normalized: unknown): ToolInputDisplay {
   const filePath = normalizedToolFilePath(normalized)
+  const execution = codeExecution(normalized)
+  if (execution) {
+    return {
+      label: executionSummary(execution),
+      filePath: null,
+      hasDetail: !!execution.code,
+      formatDetail: () => truncateToolDetail(execution.code)
+    }
+  }
   const label = describeNormalizedToolInput(normalized, filePath)
   return {
     label,
@@ -262,7 +274,12 @@ export function toolRunSummaryMembers(blocks: readonly NativeChatBlock[]): ToolR
     if (!name) {
       continue
     }
-    members.push({ name, arg: briefToolArg(block.input), mcpIdentity: block.mcpIdentity })
+    const execution =
+      name.toLowerCase() === 'eval' ? codeExecution(normalizeToolInput(block.input), name) : null
+    const arg = execution
+      ? textSlice.sliceAtCodeUnitLimit(executionSummary(execution), 28)
+      : briefToolArg(block.input)
+    members.push({ name, arg, mcpIdentity: block.mcpIdentity })
     if (members.length >= MAX_TOOL_RUN_SUMMARY_PARTS) {
       break
     }
@@ -301,50 +318,4 @@ export function formatToolInputPreview(input: unknown): string {
   } catch {
     return ''
   }
-}
-
-function boundedPreviewValue(value: unknown, depth: number, seen: WeakSet<object>): unknown {
-  if (typeof value === 'function') {
-    return undefined
-  }
-  if (typeof value === 'string') {
-    return textSlice.ellipsizeCodeUnits(value, MAX_PREVIEW_STRING_INPUT)
-  }
-  if (!value || typeof value !== 'object') {
-    return value
-  }
-  if (seen.has(value)) {
-    return '[circular]'
-  }
-  if (depth >= MAX_PREVIEW_DEPTH) {
-    return '[…]'
-  }
-  seen.add(value)
-  if (Array.isArray(value)) {
-    const result = value
-      .slice(0, MAX_PREVIEW_COLLECTION_ITEMS)
-      .map((item) => boundedPreviewValue(item, depth + 1, seen))
-    if (value.length > MAX_PREVIEW_COLLECTION_ITEMS) {
-      result.push('…')
-    }
-    return result
-  }
-  const result: Record<string, unknown> = {}
-  let count = 0
-  for (const key in value) {
-    if (!Object.hasOwn(value, key)) {
-      continue
-    }
-    if (count >= MAX_PREVIEW_COLLECTION_ITEMS) {
-      result['…'] = '…'
-      break
-    }
-    result[textSlice.sliceAtCodeUnitLimit(key, MAX_PREVIEW_STRING_INPUT)] = boundedPreviewValue(
-      Object.getOwnPropertyDescriptor(value, key)?.value,
-      depth + 1,
-      seen
-    )
-    count += 1
-  }
-  return result
 }

@@ -7302,7 +7302,6 @@
       "sheetLabel": "Chat principal"
     },
     "sideChatsWith": "Chats paralelos com {{name}}",
-    "newAgentChat": "Novo chat do {{agent}}",
     "upNext": {
       "title": "Sugestões",
       "looked": "Última verificação: {{time}}",
@@ -8764,7 +8763,6 @@
       "automationTerminal": "Execução de automação · terminal",
       "untitledWorker": "Worker",
       "home": "Chat principal",
-      "untitled": "Novo chat",
       "fold": "Recolher {{name}}",
       "unfold": "Expandir {{name}}",
       "unread": "Não lido",
@@ -9772,7 +9770,6 @@
       "removedTitleUnnamed": "Você não tem mais acesso a este bot",
       "removedBody": "{{owner}} parou de compartilhá-lo com você.",
       "backToBots": "Voltar para bots",
-      "newChat": "Novo chat",
       "yourChats": "Seus chats",
       "backLabel": "Bots",
       "reconnecting": "Reconectando ao computador de {{owner}}…"

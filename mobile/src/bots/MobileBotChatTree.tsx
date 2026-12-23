@@ -123,7 +123,7 @@ function ChatGroup({
   const title =
     chat.origin === 'home'
       ? t('bots.chats.home', 'Home Chat')
-      : chat.title || t('bots.chats.untitled', 'New chat')
+      : chat.title || t('bots.chats.kindSide', 'Side chat')
   const label = useMobileBotChatLabel(chat, title)
   // A terminal run with no workspace has nothing the phone can open.
   const unopenable = chat.run !== undefined && !chat.run.worktreeId

@@ -42,9 +42,12 @@ import {
   structuredToolInputPreview
 } from './native-chat-tool-flow-command-groups'
 import { NativeChatCommandSteps } from './NativeChatCommandSteps'
+import { NativeChatExecutionDetail } from '../lines/NativeChatExecutionDetail'
+import type { CodeExecution } from '../../../../../../shared/native-chat/tools/native-chat-code-execution'
 import { useNativeChatRunningChrome } from './use-native-chat-running-chrome'
 
 type FlowLabel = {
+  execution?: CodeExecution
   verb: string | null
   target: string
   title: string
@@ -78,6 +81,9 @@ function FlowCardBody({
   showLineNumbers: boolean
   readStartLine: number
 }): React.JSX.Element {
+  if (label?.execution) {
+    return <NativeChatExecutionDetail execution={label.execution} body={body} />
+  }
   const diff = isToolCallBlock(block)
     ? diffFromToolCall(block.name, block.input)
     : isToolResultBlock(block)
@@ -194,6 +200,7 @@ export function NativeChatToolFlowCard({
   const inputPreview =
     isCall &&
     category === 'mcpToolCall' &&
+    !label?.execution &&
     !isCommand &&
     results.length === 0 &&
     diffFromToolCall(block.name, block.input) === null
@@ -210,10 +217,11 @@ export function NativeChatToolFlowCard({
     (body !== undefined &&
       (body.output.length > 0 || body.fullOutputItemId !== undefined || body.isError === true))
 
-  const copyText = fullCommand ?? body?.output ?? ''
-  const copyLabel = fullCommand
-    ? t('components.native-chat.toolFlow.copyCommand', 'Copy command')
-    : t('components.native-chat.toolFlow.copyOutput', 'Copy output')
+  const copyText = label?.execution?.code ?? fullCommand ?? body?.output ?? ''
+  const copyLabel =
+    fullCommand || label?.execution
+      ? t('components.native-chat.toolFlow.copyCommand', 'Copy command')
+      : t('components.native-chat.toolFlow.copyOutput', 'Copy output')
   // Visuals follow the held running state, so a call that settles within a few frames never flashes.
   const chrome = useNativeChatRunningChrome(isRunning)
   const showsRunning = chrome.running && !failed

@@ -135,7 +135,7 @@ function BotChatMenuRow({
   const { chat } = row
   const title = chat.home
     ? t('bots.chats.home', 'Home Chat')
-    : chat.title || t('bots.chats.untitled', 'New chat')
+    : chat.title || t('bots.chats.kindSide', 'Side chat')
   const line = chat.lastSaid ?? chat.lastAsked
   return (
     <Pressable

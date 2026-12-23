@@ -30551,7 +30551,6 @@
     },
     "chats": {
       "home": "Home Chat",
-      "untitled": "Yeni sohbet",
       "loading": "Sohbetler yükleniyor…",
       "readFailed": "Bu botun sohbetleri okunamadı.",
       "searchRetry": "Tekrar dene",
@@ -32199,7 +32198,7 @@
       "mentionOwnChats": "Diğer sohbetleriniz",
       "mentionLabelChat": "Bahsedilen bot: {{name}} · Sohbet"
     },
-    "newChatWithAgent": "{{name}} ile yeni sohbet · {{agent}}",
+    "newChatWithAgent": "{{name}} ile yan sohbet · {{agent}}",
     "agentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "description": "{{name}} botunun ana sohbeti {{agent}} ile baştan başlar. Mevcut sohbet geçmişte saklanır.",

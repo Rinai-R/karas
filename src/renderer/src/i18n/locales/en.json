@@ -30382,7 +30382,7 @@
       "mentionOwnChats": "Your other chats",
       "mentionLabelChat": "Mentioned bot: {{name}}, chat"
     },
-    "newChatWithAgent": "New chat with {{name}} · {{agent}}",
+    "newChatWithAgent": "Side chat with {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "Switch {{name}} to {{agent}}?",
       "description": "{{name}}'s Home Chat starts fresh on {{agent}}. The current conversation stays in history.",
@@ -32651,7 +32651,6 @@
       "waiting": "Waiting for you",
       "closedOn": "closed {{date}}",
       "sayHi": "Say hi to {{name}}",
-      "untitled": "New chat",
       "unread": "Unread",
       "fold": "Fold {{name}}",
       "unfold": "Unfold {{name}}",
@@ -34324,7 +34323,6 @@
   },
   "sidebarPanels": {
     "title": "Sidebar panels",
-    "chat": "New chat",
     "search": "Search and commands",
     "projects": "Projects section",
     "showProjects": "Show projects",

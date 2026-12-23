@@ -29628,7 +29628,7 @@
       "mentionOwnChats": "你的其他聊天",
       "mentionLabelChat": "已提及機器人：{{name}}，聊天"
     },
-    "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
+    "newChatWithAgent": "與 {{name}} 的旁支聊天 · {{agent}}",
     "agentSwitch": {
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
       "description": "{{name}} 的 Home Chat 將在 {{agent}} 上重新開始。目前的對話會保留在歷史記錄中。",
@@ -31102,7 +31102,6 @@
       "fromClosedChatInline": "來自已關閉的聊天",
       "newTag": "新",
       "olderStep": "再顯示 8 個 · 還有 {{count}} 個較早的",
-      "untitled": "新聊天",
       "unread": "未讀",
       "fold": "收合 {{name}}",
       "unfold": "展開 {{name}}",

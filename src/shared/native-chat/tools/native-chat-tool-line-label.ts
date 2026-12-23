@@ -4,6 +4,7 @@ import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
+import { codeExecution, executionSummary, type CodeExecution } from './native-chat-code-execution'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
 import {
@@ -13,7 +14,6 @@ import {
 } from './native-chat-tool-input-text'
 import {
   createNormalizedToolInputDisplay,
-  createToolInputDisplay,
   normalizeToolInput,
   summarizeToolInput
 } from './native-chat-tool-summary'
@@ -56,6 +56,7 @@ export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
 export type NativeChatToolRowVerb = keyof typeof NATIVE_CHAT_TOOL_ROW_VERB_COPY
 
 export type NativeChatToolLineLabel = {
+  execution?: CodeExecution
   verb: NativeChatToolRowVerb | null
   target: string
   title: string
@@ -234,7 +235,23 @@ export function nativeChatToolLineLabel(
     }
   }
 
-  const display = createToolInputDisplay(call.input)
+  const input = normalizeToolInput(call.input)
+  const execution = codeExecution(input, call.name, result?.output)
+  if (execution) {
+    const target = executionSummary(execution)
+    return {
+      execution,
+      verb: null,
+      target,
+      title: target,
+      command: false,
+      filePath: null,
+      fullCommand: null,
+      commandDetail: execution.code || null,
+      commandLanguage: execution.language
+    }
+  }
+  const display = createNormalizedToolInputDisplay(input)
   const phase = { running, completed, failed }
   let fullCommand: string | null = null
   let commandDetail: string | null = null

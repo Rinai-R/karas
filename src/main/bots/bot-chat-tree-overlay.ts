@@ -24,10 +24,12 @@ export function overlayBotChats(
   return [
     ...shown.map((chat): BotChatHostFacts => {
       const status = live.rowByPaneKey.get(chat.paneKey)
+      const title = chat.whoseHome ? chat.title : live.tabTitles.get(chat.chatId) || chat.title
       return {
         chatId: chat.chatId,
         ...(chat.whoseHome ? { whoseHome: chat.whoseHome } : {}),
-        title: chat.whoseHome ? chat.title : live.tabTitles.get(chat.chatId) || chat.title,
+        // Leave an empty side chat's provider default to the client's localized label.
+        title: chat.empty && title === chat.title ? '' : title,
         origin: chat.origin,
         ...(chat.originLabel ? { originLabel: chat.originLabel } : {}),
         live: chatLive(status),

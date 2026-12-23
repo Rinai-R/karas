@@ -23,7 +23,7 @@ function BotChatMentionTitle({
   if (!chat) {
     return <>{botChatIdLabel(chatId)}</>
   }
-  return <>{chat.title || t('bots.chats.untitled', 'New chat')}</>
+  return <>{chat.title || t('bots.chats.kindSide', 'Side chat')}</>
 }
 
 /** Renders a sent chat pick's title, read from the bots on the computer the chat's agent runs on. */

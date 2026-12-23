@@ -7458,7 +7458,6 @@
       "sheetLabel": "Главный чат"
     },
     "sideChatsWith": "Побочные чаты с {{name}}",
-    "newAgentChat": "Новый чат {{agent}}",
     "lookAround": {
       "looking": "Осматривается…",
       "save": "Сохранить",
@@ -8788,7 +8787,6 @@
       "automationTerminal": "Запуск автоматизации · терминал",
       "untitledWorker": "Исполнитель",
       "home": "Главный чат",
-      "untitled": "Новый чат",
       "fold": "Свернуть {{name}}",
       "unfold": "Развернуть {{name}}",
       "unread": "Не прочитано",
@@ -9953,7 +9951,6 @@
       "removedTitleUnnamed": "У вас больше нет доступа к этому боту",
       "removedBody": "{{owner}} закрыл для вас доступ к этому боту.",
       "backToBots": "К ботам",
-      "newChat": "Новый чат",
       "yourChats": "Ваши чаты",
       "backLabel": "Боты",
       "reconnecting": "Переподключение к компьютеру {{owner}}…"

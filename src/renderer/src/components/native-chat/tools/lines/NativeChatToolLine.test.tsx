@@ -10,6 +10,32 @@ import { NativeChatToolLine } from './NativeChatToolLine'
 
 afterEach(cleanup)
 
+it.each(['compact', 'expanded'] as const)(
+  'separates eval code from a replayed result in %s mode',
+  (flowMode) => {
+    const code = 'const count = 3\nconsole.log(count)'
+    const { container } = render(
+      <TooltipProvider>
+        <NativeChatToolLine
+          flowMode={flowMode}
+          block={{
+            type: 'tool-call',
+            name: 'eval',
+            input: { language: 'js', title: 'Count items', code }
+          }}
+          result={{ type: 'tool-result', output: `[js] Count items\n${code}\n3` }}
+        />
+      </TooltipProvider>
+    )
+    const header = screen.getByRole('button', { name: /JavaScript.*Count items/ })
+    fireEvent.click(header)
+    expect(screen.getByTestId('native-chat-execution-code').textContent).toBe(code)
+    expect(screen.getByTestId('native-chat-execution-output').textContent).toBe('3')
+    expect(container.textContent).not.toContain('[js]')
+    expect(container.textContent).not.toContain('"language"')
+  }
+)
+
 function commandRow(
   output: string,
   call: Partial<NativeChatToolCallBlock> = {},

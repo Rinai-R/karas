@@ -235,7 +235,7 @@ export function BotChatsTab({
                   key={`${chat.chatId}:${worker.key}`}
                   bot={bot}
                   worker={worker}
-                  chat={chat.title || t('bots.chats.untitled', 'New chat')}
+                  chat={chat.title || t('bots.chats.kindSide', 'Side chat')}
                   showChat
                 />
               ))}

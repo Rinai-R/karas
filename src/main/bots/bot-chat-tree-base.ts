@@ -40,9 +40,6 @@ import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
 
-// As the chat tabs name an unnamed chat; a host string, like the tab titles it stands beside.
-const NEW_CHAT_TITLE = 'New chat'
-
 /** What, besides its records, a bot's chats come from: its links, automations and their runs. */
 export type BotChatInputs = {
   bot: Bot
@@ -200,7 +197,7 @@ function botChatBaseChatOfRow(
       : row.title ||
         origin?.title ||
         // An unnamed chat keeps the name its tab gave it once the tab closes.
-        (root ? defaultAgentChatLabel(root.provider) : NEW_CHAT_TITLE),
+        defaultAgentChatLabel(root?.provider ?? record.provider),
     origin: origin?.origin ?? 'side',
     ...(origin && 'label' in origin && origin.label ? { originLabel: origin.label } : {}),
     lastActiveAt: row.lastActivityAt,

@@ -187,7 +187,7 @@ function chatRows(
   const searchable = read.chats.map((chat) => {
     const title = chat.home
       ? t('bots.chats.home', 'Home Chat')
-      : chat.title || t('bots.chats.untitled', 'New chat')
+      : chat.title || t('bots.chats.kindSide', 'Side chat')
     return { chat, search: `${title}\n${chat.lastSaid ?? chat.lastAsked ?? ''}` }
   })
   const shown = botMentionChatsMatching(searchable, filter).slice(0, MENU_ROWS_PER_GROUP)

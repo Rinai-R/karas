@@ -30272,7 +30272,7 @@
       "mentionOwnChats": "Tus otros chats",
       "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
-    "newChatWithAgent": "Nuevo chat con {{name}} · {{agent}}",
+    "newChatWithAgent": "Chat secundario con {{name}} · {{agent}}",
     "agentSwitch": {
       "title": "¿Cambiar {{name}} a {{agent}}?",
       "description": "El chat principal de {{name}} empieza de cero con {{agent}}. La conversación actual se queda en el historial.",
@@ -31870,7 +31870,6 @@
       "fromClosedChatInline": "de un chat cerrado",
       "newTag": "Nuevo",
       "olderStep": "Mostrar 8 más · {{count}} anteriores",
-      "untitled": "Nuevo chat",
       "unread": "Sin leer",
       "fold": "Contraer {{name}}",
       "unfold": "Expandir {{name}}",

@@ -399,9 +399,7 @@ export function useMobileSessionBot(
           unavailable && agent !== routeBot.bot.agent
             ? t('bots.newAgentChatUnavailable', 'Unavailable')
             : undefined
-        const chatAccessibilityLabel = t('bots.newAgentChat', 'New {{agent}} Chat', {
-          agent: agentName
-        })
+        const chatAccessibilityLabel = `${t('bots.chats.kindSide', 'Side chat')} · ${agentName}`
         return {
           id: agent,
           label: agentName,
