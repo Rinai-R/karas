@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { readProviderRetry } from '../../../shared/agent-session/failures/agent-session-failure'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AcpAgentError } from '../transport/acp-errors'
@@ -21,11 +22,17 @@ const RETRY_AFTER_TRAILER = /\s+retry-after-ms=(\d+(?:\.\d+)?)$/i
 // OMP labels harness errors (disk, tools) "Agent run failed"; only provider failures can be limits.
 const PROVIDER_FAILURE_WORDS = /\bProvider request failed: ([\s\S]+)/
 
-const ompRetryEndSchema = lazyZodSchema(() =>
-  z.looseObject({
-    success: z.literal(false),
-    finalError: z.string().min(1)
+const ompRetryStartSchema = lazyZodSchema(() =>
+  z.object({
+    sessionId: z.string(),
+    attempt: z.number().int().positive(),
+    maxAttempts: z.number().int().positive(),
+    delayMs: z.number().nonnegative(),
+    errorMessage: z.string()
   })
+)
+const ompRetryEndSchema = lazyZodSchema(() =>
+  z.object({ sessionId: z.string(), success: z.boolean(), finalError: z.string().optional() })
 )
 
 type OmpFailure = Pick<
@@ -79,10 +86,39 @@ export function ompFailureNotification(
   params: unknown,
   at: number
 ): AcpDialectNotification | undefined {
+  if (method === '_omp/retry/start') {
+    const start = ompRetryStartSchema.safeParse(params).data
+    if (!start) {
+      return undefined
+    }
+    const { attempt, maxAttempts, delayMs, errorMessage } = start
+    return {
+      disposition: 'map',
+      retry: readProviderRetry({
+        attempt,
+        maxRetries: maxAttempts,
+        cause: `${delayMs / 1000}s · ${errorMessage.trim()}`
+      })
+    }
+  }
   if (method === '_omp/retry/end') {
-    const retryEnd = ompRetryEndSchema.safeParse(params).data
-    const failure = retryEnd ? ompProviderFailure(retryEnd.finalError, at) : undefined
-    return failure ? { disposition: 'map', failure } : undefined
+    const end = ompRetryEndSchema.safeParse(params).data
+    if (!end) {
+      return undefined
+    }
+    if (end.success) {
+      return { disposition: 'map', retry: null }
+    }
+    const text = end.finalError?.trim() || 'OMP exhausted its retries.'
+    return {
+      disposition: 'map',
+      retry: null,
+      failure: ompProviderFailure(text, at) ?? {
+        stopReason: 'error',
+        failureDetail: text,
+        providerFailure: true
+      }
+    }
   }
   const notice = { test: (text: string) => ompReplyChunkFailure(text, at) !== undefined }
   // OMP rejects the prompt after a provider error, so a reply that ends with end_turn is model text.

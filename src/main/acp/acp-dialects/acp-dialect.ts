@@ -162,6 +162,8 @@ export type AcpDialectNotification =
       failureDetail?: string
       /** Replaces the update that reported it. */
       failure?: AcpReportedFailure
+      /** Live retry activity, or null when the provider stops retrying. */
+      retry?: AgentSessionProviderRetry | null
       /** Failure came from an assistant reply chunk; hold until turn end and flush as text if more turn output follows. */
       provisionalFailure?: true
       /** A held provisional failure fails the turn only when the prompt fails; any other end

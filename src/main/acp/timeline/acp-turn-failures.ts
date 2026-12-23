@@ -5,7 +5,8 @@ import {
 import {
   ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND,
   agentSessionFailureFact,
-  providerDiagnostic
+  providerDiagnostic,
+  type AgentSessionProviderRetry
 } from '../../../shared/agent-session/failures/agent-session-failure'
 
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -36,7 +37,7 @@ export class AcpTurnFailures {
     maxEntries: 128
   })
   readonly provisional: AcpProvisionalFailureNotices
-  private retryRun?: { item: string; turn: string | undefined; attempt: number }
+  private retryRun?: { item: string; turn: string | undefined; attempt: number; live: boolean }
   private retryRuns = 0
   private lost?: Error
 
@@ -69,7 +70,23 @@ export class AcpTurnFailures {
     if (provisional.handled) {
       return provisional
     }
-    const events = [...provisional.events, ...this.notification(input.turn, input.extension)]
+    const { turn, extension, update, at, join } = input
+    const retry = extension?.disposition === 'map' ? extension.retry : undefined
+    const events = provisional.events
+    if (turn && retry) {
+      events.push(...this.retryRow(retry, turn, at, join, true))
+    } else if (
+      this.retryRun?.live &&
+      this.retryRun.turn === turn &&
+      (retry === null ||
+        (update &&
+          update.sessionUpdate !== 'user_message_chunk' &&
+          ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate)))
+    ) {
+      this.retryRun = undefined
+      events.push({ type: 'activity', text: null })
+    }
+    events.push(...this.notification(turn, extension))
     const handled =
       input.extension?.disposition === 'map' &&
       input.extension.failure !== undefined &&
@@ -132,17 +149,31 @@ export class AcpTurnFailures {
   ): ProviderTimelineEvent[] | undefined {
     const retry = this.dialect.providerRetry?.(update)
     if (!retry) {
-      if (retry === null || ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate)) {
+      if (
+        !this.retryRun?.live &&
+        (retry === null || ACP_SUBSTANTIVE_UPDATES.includes(update.sessionUpdate))
+      ) {
         this.retryRun = undefined
       }
       return undefined
     }
+    return this.retryRow(retry, turn, at, join, false)
+  }
+
+  private retryRow(
+    retry: AgentSessionProviderRetry,
+    turn: string | undefined,
+    at: number,
+    join: ProviderTimelineJoin,
+    live: boolean
+  ): ProviderTimelineEvent[] {
     if (!this.retryRun || this.retryRun.turn !== turn) {
       // History gives each turn a fresh translator, often at one time, so the turn keeps keys apart.
       this.retryRuns += 1
       this.retryRun = {
         item: `provider-retry:${JSON.stringify([turn ?? null, at, this.retryRuns])}`,
         turn,
+        live,
         attempt: 0
       }
     }
@@ -150,18 +181,29 @@ export class AcpTurnFailures {
     const failure = agentSessionFailureFact('providerRetrying', {
       retry: { ...retry, attempt: this.retryRun.attempt }
     })
-    return [
-      {
-        type: 'item.update',
-        item: this.retryRun.item,
-        body: {
-          kind: 'status',
-          tone: 'warning',
-          ...agentSessionFailureWords(failure, { agentName: this.agentName, surface: 'row' })
-        },
-        join
-      }
-    ]
+    const words = agentSessionFailureWords(failure, { agentName: this.agentName, surface: 'row' })
+    const row: ProviderTimelineEvent = {
+      type: 'item.update',
+      item: this.retryRun.item,
+      body: {
+        kind: 'status',
+        tone: 'warning',
+        ...words,
+        ...(live ? { liveRetryShown: true as const } : {})
+      },
+      join
+    }
+    if (!live) {
+      return [row]
+    }
+    // The activity line keeps only the last line of a multiline diagnostic.
+    const count = retry.maxRetries
+      ? `${this.retryRun.attempt}/${retry.maxRetries}`
+      : String(this.retryRun.attempt)
+    const text = [this.agentName, `Retry ${count}`, retry.cause?.replace(/\s+/g, ' ')]
+      .filter(Boolean)
+      .join(' · ')
+    return [row, { type: 'activity', text }]
   }
 
   /** A failure reported mid-turn still fails a turn the agent closes with end_turn. */
