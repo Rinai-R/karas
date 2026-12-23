@@ -5,6 +5,7 @@ import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 export const getMobileOverviewSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  targetSectionId: 'mobile',
   title: translate('auto.components.settings.mobile.settings.search.ffd52a96e4', 'Mobile'),
   description: translate(
     'auto.components.settings.mobile.settings.search.671eb4173c',
@@ -13,7 +14,8 @@ export const getMobileOverviewSearchEntry = createLocalizedCatalog((): SettingsS
   keywords: [
     ...translateSearchKeyword(
       'auto.components.settings.mobile.settings.search.f213400800',
-      'mobile'
+      'mobile',
+      { aliases: ['手机', '移动端'] }
     ),
     ...translateSearchKeyword(
       'auto.components.settings.mobile.settings.search.f4ed142753',

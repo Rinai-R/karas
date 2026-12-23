@@ -4,6 +4,11 @@ import { useRef } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useSettingsRepoScrollEffects } from './use-settings-repo-scroll-effects'
+import { getSettingsNavigationDestination } from './settings-navigation-foundations'
+import {
+  isSettingsNavigationTarget,
+  type SettingsNavigationTarget
+} from './settings-navigation-types'
 import type { SettingsStoreModel } from '../page/use-settings-store-model'
 import type { SettingsInteractionController } from '../page/use-settings-interaction-controller'
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
@@ -19,20 +24,23 @@ afterEach(() => {
 const TARGET_TITLE = 'Delete Karas chats when a workspace is deleted'
 const TARGET_ID = `settings-title:${TARGET_TITLE}`
 
-function renderAgentsDeepLink(options?: {
+function renderSettingsDeepLink(options?: {
   inventoryState?: 'pending' | 'ready' | 'failed'
-  targetId?: string
   targetTop?: number
+  remote?: { request: SettingsNavigationTarget; anchor: string; web?: boolean }
 }) {
+  const remote = options?.remote
+  const activeSectionId = remote ? 'servers' : 'agents'
+  const destination = remote
+    ? getSettingsNavigationDestination(remote.request, new Map(), !remote.web)
+    : { paneSectionId: 'agents', scrollTargetId: TARGET_ID }
   const scrollToCalls: number[] = []
   let currentTop = options?.targetTop ?? 120
   const setHighlightedSettingsTarget = vi.fn()
   const setActiveSectionId = vi.fn()
   const setPendingNavRequestTick = vi.fn()
-  const pendingNavSectionRef: { current: string | null } = { current: 'agents' }
-  const pendingScrollTargetRef: { current: string | null } = {
-    current: options?.targetId ?? TARGET_ID
-  }
+  const pendingNavSectionRef: { current: string | null } = { current: destination.paneSectionId }
+  const pendingScrollTargetRef: { current: string | null } = { current: destination.scrollTargetId }
   const pendingFocusTargetRef: { current: string | null } = { current: null }
 
   function Harness({
@@ -62,7 +70,7 @@ function renderAgentsDeepLink(options?: {
       | 'setSettingsSearchQuery'
       | 'settingsSearchQuery'
     > = {
-      activeSectionId: 'agents',
+      activeSectionId,
       generalSubPage: null,
       setGeneralSubPage: vi.fn(),
       setHighlightedSettingsTarget,
@@ -101,7 +109,7 @@ function renderAgentsDeepLink(options?: {
       'visibleNavSections' | 'visibleSectionIds'
     > = {
       visibleNavSections: [],
-      visibleSectionIds: new Set(['agents'])
+      visibleSectionIds: new Set([activeSectionId])
     }
 
     const partialTerminal: Pick<SettingsTerminalModel, 'neededRepos'> = { neededRepos: [] }
@@ -136,9 +144,10 @@ function renderAgentsDeepLink(options?: {
           }
         }}
       >
-        <section data-agent-inventory-state={inventoryState} />
+        {!remote && <section data-agent-inventory-state={inventoryState} />}
         <div
-          data-settings-search-title={TARGET_TITLE}
+          data-settings-section={remote?.anchor}
+          data-settings-search-title={remote ? undefined : TARGET_TITLE}
           ref={(node) => {
             if (node) {
               node.getBoundingClientRect = () =>
@@ -170,10 +179,47 @@ function renderAgentsDeepLink(options?: {
   }
 }
 
+describe('Remote Control deep links', () => {
+  it.each([
+    ['ssh', undefined, 'ssh'],
+    ['ssh', 'ssh-host-actions', 'ssh-host-actions'],
+    ['mobile', undefined, 'mobile'],
+    ['mobile', 'mobile-paired-devices', 'mobile-paired-devices'],
+    ['runtime-environments', undefined, 'default-runtime'],
+    ['runtime-environments', 'share-computer', 'share-computer'],
+    ['servers', undefined, 'default-runtime'],
+    ['servers', 'remote-machine-id', 'remote-machine-id']
+  ] as const)('scrolls and highlights %s links to %s', (pane, sectionId, anchor) => {
+    const request = { pane, repoId: null, sectionId }
+    expect(isSettingsNavigationTarget(request)).toBe(true)
+    const harness = renderSettingsDeepLink({ remote: { request, anchor }, targetTop: 920 })
+    expect(harness.setHighlightedSettingsTarget).toHaveBeenCalledWith({ id: anchor })
+    expect(harness.scrollToCalls.at(-1)).toBe(904)
+    expect(harness.pendingScrollTargetRef.current).toBeNull()
+  })
+
+  it.each(['ssh', 'mobile'] as const)('opens the web server list for a desktop %s link', (pane) => {
+    const harness = renderSettingsDeepLink({
+      remote: { request: { pane, repoId: null }, anchor: 'default-runtime', web: true }
+    })
+    expect(harness.setHighlightedSettingsTarget).toHaveBeenCalledWith({ id: 'default-runtime' })
+  })
+
+  it.each([
+    ['add-ssh-host', 'ssh'],
+    ['add-remote-karas-server', 'default-runtime']
+  ] as const)('reveals the matching controls for %s', (intent, anchor) => {
+    const harness = renderSettingsDeepLink({
+      remote: { request: { pane: 'servers', repoId: null, intent }, anchor }
+    })
+    expect(harness.setHighlightedSettingsTarget).toHaveBeenCalledWith({ id: anchor })
+  })
+})
+
 describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
   it('waits for agent inventory layout to settle before scrolling to a title target below it', async () => {
     vi.useFakeTimers()
-    const harness = renderAgentsDeepLink({ inventoryState: 'pending', targetTop: 120 })
+    const harness = renderSettingsDeepLink({ inventoryState: 'pending', targetTop: 120 })
 
     // While inventory is pending, the target must not be highlighted or dropped early.
     await act(async () => {
@@ -200,7 +246,7 @@ describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
 
   it('still scrolls to a non-agent-row title target when agent inventory fails', async () => {
     vi.useFakeTimers()
-    const harness = renderAgentsDeepLink({ inventoryState: 'pending', targetTop: 480 })
+    const harness = renderSettingsDeepLink({ inventoryState: 'pending', targetTop: 480 })
 
     harness.setInventoryState('failed')
     await act(async () => {
@@ -214,7 +260,7 @@ describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
 
   it('falls back to scrolling on timeout if agent inventory never leaves pending', async () => {
     vi.useFakeTimers()
-    const harness = renderAgentsDeepLink({ inventoryState: 'pending', targetTop: 320 })
+    const harness = renderSettingsDeepLink({ inventoryState: 'pending', targetTop: 320 })
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(AGENT_SETTINGS_TARGET_WAIT_MS + 100)
@@ -227,7 +273,7 @@ describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
 
   it('cancels the pending wait without scrolling when the target changes mid-wait', async () => {
     vi.useFakeTimers()
-    const harness = renderAgentsDeepLink({ inventoryState: 'pending', targetTop: 320 })
+    const harness = renderSettingsDeepLink({ inventoryState: 'pending', targetTop: 320 })
 
     // User navigates elsewhere while inventory is still pending.
     harness.pendingScrollTargetRef.current = null
@@ -242,7 +288,7 @@ describe('useSettingsRepoScrollEffects (agents pane title deep links)', () => {
 
   it('cancels the pending wait without scrolling when the user wheels during the wait', async () => {
     vi.useFakeTimers()
-    const harness = renderAgentsDeepLink({ inventoryState: 'pending', targetTop: 320 })
+    const harness = renderSettingsDeepLink({ inventoryState: 'pending', targetTop: 320 })
 
     document.dispatchEvent(new Event('wheel', { bubbles: true }))
     harness.setInventoryState('ready')

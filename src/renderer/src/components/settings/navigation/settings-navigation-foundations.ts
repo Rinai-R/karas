@@ -5,6 +5,7 @@ import type { SourceControlAiSettings } from '../../../../../shared/source-contr
 import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
 import type {
+  SettingsNavigationTarget,
   SettingsNavSection,
   SettingsNavTarget
 } from '@/components/settings/navigation/settings-navigation-types'
@@ -49,6 +50,9 @@ export function getSettingsSectionId(
   repoIdToRepresentative: Map<string, string>,
   sectionId?: string
 ): string {
+  if (pane === 'ssh' || pane === 'mobile' || pane === 'runtime-environments') {
+    return 'servers'
+  }
   if (pane === 'karas-account') {
     return 'accounts'
   }
@@ -60,6 +64,31 @@ export function getSettingsSectionId(
     return `repo-${repoIdToRepresentative.get(repoId) ?? repoId}`
   }
   return pane
+}
+
+// Keep the original request intact for host selection, add dialogs and pending mobile pairing.
+export function getSettingsNavigationDestination(
+  target: SettingsNavigationTarget,
+  repoIdToRepresentative: Map<string, string>,
+  showDesktopOnlySettings: boolean
+): { paneSectionId: string; scrollTargetId: string } {
+  const { pane, repoId, sectionId, intent } = target
+  const paneSectionId = getSettingsSectionId(pane, repoId, repoIdToRepresentative, sectionId)
+  if (pane === 'mobile' || pane === 'ssh') {
+    return {
+      paneSectionId,
+      scrollTargetId: showDesktopOnlySettings ? (sectionId ?? pane) : 'default-runtime'
+    }
+  }
+  if (paneSectionId === 'servers') {
+    const anchor = showDesktopOnlySettings && intent === 'add-ssh-host' ? 'ssh' : 'default-runtime'
+    return { paneSectionId, scrollTargetId: sectionId ?? anchor }
+  }
+  return {
+    paneSectionId,
+    scrollTargetId:
+      pane === 'bots' || pane === 'mcp-servers' ? paneSectionId : (sectionId ?? paneSectionId)
+  }
 }
 
 export function getFallbackVisibleSection(

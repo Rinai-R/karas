@@ -1087,6 +1087,12 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "遠端控制",
+      "outbound": "控制其他裝置",
+      "inbound": "允許其他裝置控制本機",
+      "description": "連線至其他裝置，或授予其他裝置存取本機的權限。"
+    },
     "chat": {
       "permissionsAgentsLink": "設定 → 代理程式",
       "permissionsTitle": "新聊天的權限",

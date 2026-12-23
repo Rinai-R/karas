@@ -16,8 +16,6 @@ const primarySections = new Map<string, number>(
     'bots',
     'automations',
     'servers',
-    'ssh',
-    'mobile',
     'developer-permissions',
     'privacy',
     'updates'

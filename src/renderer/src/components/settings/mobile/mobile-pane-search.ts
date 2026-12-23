@@ -84,7 +84,9 @@ export const getMobilePaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.mobile.pane.search.6db86f445f', 'mobile'),
       ...translateSearchKeyword('auto.components.settings.mobile.pane.search.3c1807a81a', 'qr'),
       ...translateSearchKeyword('auto.components.settings.mobile.pane.search.4a0c826f3d', 'code'),
-      ...translateSearchKeyword('auto.components.settings.mobile.pane.search.e518cbd61c', 'pair'),
+      ...translateSearchKeyword('auto.components.settings.mobile.pane.search.e518cbd61c', 'pair', {
+        aliases: ['pairing', 'mobile pairing', '配对', '手机配对', '二维码']
+      }),
       ...translateSearchKeyword('auto.components.settings.mobile.pane.search.ad08035c5f', 'phone'),
       ...translateSearchKeyword('auto.components.settings.mobile.pane.search.2128a21096', 'scan')
     ]

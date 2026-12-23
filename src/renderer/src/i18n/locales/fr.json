@@ -663,6 +663,12 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "Contrôle à distance",
+      "outbound": "Contrôler d’autres appareils",
+      "inbound": "Autoriser d’autres appareils à contrôler cet appareil",
+      "description": "Connectez-vous à d’autres appareils ou partagez l’accès à cet appareil."
+    },
     "chat": {
       "permissionsAgentsLink": "Paramètres → Agents",
       "permissionsTitle": "Autorisations pour les nouveaux chats",

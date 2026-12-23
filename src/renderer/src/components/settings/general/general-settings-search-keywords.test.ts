@@ -63,6 +63,8 @@ describe('Remaining settings search keywords and gates across locales', () => {
       new Set(['interface', 'conversation', 'capabilities', 'bots', 'advanced'])
     )
     expect(ids).not.toContain('tasks')
+    expect(ids).not.toContain('ssh')
+    expect(ids).not.toContain('mobile')
     expect(sections.find((section) => section.id === 'updates')?.group).toBe('advanced')
     expect(ids).toEqual(
       expect.arrayContaining([
@@ -82,7 +84,6 @@ describe('Remaining settings search keywords and gates across locales', () => {
         'voice',
         'bots',
         'integrations',
-        'mobile',
         'workspace-cleanup',
         'setup-guide',
         'bot-a',
@@ -100,7 +101,6 @@ describe('Remaining settings search keywords and gates across locales', () => {
         'browser',
         'mobile-emulator',
         'floating-workspace',
-        'ssh',
         'servers',
         'developer-permissions',
         'privacy',

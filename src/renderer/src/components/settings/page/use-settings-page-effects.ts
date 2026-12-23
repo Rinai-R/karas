@@ -16,7 +16,7 @@ import {
 } from '../navigation/settings-project-list'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
-import { getSettingsSectionId } from '../navigation/settings-navigation-foundations'
+import { getSettingsNavigationDestination } from '../navigation/settings-navigation-foundations'
 import {
   cancelPendingSettingsTargetFocus,
   holdSettingsTargetFocusRequest
@@ -129,11 +129,10 @@ export function useSettingsPageEffects(
       return
     }
 
-    const paneSectionId = getSettingsSectionId(
-      settingsNavigationTarget.pane,
-      settingsNavigationTarget.repoId,
+    const { paneSectionId, scrollTargetId } = getSettingsNavigationDestination(
+      settingsNavigationTarget,
       repoIdToRepresentative,
-      settingsNavigationTarget.sectionId
+      showDesktopOnlySettings
     )
     if (settingsNavigationTarget.intent === 'toggle' && activeSectionId === paneSectionId) {
       clearSettingsTarget()
@@ -175,14 +174,11 @@ export function useSettingsPageEffects(
     // A newer navigation supersedes any focus an earlier deep link is still waiting to give.
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
-    pendingScrollTargetRef.current =
-      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
-        ? paneSectionId
-        : (settingsNavigationTarget.sectionId ?? paneSectionId)
-    if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {
+    pendingScrollTargetRef.current = scrollTargetId
+    if (settingsNavigationTarget.focusFirstControl && scrollTargetId !== paneSectionId) {
       holdSettingsTargetFocusRequest(
         { pendingFocusTargetRef, pendingFocusWatchRef },
-        settingsNavigationTarget.sectionId
+        scrollTargetId
       )
     }
     setHighlightedSettingsTarget(
@@ -200,7 +196,7 @@ export function useSettingsPageEffects(
     }
     if (settingsNavigationTarget.intent === 'add-quick-command') {
       setQuickCommandAddIntentSignal((signal) => signal + 1)
-    } else if (settingsNavigationTarget.intent === 'add-ssh-host') {
+    } else if (showDesktopOnlySettings && settingsNavigationTarget.intent === 'add-ssh-host') {
       setSshHostAddIntentSignal((signal) => signal + 1)
     } else if (settingsNavigationTarget.intent === 'add-remote-karas-server') {
       setRemoteServerAddIntentSignal((signal) => signal + 1)
@@ -238,6 +234,7 @@ export function useSettingsPageEffects(
     setSshHostAddIntentSignal,
     settings,
     settingsProjectList,
-    settingsNavigationTarget
+    settingsNavigationTarget,
+    showDesktopOnlySettings
   ])
 }
