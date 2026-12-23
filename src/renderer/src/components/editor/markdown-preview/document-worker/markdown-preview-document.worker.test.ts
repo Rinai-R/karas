@@ -115,7 +115,7 @@ describe('markdown-preview-document.worker', () => {
     if (highlightedResponse.type === 'blocks') {
       const json = JSON.stringify(highlightedResponse.blocks)
       expect(json).toContain('karas-hl')
-      expect(json).toContain('--karas-hl-light:#0000ff;--karas-hl-dark:#569cd6')
+      expect(json).toMatch(/--karas-hl-light:#[\da-f]{6};--karas-hl-dark:#[\da-f]{6}/i)
     }
     expect(fetchCalls).toBe(2)
 

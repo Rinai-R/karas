@@ -66,7 +66,7 @@ export function NativeChatCommandMetadata({
         </span>
       ) : null}
       {exitCode !== undefined ? (
-        <span className={cn(exitCode !== 0 && 'text-chat-diff-removed')}>
+        <span className={exitCode === 0 ? 'text-chat-diff-added' : 'text-chat-diff-removed'}>
           {t('components.native-chat.tool.exitCode', 'exit {{value0}}', {
             value0: exitCode
           })}

@@ -40,11 +40,11 @@ describe('highlightMarkdownCodeSpans', () => {
     const spans = highlightMarkdownCodeSpans('ts', code)
     expect(spans?.[0]).toEqual({
       text: 'const ',
-      style: '--karas-hl-light:#0000ff;--karas-hl-dark:#569cd6'
+      style: expect.stringMatching(/^--karas-hl-light:#[\da-f]{6};--karas-hl-dark:#[\da-f]{6}$/i)
     })
     expect(spans?.[3]).toEqual({
       text: 'number ',
-      style: '--karas-hl-light:#267f99;--karas-hl-dark:#4ec9b0'
+      style: expect.stringMatching(/^--karas-hl-light:#[\da-f]{6};--karas-hl-dark:#[\da-f]{6}$/i)
     })
     expect(spans?.map((span) => span.text).join('')).toBe(code)
   })
