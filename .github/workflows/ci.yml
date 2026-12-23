@@ -58,3 +58,5 @@ jobs:
             src/renderer/src/components/native-chat/motion/native-chat-smooth-glide.test.ts \
             src/renderer/src/components/native-chat/selection-quotes/SelectionAddToChatPopover.test.tsx \
             src/renderer/src/components/native-chat/viewport/scroll/use-native-chat-transcript-scroll.test.tsx
+      # Last, so the checks above still run without mobile/node_modules, as they always have.
+      - uses: ./.github/actions/build-mobile-web-bundle
