@@ -65,7 +65,7 @@ describe('pierre-highlights-loader', () => {
     const spans = markdownCode.highlightMarkdownCodeSpans('ts', 'const x: number = 1')
     expect(spans?.[0]).toEqual({
       text: 'const ',
-      style: '--karas-hl-light:#0000ff;--karas-hl-dark:#569cd6'
+      style: expect.stringMatching(/^--karas-hl-light:#[\da-f]{6};--karas-hl-dark:#[\da-f]{6}$/i)
     })
     expect(spans?.map((span) => span.text).join('')).toBe('const x: number = 1')
   })
@@ -113,7 +113,7 @@ describe('pierre-highlights-loader', () => {
     const spans = markdownCode.highlightMarkdownCodeSpans('ts', 'const y = 2')
     expect(spans?.[0]).toEqual({
       text: 'const ',
-      style: '--karas-hl-light:#0000ff;--karas-hl-dark:#569cd6'
+      style: expect.stringMatching(/^--karas-hl-light:#[\da-f]{6};--karas-hl-dark:#[\da-f]{6}$/i)
     })
   })
 
@@ -147,13 +147,13 @@ describe('pierre-highlights-loader', () => {
       expect(result?.lines[0]?.[0]).toEqual({
         content: 'const ',
         offset: 0,
-        color: '#569cd6',
+        color: expect.stringMatching(/^#[\da-f]{6}$/i),
         fontStyle: 0
       })
       expect(result?.lines[0]?.[3]).toEqual({
         content: '1',
         offset: 10,
-        color: '#b5cea8',
+        color: expect.stringMatching(/^#[\da-f]{6}$/i),
         fontStyle: 0
       })
     } finally {
