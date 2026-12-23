@@ -1234,6 +1234,12 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "Remote Control",
+      "outbound": "Control other devices",
+      "inbound": "Allow other devices to control this device",
+      "description": "Connect to other devices or share access to this device."
+    },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
       "permissionsTitle": "Permissions for new chats",

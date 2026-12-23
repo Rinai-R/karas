@@ -56,6 +56,7 @@ const SETTINGS_NAV_TARGETS = [
   'linear',
   'setup-guide',
   'servers',
+  'runtime-environments',
   'mobile',
   'mobile-emulator',
   'project-settings',

@@ -40,6 +40,12 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "Control remoto",
+      "outbound": "Controlar otros dispositivos",
+      "inbound": "Permitir que otros dispositivos controlen este dispositivo",
+      "description": "Conéctate a otros dispositivos o comparte el acceso a este dispositivo."
+    },
     "chat": {
       "permissionsAgentsLink": "Configuración → Agentes",
       "permissionsTitle": "Permisos para chats nuevos",

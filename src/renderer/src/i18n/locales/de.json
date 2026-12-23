@@ -1087,6 +1087,12 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "Fernsteuerung",
+      "outbound": "Andere Geräte steuern",
+      "inbound": "Steuerung dieses Geräts durch andere Geräte erlauben",
+      "description": "Mit anderen Geräten verbinden oder den Zugriff auf dieses Gerät freigeben."
+    },
     "chat": {
       "permissionsAgentsLink": "Einstellungen → Agenten",
       "permissionsTitle": "Berechtigungen für neue Chats",

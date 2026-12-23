@@ -36,7 +36,6 @@ const SETUP_WORKFLOW_SECTIONS = new Set([
   'setup-guide',
   'general',
   'integrations',
-  'mobile',
   'automations',
   'artifacts',
   'share-skills',
@@ -62,7 +61,7 @@ const INTERFACE_SECONDARY_SECTIONS = new Set([
   'stats'
 ])
 
-const REMOTE_SECURITY_SECTIONS = new Set(['servers', 'ssh', 'developer-permissions', 'privacy'])
+const REMOTE_SECURITY_SECTIONS = new Set(['servers', 'developer-permissions', 'privacy'])
 
 const LazyCapabilityGroup = lazyWithPreload(() =>
   import('./settings-capability-section-renderers').then((m) => ({
@@ -91,7 +90,6 @@ const LazySetupWorkflowGroup = lazyWithPreload(() =>
           {m.renderGeneralSettingsSection(context, t)}
           {m.renderWorkspaceCleanupSettingsSection(context, t)}
           {m.renderIntegrationsSettingsSection(context, t)}
-          {m.renderMobileSettingsSection(context, t)}
           {m.renderAutomationsSettingsSection(context, t)}
           {m.renderArtifactsSettingsSection(context, t)}
           {m.renderShareSkillsSettingsSection(context, t)}
@@ -150,7 +148,6 @@ const LazyRemoteSecurityGroup = lazyWithPreload(() =>
       return (
         <>
           {m.renderServersSettingsSection(context, t)}
-          {m.renderSshSettingsSection(context, t)}
           {m.renderDeveloperPermissionsSettingsSection(context, t)}
           {m.renderPrivacySettingsSection(context, t)}
         </>

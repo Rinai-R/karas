@@ -21,7 +21,6 @@ import { RuntimeDefaultHostFallback } from './runtime-default-host-fallback'
 import { RuntimeInstallServerDialog } from '../managed-servers/runtime-install-server-dialog'
 import { RuntimeServerList } from '../server-rows/runtime-server-list'
 import { RuntimeServerListHeader } from '../server-rows/runtime-server-list-header'
-import { RuntimeShareComputerSection } from '../pairing/runtime-share-computer-section'
 import { useRuntimeServersPage } from '../runtime-servers-page-context'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
 import { WslHostsSection } from '../../wsl/hosts/WslHostsSection'
@@ -35,7 +34,6 @@ import { appStoreActions } from '@/store/actions'
 type RuntimeEnvironmentsPaneProps = {
   settings: GlobalSettings
   setActiveRuntimeEnvironmentPreference: (environmentId: string | null) => Promise<boolean>
-  canGeneratePairingUrl?: boolean
   allowLocalRuntime?: boolean
   addServerIntentSignal?: number
 }
@@ -43,7 +41,6 @@ type RuntimeEnvironmentsPaneProps = {
 export function RuntimeEnvironmentsPane({
   settings,
   setActiveRuntimeEnvironmentPreference,
-  canGeneratePairingUrl = true,
   allowLocalRuntime = true,
   addServerIntentSignal
 }: RuntimeEnvironmentsPaneProps): React.JSX.Element {
@@ -156,7 +153,7 @@ export function RuntimeEnvironmentsPane({
   const removingActiveServer = pendingRemove
     ? isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, pendingRemove.id)
     : false
-  const searchEntry = canGeneratePairingUrl
+  const searchEntry = allowLocalRuntime
     ? getRuntimeEnvironmentsSearchEntry()
     : getWebRuntimeEnvironmentsSearchEntry()
   const reloadAll = (): void => {
@@ -199,12 +196,6 @@ export function RuntimeEnvironmentsPane({
       keywords={searchEntry.keywords}
       className="max-w-none space-y-6"
     >
-      {canGeneratePairingUrl ? (
-        <RuntimeShareComputerSection
-          isDefault={activeValue === LOCAL_RUNTIME_VALUE && environments.length > 0}
-        />
-      ) : null}
-
       {/* Default-host deep links land on the list, where each row's menu changes the default. */}
       <div data-settings-section="default-runtime" className="scroll-mt-8 space-y-2">
         <RuntimeServerListHeader />

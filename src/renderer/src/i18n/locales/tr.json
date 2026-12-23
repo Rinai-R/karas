@@ -1087,6 +1087,12 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "Uzaktan denetim",
+      "outbound": "Diğer cihazları denetle",
+      "inbound": "Diğer cihazların bu cihazı denetlemesine izin ver",
+      "description": "Diğer cihazlara bağlanın veya bu cihaza erişim izni verin."
+    },
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
       "permissionsTitle": "Yeni sohbetlerin izinleri",

@@ -40,6 +40,12 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "リモート操作",
+      "outbound": "他のデバイスを操作",
+      "inbound": "他のデバイスからの操作を許可",
+      "description": "他のデバイスに接続したり、このデバイスへのアクセスを許可したりできます。"
+    },
     "chat": {
       "launch": {
         "on": "チャット UI はオンです",

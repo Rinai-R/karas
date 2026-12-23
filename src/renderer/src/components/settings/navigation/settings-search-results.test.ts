@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { getAppearancePaneSearchEntries } from '../appearance/appearance-search'
 import { buildSettingsNavigationMetadata } from './useSettingsNavigationMetadata'
+import { partitionSettingsSections } from './settings-sidebar-sections'
 import {
   buildSettingsSearchResults,
   getSettingsSearchTitleMatchRanges,
@@ -13,6 +14,69 @@ it('keeps appearance search free of the removed titlebar name preference', async
   await setRendererUiLanguage('en')
   const titles = getAppearancePaneSearchEntries().map((entry) => entry.title)
   expect(titles).not.toContain('Titlebar app name')
+})
+
+describe('Remote Control search', () => {
+  afterAll(async () => {
+    await setRendererUiLanguage('en')
+  })
+
+  it.each(['en', 'zh'] as const)(
+    'finds both languages under one desktop page in %s',
+    async (locale) => {
+      await setRendererUiLanguage(locale)
+      const sections = buildSettingsNavigationMetadata({
+        isMac: true,
+        isWindows: false,
+        isWebClient: false,
+        repos: []
+      })
+      const { main } = partitionSettingsSections(sections)
+      expect(main.filter(({ id }) => ['servers', 'ssh', 'mobile'].includes(id))).toMatchObject([
+        { id: 'servers', group: 'advanced', title: locale === 'en' ? 'Remote Control' : '远程控制' }
+      ])
+      const results = buildSettingsSearchResults(sections, () => undefined)
+      for (const [targetId, queries] of [
+        ['servers', ['Remote Control', '远程控制']],
+        ['default-runtime', ['Remote Karas Servers', 'Server', '服务器']],
+        ['ssh', ['SSH', 'SSH Hosts', 'SSH 主机']],
+        ['ssh-host-actions', ['SSH config']],
+        ['share-computer', ['Share this computer', 'access link', '共享此电脑']],
+        ['mobile', ['手机', 'Mobile', 'phone']],
+        ['mobile-pairing', ['Pairing', '配对', 'QR']],
+        ['mobile-paired-devices', ['revoke']]
+      ] as const) {
+        for (const query of queries) {
+          const matches = rankSettingsSearchResults(query, results)
+          expect(matches, query).toContainEqual(
+            expect.objectContaining({
+              section: expect.objectContaining({ id: 'servers' }),
+              targetId
+            })
+          )
+        }
+      }
+    }
+  )
+
+  it('limits web results to the server list and its connection options', async () => {
+    await setRendererUiLanguage('en')
+    const sections = buildSettingsNavigationMetadata({
+      isMac: false,
+      isWindows: false,
+      isWebClient: true,
+      repos: []
+    })
+    const results = buildSettingsSearchResults(
+      sections.filter(({ id }) => ['servers', 'ssh', 'mobile'].includes(id)),
+      () => undefined
+    )
+    expect(rankSettingsSearchResults('远程控制', results)[0]?.targetId).toBe('servers')
+    expect(rankSettingsSearchResults('pairing code', results)[0]?.targetId).toBe('default-runtime')
+    for (const query of ['SSH', 'Mobile', '手机', 'Share this computer', '共享此电脑', 'WSL']) {
+      expect(rankSettingsSearchResults(query, results), query).toEqual([])
+    }
+  })
 })
 
 describe('Issue search switches', () => {

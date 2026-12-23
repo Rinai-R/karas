@@ -9,6 +9,38 @@ import {
 } from './palette-results'
 
 describe('Cmd+J settings results', () => {
+  it('opens the Remote Control page and its former settings destinations in either language', async () => {
+    try {
+      for (const language of ['zh', 'en'] as const) {
+        await setRendererUiLanguage(language)
+        const settingsResults = buildCmdJSettingsResults(
+          buildSettingsNavigationMetadata({
+            isMac: true,
+            isWindows: false,
+            isWebClient: false,
+            repos: []
+          })
+        )
+        for (const [query, id] of [
+          ['Remote Control', 'settings:servers'],
+          ['远程控制', 'settings:servers'],
+          ['SSH', 'settings:servers:ssh'],
+          ['Mobile', 'settings:servers:mobile'],
+          ['手机', 'settings:servers:mobile'],
+          ['Remote Karas Servers', 'settings:servers:default-runtime']
+        ]) {
+          const matches = rankCmdJMiddleResults({ query, settingsResults, actionResults: [] })
+          const remote = matches.find(
+            (row) => row.kind === 'settings' && row.sectionId === 'servers'
+          )
+          expect(remote?.id, query).toBe(id)
+        }
+      }
+    } finally {
+      await setRendererUiLanguage('en')
+    }
+  })
+
   it('opens the single DeepSeek provider result for its balance row wording', () => {
     const sections = buildSettingsNavigationMetadata({
       isMac: true,

@@ -859,6 +859,10 @@
           "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "terminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
+        "Settings": {
+          "022effa46f": "Remote Karas servers",
+          "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces."
+        },
         "SshPane": {
           "syncedServerPlural": "Synced {{count}} servers",
           "syncedServerSingular": "Synced {{count}} server"
@@ -949,6 +953,11 @@
             "editorFontFamilyDesc": "Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font."
           }
         },
+        "managedServers": {
+          "search": {
+            "keywordSsh": "ssh"
+          }
+        },
         "orcaAccount": {
           "description": "Share work instantly and reach your desktop from Karas Mobile wherever you are.",
           "title": "Karas Account"
@@ -959,6 +968,13 @@
         "restartServer": {
           "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Karas’s server.",
           "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Karas’s server."
+        },
+        "runtime": {
+          "environments": {
+            "search": {
+              "addShareDefault": "Add a remote Karas server, share this computer, or choose where new projects open."
+            }
+          }
         },
         "serverList": {
           "sharedLinks_one": "Shared · {{count}} link",
@@ -1421,6 +1437,11 @@
         "nativeDropTempCopyFailed": "Karas couldn't copy {{count}} dropped files.",
         "nativeDropTempCopyFailed_one": "Karas couldn't copy {{count}} dropped file.",
         "nativeDropTempCopyFailed_other": "Karas couldn't copy {{count}} dropped files."
+      },
+      "useSettingsNavigationMetadata": {
+        "1cd25673df": "Mobile",
+        "95a1886d94": "Control terminals and agents from your phone.",
+        "de0c2907a1": "Remote Karas Servers"
       }
     },
     "lib": {

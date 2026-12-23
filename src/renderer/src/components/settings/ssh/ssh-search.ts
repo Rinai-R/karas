@@ -9,6 +9,15 @@ export const SSH_SETTING_ANCHORS = {
 
 export const getSshPaneSearchEntries = createLocalizedCatalog(() => [
   {
+    targetSectionId: 'ssh',
+    title: translate('auto.hooks.useSettingsNavigationMetadata.94a5afe910', 'SSH Hosts'),
+    description: translate(
+      'auto.hooks.useSettingsNavigationMetadata.31e57d1c70',
+      'Use existing machines over SSH for files, terminals, Git, and workspaces.'
+    ),
+    keywords: ['SSH', 'SSH Hosts', 'SSH 主机']
+  },
+  {
     targetSectionId: SSH_SETTING_ANCHORS.hosts,
     title: translate('auto.components.settings.ssh.search.53ae83cb55', 'SSH connections'),
     description: translate('auto.components.settings.ssh.search.74c6d90d78', 'Manage SSH hosts.'),

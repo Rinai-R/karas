@@ -40,6 +40,12 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "remoteControl": {
+      "title": "원격 제어",
+      "outbound": "다른 기기 제어",
+      "inbound": "다른 기기에서 이 기기 제어 허용",
+      "description": "다른 기기에 연결하거나 이 기기에 대한 접근 권한을 공유합니다."
+    },
     "chat": {
       "permissionsAgentsLink": "설정 → 에이전트",
       "permissionsTitle": "새 채팅의 권한",

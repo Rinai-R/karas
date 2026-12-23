@@ -2116,6 +2116,12 @@
     }
   },
   "settings": {
+    "remoteControl": {
+      "title": "Controle remoto",
+      "outbound": "Controlar outros dispositivos",
+      "inbound": "Permitir que outros dispositivos controlem este dispositivo",
+      "description": "Conecte-se a outros dispositivos ou compartilhe o acesso a este dispositivo."
+    },
     "appearance": {
       "language": {
         "title": "Idioma",

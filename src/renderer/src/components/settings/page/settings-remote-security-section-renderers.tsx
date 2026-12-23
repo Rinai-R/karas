@@ -7,66 +7,102 @@ import { SshHostsHeaderSlot, SshHostsHeaderSlotProvider } from '../ssh/ssh-hosts
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SettingsRenderContext } from './settings-render-context'
+import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
+import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
+import { RuntimeShareComputerSection } from '../runtime-environments/pairing/runtime-share-computer-section'
+import { isListedRemoteServer } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 
 export function renderServersSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
   const { model, navigation, view } = context
+  const desktop = model.showDesktopOnlySettings
   const mounted = view.isSectionMounted('servers')
+  const serverName = desktop && mounted ? getSettingsHostServerName(model, t) : null
   return (
-    <RuntimeServersPageProvider>
-      <SettingsSection
-        id="servers"
-        title={t('auto.components.settings.Settings.022effa46f', 'Remote Karas servers')}
-        description={
-          model.isWebClient
-            ? t('auto.components.settings.Settings.7686cb5c36', 'Connect to a saved Karas server.')
-            : t(
-                'auto.components.settings.Settings.remoteServersDescription',
-                'Work on another machine from here.'
-              )
-        }
-        searchEntries={navigation.getSectionSearchEntries('servers')}
-        fullWidthDescriptionOnNarrow
-      >
-        {mounted ? (
-          <RuntimeEnvironmentsPane
-            settings={model.settings}
-            setActiveRuntimeEnvironmentPreference={model.setActiveRuntimeEnvironmentPreference}
-            canGeneratePairingUrl={!model.isWebClient}
-            allowLocalRuntime={!model.isWebClient}
-            addServerIntentSignal={model.remoteServerAddIntentSignal}
+    <SettingsSection
+      id="servers"
+      title={t('settings.remoteControl.title', 'Remote Control')}
+      description={
+        desktop
+          ? t(
+              'settings.remoteControl.description',
+              'Connect to other devices or share access to this device.'
+            )
+          : t('auto.components.settings.Settings.7686cb5c36', 'Connect to a saved Karas server.')
+      }
+      searchEntries={navigation.getSectionSearchEntries('servers')}
+      fullWidthDescriptionOnNarrow
+    >
+      {mounted ? (
+        <div className="space-y-6">
+          {desktop ? (
+            <h3 className="text-lg font-semibold">
+              {t('settings.remoteControl.outbound', 'Control other devices')}
+            </h3>
+          ) : null}
+          <RuntimeServersPageProvider>
+            <RuntimeEnvironmentsPane
+              settings={model.settings}
+              setActiveRuntimeEnvironmentPreference={model.setActiveRuntimeEnvironmentPreference}
+              allowLocalRuntime={desktop}
+              addServerIntentSignal={model.remoteServerAddIntentSignal}
+            />
+          </RuntimeServersPageProvider>
+          {desktop ? (
+            <SshHostsHeaderSlotProvider>
+              <div id="ssh" data-settings-section="ssh" className="scroll-mt-8 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h4 className="text-sm font-semibold">
+                    {t('auto.components.settings.Settings.045db77e21', 'SSH hosts')}
+                  </h4>
+                  <SshHostsHeaderSlot />
+                </div>
+                <SshPane addTargetIntentSignal={model.sshHostAddIntentSignal} />
+              </div>
+            </SshHostsHeaderSlotProvider>
+          ) : null}
+        </div>
+      ) : null}
+      {mounted && desktop ? (
+        <div className="space-y-6 border-t border-border pt-6">
+          <h3 className="text-lg font-semibold">
+            {t('settings.remoteControl.inbound', 'Allow other devices to control this device')}
+          </h3>
+          <RuntimeShareComputerSection
+            isDefault={
+              model.settings.activeRuntimeEnvironmentId == null &&
+              model.runtimeEnvironments.some(isListedRemoteServer)
+            }
           />
-        ) : null}
-      </SettingsSection>
-    </RuntimeServersPageProvider>
+          <div id="mobile" data-settings-section="mobile" className="scroll-mt-8 space-y-3">
+            <div className="space-y-1">
+              <h4 className="text-sm font-semibold">
+                {t('auto.components.settings.Settings.c40dadaac8', 'Mobile')}{' '}
+                <span className="text-2xs font-normal text-muted-foreground">
+                  {t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')}
+                </span>
+              </h4>
+              <p className="text-sm text-muted-foreground">
+                {serverName === null
+                  ? t(
+                      'auto.components.settings.Settings.c6c01ac209',
+                      'Control terminals and agents from your phone.'
+                    )
+                  : t(
+                      'components.settings.mobile.remoteHostDescription',
+                      'Control terminals and agents on {{host}} from your phone.',
+                      { host: serverName }
+                    )}
+              </p>
+            </div>
+            <MobileSettingsPane hostScope={model.settingsHostScope} />
+          </div>
+        </div>
+      ) : null}
+    </SettingsSection>
   )
-}
-
-export function renderSshSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element | null {
-  const { model, navigation, view } = context
-  const mounted = view.isSectionMounted('ssh')
-  return model.showDesktopOnlySettings ? (
-    <SshHostsHeaderSlotProvider>
-      <SettingsSection
-        id="ssh"
-        title={t('auto.components.settings.Settings.045db77e21', 'SSH hosts')}
-        description={t(
-          'auto.components.settings.Settings.c2ee313198',
-          'Use existing machines over SSH for files, terminals, Git, and workspaces.'
-        )}
-        searchEntries={navigation.getSectionSearchEntries('ssh')}
-        headerAction={mounted ? <SshHostsHeaderSlot /> : undefined}
-      >
-        {mounted ? <SshPane addTargetIntentSignal={model.sshHostAddIntentSignal} /> : null}
-      </SettingsSection>
-    </SshHostsHeaderSlotProvider>
-  ) : null
 }
 
 export function renderDeveloperPermissionsSettingsSection(

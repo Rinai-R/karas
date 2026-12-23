@@ -4,6 +4,8 @@ import { getAdvancedPaneSearchEntries } from '@/components/settings/advanced/adv
 import { getDeveloperPermissionsPaneSearchEntries } from '@/components/settings/developer-permissions/developer-permissions-search'
 import { getExperimentalPaneSearchEntries } from '@/components/settings/advanced/experimental-search'
 import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-hosts-search'
+import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile/mobile-settings-search'
+import { getRuntimeSharingSearchEntry } from '../runtime-environments/catalog/runtime-environments-search'
 import { getPluginsPaneSearchEntries } from '@/components/settings/plugins/plugins-search'
 import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
@@ -22,7 +24,6 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
   Blocks,
   Bug,
-  Cable,
   FlaskConical,
   Folders,
   Lock,
@@ -46,32 +47,26 @@ export function buildRemoteSettingsSections(
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
   return [
-    ...(showDesktopOnlySettings
-      ? [
-          {
-            id: 'ssh',
-            title: t('auto.hooks.useSettingsNavigationMetadata.94a5afe910', 'SSH Hosts'),
-            description: t(
-              'auto.hooks.useSettingsNavigationMetadata.31e57d1c70',
-              'Use existing machines over SSH for files, terminals, Git, and workspaces.'
-            ),
-            icon: Cable,
-            searchEntries: getSshPaneSearchEntries(),
-            group: 'advanced'
-          }
-        ]
-      : []),
     {
       id: 'servers',
-      title: t('auto.hooks.useSettingsNavigationMetadata.de0c2907a1', 'Remote Karas Servers'),
+      title: t('settings.remoteControl.title', 'Remote Control'),
       description: isWebClient
         ? t('auto.components.settings.Settings.7686cb5c36', 'Connect to a saved Karas server.')
         : t(
-            'auto.components.settings.Settings.remoteServersDescription',
-            'Work on another machine from here.'
+            'settings.remoteControl.description',
+            'Connect to other devices or share access to this device.'
           ),
       icon: Server,
-      searchEntries: [runtimeEnvironmentsSearchEntry, ...getWslHostsSearchEntries()],
+      searchKeywords: ['Remote Control', '远程控制'],
+      searchEntries: isWebClient
+        ? [runtimeEnvironmentsSearchEntry]
+        : [
+            runtimeEnvironmentsSearchEntry,
+            ...getWslHostsSearchEntries(),
+            ...getSshPaneSearchEntries(),
+            getRuntimeSharingSearchEntry(),
+            ...getMobileSettingsPaneSearchEntries()
+          ],
       group: 'advanced'
     },
     ...(showDesktopOnlySettings && isMac

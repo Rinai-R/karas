@@ -13,6 +13,7 @@ import { SettingsSection } from '../../section-layout/SettingsSection'
 import { RuntimeServersPageProvider } from '../runtime-servers-page-context'
 import { RemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
 import { RuntimeEnvironmentsPane } from './RuntimeEnvironmentsPane'
+import { RuntimeShareComputerSection } from '../pairing/runtime-share-computer-section'
 
 // Stateful harness for interaction checks: the real pane, its dialogs and the update dialog,
 // with window.api stubbed and every call recorded on window.__runtimeServersLog.
@@ -204,7 +205,6 @@ function Harness({
       >
         <RuntimeEnvironmentsPane
           settings={settings}
-          canGeneratePairingUrl={!web}
           allowLocalRuntime={!web}
           setActiveRuntimeEnvironmentPreference={async (environmentId) => {
             log(`default:${environmentId ?? 'this-computer'}`)
@@ -214,6 +214,7 @@ function Harness({
             return true
           }}
         />
+        {!web ? <RuntimeShareComputerSection isDefault={activeId === null} /> : null}
       </SettingsSection>
       <RemoteServerUpdateDialog />
     </RuntimeServersPageProvider>

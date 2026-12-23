@@ -77,7 +77,6 @@ export function bestCmdJPaletteSectionQualityClass(
 const SETTINGS_ALIASES: Record<string, string[]> = {
   browser: ['browser settings'],
   terminal: ['terminal settings'],
-  ssh: ['ssh'],
   shortcuts: ['keyboard shortcuts'],
   appearance: ['theme', 'themes'],
   agents: ['ai agents'],
@@ -85,7 +84,6 @@ const SETTINGS_ALIASES: Record<string, string[]> = {
   repo: ['repository settings', 'project settings'],
   integrations: ['gitlab', 'github', 'linear'],
   notifications: ['notification settings'],
-  mobile: ['phone'],
   voice: ['dictation'],
   'computer-use': ['computer use'],
   stats: ['usage'],
@@ -123,6 +121,7 @@ function keywordParts(section: SettingsNavSection, t?: Translate): string[] {
     section.title,
     ...suffixed,
     ...(SETTINGS_ALIASES[baseId] ?? []),
+    ...(section.searchKeywords ?? []),
     ...paneLevelEntries.map((entry) => entry.title)
   ]
 }
