@@ -54,15 +54,6 @@ export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | 
         leafIds: [parsed?.leafId]
       }
     }
-    case 'sleep':
-    case 'wake': {
-      const parsed = (command.paneKeys ?? []).map((paneKey) => parsePaneKey(paneKey))
-      return {
-        workspace,
-        tabIds: parsed.map((entry) => entry?.tabId),
-        leafIds: parsed.map((entry) => entry?.leafId)
-      }
-    }
     case 'movePane':
       return { workspace, tabIds: [command.tabId], leafIds: [command.leafId, command.targetLeafId] }
     case 'splitPane':

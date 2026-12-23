@@ -95,9 +95,7 @@ export function followWorkspaceSleep(
   followed.delete(worktreeId)
   entry?.stopWatchingReopen()
   entry?.settle(
-    notice.slept
-      ? { failed: false, records: notice.records }
-      : { failed: true, stoppedPtyIds: notice.stoppedPtyIds ?? [] }
+    notice.slept ? { failed: false } : { failed: true, stoppedPtyIds: notice.stoppedPtyIds ?? [] }
   )
   return (entry?.teardown ?? Promise.resolve(null)).then((error) => {
     const state = useAppStore.getState()

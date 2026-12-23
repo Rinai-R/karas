@@ -14,7 +14,6 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import type { LayoutCommandRunOptions } from './runtime-layout-apply'
 import { committingSpawn } from './bind-first-pane.test-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 export const REPO = {
   id: 'repo-1',
@@ -38,9 +37,6 @@ export class ProvisioningRuntime extends OrcaRuntimeService {
   }
   writesMainRowsOf(worktreeId: string) {
     return this.mainWritesSessionRows(worktreeId)
-  }
-  resumeOutcomeOf(paneKey: string) {
-    return this.paneResumeOutcomes.peek(paneKey)
   }
   projectionHost() {
     return this.getMobileSessionProjectionHost()
@@ -97,7 +93,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
         if (change.session) {
           write(change.session)
         }
-        // As the store does: a start, wake or restart's effects run after the write.
+        // As the store does: a start or restart's effects run after the write.
         if (change.value.ok && change.effects) {
           run.onEffects?.(change.effects)
         }
@@ -120,15 +116,9 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
     }))
   })
   let spawned = 0
-  const spawn = vi.fn(
-    async (_args: {
-      tabId?: string
-      leafId?: string
-      onResumeOutcome?: (ptyId: string, outcome: PaneResumeOutcome) => void
-    }) => ({
-      id: `pty-${++spawned}`
-    })
-  )
+  const spawn = vi.fn(async (_args: { tabId?: string; leafId?: string }) => ({
+    id: `pty-${++spawned}`
+  }))
   runtime.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,

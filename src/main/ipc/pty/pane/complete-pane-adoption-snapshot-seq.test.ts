@@ -67,7 +67,7 @@ describe('continued attach snapshotSeq during live output', () => {
       expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
       expect(adopted?.result.snapshotKittyKeyboardFlags).toBe(1)
     } finally {
-      clearProviderPtyState(ptyId, { exitProven: true })
+      clearProviderPtyState(ptyId)
       await runtime.onPtyExit(ptyId, 0)
     }
   })
@@ -104,7 +104,7 @@ describe('continued attach snapshotSeq during live output', () => {
       expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset)
       expect(adopted?.result.snapshotSeq).toBe(offset + daemonSnapshotSeq)
     } finally {
-      clearProviderPtyState(ptyId, { exitProven: true })
+      clearProviderPtyState(ptyId)
       await runtime.onPtyExit(ptyId, 0)
     }
   })
@@ -144,12 +144,12 @@ describe('continued attach snapshotSeq during live output', () => {
       ctx.provider = provider
       ctx.spawnOptions = { cols: GRID.cols, rows: GRID.rows, sessionId: ptyId }
 
-      await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null }, async () => {})
+      await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null })
 
       expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
       expect(ctx.provedSnapshotSeq).toBe(offset + daemonSnapshotSeq)
     } finally {
-      clearProviderPtyState(ptyId, { exitProven: true })
+      clearProviderPtyState(ptyId)
       await runtime.onPtyExit(ptyId, 0)
     }
   })
@@ -200,7 +200,7 @@ describe('Kitty flags across app restart then same-process reattach', () => {
       expect(reattached?.result.snapshotSeq).toBe(45)
       expect(reattached?.result.snapshotKittyKeyboardFlags).toBe(3)
     } finally {
-      clearProviderPtyState(ptyId, { exitProven: true })
+      clearProviderPtyState(ptyId)
       await runtime.onPtyExit(ptyId, 0)
     }
   })

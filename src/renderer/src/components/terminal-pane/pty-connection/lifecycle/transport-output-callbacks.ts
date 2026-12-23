@@ -2,7 +2,6 @@ import {
   applyTerminalLaunchResult,
   captureTerminalLaunchContext
 } from '../startup/terminal-launch-result-policy'
-import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { TerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
 import { isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
@@ -19,10 +18,9 @@ export function bindCaptureTransportOutputCallbacks(session: ConnectPanePtySessi
   const ownerErrors = new Set<string>()
   session.captureTransportOutputCallbacks = (
     onError: (message: string) => void,
-    startup: PtyPaneStartup,
-    savedStartup: ColdRestoreAgentResumeStartup | PtyPaneStartup = session.paneStartup
+    startup: PtyPaneStartup
   ) => {
-    const launchContext = captureTerminalLaunchContext(session, savedStartup)
+    const launchContext = captureTerminalLaunchContext(session)
     // New stream generations drop old replay fit continuations and release live-data waiters.
     session.pendingHiddenSnapshotFit?.cancel()
     session.pendingHiddenSnapshotFit = null

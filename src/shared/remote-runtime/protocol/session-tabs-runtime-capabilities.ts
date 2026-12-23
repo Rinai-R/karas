@@ -48,8 +48,7 @@ export const AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY =
 export const SESSION_TERMINAL_SCROLLBACK_READ_RUNTIME_CAPABILITY =
   'session.terminal-scrollback-read.v1' as const
 
-// Why: a host with this answers terminal.agentId, so a client offers Copy Orca Session ID for its
-// sleeping panes; older hosts lack the method, so the item stays hidden there.
+// Gate session ID lookup on hosts that implement terminal.agentId.
 export const TERMINAL_AGENT_ID_RUNTIME_CAPABILITY = 'terminal.agent-id.v1' as const
 
 // A phone continues a terminal's conversation in chat only on hosts that let it inspect the pane's
@@ -62,11 +61,6 @@ export const SESSION_TABS_CONTINUE_TERMINAL_IN_CHAT_RUNTIME_CAPABILITY =
 // `person`) and refuses a person it holds no list for. An older host strips `person` and answers
 // with the caller's own list, so a client shows no one else's tabs there.
 export const SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY = 'session-tabs.person-list.v1' as const
-
-// Why: a host with this resumes a client's resumeHint on session.tabs.activate when it holds no
-// record for the pane, e.g. after its own state was lost (#9827); older hosts strip the hint.
-export const SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY =
-  'session-tabs.activate-resume-hint.v1' as const
 
 export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   QODER_OWNED_TERMINAL_CREATE_CAPABILITY,
@@ -83,6 +77,5 @@ export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   SESSION_TABS_TERMINAL_SHELL_CHOICES_RUNTIME_CAPABILITY,
   SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY,
   TERMINAL_AGENT_ID_RUNTIME_CAPABILITY,
-  SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY,
-  SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY
+  SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY
 ] as const

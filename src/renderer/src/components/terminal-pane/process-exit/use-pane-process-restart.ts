@@ -37,7 +37,6 @@ export function usePaneProcessRestart({
   setRuntimePaneTitle,
   setTerminalError,
   setTerminalErrorsByPaneId,
-  showRestoredSessionBanner,
   suppressPtyExit,
   syncPanePtyLayoutBinding,
   tabId,
@@ -73,7 +72,6 @@ export function usePaneProcessRestart({
   | 'setRuntimePaneTitle'
   | 'setTerminalError'
   | 'setTerminalErrorsByPaneId'
-  | 'showRestoredSessionBanner'
   | 'suppressPtyExit'
   | 'syncPanePtyLayoutBinding'
   | 'tabId'
@@ -146,7 +144,6 @@ export function usePaneProcessRestart({
           clearRuntimePaneTitle,
           updateTabPtyId,
           markTerminalBell,
-          onShowSessionRestoredBanner: showRestoredSessionBanner,
           dispatchNotification,
           setCacheTimerStartedAt,
           syncPanePtyLayoutBinding,
@@ -188,7 +185,6 @@ export function usePaneProcessRestart({
       setCacheTimerStartedAt,
       setRuntimePaneTitle,
       setTerminalError,
-      showRestoredSessionBanner,
       suppressPtyExit,
       syncPanePtyLayoutBinding,
       tabId,

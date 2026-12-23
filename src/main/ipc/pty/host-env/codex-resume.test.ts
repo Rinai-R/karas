@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/manual-agent-resume'
 import { droppedCodexResumeAgentCommand, resolveCodexResumeLaunch } from './codex-resume'
 
 it('saves a dropped PowerShell resume without the call operator so a posix shell resumes it', async () => {

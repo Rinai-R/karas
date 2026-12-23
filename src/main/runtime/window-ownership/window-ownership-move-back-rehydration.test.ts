@@ -411,7 +411,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     )
     await invokeIpc('session:set', mainEvent, prePopOutSession, SHARED_BOT_HOST)
 
-    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
+    const checkpoint = createRendererShutdownCheckpointService(store, undefined, {
       ownerOf: (ws) => ownership.ownerOf(ws),
       shareOf: (windowKey, ws) => ownership.shareOf(windowKey, ws),
       updateWindowView: (key, update) => ownership.updateWindowView(key, update),
@@ -558,7 +558,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
     expect(barrier.isAwaitingRehydration(MAIN_WINDOW_KEY, sharedBotIdentity)).toBe(false)
     expect(logs.some((line) => line.includes('renderer-rehydration-failed'))).toBe(true)
 
-    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
+    const checkpoint = createRendererShutdownCheckpointService(store, undefined, {
       ownerOf: () => MAIN_WINDOW_KEY,
       updateWindowView: () => {},
       hasSecondaryClaims: () => false,
@@ -705,7 +705,7 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
       LOCAL_EXECUTION_HOST_ID
     )
 
-    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
+    const checkpoint = createRendererShutdownCheckpointService(store, undefined, {
       ownerOf: () => MAIN_WINDOW_KEY,
       shareOf: (windowKey, ws) => {
         if (ws !== workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, localWs)) {

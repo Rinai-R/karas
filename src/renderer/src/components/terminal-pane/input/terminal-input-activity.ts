@@ -5,9 +5,9 @@ import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-render
 export function recordTerminalUserInputForLeaf(tabId: string, leafId: string): void {
   noteTerminalWebglAtlasTyping()
   try {
-    // Hibernation must observe authorized writes that bypass xterm.onData.
+    // Record authorized writes that bypass xterm.onData.
     useAppStore.getState().recordTerminalInput(makePaneKey(tabId, leafId))
   } catch {
-    // Ignore malformed pane keys; unmatched PTYs keep hibernation conservative.
+    // Ignore malformed pane keys.
   }
 }

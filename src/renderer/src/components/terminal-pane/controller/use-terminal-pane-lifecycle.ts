@@ -1,5 +1,4 @@
 import { useLayoutEffect } from 'react'
-import { useTerminalPaneHibernationWake } from '../mounting/use-terminal-pane-hibernation-wake'
 import { useTerminalPaneProcessVisibility } from '../viewport/visibility/use-terminal-pane-process-visibility'
 import { useTerminalForegroundAgentSampling } from '../input/focus/use-terminal-foreground-agent-sampling'
 import { useMountedTerminalAppearance } from '../appearance/use-mounted-terminal-appearance'
@@ -25,8 +24,6 @@ export function useTerminalPaneLifecycle(deps: UseTerminalPaneLifecycleDeps) {
   useLayoutEffect(() => {
     systemPrefersDarkRef.current = systemPrefersDark
   }, [systemPrefersDarkRef, systemPrefersDark])
-
-  useTerminalPaneHibernationWake(deps)
 
   useTerminalPaneProcessVisibility(mountedDeps, refs)
 

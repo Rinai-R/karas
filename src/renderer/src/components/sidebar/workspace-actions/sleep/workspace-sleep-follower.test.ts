@@ -48,7 +48,7 @@ describe('followWorkspaceSleep reopen during sleep', () => {
     }))
 
     await followWorkspaceSleep(
-      { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: null, records: null },
+      { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: null },
       { keepBrowserTabs: true }
     )
 
@@ -69,7 +69,7 @@ describe('followWorkspaceSleep reopen during sleep', () => {
     const tabsBefore = useAppStore.getState().tabsByWorktree
 
     await followWorkspaceSleep(
-      { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: null, records: null },
+      { worktreeId: WT, phase: 'ended', slept: true, stoppedPtyIds: null },
       { keepBrowserTabs: true }
     )
 

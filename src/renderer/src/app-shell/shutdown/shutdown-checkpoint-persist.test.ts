@@ -10,7 +10,6 @@ function makeDeps(
   return {
     shouldCaptureSession: () => true,
     captureTerminalBuffers: vi.fn(),
-    captureSleepingAgentSessions: vi.fn(),
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checkpoint forwards snapshots to stageBeforeUnloadSync without reading them, and the assertions compare this exact partial shape.
     buildSessionSnapshots: () => [{ state: { activeTabId: 't1' } }] as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checkpoint forwards the UI patch to stageBeforeUnloadSync without reading it, and the assertions compare this exact opaque value.
@@ -23,23 +22,6 @@ function makeDeps(
 }
 
 describe('createShutdownCheckpointPersist', () => {
-  it('does not fail the checkpoint when the sleeping-agent quit capture throws (STA-5505)', () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const deps = makeDeps({
-      captureSleepingAgentSessions: () => {
-        throw new Error('capture exploded')
-      }
-    })
-
-    expect(createShutdownCheckpointPersist(deps).run).not.toThrow()
-    // Keep staging the full snapshot; weaker done-pane resume records must not block an update.
-    expect(deps.stageBeforeUnloadSync).toHaveBeenCalledWith({
-      sessions: [{ state: { activeTabId: 't1' } }],
-      ui: { activeView: 'workspace' }
-    })
-    vi.restoreAllMocks()
-  })
-
   it('stages the full snapshot when a retry after a transient staging failure succeeds', () => {
     let calls = 0
     const stageBeforeUnloadSync = vi.fn(() => {

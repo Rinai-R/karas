@@ -104,11 +104,8 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
         return event?.type === 'worktreeTerminalSleepState' ? [event] : []
       })
   }
-  // Mate's terminal runs a resumable agent, as K's saved tabs hold it; its record is captured as
-  // the hook store tells it (the one read stood in for).
   const K = personWorkspaceKey({ folderWorkspaceId: r.home.slice('folder:'.length), ...TEAMMATE })
-  const [matesTabId, matesLeafId] = mates.id.split('::')
-  const matesPane = makePaneKey(matesTabId!, matesLeafId!)
+  const [matesTabId] = mates.id.split('::')
   r.profile.setWorkspaceSession(
     {
       ...r.profile.getWorkspaceSession(TEAM),
@@ -129,31 +126,6 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
     },
     TEAM
   )
-  const recorder = r.runtime['sleepResumeRecords']
-  const capture = recorder.capture.bind(recorder)
-  recorder.capture = async (worktreeId, ptyIds) => {
-    const captured = await capture(worktreeId, ptyIds)
-    captured.set(mates.ptyId, {
-      retiredPaneKeys: [],
-      records: [
-        {
-          paneKey: matesPane,
-          tabId: matesTabId!,
-          worktreeId,
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: 'claude-session-1' },
-          prompt: '',
-          state: 'done',
-          capturedAt: 1,
-          updatedAt: 1,
-          origin: 'worktree-sleep',
-          restoreOnTabOpenOnly: true,
-          connectionId: null
-        }
-      ]
-    })
-    return captured
-  }
   const owners$ = sleepEvents('owner-desk')
   const ownersPhone$ = sleepEvents('owner-phone')
   const mates$ = sleepEvents('mate-desk')
@@ -180,10 +152,6 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
     const matesLate = sleepEvents('mate-phone')
     await vi.waitFor(() => expect(matesLate()).not.toEqual([]))
     expect(late()).toEqual([])
-    // Its resume record is saved in K, in the teammates' partition, never the owner's session.
-    expect(
-      r.profile.getWorkspaceSession(TEAM).sleepingAgentSessionsByPaneKey?.[matesPane]
-    ).toMatchObject({ worktreeId: K, agent: 'claude' })
     expect(probe.relays.filter((relay) => relay.via !== 'window')).toEqual([])
     expect(await probe.ownerState()).toBe(before)
   } finally {
@@ -201,10 +169,9 @@ it('sleeps a teammate’s own terminals alone, telling only their devices', asyn
     expect(mates$()).toContainEqual(expect.objectContaining({ phase: 'woken' }))
   )
 
-  // Closing all of Mate's terminals drops their slept tab and record from the teammates' partition.
+  // Closing all of Mate's terminals drops their slept tab from the teammates' partition.
   await r.call('mate-desk', 'terminal.closeAll', { worktree })
   const team = r.profile.getWorkspaceSession(TEAM)
-  expect(team.sleepingAgentSessionsByPaneKey?.[matesPane]).toBe(undefined)
   expect(team.tabsByWorktree[K] ?? []).toEqual([])
   expect((await r.list('mate-desk')).tabs).toEqual([])
 

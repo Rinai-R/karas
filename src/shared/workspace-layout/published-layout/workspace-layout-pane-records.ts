@@ -7,22 +7,13 @@ import type {
 import type { PublishedPaneBinding, PublishedPaneTree } from './workspace-layout-records'
 
 export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneBinding | null {
-  const {
-    ptyId,
-    terminalHandle,
-    ptyGeneration,
-    status,
-    statusReason,
-    resumeOutcome,
-    launchStatus
-  } = pane
+  const { ptyId, terminalHandle, ptyGeneration, status, statusReason, launchStatus } = pane
   if (
     ptyId === undefined &&
     terminalHandle === undefined &&
     ptyGeneration === undefined &&
     status === undefined &&
     statusReason === undefined &&
-    resumeOutcome === undefined &&
     launchStatus === undefined
   ) {
     return null
@@ -34,7 +25,6 @@ export function extractPublishedPaneBinding(pane: PublishedPane): PublishedPaneB
     ...(ptyGeneration !== undefined ? { ptyGeneration } : {}),
     ...(status !== undefined ? { status } : {}),
     ...(statusReason !== undefined ? { statusReason } : {}),
-    ...(resumeOutcome !== undefined ? { resumeOutcome } : {}),
     ...(launchStatus !== undefined ? { launchStatus } : {})
   }
 }
@@ -55,7 +45,6 @@ export function extractPublishedPaneTree(tab: PublishedTab): PublishedPaneTree |
         ptyGeneration: _ptyGeneration,
         status: _status,
         statusReason: _statusReason,
-        resumeOutcome: _resumeOutcome,
         launchStatus: _launchStatus,
         ...pane
       }) => pane

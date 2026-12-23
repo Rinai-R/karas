@@ -6,13 +6,13 @@ import type { AppState } from '@/store/types'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { agentTurnEndedUncleanly } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { collectHostPtyEvidence } from '../agent-session/hibernation/agent-hibernation-host-evidence'
-import { lastInputBlocksHibernation } from '../agent-session/hibernation/agent-hibernation-input-guard'
+import { collectHostPtyEvidence } from '../agent-session/accounts/account-restart-host-evidence'
 import {
   hasUnsettledOrUnknownDispatch,
+  lastInputBlocksRestart,
   latestFinite,
   toRuntimePtyId
-} from '../agent-session/hibernation/agent-hibernation-pane-eligibility'
+} from '../agent-session/accounts/account-restart-idle'
 import type { AccountSwitchCopy } from './account-switch-copy'
 import { announceAccountRestart, announceHeldAccountSessions } from './account-switch-toasts'
 
@@ -106,7 +106,7 @@ export function classifyPaneLocalIdleState(
   }
   const localLastInputAt = state.lastTerminalInputAtByPaneKey[paneKey]
   const hasLocalDraft =
-    localLastInputAt !== undefined && lastInputBlocksHibernation(entry, localLastInputAt)
+    localLastInputAt !== undefined && lastInputBlocksRestart(entry, localLastInputAt)
   if (
     entry.state !== 'done' ||
     agentTurnEndedUncleanly(entry) ||
@@ -136,7 +136,7 @@ export function isHostAttentionBusyForIdlePane(
     state.lastTerminalInputAtByPaneKey[paneKey],
     attention.lastInputAt ?? undefined
   )
-  return lastInputAt !== null && lastInputBlocksHibernation(entry, lastInputAt)
+  return lastInputAt !== null && lastInputBlocksRestart(entry, lastInputAt)
 }
 
 /** Splits outgoing sessions into safe (verified idle & resumable) vs. held (busy, unmonitored, draft, or new chat). */
@@ -162,7 +162,7 @@ export function partitionSafeSwitchSessions<
       hostAttention?.runtimeLivenessRequiredWorktreeIds.includes(session.worktreeId) &&
       attention === undefined
     )
-    // Match hibernation safety: only auto-restart panes with confirmed clean idle state and no unsent draft.
+    // Only auto-restart panes with confirmed clean idle state and no unsent draft.
     const verifiedIdle =
       !holdAll &&
       classifyPaneLocalIdleState(store, agent, paneKey) === 'idle' &&

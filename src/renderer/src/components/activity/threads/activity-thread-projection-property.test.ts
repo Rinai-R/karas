@@ -202,23 +202,6 @@ function applyRandomPropertyStep(params: {
     return 'pty-liveness'
   }
 
-  if (roll < 0.61) {
-    // Workspace sleep (paneSleep) toggle
-    useAppStore.setState((s) => {
-      const keys = Array.from(s.agentStatusByPaneKey.keys())
-      if (keys.length === 0) {
-        return s
-      }
-      const paneKey = pick(keys)
-      const existing = s.agentStatusByPaneKey.get(paneKey)!
-      const nextEntry: AgentStatusEntry = existing.paneSleep
-        ? { ...existing, paneSleep: undefined, updatedAt: now }
-        : { ...existing, paneSleep: { ptyId: `pty-sleep-${step}` }, updatedAt: now }
-      return { agentStatusByPaneKey: s.agentStatusByPaneKey.replace([[paneKey, nextEntry]]) }
-    })
-    return 'pane-sleep'
-  }
-
   if (roll < 0.66) {
     // Decorative runtime pane title write (should not wake subscribers)
     useAppStore.setState((s) => ({

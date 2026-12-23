@@ -1,15 +1,11 @@
 // Main-owned starts retain a failed pane with its reason, even when failure preceded layout persistence.
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { storedPaneResumeRecordIn } from '../../session-lifecycle/projection/stored-pane-binding'
-import { isHibernationDoneRecord } from '../../../../shared/agent-session/lifecycle/resume/hibernation-done-record'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { PaneStartArgsOf } from './runtime-pane-admission'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
   PaneLaunchStatuses,
-  PaneResumeOutcomes,
   PaneStartStatuses,
   clearPaneSleeping,
   clearSleepingPanesForLivePty,
@@ -21,11 +17,7 @@ import {
 } from '../surface/pane-start-statuses'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
-import {
-  runLayoutPaneStarts,
-  sleepLayoutCommandRun,
-  startsPanes
-} from '../recovery/layout-command-pane-starts'
+import { runLayoutPaneStarts, startsPanes } from '../recovery/layout-command-pane-starts'
 import { allocateTerminalPaneIdentity } from '../identity/runtime-terminal-pane-identity'
 import { OrcaRuntimeWithCreateTerminal } from './terminal-create'
 import { mainOwnsTabLayout } from './main-owned-tab-layout'
@@ -77,17 +69,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     this.markPaneLiveTitlesDirty(paneKey)
   )
 
-  /** Whether main's start of a pane resumed its agent, published while it stays bound. */
-  protected readonly paneResumeOutcomes = new PaneResumeOutcomes((paneKey) =>
-    this.markPaneLiveTitlesDirty(paneKey)
-  )
-
-  /** Main's side of a client's startPane, wake or restartPane; undefined for any other command. */
+  /** Main's side of a client's startPane or restartPane. */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
-    const sleepRun = sleepLayoutCommandRun(command, this.paneStartStatuses)
-    if (sleepRun) {
-      return sleepRun
-    }
     if (command.type === 'renameTabs' || !startsPanes(command)) {
       return undefined
     }
@@ -104,30 +87,14 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           return (
             pane !== null && this.paneStarter().isSpent({ worktreeId: workspace, ...pane }, ptyId)
           )
-        },
-        // Why local only: a remote or SSH terminal may hold output this host never saw.
-        retiresBinding: (paneKey: string, ptyId: string) => {
-          const pty = this.ptysById.get(ptyId)
-          const record =
-            this.getWorkspaceSessionForWorktree(workspace)?.sleepingAgentSessionsByPaneKey?.[
-              paneKey
-            ]
-          return (
-            pty?.connected === true &&
-            pty.connectionId === null &&
-            !isRemoteRuntimePtyId(ptyId) &&
-            pty.lastOutputAt == null &&
-            record !== undefined &&
-            isHibernationDoneRecord(record)
-          )
         }
       },
-      stopBeforeWrite: (ptyIds) => this.stopLayoutCommandTerminals(command, ptyIds),
+      stopBeforeWrite: (ptyIds) => this.stopLayoutCommandTerminals(ptyIds),
       onEffects: (effects) =>
         runLayoutPaneStarts(
           command,
           effects,
-          (pane) => this.startLayoutCommandPane(command, pane),
+          (pane) => this.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
           this.paneStartStatuses
         )
     }
@@ -143,7 +110,6 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   protected paneFactSources(): PaneFactSources {
     return {
       paneStartFact: (paneKey, binding) => this.paneStartStatuses.get(paneKey, binding),
-      paneResumeOutcome: (paneKey, binding) => this.paneResumeOutcomes.get(paneKey, binding),
       paneLaunchStatus: (paneKey, binding) => this.paneLaunchStatuses.get(paneKey, binding)
     }
   }
@@ -181,9 +147,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     startStatus: {
       sink: this.paneStartStatuses,
       keepOnFailure: opts.keepPaneOnStartFailure === true,
-      ...(opts.startFailureShown ? { failureShown: opts.startFailureShown } : {}),
-      resumeOutcomes: this.paneResumeOutcomes,
-      resumesSleepingRecord: opts.resumesSleepingRecord === true
+      ...(opts.startFailureShown ? { failureShown: opts.startFailureShown } : {})
     }
   })
 
@@ -273,17 +237,11 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   async settledPaneForAttach(pane: { worktreeId: string; tabId: string; leafId: string }): Promise<{
     ptyId: string | null | undefined
     consumed: boolean
-    /** It keeps a sleep or resume record: with no live terminal, it wakes on view. */
-    resumable: boolean
     start: PaneStartFact | null
   }> {
     const found = await this.settledPaneStart(pane)
     return {
       ...found,
-      resumable: storedPaneResumeRecordIn(
-        this.getWorkspaceSessionForWorktree(pane.worktreeId),
-        pane
-      ),
       start: this.paneStartStatuses.peek(`${pane.tabId}:${pane.leafId}`)
     }
   }

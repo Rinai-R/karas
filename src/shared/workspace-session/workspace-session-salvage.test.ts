@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { parseWorkspaceSessionSalvaging } from './workspace-session-salvage'
+import { applyWorkspaceSessionEntriesPatch } from './workspace-session-entries-patch'
 import { collectSalvageDrops, salvagingArray } from '../validation/zod-salvage'
 
 const WT = 'repo-1::/home/user/project'
@@ -32,6 +33,22 @@ function baseSession(overrides: Record<string, unknown> = {}): Record<string, un
 }
 
 describe('parseWorkspaceSessionSalvaging', () => {
+  it('does not reintroduce retired fields from a window still sending old patches', () => {
+    const result = parseWorkspaceSessionSalvaging(baseSession())
+    expect(result.ok).toBe(true)
+    if (!result.ok) {
+      return
+    }
+    const fields = { activeRepoId: 'repo-1', sleepingAgentSessionsByPaneKey: {} }
+    const entries = {
+      sleepingAgents: { set: { 'tab-1:leaf-1': 'old' }, remove: [] },
+      terminalPtyIncarnationsByPaneKey: { set: { 'tab-1:leaf-1': 'inc-1' }, remove: [] }
+    }
+    expect(applyWorkspaceSessionEntriesPatch(result.value, { fields, entries })).toEqual({
+      activeRepoId: 'repo-1',
+      terminalPtyIncarnationsByPaneKey: { 'tab-1:leaf-1': 'inc-1' }
+    })
+  })
   it('restores outer diagnostics after a nested collection', () => {
     const schema = salvagingArray(z.string())
     const outer = collectSalvageDrops(() => {
@@ -43,6 +60,39 @@ describe('parseWorkspaceSessionSalvaging', () => {
 
     expect(outer.droppedCount).toBe(2)
     expect(outer.value.droppedCount).toBe(1)
+  })
+
+  it('ignores old agent captures without dropping their terminal tabs', () => {
+    const paneKey = 'tab-1:leaf-1'
+    const result = parseWorkspaceSessionSalvaging(
+      baseSession({
+        tabsByWorktree: { [WT]: [terminalTab('tab-1')] },
+        terminalPtyIncarnationsByPaneKey: { [paneKey]: 'inc-1' },
+        sleepingAgentSessionsByPaneKey: {
+          [paneKey]: {
+            paneKey,
+            tabId: 'tab-1',
+            worktreeId: WT,
+            agent: 'codex',
+            providerSession: { key: 'session_id', id: 'old' },
+            prompt: 'old prompt',
+            state: 'working',
+            capturedAt: 1,
+            updatedAt: 1,
+            origin: 'live'
+          },
+          'bad:row': null
+        },
+        sleepingAgents: { [paneKey]: 'legacy' }
+      })
+    )
+    expect(result).toMatchObject({ ok: true, droppedCount: 0 })
+    if (result.ok) {
+      expect(result.value.tabsByWorktree[WT]?.[0]?.id).toBe('tab-1')
+      expect(result.value.terminalPtyIncarnationsByPaneKey?.[paneKey]).toBe('inc-1')
+      expect(result.value).not.toHaveProperty('sleepingAgentSessionsByPaneKey')
+      expect(result.value).not.toHaveProperty('sleepingAgents')
+    }
   })
 
   it('drops a tab record missing required fields and keeps the rest of the session', () => {
@@ -57,8 +107,7 @@ describe('parseWorkspaceSessionSalvaging', () => {
     }
     const result = parseWorkspaceSessionSalvaging(
       baseSession({
-        tabsByWorktree: { [WT]: [terminalTab('tab-1'), terminalTab('tab-2'), truncated] },
-        sleepingAgentSessionsByPaneKey: {}
+        tabsByWorktree: { [WT]: [terminalTab('tab-1'), terminalTab('tab-2'), truncated] }
       })
     )
     expect(result.ok).toBe(true)

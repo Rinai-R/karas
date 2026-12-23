@@ -5,6 +5,7 @@ import type { RecognizedAgentProcess } from '../../../shared/agent-status/proces
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import {
+  hasAsyncForegroundGroupReader,
   observePtyForeground,
   readPtyForegroundGroup,
   ptyForegroundGroupReader
@@ -15,6 +16,8 @@ import { isValidPtySize } from '../protocol/daemon-pty-size'
 import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import { createPtyForegroundProcessTracker } from './foreground-process-tracker'
 import { PtyPreListenerEvents } from './pre-listener-events'
+import { RESUME_FAILURE } from '../program-resume/launch'
+import type { ProgramSession } from '../program-resume/session'
 import { ptyProcessNameIsSpawnFile } from './spawn-file-foreground-process'
 import { inspectSpawnFileWindowsChildProcesses } from './spawn-file-child-processes'
 import { runsOnWinpty, type ConptyStartupEvents } from './conpty-startup-input-reader'
@@ -24,15 +27,6 @@ export type DaemonPtyPhysicalOwner = ReturnType<typeof createDaemonPtyPhysicalOw
 
 // Normal exit also retires the master first; let the exit report win before calling input closed.
 export const MASTER_CLOSE_EXIT_GRACE_MS = 1_000
-
-function hasAsyncForegroundGroupReader(
-  proc: pty.IPty
-): proc is pty.IPty & { getForegroundProcessGroupAsync(): Promise<number | null> } {
-  return (
-    'getForegroundProcessGroupAsync' in proc &&
-    typeof proc.getForegroundProcessGroupAsync === 'function'
-  )
-}
 
 export function createDaemonPtySubprocessHandle(args: {
   process: pty.IPty
@@ -47,6 +41,8 @@ export function createDaemonPtySubprocessHandle(args: {
   startupAgentRecognition: RecognizedAgentProcess | null
   /** Output buffered before this handle subscribed; replayed ahead of live events. */
   startupEvents?: ConptyStartupEvents
+  program?: ProgramSession
+  resumeFailed?: boolean
 }): SubprocessHandle {
   const reportsChildExitStatus = args.reportsChildExitStatus
   const shellPath = args.shellPath
@@ -91,7 +87,16 @@ export function createDaemonPtySubprocessHandle(args: {
     isDead: () => dead
   })
 
-  const acceptData = (data: string): void => {
+  const program = args.program
+  if (args.resumeFailed) {
+    events.acceptData(`${RESUME_FAILURE}\r\n`)
+  }
+  program?.observeShell(() => foreground.confirmShellForeground())
+  const acceptData = (raw: string): void => {
+    const data = program?.feed(raw) ?? raw
+    if (!data) {
+      return
+    }
     foreground.recordOutput(data)
     events.acceptData(data)
   }
@@ -129,14 +134,15 @@ export function createDaemonPtySubprocessHandle(args: {
     if (process.platform !== 'win32') {
       nativeProc.kill = () => {}
     }
-    events.acceptExit(
+    const cause = physical.resolveExitCause({
       exitCode,
-      physical.resolveExitCause({
-        exitCode,
-        signal,
-        hostReportsChildExitStatus: reportsChildExitStatus
-      })
+      signal,
+      hostReportsChildExitStatus: reportsChildExitStatus
+    })
+    program?.finish(
+      exitCode >= 0 && !signal && !(cause.kind === 'unknown' && cause.reason === 'host_lost')
     )
+    events.acceptExit(exitCode, cause)
   }
   const exitSubscription = physical.onExit(acceptExit)
 
@@ -147,7 +153,11 @@ export function createDaemonPtySubprocessHandle(args: {
       ? () => proc.getForegroundProcessGroupAsync()
       : undefined
   const rustPtyMeta = extractRustPtySubprocessMeta({ proc, ...args })
+  if (rustPtyMeta && program) {
+    rustPtyMeta.programHandover = program.handover
+  }
   return {
+    retireProgram: () => program?.finish(true),
     pid: proc.pid,
     ...(rustPtyMeta ? { rustPtyMeta } : {}),
     processNameIsSpawnFile: ptyProcessNameIsSpawnFile(proc),
@@ -156,22 +166,7 @@ export function createDaemonPtySubprocessHandle(args: {
     shellIsRootChild: !reportsChildExitStatus,
     ...(process.platform === 'win32'
       ? {
-          inspectChildProcesses: (
-            fresh?: boolean,
-            ignoreDetached?: boolean,
-            jobMembershipOnly?: boolean,
-            afterMs?: number,
-            signal?: AbortSignal
-          ) =>
-            inspectSpawnFileWindowsChildProcesses(
-              proc,
-              shellPath,
-              fresh,
-              ignoreDetached,
-              jobMembershipOnly,
-              afterMs,
-              signal
-            )
+          inspectChildProcesses: inspectSpawnFileWindowsChildProcesses.bind(null, proc, shellPath)
         }
       : {}),
     shellPath: args.shellPath,
@@ -294,6 +289,7 @@ export function createDaemonPtySubprocessHandle(args: {
       if (disposed) {
         return
       }
+      program?.finish(false)
       disposed = true
       dead = true
       clearMasterRetiredTimer()
@@ -306,6 +302,7 @@ export function createDaemonPtySubprocessHandle(args: {
       if (disposed) {
         return
       }
+      program?.finish(false)
       disposed = true
       dead = true
       clearMasterRetiredTimer()

@@ -617,20 +617,7 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
     const ownerTabId = useAppStore.getState().tabsByWorktree[HOME]![0]!.id
     useAppStore.getState().markWorktreeVisited(HOME, 1000, LOCAL_EXECUTION_HOST_ID)
     useAppStore.setState({
-      editorDrafts: { '/home/agent-1/notes.md': 'OWNER UNSAVED EDITS' },
-      sleepingAgentSessionsByPaneKey: {
-        [`${ownerTabId}:leaf-0`]: {
-          paneKey: `${ownerTabId}:leaf-0`,
-          tabId: ownerTabId,
-          worktreeId: HOME,
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: 'owner-session' },
-          prompt: 'ship it',
-          state: 'working',
-          capturedAt: 1,
-          updatedAt: 1
-        }
-      }
+      editorDrafts: { '/home/agent-1/notes.md': 'OWNER UNSAVED EDITS' }
     })
     const before = await windowWrites()
     // Not viewing, the routing hands the owner's save on as the same object.
@@ -639,7 +626,6 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
       ownPayload
     )
     const window = await enterView(host, frame([terminalRow('mate-t1', 'term_mate-1'), pageRow]))
-    // Act in the view: a file of theirs with an unsaved draft, a running agent's record, a visit.
     useAppStore.getState().openFile({
       filePath: '/home/agent-1/notes.md',
       relativePath: 'notes.md',
@@ -647,23 +633,6 @@ describe("a teammate's workspace, viewed as one more of their devices", () => {
       language: 'markdown',
       mode: 'edit'
     })
-    const viewTabId = useAppStore.getState().tabsByWorktree[K]![0]!.id
-    useAppStore.setState((state) => ({
-      sleepingAgentSessionsByPaneKey: {
-        ...state.sleepingAgentSessionsByPaneKey,
-        [`${viewTabId}:leaf-1`]: {
-          paneKey: `${viewTabId}:leaf-1`,
-          tabId: viewTabId,
-          worktreeId: K,
-          agent: 'claude',
-          providerSession: { key: 'session_id', id: 'mate-session' },
-          prompt: 'fix it',
-          state: 'working',
-          capturedAt: 1,
-          updatedAt: 1
-        }
-      }
-    }))
     useAppStore.getState().markWorktreeVisited(K, 2000, teammateViewHostId(K))
     // Precondition: the store holds the view in the fields its saves are built from.
     expect(JSON.stringify(buildWorkspaceSessionPayload(useAppStore.getState()))).toMatch(NAMES_VIEW)

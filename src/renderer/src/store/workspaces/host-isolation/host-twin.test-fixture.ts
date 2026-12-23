@@ -1,4 +1,4 @@
-/** Seed same-ID repo/folder twins on two hosts with live/dormant shells, dirty drafts and sleeping agents. Raw-ID buckets are shared; host-twin-state-projection.test-fixture.ts attributes survivors. */
+/** Seed same-ID repo/folder twins on two hosts with live/dormant shells, dirty drafts and agent activity. Raw-ID buckets are shared; host-twin-state-projection.test-fixture.ts attributes survivors. */
 import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { toAppSshPtyId } from '../../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -18,7 +18,6 @@ import type { HugeRepoWarningProbe } from '@/lib/source-control/warnings/source-
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 export type HostTwinKind =
   | 'local+ssh'
@@ -105,24 +104,6 @@ function projectGroupRow(executionHostId: ExecutionHostId): ProjectGroup {
     color: null,
     createdAt: 1,
     updatedAt: 1
-  }
-}
-
-function sleepingRecord(
-  sideOf: HostTwinSide,
-  workspaceKey: string,
-  connectionId: string | null
-): SleepingAgentSessionRecord {
-  return {
-    paneKey: sideOf.paneKey,
-    worktreeId: workspaceKey,
-    agent: 'claude',
-    providerSession: { key: 'session_id', id: sideOf.paneKey },
-    prompt: '',
-    state: 'done',
-    capturedAt: 1,
-    updatedAt: 1,
-    connectionId
   }
 }
 
@@ -239,13 +220,7 @@ export function createHostTwinFixture(kind: HostTwinKind): HostTwinFixture {
         ...(s.hostId.startsWith('runtime:') ? { runtimeEnvironmentId: TWIN_RUNTIME_ENV } : {})
       })
     ),
-    editorDrafts: Object.fromEntries(sides.map((s) => [s.fileId, `unsaved ${s.hostId} edit`])),
-    sleepingAgentSessionsByPaneKey: Object.fromEntries(
-      sides.map((s) => [
-        s.paneKey,
-        sleepingRecord(s, workspaceKey, s.hostId.startsWith('ssh:') ? TWIN_SSH_TARGET : null)
-      ])
-    )
+    editorDrafts: Object.fromEntries(sides.map((s) => [s.fileId, `unsaved ${s.hostId} edit`]))
   })
   for (const s of sides) {
     updateNativeChatComposerDraft(s.paneKey, { text: `${s.hostId} chat draft` }, 'deferred')

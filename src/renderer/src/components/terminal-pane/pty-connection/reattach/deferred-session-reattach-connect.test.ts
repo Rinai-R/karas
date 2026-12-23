@@ -1,30 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 const storeState: {
   deleteStateByWorktreeId: Record<string, unknown>
-  sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
   ptyIdsByTabId: Record<string, string[]>
-  terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
   worktreesByRepo: Record<string, unknown[]>
   detectedWorktreesByRepo: Record<string, unknown[]>
   folderWorkspaces: unknown[]
   projectGroups: unknown[]
   repos: unknown[]
-  rememberSleepingAgentSession: ReturnType<typeof vi.fn>
 } = vi.hoisted(() => ({
   deleteStateByWorktreeId: {},
-  sleepingAgentSessionsByPaneKey: {},
   terminalLayoutsByTabId: {},
   ptyIdsByTabId: {},
-  terminalPaneResumeOutcomesByPaneKey: {},
   worktreesByRepo: {},
   detectedWorktreesByRepo: {},
   folderWorkspaces: [],
   projectGroups: [],
-  repos: [],
-  rememberSleepingAgentSession: vi.fn()
+  repos: []
 }))
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeState } }))
@@ -39,10 +32,6 @@ vi.mock('@/runtime/hosts/connections/resume-host-automatic-restores', () => ({
 }))
 
 import { installSpawnDeferredSleep } from '../spawn/spawn-deferred-sleep'
-import {
-  installHibernatedPaneWake,
-  wakeHibernatedPaneIfArmed
-} from '../lifecycle/hibernated-pane-wake'
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -51,19 +40,6 @@ const TAB_ID = 'tab-1'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
 const PRESERVED_SESSION_ID = 'pty-preserved-1'
-
-const SLEEPING_RECORD: SleepingAgentSessionRecord = {
-  paneKey: PANE_KEY,
-  tabId: TAB_ID,
-  worktreeId: WORKTREE,
-  agent: 'claude',
-  providerSession: { key: 'session_id', id: 's-1' },
-  prompt: '',
-  state: 'done',
-  origin: 'worktree-sleep',
-  capturedAt: 1,
-  updatedAt: 1
-}
 
 function makeSession(
   connect: ReturnType<typeof vi.fn>,
@@ -84,6 +60,7 @@ function makeSession(
     cacheKey: `${TAB_ID}:${leafId}`,
     pendingSpawnKey: `${TAB_ID}:${leafId}`,
     runtimeEnvironmentId: null,
+    paneIdentityEnv: { KARAS_PANE_KEY: PANE_KEY },
     tabGeneration: 1,
     transportStreamGeneration: 1,
     cols: 80,
@@ -98,20 +75,6 @@ function makeSession(
       paneTransportsRef,
       clearTabPtyId: vi.fn()
     },
-    buildColdRestoreAgentResumeStartup: () => ({
-      agent: 'claude',
-      command: 'claude --resume s-1',
-      env: {},
-      launchConfig: undefined,
-      resumeProviderSession: SLEEPING_RECORD.providerSession,
-      resumeOrigin: 'saved',
-      resumeSource: { cancelled: false, record: SLEEPING_RECORD },
-      launchToken: 'tok-1',
-      hasSleepingRecord: true,
-      sleepingRecordEntry: { paneKey: PANE_KEY, record: SLEEPING_RECORD }
-    }),
-    getSleepingRecordForPane: () => ({ paneKey: PANE_KEY, record: SLEEPING_RECORD }),
-    mergeStartupEnvWithPaneIdentity: (env: Record<string, string>) => env,
     shouldDeclareHiddenAtSpawn: () => !isVisibleRef.current,
     beginReattachLiveDataDeferral: vi.fn(),
     finishReattachLiveDataDeferral: vi.fn(),
@@ -132,15 +95,13 @@ function makeSession(
     })
   } as unknown as ConnectPanePtySession
   installSpawnDeferredSleep(session)
-  installHibernatedPaneWake(session)
   return { session, isVisibleRef }
 }
 
-describe('deferred dead-session reattach admission and live-replacement attach', () => {
+describe('deferred dead-session reattach', () => {
   const originalWindow = globalThis.window
 
   beforeEach(() => {
-    storeState.sleepingAgentSessionsByPaneKey = { [PANE_KEY]: SLEEPING_RECORD }
     storeState.terminalLayoutsByTabId = {}
     storeState.ptyIdsByTabId = {}
     vi.clearAllMocks()
@@ -150,7 +111,7 @@ describe('deferred dead-session reattach admission and live-replacement attach',
     globalThis.window = originalWindow
   })
 
-  it('keeps hidden paired-host deferred retries under automatic-restore admission instead of upgrading to user-resume', async () => {
+  it('keeps the same pane and PTY identity when the host defers a hidden reattach', async () => {
     let attempt = 0
     const connect = vi.fn(
       async (opts: { callbacks: { onSpawnDeferred?: (r: string) => void } }) => {
@@ -173,100 +134,16 @@ describe('deferred dead-session reattach admission and live-replacement attach',
       1,
       expect.objectContaining({
         sessionId: PRESERVED_SESSION_ID,
-        resumeSpawnIntent: 'automatic-restore'
+        replacementShellEnv: { KARAS_PANE_KEY: PANE_KEY }
       })
     )
     expect(connect).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
         sessionId: PRESERVED_SESSION_ID,
-        resumeSpawnIntent: 'automatic-restore'
+        replacementShellEnv: { KARAS_PANE_KEY: PANE_KEY }
       })
     )
     session.disposeSpawnDeferral()
-  })
-
-  it('reattaches a mounted hibernated pane to a live PTY main already started for mobile instead of double-resuming', async () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only serializer IPC is read by startDeferredSessionReattach.
-    globalThis.window = {
-      api: {
-        pty: {
-          declarePendingPaneSerializer: async () => 1,
-          clearPendingPaneSerializer: async () => {},
-          settlePaneSerializer: async () => {}
-        }
-      }
-    } as unknown as Window & typeof globalThis
-
-    const connect = vi.fn(async (opts: { sessionId?: string }) => ({ id: opts.sessionId }))
-    const { session } = makeSession(connect, true)
-    const wakeHibernated = vi.fn(async () => 'pty-duplicate')
-    session.wakeHibernatedAgentPane = wakeHibernated
-    session.hibernatedWakeTarget = { ptyId: PRESERVED_SESSION_ID, record: SLEEPING_RECORD }
-
-    // Mobile materialized the pane on main, reusing the session ID and marking it live in ptyIdsByTabId.
-    storeState.terminalLayoutsByTabId[TAB_ID] = {
-      ptyIdsByLeafId: { [LEAF_ID]: PRESERVED_SESSION_ID }
-    }
-    storeState.ptyIdsByTabId[TAB_ID] = [PRESERVED_SESSION_ID]
-
-    expect(session.consumeHibernatedAgentWake()).toBe(
-      'repo::/wt\u0000claude\u0000session_id\u0000s-1'
-    )
-    await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1))
-    expect(connect).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId: PRESERVED_SESSION_ID })
-    )
-    expect(wakeHibernated).not.toHaveBeenCalled()
-  })
-
-  it('does not treat a dead persisted layoutPtyId as a live replacement when ptyIdsByTabId is empty', async () => {
-    const connect = vi.fn()
-    const { session } = makeSession(connect, false)
-    const wakeHibernated = vi.fn(async () => 'pty-woken')
-    session.wakeHibernatedAgentPane = wakeHibernated
-    session.hibernatedWakeTarget = { ptyId: null, record: SLEEPING_RECORD }
-
-    // Preserved dead binding exists in layout, but ptyIdsByTabId has no live PTY.
-    storeState.terminalLayoutsByTabId[TAB_ID] = {
-      ptyIdsByLeafId: { [LEAF_ID]: PRESERVED_SESSION_ID }
-    }
-    storeState.ptyIdsByTabId[TAB_ID] = []
-
-    expect(session.consumeHibernatedAgentWake()).toBe(
-      'repo::/wt\u0000claude\u0000session_id\u0000s-1'
-    )
-    expect(wakeHibernated).toHaveBeenCalledTimes(1)
-    expect(connect).not.toHaveBeenCalled()
-  })
-
-  it('routes sparse live numeric wake targets strictly to the matching pane ID', () => {
-    const connect = vi.fn()
-    const { session: pane2 } = makeSession(connect, false, 2, LEAF_ID)
-    const { session: pane3 } = makeSession(
-      connect,
-      false,
-      3,
-      '22222222-2222-4222-8222-222222222222'
-    )
-    const sharedTransports = new Map([
-      [2, pane2.transport],
-      [3, pane3.transport]
-    ])
-    pane2.deps.paneTransportsRef.current = sharedTransports
-    pane3.deps.paneTransportsRef.current = sharedTransports
-    const wake2 = vi.fn(async () => 'pty-2')
-    const wake3 = vi.fn(async () => 'pty-3')
-    pane2.wakeHibernatedAgentPane = wake2
-    pane3.wakeHibernatedAgentPane = wake3
-    pane2.hibernatedWakeTarget = { ptyId: null, record: SLEEPING_RECORD }
-    pane3.hibernatedWakeTarget = { ptyId: null, record: SLEEPING_RECORD }
-
-    expect(wakeHibernatedPaneIfArmed(pane3, new Set(), `${TAB_ID}:2`)).toBeNull()
-    expect(wake3).not.toHaveBeenCalled()
-    expect(wakeHibernatedPaneIfArmed(pane2, new Set(), `${TAB_ID}:2`)).toBe(
-      'repo::/wt\u0000claude\u0000session_id\u0000s-1'
-    )
-    expect(wake2).toHaveBeenCalledTimes(1)
   })
 })

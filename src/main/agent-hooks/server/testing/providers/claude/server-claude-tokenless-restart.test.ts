@@ -494,9 +494,7 @@ describe('tokenless Claude adoption across launch-token fences', () => {
     // Live tokenless Claude SessionStart rejected by applyNormalizedStatus (stopping pane) keeps the fence.
     let stopping = true
     server.setTerminalPaneLifecycle({
-      ownsProcess: () => true,
       isStopping: () => stopping,
-      isReversibleStop: () => false,
       isPlaced: () => true,
       agentExited: () => {}
     })

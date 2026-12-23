@@ -9,7 +9,6 @@ export const SECONDARY_PRESERVED_GLOBAL_FIELDS: readonly (keyof WorkspaceSession
   'remoteSessionIdsByTabId',
   'desktopRelayOwnerByTabId',
   'desktopRelayAdoptionVersion',
-  'sleepingAgentSessionsByPaneKey',
   'terminalPtyIncarnationsByPaneKey',
   'terminalTopologyRevisionByRepoId',
   'terminalSurfaceTombstonesByPaneKey',

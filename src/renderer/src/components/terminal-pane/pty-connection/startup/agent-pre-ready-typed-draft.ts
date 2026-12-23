@@ -12,7 +12,6 @@ import {
   writeTerminalPastePtyInput,
   writeTerminalPastePtyInputBatch
 } from '../../input/paste/terminal-pty-paste-writer'
-import { findColdRestoreResumeSource } from './cold-restore-resume-startup'
 import { paneHasStartupWork } from '../pane-transport-options'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { appendTypedDraftText } from '../../input/draft/typed-draft-text'
@@ -27,7 +26,6 @@ export function installAgentPreReadyTypedDraft(session: ConnectPanePtySession): 
 
   const resolveAgent = (): TuiAgent | null => {
     if (agent === undefined) {
-      const state = useAppStore.getState()
       // Why not paired panes: their transport already holds and delivers type-ahead itself.
       agent =
         !session.runtimeEnvironmentId &&
@@ -35,9 +33,7 @@ export function installAgentPreReadyTypedDraft(session: ConnectPanePtySession): 
         paneHasStartupWork(session)
           ? ((session.paneStartup
               ? (session.startupDraftAgent ?? session.resolveExpectedLaunchTuiAgent())
-              : null) ??
-            findColdRestoreResumeSource(session, state)?.agent ??
-            null)
+              : null) ?? null)
           : null
     }
     return agent ?? null

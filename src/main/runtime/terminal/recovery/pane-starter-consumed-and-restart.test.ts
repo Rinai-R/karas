@@ -7,15 +7,13 @@ const pane = { worktreeId: 'wt', tabId: 'tab-1', leafId: '33333333-3333-4333-833
 const paneKey = `${pane.tabId}:${pane.leafId}`
 
 describe('PaneStarter spent-start invariant and launch status scoping', () => {
-  it('a window tab start that ended on its own stays ended; a stop, a resume record or a layout ruling starts it again', async () => {
+  it('a window tab start that ended on its own stays ended; a stop or a layout ruling starts it again', async () => {
     const live = new Set<string>()
     let bound: string | undefined
-    let resumeRecord = false
     const starts: string[] = []
     const starter = new PaneStarter({
       boundPtyId: () => bound,
       isLive: (id) => live.has(id),
-      hasResumeRecord: () => resumeRecord,
       start: async () => {
         const id = `pty-restored-${starts.length + 1}`
         starts.push(id)
@@ -48,14 +46,8 @@ describe('PaneStarter spent-start invariant and launch status scoping', () => {
     starter.noteEndedOnItsOwn('pty-exited')
     await expect(starter.ensureStarted(pane)).resolves.toBeNull()
     expect(starts).toEqual(['pty-restored-1'])
-    // Unless the pane keeps a record to resume from, or a layout command ruled it starts.
-    resumeRecord = true
-    await expect(starter.ensureStarted(pane)).resolves.toEqual({ id: 'pty-restored-2' })
-    resumeRecord = false
-    live.delete('pty-restored-2')
-    bound = 'pty-exited'
     await expect(starter.ensureStarted(pane, { byLayoutCommand: true })).resolves.toEqual({
-      id: 'pty-restored-3'
+      id: 'pty-restored-2'
     })
 
     // A refused tab (main no longer holds it) leaves nothing spent.

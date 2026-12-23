@@ -2,10 +2,7 @@ import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type {
-  TerminalLaunchResult,
-  SleepingAgentLaunchConfig
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -134,21 +131,11 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   readonly paneKey?: string | null
   /** Window-owned L80 graphSequence when paneKey was recorded; newer surfaces have no graph statement that could contradict them (pty-recorded-surface-topology.ts). */
   readonly surfaceRecordedAtGraphSequence?: number
-  savedTerminalLaunchResult?: {
-    incarnationId: PtyIncarnationId | null
-    launchConfig: SleepingAgentLaunchConfig | null
-    launchToken: string | null
-    result: TerminalLaunchResult
-  }
   /** Terminals on its host as its own spawn left them; absent for reattaches, older and remote hosts. */
   spawnHostTerminalUsage?: HostTerminalUsage
   /** The ORCA_PANE_KEY the execution host reports this PTY's env exported; absent when unreported. */
   spawnPaneKey?: string | null
-  /** The line count its released transcript reached, where a slept agent's cursors continue from. */
-  releasedLinesTotal?: number
-  /** The stopped process whose handle (and line cursors) this one took over, counted once. */
-  linesContinuedFrom?: string
-  launchConfig: SleepingAgentLaunchConfig | null
+  launchConfig: AgentLaunchConfig | null
   launchToken: string | null
   launchIncarnationId: PtyIncarnationId | null
   launchAgent: TuiAgent | null

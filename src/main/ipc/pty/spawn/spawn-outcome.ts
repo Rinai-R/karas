@@ -6,7 +6,7 @@ import {
 import { terminalAttachResult } from '../../../../shared/terminal/pty/lifecycle/terminal-attach-result'
 import type { AdoptStablePaneResult } from '../ipc/spawn-types'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
@@ -19,8 +19,7 @@ export type PtySpawnOutcome = {
     savedStartupCwd?: string
     startupCwdFallback?: StartupCwdFallback
     stablePaneOwner?: { handle: string; tabId: string; leafId: string }
-    launchConfig?: SleepingAgentLaunchConfig
-    agentResumeUnavailable?: true
+    launchConfig?: AgentLaunchConfig
   }
 }
 

@@ -19,8 +19,6 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import { agentSessionWriteFailureText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
-import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
-import { resolveWebSessionVisibleTabId } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -84,8 +82,6 @@ export async function resumeAiVaultSessionInNewChat(
       executionHostId,
       resumeFrom: { providerSessionId: preparedSession.sessionId }
     })
-    const selection = useAppStore.getState()
-    const waitForCreate = workspaceHasSleepingAgentSessions(selection, worktreeId)
     const launch = beginStructuredAgentSessionProvisionalLaunch({
       plan,
       hooks: {},
@@ -96,42 +92,25 @@ export async function resumeAiVaultSessionInNewChat(
             ...(replacing.current ? { canOpenAdmitted: replacing.current } : {})
           }
         : {}),
-      beforeOpen: waitForCreate
-        ? undefined
-        : () => {
-            if (replacing?.current?.() === false) {
-              return false
-            }
-            if (
-              useAppStore.getState().activeWorktreeId !== worktreeId ||
-              structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
-                ?.executionHostId !== executionHostId
-            ) {
-              return activateAiVaultResumeWorkspace(worktreeId, executionHostId)
-            }
-            return true
-          }
+      beforeOpen: () => {
+        if (replacing?.current?.() === false) {
+          return false
+        }
+        if (
+          useAppStore.getState().activeWorktreeId !== worktreeId ||
+          structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+            ?.executionHostId !== executionHostId
+        ) {
+          return activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+        }
+        return true
+      }
     })
     if (!launch) {
       replacing?.onSettled(null)
       return
     }
     void launch.settlement.then((settlement) => {
-      const state = useAppStore.getState()
-      if (
-        waitForCreate &&
-        settlement.kind === 'structured' &&
-        state.activeWorktreeId !== worktreeId &&
-        state.activeWorktreeId === selection.activeWorktreeId &&
-        state.activeWorkspaceExecutionHostId === selection.activeWorkspaceExecutionHostId &&
-        state.activeView === selection.activeView &&
-        state.worktreeNavHistory === selection.worktreeNavHistory &&
-        state.worktreeNavHistoryIndex === selection.worktreeNavHistoryIndex &&
-        resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
-          resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
-      ) {
-        activateAiVaultResumeWorkspace(worktreeId, executionHostId)
-      }
       const handled = replacing?.onSettled(settlement) === true
       if (settlement.kind === 'failed' && !settlement.notified && !handled) {
         notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)

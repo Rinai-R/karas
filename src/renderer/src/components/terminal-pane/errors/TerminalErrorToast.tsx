@@ -24,7 +24,6 @@ import { isWslDistroMissingOnlyText } from '@/runtime/hosts/wsl/wsl-distro-missi
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { PaneOwnerRetryOutcome } from '../pty-transport/pty-transport-types'
-import { withReleasedPaneOwnerCode } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 
 export function TerminalErrorToast({
   error,
@@ -81,13 +80,7 @@ export function TerminalErrorToast({
     !isWslDistroHoldText(error) &&
     !isWslDistroMissingOnlyText(error)
   const [retryResult, setRetryResult] = useState<PaneOwnerRetryOutcome>(true)
-  // Why the plain hold copy: a restart cannot help while the session runs in another tab.
-  const humanizedError = humanizeTerminalError(
-    retryResult === 'running-elsewhere' ? withReleasedPaneOwnerCode(error) : error,
-    agentId,
-    t,
-    { bridgeDistro: wslBridgeDistro }
-  )
+  const humanizedError = humanizeTerminalError(error, agentId, t, { bridgeDistro: wslBridgeDistro })
   // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
   const displayError = showIssueLink
     ? withoutTerminalSpawnIssueRequest(humanizedError)
@@ -221,20 +214,15 @@ export function TerminalErrorToast({
         ) : null}
         {paneOwnerUnverified && retryResult !== true ? (
           <p className="mt-3 text-xs text-destructive">
-            {retryResult === 'running-elsewhere'
+            {isPaneOwnerUnaskedDaemonError(error)
               ? t(
-                  'auto.components.terminal.pane.TerminalErrorToast.retryRunningElsewhere',
-                  'This agent session is already running in another tab.'
+                  'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
+                  'Still held. Quit and reopen Karas.'
                 )
-              : isPaneOwnerUnaskedDaemonError(error)
-                ? t(
-                    'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
-                    'Still held. Quit and reopen Karas.'
-                  )
-                : t(
-                    'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',
-                    'Retry could not reconnect yet. Try again shortly.'
-                  )}
+              : t(
+                  'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',
+                  'Retry could not reconnect yet. Try again shortly.'
+                )}
           </p>
         ) : null}
         {showDaemonRestart ||

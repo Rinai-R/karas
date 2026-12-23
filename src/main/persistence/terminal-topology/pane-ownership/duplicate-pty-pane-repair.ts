@@ -85,14 +85,7 @@ function rekeyPaneSessionRecords(
       session.terminalPtyIncarnationsByPaneKey,
       from,
       to,
-      undefined,
       true
-    ),
-    sleepingAgentSessionsByPaneKey: moveRecordKey(
-      session.sleepingAgentSessionsByPaneKey,
-      from,
-      to,
-      (record) => ({ ...record, paneKey: to })
     )
   }
 }

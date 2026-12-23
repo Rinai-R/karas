@@ -5,7 +5,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { assertCliConversationWritersExited } from '../../agent-session/lifecycle/structured-agent-cli-writers'
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import { launchStatement } from '../../terminal/launch/launch-evidence'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { recordConversationKey } from '../../../native-chat/conversation-adoption/structured-conversation-key'
@@ -33,47 +33,24 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
       : 'native-local'
   }
 
-  rememberSavedTerminalLaunchResult(ptyId: string, result: TerminalLaunchResult): void {
-    const pty = this.ptysById.get(ptyId)
-    if (pty && result.savedResumeDecision) {
-      pty.savedTerminalLaunchResult = {
-        incarnationId: pty.incarnationId,
-        launchConfig: pty.launchConfig,
-        launchToken: pty.launchToken,
-        result: terminalLaunchFacts(result)
-      }
-    }
+  getLaunchStatementForPaneKey(paneKey: string, agent: string | null | undefined) {
+    return launchStatement(this.getPtyRecordForPaneKey(paneKey), agent)
+  }
+
+  getLaunchStatementForPty(ptyId: string, agent: string | null | undefined) {
+    return launchStatement(this.ptysById.get(ptyId), agent)
   }
 
   getTerminalLaunchResult(ptyId: string): TerminalLaunchResult | undefined {
     const pty = this.ptysById.get(ptyId)
-    const saved = pty?.savedTerminalLaunchResult
     if (!pty) {
       return undefined
     }
     return terminalLaunchFacts({
-      ...(saved?.incarnationId === pty.incarnationId &&
-      saved.launchConfig === pty.launchConfig &&
-      saved.launchToken === pty.launchToken
-        ? saved.result
-        : {}),
       launchAgent: pty.launchAgent ?? undefined,
       launchToken: pty.launchToken ?? undefined,
       launchConfig: pty.launchConfig ?? undefined
     })
-  }
-
-  /** A local hook that names its agent process supersedes the launch result saved for this PTY. */
-  clearSavedTerminalLaunchOnAgentHook(event: EnrichedAgentHookEventPayload): void {
-    const pty = this.getPtyRecordForPaneKey(event.paneKey)
-    if (
-      pty &&
-      event.connectionId === null &&
-      !event.structuredHost &&
-      event.agentPresence?.process
-    ) {
-      delete pty.savedTerminalLaunchResult
-    }
   }
 
   protected async assertStructuredChatAcquireAdmissible(record: AgentSessionRecord): Promise<void> {

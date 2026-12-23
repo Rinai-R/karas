@@ -62,7 +62,6 @@ function projectSessionField(
       return pickKeys(record, (fileId) =>
         ownerInScope(parseEditorFileId(fileId)?.[0] ?? byFile.get(fileId))
       )
-    case 'sleepingAgentKeyed':
     case 'surfaceTombstoneKeyed':
       return pickEntries(record, (entry) => ownerInScope(rowOwner(entry)))
     case 'browserWorkspaceKeyed':

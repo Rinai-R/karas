@@ -1,5 +1,4 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
 import type { WorkspaceKey } from '../workspace/identity/workspace-scope'
 import type {
   Tab,
@@ -114,8 +113,6 @@ export type WorkspaceSessionState = {
   defaultTerminalTabsAppliedByWorktreeId?: Record<string, true>
   /** When each teammate's own tab list last changed; the host stamps it on its teammates' partition only. */
   tabListChangedAtByWorktree?: Record<string, number>
-  /** Provider-session resume records captured when workspaces sleep. */
-  sleepingAgentSessionsByPaneKey?: Record<string, SleepingAgentSessionRecord>
   /** Host-issued process incarnation for each durable terminal surface. */
   terminalPtyIncarnationsByPaneKey?: Record<string, string>
   /** Monotonic host authority watermark for terminal membership in each repo. */

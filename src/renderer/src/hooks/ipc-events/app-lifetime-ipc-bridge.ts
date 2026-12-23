@@ -1,6 +1,5 @@
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
-import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-cache'
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -27,7 +26,6 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { getTabIdsAwaitingHostHydrationRemount } from '@/components/terminal-pane/mounting/parked-terminal-host-hydration'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
-import { createBackgroundSleepingAgentWakeDispatcher } from '@/lib/agent-session/resume/wake-sleeping-agents-in-background'
 import { remoteRuntimeTerminalColorPush } from '@/runtime/hosted-terminals/streams/remote-runtime-terminal-color-push'
 import { resetAgentHookCompletionNotificationCoordinators } from '../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../store/index'
@@ -96,13 +94,6 @@ function remountTerminalTabsAwaitingHostHydration(): void {
 
 export function installAppLifetimeIpcEvents(): () => void {
   const unsubs: (() => void)[] = [installBrowserInitializationPresentationLifetime()]
-  if (window.api.ui.onSleepingMailChanged) {
-    unsubs.push(window.api.ui.onSleepingMailChanged(applySleepingMailWorktrees))
-    // Changes sent while no listener was attached were lost; start from the whole set.
-    window.api.ui.requestSleepingMailSnapshot?.()
-  }
-  const backgroundWakeDispatcher = createBackgroundSleepingAgentWakeDispatcher()
-  unsubs.push(backgroundWakeDispatcher.dispose)
   unsubs.push(
     window.api.automations.onChanged((payload) => emitAutomationsChangedWindowEvent(payload))
   )
@@ -144,16 +135,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   const worktreeRuntime = createWorktreeEventRuntime(unsubs, isRuntimeEnvironmentActive)
   const statusApi = window.api.runtimeEnvironments
   if (statusApi?.onStatusChanged) {
-    const availableHosts = new Set<string>()
     const apply = (snapshot: RuntimeHostStatusSnapshot): void => {
-      if (snapshot.transport === 'ready' && snapshot.verification === 'verified') {
-        if (!availableHosts.has(snapshot.environmentId)) {
-          availableHosts.add(snapshot.environmentId)
-          window.api.ui.notifySleepingMailAvailability?.(undefined, snapshot.environmentId)
-        }
-      } else {
-        availableHosts.delete(snapshot.environmentId)
-      }
       useAppStore.getState().applyRuntimeHostStatusSnapshot(snapshot)
       observeRuntimeHostStatusForPendingRemovals(snapshot)
       remoteRuntimeTerminalColorPush.observeStatusSnapshot(snapshot)
@@ -269,7 +251,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerTerminalPaneRevealIpcBridge(unsubs)
   registerAgentPaneActivityIpcBridge(unsubs)
   registerSessionTabIpcBridge(unsubs)
-  registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)
+  registerMobileAndTerminalCloseIpcBridge(unsubs)
   registerUpdaterStatusIpcBridge(unsubs)
   registerBrowserStateIpcBridge(unsubs, isRuntimeEnvironmentActive)
   registerContentCreationIpcBridge(unsubs, isRuntimeEnvironmentActive)

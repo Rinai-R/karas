@@ -37,29 +37,21 @@ export function buildReplacedLeaves(
   inputs: ReadonlyMap<string, RuntimeLeafRecord>,
   existing: ReadonlyMap<string, Mutable<RuntimeLeafRecord>>,
   ownedLeaves: WeakMap<RuntimeLeafRecord, Mutable<RuntimeLeafRecord>>,
-  trackKept: boolean,
   leafCandidates: { clear: () => void; set: (key: string, value: string) => void }
-): { next: WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>>; kept: number } | null {
+): WorkspacePartitionedMap<Mutable<RuntimeLeafRecord>> | null {
   if (inputs === existing || leavesMatchOwned(inputs, existing, ownedLeaves)) {
     return null
   }
   leafCandidates.clear()
-  let kept = 0
 
   const entries: [string, Mutable<RuntimeLeafRecord>][] = []
   for (const [key, input] of inputs) {
-    if (trackKept && existing.has(key)) {
-      kept += 1
-    }
     const owned = ownedLeaves.get(input) ?? { ...input }
     ownedLeaves.set(owned, owned)
     entries.push([key, owned])
     leafCandidates.set(key, owned.leafId)
   }
-  return {
-    next: WorkspacePartitionedMap.fromEntries(entries, (_key, leaf) => leaf.worktreeId),
-    kept
-  }
+  return WorkspacePartitionedMap.fromEntries(entries, (_key, leaf) => leaf.worktreeId)
 }
 
 /** Copy-on-write leaf patch: swaps map identity and copies only touched workspace buckets. */

@@ -26,15 +26,7 @@ import {
   withdrawPaneFromSession,
   type TerminalPaneAdmission
 } from './terminal-pane-admission'
-import {
-  editorOpen,
-  fleet,
-  key,
-  leaf,
-  sleptRecord,
-  withPair,
-  withSleptPane
-} from './pane-admission-slice.test-fixture'
+import { editorOpen, fleet, key, leaf, withPair } from './pane-admission-slice.test-fixture'
 
 beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
@@ -341,17 +333,17 @@ const COMMAND_CASES: [
       })
   ],
   [
-    'a bound pane start',
+    'starting a pane whose retained binding is no longer live',
     (s) =>
       apply(
         s,
         { type: 'startPane', workspace: key(27), paneKey: `tC:${leaf(271)}` },
-        { retiresBinding: () => true }
+        { isBindingLive: () => false }
       ),
     (r) => {
-      expect(r.session).not.toBeNull()
+      expect(r.session).toBeNull()
       expect(r.effects).toMatchObject({
-        stopPtyIds: ['pty-27'],
+        stopPtyIds: [],
         startPaneKeys: [`tC:${leaf(271)}`]
       })
     }
@@ -366,57 +358,6 @@ const COMMAND_CASES: [
         startPaneKeys: [`tC:${leaf(271)}`]
       })
     }
-  ],
-  [
-    'a pane sleep (recordOnly)',
-    (s) =>
-      apply(s, {
-        type: 'sleep',
-        workspace: key(3),
-        paneKeys: [`t3:${leaf(3)}`],
-        records: [sleptRecord(key(3), 't3', leaf(3))],
-        recordOnly: true
-      }),
-    (r) => expect(r.session).not.toBeNull()
-  ],
-  [
-    'a whole-workspace sleep',
-    (s) =>
-      apply(s, {
-        type: 'sleep',
-        workspace: key(27),
-        records: [sleptRecord(key(27), 'tC', leaf(271))]
-      }),
-    (r) => {
-      expect(r.session).not.toBeNull()
-      expect(r.effects?.stopPtyIds).toEqual(['pty-27'])
-    }
-  ],
-  [
-    'a pane wake (recordOnly)',
-    (s) =>
-      apply(withSleptPane(s, key(3), 't3', leaf(3)), {
-        type: 'wake',
-        workspace: key(3),
-        paneKeys: [`t3:${leaf(3)}`],
-        recordOnly: true
-      }),
-    (r) => expect(r.session).not.toBeNull()
-  ],
-  [
-    'a pane wake (non-recordOnly)',
-    (s) =>
-      apply(withSleptPane(s, key(3), 't3', leaf(3)), {
-        type: 'wake',
-        workspace: key(3),
-        paneKeys: [`t3:${leaf(3)}`]
-      }),
-    (r) => expect(r.effects?.startPaneKeys).toEqual([`t3:${leaf(3)}`])
-  ],
-  [
-    'a whole-workspace wake',
-    (s) => apply(withSleptPane(s, key(3), 't3', leaf(3)), { type: 'wake', workspace: key(3) }),
-    (r) => expect(r.effects?.startPaneKeys).toEqual([`t3:${leaf(3)}`])
   ],
   [
     'a bound pane terminal release',

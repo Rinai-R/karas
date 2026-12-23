@@ -79,18 +79,7 @@ function collectDirtyEvictedWorktrees(
     visitAddressedRecordKeys(controller.tabsByWorktree, prev.tabs, addEvicted) &&
     visitAddressedRecordKeys(storeState.terminalLayoutsByTabId, prev.layouts, addTabOwner) &&
     visitAddressedRecordKeys(storeState.ptyIdsByTabId, prev.ptys, addTabOwner) &&
-    visitAddressedRecordKeys(storeState.lastKnownRelayPtyIdByTabId, prev.relayPtys, addTabOwner) &&
-    visitAddressedRecordKeys(
-      storeState.sleepingAgentSessionsByPaneKey,
-      prev.sleeping,
-      (paneKey) => {
-        addEvicted(storeState.sleepingAgentSessionsByPaneKey[paneKey]?.worktreeId)
-        addEvicted(prev.sleeping[paneKey]?.worktreeId)
-        for (let c = paneKey.indexOf(':'); c !== -1; c = paneKey.indexOf(':', c + 1)) {
-          addTabOwner(paneKey.slice(0, c))
-        }
-      }
-    )
+    visitAddressedRecordKeys(storeState.lastKnownRelayPtyIdByTabId, prev.relayPtys, addTabOwner)
   return !addressed ? tracker.evicted : dirty.size > 0 ? dirty : null
 }
 
@@ -242,7 +231,6 @@ export function reconcileEvictedMountedWorktreeCoverage(
           tabs: controller.tabsByWorktree,
           layouts: storeState.terminalLayoutsByTabId,
           ptys: storeState.ptyIdsByTabId,
-          relayPtys: storeState.lastKnownRelayPtyIdByTabId,
-          sleeping: storeState.sleepingAgentSessionsByPaneKey
+          relayPtys: storeState.lastKnownRelayPtyIdByTabId
         }
 }

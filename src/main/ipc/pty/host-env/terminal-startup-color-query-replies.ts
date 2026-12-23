@@ -6,13 +6,13 @@ import {
   isTuiAgent
 } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { agentKindSchema } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 
 function isAgentLaunch(args: {
   launchAgent?: unknown
   telemetry?: { agent_kind?: unknown } | undefined
   command?: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
 }): boolean {
   if (isTuiAgent(args.launchAgent)) {
     return true
@@ -33,7 +33,7 @@ export function agentSkipsStartupOscColorQueryReplies(args: {
   launchAgent?: unknown
   telemetry?: { agent_kind?: unknown } | undefined
   command?: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
 }): boolean {
   if ([args.launchAgent, args.telemetry?.agent_kind].some(agentSuppressesOscColorQueryReplies)) {
     return true
@@ -46,7 +46,7 @@ export function getStartupTerminalIngressIntent(args: {
   launchAgent?: unknown
   telemetry?: { agent_kind?: unknown } | undefined
   command?: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   terminalColorQueryReplies?: unknown
   launcherColorQueryReplies?: unknown
   launcherViewAttributes?: unknown

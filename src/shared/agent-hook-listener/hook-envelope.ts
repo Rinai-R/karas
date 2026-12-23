@@ -18,8 +18,6 @@ const CLAUDE_EXIT_SESSION_END_REASONS = new Set([
   'other',
   'bypass_permissions_disabled'
 ])
-// Only a user's quit or logout ends the conversation, retiring the pane's saved resume.
-const CLAUDE_USER_END_SESSION_END_REASONS = new Set(['prompt_input_exit', 'logout'])
 
 /** A main agent's SessionEnd that ends its process, not a subagent's or a session switch. */
 export function isProcessExitSessionEnd(
@@ -32,19 +30,6 @@ export function isProcessExitSessionEnd(
     !readString(hookPayload, 'agent_id') &&
     reason !== undefined &&
     CLAUDE_EXIT_SESSION_END_REASONS.has(reason)
-  )
-}
-
-/** A main agent's SessionEnd for a user ending the conversation, not a signal or `claude -p`. */
-export function isUserEndedSessionEnd(
-  eventName: unknown,
-  hookPayload: Record<string, unknown>
-): boolean {
-  const reason = readString(hookPayload, 'reason')
-  return (
-    isProcessExitSessionEnd(eventName, hookPayload) &&
-    reason !== undefined &&
-    CLAUDE_USER_END_SESSION_END_REASONS.has(reason)
   )
 }
 

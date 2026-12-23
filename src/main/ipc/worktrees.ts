@@ -29,12 +29,7 @@ const WORKTREE_REVIEW_BASE_CHANNELS = [
   'worktrees:resolveMrBase'
 ] as const
 const WORKTREE_REMOVAL_CHANNELS = ['worktrees:previewNestedRemoval', 'worktrees:remove'] as const
-const WORKTREE_SLEEP_CHANNELS = [
-  'worktrees:sleep',
-  'worktrees:sleepReopened',
-  'worktrees:resumeSleptPane',
-  'worktrees:retireStrandedSleepRecord'
-] as const
+const WORKTREE_SLEEP_CHANNELS = ['worktrees:sleep', 'worktrees:sleepReopened'] as const
 const WORKTREE_FORGET_CHANNELS = [
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch'

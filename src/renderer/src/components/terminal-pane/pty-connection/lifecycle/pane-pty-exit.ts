@@ -9,17 +9,13 @@ import {
   deferPtyShutdownExit,
   isHostPtySleepPending
 } from '../../pty-transport/shutdown/pty-shutdown-exit-deferral'
-import { POST_REPLAY_MODE_RESET } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
-import { noteArmsHibernatedPaneWake } from './hibernated-pane-wake'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import {
   isPtyExitHostLost,
   isPtyExitReplacedByRestart
 } from '../../pty-transport/delivery/pty-exit-delivery'
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
-import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
@@ -114,7 +110,6 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       session.predictiveEcho?.setForegroundProgram(null)
     }
     session.handledExitPtyId = ptyId
-    noteHiddenAgentResumePtyEnded(session)
     const processExitState =
       session.processExitStateByPtyId.get(ptyId) ?? session.currentProcessExitState
     session.processExitStateByPtyId.delete(ptyId)
@@ -155,7 +150,7 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     // Abrupt exits may omit title reset; always clear the cache countdown.
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
-    useAppStore.getState().retireAgentStatusProcess(session.cacheKey, ptyId)
+    useAppStore.getState().removeAgentStatus(session.cacheKey)
     useAppStore.getState().clearPaneForegroundAgent(session.cacheKey)
     // Republish PTY loss to the runtime graph immediately; CLI bindings cannot wait for an unrelated layout change.
     scheduleRuntimeGraphSync()
@@ -188,26 +183,6 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
         // Nothing else will replace this process; the pane takes it back when shown.
         armRestartReplacement(session, ptyId)
         return
-      }
-      const sleepingRecordEntry = session.getSleepingRecordForPane(useAppStore.getState())
-      if (sleepingRecordEntry && noteArmsHibernatedPaneWake(sleepingRecordEntry.record)) {
-        // Disarm input-eating modes on the dead frozen TUI, then arm its reveal wake.
-        session.writeInputModeGround(POST_REPLAY_MODE_RESET)
-        session.hibernatedWakeTarget = { ptyId, record: sleepingRecordEntry.record }
-        const pendingWakeMatches =
-          session.pendingHibernatedWakeTarget?.ptyId === ptyId &&
-          session.pendingHibernatedWakeTarget.record === sleepingRecordEntry.record
-        if (session.pendingHibernatedWakeTarget && !pendingWakeMatches) {
-          session.pendingHibernatedWakeTarget = null
-        }
-        if (session.deps.isVisibleRef.current || pendingWakeMatches) {
-          // Consume wake after exit if reveal/mobile activation already raced arming; a second user event must not be required.
-          queueMicrotask(() => {
-            session.consumeHibernatedAgentWake()
-          })
-        }
-      } else if (session.pendingHibernatedWakeTarget?.ptyId === ptyId) {
-        session.pendingHibernatedWakeTarget = null
       }
       return
     }

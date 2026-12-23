@@ -1,5 +1,4 @@
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
-import { unmountedSleptLeafHandle } from '../mailbox/routing/unmounted-slept-leaf'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness } from '../../terminal/lifecycle/floating-session-liveness'
 import { reportHeldMailNotice } from '../workers/turn-stops/held-mail-notice-report'
@@ -140,14 +139,8 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
   ): RuntimeTerminalSummary {
     const worktree = worktreesById.get(leaf.worktreeId)
     const tab = this.tabs.get(leaf.tabId) ?? null
-    // An unmounted slept agent's pane carries its saved name; minting one would bind a placeholder.
-    const handle = unmountedSleptLeafHandle(leaf) ?? this.issueHandle(leaf)
-    // Agent Sleep's stopped process stands in for the idle agent it will resume.
-    const sleptAgent = this.sleptAgentHandle(handle)
-    const slept = sleptAgent ? (sleptAgent.pty ?? null) : undefined
-
-    const pty =
-      (leaf.ptyId ? this.ptysById.get(leaf.ptyId) : undefined) ?? sleptAgent?.pty ?? undefined
+    const handle = this.issueHandle(leaf)
+    const pty = leaf.ptyId ? this.ptysById.get(leaf.ptyId) : undefined
     const processTitle = getLatestLeafTitle(this.getLeafDisplayRecord(leaf), tab?.title ?? null)
     const paneTitle = this.getSavedPaneTitle(leaf.worktreeId, leaf.tabId, leaf.leafId)
     // Demote only controller-proven local absence; remote inventory gaps are unknown, and hasPty rescues spawn/list races.
@@ -166,7 +159,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     return {
       handle,
       ptyId: leaf.ptyId,
-      incarnationId: slept !== undefined ? null : (pty?.incarnationId ?? null),
+      incarnationId: pty?.incarnationId ?? null,
       orphaned: false,
       worktreeId: leaf.worktreeId,
       worktreePath: worktree?.path ?? '',
@@ -175,18 +168,10 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
       leafId: leaf.leafId,
       title,
       ...(paneTitle ? { paneTitle } : {}),
-      connected: slept !== undefined ? true : provenAbsent ? false : leaf.connected,
-      writable: slept !== undefined ? true : provenAbsent ? false : leaf.writable,
-      // A pane with a status is never connected; its verdict says what the host knows. A slept agent's
-      // pane carries a sleeping status yet answers as the idle agent.
-      ...(mainPane?.hasStatus && slept === undefined ? { connected: false, writable: false } : {}),
-      lastOutputAt: slept !== undefined ? (slept?.lastOutputAt ?? null) : leaf.lastOutputAt,
-      preview:
-        slept !== undefined
-          ? slept
-            ? readTerminalTailPreview(slept)
-            : ''
-          : readTerminalTailPreview(leaf),
+      connected: !mainPane?.hasStatus && !provenAbsent && leaf.connected,
+      writable: !mainPane?.hasStatus && !provenAbsent && leaf.writable,
+      lastOutputAt: leaf.lastOutputAt,
+      preview: readTerminalTailPreview(leaf),
       ...(leaf.lastExitCause ? { exitCause: leaf.lastExitCause } : {}),
       ...this.terminalExecutionHostField(leaf.ptyId, leaf.worktreeId),
       ...this.resolvePaneAgentIdentityField(

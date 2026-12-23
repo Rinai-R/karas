@@ -11,7 +11,7 @@ import {
   buildAgentStartupPlan,
   type AgentStartupPlan
 } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { StartupCommandDelivery } from '../../../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -112,7 +112,7 @@ export function buildDirectWorkItemStartupOpts(
     freshAgentLaunch?: FreshWorkspaceAgentLaunch
     launchToken?: string
     env?: Record<string, string>
-    launchConfig?: SleepingAgentLaunchConfig
+    launchConfig?: AgentLaunchConfig
     launchAgent?: TuiAgent
     draftPrompt?: string
     sessionOptions?: AgentStartupPlan['sessionOptions']

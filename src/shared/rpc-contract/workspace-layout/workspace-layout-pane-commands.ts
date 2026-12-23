@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { AI_VAULT_TITLE_AGENTS } from '../../ai-vault/contracts/ai-vault-session-title'
-import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
+import { isTerminalLeafId, parsePaneKey } from '../../workspace-layout/stable-pane-id'
 import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../workspace-layout/workspace-layout-command-types'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
@@ -11,6 +11,17 @@ export function buildWorkspaceLayoutPaneCommands() {
   const leafId = z.string().min(1)
   const onPane = { workspace, tabId, leafId }
   const onTab = { workspace, tabId }
+
+  // A start or restart can only target a pane in the command's own tab.
+  const startTarget = { ...onTab, paneKey: z.string().min(1) }
+  const targetsTab = (command: { paneKey: string; tabId: string }) =>
+    parsePaneKey(command.paneKey)?.tabId === command.tabId
+  const StartPaneCommand = z
+    .object({ type: z.literal('startPane'), ...startTarget })
+    .refine(targetsTab)
+  const RestartPaneCommand = z
+    .object({ type: z.literal('restartPane'), ...startTarget })
+    .refine(targetsTab)
 
   /** `newLeafId`: a pane the window already split under its own id (a tab's startup splits). */
   const SplitPaneCommand = z.object({
@@ -182,6 +193,8 @@ export function buildWorkspaceLayoutPaneCommands() {
   })
 
   return {
+    StartPaneCommand,
+    RestartPaneCommand,
     SplitPaneCommand,
     ClosePaneCommand,
     RenamePaneCommand,

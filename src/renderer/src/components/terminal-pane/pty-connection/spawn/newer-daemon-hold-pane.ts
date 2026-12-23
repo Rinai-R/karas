@@ -26,12 +26,11 @@ export function holdForNewerDaemon(
   // Why: nothing backs this pane, so keystrokes have nowhere to go.
   terminal.options.disableStdin = true
   const forget = holdPaneForNewerDaemon(session.cacheKey, {
-    resumable: Boolean(session.buildColdRestoreAgentResumeStartup()),
     release: async () => {
       held = false
       forget()
       if (!isCurrent()) {
-        return { reopened: false, agentResumed: false }
+        return { reopened: false }
       }
       terminal.options.disableStdin = false
       if (paintedScreen) {

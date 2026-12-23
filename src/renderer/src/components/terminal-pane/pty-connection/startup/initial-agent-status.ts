@@ -11,7 +11,7 @@ export function bindInitialAgentStatus(session: ConnectPanePtySession): void {
       : session.mainLaunchFacts
     const initialStatus = startup?.initialAgentStatus
     const routing = session.resolveCurrentAgentStatusRouting()
-    if (!initialStatus || !routing || startup.resumeSource?.cancelled) {
+    if (!initialStatus || !routing) {
       return
     }
     const statusPayload = {
@@ -39,12 +39,6 @@ export function bindInitialAgentStatus(session: ConnectPanePtySession): void {
       useAppStore
         .getState()
         .setAgentStatus(session.cacheKey, statusPayload, terminalTitle, undefined, routing)
-    }
-    if (startup.resumeSource) {
-      session.savedStartupStatus = {
-        source: startup.resumeSource,
-        entry: useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey)
-      }
     }
   }
 }

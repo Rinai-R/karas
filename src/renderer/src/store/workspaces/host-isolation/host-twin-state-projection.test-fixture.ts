@@ -55,7 +55,6 @@ export function projectHostTwinState(fixture: HostTwinFixture, owner: HostTwinSi
     unifiedTabs: (state.unifiedTabsByWorktree[key] ?? []).filter((tab) => ownedIds.has(tab.id)),
     openFiles: state.openFiles.filter((file) => file.id === owner.fileId),
     editorDrafts: pick(state.editorDrafts, [owner.fileId]),
-    sleepingAgentSessions: pick(state.sleepingAgentSessionsByPaneKey, [owner.paneKey]),
     moduleStores: snapshotHostTwinModuleStores(fixture, owner)
   }
 }

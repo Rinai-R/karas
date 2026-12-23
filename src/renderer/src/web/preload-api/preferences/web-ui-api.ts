@@ -290,11 +290,6 @@ export function createWebUiApi(): WebUiApi {
     respondTerminalTabClose: () => {},
     onWorkspaceSleep: subscribeWebWorkspaceSleep,
     // Why: paired web is a full renderer that wakes on activation; mobile wake is desktop-host-scoped and never reaches web.
-    onResumeSleepingAgents: () => noopUnsubscribe,
-    onSleepingMailChanged: () => noopUnsubscribe,
-    replySleepingAgentWake: () => {},
-    notifySleepingMailAvailability: () => {},
-    requestSleepingMailSnapshot: () => {},
     onTerminalZoom: () => noopUnsubscribe,
     ...createWebUiNativeWindowApi()
   }

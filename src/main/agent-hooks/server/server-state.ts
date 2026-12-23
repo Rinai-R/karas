@@ -46,13 +46,9 @@ import { forgetAgentExit, type AgentExitEvidence } from './agent-exit-evidence'
 import { paneAgentIdentity, type PaneAgentIdentity } from './pane-agent-identity'
 import { cliWriterTopology } from './cli-writer-observation'
 import { toAgentStatusIpcPayload } from './server-status-identity'
-import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 
 export abstract class AgentHookServerState extends AgentHookServerStateContract {
   protected terminalPaneLifecycle: {
-    /** Answers the record that was saved when the agent quit. */
-    retireSavedRecord?(paneKey: string, exitedAt: number): SleepingAgentSessionRecord | undefined
-    readSavedRecord?(paneKey: string): SleepingAgentSessionRecord | undefined
     /** True where the host proves the shell alone; null where it cannot tell (remote). */
     confirmProcessExit?(paneKey: string, agent: string): Promise<boolean | null>
     /** The host's word that the pane's shell holds its PTY alone, whatever launch it ran; null
@@ -62,9 +58,7 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     agentExited?(paneKey: string): void
     /** Claude waited on its model this long with no hook; true keeps the stopwatch running. */
     modelWaitElapsed?(paneKey: string, wait: TerminalModelWait): Promise<boolean>
-    ownsProcess(paneKey: string, ptyId: string, incarnationId?: string): boolean
     isStopping(paneKey: string): boolean
-    isReversibleStop(ptyId: string, incarnationId?: string): boolean
     isPlaced(row: EnrichedAgentHookEventPayload): boolean | undefined
   } | null = null
 
@@ -80,58 +74,33 @@ export abstract class AgentHookServerState extends AgentHookServerStateContract 
     return !this.terminalPaneLifecycle || this.terminalPaneLifecycle.isPlaced(row) === true
   }
 
-  /** Which agent conversation this pane holds; see paneAgentIdentity. A null `savedRecord` was
-   *  already read and found absent, so it isn't read again. */
-  paneAgentIdentity(
-    paneKey: string,
-    passedRecord?: SleepingAgentSessionRecord | null,
-    worktreeId = passedRecord?.worktreeId
-  ): PaneAgentIdentity | null {
-    let savedRecord = passedRecord ?? undefined
+  paneAgentIdentity(paneKey: string): PaneAgentIdentity | null {
     const resolved = this.resolvePaneKeyAlias(paneKey)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this server stores enriched accepted rows in the listener's base-typed cache.
     const legacy = this.state.lastStatusByPaneKey.get(resolved) as
       | EnrichedAgentHookEventPayload
       | undefined
     const row = legacy ?? this.getTmuxSelectedStatus(resolved)
-    if (!row && passedRecord === undefined) {
-      savedRecord = this.terminalPaneLifecycle?.readSavedRecord?.(resolved)
-    }
-    worktreeId ??= savedRecord?.worktreeId
     const exit =
       this.agentExitedAtByPaneKey.get(resolved) ?? this.agentExitedAtByPaneKey.get(paneKey)
     const identity = paneAgentIdentity({
       paneKey: resolved,
       ...(row ? { row: toAgentStatusIpcPayload(this.programStatusFacets.stitch(row)) } : {}),
-      ...(savedRecord ? { savedRecord } : {}),
-      ...(worktreeId ? { worktreeId } : {}),
       ...(exit ? { exitedAt: exit.at } : {}),
-      // A crash can save the ended row before its exit; the row then answers alone.
-      exitKeptResume: exit ? exit.resumeKept === true : row?.agentPresence?.resumeKept === true,
       ended: row?.agentPresence?.ended === true
     })
     return identity
       ? {
           ...identity,
-          ...(row?.connectionId === null &&
-          row.agentPresence?.process &&
-          row.agentPresence.suspended &&
-          !row.agentPresence.ended
-            ? { suspended: true as const }
-            : {}),
-          // A shared host's conversation never leaves a saved record, so one is the pane's.
-          executionHost: row ? (legacy ? cliWriterTopology(row) : 'shared') : 'pane-owned'
+          executionHost: legacy ? cliWriterTopology(legacy) : 'shared'
         }
       : null
   }
 
-  /** A stopping pane's agent keeps its row for the sleep gate, whatever shape it rests in. */
   protected preservesStoppingAgent(paneKey: string): boolean {
-    // A saved record never rests in sleep, so only a stopping pane reads one.
-    const stopping = this.terminalPaneLifecycle?.isStopping(paneKey) === true
-    const identity = this.paneAgentIdentity(paneKey, stopping ? undefined : null)
     return (
-      identity !== null && !identity.ended && (identity.status.paneSleep !== undefined || stopping)
+      this.terminalPaneLifecycle?.isStopping(paneKey) === true &&
+      this.paneAgentIdentity(paneKey)?.ended === false
     )
   }
   protected canWriteLegacyStatusRow(entry: AgentHookEventPayload): boolean {

@@ -8,9 +8,7 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { releaseAgentExitKey } from './agent-exit-evidence'
 import type { AgentProcessVerdict } from '../../../shared/agent-status/process/agent-process-presence'
 import { paneHasStateClaims } from '../../../shared/agent-hook-listener/pane-state-claims'
-import type { RefusedPaneResume } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { UnprovenAgentExits } from './unproven-agent-exits'
-import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
 export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
   abstract checkAgentPresence(paneKey: string): Promise<AgentProcessVerdict | null>
@@ -127,33 +125,6 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
   /** Include latches that can revive work even when the visible row is done. */
   protected hasLiveClaimsForPaneKey(paneKey: string): boolean {
     return Boolean(this.getTmuxSelectedStatus(paneKey)) || paneHasStateClaims(this.state, paneKey)
-  }
-
-  /** The host refused `paneKey`'s saved resume because a native chat is its conversation's home:
-   *  forget the pane's claim here, with no resumable remnant, and tell renderers to forget theirs. */
-  forgetRefusedPaneResume(paneKey: string, refused: RefusedPaneResume): void {
-    // A moved pane's row, and the renderer's state for it, live under its owner's key.
-    const ownerKey = this.resolvePaneKeyAlias(paneKey)
-    const row = this.state.lastStatusByPaneKey.get(ownerKey)
-    const clear = { paneKey: ownerKey, refusedResume: refused }
-    if (
-      row &&
-      'receivedAt' in row &&
-      typeof row.receivedAt === 'number' &&
-      'stateStartedAt' in row &&
-      typeof row.stateStartedAt === 'number' &&
-      refused.expectedStatus &&
-      row.receivedAt <= refused.expectedStatus.receivedAt &&
-      row.stateStartedAt === refused.expectedStatus.stateStartedAt &&
-      row.payload.agentType === refused.agent &&
-      agentProviderSessionsEqual(refused.agent, row.providerSession, refused.providerSession)
-    ) {
-      this.dropStatusEntry(ownerKey, { preserveResumeIdentity: false })
-      this.emitPaneStatusCleared(clear)
-      return
-    }
-    // Renderers only: the pane's row is another conversation's, which other subscribers keep.
-    this.onPaneStatusCleared?.(clear)
   }
 
   /** Drop every status/cache claim attributable to a closed tab prefix. */

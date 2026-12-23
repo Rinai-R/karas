@@ -274,7 +274,6 @@ export type WebSessionTabsSyncState = Pick<
     Pick<
       AppState,
       | 'agentSenderPublicationsByHost'
-      | 'automaticAgentResumeClaimsByTabId'
       // Client draft proves dirty-flag ownership (#21392); without one, follow host save state.
       | 'editorDrafts'
       // Why: the live index carries sticky detachments; absent here, views resolve by identity.
@@ -282,7 +281,6 @@ export type WebSessionTabsSyncState = Pick<
       | 'localOnlyScrollbackByTabId'
       | 'pendingStartupByTabId'
       | 'runtimePaneTitlesByTabId'
-      | 'sleepingAgentSessionsByPaneKey'
     >
   >
 
@@ -293,7 +291,6 @@ export type WebSessionTabsBatchRecordKey =
   | 'activeTabIdByWorktree'
   | 'activeTabTypeByWorktree'
   | 'agentStatusByPaneKey'
-  | 'automaticAgentResumeClaimsByTabId'
   | 'browserCertificateFailuresByPageId'
   | 'browserAudiblePageIds'
   | 'browserAudioMutedTabIds'

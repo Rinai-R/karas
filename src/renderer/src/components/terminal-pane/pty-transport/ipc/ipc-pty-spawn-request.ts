@@ -59,6 +59,7 @@ export async function spawnIpcPty(
     return attachIpcPane(transportOptions, connectOptions, connectOptions.attachPane.onReply)
   }
   if (
+    !connectOptions.replacementShellEnv &&
     !admittedSessionId &&
     transportOptions.launchAgent === 'opencode' &&
     Object.values(transportOptions.agentLaunchPreferences ?? {}).some(
@@ -103,22 +104,12 @@ export async function spawnIpcPty(
     }
     return spawnIpcPty(
       { ...transportOptions, command: undefined, launchConfig: undefined },
-      { ...connectOptions, command: undefined, launchConfig: undefined },
+      connectOptions,
       created.terminal.ptyId
     )
   }
   const {
     cwd,
-    env,
-    envToDelete,
-    command,
-    commandDelivery,
-    launchConfig,
-    resumeProviderSession,
-    resumeOrigin,
-    launchToken,
-    launchAgent,
-    startupCommandDelivery,
     connectionId,
     worktreeId,
     tabId,
@@ -127,56 +118,48 @@ export async function spawnIpcPty(
     shellOverride,
     projectRuntime,
     terminalColorQueryReplies,
-    terminalKittyKeyboardProtocol,
+    terminalKittyKeyboardProtocol
+  } = transportOptions
+  const startup: IpcPtyTransportOptions = connectOptions.replacementShellEnv
+    ? { env: connectOptions.replacementShellEnv }
+    : transportOptions
+  const {
+    env,
+    envToDelete,
+    command,
+    commandDelivery,
+    launchConfig,
+    resumeProviderSession,
+    launchToken,
+    launchAgent,
+    startupCommandDelivery,
     telemetry,
     agentLaunch,
-    launchSessionOptions
-  } = transportOptions
-  const resumesAgent = Boolean(connectOptions.resumeProviderSession ?? resumeProviderSession)
-  // Live reattaches return before the daemon's spawn gate; dead-session cold restores still spawn and must declare intent.
-  const spawnIntent = resumesAgent ? connectOptions.resumeSpawnIntent : undefined
+    launchSessionOptions,
+    trustWorktreeId
+  } = startup
+  const spawnIntent = resumeProviderSession ? connectOptions.resumeSpawnIntent : undefined
   // Why: a reattach under an admitted session id must never stop the PTY it is reattaching.
   const replacesPtyId = admittedSessionId ? null : (connectOptions.claimReplacedPtyId?.() ?? null)
   return window.api.pty.spawn({
     cols: connectOptions.cols ?? 80,
     rows: connectOptions.rows ?? 24,
     cwd,
-    env: connectOptions.env ?? env,
-    ...((connectOptions.envToDelete ?? envToDelete)
-      ? { envToDelete: connectOptions.envToDelete ?? envToDelete }
-      : {}),
-    command: connectOptions.command ?? command,
-    ...((connectOptions.commandDelivery ?? commandDelivery)
-      ? { commandDelivery: connectOptions.commandDelivery ?? commandDelivery }
-      : {}),
-    ...((connectOptions.launchConfig ?? launchConfig)
-      ? { launchConfig: connectOptions.launchConfig ?? launchConfig }
-      : {}),
-    ...((connectOptions.resumeProviderSession ?? resumeProviderSession)
-      ? { resumeProviderSession: connectOptions.resumeProviderSession ?? resumeProviderSession }
-      : {}),
-    ...(resumesAgent && (connectOptions.resumeOrigin ?? resumeOrigin)
-      ? { resumeOrigin: connectOptions.resumeOrigin ?? resumeOrigin }
-      : {}),
-    ...((connectOptions.launchToken ?? launchToken)
-      ? { launchToken: connectOptions.launchToken ?? launchToken }
-      : {}),
-    ...((connectOptions.launchAgent ?? launchAgent)
-      ? { launchAgent: connectOptions.launchAgent ?? launchAgent }
-      : {}),
-    ...((connectOptions.startupCommandDelivery ?? startupCommandDelivery)
-      ? {
-          startupCommandDelivery: connectOptions.startupCommandDelivery ?? startupCommandDelivery
-        }
-      : {}),
+    env,
+    ...(envToDelete ? { envToDelete } : {}),
+    command,
+    ...(commandDelivery ? { commandDelivery } : {}),
+    ...(launchConfig ? { launchConfig } : {}),
+    ...(resumeProviderSession ? { resumeProviderSession } : {}),
+    ...(launchToken ? { launchToken } : {}),
+    ...(launchAgent ? { launchAgent } : {}),
+    ...(startupCommandDelivery ? { startupCommandDelivery } : {}),
     ...(connectionId ? { connectionId } : {}),
     ...(admittedSessionId ? { sessionId: admittedSessionId } : {}),
     ...(connectOptions.initiallyHidden ? { initiallyHidden: true } : {}),
     ...(connectOptions.attachOnlyView ? { attachOnlyView: true } : {}),
     worktreeId,
-    ...(transportOptions.trustWorktreeId
-      ? { trustWorktreeId: transportOptions.trustWorktreeId }
-      : {}),
+    ...(trustWorktreeId ? { trustWorktreeId } : {}),
     ...(tabId ? { tabId } : {}),
     ...(leafId ? { leafId } : {}),
     ...(placement && !admittedSessionId ? { placement } : {}),
@@ -189,12 +172,6 @@ export async function spawnIpcPty(
     ...(terminalKittyKeyboardProtocol === true ? { terminalKittyKeyboardProtocol: true } : {}),
     ...(telemetry ? { telemetry } : {}),
     ...(agentLaunch && !admittedSessionId ? { agentLaunch } : {}),
-    // Only the pane's own startup command applies them; a resume override runs another.
-    ...(launchSessionOptions &&
-    command &&
-    connectOptions.command === undefined &&
-    !admittedSessionId
-      ? { launchSessionOptions }
-      : {})
+    ...(launchSessionOptions && command && !admittedSessionId ? { launchSessionOptions } : {})
   })
 }

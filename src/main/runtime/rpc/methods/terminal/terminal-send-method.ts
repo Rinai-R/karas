@@ -23,7 +23,7 @@ import { updateViewportForClient } from './terminal-viewport-update'
 import {
   assertTerminalSendTextsWithinLimit,
   isGuardedCombinedTerminalSend
-} from './terminal-send-pre-wake-refusal'
+} from './terminal-send-refusal'
 import {
   ensureUnsupportedTerminalPromptReceipt,
   observeReplayedTerminalPrompt
@@ -96,10 +96,6 @@ export const TERMINAL_SEND_METHODS = [
         }
         if (isGuardedCombinedTerminalSend(params)) {
           return refusedSend(params.terminal)
-        }
-        // A slept agent resumes in place first, so every check below reads its woken process.
-        if (params.inputKind !== 'query-reply' && (params.text || params.enter)) {
-          await runtime.wakeSleptAgentHandle(params.terminal, { signal })
         }
         // Reject stale handles before evaluating driver/lock state on the wrong PTY (#7718).
         const leaf = runtime.resolveLiveLeafForHandle(params.terminal)

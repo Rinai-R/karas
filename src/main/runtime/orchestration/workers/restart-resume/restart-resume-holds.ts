@@ -18,7 +18,6 @@ const RESTART_RESUME_REOPEN_CONCURRENCY = 3
 
 export type TerminalWorkerRestartResumeDeps = {
   getDb: () => OrchestrationDb | null
-  resumeWorkOnRestart: () => boolean
   /** Resumes the conversation in a new terminal of the workspace; null when it cannot. */
   reopen: (
     worktreeId: string,
@@ -69,9 +68,6 @@ export type HeldWorker = {
   offered?: true
   /** Replaced in place (account switch, MCP restart): does not enter startup-recovery's `resumed` set. */
   replaced?: true
-  /** Held from main's restart stop: every process its restarts stopped, and whether the latest
-   *  restart's start has yet to say which conversation it resumed. */
-  restart?: { stopped: Set<string>; startPending: boolean }
   /** A person's Resume waiting on this worker: told whether its agent came back. */
   settled?: (resumed: boolean) => void
   /** That Resume's answer, which a repeat Resume shares. */
@@ -81,9 +77,6 @@ export type HeldWorker = {
 export abstract class RestartResumeHolds {
   protected readonly held = new Map<string, HeldWorker>()
   protected readonly heldByPaneKey = new Map<string, Set<string>>()
-  /** Each in-place hold's lost processes, so a process's exit finds its holds without visiting the rest. */
-  protected readonly heldByLostProcess = new Map<string, Set<string>>()
-  private readonly reopening = new Set<string>()
   /** Dispatches this start resumed: the restart's own stop report leaves them to their new terminal. */
   protected readonly resumed = new Set<string>()
 
@@ -109,18 +102,6 @@ export abstract class RestartResumeHolds {
       return
     }
     addIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
-    for (const lostProcess of lostProcesses(worker)) {
-      addIndexed(this.heldByLostProcess, lostProcess, dispatchId)
-    }
-  }
-
-  /** A held worker's restart stopped `lostProcess` too. */
-  protected indexLostProcess(dispatchId: string, lostProcess: string): void {
-    addIndexed(this.heldByLostProcess, lostProcess, dispatchId)
-  }
-
-  protected unindexLostProcess(dispatchId: string, lostProcess: string): void {
-    deleteIndexed(this.heldByLostProcess, lostProcess, dispatchId)
   }
 
   protected removeHeld(dispatchId: string): HeldWorker | undefined {
@@ -132,9 +113,6 @@ export abstract class RestartResumeHolds {
     if (worker.inPlace) {
       deleteIndexed(this.heldByPaneKey, worker.inPlace.paneKey, dispatchId)
     }
-    for (const lostProcess of lostProcesses(worker)) {
-      deleteIndexed(this.heldByLostProcess, lostProcess, dispatchId)
-    }
     return worker
   }
 
@@ -145,17 +123,11 @@ export abstract class RestartResumeHolds {
     worker?.settled?.(false)
   }
 
-  protected async reopen(dispatchId: string): Promise<boolean> {
-    const worker = this.held.get(dispatchId)
-    if (!worker || this.reopening.has(dispatchId)) {
-      return false
-    }
-    this.reopening.add(dispatchId)
+  protected async reopen(dispatchId: string, worker: HeldWorker): Promise<boolean> {
     await this.reopenSlot()
     try {
       return await this.reopenNow(dispatchId, worker)
     } finally {
-      this.reopening.delete(dispatchId)
       this.reopensRunning -= 1
       this.reopenQueue.shift()?.()
     }
@@ -295,15 +267,6 @@ export abstract class RestartResumeHolds {
     })
     worker.fail()
   }
-}
-
-/** The processes an in-place hold lost: the one its pane lost, and each one a restart stopped. */
-function lostProcesses(worker: HeldWorker): Iterable<string> {
-  const lost = new Set(worker.restart?.stopped)
-  if (worker.inPlace?.lostIncarnation) {
-    lost.add(worker.inPlace.lostIncarnation)
-  }
-  return lost
 }
 
 function addIndexed(index: Map<string, Set<string>>, key: string, dispatchId: string): void {

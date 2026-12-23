@@ -34,14 +34,12 @@ export function isWriteBehindLayoutCommand(command: Pick<LayoutCommand, 'type'>)
     case 'closeEmptyGroup':
       return true
 
-    // Save-first: starts, restarts, closes, moves, binds, sleeps, or wakes terminals;
+    // Save-first: starts, restarts, closes, moves or binds terminals;
     // creates/closes tabs or entities; moves across workspaces; renames or edits metadata.
     case 'createTerminalTab':
     case 'closePane':
     case 'startPane':
     case 'restartPane':
-    case 'sleep':
-    case 'wake':
     case 'releasePaneTerminal':
     case 'movePaneToNewTab':
     case 'closeTabs':

@@ -18,7 +18,6 @@ import { defersToMainPaneStart } from './spawn/main-pane-start-request'
 import { attachesMainStartedPane, waitsForPaneStartOwner } from './attach/main-pane-attach'
 import { findTerminalTabForPane } from './terminal-tab-id'
 import { isDeferredSplitInputHold } from './pane-transport-options'
-import { bindBuildColdRestoreAgentResumeStartup } from './startup/cold-restore-resume-startup'
 import { bindForegroundOutputRefresh } from './output/foreground-output-refresh'
 import { bindRegisterPaneSerializer } from './serialization/pane-serializer-register'
 import { bindHandleReattachResult } from './reattach/reattach-result-handler'
@@ -28,7 +27,6 @@ import { bindHiddenStartupDelivery } from './spawn/hidden-startup-delivery'
 import { bindHiddenOutputFloodRepaint } from './output-restore/hidden-output-flood-repaint'
 import { bindPaneSerializerReadiness } from './serialization/pane-serializer-readiness'
 import { bindStartupDraftPaste } from './startup/startup-draft-paste'
-import { bindSessionRestoredBannerAdmission } from './notifications/session-restored-banner-admission'
 import { bindDeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and-snapshot'
 import {
   bindLivePaneMode2031Observation,
@@ -222,8 +220,6 @@ export function installRunDeferredConnect(session: ConnectPanePtySession): void 
     bindRegisterPaneSerializer(session)
     bindPaneSerializerReadiness(session)
     bindStartupDraftPaste(session)
-    bindSessionRestoredBannerAdmission(session)
-    bindBuildColdRestoreAgentResumeStartup(session)
     bindDeferredColdRestoreAndSnapshot(session)
     session.canUseMainBufferSnapshot = function (ptyId: string | null): ptyId is string {
       return Boolean(ptyId) && !isRemoteRuntimePtyId(ptyId)

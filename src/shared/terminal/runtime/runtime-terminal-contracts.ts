@@ -270,7 +270,7 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
-  launchConfig?: AgentSessionResume.SleepingAgentLaunchConfig
+  launchConfig?: AgentSessionResume.AgentLaunchConfig
   resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
   launchToken?: string
   launchAgent?: TuiAgent

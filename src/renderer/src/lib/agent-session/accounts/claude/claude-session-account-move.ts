@@ -100,7 +100,7 @@ function scanPane(
       : null
   }
   if (!pane.resumable) {
-    // Why: only status hooks name a running session, so with them off panes with no saved record land here.
+    // Why: only status hooks name a running session.
     return {
       group: 'cantMove',
       pane,

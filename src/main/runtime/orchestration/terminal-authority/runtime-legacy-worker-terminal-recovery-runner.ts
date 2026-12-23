@@ -161,7 +161,7 @@ export async function runLegacyWorkerTerminalRecovery(
     }
     ports.rollback(candidate)
     if (ports.holdForRestartResume?.(candidate)) {
-      // Its surface and resume record are retired as for any lost terminal; the conversation reopens elsewhere.
+      // Retire the lost terminal and leave its Dispatch available for an explicit Resume.
       ports.notifyResolution(candidate, 'exited')
       continue
     }

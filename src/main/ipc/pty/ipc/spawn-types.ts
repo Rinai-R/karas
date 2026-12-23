@@ -4,7 +4,7 @@ import type { PaneSpawnOperation } from '../pane/pane-spawn-operation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
@@ -32,10 +32,8 @@ export type PtySpawnIpcArgs = {
   envToDelete?: string[]
   command?: string
   commandDelivery?: 'renderer' | 'provider'
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   resumeProviderSession?: AgentProviderSessionMetadata
-  // Untyped on purpose: only `'saved'` marks a resume built from saved facts.
-  resumeOrigin?: unknown
   launchToken?: unknown
   launchAgent?: TuiAgent
   trustWorktreeId?: string

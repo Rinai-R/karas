@@ -74,8 +74,6 @@ export function applyTerminalRecordUpdates(context: TerminalRecordContext) {
   let pendingStartupDraft: ReturnType<
     typeof presentationRecordDraft<'pendingStartupByTabId'>
   > | null = null
-  const automaticAgentResumeClaimsByTabId = state.automaticAgentResumeClaimsByTabId ?? {}
-  let nextAutomaticAgentResumeClaimsByTabId = automaticAgentResumeClaimsByTabId
   for (const removedId of exactProvisionalHandoffs) {
     if (
       state.pendingStartupByTabId &&
@@ -85,13 +83,6 @@ export function applyTerminalRecordUpdates(context: TerminalRecordContext) {
     ) {
       pendingStartupDraft ??= presentationRecordDraft(state, 'pendingStartupByTabId', batchContext)
       pendingStartupDraft.delete(removedId)
-    }
-    if (nextAutomaticAgentResumeClaimsByTabId[removedId]) {
-      nextAutomaticAgentResumeClaimsByTabId =
-        nextAutomaticAgentResumeClaimsByTabId === automaticAgentResumeClaimsByTabId
-          ? writableWebSessionTabsRecord(state, 'automaticAgentResumeClaimsByTabId', batchContext)
-          : nextAutomaticAgentResumeClaimsByTabId
-      delete nextAutomaticAgentResumeClaimsByTabId[removedId]
     }
   }
   if (pendingStartupDraft) {
@@ -110,8 +101,6 @@ export function applyTerminalRecordUpdates(context: TerminalRecordContext) {
     nextLocalOnlyScrollbackByTabId,
     nextUnreadTerminalTabs,
     pendingStartupByTabId,
-    nextPendingStartupByTabId,
-    automaticAgentResumeClaimsByTabId,
-    nextAutomaticAgentResumeClaimsByTabId
+    nextPendingStartupByTabId
   }
 }

@@ -7,7 +7,7 @@ export type HookRowWorkspace = (row: {
 }) => string | undefined | null
 
 /** Where every ingress (local hooks, terminal, remote, launch) files a row, before any owner,
- *  dedupe or saved-identity check reads its workspace. */
+ *  dedupe or identity check reads its workspace. */
 export abstract class AgentHookServerHookRowFiling extends AgentHookServerTmuxStatus {
   private hookRowWorkspace: HookRowWorkspace | null = null
 

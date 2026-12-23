@@ -6,15 +6,11 @@ import { collectLayoutLeafIdsInOrder } from '../../../../../../shared/workspace-
 
 type PlacementInputs = Pick<
   AppState,
-  | 'agentStatusByPaneKey'
-  | 'sleepingAgentSessionsByPaneKey'
-  | 'agentConversationsByPaneKey'
-  | 'terminalLayoutsByTabId'
+  'agentStatusByPaneKey' | 'agentConversationsByPaneKey' | 'terminalLayoutsByTabId'
 >
 
 type TitleFact =
   | NonNullable<ReturnType<AppState['agentStatusByPaneKey']['get']>>
-  | AppState['sleepingAgentSessionsByPaneKey'][string]
   | AppState['agentConversationsByPaneKey'][string]
 
 export function titleRelevant(entry: TitleFact | undefined): boolean {
@@ -26,11 +22,9 @@ export function titleRelevant(entry: TitleFact | undefined): boolean {
 }
 
 function paneHasTitleFact(state: PlacementInputs, key: string): boolean {
-  return [
-    state.agentStatusByPaneKey.get(key),
-    state.sleepingAgentSessionsByPaneKey[key],
-    state.agentConversationsByPaneKey?.[key]
-  ].some(titleRelevant)
+  return [state.agentStatusByPaneKey.get(key), state.agentConversationsByPaneKey?.[key]].some(
+    titleRelevant
+  )
 }
 
 export function placedPanesEqual(current: PlacementInputs, previous: PlacementInputs): boolean {
@@ -70,11 +64,7 @@ export function placedPanesEqual(current: PlacementInputs, previous: PlacementIn
   // Rootless layouts accept any leaf; compare their boundaries in one source pass.
   if (rootless.size > 0) {
     for (const state of [previous, current]) {
-      for (const record of [
-        state.agentStatusByPaneKey,
-        state.sleepingAgentSessionsByPaneKey,
-        state.agentConversationsByPaneKey ?? {}
-      ]) {
+      for (const record of [state.agentStatusByPaneKey, state.agentConversationsByPaneKey ?? {}]) {
         for (const entry of record === state.agentStatusByPaneKey
           ? state.agentStatusByPaneKey.values()
           : Object.values(record)) {

@@ -1,5 +1,5 @@
 import type { AgentStartupPlan } from './tui-agent-startup'
-import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
@@ -17,7 +17,7 @@ export function buildFlagPromptStartupPlan(args: {
   quotedPrompt: string
   prompt: string
   shell: AgentStartupShell
-  launchConfig: SleepingAgentLaunchConfig
+  launchConfig: AgentLaunchConfig
   sessionOptions: Record<string, SessionOptionValue>
   agentEnv: Record<string, string> | null | undefined
 }): AgentStartupPlan {

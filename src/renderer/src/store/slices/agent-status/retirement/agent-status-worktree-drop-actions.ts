@@ -8,7 +8,6 @@ import {
   paneKeyMatchesAnyTabPrefix
 } from '../pane-authority/agent-status-pane-key-tab-binding'
 import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
-import { isSleepingAgentStatus } from './agent-status-process-retirement'
 
 export function createAgentStatusWorktreeDropActions(
   runtime: AgentStatusRuntime
@@ -24,13 +23,9 @@ export function createAgentStatusWorktreeDropActions(
         const ownedByWorktree = (paneKey: string, entryWorktreeId: string | undefined): boolean =>
           !chatTabIds.has(getTabIdFromPaneKey(paneKey) ?? '') &&
           (entryWorktreeId === worktreeId || paneKeyMatchesAnyTabPrefix(paneKey, tabPrefixes))
-        const paneSurvives =
-          opts?.shutdownReason === 'manual-sleep' ||
-          opts?.shutdownReason === 'auto-hibernate-completed-agent'
+        const paneSurvives = opts?.shutdownReason === 'manual-sleep'
         const liveEntries = Array.from(s.agentStatusByPaneKey.entries()).filter(
-          ([paneKey, entry]) =>
-            ownedByWorktree(paneKey, entry.worktreeId) &&
-            !(paneSurvives && isSleepingAgentStatus(entry))
+          ([paneKey, entry]) => ownedByWorktree(paneKey, entry.worktreeId)
         )
         const liveKeys = liveEntries.map(([paneKey]) => paneKey)
         const liveKeySet = new Set(liveKeys)

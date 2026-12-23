@@ -186,7 +186,6 @@ export async function prepareRuntimePtySpawn(
   if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
     markRuntimeWindowsFallbackSpawn(ctx)
   }
-  ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {
       ...args.launchConfig,
@@ -196,7 +195,6 @@ export async function prepareRuntimePtySpawn(
   }
   ctx.launchCommand = hostEnv.launchCommand
   ctx.codexResumeArgvDropped = hostEnv.codexResumeLaunch.droppedResumeArgv
-  ctx.codexResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   ctx.env = hostEnv.env
   ctx.selectedCodexHomePath = hostEnv.selectedCodexHomePath
   ctx.codexResumeHomeSelected = hostEnv.codexResumeHomeSelected

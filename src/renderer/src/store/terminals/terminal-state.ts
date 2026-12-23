@@ -6,14 +6,12 @@ import type {
 } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type {
   PaneLaunchStatus,
-  PaneResumeOutcome,
   PaneStartStatus
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
-  SavedResumeStartupSource,
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { StartupCommandDelivery } from '../../../../shared/agent-launch/startup/codex-startup-delivery'
@@ -24,11 +22,7 @@ import type {
   NativeChatLaunchPrompt
 } from '@/components/native-chat/drafts/native-chat-launch-prompt'
 import type { HostSessionSlices } from '@/lib/workspace/persistence/workspace-session-host-split'
-import type {
-  AccountRestartAgent,
-  AutomaticAgentResumeClaim,
-  CodexRestartNotice
-} from './terminal-contracts'
+import type { AccountRestartAgent, CodexRestartNotice } from './terminal-contracts'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { TerminalActions } from './terminal-actions'
@@ -55,15 +49,11 @@ export type TerminalState = {
   terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot>
   /** Unsaved main-owned start markers; panes with entries must not start their own terminals. */
   terminalPaneStartsByPaneKey: Record<string, TerminalPaneStart>
-  /** Unsaved main-published agent resume outcome scoped to the named terminal. */
-  terminalPaneResumeOutcomesByPaneKey: Record<string, TerminalPaneResumeOutcome>
   /** Unsaved main-published launch status of a window tab's agent, scoped to the named terminal. */
   terminalPaneLaunchStatusesByPaneKey: Record<string, TerminalPaneLaunchStatus>
   /** Local-only parked scrollback by tab/leaf; never upload, read via resolveLeafScrollbackBuffers (WorkspaceSessionState.localOnlyScrollbackByTabId). */
   localOnlyScrollbackByTabId: Record<string, Record<string, string>>
   recentQuickCommandIdByGroup: Record<string, string>
-  /** Runtime-only claim bridging startup payload consumption until terminal hooks mount. */
-  automaticAgentResumeClaimsByTabId: Record<string, AutomaticAgentResumeClaim>
   nativeChatLaunchPromptByTabId: Record<string, NativeChatLaunchPrompt>
   nativeChatLaunchDraftByTabId: Record<string, NativeChatLaunchDraft>
   pendingStartupByTabId: Record<
@@ -75,10 +65,8 @@ export type TerminalState = {
       startupCommandDelivery?: StartupCommandDelivery
       env?: Record<string, string>
       envToDelete?: string[]
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       resumeProviderSession?: AgentProviderSessionMetadata
-      resumeOrigin?: 'saved'
-      resumeSource?: SavedResumeStartupSource
       launchToken?: string
       launchAgent?: TuiAgent
       trustWorktreeId?: string
@@ -94,7 +82,6 @@ export type TerminalState = {
         agent: TuiAgent
         prompt: string
       }
-      showSessionRestoredBanner?: boolean
       telemetry?: AgentStartedTelemetry
     }
   >
@@ -159,11 +146,4 @@ export type TerminalStoreSet = Parameters<StateCreator<AppState, [], [], AppStat
 export type TerminalStoreGet = Parameters<StateCreator<AppState, [], [], AppState>>[1]
 
 export type TerminalPaneStart = { status: PaneStartStatus; reason?: string }
-/** `ptyGeneration` tells two starts under one terminal id apart (a daemon session id is reused). */
 export type TerminalPaneLaunchStatus = { ptyId: string; status: PaneLaunchStatus }
-
-export type TerminalPaneResumeOutcome = {
-  ptyId: string
-  ptyGeneration?: number
-  outcome: PaneResumeOutcome
-}

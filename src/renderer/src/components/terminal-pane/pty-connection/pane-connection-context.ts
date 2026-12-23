@@ -37,12 +37,12 @@ export function initializePaneConnectionContext(session: ConnectPanePtySession):
     ...session.workspaceEnv,
     KARAS_PANE_KEY: session.cacheKey,
     KARAS_TAB_ID: session.deps.tabId,
-    KARAS_WORKTREE_ID: session.deps.worktreeId,
-    ...(session.launchToken ? { KARAS_AGENT_LAUNCH_TOKEN: session.launchToken } : {})
+    KARAS_WORKTREE_ID: session.deps.worktreeId
   }
   session.paneEnv = {
     ...session.paneStartup?.env,
-    ...session.paneIdentityEnv
+    ...session.paneIdentityEnv,
+    ...(session.launchToken ? { KARAS_AGENT_LAUNCH_TOKEN: session.launchToken } : {})
   }
 
   session.worktree = session.ownerContext.worktree

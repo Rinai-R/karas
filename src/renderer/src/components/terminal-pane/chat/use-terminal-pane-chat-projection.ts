@@ -13,7 +13,6 @@ import {
   canPaneOfferAgentId,
   resolvePaneAgentSessionId
 } from '../../../lib/agent-session/identity/pane-agent-session-id'
-import { canOwnerResolveSleepingAgentId } from '../../../lib/agent-session/identity/sleeping-agent-id-owner'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -155,9 +154,7 @@ export function useTerminalPaneChatProjection({
       menuAgentIdAvailable:
         contextMenu.open &&
         contextMenuLeafId !== null &&
-        canPaneOfferAgentId(state, makePaneKey(tabId, contextMenuLeafId), () =>
-          canOwnerResolveSleepingAgentId(state, statuses, worktreeId)
-        ),
+        canPaneOfferAgentId(state, makePaneKey(tabId, contextMenuLeafId)),
       // Cheap stand-in for the tab menu's gate, on this pane's own conversation; the click looks it up.
       activePaneCanResumeInChat:
         !activePaneIsChatLeaf &&

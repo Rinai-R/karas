@@ -32,7 +32,6 @@ export function sessionEntryWorkspaceId(
       return parseOwnedEditorFileId(key)?.worktreeId ?? index.worktreeIdByFileId.get(key)
     case 'browserWorkspaceKeyed':
       return Array.isArray(entry) ? recordWorktreeId(entry[0]) : undefined
-    case 'sleepingAgentKeyed':
     case 'surfaceTombstoneKeyed':
       return recordWorktreeId(entry)
     case 'paneKeyed':

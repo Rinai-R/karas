@@ -9,9 +9,6 @@ import type {
 import { WorkspaceSleepCoordinator } from './workspace-sleep-runtime'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RecipeVmOpening, RecipeVmState } from './recipe-vm-operations'
-import { dropStrandedSleepRecord } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import {
@@ -21,7 +18,6 @@ import {
 } from '../lifecycle/workspace-lifecycle-commands'
 import { getRuntimeWorktreeRemovalOptionsKey } from '../catalog/runtime-worktree-selection'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { KARAS_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type {
   RecipeWorkspaceRemoval,
@@ -88,16 +84,6 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     this.workspaceSleep.noteReopened(worktreeId)
   }
 
-  /** The wake records this host keeps for one of its workspaces. */
-  wakeRecordsForWorktree(worktreeId: string): SleepingAgentSessionRecord[] {
-    const session = this.store?.getWorkspaceSession?.(
-      this.getWorkspaceSessionHostIdForWorktree(worktreeId)
-    )
-    return Object.values(session?.sleepingAgentSessionsByPaneKey ?? {}).filter(
-      (record) => record.worktreeId === worktreeId
-    )
-  }
-
   /** The tabs the window last saved for one of this host's workspaces, desktop-only ones included. */
   savedTabsForWorktree(worktreeId: string): readonly Tab[] {
     const session = this.store?.getWorkspaceSession?.(
@@ -113,13 +99,6 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
     return this.workspaceSleep.sleepOwnWorktree(worktree.id, opts)
-  }
-
-  /** A phone's wake, queued: it waits out a sleep still running, and a delete cancels it. Never rejects. */
-  protected queueSleepingAgentWake(worktreeId: string): Promise<void> {
-    return this.workspaceSleep
-      .wake(worktreeId)
-      .catch((error: unknown) => console.warn('[runtime] sleeping agent wake failed', error))
   }
 
   /** Opening a workspace wakes its recipe VM, if this host holds one; resolves with the VM's record. */
@@ -179,33 +158,6 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     signal?: AbortSignal
   ): Promise<RecipeVmOpening> {
     return this.workspaceSleep.holdOpen(worktreeId, recordSuspended, timeoutMs, signal)
-  }
-
-  /** The window opened a slept pane; main resumes it and the window attaches. */
-  resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean> {
-    return this.workspaceSleep.resumePane(pane, automatic)
-  }
-
-  /** The window reopened a slept agent whose tab is gone in a fresh tab; this record is spent. */
-  async retireStrandedSleepRecord(worktreeId: string, paneKey: string): Promise<void> {
-    await this.commitWorkspaceSessionEdit(
-      this.getWorkspaceSessionHostIdForWorktree(worktreeId),
-      (session) => dropStrandedSleepRecord(session, worktreeId, paneKey)
-    )
-  }
-
-  /** The window resumes only what main does not: panes in tabs whose layout main does not own. */
-  wakeWindowHibernatedAgents(worktreeId: string): void {
-    const records = this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey
-    if (
-      Object.values(records ?? {}).some(
-        (record) =>
-          worktreeIdsEqual(record.worktreeId, worktreeId) &&
-          !this.mainHoldsSleptPane(worktreeId, record.paneKey)
-      )
-    ) {
-      this.notifier?.resumeSleepingAgents?.(worktreeId)
-    }
   }
 
   notifyWorkspaceSleep(notice: WorkspaceSleepNotice): void {

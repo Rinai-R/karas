@@ -5,7 +5,6 @@ import {
   type RecordDraft
 } from '../../../record-transitions/keyed-record-transitions'
 import type { AgentPaneConversationIdentity } from '../conversation/agent-pane-conversation'
-import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
 import {
   applyAgentStatusBatchUpdate,
   buildAgentStatusBatchPatch
@@ -42,7 +41,6 @@ export type AgentStatusRuntime = {
   transactAgentStatuses: <Result>(
     operation: (transaction: AgentStatusBatchTransaction) => Result
   ) => Result
-  clearSleepingAgentSessionsByPaneKey: (paneKeys: readonly string[]) => void
 }
 
 export function createAgentStatusRuntime(
@@ -288,20 +286,6 @@ export function createAgentStatusRuntime(
     }
   })
 
-  // Why: launch configs retire with the pane; a woken pane registers its config before consuming this record.
-  const clearSleepingAgentSessionsByPaneKey = (paneKeys: readonly string[]): void => {
-    if (paneKeys.length === 0) {
-      return
-    }
-    const uniquePaneKeys = new Set(paneKeys)
-    set((s) => {
-      const nextSleeping = removePaneKeys(s.sleepingAgentSessionsByPaneKey, uniquePaneKeys)
-      return nextSleeping === s.sleepingAgentSessionsByPaneKey
-        ? s
-        : { sleepingAgentSessionsByPaneKey: nextSleeping }
-    })
-  }
-
   return {
     projectConversation,
     subscribeAgentStatusChanges,
@@ -312,7 +296,6 @@ export function createAgentStatusRuntime(
     applyGeneratedTabTitleUpdate,
     requestFreshness,
     freshness,
-    transactAgentStatuses,
-    clearSleepingAgentSessionsByPaneKey
+    transactAgentStatuses
   }
 }

@@ -66,7 +66,6 @@ function makeOptions(
     tabsByWorktree: {},
     openFiles,
     agentStatusByPaneKey: new AcceptedAgentStatuses(),
-    sleepingAgentSessionsByPaneKey: {},
     activeGroupIdByWorktree: { [WORKTREE_ID]: GROUP_ID },
     groupsByWorktree: { [WORKTREE_ID]: [group] },
     activeWorktreeId: WORKTREE_ID,

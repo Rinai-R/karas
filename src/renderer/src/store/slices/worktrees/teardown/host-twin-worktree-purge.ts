@@ -1,8 +1,5 @@
 import type { AppState } from '../../../types'
-import {
-  toSshExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import {
   collectRemovedHostTwinState,
@@ -14,7 +11,6 @@ import { buildActiveSurfacePatch } from '../../tabs/tabs-surface'
 import { collectSurfacePurgeDoomedIds } from './worktree-purge-doomed-ids'
 import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { createWorktreePurgeOmitters } from './worktree-purge-omitters'
-import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
   cancelStructuredLaunchesForWorktrees,
   releasePurgedChatSendEchoes,
@@ -105,19 +101,6 @@ export function buildHostTwinPurgeState(
   }
   const editorBufferKeepRequest = noticeRemovedUnsavedFiles(s, doomed.removedFileIds)
   const omitters = createWorktreePurgeOmitters(s, new Set(), doomed)
-  const tabPrefixedSleeping = {
-    sleepingAgentSessionsByPaneKey: omitters.omitByPaneKey(s.sleepingAgentSessionsByPaneKey),
-    agentLaunchConfigByPaneKey: omitters.omitByPaneKey(s.agentLaunchConfigByPaneKey)
-  }
-  // Why SSH only: a record whose tab is gone names its host just by connection; null is ambiguous.
-  const sshRecordPaneKeys = Object.entries(s.sleepingAgentSessionsByPaneKey ?? {}).flatMap(
-    ([paneKey, record]) =>
-      twinIds.has(record.worktreeId) &&
-      record.connectionId &&
-      canonical(record.worktreeId)(toSshExecutionHostId(record.connectionId)) === hostId
-        ? [paneKey]
-        : []
-  )
   const layout = removeWorktreeLayout(s, {
     worktreeIds: new Set(),
     tabIds: doomed.doomedTabIds,
@@ -146,15 +129,7 @@ export function buildHostTwinPurgeState(
     ...layout,
     // Why: a group may now show a surviving tab of another kind, so selection is derived again.
     ...(selectionRemoved ? buildActiveSurfacePatch({ ...s, ...layout }, active) : {}),
-    ...buildWorktreePurgeSurfacePatch(
-      s,
-      omitters,
-      {
-        ...tabPrefixedSleeping,
-        ...omitSleepingAgentSessionsForWorktrees(tabPrefixedSleeping, new Set(), sshRecordPaneKeys)
-      },
-      changedPaneKeys
-    ),
+    ...buildWorktreePurgeSurfacePatch(s, omitters, changedPaneKeys),
     ...twinSelectionPatch(s, twinHostIds, hostId)
   }
   releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, twinIds)

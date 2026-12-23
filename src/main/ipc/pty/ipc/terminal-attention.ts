@@ -5,7 +5,7 @@ import { getPtyIpc } from '../pty-host-bindings'
 
 const MAX_ATTENTION_PTY_IDS = 10_000
 
-/** Agent sleep in this window must see what paired clients and phones are doing with its PTYs. */
+/** An account switch must respect activity on paired clients and phones. */
 export function installPtyTerminalAttentionIpcHandler(deps: {
   ptyWindowHolders?: PtyWindowHolderRegistry
   runtime?: OrcaRuntimeService

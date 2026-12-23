@@ -229,7 +229,7 @@ describe('frame apply races', () => {
     const { tabId } = await sleepingSplitInMain()
     const before = store.getState().terminalLayoutsByTabId[tabId]!
 
-    // Inactive sibling finishes resuming and writes its PTY binding locally while activeLeafId stays on the unbound pane.
+    // Inactive sibling finishes starting and writes its PTY binding locally while activeLeafId stays on the unbound pane.
     store.getState().setTabLayout(tabId, {
       ...before,
       activeLeafId: SPLIT_LEAF_A,
@@ -249,7 +249,7 @@ describe('frame apply races', () => {
       [SPLIT_LEAF_B]: 'pty-b'
     })
 
-    // Active pane finishes resuming and restores activeLeafId before main's second binding frame flushes.
+    // Active pane finishes starting and restores activeLeafId before main's second binding frame flushes.
     store.getState().setTabLayout(tabId, {
       ...store.getState().terminalLayoutsByTabId[tabId]!,
       activeLeafId: SPLIT_LEAF_A,
@@ -324,7 +324,7 @@ describe('frame apply races', () => {
     expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_B)
   })
 
-  it('keeps activeLeafId on a still-resuming pane during unmounted phone wake when the sibling binds first', async () => {
+  it('keeps activeLeafId on a starting pane during unmounted phone wake when the sibling binds first', async () => {
     const { tabId } = await sleepingSplitInMain()
 
     // Phone wake starts both panes on an unmounted tab (no local renderer binding writes).
@@ -339,7 +339,7 @@ describe('frame apply races', () => {
     expect(errors).toEqual([])
     expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
 
-    // Inactive sibling finishes resuming first while the active pane is still starting.
+    // Inactive sibling finishes starting first while the active pane is still starting.
     await frame({
       bindings: {
         set: [{ leafId: SPLIT_LEAF_B, ptyId: 'pty-b' }]
@@ -351,7 +351,7 @@ describe('frame apply races', () => {
       [SPLIT_LEAF_B]: 'pty-b'
     })
 
-    // Active pane finishes resuming second; focus remains on it without needing a mounted manager.
+    // Active pane finishes starting second; focus remains on it without needing a mounted manager.
     await frame({
       bindings: {
         set: [{ leafId: SPLIT_LEAF_A, ptyId: 'pty-a' }]
@@ -365,7 +365,7 @@ describe('frame apply races', () => {
     })
   })
 
-  it('moves activeLeafId to the bound sibling when a resuming pane fails or ends without binding', async () => {
+  it('moves activeLeafId to the bound sibling when a starting pane fails or ends without binding', async () => {
     const { tabId } = await sleepingSplitInMain()
 
     await frame({
@@ -379,7 +379,7 @@ describe('frame apply races', () => {
     expect(errors).toEqual([])
     expect(store.getState().terminalLayoutsByTabId[tabId]?.activeLeafId).toBe(SPLIT_LEAF_A)
 
-    // Resume fails: the failed pane must not hold focus over the live bound sibling.
+    // Start fails: the failed pane must not hold focus over the live bound sibling.
     await frame({
       bindings: {
         set: [{ leafId: SPLIT_LEAF_A, status: 'failed', statusReason: 'spawn failed' }]
@@ -395,7 +395,7 @@ describe('frame apply races', () => {
     })
     await frame({
       bindings: {
-        set: [{ leafId: SPLIT_LEAF_A, status: 'resuming' }]
+        set: [{ leafId: SPLIT_LEAF_A, status: 'starting' }]
       }
     })
     expect(errors).toEqual([])

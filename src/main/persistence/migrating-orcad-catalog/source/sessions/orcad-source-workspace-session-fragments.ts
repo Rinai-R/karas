@@ -164,9 +164,6 @@ export function collectSessionOwnerKeys(session: WorkspaceSessionState): Set<str
   Object.values(session.terminalSurfaceTombstonesByPaneKey ?? {}).forEach((entry) =>
     keys.add(entry.worktreeId)
   )
-  Object.values(session.sleepingAgentSessionsByPaneKey ?? {}).forEach((entry) =>
-    keys.add(entry.worktreeId)
-  )
   return keys
 }
 
@@ -189,9 +186,6 @@ export function collectSessionEntityKeys(session: WorkspaceSessionState): string
     .forEach((group) => keys.push(`group:${group.id}`))
   Object.keys(session.terminalSurfaceTombstonesByPaneKey ?? {}).forEach((key) =>
     keys.push(`tombstone:${key}`)
-  )
-  Object.keys(session.sleepingAgentSessionsByPaneKey ?? {}).forEach((key) =>
-    keys.push(`sleeping-agent:${key}`)
   )
   return keys
 }

@@ -37,7 +37,6 @@ const warnedUnprojectableWorkspaces = new Set<string>()
 
 const NOTHING_CARRIED: CarriedSessionFields = {
   unownedTerminalLayouts: {},
-  unplacedSleepingRecords: {},
   unplacedIncarnations: {},
   unplacedClosedTabs: {}
 }
@@ -57,7 +56,6 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
         pane.ptyGeneration === undefined &&
         pane.status === undefined &&
         pane.statusReason === undefined &&
-        pane.resumeOutcome === undefined &&
         pane.launchStatus === undefined &&
         (pane.terminalHandle === undefined || keepHandle)
       ) {
@@ -70,7 +68,6 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
         terminalHandle,
         status: _status,
         statusReason: _statusReason,
-        resumeOutcome: _resumeOutcome,
         launchStatus: _launchStatus,
         ...rest
       } = pane

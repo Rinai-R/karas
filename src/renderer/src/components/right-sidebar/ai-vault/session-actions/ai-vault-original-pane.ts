@@ -25,7 +25,6 @@ export type OriginalPaneState = Pick<
   AppState,
   | 'agentStatusByPaneKey'
   | 'agentConversationsByPaneKey'
-  | 'sleepingAgentSessionsByPaneKey'
   | 'tabsByWorktree'
   | 'terminalLayoutsByTabId'
 > &
@@ -264,23 +263,6 @@ export function findOriginalAiVaultSessionPane(
     }
     if (!conversation.providerSession && promptsMatchSession(session, conversation)) {
       promptMatchedTargets.push(target)
-    }
-  }
-
-  for (const record of Object.values(state.sleepingAgentSessionsByPaneKey)) {
-    if (
-      agentMatches(session, record.agent) &&
-      providerSessionMatches(session, record.providerSession?.id)
-    ) {
-      const target = resolveOriginalPaneTarget({
-        state,
-        paneKey: record.paneKey,
-        worktreeIdHint: record.worktreeId,
-        tabIdHint: record.tabId
-      })
-      if (target) {
-        return target
-      }
     }
   }
 

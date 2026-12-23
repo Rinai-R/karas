@@ -1,5 +1,3 @@
-import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
-import { getSleepingRecordTabId } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
 import { parkedTerminalTabCoverage } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import type { AppState } from '@/store/types'
@@ -21,19 +19,6 @@ export function selectRevealTerminalTabIds(state: AppState, worktreeId: string):
     revealTabIds.add(rememberedTabId)
   }
   return revealTabIds
-}
-
-export function selectSleepingTabIds(state: AppState, worktreeId: string): Set<string> {
-  const tabIds = new Set<string>()
-  for (const record of sleepingAgentRecordIndex
-    .entries(state.sleepingAgentSessionsByPaneKey, worktreeId)
-    .map(([, record]) => record)) {
-    const tabId = record.worktreeId === worktreeId ? getSleepingRecordTabId(record) : null
-    if (tabId) {
-      tabIds.add(tabId)
-    }
-  }
-  return tabIds
 }
 
 // Each stage waits for an idle slot after the previous commit; the timeout keeps it ready before a typical press.

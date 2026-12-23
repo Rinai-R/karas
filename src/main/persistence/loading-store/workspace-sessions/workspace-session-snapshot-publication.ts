@@ -23,6 +23,7 @@ import {
 } from '../../restoring-sessions/workspace-pane-normalization'
 import { remapActivityMarkPaneKeys } from '../../restoring-sessions/pane-key-remapping'
 import { deleteRemovedTerminalScrollbackSnapshots } from './terminal-session-cleanup'
+import { withoutLegacyAgentSessions } from './workspace-session-required-maps'
 import { preserveMissingWorkspaceSessionTerminalBindings } from './workspace-session-terminal-binding-replay'
 import type { SessionSnapshotOperations } from './session-snapshot-operations'
 import { getSessionSnapshotOperationsContext } from './session-snapshot-operations-context'
@@ -58,7 +59,7 @@ export function setLocalWorkspaceSession(
     pruned ||= kept !== next
     return kept
   }
-  session = keepWslMoveFrozenSessionsForStore(session, prior)
+  session = keepWslMoveFrozenSessionsForStore(withoutLegacyAgentSessions(session), prior)
   // Quit staging bypasses caller guards; preserve runtime fields at the shared write boundary.
   session = dropClosedTerminalTabs(
     preserveRuntimeAuthoredWorkspaceSessionFields(session, prior),

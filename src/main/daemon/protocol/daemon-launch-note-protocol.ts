@@ -1,7 +1,7 @@
-import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 
 /** The Orca launch running in a session, kept by the daemon so it outlives a main restart. */
-export type DaemonLaunchNote = { launchToken: string; launchConfig: SleepingAgentLaunchConfig }
+export type DaemonLaunchNote = { launchToken: string; launchConfig: AgentLaunchConfig }
 
 /** Main arms the launch it admits and retires it by token, so a stale retire cannot clear a newer launch. */
 export type DaemonLaunchNoteChange = { arm: DaemonLaunchNote } | { retire: string }

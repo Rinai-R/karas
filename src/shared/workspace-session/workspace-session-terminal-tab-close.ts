@@ -252,8 +252,7 @@ export function closeTerminalTabInWorkspaceSession(
     tabGroups: { ...session.tabGroups, [worktreeId]: nextGroups },
     tabGroupLayouts: { ...session.tabGroupLayouts },
     activeGroupIdByWorktree: { ...session.activeGroupIdByWorktree },
-    remoteSessionIdsByTabId: { ...session.remoteSessionIdsByTabId },
-    sleepingAgentSessionsByPaneKey: { ...session.sleepingAgentSessionsByPaneKey }
+    remoteSessionIdsByTabId: { ...session.remoteSessionIdsByTabId }
   }
   delete next.terminalLayoutsByTabId[tabId]
   delete next.localOnlyScrollbackByTabId?.[tabId]
@@ -267,11 +266,6 @@ export function closeTerminalTabInWorkspaceSession(
     next.activeGroupIdByWorktree![worktreeId] = nextActiveGroupId
   } else {
     delete next.activeGroupIdByWorktree![worktreeId]
-  }
-  for (const [paneKey, record] of Object.entries(next.sleepingAgentSessionsByPaneKey ?? {})) {
-    if (paneKey.startsWith(`${tabId}:`) || record.tabId === tabId) {
-      delete next.sleepingAgentSessionsByPaneKey![paneKey]
-    }
   }
   const surface = deriveActiveSurface(next, worktreeId, nextTabs, nextGroups, nextActiveGroupId)
   next.activeTabIdByWorktree = {

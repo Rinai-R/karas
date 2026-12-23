@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { sealProgram, programTransferKey } from '../program-resume/handover'
 import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import { chmod, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -109,7 +110,8 @@ export async function exportTerminalHostHandover(
       .filter((s) => access.isAutomaticSession?.(s.sessionId) === true)
       .map((s) => s.sessionId)
   }
-  const handle = await open(bundlePath, 'w', 0o600)
+  const handle = await open(bundlePath, 'wx', 0o600)
+  let programKey: Buffer | undefined
   let exportedCount = 0
   try {
     await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
@@ -120,6 +122,11 @@ export async function exportTerminalHostHandover(
         await removeExportedBundle(bundlePath)
         await rustClient.abortHandover()
         return { ok: false, reason: 'session_export_incomplete' }
+      }
+      const program = session.programHandover?.()
+      if (program) {
+        programKey ??= await programTransferKey(rustClient.endpoint.tokenPath)
+        record.rustPty.program = sealProgram(program, programKey, record.incarnationId)
       }
       await writeAllHandoverText(handle, `${JSON.stringify(record)}\n`)
       exportedCount += 1
@@ -177,10 +184,17 @@ export async function importTerminalHostHandover(
   }
   // Hold one open FileHandle across pre-claim validation and post-claim streaming so an unlink cannot break Pass 2.
   const bundleHandle = await open(bundlePath, 'r')
+  let programKey: Buffer | undefined
   let bundle: TerminalHostHandoverBundle
   let rustClient: Awaited<ReturnType<typeof adoptSharedRustPtyHostClient>>
   try {
-    bundle = await validateHandoverBundle(bundleHandle)
+    let hasProgram = false
+    bundle = await validateHandoverBundle(bundleHandle, () => {
+      hasProgram = true
+    })
+    if (hasProgram) {
+      programKey = await programTransferKey(rustHostEndpoint.tokenPath)
+    }
     const existingClient = getActiveRustPtyHostClient()
     if (
       existingClient &&
@@ -214,6 +228,7 @@ export async function importTerminalHostHandover(
   let failedCount = 0
   const adoptRecord = (record: HandoverSessionRecord): void => {
     const outcome = adoptHandoverSessionRecord({
+      programKey,
       record,
       access,
       rustClient,
@@ -246,9 +261,9 @@ export async function importTerminalHostHandover(
             } else {
               failedCount += 1
             }
-          } catch (lineError) {
+          } catch {
             failedCount += 1
-            console.warn('[daemon] Failed parsing handover bundle line after claim:', lineError)
+            console.warn('[daemon] Failed parsing handover bundle line after claim')
           }
         }
       })

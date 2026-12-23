@@ -1,6 +1,5 @@
 // Serialize the model and beside records into session documents older builds understand; derive redundant fields from one source.
 
-import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
 import type { BrowserWorkspace } from '../../browser/workspaces/browser-workspace-types'
 import type { ClosedTerminalTabTombstonesByTabId } from '../terminal-surfaces/closed-terminal-tab-tombstones'
 import type { Tab, TabGroup, TabGroupLayoutNode } from '../tab-groups/tab-types'
@@ -132,9 +131,6 @@ function saveWorkspaceRecords({
   layout,
   carried
 }: LoadedWorkspaceLayout): Partial<WorkspaceSessionState> {
-  const sleeping: Record<string, SleepingAgentSessionRecord> = {
-    ...carried.unplacedSleepingRecords
-  }
   const incarnations: Record<string, string> = { ...carried.unplacedIncarnations }
   const closed: ClosedTerminalTabTombstonesByTabId = { ...carried.unplacedClosedTabs }
   for (const { worktreeId, tabs, leaves, closedTerminalTabs } of Object.values(layout.workspaces)) {
@@ -143,13 +139,8 @@ function saveWorkspaceRecords({
         ? collectLayoutLeafIdsInOrder(tab.panes.root)
         : []) {
         const leaf = leaves?.[leafId]
-        const paneKey = paneKeyOf(tab.entityId, leafId)
         if (leaf?.incarnationId !== undefined) {
-          incarnations[paneKey] = leaf.incarnationId
-        }
-        const record = leaf?.sleeping ?? leaf?.resume
-        if (record) {
-          sleeping[paneKey] = { paneKey, tabId: tab.entityId, worktreeId, ...record }
+          incarnations[paneKeyOf(tab.entityId, leafId)] = leaf.incarnationId
         }
       }
     }
@@ -158,7 +149,6 @@ function saveWorkspaceRecords({
     }
   }
   return {
-    ...(Object.keys(sleeping).length > 0 ? { sleepingAgentSessionsByPaneKey: sleeping } : {}),
     ...(Object.keys(incarnations).length > 0
       ? { terminalPtyIncarnationsByPaneKey: incarnations }
       : {}),

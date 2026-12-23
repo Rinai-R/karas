@@ -9,55 +9,11 @@ import { buildAgentStatusTabPrefixDropPatch } from './agent-status-drop-reducer'
 import { pruneMigrationUnsupportedEntries } from './agent-status-migration-unsupported-entries'
 import { retireAgentPaneAuthorityAliasesByOwnerTab } from '../pane-authority/agent-pane-authority'
 import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
-import {
-  agentProcessRetirementPatch,
-  isSleepingAgentStatus
-} from './agent-status-process-retirement'
 
 export function createAgentStatusDropActions(
   runtime: AgentStatusRuntime
-): Pick<
-  AgentStatusSlice,
-  | 'dropAgentStatus'
-  | 'dropAgentStatusByTabPrefix'
-  | 'dropHibernatedAgentStatusPane'
-  | 'retireAgentStatusProcess'
-> {
-  const { get, set, freshness } = runtime
-  const retireAgentStatusProcess = (paneKey: string, ptyId?: string): void => {
-    if (!isSleepingAgentStatus(get().agentStatusByPaneKey.get(paneKey), ptyId)) {
-      get().removeAgentStatus(paneKey)
-      return
-    }
-    retireSleepingPane(paneKey)
-  }
-  const retireSleepingPane = (paneKey: string): void => {
-    let hadLive = false
-    set((s, changedPaneKeys) => {
-      const row = s.agentStatusByPaneKey.get(paneKey)
-      hadLive = row !== undefined && !isSleepingAgentStatus(row)
-      const agentStatusByPaneKey = hadLive
-        ? removePaneKeys(s.agentStatusByPaneKey, new Set([paneKey]))
-        : s.agentStatusByPaneKey
-      const processRetirement = agentProcessRetirementPatch(s, paneKey)
-      if (!hadLive && !processRetirement.changed) {
-        return s
-      }
-      if (hadLive) {
-        changedPaneKeys.add(paneKey)
-      }
-      // The sleeping pane still owns its read/clear state.
-      return {
-        agentStatusByPaneKey,
-        ...processRetirement.patch,
-        agentStatusEpoch: s.agentStatusEpoch + 1,
-        sortEpoch: s.sortEpoch + 1
-      }
-    })
-    if (hadLive) {
-      freshness.scheduleDeferred()
-    }
-  }
+): Pick<AgentStatusSlice, 'dropAgentStatus' | 'dropAgentStatusByTabPrefix'> {
+  const { set, freshness } = runtime
   return {
     dropAgentStatus: (paneKey, opts?: DropAgentStatusOptions) => {
       let liveExisted = false
@@ -163,9 +119,6 @@ export function createAgentStatusDropActions(
       if (typeof window !== 'undefined') {
         window.api?.agentStatus?.dropByTabPrefix?.(tabIdPrefix)
       }
-    },
-
-    dropHibernatedAgentStatusPane: (_worktreeId, paneKey) => retireSleepingPane(paneKey),
-    retireAgentStatusProcess
+    }
   }
 }

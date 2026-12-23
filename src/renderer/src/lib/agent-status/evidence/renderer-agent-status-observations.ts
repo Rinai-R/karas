@@ -11,12 +11,11 @@ export const rendererAgentStatusObservations = new AgentStatusObservationSequenc
 
 /** An accepted host process row, unlike scrape facts alone, hands this producer to the host. */
 export function hostOwnsCommandCodeStatus(
-  row: Pick<AgentStatusEntry, 'agentType' | 'observation' | 'paneSleep'> | undefined
+  row: Pick<AgentStatusEntry, 'agentType' | 'observation'> | undefined
 ): boolean {
   return Boolean(
-    row?.paneSleep ||
-    (row?.agentType === 'command-code' &&
-      row.observation?.origin === 'process' &&
-      row.observation.authorityId !== rendererAgentStatusObservations.getAuthorityId())
+    row?.agentType === 'command-code' &&
+    row.observation?.origin === 'process' &&
+    row.observation.authorityId !== rendererAgentStatusObservations.getAuthorityId()
   )
 }

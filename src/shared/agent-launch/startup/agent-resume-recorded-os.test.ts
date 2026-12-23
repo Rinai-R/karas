@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from './manual-agent-resume'
 import { buildAiVaultLocalResumeStartup } from '../../ai-vault/resume/ai-vault-resume-startup'
 
 const claudeIn = (cwd: string) => ({ key: 'session_id', id: 's-1', cwd }) as const

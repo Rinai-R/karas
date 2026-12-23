@@ -28,12 +28,12 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
     // Why: input must probe a wedged xterm even when the PTY produces no renderer output.
     requestTerminalWritePipelineProbe(session.pane.terminal)
   }
-  session.recordTerminalInputForHibernation = (): void => {
+  session.recordTerminalInputActivity = (): void => {
     useAppStore.getState().recordTerminalInput(session.cacheKey)
   }
-  // Record real input from xterm’s core signal; onData also carries query replies that falsely prevent hibernation. Fall back only if that signal is absent.
+  // Ignore terminal query replies reported by onData when the core input signal is available.
   session.recordRealUserTerminalInput = (): void => {
-    session.recordTerminalInputForHibernation()
+    session.recordTerminalInputActivity()
   }
   // Why: xterm fires onUserInput before onData, so publishing here made the key wait on every store subscriber before reaching the PTY.
   session.userInputActivityDisposable = subscribeToTerminalUserInput(session.pane.terminal, () =>
@@ -43,9 +43,9 @@ export function installTerminalInputActivity(session: ConnectPanePtySession): vo
       }
     })
   )
-  session.recordTerminalInputForHibernationFallback = (): void => {
+  session.recordTerminalInputActivityFallback = (): void => {
     if (session.userInputActivityDisposable === null) {
-      session.recordTerminalInputForHibernation()
+      session.recordTerminalInputActivity()
     }
   }
 }
@@ -54,6 +54,6 @@ export function bindAcceptedTerminalInputActivity(session: ConnectPanePtySession
   session.markAcceptedTerminalInputSent = (): void => {
     session.markTerminalInputSent()
     session.agentCompletionCoordinator.observeInputActivity()
-    session.recordTerminalInputForHibernationFallback()
+    session.recordTerminalInputActivityFallback()
   }
 }

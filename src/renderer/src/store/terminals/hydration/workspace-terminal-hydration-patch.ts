@@ -29,8 +29,6 @@ export type WorkspaceHydrationPatch = Pick<
   | 'defaultTerminalTabsAppliedByWorktreeId'
   | 'closedTerminalTabTombstonesByTabId'
   | 'pairedTerminalTabCloseIntentsByEnvironment'
-  | 'automaticAgentResumeClaimsByTabId'
-  | 'sleepingAgentSessionsByPaneKey'
   | 'pendingReconnectWorktreeIds'
   | 'pendingReconnectTabByWorktree'
   | 'pendingReconnectPtyIdByTabId'
@@ -113,7 +111,6 @@ export function markFullWorkspaceHydration(
   hydrated: WorkspaceHydrationPatch
 ): WorkspaceHydrationPatch {
   markFullResync(hydrated.tabsByWorktree, 'hydration')
-  markFullResync(hydrated.sleepingAgentSessionsByPaneKey, 'hydration')
   markFullResync(hydrated.pendingReconnectPtyIdByTabId, 'hydration')
   markFullResync(hydrated.ptyIdsByTabId, 'hydration')
   markFullResync(hydrated.terminalLayoutsByTabId, 'hydration')
@@ -163,14 +160,6 @@ export function targetScopedWorkspaceHydrationPatch(
       : activeOutsideScope
         ? state.activeTabId
         : hydrated.activeTabId
-  const sleepingAgentSessionsByPaneKey = Object.fromEntries([
-    ...Object.entries(state.sleepingAgentSessionsByPaneKey).filter(
-      ([, record]) => !workspaceKeys.has(record.worktreeId)
-    ),
-    ...Object.entries(hydrated.sleepingAgentSessionsByPaneKey).filter(([, record]) =>
-      workspaceKeys.has(record.worktreeId)
-    )
-  ])
   const everActivatedWorktreeIds = new Set(state.everActivatedWorktreeIds)
   for (const workspaceKey of hydrated.everActivatedWorktreeIds) {
     if (workspaceKeys.has(workspaceKey)) {
@@ -217,12 +206,6 @@ export function targetScopedWorkspaceHydrationPatch(
           ...hydrated.pairedTerminalTabCloseIntentsByEnvironment
         }
       : hydrated.pairedTerminalTabCloseIntentsByEnvironment,
-    automaticAgentResumeClaimsByTabId: replaceHydratedRecordKeys(
-      state.automaticAgentResumeClaimsByTabId,
-      hydrated.automaticAgentResumeClaimsByTabId,
-      targetTabIds
-    ),
-    sleepingAgentSessionsByPaneKey: markFullResync(sleepingAgentSessionsByPaneKey, 'hydration'),
     pendingReconnectWorktreeIds: [
       ...state.pendingReconnectWorktreeIds.filter((key) => !workspaceKeys.has(key)),
       ...hydrated.pendingReconnectWorktreeIds.filter((key) => workspaceKeys.has(key))

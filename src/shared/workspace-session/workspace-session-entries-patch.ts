@@ -1,5 +1,6 @@
 import type { WorkspaceSessionPatch, WorkspaceSessionState } from './workspace-session-state-types'
 import { isWorkspaceSessionRecord } from './workspace-session-host-records'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from './workspace-session-host-field-ownership'
 import { structuralValuesEqual } from '../collections/structural-value-equality'
 
 type SessionField = keyof WorkspaceSessionState
@@ -13,7 +14,6 @@ export const EMPTY_WORKSPACE_SESSION_RECORD_FIELDS: readonly SessionField[] = [
   'activeTabIdByWorktree',
   'lastVisitedAtByWorktreeId',
   'localOnlyScrollbackByTabId',
-  'sleepingAgentSessionsByPaneKey',
   'remoteSessionIdsByTabId',
   'clientHostedBrowserCloseIntentsByEnvironment',
   'pairedTerminalTabCloseIntentsByEnvironment'
@@ -60,13 +60,19 @@ export function applyWorkspaceSessionEntriesPatch(
   stored: WorkspaceSessionState,
   patch: WorkspaceSessionEntriesPatch
 ): WorkspaceSessionPatch {
-  const whole: WorkspaceSessionPatch = isWorkspaceSessionRecord(patch?.fields)
-    ? { ...patch.fields }
-    : {}
+  // A window from an older build can still send a retired field, whole or entry by entry.
+  const whole: WorkspaceSessionPatch = {}
+  if (isWorkspaceSessionRecord(patch?.fields)) {
+    for (const [field, value] of Object.entries(patch.fields)) {
+      if (Object.hasOwn(WORKSPACE_SESSION_FIELD_OWNERSHIP, field)) {
+        Reflect.set(whole, field, value)
+      }
+    }
+  }
   const storedFields: Record<string, unknown> = stored
   const entries = isWorkspaceSessionRecord(patch?.entries) ? patch.entries : {}
   for (const [field, changes] of Object.entries(entries)) {
-    if (!isFieldEntryChanges(changes)) {
+    if (!Object.hasOwn(WORKSPACE_SESSION_FIELD_OWNERSHIP, field) || !isFieldEntryChanges(changes)) {
       continue
     }
     const current = storedFields[field]

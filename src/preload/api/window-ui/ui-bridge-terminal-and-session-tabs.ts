@@ -21,7 +21,7 @@ import type {
 } from '../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
@@ -40,7 +40,7 @@ export const uiTerminalAndSessionTabsApi = {
       command?: string
       cwd?: string
       env?: Record<string, string>
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       resumeProviderSession?: AgentProviderSessionMetadata
       launchToken?: string
       launchAgent?: TuiAgent
@@ -70,7 +70,7 @@ export const uiTerminalAndSessionTabsApi = {
         command?: string
         cwd?: string
         env?: Record<string, string>
-        launchConfig?: SleepingAgentLaunchConfig
+        launchConfig?: AgentLaunchConfig
         resumeProviderSession?: AgentProviderSessionMetadata
         launchToken?: string
         launchAgent?: TuiAgent

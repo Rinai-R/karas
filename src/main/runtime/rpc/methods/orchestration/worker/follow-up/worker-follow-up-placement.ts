@@ -81,11 +81,6 @@ export async function reopenWorkerTerminal(
     return { handle: resumed.handle, chat: false, userOpened: false }
   }
   switch (resumed.reason) {
-    case 'window_owns_wake':
-      throw new OrchestrationError(
-        'worker_asleep',
-        "The worker's workspace is asleep in a window; wake it and send again."
-      )
     case 'windows_only_cli':
       throw new OrchestrationError('worker_agent_unavailable', resumed.message)
     case 'held_elsewhere':

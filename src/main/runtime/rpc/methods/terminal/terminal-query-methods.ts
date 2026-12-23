@@ -1,7 +1,4 @@
-import {
-  callerTakesTabList,
-  resolveTabListTarget
-} from '../../../session-tabs/person/person-workspace-target'
+import { callerTakesTabList } from '../../../session-tabs/person/person-workspace-target'
 import { defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { remoteFileContentBudget } from '../files/files-remote-content-budget'
@@ -88,20 +85,8 @@ export const TERMINAL_QUERY_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: TerminalAgentId,
-    handler: async (
-      params,
-      { runtime, callerScope }
-    ): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
-      // The caller's own list in the workspace: a teammate's sleeping pane is saved in theirs.
-      const { list } = resolveTabListTarget(runtime.bots.list(), params.worktreeId, callerScope)
-      // Re-read on each look: the pane may wake or sleep while the worker answers.
-      const id = await agentHookServer.resolvePaneAgentId(
-        params.paneKey,
-        () =>
-          runtime.getWorkspaceSessionForWorktree(list)?.sleepingAgentSessionsByPaneKey?.[
-            params.paneKey
-          ]
-      )
+    handler: async (params): Promise<{ orcaSessionId: OrcaSessionAddress | null }> => {
+      const id = await agentHookServer.resolvePaneAgentId(params.paneKey)
       return { orcaSessionId: id ? formatOrcaSessionAddress(id) : null }
     }
   }),

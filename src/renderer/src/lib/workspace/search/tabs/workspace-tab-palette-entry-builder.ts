@@ -52,7 +52,6 @@ export function buildWorktreeTabEntries(
     unifiedTabsByWorktree,
     tabsByWorktree,
     agentStatusByPaneKey,
-    sleepingAgentSessionsByPaneKey,
     activeGroupIdByWorktree,
     groupsByWorktree,
     activeWorktreeId,
@@ -197,7 +196,6 @@ export function buildWorktreeTabEntries(
           launchAgent: terminalTab?.launchAgent,
           layout: terminalLayoutsByTabId?.[tab.entityId],
           agentStatusByPaneKey,
-          sleepingAgentSessionsByPaneKey,
           paneForegroundAgentByPaneKey
         })
       })

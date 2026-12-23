@@ -24,7 +24,6 @@ import type { useTerminalPaneTabDetachActions } from '../detach/use-terminal-pan
 export function useTerminalPaneCloseActions(controller: TerminalPaneBindingController) {
   const confirmedCloseRef = useRef<(() => void) | null>(null)
   const {
-    clearSessionRestoredBannerForPane,
     managerRef,
     onCloseTab,
     paneTransportsRef,
@@ -52,7 +51,6 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
       }
       const ptyId = paneTransportsRef.current.get(paneId)?.getPtyId() ?? null
       closeWebRuntimeTerminal(ptyId, worktreeId)
-      clearSessionRestoredBannerForPane(paneId)
       const leafId = manager.getLeafId(paneId)
       if (leafId) {
         const launchPane = useAppStore
@@ -91,7 +89,6 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
       manager.closePane(paneId)
     },
     [
-      clearSessionRestoredBannerForPane,
       onCloseTab,
       syncPanePtyLayoutBinding,
       syncPanePtyLayoutBindingForLeaf,

@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { isTeammateViewHostId } from '../../../../shared/workspace/identity/teammate-view-owner-name'
 import { withoutTeammateWorkspaces } from '../../window-session-write'
+import { hasLegacyAgentSessions } from './workspace-session-required-maps'
 
 export function workspaceSessionSalvageLogDetails(result: {
   droppedCount: number
@@ -45,6 +46,9 @@ export function parseWorkspaceSessionsByHostId(
         repaired = true
       }
       continue
+    }
+    if (hasLegacyAgentSessions(value)) {
+      repaired = true
     }
     const result = parseWorkspaceSessionSalvaging(value)
     if (!result.ok) {

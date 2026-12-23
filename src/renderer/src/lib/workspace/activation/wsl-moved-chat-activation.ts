@@ -4,7 +4,7 @@ import { activateStructuredAgentSessionTab } from '../../agent-session/structure
 
 /**
  * Opens a workspace of a project a WSL host now owns, for its chats only. Unlike a normal
- * activation it seeds no terminal and wakes no sleeping agent: those belong to the host now.
+ * activation it seeds no terminal: those belong to the host now.
  * False when the workspace is not a moved one, so callers fall through to the normal activation.
  */
 export function activateWslMovedWorkspace(workspaceKey: string, chatTabId?: string): boolean {

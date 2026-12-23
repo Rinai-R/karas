@@ -20,7 +20,7 @@ export type ProviderSessionSighting = {
   connectionId: string | null
 }
 
-/** The provider key a hook row or sleeping record names, or null when it names none here. */
+/** The provider key a hook row names, or null when it names none here. */
 export function agentProviderKeyOf(sighting: ProviderSessionSighting): AgentProviderKey | null {
   const { agent, providerSession, connectionId } = sighting
   if (!agent || agent === 'unknown' || !providerSession?.id) {

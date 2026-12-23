@@ -75,7 +75,6 @@ export function splitPublishedLayout(layout: PublishedWorkspaceLayout): Publishe
           ptyGeneration: _ptyGeneration,
           status: _status,
           statusReason: _statusReason,
-          resumeOutcome: _resumeOutcome,
           launchStatus: _launchStatus,
           ...pane
         } = fullPane

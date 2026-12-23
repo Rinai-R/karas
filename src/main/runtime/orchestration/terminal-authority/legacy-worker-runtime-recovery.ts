@@ -113,8 +113,6 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   /** Once per start, after restored terminal authority: tell coordinators about workers that
    *  stopped while Karas was down, or that this start did not continue. */
   reportWorkerStopsAcrossRestartOnce(): Promise<void> {
-    // Restored terminals are placed: workers held for a restart resume reopen now.
-    this.terminalWorkerRestartResume.settleStartup()
     // Workers still offered from before this start are shown with the cut chats, as their offers are.
     try {
       const db = this.getExistingOrchestrationDb()
@@ -275,9 +273,7 @@ export abstract class LegacyWorkerRuntimeRecovery extends RuntimeWorkspaceSessio
   protected holdLostWorkerForRestartResume(
     candidate: LegacyWorkerTerminalRecoveryPlan['candidates'][number]
   ): boolean {
-    return this.terminalWorkerRestartResume.holdForReopen(candidate.dispatchId, () =>
-      this.failLostRestartWorker(candidate.dispatchId)
-    )
+    return this.terminalWorkerRestartResume.offer(candidate.dispatchId)
   }
 
   protected failLostRestartWorker(dispatchId: string): void {

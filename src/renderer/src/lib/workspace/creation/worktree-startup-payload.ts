@@ -4,7 +4,7 @@ import type { EventProps } from '../../../../../shared/telemetry/telemetry-event
 import type { StartupCommandDelivery } from '../../../../../shared/agent-launch/startup/codex-startup-delivery'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 
@@ -28,7 +28,7 @@ export type WorktreeStartupPayload = {
   command: string
   freshAgentLaunch?: FreshWorkspaceAgentLaunch
   env?: Record<string, string>
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   resumeProviderSession?: AgentProviderSessionMetadata
   launchToken?: string
   launchAgent?: TuiAgent

@@ -64,8 +64,6 @@ export type CanonicalPaneAgentIdentityInput = {
   /** Foreground names alone are weak hints; only fresh processProof qualifies as covered process evidence. */
   foregroundAgent?: TerminalAgent | null
   processProof?: ForegroundProcessProof | null
-  sleepingSessionAgent?: TerminalAgent | null
-  sleepingRun?: PaneAgentRunKey
   /** Tab-level display fallback only; ignored unless `allowSibling` opts in. */
   siblingAgent?: TerminalAgent | null
   /** Additional tab-level sibling observations retained for ambiguity checking. */
@@ -187,17 +185,12 @@ export function resolveCanonicalPaneAgentIdentity(
     (input.completedHookAgent &&
       isPaneAgentRunEligible(input.completedHookRun, input.currentRun)) ||
     processEvidence ||
-    (input.launchAgent && isPaneAgentRunEligible(input.launchRun, input.currentRun)) ||
-    (input.sleepingSessionAgent && isPaneAgentRunEligible(input.sleepingRun, input.currentRun))
+    (input.launchAgent && isPaneAgentRunEligible(input.launchRun, input.currentRun))
   )
   // Keep stale evidence in the resolver so diagnostics still report which source was superseded,
   // even when it no longer qualifies the pane as covered.
   const hasAuthorityEvidence = Boolean(
-    input.hookAgent ||
-    input.completedHookAgent ||
-    processEvidence ||
-    input.launchAgent ||
-    input.sleepingSessionAgent
+    input.hookAgent || input.completedHookAgent || processEvidence || input.launchAgent
   )
   const titleEvidence = input.title ? collectAgentTitleEvidence(input.title) : null
   const titleAgent = titleEvidence?.agent ?? null
@@ -281,15 +274,6 @@ export function resolveCanonicalPaneAgentIdentity(
               source: 'launch' as const,
               agent: input.launchAgent,
               ...(input.launchRun ? { run: input.launchRun } : {})
-            }
-          ]
-        : []),
-      ...(input.sleepingSessionAgent
-        ? [
-            {
-              source: 'sleeping-session' as const,
-              agent: input.sleepingSessionAgent,
-              ...(input.sleepingRun ? { run: input.sleepingRun } : {})
             }
           ]
         : []),

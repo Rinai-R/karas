@@ -17,8 +17,6 @@ import {
   findLastTabWithId,
   resolveTabAgentPaneConversation,
   sameConversationIdentityFact,
-  sameSleepingRecordFact,
-  sleepingRecordTabId,
   type AgentPaneConversation,
   type TabConversationRecordSources
 } from './pane-tab-conversation-resolution'
@@ -73,22 +71,15 @@ function removeFromBucket(map: Map<string, Set<string>>, key: string, value: str
 
 /**
  * Incremental keyed index of per-tab agent pane conversations.
- * Updates only dirty tabs/workspaces on status, sleeping, last-reported, tab, layout, or owner changes.
+ * Updates only dirty tabs/workspaces on status, last-reported, tab, layout, or owner changes.
  */
 export function createAgentPaneConversationIndex<Agent extends AgentType>(
   isAgent: (agent: AgentType | null | undefined) => agent is Agent,
   options: AgentPaneConversationIndexOptions = {}
 ): AgentPaneConversationIndex<Agent> {
-  const includeSleeping = !options.runningAgentsOnly
   const includeLastReported = !options.runningAgentsOnly || Boolean(options.includeLastReported)
   const skipHostNamedTabs = Boolean(options.skipHostNamedTabs)
 
-  const sleepingIndex = includeSleeping
-    ? createPaneRecordTabIndex<AppState['sleepingAgentSessionsByPaneKey'][string]>(
-        sleepingRecordTabId,
-        sameSleepingRecordFact
-      )
-    : null
   const conversationIndex = includeLastReported
     ? createPaneRecordTabIndex<AppState['agentConversationsByPaneKey'][string]>(
         conversationIdentityTabId,
@@ -135,14 +126,9 @@ export function createAgentPaneConversationIndex<Agent extends AgentType>(
 
   const hasCandidateForTab = (state: AppState, tabId: string): boolean =>
     state.agentStatusByPaneKey.hasSessionTab(tabId) ||
-    Boolean(sleepingIndex?.hasTab(state.sleepingAgentSessionsByPaneKey, tabId)) ||
     Boolean(conversationIndex?.hasTab(state.agentConversationsByPaneKey, tabId))
 
   const makeSources = (state: AppState): TabConversationRecordSources => ({
-    sleepingKeysForTab: (tabId) =>
-      sleepingIndex
-        ? sleepingIndex.keysForTab(state.sleepingAgentSessionsByPaneKey, tabId)
-        : EMPTY_STRING_SET,
     conversationKeysForTab: (tabId) =>
       conversationIndex
         ? conversationIndex.keysForTab(state.agentConversationsByPaneKey, tabId)
@@ -201,18 +187,12 @@ export function createAgentPaneConversationIndex<Agent extends AgentType>(
     worktreeIdByCandidateTabId.clear()
     ownerFactByWorktreeId.clear()
     cachedList = null
-    sleepingIndex?.sync(state.sleepingAgentSessionsByPaneKey)
     conversationIndex?.sync(state.agentConversationsByPaneKey)
     const sources = makeSources(state)
-    // Preserve base candidate order: last-reported, then sleeping, then live.
+    // Preserve base candidate order: last-reported, then live.
     const candidateTabIds = new Set<string>()
     if (conversationIndex) {
       for (const tabId of conversationIndex.tabIds(state.agentConversationsByPaneKey)) {
-        candidateTabIds.add(tabId)
-      }
-    }
-    if (sleepingIndex) {
-      for (const tabId of sleepingIndex.tabIds(state.sleepingAgentSessionsByPaneKey)) {
         candidateTabIds.add(tabId)
       }
     }
@@ -248,7 +228,6 @@ export function createAgentPaneConversationIndex<Agent extends AgentType>(
         prev: previousInputs,
         includeLastReported,
         skipHostNamedTabs,
-        sleepingIndex,
         conversationIndex,
         byTabId,
         worktreeIdByCandidateTabId,
@@ -306,7 +285,6 @@ export function createAgentPaneConversationIndex<Agent extends AgentType>(
       worktreeIdByCandidateTabId.clear()
       ownerFactByWorktreeId.clear()
       cachedList = null
-      sleepingIndex?.clear()
       conversationIndex?.clear()
     }
   }

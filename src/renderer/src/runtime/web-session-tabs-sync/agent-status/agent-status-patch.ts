@@ -35,7 +35,6 @@ import {
   retirePaneLaunchNote,
   retiresLaunch
 } from '../../../store/slices/agent-status/launch-config/agent-status-launch-config'
-import { withoutRetiredResumeRecords } from './retired-resume-records'
 import {
   agentStatusEntryEqual,
   isAgentStatusFresh,
@@ -47,12 +46,7 @@ type MirroredAgentStatusPatch = Pick<
   'agentStatusByPaneKey' | 'agentStatusEpoch' | 'sortEpoch'
 > &
   Partial<
-    Pick<
-      WebSessionTabsSyncState,
-      | 'agentLaunchConfigByPaneKey'
-      | 'sleepingAgentSessionsByPaneKey'
-      | 'agentConversationsByPaneKey'
-    >
+    Pick<WebSessionTabsSyncState, 'agentLaunchConfigByPaneKey' | 'agentConversationsByPaneKey'>
   >
 
 export function buildMirroredAgentStatusPatch(
@@ -80,11 +74,6 @@ export function buildMirroredAgentStatusPatch(
     return null
   }
 
-  const survivingSleepingPaneKeys = new Set(
-    terminalSurfaceTabs.map(
-      (surface) => `${toWebTerminalSurfaceTabId(surface.parentTabId)}:${surface.leafId}`
-    )
-  )
   let retainedSurfaceByHostTabAndPrunedLeafId:
     | Map<string, ReadonlyMap<string, RuntimeMobileSessionTerminalClientTab>>
     | undefined
@@ -163,8 +152,7 @@ export function buildMirroredAgentStatusPatch(
               ...withHostProgramStatus(nextEntry, entry.programStatus),
               ...(entry.launchAttested !== undefined
                 ? { launchAttested: entry.launchAttested }
-                : {}),
-              resumeRetired: entry.resumeRetired
+                : {})
             },
             entry
           )
@@ -199,12 +187,6 @@ export function buildMirroredAgentStatusPatch(
       continue
     }
     if (nextByPaneKey.has(paneKey)) {
-      continue
-    }
-    if (
-      state.agentStatusByPaneKey.get(paneKey)?.paneSleep &&
-      survivingSleepingPaneKeys.has(paneKey)
-    ) {
       continue
     }
     // Host omission cannot prove OSC-driven exit. Retain owned rows through staleness so wake decays them like local panes instead of erasing them (STA-3107).
@@ -274,12 +256,7 @@ export function buildMirroredAgentStatusPatch(
   }
 
   nextConversations = conversationDraft.finish()
-  // From retirement's copy: a launch note retired in this frame must not come back.
-  const sleepingAgentSessionsByPaneKey = withoutRetiredResumeRecords(
-    retirement.sleepingAgentSessionsByPaneKey ?? state.sleepingAgentSessionsByPaneKey,
-    nextByPaneKey
-  )
-  if (!changed && nextConversations === originalConversations && !sleepingAgentSessionsByPaneKey) {
+  if (!changed && nextConversations === originalConversations) {
     return null
   }
 
@@ -290,8 +267,7 @@ export function buildMirroredAgentStatusPatch(
     ...(nextConversations !== originalConversations
       ? { agentConversationsByPaneKey: nextConversations }
       : {}),
-    ...retirement,
-    ...(sleepingAgentSessionsByPaneKey ? { sleepingAgentSessionsByPaneKey } : {})
+    ...retirement
   }
 }
 

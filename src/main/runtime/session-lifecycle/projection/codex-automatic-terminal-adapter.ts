@@ -3,10 +3,7 @@ import {
   type CooldownStore
 } from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import {
-  normalizeAgentProviderSession,
-  type AgentProviderSessionMetadata
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
@@ -32,10 +29,6 @@ export type CodexAutomaticTerminalRuntime = Omit<AutomaticTerminalRuntime, 'stor
   readLiveTerminalScreenLines?(ptyId: string): string[] | null | Promise<string[] | null>
   isCodexPaneAccountsWarm?(): boolean
   warmCodexPaneAccounts?(): Promise<void>
-  sleepingAgentSessionForPane?(
-    worktreeId: string,
-    paneKey: string
-  ): { agent?: string; providerSession?: AgentProviderSessionMetadata } | undefined
 }
 const GOAL_STATUS_READ_TIMEOUT_MS = 2_000
 const SCREEN_LINES_READ_TIMEOUT_MS = 500
@@ -59,12 +52,8 @@ export function createCodexAutomaticTerminalAdapter(
     if (row?.structuredHost) {
       return null
     }
-    const saved = rt.sleepingAgentSessionForPane?.(pty.worktreeId, paneKey)
-    const session =
-      normalizeAgentProviderSession(row?.providerSession) ??
-      normalizeAgentProviderSession(saved?.agent === 'codex' ? saved.providerSession : undefined) ??
-      null
-    if (!row && !session && pty.launchAgent !== 'codex' && pty.foregroundAgent !== 'codex') {
+    const session = normalizeAgentProviderSession(row?.providerSession) ?? null
+    if (!row && pty.launchAgent !== 'codex' && pty.foregroundAgent !== 'codex') {
       return null
     }
     return { agent: 'codex', pty, paneKey, session, ...(!session && { cannotFollow: true }) }

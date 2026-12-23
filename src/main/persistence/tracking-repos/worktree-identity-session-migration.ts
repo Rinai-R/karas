@@ -155,14 +155,6 @@ export function migrateWorkspaceSessionWorktreeIdentity(
     }
   }
   // Pane/tab/environment-keyed rows still carry worktree IDs in values; explicit typed fields retain census coverage.
-  const nextSleeping = repointRowRecord(
-    session.sleepingAgentSessionsByPaneKey,
-    oldWorktreeId,
-    newWorktreeId
-  )
-  if (nextSleeping) {
-    setField('sleepingAgentSessionsByPaneKey', nextSleeping)
-  }
   const nextSurfaceTombstones = repointRowRecord(
     session.terminalSurfaceTombstonesByPaneKey,
     oldWorktreeId,

@@ -46,7 +46,7 @@ export async function readAgentConversation(
   const limit = request.limit ?? AGENT_READ_DEFAULT_LIMIT
   return resolved.kind === 'chat'
     ? readChat(ctx, resolved, limit)
-    : readTerminalTranscript(ctx, resolved.orcaSessionId, limit)
+    : readTerminalTranscript(resolved.orcaSessionId, limit)
 }
 
 async function readChat(
@@ -85,18 +85,13 @@ async function readChat(
 }
 
 async function readTerminalTranscript(
-  ctx: RpcContext,
   orcaSessionId: string,
   limit: number
 ): Promise<AgentReadResult> {
   const locate = (
     known?: TerminalAgentTranscriptSource
   ): Promise<TerminalAgentTranscriptSource | ReverseLookupUnavailable | null | undefined> =>
-    agentHookServer.terminalAgentTranscriptSource(
-      orcaSessionId,
-      () => ctx.runtime.readLocalSleepingAgentSessions(),
-      known
-    )
+    agentHookServer.terminalAgentTranscriptSource(orcaSessionId, known)
   const source = await locate()
   if (source === undefined) {
     throw new AgentConversationRefusal(

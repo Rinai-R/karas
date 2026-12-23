@@ -35,7 +35,6 @@ export type HostIdByWorktreeId = (worktreeId: string) => ExecutionHostId
  *  - browserWorkspaceKeyed: Record keyed by browser-workspace id; follows the
  *    page record's own worktreeId.
  *  - fileKeyed: Record keyed by editor file id; follows the open file's worktree.
- *  - sleepingAgentKeyed: Record keyed by pane key; follows the record's worktreeId.
  *  - surfaceTombstoneKeyed: Record under an opaque key whose value names its own worktreeId --
  *    the only routing available once the tab or pane it describes is gone. */
 type SplitContext = {
@@ -224,7 +223,6 @@ function splitSessionByHostImpl(
       case 'tabKeyed':
       case 'fileKeyed':
       case 'browserWorkspaceKeyed':
-      case 'sleepingAgentKeyed':
       case 'surfaceTombstoneKeyed':
       case 'paneKeyed':
         // Every other kind routes each entry by the workspace it names; one with none stays local.

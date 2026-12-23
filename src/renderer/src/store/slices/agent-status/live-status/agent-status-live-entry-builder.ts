@@ -6,12 +6,12 @@ import { resolveAgentStatusLiveEntryMainAgent } from './agent-status-live-entry-
 import { resolveAgentStatusLiveEntryStateHistory } from '../../../../../../shared/agent-status/lifecycle/agent-status-live-entry-state-history'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
+  canReuseStatusProviderSession,
   resolveAgentStatusIdentity,
   shouldSuppressInheritedTerminalStatus
 } from '../../../../../../shared/agent-status/identity/agent-status-identity'
 import { isCommandCodeNewTurnWhileWorking } from '../../../../../../shared/agent-status/output/command-code-turn-boundary'
 import {
-  invocationLaunchConfig,
   ownerLaunchAttested,
   registryEntryMatchesStatus
 } from '../launch-config/agent-status-launch-config'
@@ -26,10 +26,6 @@ import {
   conversationSessionStartedAt
 } from '../conversation/agent-conversation-acceptance'
 import { liveEntryChildFields } from './agent-status-live-entry-children'
-import {
-  canReuseStatusProviderSession,
-  statusRetainsResumableIdentity
-} from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 import type {
   AgentStatusLiveEntryArgs,
@@ -143,21 +139,8 @@ export function buildAgentStatusLiveEntry(
     existingProviderSession,
     providerSessionChanged
   })
-  const matchedRegistryLaunchConfig = registryMatched ? registryEntry?.launchConfig : undefined
-  const retainsResumableRecoveryIdentity = statusRetainsResumableIdentity(
-    { agentType: identity.agentType, state: payload.state },
-    providerSession
-  )
   // Local main's note-or-null or a paired host's frame fact; an OSC update says nothing.
   const launchAttested = ownerLaunchAttested(metadata?.launchConfig, existing, identity.agentType)
-  const launchConfigSource = invocationLaunchConfig({
-    statement: metadata?.launchConfig,
-    launchAttested,
-    registry: matchedRegistryLaunchConfig,
-    record: state.sleepingAgentSessionsByPaneKey[paneKey],
-    agentType: identity.agentType,
-    providerSession
-  })
   const mainAgent = resolveAgentStatusLiveEntryMainAgent(existing, payload, identity.agentType)
   const programStatus =
     payload.programStatus === undefined ? existing?.programStatus : payload.programStatus
@@ -208,9 +191,7 @@ export function buildAgentStatusLiveEntry(
       ? { connectionId: routing.connectionId }
       : existing?.connectionId !== undefined
         ? { connectionId: existing.connectionId }
-        : state.sleepingAgentSessionsByPaneKey[paneKey]?.connectionId !== undefined
-          ? { connectionId: state.sleepingAgentSessionsByPaneKey[paneKey].connectionId }
-          : {}),
+        : {}),
     tabId: statusTabId,
     terminalTitle: effectiveTitle,
     stateHistory: history,
@@ -237,7 +218,6 @@ export function buildAgentStatusLiveEntry(
       : {}),
     ...(promptInteractionKey ? { promptInteractionKey } : {}),
     ...(payload.restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
-    ...(payload.paneSleep ? { paneSleep: payload.paneSleep } : {}),
     acceptedStatusSeq: (existing?.acceptedStatusSeq ?? 0) + 1,
     ...(payload.observation ? { observation: payload.observation } : {}),
     ...(programStatus ? { programStatus } : {}),
@@ -262,23 +242,18 @@ export function buildAgentStatusLiveEntry(
     paneKey,
     entry,
     existing,
-    launchConfigSource,
-    retainsResumableRecoveryIdentity,
     commandCodeNewTurn,
     updatedAt
   })
   return {
     entry,
     conversationSource: conversation.source,
-    conversationReset: conversation.reset,
     existing,
     ...facts,
-    launchConfigSource,
     providerSession,
     providerSessionChanged,
     registryEntry,
     registryMatched,
-    retainsResumableRecoveryIdentity,
     commandCodeNewTurn
   }
 }

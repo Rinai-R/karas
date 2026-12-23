@@ -52,7 +52,7 @@ function workspacesTheBaseOwns(base: WorkspaceSessionState): Set<string> {
   return owned
 }
 
-/** Collect all scoped workspace references for caller catalog checks, including browser pages, sleeping records and shutdown IDs; worktree-keyed maps alone miss these. */
+/** Collect all scoped workspace references for caller catalog checks, including browser pages and shutdown IDs; worktree-keyed maps alone miss these. */
 export function workspaceIdsNamedByPartition(host: WorkspaceSessionState): Set<string> {
   return collectWorkspaceIds(host, () => false)
 }
@@ -179,7 +179,6 @@ function entryWorkspaceResolver(
       return (key) => worktreeIdByTabId.get(key)
     case 'paneKeyed':
       return (key) => worktreeIdForPaneKey(worktreeIdByTabId, key)
-    case 'sleepingAgentKeyed':
     case 'surfaceTombstoneKeyed':
       // After tab/pane removal, route records by their own workspace field, matching the split.
       return (_key, entry) => recordWorkspaceId(entry)
@@ -329,7 +328,6 @@ export function adoptStrandedHostPartitionSession(
       }
       case 'tabKeyed':
       case 'paneKeyed':
-      case 'sleepingAgentKeyed':
       case 'surfaceTombstoneKeyed':
       case 'browserWorkspaceKeyed':
       case 'fileKeyed': {

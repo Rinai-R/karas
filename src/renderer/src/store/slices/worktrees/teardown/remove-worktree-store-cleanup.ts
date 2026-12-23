@@ -12,7 +12,6 @@ import { omitRecordKeys } from './record-key-omission'
 import { removeWorkspaceUnreadState } from '../../workspace-attention/workspace-unread-removal'
 import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 import { removeWorktreeLayout } from '../../tabs/worktree-layout-lifecycle'
-import { omitSleepingAgentSessionsForWorktrees } from './sleeping-agent-session-omission'
 import {
   noticeRemovedUnsavedFiles,
   type ConfirmedUnsavedDiscards
@@ -84,7 +83,6 @@ export function applyRemoveWorktreeSuccessState(
       runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
         s.runtimePaneTitleAuthoritativeRevisionByTabId
       ),
-      automaticAgentResumeClaimsByTabId: omitByTabId(s.automaticAgentResumeClaimsByTabId),
       nativeChatLaunchPromptByTabId: omitByTabId(s.nativeChatLaunchPromptByTabId),
       nativeChatLaunchDraftByTabId: omitByTabId(s.nativeChatLaunchDraftByTabId),
       unverifiedPtyLossTabIds: omitByTabId(s.unverifiedPtyLossTabIds),
@@ -151,8 +149,6 @@ export function applyRemoveWorktreeSuccessState(
         new Set(worktreeIds),
         executionHostId
       ),
-      // Provider-session events can reinsert worktree-scoped sleep records after terminal shutdown while teardown awaits (#24784).
-      ...omitSleepingAgentSessionsForWorktrees(s, new Set(worktreeIds)),
       sortEpoch: s.sortEpoch + 1
     }
   })

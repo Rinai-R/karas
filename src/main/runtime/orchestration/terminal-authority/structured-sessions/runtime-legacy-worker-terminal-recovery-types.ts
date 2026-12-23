@@ -66,7 +66,7 @@ export type LegacyWorkerRecoveryPorts = {
   persist: (resolutions: readonly LegacyWorkerRecoveryResolution[]) => Promise<ReadonlySet<string>>
   rollback: (candidate: LegacyWorkerRecoveryCandidate) => void
   reconcileMissing: (candidate: LegacyWorkerRecoveryCandidate) => boolean
-  /** Keeps a lost worker's Dispatch for its one restart resume; false leaves today's outcome. */
+  /** Keeps a lost worker's Dispatch open for an explicit Resume. */
   holdForRestartResume?: (candidate: LegacyWorkerRecoveryCandidate) => boolean
   isResuming?: (dispatchId: string) => boolean
   notifyResolution: (

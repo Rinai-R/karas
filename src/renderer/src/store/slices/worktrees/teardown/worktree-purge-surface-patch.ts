@@ -3,17 +3,10 @@ import type { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 
 type WorktreePurgeOmitters = ReturnType<typeof createWorktreePurgeOmitters>
 
-/** The paneKey-keyed sleeping maps after the caller's own omission policy. */
-export type WorktreePurgeSleepingMaps = Pick<
-  AppState,
-  'sleepingAgentSessionsByPaneKey' | 'agentLaunchConfigByPaneKey'
->
-
 /** Tab-, PTY-, pane-, page- and file-keyed state of purged surfaces; never a worktree-keyed bucket. */
 export function buildWorktreePurgeSurfacePatch(
   s: AppState,
   omitters: WorktreePurgeOmitters,
-  sleeping: WorktreePurgeSleepingMaps,
   changedPaneKeys?: Set<string>
 ): Partial<AppState> {
   const {
@@ -42,7 +35,6 @@ export function buildWorktreePurgeSurfacePatch(
     runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
       s.runtimePaneTitleAuthoritativeRevisionByTabId
     ),
-    automaticAgentResumeClaimsByTabId: omitByTabId(s.automaticAgentResumeClaimsByTabId),
     nativeChatLaunchPromptByTabId: omitByTabId(s.nativeChatLaunchPromptByTabId),
     nativeChatLaunchDraftByTabId: omitByTabId(s.nativeChatLaunchDraftByTabId),
     // Why: bulk/hydration purge runs no terminal teardown, so it must drop the per-tab pane-expand flags itself.
@@ -67,12 +59,11 @@ export function buildWorktreePurgeSurfacePatch(
     ...(nextAgentStatusByPaneKey !== s.agentStatusByPaneKey
       ? { agentStatusEpoch: s.agentStatusEpoch + 1 }
       : {}),
-    agentLaunchConfigByPaneKey: sleeping.agentLaunchConfigByPaneKey,
+    agentLaunchConfigByPaneKey: omitByPaneKey(s.agentLaunchConfigByPaneKey),
     acknowledgedAgentsByPaneKey: omitReadMarksByPaneKey('acknowledgedAgentsByPaneKey'),
     activityClearedAtByPaneKey: omitReadMarksByPaneKey('activityClearedAtByPaneKey'),
     manuallyUnreadTurnsByPaneKey: omitReadMarksByPaneKey('manuallyUnreadTurnsByPaneKey'),
     paneForegroundAgentByPaneKey: omitByPaneKey(s.paneForegroundAgentByPaneKey),
-    sleepingAgentSessionsByPaneKey: sleeping.sleepingAgentSessionsByPaneKey,
     structuredChatSleptAtByPaneKey: omitByPaneKey(s.structuredChatSleptAtByPaneKey),
     unreadTerminalTabs: omitByTabId(s.unreadTerminalTabs),
     unreadAgentCompletionPanes: omitByPaneKey(s.unreadAgentCompletionPanes),

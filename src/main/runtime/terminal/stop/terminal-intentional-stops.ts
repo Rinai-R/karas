@@ -1,6 +1,6 @@
 import { SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS } from '../../../ipc/pty/delivery/visibility-state'
 
-/** Preserve pane bindings across intentional exits: reversible keeps a wake hint; replaced awaits immediate or reconnect-time replacement; replaced-resume also holds an active worker Dispatch for its resumed agent. */
+/** Reversible stops allow a later start. A replacement can also transfer an active worker Dispatch. */
 export type TerminalIntentionalStopKind = 'reversible' | 'replaced' | 'replaced-resume'
 
 export function isReplacedIntentionalStop(stops: readonly TerminalIntentionalStopKind[]): boolean {

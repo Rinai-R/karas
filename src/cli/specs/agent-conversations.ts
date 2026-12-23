@@ -13,7 +13,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       '--state keeps agents in one state: working, blocked, waiting or done. blocked and waiting both mean the agent needs a person; which one appears depends on the agent, so check both.',
       'To see which agent CLIs are installed and can be launched, use `karas agent installed`.',
       'Agents on other hosts are not listed here; the output names those hosts and the `--environment` that lists them.',
-      'A finished terminal agent stays listed as done while asleep, even after Karas restarts, unless it was reopened and slept again before doing anything new. An agent put to sleep mid-turn is not listed. After reopening, a terminal agent reappears only once it reports to Karas (for Codex, on its next turn). `karas agent read <id>` still reads it, except a sleeping WSL agent on Windows.'
+      'A terminal agent appears after it reports to Karas. After host loss, only programs that supplied a signed OSC 7577 command can resume automatically.'
     ],
     examples: ['karas agent list --json', 'karas agent list --worktree active --state working']
   },
@@ -25,7 +25,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['id'],
     notes: [
       '<id> is the `karas_session_id:` ID from `karas agent list` or Copy Karas Session ID.',
-      'An agent resumed in two panes shows both; one that is closed shows none. A listed sleeping terminal agent shows its last state and where it wakes when its workspace is reopened.'
+      'An agent resumed in two panes shows both; one that is closed shows none.'
     ],
     examples: ['karas agent show karas_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --json']
   },
@@ -39,7 +39,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       "Reads the conversation, not a terminal screen: a chat's history, or a terminal agent's own transcript. The agent need not be running, and reading never starts it.",
       '--limit is the number of newest entries (default 20, at most 100).',
       'The output can start with a state for the latest turn this history records: `working` means it shows an unfinished turn, so its reply may not be there yet. A terminal agent that exited mid-turn may keep reading `working`; check `karas agent show`. No state means unknown, never done. `karas agent list` and `show` report the last state known to Karas, which may differ.',
-      'A terminal agent can be read while Karas knows where its transcript is: while it is open, or asleep in a workspace. On Windows, a sleeping agent that ran in WSL can be read once its tab is reopened.'
+      'Karas can read a terminal transcript while it knows its location.'
     ],
     examples: [
       'karas agent read karas_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 --limit 10',

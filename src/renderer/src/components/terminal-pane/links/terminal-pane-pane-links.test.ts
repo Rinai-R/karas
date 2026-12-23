@@ -56,9 +56,7 @@ function installPane(
     getHttpLinkActionDestinations: () => ({ primary: 'karas' }),
     getLinkActionContext: () => linkActionContext,
     getPaneLinkCwd: () => '/srv/project',
-    getUrlOpenLinkHint: () => '',
-    onShowSessionRestoredBanner: () => {},
-    ptyStartup: undefined
+    getUrlOpenLinkHint: () => ''
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake pane above is the installed pane.
   return pane as unknown as PaneLinkContext['pane']

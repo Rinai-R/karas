@@ -18,8 +18,6 @@ export type PaneAgentOwnerSignals = {
   completedHookAgent?: AgentType | null
   /** Last completed sibling-pane hook. */
   siblingCompletedHookAgent?: AgentType | null
-  /** Hibernated session record — the final durable identity while a pane sleeps. */
-  sleepingSessionAgent?: AgentType | null
 }
 
 export type ResolvedPaneAgentOwner = {
@@ -39,13 +37,10 @@ const PANE_OWNER_RANK: readonly {
   { key: 'hookAgent', ownerIsLaunch: false },
   { key: 'siblingHookAgent', ownerIsLaunch: false },
   { key: 'completedHookAgent', ownerIsLaunch: false },
-  { key: 'siblingCompletedHookAgent', ownerIsLaunch: false },
-  { key: 'sleepingSessionAgent', ownerIsLaunch: false }
+  { key: 'siblingCompletedHookAgent', ownerIsLaunch: false }
 ]
 
-/** Preserve compatibility precedence until consumers migrate to canonical evidence. Launch intent bootstraps identity;
- * mirrored/restored panes lose it, so fall through to host hooks, completed hooks and sleeping records instead of raw titles.
- * Wrapper titles (OMP’s Pi frames) cannot identify their owner; prefer launch/live hooks to prevent stale records hijacking it. */
+/** Launch intent bootstraps identity. Mirrored panes can fall back to active and completed hooks. */
 export function resolvePaneAgentOwnerRecord(
   signals: PaneAgentOwnerSignals
 ): ResolvedPaneAgentOwner | null {

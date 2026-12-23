@@ -1,5 +1,4 @@
 import { useTerminalStartupMeasurementState } from '../mounting/use-terminal-startup-measurement-state'
-import { useRestoredBannerPaneState } from '../session-restore/use-restored-banner-pane-state'
 import { useQueuedIssueCommandSplit } from '../layout/split/use-queued-issue-command-split'
 import { useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -37,9 +36,6 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
   const { startup, shouldMeasureHiddenStartup, setShouldMeasureHiddenStartup } =
     useTerminalStartupMeasurementState({ isVisible, measureWhileHidden, tabId })
 
-  const { sessionRestoredBannerPaneIds, setSessionRestoredBannerPaneIds } =
-    useRestoredBannerPaneState()
-
   const { issueCommandSplit } = useQueuedIssueCommandSplit({ tabId })
 
   return {
@@ -64,8 +60,6 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
     startup,
     shouldMeasureHiddenStartup,
     setShouldMeasureHiddenStartup,
-    sessionRestoredBannerPaneIds,
-    setSessionRestoredBannerPaneIds,
     consumeTabStartupCommand,
     issueCommandSplit,
     consumeTabIssueCommandSplit

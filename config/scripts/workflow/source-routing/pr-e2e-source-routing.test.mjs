@@ -117,9 +117,7 @@ describe('pr-e2e-source-routing', () => {
       'tests/layout-owner-e2e/workspace-layout-oracle.spec.ts'
     ])
     expect(
-      selectPrE2eSpecs([
-        'src/renderer/src/runtime/workspace-layout/sleep-records/sleeping-records-to-layout-owner.ts'
-      ])
+      selectPrE2eSpecs(['src/renderer/src/runtime/workspace-layout/commands/layout-apply-send.ts'])
     ).toEqual(['tests/layout-owner-e2e/workspace-layout-oracle.spec.ts'])
     expect(
       selectPrE2eSpecs(['src/shared/workspace-layout/published-layout/server-layout-ids.ts'])

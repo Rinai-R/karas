@@ -6,7 +6,6 @@ import type { TerminalLaunchInputAttemptOwner } from './startup/terminal-launch-
 import type { WorkspaceAttentionSlice } from '../../../store/slices/workspace-attention/workspace-attention-contract'
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
-import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
 import type { ReplayingPanesRef } from '../snapshots/replay-guard'
 import type { RestoredViewportBlankingPanesRef } from '../viewport/terminal-restored-viewport'
 import type { AgentCompletionStatusSnapshot } from '../agent-completion/agent-completion-coordinator-types'
@@ -81,7 +80,6 @@ export type PtyConnectionDeps = {
   clearRuntimePaneTitle: (tabId: string, paneId: number) => void
   updateTabPtyId: (tabId: string, ptyId: string, replacedPtyId?: string) => void
   markTerminalBell: WorkspaceAttentionSlice['markTerminalBell']
-  onShowSessionRestoredBanner: (paneId: number, reason?: SessionRestoredBannerReason) => void
   // Renderer notifications originate from BEL or completion; main also supports the settings test source.
   dispatchNotification: (event: {
     source: 'terminal-bell' | 'agent-task-complete'

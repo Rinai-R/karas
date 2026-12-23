@@ -1,7 +1,5 @@
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { formatShutdownCheckpointFailureReason } from '../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
 import type { WorkspaceSessionHostSnapshot } from '../../lib/workspace/persistence/workspace-session-host-persistence'
-import { recordRendererCrashBreadcrumb } from '../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 
 export type ShutdownCheckpointStageArgs = {
   sessions: WorkspaceSessionHostSnapshot[]
@@ -12,7 +10,6 @@ export type ShutdownCheckpointPersistDeps = {
   shouldCaptureSession: () => boolean
   /** Per-pane failures are already swallowed inside the capture loop. */
   captureTerminalBuffers: () => void
-  captureSleepingAgentSessions: () => void
   buildSessionSnapshots: () => WorkspaceSessionHostSnapshot[]
   buildUiPatch: () => Partial<PersistedUIState>
   hasDirtyOpenFiles: () => boolean
@@ -35,15 +32,6 @@ export function createShutdownCheckpointPersist(
     const shouldCaptureSession = deps.shouldCaptureSession()
     if (shouldCaptureSession) {
       deps.captureTerminalBuffers()
-      try {
-        deps.captureSleepingAgentSessions()
-      } catch (error) {
-        // Continue with weaker live-origin records when quit capture fails; blocking stranded updates and forced quits lost more state (STA-5505).
-        console.error('[app] Sleeping-agent quit capture failed; continuing checkpoint', error)
-        recordRendererCrashBreadcrumb('renderer_shutdown_sleeping_capture_failed', {
-          message: formatShutdownCheckpointFailureReason(error)
-        })
-      }
     }
     // Dirty drafts exist only in the full snapshot and must never be traded for an update.
     const canDegradeToDurableSession = (): boolean =>

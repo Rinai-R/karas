@@ -215,7 +215,7 @@ describe('append-only remote-client layout wire fixtures', () => {
   describe('v1-remote-client specific wire contracts', () => {
     const v1 = fixtures.find((entry) => entry.name === 'v1-remote-client')!
 
-    it('covers all 9 newly-routed layout.remoteClient.v1 apply command types', () => {
+    it('covers the newly-routed layout.remoteClient.v1 apply command types', () => {
       const types = new Set(
         v1.apply
           .map((sample) => readStringField(sample.params.command, 'type'))
@@ -229,8 +229,7 @@ describe('append-only remote-client layout wire fixtures', () => {
         'replaceTabContent',
         'restartPane',
         'setBrowserTabProfile',
-        'startPane',
-        'wake'
+        'startPane'
       ])
     })
 
@@ -248,7 +247,7 @@ describe('append-only remote-client layout wire fixtures', () => {
         '00000000-0000-4000-8000-0000000000b2': 'term_handle_v1_2',
         '00000000-0000-4000-8000-0000000000b3': null
       })
-      // Frame 1 wakes pane b3 and delivers its attachable terminalHandle in bindings.set.
+      // Frame 1 starts pane b3 and delivers its attachable terminalHandle in bindings.set.
       expect(Object.fromEntries(panesOf(states[1]))).toEqual({
         '00000000-0000-4000-8000-0000000000b1': 'term_handle_v1_1',
         '00000000-0000-4000-8000-0000000000b2': 'term_handle_v1_2',

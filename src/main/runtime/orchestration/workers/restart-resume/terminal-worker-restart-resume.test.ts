@@ -64,7 +64,6 @@ function owner(
     closeTerminal?: () => Promise<undefined>
     decideHeldRest?: (dispatchId: string) => void
     offersChanged?: () => void
-    resumeWorkOnRestart?: boolean | (() => boolean)
     paneConversation?: 'own' | 'other' | 'unknown'
     paneSessions?: () => string[]
     setTimer?: (run: () => void, delayMs: number) => { cancel: () => void }
@@ -73,10 +72,6 @@ function owner(
   const sendPrompt = vi.fn(overrides.sendPrompt ?? (async () => true))
   const resume = new TerminalWorkerRestartResume({
     getDb: () => db ?? null,
-    resumeWorkOnRestart: () =>
-      typeof overrides.resumeWorkOnRestart === 'function'
-        ? overrides.resumeWorkOnRestart()
-        : (overrides.resumeWorkOnRestart ?? true),
     reopen: overrides.reopen ?? (async () => ({ handle: 'term_resumed' })),
     closeTerminal: overrides.closeTerminal ?? (async () => undefined),
     reportResting: overrides.reportResting ?? (async () => undefined),
@@ -102,8 +97,8 @@ describe('TerminalWorkerRestartResume', () => {
     for (const presence of ['working', 'resting', 'prompt'] as const) {
       const dispatchId = lostWorker(presence)
       const { resume, sendPrompt } = owner()
-      expect(resume.holdForReopen(dispatchId, vi.fn())).toBe(true)
-      resume.settleStartup()
+      expect(resume.offer(dispatchId)).toBe(true)
+      await resume.resumeOffered(dispatchId, vi.fn())
       await vi.waitFor(() =>
         expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
       )
@@ -118,8 +113,8 @@ describe('TerminalWorkerRestartResume', () => {
     const dispatchId = lostWorker('working')
     const reportResting = vi.fn(async () => undefined)
     const { resume, sendPrompt } = owner({ sendPrompt: async () => false, reportResting })
-    resume.holdForReopen(dispatchId, vi.fn())
-    resume.settleStartup()
+    resume.offer(dispatchId)
+    await resume.resumeOffered(dispatchId, vi.fn())
     await vi.waitFor(() => expect(reportResting).toHaveBeenCalledWith('tab_new:leaf_new'))
     expect(sendPrompt).toHaveBeenCalledTimes(1)
   })
@@ -139,6 +134,7 @@ describe('TerminalWorkerRestartResume', () => {
         })
     })
     resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+    void resume.resumeOffered(dispatchId, vi.fn())
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
     await vi.waitFor(() =>
       expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_resumed')
@@ -169,18 +165,17 @@ describe('TerminalWorkerRestartResume', () => {
     const { resume } = owner({
       decideHeldRest: (id) => reconsiderRestAfterWait(`dispatch:${id}`, reportDeps)
     })
-    resume.holdForReopen(dispatchId, vi.fn())
-    resume.settleStartup()
+    resume.offer(dispatchId)
+    await resume.resumeOffered(dispatchId, vi.fn())
     await vi.waitFor(() => expect(escalations()).toEqual({ n: 1 }))
   })
 
-  it('with Resume work on restart off, offers the worker and starts nothing until a person acts', () => {
+  it('offers the worker and starts nothing until a person acts', () => {
     const dispatchId = lostWorker('working')
     const reopen = vi.fn(async () => ({ handle: 'term_resumed' }))
     const offersChanged = vi.fn()
-    const { resume } = owner({ reopen, offersChanged, resumeWorkOnRestart: false })
-    expect(resume.holdForReopen(dispatchId, vi.fn())).toBe(true)
-    resume.settleStartup()
+    const { resume } = owner({ reopen, offersChanged })
+    expect(resume.offer(dispatchId)).toBe(true)
     expect(reopen).not.toHaveBeenCalled()
     expect(offersChanged).toHaveBeenCalledTimes(1)
     // The restart's own stop report stays silent about it, as about a chat whose cut waits on a person.
@@ -190,7 +185,7 @@ describe('TerminalWorkerRestartResume', () => {
   it('resumes an offered pane that has not shown its agent once it does, asking a cut turn to go on', async () => {
     const dispatchId = lostWorker('working')
     const offersChanged = vi.fn()
-    const { resume, sendPrompt } = owner({ offersChanged, resumeWorkOnRestart: false })
+    const { resume, sendPrompt } = owner({ offersChanged })
     expect(resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())).toBe(true)
     // The person chose Resume before the window brought the conversation back in its pane: the
     // answer waits for the agent, so the toast never says resumed before it is.
@@ -218,7 +213,7 @@ describe('TerminalWorkerRestartResume', () => {
       getProcessIncarnation: () => null
     }
     expect(resolveTerminalWorkerDispatch(turnStops, 'tab_lost:leaf_lost')).not.toBeNull()
-    owner({ resumeWorkOnRestart: false }).resume.holdForReopen(dispatchId, vi.fn())
+    owner().resume.offer(dispatchId)
     expect(resolveTerminalWorkerDispatch(turnStops, 'tab_lost:leaf_lost')).toBeNull()
   })
 
@@ -228,7 +223,6 @@ describe('TerminalWorkerRestartResume', () => {
       const reopen = vi.fn(async () => ({ handle: 'term_reopened' }))
       const { resume, sendPrompt } = owner({
         reopen,
-        resumeWorkOnRestart: false,
         paneConversation: inPane
       })
       resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
@@ -248,16 +242,16 @@ describe('TerminalWorkerRestartResume', () => {
   it('does not raise an offer again that a person was already shown', () => {
     const dispatchId = lostWorker('resting')
     const offersChanged = vi.fn()
-    const { resume } = owner({ offersChanged, resumeWorkOnRestart: false })
-    expect(resume.holdForReopen(dispatchId, vi.fn())).toBe(true)
+    const { resume } = owner({ offersChanged })
+    expect(resume.offer(dispatchId)).toBe(true)
     // A later sweep in the same run, or the next start, finds it offered already.
-    expect(resume.holdForReopen(dispatchId, vi.fn())).toBe(true)
+    expect(resume.offer(dispatchId)).toBe(true)
     db!.db
       .prepare(
         "UPDATE worker_dispatches SET updated_at = '2026-01-01 00:00:00' WHERE dispatch_id = ?"
       )
       .run(dispatchId)
-    const next = owner({ offersChanged, resumeWorkOnRestart: false }).resume
+    const next = owner({ offersChanged }).resume
     expect(next.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())).toBe(true)
     expect(offersChanged).toHaveBeenCalledTimes(1)
     // Its age in the toast stays the time it was first offered.
@@ -268,10 +262,10 @@ describe('TerminalWorkerRestartResume', () => {
     const dispatchId = lostWorker('working')
     const fail = vi.fn()
     const { resume } = owner({ reopen: async () => null })
-    expect(resume.holdForReopen(dispatchId, fail)).toBe(true)
+    expect(resume.offer(dispatchId)).toBe(true)
     // A second sweep of the same worker before it reopens is the same hold.
-    expect(resume.holdForReopen(dispatchId, fail)).toBe(true)
-    resume.settleStartup()
+    expect(resume.offer(dispatchId)).toBe(true)
+    await resume.resumeOffered(dispatchId, fail)
     await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(1))
     expect(resume.isHeld(dispatchId)).toBe(false)
   })
@@ -281,26 +275,11 @@ describe('TerminalWorkerRestartResume', () => {
     const fail = vi.fn()
     const closeTerminal = vi.fn(async () => undefined)
     const { resume } = owner({ waitForAgentReady: async () => false, closeTerminal })
-    resume.holdForReopen(dispatchId, fail)
-    resume.settleStartup()
+    resume.offer(dispatchId)
+    await resume.resumeOffered(dispatchId, fail)
     await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(1))
     expect(closeTerminal).toHaveBeenCalledWith('term_resumed')
     expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_lost')
-  })
-
-  it('starts nothing for a held Dispatch its coordinator stops before startup settles', async () => {
-    const dispatchId = lostWorker('working')
-    const reopen = vi.fn(async () => ({ handle: 'term_resumed' }))
-    const { resume } = owner({ reopen })
-    const fail = vi.fn()
-    expect(resume.holdForReopen(dispatchId, fail)).toBe(true)
-    db!.db
-      .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
-      .run(dispatchId)
-    resume.settleStartup()
-    // Today's outcome settles the stop for a terminal that is gone.
-    await vi.waitFor(() => expect(fail).toHaveBeenCalledTimes(1))
-    expect(reopen).not.toHaveBeenCalled()
   })
 
   it('never resumes a Dispatch its coordinator stopped', () => {
@@ -308,7 +287,7 @@ describe('TerminalWorkerRestartResume', () => {
     db!.db
       .prepare("UPDATE worker_dispatches SET state = 'stopping' WHERE dispatch_id = ?")
       .run(dispatchId)
-    expect(owner().resume.holdForReopen(dispatchId, vi.fn())).toBe(false)
+    expect(owner().resume.offer(dispatchId)).toBe(false)
   })
 
   it('binds a pane started again in place only to the worker’s own conversation', async () => {
@@ -317,8 +296,7 @@ describe('TerminalWorkerRestartResume', () => {
     const { resume } = owner({ reopen })
     expect(resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())).toBe(true)
     // A later recovery pass must not open the conversation a second time beside the pane.
-    resume.settleStartup()
-    expect(resume.holdForReopen(dispatchId, vi.fn())).toBe(true)
+    expect(resume.offer(dispatchId)).toBe(true)
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'another-agent' }])
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(db!.getDispatchContextById(dispatchId)?.assignee_handle).toBe('term_lost')
@@ -329,18 +307,14 @@ describe('TerminalWorkerRestartResume', () => {
     expect(reopen).not.toHaveBeenCalled()
   })
 
-  it('keeps a worker offered while the setting was off waiting on a person once it is turned on', async () => {
+  it('keeps both lost and rebound workers offered until someone acts', async () => {
     const reboot = lostWorker('working')
     const crash = lostWorker('working', 1)
-    let setting = false
     const reopen = vi.fn(async () => ({ handle: 'term_reopened' }))
-    const { resume, sendPrompt } = owner({ reopen, resumeWorkOnRestart: () => setting })
-    resume.holdForReopen(reboot, vi.fn())
-    resume.holdForReopen(crash, vi.fn())
-    setting = true
-    // Later sweeps in the same run find both offered, one reopening and one starting again in place.
-    expect(resume.holdForReopen(reboot, vi.fn())).toBe(true)
-    resume.settleStartup()
+    const { resume, sendPrompt } = owner({ reopen })
+    resume.offer(reboot)
+    resume.offer(crash)
+    expect(resume.offer(reboot)).toBe(true)
     expect(resume.holdInPlace(crash, 'tab_lost:leaf_lost1', 'pty-lost:old', vi.fn())).toBe(true)
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost1', sessionId: 'thread-1' }])
     await vi.waitFor(() =>
@@ -377,9 +351,9 @@ describe('TerminalWorkerRestartResume', () => {
     const reopen = vi.fn(() => new Promise<null>((resolve) => answers.push(resolve)))
     const { resume } = owner({ reopen })
     for (const dispatchId of ids) {
-      resume.holdForReopen(dispatchId, vi.fn())
+      resume.offer(dispatchId)
+      void resume.resumeOffered(dispatchId, vi.fn())
     }
-    resume.settleStartup()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(reopen).toHaveBeenCalledTimes(3)
     answers[0]!(null)
@@ -390,8 +364,8 @@ describe('TerminalWorkerRestartResume', () => {
     const dispatchId = lostWorker('resting')
     let answer: (terminal: null) => void = () => {}
     const reopen = vi.fn(() => new Promise<null>((resolve) => (answer = resolve)))
-    const { resume } = owner({ reopen, resumeWorkOnRestart: false })
-    resume.holdForReopen(dispatchId, vi.fn())
+    const { resume } = owner({ reopen })
+    resume.offer(dispatchId)
     const first = resume.resumeOffered(dispatchId, vi.fn())
     const repeated = resume.resumeOffered(dispatchId, vi.fn())
     await vi.waitFor(() => expect(reopen).toHaveBeenCalledTimes(1))
@@ -402,7 +376,7 @@ describe('TerminalWorkerRestartResume', () => {
 
   it('never binds a worker a person dismissed while its pane was starting again', async () => {
     const dispatchId = lostWorker('working')
-    const { resume } = owner({ resumeWorkOnRestart: false })
+    const { resume } = owner()
     const offers = new TerminalWorkerRestartOffers({ getDb: () => db!, resume, failLost: vi.fn() })
     resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
     expect(offers.dismiss([dispatchId])).toBe(1)
@@ -423,6 +397,7 @@ describe('TerminalWorkerRestartResume', () => {
       }
     })
     resume.holdInPlace(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
+    void resume.resumeOffered(dispatchId, vi.fn())
     resume.observePaneAgents([{ paneKey: 'tab_lost:leaf_lost', sessionId: 'thread-1' }])
     await vi.waitFor(() => expect(sendPrompt).toHaveBeenCalledTimes(1), { timeout: 5_000 })
     expect(waitForAgentReady).toHaveBeenCalledTimes(2)
@@ -444,94 +419,5 @@ describe('TerminalWorkerRestartResume', () => {
     expect(db!.getDispatchContextById(dispatchId)?.consumer_generation).toBe(2)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(sendPrompt).not.toHaveBeenCalled()
-  })
-
-  it("reports a restart's held worker lost at once when its pane's start resumed another conversation", () => {
-    const restarted = lostWorker('working')
-    const crashed = lostWorker('working', 1)
-    const replaced = lostWorker('working', 2)
-    const { resume } = owner()
-    const failRestarted = vi.fn()
-    const failCrashed = vi.fn()
-    const failReplaced = vi.fn()
-    resume.holdAcrossPaneRestart(restarted, 'tab_lost:leaf_lost', 'pty-lost:old', failRestarted)
-    resume.holdInPlace(crashed, 'tab_lost:leaf_lost1', 'pty-lost:old', failCrashed)
-    resume.holdInPlace(replaced, 'tab_lost:leaf_lost2', 'pty-lost:old', failReplaced, {
-      replaced: true
-    })
-
-    resume.releaseReplacedPane('tab_lost:leaf_lost', 'another-conversation')
-    resume.releaseReplacedPane('tab_lost:leaf_lost1', null)
-    resume.releaseReplacedPane('tab_lost:leaf_lost2', null)
-    expect(resume.isHeld(restarted)).toBe(false)
-    expect(failRestarted).toHaveBeenCalledTimes(1)
-    // Only a restart's own start decides: a daemon loss or a window's replacement keeps its wait.
-    expect(resume.isHeld(crashed)).toBe(true)
-    expect(resume.isHeld(replaced)).toBe(true)
-    expect(failCrashed).not.toHaveBeenCalled()
-    expect(failReplaced).not.toHaveBeenCalled()
-  })
-
-  it("keeps a restart's held worker once its start resumed its conversation, whatever starts the pane later", () => {
-    const dispatchId = lostWorker('working')
-    const { resume } = owner()
-    const fail = vi.fn()
-    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', fail)
-
-    resume.releaseReplacedPane('tab_lost:leaf_lost', 'thread-1')
-    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
-    expect(resume.isHeld(dispatchId)).toBe(true)
-    expect(fail).not.toHaveBeenCalled()
-  })
-
-  it("reports a held worker with its lost process's exit, and no other process's", () => {
-    const dispatchId = lostWorker('working')
-    const { resume } = owner()
-    const failAtStop = vi.fn()
-    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', failAtStop)
-    const failAtExit = vi.fn()
-
-    expect(resume.takeLostProcessExit('pty-new:new', vi.fn())).toBe(false)
-    expect(resume.takeLostProcessExit('pty-lost:old', failAtExit)).toBe(true)
-    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
-    expect(failAtExit).toHaveBeenCalledTimes(1)
-    expect(failAtStop).not.toHaveBeenCalled()
-  })
-
-  it('keeps holding a worker restarted again before its agent came back, across both stopped processes', () => {
-    const dispatchId = lostWorker('working')
-    const { resume } = owner()
-    const failSecond = vi.fn()
-    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
-    resume.releaseReplacedPane('tab_lost:leaf_lost', 'thread-1')
-    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:second', failSecond)
-
-    // Each stopped process's exit is the hold's, not a lost worker.
-    expect(resume.takeLostProcessExit('pty-lost:old', vi.fn())).toBe(true)
-    const failAtExit = vi.fn()
-    expect(resume.takeLostProcessExit('pty-lost:second', failAtExit)).toBe(true)
-    // The second restart's start decides again.
-    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
-    expect(resume.isHeld(dispatchId)).toBe(false)
-    expect(failAtExit).toHaveBeenCalledTimes(1)
-    expect(failSecond).not.toHaveBeenCalled()
-  })
-
-  it('puts the hold back as it was when a second restart could not stop its process', () => {
-    const dispatchId = lostWorker('working')
-    const { resume } = owner()
-    resume.holdAcrossPaneRestart(dispatchId, 'tab_lost:leaf_lost', 'pty-lost:old', vi.fn())
-    resume.releaseReplacedPane('tab_lost:leaf_lost', 'thread-1')
-    const release = resume.holdAcrossPaneRestart(
-      dispatchId,
-      'tab_lost:leaf_lost',
-      'pty-lost:second',
-      vi.fn()
-    )
-    release()
-
-    expect(resume.takeLostProcessExit('pty-lost:second', vi.fn())).toBe(false)
-    resume.releaseReplacedPane('tab_lost:leaf_lost', null)
-    expect(resume.isHeld(dispatchId)).toBe(true)
   })
 })

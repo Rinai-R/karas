@@ -15,13 +15,6 @@ import {
   PaneOwnerContentionError
 } from '../pane/pane-spawn-operation'
 import { isRegisteredAgentSessionOwnerLive } from '../provider/liveness'
-import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import {
-  resumeSpawnRefusal,
-  SavedResumeFreshRefusal,
-  suppressSavedResumeLaunch,
-  type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
 import { failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
@@ -31,8 +24,7 @@ import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
-  facts: PtySpawnExecutionFacts,
-  chooseFresh: (inherited?: ResumeSpawnRefusal) => Promise<void>
+  facts: PtySpawnExecutionFacts
 ): Promise<void> {
   const args = ctx.args
   let awaitingAnotherStart = false
@@ -117,79 +109,45 @@ export async function executePtySpawn(
         ctx.pendingRegistrationPtyId = recoveredOwner.ptyId
       }
       let providerResult: PtySpawnResult | null = null
-      let ensured: AgentSessionClaimedSpawnResult | undefined
-      try {
-        ensured = await agentSessionOwners.ensure({
-          claim: args.agentSessionEnsure.claim,
-          surface: args.agentSessionEnsure.surface,
-          spawn: async () => {
-            await chooseFresh()
-            const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
-            if (refusal) {
-              throw new SavedResumeFreshRefusal(refusal)
-            }
-            validateDispatch()
-            providerResult = await ctx.provider.spawn(ctx.spawnOptions)
-            ctx.rejectedRegistrationCandidate = providerResult
-            // Lower-owner success proves physical commit even when registration observes an early exit.
-            facts.reportPtySpawnCommitted?.()
-            assertSpawnReplyWasLive(providerResult)
-            assertSpawnRegistrationAllowed(ctx.deps.runtime, providerResult)
-            if (providerResult.incarnationId) {
-              // In-process providers cannot list controller claims; record exact incarnation before ownership promotion.
-              ptyIncarnationById.set(providerResult.id, providerResult.incarnationId)
-            }
-            const providerEnsure = providerResult.agentSessionEnsure
-            return {
-              ptyId: providerResult.id,
-              ...(providerEnsure
-                ? {
-                    owner: providerEnsure.owner,
-                    disposition: providerEnsure.disposition
-                  }
-                : {})
-            }
-          },
-          isLive: isRegisteredAgentSessionOwnerLive,
-          onJoin: () => {
-            awaitingAnotherStart = true
+      const ensured = await agentSessionOwners.ensure({
+        claim: args.agentSessionEnsure.claim,
+        surface: args.agentSessionEnsure.surface,
+        spawn: async () => {
+          validateDispatch()
+          providerResult = await ctx.provider.spawn(ctx.spawnOptions)
+          ctx.rejectedRegistrationCandidate = providerResult
+          // Lower-owner success proves physical commit even when registration observes an early exit.
+          facts.reportPtySpawnCommitted?.()
+          assertSpawnReplyWasLive(providerResult)
+          assertSpawnRegistrationAllowed(ctx.deps.runtime, providerResult)
+          if (providerResult.incarnationId) {
+            // In-process providers cannot list controller claims; record exact incarnation before ownership promotion.
+            ptyIncarnationById.set(providerResult.id, providerResult.incarnationId)
           }
-        })
-      } catch (error) {
-        if (!(error instanceof SavedResumeFreshRefusal)) {
-          throw error
+          const providerEnsure = providerResult.agentSessionEnsure
+          return {
+            ptyId: providerResult.id,
+            ...(providerEnsure
+              ? {
+                  owner: providerEnsure.owner,
+                  disposition: providerEnsure.disposition
+                }
+              : {})
+          }
+        },
+        isLive: isRegisteredAgentSessionOwnerLive,
+        onJoin: () => {
+          awaitingAnotherStart = true
         }
-        // The claim has unwound; the refused shell must never become its agent owner.
-        await chooseFresh(error.admission)
-        suppressSavedResumeLaunch(args, ctx.spawnOptions)
-        ctx.validateCodexResumeDispatch = undefined
-        facts.suppressRefusedLaunch?.()
-        delete args.agentSessionEnsure
-        delete ctx.spawnOptions.agentSessionEnsure
-        validateDispatch()
-        providerResult = await ctx.provider.spawn(ctx.spawnOptions)
-        facts.reportPtySpawnCommitted?.()
-        ctx.stablePaneOwner = null
-      }
+      })
       awaitingAnotherStart = false
-      if (providerResult) {
-        ctx.result = providerResult
-      } else if (ensured) {
-        ctx.result = {
-          id: ensured.owner.ptyId,
-          isReattach: true,
-          incarnationId: ptyIncarnationById.get(ensured.owner.ptyId)
-        }
-      } else {
-        throw new Error('agent_session_owner_missing')
+      ctx.result = providerResult ?? {
+        id: ensured.owner.ptyId,
+        isReattach: true,
+        incarnationId: ptyIncarnationById.get(ensured.owner.ptyId)
       }
-      if (ensured) {
-        ctx.result.agentSessionEnsure = ensured
-      }
+      ctx.result.agentSessionEnsure = ensured
     } else {
-      if (!facts.attachOnlyView) {
-        await chooseFresh()
-      }
       validateDispatch()
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
@@ -200,7 +158,6 @@ export async function executePtySpawn(
     }
     if (ctx.result.isReattach || ctx.result.agentSessionEnsure?.disposition === 'adopted') {
       ctx.result.isReattach = true
-      ctx.resumeAdmission = null
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
     }
     // Hosts that record their own shells say so; a daemon kept from an older build doesn't.

@@ -172,7 +172,6 @@ export const WORKSPACE_SESSION_DISPOSITIONS = {
     rewriteDesktopCopy: true,
     note: 'Keyed by a UNC file id; host-session-seed re-keys this desktop copy to the host file.'
   }),
-  sleepingAgentSessionsByPaneKey: moveDisposition(33),
   terminalPtyIncarnationsByPaneKey: {
     disposition: 'drop-pty-binding',
     item: 36

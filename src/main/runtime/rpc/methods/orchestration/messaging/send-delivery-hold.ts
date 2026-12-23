@@ -23,9 +23,7 @@ type HoldRuntime = Pick<
   OrcaRuntimeService,
   'readTerminalMailHold' | 'getTerminalOrchestrationCliTarget'
 > &
-  Partial<
-    Pick<OrcaRuntimeService, 'readSleepingMailHold' | 'notifyMessageArrived' | 'getOrchestrationDb'>
-  >
+  Partial<Pick<OrcaRuntimeService, 'notifyMessageArrived' | 'getOrchestrationDb'>>
 
 /** The receipt line for mail the delivery gate would hold right now; null when it would deliver.
  *  Never throws: the mail is already stored, so a failed read must not fail the send. */
@@ -59,20 +57,14 @@ async function readDeliveryHoldWithWarning(
       return null
     }
   }
-  const sleeping = await runtime.readSleepingMailHold?.(recipient)
-  if (signal?.aborted) {
-    return null
-  }
-  const hold =
-    sleeping ??
-    (await readMailboxDeliveryHold(recipient, {
-      chatSessionFor: (mailbox) => {
-        const custody = structuredMailboxCustody(mailbox, db)
-        return typeof custody === 'object' ? custody.sessionId : null
-      },
-      readChatAdmit,
-      readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
-    }))
+  const hold = await readMailboxDeliveryHold(recipient, {
+    chatSessionFor: (mailbox) => {
+      const custody = structuredMailboxCustody(mailbox, db)
+      return typeof custody === 'object' ? custody.sessionId : null
+    },
+    readChatAdmit,
+    readTerminalHold: (mailbox) => runtime.readTerminalMailHold(mailbox)
+  })
   const warning: SendRecipientWarning | null = hold
     ? {
         code: 'recipient_delivery_held',

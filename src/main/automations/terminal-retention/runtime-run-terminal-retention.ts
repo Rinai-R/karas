@@ -70,7 +70,7 @@ export function createRuntimeRunTerminalRetention(
         return false
       }
       try {
-        // Sleep only this PTY, preserving other live terminals and the agent resume state.
+        // Sleep only this PTY, preserving other live terminals.
         const sleep = await runtime.sleepTerminalsForWorktree(`id:${run.workspaceId}`, {
           soleLivePtyId: ptyId
         })

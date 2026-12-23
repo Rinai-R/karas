@@ -1,7 +1,3 @@
-import {
-  applyTerminalLaunchResult,
-  captureTerminalLaunchContext
-} from '../startup/terminal-launch-result-policy'
 import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import {
   POST_REPLAY_MODE_RESET,
@@ -19,7 +15,6 @@ import {
 import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
-import { mainStartsPane } from '../spawn/main-starts-pane'
 import {
   fitReattachedPaneToGrid,
   noteReattachAltFrameSkip,
@@ -263,39 +258,6 @@ export function createReattachPayloadHandlers(
       session.writeReplayData(
         `${RESET_GRAPHIC_RENDITION}${ctx.connectResult.coldRestore.scrollback}`
       )
-      // An existing owner permits history replay, not another saved continuation.
-      let resumeUnavailable = Boolean(ctx.connectResult.agentResumeUnavailable)
-      let preparedStartup =
-        mainStartsPane(session) ||
-        ctx.connectResult.isReattach === true ||
-        ctx.connectResult.agentResumeRefused ||
-        resumeUnavailable
-          ? null
-          : (ctx.coldRestoreStartup ?? session.buildColdRestoreAgentResumeStartup())
-      if (preparedStartup && !ctx.coldRestoreStartup) {
-        const rejected = applyTerminalLaunchResult(
-          session,
-          ctx.connectResult,
-          captureTerminalLaunchContext(session, preparedStartup),
-          'candidate'
-        )
-        if (rejected) {
-          resumeUnavailable = true
-          preparedStartup = null
-        }
-      }
-      const didPrepareResume =
-        ctx.connectResult.isReattach !== true &&
-        session.applyColdRestoreAgentResumeStartup(preparedStartup)
-      if (resumeUnavailable) {
-        // Dropped resume argv starts a new session; the restored banner must not claim the old session returned.
-        session.showSessionRestoredBanner('resume-unavailable')
-      } else if (didPrepareResume && preparedStartup?.hasSleepingRecord) {
-        session.showSessionRestoredBanner()
-      }
-      if (didPrepareResume) {
-        session.keepResumeRecordAfterColdRestoreSpawn(preparedStartup)
-      }
       // Why: cold-restore spawned a fresh shell; reset mode bytes a crashed TUI (e.g. Claude's \e[?1004h) left in scrollback that no live TUI now consumes.
       session.writeInputModeGround(POST_REPLAY_MODE_RESET)
       session.consumeRestoredViewportBlankingMarker()
@@ -307,9 +269,6 @@ export function createReattachPayloadHandlers(
         session.writeFreshShellViewport(Math.max(destinationRows, session.pane.terminal.rows))
       }
       ackPaintedColdRestore(session, ctx.ptyId)
-      if (didPrepareResume && !ctx.coldRestoreStartup) {
-        session.schedulePendingStartupCommandDelivery()
-      }
     }
     if (ctx.shouldApplyStructuralPayload) {
       await waitForTerminalReplayWritesParsed(session.pane.terminal)

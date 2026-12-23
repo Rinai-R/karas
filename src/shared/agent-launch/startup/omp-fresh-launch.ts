@@ -26,7 +26,7 @@ const SWITCH_FLAGS = new Set(['--no-extensions', '--no-skills', '--no-prompt-tem
 // `@` keeps an echo-on prompt from printing the substituted body.
 const CMD_FRESH_CONFIG_FOR = 'for %! in (.) do @'
 
-/** Apply fresh intent to one launch command, never the saved resume configuration. */
+/** Apply fresh intent to one launch command, never the original launch configuration. */
 export function withFreshOmpLaunch(command: string, shell: AgentStartupShell, suffix = ''): string {
   const parsed = tokenizeStartupCommand(command, shell)
   const head = parsed.ok ? startupProgramTokenIndex(parsed.tokens, shell) : 0

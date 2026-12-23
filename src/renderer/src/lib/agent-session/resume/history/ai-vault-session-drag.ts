@@ -2,7 +2,7 @@ import {
   isAiVaultAgent,
   type AiVaultAgent
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { measureUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import {
   normalizeExecutionHostId,
@@ -29,12 +29,12 @@ export type AiVaultSessionDragPayload = {
   // Why: drag/drop resume must preserve planned env mutations/default args, not just the command.
   env?: Record<string, string>
   envToDelete?: string[]
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   realHomeStartup?: {
     command: string
     env?: Record<string, string>
     envToDelete?: string[]
-    launchConfig?: SleepingAgentLaunchConfig
+    launchConfig?: AgentLaunchConfig
   }
 }
 
@@ -74,16 +74,21 @@ function isEnvDeletionList(value: unknown): value is string[] {
   )
 }
 
-function isLaunchConfig(value: unknown): value is SleepingAgentLaunchConfig {
+function isLaunchConfig(value: unknown): value is AgentLaunchConfig {
   if (!value || typeof value !== 'object') {
     return false
   }
-  const config = value as Partial<SleepingAgentLaunchConfig>
   return (
-    (config.agentCommand === undefined || typeof config.agentCommand === 'string') &&
-    typeof config.agentArgs === 'string' &&
-    isStringRecord(config.agentEnv) &&
-    (config.ompResumeFilePath === undefined || isNonEmptyString(config.ompResumeFilePath))
+    (!('agentCommand' in value) ||
+      value.agentCommand === undefined ||
+      typeof value.agentCommand === 'string') &&
+    'agentArgs' in value &&
+    typeof value.agentArgs === 'string' &&
+    'agentEnv' in value &&
+    isStringRecord(value.agentEnv) &&
+    (!('ompResumeFilePath' in value) ||
+      value.ompResumeFilePath === undefined ||
+      isNonEmptyString(value.ompResumeFilePath))
   )
 }
 

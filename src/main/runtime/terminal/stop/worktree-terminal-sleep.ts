@@ -136,16 +136,12 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         fullyCommitted = true
         return sleptNothing()
       }
-      // Why before the stop: a PTY's exit clears its hook rows, and with them the session ids.
-      const resumeCapture = await this.sleepResumeRecords.capture(listWorkspaceId, livePtyIds)
       const ptyController = this.ptyController
       if (!ptyController?.stopAndWait) {
         throw new Error('terminal_worktree_sleep_unavailable')
       }
       const stopAndWait = ptyController.stopAndWait.bind(ptyController)
       const orderedLivePtyIds = [...livePtyIds].sort()
-      // Before the stop: an exit wait settling on it must not take the pane for an Agent-slept one.
-      this.noteWorkspaceSleepStops(orderedLivePtyIds)
       for (const ptyId of orderedLivePtyIds) {
         settleReversibleStops.set(
           ptyId,
@@ -187,8 +183,6 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
           committedPtyIds,
           terminalHandlesByPtyId
         })
-        // Why: the stops were acknowledged and their hook rows are gone; a retry has nothing to capture.
-        await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, successfulStopPtyIds)
         if (failedStopIndex !== -1) {
           const failedStop = stopResults[failedStopIndex]
           throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
@@ -216,7 +210,6 @@ export abstract class OrcaRuntimeWithSleepResolvedWorktreeTerminals extends Orca
         committedPtyIds,
         terminalHandlesByPtyId
       })
-      await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, provenStoppedPtyIds)
       if (failedStopIndex !== -1 && remainingLivePtyIds.size > 0) {
         const failedStop = stopResults[failedStopIndex]
         console.error('[runtime] worktree terminal sleep physical stop failed', {

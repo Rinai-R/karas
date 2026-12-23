@@ -222,12 +222,6 @@ export function createTerminalTabCreationActions(
               ...orphanDeletes,
               ...(options?.initialCwd ? [[tab.id, options.initialCwd] as const] : [])
             ]),
-            automaticAgentResumeClaimsByTabId: options?.automaticResumeClaim
-              ? {
-                  ...orphanCleanupPatch.automaticAgentResumeClaimsByTabId,
-                  [tab.id]: options.automaticResumeClaim
-                }
-              : orphanCleanupPatch.automaticAgentResumeClaimsByTabId,
             terminalLayoutsByTabId: applyRecordOperations(current.terminalLayoutsByTabId, [
               ...orphanDeletes,
               [tab.id, singlePaneLayoutSnapshot(initialLeafId, options?.initialPtyId)]

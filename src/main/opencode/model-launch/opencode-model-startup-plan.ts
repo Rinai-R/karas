@@ -5,8 +5,8 @@ import {
   type AgentStartupPlan
 } from '../../../shared/agent-launch/startup/tui-agent-startup'
 import { planStartupWithPromptCandidate } from '../../../shared/agent-launch/startup/startup-line-prompt-carry'
-import { buildSleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
-import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import { buildAgentLaunchConfig } from '../../../shared/agent-launch/startup/agent-launch-config'
+import type { AgentLaunchConfig } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { probeOpenCodeLaunchModelContext } from './opencode-launch-model-context'
 import { resolveOpenCodeLaunchModelConfig } from './opencode-launch-model-config'
@@ -96,7 +96,7 @@ export async function resolveOpenCodeModelLaunchRoute(
 
 export async function prepareOpenCodeModelStartupInputs(
   options: StartupScope
-): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: SleepingAgentLaunchConfig }> {
+): Promise<{ inputs: AgentStartupPlanInputs; launchConfig?: AgentLaunchConfig }> {
   const { inputs } = options
   const model = inputs.sessionOptions?.model
   if (
@@ -154,7 +154,7 @@ export async function prepareOpenCodeModelStartupInputs(
       agentEnv: { ...inputs.agentEnv, OPENCODE_CONFIG_CONTENT: configContent },
       sessionOptions: undefined
     },
-    launchConfig: buildSleepingAgentLaunchConfig({
+    launchConfig: buildAgentLaunchConfig({
       agentCommand: command,
       agentArgs: inputs.agentArgs,
       agentEnv: inputs.agentEnv

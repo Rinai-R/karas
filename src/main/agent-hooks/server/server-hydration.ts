@@ -100,7 +100,7 @@ export abstract class AgentHookServerHydration extends AgentHookServerMarkedExit
           ? rawEntry
           : { ...(rawEntry as Record<string, unknown>), paneKey: resolvedPaneKey }
       const entry = sanitizeHydratedEntry(resolvedPaneKey, rawResolvedEntry)
-      const pastTtl = entry !== null && !entry.paneSleep && entry.receivedAt < ttlCutoff
+      const pastTtl = entry !== null && entry.receivedAt < ttlCutoff
       // A placed pane's idle agent outlives the TTL; its launch authority expires with it.
       if (entry && (!pastTtl || this.placementKeepsRow(entry))) {
         // A shared host still runs this conversation after the restart.

@@ -23,7 +23,6 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
     setWindowPtyRelayLists(notifier ? lists : null)
     if (notifier) {
       this.repositoryForkBackfill.start()
-      queueMicrotask(() => this.retrySleptMailboxWakes())
     }
   }
 

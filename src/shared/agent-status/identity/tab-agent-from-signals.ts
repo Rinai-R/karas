@@ -52,8 +52,7 @@ export function resolveLaunchedAgentExitEvidence(args: {
 }
 
 /**
- * Identity-first precedence: live hook > process > title > completed > sleeping
- * > launch > sibling. Same-group titles (OMP wraps Pi) are not reuse evidence.
+ * Identity precedence runs from live hook to process, title, completed hook, launch and sibling.
  */
 export function resolveTabAgentFromSignals(args: {
   hasObservedAgentSignal: boolean
@@ -66,16 +65,14 @@ export function resolveTabAgentFromSignals(args: {
   siblingCompletedHookAgent?: TerminalAgent | null
   processAgent?: TerminalAgent | null
   processShellForeground?: boolean
-  sleepingSessionAgent?: TerminalAgent | null
   launchAgent?: TuiAgent
 }): TerminalAgent | null {
   const launchAgent = args.launchAgent ?? null
-  /** Focused-pane ownership follows launch → hook → session; sibling ownership cannot reinterpret this title (e.g. Pi as OMP). */
+  // Only the focused pane’s launch and hooks may reinterpret its title.
   const ownerRecord = resolvePaneAgentOwnerRecord({
     launchAgent,
     hookAgent: args.hookAgent,
-    completedHookAgent: args.focusedCompletedHookAgent,
-    sleepingSessionAgent: args.sleepingSessionAgent
+    completedHookAgent: args.focusedCompletedHookAgent
   })
   const owner = agentTypeToIconAgent(ownerRecord?.agent)
   const ownerIsLaunch = ownerRecord?.ownerIsLaunch === true
@@ -102,7 +99,6 @@ export function resolveTabAgentFromSignals(args: {
     launchAgent,
     Boolean(launchAgent)
   )
-  const sleepingSessionAgent = args.sleepingSessionAgent ?? null
 
   /** Titles identify only different-group reuse or legacy hookless agents; same-group titles (OMP wrapping Pi) defer to durable records. */
   const rawTitleAgent = resolveExplicitTerminalTitleAgentType(args.title)
@@ -119,9 +115,7 @@ export function resolveTabAgentFromSignals(args: {
     (args.hasObservedAgentSignal || hasCompletedHook || nativeOpenCodeTitle)
   // Why: native OpenCode titles lack a provider generation and cannot displace durable ownership.
   const titleAgent =
-    processProvesShell ||
-    sleepingSessionAgent ||
-    (nativeOpenCodeTitle && idleFocusedIdentity !== null)
+    processProvesShell || (nativeOpenCodeTitle && idleFocusedIdentity !== null)
       ? null
       : titleReclaimsReusedPane
         ? explicitTitleAgent
@@ -148,7 +142,6 @@ export function resolveTabAgentFromSignals(args: {
     processAgent ??
     titleAgent ??
     idleFocusedIdentity ??
-    sleepingSessionAgent ??
     activeLaunchAgent ??
     liveSiblingIdentity ??
     idleSiblingIdentity

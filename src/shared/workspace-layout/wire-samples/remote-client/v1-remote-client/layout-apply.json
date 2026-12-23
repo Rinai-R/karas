@@ -119,16 +119,5 @@
         "paneKey": "tab-term-1:00000000-0000-4000-8000-0000000000b1"
       }
     }
-  },
-  {
-    "method": "layout.apply",
-    "params": {
-      "command": {
-        "type": "wake",
-        "workspace": "repo-1::/Users/dev/karas",
-        "tabId": "tab-term-2",
-        "paneKeys": ["tab-term-2:00000000-0000-4000-8000-0000000000b3"]
-      }
-    }
   }
 ]

@@ -11,7 +11,7 @@ export type WslMovePaneFacts = {
   /** Same foreground probe as close-tab warnings. */
   foreground: 'shell-idle' | 'process-running' | 'unverifiable'
   /** Only foreground ownership lets a current agent row vouch for the process. */
-  agent?: { state: AgentStatusState; resumable: boolean; ownsForeground: boolean }
+  agent?: { state: AgentStatusState; ownsForeground: boolean }
   scrollbackBytes: number
 }
 
@@ -61,9 +61,10 @@ export function assessWslMoveTerminals(inputs: WslMoveGateInputs): WslMoveGateVe
       block('unverifiable', pane.paneKey, ['wait', 'skip-project'])
     } else if (agent && AGENT_BUSY_STATES.has(agent.state)) {
       block('agent-working', pane.paneKey, ['wait', 'end', 'skip-project'])
-    } else if (agent && !agent.resumable) {
+    } else if (agent) {
+      // A status hook identifies the foreground process but cannot restore it after the move.
       block('agent-not-resumable', pane.paneKey, ['end', 'skip-project'])
-    } else if (pane.foreground === 'process-running' && !agent) {
+    } else if (pane.foreground === 'process-running') {
       block('process-running', pane.paneKey, ['end', 'skip-project'])
     }
     if (hasByteCount && pane.scrollbackBytes > TERMINAL_SCROLLBACK_STORE_BYTE_LIMIT) {

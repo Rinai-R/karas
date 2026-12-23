@@ -22,7 +22,6 @@ import {
   projectMainOwnedSshMigrationFocus,
   projectSessionToDestination,
   isUnsavedDraftItem,
-  transferableSleepingAgentSession,
   worktreeLabel
 } from './orcad-source-workspace-session-eligibility'
 import { withoutLeftBehindSessionRows } from './orcad-source-left-behind-session-rows'
@@ -134,15 +133,9 @@ function collectWorkspaceSession(
   const hasSourceHostPartition = partitions.some(
     ({ scope }) => scope.partitionHostId === scope.hostId
   )
-  for (const { saved, session, scope, terminalTabIds } of partitions) {
+  for (const { saved, session, scope } of partitions) {
     const sourceHostPartition = scope.partitionHostId === scope.hostId
-    const unsupported = collectUnsupportedSessionItems(
-      session,
-      scope,
-      sourceHostPartition,
-      terminalTabIds,
-      sourceTerminalTabIds
-    )
+    const unsupported = collectUnsupportedSessionItems(session, scope, sourceHostPartition)
     if (leaveBehind) {
       // Retained rows no longer block, but unsaved desktop drafts still do.
       const kept = new Set(unsupported.filter(isUnsavedDraftItem))
@@ -151,9 +144,7 @@ function collectWorkspaceSession(
         ...collectUnsupportedSessionItems(
           withoutLeftBehindSessionRows(saved, scope),
           scope,
-          sourceHostPartition,
-          terminalTabIds,
-          sourceTerminalTabIds
+          sourceHostPartition
         ).filter((item) => !kept.has(item))
       )
     } else {
@@ -169,15 +160,7 @@ function collectWorkspaceSession(
         sourceHostPartition && scope.partitionHostId === LOCAL_EXECUTION_HOST_ID
           ? ({ source, transferred, terminalTabIds }) =>
               projectDormantSessionFocus(source, transferred, scope, terminalTabIds)
-          : undefined,
-      projectSleepingAgentSession: (record) =>
-        transferableSleepingAgentSession(record, session, scope, terminalTabIds)
-          ? {
-              ...structuredClone(record),
-              worktreeId: unqualifyOrcadMigrationOwnerKey(record.worktreeId),
-              connectionId: null
-            }
-          : null
+          : undefined
     })
     const useLocalSshFocus = scope.partitionHostId !== LOCAL_EXECUTION_HOST_ID
     if (!sourceHostPartition || useLocalSshFocus) {

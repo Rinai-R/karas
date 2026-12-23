@@ -14,7 +14,6 @@ import {
 import { agentLaunchWindowNotices } from '../renderer-relays/agent-launch-tab-publish-relay'
 import { requestAgentPaneActivityFromRenderer } from '../renderer-relays/agent-pane-activity-relay'
 import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-tab-close-request-relay'
-import { resumeSleepingAgentsInWindow } from '../renderer-relays/sleeping-mail-window-relay'
 import { requestTerminalPaneMoveFromRenderer } from '../renderer-relays/terminal-pane-move-request-relay'
 import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
 import { revealTerminalSessionInHoldingWindow } from '../renderer-relays/terminal-session-reveal-relay'
@@ -70,7 +69,6 @@ export function ensureProcessRuntimeNotifier(
         resolution,
         ...(ptyId ? { ptyId } : {})
       }),
-    sleepingMailChanged: (change) => targets.sendToAllFull('ui:sleepingMailChanged', change),
     accountSelectedElsewhere: (agent, change) =>
       targets.sendToAllFull(`${agent}Accounts:selectedElsewhere`, change),
 
@@ -204,20 +202,6 @@ export function ensureProcessRuntimeNotifier(
       }),
     workspaceSleepChanged: (notice) =>
       targets.sendToWorktreeOwner(notice.worktreeId, 'ui:workspaceSleep', notice),
-    resumeSleepingAgents: (worktreeId, paneKey, prepareOnly, launchToken) => {
-      const ownerWindow = targets.resolveWindowForWorktreePane(worktreeId, paneKey)
-      if (!ownerWindow) {
-        return paneKey ? Promise.reject(new Error('renderer_unavailable')) : undefined
-      }
-      return resumeSleepingAgentsInWindow(
-        ownerWindow,
-        (channel, payload) => targets.sendToWindow(ownerWindow, channel, payload),
-        worktreeId,
-        paneKey,
-        prepareOnly,
-        launchToken
-      )
-    },
     clientHostedBrowserRowsChanged: (event) =>
       targets.sendToWorktreeOwner(
         event.worktreeId,

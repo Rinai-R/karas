@@ -227,18 +227,6 @@ const FIELDS: {
           : [[file(w), false]]
       )
     ),
-  sleepingAgentSessionsByPaneKey: (ws) =>
-    by(ws, pane, (w) => ({
-      paneKey: pane(w),
-      tabId: tab(w),
-      worktreeId: w.id,
-      agent: 'claude' as const,
-      providerSession: { key: 'session_id' as const, id: `${w.n}-provider` },
-      prompt: 'fix it',
-      state: 'done' as const,
-      capturedAt: NOW,
-      updatedAt: NOW
-    })),
   terminalPtyIncarnationsByPaneKey: (ws) => by(ws, pane, (w) => `${w.n}-incarnation`),
   terminalTopologyRevisionByRepoId: () => undefined,
   terminalSurfaceTombstonesByPaneKey: (ws) =>
@@ -390,7 +378,6 @@ describe('a window save', () => {
         : undefined
     expect(normalizedEntries?.tabsByWorktree).toContain(VIEW)
     expect(normalizedEntries?.lastVisitedAtByWorktreeId).toContain(`local|${VIEW}`)
-    expect(normalizedEntries?.sleepingAgentSessionsByPaneKey).toContain(pane(VIEWED))
     expect(normalizedEntries?.markdownFrontmatterVisible).toContain(ownedViewFileId)
     expect(viewed).toEqual(own)
 

@@ -21,7 +21,6 @@ import { collectWorktreePtyIds } from './worktree-pty-collection'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
-import { clearClosedWorktreeResumeRecords } from './worktree-sleep-resume-records'
 import {
   anySleepKeyNames,
   listSleepWorkspaceId,
@@ -48,7 +47,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
   }
 
   /** `list`: whose terminals. Closes that list's tabs (a teammate's own workspace's for theirs), then
-   *  stops what is left and drops its resume records. */
+   *  stops any remaining terminals. */
   async closeTerminalsForWorktree(
     worktreeSelector: string,
     { list = 'host' }: { list?: PtyList } = {}
@@ -61,8 +60,6 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     return await this.runWorktreeTerminalMutation(worktree.id, async () => {
       // A teammate's list's records are saved under their own workspace, in the teammates' partition.
       const listWorkspaceId = listSleepWorkspaceId(worktree.id, list)
-      // Clearing a rotated partition can reroute ownership; retain the session host that held tabs when close began.
-      const sessionHostId = this.getWorkspaceSessionHostIdForWorktree(listWorkspaceId)
       const listTabs = await this.listMobileSessionTabs(`id:${listWorkspaceId}`, undefined, {
         includeAgentSenders: false
       })
@@ -83,7 +80,6 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         )
       ]
       const closed = await this.closeWorktreeTabsOwingPtyStops(listWorkspaceId, parentTabIds)
-      await this.clearWorktreeTerminalResumeRecords(listWorkspaceId, sessionHostId, parentTabIds)
       const { stopped } = await this.stopTerminalsForWorktree(`id:${worktree.id}`, {
         list,
         resolvedWorktreeId: worktree.id,
@@ -104,16 +100,6 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         ...ptyStop
       }
     })
-  }
-
-  private async clearWorktreeTerminalResumeRecords(
-    worktreeId: string,
-    hostId: WorkspaceSessionPartitionId,
-    closedTabIds: readonly string[]
-  ): Promise<void> {
-    await this.commitWorkspaceSessionEdit(hostId, (session) =>
-      clearClosedWorktreeResumeRecords(session, worktreeId, closedTabIds)
-    )
   }
 
   /** Durably replaces a host partition's session with `edit`'s result: null skips, an Error refuses. */

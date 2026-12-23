@@ -9,7 +9,6 @@ import {
 import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { onPaneAttachMiss } from './main-pane-attach-miss'
 import {
   awaitAgentStatusStartupSnapshot,
@@ -181,12 +180,7 @@ function reattachRoutedPaneAfterStart(
         showPaneStartFailure(session, start.reason)
         return
       }
-      if (
-        !nextPtyId ||
-        nextPtyId === replacedPtyId ||
-        status === 'starting' ||
-        status === 'resuming'
-      ) {
+      if (!nextPtyId || nextPtyId === replacedPtyId || status === 'starting') {
         return
       }
       finish()
@@ -227,8 +221,7 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       session.reportError(message)
     },
     // As the window's own start: an exit it attaches to reads its startup (Git Bash capacity).
-    toProcessExitStartup(session.paneStartup),
-    null
+    session.paneStartup
   )
   session.beginReattachLiveDataDeferral(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
@@ -286,7 +279,6 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
     const accepted = await session.handleReattachResult(
       result,
       ptyId,
-      null,
       outputCallbacks.generation,
       outputCallbacks.launchContext
     )

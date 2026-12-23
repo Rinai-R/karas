@@ -43,8 +43,6 @@ export function buildWebSessionTabsFinalPatch(
     nextUnreadTerminalTabs,
     pendingStartupByTabId,
     nextPendingStartupByTabId,
-    automaticAgentResumeClaimsByTabId,
-    nextAutomaticAgentResumeClaimsByTabId,
     nextBrowserPagesByWorkspace,
     nextRemoteBrowserPageHandlesByPageId,
     nextBrowserCertificateFailuresByPageId,
@@ -158,9 +156,6 @@ export function buildWebSessionTabsFinalPatch(
       : {}),
     ...(nextPendingStartupByTabId !== pendingStartupByTabId
       ? { pendingStartupByTabId: nextPendingStartupByTabId }
-      : {}),
-    ...(nextAutomaticAgentResumeClaimsByTabId !== automaticAgentResumeClaimsByTabId
-      ? { automaticAgentResumeClaimsByTabId: nextAutomaticAgentResumeClaimsByTabId }
       : {}),
     ...(nextBrowserPagesByWorkspace !== state.browserPagesByWorkspace
       ? { browserPagesByWorkspace: nextBrowserPagesByWorkspace }

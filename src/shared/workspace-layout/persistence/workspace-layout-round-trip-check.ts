@@ -20,7 +20,7 @@ const TAB_FACTS = [
 
 /** Known Loader repairs: canonical ordering/ownership, row/label/preview precedence, unique pane IDs and PTY bindings, and legacy retirements. */
 export const KNOWN_LOAD_CHANGES: ReadonlySet<string> = new Set([
-  ...['row', 'terminalEntry', 'entry', 'group', 'layout', 'sleeping', 'incarnation', 'file'].map(
+  ...['row', 'terminalEntry', 'entry', 'group', 'layout', 'incarnation', 'file'].map(
     (table) => `${table}.*`
   ),
   ...['row', 'terminalEntry', 'entry', 'group'].flatMap((table) =>
@@ -51,7 +51,6 @@ export const KNOWN_LOAD_CHANGES: ReadonlySet<string> = new Set([
   // Switch-off drops untitled flags on load, matching main; switch-on keeps them in the model.
 
   'browser.worktreeId',
-  'sleeping.worktreeId',
   'closedTab.worktreeId',
   ...[
     'root',
@@ -71,8 +70,7 @@ export const KNOWN_LOAD_CHANGES: ReadonlySet<string> = new Set([
     'tabsByWorktree',
     'terminalSurfaceTombstonesByPaneKey',
     'terminalTopologyRevisionByRepoId',
-    'terminalPtyIncarnationsByPaneKey',
-    'sleepingAgentSessionsByPaneKey'
+    'terminalPtyIncarnationsByPaneKey'
   ].map((field) => `session.${field}`)
 ])
 

@@ -19,7 +19,6 @@ import {
   mobileTerminalTabPaneKey
 } from '../../session-lifecycle/projection/mobile-terminal-tab-pane-key'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { endedByUser } from '../../../agent-hooks/server/pane-agent-identity'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
 import type { OrcaRuntimeWithRuntimeId } from '../../construction/runtime-identity-state'
 import type {
@@ -76,7 +75,6 @@ export type SessionTabsFrameFreshnessDeps = {
   ) => AgentStatusIpcPayload[]
   readonly getTrackedTitle: (ptyId: string | null) => string | null
   readonly getTitleDisplayClear: (ptyId: string | null) => unknown
-  readonly isPaneResumeRetired: (paneKey: string) => boolean
   readonly hasLiveBrowserTabs: (worktreeId: string) => boolean
   readonly getSavedWorkspaceTabs: (worktreeId: string) => unknown
   readonly getAcceptedRendererSnapshot: (worktreeId: string) => unknown
@@ -105,7 +103,6 @@ export type SessionTabsFreshnessHost = {
   readonly getLeafKey: (tabId: string, leafId: string) => string
   readonly getUnpersistedTrackedTitleForPty: (ptyId: string | null) => string | null
   readonly getPtyTitleDisplayClear: (ptyId: string | null) => unknown
-  readonly readPaneAgentIdentity: (paneKey: string) => Parameters<typeof endedByUser>[0]
 }
 
 export function createSessionTabsFreshnessDeps(
@@ -126,7 +123,6 @@ export function createSessionTabsFreshnessDeps(
       host.publicPaneStatusFn?.(paneKey, terminalHandle) ?? [],
     getTrackedTitle: (ptyId) => host.getUnpersistedTrackedTitleForPty(ptyId),
     getTitleDisplayClear: (ptyId) => host.getPtyTitleDisplayClear(ptyId),
-    isPaneResumeRetired: (paneKey) => endedByUser(host.readPaneAgentIdentity(paneKey)),
     hasLiveBrowserTabs,
     getSavedWorkspaceTabs: (worktreeId) =>
       host.frameCacheInputs.savedWorkspaceTabsForWorktree(worktreeId),
@@ -269,8 +265,7 @@ export function computeSessionTabsFreshnessToken(
       leaf?.lastOscTitle,
       leaf?.lastOscTitleAt,
       leafPtyId ? deps.getTrackedTitle(leafPtyId) : null,
-      leafPtyId ? deps.getTitleDisplayClear(leafPtyId) : undefined,
-      tab.agentStatus?.providerSession ? deps.isPaneResumeRetired(paneKey) : false
+      leafPtyId ? deps.getTitleDisplayClear(leafPtyId) : undefined
     )
   }
   return token

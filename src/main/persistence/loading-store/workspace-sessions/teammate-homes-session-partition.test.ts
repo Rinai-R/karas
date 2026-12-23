@@ -17,7 +17,8 @@ import {
   closeTestStores,
   createStore,
   readDataFile,
-  testState
+  testState,
+  writeDataFile
 } from '../../persistence-test-harness'
 import { dropInvalidWorkspaceLayoutsAtLoad } from '../../restoring-sessions/invalid-workspace-layout-purge'
 import { RuntimeWorkspaceSessionController } from '../../../runtime/workspaces/session-hosts/runtime-workspace-session-controller'
@@ -63,6 +64,75 @@ describe("the teammates' session partition", () => {
     // No host enumeration names it: it is no machine.
     expect(reloaded.getWorkspaceSessionHostIds()).toEqual(['local'])
   })
+
+  it.each(['sleepingAgents', 'sleepingAgentSessionsByPaneKey'])(
+    'discards %s on upgrade and stale saves without losing the local or teammate layout',
+    async (field) => {
+      const store = await storeWithTeammateTab()
+      const tabId = randomUUID()
+      const leafId = randomUUID()
+      const workspace = 'folder:home-1'
+      const created = await store.applyLayoutCommand(
+        { type: 'createTerminalTab', workspace, tabId, leafId },
+        ['local']
+      )
+      expect(created).toMatchObject({ ok: true })
+      store.flush()
+      await closeTestStores()
+      const state = readDataFile()
+      const legacy = {
+        [field]: {
+          [`${tabId}:${leafId}`]: {
+            paneKey: `${tabId}:${leafId}`,
+            tabId,
+            worktreeId: workspace,
+            agent: 'claude',
+            providerSession: { key: 'session_id', id: 'previous-session' },
+            launchConfig: { agentCommand: 'previous-command', agentArgs: '', agentEnv: {} },
+            prompt: '',
+            state: 'done',
+            capturedAt: 1,
+            updatedAt: 1
+          }
+        }
+      }
+      writeDataFile({
+        ...state,
+        ...legacy,
+        settings: { ...state.settings, ...legacy },
+        ui: { ...state.ui, ...legacy },
+        workspaceSession: { ...state.workspaceSession, ...legacy },
+        workspaceSessionsByHostId: {
+          [TEAM]: { ...state.workspaceSessionsByHostId?.[TEAM], ...legacy }
+        }
+      })
+      const upgraded = createStore()
+      const layouts = [
+        ['local', workspace],
+        [TEAM, K]
+      ] as const
+      for (const [host, key] of layouts) {
+        const session = upgraded.getWorkspaceSession(host)
+        expect(session.unifiedTabs?.[key]).toHaveLength(1)
+        expect(session).not.toHaveProperty(field)
+      }
+      upgraded.flush()
+      const saved = readDataFile()
+      expect(saved).not.toHaveProperty(field)
+      expect(saved.settings).not.toHaveProperty(field)
+      expect(saved.ui).not.toHaveProperty(field)
+      expect(saved.workspaceSession).not.toHaveProperty(field)
+      expect(saved.workspaceSessionsByHostId?.[TEAM]).not.toHaveProperty(field)
+
+      // A stale client can still save a pre-upgrade snapshot after migration.
+      upgraded.setWorkspaceSession({ ...upgraded.getWorkspaceSession(TEAM), ...legacy }, TEAM)
+      upgraded.patchWorkspaceSession({ activeTabId: null, ...legacy })
+      upgraded.flush()
+      const rewritten = readDataFile()
+      expect(rewritten.workspaceSession).not.toHaveProperty(field)
+      expect(rewritten.workspaceSessionsByHostId?.[TEAM]).not.toHaveProperty(field)
+    }
+  )
 
   it('is never listed, read or written by the window', async () => {
     const store = await storeWithTeammateTab()

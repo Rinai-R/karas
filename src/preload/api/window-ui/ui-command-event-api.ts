@@ -1,5 +1,4 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
-import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -50,7 +49,7 @@ import type {
 import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TerminalPaneSplitSource } from '../../../shared/feature-education/feature-education-telemetry'
 import type { RendererTerminalSplitRequest } from '../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
@@ -197,7 +196,7 @@ export type UiCommandEventApi = {
       command?: string
       cwd?: string
       env?: Record<string, string>
-      launchConfig?: SleepingAgentLaunchConfig
+      launchConfig?: AgentLaunchConfig
       resumeProviderSession?: AgentProviderSessionMetadata
       launchToken?: string
       launchAgent?: TuiAgent
@@ -303,4 +302,6 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+  onOpenMobilePairing?: (callback: (payload: { environmentId?: string }) => void) => () => void
+  consumePendingOpenMobilePairing?: () => Promise<{ environmentId?: string } | null>
+}

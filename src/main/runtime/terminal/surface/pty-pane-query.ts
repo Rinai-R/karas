@@ -1,7 +1,6 @@
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { isPaneSleepRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   terminalHoldsPane,
   type MainTerminalSurfaces,
@@ -240,10 +239,6 @@ export function mainTerminalSourceInputs(
       ])
     ]),
     incarnations: session.terminalPtyIncarnationsByPaneKey,
-    sleeping: Object.entries(session.sleepingAgentSessionsByPaneKey ?? {}).map(([key, record]) => [
-      key,
-      isPaneSleepRecord(record)
-    ]),
     retired: session.terminalSurfaceTombstonesByPaneKey,
     closedTabs: session.closedTerminalTabTombstonesByTabId,
     closedPanes: session.closedTerminalPanesByPaneKey

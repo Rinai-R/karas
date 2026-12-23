@@ -1,5 +1,4 @@
 import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   BrowserPage,
   BrowserWorkspace
@@ -20,10 +19,6 @@ import { paneBelongsToTabs } from '../../../shared/workspace-session/workspace-s
 export type SessionOwnerProjection = {
   mapOwnerKey: (ownerKey: string) => string | null
   mapWorktreeId: (worktreeId: string) => string
-  /** Keep only records that can still resume after transfer. */
-  projectSleepingAgentSession?: (
-    record: SleepingAgentSessionRecord
-  ) => SleepingAgentSessionRecord | null
   /** Project focus when selected entities are dormant. */
   projectSessionFocus?: (args: {
     source: WorkspaceSessionState
@@ -137,17 +132,6 @@ export function extractSessionOwnersForTransfer(
     )
   )
   projection.projectSessionFocus?.({ source, transferred, terminalTabIds })
-  if (projection.projectSleepingAgentSession) {
-    const sleepingAgentSessionsByPaneKey = Object.fromEntries(
-      Object.entries(source.sleepingAgentSessionsByPaneKey ?? {}).flatMap(([paneKey, record]) => {
-        const projected = projection.projectSleepingAgentSession?.(record)
-        return projected ? [[paneKey, projected] as const] : []
-      })
-    )
-    if (Object.keys(sleepingAgentSessionsByPaneKey).length > 0) {
-      transferred.sleepingAgentSessionsByPaneKey = sleepingAgentSessionsByPaneKey
-    }
-  }
   transferred.activeWorktreeIdsOnShutdown = source.activeWorktreeIdsOnShutdown
     ?.filter((worktreeId) => projection.mapOwnerKey(worktreeId) !== null)
     .map(projection.mapWorktreeId)

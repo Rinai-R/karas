@@ -34,9 +34,7 @@ export const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
   'replaceTabContent',
   'setBrowserTabProfile',
   'startPane',
-  'restartPane',
-  'sleep',
-  'wake'
+  'restartPane'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
 
 export type ServerRemoteClientCommand = Extract<
@@ -89,10 +87,6 @@ export function isRemoteClientRoutedCommand(
   }
   if (command.type === 'setBrowserTabProfile') {
     return isDesktopOwnBrowserTab(drawn, worktreeId, command.browserTabId)
-  }
-  // Server owns live/quit sleeping records; route only non-recordOnly pane sleep/wake actions.
-  if (command.type === 'sleep' || command.type === 'wake') {
-    return !('recordOnly' in command && command.recordOnly)
   }
   return true
 }
@@ -187,40 +181,6 @@ export function translateRemoteClientLayoutCommand(
     const tabId = route.serverTabId(command.tabId)
     const paneKey = tabId ? translatePaneKey(command.paneKey, tabId) : null
     return tabId && paneKey ? { ...command, tabId, paneKey } : null
-  }
-  if (command.type === 'sleep') {
-    if (command.recordOnly) {
-      return null
-    }
-    const tabId = route.serverTabId(command.tabId)
-    if (!tabId) {
-      return null
-    }
-    const paneKeys: string[] = []
-    for (const pk of command.paneKeys) {
-      const mapped = translatePaneKey(pk, tabId)
-      if (!mapped) {
-        return null
-      }
-      paneKeys.push(mapped)
-    }
-    const records: typeof command.records = []
-    for (const record of command.records) {
-      const mapped = translatePaneKey(record.paneKey, tabId)
-      if (!mapped) {
-        return null
-      }
-      records.push({ ...record, tabId, paneKey: mapped })
-    }
-    return { type: 'sleep', tabId, paneKeys, records }
-  }
-  if (command.type === 'wake') {
-    if ('recordOnly' in command && command.recordOnly) {
-      return null
-    }
-    const tabId = route.serverTabId(command.tabId)
-    const paneKey = tabId ? translatePaneKey(command.paneKeys[0], tabId) : null
-    return tabId && paneKey ? { type: 'wake', tabId, paneKeys: [paneKey] } : null
   }
   if (command.type === 'moveTabs') {
     const moves = translateMoveTabsSteps(command, worktreeId, route, drawn)

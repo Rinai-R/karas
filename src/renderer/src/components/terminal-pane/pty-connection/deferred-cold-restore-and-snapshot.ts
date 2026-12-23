@@ -1,15 +1,13 @@
-import { useAppStore } from '@/store/index'
 import type { PtyReplayDataMeta } from '../pty-transport/pty-transport-types'
 import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { executeTerminalStartupCommandPaste } from '../input/paste/terminal-startup-command-paste'
 import { resolveTerminalPasteRuntime } from '../input/paste/terminal-paste-runtime'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
-import { recordPaneWakeThroughLayoutOwner } from '@/store/terminals/sleep/terminal-sleep-layout-owner'
 
 import { shouldKeepHiddenStartupRendererQueriesLive } from './output/hidden-startup-renderer-query'
 import { createForegroundImmediateBudget } from './output/foreground-output-budgets'
-import type { FreshSpawnOptions, ColdRestoreAgentResumeStartup } from './startup/fresh-spawn-types'
+import type { FreshSpawnOptions } from './startup/fresh-spawn-types'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
@@ -20,90 +18,18 @@ import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
 
 import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
 import { bindReplacedProcessInputModes } from './output/replaced-process-input-modes'
-import { deferHiddenAgentResume } from './spawn/hidden-agent-resume-deferral'
-import { attachToMainResumedSleepPane, mainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
 
 export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySession): void {
-  session.applyColdRestoreAgentResumeStartup = (
-    startup: ColdRestoreAgentResumeStartup | null
-  ): boolean => {
-    if (!startup || startup.resumeSource?.cancelled) {
-      return false
-    }
-    const state = useAppStore.getState()
-    if (!session.pendingStartupCommand && session.shouldDeliverStartupViaTerminalPaste) {
-      session.pendingStartupCommand = {
-        command: startup.command,
-        resumeSource: startup.resumeSource
-      }
-    }
-    state.registerAgentLaunchConfig(session.cacheKey, startup.launchConfig, {
-      agentType: startup.agent,
-      launchToken: startup.launchToken,
-      tabId: session.deps.tabId,
-      leafId: session.pane.leafId
-    })
-    if (startup.resumeSource) {
-      session.savedStartupLaunchRegistration = {
-        source: startup.resumeSource,
-        entry: useAppStore.getState().agentLaunchConfigByPaneKey[session.cacheKey]
-      }
-    }
-    return true
+  session.startReplacementShell = (options: FreshSpawnOptions = {}): Promise<string | null> => {
+    session.pendingStartupCommand = null
+    session.paneStartup = null
+    session.startupDraftPrompt = null
+    session.launchToken = undefined
+    return startPaneThroughMainThenAttach(session, () =>
+      session.startFreshSpawn({ ...options, replacementShell: true })
+    )
   }
-  session.keepResumeRecordAfterColdRestoreSpawn = (
-    startup: ColdRestoreAgentResumeStartup | null
-  ): void => {
-    if (!startup || startup.resumeSource?.cancelled) {
-      return
-    }
-    const state = useAppStore.getState()
-
-    if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-      recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
-      session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
-    }
-  }
-  session.mergeStartupEnvWithPaneIdentity = (
-    env: Record<string, string> | undefined
-  ): Record<string, string> | undefined =>
-    env
-      ? {
-          ...env,
-          ...session.paneIdentityEnv,
-          ...(env.KARAS_AGENT_LAUNCH_TOKEN
-            ? { KARAS_AGENT_LAUNCH_TOKEN: env.KARAS_AGENT_LAUNCH_TOKEN }
-            : {})
-        }
-      : undefined
-  // Why ungated: a reveal, a restart replacement on show, or a phone wake already chose to run now.
-  session.spawnColdRestoreAgentResume = (
-    startup: ColdRestoreAgentResumeStartup | null = session.buildColdRestoreAgentResumeStartup(),
-    options: FreshSpawnOptions = {},
-    automatic?: boolean
-  ): Promise<string | null> => {
-    if (startup?.resumeSource?.cancelled) {
-      return Promise.resolve(null)
-    }
-    const mainPane = mainResumedSleepPane(session, startup)
-    if (mainPane && startup?.sleepingRecordEntry) {
-      return attachToMainResumedSleepPane(session, mainPane, startup, options, automatic)
-    }
-    return startPaneThroughMainThenAttach(session, () => {
-      session.applyColdRestoreAgentResumeStartup(startup)
-      return session.startFreshSpawn(startup, options)
-    })
-  }
-  session.startFreshColdRestoreAgentResume = (
-    startup: ColdRestoreAgentResumeStartup | null = session.buildColdRestoreAgentResumeStartup(),
-    options: FreshSpawnOptions = {}
-  ): Promise<string | null> =>
-    deferHiddenAgentResume(session, startup)
-      ? Promise.resolve(null)
-      : session.spawnColdRestoreAgentResume(startup, options)
-  // Visibility wake runs from the outer binding after this deferred-connect closure returns.
-  session.wakeHibernatedAgentPane = () => session.spawnColdRestoreAgentResume()
   const isStartupPasteTargetCurrent = (ptyId: string | null): boolean =>
     !session.disposed &&
     session.deps.paneTransportsRef.current.get(session.pane.id) === session.transport &&
@@ -133,7 +59,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
   }
   session.schedulePendingStartupCommandDelivery = (): void => {
     const startup = session.pendingStartupCommand
-    if (!startup || startup.resumeSource?.cancelled) {
+    if (!startup) {
       return
     }
     if (session.startupInjectTimer !== null) {
@@ -143,9 +69,7 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     const isCurrent = (): boolean =>
       !session.disposed &&
       session.pendingStartupCommand === startup &&
-      !startup.resumeSource?.cancelled &&
-      generation === session.transportStreamGeneration &&
-      (startup.isCurrent?.() ?? true)
+      generation === session.transportStreamGeneration
     session.startupInjectTimer = setTimeout(() => {
       session.startupInjectTimer = null
       void (async () => {

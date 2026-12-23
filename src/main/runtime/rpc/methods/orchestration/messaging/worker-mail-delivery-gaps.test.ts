@@ -411,11 +411,11 @@ describe('worker-mail silent-drop delivery guarantees', () => {
     await expectRefused(send(s, '@all', 'Broadcast'), 'recipient_unreachable')
     expect(mailCount(s, `dispatch:${unreadable.id}`)).toBe(0)
     const racing = makeWorker(s, 'racing immediate worker')
-    holdSpy.mockReturnValue(null)
-    vi.spyOn(s.runtime, 'readSleepingMailHold').mockImplementation(async () => {
-      queueMicrotask(() => queueMicrotask(() => s.db.completeDispatch(racing.id)))
+    holdSpy.mockImplementationOnce(() => {
+      queueMicrotask(() => s.db.completeDispatch(racing.id))
       return null
     })
+    holdSpy.mockReturnValue(null)
     await expect(
       send(s, `dispatch:${racing.id}`, 'Late immediate', { delivery: 'immediate' })
     ).rejects.toMatchObject({ code: 'dispatch_inactive' })

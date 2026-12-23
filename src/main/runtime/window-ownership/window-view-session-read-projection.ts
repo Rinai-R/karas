@@ -27,27 +27,6 @@ import {
 import { projectScopedWorkspacesForRead } from './window-view-session-scoped-read'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
 
-function filterRecordByEntries<T>(
-  record: Readonly<Record<string, T>> | undefined,
-  keep: (key: string, value: T) => boolean
-): Record<string, T> | undefined {
-  if (!record) {
-    return undefined
-  }
-  const filtered: Record<string, T> = {}
-  for (const [key, value] of Object.entries(record)) {
-    if (keep(key, value)) {
-      Object.defineProperty(filtered, key, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
-    }
-  }
-  return filtered
-}
-
 function projectWorkspaceTabRowsByShare<T extends { readonly id: string }>(
   record: Readonly<Record<string, T[]>> | undefined,
   ownsWorkspace: (ws: string) => boolean,
@@ -270,15 +249,6 @@ export function projectWindowSessionForRead(
     ...(stored.desktopRelayOwnerByTabId !== undefined
       ? {
           desktopRelayOwnerByTabId: filterRecordByKeys(stored.desktopRelayOwnerByTabId, ownsTab)
-        }
-      : {}),
-    // Keep main's read unfiltered so paired-server saves and workspace move-backs never drop pop-out records.
-    ...(!isMainSender && stored.sleepingAgentSessionsByPaneKey !== undefined
-      ? {
-          sleepingAgentSessionsByPaneKey: filterRecordByEntries(
-            stored.sleepingAgentSessionsByPaneKey,
-            (_paneKey, record) => ownsWorkspace(record.worktreeId)
-          )
         }
       : {}),
     ...(markdownFrontmatterVisible !== undefined ? { markdownFrontmatterVisible } : {}),

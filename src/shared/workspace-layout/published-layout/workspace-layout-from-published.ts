@@ -1,4 +1,4 @@
-// Rebuild compatible window records from published layout using main’s Serializer. Missing incarnation/sleeping/closed-tab facts remain absent.
+// Rebuild compatible window records from published layout using main’s Serializer. Missing incarnation/closed-tab facts remain absent.
 
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { pickStoredFields } from '../persistence/stored-record-fields'

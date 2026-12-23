@@ -22,7 +22,6 @@ export function bindTerminalPaneStatusLifecycle(
   store: Store | undefined
 ): void {
   agentHookServer.setTerminalPaneLifecycle({
-    retireSavedRecord: (paneKey, exitedAt) => runtime?.retireExitedPaneResume(paneKey, exitedAt),
     agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
       (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
@@ -46,32 +45,6 @@ export function bindTerminalPaneStatusLifecycle(
     // Windows gives a command mark no proof against a nested shell, so the mark stands, as on main.
     confirmShellAlone: async (paneKey, agent) =>
       process.platform === 'win32' ? null : paneShellAlone(runtime, paneKey, agent),
-    readSavedRecord: (paneKey) => {
-      try {
-        const worktreeId = runtime?.getTerminalWorktreeIdForPaneKey(paneKey)
-        if (!worktreeId) {
-          return undefined
-        }
-        return runtime?.getWorkspaceSessionForWorktree(worktreeId)
-          ?.sleepingAgentSessionsByPaneKey?.[paneKey]
-      } catch {
-        return undefined
-      }
-    },
-    ownsProcess: (paneKey, ptyId, incarnationId) => {
-      const current = paneKeyPtyId.get(paneKey)
-      if (current) {
-        return (
-          current === ptyId && (!incarnationId || ptyIncarnationById.get(current) === incarnationId)
-        )
-      }
-      try {
-        const pane = runtime?.resolveTerminalPane(paneKey)
-        return pane?.ptyId === ptyId && (!incarnationId || pane.incarnationId === incarnationId)
-      } catch {
-        return false
-      }
-    },
     isStopping: (paneKey) => {
       let ptyId = paneKeyPtyId.get(paneKey)
       let incarnationId = ptyId ? ptyIncarnationById.get(ptyId) : undefined
@@ -90,8 +63,6 @@ export function bindTerminalPaneStatusLifecycle(
           false)
       )
     },
-    isReversibleStop: (ptyId, incarnationId) =>
-      runtime?.intentionalPtyStops.claimExit(ptyId, incarnationId).includes('reversible') ?? false,
     isPlaced: (row) => {
       if (!store || !row.worktreeId) {
         return undefined

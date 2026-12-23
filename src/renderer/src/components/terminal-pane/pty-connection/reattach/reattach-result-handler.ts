@@ -14,11 +14,6 @@ import { useAppStore } from '@/store/index'
 import { resolveHiddenRestoreScrollbackRows } from '../../snapshots/terminal-hidden-restore-scrollback'
 import { shouldIgnoreStalePanePtyLayoutBinding } from './pane-pty-layout-binding'
 
-import { hasEmptyReattachRetireEvidence } from './empty-reattach-retire-evidence'
-import { mainStartsPane } from '../spawn/main-starts-pane'
-import * as mainPaneResume from '../spawn/main-pane-resume-banner'
-import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
-
 import { runStructuralReattachAfterWebgl } from '../deferred-webgl-connect-wait'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -39,7 +34,6 @@ type ReattachResultSession = ReattachPayloadSession &
   Pick<
     ConnectPanePtySession,
     | 'agentCompletionCoordinator'
-    | 'buildColdRestoreAgentResumeStartup'
     | 'discardAgentPreReadyDraft'
     | 'mainStartAttach'
     | 'runtimeEnvironmentId'
@@ -53,7 +47,6 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'mountFollowsTerminalPark'
     | 'noteBoundProcessIncarnation'
     | 'registerEffectiveLaunchConfig'
-    | 'cancelSavedResumeStartup'
     | 'registerPaneSerializerFor'
     | 'registerSideEffectFactConsumerForPty'
     | 'reportPanePtyVisibility'
@@ -64,7 +57,6 @@ type ReattachResultSession = ReattachPayloadSession &
     | 'serializeHiddenOutputSnapshot'
     | 'settlePaneAttachAttempt'
     | 'setPanePtyFitBinding'
-    | 'startFreshColdRestoreAgentResume'
     | 'structuralReplayCoordinator'
     | 'syncPanePtyLayoutBinding'
     | 'clearExitedPanePtyLayoutBinding'
@@ -77,12 +69,8 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
   session.handleReattachResult = async (
     result: PtyConnectResult | string | void,
     staleSessionId?: string | null,
-    coldRestoreStartup?: ColdRestoreAgentResumeStartup | null,
     attemptGeneration = session.transportStreamGeneration,
-    launchContext: TerminalLaunchContext = captureTerminalLaunchContext(
-      sessionBag,
-      coldRestoreStartup ?? sessionBag.paneStartup
-    )
+    launchContext: TerminalLaunchContext = captureTerminalLaunchContext(sessionBag)
   ): Promise<boolean> => {
     if (session.disposed || attemptGeneration !== session.transportStreamGeneration) {
       return false
@@ -115,13 +103,6 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       return true
     }
 
-    // Why: main started a plain shell instead, so nothing of the plan may be registered over it.
-    const startup =
-      connectResult?.agentResumeRefused ||
-      connectResult?.agentResumeUnavailable ||
-      connectResult?.isReattach
-        ? null
-        : coldRestoreStartup
     const ptyId =
       connectResult?.id ?? (typeof result === 'string' ? result : session.transport.getPtyId())
     const hasExplicitPtyId = Boolean(connectResult?.id || typeof result === 'string')
@@ -140,7 +121,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       } else {
         session.syncPanePtyLayoutBinding(null)
       }
-      session.startFreshColdRestoreAgentResume(coldRestoreStartup, {
+      sessionBag.startReplacementShell({
         forceBlankRestoredViewport: true
       })
       return false
@@ -153,7 +134,7 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
         session.syncPanePtyLayoutBinding(null)
       }
       // Why: a host can invalidate the PTY while the tab stays mounted; replace it in place, not with a stale overlay.
-      session.startFreshColdRestoreAgentResume(startup, {
+      sessionBag.startReplacementShell({
         forceBlankRestoredViewport: true
       })
       return false
@@ -172,44 +153,10 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
     const hasStructuralReplay = Boolean(
       connectResult?.snapshot || connectResult?.replay || connectResult?.coldRestore
     )
-    // Why: reattach drops startup commands; only real hibernation is authority to retire an empty adopted shell and resume its provider session.
-    const mainStarts = mainStartsPane(session)
-    if (
-      !hasStructuralReplay &&
-      connectResult?.isReattach &&
-      // Why: main already judged this terminal after its start; asking again would loop or kill a live mobile PTY.
-      !session.mainStartAttach &&
-      hasEmptyReattachRetireEvidence(
-        ptyId,
-        connectResult.agentResumeRefused
-          ? null
-          : mainStarts
-            ? session.buildColdRestoreAgentResumeStartup()
-            : coldRestoreStartup
-      )
-    ) {
-      session.transport.disconnect()
-      if (mainStarts) {
-        // Main retires the empty shell and resumes the agent in its place (startPane).
-        session.startFreshColdRestoreAgentResume(null)
-        return false
-      }
-      if (staleSessionId) {
-        session.clearExitedPanePtyLayoutBinding(staleSessionId)
-        session.deps.clearTabPtyId(session.deps.tabId, staleSessionId)
-      } else {
-        session.syncPanePtyLayoutBinding(null)
-      }
-      session.startFreshColdRestoreAgentResume(coldRestoreStartup, {
-        forceBlankRestoredViewport: true
-      })
-      return false
-    }
     session.setPanePtyFitBinding(ptyId)
     // Commit session identity before replay can admit queued spawn callbacks.
     session.activePanePtyBinding = ptyId
     session.activePanePtyBindingBoundAt = performance.now()
-    // Why discard: a cold restore can reach a bare shell that `--resume` is typed into next.
     session.discardAgentPreReadyDraft?.()
     session.reportPanePtyVisibility(ptyId, session.deps.isVisibleRef.current)
     session.registerSideEffectFactConsumerForPty(ptyId)
@@ -292,7 +239,6 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       prefetchedParkModelSnapshot,
       revealFollowsTerminalPark,
       shouldApplyStructuralPayload,
-      coldRestoreStartup: startup,
       reattachPayloadApplied: !shouldApplyStructuralPayload,
       skippedAltFrameCaptureCols: null
     }
@@ -321,8 +267,6 @@ export function bindHandleReattachResult(sessionBag: ConnectPanePtySession): voi
       session.warnParkRevealNoHostImage(ptyId, noHostImageReason)
     }
     session.scheduleReattachIdleAgentCursorReset()
-    mainPaneResume.acceptMainPaneResumeStart(sessionBag, ptyId)
-    mainPaneResume.showMainPaneResumeOutcome(sessionBag, ptyId)
 
     scheduleRuntimeGraphSync()
     return true

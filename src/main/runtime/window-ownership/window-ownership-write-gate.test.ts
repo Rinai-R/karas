@@ -350,7 +350,7 @@ describe('multi-window ownership write gates and writer attribution', () => {
     await invokeIpc('session:set', botEvent, initialSharedBotSession, SHARED_BOT_HOST)
 
     // 4. Non-owner bot window runs shutdown checkpoint staging with stale state.
-    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
+    const checkpoint = createRendererShutdownCheckpointService(store, undefined, {
       ownerOf: (ws) => owners.get(ws) ?? MAIN_WINDOW_KEY,
       updateWindowView: () => {},
       hasSecondaryClaims: () => true

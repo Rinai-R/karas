@@ -1,4 +1,4 @@
-// Route start/wake/restart effects through the one restored-pane starter so racing triggers share a terminal.
+// Route start/restart effects through the one restored-pane starter so racing triggers share a terminal.
 
 import type {
   LayoutEffects,
@@ -9,40 +9,14 @@ import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { RestoredPane, StartedPty } from './restored-pane-start'
 import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
-import {
-  clearPaneSleeping,
-  markPaneSleeping,
-  type PaneStartStatuses
-} from '../surface/pane-start-statuses'
+import { clearPaneSleeping, type PaneStartStatuses } from '../surface/pane-start-statuses'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
-
-/** Mark non-recordOnly slept panes as sleeping once sleep commits so layout streams publish sleeping and startPane wakes them. */
-export function sleepLayoutCommandRun(
-  command: WindowLayoutCommand,
-  paneStartStatuses: PaneStartStatuses
-): LayoutCommandRunOptions | undefined {
-  if (command.type !== 'sleep' || command.recordOnly) {
-    return undefined
-  }
-  const sleptPaneKeys = command.paneKeys ?? command.records.map((record) => record.paneKey)
-  return {
-    onEffects: () => {
-      for (const paneKey of sleptPaneKeys) {
-        markPaneSleeping(paneStartStatuses, paneKey)
-      }
-    }
-  }
-}
 
 /** Main's restored-pane starter: the pane's terminal, or null once main no longer holds it. */
 export type LayoutPaneStart = (pane: RestoredPane) => Promise<StartedPty | null>
 
-const STARTING_COMMANDS: ReadonlySet<LayoutCommand['type']> = new Set([
-  'startPane',
-  'wake',
-  'restartPane'
-])
+const STARTING_COMMANDS: ReadonlySet<LayoutCommand['type']> = new Set(['startPane', 'restartPane'])
 
 /** Whether main runs this command's effects; a create or split starts through its own path. */
 export function startsPanes(command: Pick<LayoutCommand, 'type'>): boolean {
@@ -143,7 +117,6 @@ export function withClosedTabPtyCleanup(
   }
 }
 
-/** Start written panes through the failure-reporting starter; retain wake records in pane-owned form so host crashes can resume again. */
 export function runLayoutPaneStarts(
   command: Pick<LayoutCommand, 'type' | 'workspace'> & { paneKey?: string },
   effects: LayoutEffects,

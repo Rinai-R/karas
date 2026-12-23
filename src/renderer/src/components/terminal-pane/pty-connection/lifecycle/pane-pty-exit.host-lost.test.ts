@@ -7,11 +7,11 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const storeState: {
   terminalLayoutsByTabId: Record<string, { ptyIdsByLeafId?: Record<string, string> }>
-  retireAgentStatusProcess: ReturnType<typeof vi.fn>
+  removeAgentStatus: ReturnType<typeof vi.fn>
   clearPaneForegroundAgent: ReturnType<typeof vi.fn>
 } = {
   terminalLayoutsByTabId: {},
-  retireAgentStatusProcess: vi.fn(),
+  removeAgentStatus: vi.fn(),
   clearPaneForegroundAgent: vi.fn()
 }
 
@@ -24,7 +24,6 @@ vi.mock('@/store/index', () => ({
 vi.mock('@/runtime/sync-runtime-graph/graph-sync-scheduler', () => ({
   scheduleRuntimeGraphSync: vi.fn()
 }))
-vi.mock('@/lib/agent-session/resume/sleeping-agent-pane-ownership', () => ({}))
 
 const PTY_1 = 'wt@@106739b0'
 const PTY_2 = 'wt@@206739b0'
@@ -35,7 +34,7 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
   }
   let currentPtyId: string | null = PTY_1
   const transport = stub({ getPtyId: () => currentPtyId })
-  const spawnColdRestoreAgentResume = vi.fn(() => Promise.resolve(PTY_2))
+  const startReplacementShell = vi.fn(() => Promise.resolve(PTY_2))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: members the exit and reveal paths read are set; the rest are no-op stubs.
   const session = stub({
     transport,
@@ -74,12 +73,12 @@ function createHiddenMountedSession(options?: { wsl?: boolean }) {
           }
         }
       : { status: 'resolved', runtime: { kind: 'local', hostPlatform: 'darwin' } },
-    spawnColdRestoreAgentResume
+    startReplacementShell
   }) as ConnectPanePtySession
   bindPanePtyExit(session)
   return {
     session,
-    spawnColdRestoreAgentResume,
+    startReplacementShell,
     setTransportPtyId: (id: string | null) => {
       currentPtyId = id
     }
@@ -102,11 +101,11 @@ describe('mounted hidden pane recovery after host_lost exit', () => {
     })
 
     expect(ctx.session.restartReplacementPtyId).toBe(PTY_1)
-    expect(ctx.spawnColdRestoreAgentResume).not.toHaveBeenCalled()
+    expect(ctx.startReplacementShell).not.toHaveBeenCalled()
 
     ctx.session.deps.isVisibleRef.current = true
     consumeRestartReplacement(ctx.session)
-    expect(ctx.spawnColdRestoreAgentResume).toHaveBeenCalledTimes(1)
+    expect(ctx.startReplacementShell).toHaveBeenCalledTimes(1)
 
     // A second immediate host_lost within cooldown must not spin a respawn loop.
     ctx.setTransportPtyId(PTY_2)

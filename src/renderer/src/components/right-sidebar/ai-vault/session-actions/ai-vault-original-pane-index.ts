@@ -12,7 +12,6 @@ import {
 
 type LiveEntry = NonNullable<NonNullable<ReturnType<AcceptedAgentStatuses['get']>>>
 type ConversationEntry = NonNullable<OriginalPaneState['agentConversationsByPaneKey'][string]>
-type SleepingEntry = NonNullable<OriginalPaneState['sleepingAgentSessionsByPaneKey'][string]>
 
 type ProviderIndex<T> = Map<string, T[]>
 type AgentIndex<T> = Map<string, T[]>
@@ -23,7 +22,6 @@ export type AiVaultOriginalPaneIndex = {
   liveWithoutProviderByAgent: AgentIndex<LiveEntry>
   conversationsByProvider: ProviderIndex<ConversationEntry>
   conversationsWithoutProviderByAgent: AgentIndex<ConversationEntry>
-  sleepingByProvider: ProviderIndex<SleepingEntry>
 }
 
 function providerKey(agent: string, sessionId: string): string {
@@ -45,7 +43,6 @@ export function buildAiVaultOriginalPaneIndex(state: OriginalPaneState): AiVault
   const liveWithoutProviderByAgent: AgentIndex<LiveEntry> = new Map()
   const conversationsByProvider: ProviderIndex<ConversationEntry> = new Map()
   const conversationsWithoutProviderByAgent: AgentIndex<ConversationEntry> = new Map()
-  const sleepingByProvider: ProviderIndex<SleepingEntry> = new Map()
 
   for (const entry of Array.from(state.agentStatusByPaneKey.values())) {
     if (!entry?.agentType) {
@@ -74,23 +71,13 @@ export function buildAiVaultOriginalPaneIndex(state: OriginalPaneState): AiVault
       appendToIndex(conversationsWithoutProviderByAgent, conversation.agent, conversation)
     }
   }
-  for (const record of Object.values(state.sleepingAgentSessionsByPaneKey)) {
-    if (record) {
-      appendToIndex(
-        sleepingByProvider,
-        providerKey(record.agent, record.providerSession.id),
-        record
-      )
-    }
-  }
 
   return {
     state,
     liveByProvider,
     liveWithoutProviderByAgent,
     conversationsByProvider,
-    conversationsWithoutProviderByAgent,
-    sleepingByProvider
+    conversationsWithoutProviderByAgent
   }
 }
 
@@ -159,17 +146,6 @@ export function findOriginalAiVaultSessionPaneInIndex(
     })
     if (target) {
       promptMatchedTargets.push(target)
-    }
-  }
-  for (const record of index.sleepingByProvider.get(key) ?? []) {
-    const target = resolveOriginalPaneTarget({
-      state: index.state,
-      paneKey: record.paneKey,
-      worktreeIdHint: record.worktreeId,
-      tabIdHint: record.tabId
-    })
-    if (target) {
-      return target
     }
   }
 

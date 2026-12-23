@@ -22,10 +22,7 @@ import { terminalLaunchFacts } from '../../../../../../shared/agent-session/life
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { remoteRestoreCapabilityParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
 import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
-import {
-  agentProviderSessionForHostEnsure,
-  restoreSourcePaneOptions
-} from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-ensure-provider-session'
+import { agentProviderSessionForHostEnsure } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-ensure-provider-session'
 import { createRemoteRuntimeDisconnectedInputGrace } from './input/remote-runtime-disconnected-input-grace'
 import {
   createRemoteRuntimeRecoveryInputHold,
@@ -53,7 +50,6 @@ import type {
 } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { TabActivationIntent } from '../../../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
-import { hostActivationResumeHintParams } from './attachment/host-activation-resume-hint'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
@@ -249,16 +245,6 @@ export function createRemoteRuntimePtyTransport(
 ): PtyTransport {
   const trustOptions = createAgentSessionTrustWorktreeOptions(opts.trustWorktreeId)
   const {
-    command,
-    startupCommandDelivery,
-    env,
-    envToDelete,
-    launchConfig,
-    resumeProviderSession,
-    resumeOrigin,
-    resumeSourcePaneKey,
-    launchToken,
-    launchAgent,
     terminalColorQueryReplies,
     terminalKittyKeyboardProtocol,
     agentPrompt,
@@ -659,7 +645,6 @@ export function createRemoteRuntimePtyTransport(
   // Why: tab/leaf ids are shared by paired viewers; the instance suffix keeps one viewer's refresh off peer records.
   const clientId = `desktop:${tabId ?? 'tab'}:${leafId ?? 'leaf'}:${createBrowserUuid()}`
   let replayLaunch: ((epoch: number) => Promise<RemoteAgentSessionLaunchResult | null>) | undefined
-  let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
   const terminalCreateMutationId = createBrowserUuid()
   // Replay one stable host operation after lost responses so reconnect cannot launch a second agent.
   const agentCreateOperation = createAgentSessionCreateOperation()
@@ -920,7 +905,6 @@ export function createRemoteRuntimePtyTransport(
     intent: TabActivationIntent,
     timeoutMs?: number
   ): Promise<RuntimeMobileSessionTabsResult> {
-    const hintParams = hostActivationResumeHintParams(intent, opts.resumeHintForUserOpen)
     return callRuntime<RuntimeMobileSessionTabsResult>(
       'session.tabs.activate',
       {
@@ -929,8 +913,7 @@ export function createRemoteRuntimePtyTransport(
         ...(leafId ? { leafId } : {}),
         notifyClients: false,
         navigation: 'caller',
-        intent,
-        ...hintParams
+        intent
       },
       timeoutMs
     )
@@ -3848,41 +3831,29 @@ export function createRemoteRuntimePtyTransport(
         }
       }
 
-      const commandToSend = options.command ?? command
-      const startupCommandDeliveryToSend = options.startupCommandDelivery ?? startupCommandDelivery
-      const envToSend = options.env ?? env
-      const envToDeleteToSend = options.envToDelete ?? envToDelete
-      const launchConfigToSend = options.launchConfig ?? launchConfig
-      const resumeProviderSessionToSend = options.resumeProviderSession ?? resumeProviderSession
-      const launchTokenToSend = options.launchToken ?? launchToken
-      const launchAgentToSend = options.launchAgent ?? launchAgent
+      const shellEnv = options.replacementShellEnv
+      const startup: IpcPtyTransportOptions = shellEnv ? { env: shellEnv } : opts
+      const {
+        command: commandToSend,
+        startupCommandDelivery: startupCommandDeliveryToSend,
+        env: envToSend,
+        envToDelete: envToDeleteToSend,
+        launchConfig: launchConfigToSend,
+        resumeProviderSession: resumeProviderSessionToSend,
+        launchToken: launchTokenToSend,
+        launchAgent: launchAgentToSend
+      } = startup
       const restoreSpawnIntent = resumeProviderSessionToSend ? options.resumeSpawnIntent : undefined
-      const wantsSavedOrigin = (options.resumeOrigin ?? resumeOrigin) === 'saved'
-      const probeSavedOrigin = wantsSavedOrigin && !savedOriginOptions
       // Why only for a restore: an extra await would reorder every plain create against destroy.
-      const resolvedRestoreCaps =
-        restoreSpawnIntent || probeSavedOrigin
-          ? await remoteRestoreCapabilityParams(
-              createEnvironmentId,
-              restoreSpawnIntent,
-              probeSavedOrigin
-            )
-          : null
-      if (probeSavedOrigin && resolvedRestoreCaps) {
-        savedOriginOptions = Promise.resolve(resolvedRestoreCaps.originOptions)
-      }
+      const resolvedRestoreCaps = restoreSpawnIntent
+        ? await remoteRestoreCapabilityParams(createEnvironmentId, restoreSpawnIntent)
+        : null
       if (restoreSpawnIntent && (destroyed || lifecycleEpoch !== connectLifecycleEpoch)) {
         return
       }
       const spawnIntentParams = resolvedRestoreCaps?.spawnIntentParams ?? {}
-      const originOptions = probeSavedOrigin
-        ? resolvedRestoreCaps!.originOptions
-        : wantsSavedOrigin
-          ? await savedOriginOptions!
-          : {}
-      const sectionTrustOptions = opts.trustWorktreeId
-        ? await trustOptions(createEnvironmentId)
-        : {}
+      const sectionTrustOptions =
+        !shellEnv && opts.trustWorktreeId ? await trustOptions(createEnvironmentId) : {}
       const legacyCreateParams = {
         ...sectionTrustOptions,
         worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
@@ -3897,7 +3868,6 @@ export function createRemoteRuntimePtyTransport(
         ...(resumeProviderSessionToSend !== undefined
           ? { resumeProviderSession: resumeProviderSessionToSend }
           : {}),
-        ...originOptions,
         ...(launchTokenToSend !== undefined ? { launchToken: launchTokenToSend } : {}),
         ...(launchAgentToSend !== undefined ? { launchAgent: launchAgentToSend } : {}),
         ...(REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE && opts.shellOverride
@@ -3913,7 +3883,8 @@ export function createRemoteRuntimePtyTransport(
         presentation: 'background' as const,
         ...(activate === true ? { activate: true } : {})
       }
-      const freshLaunch = !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
+      const freshLaunch =
+        !shellEnv && !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
       const promptStatus = freshLaunch
         ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(createEnvironmentId))
         : null
@@ -3992,10 +3963,6 @@ export function createRemoteRuntimePtyTransport(
               resumeProviderSessionToSend
             )
           : undefined
-        const sourcePaneOptions =
-          ensureProviderSession && originOptions.resumeOrigin && resumeSourcePaneKey
-            ? await restoreSourcePaneOptions(createEnvironmentId, resumeSourcePaneKey)
-            : {}
         const result = await createWithUnknownOutcomeRecovery(
           'agent-session',
           (timeoutMs) =>
@@ -4006,8 +3973,6 @@ export function createRemoteRuntimePtyTransport(
                   {
                     kind: 'explicit',
                     ...terminalOptions,
-                    ...originOptions,
-                    ...sourcePaneOptions,
                     worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
                     agent: launchAgentToSend!,
                     providerSession: ensureProviderSession,
@@ -4072,26 +4037,27 @@ export function createRemoteRuntimePtyTransport(
       const resumeHostAuthorityCapability = resumeProviderSessionToSend
         ? agentResumeHostAuthorityCapability(launchAgentToSend)
         : undefined
-      const created = replayLaunch
-        ? await replayLaunch(connectLifecycleEpoch)
-        : launchAgentToSend
-          ? agentSessionRequiresHostAuthorityReplay
-            ? await hostAuthorityCreate()
-            : await runRemoteAgentSessionLaunch<RemoteAgentSessionLaunchResult | null>({
-                environmentId: createEnvironmentId,
-                hostAuthority: () => {
-                  replayLaunch = hostAuthorityCreate
-                  return hostAuthorityCreate()
-                },
-                ...(resumeHostAuthorityCapability
-                  ? { hostAuthorityCapability: resumeHostAuthorityCapability }
-                  : {}),
-                legacy: () => {
-                  replayLaunch = legacyCreate
-                  return legacyCreate()
-                }
-              })
-          : await (replayLaunch = legacyCreate)()
+      const created =
+        !shellEnv && replayLaunch
+          ? await replayLaunch(connectLifecycleEpoch)
+          : launchAgentToSend
+            ? agentSessionRequiresHostAuthorityReplay
+              ? await hostAuthorityCreate()
+              : await runRemoteAgentSessionLaunch<RemoteAgentSessionLaunchResult | null>({
+                  environmentId: createEnvironmentId,
+                  hostAuthority: () => {
+                    replayLaunch = hostAuthorityCreate
+                    return hostAuthorityCreate()
+                  },
+                  ...(resumeHostAuthorityCapability
+                    ? { hostAuthorityCapability: resumeHostAuthorityCapability }
+                    : {}),
+                  legacy: () => {
+                    replayLaunch = legacyCreate
+                    return legacyCreate()
+                  }
+                })
+            : await (replayLaunch = legacyCreate)()
       if (!created) {
         if (!destroyed && lifecycleEpoch === connectLifecycleEpoch) {
           connecting = false

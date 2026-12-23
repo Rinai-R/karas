@@ -14,8 +14,6 @@ export type AgentExitEvidence = {
   paneKeys: Set<string>
   agent?: string
   process?: AgentProcessIdentity
-  /** No user ended the agent (a signal, or a process simply gone), so its saved resume stays. */
-  resumeKept?: true
 }
 
 export type PersistedAgentExitEvidence = {
@@ -23,10 +21,9 @@ export type PersistedAgentExitEvidence = {
   paneKeys: string[]
   agent?: string
   process?: AgentProcessIdentity
-  resumeKept?: true
 }
 
-type EndedAgent = { agent?: string; process?: AgentProcessIdentity; resumeKept?: true }
+type EndedAgent = Pick<AgentExitEvidence, 'agent' | 'process'>
 
 /** The row's owner marked ended, keeping whatever process identity hooks proved. */
 export function endedPresenceOf(
@@ -45,8 +42,7 @@ export function recordAgentExit(
     at,
     paneKeys: new Set(paneKeys),
     ...(ended?.agent ? { agent: ended.agent } : {}),
-    ...(ended?.process ? { process: ended.process } : {}),
-    ...(ended?.resumeKept ? { resumeKept: true as const } : {})
+    ...(ended?.process ? { process: ended.process } : {})
   }
   for (const key of exit.paneKeys) {
     forgetAgentExit(exits, key)
@@ -121,8 +117,7 @@ export function serializeAgentExits(
     at: exit.at,
     paneKeys: [...exit.paneKeys],
     ...(exit.agent ? { agent: exit.agent } : {}),
-    ...(exit.process ? { process: exit.process } : {}),
-    ...(exit.resumeKept ? { resumeKept: true as const } : {})
+    ...(exit.process ? { process: exit.process } : {})
   }))
 }
 
@@ -155,8 +150,7 @@ export function readPersistedAgentExits(
         at,
         paneKeys: paneKeys.map(String),
         ...(agent ? { agent } : {}),
-        ...(process ? { process } : {}),
-        ...('resumeKept' in entry && entry.resumeKept === true ? { resumeKept: true as const } : {})
+        ...(process ? { process } : {})
       }
     ]
   })

@@ -535,28 +535,6 @@
   cursor: grabbing;
 }
 
-.session-restored-banner {
-  position: absolute;
-  top: 0;
-  left: 8px;
-  z-index: 5;
-  height: var(--karas-pane-title-height);
-  /* Why: block + line-height (not flex) so the single line can ellipsize like
-     .pane-title-text — an overflowing banner would wrap onto the terminal grid. */
-  display: block;
-  line-height: var(--karas-pane-title-height);
-  max-width: calc(100% - 16px);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--karas-pane-title-fg);
-  background: transparent;
-  user-select: none;
-  pointer-events: none;
-}
-
 .pane-title-text {
   align-self: stretch;
   display: block;

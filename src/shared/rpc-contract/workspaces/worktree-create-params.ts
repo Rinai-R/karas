@@ -5,7 +5,7 @@ import { WorkspaceLinkedItemSchema } from '../../workspace-attachments/workspace
 import { TaskSourceContextSchema } from '../../work-items/task-source-context-schema'
 import { workspaceSourceSchema } from '../../telemetry/schemas/telemetry-property-schemas'
 import { RUNTIME_NAVIGATION_TARGETS } from '../../remote-runtime/session-graph/runtime-navigation'
-import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
+import { agentLaunchConfigSchema } from '../../agent-launch/startup/agent-launch-config'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
@@ -155,7 +155,7 @@ export const WorktreeCreate = lazyZodSchema(() =>
       // Desktop can prequote startup commands; clients unable to quote for the host send startupAgent.
       startupCommand: OptionalString,
       startupEnv: z.record(z.string(), z.string()).optional(),
-      startupLaunchConfig: sleepingAgentLaunchConfigSchema,
+      startupLaunchConfig: agentLaunchConfigSchema,
       startupCommandDelivery: z.enum(['fast', 'shell-ready']).optional(),
       // Quote agent launches on the execution host because SSH shells can differ from the client’s.
       startupAgent: OptionalTuiAgent,

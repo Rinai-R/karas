@@ -16,7 +16,6 @@ vi.mock('@/store', async () => {
 vi.mock('@/runtime/sync-runtime-graph/graph-sync-scheduler', () => ({
   scheduleRuntimeGraphSync: vi.fn()
 }))
-vi.mock('@/lib/agent-session/resume/sleeping-agent-pane-ownership', () => ({}))
 
 const PTY = 'pty-1'
 

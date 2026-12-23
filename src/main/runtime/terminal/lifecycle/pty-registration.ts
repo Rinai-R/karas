@@ -5,7 +5,7 @@ import {
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import { OrcaRuntimeWithDaemonLaunchNote } from './daemon-launch-note'
@@ -48,7 +48,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
       agentLaunchAuthority?: {
         launchToken: string
         launchAgent: TuiAgent
-        launchConfig?: SleepingAgentLaunchConfig
+        launchConfig?: AgentLaunchConfig
       }
       /** The agent a fresh spawn's launch command starts, whose submits wait for its composer. */
       launchedAgent?: TuiAgent

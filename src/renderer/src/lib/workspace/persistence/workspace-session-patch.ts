@@ -21,7 +21,6 @@ import {
 } from './workspace-session-unified-tabs'
 import { buildLastVisitedAtByWorktreeId } from './workspace-session-focus-recency'
 import { assignSelectedEditorSessionFields } from './workspace-session-editor-filters'
-import { buildSleepingAgentSessionData } from './workspace-session-sleeping-agents'
 
 type SessionRelevantField = keyof WorkspaceSessionSnapshot
 
@@ -223,11 +222,6 @@ export function buildWorkspaceSessionPatch(
       Object.keys(snapshot.defaultTerminalTabsAppliedByWorktreeId).length > 0
         ? snapshot.defaultTerminalTabsAppliedByWorktreeId
         : undefined
-  }
-  if (changed.has('sleepingAgentSessionsByPaneKey')) {
-    // Why `{}`: the host split drops undefined, so clearing the last record never reached disk.
-    patch.sleepingAgentSessionsByPaneKey =
-      buildSleepingAgentSessionData(snapshot).sleepingAgentSessionsByPaneKey ?? {}
   }
 
   return patch

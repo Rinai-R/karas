@@ -96,10 +96,6 @@ function collectWorkspaceSessionKeysFromHostSession(session: WorkspaceSessionSta
       addWorkspaceSessionKeyForOwnerMap(ids, page.worktreeId)
     }
   }
-  for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
-    // Sleeping agent records can prove a restored runtime workspace before its catalog answers.
-    addWorkspaceSessionKeyForOwnerMap(ids, record.worktreeId)
-  }
   return [...ids]
 }
 

@@ -3,8 +3,6 @@ import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-
 import type { AppState } from '../../../types'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { chatTabsShowingConversation } from '@/components/native-chat/session/status/structured-agent-session-tabs'
-import { forgetAgentHibernationTabOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
-import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 import { forgetAgentPaneAuthorityAliasesByTabIds } from '../../agent-status/pane-authority/agent-pane-authority'
 import { forgetDetachedHeadAutoDerivedDisplayName } from '../metadata/detached-head-display-name'
@@ -94,9 +92,7 @@ export function collectSurfacePurgeDoomedIds(
   for (const tab of surfaces.tabs) {
     doomedTabIds.add(tab.id)
     addDoomedTabPtyIds(tab.id, tab.ptyId)
-    forgetAgentHibernationTabOutput(tab.id)
   }
-  forgetForegroundTerminalTabs(doomedTabIds)
   forgetAgentStartupDeliveriesForTabs(doomedTabIds)
   // Authority aliases outlive store maps; purged tabs must not leave permanent routes to missing panes.
   forgetAgentPaneAuthorityAliasesByTabIds(doomedTabIds)

@@ -10,7 +10,7 @@ import {
 import {
   isResumableTuiAgent,
   type AgentProviderSessionMetadata,
-  type SleepingAgentLaunchConfig
+  type AgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
 import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
 import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
@@ -19,7 +19,7 @@ import {
   resolveTuiAgentLaunchEnv,
   type AgentLaunchProfileSettings
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
-import { buildAgentResumeStartupPlan } from '../../agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '../../agent-launch/startup/manual-agent-resume'
 import {
   resolveStartupShell,
   tokenizeStartupCommand,
@@ -49,7 +49,7 @@ export type AiVaultResumeStartup = {
   cwd?: string
   env?: Record<string, string>
   envToDelete?: string[]
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   providerSession?: AgentProviderSessionMetadata
 }
 
@@ -218,7 +218,7 @@ export function buildAiVaultLocalResumeStartup(
   }
 }
 
-/** Return null without fork support: plain resume would create a second writer on the chat's conversation. Omit providerSession because the copy owns a new ID and cold restore must not resume the source. */
+/** Return null without fork support: plain resume would create a second writer on the chat's conversation. Omit providerSession because the copy owns a new ID. */
 export function buildAiVaultForkStartup(
   args: AiVaultResumeStartupArgs
 ): AiVaultResumeStartup | null {

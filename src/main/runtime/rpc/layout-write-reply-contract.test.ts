@@ -194,21 +194,6 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     workspace: WS,
     renames: [{ fileId: '/workspace/a.ts', newFileId: '/workspace/b.ts' }]
   },
-  sleep: {
-    type: 'sleep',
-    workspace: WS,
-    tabId: TAB_ID,
-    paneKeys: [`${TAB_ID}:${LEAF_A}`],
-    records: [],
-    recordOnly: true
-  },
-  wake: {
-    type: 'wake',
-    workspace: WS,
-    tabId: TAB_ID,
-    paneKeys: [`${TAB_ID}:${LEAF_A}`],
-    recordOnly: true
-  },
   startPane: { type: 'startPane', workspace: WS, tabId: TAB_ID, paneKey: `${TAB_ID}:${LEAF_A}` },
   restartPane: {
     type: 'restartPane',

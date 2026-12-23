@@ -33,7 +33,6 @@ export function makeState(args: {
   agent?: AiVaultSessionTitle['agent']
   aiVaultTitle?: TerminalTab['aiVaultTitle']
   executionHostId: 'local' | 'ssh:dev-box' | 'runtime:server-1'
-  sleeping?: boolean
   path: string
   worktreeId: string
 }) {
@@ -61,26 +60,10 @@ export function makeState(args: {
     ...useAppStore.getInitialState(),
     activeWorktreeId: args.worktreeId,
     activeWorkspaceExecutionHostId: args.executionHostId,
-    agentStatusByPaneKey: acceptedAgentStatuses(
-      args.sleeping ? [] : [['tab-1:00000000-0000-4000-8000-000000000001', statusEntry]]
-    ),
+    agentStatusByPaneKey: acceptedAgentStatuses([
+      ['tab-1:00000000-0000-4000-8000-000000000001', statusEntry]
+    ]),
 
-    sleepingAgentSessionsByPaneKey: args.sleeping
-      ? {
-          'tab-1:00000000-0000-4000-8000-000000000001': {
-            paneKey: 'tab-1:00000000-0000-4000-8000-000000000001',
-            tabId: 'tab-1',
-            worktreeId: args.worktreeId,
-            agent,
-            providerSession,
-            prompt: '',
-            state: 'done',
-            capturedAt: 1,
-            updatedAt: 1,
-            origin: 'worktree-sleep'
-          }
-        }
-      : {},
     tabsByWorktree: { [args.worktreeId]: [tab] },
     terminalLayoutsByTabId: {
       'tab-1': {
@@ -173,13 +156,6 @@ export function makeState(args: {
           }))
         }
       }
-      for (const listener of listeners) {
-        listener(state, previous)
-      }
-    },
-    removeSleepingRecord: () => {
-      const previous = state
-      state = { ...state, sleepingAgentSessionsByPaneKey: {} }
       for (const listener of listeners) {
         listener(state, previous)
       }

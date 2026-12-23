@@ -168,7 +168,7 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
       owns = host.captureMainOwnership()
     }
     if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
-      host.retainOrInvalidateLeafHandle(leafKey, nextLeaf, existing.ptyId, ptyId, ptyGeneration)
+      host.retainOrInvalidateLeafHandle(leafKey, existing.ptyId, ptyId, ptyGeneration)
     }
   }
 
@@ -195,20 +195,18 @@ export function applyIncrementalWindowGraphInstall(host: IncrementalWindowGraphH
       if (host.provisionalRetainedLeafKeys.size > 0) {
         host.provisionalRetainedLeafKeys.delete(oldLeafKey)
       }
-      host.reconcileRemovedLeaf(oldLeafKey, oldLeaf, nextPtyIds, upsertedRecords, removedLeafKeySet)
+      host.reconcileRemovedLeaf(oldLeafKey, oldLeaf, nextPtyIds)
     }
   }
 
   const leavesChanged = host.patchLeaves(
     upsertedRecords,
     actuallyRemovedKeys,
-    host.leafRecordReuse.takeProcesslessChanges(),
     graphDelta.leavesOrderChanged ? graphDelta.getCanonicalLeaves : undefined,
     graphDelta.singleWorkspaceLeafScope
   )
   const leavesAfter = host.getLeaves()
   host.leafRecordReuse.settle(upsertedRecords, leavesAfter)
-  host.pruneSleptLeafHandles()
   let leavesByPtyId: ReadonlyMap<string, readonly RuntimeLeafRecord[]> = host.leavesByPtyId
   if (leavesChanged) {
     if (host.dirtyPtyIds === null) {

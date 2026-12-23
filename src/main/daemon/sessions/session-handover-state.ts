@@ -34,6 +34,7 @@ export type OutputPlaneHandoverState = {
 }
 
 export type HandoverRustPtyRecord = {
+  program?: string
   ptyId: number
   pid: number
   ptsName?: string

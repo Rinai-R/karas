@@ -3,9 +3,7 @@ import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protoco
 import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
 import { shouldRetainDisposedPaneSpawn } from './spawn/disposed-spawn-retention'
-import { findColdRestoreResumeSource } from './startup/cold-restore-resume-startup'
 import { mainStartsPane } from './spawn/main-starts-pane'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import type { IpcPtyTransportOptions } from '../pty-transport/pty-transport-types'
@@ -36,12 +34,7 @@ function startupPlansPostBindWork(startup: ConnectPanePtySession['paneStartup'])
 }
 
 function paneHasKnownStartupWork(session: ConnectPanePtySession): boolean {
-  const state = useAppStore.getState()
-  return Boolean(
-    startupPlansPostBindWork(session.paneStartup) ||
-    session.getSleepingRecordForPane(state) ||
-    findColdRestoreResumeSource(session, state)
-  )
+  return startupPlansPostBindWork(session.paneStartup)
 }
 
 /** Hold pre-bind keys only for plain/deferred shells. Flushing ahead of startup work could run a prompt
@@ -101,32 +94,12 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
     : session.shellOverride
   return {
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
-    // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
-    ...(isWebTerminalSurfaceTabId(session.deps.tabId)
-      ? {
-          resumeHintForUserOpen: () => {
-            const state = useAppStore.getState()
-            return mirroredPaneResumeHint(
-              session.getSleepingRecordForPane(state),
-              {
-                paneKey: session.cacheKey,
-                tabId: session.deps.tabId,
-                worktreeId: session.deps.worktreeId,
-                connectionId: session.worktreeConnectionId,
-                executionHostId: session.executionHostId
-              },
-              state.paneForegroundAgentByPaneKey
-            )
-          }
-        }
-      : {}),
     terminalKittyKeyboardProtocol:
       session.pane.terminal.options.vtExtensions?.kittyKeyboard === true,
     cwd: session.deps.cwd,
     ...(holdsInput
       ? {
           bufferInputUntilConnect: true,
-          // Why: a resume source can land between mount and bind; keys must not flush ahead of it.
           releasePreconnectInput: () => holdsInputUntilConnect(session)
         }
       : {}),
@@ -135,11 +108,11 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       ? {
           keepTypeAheadForNewTerminal: (phase: 'connect' | 'bind') =>
             !paneMayShowOldTerminal(session, phase === 'bind'),
-          // The server marked this pane slept/resuming: the terminal its wake binds is its own, not a replacement.
+          // A sleeping pane keeps its terminal binding through wake.
           keepTypeAheadThroughWake: () => {
             const status =
               useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status
-            return status === 'sleeping' || status === 'resuming'
+            return status === 'sleeping'
           }
         }
       : {}),
@@ -177,12 +150,6 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       : {}),
     ...(session.paneStartup?.resumeProviderSession
       ? { resumeProviderSession: session.paneStartup.resumeProviderSession }
-      : {}),
-    ...(session.paneStartup?.resumeOrigin
-      ? { resumeOrigin: session.paneStartup.resumeOrigin }
-      : {}),
-    ...(session.paneStartup?.resumeSource?.record?.paneKey
-      ? { resumeSourcePaneKey: session.paneStartup.resumeSource.record.paneKey }
       : {}),
     ...((session.paneStartup?.initialAgentStatus?.prompt ?? session.paneStartup?.draftPrompt)
       ? {

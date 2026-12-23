@@ -15,13 +15,8 @@ import type {
 } from '../../terminal/query/terminal-identity-read-context'
 
 export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends OrcaRuntimeWithPersonSessionTabWrites {
-  abstract retrySleptMailboxWakes(): void
   /** Whether a shell, not the pane's agent, is in front; see OrchestrationMailboxDeliveryTarget. */
   protected abstract mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null
-  protected abstract requestSleptMailboxWake(
-    mailbox: string,
-    reservedTypes?: ReadonlySet<string>
-  ): void
   abstract getAgentStatusTerminalHandleForPaneKey(paneKey: string): string | undefined
   abstract getAgentStatusOrchestrationContextForPaneKey(
     paneKey: string

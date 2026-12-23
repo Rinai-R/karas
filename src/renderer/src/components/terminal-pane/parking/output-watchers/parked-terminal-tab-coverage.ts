@@ -4,7 +4,6 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 import { terminalProviderAllowsParking } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
@@ -88,8 +87,7 @@ function goneSessionsKeepTabMounted(
   const state = useAppStore.getState()
   return (
     goneCount < facts.panes.length ||
-    launchAgentTabIds(state.tabsByWorktree[worktreeId]).has(tab.id) ||
-    sleepingAgentRecordIndex.hasTabPrefix(state.sleepingAgentSessionsByPaneKey, tab.id)
+    launchAgentTabIds(state.tabsByWorktree[worktreeId]).has(tab.id)
   )
 }
 

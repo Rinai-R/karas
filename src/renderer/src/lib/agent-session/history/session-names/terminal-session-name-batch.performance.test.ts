@@ -65,7 +65,6 @@ function seedNamedClaudeTabs(count: number): void {
     tabsByWorktree: { [WT]: tabs },
     terminalLayoutsByTabId: layouts,
     agentStatusByPaneKey: acceptedAgentStatuses(statuses),
-    sleepingAgentSessionsByPaneKey: {},
     agentConversationsByPaneKey: {},
     getKnownWorktreeById: (id: string) =>
       id === WT ? makeWorktree({ id, repoId: 'repo-1', path: '/repo' }) : undefined

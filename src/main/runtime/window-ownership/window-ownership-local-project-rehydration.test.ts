@@ -439,7 +439,7 @@ describe('local project window move-in and move-back parked state preservation',
       emptyProjectView
     )
 
-    const checkpoint = createRendererShutdownCheckpointService(store, () => [], undefined, {
+    const checkpoint = createRendererShutdownCheckpointService(store, undefined, {
       ownerOf: (ws) => ownership.ownerOf(ws),
       shareOf: (windowKey, ws) => ownership.shareOf(windowKey, ws),
       updateWindowView: (key, update) => ownership.updateWindowView(key, update),

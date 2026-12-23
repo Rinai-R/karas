@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import { setForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useTerminalProviderSnapshotCapability } from '../provider-snapshots/use-terminal-provider-snapshot-capability'
 import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '../workspace-mounting/split-group-mount'
@@ -23,7 +22,6 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     activeView,
     activeWorktreeBrowserTabs,
     activeWorktreeId,
-    activityTerminalPortals,
     ensureWorktreeRootGroup,
     groupsByWorktree,
     hydrationSucceeded,
@@ -33,22 +31,6 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     tabsByWorktree,
     workspaceSessionReady
   } = controller
-  const foregroundTerminalTabIds = useMemo(() => {
-    const ids = new Set<string>()
-    if (activeView === 'terminal' && activeTabType === 'terminal' && activeTabId) {
-      ids.add(activeTabId)
-    }
-    for (const portal of activityTerminalPortals) {
-      ids.add(portal.tabId)
-    }
-    return Array.from(ids)
-  }, [activeTabId, activeTabType, activeView, activityTerminalPortals])
-
-  useEffect(() => {
-    setForegroundTerminalTabIds(foregroundTerminalTabIds)
-    return () => setForegroundTerminalTabIds([])
-  }, [foregroundTerminalTabIds])
-
   const tabs = useMemo(
     () =>
       renderedActiveWorktreeId !== null && Object.hasOwn(tabsByWorktree, renderedActiveWorktreeId)
@@ -126,7 +108,6 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   )
 
   return {
-    foregroundTerminalTabIds,
     tabs,
     titlebarTabsTarget,
     worktreeFiles,

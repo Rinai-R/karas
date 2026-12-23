@@ -60,8 +60,7 @@ export type MainTerminalSurfaces = {
   leaves: RuntimeSyncedLeaf[]
   /** Every workspace main answers for, a workspace with no terminal tab included. */
   worktreeIds: ReadonlySet<string>
-  /** By `tabId::leafId`: the pane's binding as published (bindingOf), its sleeping record, and
-   *  the incarnation its binding was stamped with, when it was. */
+  /** Published terminal binding and optional incarnation, keyed by `tabId::leafId`. */
   paneFacts: ReadonlyMap<string, MainPaneFacts>
 }
 

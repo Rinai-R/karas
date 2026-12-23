@@ -43,7 +43,6 @@ type OrphanTerminalCleanupState = Pick<
   | 'pendingStartupByTabId'
   | 'pendingInitialCwdByTabId'
   | 'pendingIssueCommandSplitByTabId'
-  | 'automaticAgentResumeClaimsByTabId'
   | 'nativeChatLaunchPromptByTabId'
   | 'nativeChatLaunchDraftByTabId'
   | 'tabBarOrderByWorktree'
@@ -85,7 +84,6 @@ type OrphanTerminalCompanionCleanup = Pick<
   | 'canExpandPaneByTabId'
   | 'pendingInitialCwdByTabId'
   | 'pendingIssueCommandSplitByTabId'
-  | 'automaticAgentResumeClaimsByTabId'
   | 'nativeChatLaunchPromptByTabId'
   | 'nativeChatLaunchDraftByTabId'
   | 'tabBarOrderByWorktree'
@@ -114,7 +112,6 @@ export function buildOrphanTerminalCompanionCleanupPatch(
       canExpandPaneByTabId: state.canExpandPaneByTabId,
       pendingInitialCwdByTabId: state.pendingInitialCwdByTabId,
       pendingIssueCommandSplitByTabId: state.pendingIssueCommandSplitByTabId,
-      automaticAgentResumeClaimsByTabId: state.automaticAgentResumeClaimsByTabId,
       nativeChatLaunchPromptByTabId: state.nativeChatLaunchPromptByTabId,
       nativeChatLaunchDraftByTabId: state.nativeChatLaunchDraftByTabId,
       tabBarOrderByWorktree: state.tabBarOrderByWorktree,
@@ -131,9 +128,6 @@ export function buildOrphanTerminalCompanionCleanupPatch(
   const nextCanExpandPaneByTabId = { ...state.canExpandPaneByTabId }
   const nextPendingInitialCwdByTabId = { ...state.pendingInitialCwdByTabId }
   const nextPendingIssueCommandSplitByTabId = { ...state.pendingIssueCommandSplitByTabId }
-  const nextAutomaticAgentResumeClaimsByTabId = {
-    ...state.automaticAgentResumeClaimsByTabId
-  }
   const nextNativeChatLaunchPromptByTabId = { ...state.nativeChatLaunchPromptByTabId }
   const nextNativeChatLaunchDraftByTabId = { ...state.nativeChatLaunchDraftByTabId }
   const nextTabBarOrderByWorktree = {
@@ -150,7 +144,6 @@ export function buildOrphanTerminalCompanionCleanupPatch(
     delete nextCanExpandPaneByTabId[orphanTabId]
     delete nextPendingInitialCwdByTabId[orphanTabId]
     delete nextPendingIssueCommandSplitByTabId[orphanTabId]
-    delete nextAutomaticAgentResumeClaimsByTabId[orphanTabId]
     delete nextNativeChatLaunchPromptByTabId[orphanTabId]
     delete nextNativeChatLaunchDraftByTabId[orphanTabId]
     for (const key of Object.keys(nextCacheTimerByKey)) {
@@ -165,7 +158,6 @@ export function buildOrphanTerminalCompanionCleanupPatch(
     canExpandPaneByTabId: nextCanExpandPaneByTabId,
     pendingInitialCwdByTabId: nextPendingInitialCwdByTabId,
     pendingIssueCommandSplitByTabId: nextPendingIssueCommandSplitByTabId,
-    automaticAgentResumeClaimsByTabId: nextAutomaticAgentResumeClaimsByTabId,
     nativeChatLaunchPromptByTabId: nextNativeChatLaunchPromptByTabId,
     nativeChatLaunchDraftByTabId: nextNativeChatLaunchDraftByTabId,
     tabBarOrderByWorktree: nextTabBarOrderByWorktree,

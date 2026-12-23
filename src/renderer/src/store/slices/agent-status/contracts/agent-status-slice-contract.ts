@@ -16,8 +16,7 @@ import type {
   AgentStatusTiming,
   DropAgentStatusByTabPrefixOptions,
   DropAgentStatusByWorktreeOptions,
-  DropAgentStatusOptions,
-  AllAgentSessionCaptureMode
+  DropAgentStatusOptions
 } from './agent-status-contract'
 import type {
   AgentStatusEntry,
@@ -27,8 +26,7 @@ import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agen
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent,
-  SleepingAgentLaunchConfig,
-  SleepingAgentSessionRecord
+  AgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentPaneConversationIdentity } from '../conversation/agent-pane-conversation'
 import type { AgentStatusStateUpdate } from '../status-ownership/agent-status-runtime'
@@ -59,9 +57,6 @@ export type AgentStatusSlice = {
   /** Arm the shared freshness timer after an external mirror writes live rows. */
   scheduleAgentStatusFreshness: () => void
 
-  /** Durable agent sessions captured on sleep (not live rows); power the one-click CLI resume on wake. */
-  sleepingAgentSessionsByPaneKey: Record<string, SleepingAgentSessionRecord>
-
   /** Ephemeral launch snapshots keyed by pane; hook payloads lack Orca launch settings, so the renderer supplies them from startup. */
   agentLaunchConfigByPaneKey: Record<string, AgentLaunchConfigRegistryEntry>
 
@@ -71,10 +66,7 @@ export type AgentStatusSlice = {
   /** Exact pane authorities retired while sibling panes in the tab stay live. */
   recentlyRetiredAgentStatusPaneKeys: Record<string, true | string>
 
-  retireAgentPaneAuthority: (
-    paneKey: string,
-    options?: { preserveSleepingAgentSession?: boolean }
-  ) => void
+  retireAgentPaneAuthority: (paneKey: string) => void
   /** Lift a pane's retirement fence once a live PTY re-attaches to it. Closed tabs stay retired. */
   restoreAgentPaneAuthority: (paneKey: string) => void
   transferAgentPaneAuthority: (args: {
@@ -114,12 +106,10 @@ export type AgentStatusSlice = {
 
   registerAgentLaunchConfig: (
     paneKey: string,
-    launchConfig: SleepingAgentLaunchConfig,
+    launchConfig: AgentLaunchConfig,
     metadata?: AgentLaunchConfigRegistrationMetadata
   ) => void
-  getAgentLaunchConfigForStatusEntry: (
-    entry: AgentStatusEntry
-  ) => SleepingAgentLaunchConfig | undefined
+  getAgentLaunchConfigForStatusEntry: (entry: AgentStatusEntry) => AgentLaunchConfig | undefined
   clearAgentLaunchConfig: (paneKey: string) => void
 
   setRuntimeAgentOrchestrationByPaneKey: (
@@ -132,12 +122,9 @@ export type AgentStatusSlice = {
 
   removeAgentStatus: (paneKey: string) => void
 
-  /** End process occupancy while a source-approved sleeping pane still owns its Done. */
-  retireAgentStatusProcess: (paneKey: string, ptyId?: string) => void
-
   removeAgentStatusByTabPrefix: (tabIdPrefix: string) => void
 
-  /** Remove stale live rows while preserving pane launch and resume identity. */
+  /** Remove stale live rows while preserving pane launch identity. */
   clearTransientAgentStatuses: (connectionId: string, clearedAt: number) => void
 
   /** Dismiss a live row or remove a dead pane. */
@@ -149,22 +136,6 @@ export type AgentStatusSlice = {
     opts?: DropAgentStatusByTabPrefixOptions
   ) => void
 
-  /** Remove the live status of one auto-hibernated pane, preserving sibling rows. */
-  dropHibernatedAgentStatusPane: (worktreeId: string, paneKey: string) => void
-
   /** Sweep terminal status by tab and workspace attribution, including agents whose tabs have not hydrated. */
   dropAgentStatusByWorktree: (worktreeId: string, opts?: DropAgentStatusByWorktreeOptions) => void
-
-  captureSleepingAgentSessionsByWorktree: (worktreeId: string, paneKeys?: string[]) => void
-  /** Capture resumable agent sessions across every worktree for crash recovery or quit; mode sets live/quit precedence. */
-  captureAllSleepingAgentSessions: (mode: AllAgentSessionCaptureMode) => void
-  clearSleepingAgentSession: (paneKey: string) => void
-  /** Keeps a pane resume handle; replaces only the exact captured record, preserving newer work. */
-  rememberSleepingAgentSession: (
-    record: SleepingAgentSessionRecord,
-    replaces?: SleepingAgentSessionRecord
-  ) => void
-  clearSleepingAgentSessionsByPaneKey: (paneKeys: readonly string[]) => void
-  clearSleepingAgentSessionsByWorktree: (worktreeId: string) => void
-  pruneSleepingAgentSessions: (validWorktreeIds: Set<string>) => void
 }

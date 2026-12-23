@@ -21,6 +21,9 @@ import {
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
 import { getAgentForegroundContextPaths } from '../foreground/context-paths'
 import { getSpawnedShellName } from './local-pty-launch-context'
+import type { ProgramSession } from '../../daemon/program-resume/session'
+import { RESUME_FAILURE } from '../../daemon/program-resume/launch'
+import { confirmLocalPtyShellForeground } from './local-pty-foreground-inspection'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import { windowsAttemptStartupCommand } from '../shell-launch/windows/shell-fallback-chain'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
@@ -57,6 +60,8 @@ import type { PtySpawnResult } from '../pty/spawn-result'
 export function activateLocalPtySession(args: {
   id: string
   incarnationId: string
+  program?: ProgramSession
+  resumeFailed?: boolean
   spawn: PtySpawnOptions
   getOptions: () => LocalPtyProviderOptions
   plan: LocalPtyLaunchPlan
@@ -154,7 +159,19 @@ export function activateLocalPtySession(args: {
   const observeGuestRoot = spawnedWslDistro
     ? createWslGuestRootObserver((root) => ptyWslGuestRootById.set(id, root))
     : undefined
-  const onDataDisposable = proc.onData((rawData) => {
+  const program = args.program
+  if (args.resumeFailed) {
+    readiness.acceptData(`${RESUME_FAILURE}\r\n`)
+  }
+  program?.observeShell(() => confirmLocalPtyShellForeground(id))
+  if (program) {
+    disposables.push({ dispose: () => program.finish(ptyTerminationMode.has(id)) })
+  }
+  const onDataDisposable = proc.onData((chunk) => {
+    const rawData = program?.feed(chunk) ?? chunk
+    if (!rawData) {
+      return
+    }
     initialOutput?.observe(rawData)
     observeGuestRoot?.(rawData)
     readiness.acceptData(rawData)
@@ -177,6 +194,7 @@ export function activateLocalPtySession(args: {
       hostReportsChildExitStatus: ptyReportsChildExitStatus.get(id)
     })
     const wasTerminationRequested = ptyTerminationMode.has(id)
+    program?.finish(wasTerminationRequested || (exitCode >= 0 && !signal))
     ptyPhysicalExits.get(id)?.markExited()
     // Why: neutralize proc.kill before destroy — node-pty SIGHUPs on socket 'close', which can race here and signal a reaped/recycled pid.
     if (process.platform !== 'win32') {

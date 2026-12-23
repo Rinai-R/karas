@@ -104,17 +104,7 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         refuseClosedPaneSpawn(deps.store, ctx.args.tabId, ctx.args.leafId)
       },
       sessionId: ctx.effectiveSessionId,
-      savedResumePaneKey: ctx.stablePaneKey,
-      launchConfig: ctx.effectiveLaunchConfig,
       launchSessionOptions: ctx.launchSessionOptions,
-      suppressRefusedLaunch: () => {
-        ctx.launchCommand = undefined
-        ctx.launchSessionOptions = undefined
-        ctx.env = ctx.baseEnv = ctx.spawnEnv = ctx.spawnOptions.env
-        ctx.effectiveLaunchConfig = undefined
-        ctx.antigravityLaunchAccountId = undefined
-        ctx.antigravityLaunchSelectionRevision = undefined
-      },
       paneKey: ctx.reservationPaneKey,
       preAllocatedHandle: ctx.preAllocatedHandle,
       replacedPaneOwner: ctx.replacedPaneOwner,
@@ -125,7 +115,6 @@ export async function runPtyIpcSpawn(deps: PtySpawnIpcDeps, request: PtySpawnIpc
         }
       }
     }),
-    drainsExitedStart: true,
     commit: () => commitPtyIpcSpawn(ctx),
     onOutcome: (settled) =>
       endPaneAgentLaunch(

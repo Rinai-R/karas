@@ -110,7 +110,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         }
         if (!payload.runtimeFed) {
           const viewShown = visibleRendererPtys.has(payload.id)
-          clearProviderPtyState(payload.id, { exitProven: true })
+          clearProviderPtyState(payload.id, { pendingRendererExit: true })
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {
             session.runtime?.markPtyStopRequested(payload.id)

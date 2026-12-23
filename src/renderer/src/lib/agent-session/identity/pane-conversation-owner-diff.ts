@@ -108,7 +108,6 @@ export function collectDirtyConversationTabs(args: {
   prev: AiVaultTitleRequestInputs
   includeLastReported: boolean
   skipHostNamedTabs: boolean
-  sleepingIndex: PaneRecordTabIndex<AppState['sleepingAgentSessionsByPaneKey'][string]> | null
   conversationIndex: PaneRecordTabIndex<AppState['agentConversationsByPaneKey'][string]> | null
   byTabId: ReadonlyMap<string, unknown>
   worktreeIdByCandidateTabId: ReadonlyMap<string, string>
@@ -121,7 +120,6 @@ export function collectDirtyConversationTabs(args: {
     prev,
     includeLastReported,
     skipHostNamedTabs,
-    sleepingIndex,
     conversationIndex,
     byTabId,
     worktreeIdByCandidateTabId,
@@ -143,13 +141,6 @@ export function collectDirtyConversationTabs(args: {
   if (
     state.agentStatusByPaneKey !== prev.agentStatusByPaneKey &&
     !addAll(state.agentStatusByPaneKey.sessionTabChangesSince(prev.agentStatusByPaneKey))
-  ) {
-    return null
-  }
-  if (
-    sleepingIndex &&
-    state.sleepingAgentSessionsByPaneKey !== prev.sleepingAgentSessionsByPaneKey &&
-    !addAll(sleepingIndex.sync(state.sleepingAgentSessionsByPaneKey))
   ) {
     return null
   }

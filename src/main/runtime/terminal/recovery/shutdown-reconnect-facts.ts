@@ -1,6 +1,5 @@
 // Derive shutdown reconnect facts from main-owned layout, terminal records and SSH connections, matching window capture rules without depending on window saves.
 
-import { isPaneSleepRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isOwnedSshTargetId } from '../../../../shared/execution-host/execution-host'
 import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -31,27 +30,19 @@ function tabPtyIds(session: WorkspaceSessionState, tabId: string, tabPtyId: stri
     return []
   }
   const leafIds = collectLayoutLeafIdsInOrder(layout?.root ?? null)
-  const records = session.sleepingAgentSessionsByPaneKey ?? {}
-  // A running agent's live or quit resume record is not a sleep.
-  const slept = (leafId: string | undefined): boolean => {
-    const record = leafId ? records[`${tabId}:${leafId}`] : undefined
-    return record !== undefined && isPaneSleepRecord(record)
-  }
   const panes = hasLeafPtys
     ? leafIds.flatMap((leafId) => {
         const ptyId = byLeaf[leafId]
-        return ptyId ? [{ ptyId, sleeping: slept(leafId) }] : []
+        return ptyId ? [ptyId] : []
       })
     : []
-  // A tab-level id is its single pane's: slept when that pane is.
-  if (tabPtyId && !panes.some((pane) => pane.ptyId === tabPtyId)) {
-    const solePaneSleeping = leafIds.length === 1 && slept(leafIds[0])
-    panes.push({ ptyId: tabPtyId, sleeping: solePaneSleeping })
+  if (tabPtyId && !panes.includes(tabPtyId)) {
+    panes.push(tabPtyId)
   }
   return panes
 }
 
-/** Tab id → the relay session it reconnects: an awake pane's, not proven exited. */
+/** The relay session each tab can reconnect to, excluding proven exits. */
 function relaySessionIdsByTabId(
   session: WorkspaceSessionState,
   sources: ReconnectFactSources
@@ -59,13 +50,11 @@ function relaySessionIdsByTabId(
   const relays: Record<string, string> = {}
   for (const tabs of Object.values(session.tabsByWorktree)) {
     for (const tab of tabs) {
-      // A slept pane keeps its relay id as a wake hint; only an awake one reconnects.
       const relay = tabPtyIds(session, tab.id, tab.ptyId).find(
-        (pane) =>
-          !pane.sleeping && parseAppSshPtyId(pane.ptyId) && !sources.isKnownExited(pane.ptyId)
+        (ptyId) => parseAppSshPtyId(ptyId) && !sources.isKnownExited(ptyId)
       )
       if (relay) {
-        relays[tab.id] = relay.ptyId
+        relays[tab.id] = relay
       }
     }
   }
@@ -96,7 +85,7 @@ export function deriveShutdownReconnectFacts(
       tabs.some(
         (tab) =>
           Boolean(relays[tab.id]) ||
-          tabPtyIds(session, tab.id, tab.ptyId).some((pane) => sources.isLiveLocalPty(pane.ptyId))
+          tabPtyIds(session, tab.id, tab.ptyId).some((ptyId) => sources.isLiveLocalPty(ptyId))
       )
     )
     .map(([worktreeId]) => worktreeId)

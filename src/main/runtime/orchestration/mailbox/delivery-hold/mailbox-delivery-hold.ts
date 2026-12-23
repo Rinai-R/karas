@@ -8,16 +8,6 @@ import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/
  *  receipt says only what is true at send time. Null means delivery would go ahead. */
 
 export type MailboxDeliveryHold =
-  | {
-      kind: 'asleep'
-      agentName: string
-      openTab: boolean
-      failed?: boolean
-      liveShell?: boolean
-      waking?: boolean
-      resuming?: boolean
-      workspaceName?: string
-    }
   /** Karas pressed the worker's Stop key for `send --interrupt` and holds its typing until that turn ends. */
   | { kind: 'stopping' }
   /** A terminal dialog only a person can answer. */
@@ -118,16 +108,6 @@ export function describeMailboxDeliveryHold(
   receiverCli: OrchestrationCliCommand = 'karas'
 ): string {
   switch (hold.kind) {
-    case 'asleep':
-      if (hold.waking || hold.resuming) {
-        return `Queued. Karas is ${hold.waking ? 'waking' : 'resuming'} ${hold.agentName}; the message will be delivered when it's back.`
-      }
-      if (hold.liveShell) {
-        return `Queued. Re-run ${hold.agentName} in that terminal; the message is waiting.`
-      }
-      return hold.failed
-        ? `Queued. Karas couldn't resume ${hold.agentName} in ${hold.workspaceName ?? 'its workspace'} because the agent didn't reconnect; open its tab to try again. The message is waiting.`
-        : `Queued. Open ${hold.openTab ? 'its tab' : (hold.workspaceName ?? 'its workspace')} to resume ${hold.agentName}; the message is waiting.`
     case 'stopping':
       return `Queued. The message waits for ${recipient}'s current turn to end (${TERMINAL_TURN_STOP_HOLD_MS / 1000} seconds at most), then is delivered as normal mail.`
     case 'prompt':
@@ -217,13 +197,11 @@ export function describeImmediateDeliveryRefusal(
     return describeUnreadableMailboxRefusal(recipient, hold)
   }
   const why =
-    hold.kind === 'asleep'
-      ? `${hold.agentName} is asleep`
-      : hold.kind === 'blocked'
-        ? `it is blocked (${hold.reason})`
-        : hold.kind === 'refused'
-          ? `its chat refuses new messages (${hold.reason})`
-          : STATIC_IMMEDIATE_HOLD_REASONS[hold.kind]
+    hold.kind === 'blocked'
+      ? `it is blocked (${hold.reason})`
+      : hold.kind === 'refused'
+        ? `its chat refuses new messages (${hold.reason})`
+        : STATIC_IMMEDIATE_HOLD_REASONS[hold.kind]
   return `Immediate delivery to ${recipient} was refused because ${why}. Use default queued delivery, --interrupt for a supported chat worker, or wait until it is idle. No message was sent.`
 }
 

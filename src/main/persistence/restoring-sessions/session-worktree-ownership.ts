@@ -58,7 +58,6 @@ export const WORKSPACE_SESSION_WORKTREE_REFERENCE_KIND = {
   lastVisitedAtByWorktreeId: 'owner-keyed',
   tabListChangedAtByWorktree: 'owner-keyed',
   defaultTerminalTabsAppliedByWorktreeId: 'owner-keyed',
-  sleepingAgentSessionsByPaneKey: 'row-record',
   terminalPtyIncarnationsByPaneKey: 'none',
   terminalTopologyRevisionByRepoId: 'none',
   terminalSurfaceTombstonesByPaneKey: 'row-record',

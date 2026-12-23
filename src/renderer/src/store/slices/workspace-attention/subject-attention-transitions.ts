@@ -41,7 +41,7 @@ export function removeTabsAttention(
   }
 }
 
-/** Hibernated or retired panes drop their completion layer; the tab marker stays. */
+/** Retired panes drop their completion layer; the tab marker stays. */
 export function removePanesAttention(s: Markers, paneKeys: ReadonlySet<string>): PaneMarkers {
   return {
     unreadAgentCompletionPanes: removePaneKeys(s.unreadAgentCompletionPanes, paneKeys)

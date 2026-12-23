@@ -33,9 +33,8 @@ export function resumedAcceptedTurn(
     return null
   }
   const {
-    agentPresence: _sleptOwner,
+    agentPresence: _previousOwner,
     restoredUnconfirmed: _restored,
-    paneSleep: _sleep,
     executionHost: previousHost,
     ...accepted
   } = previous

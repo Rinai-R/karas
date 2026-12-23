@@ -1,9 +1,6 @@
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 import { parseWorkspaceSession } from '../workspace-session/workspace-session-schema'
-import {
-  ownedEditorFileId,
-  paneBelongsToTerminalLayout
-} from '../workspace-session/workspace-session-pane-ownership'
+import { ownedEditorFileId } from '../workspace-session/workspace-session-pane-ownership'
 
 export function parseOrcadMigrationDormantWorkspaceSession(value: unknown): WorkspaceSessionState {
   const parsed = parseWorkspaceSession(value)
@@ -181,21 +178,6 @@ export function assertOrcadMigrationDormantWorkspaceSessionReferences(args: {
   }
   for (const entry of Object.values(session.terminalSurfaceTombstonesByPaneKey ?? {})) {
     assertOwner(args.owns, entry.worktreeId)
-  }
-  for (const record of Object.values(session.sleepingAgentSessionsByPaneKey ?? {})) {
-    assertOwner(args.owns, record.worktreeId)
-    if (
-      record.connectionId != null ||
-      ('automaticResumeBlockedBy' in record && record.automaticResumeBlockedBy !== undefined)
-    ) {
-      throw new Error('karasd_migration_dormant_workspace_session_agent_authority_invalid')
-    }
-    if (
-      (record.origin === 'quit' || record.origin === 'live') &&
-      !paneBelongsToTerminalLayout(record, session, terminalTabIds)
-    ) {
-      throw new Error('karasd_migration_dormant_workspace_session_agent_pane_invalid')
-    }
   }
   for (const repoId of Object.keys(session.terminalTopologyRevisionByRepoId ?? {})) {
     if (!args.repositoryIds.has(repoId)) {

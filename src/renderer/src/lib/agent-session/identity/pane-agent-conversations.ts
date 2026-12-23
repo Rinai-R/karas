@@ -10,8 +10,6 @@ import {
   findLastTabWithId,
   resolveTabAgentPaneConversation,
   sameConversationIdentityFact,
-  sameSleepingRecordFact,
-  sleepingRecordTabId,
   tabIdFromPaneKey,
   type AgentPaneConversation,
   type TabConversationRecordSources
@@ -19,9 +17,6 @@ import {
 
 export { findLastTabWithId, type AgentPaneConversation } from './pane-tab-conversation-resolution'
 
-const sharedSleepingIndex = createPaneRecordTabIndex<
-  AppState['sleepingAgentSessionsByPaneKey'][string]
->(sleepingRecordTabId, sameSleepingRecordFact)
 const sharedConversationIndex = createPaneRecordTabIndex<AgentPaneConversationIdentity>(
   conversationIdentityTabId,
   sameConversationIdentityFact
@@ -29,19 +24,16 @@ const sharedConversationIndex = createPaneRecordTabIndex<AgentPaneConversationId
 
 function sharedSources(state: AppState): TabConversationRecordSources {
   return {
-    sleepingKeysForTab: (tabId) =>
-      sharedSleepingIndex.keysForTab(state.sleepingAgentSessionsByPaneKey, tabId),
     conversationKeysForTab: (tabId) =>
       sharedConversationIndex.keysForTab(state.agentConversationsByPaneKey, tabId)
   }
 }
 
-/** Each tab's conversation: live, sleeping, then its last reported identity. */
+/** Each tab's conversation: live, then its last reported identity. */
 export function collectAgentPaneConversations<Agent extends AgentType>(
   state: AppState,
   isAgent: (agent: AgentType | null | undefined) => agent is Agent,
   options: {
-    /** Skip sleeping records: those remember a conversation after its agent exited. */
     runningAgentsOnly?: boolean
     includeLastReported?: boolean
     pane?: { worktreeId: string; paneKey: string }
@@ -62,8 +54,7 @@ export function collectAgentPaneConversations<Agent extends AgentType>(
   if (options.pane) {
     const tabId = tabIdFromPaneKey(
       options.pane.paneKey,
-      state.agentStatusByPaneKey.get(options.pane.paneKey)?.tabId ??
-        state.sleepingAgentSessionsByPaneKey[options.pane.paneKey]?.tabId
+      state.agentStatusByPaneKey.get(options.pane.paneKey)?.tabId
     )
     if (!tabId) {
       return []
@@ -140,15 +131,10 @@ export function collectAgentPaneConversations<Agent extends AgentType>(
     return results
   }
 
-  // Preserve base candidate order: last-reported, then sleeping, then live.
+  // Preserve base candidate order: last-reported, then live.
   const candidateTabIds = new Set<string>()
   if (!options.runningAgentsOnly || options.includeLastReported) {
     for (const tabId of sharedConversationIndex.tabIds(state.agentConversationsByPaneKey)) {
-      candidateTabIds.add(tabId)
-    }
-  }
-  if (!options.runningAgentsOnly) {
-    for (const tabId of sharedSleepingIndex.tabIds(state.sleepingAgentSessionsByPaneKey)) {
       candidateTabIds.add(tabId)
     }
   }

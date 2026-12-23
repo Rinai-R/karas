@@ -1,8 +1,6 @@
 import { removePaneKeys } from '../../slices/agent-status/pane-authority/agent-status-pane-keyed-records'
 import { forgetPaneStartOwnersForTab } from '../tabs/creation/pane-start-owner'
 import type { AppState } from '../../types'
-import { forgetAgentHibernationTabOutput } from '@/lib/agent-session/hibernation/agent-hibernation-output-activity'
-import { forgetForegroundTerminalTabs } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { forgetAgentStartupDeliveriesForTabs } from '@/lib/agent-session/launch/startup/agent-startup-delivery-guards'
 // Use store-free registry to avoid a slice-evaluation cycle through terminal-parked-tab-watchers.
 import { retireParkedTerminalTab } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
@@ -35,9 +33,7 @@ export function sweepRetiredTerminalTabState(
   // Worktree scope sweeps Pi’s completed missing-tab rows while preserving active pre-render children.
   actions.dropAgentStatusByTabPrefix(tabId, worktreeId ? { worktreeId } : undefined)
   actions.clearPaneForegroundAgentByTabPrefix(tabId)
-  forgetAgentHibernationTabOutput(tabId)
   forgetNativeChatPromptDismissalsForTab(tabId)
-  forgetForegroundTerminalTabs([tabId])
   forgetAgentStartupDeliveriesForTabs([tabId])
   forgetPaneStartOwnersForTab(tabId)
 }
@@ -87,13 +83,11 @@ export function buildRetiredTerminalTabStateSweepPatch(
         ])
     swept = { ...swept, ...patch, ...foreground }
     if (!opts?.paneKeys) {
-      forgetAgentHibernationTabOutput(tabId)
       forgetNativeChatPromptDismissalsForTab(tabId)
       forgetPaneStartOwnersForTab(tabId)
     }
   }
   if (!opts?.paneKeys) {
-    forgetForegroundTerminalTabs(tabIds)
     forgetAgentStartupDeliveriesForTabs(tabIds)
   }
   const changed: Record<string, unknown> = {}

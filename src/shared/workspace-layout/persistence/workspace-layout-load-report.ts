@@ -35,7 +35,6 @@ export function diskRecords(session: WorkspaceSessionState): DiskRecords {
     layout: table(),
     file: table(),
     browser: table(),
-    sleeping: table(),
     incarnation: table(),
     closedTab: table(),
     session: table()
@@ -93,14 +92,6 @@ export function diskRecords(session: WorkspaceSessionState): DiskRecords {
       unowned[tabId] = layout
     }
   }
-  const unplacedSleeping: Record<string, unknown> = {}
-  for (const [paneKey, record] of Object.entries(session.sleepingAgentSessionsByPaneKey ?? {})) {
-    if (paneKeys.has(paneKey)) {
-      records.sleeping.set(paneKey, record)
-    } else {
-      unplacedSleeping[paneKey] = record
-    }
-  }
   const unplacedIncarnations: Record<string, unknown> = {}
   for (const [paneKey, id] of Object.entries(session.terminalPtyIncarnationsByPaneKey ?? {})) {
     if (paneKeys.has(paneKey)) {
@@ -125,7 +116,6 @@ export function diskRecords(session: WorkspaceSessionState): DiskRecords {
     openFilesByWorktree: sortedKeys(session.openFilesByWorktree),
     browserTabsByWorktree: sortedKeys(session.browserTabsByWorktree),
     terminalLayoutsByTabId: unowned,
-    sleepingAgentSessionsByPaneKey: unplacedSleeping,
     terminalPtyIncarnationsByPaneKey: unplacedIncarnations,
     closedTerminalTabTombstonesByTabId: unplacedClosed
   })

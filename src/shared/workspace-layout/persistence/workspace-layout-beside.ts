@@ -1,6 +1,5 @@
 // Loader separates layout from view selections, reported content facts and untouched carried fields; Serializer recombines them into compatible disk records.
 
-import type { SleepingAgentSessionRecord } from '../../agent-session/lifecycle/agent-session-resume'
 import type { BrowserWorkspace } from '../../browser/workspaces/browser-workspace-types'
 import type { ClosedTerminalTabTombstonesByTabId } from '../terminal-surfaces/closed-terminal-tab-tombstones'
 import type { TabGroup } from '../tab-groups/tab-types'
@@ -48,7 +47,6 @@ export const SESSION_FIELD_OWNERS = {
   // Stamped by the host on its teammates' partition; no window writes it.
   tabListChangedAtByWorktree: 'carried',
   defaultTerminalTabsAppliedByWorktreeId: 'layout',
-  sleepingAgentSessionsByPaneKey: 'layout',
   terminalPtyIncarnationsByPaneKey: 'layout',
   terminalTopologyRevisionByRepoId: 'layout',
   // Applied and cleared by the Loader; never written again.
@@ -144,7 +142,6 @@ export type CarriedSessionFields = Pick<WorkspaceSessionState, CarriedSessionFie
   /** Pane layouts with no terminal tab; kept as stored so the rules check still reports them. */
   unownedTerminalLayouts: Record<string, TerminalLayoutSnapshot>
   /** Records naming no loaded pane (or, for closed tabs, workspace), kept as stored. */
-  unplacedSleepingRecords: Record<string, SleepingAgentSessionRecord>
   unplacedIncarnations: Record<string, string>
   unplacedClosedTabs: ClosedTerminalTabTombstonesByTabId
 }

@@ -10,7 +10,6 @@ type LegacyWorkerTerminalRecoveryEvent = {
 }
 
 export type LegacyWorkerTerminalRecoveryAction =
-  | { kind: 'clear-sleeping'; paneKey: string }
   | { kind: 'rollback-surface'; detail: CloseTerminalPaneDetail }
   | { kind: 'ignore' }
 
@@ -18,7 +17,7 @@ export function resolveLegacyWorkerTerminalRecoveryAction(
   event: LegacyWorkerTerminalRecoveryEvent
 ): LegacyWorkerTerminalRecoveryAction {
   if (event.resolution !== 'rolled_back') {
-    return { kind: 'clear-sleeping', paneKey: event.paneKey }
+    return { kind: 'ignore' }
   }
   const pane = parsePaneKey(event.paneKey)
   return pane && event.ptyId
@@ -69,9 +68,7 @@ export function rollbackLegacyWorkerTerminalSurfaceInStore(
   }
   const detached = detachTerminalLayoutLeaf(layout, detail.leafId)
   if (detached) {
-    store.retireAgentPaneAuthority(makePaneKey(detail.tabId, detail.leafId), {
-      preserveSleepingAgentSession: true
-    })
+    store.retireAgentPaneAuthority(makePaneKey(detail.tabId, detail.leafId))
     store.setTabLayout(detail.tabId, detached.sourceLayout)
     store.clearTabPtyId(detail.tabId, detail.expectedPtyId)
   } else {

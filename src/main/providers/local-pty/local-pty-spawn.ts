@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { openProgramSession } from '../../daemon/program-resume/session'
+import { programLaunch } from '../../daemon/program-resume/launch'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
@@ -114,7 +116,15 @@ export async function spawnLocalPty(
       if (concurrentWinner) {
         return concurrentWinner
       }
-      const pendingSpawn = spawn({
+      const program = await openProgramSession(id, finalEnv)
+      const resume = await programLaunch(
+        program,
+        plan.shellPath,
+        finalEnv,
+        Boolean(args.command || args.launchAgent)
+      )
+      checkCanceled()
+      const normal = {
         shellPath: plan.shellPath,
         shellArgs: plan.shellArgs,
         cols: args.cols,
@@ -127,11 +137,35 @@ export async function spawnLocalPty(
         preLaunchEnv: plan.primaryPreLaunchEnv,
         // Correct fallback HISTFILE before spawn; zsh_history cannot serve a bash fallback.
         onBeforeFallbackSpawn: fallbackHistory
-          ? (env, fallbackShell) => updateHistoryEnvForFallback(env, fallbackShell, fallbackHistory)
+          ? (env: Record<string, string>, fallbackShell: string) =>
+              updateHistoryEnvForFallback(env, fallbackShell, fallbackHistory)
           : undefined,
         windowsFallbackAttempts: plan.windowsFallbackAttempts
-      })
-      const spawnResult = pendingSpawn instanceof Promise ? await pendingSpawn : pendingSpawn
+      }
+      let failed = resume?.failed
+      let spawnResult: Awaited<ReturnType<typeof spawn>>
+      if (resume && !resume.failed) {
+        try {
+          spawnResult = await spawn({
+            ...normal,
+            shellPath: resume.shellPath,
+            shellArgs: resume.shellArgs,
+            cwd: resume.cwd,
+            windowsFallbackAttempts: []
+          })
+          failed = spawnResult.shellPath !== resume.shellPath
+          if (failed) {
+            program.shellReturned()
+          }
+        } catch {
+          checkCanceled()
+          failed = true
+          program.shellReturned()
+          spawnResult = await spawn(normal)
+        }
+      } else {
+        spawnResult = await spawn(normal)
+      }
       try {
         checkCanceled()
       } catch (error) {
@@ -143,7 +177,12 @@ export async function spawnLocalPty(
         throw error
       }
       args.onPtySpawnCommitted?.()
-      plan.shellPath = spawnResult.shellPath
+      if (!resume || failed || process.platform === 'win32') {
+        plan.shellPath = spawnResult.shellPath
+      }
+      if (resume && !resume.failed && !failed) {
+        plan.cwd = resume.cwd
+      }
       // The winning Windows fallback may embed startup in argv; its flag prevents duplicate stdin delivery.
       if (spawnResult.startupCommandDeliveredInShellArgs !== undefined) {
         plan.startupCommandDeliveredInShellArgs = spawnResult.startupCommandDeliveredInShellArgs
@@ -169,6 +208,8 @@ export async function spawnLocalPty(
       const session = activateLocalPtySession({
         id,
         incarnationId,
+        program,
+        resumeFailed: failed,
         spawn: args,
         getOptions,
         plan,

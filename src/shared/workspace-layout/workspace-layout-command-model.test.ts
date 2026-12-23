@@ -226,7 +226,7 @@ function runSeed(seed: number): string[] {
     'movePane',
     'moveTab',
     'equalize',
-    'sleepWake',
+    'startPane',
     'race',
     'reopen'
   ] as const
@@ -351,26 +351,11 @@ function runSeed(seed: number): string[] {
         label: `${client} equalizePanes ${pane.tabId}`,
         command: { type: 'equalizePanes', workspace: pane.key, tabId: pane.tabId }
       })
-    } else if (op === 'sleepWake') {
+    } else if (op === 'startPane') {
       const paneKey = `${pane.tabId}:${pane.leafId}`
-      const record = {
-        paneKey,
-        tabId: pane.tabId,
-        worktreeId: pane.key,
-        agent: 'codex' as const,
-        providerSession: { key: 'session_id' as const, id: `s-${pane.leafId}` },
-        prompt: 'p',
-        state: 'done' as const,
-        capturedAt: 1,
-        updatedAt: 1
-      }
       harness.must({
-        label: `${client} sleep ${paneKey}`,
-        command: { type: 'sleep', workspace: pane.key, paneKeys: [paneKey], records: [record] }
-      })
-      harness.must({
-        label: `${client} wake ${paneKey}`,
-        command: { type: 'wake', workspace: pane.key, paneKeys: [paneKey] }
+        label: `${client} startPane ${paneKey}`,
+        command: { type: 'startPane', workspace: pane.key, paneKey }
       })
     } else if (op === 'race') {
       // An exit names the terminal it ended, so only a bound pane can race one.
@@ -409,8 +394,7 @@ describe('workspace layout commands (seeded model)', () => {
       'movePaneToNewTab',
       'movePane',
       'equalizePanes',
-      'sleep',
-      'wake'
+      'startPane'
     ]) {
       expect(ran, name).toContain(name)
     }

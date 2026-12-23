@@ -43,7 +43,7 @@ export const terminalTabSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     generation: z.number().optional(),
     startupCwd: z.string().min(1).optional(),
-    // The tab's chosen Windows shell; without it a restart respawns the pane, and its resume, in the default shell.
+    // Keep the chosen Windows shell when the pane starts again.
     shellOverride: z.string().min(1).optional().catch(undefined),
     forceHostRuntime: z.boolean().optional().catch(undefined),
     // Retain the idle agent icon before hooks fire; unknown IDs degrade to absent without resetting the session.

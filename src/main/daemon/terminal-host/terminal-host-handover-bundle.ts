@@ -8,6 +8,8 @@ import {
   hydrateOutputPlaneHandoverState,
   type HandoverSessionRecord
 } from '../sessions/session-handover-state'
+import { unsealProgram } from '../program-resume/handover'
+import { adoptProgramSession } from '../program-resume/session'
 import { Session } from '../sessions/session'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
 
@@ -129,13 +131,19 @@ export async function forEachHandoverBundleLine(
 
 /** Validates header and record metadata in O(1) memory for v2 bundles before claiming the host. */
 export async function validateHandoverBundle(
-  handle: FileHandle
+  handle: FileHandle,
+  onProgram?: () => void
 ): Promise<TerminalHostHandoverBundle> {
   let header: TerminalHostHandoverBundle | null = null
   let isV2 = false
   let v2RecordCount = 0
   await forEachHandoverBundleLine(handle, (line, index) => {
-    const parsed: unknown = JSON.parse(line)
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(line)
+    } catch {
+      throw new Error('Invalid handover data')
+    }
     if (index === 0) {
       if (!isHandoverBundleHeader(parsed)) {
         throw new Error('Unsupported handover bundle format')
@@ -154,6 +162,9 @@ export async function validateHandoverBundle(
       if (!isValidHandoverRecord(parsed)) {
         throw new Error('Invalid handover session record')
       }
+      if (parsed.rustPty.program) {
+        onProgram?.()
+      }
       v2RecordCount += 1
     }
   })
@@ -168,6 +179,7 @@ export async function validateHandoverBundle(
 
 export function adoptHandoverSessionRecord(params: {
   record: HandoverSessionRecord
+  programKey?: Buffer
   access: TerminalHostHandoverAccess
   rustClient: RustPtyHostClient
   liveById: ReadonlyMap<number, RustPtyHostClient['initialSessions'][number]>
@@ -206,6 +218,13 @@ export function adoptHandoverSessionRecord(params: {
       ...(record.ownerBackend ? { ownerBackend: record.ownerBackend } : {}),
       subprocess: createDaemonPtySubprocessHandle({
         process: handle,
+        ...(pty.program
+          ? {
+              program: adoptProgramSession(
+                unsealProgram(pty.program, params.programKey, record.incarnationId)
+              )
+            }
+          : {}),
         shellPath: pty.shellPath,
         spawnCwd: pty.shellCwd,
         env: pty.shellPathEnv ? { PATH: pty.shellPathEnv } : {},

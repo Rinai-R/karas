@@ -57,7 +57,6 @@ function resetStore(): void {
     tabsByWorktree: {},
     terminalLayoutsByTabId: {},
     agentStatusByPaneKey: acceptedAgentStatuses([]),
-    sleepingAgentSessionsByPaneKey: {},
     agentConversationsByPaneKey: {}
   })
 }
@@ -248,7 +247,7 @@ describe('pane agent conversation index invariants', () => {
     expect(found[0]?.providerSession.id).toBe('s-b')
   })
 
-  it('preserves base candidate order (last-reported, sleeping, then live) across tabs', () => {
+  it('preserves base candidate order (last-reported, then live) across tabs', () => {
     const paneA = `tab-a:${LEAF_A}`
     const paneB = `tab-b:${LEAF_B}`
     useAppStore.setState({

@@ -43,7 +43,7 @@ import { createWorkerTerminalBinder } from './placement/worker-placement-topolog
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
-import { handOverWhenReady, wakeReusedSleptAgent } from './readiness/placed-worker-readiness'
+import { handOverWhenReady } from './readiness/placed-worker-readiness'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import {
   prepareWorkerStartCard,
@@ -239,7 +239,6 @@ export async function startLocalWorker(args: {
       placed,
       requestId: orchestrationMutation?.requestId ?? started.dispatch.id
     })
-    const sleptIncarnation = await wakeReusedSleptAgent(runtime, placed, workerChat, timeoutMs)
     // Fixed now: the hand-over may run later, from the background wait.
     const [placement, handle] = [placed, terminalHandle]
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
@@ -249,7 +248,6 @@ export async function startLocalWorker(args: {
       setupStage,
       authority,
       external,
-      sleptProcessIncarnation: sleptIncarnation,
       retained
     })
     if (placement.startupPromptCarried) {

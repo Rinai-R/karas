@@ -109,25 +109,15 @@ export async function admitImmediateDispatchDelivery(
   if (runtime.hasMessageWaiterFor(to, type)) {
     return true
   }
-  let awaited = Boolean(runtime.readSleepingMailHold)
-  let hold: ImmediateDeliveryHold | null = runtime.readSleepingMailHold
-    ? await runtime.readSleepingMailHold(to)
-    : null
-  if (!hold) {
-    const custody = structuredMailboxCustody(to, db)
-    if (typeof custody === 'object') {
-      awaited = true
-      const facts = await readStructuredMailAdmitFacts(custody.sessionId)
-      hold = !facts
-        ? { kind: 'unreadable-chat' }
-        : !facts.attached
-          ? { kind: 'detached' }
-          : (chatMailHold(facts) ?? (facts.turnRunning === false ? null : { kind: 'busy' }))
-    } else {
-      hold = runtime.readTerminalMailHold(to, { immediate: true })
-    }
-  }
-  if (awaited) {
+  let hold: ImmediateDeliveryHold | null
+  const custody = structuredMailboxCustody(to, db)
+  if (typeof custody === 'object') {
+    const facts = await readStructuredMailAdmitFacts(custody.sessionId)
+    hold = !facts
+      ? { kind: 'unreadable-chat' }
+      : !facts.attached
+        ? { kind: 'detached' }
+        : (chatMailHold(facts) ?? (facts.turnRunning === false ? null : { kind: 'busy' }))
     revalidateLegacyCoordinator?.()
     if (dispatchId) {
       assertDispatchMailboxDeliverable(runtime, db, dispatchId)
@@ -135,6 +125,8 @@ export async function admitImmediateDispatchDelivery(
     if (runtime.hasMessageWaiterFor(to, type)) {
       return true
     }
+  } else {
+    hold = runtime.readTerminalMailHold(to, { immediate: true })
   }
   if (!hold) {
     return false

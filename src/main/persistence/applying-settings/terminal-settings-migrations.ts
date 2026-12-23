@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseAgentCommand } from '../../../shared/agent-launch/startup/agent-command-plan'
+import type { LegacyAgentSessionFields } from '../loading-store/workspace-sessions/workspace-session-required-maps'
 import {
   legacyTerminalScrollbackBytesToRows,
   normalizeDesktopTerminalScrollbackRows
@@ -92,7 +93,7 @@ export function readLegacyTerminalScrollbackSettings(
     : {}
 }
 
-type RetiredGlobalSettings = {
+type RetiredGlobalSettings = LegacyAgentSessionFields & {
   agentNativeChatPermissionModes?: unknown
   setupScriptLaunchMode?: unknown
   terminalScrollbackBytes?: unknown
@@ -157,6 +158,8 @@ export function stripRetiredGlobalSettings(
   settings: Partial<GlobalSettings> | undefined
 ): Partial<GlobalSettings> {
   const {
+    sleepingAgents: _legacyAgents,
+    sleepingAgentSessionsByPaneKey: _legacyPaneAgents,
     agentNativeChatPermissionModes: _retiredChatPermissionCopies,
     setupScriptLaunchMode: _legacySetupScriptLaunchMode,
     terminalScrollbackBytes: _legacyScrollbackBytes,

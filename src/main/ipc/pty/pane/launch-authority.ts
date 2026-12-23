@@ -1,7 +1,7 @@
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isPtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 
 const AGENT_LAUNCH_TOKEN_MAX_LENGTH = 128
@@ -10,11 +10,11 @@ export function admitRendererAgentLaunchAuthority(args: {
   launchToken: unknown
   spawnEnv: Record<string, string> | undefined
   launchAgent: unknown
-  launchConfig: SleepingAgentLaunchConfig | undefined
+  launchConfig: AgentLaunchConfig | undefined
   isReattach: boolean
   hasStablePaneOwner: boolean
   incarnationId: unknown
-}): { launchToken: string; launchAgent: TuiAgent; launchConfig: SleepingAgentLaunchConfig } | null {
+}): { launchToken: string; launchAgent: TuiAgent; launchConfig: AgentLaunchConfig } | null {
   if (
     args.isReattach ||
     args.hasStablePaneOwner ||
@@ -63,7 +63,7 @@ export function admitProviderReattachLaunchIdentity(args: {
 
 export function shouldRefreshNativeClaudeAgentTeamsEnv(args: {
   command?: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
 }): boolean {
   const capturedCommand = args.launchConfig?.agentCommand?.trim() || args.command?.trim() || ''
   const capturedArgs = args.launchConfig?.agentArgs?.trim() ?? ''

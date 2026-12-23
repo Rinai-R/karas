@@ -1,5 +1,4 @@
-// With "Resume work on restart" off, a terminal worker a reboot or daemon crash took waits on a person
-// beside the cut chats: listed, resumed and dismissed through the same restart offer, keyed by Dispatch.
+// Lost terminal workers are offered beside interrupted chats, keyed by Dispatch.
 
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -46,7 +45,7 @@ export class TerminalWorkerRestartOffers {
     return db ? ids.filter((id) => Boolean(db.getDispatchContextById(id))) : []
   }
 
-  /** A person's Resume: each worker resumes once in its own conversation, as with the setting on. */
+  /** A person's Resume continues each worker once in its own conversation. */
   async continue(
     dispatchIds: readonly string[]
   ): Promise<StructuredAgentSessionContinuationOutcome[]> {

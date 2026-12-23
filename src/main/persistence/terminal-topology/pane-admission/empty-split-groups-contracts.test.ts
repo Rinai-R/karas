@@ -1,5 +1,5 @@
 // Empty split group contracts across multi-chooser splits, shared visibility on every screen, anchor moves,
-// window reloads, workspace sleep/wake, workspace deletion, and downgrade persistence.
+// window reloads, workspace deletion, and downgrade persistence.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -23,7 +23,6 @@ import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persis
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { publishWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { paneKeyOf } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   heldLayoutLoadContext,
@@ -576,72 +575,7 @@ describe('a reloaded or second window opening into a workspace whose only pane i
   })
 })
 
-describe('workspace sleep/wake and workspace delete with a chooser held', () => {
-  it('keeps a held chooser through workspace sleep and wake without saving it to disk', () => {
-    const { session, groupId } = sessionWithTerminals(1)
-    const paneKey = paneKeyOf('tab-0', leafId(1))
-    const created = applyCommandToSession(
-      LOCAL_EXECUTION_HOST_ID,
-      session,
-      {
-        type: 'createEmptyGroup',
-        workspace: WS,
-        groupId: 'empty-1',
-        split: { besideGroupId: groupId, direction: 'right' }
-      },
-      {}
-    )
-    expect(created.value.ok).toBe(true)
-    const afterCreate = created.session ?? session
-
-    const slept = applyCommandToSession(
-      LOCAL_EXECUTION_HOST_ID,
-      afterCreate,
-      {
-        type: 'sleep',
-        workspace: WS,
-        paneKeys: [paneKey],
-        records: [
-          {
-            paneKey,
-            tabId: 'tab-0',
-            worktreeId: WS,
-            agent: 'claude',
-            providerSession: { key: 'session_id', id: 'agent-session-1', cwd: '/workspace' },
-            prompt: 'hello',
-            state: 'waiting',
-            capturedAt: 100,
-            updatedAt: 100,
-            origin: 'worktree-sleep'
-          }
-        ]
-      },
-      created.views
-    )
-    expect(slept.value.ok).toBe(true)
-    const afterSleep = slept.session!
-    expect(
-      Object.values(afterSleep.tabGroups ?? {})
-        .flat()
-        .filter((group) => group.tabOrder.length === 0)
-    ).toEqual([])
-    expect(afterSleep.sleepingAgentSessionsByPaneKey?.[paneKey]?.providerSession.id).toBe(
-      'agent-session-1'
-    )
-    expect(framedGroups(afterSleep, slept.views)).toEqual([groupId, 'empty-1'])
-
-    const woke = applyCommandToSession(
-      LOCAL_EXECUTION_HOST_ID,
-      afterSleep,
-      { type: 'wake', workspace: WS, paneKeys: [paneKey], recordOnly: true },
-      slept.views
-    )
-    expect(woke.value.ok).toBe(true)
-    const afterWake = woke.session!
-    expect(afterWake.sleepingAgentSessionsByPaneKey?.[paneKey]).toBeUndefined()
-    expect(framedGroups(afterWake, woke.views)).toEqual([groupId, 'empty-1'])
-  })
-
+describe('workspace delete with a chooser held', () => {
   it('invalidates layout projection when deleting a workspace that holds only a lone chooser', async () => {
     const dir = tempProfileDir()
     const store = await openTopologyStore(dir, emptyTerminalSessionProfile())

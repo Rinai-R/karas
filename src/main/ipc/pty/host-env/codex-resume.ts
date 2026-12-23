@@ -18,7 +18,6 @@ export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVA
 export type CodexResumeLaunch = {
   codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
   command: string | undefined
-  notifyResumeUnavailable: boolean
   droppedResumeArgv: boolean
   providerSession: AgentProviderSessionMetadata | null
 }
@@ -115,7 +114,6 @@ export function noCodexResumeLaunch(command: string | undefined): CodexResumeLau
   return {
     codexResumeHome: null,
     command,
-    notifyResumeUnavailable: false,
     droppedResumeArgv: false,
     providerSession: null
   }
@@ -131,7 +129,6 @@ export function resolveCodexResumeLaunch(
       return {
         codexResumeHome: prepared ?? null,
         command,
-        notifyResumeUnavailable: false,
         droppedResumeArgv: false,
         providerSession
       }
@@ -144,10 +141,6 @@ export function resolveCodexResumeLaunch(
     return {
       codexResumeHome: null,
       command: dropped.command,
-      // Notify missing provenance too; only positively other-agent metadata can fail silently.
-      notifyResumeUnavailable:
-        dropped.droppedResumeArgv &&
-        (prepared.claimedCodexProvenance || !providerSession.transcriptPath),
       droppedResumeArgv: dropped.droppedResumeArgv,
       providerSession
     }

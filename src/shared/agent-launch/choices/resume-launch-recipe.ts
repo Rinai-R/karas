@@ -1,6 +1,6 @@
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { YOLO_TUI_AGENT_ARGS } from '../permissions/tui-agent-permissions'
@@ -9,10 +9,10 @@ const CLAUDE_BYPASS_ARGS = YOLO_TUI_AGENT_ARGS.claude ?? ''
 
 /** Replay the recorded recipe; without one, no settings Arguments/env, only a reported bypass (#29898). */
 export function resolveResumeLaunchRecipe(
-  launchConfig: SleepingAgentLaunchConfig | undefined,
+  launchConfig: AgentLaunchConfig | undefined,
   agent: TuiAgent,
   providerSession: AgentProviderSessionMetadata | null | undefined
-): SleepingAgentLaunchConfig {
+): AgentLaunchConfig {
   if (!launchConfig) {
     // Why Claude only: its hooks are the ones that report a root agent's permission mode.
     const bypass = agent === 'claude' && providerSession?.permissionMode === 'bypassPermissions'

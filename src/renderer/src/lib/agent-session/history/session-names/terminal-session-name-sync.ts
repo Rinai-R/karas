@@ -110,20 +110,6 @@ export function agentSessionBindingsChanged(current: AppState, previous: AppStat
   ) {
     return true
   }
-  const sleepingEqual = relevantRecordEqual(
-    current.sleepingAgentSessionsByPaneKey,
-    previous.sleepingAgentSessionsByPaneKey,
-    (entry) => isAiVaultAgent(entry.agent) && Boolean(sessionIdOf(entry)),
-    (left, right) =>
-      left.agent === right.agent &&
-      left.paneKey === right.paneKey &&
-      left.tabId === right.tabId &&
-      left.worktreeId === right.worktreeId &&
-      sessionIdOf(left) === sessionIdOf(right)
-  )
-  if (!sleepingEqual) {
-    return true
-  }
   return !relevantRecordEqual(
     current.agentConversationsByPaneKey ?? {},
     previous.agentConversationsByPaneKey ?? {},

@@ -1,11 +1,10 @@
 import { useAppStore } from '@/store/index'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-/** After confirmed service-restart death, replace on reveal with saved output and optional agent resume; never resume every hidden agent at once. */
+/** Replace a lost process on reveal so hidden panes do not all start at once. */
 export function armRestartReplacement(session: ConnectPanePtySession, ptyId: string): void {
   session.restartReplacementPtyId = ptyId
   if (session.deps.isVisibleRef.current) {
-    // Deferred off the exit handler, as the hibernation wake is.
     queueMicrotask(() => consumeRestartReplacement(session))
   }
 }
@@ -30,5 +29,5 @@ export function consumeRestartReplacement(session: ConnectPanePtySession): void 
   ) {
     return
   }
-  void session.spawnColdRestoreAgentResume()
+  void session.startReplacementShell()
 }

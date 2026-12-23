@@ -25,10 +25,9 @@ import type {
   TerminalLeafMoveResult
 } from '../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type {
-  SavedResumeDecision,
   TerminalLaunchResult,
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type {
@@ -65,9 +64,8 @@ export const ptySessionControlApi = {
     envToDelete?: string[]
     command?: string
     commandDelivery?: 'renderer' | 'provider'
-    launchConfig?: SleepingAgentLaunchConfig
+    launchConfig?: AgentLaunchConfig
     resumeProviderSession?: AgentProviderSessionMetadata
-    resumeOrigin?: 'saved'
     launchToken?: string
     launchAgent?: TuiAgent
     trustWorktreeId?: string
@@ -92,7 +90,7 @@ export const ptySessionControlApi = {
   }): Promise<{
     id: string
     incarnationId?: string
-    launchConfig?: SleepingAgentLaunchConfig
+    launchConfig?: AgentLaunchConfig
     launchAgent?: TuiAgent
     snapshot?: string
     snapshotCols?: number
@@ -109,10 +107,6 @@ export const ptySessionControlApi = {
     sessionExpired?: boolean
     coldRestore?: TerminalColdRestore
     startupCwdFallback?: { kind: 'worktree'; cwd: string }
-    agentResumeUnavailable?: true
-    agentResumeRefused?: 'chat-home' | 'chat-writing' | 'unverifiable'
-    savedResumeDecision?: SavedResumeDecision
-    refusedResume?: TerminalLaunchResult['refusedResume']
     launchToken?: string
     resumeProviderSession?: TerminalLaunchResult['resumeProviderSession']
     antigravityAccountNotice?: TerminalLaunchResult['antigravityAccountNotice']
@@ -222,11 +216,6 @@ export const ptySessionControlApi = {
       keepHistory: opts?.keepHistory ?? false,
       replaced: opts?.replaced ?? false
     }),
-  sleepAdmitted: (
-    id: string,
-    paneKey: string
-  ): Promise<{ admitted: boolean; terminalHandle: string | null }> =>
-    invokePty('pty:sleepAdmitted', { id, paneKey }),
   listSessions: (
     scope?: PtySessionListScope,
     admission?: ResourceViewAdmission

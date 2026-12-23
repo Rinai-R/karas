@@ -35,10 +35,7 @@ describe('agentStatus:getSnapshot after cold restart', () => {
     handlers.clear()
     await agentHookServer.start({ env: 'production', userDataPath })
     agentHookServer.setTerminalPaneLifecycle({
-      retireSavedRecord: () => undefined,
-      ownsProcess: () => true,
       isStopping: () => false,
-      isReversibleStop: () => false,
       isPlaced: () => true
     })
   })

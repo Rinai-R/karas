@@ -1,4 +1,3 @@
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import { rendererAgentStatusObservations } from '../../../../lib/agent-status/evidence/renderer-agent-status-observations'
@@ -24,7 +23,6 @@ import {
   removePanesAttention
 } from '../../workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
-import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { terminalInputActivityStoreFor } from '../../../keyed-subscriptions/terminal-input-activity-store'
 
 export function createAgentStatusAuthorityActions(
@@ -40,7 +38,7 @@ export function createAgentStatusAuthorityActions(
   return {
     scheduleAgentStatusFreshness: () => freshness.schedule(),
 
-    retireAgentPaneAuthority: (paneKey, options) => {
+    retireAgentPaneAuthority: (paneKey) => {
       const retirementId = createBrowserUuid()
       const ownerPaneKey = resolveAgentPaneAuthorityKey(paneKey)
       const previousRetirement = get().recentlyRetiredAgentStatusPaneKeys[ownerPaneKey]
@@ -82,9 +80,6 @@ export function createAgentStatusAuthorityActions(
               s.remoteAgentOrchestrationByHost,
               (record) => removePaneKeys(record, retiredPaneKeySet)
             ),
-            sleepingAgentSessionsByPaneKey: options?.preserveSleepingAgentSession
-              ? s.sleepingAgentSessionsByPaneKey
-              : removePaneKeys(s.sleepingAgentSessionsByPaneKey, retiredPaneKeySet),
             agentLaunchConfigByPaneKey: removePaneKeys(
               s.agentLaunchConfigByPaneKey,
               retiredPaneKeySet
@@ -189,7 +184,6 @@ export function createAgentStatusAuthorityActions(
       set((s, changedPaneKeys) => {
         changedPaneKeys.add(from)
         changedPaneKeys.add(to)
-        const sleepingSession = s.sleepingAgentSessionsByPaneKey[from]
         return {
           agentStatusByPaneKey: movePaneKeyedRecord(s.agentStatusByPaneKey, from, to, (entry) => ({
             ...entry,
@@ -215,13 +209,6 @@ export function createAgentStatusAuthorityActions(
             s.remoteAgentOrchestrationByHost,
             (record) => movePaneKeyedRecord(record, from, to)
           ),
-          sleepingAgentSessionsByPaneKey:
-            sleepingSession === undefined
-              ? s.sleepingAgentSessionsByPaneKey
-              : replaceRecordEntries<SleepingAgentSessionRecord>(s.sleepingAgentSessionsByPaneKey, [
-                  [from, null],
-                  [to, { ...sleepingSession, paneKey: to, tabId: targetTabId }]
-                ]),
           agentLaunchConfigByPaneKey: movePaneKeyedRecord(
             s.agentLaunchConfigByPaneKey,
             from,

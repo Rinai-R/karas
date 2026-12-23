@@ -12,8 +12,8 @@ import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-p
 import {
   collectHostPtyEvidence,
   type HostPtyEvidence
-} from '@/lib/agent-session/hibernation/agent-hibernation-host-evidence'
-import { toRuntimePtyId } from '@/lib/agent-session/hibernation/agent-hibernation-pane-eligibility'
+} from '@/lib/agent-session/accounts/account-restart-host-evidence'
+import { toRuntimePtyId } from '@/lib/agent-session/accounts/account-restart-idle'
 import {
   classifyPaneLocalIdleState,
   isHostAttentionBusyForIdlePane

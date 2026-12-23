@@ -53,7 +53,7 @@ function sweepRows(
   return { unattached, hydrated }
 }
 
-/** Remove startup-orphan rows/layouts and redirect selections like the window sweep; retain resume/close records. */
+/** Remove startup-orphan rows/layouts and redirect selections like the window sweep; retain close records. */
 export function sweepUnattachedTerminalRows(
   session: WorkspaceSessionState,
   live: (key: string) => boolean = liveAtShutdown(session)

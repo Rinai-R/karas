@@ -14,7 +14,6 @@ type AgentSpawnArgs = {
   worktreeId?: string
   preAllocatedHandle?: string
   spawnIntent?: unknown
-  resumeOrigin?: unknown
   resumeProviderSession?: unknown
 }
 
@@ -32,7 +31,6 @@ export async function applyAgentLaunchPluginHook<Args extends AgentSpawnArgs>(
     !launchAgent ||
     !command ||
     isRestoreSpawnIntent(args.spawnIntent) ||
-    args.resumeOrigin !== undefined ||
     args.resumeProviderSession !== undefined ||
     !pluginHookWanted('agent.launch.before')
   ) {

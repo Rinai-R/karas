@@ -1,10 +1,6 @@
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type {
   TerminalPaneAdmission,
@@ -13,25 +9,18 @@ import type {
 import type { LayoutRefusalCode } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import {
-  paneStartFailure,
-  type PaneResumeOutcomes,
-  type PaneStartStatuses
-} from '../surface/pane-start-statuses'
+import { paneStartFailure, type PaneStartStatuses } from '../surface/pane-start-statuses'
 import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
 type Spawn = NonNullable<RuntimePtyController['spawn']>
 type PaneStartStatusSink = Pick<PaneStartStatuses, 'set' | 'clear'>
-/** Main-owned/keepOnFailure panes retain failed start status. Each start clears prior resume outcome; only resumesSleepingRecord publishes a new one. */
+/** Main-owned panes retain failed start status. */
 export type PaneStartArgs = {
   startStatus?: {
     sink: PaneStartStatusSink
     keepOnFailure: boolean
-    resumeOutcomes?: Pick<PaneResumeOutcomes, 'set' | 'clear'>
-    resumesSleepingRecord?: boolean
     /** What a failed start shows; null shows nothing. */
     failureShown?: (error: unknown) => unknown
   }
@@ -178,25 +167,6 @@ export async function spawnInAdmittedPane(
   const paneKey = `${args.tabId}:${args.leafId}`
   let admittedAs: TerminalPaneAdmissionOutcome | undefined
   startStatus?.sink.set(paneKey, { status: 'starting' })
-  startStatus?.resumeOutcomes?.clear(paneKey)
-  const resumeOutcomes = startStatus?.resumesSleepingRecord ? startStatus.resumeOutcomes : undefined
-  // Bindings start at 1; absent process-local history is generation 0.
-  const generationNow = (): number | undefined =>
-    store?.getPtyBindingGeneration
-      ? (store.getPtyBindingGeneration(
-          normalizeExecutionHostId(hostIdOf(args)) ?? LOCAL_EXECUTION_HOST_ID,
-          args.leafId
-        ) ?? 0)
-      : undefined
-  const afterGeneration = resumeOutcomes ? generationNow() : undefined
-  let reported: { ptyId: string; outcome: PaneResumeOutcome } | undefined
-  if (resumeOutcomes) {
-    // Capture generation before spawn: terminal id may survive respawn, but the next binding is new.
-    spawnArgs.onResumeOutcome = (ptyId, outcome) => {
-      reported = { ptyId, outcome }
-      resumeOutcomes.set(paneKey, outcome, { ptyId, afterGeneration })
-    }
-  }
   let run: { outcome: TerminalPaneAdmissionOutcome | undefined; result: Awaited<ReturnType<Spawn>> }
   const start = async (
     admitted: TerminalPaneAdmissionOutcome | undefined
@@ -247,10 +217,6 @@ export async function spawnInAdmittedPane(
     } else {
       startStatus?.sink.clear(paneKey)
     }
-    // Failed binding resumes nothing here; contention must leave the winner's outcome intact.
-    if (!(error instanceof PaneOwnerContentionError)) {
-      resumeOutcomes?.clear(paneKey)
-    }
     throw error
   }
   startStatus?.sink.clear(paneKey)
@@ -259,12 +225,6 @@ export async function spawnInAdmittedPane(
   const elsewhere = started && (started.tabId !== args.tabId || started.leafId !== args.leafId)
   if (outcome === 'admitted' && elsewhere) {
     await withdrawRuntimePane(store, args)
-  }
-  if (elsewhere) {
-    resumeOutcomes?.clear(paneKey)
-  } else if (reported && afterGeneration !== undefined && generationNow() === afterGeneration) {
-    // Same-id SSH reattach may publish no new binding; apply the outcome to the existing binding.
-    resumeOutcomes?.set(paneKey, reported.outcome, { ptyId: reported.ptyId })
   }
   return result
 }

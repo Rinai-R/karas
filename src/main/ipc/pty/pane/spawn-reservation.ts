@@ -1,4 +1,4 @@
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
@@ -13,7 +13,7 @@ export type PaneSpawnReservation = {
 }
 export type PaneSpawnReservationResult = {
   id: string
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   stablePaneOwner?: {
     handle: string
     tabId: string

@@ -43,10 +43,6 @@ export function projectIpcPtyConnectResult(
       pendingEscapeTailAnsi: spawnResult.pendingEscapeTailAnsi,
       ...(spawnResult.startupCwdFallback
         ? { startupCwdFallback: spawnResult.startupCwdFallback }
-        : {}),
-      ...(spawnResult.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
-      ...(spawnResult.agentResumeRefused
-        ? { agentResumeRefused: spawnResult.agentResumeRefused }
         : {})
     }
   }
@@ -54,9 +50,6 @@ export function projectIpcPtyConnectResult(
     launchAgent ||
     spawnResult.launchConfig ||
     spawnResult.startupCwdFallback ||
-    spawnResult.agentResumeUnavailable ||
-    spawnResult.savedResumeDecision ||
-    spawnResult.refusedResume ||
     spawnResult.launchToken ||
     spawnResult.antigravityAccountNotice
   ) {
@@ -68,10 +61,6 @@ export function projectIpcPtyConnectResult(
       ...(spawnResult.launchConfig ? { launchConfig: spawnResult.launchConfig } : {}),
       ...(spawnResult.startupCwdFallback
         ? { startupCwdFallback: spawnResult.startupCwdFallback }
-        : {}),
-      ...(spawnResult.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
-      ...(spawnResult.agentResumeRefused
-        ? { agentResumeRefused: spawnResult.agentResumeRefused }
         : {})
     }
   }

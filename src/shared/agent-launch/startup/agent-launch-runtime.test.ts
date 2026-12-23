@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from './manual-agent-resume'
 import { localAgentHostPlatform } from './agent-launch-runtime'
 
 function resumeIn(spawnShell: string, cwd: string) {

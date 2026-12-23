@@ -22,7 +22,6 @@ import {
   renameWorktreeLayoutKeys,
   type WorktreeLayoutRenameValues
 } from '../../tabs/rename-worktree-layout'
-import { getTabIdFromPaneKey } from '../../../terminals/pty/terminal-pty-identities'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
 import {
@@ -265,20 +264,6 @@ export function buildLocalFolderUpgradeRenameState(
       remoteFiles,
       localFiles
     )
-  }
-
-  const currentSleeping = s.sleepingAgentSessionsByPaneKey ?? {}
-  const movedSleeping = Object.entries(currentSleeping).flatMap(([paneKey, record]) => {
-    const tabId = record.tabId ?? getTabIdFromPaneKey(paneKey)
-    return record.worktreeId === oldWorktreeId &&
-      !record.connectionId &&
-      !remoteTabIds.has(paneKey) &&
-      (!tabId || (!remoteTabIds.has(tabId) && !remoteTerminalIds.has(tabId)))
-      ? [[paneKey, { ...record, worktreeId: newWorktreeId }] as const]
-      : []
-  })
-  if (movedSleeping.length > 0) {
-    patch.sleepingAgentSessionsByPaneKey = replaceRecordEntries(currentSleeping, movedSleeping)
   }
 
   if (

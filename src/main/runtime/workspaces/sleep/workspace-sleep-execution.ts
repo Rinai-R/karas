@@ -1,5 +1,4 @@
 import type { AgentSessionWorkspaceSleepResult } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -37,8 +36,6 @@ export type WorkspaceSleepDeps = {
   vmWakeSettled: (worktreeId: string) => Promise<void>
   /** Suspends the VM once its turn comes, unless `wanted` no longer holds by then. */
   suspendVm: ((worktreeId: string, wanted: () => boolean) => Promise<void>) | null
-  /** The wake records main keeps for this host's workspace, read after its terminals stopped. */
-  ownRecords: (worktreeId: string) => SleepingAgentSessionRecord[]
   /** Starts watching for the workspace being reopened; the returned check says whether it was. */
   watchReopen: (worktreeId: string) => () => boolean
 }
@@ -232,13 +229,11 @@ export async function sleepWorkspace(
       vmSuspendFailure = messageOf(error)
     }
   }
-  const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
   deps.notify({
     worktreeId,
     phase: 'ended',
     slept: !failure && !refused,
     stoppedPtyIds,
-    records,
     ...move
   })
   return {

@@ -81,7 +81,7 @@ export function onPaneAttachMiss(
         reattachOnBinding(session, reattach)
         break
       }
-      // As a slept agent: main starts it on the pane's first view, then the pane attaches.
+      // Main starts the terminal on the pane's first view.
       startOnFirstView(session, reattach)
   }
 }
@@ -166,9 +166,9 @@ function reattachOnBinding(session: ConnectPanePtySession, reattach: Reattach): 
 function startHeldPaneThroughMain(
   session: ConnectPanePtySession,
   reattach: Reattach
-): Promise<{ reopened: boolean; agentResumed: false }> {
+): Promise<{ reopened: boolean }> {
   return new Promise((resolve) => {
-    const settle = (reopened: boolean): void => resolve({ reopened, agentResumed: false })
+    const settle = (reopened: boolean): void => resolve({ reopened })
     const sent = startPaneThroughMain(session, {
       attach: () => void reattach().then(settle),
       refused: () => settle(false)

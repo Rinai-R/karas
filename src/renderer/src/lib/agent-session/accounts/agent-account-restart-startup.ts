@@ -1,7 +1,7 @@
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
-import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
+import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/manual-agent-resume'
 import {
   resolveRuntimeHostReportedPlatform,
   resolveRuntimeHostTerminalWindowsShell,
@@ -23,7 +23,7 @@ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   AgentProviderSessionMetadata,
-  SleepingAgentLaunchConfig
+  AgentLaunchConfig
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
@@ -48,7 +48,7 @@ export type AgentAccountRestartStartup = {
   startupCommandDelivery: 'shell-ready'
   launchAgent: AccountRestartAgent
   env?: Record<string, string>
-  launchConfig?: SleepingAgentLaunchConfig
+  launchConfig?: AgentLaunchConfig
   resumeProviderSession?: AgentProviderSessionMetadata
 }
 
@@ -113,14 +113,10 @@ export function resolveAgentAccountRestartResumeStartup(
   const state = useAppStore.getState()
   const paneKey = makePaneKey(args.tabId, args.leafId)
   const entry = state.agentStatusByPaneKey.get(paneKey)
-  const sleeping = state.sleepingAgentSessionsByPaneKey[paneKey]
-  const agentType = entry?.agentType ?? sleeping?.agent
-  if (agentType !== agent) {
+  if (entry?.agentType !== agent) {
     return null
   }
-  const providerSession =
-    normalizeAgentProviderSession(entry?.providerSession) ??
-    normalizeAgentProviderSession(sleeping?.agent === agent ? sleeping.providerSession : undefined)
+  const providerSession = normalizeAgentProviderSession(entry.providerSession)
   if (!providerSession) {
     return null
   }
@@ -133,12 +129,7 @@ export function resolveAgentAccountRestartResumeStartup(
   ) {
     return null
   }
-  // A live invocation takes the one decision's answer, none included.
-  const launchConfig = entry
-    ? state.getAgentLaunchConfigForStatusEntry(entry)
-    : sleeping?.agent === agent
-      ? sleeping.launchConfig
-      : undefined
+  const launchConfig = state.getAgentLaunchConfigForStatusEntry(entry)
   const resumeTarget = resolveAccountRestartLaunchTarget(state, args, projectRuntime)
   const resolvedTabStartupCwd =
     args.startupCwd !== undefined

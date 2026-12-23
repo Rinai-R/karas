@@ -1,12 +1,7 @@
 // Stored pane data uses leaf IDs within tabs and full pane keys in records; remint repeated IDs before loading into the partition-wide leaf map.
 
-import {
-  isPaneSleepRecord,
-  type SleepingAgentSessionRecord
-} from '../../agent-session/lifecycle/agent-session-resume'
 import type { TerminalLayoutSnapshot } from '../terminal-tab-types'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
-import { omitStoredFields } from './stored-record-fields'
 import type {
   CarriedSessionFields,
   DesktopLayoutView,
@@ -66,36 +61,25 @@ function remintRepeatedLeaves(
   return leafId === root.leafId ? root : { type: 'leaf', leafId }
 }
 
-type PaneRecords = {
-  sleeping: Record<string, SleepingAgentSessionRecord>
-  incarnations: Record<string, string>
-}
-
 function loadLeaf(
   stored: TerminalLayoutSnapshot,
   leafId: string,
   paneKey: string,
-  records: PaneRecords
+  incarnations: Record<string, string>
 ) {
-  const saved = records.sleeping[paneKey]
-  const record = saved && omitStoredFields(saved, ['paneKey', 'tabId', 'worktreeId'])
   const leaf: LayoutLeaf = {
     ...(stored.ptyIdsByLeafId?.[leafId] !== undefined
       ? { ptyId: stored.ptyIdsByLeafId[leafId] }
       : {}),
-    ...(records.incarnations[paneKey] !== undefined
-      ? { incarnationId: records.incarnations[paneKey] }
-      : {}),
+    ...(incarnations[paneKey] !== undefined ? { incarnationId: incarnations[paneKey] } : {}),
     ...(stored.titlesByLeafId?.[leafId] !== undefined
       ? { title: stored.titlesByLeafId[leafId] }
       : {}),
     ...(stored.lastGridsByLeafId?.[leafId] !== undefined
       ? { lastGrid: stored.lastGridsByLeafId[leafId] }
-      : {}),
-    ...(record && (isPaneSleepRecord(record) ? { sleeping: record } : { resume: record }))
+      : {})
   }
-  delete records.sleeping[paneKey]
-  delete records.incarnations[paneKey]
+  delete incarnations[paneKey]
   return leaf
 }
 
@@ -106,10 +90,7 @@ export function loadLeaves(
   beside: { view: DesktopLayoutView; facts: LayoutContentFacts; carried: CarriedSessionFields },
   context: WorkspaceLayoutLoadContext
 ): void {
-  const records: PaneRecords = {
-    sleeping: { ...stored.session.sleepingAgentSessionsByPaneKey },
-    incarnations: { ...stored.session.terminalPtyIncarnationsByPaneKey }
-  }
+  const incarnations = { ...stored.session.terminalPtyIncarnationsByPaneKey }
   const seen = new Set<string>()
   const ownedLeaves = new Set<WorkspaceLayout>()
   for (const { workspace, tab } of terminalTabsInOrder(model)) {
@@ -132,7 +113,7 @@ export function loadLeaves(
       expandedLeafId: layout.expandedLeafId === null ? null : modelId(layout.expandedLeafId)
     }
     for (const [storedId, leafId] of renamed) {
-      const leaf = loadLeaf(layout, storedId, paneKeyOf(tab.entityId, storedId), records)
+      const leaf = loadLeaf(layout, storedId, paneKeyOf(tab.entityId, storedId), incarnations)
       if (leafId !== storedId) {
         // A reminted pane cannot retain a terminal started for its previous ID.
         delete leaf.ptyId
@@ -160,8 +141,7 @@ export function loadLeaves(
       }
     }
   }
-  beside.carried.unplacedSleepingRecords = records.sleeping
-  beside.carried.unplacedIncarnations = records.incarnations
+  beside.carried.unplacedIncarnations = incarnations
 }
 
 export function unbindDuplicateTerminals(model: WorkspaceLayoutModel): void {

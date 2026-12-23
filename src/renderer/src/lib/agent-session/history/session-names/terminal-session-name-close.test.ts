@@ -92,7 +92,6 @@ function seedClaudeTab(sessionId: string): void {
         }
       ]
     ]),
-    sleepingAgentSessionsByPaneKey: {},
     agentConversationsByPaneKey: {},
     getKnownWorktreeById: (id: string) =>
       id === WT ? makeWorktree({ id, repoId: 'repo-1', path: '/repo' }) : undefined

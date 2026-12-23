@@ -67,7 +67,6 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       return undefined
     }
     if (rootContext.exited) {
-      this.noteQuitHook(payload.paneKey, incoming)
       this.reconcileEndedProcessForPaneKeys([payload.paneKey], {
         preserveResumeIdentity: true,
         endedPresence: payload.agentPresence
@@ -89,15 +88,6 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       | EnrichedAgentHookEventPayload
       | undefined
     const rowBefore = mutationBefore ?? previous
-    if (
-      previous?.paneSleep &&
-      !rootContext.acquired &&
-      !newRun &&
-      this.sameTerminalOwner(previous, payload) &&
-      previous.payload.agentType === payload.payload.agentType
-    ) {
-      return previous
-    }
     if (
       previous &&
       payload.payload.sessionBoundary === true &&

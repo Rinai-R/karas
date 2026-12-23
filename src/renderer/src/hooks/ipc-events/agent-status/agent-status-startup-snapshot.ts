@@ -107,7 +107,6 @@ export function pruneMissingLocalRowsAfterReconnect(
       !keep.has(paneKey) &&
       existing.structuredHostOwned !== true &&
       chatPaneKeySessionId(paneKey) === null &&
-      !existing.paneSleep &&
       existing.connectionId === null &&
       existing.observation?.origin !== 'process'
     ) {

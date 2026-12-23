@@ -123,8 +123,7 @@ describe('codex bulk restart scope and confirmation gate invariants', () => {
       codexRestartNoticeByPtyId: {},
       pendingPaneAccountRestarts: {},
       agentStatusByPaneKey: acceptedAgentStatuses(),
-      lastTerminalInputAtByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {}
+      lastTerminalInputAtByPaneKey: {}
     })
   })
 

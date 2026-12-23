@@ -211,9 +211,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           }
 
           if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
-            if (!this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)) {
-              this.invalidateLeafHandle(leafKey)
-            }
+            this.retainOrInvalidateLeafHandle(leafKey, existing.ptyId, ptyId, ptyGeneration)
           }
         }
         if (reusedOldLeafCount < this.leaves.size) {
@@ -229,9 +227,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             getPtyIncarnationId: (ptyId) => this.ptysById.get(ptyId)?.incarnationId,
             getHandleByPtyId: (ptyId) => this.handleByPtyId.get(ptyId),
             getHandleByLeafKey: (leafKey) => this.handleByLeafKey.get(leafKey),
-            onProcesslessLeafDropped: this.leafRecordReuse.noteProcesslessChange,
             unbindLeaf: (leafKey) => this.terminalIdentity.unbindLeaf(leafKey),
-            carrySleptLeafHandle: (leafKey, leaves) => this.carrySleptLeafHandle(leafKey, leaves),
             onReloadPreservedLeaf: (leafKey) => this.provisionalRetainedLeafKeys.add(leafKey),
             invalidateLeafHandle: (leafKey) => this.invalidateLeafHandle(leafKey)
           })
@@ -242,13 +238,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
           (ptyId) => this.handleByPtyId.has(ptyId),
           (leaf) => this.getLeafKey(leaf.tabId, leaf.leafId)
         )
-        this.terminalIdentity.replaceLeaves(
-          nextLeaves,
-          this.leafRecordReuse.takeProcesslessChanges()
-        )
+        this.terminalIdentity.replaceLeaves(nextLeaves)
         const leavesChanged = this.leaves !== previousLeaves
         this.leafRecordReuse.settle(nextLeaves, this.leaves)
-        this.pruneSleptLeafHandles()
         if (leavesChanged) {
           this.rebuildLeafPtyIndex()
         }
@@ -297,7 +289,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
         }
       }
     } finally {
-      this.leafRecordReuse.takeProcesslessChanges()
       this.leafRecordReuse.clearPending()
       this.activeScopedTitleAuthority = previousActiveScoped
     }

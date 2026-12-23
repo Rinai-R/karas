@@ -23,7 +23,6 @@ const RUNTIME_LAYOUT_FIELD_KIND: Readonly<Record<string, RuntimeLayoutFieldKind>
   tabGroups: 'record',
   tabGroupLayouts: 'record',
   defaultTerminalTabsAppliedByWorktreeId: 'workspace-claim',
-  sleepingAgentSessionsByPaneKey: 'record',
   terminalPtyIncarnationsByPaneKey: 'record',
   terminalTopologyRevisionByRepoId: 'none',
   terminalSurfaceTombstonesByPaneKey: 'whole',

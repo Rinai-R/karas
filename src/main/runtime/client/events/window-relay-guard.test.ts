@@ -41,7 +41,6 @@ const HOST = [
   'mcpServersChanged',
   'workspaceCleanupRunFinished',
   'restartOffersChanged',
-  'sleepingMailChanged',
   'accountSelectedElsewhere',
   'applyAgentPaneActivity'
 ]
@@ -125,7 +124,6 @@ const ACTS: Record<string, Census> = {
   closeTerminal: { fields: ['worktree'], args: (n) => [TAB, n.worktree] },
   closeTerminalPane: { fields: ['worktree'], args: (n) => [TAB, LEAF, n.worktree] },
   closeTerminalTab: { fields: ['worktree'], args: (n) => [TAB, n.worktree] },
-  resumeSleepingAgents: { fields: ['worktree'], args: (n) => [n.worktree, PANE] },
   emulatorAutoAttach: {
     fields: ['worktree'],
     args: (n) => [n.worktree, { deviceUdid: 'SIM-1', streamUrl: '', wsUrl: '', backend: 'ios' }]
@@ -137,8 +135,7 @@ const ASYNC = [
   'revealTerminalPane',
   'closeSessionTab',
   'movePaneToNewTab',
-  'closeTerminalTab',
-  'resumeSleepingAgents'
+  'closeTerminalTab'
 ]
 
 /** Names `n`, with only `field` the teammate's. */

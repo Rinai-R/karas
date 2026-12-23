@@ -1406,6 +1406,7 @@
           "TerminalErrorToast": {
             "hostTerminalCap": "The host is already running as many terminals as Karas allows. Close a terminal you no longer need, then try again.",
             "ptyAllocationLimit": "Your system cannot allocate any more pty devices. Close some terminals you are not using, in Karas or another program, then try again.",
+            "retryRunningElsewhere": "This agent session is already running in another tab.",
             "terminalProcessLimit": "Your system cannot start another terminal process. Close unused terminals or quit unused processes, then try again."
           },
           "terminal": {
@@ -1614,6 +1615,15 @@
           "wslCodexHomeUnavailable": "WSL Codex home unavailable for {{distro}}",
           "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
           "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
+        }
+      },
+      "resume": {
+        "sleeping": {
+          "agent": {
+            "session": {
+              "f235f604fd": "This agent session cannot be resumed."
+            }
+          }
         }
       }
     },
@@ -4255,6 +4265,7 @@
       "reopened": "Reopened {{count}} terminals",
       "reopened_one": "Reopened {{count}} terminal",
       "reopened_other": "Reopened {{count}} terminals",
+      "resumableBody": "Reopen it here to keep working. Your agent session will resume.",
       "resumed": "{{count}} agent sessions resumed.",
       "resumed_one": "{{count}} agent session resumed.",
       "resumed_other": "{{count}} agent sessions resumed."

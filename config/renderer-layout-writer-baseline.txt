@@ -11,7 +11,6 @@
 2 src/renderer/src/components/tab-bar/terminal-tabs/terminal-tab-activity-status.ts
 1 src/renderer/src/components/tab-group/workspace-model/useTabGroupWorkspaceModel.ts
 3 src/renderer/src/components/worktree-jump/state/worktree-jump-palette-status-inputs.ts
-1 src/renderer/src/lib/agent-session/hibernation/agent-hibernation-coordinator.ts
 4 src/renderer/src/lib/workspace/persistence/session-write-subscriber.ts
 1 src/renderer/src/lib/workspace/persistence/workspace-session-browser-tabs.ts
 7 src/renderer/src/lib/workspace/persistence/workspace-session-host-hydration.ts
@@ -104,7 +103,6 @@
 2 src/renderer/src/store/terminals/pty/terminal-pty-release.ts
 6 src/renderer/src/store/terminals/retirement/terminal-orphan-cleanup.ts
 6 src/renderer/src/store/terminals/retirement/terminal-tab-close.ts
-2 src/renderer/src/store/terminals/sleep/terminal-pane-hibernation.ts
 1 src/renderer/src/store/terminals/sleep/terminal-shutdown-guards.ts
 3 src/renderer/src/store/terminals/sleep/terminal-shutdown-state.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-tab-agent-launch-pane.ts

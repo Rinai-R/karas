@@ -32,7 +32,6 @@ const SESSION_PARTITION_FIELDS = [
   'activeFileIdByWorktree',
   'activeTabTypeByWorktree',
   'tabBarOrderByWorktree',
-  'sleepingAgentSessionsByPaneKey',
   'terminalPtyIncarnationsByPaneKey',
   'defaultTerminalTabsAppliedByWorktreeId',
   'lastVisitedAtByWorktreeId',

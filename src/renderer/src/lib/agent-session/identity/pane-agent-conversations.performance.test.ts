@@ -86,7 +86,6 @@ function seedFleet(workspaceCount: number): void {
     { root: TerminalPaneLayoutNode; activeLeafId: string; expandedLeafId: null }
   > = {}
   const liveRows: [string, AgentStatusEntry][] = []
-  const sleeping: AppState['sleepingAgentSessionsByPaneKey'] = {}
   const conversations: AppState['agentConversationsByPaneKey'] = {}
 
   for (let i = 0; i < workspaceCount; i += 1) {
@@ -100,21 +99,8 @@ function seedFleet(workspaceCount: number): void {
       activeLeafId: leaf,
       expandedLeafId: null
     }
-    if (i % 3 === 0) {
+    if (i % 2 === 0) {
       liveRows.push([paneKey, makeLiveEntry(wt, agentTab, leaf, `live-s-${i}`)])
-    } else if (i % 3 === 1) {
-      sleeping[paneKey] = {
-        paneKey,
-        tabId: agentTab,
-        worktreeId: wt,
-        agent: 'codex',
-        providerSession: { key: 'session_id', id: `sleep-s-${i}` },
-        prompt: '',
-        state: 'done',
-        capturedAt: 1,
-        updatedAt: 1,
-        origin: 'worktree-sleep'
-      }
     } else {
       conversations[paneKey] = {
         agent: 'claude',
@@ -133,7 +119,6 @@ function seedFleet(workspaceCount: number): void {
     tabsByWorktree,
     terminalLayoutsByTabId,
     agentStatusByPaneKey: acceptedAgentStatuses(liveRows),
-    sleepingAgentSessionsByPaneKey: sleeping,
     agentConversationsByPaneKey: conversations
   })
 }
@@ -147,7 +132,6 @@ function resetStore(): void {
     tabsByWorktree: {},
     terminalLayoutsByTabId: {},
     agentStatusByPaneKey: acceptedAgentStatuses([]),
-    sleepingAgentSessionsByPaneKey: {},
     agentConversationsByPaneKey: {}
   })
 }
@@ -194,24 +178,6 @@ function measureFleetAtScale(workspaceCount: number) {
   expect(index.getByTabId('tab-0-agent')?.providerSession.id).toBe('live-s-0-next')
   const statusChangeCalls = predicateCalls
 
-  const pane1 = `tab-1-agent:${leafUuid(1)}`
-  useAppStore.setState((s) => ({
-    sleepingAgentSessionsByPaneKey: replaceRecordEntries<
-      AppState['sleepingAgentSessionsByPaneKey'][string]
-    >(s.sleepingAgentSessionsByPaneKey, [
-      [
-        pane1,
-        {
-          ...s.sleepingAgentSessionsByPaneKey[pane1],
-          providerSession: { key: 'session_id', id: 'sleep-s-1-next' }
-        }
-      ]
-    ])
-  }))
-  predicateCalls = 0
-  expect(index.sync(useAppStore.getState()).changed).toBe(true)
-  const sleepingChangeCalls = predicateCalls
-
   useAppStore.setState((s) => ({
     tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, [
       [
@@ -237,7 +203,6 @@ function measureFleetAtScale(workspaceCount: number) {
     scopedTabCalls,
     heartbeatCalls,
     statusChangeCalls,
-    sleepingChangeCalls,
     shellTitleCalls,
     workspaceSwitchCalls
   }
@@ -334,7 +299,6 @@ describe('pane agent conversation scan scaling (N vs 10N)', () => {
       scopedTabCalls: 1,
       heartbeatCalls: 0,
       statusChangeCalls: 1,
-      sleepingChangeCalls: 1,
       shellTitleCalls: 0,
       workspaceSwitchCalls: 0
     })

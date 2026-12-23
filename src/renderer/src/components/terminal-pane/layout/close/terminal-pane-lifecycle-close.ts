@@ -67,10 +67,7 @@ export function retireMountedTerminalPaneSurface(args: {
   paneId: number
   tabId: string
   ptyId: string | null
-  retireAgentPaneAuthority: (
-    paneKey: string,
-    options?: { preserveSleepingAgentSession?: boolean }
-  ) => void
+  retireAgentPaneAuthority: (paneKey: string) => void
   syncPanePtyLayoutBinding: (paneId: number, ptyId: string | null) => void
   syncPanePtyLayoutBindingForLeaf?: (
     leafId: string,
@@ -84,9 +81,7 @@ export function retireMountedTerminalPaneSurface(args: {
     destroy?: () => void
   }
 }): void {
-  args.retireAgentPaneAuthority(args.paneKey, {
-    preserveSleepingAgentSession: true
-  })
+  args.retireAgentPaneAuthority(args.paneKey)
   if (args.ptyId) {
     if (args.clearExitedPanePtyLayoutBindingForLeaf) {
       // Match the old PTY before clearing so an overlapping successor cannot lose its binding.

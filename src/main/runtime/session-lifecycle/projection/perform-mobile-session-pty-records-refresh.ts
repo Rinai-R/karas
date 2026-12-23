@@ -3,7 +3,6 @@ import type { MobileSessionTabActivationOptions } from './mobile-session-tab-act
 import { findAddressedSessionTab } from '../../session-tabs/layout/addressed-session-tab'
 import type { RuntimeWorkspaceSelectors as WorkspaceSelectors } from '../../workspaces/workspace-selectors'
 import type { OrcaRuntimeWithApplyMobileSessionTabNavigation as MobileSessionNavigation } from './apply-mobile-session-tab-navigation'
-import type { OrcaRuntimeWithAgentSessionResumeOwnership as AgentSessionResume } from './agent-session-resume-ownership'
 import type { OrcaRuntimeWithStopTerminalsForWorktree as WorktreeTerminalStop } from '../../terminal/stop/worktree-terminal-stop'
 import { OrcaRuntimeWithRestoredPaneStart } from './restored-pane-materialize'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
@@ -21,7 +20,6 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import { navigationTargetsHost } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { isAutomaticTabActivation } from '../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
 import { isWorktreeTerminalsSleepingError } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { sleptPaneAwaitsWake } from './slept-workspace-wake'
 
 import { paneHoldsSession } from '../../terminal/surface/main-terminal-surfaces'
 import { recordShownTerminalUserOpen } from '../../terminal/lifecycle/run-terminal-client-use'
@@ -34,9 +32,6 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
   protected abstract buildResolvedWorktreeFromId(
     ...args: Parameters<WorkspaceSelectors['buildResolvedWorktreeFromId']>
   ): ReturnType<WorkspaceSelectors['buildResolvedWorktreeFromId']>
-  protected abstract isDeliberatelyParkedPane(
-    ...args: Parameters<AgentSessionResume['isDeliberatelyParkedPane']>
-  ): ReturnType<AgentSessionResume['isDeliberatelyParkedPane']>
   protected abstract isWorktreeTerminalSleepHeld(
     ...args: Parameters<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
   ): ReturnType<WorktreeTerminalStop['isWorktreeTerminalSleepHeld']>
@@ -169,22 +164,16 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
       const automatic = isAutomaticTabActivation(opts.intent)
       const pane = { worktreeId, tabId: tab.parentTabId, leafId: tab.leafId }
       if (!automatic) {
-        // An open during a sleep waits it out, so main's record decides, not a terminal being stopped.
         await this.settleWorktreeTerminalSleep(worktreeId)
       }
       // Read after the wait: a terminal the sleep stopped meanwhile no longer reads ready.
       const publicTab = this.toMobileSessionTabsResult(snapshot!).tabs.find(
         (candidate) => candidate.type === 'terminal' && candidate.id === tab.id
       )
-      const session = this.getWorkspaceSessionForWorktree(worktreeId)
       const shouldMaterializePendingTerminal =
         publicTab?.type === 'terminal' &&
-        // A window may still list a slept pane's stopped terminal: main's own record decides.
-        (publicTab.status !== 'ready' || sleptPaneAwaitsWake(session, pane, this.ptysById)) &&
-        // Explicit tab opens wake slept panes (#11598); refuse only automatic probes.
-        (!automatic ||
-          (!this.isDeliberatelyParkedPane(worktreeId, tab) &&
-            !this.isWorktreeTerminalSleepHeld(worktreeId))) &&
+        publicTab.status !== 'ready' &&
+        (!automatic || !this.isWorktreeTerminalSleepHeld(worktreeId)) &&
         // An early launch tab must wait for its launch's own spawn.
         !isAgentLaunchRunningIn(worktreeId, { kind: 'pane', ...pane }) &&
         (!targetsHost ||
@@ -200,9 +189,7 @@ export abstract class OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh exten
           automatic,
           targetsHost,
           targetGroupId,
-          ...(automatic ? {} : { wslUserAct: true as const }),
-          // Only a user's open carries the client's saved conversation (#9827).
-          ...(!automatic && opts.resumeHint ? { resumeHint: opts.resumeHint } : {})
+          ...(automatic ? {} : { wslUserAct: true as const })
         }
         let startupCwdFallback: RuntimeMobileSessionTabActivationResult['startupCwdFallback']
         try {

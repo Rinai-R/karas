@@ -9,12 +9,8 @@ import {
   type ProviderSessionSighting,
   type SettledAgentIdentityPlace
 } from '../identity/pane-agent-identities'
-import type {
-  AgentProviderSessionMetadata,
-  SleepingAgentSessionRecord
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentProviderKey } from '../identity/agent-provider-key'
-import { sleepingRecordOfKey, sleepingRecordOfPane } from '../identity/sleeping-agent-records'
 import {
   isReverseLookupUnavailable,
   type ReverseLookupUnavailable
@@ -29,11 +25,6 @@ import {
 } from '../identity/agent-identity-worker-client'
 import { AgentHookServerStatusQueries } from './server-status-queries'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
-
-type SleepingAgentSighting = Pick<
-  SleepingAgentSessionRecord,
-  'agent' | 'providerSession' | 'connectionId'
->
 
 /** One terminal agent conversation's own transcript, as the payload naming it reported it. */
 export type TerminalAgentTranscriptSource = {
@@ -157,11 +148,9 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
   }
 
   /** Panes proven to run terminal agent `id` now; null when this host never minted it. A miss
-   *  in the live index awaits the store, since a dormant conversation keeps its id.
-   *  `includeSleeping` adds finished sleeping panes, as `worktree.ps` lists; they run nothing. */
+   *  in the live index awaits the store, since a dormant conversation keeps its id. */
   async terminalAgentPlaces(
-    id: string,
-    { includeSleeping = false }: { includeSleeping?: boolean } = {}
+    id: string
   ): Promise<{ paneKey: string; worktreeId?: string }[] | null> {
     const authority = this.agentIdentities.authority()
     const known = await this.agentIdentities.isTerminalIdentity(id)
@@ -174,7 +163,6 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
     for (const place of this.agentIdentities.placesOf(id)) {
       // Canonical rows are never hydrated; a legacy row counts only once this runtime observed it,
       // since a saved status (even Done) cannot prove its process survived Orca being closed.
-      // A sleeping row needs no such proof: it claims only a finished agent in a placed pane.
       const subject = place.canonical
         ? this.canonicalSubjectsByPane.get(place.paneKey)?.get(place.key)
         : undefined
@@ -186,7 +174,8 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
       // Resume seeds, exited agents and unconfirmed restored rows prove no running agent.
       if (
         row &&
-        ('paneSleep' in row && row.paneSleep ? includeSleeping : observed && !ended) &&
+        observed &&
+        !ended &&
         row.providerSessionOnly !== true &&
         row.restoredUnconfirmed !== true
       ) {
@@ -212,15 +201,12 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
     return this.agentIdentities.idsOfProviderSession(providerSessionId)
   }
 
-  /** Where terminal agent `id`'s transcript is: a current row carrying the id, in any state (a read
-   *  needs no running agent), else a sleeping record naming its provider key. The session id and
-   *  path come from one payload, never from a pane, so a row attributed to the wrong pane still
-   *  names its own conversation. null: nothing names it now; undefined: the store cannot answer.
+  /** A current hook row names its own conversation, even when the agent has stopped.
+   *  null: nothing names it now; undefined: the store cannot answer.
    *  `known` is an earlier answer: an id is never relinked, so while its store still stands a
    *  recheck needs no second store question. */
   async terminalAgentTranscriptSource(
     id: string,
-    readSleeping: () => Readonly<Record<string, SleepingAgentSighting>>,
     known?: TerminalAgentTranscriptSource
   ): Promise<TerminalAgentTranscriptSource | ReverseLookupUnavailable | null | undefined> {
     const authority = this.agentIdentities.authority()
@@ -240,27 +226,6 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
     }
     if (isReverseLookupUnavailable(linked)) {
       return live ?? linked
-    }
-    const { key } = linked
-    const windows = process.platform === 'win32'
-    // Sleeping records carry no distro to prove a WSL path's owner.
-    if (!key || (windows && key.wslDistro !== '')) {
-      return live
-    }
-    const records = readSleeping()
-    if (live) {
-      // Recovery records belong to panes; unrelated saved agents must not slow a live read.
-      for (const place of this.agentIdentities.placesOf(id)) {
-        const record = sleepingRecordOfPane(records, place.paneKey, key, windows)
-        if (record?.providerSession.transcriptPath) {
-          return { key, providerSession: record.providerSession, authority }
-        }
-      }
-      return live
-    }
-    const record = sleepingRecordOfKey(records, key, windows)
-    if (record) {
-      return { key, providerSession: record.providerSession, authority }
     }
     return live
   }
@@ -303,17 +268,11 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
       : null
   }
 
-  /** The pane's terminal agent id, keyed as Copy Session ID picks its id: a confirmed live row
-   *  (legacy or tmux-selected) wins even without a provider session; only an absent or
-   *  unconfirmed row falls back to the pane's sleeping record. An explicit request: it waits for
-   *  a pending lookup, or retries a failed one even during the backoff. */
-  async resolvePaneAgentId(
-    paneKey: string,
-    readSleeping: () => SleepingAgentSighting | undefined
-  ): Promise<OrcaSessionId | null> {
+  /** Resolve a confirmed terminal row, waiting for any pending provider lookup. */
+  async resolvePaneAgentId(paneKey: string): Promise<OrcaSessionId | null> {
     // Before selection, so a first click's lazy store start is not taken for its end.
     const authority = this.agentIdentities.authority()
-    const selected = this.paneAgentSighting(paneKey, readSleeping)
+    const selected = this.paneAgentSighting(paneKey)
     if (!selected || selected.id) {
       return selected?.id ?? null
     }
@@ -322,15 +281,14 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
     if (authority !== this.agentIdentities.generation) {
       return null
     }
-    const current = this.paneAgentSighting(paneKey, readSleeping)
+    const current = this.paneAgentSighting(paneKey)
     const asked = agentProviderKeyOf(selected.sighting)
     const now = current && agentProviderKeyOf(current.sighting)
     return asked && now && sameProviderKey(asked, now) ? id : null
   }
 
   private paneAgentSighting(
-    paneKey: string,
-    readSleeping: () => SleepingAgentSighting | undefined
+    paneKey: string
   ): { sighting: ProviderSessionSighting; id?: OrcaSessionId } | null {
     const resolved = this.resolvePaneKeyAlias(paneKey)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
@@ -348,18 +306,6 @@ export abstract class AgentHookServerAgentIdentities extends AgentHookServerStat
               : {})
           }
     }
-    const sleeping = readSleeping()
-    // Sleeping records carry no WSL distro; a woken agent's own hook names it. A record from a
-    // foreign connection (a direct SSH relay) names no conversation on this host.
-    if (!sleeping || process.platform === 'win32') {
-      return null
-    }
-    return {
-      sighting: {
-        agent: sleeping.agent,
-        providerSession: sleeping.providerSession,
-        connectionId: sleeping.connectionId ?? null
-      }
-    }
+    return null
   }
 }

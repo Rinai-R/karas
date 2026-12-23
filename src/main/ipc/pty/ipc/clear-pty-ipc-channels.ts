@@ -6,7 +6,6 @@ const PTY_IPC_HANDLE_CHANNELS = [
   'pty:moveLeafToNewTab',
   'pty:kill',
   'pty:killFenced',
-  'pty:sleepAdmitted',
   'pty:listSessions',
   'pty:hasPty',
   'pty:hasChildProcesses',

@@ -168,13 +168,7 @@ export async function connectIpcPty(
       return {
         ...terminalLaunchFacts(spawnResult),
         id: spawnResult.id,
-        exitedBeforeAttach: true,
-        // Why kept: a shell that replaced a resume and then exited never resumed the agent, and a
-        // refused plan must still not be registered or consume the saved session.
-        ...(spawnResult.agentResumeUnavailable ? { agentResumeUnavailable: true as const } : {}),
-        ...(spawnResult.agentResumeRefused
-          ? { agentResumeRefused: spawnResult.agentResumeRefused }
-          : {})
+        exitedBeforeAttach: true
       }
     }
     if (context.isDestroyed()) {

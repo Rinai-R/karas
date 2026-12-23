@@ -11,22 +11,6 @@ import {
   type SplitWorkspaceShareContext
 } from './browser-workspace-ownership-predicate'
 
-function filterRecordByEntries<T>(
-  record: Readonly<Record<string, T>> | undefined,
-  keep: (key: string, value: T) => boolean
-): Record<string, T> | undefined {
-  if (!record) {
-    return undefined
-  }
-  const filtered: Record<string, T> = {}
-  for (const [key, value] of Object.entries(record)) {
-    if (keep(key, value)) {
-      setSafeProp(filtered, key, value)
-    }
-  }
-  return filtered
-}
-
 function pickRecordByKeys<T>(
   record: Readonly<Record<string, T>> | undefined,
   keys: readonly string[]
@@ -230,15 +214,6 @@ export function projectScopedWorkspacesForRead(
     ...(stored.desktopRelayOwnerByTabId !== undefined
       ? {
           desktopRelayOwnerByTabId: pickRecordByKeys(stored.desktopRelayOwnerByTabId, ownedTabIds)
-        }
-      : {}),
-    ...(stored.sleepingAgentSessionsByPaneKey !== undefined
-      ? {
-          sleepingAgentSessionsByPaneKey: filterRecordByEntries(
-            stored.sleepingAgentSessionsByPaneKey,
-            (_paneKey, record) =>
-              normalizedScope.has(normalizeWorkspaceSessionKeyToWorkspaceId(record.worktreeId))
-          )
         }
       : {}),
     ...(stored.markdownFrontmatterVisible !== undefined

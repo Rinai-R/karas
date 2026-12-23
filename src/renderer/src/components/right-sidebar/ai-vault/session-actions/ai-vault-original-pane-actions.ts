@@ -54,7 +54,6 @@ export function useAiVaultOriginalPaneActions(): {
       runtimeEnvironmentCatalogHydrated: s.runtimeEnvironmentCatalogHydrated,
       removedRuntimeEnvironmentIds: s.removedRuntimeEnvironmentIds,
       settings: s.settings,
-      sleepingAgentSessionsByPaneKey: s.sleepingAgentSessionsByPaneKey,
       tabsByWorktree: s.tabsByWorktree,
       terminalLayoutsByTabId: s.terminalLayoutsByTabId,
       unifiedTabsByWorktree: s.unifiedTabsByWorktree

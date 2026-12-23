@@ -7,7 +7,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { recordFreshLaunch } from './launch-evidence'
 import { awaitTerminalLaunchPaint } from '../input/terminal-command-paint-record'
 import {
-  copySleepingAgentLaunchConfig,
+  copyAgentLaunchConfig,
   resolveLaunchCommandPaneAgent,
   resolveLaunchedAgent
 } from './runtime-agent-launch-resolution'
@@ -26,7 +26,6 @@ export function resolveTerminalLaunchResult(
     stablePaneAdopted ||
     result.isReattach === true ||
     result.agentSessionEnsure?.disposition === 'adopted'
-  const refused = Boolean(result.agentResumeRefused)
   const owner = result.stablePaneOwner
   const surface =
     result.agentSessionEnsure?.owner.surface ??
@@ -34,17 +33,11 @@ export function resolveTerminalLaunchResult(
   return {
     adoptedStablePane,
     surface,
-    launchAgent: refused
-      ? undefined
-      : (result.launchAgent ?? (adoptedStablePane ? undefined : requested.launchAgent)),
-    launchConfig: refused
-      ? undefined
-      : (result.launchConfig ?? (adoptedStablePane ? undefined : requested.launchConfig)),
-    launchToken: refused
-      ? undefined
-      : (result.launchToken ?? (adoptedStablePane ? undefined : requested.launchToken)),
-    effectiveTitle: refused || adoptedStablePane ? null : requested.title,
-    effectiveViewMode: refused || adoptedStablePane ? undefined : requested.viewMode
+    launchAgent: result.launchAgent ?? (adoptedStablePane ? undefined : requested.launchAgent),
+    launchConfig: result.launchConfig ?? (adoptedStablePane ? undefined : requested.launchConfig),
+    launchToken: result.launchToken ?? (adoptedStablePane ? undefined : requested.launchToken),
+    effectiveTitle: adoptedStablePane ? null : requested.title,
+    effectiveViewMode: adoptedStablePane ? undefined : requested.viewMode
   }
 }
 
@@ -79,7 +72,7 @@ export function recordTerminalLaunchMetadata(
   if (launch.adoptedStablePane) {
     // A lower owner can supply facts before this runtime has a launch record, unless its launch ended.
     if (!pty.launchConfig && result.launchConfig && pty.launchEvidence?.kind !== 'gone') {
-      pty.launchConfig = copySleepingAgentLaunchConfig(result.launchConfig)
+      pty.launchConfig = copyAgentLaunchConfig(result.launchConfig)
     }
     const nextToken = pty.launchToken ?? result.launchToken ?? null
     const nextIncarnation =
@@ -88,7 +81,7 @@ export function recordTerminalLaunchMetadata(
     pty.launchAgent ??= result.launchAgent ?? null
     return null
   }
-  pty.launchConfig = launch.launchConfig ? copySleepingAgentLaunchConfig(launch.launchConfig) : null
+  pty.launchConfig = launch.launchConfig ? copyAgentLaunchConfig(launch.launchConfig) : null
   const nextToken = launch.launchToken ?? null
   writeLaunchIdentity(pty, nextToken, nextToken ? pty.incarnationId : null)
   pty.launchAgent = launch.launchAgent ?? null
@@ -98,10 +91,6 @@ export function recordTerminalLaunchMetadata(
     token: pty.launchToken ?? undefined,
     config: pty.launchConfig ?? undefined
   })
-  if (result.agentResumeRefused) {
-    pty.launchCommandAgent = null
-    return null
-  }
   awaitTerminalLaunchPaint(pty, command)
   pty.launchCommandAgent = resolveLaunchCommandPaneAgent(command)
   return resolveLaunchedAgent(command, pty.launchAgent)

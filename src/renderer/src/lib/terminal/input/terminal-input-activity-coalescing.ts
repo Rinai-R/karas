@@ -1,4 +1,4 @@
-// Per-key Zustand writes wake every subscriber, but hibernation uses >=60s idle windows. Write the burst’s first key immediately, coalesce the rest into trailing flush, and merge pending stamps for fresh imperative reads.
+// Per-key Zustand writes wake every subscriber. Write the burst’s first key immediately, coalesce the rest into trailing flush, and merge pending stamps for fresh imperative reads.
 
 export const TERMINAL_INPUT_ACTIVITY_WRITE_INTERVAL_MS = 500
 

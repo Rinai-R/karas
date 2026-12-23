@@ -131,11 +131,7 @@ describe('workspace layout Loader and Serializer', () => {
     ])
     // tab-agent's terminal id is term-agent: its pane's data is keyed by leaf alone, and the
     // round trip above saved its pane records under the terminal id.
-    expect(workspace.leaves?.[leaf(3)]).toMatchObject({
-      incarnationId: 'inc-3',
-      // The fixture's record is a quit capture: a running agent's resume record, not a sleep.
-      resume: { agent: 'claude' }
-    })
+    expect(workspace.leaves?.[leaf(3)]?.incarnationId).toBe('inc-3')
     expect(workspace.groups.map((group) => group.tabOrder)).toEqual([
       ['tab-shell', 'tab-agent', 'editor:src/app.ts'],
       ['browser-1', 'agent-session-1', 'tab-unbound']

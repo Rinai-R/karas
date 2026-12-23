@@ -32,7 +32,6 @@ describe('AI Vault tab title sync', () => {
       aiVaultTitle: caveatTitle,
       executionHostId: 'local',
       path: '/repo',
-      sleeping: true,
       worktreeId: 'wt-1'
     })
     const resolveSessionTitles = vi.fn(async () => ({ titles: [caveatTitle] }))

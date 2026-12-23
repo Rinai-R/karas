@@ -118,16 +118,6 @@ export function migrateWorkspaceSessionSshTargetId(
       ]
     }
   }
-  let sleeping: WorkspaceSessionState['sleepingAgentSessionsByPaneKey'] | null = null
-  for (const [paneKey, record] of Object.entries(session.sleepingAgentSessionsByPaneKey ?? {})) {
-    if (record.connectionId === oldTargetId) {
-      sleeping ??= { ...session.sleepingAgentSessionsByPaneKey }
-      sleeping[paneKey] = { ...record, connectionId: newTargetId }
-    }
-  }
-  if (sleeping) {
-    next = { ...(next ?? session), sleepingAgentSessionsByPaneKey: sleeping }
-  }
   return next
 }
 
