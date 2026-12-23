@@ -18,12 +18,12 @@ const binding = lazyZodSchema(() => {
     worktreeId: z.string(),
     agent: z.enum(['omp', 'claude']),
     leafId: z.uuid(),
+    /** Chosen before the spawn and exported to the process, which can prove itself with no other. */
+    handle: z.string(),
     launchDigest: digest,
     promptDigest: digest,
     grantDigest: digest,
-    process: z
-      .object({ ptyId: z.string(), incarnation: z.string(), handle: z.string() })
-      .optional(),
+    process: z.object({ ptyId: z.string(), incarnation: z.string() }).optional(),
     closing: z.boolean().optional()
   })
 })
@@ -39,7 +39,8 @@ export function target(binding: Bound) {
   const {
     worktreeId,
     generation,
-    process: { handle, incarnation }
+    handle,
+    process: { incarnation }
   } = binding
   return {
     surface: 'tui' as const,
@@ -52,7 +53,8 @@ export function target(binding: Bound) {
 }
 
 export function attached(runtime: OrcaRuntimeService, saved: Bound) {
-  const { handle, incarnation, ptyId } = saved.process
+  const { handle } = saved
+  const { incarnation, ptyId } = saved.process
   return (
     runtime.getLiveTerminalPaneKey(handle) === paneOf(saved) &&
     runtime.getTerminalPtyIdForHandle(handle) === ptyId &&
@@ -81,7 +83,14 @@ export function identify(
       throw new Error('bot_terminal_launch_changed')
     }
   }
-  return { ...saved, process: { handle, ptyId, incarnation } }
+  if (handle !== saved.handle) {
+    // A window can attach the surviving process first, under a handle its environment never had.
+    runtime.registerPreAllocatedHandleForPty(ptyId, saved.handle)
+    if (runtime.getLiveTerminalPaneKey(saved.handle) !== paneOf(saved)) {
+      throw new Error('bot_terminal_identity_missing')
+    }
+  }
+  return { ...saved, process: { ptyId, incarnation } }
 }
 
 /** Probe the same stable pane on a new host graph. The admission hook prevents this lookup from
@@ -108,6 +117,7 @@ export async function reclaim(
       presentation: 'background',
       tabId: botHomeTab(saved.leafId),
       leafId: saved.leafId,
+      preAllocatedHandle: saved.handle,
       reopensPane: true,
       onPtySpawnDispatched() {
         throw absent

@@ -9,7 +9,7 @@ export type { BotHomeCommand, BotHomeEventInput } from './event-types'
 
 import { INSERT_HOME_EVENT, OPEN } from './schema'
 const FIELDS = `id,bot_id AS botId,source,source_key AS sourceKey,operation_id AS operationId,
-  message_id AS messageId,body,digest,version,state,attempt,generation,incarnation,
+  message_id AS messageId,body,digest,version,state,attempt,generation,incarnation,handle,
   accepted_at AS acceptedAt,failures`
 const HEAD = `SELECT seq FROM bot_home_events WHERE bot_id=? AND ${OPEN} ORDER BY seq LIMIT 1`
 
@@ -95,6 +95,50 @@ function authorized(db: Database.Database, id: string, caller: InboxCaller) {
   return event.acceptedAt !== null || current(db, event) ? event : null
 }
 
+function mailComing(db: Database.Database, botId: string): boolean {
+  return (
+    db
+      .prepare(`SELECT 1 FROM bot_home_events WHERE bot_id=?1 AND ${OPEN} AND paused=0
+          AND accepted_at IS NULL AND failures<6
+        UNION ALL SELECT 1 FROM bot_home_dispatches h
+          JOIN runs ON runs.id=h.run_id AND runs.consumer_generation=h.run_generation
+          JOIN worker_report_receipts r ON r.dispatch_id=h.dispatch_id AND r.handled_at IS NULL
+            AND r.received_at IS NULL
+          JOIN messages m ON m.id=r.message_id AND m.read=0 AND m.delivery_contract<>'audit_only'
+          WHERE h.bot_id=?1 AND NOT EXISTS (SELECT 1 FROM bot_home_events e
+            WHERE e.bot_id=h.bot_id AND e.source='worker' AND e.source_key=r.event_id)
+        LIMIT 1`)
+      .get(botId) !== undefined
+  )
+}
+
+// A Worker still running reports back and wakes the Home on the same work.
+const WORKING = `SELECT 1 FROM bot_home_dispatches h JOIN dispatch_contexts d ON d.id=h.dispatch_id
+  WHERE h.bot_id=? AND d.status IN ('pending','dispatched') LIMIT 1`
+const READ_HANDOFFS = `SELECT r.message_id AS id, o.message_id IS NOT NULL AS answered
+  FROM bot_home_events e JOIN bot_requests r ON r.message_id=e.message_id AND r.purpose='handoff'
+  LEFT JOIN bot_request_outcomes o ON o.message_id=r.message_id
+  WHERE e.bot_id=? AND e.source='mail' AND e.handle IS NOT NULL AND e.accepted_at IS NOT NULL
+    AND (o.message_id IS NULL OR (o.outcome IN ('answered','posted') AND o.ended_at IS NULL))
+    AND json_extract(r.record,'$.answersRequest') IS NULL`
+
+function turnEnded(db: Database.Database, botId: string, retired: boolean): string[] {
+  if (!retired && (mailComing(db, botId) || db.prepare(WORKING).get(botId))) {
+    return []
+  }
+  const rows = db.prepare(READ_HANDOFFS).all(botId)
+  const end = db.prepare(
+    "UPDATE bot_request_outcomes SET ended_at=datetime('now') WHERE message_id=?"
+  )
+  return rows.flatMap(({ id, answered }) => {
+    if (answered) {
+      end.run(id)
+      return []
+    }
+    return [String(id)]
+  })
+}
+
 function execute(db: Database.Database, command: BotHomeCommand) {
   const now = Date.now()
   switch (command.kind) {
@@ -115,7 +159,7 @@ function execute(db: Database.Database, command: BotHomeCommand) {
           .get(command.botId, now) ?? null
       )
     case 'claim': {
-      const { botId, generation, incarnation } = command.caller
+      const { botId, generation, incarnation, handle } = command.caller
       const event = eventById(db, command.id)
       if (
         !event ||
@@ -128,9 +172,9 @@ function execute(db: Database.Database, command: BotHomeCommand) {
       }
       return (
         db
-          .prepare(`UPDATE bot_home_events SET state='writing',attempt=attempt+1,generation=?,incarnation=?,next_attempt_at=?
+          .prepare(`UPDATE bot_home_events SET state='writing',attempt=attempt+1,generation=?,incarnation=?,handle=?,next_attempt_at=?
         WHERE seq=(${HEAD}) AND id=? AND paused=0 AND next_attempt_at<=? RETURNING ${FIELDS}`)
-          .get(generation, incarnation, now + 60_000, botId, event.id, now) ?? null
+          .get(generation, incarnation, handle, now + 60_000, botId, event.id, now) ?? null
       )
     }
     case 'writing': {
@@ -211,7 +255,18 @@ function execute(db: Database.Database, command: BotHomeCommand) {
         now
       )
       return
+    case 'home':
+      db.prepare('INSERT OR REPLACE INTO bot_home_addresses(address,bot_id) VALUES(?,?)').run(
+        command.address,
+        command.botId
+      )
+      return
+    case 'coming':
+      return mailComing(db, command.botId)
+    case 'turnEnded':
+      return turnEnded(db, command.botId, command.retired)
     case 'delete':
+      db.prepare('DELETE FROM bot_home_addresses WHERE bot_id=?').run(command.botId)
       db.prepare('DELETE FROM bot_home_events WHERE bot_id=?').run(command.botId)
       return undefined
   }
@@ -223,6 +278,7 @@ export function runBotHomeCommand(db: Database.Database, command: BotHomeCommand
     case 'head':
     case 'status':
     case 'count':
+    case 'coming':
     case 'acceptance':
       return execute(db, command)
     case 'insert':
@@ -235,6 +291,8 @@ export function runBotHomeCommand(db: Database.Database, command: BotHomeCommand
     case 'settle':
     case 'cancel':
     case 'pause':
+    case 'home':
+    case 'turnEnded':
     case 'wake':
     case 'delete':
       return runLifecycleWriteTransaction(db, 'bot_home_event', () => execute(db, command))

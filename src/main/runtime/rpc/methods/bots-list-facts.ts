@@ -7,7 +7,7 @@ import { listPairedServerPromptBotIds } from '../../orchestration/db/federation/
 import type { RpcContext } from '../core'
 import type { BotNeedsYouCountOptions } from '../../../bots/bot-items-ops'
 import type { Bot } from '../../../../shared/bot-types'
-import { botTerminalState } from '../../../bots/bot-home-terminal'
+import { botTerminalState } from '../../../bots/bot-terminal-state'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 
 /** Only the private listing includes live terminal state. */

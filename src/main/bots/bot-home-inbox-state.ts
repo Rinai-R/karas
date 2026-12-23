@@ -23,6 +23,26 @@ export function botHomeInboxNeedsAttention(runtime: OrcaRuntimeService, botId: s
   return scheduler(runtime).attention.has(botId)
 }
 
+const addresses = new WeakMap<OrcaRuntimeService, Map<string, string>>()
+/** A Run names its coordinator by pane or conversation. Knowing which are this Bot's lets its next
+ *  process or surface take a Run back without losing the reports still owed to the Bot. */
+export function noteBotHome(runtime: OrcaRuntimeService, botId: string, address: string) {
+  const noted = addresses.get(runtime) ?? new Map<string, string>()
+  addresses.set(runtime, noted)
+  if (noted.get(botId) === address) {
+    return
+  }
+  noted.set(botId, address)
+  void inboxStore(runtime, { kind: 'home', botId, address }).catch(() => {
+    noted.delete(botId)
+    console.warn('[bots] Could not record a Bot Home. The next open retries.')
+  })
+}
+
+export function isBotHomeMailComing(runtime: OrcaRuntimeService, botId: string) {
+  return inboxStore(runtime, { kind: 'coming', botId })
+}
+
 export function pauseBotHomeInbox(runtime: OrcaRuntimeService, botId: string) {
   scheduler(runtime).active.get(botId)?.signal.abort()
   return inboxStore(runtime, { kind: 'pause', botId })

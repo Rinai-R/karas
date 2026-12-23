@@ -1,4 +1,8 @@
-import { CAPTURE_BOT_HOME_DISPATCH, TERMINAL_DIRECT } from '../bot-home/dispatches'
+import {
+  CAPTURE_BOT_HOME_DISPATCH,
+  KEEP_BOT_HOME_DISPATCHES,
+  TERMINAL_DIRECT
+} from '../bot-home/dispatches'
 
 // The dispatch id is the execution id. A retry has a new dispatch, a reconnect does not.
 export const WORKER_REPORT_SCHEMA_SQL = `
@@ -58,8 +62,8 @@ INSERT INTO worker_report_scan(id, history, active, pending)
   SELECT 1, '', '', '' WHERE NOT EXISTS (SELECT 1 FROM worker_report_scan);
 `
 
-// Reuse the exact mailbox the original creator still owns. A rebind, even back to the same
-// address, fences this worker. A delegated worker can only wake its original parent.
+// Reuse the exact mailbox the original creator still owns. For a chat, a rebind, even back to the
+// same address, fences this worker. A delegated worker can only wake its original parent.
 export const ORIGINAL_MAILBOX = `CASE
   WHEN o.creator_session_id IS NULL AND EXISTS (
     SELECT 1 FROM bot_home_dispatches h JOIN dispatch_contexts d ON d.id=h.dispatch_id
@@ -233,6 +237,10 @@ BEGIN
       NEW.origin_ref, r.consumer_generation FROM runs r WHERE r.id = NEW.run_id
     ON CONFLICT DO NOTHING;
   ${CAPTURE_BOT_HOME_DISPATCH}
+END;
+CREATE TEMP TRIGGER IF NOT EXISTS worker_home_run_moved AFTER UPDATE OF consumer_generation ON main.runs
+WHEN NEW.consumer_generation IS NOT OLD.consumer_generation
+BEGIN ${KEEP_BOT_HOME_DISPATCHES}
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS worker_report_terminal_insert AFTER INSERT ON main.dispatch_contexts
 WHEN NEW.status IN ${TERMINAL}

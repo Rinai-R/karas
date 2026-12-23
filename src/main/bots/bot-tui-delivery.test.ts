@@ -12,7 +12,7 @@ import { botHomePage, validBotHomeReceipt } from './bot-home-receipt'
 import { botInboxInputReady, botInboxPrompt } from './bot-tui-input'
 
 const botId = 'reviewer'
-const caller = { botId, generation: 4, incarnation: 'process-1' }
+const caller = { botId, generation: 4, incarnation: 'process-1', handle: 'term_home' }
 const input = {
   botId,
   source: 'trigger' as const,

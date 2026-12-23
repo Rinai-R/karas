@@ -25,7 +25,7 @@ vi.mock('./bot-home-inbox-store', () => ({
 
 const bot = makeTestBot({ id: 'builder', name: 'Builder', surface: 'tui', agent: 'claude' })
 const botId = bot.id
-const caller = { botId, generation: 1, incarnation: 'process' }
+const caller = { botId, generation: 1, incarnation: 'process', handle: 'term_home' }
 const event: TopicEventRecord = {
   topicId: 'topic_1',
   id: 'tev_1',

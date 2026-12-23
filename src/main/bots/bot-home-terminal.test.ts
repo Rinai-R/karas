@@ -9,7 +9,6 @@ import type * as Home from './bot-home'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { BOT_HOME_START, type BotTerminalStart } from './bot-home-resume'
 import {
-  botTerminalState,
   closeBotTerminal,
   findBotTerminalCaller,
   findBotTerminalOwner,
@@ -17,11 +16,19 @@ import {
   openBotTerminal,
   resumeBotTerminals
 } from './bot-home-terminal'
+import { botTerminalState } from './bot-terminal-state'
 import { terminalDirectory } from './bot-terminal-binding'
 import { ensureBotHome } from './bot-home-surface'
 import { botToolRelay } from './tool-relay/bot-tool-relay'
 
-const profile = vi.hoisted(() => ({ path: '', attention: false, pause: vi.fn() }))
+const profile = vi.hoisted(() => ({
+  path: '',
+  attention: false,
+  pause: vi.fn(),
+  ended: vi.fn(),
+  stop: vi.fn(),
+  end: vi.fn()
+}))
 vi.mock('../persistence/loading-store/user-data-path', () => ({
   getCanonicalUserDataPath: () => profile.path
 }))
@@ -31,7 +38,13 @@ vi.mock('./bot-home', async (original) => ({
   botHomeFolder: (bot: { folder: string }) => join(profile.path, bot.folder)
 }))
 vi.mock('../startup/quit/host-shutdown-state', () => ({ isHostShuttingDown: vi.fn(() => false) }))
+vi.mock('./bot-terminal-turns', () => ({
+  watchBotTerminalTurns: () => ({ ended: profile.ended, stop: profile.stop }),
+  endBotTerminalTurns: profile.end
+}))
 vi.mock('./bot-home-inbox-state', () => ({
+  noteBotHome: vi.fn(),
+  isBotHomeMailComing: vi.fn(async () => false),
   pauseBotHomeInbox: profile.pause,
   botHomeInboxNeedsAttention: () => profile.attention
 }))
@@ -48,21 +61,34 @@ const fixture = () => {
   const state = {
     alive: false,
     incarnation: 'pty:1',
-    handle: 'first',
+    handle: '',
     paneKey: '',
     token: '',
     launch,
+    /** What this process can prove itself with: the handle in its environment never changes. */
+    exported: '',
+    /** Whether this host's terminal graph already shows the pane. */
+    attached: false,
     verdict: 'live',
     closed: false
   }
   let onExit: (() => void) | undefined
+  let minted = 0
+  const mint = () => `term_${++minted}`
   const createTerminal = vi.fn(async (_selector: string, options: TerminalCreateOptions) => {
+    if (state.alive && state.paneKey === `${options.tabId}:${options.leafId}`) {
+      state.handle = options.preAllocatedHandle ?? mint()
+      state.attached = true
+      return { handle: state.handle }
+    }
     options.onPtySpawnDispatched?.()
     options.onBeforeProviderSpawn?.()
     state.launch = options
     state.token = options.env!.KARAS_BOT_TOOLS_TOKEN
     state.paneKey = `${options.tabId}:${options.leafId}`
     state.alive = true
+    state.attached = true
+    state.handle = state.exported = options.preAllocatedHandle ?? mint()
     return { handle: state.handle }
   })
   const closeTerminal = vi.fn(async () => {
@@ -84,11 +110,15 @@ const fixture = () => {
       }),
       createTerminal,
       closeTerminal,
+      createPreAllocatedTerminalHandle: mint,
+      registerPreAllocatedHandleForPty: (_ptyId: string, handle: string) => {
+        state.handle = handle
+      },
       getTerminalHandleForPaneKey: (pane: string) =>
-        state.alive && pane === state.paneKey ? state.handle : null,
+        state.alive && state.attached && pane === state.paneKey ? state.handle : null,
       getTerminalPtyIdForHandle: () => 'pty',
       getLiveTerminalPaneKey: (handle: string) =>
-        state.alive && handle === state.handle ? state.paneKey : null,
+        state.alive && state.attached && handle === state.handle ? state.paneKey : null,
       getTerminalProcessIncarnation: () => state.incarnation,
       getTerminalLaunchResult: () => ({ launchToken: state.launch.launchToken }),
       isPtyStopRequested: () => false,
@@ -109,6 +139,7 @@ beforeEach(async () => {
   profile.path = await mkdtemp(join(tmpdir(), 'bot-pty-'))
   profile.attention = false
   profile.pause.mockReset()
+  profile.end.mockReset()
   const folder = join(profile.path, 'reviewer')
   await mkdir(folder)
   await writeFile(join(folder, 'bot.json'), JSON.stringify({ id: 'bot-1' }))
@@ -143,20 +174,84 @@ it('binds a background agent once, preserves literal instructions and rejects th
   )
   expect(findBotTerminalCaller(runtime, token)).toEqual({
     botId: bot.id,
-    handle: 'first',
+    handle: state.exported,
     incarnation: 'pty:1',
     generation: 2
   })
   expect(findBotTerminalOwner(runtime, 'different')).toBeNull()
   expect(await openBotTerminal(runtime, bot)).toEqual(first)
   const restarted = host()
-  state.handle = 'reminted'
-  expect(await openBotTerminal(restarted, bot)).toEqual({ ...first, handle: 'reminted' })
+  expect(await openBotTerminal(restarted, bot)).toEqual(first)
   expect(createTerminal).toHaveBeenCalledTimes(1)
   state.incarnation = 'pty:2'
   expect(findBotTerminalCaller(restarted, token)).toBeNull()
   await expect(openBotTerminal(restarted, bot)).rejects.toThrow('bot_terminal_process_changed')
   expect(createTerminal).toHaveBeenCalledTimes(1)
+})
+
+it.each(['before', 'after'] as const)(
+  'names the running process by the handle it exported when a window attaches %s the restarted host',
+  async (order) => {
+    const { bot, state, host } = fixture()
+    const first = await openBotTerminal(host(), bot)
+    const exported = state.exported
+    // The daemon kept the process. The new host starts with an empty terminal graph, and a window
+    // that restores the pane first gives it a handle the process has never seen.
+    state.attached = order === 'before'
+    state.handle = order === 'before' ? 'term_window' : ''
+    const restarted = host()
+    expect(await openBotTerminal(restarted, bot)).toEqual(first)
+    expect(findBotTerminalOwner(restarted, exported)).toEqual({
+      botId: bot.id,
+      generation: 2,
+      incarnation: 'pty:1'
+    })
+    expect(findBotTerminalOwner(restarted, 'term_window')).toBeNull()
+    expect(findBotTerminalCaller(restarted, state.token)?.handle).toBe(exported)
+  }
+)
+
+it('recovers the exported handle when the host stops before it saves the new process', async () => {
+  const { bot, state, host, createTerminal } = fixture()
+  createTerminal.mockImplementationOnce(async (_selector, options) => {
+    state.launch = options
+    state.token = options.env!.KARAS_BOT_TOOLS_TOKEN
+    state.paneKey = `${options.tabId}:${options.leafId}`
+    state.alive = true
+    state.exported = options.preAllocatedHandle ?? 'term_unsaved'
+    throw new Error('host stopped')
+  })
+  await expect(openBotTerminal(host(), bot)).rejects.toThrow('host stopped')
+  const target = await openBotTerminal(host(), bot)
+  expect(target.handle).toBe(state.exported)
+  expect(createTerminal).toHaveBeenCalledTimes(2)
+})
+
+it('does not report a paused Bot as a Home that failed to open', async () => {
+  const { bot, host } = fixture()
+  const runtime = host()
+  await openBotTerminal(runtime, bot)
+  bot.paused = true
+  await expect(ensureBotHome(runtime, bot.id)).rejects.toThrow('bot_terminal_not_available')
+  expect(botTerminalState(runtime, bot)).toMatchObject({ phase: 'closed', needsYou: false })
+  bot.paused = false
+  expect(botTerminalState(runtime, bot)).toMatchObject({ phase: 'busy', needsYou: false })
+  await ensureBotHome(runtime, bot.id)
+  expect(botTerminalState(runtime, bot).phase).toBe('busy')
+})
+
+it('drops an earlier failure once the Home is reachable again', async () => {
+  const { bot, state, host, createTerminal } = fixture()
+  const runtime = host()
+  await openBotTerminal(runtime, bot)
+  state.alive = false
+  state.verdict = 'unverifiable'
+  await expect(openBotTerminal(runtime, bot)).rejects.toThrow('bot_terminal_not_attached')
+  expect(botTerminalState(runtime, bot)).toMatchObject({ phase: 'blocked', needsYou: true })
+  state.alive = true
+  await openBotTerminal(runtime, bot)
+  expect(botTerminalState(runtime, bot)).toMatchObject({ phase: 'busy', needsYou: false })
+  expect(createTerminal).toHaveBeenCalledTimes(2)
 })
 
 it('keeps a switch fenced after an unverifiable stop, including across restarts', async () => {
@@ -169,6 +264,7 @@ it('keeps a switch fenced after an unverifiable stop, including across restarts'
   await expect(openBotTerminal(restarted, bot)).rejects.toThrow('bot_terminal_not_available')
   state.closed = true
   await closeBotTerminal(restarted, bot)
+  expect(profile.end).toHaveBeenCalledExactlyOnceWith(restarted, bot.id, state.exported, true)
   const old = state.token
   const pane = state.paneKey
   state.incarnation = 'pty:2'
@@ -192,6 +288,8 @@ it('retains unread on background work and blocks grants immediately on user clos
   state.alive = false
   state.verdict = 'exited'
   exit()
+  // The turn ends with the process. A deliberate close also ends the conversation it belonged to.
+  expect(profile.end).toHaveBeenLastCalledWith(runtime, bot.id, state.exported, false)
   await vi.waitFor(() => expect(profile.pause).toHaveBeenCalledWith(runtime, bot.id))
   expect(getBotTerminal(runtime, bot)).toBeNull()
   expect(botToolRelay.botOf(state.token)).toBeNull()
@@ -202,6 +300,9 @@ it('retains unread on background work and blocks grants immediately on user clos
       code: 'ENOENT'
     })
   })
+  await vi.waitFor(() =>
+    expect(profile.end).toHaveBeenLastCalledWith(runtime, bot.id, state.exported, true)
+  )
 })
 
 it('rotates the grant when replacing a certified dead process and waits on uncertain liveness', async () => {

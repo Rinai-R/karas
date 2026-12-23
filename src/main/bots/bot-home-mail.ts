@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { sessionMailTaker, type MailTaker } from '../runtime/orchestration/db/messages/mail-taker'
 import type { AcceptedBotHomeEvent } from '../runtime/orchestration/db/bot-home/event-types'
 
 /** Independent of both the previous Chat and a terminal's replaceable process handle. */
@@ -21,6 +22,23 @@ export function isBotHomeMailCurrent(
   )
 }
 
+const CHAT_CLAIM = 'chat:'
+/** How a Chat claims an event a terminal left behind; `takerOf` reads it back. */
+export function chatClaim(sessionId: string): string {
+  return `${CHAT_CLAIM}${sessionId}`
+}
+
+/** The process or conversation that read the mail, so its asker waits for that turn's end. */
+function takerOf({ handle, incarnation }: AcceptedBotHomeEvent): MailTaker {
+  if (handle) {
+    return { kind: 'terminal', handle }
+  }
+  if (!incarnation?.startsWith(CHAT_CLAIM)) {
+    throw new Error('Bot inbox receipt names no reader')
+  }
+  return sessionMailTaker(incarnation.slice(CHAT_CLAIM.length))
+}
+
 export async function settleBotHomeTopic(
   runtime: OrcaRuntimeService,
   event: AcceptedBotHomeEvent
@@ -36,6 +54,6 @@ export async function settleBotHomeTopic(
     throw new Error('Bot inbox receipt does not match its mail')
   }
   if (!message.read) {
-    db.markAsReadAndDelivered([message.id], { kind: 'karas' })
+    db.markAsReadAndDelivered([message.id], takerOf(event))
   }
 }

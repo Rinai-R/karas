@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../../../shared/bot-types'
 import { enqueueBotHomeEvent } from '../../../bots/bot-home-inbox'
-import { findBotTerminalOwner } from '../../../bots/bot-home-terminal'
+import { verifiedTerminalCaller } from '../../../bots/bot-terminal-caller'
 import {
   botHome,
   botHomeOfSession,
@@ -114,13 +114,11 @@ export function callerSetupHome(
   }
   const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
   if (bot?.surface === 'tui') {
-    const terminal = context.runtime.verifyOrchestrationCompatibilityCaller(
+    const terminal = verifiedTerminalCaller(
+      context.runtime,
       context.orchestrationCompatibilityEvidence
     )
-    const owner = terminal && findBotTerminalOwner(context.runtime, terminal.terminalHandle)
-    return terminal && owner?.botId === botId && owner.incarnation === terminal.processIncarnation
-      ? 'owner'
-      : null
+    return terminal?.botId === botId ? 'owner' : null
   }
   if (
     !bot ||

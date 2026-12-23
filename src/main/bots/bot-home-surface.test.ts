@@ -7,6 +7,8 @@ import { ensureBotHome, retireBotHome } from './bot-home-surface'
 const terminal = vi.hoisted(() => ({ openBotTerminal: vi.fn(), closeBotTerminal: vi.fn() }))
 const chats = vi.hoisted(() => ({ close: vi.fn(), records: vi.fn() }))
 vi.mock('./bot-home-terminal', () => terminal)
+const noteHome = vi.hoisted(() => vi.fn())
+vi.mock('./bot-home-inbox-state', () => ({ noteBotHome: noteHome }))
 vi.mock('./bot-chat-replacement', () => ({ closeReplacedBotChat: chats.close }))
 vi.mock('./bot-chat-session', () => ({
   requireStructuredHost: async () => ({ deps: { store: { conversationsKeyedBy: chats.records } } })
@@ -28,6 +30,8 @@ it('joins simultaneous phone, desktop and delivery opens, then resolves a new li
   const opens = await Promise.all([1, 2, 3].map(() => ensureBotHome(runtime, bot.id)))
   expect(opens).toEqual([target, target, target])
   expect(terminal.openBotTerminal).toHaveBeenCalledTimes(1)
+  // A Worker's Run names this pane, so the Bot's next Home can still claim its reports.
+  expect(noteHome).toHaveBeenCalledWith(runtime, bot.id, 'p1')
   expect(await ensureBotHome(runtime, bot.id)).toMatchObject({ handle: 't2' })
 })
 

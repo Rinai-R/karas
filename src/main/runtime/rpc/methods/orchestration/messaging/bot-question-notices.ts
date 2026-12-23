@@ -46,10 +46,22 @@ type NoticeWords = {
   awaitsPerson?: boolean
 }
 
-async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<NoticeWords> {
+const TERMINAL = 'terminal:'
+
+async function noticeWords(
+  runtime: OrcaRuntimeService,
+  taker: string,
+  readChat?: ChatStateReader
+): Promise<NoticeWords> {
   if (taker.startsWith('dropped:')) {
     const why = taker.slice('dropped:'.length)
     return { why: isDropReason(why) ? why : 'withdrawn' }
+  }
+  if (taker.startsWith(TERMINAL)) {
+    const paneKey = runtime.getLiveTerminalPaneKey(taker.slice(TERMINAL.length))
+    const awaitsPerson =
+      paneKey !== null && runtime.agentTransitions.phaseOf(paneKey) === 'needs-you'
+    return { why: 'ended', awaitsPerson }
   }
   if (!taker.startsWith('session:')) {
     return { why: 'ended' }
@@ -82,7 +94,7 @@ export async function botQuestionNotices(
     runtime,
     messageIds.map((id) => db.getMessageById(id))
   )
-  const words = await noticeWords(taker, readChat)
+  const words = await noticeWords(runtime, taker, readChat)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
     const message = db.getMessageById(messageId)

@@ -5,7 +5,7 @@ export const BOT_HOME_EVENTS_SQL = `
     id TEXT UNIQUE NOT NULL, bot_id TEXT NOT NULL, source TEXT NOT NULL, source_key TEXT NOT NULL,
     operation_id TEXT UNIQUE NOT NULL, message_id TEXT NOT NULL, body TEXT NOT NULL,
     digest TEXT NOT NULL, version INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
-    attempt INTEGER NOT NULL DEFAULT 0, generation INTEGER, incarnation TEXT,
+    attempt INTEGER NOT NULL DEFAULT 0, generation INTEGER, incarnation TEXT, handle TEXT,
     next_attempt_at INTEGER NOT NULL DEFAULT 0, accepted_at INTEGER, chat_fingerprint TEXT,
     failures INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0,
     UNIQUE(bot_id,source,source_key)

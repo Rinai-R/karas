@@ -9,6 +9,7 @@ import { inboxStore } from './bot-home-inbox-store'
 import { scheduler, type Flight } from './bot-home-inbox-state'
 import { isBotHomeAutomationActive } from './bot-home-automation'
 import { isBotHomeMailCurrent, settleBotHomeTopic } from './bot-home-mail'
+import { recheckBotTerminalTurn } from './bot-home-terminal'
 import { deliverBotHomeEvent } from './bot-tui-delivery'
 
 export type {
@@ -119,6 +120,7 @@ async function processHead(runtime: OrcaRuntimeService, botId: string, flight: F
   if (event.failures >= 6 && !state.attention.has(botId)) {
     state.attention.add(botId)
     runtime.notifyBotsChanged({ kinds: ['bot'] })
+    recheckBotTerminalTurn(runtime, botId)
   }
   try {
     if (event.acceptedAt !== null) {
@@ -137,6 +139,7 @@ async function processHead(runtime: OrcaRuntimeService, botId: string, flight: F
     }
     if (!(await botHomeEventWanted(runtime, event))) {
       await cancelBotHomeEvent(runtime, event.id)
+      recheckBotTerminalTurn(runtime, botId)
       flight.again = true
       return
     }

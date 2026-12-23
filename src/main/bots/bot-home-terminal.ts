@@ -5,7 +5,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { botHomeFolder } from './bot-home'
 import { admitBotHome, changeBotHome, isBotHomeSwitching } from './bot-home-guard'
-import { botHomeInboxNeedsAttention, pauseBotHomeInbox } from './bot-home-inbox-state'
+import { isBotHomeMailComing, pauseBotHomeInbox } from './bot-home-inbox-state'
 import { BOT_HOME_START, botHomeTab } from './bot-home-resume'
 import {
   attached,
@@ -20,11 +20,17 @@ import {
   target,
   type TerminalBinding
 } from './bot-terminal-binding'
+import { endBotTerminalTurns, watchBotTerminalTurns } from './bot-terminal-turns'
 import { prepareBotTerminal } from './bot-tui-launch'
 import { botToolRelay } from './tool-relay/bot-tool-relay'
 
 type Runtime = OrcaRuntimeService
-type Live = { binding: Bound; revoke: () => void; unsubscribe: () => void }
+type Live = {
+  binding: Bound
+  revoke: () => void
+  unsubscribe: () => void
+  turns: ReturnType<typeof watchBotTerminalTurns>
+}
 const live = new WeakMap<Runtime, Map<string, Live>>()
 const blocked = new WeakMap<Runtime, Set<string>>()
 
@@ -56,11 +62,7 @@ export function findBotTerminalOwner(runtime: Runtime, handle: string) {
   const homes = live.get(runtime)
   if (homes) {
     for (const { binding } of homes.values()) {
-      if (
-        binding.process.handle === handle &&
-        current(runtime, binding) &&
-        attached(runtime, binding)
-      ) {
+      if (binding.handle === handle && current(runtime, binding) && attached(runtime, binding)) {
         return {
           botId: binding.botId,
           generation: binding.generation,
@@ -72,14 +74,24 @@ export function findBotTerminalOwner(runtime: Runtime, handle: string) {
   return null
 }
 
+export async function botTerminalMailComing(runtime: Runtime, handle: string): Promise<boolean> {
+  const owner = findBotTerminalOwner(runtime, handle)
+  return owner !== null && isBotHomeMailComing(runtime, owner.botId)
+}
+
 export function findBotTerminalCaller(runtime: Runtime, token: string | undefined) {
   const botId = token && botToolRelay.botOf(token)
   const binding = botId && live.get(runtime)?.get(botId)?.binding
   if (!binding || !token || binding.grantDigest !== terminalDigest(token)) {
     return null
   }
-  const { handle, incarnation } = binding.process
-  return { botId: binding.botId, generation: binding.generation, handle, incarnation }
+  const { handle, process } = binding
+  return {
+    botId: binding.botId,
+    generation: binding.generation,
+    handle,
+    incarnation: process.incarnation
+  }
 }
 
 function release(runtime: Runtime, botId: string) {
@@ -88,7 +100,13 @@ function release(runtime: Runtime, botId: string) {
     live.get(runtime)?.delete(botId)
     entry.unsubscribe()
     entry.revoke()
+    entry.turns.stop()
   }
+}
+
+/** Mail that was still on its way to this Home no longer is, so a resting turn is decided again. */
+export function recheckBotTerminalTurn(runtime: Runtime, botId: string) {
+  live.get(runtime)?.get(botId)?.turns.ended()
 }
 
 function bind(runtime: Runtime, bot: Bot, binding: Bound) {
@@ -107,6 +125,7 @@ function bind(runtime: Runtime, bot: Bot, binding: Bound) {
       return
     }
     release(runtime, bot.id)
+    endBotTerminalTurns(runtime, bot.id, binding.handle, false)
     const verdict = runtime.getPtyLivenessVerdict(ptyId)
     if (
       verdict?.status === 'exited' &&
@@ -118,9 +137,11 @@ function bind(runtime: Runtime, bot: Bot, binding: Bound) {
       )
     }
   })
-  homes.set(bot.id, { binding, revoke, unsubscribe })
+  const home = target(binding)
+  const turns = watchBotTerminalTurns(runtime, bot.id, home)
+  homes.set(bot.id, { binding, revoke, unsubscribe, turns })
   blocked.get(runtime)?.delete(bot.id)
-  return target(binding)
+  return home
 }
 
 async function retireClosedPane(runtime: Runtime, bot: Bot, binding: Bound) {
@@ -128,7 +149,12 @@ async function retireClosedPane(runtime: Runtime, bot: Bot, binding: Bound) {
   if (saved?.launchDigest === binding.launchDigest && !live.get(runtime)?.has(bot.id)) {
     await pauseBotHomeInbox(runtime, bot.id)
     await forgetBinding(bot.id)
+    endBotTerminalTurns(runtime, bot.id, binding.handle, true)
   }
+}
+
+export function botTerminalFailed(runtime: Runtime, botId: string): boolean {
+  return blocked.get(runtime)?.has(botId) === true
 }
 
 function markBlocked(runtime: Runtime, botId: string) {
@@ -138,8 +164,13 @@ function markBlocked(runtime: Runtime, botId: string) {
 }
 
 export async function openBotTerminal(runtime: Runtime, bot: Bot) {
+  if (bot.paused) {
+    // The owner's own choice, not a Home that failed to open.
+    throw new Error('bot_terminal_not_available')
+  }
   const existing = getBotTerminal(runtime, bot)
   if (existing) {
+    blocked.get(runtime)?.delete(bot.id)
     return existing
   }
   try {
@@ -165,12 +196,14 @@ export async function openBotTerminal(runtime: Runtime, bot: Bot) {
     const launchToken = randomUUID()
     const token = randomBytes(32).toString('base64url')
     const leafId = previous?.leafId ?? randomUUID()
+    const handle = runtime.createPreAllocatedTerminalHandle()
     const pending: TerminalBinding = {
       botId: bot.id,
       generation: bot.generation ?? 0,
       worktreeId,
       agent: plan.agent,
       leafId,
+      handle,
       launchDigest: terminalDigest(launchToken),
       grantDigest: terminalDigest(token),
       promptDigest: terminalDigest(text)
@@ -188,6 +221,7 @@ export async function openBotTerminal(runtime: Runtime, bot: Bot) {
       title: bot.name,
       tabId: botHomeTab(leafId),
       leafId,
+      preAllocatedHandle: handle,
       requireFreshPane: true,
       ...(previous ? { reopensPane: true } : {}),
       cwd: botHomeFolder(bot),
@@ -220,8 +254,8 @@ export async function closeBotTerminal(runtime: Runtime, bot: Bot): Promise<void
   release(runtime, bot.id)
   const binding = await reclaim(runtime, saved)
   if (binding) {
-    const { handle, ptyId } = binding.process
-    const result = await runtime.closeTerminal(handle)
+    const { ptyId } = binding.process
+    const result = await runtime.closeTerminal(binding.handle)
     if (
       result.ptyStopVerdict ||
       (!result.ptyKilled && runtime.getPtyLivenessVerdict(ptyId)?.status !== 'exited')
@@ -231,6 +265,7 @@ export async function closeBotTerminal(runtime: Runtime, bot: Bot): Promise<void
   }
   await forgetBinding(bot.id)
   blocked.get(runtime)?.delete(bot.id)
+  endBotTerminalTurns(runtime, bot.id, saved.handle, true)
 }
 
 export async function resumeBotTerminals(
@@ -257,42 +292,5 @@ export async function resumeBotTerminals(
     } catch {
       markBlocked(runtime, bot.id)
     }
-  }
-}
-
-export function botTerminalState(runtime: Runtime, bot: Bot) {
-  const home = getBotTerminal(runtime, bot)
-  const workspace = runtime.requireStore().getFolderWorkspace?.(bot.folderWorkspaceId)
-  const row =
-    home &&
-    runtime
-      .getAgentStatusRowsForPane(home.paneKey)
-      .filter(
-        (entry) =>
-          entry.agentType === bot.agent &&
-          !entry.restoredUnconfirmed &&
-          (!entry.terminalHandle || entry.terminalHandle === home.handle)
-      )
-      .sort((a, b) => b.receivedAt - a.receivedAt)[0]
-  const failed = blocked.get(runtime)?.has(bot.id)
-  const phase =
-    failed || row?.state === 'blocked'
-      ? 'blocked'
-      : !home
-        ? 'closed'
-        : row?.state === 'working'
-          ? 'busy'
-          : row?.state === 'waiting'
-            ? 'waiting'
-            : row
-              ? 'idle'
-              : 'starting'
-  return {
-    phase,
-    unread: workspace?.isUnread ? 1 : 0,
-    needsYou:
-      phase === 'blocked' || phase === 'waiting' || botHomeInboxNeedsAttention(runtime, bot.id),
-    lastActivityAt: row?.receivedAt ?? workspace?.lastActivityAt ?? null,
-    ...(failed ? { reason: 'bot_terminal_unavailable' } : {})
   }
 }

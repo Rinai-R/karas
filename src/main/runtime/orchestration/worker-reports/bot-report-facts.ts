@@ -60,7 +60,7 @@ const PRIVATE = `(d.starter_person IS NULL OR d.starter_person='owner') AND d.cr
 const FACTS = `SELECT r.event_id, r.received_at, r.version, r.escalated_at, r.kind, r.dispatch_id,
  r.run_id, r.task_id, o.creator_session_id, COALESCE(h.bot_id,b.bot_id) AS bot_id,
  h.creator_handle, h.creator_incarnation, h.generation, ${PRIVATE} AS private_item,
- m.id AS message_id, m.from_handle, m.subject, m.body, m.payload,
+ m.id AS message_id, m.read AS message_read, m.from_handle, m.subject, m.body, m.payload,
  e.operation_id AS inbox_id, e.accepted_at AS inbox_accepted, e.digest AS inbox_digest,
  CASE WHEN m.read=1 THEN m.whole_offer_operation_id END AS operation_id,
  (SELECT next.id FROM dispatch_contexts next WHERE next.task_id=d.task_id AND next.run_id=d.run_id
@@ -119,8 +119,10 @@ export function botReportFacts(db: Database.Database, ids: string[]): BotReportF
       const version = Number(row.version)
       const received = row.received_at !== null
       const privateItem = row.private_item === 1
+      // Whoever read the message already has it. An accepted offer still settles its own receipt.
+      const open = row.message_read === 0 || typeof row.inbox_accepted === 'number'
       const mail =
-        !received && privateItem && typeof row.message_id === 'string'
+        !received && privateItem && open && typeof row.message_id === 'string'
           ? {
               messageId: row.message_id,
               // Escalation advances the receipt CAS but does not change an outstanding offer.

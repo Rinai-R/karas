@@ -24,7 +24,7 @@ import {
   type TopicSummary
 } from '../../../../../shared/topics/topic-schema'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
-import { findBotTerminalOwner } from '../../../../bots/bot-home-terminal'
+import { verifiedTerminalCaller } from '../../../../bots/bot-terminal-caller'
 import type { TopicRemote } from '../../../../topics/topic-ops'
 import {
   retryTopicWake,
@@ -59,15 +59,11 @@ export function topicAuthorOf(ctx: TopicAuthorContext): TopicAuthor {
     const bot = botOfSession(ctx.runtime.bots, session.sessionId)
     return bot ? { kind: 'bot', id: bot.id } : { kind: 'worker', id: session.address }
   }
-  const terminal = ctx.runtime.verifyOrchestrationCompatibilityCaller(
-    ctx.orchestrationCompatibilityEvidence
-  )
+  const terminal = verifiedTerminalCaller(ctx.runtime, ctx.orchestrationCompatibilityEvidence)
   if (terminal) {
-    const owner = findBotTerminalOwner(ctx.runtime, terminal.terminalHandle)
-    if (owner && owner.incarnation === terminal.processIncarnation) {
-      return { kind: 'bot', id: owner.botId }
-    }
-    return { kind: 'worker', id: terminal.terminalHandle }
+    return terminal.botId
+      ? { kind: 'bot', id: terminal.botId }
+      : { kind: 'worker', id: terminal.handle }
   }
   if (isPersonRpcCaller(ctx)) {
     return { kind: 'human', id: TOPIC_OWNER_PARTICIPANT_ID }

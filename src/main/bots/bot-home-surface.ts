@@ -1,12 +1,14 @@
 import type { Bot } from '../../shared/bot-types'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { resolveOrcaSessionParty } from '../runtime/orchestration/addressing/orchestration-party'
+import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { workspaceConversationKeys } from '../runtime/agent-session/records/agent-session-conversation-key-index'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { closeReplacedBotChat } from './bot-chat-replacement'
 import { requireStructuredHost, runtimeBotChats } from './bot-chat-session'
 import { admitBotHome } from './bot-home-guard'
+import { noteBotHome } from './bot-home-inbox-state'
 import { closeBotTerminal, openBotTerminal } from './bot-home-terminal'
 
 const opening = new WeakMap<OrcaRuntimeService, Map<string, ReturnType<typeof openBotTerminal>>>()
@@ -23,11 +25,13 @@ export function ensureBotHome(
       throw new Error('bot_not_found')
     }
     if (bot.surface !== 'tui') {
-      return {
-        surface: 'chat' as const,
-        sessionId: await openChat(),
-        generation: bot.generation ?? 0
+      const sessionId = await openChat()
+      const generation = bot.generation ?? 0
+      // Only a Bot that changed surface can still be owed reports by a terminal's Workers.
+      if (generation > 0 && isOrcaSessionId(sessionId)) {
+        noteBotHome(runtime, botId, canonicalOrcaSessionId(sessionId))
       }
+      return { surface: 'chat' as const, sessionId, generation }
     }
     const starts = opening.get(runtime) ?? new Map<string, ReturnType<typeof openBotTerminal>>()
     const current = starts.get(botId)
@@ -38,7 +42,9 @@ export function ensureBotHome(
     const start = openBotTerminal(runtime, bot)
     starts.set(botId, start)
     try {
-      return await start
+      const home = await start
+      noteBotHome(runtime, botId, home.paneKey)
+      return home
     } finally {
       starts.delete(botId)
     }

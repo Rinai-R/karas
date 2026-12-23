@@ -67,7 +67,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   },
   handler: async (
     params,
-    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
+    {
+      orchestrationCaller,
+      orchestrationCompatibilityEvidence,
+      runtime,
+      recordMutationReceipt,
+      orchestrationMutation,
+      signal
+    },
     access
   ) => {
     const db = runtime.getOrchestrationDb()
@@ -180,6 +187,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       resolveCheckedReplyRecipient(runtime, db, original, {
         from: params.from,
         caller: sessionCallerOf(orchestrationCaller),
+        evidence: orchestrationCompatibilityEvidence,
         terminalRecipient
       })
     )

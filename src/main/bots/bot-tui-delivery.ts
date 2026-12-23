@@ -2,10 +2,12 @@ import { botInboxInputReady, botInboxPrompt } from './bot-tui-input'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotHomeEvent, InboxCaller } from '../runtime/orchestration/db/bot-home/event-types'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
+import type { BotChatSender } from './bot-chat-delivery'
 import { runtimeBotChats } from './bot-chat-session'
 import { watchBotHomeChatAutomation } from './bot-home-automation'
 import { admitBotHome, isBotHomeSwitching } from './bot-home-guard'
 import { inboxStore } from './bot-home-inbox-store'
+import { botHomeMailbox, chatClaim } from './bot-home-mail'
 import { ensureBotHome } from './bot-home-surface'
 import { getBotTerminal } from './bot-home-terminal'
 import { deliverWorkerHomeChat } from './bot-worker-report-consumption'
@@ -121,6 +123,29 @@ async function notify(delivery: Delivery, target: Terminal) {
   })
 }
 
+/** Another agent's mail stays that agent's: its turn is held to the request and settles it. */
+function backlogSender({ runtime, event }: Delivery): BotChatSender | undefined {
+  if (event.source === 'setup') {
+    return 'bot-created'
+  }
+  const message =
+    event.source === 'mail' || event.source === 'topic'
+      ? runtime.getOrchestrationDb().getMessageById(event.messageId)
+      : undefined
+  return (
+    message && {
+      kind: 'agent',
+      senders: [],
+      orchestration: {
+        message: 'mail-notice',
+        mailbox: botHomeMailbox(event.botId),
+        dispatchId: null,
+        messages: [{ messageId: message.id, runId: message.run_id, from: message.from_handle }]
+      }
+    }
+  )
+}
+
 async function sendChatBacklog(delivery: Delivery, sessionId: string, caller: InboxCaller) {
   const { runtime, event } = delivery
   const allowed = () => {
@@ -142,7 +167,7 @@ async function sendChatBacklog(delivery: Delivery, sessionId: string, caller: In
       sessionId,
       event.body,
       { messageId: event.operationId, beforeDelivery: allowed },
-      event.source === 'setup' ? 'bot-created' : undefined
+      backlogSender(delivery)
     )
     if (
       outcome.kind === 'sent' &&
@@ -187,7 +212,9 @@ export async function deliverBotHomeEvent(delivery: Delivery) {
   const caller = {
     botId: event.botId,
     generation: target.generation,
-    incarnation: target.surface === 'tui' ? target.incarnation : `chat:${target.sessionId}`
+    ...(target.surface === 'tui'
+      ? { incarnation: target.incarnation, handle: target.handle }
+      : { incarnation: chatClaim(target.sessionId), handle: null })
   }
   await admitBotHome(event.botId, async () => {
     if (target.surface === 'tui' && !(await ready(delivery, target))) {

@@ -15,13 +15,20 @@ export type BotHomeEvent = Required<BotHomeEventInput> & {
   attempt: number
   generation: number | null
   incarnation: string | null
+  /** The terminal that claimed it; null when a Chat did. */
+  handle: string | null
   acceptedAt: number | null
   failures: number
 }
 
 export type AcceptedBotHomeEvent = BotHomeEvent & { acceptedAt: number }
 export type BotHomeReceipt = Pick<BotHomeEvent, 'id' | 'operationId' | 'acceptedAt'>
-export type InboxCaller = { botId: string; generation: number; incarnation: string }
+export type InboxCaller = {
+  botId: string
+  generation: number
+  incarnation: string
+  handle: string | null
+}
 type Attempt = { id: string; attempt: number }
 export type BotHomeCommand =
   | { kind: 'insert'; input: BotHomeEventInput }
@@ -31,6 +38,12 @@ export type BotHomeCommand =
   | { kind: 'delete'; botId: string }
   | { kind: 'wake'; botId: string }
   | { kind: 'pause'; botId: string }
+  /** Records a pane or conversation as this Bot's Home. */
+  | { kind: 'home'; botId: string; address: string }
+  /** Whether mail will still wake this Home: a queued event, or a report not queued yet. */
+  | { kind: 'coming'; botId: string }
+  /** Ends the answered handoffs this Home read, and names those it left unanswered. */
+  | { kind: 'turnEnded'; botId: string; retired: boolean }
   | { kind: 'cancel'; id: string }
   | { kind: 'status'; id: string }
   | { kind: 'acceptance'; botId: string; operationId: string }
@@ -50,6 +63,9 @@ export type BotHomeResults = {
   delete: void
   wake: void
   pause: void
+  home: void
+  coming: boolean
+  turnEnded: string[]
   cancel: void
   status: Pick<BotHomeEvent, 'state' | 'acceptedAt'> | null
   acceptance: AcceptedBotHomeEvent | null

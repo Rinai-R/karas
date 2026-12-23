@@ -9,6 +9,7 @@ import { closeBotsDbStores } from '../../../bots/db-worker/bots-db-worker-entry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { DispatchCreator } from '../db/dispatch-depth'
 import { OrchestrationDb } from '../db/orchestration-db'
+import { retireCoordinatorPaneRuns } from '../db/runs/retired-coordinator-runs'
 import { runBotHomeCommand } from '../db/bot-home/events'
 import type { BotHomeEvent } from '../db/bot-home/event-types'
 import { runWorkerReportCommand } from '../db/worker-reports/worker-report-store'
@@ -31,7 +32,7 @@ const creator = {
   processIncarnation: 'original',
   botHome: { botId: bot.id, generation: 2, incarnation: 'original' }
 } as const
-const caller = { botId: bot.id, generation: 8, incarnation: 'restarted' }
+const caller = { botId: bot.id, generation: 8, incarnation: 'restarted', handle: 'resumed' }
 let dir: string
 let db: OrchestrationDb
 let runId: string
@@ -70,8 +71,11 @@ function start(origin: DispatchCreator = creator) {
   }).dispatch
 }
 
-function report(outcome: 'succeeded' | 'failed', origin: DispatchCreator = creator) {
-  const dispatch = start(origin)
+function report(
+  outcome: 'succeeded' | 'failed',
+  origin: DispatchCreator = creator,
+  dispatch = start(origin)
+) {
   db.insertMessage({
     id: 'message',
     runId,
@@ -153,7 +157,7 @@ it.each(['succeeded', 'failed'] as const)(
         kind: 'ack',
         id: event.id,
         attempt: event.attempt,
-        caller: { botId: bot.id, incarnation: 'original', generation: 2 }
+        caller: { botId: bot.id, incarnation: 'original', generation: 2, handle: 'coordinator' }
       })
     ).toBeNull()
     await sweep()
@@ -176,9 +180,120 @@ it.each(['succeeded', 'failed'] as const)(
   }
 )
 
+const mailbox = () => db.getUndeliveredUnreadMessages(`run:${runId}`).map(({ id }) => id)
+const home = (address: string) => runBotHomeCommand(db.db, { kind: 'home', botId: bot.id, address })
+const inbox = () => db.db.prepare('SELECT state FROM bot_home_events').all()
+/** What a host does for every coordinator pane whose process ends. */
+const exit = () => retireCoordinatorPaneRuns(db, creator.paneKey)
+
+it.each(['succeeded', 'failed'] as const)(
+  'delivers and receives a %s report after the Bot terminal exits',
+  async (outcome) => {
+    const dispatch = start()
+    exit()
+    report(outcome, creator, dispatch)
+    await sweep()
+    const event = claim()
+    expect(JSON.parse(event.body)).toMatchObject({ dispatchId: dispatch.id, kind: outcome })
+    const acceptedAt = ack(event)
+    await sweep()
+    expect(receipt()).toMatchObject({ received_at: acceptedAt, operation_id: event.operationId })
+    expect(db.getMessageById('message')?.read).toBe(1)
+  }
+)
+
+it('alerts the owner about a failed report no Home received after an exit', async () => {
+  const dispatch = start()
+  exit()
+  report('failed', creator, dispatch)
+  db.db.exec('UPDATE worker_report_receipts SET due_at=0')
+  await sweep()
+  expect(receipt()?.escalated_at).toBeTypeOf('number')
+})
+
 it.each([
-  'UPDATE runs SET consumer_generation=consumer_generation+1',
-  "UPDATE runs SET coordinator_handle='replacement'",
+  ['its resumed terminal', { coordinatorHandle: 'resumed', coordinatorPaneKey: creator.paneKey }],
+  ['a reopened terminal', { coordinatorHandle: 'reopened', coordinatorPaneKey: 'tab:reopened' }],
+  ['its Chat after a switch', { coordinatorOrcaSessionId: 'owner-chat' }]
+] as const)('keeps a report through an exit when %s takes the Run back', async (_name, next) => {
+  const dispatch = start()
+  exit()
+  home('tab:reopened')
+  home('owner-chat')
+  home(creator.paneKey)
+  db.bindRun({
+    runId,
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the table holds one valid session id among terminal bindings.
+    ...(next as Partial<Parameters<OrchestrationDb['bindRun']>[0]>)
+  })
+  report('succeeded', creator, dispatch)
+  expect(mailbox()).toEqual([])
+  await sweep()
+  const event = claim()
+  expect(ack(event)).toBeTypeOf('number')
+  await sweep()
+  expect(receipt()?.received_at).toBeTypeOf('number')
+})
+
+it('records a Worker the resumed terminal starts while its Run still names the old process', async () => {
+  const resumed = {
+    ...creator,
+    handle: 'resumed',
+    processIncarnation: 'restarted',
+    botHome: { botId: bot.id, generation: 8, incarnation: 'restarted' }
+  } as const
+  const dispatch = report('succeeded', resumed)
+  await sweep()
+  expect(JSON.parse(claim().body)).toMatchObject({ dispatchId: dispatch.id })
+})
+
+it('gives the report to another coordinator that takes the Run over, for good', async () => {
+  const dispatch = start()
+  exit()
+  db.bindRun({ runId, coordinatorHandle: 'other', coordinatorPaneKey: 'tab:other' })
+  report('failed', creator, dispatch)
+  await sweep()
+  expect(inbox()).toEqual([])
+  expect(mailbox()).toEqual(['message'])
+  retireCoordinatorPaneRuns(db, 'tab:other')
+  await sweep()
+  expect(inbox()).toEqual([])
+  home(creator.paneKey)
+  db.bindRun({ runId, coordinatorHandle: 'resumed', coordinatorPaneKey: creator.paneKey })
+  await sweep()
+  expect(inbox()).toEqual([])
+  expect(mailbox()).toEqual(['message'])
+})
+
+it('does not queue a report that Chat already read, and withdraws one read before its receipt', async () => {
+  const sessionId = 'owner-chat'
+  if (!isOrcaSessionId(sessionId)) {
+    throw new Error('Expected a valid session')
+  }
+  db.bindRun({
+    runId,
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: sessionId
+  })
+  report('succeeded', { kind: 'session', orcaSessionId: sessionId, starter: 'owner' })
+  db.markAsRead(['message'], { kind: 'session', sessionId })
+  await sweep()
+  expect(inbox()).toEqual([])
+  db.db.exec('UPDATE messages SET read=0')
+  await sweep()
+  const event = claim()
+  db.markAsRead(['message'], { kind: 'session', sessionId })
+  expect(ack(event)).toBeNull()
+  await sweep()
+  expect(inbox()).toEqual([{ state: 'cancelled' }])
+})
+
+it.each([
+  "UPDATE runs SET consumer_generation=consumer_generation+1, coordinator_handle='replacement', coordinator_pane_key='tab:other'",
+  'UPDATE bot_home_dispatches SET run_generation=run_generation-1',
   "UPDATE bot_home_dispatches SET creator_incarnation='replacement'",
   "UPDATE dispatch_contexts SET creator_dispatch_id='parent'",
   "UPDATE dispatch_contexts SET starter_person='other'",
