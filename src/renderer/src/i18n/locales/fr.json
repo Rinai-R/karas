@@ -3142,7 +3142,8 @@
         "confirmTerminalInsert": "Confirmer avant l’insertion dans un terminal",
         "terminalInsertTitle": "Insérer dans le terminal ?",
         "terminalInsertConfirm": "Insérer",
-        "testMicrophone": "Tester le micro"
+        "testMicrophone": "Tester le micro",
+        "dictationCopiedAfterDecline": "La dictée n'a pas été insérée et a été copiée dans le presse-papiers."
       },
       "connectors": {
         "linearGuide": "Guide Linear et compétence d’agent",

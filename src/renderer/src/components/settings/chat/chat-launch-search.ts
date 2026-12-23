@@ -26,7 +26,15 @@ export function getChatLaunchEntriesByKey(t: Translate = translate) {
     default: {
       targetSectionId: CHAT_LAUNCH_DEFAULT_SECTION_ID,
       title: t('settings.pages.chat.launchDefault', 'Default'),
-      keywords: launchKeywords(t)
+      keywords: [
+        ...launchKeywords(t),
+        ...translateSearchKeyword(
+          'settings.agents.defaultSurfaceTitle',
+          'Open agents as',
+          undefined,
+          t
+        )
+      ]
     },
     agents: {
       targetSectionId: 'chat-agent-launch',
@@ -37,6 +45,12 @@ export function getChatLaunchEntriesByKey(t: Translate = translate) {
       ),
       keywords: [
         ...launchKeywords(t),
+        ...translateSearchKeyword(
+          'settings.agents.chatChoiceTitle',
+          'Open as chat or CLI',
+          undefined,
+          t
+        ),
         ...translateSearchKeyword('settings.chat.providers.searchAgents', 'agents', undefined, t),
         ...getAgentCatalog().flatMap(agentNames)
       ]

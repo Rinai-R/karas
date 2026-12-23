@@ -16,12 +16,19 @@ import { terminalInsertConfirmation } from './dictation-terminal-confirm'
 import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
 import { useDictationQueuedSend } from './use-dictation-queued-send'
 
+const writeClipboardText = vi.fn(async (_text: string) => {})
+
 afterEach(() => {
   cleanup()
   document.body.replaceChildren()
+  writeClipboardText.mockReset()
 })
 
 async function dictateThenEnter(terminalConfirmBeforeInsert: boolean, answer: boolean) {
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { ui: { writeClipboardText } }
+  })
   const pane = document.createElement('div')
   pane.className = 'pane'
   pane.dataset.paneId = '7'
@@ -67,10 +74,11 @@ it('asks once with the whole transcript, then inserts into the original pane and
   expect(pressEnter).toHaveBeenCalledTimes(1)
 })
 
-it('drops the transcript and the queued Enter when the question is cancelled', async () => {
+it('copies the transcript to the clipboard and drops the queued Enter when the question is cancelled', async () => {
   const { insert, pressEnter } = await dictateThenEnter(true, false)
   expect(insert).not.toHaveBeenCalled()
   expect(pressEnter).not.toHaveBeenCalled()
+  expect(writeClipboardText).toHaveBeenCalledWith('git status and git diff')
 })
 
 it('inserts without asking while the setting is off', async () => {

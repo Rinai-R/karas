@@ -71,7 +71,9 @@ export function getAppearanceFontEntriesByKey(t: Translate = translate) {
       ),
       keywords: [
         ...fontKeywords,
-        ...translateSearchKeyword('settings.appearance.fonts.keywordDefault', 'default')
+        ...translateSearchKeyword('settings.appearance.fonts.keywordDefault', 'default'),
+        'global font',
+        '全局字体'
       ]
     },
     interface: {

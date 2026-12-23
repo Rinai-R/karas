@@ -3703,7 +3703,8 @@
         "confirmTerminalInsert": "Подтверждать вставку в терминал",
         "terminalInsertTitle": "Вставить в терминал?",
         "terminalInsertConfirm": "Вставить",
-        "testMicrophone": "Проверить микрофон"
+        "testMicrophone": "Проверить микрофон",
+        "dictationCopiedAfterDecline": "Диктовка не была вставлена и скопирована в буфер обмена."
       },
       "connectors": {
         "linearGuide": "Руководство по Linear и навык агента",

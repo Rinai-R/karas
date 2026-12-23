@@ -4,6 +4,7 @@ import type { SettingsNavSection } from '@/components/settings/navigation/settin
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
 import {
+  BOT_TRIGGERS_SECTION_ID,
   BOTS_SETTINGS_SECTION_ID,
   botSettingsSectionId,
   botSettingsTargetId
@@ -44,7 +45,7 @@ export function buildBotsPageSettingsSections({
         },
         {
           title: translate('settings.pages.bots.manageTriggers', 'Manage triggers'),
-          targetSectionId: 'bot-triggers'
+          targetSectionId: BOT_TRIGGERS_SECTION_ID
         },
         ...getAutomationsSettingsSearchEntries(),
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces

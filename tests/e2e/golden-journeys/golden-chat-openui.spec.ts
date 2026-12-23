@@ -132,7 +132,7 @@ test('OpenUI in Pi chat renders locally and submits one report to its own conver
   })
   const toggle = page.locator('#chat-openui').getByRole('switch')
   const html = page.locator('#chat-inline-visuals').getByRole('switch')
-  await expect(toggle).toHaveAccessibleName('Toggle OpenUI cards', ready)
+  await expect(toggle).toHaveAccessibleName('OpenUI interactive cards', ready)
   await expect(toggle).not.toBeChecked()
   await toggle.click()
   await expect(toggle).toBeChecked()
@@ -141,9 +141,11 @@ test('OpenUI in Pi chat renders locally and submits one report to its own conver
   await expect(html).toBeChecked()
   await capture(page, 'settings-en')
   await page.evaluate(() => window.__store!.getState().updateSettings({ uiLanguage: 'zh' }))
-  await expect(toggle).toHaveAccessibleName('切换 OpenUI 交互卡片', ready)
+  await expect(toggle).toHaveAccessibleName('OpenUI 交互卡片', ready)
   await expect(page.locator('#chat-openui')).toContainText('OpenUI 交互卡片')
-  await expect(page.locator('#chat-openui')).toContainText('提交的内容会发送到当前对话')
+  await expect(page.locator('#chat-openui')).toContainText(
+    '在回复中填写表单、选择选项并提交给智能体。'
+  )
   await toggle.scrollIntoViewIfNeeded()
   await capture(page, 'settings-zh')
   await page.evaluate(async () => {

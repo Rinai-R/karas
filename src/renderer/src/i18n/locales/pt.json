@@ -4595,7 +4595,8 @@
         "confirmTerminalInsert": "Confirmar antes de inserir em um terminal",
         "terminalInsertTitle": "Inserir no terminal?",
         "terminalInsertConfirm": "Inserir",
-        "testMicrophone": "Testar microfone"
+        "testMicrophone": "Testar microfone",
+        "dictationCopiedAfterDecline": "A transcrição não foi inserida e foi copiada para a área de transferência."
       },
       "connectors": {
         "linearGuide": "Guia do Linear e habilidade do agente",

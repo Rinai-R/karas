@@ -4,6 +4,7 @@ import type { SpeechModelState } from '../../../../../shared/speech/speech-types
 import type { SourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   SettingsNavigationTarget,
   SettingsNavSection,
@@ -11,7 +12,7 @@ import type {
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-watcher'
 import { resolveMergedSettingsPane } from './settings-pages'
-import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
+import { BOT_TRIGGERS_SECTION_ID, botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 
@@ -19,20 +20,25 @@ export const SHORTCUTS_ESCAPE_CONFIRM_TOAST_ID = 'shortcuts-escape-confirm'
 export const SHORTCUTS_ESCAPE_CONFIRM_WINDOW_MS = 2200
 export const SETTINGS_TARGET_HIGHLIGHT_MS = 3_000
 
+function isBotsPageSubsectionAnchor(sectionId: string): boolean {
+  return sectionId === BOT_TRIGGERS_SECTION_ID || parseSettingsTitleTargetId(sectionId) !== null
+}
+
 export function getSettingsSectionId(
   pane: SettingsNavTarget,
   repoId: string | null,
   repoIdToRepresentative: Map<string, string>,
-  sectionId?: string
+  sectionId?: string,
+  hostScope?: RuntimeClientTarget
 ): string {
   if (pane === 'ssh' || pane === 'mobile' || pane === 'runtime-environments') {
     return 'servers'
   }
-  const merged = resolveMergedSettingsPane(pane, sectionId)
+  const merged = resolveMergedSettingsPane(pane, sectionId, hostScope)
   if (merged) {
     return merged.pageId
   }
-  if (pane === 'bots' && sectionId) {
+  if (pane === 'bots' && sectionId && !isBotsPageSubsectionAnchor(sectionId)) {
     return botSettingsSectionId(sectionId)
   }
   if (pane === 'repo' && repoId) {
@@ -48,12 +54,18 @@ export function getSettingsNavigationDestination(
   repoIdToRepresentative: Map<string, string>,
   showDesktopOnlySettings: boolean
 ): { paneSectionId: string; scrollTargetId: string } {
-  const { pane, repoId, sectionId, intent } = target
-  const merged = resolveMergedSettingsPane(pane, sectionId)
+  const { pane, repoId, sectionId, intent, hostScope } = target
+  const merged = resolveMergedSettingsPane(pane, sectionId, hostScope)
   if (merged) {
     return { paneSectionId: merged.pageId, scrollTargetId: merged.targetId }
   }
-  const paneSectionId = getSettingsSectionId(pane, repoId, repoIdToRepresentative, sectionId)
+  const paneSectionId = getSettingsSectionId(
+    pane,
+    repoId,
+    repoIdToRepresentative,
+    sectionId,
+    hostScope
+  )
   if (pane === 'mobile' || pane === 'ssh') {
     return {
       paneSectionId,
@@ -67,7 +79,9 @@ export function getSettingsNavigationDestination(
   return {
     paneSectionId,
     scrollTargetId:
-      pane === 'bots' || pane === 'mcp-servers' ? paneSectionId : (sectionId ?? paneSectionId)
+      (pane === 'bots' && paneSectionId !== 'bots') || pane === 'mcp-servers'
+        ? paneSectionId
+        : (sectionId ?? paneSectionId)
   }
 }
 

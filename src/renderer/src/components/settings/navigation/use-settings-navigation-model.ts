@@ -2,10 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { resolvePaintedTheme } from '@/app-shell/appearance/terminal-app-theme'
 import { useSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
-import {
-  PROJECT_SETTINGS_SECTION_ID,
-  type SettingsNavInstallStatus
-} from '@/components/settings/navigation/settings-navigation-types'
+import type { SettingsNavInstallStatus } from '@/components/settings/navigation/settings-navigation-types'
 import {
   COMPUTER_USE_SKILL_NAME,
   ORCHESTRATION_SKILL_NAME
@@ -146,14 +143,7 @@ export function useSettingsNavigationModel(
     () => new Map(navSections.map((section) => [section.id, section] as const)),
     [navSections]
   )
-  const searchCandidates = useMemo(() => {
-    return buildSettingsSearchResults(
-      // One entry stands for every project; each project opens from its own menu.
-      navSections.filter(
-        (section) => !section.project || section.id === PROJECT_SETTINGS_SECTION_ID
-      )
-    )
-  }, [navSections])
+  const searchCandidates = useMemo(() => buildSettingsSearchResults(navSections), [navSections])
   const sectionSearchEntriesById = useMemo(
     () =>
       new Map(

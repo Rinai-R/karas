@@ -280,10 +280,10 @@ describe('SectionHeader Option A prominent variant', () => {
     })
     const texts = tree!.root.findAll((node) => isHost(node, 'Text'))
     expect(styleOf(texts[0])).toMatchObject({
-      fontSize: 14,
-      lineHeight: 19,
-      fontWeight: '600',
-      color: palette.textMuted
+      fontSize: 13,
+      lineHeight: 17,
+      fontWeight: '500',
+      color: palette.textSecondary
     })
   })
 })

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { UiLanguage } from '../../../../shared/i18n/ui-language'
 import { buildSettingsNavigationMetadata } from '@/components/settings/navigation/useSettingsNavigationMetadata'
+import { getSettingsNavigationDestination } from '@/components/settings/navigation/settings-navigation-foundations'
+import { isSettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
+import { getSettingsTargetFromSectionId } from '@/components/worktree-jump/worktree-jump-palette-settings-target'
 import {
   buildCmdJSettingsResults,
   rankCmdJMiddleResults,
@@ -49,7 +52,7 @@ describe('Cmd+J settings results', () => {
       repos: []
     })
     const settingsResults = buildCmdJSettingsResults(sections)
-    const deepSeekId = 'settings:accounts:accounts-deepseek'
+    const deepSeekId = 'settings:system:accounts-deepseek'
 
     expect(settingsResults.filter((result) => result.id === deepSeekId)).toHaveLength(1)
     const [top] = rankCmdJMiddleResults({
@@ -99,5 +102,52 @@ describe('Cmd+J settings results', () => {
     } finally {
       await setRendererUiLanguage('en')
     }
+  })
+
+  it('produces valid navigation targets for every palette settings result and resolves system, triggers and general', () => {
+    const sections = buildSettingsNavigationMetadata({
+      isMac: true,
+      isWindows: false,
+      isWebClient: false,
+      botsEnabled: true,
+      repos: []
+    })
+    const settingsResults = buildCmdJSettingsResults(sections)
+    expect(settingsResults.length).toBeGreaterThan(0)
+
+    for (const result of settingsResults) {
+      const target = getSettingsTargetFromSectionId(result.sectionId)
+      if (result.targetSectionId) {
+        target.sectionId = result.targetSectionId
+      }
+      expect(isSettingsNavigationTarget(target), result.id).toBe(true)
+    }
+
+    const resolve = (id: string) => {
+      const result = settingsResults.find((entry) => entry.id === id)
+      expect(result, id).toBeDefined()
+      const target = getSettingsTargetFromSectionId(result!.sectionId)
+      if (result!.targetSectionId) {
+        target.sectionId = result!.targetSectionId
+      }
+      return getSettingsNavigationDestination(target, new Map(), true)
+    }
+
+    expect(resolve('settings:system')).toEqual({
+      paneSectionId: 'system',
+      scrollTargetId: 'system'
+    })
+    expect(resolve('settings:system:privacy-overview')).toEqual({
+      paneSectionId: 'system',
+      scrollTargetId: 'privacy-overview'
+    })
+    expect(resolve('settings:bots:bot-triggers')).toEqual({
+      paneSectionId: 'bots',
+      scrollTargetId: 'bot-triggers'
+    })
+    expect(resolve('settings:general')).toEqual({
+      paneSectionId: 'general',
+      scrollTargetId: 'general'
+    })
   })
 })

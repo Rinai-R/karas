@@ -309,19 +309,20 @@ export function AgentLaunchSettingsCatalog({
     listedInstalled: boolean
   ): AgentCatalogRowProps => {
     const isDetected = listedInstalled && detectedIds?.has(agent.id) === true
+    const localOpensAs = local
+      ? buildAgentOpensAs({
+          agent: agent.id,
+          cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
+          chatProgramHere: chatOnly.has(agent.id),
+          settings: local.settings,
+          updateSettings: local.updateSettings,
+          includeDisabled: true
+        })
+      : undefined
     return {
       ...cliRowProps(agent, isDetected),
-      opensAs: local
-        ? buildAgentOpensAs({
-            agent: agent.id,
-            cliDetected: installedHere === null ? null : installedHere.includes(agent.id),
-            chatProgramHere: chatOnly.has(agent.id),
-            settings: local.settings,
-            updateSettings: local.updateSettings,
-            includeDisabled: true
-          })
-        : undefined,
-      reserveOpensAsSlot: Boolean(local),
+      opensInChat: localOpensAs?.value === 'chat',
+      availableWithoutCli: Boolean(localOpensAs?.cliMissing),
       chatRuntime:
         chatAgents.includes(agent.id) &&
         (managedChatAgents.has(agent.id) || chatUnavailableOnThisDesktop(agent.id)) &&

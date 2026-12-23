@@ -1306,7 +1306,10 @@ body[data-modal-overlay-open]
   .control-primary {
     color: var(--control-ink, var(--primary-foreground));
     background-color: var(--control-fill, var(--primary));
-    background-image: linear-gradient(var(--control-glint, transparent), transparent);
+    /* Keep the blue sheen off callers that replace the primary fill (e.g. green merge buttons). */
+    &:not([class*='bg-']) {
+      background-image: linear-gradient(var(--control-glint, transparent), transparent);
+    }
     box-shadow:
       inset 0 1px #ffffff36,
       inset 0 0 0 1px #20345624,

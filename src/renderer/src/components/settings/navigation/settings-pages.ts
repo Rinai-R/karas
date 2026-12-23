@@ -1,3 +1,7 @@
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_DEFAULT_SURFACE_SECTION_ID } from '../agents/agents-search'
+import { BOT_TRIGGERS_SECTION_ID } from '../bots/bot-settings-section-ids'
+import { CHAT_LAUNCH_DEFAULT_SECTION_ID } from '../chat/chat-launch-search'
 import { FLOATING_WORKSPACE_TARGET_ID } from '../floating-workspaces/floating-workspace-search'
 import { PRIMARY_SELECTION_PASTE_TARGET_ID } from '../input/input-search'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
@@ -73,22 +77,29 @@ export function getSettingsPageGroup(
 /** Links saved before panes were merged, or opened by features, land on the row's new home. */
 export function resolveMergedSettingsPane(
   pane: string,
-  sectionId: string | undefined
+  sectionId: string | undefined,
+  hostScope?: RuntimeClientTarget
 ): { pageId: SettingsPageId; targetId: string } | null {
   switch (pane) {
     case 'general':
       if (sectionId === 'cli' || sectionId === GENERAL_SETTING_ANCHORS.cliSkill) {
         return { pageId: 'system', targetId: sectionId }
       }
-      return sectionId ? null : { pageId: 'appearance', targetId: 'appearance' }
+      return null
     case 'agents':
+      if (hostScope) {
+        return null
+      }
+      if (sectionId === AGENT_DEFAULT_SURFACE_SECTION_ID) {
+        return { pageId: 'chat', targetId: CHAT_LAUNCH_DEFAULT_SECTION_ID }
+      }
       return sectionId ? null : { pageId: 'chat', targetId: 'chat-agents' }
     case 'input':
       return { pageId: 'terminal', targetId: sectionId ?? PRIMARY_SELECTION_PASTE_TARGET_ID }
     case 'floating-workspace':
       return { pageId: 'appearance', targetId: sectionId ?? FLOATING_WORKSPACE_TARGET_ID }
     case 'automations':
-      return { pageId: 'bots', targetId: sectionId ?? 'bot-triggers' }
+      return { pageId: 'bots', targetId: sectionId ?? BOT_TRIGGERS_SECTION_ID }
     case 'karas-account':
       return { pageId: 'system', targetId: sectionId ?? 'accounts' }
     case 'accounts':

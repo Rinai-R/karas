@@ -3743,6 +3743,7 @@
   },
   "settings": {
     "agents": {
+      "chatChoiceDescription": "Choose whether each agent opens as a chat or in its CLI.",
       "defaultSurfaceKeptChat_one": "{{agents}} stays as a chat, as you set.",
       "defaultSurfaceKeptChat_other": "{{agents}} stay as chats, as you set.",
       "defaultSurfaceKeptTerminal_one": "{{agents}} stays in the terminal, as you set.",
@@ -3826,6 +3827,9 @@
         "off": "Chat UI is off",
         "on": "Chat UI is on",
         "toggle": "Use Chat UI by default"
+      },
+      "providers": {
+        "title": "Providers"
       }
     },
     "deleteAccount": {

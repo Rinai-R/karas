@@ -102,7 +102,6 @@ export const pairingStylesSheet = themedStyleSheet((colors) => ({
     width: '100%',
     maxWidth: 560,
     alignSelf: 'center',
-    flexGrow: 1,
     paddingTop: spacing.xxl,
     paddingHorizontal: spacing.lgx
   },
@@ -150,7 +149,7 @@ export const pairingStylesSheet = themedStyleSheet((colors) => ({
     writingDirection: 'ltr'
   },
   maskedCode: { letterSpacing: spacing.xs },
-  nextAction: { marginTop: 'auto', paddingTop: spacing.xl },
+  nextAction: { marginTop: spacing.xl },
   separated: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   identity: { paddingVertical: spacing.lg, gap: spacing.xsm, alignItems: 'center' },
   hint: { ...type.meta, color: colors.textSecondary, textAlign: 'center' },

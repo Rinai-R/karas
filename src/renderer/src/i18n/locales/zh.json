@@ -2638,7 +2638,8 @@
         "confirmTerminalInsert": "插入终端前确认",
         "terminalInsertTitle": "插入到终端？",
         "terminalInsertConfirm": "插入",
-        "testMicrophone": "测试麦克风"
+        "testMicrophone": "测试麦克风",
+        "dictationCopiedAfterDecline": "听写内容未插入，已复制到剪贴板。"
       },
       "connectors": {
         "linearGuide": "Linear 用法与智能体技能",

@@ -59,6 +59,7 @@ const SETTINGS_NAV_TARGETS = [
   'runtime-environments',
   'mobile',
   'mobile-emulator',
+  'system',
   'project-settings',
   'repo'
 ] as const

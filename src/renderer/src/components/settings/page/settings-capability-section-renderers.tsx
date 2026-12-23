@@ -29,8 +29,9 @@ export function renderAgentsSettingsSection(
     >
       {view.isSectionMounted('agents') ? (
         <div className="space-y-10">
-          {/* A web page's server is set from a desktop; its caption names "this computer". */}
-          {model.showDesktopOnlySettings || model.settingsHostScope.target.kind === 'local' ? (
+          {/* Local launch mode lives only in Chat & Agents; remote hosts keep their server default here. */}
+          {model.showDesktopOnlySettings &&
+          model.settingsHostScope.target.kind === 'environment' ? (
             <AgentDefaultSurfaceSection
               key={runtimeTargetEnvironmentId(model.settingsHostScope.target) ?? 'local'}
               settings={model.settings}

@@ -3700,7 +3700,8 @@
         "confirmTerminalInsert": "Confirm before inserting into a terminal",
         "terminalInsertTitle": "Insert into the terminal?",
         "terminalInsertConfirm": "Insert",
-        "testMicrophone": "Test microphone"
+        "testMicrophone": "Test microphone",
+        "dictationCopiedAfterDecline": "Dictation wasn't inserted, so it was copied to the clipboard."
       },
       "connectors": {
         "linearGuide": "Linear guide and agent skill",

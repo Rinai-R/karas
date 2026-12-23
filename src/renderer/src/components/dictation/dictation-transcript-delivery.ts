@@ -41,6 +41,7 @@ export function createDictationTranscriptDelivery(
       if (confirmInsert) {
         declined = !(await confirmInsert(text))
         if (declined) {
+          await copyDeclinedDictation(text)
           return
         }
       }
@@ -80,6 +81,29 @@ export function createDictationTranscriptDelivery(
       }
     }
   })
+}
+
+async function copyDeclinedDictation(text: string): Promise<void> {
+  const id = 'dictation-missed-text'
+  try {
+    await window.api.ui.writeClipboardText(text)
+  } catch (error) {
+    toast.error(
+      translate(
+        'auto.components.dictation.dictation-transcript-delivery.lost',
+        "Dictation couldn't be inserted or copied."
+      ),
+      { id, description: describeClipboardWriteFailure(error) }
+    )
+    return
+  }
+  toast.message(
+    translate(
+      'settings.pages.voice.dictationCopiedAfterDecline',
+      "Dictation wasn't inserted, so it was copied to the clipboard."
+    ),
+    { id }
+  )
 }
 
 async function copyMissedDictation(text: string, hadTarget: boolean): Promise<void> {

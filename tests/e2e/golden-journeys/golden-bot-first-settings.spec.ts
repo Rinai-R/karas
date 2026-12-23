@@ -74,7 +74,6 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
     )
   // Panes without a sidebar entry stay reachable from the features that own them and from search.
   for (const [pane, title] of [
-    ['general', 'Appearance'],
     ['agents', 'Chat & Agents'],
     ['automations', 'Bots & Triggers'],
     ['accounts', 'Accounts & System'],
@@ -91,7 +90,14 @@ test('@golden Bot-first settings keep navigation, provider search and installed 
     )
     await expect(nav.locator('[aria-current="page"]')).toHaveText(title)
   }
-  for (const id of ['git', 'browser', 'orchestration', 'computer-use', 'artifacts'] as const) {
+  for (const id of [
+    'general',
+    'git',
+    'browser',
+    'orchestration',
+    'computer-use',
+    'artifacts'
+  ] as const) {
     await page.evaluate(
       (target) => window.__store!.getState().openSettingsTarget({ pane: target, repoId: null }),
       id

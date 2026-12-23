@@ -219,11 +219,15 @@ export function ListRow({
         main
       )}
       {value !== undefined ? (
-        <WithIcon icon={valueIcon} shrink>
+        <WithIcon icon={valueIcon} shrink limitWidth={wrapTitle}>
           <Text
             style={[
               listRowStyles.value,
               wrapTitle && listRowStyles.wrappedValue,
+              wrapTitle &&
+                (valueIcon != null
+                  ? listRowStyles.wrappedValueText
+                  : listRowStyles.wrappedValueLimit),
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
@@ -299,10 +303,12 @@ export function ListRow({
 function WithIcon({
   icon,
   shrink = false,
+  limitWidth = false,
   children
 }: {
   icon: ReactNode
   shrink?: boolean
+  limitWidth?: boolean
   children: ReactNode
 }) {
   const listRowStyles = useThemedStyles(listRowStylesSheet)
@@ -310,7 +316,13 @@ function WithIcon({
     return <>{children}</>
   }
   return (
-    <View style={[listRowStyles.withIcon, shrink && listRowStyles.shrink]}>
+    <View
+      style={[
+        listRowStyles.withIcon,
+        shrink && listRowStyles.shrink,
+        limitWidth && listRowStyles.wrappedValueLimit
+      ]}
+    >
       {icon}
       {children}
     </View>
@@ -357,9 +369,10 @@ const listRowStylesSheet = themedStyleSheet((colors) => ({
   wrappedValue: {
     ...type.footnote,
     color: colors.textSecondary,
-    maxWidth: '45%',
     textAlign: 'right'
   },
+  wrappedValueLimit: { maxWidth: '45%' },
+  wrappedValueText: { maxWidth: undefined },
   valueCompact: {
     fontSize: type.chatRow.fontSize,
     lineHeight: type.chatRow.lineHeight,

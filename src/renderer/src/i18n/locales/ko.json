@@ -2466,7 +2466,8 @@
         "confirmTerminalInsert": "터미널에 삽입하기 전에 확인",
         "terminalInsertTitle": "터미널에 삽입할까요?",
         "terminalInsertConfirm": "삽입",
-        "testMicrophone": "마이크 테스트"
+        "testMicrophone": "마이크 테스트",
+        "dictationCopiedAfterDecline": "받아쓰기 내용이 삽입되지 않아 클립보드에 복사했습니다."
       },
       "connectors": {
         "linearGuide": "Linear 사용법 및 에이전트 스킬",

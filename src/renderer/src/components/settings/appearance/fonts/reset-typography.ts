@@ -1,5 +1,5 @@
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import { DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from '../../../../../../shared/terminal/appearance/terminal-fonts'
 import {
   defaultTerminalFontFamily,
   defaultTerminalFontWeight
@@ -10,22 +10,21 @@ import { writeNativeChatAppearance } from '../../../native-chat/appearance/nativ
 /** Fonts, sizes, weights and spacing only: chat width, tool calls and themes keep the user's picks. */
 export function resetTypography(updateSettings: (updates: Partial<GlobalSettings>) => void): void {
   const platform = getRendererAppPlatform()
-  const defaults = getDefaultSettings('~')
   updateSettings({
-    globalFontFamily: defaults.globalFontFamily,
-    appFontFamily: defaults.appFontFamily,
+    globalFontFamily: '',
+    appFontFamily: '',
     terminalFontFamily: defaultTerminalFontFamily(platform),
-    terminalFontSize: defaults.terminalFontSize,
+    terminalFontSize: 14,
     terminalFontWeight: defaultTerminalFontWeight(platform),
-    terminalFontWeightBold: defaults.terminalFontWeightBold,
-    terminalLineHeight: defaults.terminalLineHeight,
-    terminalLigatures: defaults.terminalLigatures,
-    editorFontFamily: defaults.editorFontFamily,
-    editorFontSize: defaults.editorFontSize,
-    editorFontWeight: defaults.editorFontWeight,
-    editorLineHeight: defaults.editorLineHeight,
-    editorLigatures: defaults.editorLigatures,
-    codeFontSmoothing: defaults.codeFontSmoothing
+    terminalFontWeightBold: DEFAULT_TERMINAL_FONT_WEIGHT_BOLD,
+    terminalLineHeight: 1.4,
+    terminalLigatures: 'auto',
+    editorFontFamily: '',
+    editorFontSize: undefined,
+    editorFontWeight: undefined,
+    editorLineHeight: undefined,
+    editorLigatures: undefined,
+    codeFontSmoothing: undefined
   })
   void writeNativeChatAppearance(
     (current) => ({

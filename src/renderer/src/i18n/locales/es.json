@@ -2519,7 +2519,8 @@
         "confirmTerminalInsert": "Confirmar antes de insertar en un terminal",
         "terminalInsertTitle": "¿Insertar en el terminal?",
         "terminalInsertConfirm": "Insertar",
-        "testMicrophone": "Probar el micrófono"
+        "testMicrophone": "Probar el micrófono",
+        "dictationCopiedAfterDecline": "El dictado no se insertó y se copió al portapapeles."
       },
       "connectors": {
         "linearGuide": "Guía de Linear y habilidad del agente",

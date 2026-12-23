@@ -103,8 +103,6 @@ function expandAgentSearchText(value: string): string[] {
 type AgentsPaneSearchOptions = {
   includeAgentAwake?: boolean
   includeDeleteAgentHistory?: boolean
-  /** Chat UI's per-agent Chat | CLI choice, shown in the Installed list. */
-  includeAgentChatChoice?: boolean
   includeAgentRuntime?: boolean
   includeAgentWorkspaceTrust?: boolean
   includeCodexTerminalServerIsolation?: boolean
@@ -114,8 +112,7 @@ type AgentsPaneSearchOptions = {
 const AGENT_AWAKE_SEARCH_ENTRY_ID = 'agent-awake'
 const DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID = 'delete-agent-history'
 const DELETE_KARAS_CHATS_SEARCH_ENTRY_ID = 'delete-karas-chats'
-const AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID = 'agent-chat-choice'
-/** The Installed list, where each chat agent's row holds its Chat | CLI choice. */
+/** The Installed list, where each agent's command, arguments, and environment live. */
 export const AGENTS_INSTALLED_SECTION_ID = 'agents-installed'
 
 /** The top Chat or Terminal tiles that set this computer's default. */
@@ -166,37 +163,6 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
         'installed agents in wsl'
       ),
       ...translateSearchKeyword('auto.components.settings.agents.search.719f53350c', 'path')
-    ]
-  },
-  {
-    targetSectionId: AGENT_DEFAULT_SURFACE_SECTION_ID,
-    title: translate('settings.agents.defaultSurfaceTitle', 'Open agents as'),
-    description: translate(
-      'settings.agents.defaultSurfaceDescription',
-      'The default for agents on this computer.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
-      ...translateSearchKeyword('settings.chat.providers.searchTerminal', 'terminal'),
-      ...translateSearchKeyword('settings.chat.providers.searchCli', 'CLI')
-    ]
-  },
-  {
-    id: AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID,
-    targetSectionId: AGENTS_INSTALLED_SECTION_ID,
-    title: translate('settings.agents.chatChoiceTitle', 'Open as chat or CLI'),
-    description: translate(
-      'settings.agents.chatChoiceDescription',
-      'Choose whether each agent opens as a chat or in its CLI.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
-      ...translateSearchKeyword('settings.chat.providers.searchCli', 'CLI'),
-      ...translateSearchKeyword('settings.chat.providers.searchTerminal', 'terminal'),
-      ...translateSearchKeyword('settings.chat.providers.title', 'Providers', {
-        aliases: ['provider']
-      }),
-      ...translateSearchKeyword('settings.chat.providers.searchAgents', 'agents')
     ]
   },
   {
@@ -281,7 +247,6 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
 export function getAgentsPaneSearchEntries({
   includeAgentAwake = true,
   includeDeleteAgentHistory = true,
-  includeAgentChatChoice = false,
   includeAgentRuntime = true,
   includeAgentWorkspaceTrust = true,
   includeCodexTerminalServerIsolation = true,
@@ -291,7 +256,6 @@ export function getAgentsPaneSearchEntries({
     [!includeAgentAwake, AGENT_AWAKE_SEARCH_ENTRY_ID],
     [!includeDeleteAgentHistory, DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID],
     [!includeDeleteAgentHistory, DELETE_KARAS_CHATS_SEARCH_ENTRY_ID],
-    [!includeAgentChatChoice, AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID],
     [!includeAgentRuntime, AGENT_RUNTIME_SEARCH_ENTRY_ID],
     [!includeAgentWorkspaceTrust, AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID],
     [!includeCodexTerminalServerIsolation, CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID],

@@ -155,6 +155,7 @@ describe('Settings search with the shipped Chinese catalog', () => {
     for (const query of ['DeepSeek balance', 'Account balance']) {
       expect(targetIds(query).filter((id) => id === 'accounts-deepseek')).toHaveLength(1)
     }
+    expect(targetIds('全局字体')).toContain('appearance-font-global')
     const noisy = rankSettingsSearchResults('on us', results)
     expect(noisy.filter((result) => result.section.id === 'system')).toEqual([])
   })

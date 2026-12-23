@@ -3513,7 +3513,8 @@
         "confirmTerminalInsert": "Vor dem Einfügen in ein Terminal bestätigen",
         "terminalInsertTitle": "In das Terminal einfügen?",
         "terminalInsertConfirm": "Einfügen",
-        "testMicrophone": "Mikrofon testen"
+        "testMicrophone": "Mikrofon testen",
+        "dictationCopiedAfterDecline": "Das Diktat wurde nicht eingefügt und in die Zwischenablage kopiert."
       },
       "connectors": {
         "linearGuide": "Linear-Anleitung und Agent-Skill",

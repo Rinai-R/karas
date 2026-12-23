@@ -3513,7 +3513,8 @@
         "confirmTerminalInsert": "Terminale eklemeden önce onay iste",
         "terminalInsertTitle": "Terminale eklensin mi?",
         "terminalInsertConfirm": "Ekle",
-        "testMicrophone": "Mikrofonu test et"
+        "testMicrophone": "Mikrofonu test et",
+        "dictationCopiedAfterDecline": "Dikte eklenmedi, bunun yerine panoya kopyalandı."
       },
       "connectors": {
         "linearGuide": "Linear kılavuzu ve ajan becerisi",

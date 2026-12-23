@@ -2466,7 +2466,8 @@
         "confirmTerminalInsert": "ターミナルに挿入する前に確認",
         "terminalInsertTitle": "ターミナルに挿入しますか？",
         "terminalInsertConfirm": "挿入",
-        "testMicrophone": "マイクをテスト"
+        "testMicrophone": "マイクをテスト",
+        "dictationCopiedAfterDecline": "音声入力は挿入されなかったため、クリップボードにコピーしました。"
       },
       "connectors": {
         "linearGuide": "Linear の使い方と Agent スキル",

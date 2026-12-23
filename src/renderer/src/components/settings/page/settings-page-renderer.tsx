@@ -285,7 +285,7 @@ export function renderSettingsPage(
               ? model.setMcpServerSubPage(null)
               : model.activeSectionId.startsWith('repo-')
                 ? model.setProjectSubPage(null)
-                : void actions.scrollToSection(DEFAULT_SETTINGS_PAGE_ID)
+                : void actions.scrollToSection('general')
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
           scrollElement={interactions.contentScrollElement}

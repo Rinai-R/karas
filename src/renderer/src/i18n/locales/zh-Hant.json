@@ -3513,7 +3513,8 @@
         "confirmTerminalInsert": "插入終端機前確認",
         "terminalInsertTitle": "插入到終端機？",
         "terminalInsertConfirm": "插入",
-        "testMicrophone": "測試麥克風"
+        "testMicrophone": "測試麥克風",
+        "dictationCopiedAfterDecline": "聽寫內容未插入，已複製到剪貼簿。"
       },
       "connectors": {
         "linearGuide": "Linear 用法與代理技能",
