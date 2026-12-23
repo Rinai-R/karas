@@ -15,6 +15,10 @@ export const BotInspect = lazyZodSchema(() =>
   z.strictObject({ caller: caller(), request: inspectRequest })
 )
 export const BotGuide = lazyZodSchema(() =>
-  z.strictObject({ topic: z.string().min(1).max(40), sessionId: z.string().optional() })
+  z.strictObject({
+    topic: z.string().min(1).max(40),
+    sessionId: z.string().optional(),
+    botToken: z.string().min(1).optional()
+  })
 )
 export type PrivateCaller = z.infer<typeof BotKnowledge>['caller']

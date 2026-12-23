@@ -24,6 +24,7 @@ import {
   type TopicSummary
 } from '../../../../../shared/topics/topic-schema'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { findBotTerminalOwner } from '../../../../bots/bot-home-terminal'
 import type { TopicRemote } from '../../../../topics/topic-ops'
 import {
   retryTopicWake,
@@ -46,12 +47,8 @@ import {
 
 export type TopicAuthorContext = Pick<
   RpcContext,
-  'orchestrationCaller' | 'orchestrationCompatibilityEvidence' | 'caller' | 'plugin'
-> & {
-  runtime: Pick<RpcContext['runtime'], 'verifyOrchestrationCompatibilityCaller'> & {
-    bots: Parameters<typeof botOfSession>[0]
-  }
-}
+  'runtime' | 'orchestrationCaller' | 'orchestrationCompatibilityEvidence' | 'caller' | 'plugin'
+>
 
 /** Who is writing: a bot from its own chat, a worker as its session or the terminal it runs in (as
  *  that terminal's launch token proves), or the person from a window or phone. Nothing in the
@@ -66,6 +63,10 @@ export function topicAuthorOf(ctx: TopicAuthorContext): TopicAuthor {
     ctx.orchestrationCompatibilityEvidence
   )
   if (terminal) {
+    const owner = findBotTerminalOwner(ctx.runtime, terminal.terminalHandle)
+    if (owner && owner.incarnation === terminal.processIncarnation) {
+      return { kind: 'bot', id: owner.botId }
+    }
     return { kind: 'worker', id: terminal.terminalHandle }
   }
   if (isPersonRpcCaller(ctx)) {

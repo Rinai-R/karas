@@ -1,7 +1,7 @@
 // A new bot's record before its home exists: its id, defaults, and what an import made it from.
 import { randomUUID } from 'node:crypto'
 import { randomMascotAvatar } from '../../shared/bot-avatar'
-import type { Bot } from '../../shared/bot-types'
+import { BOT_TUI_AGENT_ERROR, supportedBotSurface, type Bot } from '../../shared/bot-types'
 import type { BotImportedFrom } from '../../shared/bots/bot-import'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { BotCreateParams } from '../../shared/rpc-contract/bots-params'
@@ -20,11 +20,16 @@ export function newBotRecord(
   now: number,
   origin: BotOrigin = {}
 ): Omit<Bot, 'folder' | 'folderWorkspaceId'> {
+  if (!supportedBotSurface(input)) {
+    throw new Error(BOT_TUI_AGENT_ERROR)
+  }
   return {
     id: randomUUID(),
     name: input.name,
     hostId: LOCAL_EXECUTION_HOST_ID,
     agent: input.agent ?? 'claude',
+    surface: input.surface ?? 'chat',
+    generation: 0,
     ...(input.launch ? { launch: input.launch } : {}),
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     avatar: input.avatar === undefined ? randomMascotAvatar(null) : input.avatar,

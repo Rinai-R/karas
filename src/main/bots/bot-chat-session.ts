@@ -4,16 +4,14 @@ import { opensHostTab } from '../../shared/bots/bot-acts-for'
 import { actsForTabPerson } from './team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode
-} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { botChatLaunchOptions } from './bot-chat-launch-options'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
 import { botHomeOfChat } from './bot-conversation-acts-for'
 import { botHome, botHomeActsFor, botHomeKey, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import { botHomeLifecycle } from './bot-home-lifecycle'
+import { admitBotHome, assertBotChatWritable } from './bot-home-guard'
 export { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
 import { botStructuredHost, requireStructuredHost } from './bot-structured-host'
 export { requireStructuredHost } from './bot-structured-host'
@@ -42,14 +40,12 @@ import {
 } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
 import {
   showBotSessionTab,
   syncBotSessionTabSnapshot,
   type BotSessionTabHost
 } from './bot-session-tab-show'
-import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -102,6 +98,7 @@ export function botChatSessions(deps: BotChatDependencies) {
     if (!bot) {
       throw new Error('bot_not_found')
     }
+    assertBotChatWritable(bot)
     return bot
   }
 
@@ -109,7 +106,9 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   type Locked<T> = (host: BotChatHost, bot: Bot) => Promise<T> | T
   const underLock = <T>(key: string, botId: string, work: Locked<T>): Promise<T> =>
-    runKeyedSerializedOperation(queues, key, async () => work(await deps.host(), requireBot(botId)))
+    runKeyedSerializedOperation(queues, key, () =>
+      admitBotHome(botId, async () => work(await deps.host(), requireBot(botId)))
+    )
 
   /** The owner's Home is shown again if its tab was closed. A teammate's is returned as it is: it
    *  takes mail with its tab closed, so nothing reopens a tab the owner closed. */
@@ -261,25 +260,20 @@ export async function startBotSession(
   bot: Bot,
   input: BotSessionStart
 ): Promise<string> {
+  return admitBotHome(bot.id, () => startChat(runtime, bot, input))
+}
+
+async function startChat(runtime: OrcaRuntimeService, bot: Bot, input: BotSessionStart) {
+  const current = runtime.bots.list().find((entry) => entry.id === bot.id)
+  if (!current || (current.generation ?? 0) !== (bot.generation ?? 0)) {
+    throw new Error('Bot Home changed before the chat started.')
+  }
+  assertBotChatWritable(current)
   const sessionId = input.sessionId ?? randomUUID()
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
-  // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
-  const settings = () => runtime.requireStore().getSettings()
-  const saved = botStartOptions(settings, bot, input.background === true)
-  const launch = supportedStructuredSeedOptions(bot.agent, saved)
-  const dropped = Object.keys(saved).filter((key) => !(key in launch))
-  if (dropped.length) {
-    console.warn(
-      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
-    )
-  }
-  const options = {
-    ...launch,
-    ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
-  }
+  const options = botChatLaunchOptions(runtime, bot, input.background === true)
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
   const create =
@@ -304,7 +298,7 @@ export async function startBotSession(
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
-    ...(launch.model || input.background
+    ...(options.model || input.background
       ? { optionsMode: 'replace-model-selection' as const }
       : {}),
     ...(Object.keys(options).length || input.background ? { options } : {}),

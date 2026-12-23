@@ -18,6 +18,9 @@ export type BotRunFields = {
   quoted?: AgentJournalMessageItem['quoted']
   /** The prompt's message id; an automation run's is derived from the run so a restart finds its turn. */
   messageId?: string
+  /** Terminal Home delivery follows this launch even when no structured card was captured. */
+  runId?: string
+  signal?: AbortSignal
   /** Asked synchronously right before the prompt is sent; false withdraws it. */
   beforeDelivery?: () => boolean
   /** The chat's journal took the prompt, so it runs even if the run's launch limit ends now. */

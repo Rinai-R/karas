@@ -17,7 +17,8 @@ import {
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { requireStructuredHost, type runtimeBotChats } from './bot-chat-session'
 import type { Bot } from '../../shared/bot-types'
-import type { BotRunResult } from './bot-run-results'
+import type { BotRunDeliveryDependencies, BotRunResult } from './bot-run-results'
+import { notifyBotCouldNotFinish, runtimeBotOwnerNotice } from './bot-could-not-finish'
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import {
@@ -96,6 +97,29 @@ export function runtimeNoteToChat(
       automationResultNoteClientMessageId(note.runId),
       automationResultNoteBody(note)
     )
+}
+
+export function runtimeNoteToRun(
+  runtime: OrcaRuntimeService,
+  { bot, automation }: BotRunResult
+): BotRunDeliveryDependencies['noteToRun'] {
+  return async (sessionId, noteId, text) => {
+    if (bot.surface === 'tui') {
+      return notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, {
+        title: automation.name,
+        body: text
+      })
+    }
+    return writeStructuredAgentSessionOrcaNote(
+      await requireStructuredHost(runtime),
+      sessionId,
+      noteId,
+      {
+        kind: 'status',
+        text
+      }
+    )
+  }
 }
 
 export function runtimeReplyInThread(

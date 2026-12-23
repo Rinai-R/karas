@@ -91,6 +91,7 @@ export const storedBotCreateOffer = lazyZodSchema(() =>
       mascot: text,
       worktrees: z.array(z.object({ id: z.string(), name: z.string() })).optional(),
       agent: text,
+      surface: text,
       launch: BotLaunchSchema.optional()
     }),
     offeredAt: z.number()

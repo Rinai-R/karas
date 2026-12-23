@@ -1,6 +1,9 @@
 import type { DispatchCreator } from '../../../../orchestration/db/dispatch-depth'
 import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
 import { dispatchStarterOf } from '../../../../../bots/team-share/dispatch-starter'
+import { findBotTerminalOwner } from '../../../../../bots/bot-home-terminal'
+import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
@@ -15,13 +18,33 @@ export function startingDispatchCreator(
   runtime: OrcaRuntimeService,
   callerHandle: string | undefined,
   callerSession: OrchestrationEntryCaller | undefined,
-  callerScope: RpcCallerScope | undefined
+  callerScope: RpcCallerScope | undefined,
+  authority?: OrchestrationCompatibilityCallerAuthority | null
 ): DispatchCreator {
   const creator = resolveDispatchCreator(runtime, callerHandle, callerSession)
-  return {
-    ...creator,
-    starter: dispatchStarterOf(runtime, runtime.bots.list(), creator, callerScope)
+  const starter = dispatchStarterOf(runtime, runtime.bots.list(), creator, callerScope)
+  if (
+    authority !== undefined &&
+    creator.kind === 'terminal' &&
+    !callerSession &&
+    !creator.orcaSessionId
+  ) {
+    const botHome = findBotTerminalOwner(runtime, creator.handle)
+    if (botHome) {
+      if (
+        starter !== 'owner' ||
+        (callerScope && callerScope.kind !== 'owner') ||
+        authority?.terminalHandle !== creator.handle ||
+        authority.paneKey !== creator.paneKey ||
+        authority.processIncarnation !== creator.processIncarnation ||
+        authority.processIncarnation !== botHome.incarnation
+      ) {
+        throw new OrchestrationError('consumer_fenced', 'The Bot terminal caller is not current.')
+      }
+      return { ...creator, starter, botHome }
+    }
   }
+  return { ...creator, starter }
 }
 
 /** Use runtime-attested pane/incarnation for nesting identity; remote attachment matching requires the exact process and params are untrusted. */

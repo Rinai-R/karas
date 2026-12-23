@@ -18,6 +18,7 @@ import {
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
 import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
+import { recoverBotHomeRun } from './observation/bot-home-run-recovery'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
@@ -157,6 +158,12 @@ export function createRuntimeAutomationService(input: {
         if (run.sessionKind === 'chat') {
           return `automation:${run.id}`
         }
+        if (
+          run.status === 'dispatched' &&
+          store.listAutomations().some((entry) => entry.id === run.automationId && entry.bot)
+        ) {
+          return `automation:${run.id}`
+        }
         if (run.status === 'dispatching') {
           const records = runtime.openedAgentSessionRecordStore()
           const automation = store.listAutomations().find((entry) => entry.id === run.automationId)
@@ -186,11 +193,24 @@ export function createRuntimeAutomationService(input: {
         let run = options.run
         if (run && handle.startsWith('automation:')) {
           if (!run.chatSessionId) {
-            const records = await runtime.openAgentSessionRecordStore()
             const automation = store
               .listAutomations()
               .find((entry) => entry.id === run?.automationId)
             const bot = automation?.bot
+            if (automation && bot) {
+              const recovered = await recoverBotHomeRun(
+                runtime,
+                store,
+                service,
+                automation,
+                run,
+                options.signal
+              )
+              if (recovered) {
+                return recovered
+              }
+            }
+            const records = await runtime.openAgentSessionRecordStore()
             // A run that sends its own prompt has no launch receipt: its prompt's chat is its receipt.
             const receipt =
               readAutomationRunReceipt(records, run) ??

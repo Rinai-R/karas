@@ -1,4 +1,5 @@
 import type { BotReportFacts } from './bot-report-facts'
+import type { BotHomeCommand } from '../db/bot-home/events'
 import type { BotsDbWorkerClient } from '../../../bots/db-worker/bots-db-worker-client'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type {
@@ -11,6 +12,7 @@ import type { WorkerTurnFailureObservation } from '../workers/turn-stops/worker-
 
 export type ReportCommand =
   | WorkerReportCommand
+  | { kind: 'botHome'; command: BotHomeCommand }
   | { kind: 'botFacts'; eventIds: string[] }
   | { kind: 'bindBot'; dispatchId: string; sessionId: string; botId: string }
   | { kind: 'record'; observation: WorkerTurnFailureObservation; lease: string; retryAt: number }
@@ -19,6 +21,7 @@ export type ReportCommand =
   | { kind: 'checkpoint'; finished: number[]; retry: number[]; retryAt: number; lease: string }
 
 type Results = {
+  botHome: unknown
   botFacts: BotReportFacts[]
   bindBot: boolean
   pending: WorkerReportPage

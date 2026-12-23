@@ -10,6 +10,13 @@ export function startRestoredWorkerMailLazy(
   db: OrchestrationDb,
   isCurrent: () => boolean
 ): void {
+  void import('../../bots/bot-home-inbox')
+    .then(({ startBotHomeInbox }) => {
+      if (isCurrent()) {
+        db.onClose(startBotHomeInbox(runtime))
+      }
+    })
+    .catch((error) => console.warn('[bots] Inbox startup failed:', error))
   startWorkerReportRecovery(runtime, db, isCurrent, async (active) => {
     if (runtime.bots.enabled()) {
       const { reconcileBotReports } = await import('../../bots/bot-worker-reports')

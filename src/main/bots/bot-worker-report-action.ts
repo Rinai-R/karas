@@ -19,7 +19,7 @@ export async function reportItemDecision(
   store: BotItemsRemote,
   receipt: WorkerReportReceipt,
   botId: string,
-  sessionId: string,
+  sessionId: string | null,
   linked: string | null
 ) {
   const targets = new Map<string, number>()
@@ -61,6 +61,7 @@ export async function reportItemDecision(
           event.createdAt >= receipt.receivedAt &&
           actor.kind === 'bot' &&
           actor.botId === botId &&
+          sessionId !== null &&
           actor.chatId === sessionId
         if (ownerDecision || botDecision) {
           return { ownerDecision, actionRef: `item:${uid}:${event.id}` }

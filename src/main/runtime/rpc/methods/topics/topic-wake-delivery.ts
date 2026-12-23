@@ -61,6 +61,13 @@ function recipient(member: TopicMemberRecord): string {
     : member.participantId
 }
 
+function topicMessageId(event: TopicEventRecord, member: TopicMemberRecord): string {
+  return peerMailMessageId({
+    callerFingerprint: JSON.stringify([event.topicId, event.id]),
+    requestId: JSON.stringify([member.hostId, member.participantKind, member.participantId])
+  })
+}
+
 async function sendRemoteWake(
   runtime: TopicWakeRuntime,
   event: TopicEventRecord,
@@ -87,7 +94,7 @@ async function sendRemoteWake(
       localParty: sender.address,
       localPaneKey: null
     })
-    const id = peerMailMessageId({ callerFingerprint: event.id, requestId: member.participantId })
+    const id = topicMessageId(event, member)
     await deliverPeerMail(runtime, server, conversation, {
       id,
       to: recipient(member),
@@ -124,6 +131,7 @@ export async function deliverTopicWake(
     const routed = await routeBotMail(
       { runtime, orchestrationCaller: undefined, recordMutationReceipt: undefined },
       {
+        messageId: topicMessageId(event, member),
         params: { subject: mail.subject, body: mail.body, type: 'status' },
         from: sender.address,
         to,

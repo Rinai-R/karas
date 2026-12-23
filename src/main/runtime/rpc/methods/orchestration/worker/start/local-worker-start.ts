@@ -1,5 +1,6 @@
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
+import type { OrchestrationCompatibilityCallerAuthority } from '../../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -63,6 +64,7 @@ export async function startLocalWorker(args: {
   callerSession?: OrchestrationEntryCaller
   /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
   callerScope?: RpcCallerScope
+  callerAuthority?: OrchestrationCompatibilityCallerAuthority | null
   existingTask?: TaskRow
   orchestrationMutation?: WorkerStartMutation
   /** Settings-driven; the executing host still gets to refuse below. */

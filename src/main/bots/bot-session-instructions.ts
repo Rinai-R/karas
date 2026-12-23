@@ -31,11 +31,24 @@ type BotSessionLaunch = Pick<
   instructionsEachStart: boolean
 }
 
+type PromptBot = Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
+  Partial<Pick<Bot, 'skillProjects' | 'shares' | 'shareViewer' | 'members'>>
+
+export async function botLaunchInstructions(
+  bot: PromptBot,
+  launchDirectory: string,
+  linkedSkills: string | null,
+  fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem
+) {
+  const files = await readBotHomeFiles(fs, launchDirectory)
+  const preamble = buildBotPreamble({ ...bot, ...files })
+  return { files, prompt: linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble }
+}
+
 /** A bot session's preamble, read from the folder it runs in, recorded as what its agent has. */
 export async function botSessionInstructions(
   context: Pick<BotTurnContext, 'launched' | 'linkedSkillsLaunched'>,
-  bots: readonly (Pick<Bot, 'id' | 'name' | 'agent' | 'folderWorkspaceId'> &
-    Partial<Pick<Bot, 'skillProjects' | 'shares' | 'shareViewer' | 'members'>>)[],
+  bots: readonly PromptBot[],
   record: BotSessionLaunch,
   launchDirectory: string,
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
@@ -49,8 +62,12 @@ export async function botSessionInstructions(
     return null
   }
   const agent = botSessionAgent(bot.agent, record.provider)
-  const files = await readBotHomeFiles(fs, launchDirectory)
-  const preamble = buildBotPreamble({ ...bot, agent, ...files })
+  const { files, prompt } = await botLaunchInstructions(
+    { ...bot, agent },
+    launchDirectory,
+    linkedSkills,
+    fs
+  )
   context.launched(
     record.sessionId,
     bot.id,
@@ -72,5 +89,5 @@ export async function botSessionInstructions(
     linkedSkills,
     startsFresh(record) || (neverLinked && linkedSkills === null)
   )
-  return linkedSkills ? `${preamble}\n\n${linkedSkills}` : preamble
+  return prompt
 }

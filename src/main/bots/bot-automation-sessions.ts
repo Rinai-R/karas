@@ -20,6 +20,8 @@ import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
 import { botChatGone } from '../runtime/integrations/automations/runtime-automation-target'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
+import { actsForOwner } from '../../shared/bots/bot-acts-for'
+import { sendBotHomeAutomation } from './bot-home-automation'
 import { sendBotGroupAutomationRun } from './bot-group-automation-run'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { automationHome } from './bot-conversation-acts-for'
@@ -44,6 +46,12 @@ function getTrackedLimitedRuns(runtime: OrcaRuntimeService): Map<string, Map<str
 }
 
 export type BotAutomationSessionDependencies = {
+  terminal?: (
+    bot: Bot,
+    text: string,
+    run?: BotRunFields,
+    opening?: Parameters<typeof sendBotHomeAutomation>[4]
+  ) => Promise<BotRunSend>
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
   /** The session running one of the bot's chats that takes mail; null when it is gone. */
   chatTakingMail: (bot: Bot, chatId: string) => Promise<{ sessionId: string } | null>
@@ -62,12 +70,7 @@ export type BotAutomationSessionDependencies = {
   ) => Promise<string>
   homeOf: BotAutomationSessions['homeOf']
   /** A run in a group room the bot is a member of, by its member session there. */
-  sendToGroupRoom: (
-    bot: Bot,
-    sessionId: string,
-    text: string,
-    run?: BotRunFields
-  ) => Promise<BotRunSend>
+  sendToGroupRoom: BotAutomationSessions['sendToSession']
 }
 
 /** The Chat and message a send went to; throws when the Chat refused or rejected it. */
@@ -110,11 +113,28 @@ function withoutConversation(run: BotRunFields | undefined): BotRunFields | unde
 export function botAutomationSessions(
   deps: BotAutomationSessionDependencies
 ): Omit<BotAutomationSessions, 'release'> {
+  const terminal = (bot: Bot, audience: boolean | string) => {
+    const owner =
+      typeof audience === 'boolean'
+        ? audience
+        : audience === bot.chatSessionId && !isBotGroupMemberSession(audience)
+    if (!owner || bot.shareViewer || !deps.terminal) {
+      throw new Error('This run requires its original Bot chat.')
+    }
+    return deps.terminal
+  }
   return {
     startConversation: async (
       bot,
       { text, title, sessionId: named, run, actsFor, beforeFirstMessage, beforeDelivery }
     ) => {
+      if (bot.surface === 'tui') {
+        return terminal(bot, actsForOwner(actsFor.actsFor))(bot, text, run, {
+          sessionId: named,
+          beforeFirstMessage,
+          beforeDelivery
+        })
+      }
       const clientMessageId = run?.messageId ?? randomUUID()
       const sessionId = await deps.startSession(
         bot,
@@ -131,6 +151,9 @@ export function botAutomationSessions(
       }
     },
     sendToBotChat: async (bot, chatId, text, run, homeIfGone) => {
+      if (bot.surface === 'tui') {
+        return terminal(bot, chatId)(bot, text, run)
+      }
       if (isBotGroupMemberSession(chatId)) {
         return deps.sendToGroupRoom(bot, chatId, text, run)
       }
@@ -146,9 +169,13 @@ export function botAutomationSessions(
       return chatThatTookIt(await deps.chats.sendToSession(bot.id, chat.sessionId, text, run))
     },
     sendToSession: async (bot, sessionId, text, run) =>
-      chatThatTookIt(await deps.chats.sendToSession(bot.id, sessionId, text, run)),
+      bot.surface === 'tui'
+        ? terminal(bot, sessionId)(bot, text, run)
+        : chatThatTookIt(await deps.chats.sendToSession(bot.id, sessionId, text, run)),
     sendToChat: async (bot, home, text, run) =>
-      chatThatTookIt(await deps.chats.sendToChat(bot.id, home, text, undefined, run)),
+      bot.surface === 'tui'
+        ? terminal(bot, home === 'owner')(bot, text, run)
+        : chatThatTookIt(await deps.chats.sendToChat(bot.id, home, text, undefined, run)),
     homeOf: deps.homeOf
   }
 }
@@ -160,6 +187,7 @@ export function runtimeBotAutomationSessions(
   options: { refuseDuringShutdown?: true } = {}
 ): BotAutomationSessions {
   const sessions = botAutomationSessions({
+    terminal: (bot, text, run, opening) => sendBotHomeAutomation(runtime, bot, text, run, opening),
     chats: runtimeBotChats(runtime),
     chatTakingMail: (bot, chatId) => botChatTakingMail(runtime, bot, chatId),
     startSession: (bot, title, message, actsFor, sessionId, gates) =>

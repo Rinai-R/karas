@@ -21,6 +21,15 @@ type Evidence =
       acceptedAt?: number
     }
   | {
+      kind: 'homeConsumed'
+      scope: Exclude<WorkerReportScope, { host: true }>
+      botId: string
+      eventId: string
+      version: number
+      operationId: string
+      acceptedAt: number
+    }
+  | {
       kind: 'handled'
       scope: WorkerReportScope
       eventId: string
@@ -70,7 +79,8 @@ export const WORKER_REPORT_METHODS = requiringOrcadFeature('orchestration', [
     handler: (params, ctx) => {
       const proof = evidence.get(ctx)
       if (
-        proof?.kind !== 'consumed' ||
+        (proof?.kind !== 'consumed' && proof?.kind !== 'homeConsumed') ||
+        (proof.kind === 'homeConsumed' && proof.version !== params.version) ||
         proof.eventId !== params.eventId ||
         proof.operationId !== params.operationId
       ) {
@@ -80,7 +90,13 @@ export const WORKER_REPORT_METHODS = requiringOrcadFeature('orchestration', [
         ...params,
         kind: 'receive',
         scope: proof.scope,
-        sessionId: proof.sessionId,
+        sessionId:
+          proof.kind === 'consumed'
+            ? proof.sessionId
+            : 'creatorSessionId' in proof.scope
+              ? proof.scope.creatorSessionId
+              : undefined,
+        homeBotId: proof.kind === 'homeConsumed' ? proof.botId : undefined,
         acceptedAt: proof.acceptedAt
       })
     }

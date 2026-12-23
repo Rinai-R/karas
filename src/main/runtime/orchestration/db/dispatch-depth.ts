@@ -1,4 +1,5 @@
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
+import type { BotTerminalOrigin } from './bot-home/dispatches'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
 
@@ -25,6 +26,7 @@ export type DispatchCreator = (
       paneKey?: string
       /** Remote attachment matching requires the exact incarnation; local rows do not. */
       processIncarnation?: string
+      botHome?: BotTerminalOrigin
       /** A structured worker's bare Karas session id, recorded beside its handle. */
       orcaSessionId?: OrcaSessionId | null
       turnSource?: DispatchCreatorTurnSource

@@ -5,6 +5,7 @@ import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../.
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
 import { insertStartingDispatchContextRow } from '../dispatch-row-writer'
+import { recordBotHomeDispatch } from '../bot-home/dispatches'
 import {
   inheritConnectorTurnSource,
   recordedCreatorIdentity,
@@ -215,6 +216,7 @@ export function createStartingWorkerDispatch(
         params.chatLineage === true || earlierDispatches.some((row) => row.chat_lineage === 1),
       ...creator
     })
+    recordBotHomeDispatch(this.db, id, params.creator)
     if (params.takesMailOf) {
       takeFollowUpMail(this, params.takesMailOf, id)
     }
@@ -284,9 +286,7 @@ export type WorkerDispatchStartMethods = {
 }
 
 export function attachWorkerDispatchStart(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    createStartingWorkerDispatch
-  })
+  Object.assign(ctor.prototype, { createStartingWorkerDispatch })
 }
 
 /** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */

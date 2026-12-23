@@ -14,6 +14,9 @@ import { readAgentSessionRecordStore } from '../../orchestration/addressing/sess
 import { refuseUnsavedFolderDrafts } from '../../repositories/folder-workspace-deletion'
 import { composioBotsOf } from './bots-composio'
 import { releaseDeletedBotLinks } from './bots-home-release'
+import { closeBotTerminal } from '../../../bots/bot-home-terminal'
+import { deleteBotHomeInbox } from '../../../bots/bot-home-inbox'
+import { deleteBotTerminalData } from '../../../bots/bot-terminal-binding'
 import { forgetDeletedBotTools } from './bots-tools'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { stopWorkerAndHelpers } from './orchestration/worker/worker-stop'
@@ -138,10 +141,19 @@ export async function deleteBotHandler(
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
     refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
+    if (bot.surface === 'tui') {
+      await closeBotTerminal(runtime, bot)
+    }
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)
   }
   const deleted = await runtime.bots.delete(params)
+  if (deleted.deleted) {
+    await Promise.all([
+      deleteBotHomeInbox(runtime, params.botId),
+      deleteBotTerminalData(params.botId)
+    ])
+  }
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)

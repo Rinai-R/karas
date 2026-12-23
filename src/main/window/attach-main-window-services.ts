@@ -51,6 +51,8 @@ import { registerRuntimeWindowLifecycle } from './runtime-window-lifecycle'
 import { registerDroppedPathPreparation } from './file-drop/dropped-path-preparation-ipc'
 import { isPluginFramePermissionRequest } from './security/host-frame-permission-policy'
 import { installPluginDesktopFrameServices } from '../plugins/panels/desktop-actions/plugin-frame-desktop-services'
+import { installBotOwnerPrompt } from '../runtime/rpc/methods/bot-owner-confirmation'
+import { confirmBotOwnerAction } from './bot-owner-confirmation-dialog'
 import { hasFullTrustWindow, isFullTrustWindowSender } from './app-window-registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { registerAppReloadHandler } from './app-reload-ipc'
@@ -207,6 +209,7 @@ export async function attachMainWindowServices(
   registerRuntimeWindowLifecycle(mainWindow, runtime)
 
   installPluginDesktopFrameServices(mainWindow, store)
+  installBotOwnerPrompt(runtime, confirmBotOwnerAction)
   const allowedPermissions = new Set(['media', 'fullscreen', 'pointerLock'])
   mainWindow.webContents.session.setPermissionRequestHandler(
     (_webContents, permission, callback, details) => {

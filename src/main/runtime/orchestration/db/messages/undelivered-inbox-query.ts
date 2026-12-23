@@ -28,6 +28,15 @@ export function undeliveredInboxQuery(
     ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : [])
   ]
   const params: (string | number)[] = [toHandle]
+  if (toHandle.startsWith('run:')) {
+    // Bot reports have a separate receipt protocol. Keep them unread until the Home has the full mail.
+    conditions.push(`(type NOT IN ('worker_done','escalation') OR NOT EXISTS (
+      SELECT 1 FROM message_dispatch_provenance p
+      JOIN bot_home_dispatches h ON h.dispatch_id=p.dispatch_id AND h.run_id=messages.run_id
+      WHERE p.message_id=messages.id AND (messages.type='worker_done' OR EXISTS (
+        SELECT 1 FROM worker_report_receipts r WHERE r.message_id=messages.id))
+    ))`)
+  }
   if (types?.length) {
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)

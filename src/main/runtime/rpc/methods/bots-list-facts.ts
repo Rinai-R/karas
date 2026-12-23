@@ -6,6 +6,21 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { listPairedServerPromptBotIds } from '../../orchestration/db/federation/paired-server-asks-store'
 import type { RpcContext } from '../core'
 import type { BotNeedsYouCountOptions } from '../../../bots/bot-items-ops'
+import type { Bot } from '../../../../shared/bot-types'
+import { botTerminalState } from '../../../bots/bot-home-terminal'
+import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
+
+/** Only the private listing includes live terminal state. */
+export function listedOwnerBots(context: RpcContext, bots: readonly Bot[]) {
+  const viewer = itemsViewerOf(context)
+  return bots.map((bot) => ({
+    ...bot,
+    ...(bot.surface === 'tui' ? { homeState: botTerminalState(context.runtime, bot) } : {}),
+    itemsSeen: itemsSeenForViewer(viewer, bot),
+    // Clients use an empty map to distinguish a host that supports activity marks.
+    itemActivityMarks: bot.itemActivityMarks ?? {}
+  }))
+}
 
 export function needsLegacyBotCounts({
   pairedDeviceId,

@@ -3,6 +3,8 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BOT_AGENTS,
+  BOT_TUI_AGENT_ERROR,
+  supportedBotSurface,
   botMemberSource,
   botSlackApps,
   withoutBotMember,
@@ -10,6 +12,7 @@ import {
   type Bot,
   type BotMember
 } from '../bot-types'
+import { sameBotAgentSetup } from '../bots/bot-agent-setup'
 import { botMembersFullError, planBotMemberAdds } from '../bots/bot-member-capacity'
 import { BotTakeOverSchema } from '../bots/bot-take-over'
 import { botLookAround, patchLookAround } from '../bots/bot-look-around'
@@ -65,6 +68,11 @@ export const BotChatsSeen = lazyZodSchema(() =>
 
 /** The bot's Chat: open it (created on first use), or reset it to a new conversation. */
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
+
+export const BotHomeOpen = lazyZodSchema(() =>
+  BotChat.extend({ requestId: z.string().trim().min(1).max(128) })
+)
+export type BotHomeOpenParams = z.infer<typeof BotHomeOpen>
 
 /** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead. */
 export const BotChatReset = lazyZodSchema(() =>
@@ -211,9 +219,19 @@ export function applyBotMemberUpdates(
   return plan.members
 }
 
+export function botHomeConfigChanged(previous: Bot, next: Bot): boolean {
+  return (
+    (previous.surface ?? 'chat') !== (next.surface ?? 'chat') ||
+    previous.permissionMode !== next.permissionMode ||
+    previous.agent !== next.agent ||
+    (previous.launch !== next.launch && !sameBotAgentSetup(previous, next))
+  )
+}
+
 /** A null permission mode clears the override, so the bot's chats follow the native chat default. */
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
+    surface,
     permissionMode,
     launch,
     projectId,
@@ -229,6 +247,12 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (surface !== undefined) {
+    next.surface = surface
+  }
+  if (!supportedBotSurface(next)) {
+    throw new Error(BOT_TUI_AGENT_ERROR)
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {
@@ -324,6 +348,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.launch = launch
   } else if (launch === null || (rest.agent !== undefined && rest.agent !== bot.agent)) {
     delete next.launch
+  }
+  if (botHomeConfigChanged(bot, next)) {
+    next.generation = (bot.generation ?? 0) + 1
   }
   return rest.agent !== undefined && rest.agent !== bot.agent
     ? withUnrecordedBotHomeAgents(next, bot.agent)

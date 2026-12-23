@@ -58,6 +58,7 @@ it('reaches old-history retirement at serving on empty profiles through both hos
     recordStoreLocation: () => startupOpen.localAgentSessionRecordStoreLocation([], () => []),
     openAgentSessionRecordStore: OrcaRuntimeWithGetWorktreePs.prototype.openAgentSessionRecordStore,
     startPullRequestWatches: () => {},
+    resumeBotHomes: vi.fn(async () => {}),
     bots: { enabled: () => false, list: () => [] },
     listOrchestrationWorkerServers: async () => [],
     ensureOrchestrationPeerMailRelay: () => {}

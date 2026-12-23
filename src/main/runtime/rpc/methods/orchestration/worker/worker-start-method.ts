@@ -99,18 +99,26 @@ export async function startWorker(
     followUp?.of
   )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
+  const shared = {
+    runtime,
+    db,
+    taskDeps,
+    orchestrationMutation,
+    callerSession: orchestrationCaller,
+    callerScope: ctx.callerScope,
+    callerAuthority: ctx.orchestrationCompatibilityEvidence
+      ? runtime.verifyOrchestrationCompatibilityCaller(ctx.orchestrationCompatibilityEvidence, {
+          currentRuntimeLaunchSufficient: true
+        })
+      : null
+  }
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
+      ...shared,
       params: linkedParams,
-      runtime,
-      db,
       bindRunId: () => bindRun().run.id,
-      task: existingTask,
-      taskDeps,
-      orchestrationMutation,
-      callerSession: orchestrationCaller,
-      callerScope: ctx.callerScope
+      task: existingTask
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -121,15 +129,10 @@ export async function startWorker(
       ...linkedParams,
       timeoutMs: resolveWorkerStartReadinessTimeoutMs(params.timeoutMs)
     },
-    runtime,
-    db,
+    ...shared,
     bindRun: () => bindRun().run,
-    taskDeps,
     coordinator,
-    callerSession: orchestrationCaller,
-    callerScope: ctx.callerScope,
     existingTask,
-    orchestrationMutation,
     mode,
     parentPermission,
     chatLineage,
@@ -254,11 +257,7 @@ export async function prepareWorkerStart(
     )
   }
   if (helperCreator && !followUp) {
-    assertHelperStartScope(db, helperCreator, {
-      task: existingTask,
-      params,
-      ...(followUp ? { followUp } : {})
-    })
+    assertHelperStartScope(db, helperCreator, { task: existingTask, params })
   }
   if (existingTask) {
     await assertWorkerStartTaskSpecWithinPromptBudget(existingTask.spec)
@@ -299,16 +298,7 @@ export async function prepareWorkerStart(
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }
   }
-  return {
-    params,
-    followUp,
-    coordinator,
-    bindRun,
-    helperCreator,
-    taskDeps,
-    existingTask,
-    withRun
-  }
+  return { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun }
 }
 
 function warnItemNote(error: unknown): void {

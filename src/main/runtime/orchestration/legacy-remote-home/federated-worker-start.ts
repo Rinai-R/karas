@@ -45,7 +45,8 @@ import {
 
 export async function startFederatedWorker(args: FederatedWorkerStartRequest): Promise<unknown> {
   const { params, runtime, db, task, orchestrationMutation } = args
-  const recordStart = prepareWorkerStartCard(runtime, args.callerSession)
+  const { callerSession: session, callerScope: scope, callerAuthority: authority } = args
+  const recordStart = prepareWorkerStartCard(runtime, session)
   if (!isWorkerStartTimeoutWithinTimerLimit(params.timeoutMs)) {
     throw new OrchestrationError(
       'invalid_argument',
@@ -105,7 +106,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         runtime,
         worktree: createMode,
         from: params.from,
-        callerSession: args.callerSession,
+        callerSession: session,
         serverCapabilities: status.capabilities,
         serverName: server.name
       })
@@ -125,7 +126,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const runId = args.bindRunId()
   const started = db.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, args.callerSession, args.callerScope),
+    creator: startingDispatchCreator(runtime, params.from, session, scope, authority),
     maxDepth: runtime.getNestedWorkerMaxDepth(),
     taskId: task?.id,
     taskSpec: params.spec,
@@ -159,8 +160,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
   })
   // A remote retry can replace a failed local attempt whose terminal is still live here.
   releaseRetriedWorkerTerminal(runtime, db, { retryOf: params.retryOf })
-  const createdTask = started.task
-  const taskForRemote = task ?? createdTask
+  const taskForRemote = task ?? started.task
   // An unknown outcome may yet be a running worker: a bot records it, with no card.
   const recordStarted = (ready: boolean) => {
     const agent = workerLaunchAgent(launch) ?? workerLaunchAgent(requestedLaunch)

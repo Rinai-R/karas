@@ -85,7 +85,7 @@ export abstract class OrcaRuntimeWithControllerKnowsPtyIsLive extends OrcaRuntim
   }
 
   /** True only on controller-proven absence; live, unknown, and probe errors all answer false. */
-  protected isLeafPtyProvenAbsent(ptyId: string): Promise<boolean> {
+  isLeafPtyProvenAbsent(ptyId: string): Promise<boolean> {
     this.pruneExpiredLeafPtyVerdicts(Date.now())
     // Controller hasPty supersedes cached absence; graph-mirrored records can describe a prior process under the same id.
     if (this.controllerKnowsPtyIsLive(ptyId)) {

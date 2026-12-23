@@ -2,8 +2,12 @@ import type Database from '../../../../sqlite/sync-database'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { recoverWorkerReports } from './worker-report-recovery'
 import { HANDLE_MS, ORIGINAL_MAILBOX } from './worker-report-schema'
+import { TERMINAL_DIRECT } from '../bot-home/dispatches'
+import type { TerminalReportScope } from '../../worker-reports/bot-report-facts'
+import { consumeWorkerHomeMail } from './worker-report-inbox'
 
 export type WorkerReportScope =
+  | TerminalReportScope
   | { runId: string; creatorSessionId: string }
   | { host: true; botsOnly?: boolean }
 export type WorkerReportReceipt = {
@@ -38,7 +42,8 @@ type Mutation = Change &
         kind: 'receive'
         scope: WorkerReportScope
         operationId: string
-        sessionId: string
+        sessionId?: string
+        homeBotId?: string
         acceptedAt?: number
       }
     | { kind: 'resolve'; scope: WorkerReportScope; actionRef: string; ownerDecision?: boolean }
@@ -66,9 +71,29 @@ function visibility(scope: WorkerReportScope) {
     }
     return {
       where: scope.botsOnly
-        ? `r.kind IN ('failed','blocked','unknown') AND EXISTS (SELECT 1 FROM worker_report_origins origin WHERE origin.dispatch_id=r.dispatch_id AND origin.creator_dispatch_id IS NULL AND origin.creator_session_id IS NOT NULL)`
+        ? `(r.kind IN ('failed','blocked','unknown') OR (r.kind='succeeded' AND r.received_at IS NULL))
+           AND EXISTS (SELECT 1 FROM worker_report_origins origin WHERE origin.dispatch_id=r.dispatch_id
+             AND origin.creator_dispatch_id IS NULL AND (origin.creator_session_id IS NOT NULL
+               OR EXISTS (SELECT 1 FROM bot_home_dispatches h WHERE h.dispatch_id=r.dispatch_id)))`
         : '1',
       args: []
+    }
+  }
+  if ('creatorIncarnation' in scope) {
+    return {
+      where: `r.run_id=? AND r.dispatch_id=? AND EXISTS (
+        SELECT 1 FROM dispatch_contexts d JOIN worker_report_origins o ON o.dispatch_id=d.id
+        JOIN runs ON runs.id=r.run_id JOIN bot_home_dispatches h ON h.dispatch_id=d.id
+        WHERE d.id=r.dispatch_id AND h.bot_id=? AND h.creator_handle=?
+          AND h.creator_incarnation=? AND h.generation=? AND ${TERMINAL_DIRECT})`,
+      args: [
+        scope.runId,
+        scope.dispatchId,
+        scope.botId,
+        scope.creatorHandle,
+        scope.creatorIncarnation,
+        scope.generation
+      ]
     }
   }
   if (!scope.runId || !scope.creatorSessionId) {
@@ -123,37 +148,54 @@ function changeReceipt(db: Database.Database, command: Mutation): WorkerReportRe
   let values: (number | string)[]
   switch (command.kind) {
     case 'receive': {
-      const { operationId, sessionId } = command
-      const owner = db
-        .prepare(
-          `SELECT r.operation_id FROM worker_report_receipts r
-           JOIN worker_report_origins o ON o.dispatch_id = r.dispatch_id
-           WHERE r.event_id = ? AND o.creator_session_id = ?`
-        )
-        .get(eventId, sessionId)
-      if (!operationId.trim() || !sessionId || !owner) {
+      const { operationId, sessionId, homeBotId, scope } = command
+      if (
+        !operationId.trim() ||
+        'host' in scope ||
+        ('creatorSessionId' in scope
+          ? scope.creatorSessionId !== sessionId
+          : scope.botId !== homeBotId || sessionId !== undefined)
+      ) {
         throw new Error('Invalid worker report recipient')
       }
-      if (owner.operation_id === operationId) {
-        return row
+      if (row.receivedAt !== null) {
+        if (
+          db
+            .prepare('SELECT 1 FROM worker_report_receipts WHERE event_id=? AND operation_id=?')
+            .get(eventId, operationId)
+        ) {
+          return row
+        }
+        throw new Error('Worker report already received')
       }
-      // Reservations are transport only. The whole offer survives retirement of the send.
-      const consumed = db
-        .prepare(
-          `SELECT 1 FROM messages m JOIN runs ON runs.id = m.run_id
-           JOIN worker_report_origins o ON o.dispatch_id = ?
-           WHERE m.id = ? AND m.run_id = ? AND m.read = 1 AND m.to_handle = ${ORIGINAL_MAILBOX}
-             AND m.whole_offer_operation_id = ? AND m.delivery_contract <> 'audit_only'`
-        )
-        .get(row.dispatchId, row.messageId, row.runId, operationId)
-      if (!consumed || row.receivedAt !== null) {
-        throw new Error('Missing worker report consumption evidence')
+      if (row.handledAt !== null || row.version !== version) {
+        throw new Error('Worker report version conflict')
       }
-      set = 'received_at = ?, operation_id = ?, due_at = ?, escalated_at = NULL'
       const acceptedAt = command.acceptedAt ?? now
       if (!Number.isSafeInteger(acceptedAt) || acceptedAt < row.observedAt || acceptedAt > now) {
         throw new Error('Invalid report acceptance time')
       }
+      if (homeBotId) {
+        if (command.acceptedAt === undefined) {
+          throw new Error('Missing worker report acceptance time')
+        }
+        consumeWorkerHomeMail(db, row, homeBotId, operationId, acceptedAt)
+      } else {
+        // A reservation or terminal pointer cannot establish Chat consumption.
+        const consumed = db
+          .prepare(`SELECT 1 FROM messages m JOIN runs ON runs.id=m.run_id
+          JOIN worker_report_origins o ON o.dispatch_id=?
+          JOIN dispatch_contexts d ON d.id=o.dispatch_id AND d.run_id=m.run_id
+          JOIN message_dispatch_provenance p ON p.message_id=m.id AND p.dispatch_id=d.id AND p.task_id=d.task_id
+          WHERE m.id=? AND m.run_id=? AND m.read=1 AND m.to_handle=${ORIGINAL_MAILBOX}
+            AND d.creator_karas_session_id=o.creator_session_id AND d.creator_dispatch_id IS o.creator_dispatch_id
+            AND m.whole_offer_operation_id=? AND m.delivery_contract <> 'audit_only'`)
+          .get(row.dispatchId, row.messageId, row.runId, operationId)
+        if (!consumed) {
+          throw new Error('Missing worker report consumption evidence')
+        }
+      }
+      set = 'received_at = ?, operation_id = ?, due_at = ?, escalated_at = NULL'
       values = [acceptedAt, operationId, acceptedAt + HANDLE_MS]
       break
     }

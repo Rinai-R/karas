@@ -105,13 +105,16 @@ function reconcileEvidence(
 function repairAndWake(db: Database.Database, page: WorkerReportPage): string[] {
   const missing = db.prepare(
     `SELECT ${ORIGINAL_MAILBOX} AS mailbox FROM worker_report_origins o JOIN runs ON runs.id = ?
-     WHERE o.dispatch_id = ?
+     WHERE o.dispatch_id = ? AND (?='failed'
+       OR EXISTS (SELECT 1 FROM bot_home_dispatches WHERE dispatch_id=o.dispatch_id)
+       OR EXISTS (SELECT 1 FROM worker_report_bots WHERE dispatch_id=o.dispatch_id))
        AND NOT EXISTS (SELECT 1 FROM worker_presence WHERE dispatch_id = o.dispatch_id AND report IS NOT NULL)`
   )
   const wake = db.prepare(
     `SELECT m.to_handle FROM messages m JOIN runs ON runs.id = m.run_id
      JOIN worker_report_origins o ON o.dispatch_id = ?
      WHERE m.id = ? AND m.read = 0 AND m.delivered_at IS NULL AND m.delivery_contract <> 'audit_only'
+       AND NOT EXISTS (SELECT 1 FROM bot_home_dispatches WHERE dispatch_id=o.dispatch_id)
        AND m.to_handle = ${ORIGINAL_MAILBOX}`
   )
   const mailboxes = new Set<string>()
@@ -120,8 +123,12 @@ function repairAndWake(db: Database.Database, page: WorkerReportPage): string[] 
       continue
     }
     const { dispatchId, runId, taskId, eventId } = item
-    if (item.kind === 'failed' && !item.messageId && item.stopRequestedAt === null) {
-      const mailbox = missing.get(runId, dispatchId)?.mailbox
+    if (
+      (item.kind === 'failed' || item.kind === 'succeeded') &&
+      !item.messageId &&
+      item.stopRequestedAt === null
+    ) {
+      const mailbox = missing.get(runId, dispatchId, item.kind)?.mailbox
       if (typeof mailbox !== 'string') {
         continue
       }
@@ -131,9 +138,18 @@ function repairAndWake(db: Database.Database, page: WorkerReportPage): string[] 
       ).run(id, dispatchId, taskId)
       db.prepare(
         `INSERT INTO messages(id, run_id, from_handle, to_handle, type, priority, subject, payload)
-         VALUES (?, ?, ?, ?, 'escalation', 'high', 'Worker failed',
-           json_object('dispatchId', ?, 'taskId', ?, 'outcome', 'failed'))`
-      ).run(id, runId, `dispatch:${dispatchId}`, mailbox, dispatchId, taskId)
+         VALUES (?, ?, ?, ?, ?, 'high', ?, json_object('dispatchId', ?, 'taskId', ?, 'outcome', ?))`
+      ).run(
+        id,
+        runId,
+        `dispatch:${dispatchId}`,
+        mailbox,
+        item.kind === 'failed' ? 'escalation' : 'worker_done',
+        item.kind === 'failed' ? 'Worker failed' : 'Worker completed',
+        dispatchId,
+        taskId,
+        item.kind
+      )
       db.prepare('UPDATE worker_report_receipts SET message_id = ? WHERE event_id = ?').run(
         id,
         eventId

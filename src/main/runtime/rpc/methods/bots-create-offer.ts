@@ -8,7 +8,12 @@ import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui
 import { piModelOptionIdRefusal } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { parseBotAvatar, randomMascotAvatar } from '../../../../shared/bot-avatar'
 import { BOTS_CREATE_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import type { BotAgent } from '../../../../shared/bot-types'
+import {
+  BOT_TUI_AGENT_ERROR,
+  supportsBotTui,
+  type BotAgent,
+  type BotSurface
+} from '../../../../shared/bot-types'
 import {
   BOT_CREATE_OFFER_DESTINATION_FRAME_KIND,
   botCreateOfferBody,
@@ -45,6 +50,7 @@ const OfferDestinationStatus = lazyZodSchema(() =>
     hostDescriptor: RuntimeHostDescriptorSchema.pick({ installationId: true }).optional()
   })
 )
+const OfferDestinationListing = lazyZodSchema(() => z.object({ botTui: z.boolean().optional() }))
 const OfferDestinationAgents = lazyZodSchema(() =>
   z.object({
     agents: z.array(z.string()),
@@ -66,11 +72,12 @@ async function resolveOfferServer(runtime: OrcaRuntimeService, selector: string)
   }
 }
 
+type ProposedBot = { name: string; agent: BotAgent; surface?: BotSurface }
+
 async function checkBotOfferDestination(
   runtime: OrcaRuntimeService,
   selector: string,
-  name: string,
-  agent: BotAgent
+  proposal: ProposedBot
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const server = await resolveOfferServer(runtime, selector)
   const id = server.environmentId
@@ -97,8 +104,7 @@ async function checkBotOfferDestination(
       runtime,
       server,
       selector,
-      name,
-      agent,
+      proposal,
       controller.signal
     )
     if (disconnected()) {
@@ -115,8 +121,7 @@ async function readBotOfferDestination(
   runtime: OrcaRuntimeService,
   server: OrchestrationWorkerServer,
   selector: string,
-  name: string,
-  agent: BotAgent,
+  { name, agent, surface }: ProposedBot,
   signal: AbortSignal
 ): Promise<{ destination: BotOfferDestination; nameTaken: boolean }> {
   const read = async <T>(method: string, schema: z.ZodType<T>, params?: unknown): Promise<T> => {
@@ -166,6 +171,12 @@ async function readBotOfferDestination(
     if (!choices.agents.includes(agent) || choices.unavailable?.[agent]) {
       throw new InvalidArgumentError(
         `${server.name} cannot run ${tuiAgentDisplayName(agent) ?? agent}. Choose an agent available there with --agent.`
+      )
+    }
+    if (surface === 'tui' && !(await read('bots.list', OfferDestinationListing)).botTui) {
+      throw new RemoteRuntimeClientError(
+        'incompatible_runtime',
+        `Update Karas on ${server.name} to create a Terminal bot.`
       )
     }
   }
@@ -236,13 +247,16 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       throw new InvalidArgumentError('Run this from your chat in Karas.')
     }
     const agent = proposal.agent ?? bot.agent
+    if (proposal.surface === 'tui' && !supportsBotTui(agent)) {
+      throw new InvalidArgumentError(BOT_TUI_AGENT_ERROR)
+    }
     const model = proposal.launch?.model
     const refusal = agent === 'pi' && model ? piModelOptionIdRefusal(model) : undefined
     if (refusal) {
       throw new InvalidArgumentError(refusal)
     }
     const remote =
-      on === undefined ? null : await checkBotOfferDestination(runtime, on, proposal.name, agent)
+      on === undefined ? null : await checkBotOfferDestination(runtime, on, { ...proposal, agent })
     if (remote?.nameTaken) {
       return {
         offered: false,
@@ -257,7 +271,7 @@ export const BOT_CREATE_OFFER_METHOD = defineMethod({
       offerId,
       proposal: {
         ...proposal,
-        ...(proposal.launch ? { agent } : {}),
+        ...(proposal.launch || proposal.surface === 'tui' ? { agent } : {}),
         ...(mascot?.kind === 'mascot' ? { mascot: mascot.id } : {})
       },
       offeredAt

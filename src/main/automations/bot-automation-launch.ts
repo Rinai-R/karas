@@ -1,13 +1,8 @@
-import type {
-  Automation,
-  AutomationBotResultsTo
-} from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { Automation } from '../../shared/automations/automation-definition'
+import { threadResults, threadRoute, type ThreadRoute } from './bot-automation-thread'
 import { onceDueAt } from '../../shared/automation-once'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
-import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
-import { opaqueSlackPlaceFromEvent } from '../../shared/connectors/slack-place'
 import type { LinkableChat } from '../external-conversations/external-conversation-chat-delivery'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { Bot } from '../../shared/bot-types'
@@ -103,69 +98,6 @@ export type BotRunThreads = {
   release?(conversation: ConversationKey): void
 }
 
-/** Where a run that answers in its event's thread goes: into the chat that owns the thread, its own
- *  chat that takes the thread, or a chat that leaves the thread alone and posts its result there. */
-type ThreadRoute =
-  | { kind: 'owner'; conversation: ConversationKey; chat: LinkableChat }
-  | { kind: 'take' }
-  | { kind: 'post'; conversation: ConversationKey }
-
-async function threadRoute(
-  threads: BotRunThreads | undefined,
-  run: Pick<AutomationRun, 'event' | 'trigger'>,
-  runsIn: 'new' | 'chat'
-): Promise<ThreadRoute> {
-  const { event } = run
-  if (run.trigger !== 'event' || !event?.conversation) {
-    return { kind: 'take' }
-  }
-  // The Chat or a chosen chat answers many threads, so a run there never takes this one.
-  if (runsIn === 'chat') {
-    return { kind: 'post', conversation: event.conversation }
-  }
-  const owner = event.threadOwner && (await threads?.ownerChat?.(event.threadOwner.conversation))
-  if (!event.threadOwner || !owner) {
-    return { kind: 'take' }
-  }
-  if (owner === 'gone') {
-    threads?.release?.(event.threadOwner.conversation)
-    return { kind: 'take' }
-  }
-  return { kind: 'owner', conversation: event.threadOwner.conversation, chat: owner }
-}
-
-/**
- * Where a run that answers in the event's thread sends its result. A linked Slack or GitHub thread
- * posts the final message itself; a Linear issue takes it as the bot's comment. Run now replays the
- * last event for its prompt only, so it, and an event the cloud bound to no thread, keeps the result
- * in its own conversation.
- */
-function threadResults(
-  threads: BotRunThreads | undefined,
-  run: Pick<AutomationRun, 'event' | 'trigger' | 'title'>,
-  target: { workspaceId: string; bot: Pick<Bot, 'id' | 'agent'> },
-  sessionId: string
-): AutomationBotResultsTo {
-  const { event } = run
-  if (run.trigger === 'manual') {
-    return 'none'
-  }
-  if (event?.source === 'linear' && event.subject && LINEAR_ISSUE_KEY_PATTERN.test(event.subject)) {
-    return { linearIssue: event.subject }
-  }
-  const slackPlace = opaqueSlackPlaceFromEvent(event)
-  const chat: LinkableChat = {
-    worktreeId: target.workspaceId,
-    sessionId,
-    agent: target.bot.agent,
-    bot: { kind: 'bot', botId: target.bot.id },
-    ...(slackPlace ? { slackPlace } : {})
-  }
-  return event?.conversation && threads?.adopt(event.conversation, chat, run.title)
-    ? 'thread'
-    : 'none'
-}
-
 /** The run completes when the turn its prompt started ends, after its result is delivered. */
 export function createBotAutomationDispatcher(
   sessions: BotAutomationSessions,
@@ -173,7 +105,8 @@ export function createBotAutomationDispatcher(
   threads?: BotRunThreads
 ): AutomationBotLauncher {
   return async ({ automation, run, target, gate }) => {
-    const turns = await results.watch()
+    const terminal = target.bot.surface === 'tui'
+    const turns = terminal ? null : await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
     const text =
@@ -186,7 +119,7 @@ export function createBotAutomationDispatcher(
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
-    const { runsIn } = target
+    const runsIn = terminal ? 'chat' : target.runsIn
     const chosenChat = automation.bot?.chat?.sessionId
     // A teammate's automation acts for them in every mode; the event stays content.
     const actsFor = automationActsFor(target.bot, automation.bot)
@@ -212,11 +145,12 @@ export function createBotAutomationDispatcher(
             ? threadResults(threads, run, target, send.sessionId)
             : saved
       launch = {
-        sessionKind: 'chat',
+        ...(send.terminal
+          ? { sessionKind: 'terminal' as const, terminalPaneKey: send.terminal.paneKey }
+          : { sessionKind: 'chat' as const, chatSessionId: send.sessionId }),
         workspaceId: target.workspaceId,
         workspaceDisplayName: target.bot.name,
         terminalSessionId: null,
-        chatSessionId: send.sessionId,
         // Started once the run takes it, so a send refused after admission ends the run one way.
         get completion() {
           handedOff = true
@@ -226,8 +160,11 @@ export function createBotAutomationDispatcher(
       }
       const watch = () => {
         let completionSucceeded: boolean | undefined
-        return turns
-          .next(send)
+        const turn = send.terminal?.turn ?? turns?.next(send)
+        if (!turn) {
+          throw new Error('Missing automation turn evidence.')
+        }
+        return turn
           .then(async (ended) => {
             // A run that timed out before its prompt landed has already failed; nothing posts for it.
             if (!gate.open()) {
@@ -278,6 +215,7 @@ export function createBotAutomationDispatcher(
       ...(run.triggeredBy ? { triggeredBy: run.triggeredBy } : {}),
       ...(automationRun ? { automationRun } : {}),
       messageId: automationRunOperationId(run, 'run-message'),
+      ...(terminal ? { runId: run.id, signal: gate.signal } : {}),
       beforeDelivery: gate.open,
       admitted: (send) => gate.accept(launchFor(send))
     }
@@ -290,6 +228,9 @@ export function createBotAutomationDispatcher(
           : { kind: 'chat' }
     let send: BotRunSend
     try {
+      if (terminal && (home !== 'owner' || automation.bot?.home || target.bot.shareViewer)) {
+        throw new Error('This automation requires its original Bot Home.')
+      }
       send =
         destination.kind === 'session'
           ? await sessions.sendToSession(target.bot, destination.sessionId, text, fields)
@@ -318,7 +259,7 @@ export function createBotAutomationDispatcher(
       if (handedOff) {
         throw error
       }
-      turns.dispose()
+      turns?.dispose()
       // A withdrawn run already failed and its owner already heard; its chat gets no card.
       if (!gate.open()) {
         throw error
@@ -343,7 +284,7 @@ export function createBotAutomationDispatcher(
     }
     // A new conversation whose opening message was withdrawn has no turn to watch.
     if (!gate.open()) {
-      turns.dispose()
+      turns?.dispose()
       gate.check()
     }
     return launchFor(send)

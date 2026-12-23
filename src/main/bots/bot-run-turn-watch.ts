@@ -69,6 +69,7 @@ export type BotRunSend = {
   sessionId: string
   clientMessageId: string
   fingerprint: string
+  terminal?: { paneKey: string | null; turn: Promise<BotTurnEnd> }
 }
 
 export type BotTurnWatch = {
@@ -167,31 +168,20 @@ async function readRunTurn(
   }
 }
 
+type TurnBatch = Extract<AgentSessionSubscribeEvent, { type: 'batch' }>
+
 function batchWorkSignature(
-  fields: Pick<
-    Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-    'latestTurn' | 'actionablePromptIds' | 'working'
-  >
+  fields: Pick<TurnBatch, 'latestTurn' | 'actionablePromptIds' | 'working'>
 ): string | undefined {
-  if (
-    fields.latestTurn === undefined &&
-    fields.actionablePromptIds === undefined &&
-    fields.working === undefined
-  ) {
+  const { latestTurn, actionablePromptIds, working } = fields
+  if (latestTurn === undefined && actionablePromptIds === undefined && working === undefined) {
     return undefined
   }
-  return JSON.stringify([
-    fields.latestTurn ?? null,
-    fields.actionablePromptIds ?? null,
-    fields.working ?? null
-  ])
+  return JSON.stringify([latestTurn, actionablePromptIds, working])
 }
 
 /** Output-only batches with unchanged turn/prompt state cannot change a send's placement or end. */
-function batchChangesTurnEvidence(
-  event: Extract<AgentSessionSubscribeEvent, { type: 'batch' }>,
-  workChanged: boolean
-): boolean {
+function batchChangesTurnEvidence(event: TurnBatch, workChanged: boolean): boolean {
   if (!event.batch || event.queuedMessages !== undefined || workChanged) {
     return true
   }
@@ -257,6 +247,10 @@ export function watchBotTurnEnds(
     next: async (send) => {
       if (ended) {
         throw stopped()
+      }
+      if (send.terminal) {
+        dispose()
+        return send.terminal.turn
       }
       watchChatClosingOnItsOwnTurn(send, abort.signal)
       let changes = 0

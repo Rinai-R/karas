@@ -1,8 +1,6 @@
-// `karas bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
-// they press Create bot. Creating a bot is the owner's, in Karas.
 import * as z from 'zod'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
+import { BOT_AGENTS, isBotAgent, supportsBotTui, type BotAgent } from '../../shared/bot-types'
 import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
@@ -27,6 +25,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { callBots } from './bot'
+import { applyOwnerChange, surfaceFlag, surfaceHost } from './bot-surface'
 import { WORKTREE_PS_SINCE_READ_LIMIT } from '../workspaces/worktree-ps-recent'
 import { readWorktreePsAcrossServers } from '../workspaces/worktree-ps-fleet'
 
@@ -85,14 +84,21 @@ function agentFlag(value: string | undefined): BotAgent | undefined {
   return value
 }
 
-function createOffer(
+async function createOffer(
   client: RuntimeClient,
   params: Record<string, unknown> & { agent?: BotAgent; launch?: BotLaunch; on?: string }
 ) {
-  if (params.agent === undefined && params.launch === undefined && params.on === undefined) {
+  const host = params.surface === undefined ? undefined : await surfaceHost(client)
+  if (
+    !host &&
+    params.agent === undefined &&
+    params.launch === undefined &&
+    params.on === undefined
+  ) {
     return callBots<{ offered: boolean; message: string }>(client, 'bots.createOffer', params)
   }
   return client.call<{ offered: boolean; message: string }>('bots.createOffer', params, {
+    preflightRuntimeId: host?._meta.runtimeId,
     requestSelection: {
       paramsForStatus: (raw) => {
         const status = OfferHostStatus.safeParse(raw)
@@ -135,12 +141,21 @@ function createOffer(
   })
 }
 
+function agentAndSurface(flags: Map<string, string | boolean>) {
+  const agent = agentFlag(getPresentStringFlag(flags, 'agent'))
+  const surface = flags.has('surface') ? surfaceFlag(flags) : undefined
+  if (surface === 'tui' && agent && !supportsBotTui(agent)) {
+    throw new RuntimeClientError('invalid_argument', `${agent} cannot use a terminal Home.`)
+  }
+  return { ...(agent ? { agent } : {}), ...(surface ? { surface } : {}) }
+}
+
 async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Promise<void> {
   const callerSessionId = readInjectedAgentSessionId()
   if (!callerSessionId) {
     throw new RuntimeClientError('invalid_argument', "Run this from a bot's chat.")
   }
-  const agent = agentFlag(getOptionalStringFlag(flags, 'agent'))
+  const setup = agentAndSurface(flags)
   const model = getPresentStringFlag(flags, 'model')
   const effort = getPresentStringFlag(flags, 'effort')
   if (model?.trim() === '' || effort?.trim() === '') {
@@ -148,7 +163,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
   }
   const launch =
     model !== undefined || effort !== undefined
-      ? applyBotAgentSetupEdit({ agent }, { kind: 'set', model, effort })?.launch
+      ? applyBotAgentSetupEdit(setup, { kind: 'set', model, effort })?.launch
       : undefined
   const on = flags.has('on') ? getRequiredStringFlag(flags, 'on') : undefined
   const templateId = getOptionalStringFlag(flags, 'template')
@@ -188,7 +203,7 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
     ...(reports ? { reports } : {}),
     ...(template ? { templateId: template.id } : {}),
     ...(worktrees.length ? { worktrees } : {}),
-    ...(agent ? { agent } : {}),
+    ...setup,
     ...(launch ? { launch } : {}),
     ...(on !== undefined ? { on } : {})
   })
@@ -197,13 +212,27 @@ async function offer({ flags, client, json }: Parameters<CommandHandler>[0]): Pr
 
 export const BOT_CREATE_HANDLERS: Record<string, CommandHandler> = {
   'bot create': async (context) => {
-    // Only the owner creates a bot, in Karas; from the CLI a bot can only propose one.
-    if (!context.flags.has('offer')) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        'A bot can’t create a bot. Propose one with --offer; your owner creates it from the card.'
-      )
+    const { flags } = context
+    if (flags.has('offer')) {
+      return offer(context)
     }
-    await offer(context)
+    const offerFlag = [
+      'purpose',
+      'template',
+      'on',
+      'worktree',
+      'model',
+      'effort',
+      'watches',
+      'does',
+      'reports'
+    ].find((key) => flags.has(key))
+    if (offerFlag) {
+      throw new RuntimeClientError('invalid_argument', `--${offerFlag} requires --offer.`)
+    }
+    await applyOwnerChange(context, {
+      method: 'bots.create',
+      params: { name: getRequiredStringFlag(flags, 'name'), ...agentAndSurface(flags) }
+    })
   }
 }

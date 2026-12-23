@@ -151,157 +151,194 @@ export const BotItemsStaleSchema = lazyZodSchema(() =>
 )
 export type BotItemsStale = z.infer<typeof BotItemsStaleSchema>
 
-export const BotSchema = lazyZodSchema(() =>
+export const BotSurfaceSchema = lazyZodSchema(() =>
+  z.enum(['chat', 'tui'], { error: 'Unknown bot surface. Update Karas to open this bot.' })
+)
+export type BotSurface = z.infer<typeof BotSurfaceSchema>
+
+export function supportsBotTui(agent: string): boolean {
+  return agent === 'omp' || agent === 'claude'
+}
+
+export const BOT_TUI_AGENT_ERROR = 'Terminal requires omp or Claude.'
+
+export function supportedBotSurface(input: { surface?: BotSurface; agent?: string }): boolean {
+  return (
+    input.surface === undefined ||
+    input.surface === 'chat' ||
+    (input.surface === 'tui' && (input.agent === undefined || supportsBotTui(input.agent)))
+  )
+}
+
+const BotHomeStateSchema = lazyZodSchema(() =>
   z.object({
-    id: z.string().min(1),
-    name: BotNameSchema,
-    /** v1 bots live on this computer; SSH and WSL hosts come later. */
-    hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
-    /** The home's name in ~/.karas/bots, reserved at create; never a path, so it cannot point outside. */
-    folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-    /** The bot's home folder workspace, in the hidden Bots project group. */
-    folderWorkspaceId: z.string().min(1),
-    agent: z.enum(BOT_AGENTS),
-    avatar: z.string().nullable(),
-    /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
-    avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
-    tabIcon: z.enum(BOT_TAB_ICONS).optional().catch(undefined),
-    /** What the mascot wears; absent or null, nothing. Kept as stored: one this version doesn't know draws
-     *  as none (wornBotOutfit) but survives a save, for the version that added it. */
-    avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
-    /** Mascot replaced by an automatic upload at the current revision. */
-    generatedOverMascot: z.string().optional().catch(undefined),
-    /** Bumped by every picture, color or outfit write, so a write can require that none landed since it was
-     *  asked for (bots.avatar.upload `expectedAvatarRevision`). Absent is 0; older hosts drop it. */
-    avatarRevision: z.number().int().nonnegative().optional().catch(undefined),
-    /** Rotated when an explicit picture choice repairs a lost revision history. */
-    avatarRevisionEpoch: z.uuid().optional().catch(undefined),
-    paused: z.boolean(),
-    /** An owner's override; absent, the bot's chats start like any native chat. */
-    permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
-    /** On Default, by Home chat: the mode Karas last gave it, at creation or from the Settings default,
-     *  or `picked` once it was found on another mode, picked in that chat, which it keeps until a reset
-     *  to Default. A Home with no entry takes the default once. Older hosts drop it. */
-    homePermissionFollowed: z
-      .record(z.string().min(1), z.enum(['picked', 'own', ...AGENT_CHAT_PERMISSION_MODES]))
-      .optional()
-      .catch(undefined),
-    /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
-    // A malformed value reads as unset rather than losing the whole bot.
-    launch: BotLaunchSchema.optional().catch(undefined),
-    notifications: BotNotificationsSchema,
-    members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
-    /** A teammate can see old chats too, even after the owner replaces Home. */
-    privateKnowledgeHistory: z.literal(true).optional(),
-    shares: BotSharesSchema.optional().catch(undefined), // Karas accounts and invites; members: Slack/GitHub/Linear-only
-    /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
-    slack: BotSlackLinkSchema.nullable(),
-    /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
-    slackApps: z.array(BotSlackLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
-    /** The first of linearWorkspaces, as `slack` is of slackApps. */
-    linear: BotLinearLinkSchema.nullable().default(null),
-    linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
-    github: BotGitHubSchema.extend(createBotLinkOwner()).nullable().default(null),
-    /** Connected Discord servers; absent on older records, dropped cleanly if malformed. */
-    discordServers: z
-      .array(BotDiscordLinkSchema)
-      .max(BOT_MAX_DISCORD_SERVERS)
-      .optional()
-      .catch(undefined),
-    /** Connected local Telegram bots; absent on older records, dropped cleanly if malformed. */
-    telegramBots: z
-      .array(BotTelegramLinkSchema)
-      .max(BOT_MAX_CONNECTOR_WORKSPACES)
-      .optional()
-      .catch(undefined),
-    /** Whether Karas Home-chat turns mirror to the owner's Telegram DM; absent is off. */
-    telegramMirror: z.boolean().optional().catch(undefined),
-    /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
-    larkApps: z
-      .array(BotLarkLinkSchema)
-      .max(BOT_MAX_CONNECTOR_WORKSPACES)
-      .optional()
-      .catch(undefined),
-    /** Whether a new Slack thread's chat posts the owner's Karas messages back to it; absent is on.
-     *  Teammates' DMs and group DMs start off whatever this says. */
-    slackMirror: z.boolean().optional().catch(undefined),
-    /** The bot may use the Google accounts signed in on its host, for its owner's own requests. Absent is off. */
-    google: z.boolean().optional(),
-    /** The accounts it may use while `google` is on; absent is every account, now and later. A malformed
-     *  list reads as none, never as every account. */
-    googleAccounts: z.array(z.string().min(1).max(320)).max(100).optional().catch([]),
-    /** Its sessions also take the host's MCP server list (and so its sign-ins); absent is off. Only
-     *  bots.tools.setHostMcpServers sets it, never the bot itself. Older hosts drop it. */
-    hostMcpServers: z.boolean().optional().catch(undefined),
-    /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
-    skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
-    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
-    projectId: z.string().min(1).max(256).optional().catch(undefined),
-    /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
-     *  Absent or malformed reads as none — never ambient inheritance. */
-    projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
-    /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
-    sidebarOrder: z.number().int().nonnegative().optional(),
-    /** The bot's Chat, its one ongoing conversation; null until first opened. */
-    chatSessionId: z.string().min(1).nullable().default(null),
-    /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
-    chatStartedAt: z.number().optional().catch(undefined),
-    /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
-    chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
-    /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
-    // A malformed value reads as unset rather than losing the whole bot.
-    lookAround: BotLookAroundSchema.optional().catch(undefined),
-    /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
-     *  absent is on. Older hosts drop it. */
-    tidyUp: BotTidyUpSchema.optional().catch(undefined),
-    /** Days an untouched item waits before it moves to Stale, or never;
-     *  absent is 5. Older hosts drop it. */
-    itemsStale: BotItemsStaleSchema.optional().catch(undefined),
-    /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
-    itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
-    /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
-     *  included, stays cleared. Absent is none. Older hosts drop it. */
-    itemsCleared: z.number().int().nonnegative().optional().catch(undefined),
-    ...BotSharePeopleFields,
-    /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
-     *  its owner uses. Older hosts drop it. */
-    itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
-    /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
-    firstRun: z.literal(true).optional(),
-    remoteOfferKickoff: z.literal(true).optional().catch(undefined),
-    /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
-     *  however the new bot is renamed, and can't create a second one. */
-    acceptedOffers: z
-      .array(z.object({ offerId: z.string().min(1), botId: z.string().min(1) }))
-      .optional()
-      .catch(undefined),
-    /** What its owner answered on its offer cards, by card. */
-    offerAnswers: z.array(BotOfferAnswerSchema).optional().catch(undefined),
-    /** Workspaces on a paired computer its owner handed it: their store holds the link, so Activity
-     *  asks that computer for their agents. An entry whose workspace moved elsewhere is dropped. */
-    handedPairedWorkspaces: z
-      .array(
-        z.object({
-          environmentId: z.string().min(1),
-          worktreeId: z.string().min(1),
-          /** When it was handed over: only a computer's answer asked after this can prove a move away. */
-          at: z.number().optional()
-        })
-      )
-      .max(BOT_HANDED_PAIRED_WORKSPACES_MAX)
-      .optional()
-      .catch(undefined),
-    /** Its waits cancelled before they ended, newest last. */
-    cancelledWaits: z.array(BotCancelledWaitSchema).optional().catch(undefined),
-    /** The other app's bot it was made from, so importing that bot again offers this one. */
-    importedFrom: BotImportedFromSchema.optional().catch(undefined),
-    /** The shared link it was made from. */
-    sharedFrom: BotSharedFromSchema.optional().catch(undefined),
-    /** The built-in template it was made from. */
-    templateId: z.string().max(64).optional().catch(undefined),
-    createdAt: z.number(),
-    updatedAt: z.number()
+    phase: z.string(),
+    unread: z.number().int().nonnegative(),
+    needsYou: z.boolean(),
+    lastActivityAt: z.number().nullable(),
+    reason: z.string().optional()
   })
+)
+export type BotHomeState = z.infer<typeof BotHomeStateSchema>
+
+export const BotSchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: z.string().min(1),
+      name: BotNameSchema,
+      /** v1 bots live on this computer; SSH and WSL hosts come later. */
+      hostId: z.literal(LOCAL_EXECUTION_HOST_ID),
+      /** The home's name in ~/.karas/bots, reserved at create; never a path, so it cannot point outside. */
+      folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+      /** The bot's home folder workspace, in the hidden Bots project group. */
+      folderWorkspaceId: z.string().min(1),
+      agent: z.enum(BOT_AGENTS),
+      /** Absent means Chat at generation zero. Unknown values must never open a fallback writer. */
+      surface: BotSurfaceSchema.optional(),
+      generation: z.number().int().nonnegative().optional(),
+      /** Display state supplied by the host when listing bots. */
+      homeState: BotHomeStateSchema.optional().catch(undefined),
+      avatar: z.string().nullable(),
+      /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
+      avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
+      tabIcon: z.enum(BOT_TAB_ICONS).optional().catch(undefined),
+      /** What the mascot wears; absent or null, nothing. Kept as stored: one this version doesn't know draws
+       *  as none (wornBotOutfit) but survives a save, for the version that added it. */
+      avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
+      /** Mascot replaced by an automatic upload at the current revision. */
+      generatedOverMascot: z.string().optional().catch(undefined),
+      /** Bumped by every picture, color or outfit write, so a write can require that none landed since it was
+       *  asked for (bots.avatar.upload `expectedAvatarRevision`). Absent is 0; older hosts drop it. */
+      avatarRevision: z.number().int().nonnegative().optional().catch(undefined),
+      /** Rotated when an explicit picture choice repairs a lost revision history. */
+      avatarRevisionEpoch: z.uuid().optional().catch(undefined),
+      paused: z.boolean(),
+      /** An owner's override; absent, the bot's chats start like any native chat. */
+      permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
+      /** On Default, by Home chat: the mode Karas last gave it, at creation or from the Settings default,
+       *  or `picked` once it was found on another mode, picked in that chat, which it keeps until a reset
+       *  to Default. A Home with no entry takes the default once. Older hosts drop it. */
+      homePermissionFollowed: z
+        .record(z.string().min(1), z.enum(['picked', 'own', ...AGENT_CHAT_PERMISSION_MODES]))
+        .optional()
+        .catch(undefined),
+      /** The owner's model and options for `agent`; absent on older bots and dropped by older hosts. */
+      // A malformed value reads as unset rather than losing the whole bot.
+      launch: BotLaunchSchema.optional().catch(undefined),
+      notifications: BotNotificationsSchema,
+      members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS),
+      /** A teammate can see old chats too, even after the owner replaces Home. */
+      privateKnowledgeHistory: z.literal(true).optional(),
+      shares: BotSharesSchema.optional().catch(undefined), // Karas accounts and invites; members: Slack/GitHub/Linear-only
+      /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
+      slack: BotSlackLinkSchema.nullable(),
+      /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */
+      slackApps: z.array(BotSlackLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+      /** The first of linearWorkspaces, as `slack` is of slackApps. */
+      linear: BotLinearLinkSchema.nullable().default(null),
+      linearWorkspaces: z.array(BotLinearLinkSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
+      github: BotGitHubSchema.extend(createBotLinkOwner()).nullable().default(null),
+      /** Connected Discord servers; absent on older records, dropped cleanly if malformed. */
+      discordServers: z
+        .array(BotDiscordLinkSchema)
+        .max(BOT_MAX_DISCORD_SERVERS)
+        .optional()
+        .catch(undefined),
+      /** Connected local Telegram bots; absent on older records, dropped cleanly if malformed. */
+      telegramBots: z
+        .array(BotTelegramLinkSchema)
+        .max(BOT_MAX_CONNECTOR_WORKSPACES)
+        .optional()
+        .catch(undefined),
+      /** Whether Karas Home-chat turns mirror to the owner's Telegram DM; absent is off. */
+      telegramMirror: z.boolean().optional().catch(undefined),
+      /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
+      larkApps: z
+        .array(BotLarkLinkSchema)
+        .max(BOT_MAX_CONNECTOR_WORKSPACES)
+        .optional()
+        .catch(undefined),
+      /** Whether a new Slack thread's chat posts the owner's Karas messages back to it; absent is on.
+       *  Teammates' DMs and group DMs start off whatever this says. */
+      slackMirror: z.boolean().optional().catch(undefined),
+      /** The bot may use the Google accounts signed in on its host, for its owner's own requests. Absent is off. */
+      google: z.boolean().optional(),
+      /** The accounts it may use while `google` is on; absent is every account, now and later. A malformed
+       *  list reads as none, never as every account. */
+      googleAccounts: z.array(z.string().min(1).max(320)).max(100).optional().catch([]),
+      /** Its sessions also take the host's MCP server list (and so its sign-ins); absent is off. Only
+       *  bots.tools.setHostMcpServers sets it, never the bot itself. Older hosts drop it. */
+      hostMcpServers: z.boolean().optional().catch(undefined),
+      /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
+      skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+      /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
+      projectId: z.string().min(1).max(256).optional().catch(undefined),
+      /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.
+       *  Absent or malformed reads as none — never ambient inheritance. */
+      projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional().catch([]),
+      /** Its place in the sidebar's Bots list, set by a drag; a bot without one follows the placed bots. */
+      sidebarOrder: z.number().int().nonnegative().optional(),
+      /** The bot's Chat, its one ongoing conversation; null until first opened. */
+      chatSessionId: z.string().min(1).nullable().default(null),
+      /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
+      chatStartedAt: z.number().optional().catch(undefined),
+      /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
+      chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
+      /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
+      // A malformed value reads as unset rather than losing the whole bot.
+      lookAround: BotLookAroundSchema.optional().catch(undefined),
+      /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
+       *  absent is on. Older hosts drop it. */
+      tidyUp: BotTidyUpSchema.optional().catch(undefined),
+      /** Days an untouched item waits before it moves to Stale, or never;
+       *  absent is 5. Older hosts drop it. */
+      itemsStale: BotItemsStaleSchema.optional().catch(undefined),
+      /** The newest item event its owner has seen in its Items tab; absent is none. Older hosts drop it. */
+      itemsSeen: z.number().int().nonnegative().optional().catch(undefined),
+      /** Activity's clear of the bot's items through this event: a Needs you item with no newer event, the owner's
+       *  included, stays cleared. Absent is none. Older hosts drop it. */
+      itemsCleared: z.number().int().nonnegative().optional().catch(undefined),
+      ...BotSharePeopleFields,
+      /** Activity's read / clear / unread marks on its Needs you items, by item uid, shared by every device
+       *  its owner uses. Older hosts drop it. */
+      itemActivityMarks: botItemActivityMarksSchema().optional().catch(undefined),
+      /** Set at create: the Chat runs first-run setup until SOUL.md is written. Older bots never have it. */
+      firstRun: z.literal(true).optional(),
+      remoteOfferKickoff: z.literal(true).optional().catch(undefined),
+      /** New bots its owner created from this bot's bot-create cards, by card, so each card stays Created
+       *  however the new bot is renamed, and can't create a second one. */
+      acceptedOffers: z
+        .array(z.object({ offerId: z.string().min(1), botId: z.string().min(1) }))
+        .optional()
+        .catch(undefined),
+      /** What its owner answered on its offer cards, by card. */
+      offerAnswers: z.array(BotOfferAnswerSchema).optional().catch(undefined),
+      /** Workspaces on a paired computer its owner handed it: their store holds the link, so Activity
+       *  asks that computer for their agents. An entry whose workspace moved elsewhere is dropped. */
+      handedPairedWorkspaces: z
+        .array(
+          z.object({
+            environmentId: z.string().min(1),
+            worktreeId: z.string().min(1),
+            /** When it was handed over: only a computer's answer asked after this can prove a move away. */
+            at: z.number().optional()
+          })
+        )
+        .max(BOT_HANDED_PAIRED_WORKSPACES_MAX)
+        .optional()
+        .catch(undefined),
+      /** Its waits cancelled before they ended, newest last. */
+      cancelledWaits: z.array(BotCancelledWaitSchema).optional().catch(undefined),
+      /** The other app's bot it was made from, so importing that bot again offers this one. */
+      importedFrom: BotImportedFromSchema.optional().catch(undefined),
+      /** The shared link it was made from. */
+      sharedFrom: BotSharedFromSchema.optional().catch(undefined),
+      /** The built-in template it was made from. */
+      templateId: z.string().max(64).optional().catch(undefined),
+      createdAt: z.number(),
+      updatedAt: z.number()
+    })
+    .refine(supportedBotSurface, BOT_TUI_AGENT_ERROR)
 )
 
 export type BotAgent = (typeof BOT_AGENTS)[number]

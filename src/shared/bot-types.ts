@@ -18,6 +18,12 @@ export {
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   BOT_MAX_MEMBERS,
+  BOT_TUI_AGENT_ERROR,
+  BotSurfaceSchema,
+  supportedBotSurface,
+  supportsBotTui,
+  type BotSurface,
+  type BotHomeState,
   BotNameSchema,
   NewBotNameSchema,
   BotMemberSchema,
@@ -246,6 +252,16 @@ export function partitionPersistedBots(
       const parsed = BotSchema.safeParse(candidate)
       if (!parsed.success) {
         unreadable.push(candidate)
+        // A recovered Chat copy cannot supersede a Home this build cannot safely open.
+        if (
+          candidate &&
+          typeof candidate === 'object' &&
+          'id' in candidate &&
+          typeof candidate.id === 'string' &&
+          ('surface' in candidate || 'generation' in candidate)
+        ) {
+          seen.add(candidate.id)
+        }
         continue
       }
       const duplicate = seen.has(parsed.data.id)
