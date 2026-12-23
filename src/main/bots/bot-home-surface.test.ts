@@ -2,13 +2,17 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { makeTestBot } from './bot.test-fixture'
 import { admitBotHome, assertBotChatWritable, changeBotHome } from './bot-home-guard'
-import { ensureBotHome, retireBotHome } from './bot-home-surface'
+import { ensureBotHome, replaceBotHome } from './bot-home-surface'
 
 const terminal = vi.hoisted(() => ({ openBotTerminal: vi.fn(), closeBotTerminal: vi.fn() }))
 const chats = vi.hoisted(() => ({ close: vi.fn(), records: vi.fn() }))
 vi.mock('./bot-home-terminal', () => terminal)
 const noteHome = vi.hoisted(() => vi.fn())
 vi.mock('./bot-home-inbox-state', () => ({ noteBotHome: noteHome }))
+vi.mock('./bot-chat-mail', () => ({
+  moveChatMail: vi.fn(async () => {}),
+  takeOverChatMail: vi.fn(async () => {})
+}))
 vi.mock('./bot-chat-replacement', () => ({ closeReplacedBotChat: chats.close }))
 vi.mock('./bot-chat-session', () => ({
   requireStructuredHost: async () => ({ deps: { store: { conversationsKeyedBy: chats.records } } })
@@ -55,8 +59,10 @@ it('drains admitted writes, blocks late arrivals and releases the fence on a ref
   terminal.closeBotTerminal.mockRejectedValueOnce(new Error('still running'))
   const switched = changeBotHome(bot.id, async () => {
     writes.push('closing')
-    await retireBotHome(runtime, bot)
-    writes.push('saved')
+    await replaceBotHome(runtime, bot, async () => {
+      writes.push('saved')
+      return bot
+    })
   })
   await expect(ensureBotHome(runtime, bot.id)).rejects.toThrow('switching')
   expect(writes).toEqual([])
@@ -73,7 +79,11 @@ it('requires exit proof from side chats as well as the original Home', async () 
   chats.close
     .mockResolvedValueOnce({ stopped: true })
     .mockResolvedValueOnce({ stopped: false, reason: 'pending start' })
-  await expect(retireBotHome(runtime, { ...bot, surface: 'chat' })).rejects.toThrow('pending start')
+  const save = vi.fn()
+  await expect(replaceBotHome(runtime, { ...bot, surface: 'chat' }, save)).rejects.toThrow(
+    'pending start'
+  )
+  expect(save).not.toHaveBeenCalled()
   expect(chats.close.mock.calls.map(([, id]) => id)).toEqual(['home', 'side'])
 })
 

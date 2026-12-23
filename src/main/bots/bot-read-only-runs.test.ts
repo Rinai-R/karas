@@ -41,13 +41,14 @@ const bot = makeTestBot({
   agent: 'claude',
   permissionMode: 'full-access'
 })
+const NOW = Date.UTC(2026, 11, 23)
 const power = {
   settled: () => true,
   checkFullWake: async () => true,
   suspends: () => 0,
   epoch: () => 0,
-  awakeNow: () => Date.now(),
-  wallNow: () => Date.now(),
+  awakeNow: () => NOW,
+  wallNow: () => NOW,
   holdAwake: () => () => {}
 }
 
@@ -94,7 +95,7 @@ describe('a read-only run of a terminal Bot', () => {
       closeSupersededLooks: async () => {},
       turnOff: async () => {},
       power,
-      now: Date.now
+      now: () => NOW
     })
     expect(runner.lookNow(bot.id)).toEqual({ started: true })
     await vi.waitFor(() => expect(store.get(bot.id).runs[0]?.endedAt).toBeTypeOf('number'))

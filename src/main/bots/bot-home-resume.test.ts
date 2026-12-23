@@ -8,12 +8,15 @@ import { BOT_HOME_START, botHomeTab, terminalProgramLaunch } from './bot-home-re
 
 const leaf = randomUUID()
 const pane = `${botHomeTab(leaf)}:${leaf}`
+// A signed report names its own second, and the session refuses one that is not current.
+const NOW = Date.UTC(2026, 11, 23)
 let dir: string
 let sessions: string
 let file: string
 let executable: string
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   dir = await mkdtemp(join(tmpdir(), 'bot-resume-'))
   sessions = join(dir, 'sessions')
   await mkdir(sessions)
@@ -25,6 +28,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   await rm(dir, { recursive: true, force: true })
 })
@@ -43,7 +47,7 @@ async function open(key = pane) {
   const feed = (argv?: string[], token = env.OSC7577_TOKEN) => {
     const encode = (value: string) => Buffer.from(value).toString('base64')
     const action = argv ? `argv=${argv.map(encode).join(',')}:cwd=${encode(dir)}` : 'clear=1'
-    const body = `pid=${process.pid}:time=${Math.floor(Date.now() / 1000)}:${action}`
+    const body = `pid=${process.pid}:time=${NOW / 1000}:${action}`
     const mac = createHash('sha256').update(`${body}:${token}`).digest('hex')
     return session.feed(`\x1b]7577;${body}:mac=${mac}\x07`)
   }

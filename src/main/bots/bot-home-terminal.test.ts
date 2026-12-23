@@ -329,7 +329,7 @@ it.each(['shutdown', 'chat'] as const)(
     const { bot, host, createTerminal } = fixture()
     await openBotTerminal(host(), bot)
     const restarted = host()
-    const resume = resumeBotTerminals(restarted, ensureBotHome)
+    const resume = resumeBotTerminals(restarted, ensureBotHome, async () => {})
     if (reason === 'shutdown') {
       vi.mocked(isHostShuttingDown).mockReturnValueOnce(true)
     } else {

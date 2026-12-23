@@ -8,7 +8,13 @@ import { BOT_KICKOFF_METHODS } from './bots-kickoff'
 
 const retire = vi.hoisted(() => vi.fn())
 const open = vi.hoisted(() => vi.fn())
-vi.mock('../../../bots/bot-home-surface', () => ({ retireBotHome: retire, ensureBotHome: open }))
+vi.mock('../../../bots/bot-home-surface', () => ({
+  replaceBotHome: async (_runtime: unknown, _bot: unknown, save: () => Promise<unknown>) => {
+    await retire()
+    return save()
+  },
+  ensureBotHome: open
+}))
 vi.mock('../../../bots/bot-home-inbox', () => ({ wakeBotHomeInbox: vi.fn() }))
 
 beforeEach(() => {

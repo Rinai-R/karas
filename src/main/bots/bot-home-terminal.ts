@@ -270,7 +270,9 @@ export async function closeBotTerminal(runtime: Runtime, bot: Bot): Promise<void
 
 export async function resumeBotTerminals(
   runtime: Runtime,
-  openHome: (runtime: Runtime, botId: string) => Promise<unknown>
+  openHome: (runtime: Runtime, botId: string) => Promise<unknown>,
+  /** Finishes a switch the host stopped in: mail still in a Chat would never open this Home. */
+  takeOverMail: (runtime: Runtime, bot: Bot) => Promise<void>
 ): Promise<void> {
   if (!runtime.bots.enabled()) {
     return
@@ -284,6 +286,7 @@ export async function resumeBotTerminals(
     }
     try {
       await admitBotHome(bot.id, async () => {
+        await takeOverMail(runtime, bot)
         const saved = await readBinding(bot)
         if (saved && !isHostShuttingDown() && current(runtime, saved)) {
           await openHome(runtime, bot.id)

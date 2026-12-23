@@ -6,6 +6,7 @@ import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { slackThreadPostCommand } from '../../shared/bots/bot-item-report-hint'
 import type { BotRequestConversation, BotWakingPlace } from './bot-request-asker'
 import type { AutomationTriggeredBy, BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { botRequestDropHappened, type BotRequestDropReason } from './bot-request-drop-reasons'
 import type { BotRequestPurpose } from './bot-request-policy'
 import type { BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import { clipAtWord } from '../../shared/text/surrogate-safe-text-slice'
@@ -305,19 +306,7 @@ export function botAnswerView(
 }
 
 /** Why a bot request ended without an answer: its turn ended or failed, or it was never read. */
-export const BOT_REQUEST_DROP_REASONS = [
-  'paused',
-  'deleted',
-  'new-chat',
-  'chat-deleted',
-  'withdrawn',
-  'unpaired'
-] as const
-export type BotRequestNoticeWhy =
-  | 'ended'
-  | 'failed'
-  | 'failed-continues'
-  | (typeof BOT_REQUEST_DROP_REASONS)[number]
+export type BotRequestNoticeWhy = 'ended' | 'failed' | 'failed-continues' | BotRequestDropReason
 
 /** Why a request came back with no answer, for the sender to act on. */
 export function botRequestUnansweredText(
@@ -345,15 +334,11 @@ export function botRequestUnansweredText(
       ? `${bot} ended its turn without answering your ${record.purpose}`
       : why === 'failed'
         ? `${failedTurn} It ended without answering your ${record.purpose}`
-        : why === 'new-chat'
-          ? `${bot} started a new Chat before it ${verb} your ${record.purpose}`
-          : why === 'withdrawn'
-            ? `${bot}'s owner removed your ${record.purpose} before ${bot} ${verb} it`
-            : why === 'chat-deleted'
-              ? `${bot}'s chat was deleted before it ${verb} your ${record.purpose}`
-              : why === 'unpaired'
-                ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
-                : `${bot} was ${why} before it ${verb} your ${record.purpose}`
+        : why === 'withdrawn'
+          ? `${bot}'s owner removed your ${record.purpose} before ${bot} ${verb} it`
+          : why === 'unpaired'
+            ? `${bot}'s owner unpaired its computer from this one before ${bot} answered your ${record.purpose}`
+            : `${bot}${botRequestDropHappened(why)} before it ${verb} your ${record.purpose}`
   return record.fromWorker
     ? `${what}, so do it yourself or tell ${record.fromBotName} that ${bot} couldn't take it.`
     : `${what}, so do it yourself or tell ${askersOf(record)} that ${bot} couldn't take it.`

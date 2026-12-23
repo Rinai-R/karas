@@ -13,11 +13,13 @@ export function isBotHomeMailCurrent(
 ): boolean {
   const db = runtime.getOrchestrationDb()
   const bot = runtime.bots.list().find((entry) => entry.id === event.botId)
+  const request = db.getBotRequest(event.messageId)
   return Boolean(
     bot &&
     !bot.shareViewer &&
     event.sourceKey === event.messageId &&
-    db.getBotRequest(event.messageId)?.to_bot_id === bot.id &&
+    // Mail moved here from a Chat may be an answer or a Run's mail, which has no request.
+    (!request || request.to_bot_id === bot.id) &&
     db.areUnreadMessages(botHomeMailbox(bot.id), [event.messageId])
   )
 }
@@ -45,11 +47,12 @@ export async function settleBotHomeTopic(
 ): Promise<void> {
   const db = runtime.getOrchestrationDb()
   const message = db.getMessageById(event.messageId)
+  const request = db.getBotRequest(event.messageId)
   if (
     (event.source !== 'topic' && event.source !== 'mail') ||
     event.sourceKey !== event.messageId ||
     message?.to_handle !== botHomeMailbox(event.botId) ||
-    db.getBotRequest(event.messageId)?.to_bot_id !== event.botId
+    (request && request.to_bot_id !== event.botId)
   ) {
     throw new Error('Bot inbox receipt does not match its mail')
   }

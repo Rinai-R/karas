@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/rpc-contract/bots-params'
 import { requireBotOwner } from './bot-owner-confirmation'
 import { changeBotHome } from '../../../bots/bot-home-guard'
-import { retireBotHome } from '../../../bots/bot-home-surface'
+import { replaceBotHome } from '../../../bots/bot-home-surface'
 import { wakeBotHomeInbox } from '../../../bots/bot-home-inbox'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
@@ -126,7 +126,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
             if (!params.confirmClose || params.expectedGeneration === undefined) {
               throw new InvalidArgumentError('close_required')
             }
-            await retireBotHome(context.runtime, current)
+            return replaceBotHome(context.runtime, current, () => save(generation))
           }
         }
         return save(generation)

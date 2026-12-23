@@ -3,6 +3,8 @@ import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/
 import type { AgentTransitionStore } from '../agent-hooks/observations/agent-transition-detector'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotHomeCommand } from '../runtime/orchestration/db/bot-home/event-types'
+import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { moveUnreadChatMail } from '../runtime/orchestration/db/bot-home/chat-mail'
 import { runBotHomeCommand } from '../runtime/orchestration/db/bot-home/events'
 import { notifyAgentQuestionLazy } from '../runtime/orchestration/restored-worker-mail-startup'
 import { usePairedServerRig } from '../runtime/rpc/methods/orchestration/federation/paired-server-rig.test-fixture'
@@ -323,6 +325,44 @@ describe('a request a terminal Bot reads', () => {
     phase('done')
     await settled()
     expect(outcome(id)).toBe('unanswered')
+  })
+
+  it("answers a Worker's question that moved here with its closed Chat", async () => {
+    const { db } = rig.server
+    const runId = db.createRun({
+      objective: 'Job',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId('00000000-0000-4000-8000-00000000c4a7')
+    }).id
+    const { dispatch } = db.createStartingWorkerDispatch({
+      creator: {
+        kind: 'terminal',
+        starter: 'owner',
+        handle: 'term_starter',
+        paneKey: 'tab:starter',
+        processIncarnation: 'starter'
+      },
+      taskSpec: 'Job',
+      taskRunId: runId,
+      maxDepth: 3,
+      startOptions: {}
+    })
+    const { question } = db.createQuestion({
+      runId,
+      dispatchId: dispatch.id,
+      askerHandle: 'term_worker',
+      question: 'Which branch?'
+    })
+    const id = question.message_id
+    const generation = db.getRun(runId)?.consumer_generation
+    expect(await reply(id)).toMatchObject({ ok: false })
+    moveUnreadChatMail(db, bot.id, [{ id, images: [] }])
+    expect(await reply(id, 'another-terminal')).toMatchObject({ ok: false })
+    expect(await reply(id)).toMatchObject({ ok: true })
+    expect(db.getQuestion(id)).toMatchObject({ status: 'answered', answer_body: 'main' })
+    // The Run stays the closed Chat's, so its Workers' reports still follow the Bot.
+    expect(db.getRun(runId)?.consumer_generation).toBe(generation)
   })
 
   it('refuses the answer of a process the Bot no longer owns', async () => {
