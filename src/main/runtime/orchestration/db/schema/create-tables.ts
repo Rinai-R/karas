@@ -15,7 +15,7 @@ import { PAIRED_SERVER_ASKS_SCHEMA_SQL } from '../federation/paired-server-asks-
 import { WORKER_BOUND_TERMINAL_SCHEMA_SQL } from '../worker-terminal/worker-bound-terminals'
 import { WORKER_REPORT_SCHEMA_SQL } from '../worker-reports/worker-report-schema'
 import { WORKER_FAILURE_OBSERVATIONS_SQL } from '../../worker-reports/observation-schema'
-import { BOT_HOME_EVENTS_SQL } from '../bot-home/events'
+import { BOT_HOME_EVENTS_SQL } from '../bot-home/schema'
 import { BOT_HOME_DISPATCHES_SQL } from '../bot-home/dispatches'
 
 export function createTables(this: OrchestrationDb): void {

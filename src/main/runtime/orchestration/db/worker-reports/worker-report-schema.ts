@@ -1,4 +1,4 @@
-import { TERMINAL_DIRECT } from '../bot-home/dispatches'
+import { CAPTURE_BOT_HOME_DISPATCH, TERMINAL_DIRECT } from '../bot-home/dispatches'
 
 // The dispatch id is the execution id. A retry has a new dispatch, a reconnect does not.
 export const WORKER_REPORT_SCHEMA_SQL = `
@@ -232,6 +232,7 @@ BEGIN
       (SELECT consumer_generation FROM dispatch_contexts WHERE id = NEW.creator_dispatch_id),
       NEW.origin_ref, r.consumer_generation FROM runs r WHERE r.id = NEW.run_id
     ON CONFLICT DO NOTHING;
+  ${CAPTURE_BOT_HOME_DISPATCH}
 END;
 CREATE TEMP TRIGGER IF NOT EXISTS worker_report_terminal_insert AFTER INSERT ON main.dispatch_contexts
 WHEN NEW.status IN ${TERMINAL}

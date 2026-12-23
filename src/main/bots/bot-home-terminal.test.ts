@@ -18,6 +18,7 @@ import {
   resumeBotTerminals
 } from './bot-home-terminal'
 import { terminalDirectory } from './bot-terminal-binding'
+import { ensureBotHome } from './bot-home-surface'
 import { botToolRelay } from './tool-relay/bot-tool-relay'
 
 const profile = vi.hoisted(() => ({ path: '', attention: false, pause: vi.fn() }))
@@ -30,7 +31,7 @@ vi.mock('./bot-home', async (original) => ({
   botHomeFolder: (bot: { folder: string }) => join(profile.path, bot.folder)
 }))
 vi.mock('../startup/quit/host-shutdown-state', () => ({ isHostShuttingDown: vi.fn(() => false) }))
-vi.mock('./bot-home-inbox', () => ({
+vi.mock('./bot-home-inbox-state', () => ({
   pauseBotHomeInbox: profile.pause,
   botHomeInboxNeedsAttention: () => profile.attention
 }))
@@ -227,7 +228,7 @@ it.each(['shutdown', 'chat'] as const)(
     const { bot, host, createTerminal } = fixture()
     await openBotTerminal(host(), bot)
     const restarted = host()
-    const resume = resumeBotTerminals(restarted)
+    const resume = resumeBotTerminals(restarted, ensureBotHome)
     if (reason === 'shutdown') {
       vi.mocked(isHostShuttingDown).mockReturnValueOnce(true)
     } else {

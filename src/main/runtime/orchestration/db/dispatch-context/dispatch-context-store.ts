@@ -5,7 +5,6 @@ import { ORCHESTRATION_CONTRACT_VERSION as CURRENT_CONTRACT_VERSION } from '../.
 import { generateId } from '../generated-id'
 import { paneKeyMatchSuffix } from '../pane-key-match'
 import { claimDispatchContextRow } from '../dispatch-row-writer'
-import { recordBotHomeDispatch } from '../bot-home/dispatches'
 import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
@@ -111,7 +110,6 @@ export function createDispatchContext(
         ? taskNotStartableError(this, message, current)
         : taskNotFoundError(message, { taskId })
     }
-    recordBotHomeDispatch(this.db, id, params.creator)
     transitionLifecycleWithDb(this.db, {
       entity: 'task',
       id: taskId,

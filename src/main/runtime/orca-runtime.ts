@@ -3,6 +3,7 @@ import type { AgentMessageSource } from '../../shared/agent-session/journal/agen
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import * as botGroups from '../bots/bot-group-runtime'
 import { resumeBotTerminals } from '../bots/bot-home-terminal'
+import { ensureBotHome } from '../bots/bot-home-surface'
 import * as botGroupRemote from '../bots/bot-group-remote-answers'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
@@ -265,9 +266,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     open: () => this.openAgentSessionRecordStore()
   })
 
-  resumeBotHomes(): Promise<void> {
-    return resumeBotTerminals(this)
-  }
+  readonly resumeBotHomes = () => resumeBotTerminals(this, ensureBotHome)
 
   /** Startup settled; opening still waits for a launch-capable client. */
   noteAgentLaunchStartupSettled(): void {

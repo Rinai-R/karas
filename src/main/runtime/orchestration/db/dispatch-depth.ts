@@ -46,6 +46,7 @@ export type DispatchCreator = (
 
 /** Creator identity to persist on a new row, so depth can later tell delegation from bookkeeping. */
 export function recordedCreatorIdentity(creator: DispatchCreator): {
+  creatorBotHome?: string
   creatorHandle: string | null
   creatorPaneKey: string | null
   creatorOrcaSessionId: OrcaSessionId | null
@@ -76,7 +77,15 @@ export function recordedCreatorIdentity(creator: DispatchCreator): {
       creatorStarter
     }
   }
+  const home = creator.botHome
+  if (
+    home &&
+    (!home.incarnation || home.incarnation !== creator.processIncarnation || !creator.paneKey)
+  ) {
+    throw new Error('Invalid Bot terminal origin')
+  }
   return {
+    ...(home && !creator.orcaSessionId ? { creatorBotHome: JSON.stringify(home) } : {}),
     creatorHandle: creator.handle,
     creatorPaneKey: creator.paneKey ?? null,
     creatorOrcaSessionId: creator.orcaSessionId ?? null,

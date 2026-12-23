@@ -6,6 +6,7 @@ import type {
 } from '../runtime/orchestration/db/bot-home/event-types'
 import { isBotHomeSwitching } from './bot-home-guard'
 import { inboxStore } from './bot-home-inbox-store'
+import { scheduler, type Flight } from './bot-home-inbox-state'
 import { isBotHomeAutomationActive } from './bot-home-automation'
 import { isBotHomeMailCurrent, settleBotHomeTopic } from './bot-home-mail'
 import { deliverBotHomeEvent } from './bot-tui-delivery'
@@ -14,29 +15,6 @@ export type {
   BotHomeEvent,
   AcceptedBotHomeEvent
 } from '../runtime/orchestration/db/bot-home/event-types'
-
-type Flight = { id?: string; signal: AbortController; again: boolean }
-type Scheduler = {
-  active: Map<string, Flight>
-  attention: Set<string>
-  gates: Map<string, { botId: string; wanted: () => boolean }>
-  interval?: NodeJS.Timeout
-  stopped: boolean
-}
-const schedulers = new WeakMap<OrcaRuntimeService, Scheduler>()
-
-function scheduler(runtime: OrcaRuntimeService): Scheduler {
-  let state = schedulers.get(runtime)
-  if (!state) {
-    state = { active: new Map(), attention: new Set(), gates: new Map(), stopped: false }
-    schedulers.set(runtime, state)
-  }
-  return state
-}
-
-export function botHomeInboxNeedsAttention(runtime: OrcaRuntimeService, botId: string) {
-  return scheduler(runtime).attention.has(botId)
-}
 
 export function botHomePendingCount(runtime: OrcaRuntimeService, botId: string) {
   return inboxStore(runtime, { kind: 'count', botId })
@@ -89,11 +67,6 @@ export async function cancelBotHomeEvent(runtime: OrcaRuntimeService, id: string
     }
   }
   await inboxStore(runtime, { kind: 'cancel', id })
-}
-
-export function pauseBotHomeInbox(runtime: OrcaRuntimeService, botId: string) {
-  scheduler(runtime).active.get(botId)?.signal.abort()
-  return inboxStore(runtime, { kind: 'pause', botId })
 }
 
 export function deleteBotHomeInbox(runtime: OrcaRuntimeService, botId: string) {

@@ -4,7 +4,7 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group
 import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
-import { botHomeMailbox, storeBotHomeMail } from '../../../../../bots/bot-home-mail'
+import { botHomeMailbox } from '../../../../../bots/bot-home-mail'
 import { wakeBotHomeInbox } from '../../../../../bots/bot-home-inbox'
 import { botRequestRecipient, checkBotRequest } from './bot-request-admission'
 import {
@@ -239,15 +239,14 @@ async function admitBotRequestMail(
       senderPaneKey: args.senderPaneKey,
       answerSenderSnapshot: args.senderSnapshot
     }
-    const onAdmitted = terminal
-      ? () => {
-          storeBotHomeMail(db, target.id, messageId, args.images)
-          args.onAdmitted?.()
-        }
-      : args.onAdmitted
     const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, onAdmitted) }
-      : db.admitBotRequest({ ...request, message: mail, onAdmitted })
+      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
+      : db.admitBotRequest({
+          ...request,
+          message: mail,
+          homeMail: terminal ? { images: args.images } : undefined,
+          onAdmitted: args.onAdmitted
+        })
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
     }

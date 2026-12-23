@@ -1,6 +1,10 @@
 // Mail one bot (or something acting for one) sent another, with the record Orca wrote for it: who asked,
 // where, and for which original message. Its own table, made on every open like the removed-work
 // record; changes to it are numbered migrations (migrate-v48).
+import { createHash, randomUUID } from 'node:crypto'
+import { mintAgentSessionOperationId } from '../../mailbox/structured-pointer/structured-pointer-operation-id'
+import { INSERT_HOME_EVENT } from '../bot-home/schema'
+import { botHomeMailbox } from '../../../../bots/bot-home-mail'
 import type { MessageRow } from '../orchestration-records'
 import type { MessageInsert } from '../messages/message-insert'
 import { everyColumnOf } from '../row-column-lists'
@@ -59,6 +63,7 @@ export function admitBotRequest(
     depth: number
     record: string
     message: MessageInsert
+    homeMail?: { images?: readonly string[] }
     /** Commits with the stored request, before anyone is woken for it. */
     onAdmitted?: () => void
   }
@@ -123,12 +128,37 @@ function admitWithin(
   }
   const message = db.insertMessage(input.message)
   insertRequestRow(db, message.id, input)
+  if (input.homeMail) {
+    if (message.to_handle !== botHomeMailbox(input.toBotId)) {
+      throw new Error('Bot inbox mail has no matching mailbox')
+    }
+    const topic = message.type === 'status' && message.from_handle.startsWith('topic:')
+    const body = [
+      `Message ${message.id} from ${message.from_handle} (${message.type})`,
+      message.subject,
+      message.body,
+      ...(input.homeMail.images ?? [])
+    ].join('\n')
+    db.db
+      .prepare(INSERT_HOME_EVENT)
+      .run(
+        randomUUID(),
+        input.toBotId,
+        topic ? 'topic' : 'mail',
+        message.id,
+        mintAgentSessionOperationId(Date.now()),
+        message.id,
+        body,
+        createHash('sha256').update(body).digest('hex'),
+        0
+      )
+  }
   return { kind: 'sent', message }
 }
 
 type BotRequestReservation = Omit<
   Parameters<typeof admitBotRequest>[0],
-  'message' | 'onAdmitted'
+  'message' | 'homeMail' | 'onAdmitted'
 > & {
   messageId: string
 }

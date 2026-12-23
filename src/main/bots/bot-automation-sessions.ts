@@ -21,7 +21,7 @@ import { botChatGone } from '../runtime/integrations/automations/runtime-automat
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { botHomes } from '../../shared/bots/bot-home-of'
 import { actsForOwner } from '../../shared/bots/bot-acts-for'
-import { sendBotHomeAutomation } from './bot-home-automation'
+import { sendBotHomeAutomation } from './bot-home-automation-send'
 import { sendBotGroupAutomationRun } from './bot-group-automation-run'
 import { runtimeBotGroups } from './bot-group-runtime'
 import { automationHome } from './bot-conversation-acts-for'

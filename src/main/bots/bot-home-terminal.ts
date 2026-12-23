@@ -5,8 +5,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { botHomeFolder } from './bot-home'
 import { admitBotHome, changeBotHome, isBotHomeSwitching } from './bot-home-guard'
-import { ensureBotHome } from './bot-home-surface'
-import { botHomeInboxNeedsAttention, pauseBotHomeInbox } from './bot-home-inbox'
+import { botHomeInboxNeedsAttention, pauseBotHomeInbox } from './bot-home-inbox-state'
 import { BOT_HOME_START, botHomeTab } from './bot-home-resume'
 import {
   attached,
@@ -234,7 +233,10 @@ export async function closeBotTerminal(runtime: Runtime, bot: Bot): Promise<void
   blocked.get(runtime)?.delete(bot.id)
 }
 
-export async function resumeBotTerminals(runtime: Runtime): Promise<void> {
+export async function resumeBotTerminals(
+  runtime: Runtime,
+  openHome: (runtime: Runtime, botId: string) => Promise<unknown>
+): Promise<void> {
   if (!runtime.bots.enabled()) {
     return
   }
@@ -249,7 +251,7 @@ export async function resumeBotTerminals(runtime: Runtime): Promise<void> {
       await admitBotHome(bot.id, async () => {
         const saved = await readBinding(bot)
         if (saved && !isHostShuttingDown() && current(runtime, saved)) {
-          await ensureBotHome(runtime, bot.id)
+          await openHome(runtime, bot.id)
         }
       })
     } catch {

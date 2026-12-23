@@ -7,24 +7,7 @@ import type { BotHomeCommand, BotHomeEvent, BotHomeEventInput, InboxCaller } fro
 
 export type { BotHomeCommand, BotHomeEventInput } from './event-types'
 
-const OPEN = "state NOT IN ('settled','cancelled')"
-export const BOT_HOME_EVENTS_SQL = `
-  CREATE TABLE IF NOT EXISTS bot_home_events (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT UNIQUE NOT NULL, bot_id TEXT NOT NULL, source TEXT NOT NULL, source_key TEXT NOT NULL,
-    operation_id TEXT UNIQUE NOT NULL, message_id TEXT NOT NULL, body TEXT NOT NULL,
-    digest TEXT NOT NULL, version INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'pending',
-    attempt INTEGER NOT NULL DEFAULT 0, generation INTEGER, incarnation TEXT,
-    next_attempt_at INTEGER NOT NULL DEFAULT 0, accepted_at INTEGER, chat_fingerprint TEXT,
-    failures INTEGER NOT NULL DEFAULT 0, paused INTEGER NOT NULL DEFAULT 0,
-    UNIQUE(bot_id,source,source_key)
-  );
-  CREATE INDEX IF NOT EXISTS bot_home_due ON bot_home_events(next_attempt_at,bot_id,seq) WHERE ${OPEN};
-  CREATE INDEX IF NOT EXISTS bot_home_pending ON bot_home_events(bot_id,seq) WHERE ${OPEN};
-  CREATE TABLE IF NOT EXISTS bot_home_automation_replies (
-    event_id TEXT PRIMARY KEY REFERENCES bot_home_events(id) ON DELETE CASCADE, reply TEXT NOT NULL
-  );
-`
+import { INSERT_HOME_EVENT, OPEN } from './schema'
 const FIELDS = `id,bot_id AS botId,source,source_key AS sourceKey,operation_id AS operationId,
   message_id AS messageId,body,digest,version,state,attempt,generation,incarnation,
   accepted_at AS acceptedAt,failures`
@@ -38,7 +21,7 @@ function eventById(db: Database.Database, id: string) {
 }
 
 /** Called in the source's admission transaction or in the inbox worker's own write transaction. */
-export function insertBotHomeEvent(db: Database.Database, input: BotHomeEventInput) {
+function insertBotHomeEvent(db: Database.Database, input: BotHomeEventInput) {
   const { botId, source, sourceKey, messageId, body, version = 0 } = input
   const previous = db
     .prepare(`SELECT id,message_id,digest,accepted_at,version,operation_id FROM bot_home_events
@@ -66,8 +49,7 @@ export function insertBotHomeEvent(db: Database.Database, input: BotHomeEventInp
   }
   const id = randomUUID()
   const operationId = input.operationId ?? mintAgentSessionOperationId(Date.now())
-  db.prepare(`INSERT INTO bot_home_events(id,bot_id,source,source_key,operation_id,message_id,body,digest,version)
-    VALUES(?,?,?,?,?,?,?,?,?)`).run(
+  db.prepare(INSERT_HOME_EVENT).run(
     id,
     botId,
     source,
@@ -77,9 +59,6 @@ export function insertBotHomeEvent(db: Database.Database, input: BotHomeEventInp
     body,
     digest,
     version
-  )
-  db.prepare(`UPDATE bot_home_events SET paused=0 WHERE bot_id=? AND ${OPEN} AND paused=1`).run(
-    botId
   )
   return { id, operationId, acceptedAt: null }
 }

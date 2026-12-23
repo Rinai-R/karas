@@ -1,6 +1,3 @@
-import type Database from '../../../../sqlite/sync-database'
-import type { DispatchCreator } from '../dispatch-depth'
-
 export const BOT_HOME_DISPATCHES_SQL = `
 CREATE TABLE IF NOT EXISTS bot_home_dispatches (
   dispatch_id TEXT PRIMARY KEY REFERENCES dispatch_contexts(id) ON DELETE CASCADE,
@@ -30,29 +27,16 @@ export const TERMINAL_DIRECT = `o.creator_session_id IS NULL AND o.creator_dispa
  AND NOT EXISTS (SELECT 1 FROM peer_runs WHERE run_id=runs.id)
  AND NOT EXISTS (SELECT 1 FROM worker_terminal_resources t WHERE t.process_incarnation=h.creator_incarnation)`
 
-/** Called inside the dispatch claim, before any worker can report or the caller can disconnect. */
-export function recordBotHomeDispatch(db: Database.Database, id: string, creator: DispatchCreator) {
-  if (creator.kind !== 'terminal' || !creator.botHome || creator.orcaSessionId) {
-    return
-  }
-  const { botId, generation, incarnation } = creator.botHome
-  if (!incarnation || incarnation !== creator.processIncarnation || !creator.paneKey) {
-    throw new Error('Invalid Bot terminal origin')
-  }
-  db.prepare(`WITH h AS (
-      SELECT id AS dispatch_id, run_id, ? AS creator_handle, ? AS creator_incarnation
-      FROM dispatch_contexts WHERE id=?
-    ) INSERT INTO bot_home_dispatches
+// Run in worker_report_origin after it snapshots the Run generation. The private input never
+// becomes part of the Dispatch projection or survives the statement, including for nested workers.
+export const CAPTURE_BOT_HOME_DISPATCH = `
+  INSERT INTO bot_home_dispatches
     (dispatch_id, bot_id, generation, creator_handle, creator_incarnation, run_id)
-    SELECT d.id, ?, ?, d.creator_handle, h.creator_incarnation, d.run_id FROM h
-    JOIN dispatch_contexts d ON d.id=h.dispatch_id
+    SELECT d.id, json_extract(NEW.creator_bot_home,'$.botId'),
+      json_extract(NEW.creator_bot_home,'$.generation'), d.creator_handle, h.creator_incarnation, d.run_id
+    FROM dispatch_contexts d
     JOIN worker_report_origins o ON o.dispatch_id=d.id JOIN runs ON runs.id=d.run_id
-    WHERE d.creator_pane_key=? AND ${TERMINAL_DIRECT}`).run(
-    creator.handle,
-    incarnation,
-    id,
-    botId,
-    generation,
-    creator.paneKey
-  )
-}
+    JOIN (SELECT NEW.id AS dispatch_id, NEW.run_id AS run_id, NEW.creator_handle AS creator_handle,
+      json_extract(NEW.creator_bot_home,'$.incarnation') AS creator_incarnation) h ON h.dispatch_id=d.id
+    WHERE NEW.creator_bot_home IS NOT NULL AND d.id=NEW.id AND ${TERMINAL_DIRECT};
+  UPDATE dispatch_contexts SET creator_bot_home=NULL WHERE NEW.creator_bot_home IS NOT NULL AND id=NEW.id;`
