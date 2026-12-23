@@ -210,20 +210,13 @@ const getAppearanceSectionEntries = createLocalizedCatalog((): SettingsSearchEnt
   {
     title: translate('auto.components.settings.AppearancePane.interfaceTitle', 'Interface')
   },
-  {
-    title: translate('settings.windowGlass.title', 'Window & glass'),
-    description: translate(
-      'settings.windowGlass.description',
-      'Global window blur, translucency, and visual effects across chat, sidebars, and terminals.'
-    )
-  },
-  {
-    title: translate('settings.appearance.sidebarStatusBarTitle', 'Sidebar & status bar'),
-    description: translate(
-      'auto.components.settings.AppearancePane.windowSidebarSummary',
-      'Sidebar, status bar, and file explorer'
-    )
-  }
+  ...(isWebClientLocation()
+    ? []
+    : [
+        {
+          title: translate('auto.components.settings.TerminalWindowSection.b96ba13ed1', 'Window')
+        }
+      ])
 ])
 
 type AppearancePaneSearchOptions = {

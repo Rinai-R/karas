@@ -6,11 +6,8 @@ import type { Translate } from '@/i18n/use-translate'
 export function getTerminalDefaultShellSearchEntry(t: Translate = translate): SettingsSearchEntry {
   const translateSearchKeyword = searchKeywordTranslator(t)
   return {
-    title: t('auto.components.settings.TerminalPane.9589abc009', 'Default shell'),
-    description: t(
-      'auto.components.settings.TerminalPane.1c29734248',
-      'Shell used for new terminal panes'
-    ),
+    title: t('auto.components.settings.TerminalPane.e9c84d0338', 'Default shell'),
+    description: t('settings.pages.terminal.shellDescription', 'Applies to new terminals.'),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.TerminalPane.a909136b3f', 'shell'),
       ...translateSearchKeyword('auto.components.settings.TerminalPane.81694f1584', 'terminal'),
@@ -19,6 +16,23 @@ export function getTerminalDefaultShellSearchEntry(t: Translate = translate): Se
       ...translateSearchKeyword('auto.components.settings.TerminalPane.17ad899ba4', 'bash'),
       ...translateSearchKeyword('auto.components.settings.TerminalPane.d469840b75', 'nushell'),
       ...translateSearchKeyword('auto.components.settings.TerminalPane.ddc72a4860', 'default'),
+      ...translateSearchKeyword('auto.components.settings.TerminalPane.4faf688f78', 'login')
+    ]
+  }
+}
+
+export function getTerminalShellArgumentsSearchEntry(
+  t: Translate = translate
+): SettingsSearchEntry {
+  const translateSearchKeyword = searchKeywordTranslator(t)
+  return {
+    title: t('auto.components.settings.TerminalPane.01c600daff', 'Shell arguments'),
+    description: t(
+      'auto.components.settings.TerminalPane.578ec79449',
+      'Enter one argument per line. Leave it empty to pass no arguments.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.TerminalPane.a909136b3f', 'shell'),
       ...translateSearchKeyword('auto.components.settings.TerminalPane.af893aa433', 'arguments'),
       ...translateSearchKeyword('auto.components.settings.TerminalPane.44f8a56f66', 'args'),
       ...translateSearchKeyword('auto.components.settings.TerminalPane.4faf688f78', 'login'),

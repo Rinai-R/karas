@@ -16,10 +16,7 @@ import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
-import {
-  SettingsSegmentedControl,
-  SettingsSubsectionHeader
-} from '../form-controls/SettingsFormControls'
+import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { appStoreActions } from '@/store/actions'
 
 type VocabularyScope = 'personal' | 'repo'
@@ -82,13 +79,6 @@ export function VoiceVocabularySetting({
 
   return (
     <div className="space-y-3">
-      <SettingsSubsectionHeader
-        title={t('components.settings.voice.vocabulary.title', 'Vocabulary')}
-        description={t(
-          'components.settings.voice.vocabulary.description',
-          'Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.'
-        )}
-      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-muted-foreground">
           {scope === 'repo' && repo

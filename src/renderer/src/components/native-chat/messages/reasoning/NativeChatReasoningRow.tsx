@@ -13,6 +13,8 @@ import {
 } from './NativeChatReasoningDisclosure'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { resolveNativeChatReasoningDisplay } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS } from '../events/native-chat-timeline-row'
 import {
   NativeChatReplyRevealsContext,
@@ -56,11 +58,16 @@ export function NativeChatReasoningRow({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const inFlow = drawsNativeChatToolFlowCards(flowMode)
+  const startsExpanded = useAppStoreKey(
+    'settings',
+    (settings) =>
+      resolveNativeChatReasoningDisplay(settings?.nativeChatReasoningDisplay) === 'expanded'
+  )
   const baseDisclosureKey = nativeChatReasoningDisclosureKey(message.id)
   const disclosureKey = inFlow ? `${baseDisclosureKey}:${flowMode}` : baseDisclosureKey
   const disclosure = useNativeChatDisclosure(
     disclosureKey,
-    initialOpen ?? (!inFlow || turnIsWorking)
+    initialOpen ?? (startsExpanded || !inFlow || turnIsWorking)
   )
   // Held outside the collapsible body, so collapsing and reopening a streaming thought resumes its reveal.
   const heldReveals = useNativeChatHeldReveals(baseDisclosureKey)

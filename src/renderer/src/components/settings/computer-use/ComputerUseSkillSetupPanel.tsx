@@ -1,4 +1,3 @@
-import { MonitorCog } from 'lucide-react'
 import { COMPUTER_USE_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import {
   GLOBAL_AGENT_SKILL_SOURCE_KINDS,
@@ -24,7 +23,7 @@ export function ComputerUseSkillSetupPanel(): React.JSX.Element {
 
   return (
     <AgentSkillSetupPanel
-      variant="inline"
+      variant="row"
       title={t('auto.components.settings.ComputerUsePane.93255aaf18', 'Karas Computer Use skill')}
       description={t(
         'auto.components.settings.ComputerUsePane.1735461723',
@@ -35,7 +34,6 @@ export function ComputerUseSkillSetupPanel(): React.JSX.Element {
       loading={computerUseSkillLoading}
       error={activeSkillRuntime.installDisabledReason ?? computerUseSkillError}
       installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
-      icon={<MonitorCog className="size-5" />}
       onBeforeInstall={() => {
         useAppStore.getState().recordFeatureInteraction('computer-use-setup')
       }}

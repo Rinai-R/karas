@@ -112,7 +112,10 @@ export function BotSharedLinksList(): React.JSX.Element {
 
   if (error) {
     return (
-      <p className="rounded-md border border-border p-3 text-xs text-destructive" role="alert">
+      <p
+        className="rounded-lg bg-destructive/8 px-3 py-2 text-xs text-[color:var(--control-danger,var(--destructive))]"
+        role="alert"
+      >
         {error}
       </p>
     )

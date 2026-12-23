@@ -86,10 +86,6 @@
         "off": "채팅 UI 꺼짐",
         "agents": "에이전트별 기본 실행 모드",
         "agentsDescription": "각 에이전트를 채팅 UI와 CLI 중 어디에서 열지 선택합니다.",
-        "chatDescription": "새 에이전트가 기본적으로 채팅 모드로 실행됩니다.",
-        "cliDescription": "새 에이전트가 기본적으로 CLI로 실행됩니다.",
-        "turnOn": "켜기",
-        "turnOff": "끄기",
         "toggle": "기본적으로 채팅 UI 사용"
       }
     },
@@ -212,9 +208,6 @@
       },
       "chat": {
         "fontFamilyDescription": "메시지, 활동 및 메시지 입력란에 사용하는 글꼴입니다.",
-        "inheritFont": "IDE와 같은 글꼴",
-        "systemFont": "시스템 글꼴",
-        "fontPreview": "이 문장에서 채팅 글꼴을 미리 볼 수 있습니다.",
         "title": "채팅 UI",
         "textSize": "텍스트 크기",
         "textSizeDescription": "메시지, 도구 활동 및 메시지 입력란. 채팅에서 {{increase}} / {{decrease}} 키로도 변경할 수 있습니다.",
@@ -231,7 +224,6 @@
         "resetDescription": "위의 기본값으로 복원합니다.",
         "resetKeyword": "초기화",
         "comfortable": "보통",
-        "wide": "넓게",
         "full": "전체",
         "pixels": "px",
         "reset": "초기화",
@@ -1014,7 +1006,6 @@
         }
       },
       "dockUnreadBadge": {
-        "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
         "description": "읽지 않은 활동이 있는 워크스페이스 수를 Dock 아이콘에 표시합니다. 기본값은 꺼짐입니다.",
         "search": {
           "dock": "dock",
@@ -1085,11 +1076,9 @@
       "noSlackWorkspaces": "아직 Slack 워크스페이스 없음",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "파일을 저장하지 못함",
-      "title": "Bots",
       "description": "이름, 메모리, 자동화를 갖춘 나의 AI 팀원입니다.",
       "slackConnected": "연결됨",
       "enable": "봇 활성화",
-      "enableDescription": "서버에 있는 봇을 포함해 이 컴퓨터에 봇을 표시하고, 이 컴퓨터의 봇이 메시지를 받고 자동화를 실행하게 합니다. 끄면 봇이 숨겨지며, 봇의 폴더, 메모리, 채팅은 그대로 남습니다.",
       "slackStatus": {
         "unknown": "확인할 수 없음",
         "notInstalled": "설치되지 않음",
@@ -1353,7 +1342,6 @@
       "noDiscordBots": "Discord에 아직 봇이 없습니다",
       "noTelegramBots": "Telegram에 아직 봇이 없습니다",
       "noLarkBots": "Feishu / Lark에 아직 봇이 없습니다",
-      "queueFollowUps": "봇이 작업하는 동안 후속 메시지를 대기열에 추가",
       "queueFollowUpsDescription": "켜면 봇이 현재 작업을 마친 후 새 메시지를 처리합니다. 끄면 다음 단계에서 처리합니다. Slack 메시지에는 영향을 주지 않습니다.",
       "askAgentSwitch": "봇의 에이전트를 전환하기 전에 확인",
       "askAgentSwitchDescription": "봇의 홈 채팅에서 에이전트를 전환하기 전에 확인합니다. 이 작업은 봇의 기본 에이전트도 변경합니다."
@@ -1475,16 +1463,14 @@
     "navigation": {
       "browse": "설정 둘러보기",
       "skip": "설정 내용으로 건너뛰기",
-      "accounts": {
-        "description": "Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, Grok의 선택적 계정 전환과 사용량 설정입니다."
-      },
-      "updatesDescription": "Version, release channel and update preferences.",
-      "appearanceGroup": "일반 및 모양",
       "conversationGroup": "채팅 및 터미널",
-      "agentsGroup": "에이전트 및 기능",
-      "botsGroup": "봇 및 트리거",
-      "hostsGroup": "호스트 및 고급 설정",
-      "more": "추가 옵션"
+      "interfaceGroup": "모양 및 상호작용",
+      "collaborationGroup": "협업 및 연결",
+      "systemGroup": "시스템",
+      "chatPage": "채팅 및 에이전트",
+      "botsPage": "봇 및 트리거",
+      "systemPage": "계정 및 시스템",
+      "systemPageDescription": "AI 계정, 시스템 도구, 업데이트 및 개인정보 보호."
     },
     "general": {
       "openInMenu": {
@@ -1555,7 +1541,6 @@
         }
       },
       "cli": {
-        "title": "명령줄",
         "otherTerminals": "다른 터미널의 {{command}}",
         "skillTitle": "에이전트용 Karas 스킬",
         "description": "Karas 자체 터미널에는 이미 있습니다.",
@@ -2064,7 +2049,6 @@
       }
     },
     "projects": {
-      "showCheckouts": "{{name}}의 체크아웃 표시",
       "scripts": "스크립트",
       "overviewDescription": "저장소, 시크릿, 훅, 워크스페이스 기본값을 구성할 프로젝트를 선택하세요."
     },
@@ -2326,6 +2310,167 @@
         "readConfigFallback": "구성을 읽을 수 없습니다",
         "readFailed": "구성을 읽을 수 없습니다: {{message}}",
         "readFileFallback": "구성 파일을 읽을 수 없습니다"
+      }
+    },
+    "pages": {
+      "bots": {
+        "mine": "내 봇",
+        "busy": "작업 중 새 메시지",
+        "steer": "바로 반영",
+        "queue": "대기열",
+        "manageTriggers": "트리거 관리",
+        "manageTriggersDescription": "일정이나 이벤트에 따라 봇을 실행합니다.",
+        "openTriggers": "열기",
+        "more": "연결 및 정리"
+      },
+      "system": {
+        "tools": "시스템 도구",
+        "updatesAndPrivacy": "업데이트 및 개인정보 보호"
+      },
+      "remote": {
+        "servers": "원격 서버",
+        "serversDescription": "Karas를 실행 중인 다른 기기에 연결합니다.",
+        "sshDescription": "SSH로 개발 환경에 접속합니다.",
+        "machineNameDescription": "다른 기기에 표시되는 이름입니다. 비워 두면 이 컴퓨터의 이름을 사용합니다.",
+        "leaveMobileDescription": "터미널을 휴대폰 크기로 유지하거나 데스크톱 크기로 되돌립니다."
+      },
+      "appearance": {
+        "glass": "젖빛 유리",
+        "glassDescription": "창 전체의 뒤쪽 배경을 흐리게 합니다.",
+        "windowOpacity": "창 불투명도",
+        "solidWindow": "불투명 · 100%",
+        "themeSystem": "시스템",
+        "appIcon": "앱 아이콘",
+        "customAppIcon": "사용자 지정 앱 아이콘",
+        "iconTitanium": "티타늄",
+        "iconIndigo": "인디고",
+        "globalFont": "공통 글꼴",
+        "globalFontDescription": "인터페이스, 채팅 본문, 메시지 속 코드에 사용됩니다.",
+        "resetFonts": "글꼴 초기화",
+        "resetFontsTitle": "글꼴과 타이포그래피를 초기화할까요?",
+        "resetFontsDescription": "모든 글꼴, 크기, 간격 및 타이포그래피 설정을 초기화합니다.",
+        "resetFontsConfirm": "초기화",
+        "useGlobalFont": "공통 글꼴 사용",
+        "useTerminalFont": "터미널과 동일",
+        "useTerminalSize": "터미널 크기 사용",
+        "useInterfaceFont": "인터페이스와 동일",
+        "systemMono": "시스템 고정폭",
+        "chatFonts": "채팅",
+        "chatFont": "채팅 본문",
+        "chatSize": "본문 크기",
+        "codeFont": "채팅 코드",
+        "codeSize": "코드 크기",
+        "adjustCodeSize": "크기 조정",
+        "hideCodeSize": "크기 숨기기",
+        "savedCodeSize": "크기 {{size}} px",
+        "autoCodeSize": "자동 · 본문보다 1 px 작게",
+        "matchTerminal": "터미널 모양에 맞추기",
+        "matchTerminalDescription": "메시지와 코드에 터미널의 글꼴, 크기, 색상을 사용합니다.",
+        "terminalControlled": "변경하려면 ‘터미널 모양에 맞추기’를 끄세요.",
+        "chatLineHeight": "본문 줄 높이",
+        "chatContrast": "텍스트 대비",
+        "terminalSize": "터미널 글자 크기",
+        "terminalWeight": "글꼴 두께",
+        "terminalBoldWeight": "굵은 글꼴 두께",
+        "editorSize": "편집기 글자 크기",
+        "editorWeight": "글꼴 두께",
+        "codeSmoothing": "코드 글꼴 스무딩",
+        "previewSettings": "설정",
+        "previewAppearance": "모양",
+        "previewShortcuts": "단축키",
+        "previewChat": "변경 사항을 검토할 준비가 되었습니다."
+      },
+      "chat": {
+        "visualsTitle": "시각 자료 및 대화형 카드",
+        "inlineVisuals": "인라인 HTML 시각 자료",
+        "inlineVisualsCopy": "HTML 차트와 SVG 그래픽을 채팅에서 바로 봅니다.",
+        "openUi": "OpenUI 대화형 카드",
+        "openUiCopy": "답변 안에서 양식을 작성하고 선택 항목을 에이전트에 보냅니다.",
+        "launchTitle": "에이전트 열기 방식",
+        "launchDefault": "기본값",
+        "cliOnlyReason": "{{agent}}은(는) Karas에서 채팅을 지원하지 않아 CLI로 열립니다.",
+        "showUninstalled": "설치되지 않은 에이전트 {{count}}개 표시",
+        "hideUninstalled": "설치되지 않은 에이전트 숨기기",
+        "layoutTitle": "대화 레이아웃",
+        "fontsTypography": "글꼴 및 타이포그래피",
+        "contentWidth": "콘텐츠 너비",
+        "widthWide": "넓게",
+        "toolFlowRecent": "최근 {{count}}개 펼치기",
+        "reasoning": "추론",
+        "reasoningCollapsed": "접기",
+        "reasoningExpanded": "펼치기",
+        "reasoningHidden": "숨기기",
+        "behaviorTitle": "동작",
+        "defaultPermission": "기본 권한",
+        "scrollOnSend": "보낼 때 맨 아래로 스크롤",
+        "queueFollowUps": "에이전트 작업 중에는 후속 메시지를 대기열에 추가",
+        "agentSettings": "에이전트 실행 설정",
+        "agentSettingsCopy": "각 에이전트의 명령, 인수, 환경 변수입니다.",
+        "capabilitiesGroup": "에이전트 기능"
+      },
+      "notifications": {
+        "desktopGroup": "데스크톱 알림",
+        "enabled": "데스크톱 알림 허용",
+        "enabledDescription": "에이전트와 터미널의 알림을 받습니다.",
+        "agentNeedsInput": "에이전트에 입력이 필요할 때",
+        "agentTaskComplete": "에이전트가 작업을 마쳤을 때",
+        "terminalBell": "터미널 벨",
+        "quietGroup": "방해 금지",
+        "suppressWhenFocused": "Karas 사용 중 알림 끄기",
+        "suppressWhenFocusedDescription": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다.",
+        "dockUnreadBadge": "Dock에 읽지 않음 배지 표시",
+        "sendTest": "보내기"
+      },
+      "shortcuts": {
+        "frequentGroup": "자주 사용",
+        "terminalTabsGroup": "터미널 및 탭",
+        "newChat": "새 채팅",
+        "quickSearch": "빠른 검색",
+        "newTerminal": "새 터미널",
+        "closeTab": "탭 닫기",
+        "all": "모든 단축키",
+        "file": "단축키 파일"
+      },
+      "terminal": {
+        "appearanceGroup": "터미널 모양",
+        "typography": "터미널 글꼴 및 조판",
+        "cursorBlock": "블록",
+        "cursorBlink": "커서 깜박임",
+        "launchGroup": "스크롤 및 시작",
+        "scrollSpeed": "스크롤 속도",
+        "fastScrollSpeed": "빠른 스크롤 속도",
+        "tuiScrollSpeed": "전체 화면 앱 스크롤 속도",
+        "shellDescription": "새 터미널에 적용됩니다.",
+        "loginShell": "로그인 셸",
+        "shellNotFoundHint": ". 로그인 셸로 전환하거나 이 호스트의 실행 파일을 선택하세요.",
+        "scrollbackGroup": "스크롤백 및 키보드"
+      },
+      "voice": {
+        "inputGroup": "음성 입력",
+        "enabled": "받아쓰기 사용",
+        "enabledDescription": "말한 내용을 텍스트로 바꿔 현재 입력란에 넣습니다.",
+        "recordingMode": "녹음 방식",
+        "holdToTalk": "누르고 말하기",
+        "toggleRecording": "눌러서 전환",
+        "recognitionGroup": "음성 인식",
+        "speechModel": "음성 모델",
+        "localAudio": "오디오는 이 컴퓨터에만 남습니다.",
+        "cloudAudio": "오디오가 클라우드 제공업체로 전송됩니다.",
+        "chooseModel": "모델 선택",
+        "manageModels": "모델 관리",
+        "detectLanguage": "자동 감지",
+        "dictionary": "개인 사전",
+        "dictionaryDescription": "이름과 전문 용어를 더 잘 인식합니다.",
+        "editDictionary": "개인 사전 편집",
+        "insertionGroup": "텍스트 삽입",
+        "confirmTerminalInsert": "터미널에 삽입하기 전에 확인",
+        "terminalInsertTitle": "터미널에 삽입할까요?",
+        "terminalInsertConfirm": "삽입",
+        "testMicrophone": "마이크 테스트"
+      },
+      "connectors": {
+        "linearGuide": "Linear 사용법 및 에이전트 스킬",
+        "linearExamplesDescription": "예시를 열어 프롬프트를 복사하세요. 스킬 설치 후 Linear에 연결된 워크트리에서 사용하세요."
       }
     }
   },
@@ -3683,7 +3828,6 @@
         "225071c560": "실험적",
         "e338c507c1": "문제 해결을 위한 낮은 수준의 호환성 설정입니다.",
         "580a04cd81": "고급",
-        "8400cfe1c1": "익명의 사용 데이터 및 텔레메트리 제어.",
         "3618579df6": "개인정보 및 텔레메트리",
         "65ec7d1968": "터미널에서 실행되는 개발자 도구에 대한 macOS 개인 정보 보호 액세스입니다.",
         "d91ae31fbd": "macOS 권한",
@@ -3730,7 +3874,6 @@
         "b35e92364b": "컴퓨터 사용",
         "cd50cec5d7": "Karas를 통해 여러 코딩 에이전트를 조율합니다.",
         "58a868e8e4": "오케스트레이션",
-        "f70ac54d38": "AI 공급자 계정",
         "4121f7a0a2": "AI 에이전트를 관리하고, 기본값을 설정하고, 명령을 사용자 지정하세요.",
         "b49abbd2f7": "에이전트",
         "dev": "개발자 도구",
@@ -3749,7 +3892,6 @@
         "pluginsTitle": "플러그인",
         "pluginsDescription": "Karas 플러그인을 설치하고 관리합니다.",
         "automationsTitle": "트리거",
-        "automationsDescription": "에이전트 작업을 예약하고 사이드바에 트리거를 표시할지 선택합니다.",
         "artifactsTitle": "아티팩트",
         "artifactsDescription": "팀과 HTML 및 Markdown 파일을 공유하고 공개 링크를 관리하세요.",
         "shareSkillsTitle": "스킬",
@@ -7535,7 +7677,7 @@
           "31b8b01a45": "설정",
           "4a98f907ae": "다시 시도",
           "0a98169776": "Karas가 새 워크트리를 생성할 때 실행할 설정 명령을 추가합니다.",
-          "aef6c0a213": "Karas가 워크트리를 생성할 때마다 실행되도록 감지된 명령을 저장합니다.",
+          "runForRepo": "<repo>{{name}}</repo> 워크트리를 만들 때 실행",
           "0155fb9ed3": "지금은 이 저장소의 설정 스크립트를 확인할 수 없습니다.",
           "eefa756190": "수동으로 구성",
           "ca4efcbc25": "저장",
@@ -7545,7 +7687,6 @@
           "ignoresSharedSetup": "이 저장소는 공유 <yaml>karas.yaml</yaml> 설정 스크립트를 무시합니다. 로컬 명령을 추가하거나 설정에서 소스를 변경하세요.",
           "reviewSetupScript": "설정 스크립트 검토",
           "foundSetupScriptIn": "<file>{{source}}</file>에서 설정 스크립트를 찾았습니다.",
-          "7275f674cc": "감지된 설정",
           "detectedFromSource": "<file>{{source}}</file>에서 감지됨"
         },
         "SetupScriptReviewDialog": {
@@ -8712,12 +8853,10 @@
           "0c64dc2a64": "Gemini CLI (레거시)",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
           "589eba1eee": "재인증 필요",
-          "b4c9450319": "{{value0}}에 대한 관리되는 Codex 계정이 없습니다. Karas는 여기에 추가할 때까지 해당 환경의 시스템 기본 Codex 로그인을 사용합니다.",
           "93c47b333a": "로그인 필요",
           "f2a265f8c7": "시스템 기본값",
           "94d351af4a": "AI 계정",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}}에 대한 관리된 Claude 계정이 없습니다. Karas는 여기에 추가할 때까지 해당 환경의 시스템 기본 Claude 로그인을 사용합니다.",
           "fcc4093fc1": "{{value0}}의 Codex 로그인을 사용합니다.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 계정 업데이트에 실패했습니다.",
@@ -8732,7 +8871,6 @@
           "0c67a2a1aa": "이 컴퓨터에서는 WSL을 사용할 수 없습니다.",
           "2cd197025c": "{{value0}} 또는 WSL에서 공급자 계정을 검사하고 추가할지 선택합니다.",
           "fd62f37c24": "{{value0}}의 Codex 로그인이 만료되었습니다.",
-          "e4a28e8894": "새 세션을 시작하기 전에 {{value0}}에서 Codex에 다시 로그인하세요.",
           "75ca9b718e": "Codex는 활성 계정에 새로 로그인해야 한다고 보고했습니다. 새 Codex 세션을 시작하기 전에 다시 인증하세요.",
           "e05d0ff737": "{{value0}}의 Claude 로그인을 사용합니다.",
           "2f24f244a4": "MiniMax 쿠키가 필요합니다.",
@@ -8889,14 +9027,8 @@
           "noAgentsDetected": "감지된 에이전트가 없습니다. 에이전트가 설치되어 있다면 감지 시간이 초과되었을 수 있습니다.",
           "9f30095d49": "에이전트 권한"
         },
-        "AppIconSelector": {
-          "d5a112dc9b": "다음 아이콘",
-          "415fa76f64": "선택한 앱 아이콘",
-          "5f5142a62a": "이전 아이콘"
-        },
         "AppearancePane": {
           "b707773a0d": "활성화하면 창을 닫아도 Karas가 종료되지 않고 시스템 트레이에서 계속 실행됩니다. Linux에서 시스템 트레이 호스트를 확인할 수 없으면 대신 창을 최소화합니다.",
-          "0cd9b8228f": "Dock 및 창 전환기에 표시된 앱 아이콘을 선택합니다.",
           "61d842eca0": "사이드바에 Karas Mobile 바로가기를 표시합니다. 도구 상자에서는 계속 사용할 수 있습니다.",
           "dc29f3cc0d": "사이드바",
           "ef89200c1f": "터미널 창에 없을 때.",
@@ -8916,7 +9048,6 @@
             "tintOpacityRange": "0 ~ {{max}}"
           },
           "interfaceTitle": "인터페이스",
-          "windowSidebarSummary": "사이드바, 상태 표시줄 및 파일 탐색기",
           "gitIgnoredGlossary": ".gitignore와 일치하는 파일.",
           "statusBarDescription": "상태 표시줄에 표시할 항목을 선택합니다.",
           "showPinnedWorktreesInGroups": {
@@ -8925,7 +9056,6 @@
           },
           "7e958ee950": "Git이 무시한 파일 표시",
           "173edfb768": "UI 확대/축소",
-          "907888cd09": "앱 아이콘",
           "8e374ce9a3": "파일 탐색기",
           "3a5d06686d": "상태 표시줄",
           "7be0027489": "자동화 버튼 표시",
@@ -9583,21 +9713,17 @@
           "174f4a3c6d": "휴대폰에서 터미널과 에이전트를 제어하세요.",
           "682293cadf": "왼쪽 사이드바 상단에 Karas Mobile 버튼을 표시합니다.",
           "d4f2b65f30": "사이드바에 Karas Mobile 바로가기를 표시합니다.",
-          "installIntro": "Karas Mobile은",
-          "installOutro": "에서 설치한 뒤 아래에서 페어링하세요.",
           "androidApkLabel": "Android APK",
           "49089c92b3": "Karas Mobile 버튼 표시"
         },
         "NotificationsPane": {
           "2772d2f257": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다.",
-          "2a42dd8d6f": "알림음 볼륨",
           "4aa5085cd7": "사용자 지정:",
           "c258cb96dc": "알림 소리 선택",
           "2a2033c388": "데스크톱 알림이 전달될 때 Karas가 재생하는 알림음을 선택합니다.",
           "b6fc369244": "백그라운드 터미널에서 벨 문자가 출력됩니다.",
           "e4b5e909ff": "꺼져 있으면 사이드바 필터 메뉴의 숨기기 스위치로 숨긴 워크스페이스는 읽지 않음 점을 표시하지 않고 이 컴퓨터나 휴대폰으로 알림을 보내지 않습니다.",
           "55f901a59b": "코딩 에이전트가 작업을 마치고 유휴 상태가 됩니다.",
-          "deff6d30da": "백그라운드 이벤트에 대한 기본 시스템 알림입니다.",
           "0fadad17ce": "알림음을 재생할 수 없습니다.",
           "406feb0aa6": "테스트 알림이 전달되지 않았습니다.",
           "6fc3781729": "알림이 비활성화되었습니다.",
@@ -9609,17 +9735,11 @@
           "7f45542625": "테스트 알림이 요청되었습니다.",
           "98d70fb261": "사용자 지정 알림 소리를 재생할 수 없습니다.",
           "c83b05a055": "이 시스템에서는 알림이 지원되지 않습니다.",
-          "e1b1724793": "코딩 에이전트가 권한을 요청하거나 질문이 있을 때.",
-          "6bc7bd7b6e": "터미널 벨",
-          "0acae1066d": "에이전트 작업 완료",
           "3b77513cd0": "숨긴 워크스페이스 알림",
           "0b8141ed49": "사용자 지정 파일 변경",
-          "badd7ed4cf": "보고 있는 워크트리의 알림 숨기기",
-          "9c41a0d367": "알림 활성화",
           "f5b0498e1f": "테스트 알림 보내기",
           "b3c7207c8f": "알림음",
-          "38e3bbeb25": "사용자 지정 파일 선택",
-          "05f5c5ab50": "에이전트 입력 필요"
+          "38e3bbeb25": "사용자 지정 파일 선택"
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "로컬 런타임 키는 가능한 경우 Electron 암호화 저장소를 사용하여 ~/.karas에 저장됩니다.",
@@ -9722,7 +9842,9 @@
           "e3970bbbf5": "CI 환경 변수가 설정되었기 때문에 텔레메트리가 비활성화되었습니다. 설정을 해제하고 다시 시작하세요.",
           "fe904ac984": "익명의 사용 데이터 공유",
           "77410e0566": "개인 정보 보호 정책",
-          "8bfdd23a88": "다음에 무엇을 빌드할지 알아내도록 도와주세요. Karas는 사용하는 기능과 문제가 발생한 부분에 대한 개수를 익명으로 보냅니다."
+          "8bfdd23a88": "다음에 무엇을 빌드할지 알아내도록 도와주세요. Karas는 사용하는 기능과 문제가 발생한 부분에 대한 개수를 익명으로 보냅니다.",
+          "localOnlyTitle": "원격 분석 꺼짐",
+          "localOnlyDescription": "이 로컬 우선 빌드에서는 사용량 원격 분석, Karas Cloud 로그인, 충돌 및 피드백 원격 업로드가 영구적으로 꺼져 있습니다."
         },
         "QuickCommandsPane": {
           "8764c6e9e4": "{{value0}} 제거",
@@ -10089,15 +10211,12 @@
           "8b017f2506": "실험적",
           "499c1cd7f9": "문제 해결을 위한 낮은 수준의 호환성 설정입니다.",
           "1c87f8d024": "고급",
-          "c1b43dc4e2": "익명의 사용 데이터 및 텔레메트리 제어.",
           "9b83cc62c2": "터미널에서 실행되는 개발자 도구의 macOS 개인정보 보호 접근 권한입니다.",
           "65660d4548": "macOS 권한",
           "c6c01ac209": "휴대폰에서 터미널과 에이전트를 제어하세요.",
-          "c40dadaac8": "모바일",
           "c2ee313198": "SSH를 통해 기존 머신의 파일, 터미널, Git, 워크스페이스를 사용합니다.",
           "7686cb5c36": "이 브라우저를 저장된 Karas 서버에 연결하세요.",
           "8acf3f22e0": "Karas 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
-          "a737a4bb22": "일반 작업에 대한 키보드 단축키입니다.",
           "23bf7a1ad4": "단축키",
           "7210ac09c4": "에이전트 활동과 터미널 이벤트에 대한 네이티브 데스크톱 알림입니다.",
           "9907545fa3": "알림",
@@ -10120,7 +10239,6 @@
           "7118953f14": "에이전트가 컴퓨터의 모든 앱을 제어할 수 있도록 하세요.",
           "475980f53d": "Karas를 통해 여러 코딩 에이전트를 조율합니다.",
           "00c3a7950d": "오케스트레이션",
-          "21f09426ea": "선택 사항. Karas는 기존 공급자 로그인과 함께 작동합니다. Karas가 계정 간 전환을 돕도록 원하는 경우에만 계정을 추가하세요.",
           "ec1ba547f7": "AI 에이전트를 관리하고, 기본값을 설정하고, 명령을 사용자 지정하세요.",
           "8afa676615": "에이전트",
           "c7ad095d96": "설정 로드 중...",
@@ -10141,7 +10259,6 @@
           "4198aae333": "AI 공급자 계정",
           "3f3e11cb5d": "컴퓨터 사용",
           "084f34826d": "통계 및 사용량",
-          "742ca66ea6": "개인정보 및 텔레메트리",
           "c2bb9fc528": "플로팅 워크스페이스",
           "f1fddf7764": "입력 및 편집",
           "d60b7f0e58": "빠른 명령"
@@ -10152,7 +10269,7 @@
           "c766f8ac75": "글꼴 제안 전환",
           "74bcecd5ec": "지우기",
           "a4ff6143f8": "글꼴 선택 지우기",
-          "b661b034ec": "· 기본:",
+          "b661b034ec": "기본:",
           "ceefb9d7f1": "테마를 찾을 수 없습니다.",
           "builtin_themes": "기본 제공",
           "imported_themes": "가져옴",
@@ -10161,17 +10278,12 @@
           "delete_imported_theme": "{{value0}} 삭제"
         },
         "SettingsSidebar": {
-          "e0900f83e7": "SSH",
-          "5c9669ff9c": "프로젝트",
           "dbceaa8840": "설정 검색",
           "60f8a673a7": "앱으로 돌아가기",
-          "6503182299": "온보딩 체크리스트",
           "82db1b7de4": "온보딩 체크리스트, {{value0}}/{{value1}} 완료. 설정 가이드 보기.",
-          "df38d612b7": "아직 추가된 프로젝트가 없습니다.",
-          "progressComplete": "{{value0}}/{{value1}} 완료"
+          "df38d612b7": "아직 추가된 프로젝트가 없습니다."
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "상태",
           "8a1e78c14b": "단축키 상태 필터",
           "df8466f3fc": "단축키 검색 지우기",
           "f733c4b89f": "명령 또는 키 검색",
@@ -10193,7 +10305,6 @@
         },
         "ShortcutsPane": {
           "4b7ae34062": "파일을 직접 편집하세요.",
-          "38e86e206a": "단축키를 화면에서 바꾸거나",
           "f0b35b0b2e": "터미널 또는 TUI에 키보드 포커스가 있는 동안에는 비활성화됩니다.",
           "5c65d5db9d": "터미널 우선",
           "dfa8ff612f": "터미널이나 TUI에 키보드 포커스가 있는 동안에도 실행됩니다.",
@@ -10204,7 +10315,6 @@
           "cb02e00202": "터미널",
           "d8c988dab4": "~/.karas/keybindings.json",
           "shortcutUnavailable": "단축키를 더 이상 사용할 수 없습니다.",
-          "9a3a3ca03d": "키보드 단축키",
           "errors": {
             "disableFailed": "단축키를 비활성화하지 못했습니다.",
             "launchFailed": "해당 편집기를 실행할 수 없습니다.",
@@ -10262,7 +10372,6 @@
           "moreTargets": "외 {{count}}개"
         },
         "SshPane": {
-          "c0f1c80166": "구성된 SSH 대상이 없습니다.",
           "f495689b82": "가져오기 실패",
           "68c13b4589": "테스트 실패",
           "81d08bcddf": "연결 성공",
@@ -10366,7 +10475,6 @@
         "TerminalAppearanceSection": {
           "db632cb50e": "현재 활성화되지 않은 창에 불투명도가 적용됩니다.",
           "04cdf85dec": "터미널 커서의 불투명도입니다.",
-          "2de6b5a699": "선택한 커서 모양의 깜박이는 변형을 사용합니다.",
           "74736cc9b1": "커서 깜박임",
           "2e5aec3cf6": "밑줄",
           "52854a5608": "블록",
@@ -10386,7 +10494,6 @@
           "4e7d41a9f0": "활성화됨",
           "dimUnfocusedPanes": "포커스되지 않은 창을 흐리게 표시합니다.",
           "kitty_import": "Kitty에서 가져오기",
-          "4adb9364f4": "커서 모양",
           "4d8b35c479": "비활성 창 불투명도",
           "55c3f22e7c": "커서 불투명도",
           "e4cccb139e": "글꼴 합자",
@@ -10430,7 +10537,6 @@
           "81d86b2dd2": "새 창과 열린 창에 보관할 데스크톱 터미널 행입니다.",
           "c3810b2b42": "보관할 데스크톱 터미널 행입니다.",
           "267d020745": "스크롤백, 단어 경계 및 플랫폼별 터미널 동작.",
-          "5e5f06c82c": "고급",
           "6e6480a7df": "터미널의 프로그램(Zellij, tmux, Neovim, fzf, Grok, SSH)이 시스템 클립보드에 복사할 수 있게 합니다.",
           "69c64a479c": "Zellij, tmux, Neovim, fzf 및 Grok이 PTY(SSH 포함)를 통해 시스템 클립보드에 복사하도록 합니다.",
           "9129b7e805": "터미널 창 위에 마우스를 올리면 클릭하지 않고도 활성화됩니다.",
@@ -10453,16 +10559,10 @@
           "9c178cf8aa": "우클릭으로 붙여넣기",
           "af0c3b6e39": "마우스 오른쪽 버튼을 클릭하여 클립보드를 터미널에 붙여넣습니다. 컨텍스트 메뉴를 열려면 Ctrl+오른쪽 클릭을 사용하세요.",
           "scrollSpeed": {
-            "description": "일반 터미널 스크롤백, 보조 키 빠른 스크롤, 전체 화면 TUI 휠 속도를 조정합니다.",
-            "helper": "휠 입력이 스크롤백과 마우스 인식 터미널 앱에서 느껴지는 방식을 조정합니다.",
             "reset": "재설정",
-            "normal": "일반",
             "normalDescription": "스크롤백 휠 배율.",
-            "fast": "빠름",
             "fastDescription": "보조 키로 스크롤할 때 적용되는 추가 배율.",
-            "tui": "TUI",
-            "tuiDescription": "전체 화면 터미널 앱을 위한 개별 휠 보고.",
-            "f7b030e015": "스크롤 속도"
+            "tuiDescription": "전체 화면 터미널 앱을 위한 개별 휠 보고."
           },
           "8dbe0bc942": "셸 인수, 한 줄에 하나",
           "f58cb71f53": "--rcfile\n/path/to/rcfile",
@@ -10472,14 +10572,10 @@
           "578ec79449": "한 줄에 인수 하나를 입력하세요. 비워 두면 인수를 전달하지 않습니다.",
           "884a006065": "-l로 셸을 로그인 셸로 시작합니다.",
           "01c600daff": "셸 인수",
-          "e3ae5aed18": ". 시스템 셸로 전환하거나 이 호스트의 실행 파일을 선택하세요.",
           "59573d0b33": "PATH에 있는 셸 이름이나 실행 파일 경로를 입력하세요. Karas가 로그인 셸로 실행합니다.",
           "5e06e87730": "사용자 지정 셸 실행 파일",
           "c2bf02ce2f": "fish, nu 또는 /bin/zsh",
           "f51cc79784": "사용자 지정 셸",
-          "dd3f4c35da": "시스템 셸 ({{value0}})",
-          "fd05fb109c": "터미널 셸",
-          "69724e8f0c": "새 로컬 터미널 창에서 Karas가 열 셸을 선택합니다.",
           "c2ddb189e7": "rcfile",
           "73c211e979": "래퍼",
           "4faf688f78": "로그인",
@@ -10492,8 +10588,6 @@
           "0cbe5ad727": "fish",
           "81694f1584": "터미널",
           "a909136b3f": "셸",
-          "1c29734248": "새 터미널 창에 사용할 셸",
-          "9589abc009": "기본 셸",
           "5a5eac2f44": "셸을 찾을 수 없음: {{value0}}",
           "d54811df09": "TUI 클립보드 쓰기 허용(OSC 52)",
           "1be0263c55": "PowerShell 버전",
@@ -10626,9 +10720,7 @@
           "6fa734ed95": "{{value0}} 삭제",
           "openAiKeyName": "OpenAI 전사 키",
           "dictationModeAuto": "자동",
-          "speechGpuLabel": "GPU 사용",
-          "c5ea32143e": "음성 모델",
-          "ba4a900d1d": "받아쓰기 모드"
+          "speechGpuLabel": "GPU 사용"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "{{value0}} 제거",
@@ -11036,7 +11128,6 @@
             "b8dc238d07": "리소스 관리자",
             "20b33a61c8": "원격 호스트",
             "40c10c4deb": "Codex 사용량",
-            "19aa904233": "앱 아이콘",
             "c29089716e": "Kimi 사용량",
             "96e32c1118": "MiniMax 사용량",
             "e8d2710689": "Muse 사용량",
@@ -11848,7 +11939,6 @@
             "4ada6bfde9": "필터링",
             "fa60d8e4ab": "억제",
             "a4c3b29a3c": "집중된",
-            "7247b97a31": "Karas에서 활성 워크트리를 보고 있을 때는 알림을 보내지 않습니다.",
             "a2ab73b325": "주목",
             "ae0487f8fd": "벨",
             "c638ae989d": "터미널",
@@ -11872,14 +11962,9 @@
             "b8bf5471d1": "권한",
             "5b9dafd570": "질문",
             "009548060d": "입력",
-            "32f70cca40": "에이전트 입력 필요",
             "55ecae5b7e": "테스트 알림 보내기",
-            "25f58f061f": "알림 활성화",
             "fe11c91724": "알림 볼륨",
-            "8517a2dd51": "알림음",
-            "209323590a": "터미널 벨",
-            "db32fed5aa": "에이전트 작업 완료",
-            "8eeee85a4f": "보고 있는 워크트리의 알림 숨기기"
+            "8517a2dd51": "알림음"
           }
         },
         "orchestration": {
@@ -12338,10 +12423,6 @@
               "keyword_custom": "custom"
             },
             "ask_before_closing_running_terminals_description": "실행 중인 명령이나 에이전트가 있는 터미널을 닫기 전에 확인을 표시합니다.",
-            "scrollSpeed": {
-              "description": "일반 터미널 스크롤백, 보조 키 빠른 스크롤, 전체 화면 TUI 휠 속도를 조정합니다.",
-              "dd481aaad2": "스크롤 속도"
-            },
             "theme_target": {
               "keyword_target": "대상",
               "keyword_editing": "편집",
@@ -12354,13 +12435,7 @@
             "wheel": "휠",
             "trackpad": "트랙패드",
             "tui": "TUI",
-            "a0c44061ee": "확인",
-            "close_terminal": "닫다",
             "running": "실행 중",
-            "command": "명령",
-            "agent": "에이전트",
-            "process": "프로세스",
-            "prompt": "프롬프트",
             "stop": "중지",
             "minimumContrast": {
               "description": "텍스트 가독성을 높이거나 터미널 프로그램에서 선택한 색상을 유지합니다.",
@@ -12375,18 +12450,6 @@
               "colors": "색상",
               "26ffe2edb6": "색상 대비"
             },
-            "d31ed1ac1c": "rcfile",
-            "d9e29543a1": "래퍼",
-            "50ba80b6dd": "로그인",
-            "36ba1a1357": "인수",
-            "5304b12d5c": "인수",
-            "7c3ede6f12": "nushell",
-            "bf09070e31": "bash",
-            "d26257a80d": "zsh",
-            "454df22a5e": "fish",
-            "ddd5efe113": "셸",
-            "3de504994c": "새 로컬 대화형 터미널 창에 사용할 셸과 인수",
-            "1733ccd3e9": "터미널 셸",
             "kitty_import": "Kitty에서 가져오기",
             "kitty_import_description": "kitty.conf의 지원되는 설정을 한 번 가져옵니다.",
             "10344a316c": "단어 구분 기호",
@@ -12405,7 +12468,6 @@
             "cfdaed8dae": "수평 패딩",
             "6e795fc619": "비활성 창 불투명도",
             "bf8746544c": "세션 관리",
-            "1b00063795": "실행 중인 터미널을 닫기 전에 확인",
             "e4d3288a81": "라이트 테마",
             "3fdccf0277": "수직 패딩",
             "651c993c32": "글꼴 패밀리",
@@ -12503,18 +12565,14 @@
               "modelMemoryKeyword": "메모리",
               "fillerWordsDescription": "받아쓴 텍스트에서 “음”, “흠” 같은 소리를 지웁니다.",
               "fillerWordsKeyword": "군말",
-              "vocabularyTitle": "어휘",
               "vocabularyDescription": "받아쓰기가 원하는 대로 표기하는 이름과 코드 용어, 개인용 또는 저장소용.",
               "vocabularyKeyword": "사전",
-              "7f5a2416a6": "음성 모델",
               "9d83747eae": "받아쓰기 언어",
               "ffaa3efe7c": "OpenAI 전사",
               "c7a7eaa0da": "군말 제거",
-              "d0c230c061": "받아쓰기 모드",
               "silenceStopTitle": "무음 시 중지",
               "silenceStopDescription": "말을 멈춘 뒤 받아쓰기가 얼마나 더 들을지 정합니다.",
               "silenceStopKeyword": "무음",
-              "dictationTitle": "받아쓰기",
               "shortcutTitle": "단축키",
               "shortcutDescription": "받아쓰기를 시작하는 키입니다.",
               "shortcutKeyword": "키보드",
@@ -13136,7 +13194,6 @@
           "title": "Linear",
           "description": "Karas에서 Linear 이슈를 탐색하고 연결된 워크스페이스를 시작하며 /karas-linear로 에이전트가 이슈를 업데이트할 수 있습니다.",
           "howToUse": "프롬프트 예시",
-          "howToUseDescription": "카드를 클릭해 프롬프트를 복사하세요. 스킬을 설치한 후 Linear에 연결된 워크트리에서 사용하세요.",
           "manageConnectionHint": "연결된 Linear 워크스페이스와 API 키는 다음에서 확인할 수 있습니다.",
           "manageConnectionLink": "연동"
         },
@@ -13145,7 +13202,6 @@
         },
         "EditorFontFamilySetting": {
           "description": "파일 편집기와 diff 보기에서 사용되며, 설정한 경우 Markdown 코드에도 사용되는 글꼴입니다. 비워 두면 터미널 글꼴을 따릅니다.",
-          "placeholder": "터미널 글꼴과 동일",
           "458ec82128": "편집기 글꼴"
         },
         "GeneralRemoteServerUpdates": {
@@ -13595,24 +13651,12 @@
           "mdmManaged": "조직 정책에 따라 이 기기에서 로그인해야 합니다."
         },
         "automations": {
-          "title": "트리거",
-          "description": "에이전트 작업을 예약하고 사이드바에 트리거를 표시할지 선택합니다.",
           "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
-          "howItWorksTitle": "How Triggers work",
-          "howItWorksDescription": "에이전트 작업을 한 번만 예약하면 Karas가 각 실행을 생성하고 결과를 한곳에 모아 관리합니다.",
-          "defineStepTitle": "작업 설명",
-          "defineStepDescription": "프로젝트, 에이전트, 프롬프트 및 일정을 선택합니다.",
-          "runStepTitle": "Karas가 각 실행 시작",
-          "runStepDescription": "예약 시간이 되면 선택된 에이전트에게 새로운 워크스페이스가 할당됩니다.",
-          "reviewStepTitle": "결과 검토",
-          "reviewStepDescription": "최근 실행을 검토하고 필요할 때 언제든지 작업을 계속할 수 있습니다.",
-          "openAutomationsDescription": "일정을 생성하고 최근 실행을 확인합니다.",
           "keywordAutomations": "자동화",
           "keywordSchedule": "일정",
           "keywordAgent": "에이전트",
           "keywordRuns": "실행",
-          "d92f253d2d": "Show Triggers button",
-          "9cb6e73d53": "Open Triggers"
+          "d92f253d2d": "Show Triggers button"
         },
         "QuickCommandsList": {
           "noSearchMatches": "이 검색과 일치하는 명령이 없습니다."
@@ -14333,7 +14377,6 @@
           "updateAll": "모두 업데이트",
           "manageShare": "관리",
           "share": "공유",
-          "serversCaption": "서버",
           "updatesCount_one": "업데이트 {{count}}개 사용 가능",
           "updatesCount_other": "업데이트 {{count}}개 사용 가능",
           "addServer": "서버 추가",
@@ -14373,7 +14416,6 @@
           "useThisComputer": "이 컴퓨터 사용",
           "notShared": "공유되지 않음",
           "add": "추가",
-          "noServers": "서버 없음",
           "makeLocalDefault": "새 프로젝트를 이 컴퓨터에서 열기",
           "updateArrow": "→ {{version}}",
           "sharedLinks_other": "공유됨 · 링크 {{count}}개",
@@ -20961,14 +21003,14 @@
         "agentsOpenIn": "에이전트 열기 위치",
         "terminalUi": "터미널 UI",
         "noAgentsForChat": "<em>PATH에서 에이전트를 찾을 수 없습니다.</em> 채팅 UI는 {{agents}}와(과) 함께 작동합니다. 하나를 설치하거나, 계속 진행한 뒤 나중에 에이전트를 추가하세요.",
-        "noChatAgentsDetected": "<em>채팅 UI에서 작동하는 에이전트가 없습니다.</em> 모두 터미널에서 열리므로 터미널이 더 적합합니다.",
+        "noChatAgentsDetected": "<em>채팅 및 에이전트에서 작동하는 에이전트가 없습니다.</em> 모두 터미널에서 열리므로 터미널이 더 적합합니다.",
         "opensInTerminalFit": "<em>{{agent}}은(는) 터미널에서 열리므로</em> 터미널이 더 적합합니다.",
         "useTerminalInstead": "대신 터미널 사용",
         "terminalTipHow": "터미널에서 에이전트를 시작하는 방법 보기",
-        "terminalTip": "<em>설정 → 채팅 UI</em>에서 언제든지 되돌릴 수 있습니다. <em>+</em> 메뉴에서 어떤 에이전트든 터미널로 시작할 수도 있습니다.",
+        "terminalTip": "<em>설정 → 채팅 및 에이전트</em>에서 언제든지 되돌릴 수 있습니다. <em>+</em> 메뉴에서 어떤 에이전트든 터미널로 시작할 수도 있습니다.",
         "terminalTipWeb": "<em>설정 → 온보딩 체크리스트</em>에서 언제든지 되돌릴 수 있습니다. <em>+</em> 메뉴에서 어떤 에이전트든 터미널로 시작할 수도 있습니다.",
         "terminalTipCaption": "탭 표시줄에서 <em>+</em>를 클릭한 뒤 <em>(CLI)</em>로 표시된 에이전트를 선택하세요. 채팅 에이전트의 CLI가 설치되어 있으면 해당 행에 마우스를 올리고 터미널 아이콘을 클릭해 CLI를 사용하세요.",
-        "chatTip": "채팅도 사용하고 싶으신가요? <em>설정 → 채팅 UI</em>에서 언제든지 켤 수 있습니다.",
+        "chatTip": "채팅도 사용하고 싶으신가요? <em>설정 → 채팅 및 에이전트</em>에서 언제든지 켤 수 있습니다.",
         "turnOnChat": "지금 켜기",
         "opensInTerminal": "터미널에서 열림",
         "notInstalled": "설치되지 않음"
@@ -20988,7 +21030,7 @@
           "label": "터미널",
           "description": "각 에이전트의 CLI를 제공되는 그대로 사용합니다. 모든 CLI 에이전트와 함께 작동합니다."
         },
-        "switchNote": "영구적인 선택이 아닙니다. <em>설정 → 채팅 UI</em>에서 언제든지 바꿀 수 있습니다.",
+        "switchNote": "영구적인 선택이 아닙니다. <em>설정 → 채팅 및 에이전트</em>에서 언제든지 바꿀 수 있습니다.",
         "preview": {
           "userMessage": "fetchUser에 재시도 추가",
           "agentMessage": "실패한 요청은 이제 최대 3번 다시 시도합니다.",
@@ -22600,8 +22642,8 @@
       },
       "cardKindHidden": {
         "description": "다음에서 언제든 변경할 수 있습니다:",
-        "settingsLink": "설정 > 채팅 UI > 턴 활동",
-        "failed": "저장하지 못했습니다. 설정 > 채팅 UI > 턴 활동에서 끌 수 있습니다."
+        "settingsLink": "설정 > 채팅 및 에이전트 > 턴 활동",
+        "failed": "저장하지 못했습니다. 설정 > 채팅 및 에이전트 > 턴 활동에서 끌 수 있습니다."
       },
       "ciResultLine": {
         "failingLead": "CI 실패:",
@@ -23654,17 +23696,12 @@
         }
       },
       "nativeChat": {
-        "followUpBehaviorTitle": "후속 메시지를 대기열에 추가",
-        "scrollToLatestOnSendTitle": "보낼 때 최신 메시지로 스크롤",
         "scrollToLatestOnSendCopy": "위로 스크롤한 상태에서 보내면 최신 메시지로 이동하고 답장을 따라갑니다. 끄면 현재 위치가 유지됩니다.",
         "scrollToLatestOnSendSearchPosition": "위치",
         "markNewMessagesTitle": "채팅으로 돌아올 때 새 메시지 표시",
         "markNewMessagesCopy": "채팅으로 돌아오면 자리를 비운 동안 도착한 내용 위에 '새 메시지' 선을 표시합니다. 최신 메시지를 보고 있었다면 그 위치로 스크롤합니다.",
         "markNewMessagesSearchUnread": "읽지 않음",
         "followUpBehaviorCopy": "에이전트가 작업하는 동안 보낸 메시지는 진행 중인 턴에 들어가지 않고 턴이 끝날 때까지 카드로 대기합니다. Cmd/Ctrl+Enter를 누르면 메시지 하나에 대해 반대로 동작하며, 입력한 내용이 없으면 첫 대기 카드를 진행 중인 턴으로 보냅니다. 이미지가 포함된 메시지도 카드로 대기합니다.",
-        "inlineVisualsTitle": "인라인 시각 자료",
-        "inlineVisualsCopy": "에이전트가 답변 안에 차트, 다이어그램, 목업을 표시하도록 합니다. 새로 시작한 채팅에 적용됩니다.",
-        "inlineVisualsToggleLabel": "인라인 시각 자료 전환",
         "behaviorTitle": "동작",
         "resumeSearchUpdate": "업데이트",
         "resumeSearchRelaunch": "다시 시작",
@@ -23737,8 +23774,6 @@
       "voice": {
         "dictationLanguage": {
           "unsupported": "{{model}}은(는) {{language}}을(를) 지원하지 않아 언어를 자동으로 감지합니다.",
-          "auto": "자동 감지",
-          "rated": "말하는 언어입니다. 품질은 이 언어 기준으로 평가합니다.",
           "alwaysUses": "말하는 언어입니다. {{model}}은(는) 항상 {{language}}를 사용합니다.",
           "detectsItself": "말하는 언어입니다. {{model}}은(는) 언어를 스스로 감지합니다."
         },
@@ -23746,8 +23781,7 @@
           "cloud": "클라우드 모델은 공급자 서버에서 실행되므로 여기에는 아무것도 로드되지 않습니다."
         },
         "fillerWords": {
-          "0134406785": "군말 제거",
-          "short": "“음”, “어”를 지웁니다."
+          "0134406785": "군말 제거"
         },
         "openAiCompatible": {
           "updateFailed": "공급자를 업데이트할 수 없습니다",
@@ -23768,17 +23802,9 @@
           "setUp": "설정"
         },
         "input": {
-          "title": "입력",
           "shortcut": "단축키",
           "changeShortcut": "변경",
-          "description": "직접 고르지 않으면 시스템 설정을 따릅니다.",
           "missing": "{{microphone}}이(가) 연결되어 있지 않습니다. 다시 연결될 때까지 시스템 기본값을 사용합니다."
-        },
-        "language": {
-          "title": "언어"
-        },
-        "advanced": {
-          "title": "고급"
         },
         "setup": {
           "savedMicrophone": "선택한 마이크"
@@ -23822,7 +23848,6 @@
           }
         },
         "vocabulary": {
-          "title": "어휘",
           "description": "원하는 대로 표기할 이름과 코드 용어입니다. 모델이 계속 잘못 들으면 잘못 들리는 말도 추가하세요.",
           "repoScope": "{{repo}}에서 받아쓸 때만 사용합니다.",
           "personalScope": "모든 저장소에서 사용합니다.",
@@ -23866,23 +23891,10 @@
           "label": "무음 후 멈춤",
           "short": "말을 멈추면 받아쓰기를 끝냅니다."
         },
-        "pageDescription": "어느 창에서든 입력 대신 말하세요.",
         "dictation": {
-          "label": "받아쓰기",
-          "ready": "어느 창에서든 {{shortcut}}을 누르세요.",
-          "off": "켜면 어느 창에서든 {{shortcut}}으로 받아쓸 수 있습니다.",
           "noModel": "아래에서 음성 모델을 다운로드해 시작하세요. 이 컴퓨터에서 실행되므로 오디오가 밖으로 나가지 않습니다.",
           "downloading": "{{model}} 다운로드가 끝나면 작동합니다.",
           "needsUpdate": "계속 받아쓰려면 아래에서 {{model}}을(를) 업데이트하세요."
-        },
-        "mode": {
-          "label": "모드",
-          "auto": "{{shortcut}}을 탭해 시작하고 멈추거나, 말하는 동안 누르고 있으세요.",
-          "hold": "{{shortcut}}을 누르고 있는 동안 말하세요.",
-          "toggle": "{{shortcut}}을 눌러 시작하고, 다시 눌러 멈추세요."
-        },
-        "words": {
-          "title": "단어"
         },
         "gpu": {
           "description": "받아쓰기 중 컴퓨터가 멈추면 끄세요."
@@ -23925,7 +23937,6 @@
           "correctionWordDescription": "방금 한 말을 취소할 때 말합니다: “4시에, {{word}}, 5시에”.",
           "correctionWordOff": "없음"
         },
-        "localOnlyNotice": "어느 창에서든 입력 대신 말하세요. 이 설정은 이 컴퓨터에만 적용되며, {{host}}은(는) 자체 설정을 유지합니다.",
         "keepLoaded": {
           "label": "모델 로드 유지",
           "description": "로드되어 있는 동안 받아쓰기가 바로 시작됩니다.",
@@ -24268,7 +24279,6 @@
           "updateFailed": "{{host}}의 알림을 업데이트하지 못했습니다.",
           "unsupported": "여기서 {{host}}의 알림을 변경하려면 해당 호스트의 Karas를 업데이트하세요.",
           "enabledDescription": "{{host}}이(가) 에이전트와 터미널에 대해 보내는 알림입니다. 휴대폰 푸시도 포함됩니다.",
-          "sectionDescription": "{{host}}이(가) 에이전트와 터미널에 대해 보내는 알림입니다.",
           "loadFailed": "{{host}}의 알림을 불러오지 못했습니다.",
           "retry": "다시 시도"
         }
@@ -25972,13 +25982,13 @@
       "offTerminal": "터미널이 더 편하신가요? 터미널은 앞으로도 완전히 지원됩니다. 채팅을 선택하기 전까지 에이전트는 계속 터미널에서 열립니다.",
       "onIntro": "채팅 UI가 실험적 기능에서 벗어나 이제 Karas의 정식 기능이 되었습니다. 에이전트는 계속 채팅으로 열리며 서식 있는 메시지, 시각 자료, 이미지를 지원합니다.",
       "onTerminal": "터미널도 계속 완전히 지원됩니다. 언제든지 에이전트를 다시 터미널로 바꿀 수 있습니다.",
-      "changeInSettings": "언제든 <link>설정 → 채팅 UI</link>에서 변경할 수 있습니다.",
+      "changeInSettings": "언제든 <link>설정 → 채팅 및 에이전트</link>에서 변경할 수 있습니다.",
       "stayInTerminal": "터미널 계속 사용",
       "switchToTerminal": "터미널로 전환",
       "cta": "채팅 UI 사용",
-      "saveFailed": "채팅 UI를 켤 수 없습니다. 설정 → 채팅 UI에서 켜세요.",
-      "terminalSaveFailed": "터미널로 전환할 수 없습니다. 설정 → 채팅 UI에서 채팅 UI를 끄세요.",
-      "switched": "이제 새 에이전트의 기본값이 채팅 UI입니다. 언제든 설정 → 채팅 UI에서 되돌릴 수 있습니다.",
+      "saveFailed": "채팅 UI를 켤 수 없습니다. 설정 → 채팅 및 에이전트에서 켜세요.",
+      "terminalSaveFailed": "터미널로 전환할 수 없습니다. 설정 → 채팅 및 에이전트에서 채팅 UI를 끄세요.",
+      "switched": "이제 새 에이전트의 기본값이 채팅 UI입니다. 언제든 설정 → 채팅 및 에이전트에서 되돌릴 수 있습니다.",
       "demoTabTitle": "로그인 설명",
       "demoPrompt": "로그인이 어떻게 동작하는지 정리해 줘",
       "demoReply": "로그인은 {{file}}에서 시작합니다. 브라우저가 /login으로 보내면 서버가 비밀번호를 확인하고 세션을 만든 뒤 앱으로 리디렉션합니다. 흐름은 다음과 같습니다:",

@@ -147,14 +147,13 @@ export function SessionSearchTipDialog({
         </div>
       </DialogHeader>
 
-      <DialogFooter className="mt-8 flex sm:justify-stretch">
+      <DialogFooter className="mt-8 sm:flex-wrap">
         <FeatureTipActions
           currentTip={tip}
           primaryBusy={primaryBusy}
           onPrimaryAction={onPrimaryAction}
           onSkip={() => onOpenChange(false)}
           showSkip={false}
-          fullWidth
           primaryButtonRef={primaryButtonRef}
           label={copy.cta}
         />

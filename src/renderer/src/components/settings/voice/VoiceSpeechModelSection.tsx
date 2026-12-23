@@ -8,7 +8,10 @@ import type {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import { SETTINGS_GROUP_BLEED_CLASS, SettingsGroup } from '../section-layout/SettingsGroup'
+import {
+  SETTINGS_GROUP_BLEED_CLASS,
+  SettingsGroupSubsection
+} from '../section-layout/SettingsGroup'
 import {
   speechModelTab,
   voiceSpeechModelRows,
@@ -19,8 +22,7 @@ import {
   SPEECH_MODEL_WIDE_ONLY,
   VoiceSpeechModelRow
 } from './VoiceSpeechModelRow'
-import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
-import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
+import { VOICE_SETTING_ANCHORS } from './voice-setting-anchors'
 import { cancelSpeechModelDownload, startSpeechModelDownload } from './speech-model-download'
 
 type VoiceSpeechModelSectionProps = {
@@ -89,9 +91,9 @@ export function VoiceSpeechModelSection({
       .finally(() => setDeletePending(modelId, false))
   }
 
-  const title = t('auto.components.settings.VoicePane.c5ea32143e', 'Speech model')
+  const title = t('settings.pages.voice.manageModels', 'Manage models')
   return (
-    <SettingsGroup
+    <SettingsGroupSubsection
       id={VOICE_SETTING_ANCHORS.speechModel}
       title={title}
       action={
@@ -147,11 +149,6 @@ export function VoiceSpeechModelSection({
         </div>
       </div>
       {tab === 'cloud' ? cloudSettings : null}
-      <VoiceDictationLanguageSetting
-        voiceSettings={voiceSettings}
-        selectedModel={selectedModel}
-        onUpdateVoiceSettings={onUpdateVoiceSettings}
-      />
-    </SettingsGroup>
+    </SettingsGroupSubsection>
   )
 }

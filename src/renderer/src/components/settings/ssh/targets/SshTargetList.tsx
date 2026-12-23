@@ -43,7 +43,7 @@ function groupTitle(group: SshTargetGroup, t: Translate = translate): React.JSX.
 }
 
 // Virtualize generated configs with over 10k hosts; rendering every card consumed gigabytes of DOM.
-const SSH_TARGET_ROW_ESTIMATE_PX = 52
+const SSH_TARGET_ROW_ESTIMATE_PX = 62
 
 const NOT_LIST_CONTEXT = '[role="dialog"], [role="alertdialog"], [role="menu"], pre, textarea'
 
@@ -103,12 +103,8 @@ export function SshTargetList({
         const ids = group.targets.map((target) => target.id)
         const checkState = sshTargetGroupCheckState(selection.selected, ids)
         return (
-          <section
-            key={group.id}
-            data-ssh-target-group={group.id}
-            className="overflow-hidden rounded-lg border border-border/60"
-          >
-            <div className="flex items-center gap-3 border-b border-border/60 bg-muted/30 px-3 py-2 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset">
+          <section key={group.id} data-ssh-target-group={group.id} className="overflow-hidden">
+            <div className="flex items-center gap-3 border-b border-border px-1 py-2 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset">
               <Checkbox
                 checked={checkState}
                 aria-label={
@@ -148,7 +144,7 @@ export function SshTargetList({
                 <div
                   key={target.id}
                   data-first-row={target === group.targets[0] ? 'true' : undefined}
-                  className="border-t border-border/40 data-[first-row=true]:border-t-0"
+                  className="border-t border-border data-[first-row=true]:border-t-0"
                 >
                   <SshTargetCard
                     target={target}

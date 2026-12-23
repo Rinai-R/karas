@@ -106,7 +106,7 @@ export function MacNotificationPermissionCard({
   const t = useTranslate()
   if (state === 'checking') {
     return (
-      <section className="rounded-lg border border-border px-4 py-3.5 text-[13px] text-muted-foreground">
+      <section className="rounded-xl border border-border bg-(--settings-card,var(--card)) px-5 py-3.5 text-[13px] text-muted-foreground">
         {t(
           'auto.components.onboarding.NotificationStep.56b836215c',
           'Checking notification permission…'
@@ -117,16 +117,16 @@ export function MacNotificationPermissionCard({
 
   if (state === 'enabled') {
     return (
-      <section className="flex items-start gap-3 rounded-lg border border-border px-4 py-3.5">
+      <section className="flex items-start gap-3 rounded-xl border border-border bg-(--settings-card,var(--card)) px-5 py-3.5">
         <Check className="mt-0.5 size-4 shrink-0 text-foreground" />
         <div className="min-w-0 space-y-0.5">
-          <div className="text-sm font-medium text-foreground">
+          <div className="text-sm text-foreground">
             {t(
               'auto.components.onboarding.NotificationStep.fd84d3e9b8',
               'Notifications are enabled'
             )}
           </div>
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
+          <p className="text-settings-detail text-muted-foreground">
             {t(
               'auto.components.onboarding.NotificationStep.4f7bce5644',
               'macOS will alert you when agents finish or terminals need attention.'
@@ -139,18 +139,18 @@ export function MacNotificationPermissionCard({
 
   if (state === 'awaiting-permission') {
     return (
-      <section className="rounded-lg border border-border px-4 py-3.5">
+      <section className="rounded-xl border border-border bg-(--settings-card,var(--card)) px-5 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
             <BellRing className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 space-y-0.5">
-              <div className="text-sm font-medium text-foreground">
+              <div className="text-sm text-foreground">
                 {t(
                   'auto.components.onboarding.NotificationStep.95d99b52fa',
                   'Allow notifications for Karas'
                 )}
               </div>
-              <p className="max-w-[58ch] text-[13px] leading-relaxed text-muted-foreground">
+              <p className="max-w-[58ch] text-settings-detail text-muted-foreground">
                 {t(
                   'auto.components.onboarding.mac.notification.permission.card.f696515944',
                   'Click Allow in the macOS dialog.'
@@ -160,9 +160,9 @@ export function MacNotificationPermissionCard({
           </div>
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             size="sm"
-            className="gap-2"
+            className="ml-auto"
             onClick={() => void window.api.notifications.openSystemSettings()}
           >
             <Settings className="size-3.5" />
@@ -175,18 +175,21 @@ export function MacNotificationPermissionCard({
 
   if (state === 'blocked') {
     return (
-      <section role="alert" className="rounded-lg border border-status-warning-border px-4 py-3.5">
+      <section
+        role="alert"
+        className="rounded-xl border border-status-warning-border bg-(--settings-card,var(--card)) px-5 py-3.5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex min-w-0 items-start gap-3">
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-status-warning" />
             <div className="min-w-0 space-y-0.5">
-              <div className="text-sm font-medium text-foreground">
+              <div className="text-sm text-foreground">
                 {t(
                   'auto.components.onboarding.NotificationStep.90b5d2e363',
                   'macOS is not delivering Karas notifications'
                 )}
               </div>
-              <p className="max-w-[58ch] text-[13px] leading-relaxed text-muted-foreground">
+              <p className="max-w-[58ch] text-settings-detail text-muted-foreground">
                 {t(
                   'auto.components.onboarding.mac.notification.permission.card.721d2bedb6',
                   'Turn on Allow notifications for Karas in System Settings.'
@@ -197,7 +200,7 @@ export function MacNotificationPermissionCard({
           <Button
             type="button"
             size="sm"
-            className="gap-2"
+            className="ml-auto"
             onClick={() => void window.api.notifications.openSystemSettings()}
           >
             <Settings className="size-3.5" />

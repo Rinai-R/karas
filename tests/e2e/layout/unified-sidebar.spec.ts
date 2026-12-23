@@ -406,8 +406,10 @@ test('Bot and tool pages keep a single sidebar and glass surface', async ({
   await page.keyboard.press('Escape')
   await expect(frame).toHaveAttribute('data-app-view', 'terminal')
   await sidebar.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByText('Appearance', { exact: true }).first().click()
-  await expect(page.getByRole('switch', { name: 'Triggers', exact: true })).toBeAttached()
+  await page.getByRole('button', { name: 'Bots & Triggers', exact: true }).click()
+  await expect(
+    page.getByRole('switch', { name: 'Show Triggers button', exact: true })
+  ).toBeAttached()
   await expect(page.getByRole('switch', { name: activity })).toHaveCount(0)
   await checkGlass('settings')
   await page.getByText('Back to app', { exact: true }).click()

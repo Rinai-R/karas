@@ -139,7 +139,6 @@ export type SettingsNavSection = {
   icon: SettingsNavIcon
   searchKeywords?: string[]
   searchEntries: SettingsSearchEntry[]
-  group: string
   project?: boolean
   badge?: string
   installStatus?: SettingsNavInstallStatus

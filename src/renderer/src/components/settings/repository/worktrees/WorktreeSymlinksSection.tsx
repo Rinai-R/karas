@@ -158,9 +158,7 @@ export function WorktreeSymlinksSection({
                       <Plus className="size-3.5 text-muted-foreground" />
                       <span className="text-xs">
                         {t('auto.components.settings.WorktreeSymlinksSection.b2429aeb31', 'Add')}{' '}
-                        <code className="rounded bg-muted px-1 py-0.5 text-[11px]">
-                          {queryTrimmed}
-                        </code>
+                        <code className="rounded bg-muted px-1 py-0.5 text-xs">{queryTrimmed}</code>
                       </span>
                     </CommandItem>
                   ) : null}

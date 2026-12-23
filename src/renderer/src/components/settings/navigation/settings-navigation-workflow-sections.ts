@@ -1,8 +1,6 @@
 import { getArtifactsSettingsSearchEntries } from '@/components/settings/artifacts/artifacts-settings-search'
-import { getAutomationsSettingsSearchEntries } from '@/components/settings/automations/automations-settings-search'
 import { getBrowserPaneCombinedSearchEntries } from '@/components/settings/browser/browser-pane-search'
 import { getCommitMessageAiPaneSearchEntries } from '@/components/settings/source-control/commit-message-ai-search'
-import { getFloatingWorkspaceSearchEntries } from '@/components/settings/floating-workspaces/floating-workspace-search'
 import { getGitProviderApiBudgetSearchEntries } from '@/components/settings/source-control/git-provider-api-budget-search'
 import { getGitPaneSearchEntries } from '@/components/settings/source-control/git-search'
 import { getMobileEmulatorSearchEntries } from '@/components/settings/mobile/emulator/mobile-emulator-search'
@@ -13,13 +11,11 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import {
   BookOpen,
-  CalendarClock,
   Files,
   History,
   GitBranch,
   Globe,
   Link,
-  PanelsTopLeft,
   Play,
   SquareTerminal,
   TabletSmartphone
@@ -27,23 +23,12 @@ import {
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 
 export function buildWorkflowSettingsSections(
-  { isWebClient, botsEnabled, floatingWorkspaceInSettings }: SettingsNavigationBuildOptions,
+  { isWebClient, botsEnabled }: SettingsNavigationBuildOptions,
   terminalPaneSearchEntries: SettingsNavSection['searchEntries'],
   t: Translate = translate
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
   return [
-    {
-      id: 'automations',
-      title: t('auto.hooks.useSettingsNavigationMetadata.automationsTitle', 'Triggers'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.automationsDescription',
-        'Schedule agent work and choose whether Triggers appears in the sidebar.'
-      ),
-      icon: CalendarClock,
-      searchEntries: getAutomationsSettingsSearchEntries(),
-      group: 'bots'
-    },
     {
       id: 'artifacts',
       title: t('auto.hooks.useSettingsNavigationMetadata.artifactsTitle', 'Artifacts'),
@@ -53,7 +38,6 @@ export function buildWorkflowSettingsSections(
       ),
       icon: Files,
       searchEntries: getArtifactsSettingsSearchEntries(),
-      group: 'advanced',
       badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
     },
     {
@@ -66,7 +50,6 @@ export function buildWorkflowSettingsSections(
       // Match the skills sidebar/page icon in its settings entry.
       icon: BookOpen,
       searchEntries: getShareSkillsSettingsSearchEntries(),
-      group: 'capabilities',
       badge: t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
     },
     // Bots run on this computer, so their links are managed here, beside skill links.
@@ -86,8 +69,7 @@ export function buildWorkflowSettingsSections(
                   t('settings.sharedLinks.keywordShare', 'share')
                 ]
               }
-            ],
-            group: 'bots' as const
+            ]
           }
         ]
       : []),
@@ -107,8 +89,7 @@ export function buildWorkflowSettingsSections(
             'Turn on session search for this computer and paired servers, or clear search data.'
           )
         }
-      ],
-      group: 'conversation'
+      ]
     },
     {
       id: 'git',
@@ -123,8 +104,7 @@ export function buildWorkflowSettingsSections(
         ...getGitPaneSearchEntries(),
         ...getCommitMessageAiPaneSearchEntries(),
         ...getGitProviderApiBudgetSearchEntries()
-      ],
-      group: 'advanced'
+      ]
     },
     {
       id: 'terminal',
@@ -134,8 +114,7 @@ export function buildWorkflowSettingsSections(
         'Shells, renderer, sessions, and terminal behavior.'
       ),
       icon: SquareTerminal,
-      searchEntries: terminalPaneSearchEntries,
-      group: 'conversation'
+      searchEntries: terminalPaneSearchEntries
     },
     {
       id: 'quick-commands',
@@ -145,8 +124,7 @@ export function buildWorkflowSettingsSections(
         'Saved terminal commands, scoped globally or per project.'
       ),
       icon: Play,
-      searchEntries: getQuickCommandsPaneSearchEntries(),
-      group: 'conversation'
+      searchEntries: getQuickCommandsPaneSearchEntries()
     },
     ...(showDesktopOnlySettings
       ? [
@@ -158,8 +136,7 @@ export function buildWorkflowSettingsSections(
               'Home page, link routing, and session cookies.'
             ),
             icon: Globe,
-            searchEntries: getBrowserPaneCombinedSearchEntries(),
-            group: 'advanced'
+            searchEntries: getBrowserPaneCombinedSearchEntries()
           }
         ]
       : []),
@@ -173,26 +150,7 @@ export function buildWorkflowSettingsSections(
               'Configure mobile emulator support for Karas and coding agents.'
             ),
             icon: TabletSmartphone,
-            searchEntries: getMobileEmulatorSearchEntries(),
-            group: 'advanced'
-          }
-        ]
-      : []),
-    ...(floatingWorkspaceInSettings
-      ? [
-          {
-            id: 'floating-workspace',
-            title: t('auto.hooks.useSettingsNavigationMetadata.65b19f5bde', 'Floating Workspace'),
-            // Web settings never carry the cohort, so this section only exists on desktop.
-            description: t(
-              'auto.hooks.useSettingsNavigationMetadata.2d0659f6f0',
-              'Global terminal, browser, and markdown tabs.'
-            ),
-            icon: PanelsTopLeft,
-            searchEntries: getFloatingWorkspaceSearchEntries({
-              includeBrowser: showDesktopOnlySettings
-            }),
-            group: 'advanced' as const
+            searchEntries: getMobileEmulatorSearchEntries()
           }
         ]
       : [])

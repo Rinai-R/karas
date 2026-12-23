@@ -104,51 +104,42 @@ export function OrchestrationPane({
       )}
       keywords={searchEntries[0].keywords}
       forceVisible
-      className="space-y-10"
+      className="space-y-7"
     >
       <SettingsGroup>
-        <div className="py-4">
-          <AgentSkillSetupPanel
-            variant="inline"
-            title={t(
-              'auto.components.settings.OrchestrationPane.07641b9768',
-              'Orchestration skill'
-            )}
-            description={t(
-              'auto.components.settings.OrchestrationPane.9bedd2a6e5',
-              'Enables agents to hand off context and coordinate work through Karas.'
-            )}
-            skillNames={[ORCHESTRATION_SKILL_NAME]}
-            installed={orchestrationSkillDetected}
-            loading={orchestrationSkillLoading}
-            error={activeSkillRuntime.installDisabledReason ?? orchestrationSkillError}
-            installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
-            icon={<Workflow className="size-5" />}
-            onBeforeInstall={() => {
-              useAppStore.getState().recordFeatureInteraction('agent-orchestration-setup')
-            }}
-            // COMPAT(wsl-bridge): removed when WSL runs as an karasd host.
-            actionHint={
-              activeSkillRuntime.agentRuntime?.runtime === 'wsl' && !orchestrationSkillDetected ? (
-                <button
-                  type="button"
-                  className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-                  onClick={() => setSkillPromptOpen(true)}
-                >
-                  {t(
-                    'auto.components.settings.OrchestrationPane.7bc082f4de',
-                    'Copy install command'
-                  )}
-                </button>
-              ) : undefined
-            }
-            footer={renderCoverage}
-            onRecheck={refreshOrchestrationSkill}
-            freshnessSkillName={
-              activeSkillRuntime.canUseSkillFreshness ? ORCHESTRATION_SKILL_NAME : undefined
-            }
-          />
-        </div>
+        <AgentSkillSetupPanel
+          variant="row"
+          title={t('auto.components.settings.OrchestrationPane.07641b9768', 'Orchestration skill')}
+          description={t(
+            'auto.components.settings.OrchestrationPane.9bedd2a6e5',
+            'Enables agents to hand off context and coordinate work through Karas.'
+          )}
+          skillNames={[ORCHESTRATION_SKILL_NAME]}
+          installed={orchestrationSkillDetected}
+          loading={orchestrationSkillLoading}
+          error={activeSkillRuntime.installDisabledReason ?? orchestrationSkillError}
+          installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+          onBeforeInstall={() => {
+            useAppStore.getState().recordFeatureInteraction('agent-orchestration-setup')
+          }}
+          // COMPAT(wsl-bridge): removed when WSL runs as an karasd host.
+          actionHint={
+            activeSkillRuntime.agentRuntime?.runtime === 'wsl' && !orchestrationSkillDetected ? (
+              <button
+                type="button"
+                className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+                onClick={() => setSkillPromptOpen(true)}
+              >
+                {t('auto.components.settings.OrchestrationPane.7bc082f4de', 'Copy install command')}
+              </button>
+            ) : undefined
+          }
+          footer={renderCoverage}
+          onRecheck={refreshOrchestrationSkill}
+          freshnessSkillName={
+            activeSkillRuntime.canUseSkillFreshness ? ORCHESTRATION_SKILL_NAME : undefined
+          }
+        />
         {showLocalRuntimeSettings ? (
           <OrchestrationHostWorkerSettings
             hostScope={hostScope}

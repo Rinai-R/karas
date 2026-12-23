@@ -1,5 +1,5 @@
 import { usePluginTerminalThemes } from '@/store/plugins/appearance/plugin-themes'
-import { withTerminalPluginPalettes } from '@/lib/terminal/themes/terminal-plugin-palettes'
+import { terminalThemeSelectionUpdates } from './terminal-theme-selection-updates'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
@@ -11,13 +11,10 @@ import {
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import type { TerminalCustomThemeRemoval } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
-import {
-  hasTerminalColorOverrides,
-  TERMINAL_COLOR_OVERRIDES_SETTING
-} from '../../../../../../shared/terminal-themes/terminal-color-overrides'
 import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
 import {
   ColorField,
+  SettingsRow,
   SettingsSegmentedControl,
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
@@ -200,30 +197,29 @@ export function TerminalThemeCatalogSection({
         )}
         forceVisible
       >
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            {t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
-          </p>
-          <SettingsSegmentedControl
-            value={target}
-            onChange={setTarget}
-            ariaLabel={t(
-              'auto.components.settings.TerminalThemeSections.target_aria',
-              'Terminal theme mode'
-            )}
-            equalWidth
-            options={[
-              {
-                value: 'dark',
-                label: t('auto.components.settings.TerminalThemeSections.target_dark', 'Dark')
-              },
-              {
-                value: 'light',
-                label: t('auto.components.settings.TerminalThemeSections.target_light', 'Light')
-              }
-            ]}
-          />
-        </div>
+        <SettingsRow
+          label={t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
+          control={
+            <SettingsSegmentedControl
+              value={target}
+              onChange={setTarget}
+              ariaLabel={t(
+                'auto.components.settings.TerminalThemeSections.target_aria',
+                'Terminal theme mode'
+              )}
+              options={[
+                {
+                  value: 'dark',
+                  label: t('auto.components.settings.TerminalThemeSections.target_dark', 'Dark')
+                },
+                {
+                  value: 'light',
+                  label: t('auto.components.settings.TerminalThemeSections.target_light', 'Light')
+                }
+              ]}
+            />
+          }
+        />
       </SearchableSetting>
 
       {isLightTarget ? (
@@ -311,18 +307,8 @@ export function TerminalThemeCatalogSection({
               themeOptions={themeOptions}
               onSelectTheme={(theme) => {
                 rememberTerminalThemeTarget(target)
-                // A selected theme must replace its slot's overrides or they mask the picker.
                 updateSettings(
-                  withTerminalPluginPalettes(
-                    settings,
-                    {
-                      [isLightTarget ? 'terminalThemeLight' : 'terminalThemeDark']: theme,
-                      ...(hasTerminalColorOverrides(settings, target)
-                        ? { [TERMINAL_COLOR_OVERRIDES_SETTING[target]]: undefined }
-                        : {})
-                    },
-                    pluginTerminalThemes
-                  )
+                  terminalThemeSelectionUpdates(settings, target, theme, pluginTerminalThemes)
                 )
               }}
               onDeleteImportedTheme={deleteImportedTheme}

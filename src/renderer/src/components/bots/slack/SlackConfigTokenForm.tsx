@@ -232,7 +232,13 @@ export function SlackConfigTokenForm({
       ) : (
         <>
           {browserButton || (
-            <Button type="button" variant="outline" className="w-full" onClick={openSlack}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="self-start"
+              onClick={openSlack}
+            >
               {t('bots.slack.token.open', 'Get config token')}
               <ExternalLink />
             </Button>

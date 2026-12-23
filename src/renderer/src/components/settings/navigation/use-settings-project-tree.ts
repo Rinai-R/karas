@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ProjectGroupSettingsEntry } from '../repository/hooks/use-supported-group-hook-settings'
-import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
+import type { SettingsProjectNavSection } from './SettingsCheckoutHostIcon'
 import {
   buildSettingsProjectTree,
   collectRepoLastActivityAt,

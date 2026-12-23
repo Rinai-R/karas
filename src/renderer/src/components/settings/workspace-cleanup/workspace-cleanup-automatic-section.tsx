@@ -176,7 +176,7 @@ export function WorkspaceCleanupAutomaticSection({
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {t('components.settings.workspaceCleanup.automatic.title', 'Automatic cleanup')}
       </span>
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 text-[11.5px] font-medium leading-5 text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2 text-xs font-medium leading-5 text-muted-foreground">
         <span
           aria-hidden="true"
           className={cn(

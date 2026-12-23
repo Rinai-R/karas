@@ -239,7 +239,7 @@ export function AutoRenameBranchFromWorkSetting({
                 }}
               />
               <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   {branchNamePromptDirty
                     ? t(
                         'auto.components.settings.AutoRenameBranchFromWorkSetting.7c7e34a66d',

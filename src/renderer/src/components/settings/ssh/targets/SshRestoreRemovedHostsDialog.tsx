@@ -66,7 +66,7 @@ export function SshRestoreRemovedHostsDialog({
         onOpenChange(next)
       }}
     >
-      <DialogContent className="max-w-sm sm:max-w-sm" showCloseButton={false}>
+      <DialogContent size="confirm" scrollable busy={busy}>
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.settings.SshRestoreRemovedHosts.title', 'Restore removed hosts?')}
@@ -79,7 +79,7 @@ export function SshRestoreRemovedHostsDialog({
           </DialogDescription>
         </DialogHeader>
         {removed.status === 'unavailable' ? null : (
-          <div className="scrollbar-sleek max-h-32 overflow-y-auto rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground">
+          <div className="scrollbar-sleek max-h-32 overflow-y-auto rounded-xl bg-foreground/5 px-3 py-2 text-xs text-muted-foreground">
             {removed.status === 'loading' ? (
               <Loader2 className="size-3 animate-spin" />
             ) : aliases.length > 0 ? (
@@ -94,7 +94,7 @@ export function SshRestoreRemovedHostsDialog({
         )}
         <DialogFooter>
           <Button
-            variant="outline"
+            variant="ghost-muted"
             onClick={() => {
               setRemoved({ status: 'loading' })
               onOpenChange(false)
@@ -110,7 +110,6 @@ export function SshRestoreRemovedHostsDialog({
               removed.status === 'loading' ||
               (removed.status === 'ready' && aliases.length === 0)
             }
-            className="gap-1.5"
           >
             {busy ? <Loader2 className="size-3 animate-spin" /> : null}
             {t('auto.components.settings.SshRestoreRemovedHosts.confirm', 'Restore')}

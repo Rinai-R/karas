@@ -1,16 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import {
-  readHostOwnedSetting,
-  type HostOwnedSettings
-} from '../../../../../../shared/settings/host-owned-settings'
 import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
 import { TERMINAL_THEME_CATALOG } from '../../../../../../shared/terminal-themes/terminal-theme-catalog'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../../../../../../shared/terminal-themes/terminal-theme-defaults'
-import { getAvailableTerminalThemeOptions } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
@@ -20,51 +15,15 @@ import {
 } from '../../form-controls/SettingsFormControls'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
-import {
-  getHostSettingUnsupportedNote,
-  getHostSettingUpdateFailedMessage,
-  useServerSettingValue,
-  useSettingsHostLabel,
-  type HostSettingsReply
-} from '../../host-scope/use-host-setting'
+import { getHostSettingUnsupportedNote } from '../../host-scope/use-host-setting'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { TerminalSettingsPreview } from '../appearance/TerminalSettingsPreview'
 import { ThemePicker } from './TerminalThemePicker'
+import { getServerTerminalThemeOptions } from './server-terminal-theme-options'
+import { useServerTerminalThemes, type ServerTerminalThemes } from './use-server-terminal-themes'
 import { TERMINAL_THEME_MODE_SETTING_ID } from './terminal-theme-search'
-
-type HostTerminalThemeSettings = Pick<
-  HostOwnedSettings,
-  'terminalThemeDark' | 'terminalThemeLight' | 'terminalUseSeparateLightTheme'
->
-
-function readHostTerminalThemes(
-  settings: HostSettingsReply
-): HostTerminalThemeSettings | undefined {
-  const terminalThemeDark = readHostOwnedSetting(settings, 'terminalThemeDark')
-  const terminalThemeLight = readHostOwnedSetting(settings, 'terminalThemeLight')
-  const terminalUseSeparateLightTheme = readHostOwnedSetting(
-    settings,
-    'terminalUseSeparateLightTheme'
-  )
-  if (
-    terminalThemeDark === undefined ||
-    terminalThemeLight === undefined ||
-    terminalUseSeparateLightTheme === undefined
-  ) {
-    return undefined
-  }
-  return { terminalThemeDark, terminalThemeLight, terminalUseSeparateLightTheme }
-}
-
-const EMPTY_SERVER_THEME_LOOKUP: Pick<
-  GlobalSettings,
-  'terminalCustomThemes' | 'terminalPluginPalettes'
-> = {
-  terminalCustomThemes: [],
-  terminalPluginPalettes: []
-}
 
 type ServerTerminalThemeSectionProps = {
   hostScope: SettingsHostScope
@@ -73,6 +32,8 @@ type ServerTerminalThemeSectionProps = {
   systemPrefersDark: boolean
   previewFontFamily: string | null
   preferredTarget?: TerminalThemeSlot
+  /** Themes the page already read for this host; without them the section reads its own. */
+  themes?: ServerTerminalThemes
 }
 
 /** Terminal theme controls scoped to a selected remote host via settings.get / settings.update. */
@@ -81,19 +42,14 @@ export function ServerTerminalThemeSection({
   settings,
   systemPrefersDark,
   previewFontFamily,
-  preferredTarget
+  preferredTarget,
+  themes
 }: ServerTerminalThemeSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const environmentId =
-    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
-  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const ownThemes = useServerTerminalThemes(themes ? null : hostScope)
+  const { hostLabel, setting, update, retry } = themes ?? ownThemes
   // Default to dark: headless servers treat `system` as dark, so Dark is the active phone palette.
   const [target, setTarget] = useState<TerminalThemeSlot>(() => preferredTarget ?? 'dark')
-  const { setting, update, retry } = useServerSettingValue({
-    environmentId: hostScope.available ? environmentId : null,
-    read: readHostTerminalThemes,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
-  })
   const values = setting.state === 'ready' ? setting.value : null
   const ready = hostScope.available && values !== null
   const isLightTarget = target === 'light'
@@ -104,25 +60,7 @@ export function ServerTerminalThemeSection({
       (isLightTarget ? DEFAULT_TERMINAL_THEME_LIGHT : DEFAULT_TERMINAL_THEME_DARK)
     : ''
 
-  const builtinThemeOptions = useMemo(
-    () => getAvailableTerminalThemeOptions(EMPTY_SERVER_THEME_LOOKUP, [], t),
-    [t]
-  )
-  const themeOptions = useMemo(() => {
-    if (!selectedTheme || builtinThemeOptions.some((option) => option.value === selectedTheme)) {
-      return builtinThemeOptions
-    }
-    // Preserve a custom, plugin, or newer-host theme ID saved on the server without clobbering it.
-    return [
-      {
-        value: selectedTheme,
-        label: selectedTheme,
-        group: 'built-in' as const,
-        previewTheme: null
-      },
-      ...builtinThemeOptions
-    ]
-  }, [builtinThemeOptions, selectedTheme])
+  const themeOptions = getServerTerminalThemeOptions(selectedTheme, t)
 
   const title = t('auto.components.settings.TerminalThemeSections.a39d64fe4a', 'Terminal themes')
   if (!hostScope.available) {
@@ -276,16 +214,7 @@ export function ServerTerminalThemeSection({
             )}
             checked={matchDarkMode}
             disabled={!ready}
-            onChange={() => {
-              if (!values) {
-                return
-              }
-              const nextSeparate = !values.terminalUseSeparateLightTheme
-              void update(
-                { terminalUseSeparateLightTheme: nextSeparate },
-                { ...values, terminalUseSeparateLightTheme: nextSeparate }
-              )
-            }}
+            onChange={(matchDark) => update({ terminalUseSeparateLightTheme: !matchDark })}
           />
         </SearchableSetting>
       ) : null}
@@ -330,13 +259,9 @@ export function ServerTerminalThemeSection({
               selectedTheme={selectedTheme}
               themeOptions={themeOptions}
               disabled={!ready}
-              onSelectTheme={(theme) => {
-                if (!values) {
-                  return
-                }
-                const key = isLightTarget ? 'terminalThemeLight' : 'terminalThemeDark'
-                void update({ [key]: theme }, { ...values, [key]: theme })
-              }}
+              onSelectTheme={(theme) =>
+                update(isLightTarget ? { terminalThemeLight: theme } : { terminalThemeDark: theme })
+              }
             />
           </SearchableSetting>
         </div>

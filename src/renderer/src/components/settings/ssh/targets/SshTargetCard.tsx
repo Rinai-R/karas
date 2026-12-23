@@ -205,7 +205,7 @@ export function SshTargetCard({
       data-ssh-target-card=""
       data-ssh-target-label={target.label}
       data-selected={selected ? 'true' : undefined}
-      className="group/row @container/host flex flex-wrap items-start gap-x-3 gap-y-1.5 px-3 py-2 transition-colors hover:bg-accent/40 data-[selected=true]:bg-accent/60 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset"
+      className="group/row @container/host flex min-h-[61px] flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-1 py-2 transition-colors hover:bg-accent/40 data-[selected=true]:bg-accent/60 has-[[data-slot=checkbox]:focus-visible]:ring-2 has-[[data-slot=checkbox]:focus-visible]:ring-ring/60 has-[[data-slot=checkbox]:focus-visible]:ring-inset"
     >
       {onSelectClick ? (
         <Checkbox
@@ -223,7 +223,7 @@ export function SshTargetCard({
       ) : null}
 
       <div className="min-w-0 grow basis-52">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="min-w-0 max-w-full text-sm font-medium">
             <TruncatedSidebarLabel text={target.label} tooltipSide="top" tooltipSideOffset={4} />
           </span>
@@ -233,7 +233,7 @@ export function SshTargetCard({
             </Badge>
           ) : null}
           {/* Keep the separator outside monospace spans so its width stays compact. */}
-          <span className="min-w-0 text-xs text-muted-foreground wrap-anywhere">
+          <span className="min-w-0 basis-full text-settings-detail text-muted-foreground wrap-anywhere">
             <span className="font-mono">{endpoint}</span>
             {keyName ? (
               <>
@@ -258,7 +258,7 @@ export function SshTargetCard({
           <DropdownMenuTrigger asChild>
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="icon-sm"
               disabled={removeInFlight}
               aria-label={t(
                 'auto.components.settings.SshTargetCard.moreActions',

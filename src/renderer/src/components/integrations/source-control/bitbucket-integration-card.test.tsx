@@ -95,7 +95,7 @@ it('shares one picked-host preflight and retries the pane without showing store 
   })
   const { unmount } = render(
     <TooltipProvider>
-      <IntegrationsPane hostScope={scope} />
+      <IntegrationsPane showLinearGuide={false} hostScope={scope} />
     </TooltipProvider>
   )
   const providerRead = () => call.mock.calls.filter(([, method]) => method === 'preflight.check')
@@ -435,7 +435,7 @@ it('reads and writes the picked server instead of the local default host across 
 
   render(
     <TooltipProvider>
-      <IntegrationsPane hostScope={scope} />
+      <IntegrationsPane showLinearGuide={false} hostScope={scope} />
     </TooltipProvider>
   )
 

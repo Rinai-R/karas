@@ -2,9 +2,12 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
+export const FLOATING_WORKSPACE_TARGET_ID = 'appearance-floating-workspace'
+
 function buildFloatingWorkspaceSearchEntries(includeBrowser: boolean) {
   return [
     {
+      targetSectionId: FLOATING_WORKSPACE_TARGET_ID,
       title: translate(
         'auto.components.settings.floating.workspace.search.0eb607e5ef',
         'Floating workspace'

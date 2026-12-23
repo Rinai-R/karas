@@ -157,7 +157,7 @@ export function BotsTeammateTipDialog({
           {announced}
         </span>
         <span className="flex-1" />
-        <Button ref={primaryButtonRef} onClick={onPrimaryAction}>
+        <Button ref={primaryButtonRef} size="sm" onClick={onPrimaryAction}>
           <span className="bt-faces" aria-hidden>
             <img src={BOT_MASCOT_URLS.A1} alt="" />
             <img src={BOT_MASCOT_URLS.E1} alt="" />

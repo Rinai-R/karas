@@ -56,7 +56,7 @@ function Lists({
 }): React.JSX.Element {
   const agents = AGENTS.slice(0, count)
   return (
-    // The Settings shell's density (44px rows, 9px padding) applies under its first child.
+    // The Settings shell applies its row density under its first child.
     <div className="settings-view-shell bg-background text-foreground">
       <div className="space-y-8 p-6">
         <SettingsGroup title="Default launch mode per agent" description="Opens new sessions as.">

@@ -4,7 +4,7 @@ import type { RetainedUpdateTarget } from '../../../store/slices/ui/retained-upd
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Card } from '../../ui/card'
-import { NoticeCloseButton } from '../../ui/notice-close-button'
+import { NotificationDismissButton } from '@/components/notifications/NotificationDismissButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
@@ -278,11 +278,7 @@ export function UpdateCard(): React.JSX.Element | null {
     <div ref={cardRootRef} className="flex flex-col gap-3">
       {showReassurance && (
         <Card size="notice" className={`relative ${animationClass}`}>
-          <NoticeCloseButton
-            label={t('auto.components.UpdateCard.7274ef6e59', 'Dismiss tip')}
-            onClick={markReassuranceSeen}
-          />
-          <div className="p-3">
+          <div className="flex items-center gap-2 p-3">
             <p className="text-xs text-muted-foreground">
               {/* Chats are kept through an update only where the terminal host keeps their agents. */}
               {isWindowsUserAgent()
@@ -295,6 +291,10 @@ export function UpdateCard(): React.JSX.Element | null {
                     "Your terminal sessions and most chats won't be interrupted during the update."
                   )}
             </p>
+            <NotificationDismissButton
+              label={t('auto.components.UpdateCard.7274ef6e59', 'Dismiss tip')}
+              onClick={markReassuranceSeen}
+            />
           </div>
         </Card>
       )}

@@ -249,7 +249,7 @@ export function BotToolEditor({
           />
         ) : null}
         {pending ? (
-          <div className="space-y-2 rounded-md border border-border p-3" role="status">
+          <div className="space-y-2 rounded-lg bg-muted px-3 py-2" role="status">
             <p className="text-sm">
               {t(
                 'settings.bots.tools.details.pasteDecision',

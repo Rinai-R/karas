@@ -10,35 +10,10 @@ import type {
   SettingsNavTarget
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-watcher'
+import { resolveMergedSettingsPane } from './settings-pages'
 import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
-
-export const SETTINGS_NAV_GROUPS = [
-  {
-    id: 'interface',
-    titleKey: 'settings.navigation.appearanceGroup',
-    titleDefault: 'General & Appearance'
-  },
-  {
-    id: 'conversation',
-    titleKey: 'settings.navigation.conversationGroup',
-    titleDefault: 'Chat & Terminal'
-  },
-  {
-    id: 'capabilities',
-    titleKey: 'settings.navigation.agentsGroup',
-    titleDefault: 'Agents & Capabilities'
-  },
-  { id: 'bots', titleKey: 'settings.navigation.botsGroup', titleDefault: 'Bots & Triggers' },
-  { id: 'advanced', titleKey: 'settings.navigation.hostsGroup', titleDefault: 'Hosts & Advanced' }
-] as const
-
-export type SettingsNavGroupDefinition = (typeof SETTINGS_NAV_GROUPS)[number]
-
-const SETTINGS_NAV_GROUP_BY_ID = new Map<string, SettingsNavGroupDefinition>(
-  SETTINGS_NAV_GROUPS.map((group) => [group.id, group])
-)
 
 export const SHORTCUTS_ESCAPE_CONFIRM_TOAST_ID = 'shortcuts-escape-confirm'
 export const SHORTCUTS_ESCAPE_CONFIRM_WINDOW_MS = 2200
@@ -53,8 +28,9 @@ export function getSettingsSectionId(
   if (pane === 'ssh' || pane === 'mobile' || pane === 'runtime-environments') {
     return 'servers'
   }
-  if (pane === 'karas-account') {
-    return 'accounts'
+  const merged = resolveMergedSettingsPane(pane, sectionId)
+  if (merged) {
+    return merged.pageId
   }
   if (pane === 'bots' && sectionId) {
     return botSettingsSectionId(sectionId)
@@ -73,6 +49,10 @@ export function getSettingsNavigationDestination(
   showDesktopOnlySettings: boolean
 ): { paneSectionId: string; scrollTargetId: string } {
   const { pane, repoId, sectionId, intent } = target
+  const merged = resolveMergedSettingsPane(pane, sectionId)
+  if (merged) {
+    return { paneSectionId: merged.pageId, scrollTargetId: merged.targetId }
+  }
   const paneSectionId = getSettingsSectionId(pane, repoId, repoIdToRepresentative, sectionId)
   if (pane === 'mobile' || pane === 'ssh') {
     return {
@@ -95,27 +75,6 @@ export function getFallbackVisibleSection(
   sections: SettingsNavSection[]
 ): SettingsNavSection | undefined {
   return sections.at(0)
-}
-
-export function getSettingsNavGroupDefinitionsForSearch(
-  sections: readonly SettingsNavSection[],
-  query: string
-): readonly SettingsNavGroupDefinition[] {
-  if (query.trim() === '') {
-    return SETTINGS_NAV_GROUPS
-  }
-  const seenGroupIds = new Set<string>()
-  return sections.flatMap((section) => {
-    if (section.id.startsWith('repo-') || seenGroupIds.has(section.group)) {
-      return []
-    }
-    const group = SETTINGS_NAV_GROUP_BY_ID.get(section.group)
-    if (!group) {
-      return []
-    }
-    seenGroupIds.add(section.group)
-    return [group]
-  })
 }
 
 export function hasReadyVoiceModel(
@@ -284,4 +243,10 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   }
   const tag = target.tagName
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
+
+export function isFullyVisibleIn(target: HTMLElement, container: HTMLElement): boolean {
+  const targetRect = target.getBoundingClientRect()
+  const containerRect = container.getBoundingClientRect()
+  return targetRect.top >= containerRect.top && targetRect.bottom <= containerRect.bottom
 }

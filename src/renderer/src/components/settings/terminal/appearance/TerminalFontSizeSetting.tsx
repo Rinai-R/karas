@@ -65,9 +65,9 @@ export function TerminalFontSizeSetting({
       <SettingsRow
         label={fontSizeLabel}
         control={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center rounded-md bg-foreground/5 focus-within:ring-2 focus-within:ring-theme-accent/20">
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon-sm"
               onClick={() => {
                 updateSettings({ terminalFontSize: clampFontSize(fontSize - 1) })
@@ -97,10 +97,11 @@ export function TerminalFontSizeSetting({
                   commitDraft()
                 }
               }}
-              className="number-input-clean w-14 text-center tabular-nums"
+              surface="embedded-number"
+              className="w-12 text-center"
             />
             <Button
-              variant="outline"
+              variant="ghost"
               size="icon-sm"
               onClick={() => {
                 updateSettings({ terminalFontSize: clampFontSize(fontSize + 1) })

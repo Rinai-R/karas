@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { Copy, QrCode } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -234,132 +235,134 @@ export function MobileRemoteLink({
 
   return (
     <>
-      <SecuritySurface>
-        <section
-          id="mobile-remote-link"
-          data-settings-row=""
-          className="space-y-3 py-4"
-          aria-labelledby={`${id}-title`}
-        >
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 id={`${id}-title`} className="text-sm font-medium">
-                {t('settings.mobile.link.title', 'Remote access')}
-              </h3>
-              <span role="status">
-                {!failed && active && <Badge variant="outline">{connectionLabel(status, t)}</Badge>}
-              </span>
-            </div>
-            <p className="text-settings-detail text-muted-foreground">
-              {t(
+      <div className="border-t border-border">
+        <SecuritySurface>
+          <section id="mobile-remote-link" aria-labelledby={`${id}-title`}>
+            <SettingsRow
+              label={t('settings.mobile.link.title', 'Remote access')}
+              labelId={`${id}-title`}
+              labelAccessory={
+                <span role="status">
+                  {!failed && active && (
+                    <Badge variant="outline">{connectionLabel(status, t)}</Badge>
+                  )}
+                </span>
+              }
+              description={t(
                 'settings.mobile.link.description',
                 'Pair without an account. Your phone tries LAN first, then a direct or relayed connection.'
               )}
-            </p>
-          </div>
-          {failed ? (
-            <div className="flex items-center gap-2">
-              <p role="alert" className="text-xs text-destructive">
-                {linkError(undefined, t)}
-              </p>
-              <Button variant="outline" size="sm" onClick={() => void run({ type: 'status' })}>
-                {t('common.retry', 'Retry')}
-              </Button>
-            </div>
-          ) : !status || pending === 'cancel' ? (
-            <LoadingSpinner className="size-4" />
-          ) : active || pairing ? (
-            <>
-              <p className="break-all font-mono text-xs text-muted-foreground">{status.server}</p>
-              {pairing ? (
-                <PhoneVerification
-                  key={status.pairingUrl}
-                  status={status}
-                  busy={pending === 'confirm'}
-                  confirm={(code) => void run({ type: 'confirm', code })}
-                  cancel={cancel}
-                />
-              ) : (
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={pending !== null}
-                    onClick={() => void run({ type: 'disconnect' })}
-                  >
-                    {pending === 'disconnect' && <LoadingSpinner />}
-                    {t('settings.mobile.link.revoke', 'Revoke remote access')}
-                  </Button>
-                  <p className="text-xs text-muted-foreground">
-                    {t(
-                      'settings.mobile.link.remaining',
-                      'To remove LAN access too, revoke the phone under Paired devices.'
-                    )}
-                  </p>
-                </div>
-              )}
-            </>
-          ) : (
-            <form
-              className="space-y-2"
-              onSubmit={(event) => {
-                event.preventDefault()
-                start()
-              }}
-            >
-              <Label htmlFor={id}>{t('settings.mobile.link.server', 'Pairing server')}</Label>
-              <div className="flex flex-wrap items-center gap-2">
-                <Input
-                  id={id}
-                  variant="code"
-                  className="min-w-0 flex-1 basis-56"
-                  autoComplete="off"
-                  spellCheck={false}
-                  inputMode="url"
-                  value={server}
-                  disabled={starting}
-                  aria-invalid={invalid}
-                  aria-describedby={invalid ? `${id}-error` : undefined}
-                  onChange={(event) => {
-                    setDraft(event.target.value)
-                    setInvalid(false)
-                  }}
-                />
-                <Button
-                  type="submit"
-                  variant="outline"
-                  size="sm"
-                  disabled={starting || !server.trim()}
-                >
-                  {starting ? <LoadingSpinner /> : <QrCode />}
-                  {t('settings.mobile.link.start', 'Create remote link')}
-                </Button>
-                {starting && (
-                  <Button type="button" variant="ghost" size="sm" onClick={cancel}>
-                    {t('common.cancel', 'Cancel')}
-                  </Button>
-                )}
-              </div>
-              {invalid ? (
-                <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
-                  {t(
-                    'settings.mobile.link.invalidServer',
-                    'Enter an HTTPS server address without a path or credentials.'
-                  )}
-                </p>
-              ) : (
-                status.state === 'error' &&
-                !starting && (
+              className="border-t-0!"
+              control={null}
+            />
+            <div className="space-y-3 pb-4">
+              {failed ? (
+                <div className="flex items-center gap-2">
                   <p role="alert" className="text-xs text-destructive">
-                    {linkError(status.error, t)}
+                    {linkError(undefined, t)}
                   </p>
-                )
+                  <Button variant="outline" size="sm" onClick={() => void run({ type: 'status' })}>
+                    {t('common.retry', 'Retry')}
+                  </Button>
+                </div>
+              ) : !status || pending === 'cancel' ? (
+                <LoadingSpinner className="size-4" />
+              ) : active || pairing ? (
+                <>
+                  <p className="break-all font-mono text-xs text-muted-foreground">
+                    {status.server}
+                  </p>
+                  {pairing ? (
+                    <PhoneVerification
+                      key={status.pairingUrl}
+                      status={status}
+                      busy={pending === 'confirm'}
+                      confirm={(code) => void run({ type: 'confirm', code })}
+                      cancel={cancel}
+                    />
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={pending !== null}
+                        onClick={() => void run({ type: 'disconnect' })}
+                      >
+                        {pending === 'disconnect' && <LoadingSpinner />}
+                        {t('settings.mobile.link.revoke', 'Revoke remote access')}
+                      </Button>
+                      <p className="text-xs text-muted-foreground">
+                        {t(
+                          'settings.mobile.link.remaining',
+                          'To remove LAN access too, revoke the phone under Paired devices.'
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <form
+                  className="space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    start()
+                  }}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      id={id}
+                      aria-label={t('settings.mobile.link.server', 'Pairing server')}
+                      variant="code"
+                      className="min-w-0 flex-1 basis-56"
+                      autoComplete="off"
+                      spellCheck={false}
+                      inputMode="url"
+                      value={server}
+                      disabled={starting}
+                      aria-invalid={invalid}
+                      aria-describedby={invalid ? `${id}-error` : undefined}
+                      onChange={(event) => {
+                        setDraft(event.target.value)
+                        setInvalid(false)
+                      }}
+                    />
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      size="sm"
+                      disabled={starting || !server.trim()}
+                    >
+                      {starting ? <LoadingSpinner /> : <QrCode />}
+                      {t('settings.mobile.link.start', 'Create remote link')}
+                    </Button>
+                    {starting && (
+                      <Button type="button" variant="ghost" size="sm" onClick={cancel}>
+                        {t('common.cancel', 'Cancel')}
+                      </Button>
+                    )}
+                  </div>
+                  {invalid ? (
+                    <p id={`${id}-error`} role="alert" className="text-xs text-destructive">
+                      {t(
+                        'settings.mobile.link.invalidServer',
+                        'Enter an HTTPS server address without a path or credentials.'
+                      )}
+                    </p>
+                  ) : (
+                    status.state === 'error' &&
+                    !starting && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {linkError(status.error, t)}
+                      </p>
+                    )
+                  )}
+                </form>
               )}
-            </form>
-          )}
-        </section>
-      </SecuritySurface>
+            </div>
+          </section>
+        </SecuritySurface>
+      </div>
       {/* Starting remote pairing rotates the LAN code. Discard its UI and any sign-in prompts. */}
       {!starting && (!pairing || failed) && (status || failed) ? children : null}
     </>

@@ -2,7 +2,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatSettingsSection } from './ChatSettingsSection'
-import { getChatPermissionSearchEntry } from './chat-permission-search'
+import { getChatAgentSettingsEntriesByKey } from './chat-agent-settings-search'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
@@ -54,7 +54,6 @@ function ChatSettingsPreview({
 export const desktop = defineFixture({ width: 820, render: () => <ChatSettingsPreview /> })
 export const narrow = defineFixture({ width: 390, render: () => <ChatSettingsPreview /> })
 
-// The real page density: Settings shell rows are 44px minimum, which sets the five-row caps.
 function InSettingsShell({
   searchEntries
 }: {
@@ -151,12 +150,12 @@ async function waitForLayout(): Promise<void> {
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
 }
 
-async function scrollListsToBottom(frame: HTMLElement): Promise<void> {
+async function openDisclosures(frame: HTMLElement): Promise<void> {
   await waitForLayout()
-  for (const scroller of frame.querySelectorAll<HTMLElement>('[data-settings-scroll-rows] > div')) {
-    scroller.scrollTop = scroller.scrollHeight
+  for (const button of frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')) {
+    button.click()
   }
-  await new Promise((resolve) => requestAnimationFrame(resolve))
+  await waitForLayout()
 }
 
 export const shellFiveAgents = defineFixture({
@@ -177,38 +176,20 @@ export const shellManyAgentsNarrow = defineFixture({
   render: () => <InSettingsShell />,
   interact: waitForLayout
 })
-export const shellManyAgentsScrolled = defineFixture({
+export const shellManyAgentsOpened = defineFixture({
   width: 820,
   setup: () => seedChatAgents(null, 2),
   render: () => <InSettingsShell />,
-  interact: scrollListsToBottom
+  interact: openDisclosures
 })
 
-// Search leaves only the Permissions setting in its card, so its list meets the card's bottom corner.
-export const shellManyAgentsSearchPermissions = defineFixture({
+// A match inside the disclosure opens it and leaves only that row.
+export const shellSearchAdvancedRow = defineFixture({
   width: 820,
-  store: { settingsSearchQuery: 'Permissions for new chats' },
+  store: { settingsSearchQuery: 'Permissions for new chats, by agent' },
   setup: () => seedChatAgents(null, 2),
-  render: () => <InSettingsShell searchEntries={[getChatPermissionSearchEntry(true)]} />,
-  interact: scrollListsToBottom
-})
-
-// Keyboard focus on a control below the cap: focus() scrolls it into view, and the ring must
-// stay clear of the scroller edge.
-async function focusLastScrolledControl(frame: HTMLElement): Promise<void> {
-  await waitForLayout()
-  const scroller = frame.querySelector<HTMLElement>('[data-settings-scroll-rows] > div')
-  const controls = scroller?.querySelectorAll<HTMLElement>('button, [role="combobox"], input')
-  const last = controls ? [...controls].at(-1) : undefined
-  // Why: focusVisible draws the keyboard ring for a scripted focus, as a real Tab would.
-  const keyboardFocus: FocusOptions & { focusVisible?: boolean } = { focusVisible: true }
-  last?.focus(keyboardFocus)
-  await new Promise((resolve) => requestAnimationFrame(resolve))
-}
-
-export const shellManyAgentsKeyboardFocus = defineFixture({
-  width: 820,
-  setup: () => seedChatAgents(null, 2),
-  render: () => <InSettingsShell />,
-  interact: focusLastScrolledControl
+  render: () => (
+    <InSettingsShell searchEntries={[getChatAgentSettingsEntriesByKey().permissionsByAgent]} />
+  ),
+  interact: waitForLayout
 })

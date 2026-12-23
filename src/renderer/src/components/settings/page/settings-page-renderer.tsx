@@ -4,6 +4,11 @@ import { Sheet, SheetContent, SheetTitle } from '../../ui/sheet'
 import { Button } from '../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { SettingsHeader } from '../navigation/SettingsHeader'
+import {
+  DEFAULT_SETTINGS_PAGE_ID,
+  getSettingsPageId,
+  isSettingsPage
+} from '../navigation/settings-pages'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { getSettingsCheckoutHostId } from '../navigation/settings-checkout-list'
 import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
@@ -17,7 +22,6 @@ import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { getProjectSubPageTitle } from '../repository/project/ProjectSettingsHub'
 import { ActiveSettingsSectionProvider } from '../section-layout/SettingsSection'
 import { SettingsContentScrollElementProvider } from './settings-content-scroll-element'
-import { useSettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 import { SettingsSidebar } from '../navigation/SettingsSidebar'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -29,7 +33,7 @@ import {
   LazyActiveSettingsSections,
   preloadSettingsSectionGroup
 } from './settings-lazy-section-groups'
-import { botIdFromSettingsSectionId, isBotsSettingsSection } from '../bots/bot-settings-section-ids'
+import { isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import {
   SettingsHostScopePicker,
   shouldShowSettingsHostScopePicker
@@ -135,7 +139,6 @@ function SettingsNavigation({
   context: SettingsRenderContext
   browseLabel: string
 }): React.JSX.Element {
-  const setupGuideProgress = useSettingsSetupGuideProgress()
   const { model, interactions, navigation, actions, view } = context
   const { compact, navigationOpen, setNavigationOpen, browseButtonRef, searchInputRef } =
     interactions
@@ -148,13 +151,9 @@ function SettingsNavigation({
   const sidebar = (
     <SettingsSidebar
       settings={model.settings}
-      setupGuideProgress={setupGuideProgress}
       activeSectionId={model.activeSectionId}
-      activeCheckout={view.activeCheckout}
       revealRequestTick={model.pendingNavRequestTick}
-      generalGroups={view.generalNavGroups}
-      repoSections={view.repoNavSections}
-      projectTree={view.projectTree}
+      generalGroups={view.navGroups}
       searchCandidates={navigation.searchCandidates}
       searchInputRef={interactions.searchInputRef}
       // Deep-linked panes/modals own focus; plain entry focuses search.
@@ -166,9 +165,9 @@ function SettingsNavigation({
       }
       onBack={interactions.closeSettingsPageWithPromptGuard}
       onSkipToContent={compact ? undefined : () => interactions.contentScrollElement?.focus()}
-      onSelectSection={(id, checkout) => {
+      onSelectSection={(id) => {
         closeNavigation()
-        void actions.scrollToSection(id, checkout)
+        void actions.scrollToSection(id)
       }}
       onPreloadSection={preloadSettingsSectionGroup}
       onOpenSearchResult={(result) => {
@@ -219,6 +218,25 @@ export function renderSettingsPage(
   const { model, interactions, navigation, actions, view } = context
   const { compact, navigationOpen, setNavigationOpen, browseButtonRef } = interactions
   const browseLabel = t('settings.navigation.browse', 'Browse settings')
+  const { activeSectionId } = model
+  const settingsTitle = t('settings.breadcrumb.settings', 'Settings')
+  const titleOf = (sectionId: string): string =>
+    navigation.navSections.find((section) => section.id === sectionId)?.title ?? settingsTitle
+  // Sidebar pages carry their own heading; a pane under one names the page it returns to.
+  const pageId = getSettingsPageId(activeSectionId)
+  const parentPage = isSettingsPage(activeSectionId)
+    ? null
+    : { id: pageId ?? DEFAULT_SETTINGS_PAGE_ID, title: pageId ? titleOf(pageId) : settingsTitle }
+  const sectionTitle = titleOf(activeSectionId)
+  const subPageTitle = model.settingsSearchQuery.trim()
+    ? undefined
+    : activeSectionId === 'general' && model.generalSubPage
+      ? getGeneralSubPageTitle(model.generalSubPage, t)
+      : activeSectionId === 'mcp-servers' && model.mcpServerSubPage
+        ? model.mcpServerSubPage.title
+        : activeSectionId.startsWith('repo-') && model.projectSubPage
+          ? getProjectSubPageTitle(model.projectSubPage, t)
+          : undefined
   return (
     <div
       ref={interactions.setSettingsRootNode}
@@ -258,35 +276,16 @@ export function renderSettingsPage(
               ? () => void actions.scrollToSection(PROJECT_SETTINGS_SECTION_ID)
               : undefined
           }
-          title={
-            // A bot's page is under Bots; its view draws its own crumb below.
-            (botIdFromSettingsSectionId(model.activeSectionId) !== null
-              ? t('settings.bots.title', 'Bots')
-              : navigation.navSections.find((section) => section.id === model.activeSectionId)
-                  ?.title) ?? t('settings.breadcrumb.settings', 'Settings')
-          }
-          subPageTitle={
-            model.settingsSearchQuery.trim()
-              ? undefined
-              : model.activeSectionId === 'general' && model.generalSubPage
-                ? getGeneralSubPageTitle(model.generalSubPage, t)
-                : model.activeSectionId === 'mcp-servers' && model.mcpServerSubPage
-                  ? model.mcpServerSubPage.title
-                  : model.activeSectionId.startsWith('repo-') && model.projectSubPage
-                    ? getProjectSubPageTitle(model.projectSubPage, t)
-                    : undefined
-          }
-          onRoot={
-            model.activeSectionId !== 'general' || model.generalSubPage !== null
-              ? () => void actions.scrollToSection('general')
-              : undefined
-          }
+          title={parentPage || subPageTitle ? sectionTitle : undefined}
+          subPageTitle={subPageTitle}
+          rootTitle={parentPage?.title}
+          onRoot={() => void actions.scrollToSection(parentPage?.id ?? DEFAULT_SETTINGS_PAGE_ID)}
           onParent={() =>
             model.activeSectionId === 'mcp-servers'
               ? model.setMcpServerSubPage(null)
               : model.activeSectionId.startsWith('repo-')
                 ? model.setProjectSubPage(null)
-                : void actions.scrollToSection('general')
+                : void actions.scrollToSection(DEFAULT_SETTINGS_PAGE_ID)
           }
           onClose={interactions.closeSettingsPageWithPromptGuard}
           scrollElement={interactions.contentScrollElement}
@@ -295,19 +294,13 @@ export function renderSettingsPage(
         <div
           ref={interactions.setContentScrollNode}
           tabIndex={-1}
-          className={cn(
-            'min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-            // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
-            view.isFocusedShortcutsPane
-              ? 'overflow-hidden'
-              : 'settings-content-scroll overflow-y-auto scrollbar-sleek [scrollbar-gutter:stable]'
-          )}
+          // Why a stable gutter: pages that start or stop scrolling must not shift sideways.
+          className="settings-content-scroll min-h-0 flex-1 overflow-y-auto scrollbar-sleek outline-none [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
         >
           <div
             className={cn(
-              'mx-auto flex w-full flex-col gap-6 px-3 pt-6 sm:px-8',
-              view.isFocusedShortcutsPane ? 'h-full pb-6' : 'pb-24',
-              view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[784px]'
+              'mx-auto flex w-full flex-col gap-6 px-3 pt-6 pb-24 sm:px-8',
+              view.isFocusedSetupGuidePane || view.isWidePluginsPane ? 'max-w-6xl' : 'max-w-[744px]'
             )}
           >
             {navigation.visibleNavSections.length === 0 ? (

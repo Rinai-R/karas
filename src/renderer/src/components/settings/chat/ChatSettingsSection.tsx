@@ -1,25 +1,22 @@
+import { SlidersHorizontal } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
-import { ChatBehaviorSetting } from './ChatBehaviorSetting'
-import { ChatNamingSetting } from './ChatNamingSetting'
-import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting'
-import { NativeChatOpenUiSetting } from './NativeChatOpenUiSetting'
-import { SettingsSection } from '../section-layout/SettingsSection'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
-import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
-import { getChatTurnActivityTitle } from './chat-turn-activity-search'
-import { getChatBehaviorTitle } from './chat-behavior-search'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
-import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
-import { getChatLaunchEntriesByKey } from './chat-launch-search'
-import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsSection } from '../section-layout/SettingsSection'
+import { ChatAdvancedSettings } from './ChatAdvancedSettings'
+import { ChatAgentCapabilities } from './ChatAgentCapabilities'
+import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
+import { ChatBehaviorSetting } from './ChatBehaviorSetting'
+import { SettingsIconRow } from '../form-controls/SettingsIconRow'
+import { getChatLaunchEntriesByKey, getChatLaunchTitle } from './chat-launch-search'
+import { ChatLayoutSettings } from './ChatLayoutSettings'
+import { ChatVisualSettings } from './ChatVisualSettings'
 
 export function ChatSettingsSection({
   settings,
@@ -46,97 +43,71 @@ export function ChatSettingsSection({
 }): React.JSX.Element {
   const t = useTranslate()
   const query = useAppStoreKey('settingsSearchQuery')
-  const title = t('settings.appearance.chat.title', 'Chat UI')
-  const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
+  const title = t('settings.navigation.chatPage', 'Chat & Agents')
+  const showAll = matchesSettingsSearch(query, [{ title }])
+  const launchTitle = getChatLaunchTitle(t)
   const launchEntries = getChatLaunchEntriesByKey(t)
-  const showAllBehavior = matchesSettingsSearch(query, [
-    { title },
-    { title: getChatBehaviorTitle(t) }
-  ])
+  const showLaunch = showAll || matchesSettingsSearch(query, [{ title: launchTitle }])
   return (
     <SettingsSection
       id="chat"
       title={title}
-      description={t('settings.chat.description', 'Choose how chats look and behave.')}
       searchEntries={searchEntries}
       forceVisible={hasUnsavedChatPromptChanges}
     >
       {isMounted ? (
         <>
-          {matchesSettingsSearch(query, [{ title }, ...getChatAppearanceSearchEntries(t)]) ? (
-            <SettingsGroup id="chat-appearance" title={appearanceTitle}>
-              <AppearanceChatSection
-                settings={settings}
-                updateSettings={updateSettings}
-                forceVisiblePrimary={matchesSettingsSearch(query, [
-                  { title },
-                  { title: appearanceTitle }
-                ])}
-              />
-            </SettingsGroup>
+          {showDesktopOnlySettings ? (
+            <ChatVisualSettings
+              settings={settings}
+              updateSettings={updateSettings}
+              forceVisible={showAll}
+            />
           ) : null}
           {showDesktopOnlySettings &&
-          matchesSettingsSearch(query, [{ title }, launchEntries.default, launchEntries.agents]) ? (
-            <SettingsGroup id="chat-launch" title={t('settings.chat.launchTitle', 'Launch mode')}>
-              <SearchableSetting
-                {...launchEntries.default}
-                id={launchEntries.default.targetSectionId}
-                className="max-w-none"
-                forceVisible={matchesSettingsSearch(query, [{ title }])}
-              >
-                <AgentDefaultSurfaceSection settings={settings} presentation="switch" />
-              </SearchableSetting>
-              <SearchableSetting
-                {...launchEntries.agents}
-                id={launchEntries.agents.targetSectionId}
-                className="max-w-none"
-                forceVisible={matchesSettingsSearch(query, [{ title }])}
-              >
-                <ChatAgentLaunchSettings settings={settings} updateSettings={updateSettings} />
-              </SearchableSetting>
-            </SettingsGroup>
+          (showLaunch || matchesSettingsSearch(query, Object.values(launchEntries))) ? (
+            <div id="chat-agents" className="scroll-mt-8">
+              <SettingsGroup id="chat-launch" title={launchTitle}>
+                <SearchableSetting
+                  {...launchEntries.default}
+                  id={launchEntries.default.targetSectionId}
+                  className="max-w-none"
+                  forceVisible={showLaunch}
+                >
+                  <SettingsIconRow icon={<SlidersHorizontal className="size-5" />}>
+                    <AgentDefaultSurfaceSection settings={settings} presentation="switch" />
+                  </SettingsIconRow>
+                </SearchableSetting>
+                <ChatAgentLaunchSettings
+                  settings={settings}
+                  updateSettings={updateSettings}
+                  forceVisible={showLaunch}
+                />
+              </SettingsGroup>
+            </div>
           ) : null}
+          <ChatAgentCapabilities showComputerUse={showDesktopOnlySettings} forceVisible={showAll} />
+          <ChatLayoutSettings
+            settings={settings}
+            updateSettings={updateSettings}
+            forceVisible={showAll}
+          />
           <ChatBehaviorSetting
             settings={settings}
             updateSettings={updateSettings}
-            hostScope={hostScope}
-            forceVisible={showAllBehavior}
+            forceVisible={showAll}
           />
-          <ChatTurnActivitySetting
+          <ChatAdvancedSettings
             settings={settings}
             updateSettings={updateSettings}
-            forceVisible={matchesSettingsSearch(query, [
-              { title },
-              { title: getChatTurnActivityTitle(t) }
-            ])}
+            writeSourceControlAiSettings={writeSourceControlAiSettings}
+            onChatPromptDirtyChange={onChatPromptDirtyChange}
+            chatPromptDiscardSignal={chatPromptDiscardSignal}
+            hasUnsavedChatPromptChanges={hasUnsavedChatPromptChanges}
+            showDesktopOnlySettings={showDesktopOnlySettings}
+            hostScope={hostScope}
+            forceVisible={showAll}
           />
-          {showDesktopOnlySettings ? (
-            <>
-              <NativeChatInlineVisualsSetting
-                settings={settings}
-                updateSettings={updateSettings}
-                forceVisible={matchesSettingsSearch(query, [{ title }])}
-              />
-              <NativeChatOpenUiSetting
-                settings={settings}
-                updateSettings={updateSettings}
-                forceVisible={matchesSettingsSearch(query, [{ title }])}
-              />
-            </>
-          ) : null}
-          {showDesktopOnlySettings ? (
-            <ChatNamingSetting
-              key={chatPromptDiscardSignal}
-              settings={settings}
-              updateSettings={updateSettings}
-              writeSourceControlAiSettings={writeSourceControlAiSettings}
-              hostScope={hostScope}
-              onDirtyChange={onChatPromptDirtyChange}
-              forceVisible={
-                matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges
-              }
-            />
-          ) : null}
         </>
       ) : null}
     </SettingsSection>

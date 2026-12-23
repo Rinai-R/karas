@@ -1,8 +1,9 @@
 import { DEFAULT_TERMINAL_FONT_WEIGHT } from './terminal-fonts'
 
 // Settings displays this family; buildFontFamily adds the cross-platform fallback chain.
-export function defaultTerminalFontFamily(): string {
-  const platform = typeof process !== 'undefined' ? process.platform : ''
+export function defaultTerminalFontFamily(
+  platform = typeof process !== 'undefined' ? process.platform : ''
+): string {
   if (platform === 'win32') {
     return 'Cascadia Mono'
   }

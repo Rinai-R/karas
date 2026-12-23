@@ -1,8 +1,9 @@
 import { createContext, useContext, useId } from 'react'
 import { Collapse } from '../../ui/collapse'
 import { CollapsibleTrigger } from '../../ui/collapsible'
-import { ChevronDown, LoaderCircle } from 'lucide-react'
+import { ChevronRight, LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { SETTINGS_ICON_ROW_RULE_CLASS } from '../../settings/form-controls/SettingsNavigationRow'
 import { useIntegrationCardShellClass } from './integration-card-presentation'
 
 export type IntegrationCardStatusTone = 'connected' | 'attention' | 'neutral'
@@ -15,7 +16,8 @@ const STATUS_TONE_CLASSES: Record<IntegrationCardStatusTone, string> = {
 
 export const IntegrationRow = createContext<{
   open: boolean
-  control?: (name: string) => React.ReactNode
+  /** Shown beside the card's own actions once the row is open. */
+  extraAction?: React.ReactNode
 } | null>(null)
 
 export function IntegrationCardShell(props: {
@@ -35,12 +37,18 @@ export function IntegrationCardShell(props: {
   const shellClass = useIntegrationCardShellClass(props.className)
   const status = props.checking ? (
     <LoaderCircle className="size-4 shrink-0 animate-spin text-muted-foreground" />
+  ) : row ? (
+    <span className="flex max-w-[50%] shrink-0 items-center gap-1.5 text-settings-detail font-normal text-muted-foreground wrap-anywhere">
+      {props.statusTone === 'connected' ? (
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-status-success" />
+      ) : null}
+      {props.statusLabel}
+    </span>
   ) : (
     <span
       className={cn(
         'shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium',
-        STATUS_TONE_CLASSES[props.statusTone],
-        row && 'max-w-[50%] text-center [overflow-wrap:anywhere]'
+        STATUS_TONE_CLASSES[props.statusTone]
       )}
     >
       {props.statusLabel}
@@ -49,23 +57,22 @@ export function IntegrationCardShell(props: {
 
   if (row) {
     return (
-      <div className="border-t border-border" data-settings-section={props.settingsSectionId}>
+      <div className={SETTINGS_ICON_ROW_RULE_CLASS} data-settings-section={props.settingsSectionId}>
         <div className="-mx-5 flex items-center">
           <CollapsibleTrigger
             variant="full-bleed-row"
             aria-controls={panelId}
-            className="min-h-14 min-w-0 flex-1"
+            className="min-h-[42px] min-w-0 flex-1"
           >
             <span className="flex min-w-0 flex-1 items-center gap-3 px-5">
-              <span className="shrink-0 text-muted-foreground">{props.icon}</span>
-              <span className="min-w-0 flex-1 text-settings-heading font-semibold [overflow-wrap:anywhere]">
-                {props.name}
+              <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+                {props.icon}
               </span>
+              <span className="min-w-0 flex-1 text-sm font-normal wrap-anywhere">{props.name}</span>
               {status}
-              <ChevronDown className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 group-data-[state=open]:rotate-180" />
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-200 group-data-[state=open]:rotate-90" />
             </span>
           </CollapsibleTrigger>
-          {row.control?.(props.name)}
         </div>
         <Collapse id={panelId} open={row.open} keepMounted>
           <div className="pb-4 pt-1 @min-[440px]:pl-8">
@@ -73,9 +80,12 @@ export function IntegrationCardShell(props: {
               <p className="min-w-0 flex-1 basis-60 text-settings-detail text-muted-foreground [overflow-wrap:anywhere]">
                 {props.description}
               </p>
-              {props.actions && (
-                <div className="flex flex-wrap items-center gap-1.5">{props.actions}</div>
-              )}
+              {props.actions || row.extraAction ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {row.extraAction}
+                  {props.actions}
+                </div>
+              ) : null}
             </div>
             {props.children}
           </div>
@@ -107,8 +117,14 @@ export function IntegrationCardDetails(props: {
   className?: string
   children: React.ReactNode
 }): React.JSX.Element {
+  const inRow = useContext(IntegrationRow) !== null
   return (
-    <div className={cn('mt-4 space-y-2 border-t border-border/60 pt-4', props.className)}>
+    <div
+      className={cn(
+        inRow ? 'mt-1 space-y-1' : 'mt-4 space-y-2 border-t border-border/60 pt-4',
+        props.className
+      )}
+    >
       {props.children}
     </div>
   )

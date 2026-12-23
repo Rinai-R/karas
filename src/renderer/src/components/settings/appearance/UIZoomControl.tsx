@@ -31,36 +31,41 @@ export function UIZoomControl(): React.JSX.Element {
   const percent = zoomLevelToPercent(zoomLevel)
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
       <Button
-        variant="outline"
-        size="icon-sm"
-        onClick={() => applyZoom(zoomLevel - ZOOM_STEP)}
-        disabled={zoomLevel <= ZOOM_MIN}
-        aria-label={t('settings.appearance.uiZoom.zoomOut', 'Zoom out')}
-      >
-        <Minus className="size-3" />
-      </Button>
-      <span className="w-14 text-center text-sm tabular-nums text-foreground">{percent}%</span>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        onClick={() => applyZoom(zoomLevel + ZOOM_STEP)}
-        disabled={zoomLevel >= ZOOM_MAX}
-        aria-label={t('settings.appearance.uiZoom.zoomIn', 'Zoom in')}
-      >
-        <Plus className="size-3" />
-      </Button>
-      <Button
-        variant="outline"
+        variant="ghost-muted"
         size="sm"
         onClick={() => applyZoom(0)}
         disabled={zoomLevel === 0}
-        className="ml-1 gap-1.5"
+        // Kept in place while unused, so the stepper never moves.
+        className={zoomLevel === 0 ? 'invisible' : undefined}
       >
         <RotateCcw className="size-3" />
         {t('auto.components.settings.UIZoomControl.c2c64b24d0', 'Reset')}
       </Button>
+      <div className="flex items-center rounded-md bg-foreground/5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => applyZoom(zoomLevel - ZOOM_STEP)}
+          disabled={zoomLevel <= ZOOM_MIN}
+          aria-label={t('settings.appearance.uiZoom.zoomOut', 'Zoom out')}
+        >
+          <Minus className="size-3" />
+        </Button>
+        <span className="w-12 text-center text-settings-detail tabular-nums text-foreground">
+          {percent}%
+        </span>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={() => applyZoom(zoomLevel + ZOOM_STEP)}
+          disabled={zoomLevel >= ZOOM_MAX}
+          aria-label={t('settings.appearance.uiZoom.zoomIn', 'Zoom in')}
+        >
+          <Plus className="size-3" />
+        </Button>
+      </div>
     </div>
   )
 }

@@ -4,7 +4,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { SettingsHeader } from '../../navigation/SettingsHeader'
 import { SettingsSection } from '../../section-layout/SettingsSection'
 import type { SettingsProjectTreeNode } from '../../navigation/settings-project-tree'
-import type { SettingsProjectNavSection } from '../../navigation/SettingsProjectNavRow'
+import type { SettingsProjectNavSection } from '../../navigation/SettingsCheckoutHostIcon'
 import { ProjectSettingsOverviewPane } from './ProjectSettingsOverviewPane'
 
 const repos: Repo[] = [

@@ -49,8 +49,7 @@ function CopyButton({ command }: { command: string }): React.JSX.Element {
     <Button
       type="button"
       variant="ghost"
-      size="xs"
-      className="-my-1"
+      size="toolbar"
       onClick={() =>
         void copyAgentCliUpdateCommand(command, t, { announce: false }).then((ok) => {
           if (!ok) {
@@ -78,8 +77,7 @@ function OpenButton({ url }: { url: string }): React.JSX.Element {
     <Button
       type="button"
       variant="ghost"
-      size="xs"
-      className="-my-1"
+      size="toolbar"
       aria-label={t('agentCliUpdate.openInstructions', 'Open update instructions')}
       onClick={(event) => openAppHttpLink(url, { event })}
     >
@@ -141,18 +139,17 @@ function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element 
 function Row({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="flex h-8 items-center gap-2.5 px-2">
+    <div className="flex min-h-8 items-center gap-2 px-2">
       <span className="min-w-0 flex-1 truncate text-[13px]">
         {agentCliProductName(item.agent, t, 'short')}
       </span>
-      <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+      <span className="max-w-[45%] text-right text-xs wrap-anywhere text-muted-foreground tabular-nums">
         {t('agentCliUpdate.versions', '{{installed}} → {{latest}}', {
           installed: item.from,
           latest: item.to
         })}
       </span>
-      {/* One fixed trailing column in every state, so versions end on the same edge. */}
-      <span className="flex w-14 shrink-0 justify-end">
+      <span className="flex min-w-16 shrink-0 justify-end">
         <Status item={item} />
       </span>
     </div>

@@ -1,9 +1,5 @@
 export const SCRIPT_TEXTAREA_ROW_SCAN_CODE_UNITS = 64 * 1024
 
-export function getDetectedSetupScriptTextareaRows(setup: string): number {
-  return clampRows(countScriptTextareaLines(setup, 6), 2, 6)
-}
-
 export function getRepositoryHookScriptTextareaRows(script: string): number {
   const lineCount = script.length === 0 ? 0 : countScriptTextareaLines(script, 13)
   return clampRows(lineCount + 1, 4, 14)

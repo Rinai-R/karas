@@ -1,14 +1,13 @@
 import { StatsPane } from '../../stats/StatsPane'
 import { AppearancePane } from '../appearance/AppearancePane'
 import { ChatSettingsSection } from '../chat/ChatSettingsSection'
-import { InputPane } from '../input/InputPane'
 import { NotificationsPane } from '../notifications/NotificationsPane'
 import { ServerNotificationsPane } from '../notifications/ServerNotificationsPane'
 import { ShortcutsPane } from '../shortcuts/ShortcutsPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getSettingsHostServerName, type SettingsRenderContext } from './settings-render-context'
+import type { SettingsRenderContext } from './settings-render-context'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
@@ -21,10 +20,6 @@ export function renderAppearanceSettingsSection(
     <SettingsSection
       id="appearance"
       title={t('auto.components.settings.Settings.2b4474780a', 'Appearance')}
-      description={t(
-        'auto.components.settings.Settings.6d1a27e193',
-        'Language, theme, fonts, window material, sidebars, and status bar.'
-      )}
       searchEntries={navigation.getSectionSearchEntries('appearance')}
     >
       {view.isSectionMounted('appearance') ? (
@@ -75,48 +70,15 @@ export function renderChatSettingsSection(context: ChatSettingsRenderContext): R
   )
 }
 
-export function renderInputSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { model, navigation } = context
-  return (
-    <SettingsSection
-      id="input"
-      title={t('auto.components.settings.Settings.f1fddf7764', 'Input & editing')}
-      description={t(
-        'auto.components.settings.Settings.d0b7021d64',
-        'Selection and editing behavior.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('input')}
-    >
-      <InputPane settings={model.settings} updateSettings={model.updateSettings} />
-    </SettingsSection>
-  )
-}
-
 export function renderNotificationsSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  const serverName = getSettingsHostServerName(model, t)
   return model.showDesktopOnlySettings ? (
     <SettingsSection
       id="notifications"
       title={t('auto.components.settings.Settings.9907545fa3', 'Notifications')}
-      description={
-        serverName === null
-          ? t(
-              'auto.components.settings.Settings.7210ac09c4',
-              'Native desktop notifications for agent activity and terminal events.'
-            )
-          : t(
-              'components.settings.notifications.server.sectionDescription',
-              'Alerts {{host}} sends for its agents and terminals.',
-              { host: serverName }
-            )
-      }
       searchEntries={navigation.getSectionSearchEntries('notifications')}
     >
       {!view.isSectionMounted('notifications') ? null : !model.settingsHostScope.available ? (
@@ -139,15 +101,7 @@ export function renderShortcutsSettingsSection(
     <SettingsSection
       id="shortcuts"
       title={t('auto.components.settings.Settings.23bf7a1ad4', 'Shortcuts')}
-      description={t(
-        'auto.components.settings.Settings.a737a4bb22',
-        'Keyboard shortcuts for common actions.'
-      )}
       searchEntries={navigation.getSectionSearchEntries('shortcuts')}
-      className={
-        view.isFocusedShortcutsPane ? 'flex min-h-0 flex-1 flex-col space-y-0 gap-6' : undefined
-      }
-      bodyClassName={view.isFocusedShortcutsPane ? 'min-h-0 flex-1 overflow-hidden' : undefined}
     >
       {view.isSectionMounted('shortcuts') ? <ShortcutsPane /> : null}
     </SettingsSection>

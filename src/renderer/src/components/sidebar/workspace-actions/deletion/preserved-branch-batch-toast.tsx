@@ -1,4 +1,5 @@
-import { X } from 'lucide-react'
+import { NotificationDismissButton } from '@/components/notifications/NotificationDismissButton'
+import { Card } from '@/components/ui/card'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
@@ -89,12 +90,13 @@ function PreservedBranchBatchToastCard({
         )
 
   return (
-    <div
+    <Card
+      size="notice"
       data-toast-card
       data-preserved-branch-batch-toast
-      className="ml-auto w-[min(320px,calc(100vw-96px))] max-w-full rounded-lg border border-(--notice-border) bg-popover px-4 py-3.5 text-sm leading-5 text-popover-foreground shadow-notice"
+      className="ml-auto w-[min(320px,calc(100vw-96px))] max-w-full"
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2 px-4 py-3.5">
         <div className="flex min-w-0 flex-1 flex-col">
           <span className="block text-sm leading-5 font-normal text-popover-foreground/80 [overflow-wrap:anywhere]">
             {removedWorkspaces}
@@ -110,21 +112,13 @@ function PreservedBranchBatchToastCard({
           </span>
         </div>
         {actionableCount > 0 ? (
-          <Button type="button" variant="outline" size="sm" onClick={onReview}>
+          <Button type="button" size="toolbar" onClick={onReview}>
             {t('auto.components.sidebar.preserved.branch.batch.toast.review', 'Review')}
           </Button>
         ) : null}
-        <button
-          type="button"
-          data-close-button
-          aria-label={t('common.close', 'Close')}
-          className="grid size-[22px] shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={onDismiss}
-        >
-          <X className="size-3.5" aria-hidden="true" />
-        </button>
+        <NotificationDismissButton label={t('common.close', 'Close')} onClick={onDismiss} />
       </div>
-    </div>
+    </Card>
   )
 }
 

@@ -69,7 +69,7 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
 
 export function getChatTurnActivitySearchEntries(t?: Translate): SettingsSearchEntry[] {
   return [
-    { title: getChatTurnActivityTitle(t) },
+    { title: getChatTurnActivityTitle(t), targetSectionId: 'chat-turn-activity' },
     ...Object.values(getChatTurnActivityEntriesByKey())
   ]
 }

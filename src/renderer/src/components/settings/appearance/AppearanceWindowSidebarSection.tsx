@@ -2,7 +2,6 @@ import type React from 'react'
 
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsGroupNestedRows, SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -47,18 +46,14 @@ type AppearanceWindowSidebarSectionProps = {
   worktreeCardStyleEntry?: SettingsSearchEntry
   /** Absent when the drawn cards ignore the layout. */
   workspaceCardLayoutEntry?: SettingsSearchEntry
-  forceOpenDetails?: boolean
-  forceVisiblePrimary?: boolean
 }
 
-/** Sidebar & Status Bar appearance section: sidebar tint on top, status bar/buttons/explorer collapsed under Advanced. */
+/** Sidebar, status bar and file explorer rows. */
 export function AppearanceWindowSidebarSection({
   settings,
   updateSettings,
   worktreeCardStyleEntry,
-  workspaceCardLayoutEntry,
-  forceOpenDetails = false,
-  forceVisiblePrimary = false
+  workspaceCardLayoutEntry
 }: AppearanceWindowSidebarSectionProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
@@ -108,14 +103,6 @@ export function AppearanceWindowSidebarSection({
   const showStatusBarControls = !isSearching || statusBarSectionMatches || statusBarControlMatches
   const showSidebarAdvanced = !isSearching || sidebarAdvancedMatches
   const showFileExplorerAdvanced = !isSearching || fileExplorerAdvancedMatches
-  const showAdvanced = showStatusBarControls || showSidebarAdvanced || showFileExplorerAdvanced
-  const forceOpenAdvanced =
-    forceOpenDetails ||
-    (isSearching &&
-      (statusBarSectionMatches ||
-        statusBarControlMatches ||
-        sidebarAdvancedMatches ||
-        fileExplorerAdvancedMatches))
 
   return (
     <>
@@ -124,12 +111,11 @@ export function AppearanceWindowSidebarSection({
         description={leftSidebarAppearanceEntry.description}
         keywords={leftSidebarAppearanceEntry.keywords}
         className="space-y-2"
-        forceVisible={forceVisiblePrimary}
       >
         <LeftSidebarAppearanceSetting settings={settings} updateSettings={updateSettings} />
       </SearchableSetting>
 
-      <SearchableSetting id="sidebar-panels" {...panelsEntry} forceVisible={forceVisiblePrimary}>
+      <SearchableSetting id="sidebar-panels" {...panelsEntry}>
         <SettingsGroupSubsection title={panelsEntry.title}>
           <SettingsGroupNestedRows>
             {available.map((id) => (
@@ -157,189 +143,178 @@ export function AppearanceWindowSidebarSection({
           entry={worktreeCardStyleEntry}
           settings={settings}
           updateSettings={updateSettings}
-          forceVisible={forceVisiblePrimary}
         />
       ) : null}
 
-      {showAdvanced ? (
-        <SettingsGroupDisclosure
-          description={t(
-            'settings.appearance.moreSidebarStatusDescription',
-            'Status bar indicators, sidebar buttons, and file explorer'
-          )}
-          forceOpen={forceOpenAdvanced}
-        >
-          {showStatusBarControls ? (
-            <SettingsGroupSubsection title={statusBarTitle} description={statusBarDescription}>
-              <SettingsGroupNestedRows>
-                <SearchableSetting
-                  id={USAGE_PERCENTAGE_DISPLAY_SETTING_ID}
-                  title={usagePercentageDisplayEntry.title}
-                  description={usagePercentageDisplayEntry.description}
-                  keywords={usagePercentageDisplayEntry.keywords}
-                >
-                  <SettingsRow
-                    label={usagePercentageDisplayEntry.title}
-                    description={usagePercentageDisplayEntry.description}
-                    control={
-                      <SettingsSegmentedControl
-                        ariaLabel={usagePercentageDisplayEntry.title}
-                        value={usagePercentageDisplay}
-                        onChange={setUsagePercentageDisplay}
-                        options={[
-                          {
-                            value: 'used',
-                            label: t(
-                              'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayUsed',
-                              'Used'
-                            )
-                          },
-                          {
-                            value: 'remaining',
-                            label: t(
-                              'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayRemaining',
-                              'Remaining'
-                            )
-                          }
-                        ]}
-                      />
-                    }
-                  />
-                </SearchableSetting>
-
-                <SearchableSetting
-                  title={statusBarUsageFormatEntry.title}
-                  description={statusBarUsageFormatEntry.description}
-                  keywords={statusBarUsageFormatEntry.keywords}
-                  className="space-y-2"
-                >
-                  <StatusBarUsageFormatSetting
-                    format={statusBarUsageFormat}
-                    onChange={setStatusBarUsageFormat}
-                  />
-                </SearchableSetting>
-
-                <AppearanceStatusBarToggles
-                  toggles={visibleStatusBarToggles}
-                  statusBarItems={statusBarItems}
-                  toggleStatusBarItem={toggleStatusBarItem}
-                  recordFeatureInteraction={recordFeatureInteraction}
-                />
-              </SettingsGroupNestedRows>
-            </SettingsGroupSubsection>
-          ) : null}
-          {showSidebarAdvanced ? (
-            <SettingsGroupSubsection
-              title={t('auto.components.settings.AppearancePane.dc29f3cc0d', 'Sidebar')}
+      {showStatusBarControls ? (
+        <SettingsGroupSubsection title={statusBarTitle} description={statusBarDescription}>
+          <SettingsGroupNestedRows>
+            <SearchableSetting
+              id={USAGE_PERCENTAGE_DISPLAY_SETTING_ID}
+              title={usagePercentageDisplayEntry.title}
+              description={usagePercentageDisplayEntry.description}
+              keywords={usagePercentageDisplayEntry.keywords}
             >
-              {workspaceCardLayoutEntry ? (
-                <SearchableSetting
-                  title={workspaceCardLayoutEntry.title}
-                  description={workspaceCardLayoutEntry.description}
-                  keywords={workspaceCardLayoutEntry.keywords}
-                >
-                  <SettingsRow
-                    label={workspaceCardLayoutEntry.title}
-                    description={workspaceCardLayoutEntry.description}
-                    control={
-                      <SettingsSegmentedControl
-                        value={settings.compactWorktreeCards ? 'compact' : 'detailed'}
-                        onChange={(value) =>
-                          setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
-                        }
-                        ariaLabel={workspaceCardLayoutEntry.title}
-                        options={[
-                          {
-                            value: 'detailed',
-                            label: t(
-                              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b',
-                              'Detailed'
-                            )
-                          },
-                          {
-                            value: 'compact',
-                            label: t(
-                              'auto.components.sidebar.SidebarWorkspaceOptionsMenu.25105b28cb',
-                              'Compact'
-                            )
-                          }
-                        ]}
-                      />
-                    }
+              <SettingsRow
+                label={usagePercentageDisplayEntry.title}
+                description={usagePercentageDisplayEntry.description}
+                control={
+                  <SettingsSegmentedControl
+                    ariaLabel={usagePercentageDisplayEntry.title}
+                    value={usagePercentageDisplay}
+                    onChange={setUsagePercentageDisplay}
+                    options={[
+                      {
+                        value: 'used',
+                        label: t(
+                          'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayUsed',
+                          'Used'
+                        )
+                      },
+                      {
+                        value: 'remaining',
+                        label: t(
+                          'auto.components.settings.AppearanceWindowSidebarSection.usagePercentageDisplayRemaining',
+                          'Remaining'
+                        )
+                      }
+                    ]}
                   />
-                </SearchableSetting>
-              ) : null}
-
-              <SearchableSetting
-                title={getShowPinnedWorktreesInGroupsEntry().title}
-                description={getShowPinnedWorktreesInGroupsEntry().description}
-                keywords={getShowPinnedWorktreesInGroupsEntry().keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
-                    'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.title',
-                    'Also show pinned worktrees in their original lists'
-                  )}
-                  // This opt-in duplicates pinned worktrees into natural groups while preserving Pinned.
-                  description={t(
-                    'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.description',
-                    'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
-                  )}
-                  checked={settings.showPinnedWorktreesInGroups === true}
-                  onChange={() =>
-                    updateSettings({
-                      showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
-                    })
-                  }
-                />
-              </SearchableSetting>
-            </SettingsGroupSubsection>
-          ) : null}
-
-          {showFileExplorerAdvanced ? (
-            <SettingsGroupSubsection
-              title={t('auto.components.settings.AppearancePane.8e374ce9a3', 'File explorer')}
-            >
-              <SearchableSetting
-                title={
-                  layoutEntries[0]?.title ??
-                  t('auto.components.settings.AppearancePane.7e958ee950', 'Show Git-ignored files')
                 }
-                description={layoutEntries[0]?.description}
-                keywords={layoutEntries[0]?.keywords}
-              >
-                <SettingsSwitchRow
-                  label={t(
-                    'auto.components.settings.AppearancePane.7e958ee950',
-                    'Show Git-ignored files'
-                  )}
-                  description={t(
-                    'auto.components.settings.AppearancePane.gitIgnoredGlossary',
-                    'Files matched by .gitignore.'
-                  )}
-                  checked={settings.showGitIgnoredFiles ?? true}
-                  onChange={() =>
-                    updateSettings({
-                      showGitIgnoredFiles: !(settings.showGitIgnoredFiles ?? true)
-                    })
-                  }
-                />
-              </SearchableSetting>
-              <SearchableSetting {...followSymlinkEntry}>
-                <SettingsSwitchRow
-                  label={followSymlinkEntry.title}
-                  description={followSymlinkEntry.description}
-                  checked={settings.followSymlinkedDirectories ?? false}
-                  onChange={() =>
-                    updateSettings({
-                      followSymlinkedDirectories: !settings.followSymlinkedDirectories
-                    })
-                  }
-                />
-              </SearchableSetting>
-            </SettingsGroupSubsection>
+              />
+            </SearchableSetting>
+
+            <SearchableSetting
+              title={statusBarUsageFormatEntry.title}
+              description={statusBarUsageFormatEntry.description}
+              keywords={statusBarUsageFormatEntry.keywords}
+              className="space-y-2"
+            >
+              <StatusBarUsageFormatSetting
+                format={statusBarUsageFormat}
+                onChange={setStatusBarUsageFormat}
+              />
+            </SearchableSetting>
+
+            <AppearanceStatusBarToggles
+              toggles={visibleStatusBarToggles}
+              statusBarItems={statusBarItems}
+              toggleStatusBarItem={toggleStatusBarItem}
+              recordFeatureInteraction={recordFeatureInteraction}
+            />
+          </SettingsGroupNestedRows>
+        </SettingsGroupSubsection>
+      ) : null}
+      {showSidebarAdvanced ? (
+        <SettingsGroupSubsection
+          title={t('auto.components.settings.AppearancePane.dc29f3cc0d', 'Sidebar')}
+        >
+          {workspaceCardLayoutEntry ? (
+            <SearchableSetting
+              title={workspaceCardLayoutEntry.title}
+              description={workspaceCardLayoutEntry.description}
+              keywords={workspaceCardLayoutEntry.keywords}
+            >
+              <SettingsRow
+                label={workspaceCardLayoutEntry.title}
+                description={workspaceCardLayoutEntry.description}
+                control={
+                  <SettingsSegmentedControl
+                    value={settings.compactWorktreeCards ? 'compact' : 'detailed'}
+                    onChange={(value) =>
+                      setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
+                    }
+                    ariaLabel={workspaceCardLayoutEntry.title}
+                    options={[
+                      {
+                        value: 'detailed',
+                        label: t(
+                          'auto.components.sidebar.SidebarWorkspaceOptionsMenu.cc17bd443b',
+                          'Detailed'
+                        )
+                      },
+                      {
+                        value: 'compact',
+                        label: t(
+                          'auto.components.sidebar.SidebarWorkspaceOptionsMenu.25105b28cb',
+                          'Compact'
+                        )
+                      }
+                    ]}
+                  />
+                }
+              />
+            </SearchableSetting>
           ) : null}
-        </SettingsGroupDisclosure>
+
+          <SearchableSetting
+            title={getShowPinnedWorktreesInGroupsEntry().title}
+            description={getShowPinnedWorktreesInGroupsEntry().description}
+            keywords={getShowPinnedWorktreesInGroupsEntry().keywords}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.title',
+                'Also show pinned worktrees in their original lists'
+              )}
+              // This opt-in duplicates pinned worktrees into natural groups while preserving Pinned.
+              description={t(
+                'auto.components.settings.AppearancePane.showPinnedWorktreesInGroups.description',
+                'Pinned worktrees stay in Pinned and also appear in All, Project, Status, and PR.'
+              )}
+              checked={settings.showPinnedWorktreesInGroups === true}
+              onChange={() =>
+                updateSettings({
+                  showPinnedWorktreesInGroups: !(settings.showPinnedWorktreesInGroups === true)
+                })
+              }
+            />
+          </SearchableSetting>
+        </SettingsGroupSubsection>
+      ) : null}
+
+      {showFileExplorerAdvanced ? (
+        <SettingsGroupSubsection
+          title={t('auto.components.settings.AppearancePane.8e374ce9a3', 'File explorer')}
+        >
+          <SearchableSetting
+            title={
+              layoutEntries[0]?.title ??
+              t('auto.components.settings.AppearancePane.7e958ee950', 'Show Git-ignored files')
+            }
+            description={layoutEntries[0]?.description}
+            keywords={layoutEntries[0]?.keywords}
+          >
+            <SettingsSwitchRow
+              label={t(
+                'auto.components.settings.AppearancePane.7e958ee950',
+                'Show Git-ignored files'
+              )}
+              description={t(
+                'auto.components.settings.AppearancePane.gitIgnoredGlossary',
+                'Files matched by .gitignore.'
+              )}
+              checked={settings.showGitIgnoredFiles ?? true}
+              onChange={() =>
+                updateSettings({
+                  showGitIgnoredFiles: !(settings.showGitIgnoredFiles ?? true)
+                })
+              }
+            />
+          </SearchableSetting>
+          <SearchableSetting {...followSymlinkEntry}>
+            <SettingsSwitchRow
+              label={followSymlinkEntry.title}
+              description={followSymlinkEntry.description}
+              checked={settings.followSymlinkedDirectories ?? false}
+              onChange={() =>
+                updateSettings({
+                  followSymlinkedDirectories: !settings.followSymlinkedDirectories
+                })
+              }
+            />
+          </SearchableSetting>
+        </SettingsGroupSubsection>
       ) : null}
     </>
   )

@@ -27,8 +27,6 @@ export type UpdateErrorCardModel = {
   deferLabel?: string
   /** 'dismiss' for cards with no status-bar entry to minimize to. */
   closeKind?: 'minimize' | 'dismiss'
-  /** Label-width actions aligned to the end, with the defer action before the primary. */
-  compactActions?: boolean
   title: string
   summary: string
   /** Optional guidance box between the summary and the raw error output. */
@@ -45,22 +43,18 @@ export type UpdateErrorCardModel = {
 
 function ActionButton({
   action,
-  variant,
   leadingIcon
 }: {
   action: UpdateErrorCardAction
-  variant: 'default' | 'outline'
   leadingIcon?: React.ReactNode
 }) {
   return (
     <Button
-      variant={variant}
       size="sm"
       onClick={action.onClick}
       // Keep pressed actions focused while pending; aria-disabled and handler guards replace native disabled.
       aria-disabled={action.isPending}
-      // Explicitly dim aria-disabled because ui/button styles only native disabled.
-      className="flex-1 gap-1.5 aria-disabled:cursor-default aria-disabled:opacity-50"
+      className="aria-disabled:cursor-default"
     >
       {action.isPending ? <Loader2 className="size-3.5 animate-spin" /> : leadingIcon}
       {action.isPending && action.pendingLabel ? action.pendingLabel : action.label}
@@ -73,7 +67,6 @@ export function UpdateErrorCardContent({
   blockers,
   deferLabel,
   closeKind = 'minimize',
-  compactActions = false,
   title,
   summary,
   explainer,
@@ -88,11 +81,6 @@ export function UpdateErrorCardContent({
   // Lead with the summary; raw diagnostics stay collapsed.
   const [showDetails, setShowDetails] = useState(false)
   const detailId = useId()
-  const deferButton = deferLabel ? (
-    <Button variant="outline" size="sm" onClick={onClose} className="flex-1">
-      {deferLabel}
-    </Button>
-  ) : null
   const isCompatibility = variant === 'http1Compatibility'
   const isSecurity = variant === 'security'
   const Icon = isCompatibility
@@ -169,8 +157,8 @@ export function UpdateErrorCardContent({
           <Button
             type="button"
             variant="ghost"
-            size="xs"
-            className="-ml-2 self-start text-muted-foreground hover:text-foreground"
+            size="toolbar"
+            className="-ml-2 self-start"
             onClick={() => setShowDetails((prev) => !prev)}
             aria-expanded={showDetails}
             aria-controls={detailId}
@@ -196,29 +184,30 @@ export function UpdateErrorCardContent({
       ) : null}
 
       <div className="flex flex-col gap-2">
-        <div className={compactActions ? 'flex justify-end gap-2 *:flex-none' : 'flex gap-2'}>
-          {compactActions && deferButton}
-          {primaryAction && (
-            <ActionButton
-              action={primaryAction}
-              variant="default"
-              leadingIcon={isCompatibility ? <RotateCw className="size-3.5" /> : undefined}
-            />
+        <div className="flex flex-wrap justify-end gap-2">
+          {deferLabel && (
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              {deferLabel}
+            </Button>
           )}
-          {!compactActions && deferButton}
           {releaseUrl && (
             <Button
-              variant="outline"
+              variant={primaryAction ? 'secondary' : 'default'}
               size="sm"
               onClick={() => {
                 void window.api.shell.openUrl(releaseUrl).catch((error) => {
                   console.error('[updates] failed to open the release page:', error)
                 })
               }}
-              className="flex-1"
             >
               {manualLabel ?? t('auto.components.UpdateCard.47126bcf57', 'Download Manually')}
             </Button>
+          )}
+          {primaryAction && (
+            <ActionButton
+              action={primaryAction}
+              leadingIcon={isCompatibility ? <RotateCw className="size-3.5" /> : undefined}
+            />
           )}
         </div>
         {footnote && (

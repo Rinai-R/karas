@@ -1246,8 +1246,6 @@
       "permissionsAgentList": "Permissions for new chats, by agent",
       "permissionsDescription": "New chats only. Agent-specific defaults are in Settings → Agents.",
       "description": "Choose how chats look and behave.",
-      "launchTitle": "Launch mode",
-      "moreBehaviorDescription": "Auto-resume, idle handling, composer options, link previews, and shell environment",
       "names": {
         "title": "Chat names",
         "description": "New chats use their first message as a title. To generate names automatically, turn on “Generate chat titles with Antigravity” for Antigravity chats, or set a custom naming recipe in Advanced.",
@@ -1282,10 +1280,6 @@
         "off": "Chat UI is off",
         "agents": "Default launch mode per agent",
         "agentsDescription": "Choose whether each agent opens in Chat UI or its CLI.",
-        "chatDescription": "New agents will launch in chat mode by default.",
-        "cliDescription": "New agents will launch as CLI by default.",
-        "turnOn": "Turn on",
-        "turnOff": "Turn off",
         "toggle": "Use Chat UI by default"
       }
     },
@@ -1415,9 +1409,6 @@
         "toolFlowRecentCountDescription": "How many of the latest tool calls stay open while a reply runs. They fold when it finishes.",
         "fontFamilyDescription": "Font used for messages, activity, and the message box.",
         "inheritCodeFont": "Same as chat font",
-        "inheritFont": "Same as IDE font",
-        "systemFont": "System font",
-        "fontPreview": "The quick brown fox jumps over the lazy dog.",
         "title": "Chat UI",
         "textSize": "Text size",
         "textSizeDescription": "Messages, tool activity and the message box. {{increase}} / {{decrease}} in a chat change this too.",
@@ -1434,7 +1425,6 @@
         "resetDescription": "Restore the defaults above.",
         "resetKeyword": "reset",
         "comfortable": "Comfortable",
-        "wide": "Wide",
         "full": "Full",
         "pixels": "px",
         "reset": "Reset",
@@ -1462,9 +1452,6 @@
           "syntax": "syntax"
         }
       },
-      "sidebarStatusBarTitle": "Sidebar & status bar",
-      "moreInterfaceDescription": "Inactive mode theme, menu bar, and app icon",
-      "moreSidebarStatusDescription": "Status bar indicators, sidebar buttons, and file explorer",
       "tilingWindowMode": {
         "title": "Tiling window manager mode",
         "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager.",
@@ -1487,8 +1474,6 @@
         "removeCustom": "Remove custom icon",
         "classicName": "Charcoal Silver",
         "whiteName": "Ink White",
-        "sunsetName": "Indigo",
-        "watercolorName": "Titanium",
         "customName": "Custom",
         "customKeyword": "custom",
         "importKeyword": "import",
@@ -1528,11 +1513,7 @@
         "themesLabel": "Warp themes"
       },
       "fonts": {
-        "systemMonoFont": "System monospace font",
         "title": "Fonts",
-        "global": "Global font",
-        "globalDescription": "Interface, chat and code use this font unless set below.",
-        "default": "Default",
         "keywordDefault": "default",
         "interface": "Interface font",
         "interfaceDescription": "Menus, sidebars and the rest of the Karas interface.",
@@ -1541,9 +1522,7 @@
         "codeDescription": "Code blocks, diffs, commands and tool output in chat.",
         "keywordMonospace": "monospace",
         "terminal": "Terminal font",
-        "editor": "Editor font",
-        "sameAsGlobal": "Same as global font",
-        "previewLabel": "Font preview"
+        "editor": "Editor font"
       }
     },
     "browser": {
@@ -2108,7 +2087,6 @@
         }
       },
       "cli": {
-        "title": "Command line",
         "otherTerminals": "{{command}} in other terminals",
         "skillTitle": "Karas skill for agents",
         "description": "Karas’s own terminals already have it.",
@@ -2300,7 +2278,6 @@
       "noSlackWorkspaces": "No Slack workspaces yet",
       "pageTitle": "Bots > {{name}}",
       "fileSaveFailed": "Couldn't save the file",
-      "title": "Bots",
       "description": "Your AI teammate with a name, memory and automations.",
       "slackConnected": "Connected",
       "permissionDefaultShort": "Default",
@@ -2316,7 +2293,6 @@
       "permissionHostUnreadable": "Default: can’t read {{host}} right now · From {{link}}",
       "permissionHostUnreadableOnHost": "Default: can’t read {{host}} right now · From {{link}} on {{host}}",
       "enable": "Enable bots",
-      "enableDescription": "Shows bots on this computer, including bots on your servers, and lets this computer’s bots take messages and run automations. Turning this off hides them; their folders, memory and chats stay where they are.",
       "slackStatus": {
         "unknown": "Can’t check",
         "notInstalled": "Not installed",
@@ -2570,12 +2546,9 @@
       "noLarkBots": "No bots on Feishu / Lark yet",
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Confirm before switching the agent in a bot’s Home Chat, which also changes the bot’s default agent.",
-      "queueFollowUps": "Queue follow-ups while a bot works",
       "queueFollowUpsDescription": "On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected."
     },
     "windowGlass": {
-      "title": "Window & glass",
-      "description": "Global window blur, translucency, and visual effects across chat, sidebars, and terminals.",
       "backgroundOpacity": "Window background opacity",
       "backgroundOpacityDescription": "Controls translucency for chat, terminals, and the window canvas. Lower values reveal the desktop or blur behind Karas."
     },
@@ -2786,7 +2759,6 @@
     },
     "notifications": {
       "dockUnreadBadge": {
-        "label": "Unread count on Dock icon",
         "description": "Show how many workspaces have unread activity on the Dock icon. Off by default.",
         "search": {
           "dock": "dock",
@@ -2895,16 +2867,14 @@
     "navigation": {
       "browse": "Browse settings",
       "skip": "Skip to settings content",
-      "accounts": {
-        "description": "Optional account switching and usage setup for Claude, Codex, Gemini, Antigravity, OpenCode Go, MiniMax, and Grok."
-      },
-      "updatesDescription": "Version, release channel and update preferences.",
-      "appearanceGroup": "General & Appearance",
       "conversationGroup": "Chat & Terminal",
-      "agentsGroup": "Agents & Capabilities",
-      "botsGroup": "Bots & Triggers",
-      "hostsGroup": "Hosts & Advanced",
-      "more": "More options"
+      "interfaceGroup": "Appearance & Interaction",
+      "collaborationGroup": "Collaboration & Connections",
+      "systemGroup": "System",
+      "chatPage": "Chat & Agents",
+      "botsPage": "Bots & Triggers",
+      "systemPage": "Accounts & System",
+      "systemPageDescription": "AI accounts, system tools, updates and privacy."
     },
     "mcpServers": {
       "custom": {
@@ -3312,7 +3282,6 @@
       }
     },
     "projects": {
-      "showCheckouts": "Show checkouts for {{name}}",
       "scripts": "Scripts",
       "overviewDescription": "Choose a project to configure its repositories, secrets, hooks, and workspace defaults."
     },
@@ -3575,6 +3544,167 @@
         "readConfigFallback": "Could not read config",
         "readFailed": "Could not read config: {{message}}",
         "readFileFallback": "Could not read config file"
+      }
+    },
+    "pages": {
+      "bots": {
+        "mine": "My bots",
+        "busy": "New messages while busy",
+        "steer": "Steer",
+        "queue": "Queue",
+        "manageTriggers": "Manage triggers",
+        "manageTriggersDescription": "Run a bot on a schedule or in response to an event.",
+        "openTriggers": "Open",
+        "more": "Connections and cleanup"
+      },
+      "system": {
+        "tools": "System tools",
+        "updatesAndPrivacy": "Updates & privacy"
+      },
+      "remote": {
+        "servers": "Remote servers",
+        "serversDescription": "Connect to another device running Karas.",
+        "sshDescription": "Access a development environment over SSH.",
+        "machineNameDescription": "What other devices see. Leave blank to use this computer’s own name.",
+        "leaveMobileDescription": "Keep terminals at phone size or resize them back to the desktop."
+      },
+      "appearance": {
+        "glass": "Frosted glass",
+        "glassDescription": "Blur the background behind the entire window.",
+        "windowOpacity": "Window opacity",
+        "solidWindow": "Solid · 100%",
+        "themeSystem": "System",
+        "appIcon": "App icon",
+        "customAppIcon": "Custom app icon",
+        "iconTitanium": "Titanium",
+        "iconIndigo": "Indigo",
+        "globalFont": "Global font",
+        "globalFontDescription": "Used for the interface, chat text and code in messages.",
+        "resetFonts": "Reset fonts",
+        "resetFontsTitle": "Reset fonts and typography?",
+        "resetFontsDescription": "Reset all font families, sizes, spacing and typography preferences.",
+        "resetFontsConfirm": "Reset",
+        "useGlobalFont": "Use global font",
+        "useTerminalFont": "Use terminal",
+        "useTerminalSize": "Use terminal size",
+        "useInterfaceFont": "Use interface",
+        "systemMono": "System mono",
+        "chatFonts": "Chat",
+        "chatFont": "Chat text",
+        "chatSize": "Text size",
+        "codeFont": "Chat code",
+        "codeSize": "Code size",
+        "adjustCodeSize": "Adjust size",
+        "hideCodeSize": "Hide size",
+        "savedCodeSize": "Size {{size}} px",
+        "autoCodeSize": "Auto · text minus 1 px",
+        "matchTerminal": "Match terminal appearance",
+        "matchTerminalDescription": "Use terminal fonts, sizes and colors for messages and code.",
+        "terminalControlled": "Turn off Match terminal appearance to change this.",
+        "chatLineHeight": "Text line height",
+        "chatContrast": "Text contrast",
+        "terminalSize": "Terminal size",
+        "terminalWeight": "Font weight",
+        "terminalBoldWeight": "Bold weight",
+        "editorSize": "Editor size",
+        "editorWeight": "Font weight",
+        "codeSmoothing": "Code font smoothing",
+        "previewSettings": "Settings",
+        "previewAppearance": "Appearance",
+        "previewShortcuts": "Shortcuts",
+        "previewChat": "Your changes are ready to review."
+      },
+      "chat": {
+        "visualsTitle": "Visuals & interactive cards",
+        "inlineVisuals": "Inline HTML visuals",
+        "inlineVisualsCopy": "View HTML charts and SVG graphics directly in chat.",
+        "openUi": "OpenUI interactive cards",
+        "openUiCopy": "Fill out forms and send choices to the agent in a reply.",
+        "launchTitle": "Agent launch mode",
+        "launchDefault": "Default",
+        "cliOnlyReason": "{{agent}} has no chat in Karas, so it opens in its CLI.",
+        "showUninstalled": "Show {{count}} uninstalled agents",
+        "hideUninstalled": "Hide uninstalled agents",
+        "layoutTitle": "Conversation layout",
+        "fontsTypography": "Fonts & typography",
+        "contentWidth": "Content width",
+        "widthWide": "Wide",
+        "toolFlowRecent": "Expand last {{count}}",
+        "reasoning": "Reasoning",
+        "reasoningCollapsed": "Collapsed",
+        "reasoningExpanded": "Expanded",
+        "reasoningHidden": "Hidden",
+        "behaviorTitle": "Behavior",
+        "defaultPermission": "Default permission",
+        "scrollOnSend": "Scroll to bottom on send",
+        "queueFollowUps": "Queue follow-ups while busy",
+        "agentSettings": "Agent launch settings",
+        "agentSettingsCopy": "Command, arguments and environment for each agent.",
+        "capabilitiesGroup": "Agent capabilities"
+      },
+      "notifications": {
+        "desktopGroup": "Desktop notifications",
+        "enabled": "Allow desktop notifications",
+        "enabledDescription": "Get alerts from agents and the terminal.",
+        "agentNeedsInput": "Agent needs input",
+        "agentTaskComplete": "Agent finishes work",
+        "terminalBell": "Terminal bell",
+        "quietGroup": "Do not disturb",
+        "suppressWhenFocused": "Mute while using Karas",
+        "suppressWhenFocusedDescription": "Skip notifications for the workspace you’re looking at.",
+        "dockUnreadBadge": "Show unread badge in Dock",
+        "sendTest": "Send"
+      },
+      "shortcuts": {
+        "frequentGroup": "Frequently used",
+        "terminalTabsGroup": "Terminal & tabs",
+        "newChat": "New chat",
+        "quickSearch": "Quick search",
+        "newTerminal": "New terminal",
+        "closeTab": "Close tab",
+        "all": "All shortcuts",
+        "file": "Keybindings file"
+      },
+      "terminal": {
+        "appearanceGroup": "Terminal appearance",
+        "typography": "Terminal typography",
+        "cursorBlock": "Block",
+        "cursorBlink": "Blink cursor",
+        "launchGroup": "Scrolling & launch",
+        "scrollSpeed": "Scroll speed",
+        "fastScrollSpeed": "Fast scroll speed",
+        "tuiScrollSpeed": "Full-screen app scroll speed",
+        "shellDescription": "Applies to new terminals.",
+        "loginShell": "Login shell",
+        "shellNotFoundHint": ". Switch to Login shell or choose an executable on this host.",
+        "scrollbackGroup": "Scrollback & keyboard"
+      },
+      "voice": {
+        "inputGroup": "Voice input",
+        "enabled": "Enable dictation",
+        "enabledDescription": "Turn speech into text in the active input field.",
+        "recordingMode": "Recording mode",
+        "holdToTalk": "Hold to talk",
+        "toggleRecording": "Toggle",
+        "recognitionGroup": "Speech recognition",
+        "speechModel": "Speech model",
+        "localAudio": "Audio stays on this computer.",
+        "cloudAudio": "Audio is sent to the cloud provider.",
+        "chooseModel": "Choose a model",
+        "manageModels": "Manage models",
+        "detectLanguage": "Detect automatically",
+        "dictionary": "Personal dictionary",
+        "dictionaryDescription": "Help recognize names and technical terms.",
+        "editDictionary": "Edit personal dictionary",
+        "insertionGroup": "Text insertion",
+        "confirmTerminalInsert": "Confirm before inserting into a terminal",
+        "terminalInsertTitle": "Insert into the terminal?",
+        "terminalInsertConfirm": "Insert",
+        "testMicrophone": "Test microphone"
+      },
+      "connectors": {
+        "linearGuide": "Linear guide and agent skill",
+        "linearExamplesDescription": "Open an example to copy its prompt. Use it in a Linear-linked worktree after the skill is installed."
       }
     }
   },
@@ -4932,7 +5062,6 @@
         "225071c560": "Experimental",
         "e338c507c1": "Low-level compatibility settings for troubleshooting.",
         "580a04cd81": "Advanced",
-        "8400cfe1c1": "Anonymous usage data and telemetry controls.",
         "3618579df6": "Privacy & Telemetry",
         "65ec7d1968": "macOS privacy access for terminal-launched developer tools.",
         "d91ae31fbd": "macOS Permissions",
@@ -4979,7 +5108,6 @@
         "b35e92364b": "Computer Use",
         "cd50cec5d7": "Coordinate multiple coding agents through Karas.",
         "58a868e8e4": "Orchestration",
-        "f70ac54d38": "AI Provider Accounts",
         "4121f7a0a2": "Manage AI agents, set a default, and customize commands.",
         "b49abbd2f7": "Agents",
         "dev": "Dev Tools",
@@ -5000,7 +5128,6 @@
         "artifactsTitle": "Artifacts",
         "artifactsDescription": "Share HTML and Markdown files with your team and manage their public links.",
         "automationsTitle": "Triggers",
-        "automationsDescription": "Schedule agent work and choose whether Triggers appears in the sidebar.",
         "shareSkillsTitle": "Skills",
         "shareSkillsDescription": "Share your skills with an unlisted link. Anyone who has it can install them."
       },
@@ -8837,7 +8964,7 @@
           "31b8b01a45": "Settings",
           "4a98f907ae": "Retry",
           "0a98169776": "Add a setup command to run when Karas creates new worktrees.",
-          "aef6c0a213": "Save the detected command to run it whenever Karas creates a worktree.",
+          "runForRepo": "Run when creating a <repo>{{name}}</repo> worktree",
           "0155fb9ed3": "Couldn't verify this repo's setup script right now.",
           "eefa756190": "Configure manually",
           "ca4efcbc25": "Save",
@@ -8847,7 +8974,6 @@
           "ignoresSharedSetup": "This repo ignores shared <yaml>karas.yaml</yaml> setup scripts. Add a local command, or change the source in Settings.",
           "reviewSetupScript": "Review setup script",
           "foundSetupScriptIn": "Found a setup script in <file>{{source}}</file>.",
-          "7275f674cc": "Detected setup",
           "detectedFromSource": "Detected from <file>{{source}}</file>"
         },
         "SetupScriptReviewDialog": {
@@ -9998,12 +10124,10 @@
           "0c64dc2a64": "Gemini CLI (legacy)",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
           "589eba1eee": "Needs re-auth",
-          "b4c9450319": "No managed Codex accounts for {{value0}}. Karas will use that environment's system default Codex login until you add one here.",
           "93c47b333a": "Needs sign-in",
           "f2a265f8c7": "System default",
           "94d351af4a": "AI Accounts",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "No managed Claude accounts for {{value0}}. Karas will use that environment's system default Claude login until you add one here.",
           "fcc4093fc1": "Use the Codex login on {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude account update failed.",
@@ -10018,7 +10142,6 @@
           "0c67a2a1aa": "WSL is not available on this machine.",
           "2cd197025c": "Choose whether provider accounts are inspected and added in {{value0}} or WSL.",
           "fd62f37c24": "The Codex login on {{value0}} is out of date.",
-          "e4a28e8894": "Sign in to Codex again on {{value0}} before starting new sessions.",
           "75ca9b718e": "Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.",
           "e05d0ff737": "Use the Claude login on {{value0}}.",
           "2f24f244a4": "MiniMax cookie is required.",
@@ -10171,14 +10294,8 @@
           "noAgentsDetected": "No agents detected. If one is installed, the probe may have timed out.",
           "9f30095d49": "Agent permissions"
         },
-        "AppIconSelector": {
-          "d5a112dc9b": "Next icon",
-          "415fa76f64": "Selected app icon",
-          "5f5142a62a": "Previous icon"
-        },
         "AppearancePane": {
           "b707773a0d": "When enabled, closing the window keeps Karas running in the system tray instead of quitting. On Linux, if a system tray host cannot be confirmed, the window is minimized instead.",
-          "0cd9b8228f": "Choose the app icon shown in the Dock and window switcher.",
           "61d842eca0": "Show the Karas Mobile shortcut in the sidebar. It remains available from Toolbox.",
           "dc29f3cc0d": "Sidebar",
           "ef89200c1f": "when not in a terminal pane.",
@@ -10198,7 +10315,6 @@
             "tintOpacityRange": "0 to {{max}}"
           },
           "interfaceTitle": "Interface",
-          "windowSidebarSummary": "Sidebar, status bar, and file explorer",
           "gitIgnoredGlossary": "Files matched by .gitignore.",
           "statusBarDescription": "Choose which indicators appear in the status bar.",
           "showPinnedWorktreesInGroups": {
@@ -10207,7 +10323,6 @@
           },
           "7e958ee950": "Show Git-ignored files",
           "173edfb768": "UI zoom",
-          "907888cd09": "App icon",
           "8e374ce9a3": "File explorer",
           "3a5d06686d": "Status bar",
           "7be0027489": "Show automations button",
@@ -10900,8 +11015,6 @@
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "iOS setup",
-          "installIntro": "Install Karas Mobile from the",
-          "installOutro": ", then pair below.",
           "androidApkLabel": "Android APK",
           "e7a3ae8c4e": "Mobile",
           "174f4a3c6d": "Control terminals and agents from your phone.",
@@ -10911,14 +11024,12 @@
         },
         "NotificationsPane": {
           "2772d2f257": "Skip notifications when the triggering worktree is already visible.",
-          "2a42dd8d6f": "Notification sound volume",
           "4aa5085cd7": "Custom:",
           "c258cb96dc": "Choose notification sound",
           "2a2033c388": "Choose the alert Karas plays when a desktop notification is delivered.",
           "b6fc369244": "A background terminal emits a bell character.",
           "e4b5e909ff": "When off, workspaces hidden by a Hide switch in the sidebar's Filters menu show no unread dot and send no notifications to this computer or your phone.",
           "55f901a59b": "A coding agent finishes and becomes idle.",
-          "deff6d30da": "Native system notifications for background events.",
           "0fadad17ce": "Notification sound could not be played",
           "406feb0aa6": "Test notification was not delivered",
           "6fc3781729": "Notifications are disabled",
@@ -10930,17 +11041,11 @@
           "7f45542625": "Test notification requested",
           "98d70fb261": "Custom notification sound could not be played",
           "c83b05a055": "Notifications are not supported on this system",
-          "e1b1724793": "A coding agent asks for permission or has a question.",
-          "6bc7bd7b6e": "Terminal bell",
-          "0acae1066d": "Agent task complete",
           "3b77513cd0": "Notify about hidden workspaces",
           "0b8141ed49": "Change custom file",
-          "badd7ed4cf": "Suppress while focused",
-          "9c41a0d367": "Enable notifications",
           "f5b0498e1f": "Send test notification",
           "b3c7207c8f": "Notification sound",
-          "38e3bbeb25": "Choose custom file",
-          "05f5c5ab50": "Agent needs input"
+          "38e3bbeb25": "Choose custom file"
         },
         "OpenAiTranscriptionKeyDialog": {
           "d246b2bdb3": "Local runtime keys are stored in ~/.karas using Electron encrypted storage when available.",
@@ -11418,15 +11523,12 @@
           "8b017f2506": "Experimental",
           "499c1cd7f9": "Low-level compatibility settings for troubleshooting.",
           "1c87f8d024": "Advanced",
-          "c1b43dc4e2": "Anonymous usage data and telemetry controls.",
           "9b83cc62c2": "macOS privacy access for terminal-launched developer tools.",
           "65660d4548": "macOS Permissions",
           "c6c01ac209": "Control terminals and agents from your phone.",
-          "c40dadaac8": "Mobile",
           "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
           "7686cb5c36": "Connect to a saved Karas server.",
           "8acf3f22e0": "Karas stats plus Claude, Codex, OpenCode, Muse token analytics and Grok subscription usage.",
-          "a737a4bb22": "Keyboard shortcuts for common actions.",
           "23bf7a1ad4": "Shortcuts",
           "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
           "9907545fa3": "Notifications",
@@ -11449,7 +11551,6 @@
           "7118953f14": "Enable agents to control any app on your computer.",
           "475980f53d": "Coordinate multiple coding agents through Karas.",
           "00c3a7950d": "Orchestration",
-          "21f09426ea": "Optional. Karas works with your existing provider logins; add accounts only if you want Karas to help switch between them.",
           "ec1ba547f7": "Manage AI agents, set a default, and customize commands.",
           "8afa676615": "Agents",
           "c7ad095d96": "Loading settings...",
@@ -11470,7 +11571,6 @@
           "4198aae333": "AI provider accounts",
           "3f3e11cb5d": "Computer use",
           "084f34826d": "Stats & usage",
-          "742ca66ea6": "Privacy & telemetry",
           "c2bb9fc528": "Floating workspace",
           "f1fddf7764": "Input & editing",
           "d60b7f0e58": "Quick commands"
@@ -11481,7 +11581,7 @@
           "c766f8ac75": "Toggle font suggestions",
           "74bcecd5ec": "Clear",
           "a4ff6143f8": "Clear font selection",
-          "b661b034ec": "· Default:",
+          "b661b034ec": "Default:",
           "builtin_themes": "Built-in",
           "ceefb9d7f1": "No themes found.",
           "imported_themes": "Imported",
@@ -11490,17 +11590,12 @@
           "delete_imported_theme": "Delete {{value0}}"
         },
         "SettingsSidebar": {
-          "e0900f83e7": "SSH",
-          "5c9669ff9c": "Projects",
           "dbceaa8840": "Search settings",
           "60f8a673a7": "Back to app",
-          "6503182299": "Onboarding checklist",
           "82db1b7de4": "Onboarding checklist, {{value0}} of {{value1}} done. Show setup guide.",
-          "df38d612b7": "No projects added yet.",
-          "progressComplete": "{{value0}}/{{value1}} complete"
+          "df38d612b7": "No projects added yet."
         },
         "ShortcutFilterRail": {
-          "28b63545bf": "Status",
           "8a1e78c14b": "Shortcut status filters",
           "df8466f3fc": "Clear shortcut search",
           "f733c4b89f": "Search command or keys",
@@ -11522,7 +11617,6 @@
         },
         "ShortcutsPane": {
           "4b7ae34062": "directly.",
-          "38e86e206a": "Customize shortcuts visually or edit",
           "f0b35b0b2e": "Disabled while a terminal or TUI has keyboard focus.",
           "5c65d5db9d": "Terminal first",
           "dfa8ff612f": "Also runs while a terminal or TUI has keyboard focus.",
@@ -11533,7 +11627,6 @@
           "cb02e00202": "Terminal",
           "d8c988dab4": "~/.karas/keybindings.json",
           "shortcutUnavailable": "Shortcut is no longer available.",
-          "9a3a3ca03d": "Keyboard shortcuts",
           "errors": {
             "disableFailed": "Failed to disable shortcut.",
             "launchFailed": "Could not launch that editor.",
@@ -11591,7 +11684,6 @@
           "moreTargets": "+{{count}} more"
         },
         "SshPane": {
-          "c0f1c80166": "No SSH targets configured.",
           "f495689b82": "Import failed",
           "68c13b4589": "Test failed",
           "81d08bcddf": "Connection successful",
@@ -11695,7 +11787,6 @@
         "TerminalAppearanceSection": {
           "db632cb50e": "Opacity applied to panes that are not currently active.",
           "04cdf85dec": "Opacity of the terminal cursor.",
-          "2de6b5a699": "Uses the blinking variant of the selected cursor shape.",
           "74736cc9b1": "Blinking Cursor",
           "2e5aec3cf6": "Underline",
           "52854a5608": "Block",
@@ -11715,7 +11806,6 @@
           "4e7d41a9f0": "enabled",
           "dimUnfocusedPanes": "Dim unfocused panes.",
           "kitty_import": "Import from Kitty",
-          "4adb9364f4": "Cursor shape",
           "4d8b35c479": "Inactive pane opacity",
           "55c3f22e7c": "Cursor opacity",
           "e4cccb139e": "Font ligatures",
@@ -11763,7 +11853,6 @@
           "81d86b2dd2": "Retained desktop terminal rows for new and open panes.",
           "c3810b2b42": "Retained desktop terminal rows.",
           "267d020745": "Scrollback, word boundaries, and platform-specific terminal behaviors.",
-          "5e5f06c82c": "Advanced",
           "6e6480a7df": "Let programs in the terminal (Zellij, tmux, Neovim, fzf, Grok, SSH) copy to your system clipboard.",
           "69c64a479c": "Let Zellij, tmux, Neovim, fzf, and Grok copy to the system clipboard over the PTY (including over SSH).",
           "9129b7e805": "Hovering a terminal pane activates it without needing to click.",
@@ -11786,16 +11875,10 @@
           "9c178cf8aa": "Right-click to paste",
           "af0c3b6e39": "Right-click pastes the clipboard into the terminal. Use Ctrl+right-click to open the context menu.",
           "scrollSpeed": {
-            "description": "Tune normal terminal scrollback, fast modifier scrolling, and full-screen TUI wheel speed.",
-            "helper": "Adjust how wheel input feels in scrollback and in mouse-aware terminal apps.",
             "reset": "Reset",
-            "normal": "Normal",
             "normalDescription": "Scrollback wheel multiplier.",
-            "fast": "Fast",
             "fastDescription": "Extra multiplier while scrolling with a modifier key.",
-            "tui": "TUI",
-            "tuiDescription": "Discrete wheel reports for full-screen terminal apps.",
-            "f7b030e015": "Scroll speed"
+            "tuiDescription": "Discrete wheel reports for full-screen terminal apps."
           },
           "8dbe0bc942": "Shell arguments, one per line",
           "f58cb71f53": "--rcfile\n/path/to/rcfile",
@@ -11805,14 +11888,10 @@
           "578ec79449": "Enter one argument per line. Leave it empty to pass no arguments.",
           "884a006065": "Starts the shell as a login shell with -l.",
           "01c600daff": "Shell arguments",
-          "e3ae5aed18": ". Switch to System shell or choose an executable on this host.",
           "59573d0b33": "Enter a shell name on PATH or an executable path. Karas starts it as a login shell.",
           "5e06e87730": "Custom shell executable",
           "c2bf02ce2f": "fish, nu, or /bin/zsh",
           "f51cc79784": "Custom shell",
-          "dd3f4c35da": "System shell ({{value0}})",
-          "fd05fb109c": "Terminal shell",
-          "69724e8f0c": "Choose what Karas opens for new local terminal panes.",
           "c2ddb189e7": "rcfile",
           "73c211e979": "wrapper",
           "4faf688f78": "login",
@@ -11825,8 +11904,6 @@
           "0cbe5ad727": "fish",
           "81694f1584": "terminal",
           "a909136b3f": "shell",
-          "1c29734248": "Shell used for new terminal panes",
-          "9589abc009": "Default shell",
           "5a5eac2f44": "Shell not found: {{value0}}",
           "d54811df09": "Allow TUI clipboard writes (OSC 52)",
           "1be0263c55": "PowerShell version",
@@ -11959,9 +12036,7 @@
           "cd9fe37556": "Microphone permission granted",
           "openAiKeyName": "Your OpenAI transcription key",
           "dictationModeAuto": "Auto",
-          "speechGpuLabel": "Use GPU",
-          "c5ea32143e": "Speech model",
-          "ba4a900d1d": "Dictation Mode"
+          "speechGpuLabel": "Use GPU"
         },
         "WorktreeSymlinksSection": {
           "1c1e35b219": "Remove {{value0}}",
@@ -12369,7 +12444,6 @@
             "b8dc238d07": "Resource manager",
             "20b33a61c8": "Remote hosts",
             "40c10c4deb": "Codex usage",
-            "19aa904233": "App icon",
             "c29089716e": "Kimi usage",
             "96e32c1118": "MiniMax usage",
             "e8d2710689": "Muse usage",
@@ -13181,7 +13255,6 @@
             "4ada6bfde9": "filtering",
             "fa60d8e4ab": "suppress",
             "a4c3b29a3c": "focused",
-            "7247b97a31": "Avoid notifying when Karas is focused on the active worktree.",
             "a2ab73b325": "attention",
             "ae0487f8fd": "bell",
             "c638ae989d": "terminal",
@@ -13205,14 +13278,9 @@
             "b8bf5471d1": "permission",
             "5b9dafd570": "question",
             "009548060d": "input",
-            "32f70cca40": "Agent needs input",
             "55ecae5b7e": "Send test notification",
-            "25f58f061f": "Enable notifications",
             "fe11c91724": "Notification volume",
-            "8517a2dd51": "Notification sound",
-            "209323590a": "Terminal bell",
-            "db32fed5aa": "Agent task complete",
-            "8eeee85a4f": "Suppress while focused"
+            "8517a2dd51": "Notification sound"
           }
         },
         "orchestration": {
@@ -13667,10 +13735,6 @@
             "33031c1465": "text size",
             "0fe0073f0c": "Default terminal font size for new panes and live updates.",
             "ask_before_closing_running_terminals_description": "Show a confirmation before closing a terminal that has a running command or agent.",
-            "scrollSpeed": {
-              "description": "Tune normal terminal scrollback, fast modifier scrolling, and full-screen TUI wheel speed.",
-              "dd481aaad2": "Scroll speed"
-            },
             "theme_target": {
               "keyword_target": "target",
               "keyword_editing": "editing",
@@ -13683,13 +13747,7 @@
             "wheel": "wheel",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirm",
-            "close_terminal": "close",
             "running": "running",
-            "command": "command",
-            "agent": "agent",
-            "process": "process",
-            "prompt": "prompt",
             "stop": "stop",
             "minimumContrast": {
               "description": "Improve text readability or preserve the colors chosen by terminal programs.",
@@ -13704,18 +13762,6 @@
               "colors": "colors",
               "26ffe2edb6": "Color contrast"
             },
-            "d31ed1ac1c": "rcfile",
-            "d9e29543a1": "wrapper",
-            "50ba80b6dd": "login",
-            "36ba1a1357": "args",
-            "5304b12d5c": "arguments",
-            "7c3ede6f12": "nushell",
-            "bf09070e31": "bash",
-            "d26257a80d": "zsh",
-            "454df22a5e": "fish",
-            "ddd5efe113": "shell",
-            "3de504994c": "Shell and arguments used for new local interactive terminal panes",
-            "1733ccd3e9": "Terminal shell",
             "kitty_import": "Import from Kitty",
             "kitty_import_description": "One-time import of supported settings from kitty.conf.",
             "10344a316c": "Word separators",
@@ -13734,7 +13780,6 @@
             "cfdaed8dae": "Horizontal padding",
             "6e795fc619": "Inactive pane opacity",
             "bf8746544c": "Manage sessions",
-            "1b00063795": "Ask before closing running terminals",
             "e4d3288a81": "Light theme",
             "3fdccf0277": "Vertical padding",
             "651c993c32": "Font family",
@@ -13832,18 +13877,14 @@
               "modelMemoryKeyword": "memory",
               "fillerWordsDescription": "Drop “um”, “uh” and similar sounds from dictated text.",
               "fillerWordsKeyword": "filler words",
-              "vocabularyTitle": "Vocabulary",
               "vocabularyDescription": "Names and code terms dictation spells your way, for you or for one repo.",
               "vocabularyKeyword": "dictionary",
-              "7f5a2416a6": "Speech model",
               "9d83747eae": "Dictation language",
               "ffaa3efe7c": "OpenAI transcription",
               "c7a7eaa0da": "Remove filler words",
-              "d0c230c061": "Dictation mode",
               "silenceStopTitle": "Stop after silence",
               "silenceStopDescription": "Choose how long dictation keeps listening when you stop talking.",
               "silenceStopKeyword": "silence",
-              "dictationTitle": "Dictation",
               "shortcutTitle": "Shortcut",
               "shortcutDescription": "The key that starts dictation.",
               "shortcutKeyword": "keyboard",
@@ -14388,7 +14429,6 @@
           "title": "Linear",
           "description": "How Linear works in Karas: browse issues, start linked workspaces, and let agents update tickets with /karas-linear.",
           "howToUse": "Example prompts",
-          "howToUseDescription": "Click a card to copy a prompt. Use these in a Linear-linked worktree after the skill is installed.",
           "manageConnectionHint": "Review connected Linear workspaces and API keys in",
           "manageConnectionLink": "Integrations"
         },
@@ -14397,7 +14437,6 @@
         },
         "EditorFontFamilySetting": {
           "description": "Font used by file editors and diff views, and by Markdown code when set. Leave empty to follow the terminal font.",
-          "placeholder": "Same as terminal font",
           "458ec82128": "Editor font family"
         },
         "GeneralRemoteServerUpdates": {
@@ -14870,23 +14909,11 @@
         },
         "automations": {
           "showButtonDescription": "Show the Triggers shortcut in the sidebar.",
-          "howItWorksTitle": "How Triggers work",
-          "howItWorksDescription": "Schedule agent work once, then let Karas create each run and keep its results together.",
-          "defineStepTitle": "Describe the work",
-          "defineStepDescription": "Choose a project, agent, prompt, and schedule.",
-          "runStepTitle": "Karas starts each run",
-          "runStepDescription": "The selected agent gets a fresh workspace when the schedule is due.",
-          "reviewStepTitle": "Review the results",
-          "reviewStepDescription": "Inspect recent runs and continue the work whenever you need to.",
-          "openAutomationsDescription": "Create schedules and inspect recent runs.",
-          "title": "Triggers",
-          "description": "Schedule agent work and choose whether Triggers appears in the sidebar.",
           "keywordAutomations": "automations",
           "keywordSchedule": "schedule",
           "keywordAgent": "agent",
           "keywordRuns": "runs",
-          "d92f253d2d": "Show Triggers button",
-          "9cb6e73d53": "Open Triggers"
+          "d92f253d2d": "Show Triggers button"
         },
         "AgentAwakeSetting": {
           "on": "On",
@@ -15542,7 +15569,6 @@
           "installViaSsh": "Install via SSH",
           "manageShare": "Manage",
           "share": "Share",
-          "serversCaption": "Servers",
           "updatesCount_one": "{{count}} update",
           "updatesCount_other": "{{count}} updates",
           "defaultHostFallback": "New projects open on {{name}}",
@@ -15551,7 +15577,6 @@
           "sharedLinks_one": "Shared · {{count}} link",
           "sharedLinks_other": "Shared · {{count}} links",
           "add": "Add",
-          "noServers": "No servers",
           "makeLocalDefault": "Open new projects on this computer",
           "updateArrow": "→ {{version}}"
         },
@@ -22230,10 +22255,10 @@
         "opensInTerminalFit": "<em>{{agent}} opens in a terminal</em>, so Terminal fits better.",
         "useTerminalInstead": "Use Terminal instead",
         "terminalTipHow": "Show how to start an agent in a terminal",
-        "terminalTip": "Switch back any time in <em>Settings → Chat UI</em>. You can also start any agent in a terminal from the <em>+</em> menu.",
+        "terminalTip": "Switch back any time in <em>Settings → Chat & Agents</em>. You can also start any agent in a terminal from the <em>+</em> menu.",
         "terminalTipWeb": "Switch back any time in <em>Settings → Onboarding checklist</em>. You can also start any agent in a terminal from the <em>+</em> menu.",
         "terminalTipCaption": "Click <em>+</em> in the tab bar, then pick an agent marked <em>(CLI)</em>. If a chat agent's CLI is installed, hover its row and click the terminal icon to use the CLI.",
-        "chatTip": "Want chat too? Turn it on any time in <em>Settings → Chat UI</em>.",
+        "chatTip": "Want chat too? Turn it on any time in <em>Settings → Chat & Agents</em>.",
         "turnOnChat": "Turn on now",
         "opensInTerminal": "Opens in a terminal",
         "notInstalled": "Not installed"
@@ -22253,7 +22278,7 @@
           "label": "Terminal",
           "description": "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
         },
-        "switchNote": "Not a permanent choice. Switch any time in <em>Settings → Chat UI</em>.",
+        "switchNote": "Not a permanent choice. Switch any time in <em>Settings → Chat & Agents</em>.",
         "preview": {
           "userMessage": "Add retry to fetchUser",
           "agentMessage": "Failed requests now retry up to 3 times.",
@@ -23991,8 +24016,8 @@
       },
       "cardKindHidden": {
         "description": "You can change this anytime in",
-        "settingsLink": "Settings > Chat UI > Turn activity",
-        "failed": "Couldn't save that. You can turn it off in Settings > Chat UI > Turn activity."
+        "settingsLink": "Settings > Chat & Agents > Turn activity",
+        "failed": "Couldn't save that. You can turn it off in Settings > Chat & Agents > Turn activity."
       },
       "ciResultLine": {
         "failingLead": "CI failing on",
@@ -24594,7 +24619,6 @@
         "stateCollapsed": "Tool flow: Collapsed",
         "optionAlwaysExpanded": "Always expanded",
         "optionWhileRunning": "Expanded while running",
-        "optionRecentCount": "Recent {{count}}",
         "optionAllCollapsed": "All collapsed",
         "label": "Tool flow",
         "copyCommand": "Copy command",
@@ -24966,19 +24990,11 @@
         }
       },
       "nativeChat": {
-        "followUpBehaviorTitle": "Queue follow-ups",
-        "scrollToLatestOnSendTitle": "Scroll to latest when sending",
         "scrollToLatestOnSendCopy": "Sending while scrolled up jumps to the latest message and follows the reply. Turn off to keep your place.",
         "scrollToLatestOnSendSearchPosition": "position",
         "markNewMessagesTitle": "Mark new messages when returning to a chat",
         "markNewMessagesCopy": "Coming back to a chat draws a New line above what arrived while you were away, and scrolls to it if you were reading the latest.",
         "markNewMessagesSearchUnread": "unread",
-        "inlineVisualsTitle": "Inline visuals",
-        "inlineVisualsCopy": "Let the agent show charts, diagrams and mockups inside its replies. Applies to newly started chats.",
-        "inlineVisualsToggleLabel": "Toggle inline visuals",
-        "openUiTitle": "OpenUI cards",
-        "openUiCopy": "Render forms, charts and cards locally in replies. Submissions go to this chat. Agent instructions apply to newly started chats.",
-        "openUiToggleLabel": "Toggle OpenUI cards",
         "openUiPreview": "Preview",
         "openUiSource": "Source",
         "openUiGenerating": "Generating",
@@ -25077,8 +25093,6 @@
       "voice": {
         "dictationLanguage": {
           "unsupported": "{{model}} doesn't support {{language}}, so it detects the language itself.",
-          "auto": "Auto-detect",
-          "rated": "The language you speak. Quality is rated for it.",
           "alwaysUses": "The language you speak. {{model}} always uses {{language}}.",
           "detectsItself": "The language you speak. {{model}} detects it by itself."
         },
@@ -25086,8 +25100,7 @@
           "cloud": "Cloud models run on the provider’s servers, so nothing stays loaded here."
         },
         "fillerWords": {
-          "0134406785": "Remove filler words",
-          "short": "Drops “um” and “uh”."
+          "0134406785": "Remove filler words"
         },
         "openAiCompatible": {
           "updateFailed": "Could not update the provider",
@@ -25108,17 +25121,9 @@
           "setUp": "Set up"
         },
         "input": {
-          "title": "Input",
           "shortcut": "Shortcut",
           "changeShortcut": "Change",
-          "missing": "{{microphone}} isn’t connected. Using the system default until it’s back.",
-          "description": "Follows your system setting unless you pick one."
-        },
-        "language": {
-          "title": "Language"
-        },
-        "advanced": {
-          "title": "Advanced"
+          "missing": "{{microphone}} isn’t connected. Using the system default until it’s back."
         },
         "setup": {
           "savedMicrophone": "Your microphone"
@@ -25162,7 +25167,6 @@
           }
         },
         "vocabulary": {
-          "title": "Vocabulary",
           "description": "Names and code terms to spell your way. Add what the model mishears it as, if it keeps getting it wrong.",
           "repoScope": "Only used while you dictate in {{repo}}.",
           "personalScope": "Used in every repo.",
@@ -25206,29 +25210,16 @@
           "label": "Stop after silence",
           "short": "Ends dictation when you stop talking."
         },
-        "pageDescription": "Talk instead of typing in any pane.",
         "dictation": {
           "needsUpdate": "Update {{model}} below to keep dictating.",
           "downloading": "Works once {{model}} finishes downloading.",
-          "noModel": "Download a speech model below to start. It runs on this computer, so your audio stays here.",
-          "ready": "Press {{shortcut}} in any pane.",
-          "off": "Turn on to dictate with {{shortcut}} in any pane.",
-          "label": "Dictation"
-        },
-        "mode": {
-          "label": "Mode",
-          "auto": "Tap {{shortcut}} to start and stop, or hold it while you talk.",
-          "hold": "Talk while you hold {{shortcut}}.",
-          "toggle": "Press {{shortcut}} to start, and again to stop."
+          "noModel": "Download a speech model below to start. It runs on this computer, so your audio stays here."
         },
         "keepLoaded": {
           "always": "Always",
           "never": "Never",
           "label": "Keep model loaded",
           "description": "Dictation starts at once while it’s loaded."
-        },
-        "words": {
-          "title": "Words"
         },
         "gpu": {
           "description": "Turn off if dictation freezes your computer."
@@ -25270,8 +25261,7 @@
           "correctionWord": "Correction word",
           "correctionWordDescription": "Say it to take back what you just said: “at four, {{word}}, at five”.",
           "correctionWordOff": "None"
-        },
-        "localOnlyNotice": "Talk instead of typing in any pane. These settings apply to this computer only; {{host}} keeps its own."
+        }
       },
       "advanced": {
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
@@ -25627,7 +25617,6 @@
           "updateFailed": "Couldn't update notifications on {{host}}.",
           "unsupported": "Update Karas on {{host}} to change its notifications here.",
           "enabledDescription": "Alerts {{host}} sends for its agents and terminals, including pushes to your phones.",
-          "sectionDescription": "Alerts {{host}} sends for its agents and terminals.",
           "loadFailed": "Couldn't load notifications from {{host}}.",
           "retry": "Try again"
         }
@@ -26281,13 +26270,13 @@
       "offTerminal": "Prefer the terminal? It stays fully supported. Your agents keep opening there until you choose Chat.",
       "onIntro": "Chat UI is out of Experimental and now part of Karas. Your agents keep opening as chats, with rich messages, visuals and images.",
       "onTerminal": "The terminal stays fully supported too. Switch any agent back anytime.",
-      "changeInSettings": "Change anytime in <link>Settings → Chat UI</link>.",
+      "changeInSettings": "Change anytime in <link>Settings → Chat & Agents</link>.",
       "stayInTerminal": "Stay in terminal",
       "switchToTerminal": "Switch to terminal",
       "cta": "Use Chat UI",
-      "saveFailed": "Could not turn on Chat UI. Turn it on in Settings → Chat UI.",
-      "terminalSaveFailed": "Could not switch to terminal. Turn off Chat UI in Settings → Chat UI.",
-      "switched": "Chat UI is now the default for new agents. You can switch back any time in Settings → Chat UI.",
+      "saveFailed": "Could not turn on Chat UI. Turn it on in Settings → Chat & Agents.",
+      "terminalSaveFailed": "Could not switch to terminal. Turn off Chat UI in Settings → Chat & Agents.",
+      "switched": "Chat UI is now the default for new agents. You can switch back any time in Settings → Chat & Agents.",
       "switchedNoteTitle": "New agents will open in Chat UI",
       "switchedNoteBody": "Prefer the terminal? Switch back anytime: search <term>Chat UI</term> in Settings.",
       "openSettings": "Open Settings",

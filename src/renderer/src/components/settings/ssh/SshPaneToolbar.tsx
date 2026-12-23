@@ -69,11 +69,7 @@ export function SshHostsHeaderActions({
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={onSync} disabled={syncing}>
-        {syncing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-        {t('auto.components.settings.SshPaneToolbar.sync', 'Sync ~/.ssh/config')}
-      </Button>
-      <Button variant="outline" size="sm" onClick={onAdd}>
+      <Button variant="outline" size="xs" onClick={onAdd}>
         <Plus />
         {t('auto.components.settings.SshPane.addHost', 'Add host')}
       </Button>
@@ -81,13 +77,17 @@ export function SshHostsHeaderActions({
         <DropdownMenuTrigger asChild>
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             aria-label={t('auto.components.settings.SshPaneToolbar.more', 'More SSH host actions')}
           >
-            <MoreHorizontal />
+            {syncing ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={onSync} disabled={syncing}>
+            <RefreshCw />
+            {t('auto.components.settings.SshPaneToolbar.sync', 'Sync ~/.ssh/config')}
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={onRestoreRemoved}
             disabled={syncing || removedCount === null || removedCount === 0}
@@ -138,7 +138,7 @@ export function SshHostsListToolbar(props: SshHostsListToolbarProps): React.JSX.
         )}
       </div>
       {props.selectedCount > 0 ? (
-        <div className="ml-auto flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
           <span className="mr-1 text-xs font-medium tabular-nums" aria-live="polite">
             {t('auto.components.settings.SshPaneToolbar.selected', '{{count}} selected', {
               count: props.selectedCount
@@ -174,7 +174,7 @@ export function SshHostsListToolbar(props: SshHostsListToolbarProps): React.JSX.
             {t('auto.components.settings.SshPaneToolbar.testSelected', 'Test')}
           </Button>
           <Button
-            variant="destructive"
+            variant="destructive-chip"
             size="sm"
             onClick={props.onRemoveSelected}
             disabled={props.busy}
@@ -218,7 +218,7 @@ function SshHostFilterField({
   const label = t('auto.components.settings.SshPaneToolbar.filter', 'Filter hosts')
   // Wrap icon/input/clear together because Input’s fixed padding cannot host them; mirror its border/focus tokens.
   return (
-    <div className="flex h-8 max-w-64 items-center gap-2 rounded-md border border-input px-2.5 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
+    <div className="flex h-8 max-w-64 items-center gap-2 rounded-md bg-foreground/5 px-2.5 transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30">
       <Search className="size-3.5 shrink-0 text-muted-foreground" />
       <ImeInput
         ref={inputRef}

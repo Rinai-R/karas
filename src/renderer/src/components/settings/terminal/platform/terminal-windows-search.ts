@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { SettingsSearchEntry } from '../../search/settings-search'
 
 export const getTerminalWindowsAdministratorSearchEntry = createLocalizedCatalog(() => [
   {
@@ -78,15 +79,26 @@ const getWindowsShellEntry = createLocalizedCatalog(() => [
   }
 ])
 
-export const getTerminalWindowsShellSearchEntry = createLocalizedCatalog(() => {
+const getWindowsShellSettingEntry = createLocalizedCatalog(() => {
   const [shell] = getWindowsShellEntry()
   const pwsh = translateSearchKeyword(
     'auto.components.settings.terminal.windows.search.d414022016',
     'pwsh',
     { aliases: ['powershell (pwsh)', 'powershell 7+'] }
   )
-  return [{ ...shell, keywords: [...shell.keywords, ...pwsh] }]
+  return { ...shell, keywords: [...shell.keywords, ...pwsh] }
 })
+
+/** Beside this computer's own shell row, the Windows host's row needs a name of its own. */
+export function getTerminalWindowsShellSearchEntry(besideLocalShell: boolean): SettingsSearchEntry {
+  const entry = getWindowsShellSettingEntry()
+  return besideLocalShell
+    ? {
+        ...entry,
+        title: translate('auto.components.settings.TerminalPane.5aab473c7e', 'Windows shell')
+      }
+    : entry
+}
 
 export const getTerminalWindowsPowershellImplementationSearchEntry = createLocalizedCatalog(() => [
   {

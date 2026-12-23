@@ -7,15 +7,14 @@ import {
   type RefObject
 } from 'react'
 import { Search, SearchX, X } from 'lucide-react'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
 import { ellipsizeCodeUnits } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
-import { RepoIconGlyph } from '../../repo/repo-icon'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { HighlightedText } from '../../worktree-jump/rows/worktree-jump-palette-row-content'
+import { getSettingsPageGroup } from './settings-pages'
 import {
   getSettingsSearchTitleMatchRanges,
   type SettingsSearchResult
@@ -104,8 +103,6 @@ type SettingsSearchResultsListProps = {
   query: string
   listboxId: string
   getOptionId: (index: number) => string
-  repoSectionById: ReadonlyMap<string, { repoIcon?: RepoIcon | null; badgeColor?: string }>
-  projectSuffixes: ReadonlyMap<string, string>
   groupTitleById: ReadonlyMap<string, string>
   hiddenResultCount: number
   pending: boolean
@@ -119,8 +116,6 @@ export function SettingsSearchResultsList({
   query: searchQuery,
   listboxId,
   getOptionId,
-  repoSectionById,
-  projectSuffixes,
   groupTitleById,
   hiddenResultCount,
   pending,
@@ -155,12 +150,9 @@ export function SettingsSearchResultsList({
         >
           {searchResults.map((result, index) => {
             const isSelected = index === selectedResultIndex
-            const repoSection = repoSectionById.get(result.section.id)
-            const suffix = projectSuffixes.get(result.section.id)
+            const groupId = getSettingsPageGroup(result.section.id)?.id
             const contextLabel = result.isPane
-              ? repoSection || result.section.project
-                ? t('auto.components.settings.SettingsSidebar.5c9669ff9c', 'Projects')
-                : (groupTitleById.get(result.section.group) ?? result.section.title)
+              ? ((groupId && groupTitleById.get(groupId)) ?? result.section.title)
               : result.section.title
             const Icon = result.section.icon
             return (
@@ -184,16 +176,7 @@ export function SettingsSearchResultsList({
                     : 'text-worktree-sidebar-foreground/85 hover:bg-worktree-sidebar-accent/60 hover:text-worktree-sidebar-foreground'
                 )}
               >
-                {repoSection ? (
-                  <RepoIconGlyph
-                    repoIcon={repoSection.repoIcon}
-                    color={repoSection.badgeColor}
-                    className="mt-0.5 size-4 shrink-0 text-worktree-sidebar-foreground/70"
-                    iconClassName="size-3.5"
-                  />
-                ) : (
-                  <Icon className={cn('mt-0.5 size-4 shrink-0', !isSelected && 'opacity-80')} />
-                )}
+                <Icon className={cn('mt-0.5 size-4 shrink-0', !isSelected && 'opacity-80')} />
                 <span className="min-w-0 flex-1 wrap-anywhere">
                   <span className="block text-[13px] leading-[18px]">
                     <HighlightedText
@@ -203,8 +186,7 @@ export function SettingsSearchResultsList({
                     />
                   </span>
                   <span className="block text-xs leading-4 text-worktree-sidebar-foreground/65">
-                    {suffix && result.isPane ? null : contextLabel}
-                    {suffix ? <span className="block font-mono text-2xs">{suffix}</span> : null}
+                    {contextLabel}
                   </span>
                 </span>
                 {isSelected && !pending ? (

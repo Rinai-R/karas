@@ -7,10 +7,8 @@ import type { Translate } from '@/i18n/use-translate'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
 import type { SettingsNavigationModel } from '../navigation/use-settings-navigation-model'
-import {
-  cancelPendingSettingsDeepLinkTargetWatch,
-  getSettingsNavGroupDefinitionsForSearch
-} from '../navigation/settings-navigation-foundations'
+import { cancelPendingSettingsDeepLinkTargetWatch } from '../navigation/settings-navigation-foundations'
+import { SETTINGS_PAGE_GROUPS } from '../navigation/settings-pages'
 import {
   cancelPendingSettingsTargetFocus,
   holdSettingsTargetFocusRequest
@@ -220,22 +218,16 @@ export function buildSettingsViewModel(
   >,
   navigation: Pick<
     SettingsNavigationModel,
-    'projectNavSections' | 'projectTree' | 'visibleNavSections' | 'neededSectionIds'
+    'navSections' | 'projectNavSections' | 'projectTree' | 'neededSectionIds'
   >,
   t: Translate = translate
 ) {
-  const generalNavSections = navigation.visibleNavSections.filter((section) => !section.project)
-  const generalNavGroupDefinitions = getSettingsNavGroupDefinitionsForSearch(
-    navigation.visibleNavSections,
-    model.settingsSearchQuery
-  )
-  const generalNavGroups: SettingsNavGroup[] = generalNavGroupDefinitions
-    .map((group) => ({
-      id: group.id,
-      title: t(group.titleKey, group.titleDefault),
-      sections: generalNavSections.filter((section) => section.group === group.id)
-    }))
-    .filter((group) => group.sections.length > 0)
+  const sectionById = new Map(navigation.navSections.map((section) => [section.id, section]))
+  const navGroups: SettingsNavGroup[] = SETTINGS_PAGE_GROUPS.map((group) => ({
+    id: group.id,
+    title: t(group.titleKey, group.titleDefault),
+    sections: group.pages.flatMap((pageId) => sectionById.get(pageId) ?? [])
+  })).filter((group) => group.sections.length > 0)
   const activeProject = model.settingsProjectList.find(
     (project) => `repo-${project.representativeRepoId}` === model.activeSectionId
   )
@@ -257,21 +249,18 @@ export function buildSettingsViewModel(
     : undefined
   const isSectionMounted = (sectionId: string): boolean =>
     navigation.neededSectionIds.has(sectionId)
-  const isFocusedShortcutsPane =
-    model.activeSectionId === 'shortcuts' && model.settingsSearchQuery.trim() === ''
   const isFocusedSetupGuidePane =
     model.activeSectionId === 'setup-guide' && model.settingsSearchQuery.trim() === ''
   // Why no query check: search still shows only the active section.
   const isWidePluginsPane = model.activeSectionId === 'plugins'
 
   return {
-    generalNavGroups,
+    navGroups,
     repoNavSections: navigation.projectNavSections,
     projectTree: navigation.projectTree,
     activeProject,
     activeCheckout,
     isSectionMounted,
-    isFocusedShortcutsPane,
     isFocusedSetupGuidePane,
     isWidePluginsPane
   }

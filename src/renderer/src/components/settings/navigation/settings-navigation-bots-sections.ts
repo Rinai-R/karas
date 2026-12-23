@@ -8,6 +8,7 @@ import {
   botSettingsSectionId,
   botSettingsTargetId
 } from '@/components/settings/bots/bot-settings-section-ids'
+import { getAutomationsSettingsSearchEntries } from '../automations/automations-settings-search'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
 import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
@@ -23,7 +24,7 @@ export function buildBotsPageSettingsSections({
   return [
     {
       id: BOTS_SETTINGS_SECTION_ID,
-      title: translate('settings.bots.title', 'Bots'),
+      title: translate('settings.navigation.botsPage', 'Bots & Triggers'),
       description: translate(
         'settings.bots.description',
         'Your AI teammate with a name, memory and automations.'
@@ -31,19 +32,23 @@ export function buildBotsPageSettingsSections({
       icon: BotIcon,
       searchEntries: [
         {
-          title: translate('settings.bots.title', 'Bots'),
+          title: translate('settings.navigation.botsPage', 'Bots & Triggers'),
           keywords: [translate('settings.bots.connectors', 'Connectors')]
         },
         {
-          title: translate('settings.bots.queueFollowUps', 'Queue follow-ups while a bot works'),
+          title: translate('settings.pages.bots.busy', 'New messages while busy'),
           description: translate(
             'settings.bots.queueFollowUpsDescription',
             'On, a message you send while a bot is working waits until it finishes. Off, the bot picks it up at its next step. Slack messages aren’t affected.'
           )
         },
+        {
+          title: translate('settings.pages.bots.manageTriggers', 'Manage triggers'),
+          targetSectionId: 'bot-triggers'
+        },
+        ...getAutomationsSettingsSearchEntries(),
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
-      ],
-      group: 'bots'
+      ]
     }
   ]
 }
@@ -83,7 +88,6 @@ export function buildBotSettingsSections({
         ]
       }
     ],
-    group: 'bots',
     bot
   }))
 }

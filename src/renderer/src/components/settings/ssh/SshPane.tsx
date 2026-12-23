@@ -6,7 +6,6 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { SshTargetList } from './targets/SshTargetList'
-import { SshTargetsEmptyState } from './targets/SshTargetsEmptyState'
 import { SshTargetDestructiveActions } from './targets/SshTargetDestructiveActions'
 import { SshHostsHeaderActions, SshHostsListToolbar } from './SshPaneToolbar'
 import { SshHostsHeaderPortal } from './ssh-hosts-header-slot'
@@ -265,7 +264,7 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
   }
 
   return (
-    <div id={SSH_SETTING_ANCHORS.hosts} className="space-y-3">
+    <div id={SSH_SETTING_ANCHORS.hosts} className="space-y-3 not-empty:pb-3">
       <SshHostsHeaderPortal>
         <SshHostsHeaderActions
           syncing={syncing}
@@ -281,28 +280,28 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
       >
         {({ busyActionForTarget, requestRemove, requestBulkRemove }) => (
           <>
-            <SshHostsListToolbar
-              totalCount={targets.length}
-              visibleCount={visibleTargets.length}
-              selectedCount={selection.selected.size}
-              allVisibleSelected={visibleIds.every((id) => selection.selected.has(id))}
-              // Keep active filters clearable even when reload drops the list below the threshold.
-              showFilter={targets.length > SSH_TARGET_FILTER_THRESHOLD || filter !== ''}
-              filter={filter}
-              busy={[...selection.selected].some((id) => busyActionForTarget(id) === 'remove')}
-              testing={bulkTesting}
-              hiddenDeselectedCount={hiddenDeselected}
-              onFilterChange={changeFilter}
-              onSelectVisible={() => selection.setGroup(visibleIds, true)}
-              onClearSelection={selection.clear}
-              onTestSelected={() =>
-                void testMany(targets.filter((target) => selection.selected.has(target.id)))
-              }
-              onRemoveSelected={() => requestRemoveSelected(requestBulkRemove, requestRemove)}
-            />
-            {targets.length === 0 ? (
-              <SshTargetsEmptyState />
-            ) : visibleTargets.length === 0 ? (
+            {targets.length > 0 || filter !== '' ? (
+              <SshHostsListToolbar
+                totalCount={targets.length}
+                visibleCount={visibleTargets.length}
+                selectedCount={selection.selected.size}
+                allVisibleSelected={visibleIds.every((id) => selection.selected.has(id))}
+                // Keep active filters clearable even when reload drops the list below the threshold.
+                showFilter={targets.length > SSH_TARGET_FILTER_THRESHOLD || filter !== ''}
+                filter={filter}
+                busy={[...selection.selected].some((id) => busyActionForTarget(id) === 'remove')}
+                testing={bulkTesting}
+                hiddenDeselectedCount={hiddenDeselected}
+                onFilterChange={changeFilter}
+                onSelectVisible={() => selection.setGroup(visibleIds, true)}
+                onClearSelection={selection.clear}
+                onTestSelected={() =>
+                  void testMany(targets.filter((target) => selection.selected.has(target.id)))
+                }
+                onRemoveSelected={() => requestRemoveSelected(requestBulkRemove, requestRemove)}
+              />
+            ) : null}
+            {targets.length === 0 ? null : visibleTargets.length === 0 ? (
               <p className="px-1 py-4 text-center text-xs text-muted-foreground">
                 {t('auto.components.settings.SshPane.noFilterMatch', 'No hosts match.')}
               </p>

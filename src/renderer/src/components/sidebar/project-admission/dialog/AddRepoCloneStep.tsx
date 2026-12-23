@@ -195,7 +195,7 @@ export function CloneStep({
           <p className="text-[11px] text-destructive [overflow-wrap:anywhere]">{cloneError}</p>
         )}
 
-        <Button onClick={onClone} disabled={!canClone || submitDisabled} className="w-full">
+        <Button onClick={onClone} disabled={!canClone || submitDisabled} className="ml-auto flex">
           {isCloning
             ? t('auto.components.sidebar.AddRepoSteps.69f5b5380d', 'Cloning...')
             : t('auto.components.sidebar.AddRepoSteps.32a7256d85', 'Clone')}

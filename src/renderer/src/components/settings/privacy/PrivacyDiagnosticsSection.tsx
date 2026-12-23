@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { FileText } from 'lucide-react'
 import type {
   DiagnosticsBundlePayload,
   DiagnosticsStatusPayload
@@ -271,7 +270,6 @@ export function PrivacyDiagnosticsSection(): React.JSX.Element {
         <DiagnosticsDisabledStateNote reason={status.disabledReason} />
       ) : null}
       <PrivacyDiagnosticsRow
-        icon={<FileText className="size-4" />}
         title={t(
           'auto.components.settings.PrivacyDiagnosticsSection.af2fc82cde',
           'Send app diagnostics to support'
@@ -334,20 +332,14 @@ function DiagnosticsDisabledStateNote({
                 'Diagnostics are disabled by an environment variable.'
               )
 
-  return (
-    <div className="rounded border border-dashed border-border/60 bg-card/30 px-3 py-2 text-xs text-muted-foreground">
-      {message}
-    </div>
-  )
+  return <p className="pb-2 text-xs text-muted-foreground">{message}</p>
 }
 
 function PrivacyDiagnosticsRow({
-  icon,
   title,
   description,
   children
 }: {
-  icon: React.ReactNode
   title: string
   description: string
   children: React.ReactNode
@@ -358,12 +350,9 @@ function PrivacyDiagnosticsRow({
       data-settings-row=""
       className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2"
     >
-      <div className="flex min-w-0 grow basis-56 items-start gap-2.5">
-        <div className="mt-0.5 text-muted-foreground">{icon}</div>
-        <div className="min-w-0 space-y-0.5">
-          <Label className="text-sm">{title}</Label>
-          <p className="text-xs text-muted-foreground">{description}</p>
-        </div>
+      <div className="min-w-0 grow basis-56 space-y-0.5">
+        <Label className="text-sm">{title}</Label>
+        <p className="text-xs text-muted-foreground">{description}</p>
       </div>
       <div className="flex max-w-full flex-wrap items-center gap-2">{children}</div>
     </div>

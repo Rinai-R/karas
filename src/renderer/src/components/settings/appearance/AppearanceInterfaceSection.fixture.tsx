@@ -13,8 +13,14 @@ export const languageMenu = defineFixture({
         settings={settings}
         updateSettings={() => {}}
         applyTheme={() => {}}
-        isDesktopMac={false}
-        supportsSystemTray={false}
+        appIcon={{
+          options: ['classic', 'white', 'watercolor', 'sunset'],
+          selected: 'classic',
+          select: () => {},
+          customPreviewUrl: null,
+          importCustom: async () => {},
+          removeCustom: async () => {}
+        }}
       />
     </SettingsGroup>
   ),

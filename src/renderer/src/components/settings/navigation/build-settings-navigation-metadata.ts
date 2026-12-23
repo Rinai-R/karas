@@ -23,6 +23,7 @@ import {
   buildProjectSettingsSections,
   buildRemoteSettingsSections
 } from './settings-navigation-remote-sections'
+import { buildSystemSettingsSection } from './settings-navigation-system-section'
 import { buildWorkflowSettingsSections } from './settings-navigation-workflow-sections'
 
 export function buildSettingsNavigationMetadata(
@@ -120,6 +121,7 @@ export function buildSettingsNavigationMetadata(
     ...buildBotsPageSettingsSections(options),
     ...buildBotSettingsSections(options),
     ...buildWorkflowSettingsSections(options, terminalPaneSearchEntries, t),
+    buildSystemSettingsSection(options, t),
     ...buildRemoteSettingsSections(options, runtimeEnvironmentsSearchEntry, t),
     ...buildProjectSettingsSections(options, reposById, t)
   ]

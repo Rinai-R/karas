@@ -28,6 +28,9 @@ export type NativeChatAppearanceSettings = {
 export const NATIVE_CHAT_TOOL_FLOW_MODES = ['expanded', 'running', 'recent', 'compact'] as const
 export type NativeChatToolFlowMode = (typeof NATIVE_CHAT_TOOL_FLOW_MODES)[number]
 
+export const NATIVE_CHAT_REASONING_DISPLAYS = ['collapsed', 'expanded', 'hidden'] as const
+export type NativeChatReasoningDisplay = (typeof NATIVE_CHAT_REASONING_DISPLAYS)[number]
+
 export type AgentDefaultSurface = 'chat' | 'terminal'
 
 export type NativeChatGlobalSettings = {
@@ -139,6 +142,10 @@ export function resolveNativeChatToolFlowMode(value: unknown): NativeChatToolFlo
   return (
     NATIVE_CHAT_TOOL_FLOW_MODES.find((mode) => mode === value) ?? DEFAULT_NATIVE_CHAT_TOOL_FLOW_MODE
   )
+}
+
+export function resolveNativeChatReasoningDisplay(value: unknown): NativeChatReasoningDisplay {
+  return NATIVE_CHAT_REASONING_DISPLAYS.find((display) => display === value) ?? 'collapsed'
 }
 
 export function resolveNativeChatToolFlowRecentCount(value: unknown): number {

@@ -739,10 +739,12 @@
           "657a7230a2": "IDE font",
           "7be0027489": "Show automations button",
           "d2b4ddbea0": "Show Karas Mobile button",
-          "e90c5d745a": "Window & sidebar"
+          "e90c5d745a": "Window & sidebar",
+          "fb0e0b4453": "System"
         },
         "ComputerUsePane": {
           "07bbe4c4cb": "Screenshots",
+          "0c29da5805": "Ready",
           "0c9a33f468": "Capture app windows so agents can inspect visual state.",
           "4d03dec2d0": "Read app interface trees and perform requested actions.",
           "6b5a2cd3a5": "Accessibility"
@@ -768,9 +770,21 @@
             "toggleLabel": "Toggle app rail"
           }
         },
+        "InputPane": {
+          "db15068196": "Enabled by default on Linux and macOS. Linux uses the system selection clipboard; other platforms use a private buffer.",
+          "dc26974909": "Middle-click paste from selection"
+        },
         "McpConfigSection": {
           "detectedServers_one": "{{detected}} detected · {{count}} server",
           "detectedServers_other": "{{detected}} detected · {{count}} servers"
+        },
+        "MobilePane": {
+          "5e2c7a1f84": "While you're using a terminal on your phone, Karas shrinks it to fit your phone screen. When you close the app or switch away, this controls whether it stays at phone size (so interactive CLI tools don't reflow) or resizes back to your desktop. You can always use Restore or Restore all on the banner to resize manually."
+        },
+        "NotificationsPane": {
+          "2772d2f257": "Skip notifications when the triggering worktree is already visible.",
+          "55f901a59b": "A coding agent finishes and becomes idle.",
+          "b6fc369244": "A background terminal emits a bell character."
         },
         "OrchestrationSkillAgentCoverage": {
           "fullCoverage_one": "All 1 detected agent has the skill.",
@@ -861,7 +875,22 @@
         },
         "Settings": {
           "022effa46f": "Remote Karas servers",
-          "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces."
+          "3d9adfe6a5": "Global terminal, browser, and markdown tabs.",
+          "6d1a27e193": "Language, theme, fonts, window material, sidebars, and status bar.",
+          "7210ac09c4": "Native desktop notifications for agent activity and terminal events.",
+          "b07041697f": "Connect GitHub, GitLab, Linear, and source-hosting services.",
+          "b79b5b31e9": "Shells, renderer, sessions, and terminal behavior.",
+          "c2bb9fc528": "Floating workspace",
+          "c2ee313198": "Use existing machines over SSH for files, terminals, Git, and workspaces.",
+          "c6c01ac209": "Control terminals and agents from your phone.",
+          "d0b7021d64": "Selection and editing behavior.",
+          "f1fddf7764": "Input & editing"
+        },
+        "SettingsSidebar": {
+          "82db1b7de4": "Onboarding checklist, {{value0}} of {{value1}} done. Show setup guide."
+        },
+        "ShortcutsPane": {
+          "4b7ae34062": "directly."
         },
         "SshPane": {
           "syncedServerPlural": "Synced {{count}} servers",
@@ -872,14 +901,28 @@
           "hostCount_other": "{{count}} hosts"
         },
         "TerminalAppearanceSection": {
-          "a157b95a08": "Font family"
+          "52854a5608": "Block",
+          "74736cc9b1": "Blinking Cursor",
+          "a157b95a08": "Font family",
+          "d455f2ef4f": "Default cursor appearance for Karas terminal panes."
+        },
+        "TerminalPane": {
+          "09bf02de9a": "Shell used when opening a new terminal pane. Takes effect for new terminals.",
+          "267d020745": "Scrollback, word boundaries, and platform-specific terminal behaviors.",
+          "72bc9334a0": "Terminal renderer behavior for live panes and new panes.",
+          "96fe15def8": "Scrolling, mouse, and clipboard behavior for terminal panes.",
+          "a55eee649f": "Default shell for new terminal panes on Windows.",
+          "bd68f3170d": "Choose the default shell for new terminal panes on Windows."
         },
         "TerminalWindowSection": {
           "00eaa6b881": "Window appearance and background settings.",
           "03acb60aa0": "Controls the transparency of the terminal background.",
           "809f37738d": "Controls the transparency of the terminal background. 1 is fully opaque, 0 is fully transparent.",
-          "b96ba13ed1": "Window",
           "e80b782206": "Background opacity"
+        },
+        "VoicePane": {
+          "118b3c2dee": "Toggle",
+          "174da92062": "Hold"
         },
         "WarpThemeImportModal": {
           "found_theme": "Found {{value0}} themes",
@@ -1009,7 +1052,11 @@
             "4c643695aa": "Controls the transparency of the terminal background.",
             "651c993c32": "Font family",
             "9b41f4be64": "Background opacity",
-            "b0bb76ae6b": "font"
+            "ask_before_closing_running_terminals_description": "Show a confirmation before closing a terminal that has a running command or agent.",
+            "b03d01fd49": "Blinking Cursor",
+            "b0bb76ae6b": "font",
+            "running": "running",
+            "stop": "stop"
           }
         },
         "token": {
@@ -1440,7 +1487,11 @@
         "nativeDropTempCopyFailed_other": "Karas couldn't copy {{count}} dropped files."
       },
       "useSettingsNavigationMetadata": {
+        "0c6ee88a5f": "Input & Editing",
         "1cd25673df": "Mobile",
+        "1f452cbd4c": "Selection and editing behavior.",
+        "2d0659f6f0": "Global terminal, browser, and markdown tabs.",
+        "3618579df6": "Privacy & Telemetry",
         "95a1886d94": "Control terminals and agents from your phone.",
         "de0c2907a1": "Remote Karas Servers"
       }
@@ -2139,6 +2190,9 @@
       "matchCount_other": "{{count}} matches",
       "pausedMatches_one": "{{count}} paused match",
       "pausedMatches_other": "{{count}} paused matches"
+    },
+    "settingsPage": {
+      "active": "Active"
     },
     "settingsView": {
       "memoryFiles_one": "{{count}} file",
@@ -3703,9 +3757,6 @@
     "appearance": {
       "chat": {
         "inheritCodeFont": "Same as chat font"
-      },
-      "fonts": {
-        "previewLabel": "Font preview"
       }
     },
     "bots": {
@@ -3768,6 +3819,13 @@
         "imported_other": "Imported {{count}} passwords",
         "neverHeading_one": "Never saved for {{count}} site",
         "neverHeading_other": "Never saved for {{count}} sites"
+      }
+    },
+    "chat": {
+      "launch": {
+        "off": "Chat UI is off",
+        "on": "Chat UI is on",
+        "toggle": "Use Chat UI by default"
       }
     },
     "deleteAccount": {
@@ -3861,11 +3919,10 @@
       }
     },
     "navigation": {
-      "agentsGroup": "Agents & Capabilities",
-      "appearanceGroup": "General & Appearance",
-      "botsGroup": "Bots & Triggers",
+      "collaborationGroup": "Collaboration & Connections",
       "conversationGroup": "Chat & Terminal",
-      "hostsGroup": "Hosts & Advanced"
+      "interfaceGroup": "Appearance & Interaction",
+      "systemGroup": "System"
     },
     "network": {
       "proxyUrlErrors": {

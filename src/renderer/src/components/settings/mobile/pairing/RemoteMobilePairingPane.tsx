@@ -192,6 +192,8 @@ export function RemoteMobilePairingPane({
                 </div>
               </div>
               <Button
+                variant="secondary"
+                className="ms-auto flex"
                 onClick={() => void generateOffer({ rotate: qrDataUrl != null })}
                 disabled={loading || !verified}
                 size="sm"
@@ -349,7 +351,7 @@ export function RemoteMobilePairingPane({
       </div>
 
       {ready ? (
-        <div id={MOBILE_SETTING_ANCHORS.devices} data-settings-row="" className="py-4">
+        <div id={MOBILE_SETTING_ANCHORS.devices}>
           <MobilePairedDevicesSection
             devices={remote.devices}
             hasQrCode={qrDataUrl != null}

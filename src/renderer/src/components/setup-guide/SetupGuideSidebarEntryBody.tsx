@@ -39,10 +39,10 @@ export function SetupGuideSidebarEntryBody({
         <div
           ref={rowRef}
           className={cn(
-            'flex w-full items-center rounded-md text-[13px] font-medium tracking-tight transition-colors',
+            'flex w-full items-center rounded-md text-[13px] font-medium transition-colors',
             setupActive
               ? 'bg-worktree-sidebar-accent text-worktree-sidebar-accent-foreground'
-              : 'text-worktree-sidebar-foreground/60 hover:bg-worktree-sidebar-foreground/8'
+              : 'text-worktree-sidebar-foreground hover:bg-worktree-sidebar-accent'
           )}
         >
           <button
@@ -50,7 +50,7 @@ export function SetupGuideSidebarEntryBody({
             data-contextual-tour-target="setup-guide-entry"
             onClick={() => onOpenSetupGuide(firstUnfinishedSetupStepId)}
             aria-current={setupActive ? 'page' : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left"
+            className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
           >
             <SetupGuideProgressRing
               done={renderedProgress.coreDoneCount}
@@ -66,8 +66,8 @@ export function SetupGuideSidebarEntryBody({
           </button>
           <Button
             type="button"
-            variant="ghost"
-            size="xs"
+            variant="ghost-muted-inset"
+            size="toolbar"
             className="mr-1"
             onClick={onHideSetupGuide}
             aria-label={t(

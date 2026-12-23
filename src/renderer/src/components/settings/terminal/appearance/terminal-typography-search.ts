@@ -205,7 +205,7 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking Cursor'),
+    title: translate('settings.pages.terminal.cursorBlink', 'Blink cursor'),
     description: translate(
       'auto.components.settings.terminal.search.a27f6edf52',
       'Uses the blinking variant of the selected cursor shape.'
@@ -215,7 +215,10 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.terminal.search.6eaf7ee0e4', 'cursor'),
       ...translateSearchKeyword('auto.components.settings.terminal.search.25f606d9e5', 'blink')
     ]
-  },
+  }
+])
+
+export const getTerminalCursorOpacitySearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.terminal.search.317af36f37', 'Cursor opacity'),
     description: translate(

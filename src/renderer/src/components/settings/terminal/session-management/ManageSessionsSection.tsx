@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { PtyManagementSession } from '../../../../../../preload/api/terminal/pty-management-api'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { SettingsGroupSubsection } from '../../section-layout/SettingsGroup'
 import { getManageSessionsSearchEntries } from './manage-sessions-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -219,7 +219,7 @@ export function ManageSessionsSection(): React.JSX.Element {
   const isBusy = busyKind !== null || daemonActions.isBusy
 
   return (
-    <SettingsGroup
+    <SettingsGroupSubsection
       title={t('auto.components.settings.ManageSessionsSection.0e07cc838b', 'Manage sessions')}
       description={t(
         'auto.components.settings.ManageSessionsSection.7c4889a724',
@@ -260,6 +260,6 @@ export function ManageSessionsSection(): React.JSX.Element {
         onConfirm={runConfirmed}
       />
       <DaemonActionDialog api={daemonActions} />
-    </SettingsGroup>
+    </SettingsGroupSubsection>
   )
 }

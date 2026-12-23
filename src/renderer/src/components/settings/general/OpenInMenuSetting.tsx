@@ -236,7 +236,7 @@ function OpenInMenuRow({
                 }
               }}
             />
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {t(
                 'auto.components.settings.OpenInMenuSetting.eb55b87570',
                 'The command you would type in Terminal to open this app.'

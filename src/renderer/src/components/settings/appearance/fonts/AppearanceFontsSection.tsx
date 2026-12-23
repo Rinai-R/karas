@@ -1,242 +1,198 @@
 import type React from 'react'
 import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import {
-  normalizeNativeChatAppearanceSettings,
-  resolveNativeChatAppearanceSettings
-} from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { resolveNativeChatAppearanceSettings } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   explicitAppFontFamily,
   resolveGlobalFontFamily
 } from '../../../../../../shared/app-lifecycle/appearance/font-inheritance'
+import { defaultTerminalFontFamily } from '../../../../../../shared/terminal/appearance/terminal-platform-defaults'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../../search/settings-search'
+import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import {
-  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
-  useNativeChatAppearanceStyle,
-  usesNativeChatSystemFont
-} from '../../../native-chat/appearance/native-chat-appearance-style'
-import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
-import { FontAutocomplete } from './FontAutocomplete'
-import { SettingsRow } from '../../form-controls/SettingsFormControls'
-import { SettingsDisabledControlTooltip } from '../../form-controls/SettingsDisabledControlTooltip'
-import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import {
-  chatTerminalControlledHint,
-  chatTerminalControlledTooltip
-} from '../chat/chat-appearance-search'
-import { getAppearanceFontEntriesByKey } from './appearance-fonts-search'
-
-type AppearanceFontsSectionProps = {
-  settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
-  fontSuggestions: string[]
-  onRequestFontSuggestions?: () => void
-  forceVisiblePrimary?: boolean
-}
+  getAppearanceFontAreaEntries,
+  getAppearanceFontEntriesByKey,
+  getAppearanceFontsTitle,
+  type FontArea
+} from './appearance-fonts-search'
+import { ChatFontRows } from './ChatFontRows'
+import { EditorFontRows } from './EditorFontRows'
+import { FontAreaDisclosure } from './FontAreaDisclosure'
+import { InterfaceFontRows } from './InterfaceFontRows'
+import { resetTypography } from './reset-typography'
+import { TerminalFontRows } from './TerminalFontRows'
+import { FontPickerRow, type FontPickerSource } from './TypographyRows'
 
 export function AppearanceFontsSection({
   settings,
   updateSettings,
   fontSuggestions,
-  onRequestFontSuggestions,
-  forceVisiblePrimary = false
-}: AppearanceFontsSectionProps): React.JSX.Element {
+  onRequestFontSuggestions
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+  fontSuggestions: string[]
+  onRequestFontSuggestions?: () => void
+}): React.JSX.Element | null {
   const t = useTranslate()
+  const confirm = useConfirmationDialog()
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const [openArea, setOpenArea] = useState<FontArea | null>(null)
+
+  const title = getAppearanceFontsTitle(t)
   const entries = getAppearanceFontEntriesByKey(t)
-  const appearance = resolveNativeChatAppearanceSettings(settings.nativeChatAppearance)
-  const matching = appearance.matchTerminalInterface
+  const areaEntries = getAppearanceFontAreaEntries(entries)
+  const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
+  const titleMatches = isSearching && matchesSettingsSearch(searchQuery, { title })
+  const source: FontPickerSource = {
+    suggestions: fontSuggestions,
+    onRequestSuggestions: onRequestFontSuggestions
+  }
+
+  const systemDefault = t(
+    'auto.components.settings.VoiceMicrophoneSetting.systemDefault',
+    'System default'
+  )
+  const followGlobal = t('settings.pages.appearance.useGlobalFont', 'Use global font')
+  const followTerminal = t('settings.pages.appearance.useTerminalFont', 'Use terminal')
   const hasGlobal = resolveGlobalFontFamily(settings) !== ''
-  const [previewChat, setPreviewChat] = useState<string | null>(null)
-  const [previewCode, setPreviewCode] = useState<string | null>(null)
-  const previewStyle = useNativeChatAppearanceStyle({
-    ...settings,
-    nativeChatAppearance: {
-      ...settings.nativeChatAppearance,
-      fontFamily: previewChat ?? appearance.fontFamily,
-      codeFontFamily: previewCode ?? appearance.codeFontFamily
-    }
-  })
-  const sameAsGlobal = t('settings.appearance.fonts.sameAsGlobal', 'Same as global font')
-  // Why: without a global font, an empty interface font shows the built-in default rather than an inherit option.
-  const interfaceDefault = hasGlobal ? sameAsGlobal : undefined
+  const appFont = explicitAppFontFamily(settings)
+  const chat = resolveNativeChatAppearanceSettings(settings.nativeChatAppearance)
+  const interfaceDefault = hasGlobal ? followGlobal : systemDefault
   const chatDefault = hasGlobal
-    ? sameAsGlobal
-    : usesNativeChatSystemFont(settings)
-      ? t('settings.appearance.chat.systemFont', 'System font')
-      : t('settings.appearance.chat.inheritFont', 'Same as IDE font')
-  const codeDefault = hasGlobal
-    ? sameAsGlobal
-    : t('settings.appearance.fonts.systemMonoFont', 'System monospace font')
-  const chatDisabledReason = matching ? chatTerminalControlledTooltip(t) : undefined
-  const updateChat = (updates: { fontFamily?: string; codeFontFamily?: string }): void => {
-    void writeNativeChatAppearance(
-      (current) => normalizeNativeChatAppearanceSettings({ ...current, ...updates }),
-      updateSettings
-    )
+    ? followGlobal
+    : appFont
+      ? t('settings.pages.appearance.useInterfaceFont', 'Use interface')
+      : systemDefault
+  const terminalDefault = defaultTerminalFontFamily(getRendererAppPlatform())
+  const chatFont = chat.fontFamily || chatDefault
+  const areas: { area: FontArea; title: string; value: string; rows: React.ReactNode }[] = [
+    {
+      area: 'interface',
+      title: t('auto.components.settings.AppearancePane.interfaceTitle', 'Interface'),
+      value: appFont || interfaceDefault,
+      rows: (
+        <InterfaceFontRows
+          settings={settings}
+          updateSettings={updateSettings}
+          entries={entries}
+          source={source}
+          defaultLabel={interfaceDefault}
+          forceVisible={titleMatches}
+        />
+      )
+    },
+    {
+      area: 'chat',
+      title: t('settings.pages.appearance.chatFonts', 'Chat'),
+      value: chat.matchTerminalInterface
+        ? followTerminal
+        : chat.codeFontFamily
+          ? `${chatFont} · ${chat.codeFontFamily}`
+          : chatFont,
+      rows: (
+        <ChatFontRows
+          settings={settings}
+          updateSettings={updateSettings}
+          entries={entries}
+          source={source}
+          textDefaultLabel={chatDefault}
+          codeDefaultLabel={
+            hasGlobal ? followGlobal : t('settings.pages.appearance.systemMono', 'System mono')
+          }
+          followTerminalLabel={followTerminal}
+          forceVisible={titleMatches}
+          isSearching={isSearching}
+        />
+      )
+    },
+    {
+      area: 'terminal',
+      title: t('auto.components.settings.Settings.3de4bbb841', 'Terminal'),
+      value: settings.terminalFontFamily || terminalDefault,
+      rows: (
+        <TerminalFontRows
+          settings={settings}
+          updateSettings={updateSettings}
+          entries={entries}
+          source={source}
+          defaultFont={terminalDefault}
+          forceVisible={titleMatches}
+        />
+      )
+    },
+    {
+      area: 'editor',
+      title: t('settings.general.editorGroups.editor', 'Editor'),
+      value: settings.editorFontFamily || followTerminal,
+      rows: (
+        <EditorFontRows
+          settings={settings}
+          updateSettings={updateSettings}
+          entries={entries}
+          source={source}
+          followTerminalLabel={followTerminal}
+          forceVisible={titleMatches}
+        />
+      )
+    }
+  ]
+  const matchingAreas = areas.filter(
+    ({ area }) => titleMatches || matchesSettingsSearch(searchQuery, areaEntries[area])
+  )
+  if (matchingAreas.length === 0 && !matchesSettingsSearch(searchQuery, entries.global)) {
+    return null
+  }
+
+  const requestReset = async (): Promise<void> => {
+    const confirmed = await confirm({
+      title: t('settings.pages.appearance.resetFontsTitle', 'Reset fonts and typography?'),
+      description: t(
+        'settings.pages.appearance.resetFontsDescription',
+        'Reset all font families, sizes, spacing and typography preferences.'
+      ),
+      confirmLabel: t('settings.pages.appearance.resetFontsConfirm', 'Reset')
+    })
+    if (confirmed) {
+      resetTypography(updateSettings)
+    }
   }
 
   return (
-    <>
-      <SearchableSetting
-        id={entries.global.targetSectionId}
-        {...entries.global}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={entries.global.title}
-          description={entries.global.description}
-          control={
-            <FontAutocomplete
-              value={settings.globalFontFamily ?? ''}
-              ariaLabel={entries.global.title}
-              suggestions={fontSuggestions}
-              placeholder={t('settings.appearance.fonts.default', 'Default')}
-              commitMode="blur"
-              onRequestSuggestions={onRequestFontSuggestions}
-              onChange={(globalFontFamily) => updateSettings({ globalFontFamily })}
-            />
-          }
-        />
-      </SearchableSetting>
-
-      <SearchableSetting
-        id={entries.interface.targetSectionId}
-        {...entries.interface}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={entries.interface.title}
-          description={entries.interface.description}
-          control={
-            <FontAutocomplete
-              value={explicitAppFontFamily(settings)}
-              ariaLabel={entries.interface.title}
-              suggestions={fontSuggestions}
-              placeholder={
-                interfaceDefault ?? t('settings.appearance.chat.systemFont', 'System font')
-              }
-              defaultOptionLabel={interfaceDefault}
-              commitMode="blur"
-              onRequestSuggestions={onRequestFontSuggestions}
-              onChange={(appFontFamily) => updateSettings({ appFontFamily })}
-            />
-          }
-        />
-      </SearchableSetting>
-
-      <SearchableSetting
-        id={entries.chat.targetSectionId}
-        {...entries.chat}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={entries.chat.title}
-          description={matching ? chatTerminalControlledHint(t) : entries.chat.description}
-          control={
-            <SettingsDisabledControlTooltip reason={chatDisabledReason}>
-              <FontAutocomplete
-                value={appearance.fontFamily ?? ''}
-                ariaLabel={entries.chat.title}
-                suggestions={fontSuggestions}
-                placeholder={chatDefault}
-                defaultOptionLabel={chatDefault}
-                disabled={matching}
-                commitMode="blur"
-                onRequestSuggestions={onRequestFontSuggestions}
-                onPreviewFontFamily={setPreviewChat}
-                onChange={(fontFamily) => updateChat({ fontFamily })}
-              />
-            </SettingsDisabledControlTooltip>
-          }
-        />
-      </SearchableSetting>
-
-      <SearchableSetting
-        id={entries.code.targetSectionId}
-        {...entries.code}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={entries.code.title}
-          description={matching ? chatTerminalControlledHint(t) : entries.code.description}
-          control={
-            <SettingsDisabledControlTooltip reason={chatDisabledReason}>
-              <FontAutocomplete
-                value={appearance.codeFontFamily ?? ''}
-                ariaLabel={entries.code.title}
-                suggestions={fontSuggestions}
-                placeholder={codeDefault}
-                defaultOptionLabel={codeDefault}
-                disabled={matching}
-                commitMode="blur"
-                onRequestSuggestions={onRequestFontSuggestions}
-                onPreviewFontFamily={setPreviewCode}
-                onChange={(codeFontFamily) => updateChat({ codeFontFamily })}
-              />
-            </SettingsDisabledControlTooltip>
-          }
-        />
-      </SearchableSetting>
-
-      <SearchableSetting
-        id={entries.terminal.targetSectionId}
-        {...entries.terminal}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={entries.terminal.title}
-          description={entries.terminal.description}
-          control={
-            <FontAutocomplete
-              value={settings.terminalFontFamily}
-              ariaLabel={entries.terminal.title}
-              suggestions={fontSuggestions}
-              onRequestSuggestions={onRequestFontSuggestions}
-              onChange={(terminalFontFamily) => updateSettings({ terminalFontFamily })}
-            />
-          }
-        />
-      </SearchableSetting>
-
-      <SearchableSetting
-        id={entries.editor.targetSectionId}
-        {...entries.editor}
-        forceVisible={forceVisiblePrimary}
-      >
-        <SettingsRow
-          label={entries.editor.title}
-          description={entries.editor.description}
-          control={
-            <FontAutocomplete
-              value={settings.editorFontFamily ?? ''}
-              ariaLabel={entries.editor.title}
-              suggestions={fontSuggestions}
-              placeholder={t(
-                'auto.components.settings.EditorFontFamilySetting.placeholder',
-                'Same as terminal font'
-              )}
-              onRequestSuggestions={onRequestFontSuggestions}
-              onChange={(editorFontFamily) => updateSettings({ editorFontFamily })}
-            />
-          }
-        />
-      </SearchableSetting>
-
-      <div
-        aria-label={t('settings.appearance.fonts.previewLabel', 'Chat font preview')}
-        className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} my-3 space-y-1.5 rounded-md border border-border px-3 py-2 text-chat-foreground`}
-        style={previewStyle}
-      >
-        <p className="text-sm leading-(--chat-prose-line-height)">
-          {t(
-            'settings.appearance.chat.fontPreview',
-            'The quick brown fox jumps over the lazy dog.'
-          )}
-        </p>
-        <pre className="overflow-x-auto font-mono text-chat-code leading-relaxed">
-          {'if status == 401 && token != "" { next := refresh() }'}
-        </pre>
-      </div>
-    </>
+    <SettingsGroup
+      title={title}
+      action={
+        <Button variant="ghost-muted" size="xs" onClick={() => void requestReset()}>
+          {t('settings.pages.appearance.resetFonts', 'Reset fonts')}
+        </Button>
+      }
+    >
+      <FontPickerRow
+        entry={entries.global}
+        description={entries.global.description}
+        forceVisible={titleMatches}
+        value={settings.globalFontFamily ?? ''}
+        defaultLabel={systemDefault}
+        source={source}
+        onChange={(globalFontFamily) => updateSettings({ globalFontFamily })}
+      />
+      {matchingAreas.map(({ area, title: areaTitle, value, rows }) => (
+        <FontAreaDisclosure
+          key={area}
+          title={areaTitle}
+          value={value}
+          open={openArea === area}
+          forceOpen={isSearching}
+          onOpenChange={(open) => setOpenArea(open ? area : null)}
+        >
+          {rows}
+        </FontAreaDisclosure>
+      ))}
+    </SettingsGroup>
   )
 }

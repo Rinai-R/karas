@@ -39,15 +39,15 @@ const badgeVariants = cva(
         /** Solid inverted square-rounded label set before a quiet pane banner title. */
         paneQuietLabel:
           'h-4 cursor-default rounded border-transparent bg-foreground px-1.5 py-0 text-2xs font-semibold leading-none text-background outline-none focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-quiet-banner-surface @max-[22rem]:px-1',
-        /** High-contrast solid pill for the active account in Settings account cards. */
+        /** The active account in Settings account cards. */
         accountTag:
-          'h-4 gap-1 rounded border-transparent bg-foreground px-1.5 py-0 text-3xs font-semibold leading-none text-background',
+          'h-4 gap-1 rounded border-transparent bg-theme-accent/12 px-1.5 py-0 text-3xs leading-none text-theme-accent',
         /** The account card's runtime tag, a step quieter than Active. */
         accountRuntimeTag:
           'h-4 rounded border-border px-1.5 text-3xs leading-none text-foreground/70',
         /** An account card's sign-in to fix, such as Needs re-auth. */
         accountAttentionTag:
-          'h-4 rounded bg-destructive px-1.5 text-3xs leading-none text-white dark:bg-destructive/60',
+          'h-4 rounded border-transparent bg-destructive/10 px-1.5 text-3xs leading-none text-destructive',
         /** A caution next to a name, such as a community plugin asking for trust. */
         warning:
           'border-status-warning-border bg-status-warning-background text-status-warning-text',

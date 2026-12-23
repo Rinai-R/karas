@@ -15,6 +15,7 @@ import type { ClaudeAgentTeamsMode } from '../agent-launch/startup/claude-agent-
 import type { TerminalCustomTheme } from '../terminal-themes/terminal-custom-themes'
 import type { GlobalWindowsRuntimeDefault } from '../execution-host/project-runtime-preference'
 import type { PersistedNativeChatSessionOptions } from '../native-chat/input/native-chat-session-options'
+import type { NativeChatReasoningDisplay } from '../native-chat/settings/native-chat-appearance-settings'
 import type { AgentChatPermissionMode } from '../agent-launch/permissions/agent-chat-permission-mode'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { CommitMessageAiSettings } from '../source-control/ai/generation/commit-message-ai-types'
@@ -211,6 +212,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatInlineVisuals?: boolean
   /** Render OpenUI cards and load the bundled skill in new native chats only when opted in. */
   nativeChatOpenUi?: boolean
+  /** How this device draws reasoning the agent already shared; what the model is asked for never changes. */
+  nativeChatReasoningDisplay?: NativeChatReasoningDisplay
   /** Hovering a web link in chat fetches the page to preview it; absent means on. GitHub cards ignore this. */
   nativeChatLinkPreviews?: boolean
   /** Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on. */

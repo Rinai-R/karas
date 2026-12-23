@@ -1,9 +1,6 @@
 import { BrowserPane } from '../browser/BrowserPane'
-import { FloatingWorkspacePane } from '../floating-workspaces/FloatingWorkspacePane'
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { MobileEmulatorSettingsPane } from '../mobile/emulator/MobileEmulatorSettingsPane'
 import { QuickCommandsPane } from '../quick-commands/QuickCommandsPane'
-import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
 import { TerminalPane } from '../terminal/TerminalPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { translate } from '@/i18n/i18n'
@@ -20,36 +17,23 @@ export function renderTerminalSettingsSection(
     <SettingsSection
       id="terminal"
       title={t('auto.components.settings.Settings.3de4bbb841', 'Terminal')}
-      description={t(
-        'auto.components.settings.Settings.b79b5b31e9',
-        'Shells, renderer, sessions, and terminal behavior.'
-      )}
       searchEntries={navigation.getSectionSearchEntries('terminal')}
     >
       {view.isSectionMounted('terminal') ? (
-        <>
-          <SettingsGroup title={t('auto.components.settings.Settings.2b4474780a', 'Appearance')}>
-            <TerminalAppearanceSection
-              settings={model.settings}
-              updateSettings={model.updateSettings}
-              systemPrefersDark={model.systemPrefersDark}
-              terminalConfigImport={model.terminalConfigImport}
-              warpThemes={model.warpThemes}
-              hostScope={model.settingsHostScope}
-            />
-          </SettingsGroup>
-          <TerminalPane
-            hostScope={model.settingsHostScope}
-            settings={model.settings}
-            updateSettings={model.updateSettings}
-            scrollbackMode={model.scrollbackMode}
-            setScrollbackMode={model.setScrollbackMode}
-            pwshAvailable={terminal.terminalWindowsShellCapabilities.pwshAvailable}
-            gitBashAvailable={terminal.terminalWindowsShellCapabilities.gitBashAvailable}
-            isLocalWindowsHost={terminal.localWslSupportedPlatform}
-            isWindowsTerminalHost={terminal.runtimeWslSupportedPlatform}
-          />
-        </>
+        <TerminalPane
+          hostScope={model.settingsHostScope}
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+          systemPrefersDark={model.systemPrefersDark}
+          terminalConfigImport={model.terminalConfigImport}
+          warpThemes={model.warpThemes}
+          scrollbackMode={model.scrollbackMode}
+          setScrollbackMode={model.setScrollbackMode}
+          pwshAvailable={terminal.terminalWindowsShellCapabilities.pwshAvailable}
+          gitBashAvailable={terminal.terminalWindowsShellCapabilities.gitBashAvailable}
+          isLocalWindowsHost={terminal.localWslSupportedPlatform}
+          isWindowsTerminalHost={terminal.runtimeWslSupportedPlatform}
+        />
       ) : null}
     </SettingsSection>
   )
@@ -131,30 +115,4 @@ export function renderMobileEmulatorSettingsSection(
       ) : null}
     </SettingsSection>
   ) : null
-}
-
-export function renderFloatingWorkspaceSettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element | null {
-  const { model, navigation, view } = context
-  // Same frozen cohort as the nav entry, so the section and its nav row never disagree.
-  if (!isFloatingWorkspaceInSettings(model.settings)) {
-    return null
-  }
-  return (
-    <SettingsSection
-      id="floating-workspace"
-      title={t('auto.components.settings.Settings.c2bb9fc528', 'Floating workspace')}
-      description={t(
-        'auto.components.settings.Settings.3d9adfe6a5',
-        'Global terminal, browser, and markdown tabs.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('floating-workspace')}
-    >
-      {view.isSectionMounted('floating-workspace') ? (
-        <FloatingWorkspacePane settings={model.settings} updateSettings={model.updateSettings} />
-      ) : null}
-    </SettingsSection>
-  )
 }

@@ -13,7 +13,7 @@ import {
 import { useDictationRetry } from './use-dictation-retry'
 import { useDictationControls } from './use-dictation-controls'
 import { useDictationQueuedSend } from './use-dictation-queued-send'
-import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
+import { useTerminalInsertQuestion } from './dictation-terminal-confirm'
 import { createDictationStoppedSessions } from './dictation-stopped-sessions'
 import {
   showDictationDisabledToast,
@@ -85,6 +85,7 @@ export function DictationController() {
     useDictationSpeechModelSetup(voice, isIdle, setPillAnchor)
   const queuedSend = useDictationQueuedSend(sessionRef, keptRef)
   const { clear: clearQueuedSend, release: releaseQueuedSend } = queuedSend
+  const terminalQuestion = useTerminalInsertQuestion()
   const cleanup = useDictationCleanup(keptRef)
   const { land: landCleanup, interrupt: interruptCleanup } = cleanup
 
@@ -233,7 +234,8 @@ export function DictationController() {
     }
     const isCurrent = (): boolean => sessionRef.current.run === run
     const insertionTarget = captureInsertionTarget()
-    const deliver = createDictationTranscriptDelivery(shouldHoldForCleanup())
+    const holds = shouldHoldForCleanup()
+    const deliver = terminalQuestion.createDelivery(holds, insertionTarget, voice)
     deliverRef.current = (text) => deliver(text, insertionTarget)
     const context = captureDictationContext()
     const kept = createDictationKeptRecording(insertionTarget, deliver, context)
@@ -332,6 +334,7 @@ export function DictationController() {
     }
   }, [
     voice,
+    terminalQuestion,
     dispatch,
     startCapture,
     flushBufferedAudio,
@@ -376,7 +379,9 @@ export function DictationController() {
     retry: () => void retryDictation(),
     enterQueues: (event) => queuedSend.queueTerminalEnter(event.target),
     // The error pill leaves Esc to Settings and dialogs; only its ✕ discards the recording.
-    escCancels: () => hasPendingStart() || !canStartDictation(sessionRef.current.phase)
+    escCancels: () =>
+      !terminalQuestion.isOpen() &&
+      (hasPendingStart() || !canStartDictation(sessionRef.current.phase))
   })
 
   const { isHolding } = useHoldDictationGesture({

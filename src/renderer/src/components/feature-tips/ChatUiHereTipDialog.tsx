@@ -61,7 +61,7 @@ export function ChatUiHereTipDialog({
               <FeatureTipSettingsLine
                 text={t(
                   'featureTips.chatUiHere.changeInSettings',
-                  'Change anytime in <link>Settings → Chat UI</link>.'
+                  'Change anytime in <link>Settings → Chat & Agents</link>.'
                 )}
                 onClick={onSettingsClick}
               />
@@ -70,7 +70,7 @@ export function ChatUiHereTipDialog({
         </div>
       </DialogHeader>
 
-      <DialogFooter className="mt-8 flex sm:justify-end sm:[&>button]:w-auto sm:[&>button]:flex-none md:justify-stretch md:[&>button[data-variant=default]]:w-full md:[&>button[data-variant=default]]:flex-1">
+      <DialogFooter className="mt-8 sm:flex-wrap">
         <FeatureTipActions
           currentTip={tip}
           primaryBusy={false}
@@ -79,7 +79,6 @@ export function ChatUiHereTipDialog({
           onSkip={onSkip}
           showSkip={secondaryLabel !== null}
           secondaryLabel={secondaryLabel ?? undefined}
-          fullWidth
           primaryButtonRef={primaryButtonRef}
           label={primaryLabel}
         />

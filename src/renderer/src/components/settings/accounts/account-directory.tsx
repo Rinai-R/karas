@@ -122,12 +122,12 @@ export function AccountDirectory({
   return (
     <div
       ref={root}
-      className="@container/providers space-y-4"
+      className="@container/providers space-y-3"
       role="group"
       aria-label={t('accounts.directory.selected', 'Current accounts')}
     >
-      <div className="flex flex-wrap items-center gap-3 pb-2">
-        <h2 className="mr-auto flex min-w-0 flex-wrap items-center gap-2 text-2xl font-semibold leading-tight">
+      <div className="flex flex-wrap items-center gap-3">
+        <h3 className="mr-auto flex min-w-0 flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
           {t('auto.components.settings.AccountsPane.94d351af4a', 'AI Accounts')}
           {model.isRemoteAccountScope && (
             <SettingsHostBadge
@@ -152,7 +152,7 @@ export function AccountDirectory({
               ]}
             />
           )}
-        </h2>
+        </h3>
         {!model.isRemoteAccountScope && (
           <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
             {model.accountRuntime.label}
@@ -223,7 +223,7 @@ export function AccountDirectory({
           <SettingsGroup bodyRef={body} className="not-has-[[data-provider-result]]:hidden">
             {children}
             {!filter && !searchingSettings && (
-              <div className="-mx-5 hidden border-t border-border [[data-settings-group-body]:has(>[data-provider-setup])>&]:block">
+              <div className="hidden border-t border-border [[data-settings-group-body]:has(>[data-provider-setup])>&]:block">
                 <Button
                   variant="ghost-muted-inset"
                   size="inline"
@@ -244,8 +244,8 @@ export function AccountDirectory({
                     }
                   }}
                 >
-                  <span className="ml-5">{t('accounts.directory.more', 'More providers')}</span>
-                  <ChevronDown className="mr-6.5 motion-safe:transition-transform motion-safe:duration-200 [[aria-expanded=true]>&]:rotate-180" />
+                  <span>{t('accounts.directory.more', 'More providers')}</span>
+                  <ChevronDown className="mr-1.5 motion-safe:transition-transform motion-safe:duration-200 [[aria-expanded=true]>&]:rotate-180" />
                 </Button>
               </div>
             )}

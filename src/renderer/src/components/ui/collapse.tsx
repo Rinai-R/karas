@@ -31,6 +31,8 @@ type CollapseProps = {
   overflowVisibleWhenOpen?: boolean
   /** Preserve focus-ring room around inner controls when open (6px clip margin). */
   allowFocusRingOverflow?: boolean
+  /** Skip the `keepMounted` transition, for a jump or search that needs the final layout at once. */
+  instant?: boolean
   children: React.ReactNode
 }
 
@@ -49,6 +51,7 @@ function Collapse({
   flexColumn = false,
   overflowVisibleWhenOpen = false,
   allowFocusRingOverflow = true,
+  instant = false,
   children
 }: CollapseProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -72,10 +75,10 @@ function Collapse({
   }
 
   useLayoutEffect(() => {
-    if (keepMounted && closing && !canAnimateCollapseElement(rootRef.current)) {
+    if (keepMounted && closing && (instant || !canAnimateCollapseElement(rootRef.current))) {
       setClosing(false)
     }
-  }, [keepMounted, closing])
+  }, [keepMounted, closing, instant])
 
   useEffect(() => {
     if (!keepMounted || !closing) {
@@ -94,7 +97,7 @@ function Collapse({
         role={role}
         data-slot="collapse"
         data-state={open ? 'open' : 'closed'}
-        data-animated={animated ? 'true' : undefined}
+        data-animated={animated && !instant ? 'true' : undefined}
         hidden={settledHidden}
         aria-hidden={!open}
         inert={!open}

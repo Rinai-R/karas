@@ -1,3 +1,4 @@
+import { GENERAL_SETTING_ANCHORS } from '@/components/settings/general/general-setting-anchors'
 import { useCallback, useContext } from 'react'
 import {
   ConfirmationDialogContext,
@@ -93,7 +94,9 @@ export function openManageProjectsSettings(repoId?: string | null): void {
   const state = useAppStore.getState()
   const targetRepoId = repoId || state.repos[0]?.id || null
   state.openSettingsTarget(
-    targetRepoId ? { pane: 'repo', repoId: targetRepoId } : { pane: 'general', repoId: null }
+    targetRepoId
+      ? { pane: 'repo', repoId: targetRepoId }
+      : { pane: 'general', repoId: null, sectionId: GENERAL_SETTING_ANCHORS.folder }
   )
   state.openSettingsPage()
   state.closeModal()

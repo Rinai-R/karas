@@ -4,12 +4,15 @@ import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { cn } from '@/lib/class-names'
 import { MACHINE_NAME_MAX_LENGTH } from '../../../../shared/remote-runtime/host-metadata/machine-name'
 import { DebouncedSettingsTextInput } from '../settings/form-controls/DebouncedSettingsTextInput'
+import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { usePublishedMachineName } from './use-published-machine-name'
 import { appStoreActions } from '@/store/actions'
 
 type MachineNameFieldProps = {
   /** Distinct per mount so two surfaces in one DOM never share an input id. */
   id?: string
+  /** One settings row, the field at its right edge. */
+  row?: boolean
   /** Applied to the root so a grid host can place the field without a wrapper that outlives it. */
   className?: string
 }
@@ -17,6 +20,7 @@ type MachineNameFieldProps = {
 /** Machine-wide peer-visible name; blank uses detection, and only this computer’s pairing surfaces edit it. */
 export function MachineNameField({
   id = 'machine-name',
+  row = false,
   className
 }: MachineNameFieldProps): React.JSX.Element | null {
   const t = useTranslate()
@@ -30,22 +34,41 @@ export function MachineNameField({
     return null
   }
 
+  const label = t('auto.components.settings.MachineNameField.label', 'Machine name')
+  const input = (
+    <DebouncedSettingsTextInput
+      id={id}
+      value={machineName}
+      commit={(name) => void updateSettings({ machineName: name })}
+      maxLength={MACHINE_NAME_MAX_LENGTH}
+      placeholder={
+        publishedMachineName ??
+        t('auto.components.settings.MachineNameField.placeholder', 'Detected automatically')
+      }
+      aria-describedby={descriptionId}
+    />
+  )
+  if (row) {
+    return (
+      <SettingsRow
+        label={label}
+        htmlFor={id}
+        description={t(
+          'settings.pages.remote.machineNameDescription',
+          'What other devices see. Leave blank to use this computer’s own name.'
+        )}
+        descriptionId={descriptionId}
+        className={className}
+        control={<div className="w-56 max-w-full">{input}</div>}
+      />
+    )
+  }
   return (
     <div className={cn('space-y-2', className)}>
       <label htmlFor={id} className="text-xs font-medium text-foreground">
-        {t('auto.components.settings.MachineNameField.label', 'Machine name')}
+        {label}
       </label>
-      <DebouncedSettingsTextInput
-        id={id}
-        value={machineName}
-        commit={(name) => void updateSettings({ machineName: name })}
-        maxLength={MACHINE_NAME_MAX_LENGTH}
-        placeholder={
-          publishedMachineName ??
-          t('auto.components.settings.MachineNameField.placeholder', 'Detected automatically')
-        }
-        aria-describedby={descriptionId}
-      />
+      {input}
       <p id={descriptionId} className="text-xs text-muted-foreground">
         {publishedMachineName
           ? t(

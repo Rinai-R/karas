@@ -95,22 +95,9 @@ function BundledLinearAgentSkillInstallCta(): React.JSX.Element {
             )}
           </IntegrationStatusPill>
         )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="ml-auto gap-1.5"
-          onClick={() => void skill.refresh()}
-          disabled={skill.loading}
-        >
-          <RefreshCw className={cn('size-3', skill.loading && 'animate-spin')} />
-          {t('auto.components.settings.linear.agent.skill.install.cta.recheck', 'Re-check')}
-        </Button>
-      </div>
-      {skill.error ? <p className="text-xs text-destructive wrap-anywhere">{skill.error}</p> : null}
-      {(!skill.loading || unsupported) && (
-        <>
-          {!showInstall ||
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          {(skill.loading && !unsupported) ||
+          !showInstall ||
           state.kind === 'unsupported' ||
           bundledSkillInstallNeedsAttention(state) ? null : (
             <BundledSkillReplaceHint
@@ -148,20 +135,34 @@ function BundledLinearAgentSkillInstallCta(): React.JSX.Element {
               </Button>
             </BundledSkillReplaceHint>
           )}
-          <BundledSkillInstallStatus
-            install={skillInstall}
-            unsupported={unsupported}
-            attention={
-              needsAttention
-                ? {
-                    retry: () => void install([skillName]),
-                    message: action.attentionMessage
-                  }
-                : undefined
-            }
-            buttonSize="xs"
-          />
-        </>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="gap-1.5"
+            onClick={() => void skill.refresh()}
+            disabled={skill.loading}
+          >
+            <RefreshCw className={cn('size-3', skill.loading && 'animate-spin')} />
+            {t('auto.components.settings.linear.agent.skill.install.cta.recheck', 'Re-check')}
+          </Button>
+        </div>
+      </div>
+      {skill.error ? <p className="text-xs text-destructive wrap-anywhere">{skill.error}</p> : null}
+      {(!skill.loading || unsupported) && (
+        <BundledSkillInstallStatus
+          install={skillInstall}
+          unsupported={unsupported}
+          attention={
+            needsAttention
+              ? {
+                  retry: () => void install([skillName]),
+                  message: action.attentionMessage
+                }
+              : undefined
+          }
+          buttonSize="xs"
+        />
       )}
     </div>
   )

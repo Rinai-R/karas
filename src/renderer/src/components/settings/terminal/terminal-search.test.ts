@@ -6,27 +6,27 @@ it.each([
     hosts: 'a Windows desktop scoped to a Linux host',
     isLocalWindowsHost: true,
     isWindowsTerminalHost: false,
-    posixShell: false
+    shells: ['Default shell']
   },
   {
     hosts: 'a web client paired to a Windows server',
     isLocalWindowsHost: true,
     isWindowsTerminalHost: true,
-    posixShell: false
+    shells: ['Default shell']
   },
   {
     hosts: 'a macOS desktop scoped to a Windows host',
     isLocalWindowsHost: false,
     isWindowsTerminalHost: true,
-    posixShell: true
+    shells: ['Default shell', 'Windows shell']
   }
-])('indexes the Windows shell settings for $hosts', ({ posixShell, ...hosts }) => {
+])('indexes the Windows shell settings for $hosts', ({ shells, ...hosts }) => {
   const titles = getTerminalPaneSearchEntries({ isWindows: false, isMac: false, ...hosts }).map(
     (entry) => entry.title
   )
 
-  expect(titles).toContain('Default shell')
-  expect(titles.includes('Terminal shell')).toBe(posixShell)
+  expect(titles.filter((title) => /^(Default|Windows) shell$/.test(title))).toEqual(shells)
+  expect(titles).toContain('PowerShell version')
 })
 
 it('indexes only the POSIX shell setting for a macOS desktop scoped to a Linux host', () => {
@@ -37,6 +37,6 @@ it('indexes only the POSIX shell setting for a macOS desktop scoped to a Linux h
     isWindowsTerminalHost: false
   }).map((entry) => entry.title)
 
-  expect(titles).toContain('Terminal shell')
-  expect(titles).not.toContain('Default shell')
+  expect(titles).toContain('Default shell')
+  expect(titles).not.toContain('PowerShell version')
 })

@@ -56,9 +56,6 @@ export function StarNagCardBody({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [handleClose])
 
-  const primaryActionClass =
-    'min-w-0 flex-1 gap-1.5 border-amber-400/60 bg-amber-400/15 text-amber-800 hover:bg-amber-400/25 dark:text-amber-100'
-
   const handleStar = async (): Promise<void> => {
     if (busy) {
       return
@@ -144,14 +141,11 @@ export function StarNagCardBody({
             )}
           </p>
 
-          <div className="mt-0.5 flex gap-2">
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => void handleStar()}
-              disabled={busy}
-              className={primaryActionClass}
-            >
+          <div className="mt-0.5 flex flex-wrap justify-end gap-2">
+            <Button variant="ghost-muted" size="sm-notice" onClick={handleLater} disabled={busy}>
+              {t('auto.components.StarNagCard.8c967b4d15', 'Later')}
+            </Button>
+            <Button size="sm-notice" onClick={() => void handleStar()} disabled={busy}>
               {mode === 'web' ? (
                 <ExternalLink className="size-3.5" />
               ) : (
@@ -164,15 +158,6 @@ export function StarNagCardBody({
                 : mode === 'web'
                   ? t('auto.components.StarNagCard.157bb5ecbb', 'Open GitHub')
                   : t('auto.components.StarNagCard.2d67b6c849', 'Star on GitHub')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              className="w-[84px]"
-              onClick={handleLater}
-              disabled={busy}
-            >
-              {t('auto.components.StarNagCard.8c967b4d15', 'Later')}
             </Button>
           </div>
         </div>

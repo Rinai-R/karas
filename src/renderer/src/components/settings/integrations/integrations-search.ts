@@ -18,7 +18,7 @@ export const INTEGRATION_SETTING_TARGET_IDS = {
   linear: LINEAR_INTEGRATION_SECTION_ID
 } as const
 
-const ISSUE_PROVIDER_NAMES: Record<TaskProvider, string> = {
+export const ISSUE_PROVIDER_NAMES: Record<TaskProvider, string> = {
   github: 'GitHub',
   gitlab: 'GitLab',
   linear: 'Linear',

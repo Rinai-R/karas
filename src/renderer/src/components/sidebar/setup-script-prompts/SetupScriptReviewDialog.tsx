@@ -10,7 +10,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/class-names'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { SetupScriptCodeBlock } from './SetupScriptCodeBlock'
@@ -68,7 +67,10 @@ export function SetupScriptReviewDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Viewport-capped column: only the middle scrolls, so the title and Save stay visible for any script length. */}
-      <DialogContent className="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden sm:max-w-xl">
+      <DialogContent
+        surface="security"
+        className="flex max-h-[calc(100vh-2rem)] flex-col overflow-hidden sm:max-w-xl"
+      >
         <DialogHeader className="shrink-0">
           <DialogTitle size="compact">
             {t('auto.components.sidebar.SetupScriptReviewDialog.title', 'Review setup script')}
@@ -116,18 +118,16 @@ export function SetupScriptReviewDialog({
         </div>
 
         <DialogFooter className="shrink-0">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button size="sm" variant="ghost" onClick={() => onOpenChange(false)}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button onClick={onSave} disabled={isSaving}>
+          <Button size="sm" onClick={onSave} disabled={isSaving} aria-busy={isSaving}>
             {isSaving ? (
-              <LoaderCircle className="size-3.5 animate-spin" />
+              <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />
             ) : (
               <Download className="size-3.5" />
             )}
-            <span className={cn(isSaving && 'text-muted-foreground')}>
-              {t('auto.components.sidebar.SetupScriptReviewDialog.save', 'Save local setup')}
-            </span>
+            {t('auto.components.sidebar.SetupScriptReviewDialog.save', 'Save local setup')}
           </Button>
         </DialogFooter>
       </DialogContent>

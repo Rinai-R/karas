@@ -180,7 +180,7 @@ export function TerminalWindowSection({
             type="button"
             aria-expanded={colorOverridesExpanded}
             onClick={() => setColorOverridesExpanded((prev) => !prev)}
-            className="flex items-center gap-1.5 text-sm font-medium"
+            className="flex items-center gap-1.5 text-sm"
           >
             {t('auto.components.settings.TerminalWindowSection.c9d73aee44', 'Color overrides')}
             <ChevronRight

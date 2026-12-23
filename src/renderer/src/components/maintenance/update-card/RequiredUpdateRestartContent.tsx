@@ -62,7 +62,9 @@ export function RequiredUpdateRestartContent({
             <RestartCountdown key={restart.countdownEndsAt} until={restart.countdownEndsAt} />
           </p>
           <DialogFooter>
-            <Button onClick={onRestart}>{restartNow}</Button>
+            <Button size="sm" onClick={onRestart}>
+              {restartNow}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -92,7 +94,7 @@ export function RequiredUpdateRestartContent({
     <div className="flex flex-col gap-3 p-4">
       <h3 className="text-sm font-semibold">{title}</h3>
       <p className="text-sm text-muted-foreground">{summary}</p>
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         {restart.phase === 'manual' ? (
           <Button asChild size="sm">
             <a href={getReleaseNotesUrlForVersion(version)} target="_blank" rel="noreferrer">

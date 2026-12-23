@@ -195,7 +195,9 @@ export function useNativeChatTranscriptSlots({
   )
   // Only depend on live messages when the activity line actually discloses live reasoning, so prose streaming frames keep liveLine referentially stable.
   const liveReasoningMessages =
-    draws && thinking && !stopping && retry === null && liveTurnHasRows ? messages : NO_ROWS
+    draws && thinking && !toolFlow.hidesReasoning && !stopping && retry === null && liveTurnHasRows
+      ? messages
+      : NO_ROWS
   const liveLine = useMemo(
     () =>
       nativeChatLiveLine({

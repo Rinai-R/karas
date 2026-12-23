@@ -70,7 +70,7 @@ function DialogOverlay({
           ? 'bg-media-scrim backdrop-blur-md'
           : scrim === 'dark'
             ? 'bg-black/80'
-            : 'bg-black/55',
+            : 'bg-black/30 dark:bg-black/55',
         className
       )}
       {...props}
@@ -202,11 +202,11 @@ function DialogContent({
         data-size={size}
         // Match dropdown surface/border/shadow tokens for dark-mode contrast; minmax(0,1fr) prevents long tokens from widening the grid and pushing footers outside.
         className={cn(
-          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border border-floating-border bg-dialog-surface p-6 text-foreground shadow-[0_20px_60px_rgba(0,0,0,0.28),inset_0_1px_0_rgba(255,255,255,0.08)] duration-200 outline-none dark:shadow-[0_24px_72px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
+          'fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] grid-cols-[minmax(0,1fr)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border border-floating-border bg-dialog-surface p-5 text-foreground shadow-[0_15px_40px_rgba(6,19,37,0.15),inset_0_1px_0_rgba(255,255,255,0.32)] duration-200 outline-none dark:shadow-[0_15px_40px_rgba(0,0,0,0.38),inset_0_1px_0_rgba(255,255,255,0.06)] data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 sm:max-w-lg data-[size=compact]:sm:max-w-sm data-[size=flush]:gap-0 data-[size=flush]:p-0',
           insidePopover && 'z-[65]',
           unified &&
             cn(
-              'gap-3 rounded-[10px] p-5 [&_[data-slot=checkbox][data-state=unchecked]]:border-muted-foreground',
+              'gap-3 rounded-xl p-5 [&_[data-slot=checkbox][data-state=unchecked]]:border-muted-foreground',
               unifiedDialogSizeClass[size]
             ),
           dialogContentVariants({ density, surface }),
@@ -305,7 +305,7 @@ function DialogFooter({
   const { unified } = useDialogLayout()
   const closeButton = showCloseButton && (
     <DialogPrimitive.Close asChild>
-      <Button variant="outline" size={unified ? 'sm' : 'default'}>
+      <Button variant="ghost-muted" size={unified ? 'sm' : 'default'}>
         {t('auto.components.ui.dialog.f26c4baeda', 'Close')}
       </Button>
     </DialogPrimitive.Close>
@@ -352,7 +352,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        'flex flex-col-reverse gap-2 sm:flex-row sm:justify-end',
+        'flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end',
         variant === 'bar' && 'border-t border-border px-4 py-3',
         className
       )}

@@ -18,7 +18,7 @@ function renderInline(text: string): ReactNode {
       return (
         <code
           key={key}
-          className="rounded bg-foreground/[0.08] px-1 py-0.5 font-mono text-[11.5px] text-foreground"
+          className="rounded bg-foreground/[0.08] px-1 py-0.5 font-mono text-xs text-foreground"
         >
           {value.slice(1, -1)}
         </code>

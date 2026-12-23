@@ -10,10 +10,11 @@ import { KARAS_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profil
 import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { Button } from '../../ui/button'
-import { Badge } from '../../ui/badge'
+import { IntegrationStatusPill } from '../../integrations/presentation/integration-status-pill'
 import { ComputerUseSkillSetupPanel } from './ComputerUseSkillSetupPanel'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
+import { SettingsIconRow } from '../form-controls/SettingsIconRow'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -59,13 +60,6 @@ function statusLabel(
     case undefined:
       return t('auto.components.settings.ComputerUsePane.statusNotEnabled', 'Not enabled')
   }
-}
-
-function statusClass(status: ComputerUsePermissionStatus | undefined): string {
-  if (status === 'granted') {
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-  }
-  return 'border-border bg-muted text-muted-foreground'
 }
 
 export function ComputerUsePane(): React.JSX.Element {
@@ -310,105 +304,81 @@ function ComputerUseSetup(): React.JSX.Element {
   const isMac = platform === null || platform === 'darwin'
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-7">
       {isMac ? (
         <SettingsGroup id={COMPUTER_USE_SETTINGS_TARGET_ID}>
-          <div className="flex flex-wrap items-start justify-between gap-4 py-4">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                <ShieldCheck className="size-4" />
-                {summaryTitle}
-                {allGranted ? (
-                  <Badge
-                    variant="outline"
-                    className="border-emerald-500/30 text-emerald-700 dark:text-emerald-300"
+          <SettingsIconRow icon={<ShieldCheck className="size-4" />}>
+            <SettingsRow
+              label={summaryTitle}
+              description={summaryDescription}
+              control={
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={resetAccessDisabled}
+                    onClick={() => void resetAccess()}
                   >
-                    {t('auto.components.settings.ComputerUsePane.0c29da5805', 'Ready')}
-                  </Badge>
-                ) : null}
-              </div>
-              <p className="text-xs text-muted-foreground">{summaryDescription}</p>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0 gap-1.5"
-              disabled={resetting}
-              onClick={() => void refresh()}
-            >
-              <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
-              {t('auto.components.settings.ComputerUsePane.d95d1cfab8', 'Refresh')}
-            </Button>
-          </div>
+                    {resetting
+                      ? t(
+                          'auto.components.settings.ComputerUsePane.506f2acf7a',
+                          'Resetting access...'
+                        )
+                      : t('auto.components.settings.ComputerUsePane.6b17602073', 'Reset access')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={resetting}
+                    onClick={() => void refresh()}
+                  >
+                    <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
+                    {t('auto.components.settings.ComputerUsePane.d95d1cfab8', 'Refresh')}
+                  </Button>
+                </div>
+              }
+            />
+          </SettingsIconRow>
 
           {PERMISSIONS.map((permission) => {
             const status = stateById.get(permission.id)
             const pending = pendingId === permission.id
 
             return (
-              <div
-                key={permission.id}
-                data-settings-row=""
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
-              >
-                <div className="flex min-w-0 grow basis-48 items-start gap-3">
-                  <div className="mt-0.5 text-muted-foreground">{permission.icon}</div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium">
-                        {t(permission.labelKey, permission.labelDefault)}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${statusClass(
-                          status
-                        )}`}
-                      >
+              <SettingsIconRow key={permission.id} icon={permission.icon}>
+                <SettingsRow
+                  label={t(permission.labelKey, permission.labelDefault)}
+                  description={t(permission.descriptionKey, permission.descriptionDefault)}
+                  control={
+                    <div className="flex items-center gap-3">
+                      <IntegrationStatusPill tone={status === 'granted' ? 'connected' : 'neutral'}>
                         {statusLabel(status, t)}
-                      </span>
+                      </IntegrationStatusPill>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={
+                          resetting ||
+                          pending ||
+                          status === 'unsupported' ||
+                          helperUnavailableReason !== null
+                        }
+                        onClick={() => void openPermission(permission.id)}
+                      >
+                        <ExternalLink className="size-3.5" />
+                        {t('auto.components.settings.ComputerUsePane.45f8e22c2e', 'Open')}
+                      </Button>
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      {t(permission.descriptionKey, permission.descriptionDefault)}
-                    </p>
-                  </div>
-                </div>
-                <div className="ml-auto flex shrink-0 justify-end">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={
-                      resetting ||
-                      pending ||
-                      status === 'unsupported' ||
-                      helperUnavailableReason !== null
-                    }
-                    onClick={() => void openPermission(permission.id)}
-                    className="gap-1.5"
-                  >
-                    <ExternalLink className="size-3.5" />
-                    {t('auto.components.settings.ComputerUsePane.45f8e22c2e', 'Open')}
-                  </Button>
-                </div>
-              </div>
+                  }
+                />
+              </SettingsIconRow>
             )
           })}
-          <button
-            type="button"
-            disabled={resetAccessDisabled}
-            onClick={() => void resetAccess()}
-            className="mb-3 ml-auto block w-28 text-right text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-          >
-            {resetting
-              ? t('auto.components.settings.ComputerUsePane.506f2acf7a', 'Resetting access...')
-              : t('auto.components.settings.ComputerUsePane.6b17602073', 'Reset access')}
-          </button>
         </SettingsGroup>
       ) : null}
 
       <SettingsGroup id={isMac ? undefined : COMPUTER_USE_SETTINGS_TARGET_ID}>
-        {/* The inline panel adds pt-1.5 of its own; this evens the top inset with the bottom. */}
-        <div className="pb-4 pt-2.5">
-          <ComputerUseSkillSetupPanel />
-        </div>
+        <ComputerUseSkillSetupPanel />
       </SettingsGroup>
     </div>
   )

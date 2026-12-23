@@ -1,12 +1,11 @@
-import React from 'react'
-import { Check, LoaderCircle, PackageCheck, RefreshCw, ScrollText, Settings, X } from 'lucide-react'
+import { useId } from 'react'
+import { LoaderCircle, RefreshCw, ScrollText, Settings2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/class-names'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { getDetectedSetupScriptTextareaRows } from '@/components/script-editor/rows/script-textarea-rows'
 
 type DismissButtonProps = {
   onDismiss: () => void
@@ -19,13 +18,13 @@ function DismissButton({ onDismiss }: DismissButtonProps): React.JSX.Element {
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
-          size="icon-xs"
+          variant="ghost-muted"
+          size="icon-toolbar"
           aria-label={t(
             'auto.components.sidebar.SetupScriptPromptCardViews.5bfd5c8779',
             'Dismiss setup scripts'
           )}
-          className="-mr-1 text-muted-foreground"
+          className="-my-1 -mr-1.5"
           onClick={onDismiss}
         >
           <X className="size-3.5" />
@@ -51,35 +50,46 @@ export function DetectedSetupPreview({
   provenance
 }: DetectedSetupPreviewProps): React.JSX.Element {
   const t = useTranslate()
+  const sourceId = useId()
   return (
-    <div className="mt-3 border-t border-worktree-sidebar-border pt-3">
-      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        <PackageCheck className="size-3.5" />
-        {t('auto.components.sidebar.SetupScriptPromptCardViews.7275f674cc', 'Detected setup')}
-      </div>
-      <textarea
+    <div className="setup-script-prompt-command mt-3 flex min-h-9 items-start gap-1.5 rounded-md border border-worktree-sidebar-border px-2 py-1.5 focus-within:border-theme-accent/60 focus-within:ring-2 focus-within:ring-theme-accent/20">
+      <span aria-hidden className="font-mono text-xs leading-5 text-muted-foreground select-none">
+        $
+      </span>
+      <Textarea
+        variant="composite"
         value={setup}
+        aria-describedby={provenance ? sourceId : undefined}
         aria-label={t(
           'auto.components.sidebar.SetupScriptPromptCardViews.fdbc6cb064',
           'Detected setup script'
         )}
         onChange={(event) => onSetupChange(event.target.value)}
         spellCheck={false}
-        rows={getDetectedSetupScriptTextareaRows(setup)}
-        className="setup-script-prompt-command max-h-28 w-full resize-y overflow-auto scrollbar-sleek rounded-md border border-worktree-sidebar-border px-2 py-1.5 font-mono text-[11px] leading-5 text-foreground shadow-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        rows={1}
+        className="field-sizing-content max-h-20 min-h-5 flex-1 overscroll-contain"
       />
       {provenance ? (
-        <p className="mt-1.5 text-[11px] text-muted-foreground">
-          <Trans
-            i18n={i18n}
-            defaults={t(
-              'auto.components.sidebar.SetupScriptPromptCardViews.detectedFromSource',
-              'Detected from <file>{{source}}</file>'
-            )}
-            values={{ source: provenance }}
-            components={{ file: <code className="rounded bg-muted px-1 py-0.5" /> }}
-          />
-        </p>
+        <>
+          <span
+            className="max-w-[42%] truncate text-2xs leading-5 text-muted-foreground"
+            aria-hidden
+            title={provenance}
+          >
+            {provenance}
+          </span>
+          <span id={sourceId} className="sr-only">
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'auto.components.sidebar.SetupScriptPromptCardViews.detectedFromSource',
+                'Detected from <file>{{source}}</file>'
+              )}
+              values={{ source: provenance }}
+              components={{ file: <code /> }}
+            />
+          </span>
+        </>
       ) : null}
     </div>
   )
@@ -92,13 +102,7 @@ export type ReviewSetupActionProps = {
 export function ReviewSetupAction({ onReview }: ReviewSetupActionProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Button
-      type="button"
-      variant="default"
-      size="sm"
-      className="mt-3 h-7 w-full text-xs"
-      onClick={onReview}
-    >
+    <Button type="button" size="toolbar" className="mt-3 max-w-full self-end" onClick={onReview}>
       <ScrollText className="size-3.5" />
       <span className="truncate">
         {t(
@@ -111,53 +115,52 @@ export function ReviewSetupAction({ onReview }: ReviewSetupActionProps): React.J
 }
 
 export type PackageManagerActionsProps = {
+  hasCommand: boolean
   isSaving: boolean
   onSave: () => void
   onConfigure: () => void
 }
 
 export function PackageManagerActions({
+  hasCommand,
   isSaving,
   onSave,
   onConfigure
 }: PackageManagerActionsProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="mt-3 flex flex-col gap-2">
+    <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
       <Button
         type="button"
-        variant="default"
-        size="sm"
-        className="h-7 w-full text-xs"
-        onClick={onSave}
-        disabled={isSaving}
+        variant="ghost-muted"
+        size="toolbar"
+        className="-ml-2 mr-auto max-w-full"
+        onClick={onConfigure}
       >
-        {isSaving ? (
-          <LoaderCircle className="size-3.5 animate-spin" />
-        ) : (
-          <Check className="size-3.5" />
-        )}
-        <span className={cn('truncate', isSaving && 'text-muted-foreground')}>
-          {t('auto.components.sidebar.SetupScriptPromptCardViews.ca4efcbc25', 'Save')}
+        <Settings2 className="size-3.5" />
+        <span className="truncate">
+          {t('auto.components.sidebar.SetupScriptPromptCardViews.eefa756190', 'Configure manually')}
         </span>
       </Button>
       <Button
         type="button"
-        variant="ghost"
-        size="sm"
-        className="h-7 w-full text-xs text-muted-foreground"
-        onClick={onConfigure}
+        size="toolbar"
+        className="min-w-15 max-w-full"
+        onClick={onSave}
+        disabled={!hasCommand || isSaving}
+        aria-busy={isSaving}
       >
-        <Settings className="size-3.5" />
-        <span className="truncate">
-          {t('auto.components.sidebar.SetupScriptPromptCardViews.eefa756190', 'Configure manually')}
-        </span>
+        {isSaving ? (
+          <LoaderCircle className="size-3.5 animate-spin motion-reduce:animate-none" />
+        ) : null}
+        {t('auto.components.sidebar.SetupScriptPromptCardViews.ca4efcbc25', 'Save')}
       </Button>
     </div>
   )
 }
 
 export type SetupScriptPromptBodyProps = {
+  repoDisplayName: string
   isInspectionError: boolean
   sharedSetupIgnored: boolean
   isPackageManagerSuggestion: boolean
@@ -165,6 +168,7 @@ export type SetupScriptPromptBodyProps = {
 }
 
 export function SetupScriptPromptBody({
+  repoDisplayName,
   isInspectionError,
   sharedSetupIgnored,
   isPackageManagerSuggestion,
@@ -196,12 +200,22 @@ export function SetupScriptPromptBody({
   const sourceElement = <span className="break-words text-foreground" />
   if (isPackageManagerSuggestion) {
     return (
-      <>
-        {t(
-          'auto.components.sidebar.SetupScriptPromptCardViews.aef6c0a213',
-          'Save the detected command to run it whenever Karas creates a worktree.'
+      <Trans
+        i18n={i18n}
+        defaults={t(
+          'auto.components.sidebar.SetupScriptPromptCardViews.runForRepo',
+          'Run when creating a <repo>{{name}}</repo> worktree'
         )}
-      </>
+        values={{ name: repoDisplayName }}
+        components={{
+          repo: (
+            <bdi
+              title={repoDisplayName}
+              className="inline-block max-w-32 truncate align-bottom font-medium text-foreground"
+            />
+          )
+        }}
+      />
     )
   }
   if (candidateSource) {
@@ -238,29 +252,23 @@ export function InspectionErrorActions({
 }: InspectionErrorActionsProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="mt-3 flex gap-2">
+    <div className="mt-3 flex flex-wrap items-center justify-end gap-1">
       <Button
         type="button"
-        variant="outline"
-        size="sm"
-        className="h-7 flex-1 text-xs"
-        onClick={onRetry}
+        variant="ghost-muted"
+        size="toolbar"
+        className="-ml-2 mr-auto max-w-full"
+        onClick={onConfigure}
       >
+        <Settings2 className="size-3.5" />
+        <span className="truncate">
+          {t('auto.components.sidebar.SetupScriptPromptCardViews.31b8b01a45', 'Settings')}
+        </span>
+      </Button>
+      <Button type="button" size="toolbar" className="max-w-full" onClick={onRetry}>
         <RefreshCw className="size-3.5" />
         <span className="truncate">
           {t('auto.components.sidebar.SetupScriptPromptCardViews.4a98f907ae', 'Retry')}
-        </span>
-      </Button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-7 px-2 text-xs"
-        onClick={onConfigure}
-      >
-        <Settings className="size-3.5" />
-        <span className="sr-only">
-          {t('auto.components.sidebar.SetupScriptPromptCardViews.31b8b01a45', 'Settings')}
         </span>
       </Button>
     </div>
@@ -274,14 +282,8 @@ export type ConfigureOnlyActionProps = {
 export function ConfigureOnlyAction({ onConfigure }: ConfigureOnlyActionProps): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="mt-3 h-7 w-full text-xs"
-      onClick={onConfigure}
-    >
-      <Settings className="size-3.5" />
+    <Button type="button" size="toolbar" className="mt-3 max-w-full self-end" onClick={onConfigure}>
+      <Settings2 className="size-3.5" />
       <span className="truncate">
         {t('auto.components.sidebar.SetupScriptPromptCardViews.3933401d28', 'Configure')}
       </span>

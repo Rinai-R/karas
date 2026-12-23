@@ -78,24 +78,19 @@ export function RuntimeServerList({
   onRecheck,
   rechecking,
   onChanged
-}: RuntimeServerListProps): React.JSX.Element {
+}: RuntimeServerListProps): React.JSX.Element | null {
   const t = useTranslate()
   const { api, pending, targets, resumingId, resume, reload } = managedCatalog
 
   if (environments.length === 0 && pending.length === 0) {
-    // The Servers caption above already holds Add server, so the empty list is one quiet line.
-    return (
-      <p className="border-x border-transparent px-4 text-xs text-muted-foreground">
-        {t('auto.components.settings.serverList.noServers', 'No servers')}
-      </p>
-    )
+    return null
   }
 
   const firstManagedId = environments.find((environment) => getOrcadSshDeployment(environment))?.id
   return (
     <div
       data-settings-section={firstManagedId ? undefined : 'managed-servers'}
-      className="divide-y divide-border rounded-lg border border-border bg-card"
+      className="divide-y divide-border border-t border-border"
     >
       {environments.map((environment) => {
         const rowProps = {

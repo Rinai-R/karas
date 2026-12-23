@@ -42,7 +42,7 @@ function optionLabel(mode: NativeChatToolFlowMode, recentCount: number, t: Trans
     case 'running':
       return t('components.native-chat.toolFlow.optionWhileRunning', 'Expanded while running')
     case 'recent':
-      return t('components.native-chat.toolFlow.optionRecentCount', 'Recent {{count}}', {
+      return t('settings.pages.chat.toolFlowRecent', 'Expand last {{count}}', {
         count: recentCount
       })
     case 'compact':

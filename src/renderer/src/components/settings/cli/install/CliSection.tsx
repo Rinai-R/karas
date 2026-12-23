@@ -36,6 +36,8 @@ type CliSectionProps = {
   wslSupportedPlatform?: boolean
   wslAvailable?: boolean
   wslCapabilitiesLoading?: boolean
+  /** Rows that share the card, after the CLI's own. */
+  children?: React.ReactNode
 }
 
 function getInstallDescription(platform: string, t: Translate = translate): string {
@@ -72,7 +74,8 @@ export function CliSection({
   settings,
   wslSupportedPlatform = false,
   wslAvailable = false,
-  wslCapabilitiesLoading = false
+  wslCapabilitiesLoading = false,
+  children
 }: CliSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [status, setStatus] = useState<CliInstallStatus | null>(null)
@@ -173,7 +176,7 @@ export function CliSection({
 
   return (
     <div data-settings-section="cli">
-      <SettingsGroup title={t('settings.general.cli.title', 'Command line')}>
+      <SettingsGroup title={t('settings.pages.system.tools', 'System tools')}>
         <div data-settings-row="" className="space-y-3 py-3">
           <div className="flex items-center justify-between gap-4">
             <div className="space-y-0.5">
@@ -329,6 +332,7 @@ export function CliSection({
         ) : null}
 
         <WslCliRegistration currentPlatform={currentPlatform} />
+        {children}
       </SettingsGroup>
 
       <CliRegistrationDialog

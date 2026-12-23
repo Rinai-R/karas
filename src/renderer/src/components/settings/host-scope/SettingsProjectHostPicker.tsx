@@ -23,7 +23,7 @@ import {
 import {
   selectSettingsCheckoutHostLabel,
   SettingsCheckoutHostIcon
-} from '../navigation/SettingsProjectNavRow'
+} from '../navigation/SettingsCheckoutHostIcon'
 
 type SettingsProjectHostPickerProps = {
   project: SettingsProject

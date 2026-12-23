@@ -121,7 +121,7 @@ export function LinearAgentSkillGuide({
           <IntegrationStatusPill tone={pill.tone}>{pill.label}</IntegrationStatusPill>
           {pill.showCount ? (
             // Retain the confirmed count when the status label omits it.
-            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+            <span className="text-xs text-muted-foreground tabular-nums">
               {`${Number(readiness.connected) + Number(readiness.skillInstalled)}/2`}
             </span>
           ) : null}
@@ -134,7 +134,7 @@ export function LinearAgentSkillGuide({
             <SetupStatusIcon done={readiness.connected} checking={readiness.checking} />
           </div>
           <div className="min-w-0 grow basis-40 space-y-0.5">
-            <p className="text-sm font-medium text-foreground">
+            <p className="text-sm text-foreground">
               {t(
                 'auto.components.settings.LinearAgentSkillGuide.setupConnectTitle',
                 '1. Connect Linear'

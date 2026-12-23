@@ -430,6 +430,7 @@ test('The floating terminal and editor keep Find when Skills is open', async ({ 
     state.openSettingsTarget({ pane: 'shortcuts', repoId: null })
     state.openSettingsPage()
   })
+  await orcaPage.getByRole('button', { name: 'All shortcuts', exact: true }).click()
   await orcaPage.getByRole('button', { name: 'Edit file in Karas', exact: true }).click()
   const editor = panel.locator('.monaco-editor').first()
   await expect(editor).toBeVisible()

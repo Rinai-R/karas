@@ -1,15 +1,14 @@
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
+import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { getNotificationsAdvancedSearchEntries } from './notifications-advanced-search'
 
-const getNotificationsCatalog = createLocalizedCatalog(() => [
+const getNotificationsPrimaryCatalog = createLocalizedCatalog(() => [
   {
-    title: translate(
-      'auto.components.settings.notifications.search.25f58f061f',
-      'Enable notifications'
-    ),
+    title: translate('settings.pages.notifications.enabled', 'Allow desktop notifications'),
     description: translate(
       'auto.components.settings.notifications.search.0534c76311',
       'Master switch for Karas desktop notifications.'
@@ -34,10 +33,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate(
-      'auto.components.settings.notifications.search.db32fed5aa',
-      'Agent task complete'
-    ),
+    title: translate('settings.pages.notifications.agentTaskComplete', 'Agent finishes work'),
     description: translate(
       'auto.components.settings.notifications.search.10d83ef8dc',
       'Notify when a coding agent transitions from working to idle.'
@@ -60,10 +56,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate(
-      'auto.components.settings.notifications.search.32f70cca40',
-      'Agent needs input'
-    ),
+    title: translate('settings.pages.notifications.agentNeedsInput', 'Agent needs input'),
     description: translate(
       'auto.components.settings.notifications.search.c9b2b656e0',
       'Notify when a coding agent asks for permission or has a question.'
@@ -89,7 +82,7 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate('auto.components.settings.notifications.search.209323590a', 'Terminal bell'),
+    title: translate('settings.pages.notifications.terminalBell', 'Terminal bell'),
     description: translate(
       'auto.components.settings.notifications.search.d3f1c48677',
       'Notify when a background terminal emits a bell character.'
@@ -111,30 +104,10 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
+    title: translate('settings.pages.notifications.suppressWhenFocused', 'Mute while using Karas'),
     description: translate(
-      'auto.components.settings.notifications.search.machinesDescription',
-      'Choose which machines can show notifications on this computer, such as SSH machines or paired servers.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.host', 'host'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.remote', 'remote'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.ssh', 'ssh'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute')
-    ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.notifications.search.8eeee85a4f',
-      'Suppress while focused'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.7247b97a31',
-      'Avoid notifying when Karas is focused on the active worktree.'
+      'settings.pages.notifications.suppressWhenFocusedDescription',
+      'Skip notifications for the workspace you’re looking at.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -154,126 +127,12 @@ const getNotificationsCatalog = createLocalizedCatalog(() => [
         'filtering'
       )
     ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.notifications.search.8517a2dd51',
-      'Notification sound'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.c718793e95',
-      'Choose the built-in, system, or local audio file Karas plays for desktop notifications.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.dc7d7c07cd',
-        'sound'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.6e08f78315',
-        'audio'
-      ),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.5362074f19', 'mp3'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.57e34a31cd', 'wav'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.d16ae23645', 'ogg'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.6ecb8418cb', 'm4a'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.722face52f', 'aac'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.079c29aeb5', 'flac'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.3014ad1b8f', 'ding'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.ef86a782cc', 'bong')
-    ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.notifications.search.fe11c91724',
-      'Notification volume'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.eeb6f77322',
-      'Playback volume for non-system notification sounds.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.dc7d7c07cd',
-        'sound'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.d58b64dddf',
-        'volume'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ecdeff4993',
-        'loudness'
-      )
-    ]
-  },
-  {
-    title: translate('settings.notifications.perfNotices.disk.label', 'Disk almost full'),
-    description: translate(
-      'settings.notifications.perfNotices.disk.description',
-      'Suggest cleaning up workspaces when your disk is almost full.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk'),
-      ...translateSearchKeyword('settings.notifications.perfNotices.search.warning', 'warning')
-    ]
-  },
-  {
-    title: translate('settings.notifications.perfNotices.hiddenTabs.label', 'Hidden browser tabs'),
-    description: translate(
-      'settings.notifications.perfNotices.hiddenTabs.description',
-      'Suggest Memory Saver when many hidden browser tabs stay loaded.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.notifications.perfNotices.search.tabs', 'tabs'),
-      ...translateSearchKeyword('settings.notifications.perfNotices.search.memory', 'memory')
-    ]
-  },
-  {
-    title: translate(
-      'settings.notifications.perfNotices.orcaChatHistory.label',
-      'Large chat history'
-    ),
-    description: translate(
-      'settings.notifications.perfNotices.orcaChatHistory.description',
-      'Suggest deleting Karas chats with their workspace when chat history grows large.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.notifications.perfNotices.search.chat', 'chat'),
-      ...translateSearchKeyword('settings.notifications.perfNotices.search.history', 'history'),
-      ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk')
-    ]
-  },
-  {
-    title: translate(
-      'auto.components.settings.notifications.search.55ecae5b7e',
-      'Send test notification'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.4e30b1925e',
-      'Trigger a sample desktop notification using the native delivery path.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.aa288005c3', 'test')
-    ]
   }
 ])
 
 const getDockBadgeCatalog = createLocalizedCatalog(() => [
   {
-    title: translate('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon'),
+    title: translate('settings.pages.notifications.dockUnreadBadge', 'Show unread badge in Dock'),
     description: translate(
       'settings.notifications.dockUnreadBadge.description',
       'Show how many workspaces have unread activity on the Dock icon. Off by default.'
@@ -286,9 +145,13 @@ const getDockBadgeCatalog = createLocalizedCatalog(() => [
   }
 ])
 
-export function getNotificationsPaneSearchEntries(): ReturnType<typeof getNotificationsCatalog> {
-  // Only the macOS desktop app shows the Dock row.
-  return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
-    ? [...getNotificationsCatalog(), ...getDockBadgeCatalog()]
-    : getNotificationsCatalog()
+export function getNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
+  return [
+    ...getNotificationsPrimaryCatalog(),
+    // Only the macOS desktop app shows the Dock row.
+    ...(getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
+      ? getDockBadgeCatalog()
+      : []),
+    ...getNotificationsAdvancedSearchEntries()
+  ]
 }

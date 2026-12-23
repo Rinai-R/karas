@@ -7,7 +7,6 @@ import { getWslHostsSearchEntries } from '@/components/settings/wsl/hosts/wsl-ho
 import { getMobileSettingsPaneSearchEntries } from '@/components/settings/mobile/mobile-settings-search'
 import { getRuntimeSharingSearchEntry } from '../runtime-environments/catalog/runtime-environments-search'
 import { getPluginsPaneSearchEntries } from '@/components/settings/plugins/plugins-search'
-import { getPrivacyPaneSearchEntries } from '@/components/settings/privacy/privacy-search'
 import { getRepositoryPaneSearchEntries } from '@/components/settings/repository/repository-search'
 import { buildSettingsProjectList } from '@/components/settings/navigation/settings-project-list'
 import { getSettingsGroupSectionId } from '@/components/settings/navigation/settings-project-tree'
@@ -26,7 +25,6 @@ import {
   Bug,
   FlaskConical,
   Folders,
-  Lock,
   Server,
   ShieldCheck,
   SlidersHorizontal,
@@ -66,8 +64,7 @@ export function buildRemoteSettingsSections(
             ...getSshPaneSearchEntries(),
             getRuntimeSharingSearchEntry(),
             ...getMobileSettingsPaneSearchEntries()
-          ],
-      group: 'advanced'
+          ]
     },
     ...(showDesktopOnlySettings && isMac
       ? [
@@ -79,22 +76,10 @@ export function buildRemoteSettingsSections(
               'macOS privacy access for terminal-launched developer tools.'
             ),
             icon: ShieldCheck,
-            searchEntries: getDeveloperPermissionsPaneSearchEntries(),
-            group: 'advanced'
+            searchEntries: getDeveloperPermissionsPaneSearchEntries()
           }
         ]
       : []),
-    {
-      id: 'privacy',
-      title: t('auto.hooks.useSettingsNavigationMetadata.3618579df6', 'Privacy & Telemetry'),
-      description: t(
-        'auto.hooks.useSettingsNavigationMetadata.8400cfe1c1',
-        'Anonymous usage data and telemetry controls.'
-      ),
-      icon: Lock,
-      searchEntries: getPrivacyPaneSearchEntries(),
-      group: 'advanced'
-    },
     ...(showDesktopOnlySettings
       ? [
           {
@@ -107,8 +92,7 @@ export function buildRemoteSettingsSections(
             icon: Wrench,
             searchEntries: getAdvancedPaneSearchEntries({
               includeDeleteAccount: accountSelfDeleteAvailable
-            }),
-            group: 'advanced'
+            })
           }
         ]
       : []),
@@ -125,7 +109,6 @@ export function buildRemoteSettingsSections(
             // Use a distinct icon from sibling Advanced settings so adjacent rows remain distinguishable.
             icon: Bug,
             searchEntries: getDevToolsPaneSearchEntries(t),
-            group: 'advanced',
             badge: t('auto.hooks.useSettingsNavigationMetadata.devBadge', 'Dev')
           }
         ]
@@ -138,8 +121,7 @@ export function buildRemoteSettingsSections(
         'New features that are still taking shape. Give them a try.'
       ),
       icon: FlaskConical,
-      searchEntries: getExperimentalPaneSearchEntries(optInOnlyExperiments),
-      group: 'advanced'
+      searchEntries: getExperimentalPaneSearchEntries(optInOnlyExperiments)
     },
     ...(showDesktopOnlySettings
       ? [
@@ -151,8 +133,7 @@ export function buildRemoteSettingsSections(
               'Install and manage Karas plugins.'
             ),
             icon: Blocks,
-            searchEntries: getPluginsPaneSearchEntries(),
-            group: 'capabilities'
+            searchEntries: getPluginsPaneSearchEntries()
           }
         ]
       : [])
@@ -188,7 +169,6 @@ export function buildProjectSettingsSections(
           description: projectSettingsDescription
         }
       ],
-      group: 'advanced',
       project: true
     },
     ...projectGroups.flatMap((group) => {
@@ -203,7 +183,6 @@ export function buildProjectSettingsSections(
               searchEntries: getRepositoryGitHooksSearchEntries(owner, t, {
                 showArchive: group.supportsArchiveHooks === true
               }),
-              group: 'advanced',
               project: true
             }
           ]
@@ -231,7 +210,6 @@ export function buildProjectSettingsSections(
         description: `${getRepoKindLabel(project)} • ${hostSummary}`,
         icon: SlidersHorizontal,
         searchEntries,
-        group: 'advanced',
         project: true
       }
     })

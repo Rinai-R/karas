@@ -18,7 +18,7 @@ import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroupSubsection } from '../section-layout/SettingsGroup'
 import { CustomAgentCommandField } from '../source-control/CustomAgentCommandField'
 import { SourceControlTextActionAgentPicker } from '../source-control/text-actions/SourceControlTextActionAgentPicker'
 import { replayGlobalTextModelEdits } from '../source-control/text-actions/source-control-text-action-model-replay'
@@ -138,7 +138,7 @@ export function VoiceCleanupSettings({
 
   return (
     <>
-      <SettingsGroup title={t('components.settings.voice.cleanup.title', 'Cleanup')}>
+      <SettingsGroupSubsection title={t('components.settings.voice.cleanup.title', 'Cleanup')}>
         <SettingsSwitchRow
           label={t('components.settings.voice.cleanup.label', 'AI cleanup')}
           description={t(
@@ -240,7 +240,7 @@ export function VoiceCleanupSettings({
             />
           </>
         ) : null}
-      </SettingsGroup>
+      </SettingsGroupSubsection>
       <VoiceCleanupConsentDialog
         request={
           pending

@@ -174,10 +174,15 @@ function ShortcutRowsFixtureView({
 
   return (
     <div className="settings-view-shell bg-background text-foreground">
-      <div className={rowCount === 'twenty' ? 'flex h-[320px] flex-col' : undefined}>
+      <div
+        className={
+          rowCount === 'twenty'
+            ? 'h-[320px] overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek'
+            : undefined
+        }
+      >
         {appliedPlatform === platform ? (
           <ShortcutRowsList
-            className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 scrollbar-sleek"
             groups={groups}
             platform={platform}
             errors={errors}

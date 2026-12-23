@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
+import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
 import { Button } from '../../ui/button'
-import { BellRing, Bot, CircleDot, EyeOff, MessageCircleQuestion, Siren } from 'lucide-react'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   MacNotificationPermissionCard,
   useMacNotificationPermissionState
 } from '@/components/notifications/mac-notification-permission-card'
-import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
+import { getNotificationsAdvancedSearchEntries } from './notifications-advanced-search'
 import { sendNotificationSettingsTestNotification } from '@/components/notifications/notification-test-delivery'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -48,6 +51,7 @@ export function NotificationsPane({
   updateSettings
 }: NotificationsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
   const notificationSettings = settings.notifications
   const notificationSettingsRef = useRef(notificationSettings)
   const [macPermissionState, setMacPermissionState] = useMacNotificationPermissionState(
@@ -116,170 +120,135 @@ export function NotificationsPane({
     }
   }
 
+  const enabled = notificationSettings.enabled
+  const advancedMatches =
+    normalizeSettingsSearchQuery(searchQuery) !== '' &&
+    matchesSettingsSearch(searchQuery, getNotificationsAdvancedSearchEntries())
+
   return (
     <>
       {macPermissionState !== null ? (
         <MacNotificationPermissionCard state={macPermissionState} />
       ) : null}
-      <SettingsGroup>
-        <NotificationSettingToggle
-          label={t('auto.components.settings.NotificationsPane.9c41a0d367', 'Enable notifications')}
+      <SettingsGroup
+        title={t('settings.pages.notifications.desktopGroup', 'Desktop notifications')}
+      >
+        <SettingsSwitchRow
+          label={t('settings.pages.notifications.enabled', 'Allow desktop notifications')}
           description={t(
-            'auto.components.settings.NotificationsPane.deff6d30da',
-            'Native system notifications for background events.'
+            'settings.pages.notifications.enabledDescription',
+            'Get alerts from agents and the terminal.'
           )}
-          checked={notificationSettings.enabled}
-          onToggle={() => {
-            if (!notificationSettings.enabled) {
+          checked={enabled}
+          onChange={(next) => {
+            if (next) {
               useAppStore.getState().recordFeatureInteraction('notifications')
             }
-            void updateNotificationSettings({ enabled: !notificationSettings.enabled })
+            void updateNotificationSettings({ enabled: next })
           }}
         />
-
-        <NotificationSettingToggle
-          icon={<Bot className="size-4" />}
-          label={t('auto.components.settings.NotificationsPane.0acae1066d', 'Agent task complete')}
-          description={t(
-            'auto.components.settings.NotificationsPane.55f901a59b',
-            'A coding agent finishes and becomes idle.'
-          )}
-          checked={notificationSettings.agentTaskComplete}
-          disabled={!notificationSettings.enabled}
-          onToggle={() =>
-            void updateNotificationSettings({
-              agentTaskComplete: !notificationSettings.agentTaskComplete
-            })
-          }
-        />
-
-        <NotificationSettingToggle
-          icon={<MessageCircleQuestion className="size-4" />}
-          label={t('auto.components.settings.NotificationsPane.05f5c5ab50', 'Agent needs input')}
-          description={t(
-            'auto.components.settings.NotificationsPane.e1b1724793',
-            'A coding agent asks for permission or has a question.'
-          )}
+        <SettingsSwitchRow
+          label={t('settings.pages.notifications.agentNeedsInput', 'Agent needs input')}
           checked={notificationSettings.agentNeedsInput}
-          disabled={!notificationSettings.enabled}
-          onToggle={() =>
-            void updateNotificationSettings({
-              agentNeedsInput: !notificationSettings.agentNeedsInput
-            })
-          }
+          disabled={!enabled}
+          onChange={(agentNeedsInput) => void updateNotificationSettings({ agentNeedsInput })}
         />
-
-        <NotificationSettingToggle
-          icon={<Siren className="size-4" />}
-          label={t('auto.components.settings.NotificationsPane.6bc7bd7b6e', 'Terminal bell')}
-          description={t(
-            'auto.components.settings.NotificationsPane.b6fc369244',
-            'A background terminal emits a bell character.'
-          )}
+        <SettingsSwitchRow
+          label={t('settings.pages.notifications.agentTaskComplete', 'Agent finishes work')}
+          checked={notificationSettings.agentTaskComplete}
+          disabled={!enabled}
+          onChange={(agentTaskComplete) => void updateNotificationSettings({ agentTaskComplete })}
+        />
+        <SettingsSwitchRow
+          label={t('settings.pages.notifications.terminalBell', 'Terminal bell')}
           checked={notificationSettings.terminalBell}
-          disabled={!notificationSettings.enabled}
-          onToggle={() =>
-            void updateNotificationSettings({
-              terminalBell: !notificationSettings.terminalBell
-            })
-          }
+          disabled={!enabled}
+          onChange={(terminalBell) => void updateNotificationSettings({ terminalBell })}
         />
+      </SettingsGroup>
 
-        <NotificationHostToggles
-          mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
-          disabled={!notificationSettings.enabled}
-          onChange={(hostIds, muted) =>
-            void updateNotificationSettings({
-              mutedNotificationSourceIds: muted
-                ? [
-                    ...new Set([
-                      ...notificationSettingsRef.current.mutedNotificationSourceIds,
-                      ...hostIds
-                    ])
-                  ]
-                : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
-                    (id) => !hostIds.includes(id)
-                  )
-            })
-          }
-        />
-
-        <NotificationSettingToggle
-          icon={<EyeOff className="size-4" />}
-          label={t(
-            'auto.components.settings.NotificationsPane.3b77513cd0',
-            'Notify about hidden workspaces'
-          )}
+      <SettingsGroup title={t('settings.pages.notifications.quietGroup', 'Do not disturb')}>
+        <SettingsSwitchRow
+          label={t('settings.pages.notifications.suppressWhenFocused', 'Mute while using Karas')}
           description={t(
-            'auto.components.settings.NotificationsPane.e4b5e909ff',
-            "When off, workspaces hidden by a Hide switch in the sidebar's Filters menu show no unread dot and send no notifications to this computer or your phone."
+            'settings.pages.notifications.suppressWhenFocusedDescription',
+            'Skip notifications for the workspace you’re looking at.'
           )}
-          checked={notificationSettings.notifyHiddenWorkspaces}
-          onToggle={() =>
-            void updateNotificationSettings({
-              notifyHiddenWorkspaces: !notificationSettings.notifyHiddenWorkspaces
-            })
+          checked={notificationSettings.suppressWhenFocused}
+          disabled={!enabled}
+          onChange={(suppressWhenFocused) =>
+            void updateNotificationSettings({ suppressWhenFocused })
           }
         />
-
         {isMac && !isWebClientLocation() ? (
-          <NotificationSettingToggle
-            icon={<CircleDot className="size-4" />}
-            label={t('settings.notifications.dockUnreadBadge.label', 'Unread count on Dock icon')}
-            description={t(
-              'settings.notifications.dockUnreadBadge.description',
-              'Show how many workspaces have unread activity on the Dock icon. Off by default.'
-            )}
+          <SettingsSwitchRow
+            label={t('settings.pages.notifications.dockUnreadBadge', 'Show unread badge in Dock')}
             checked={notificationSettings.dockUnreadBadge}
-            onToggle={() =>
+            onChange={(dockUnreadBadge) => void updateNotificationSettings({ dockUnreadBadge })}
+          />
+        ) : null}
+      </SettingsGroup>
+
+      <SettingsGroup>
+        <SettingsGroupDisclosure forceOpen={advancedMatches} flush>
+          <NotificationSoundSection
+            notificationSettings={notificationSettings}
+            notificationsEnabled={enabled}
+            volumeDraft={volumeDraft}
+            onVolumeDraftChange={setVolumeDraft}
+            onVolumeCommit={handleVolumeCommit}
+            onUpdateNotificationSettings={updateNotificationSettings}
+          />
+          <SettingsRow
+            label={t(
+              'auto.components.settings.NotificationsPane.f5b0498e1f',
+              'Send test notification'
+            )}
+            control={
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!enabled}
+                onClick={() => void handleSendTestNotification()}
+              >
+                {t('settings.pages.notifications.sendTest', 'Send')}
+              </Button>
+            }
+          />
+          <NotificationHostToggles
+            mutedNotificationSourceIds={notificationSettings.mutedNotificationSourceIds}
+            disabled={!enabled}
+            onChange={(hostIds, muted) =>
               void updateNotificationSettings({
-                dockUnreadBadge: !notificationSettings.dockUnreadBadge
+                mutedNotificationSourceIds: muted
+                  ? [
+                      ...new Set([
+                        ...notificationSettingsRef.current.mutedNotificationSourceIds,
+                        ...hostIds
+                      ])
+                    ]
+                  : notificationSettingsRef.current.mutedNotificationSourceIds.filter(
+                      (id) => !hostIds.includes(id)
+                    )
               })
             }
           />
-        ) : null}
-
-        <NotificationSoundSection
-          notificationSettings={notificationSettings}
-          notificationsEnabled={notificationSettings.enabled}
-          volumeDraft={volumeDraft}
-          onVolumeDraftChange={setVolumeDraft}
-          onVolumeCommit={handleVolumeCommit}
-          onUpdateNotificationSettings={updateNotificationSettings}
-        />
-
-        <NotificationSettingToggle
-          label={t(
-            'auto.components.settings.NotificationsPane.badd7ed4cf',
-            'Suppress while focused'
-          )}
-          description={t(
-            'auto.components.settings.NotificationsPane.2772d2f257',
-            'Skip notifications when the triggering worktree is already visible.'
-          )}
-          checked={notificationSettings.suppressWhenFocused}
-          disabled={!notificationSettings.enabled}
-          onToggle={() =>
-            void updateNotificationSettings({
-              suppressWhenFocused: !notificationSettings.suppressWhenFocused
-            })
-          }
-        />
-
-        <PerfNoticeToggles settings={settings} />
-
-        <div data-settings-row="" className="flex flex-wrap items-center gap-2 py-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!notificationSettings.enabled}
-            onClick={() => void handleSendTestNotification()}
-            className="h-auto min-h-8 max-w-full whitespace-normal"
-          >
-            <BellRing className="size-3.5" />
-            {t('auto.components.settings.NotificationsPane.f5b0498e1f', 'Send test notification')}
-          </Button>
-        </div>
+          <SettingsSwitchRow
+            label={t(
+              'auto.components.settings.NotificationsPane.3b77513cd0',
+              'Notify about hidden workspaces'
+            )}
+            description={t(
+              'auto.components.settings.NotificationsPane.e4b5e909ff',
+              "When off, workspaces hidden by a Hide switch in the sidebar's Filters menu show no unread dot and send no notifications to this computer or your phone."
+            )}
+            checked={notificationSettings.notifyHiddenWorkspaces}
+            onChange={(notifyHiddenWorkspaces) =>
+              void updateNotificationSettings({ notifyHiddenWorkspaces })
+            }
+          />
+          <PerfNoticeToggles settings={settings} />
+        </SettingsGroupDisclosure>
       </SettingsGroup>
     </>
   )

@@ -237,8 +237,7 @@ export function getGeneralPaneSearchEntries(
     ...Object.values(getGeneralConfirmationSearchEntries()),
     ...getGeneralDestinationSearchEntries(),
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
-    ...getGeneralEditorSearchEntries(),
-    ...getGeneralCliSearchEntries()
+    ...getGeneralEditorSearchEntries()
   ]
 }
 
@@ -270,6 +269,7 @@ export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() =>
 export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('settings.general.about.title', 'Karas Updates'),
+    targetSectionId: 'updates',
     keywords: [
       ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
       ...translateSearchKeyword('settings.general.search.keywords.aboutTitle', 'About'),

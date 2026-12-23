@@ -207,7 +207,7 @@ export function FontAutocomplete({
     <div ref={setRootNode} className="relative max-w-sm">
       <Popover open={open && !disabled} onOpenChange={handleOpenChange}>
         <PopoverAnchor asChild>
-          <div className="relative">
+          <div className="group/font relative">
             <Input
               ref={inputRef}
               value={query}
@@ -284,7 +284,7 @@ export function FontAutocomplete({
                 }
               }}
               placeholder={placeholder}
-              className="pr-18"
+              surface="inline-picker"
               role="combobox"
               aria-autocomplete="list"
               aria-expanded={open}
@@ -312,7 +312,8 @@ export function FontAutocomplete({
                     setOpen(true)
                     focusInput()
                   }}
-                  className="rounded-sm p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  // Shown only while editing, so a resting value sits beside the chevron.
+                  className="hidden rounded-sm p-1 text-muted-foreground transition-colors group-focus-within/font:block hover:bg-muted hover:text-foreground"
                   aria-label={t(
                     'auto.components.settings.SettingsFormControls.a4ff6143f8',
                     'Clear font selection'

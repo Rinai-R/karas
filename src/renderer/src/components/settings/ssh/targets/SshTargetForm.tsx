@@ -94,7 +94,9 @@ export function SshTargetForm({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[calc(100vh-3rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
+        size="form"
+        showCloseButton
+        className="flex max-h-[calc(100vh-3rem)] flex-col overflow-hidden"
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}
       >
@@ -109,7 +111,7 @@ export function SshTargetForm({
             onSave()
           }}
         >
-          <DialogHeader className="shrink-0 gap-1.5 border-b border-border/60 px-6 pt-6 pr-12 pb-4 text-left">
+          <DialogHeader className="shrink-0">
             <DialogTitle>
               {isEditing
                 ? t('auto.components.settings.SshTargetForm.editTitle', 'Edit SSH host')
@@ -146,8 +148,8 @@ export function SshTargetForm({
             ) : null}
           </DialogHeader>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4 scrollbar-sleek">
-            <div className="grid grid-cols-2 gap-3">
+          <div className="min-h-0 flex-1 overflow-y-auto -mx-5 px-5 py-4 scrollbar-sleek">
+            <div className="grid grid-cols-2 gap-x-3.5 gap-y-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] [&>div>label]:text-xs [&>div>label]:text-muted-foreground [&>div>input]:h-8">
               <div className="space-y-1.5">
                 <Label htmlFor="ssh-target-label">
                   {t('auto.components.settings.SshTargetForm.298de87a88', 'Label')}
@@ -157,6 +159,17 @@ export function SshTargetForm({
                   value={form.label}
                   onChange={(e) => onFormChange((f) => ({ ...f, label: e.target.value }))}
                   placeholder={t('auto.components.settings.SshTargetForm.bc9854a353', 'My server')}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ssh-target-username">
+                  {t('auto.components.settings.SshTargetForm.dc1dc52aaa', 'Username')}
+                </Label>
+                <Input
+                  id="ssh-target-username"
+                  value={form.username}
+                  onChange={(e) => onFormChange((f) => ({ ...f, username: e.target.value }))}
+                  placeholder={t('auto.components.settings.SshTargetForm.47e082bc17', 'deploy')}
                 />
               </div>
               <div className="space-y-1.5">
@@ -173,17 +186,6 @@ export function SshTargetForm({
                     'auto.components.settings.SshTargetForm.2ee9bcd2e8',
                     'server, deploy@server:2222, ssh://server'
                   )}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ssh-target-username">
-                  {t('auto.components.settings.SshTargetForm.dc1dc52aaa', 'Username')}
-                </Label>
-                <Input
-                  id="ssh-target-username"
-                  value={form.username}
-                  onChange={(e) => onFormChange((f) => ({ ...f, username: e.target.value }))}
-                  placeholder={t('auto.components.settings.SshTargetForm.47e082bc17', 'deploy')}
                 />
               </div>
               <div className="space-y-1.5">
@@ -233,8 +235,13 @@ export function SshTargetForm({
             </div>
           </div>
 
-          <DialogFooter className="shrink-0 gap-2 border-t border-border/60 bg-muted/10 px-6 py-4 sm:justify-end">
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+          <DialogFooter className="shrink-0">
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+            >
               {t('auto.components.settings.SshTargetForm.fea9cb402e', 'Cancel')}
             </Button>
             <Button type="submit" size="sm" disabled={saving}>

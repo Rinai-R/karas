@@ -17,14 +17,12 @@ type WorktreeCardStyleSettingProps = {
   entry: SettingsSearchEntry
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
-  forceVisible?: boolean
 }
 
 export function WorktreeCardStyleSetting({
   entry,
   settings,
-  updateSettings,
-  forceVisible
+  updateSettings
 }: WorktreeCardStyleSettingProps): React.JSX.Element {
   const labels = useWorktreeCardStyleLabels()
   const savedCardStyle = selectSavedWorktreeCardStyle(settings)
@@ -34,7 +32,6 @@ export function WorktreeCardStyleSetting({
       description={entry.description}
       keywords={entry.keywords}
       id={WORKTREE_CARD_STYLE_SETTING_ID}
-      forceVisible={forceVisible}
     >
       <SettingsRow
         label={entry.title}

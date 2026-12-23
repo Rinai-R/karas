@@ -1,4 +1,6 @@
-const EAGER_SECTION_IDS = new Set(['general'])
+import { DEFAULT_SETTINGS_PAGE_ID } from '../navigation/settings-pages'
+
+const EAGER_SECTION_IDS = new Set<string>([DEFAULT_SETTINGS_PAGE_ID])
 
 export function deriveNeededSectionIds(args: {
   navSectionIds: string[]

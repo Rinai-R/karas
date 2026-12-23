@@ -20,15 +20,8 @@ import {
   selectWorkspaceLastActivityAt,
   type ActivityStamps
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import {
-  MAX_PROJECT_GROUP_HEADER_DEPTH,
-  PROJECT_GROUP_HEADER_INDENT
-} from '@/components/sidebar/worktree-list/rows/indentation'
 import type { SettingsProject } from './settings-project-list'
-import type { SettingsProjectNavSection } from './SettingsProjectNavRow'
-
-export const SETTINGS_NAV_BASE_PADDING = 12
-export const SETTINGS_CHECKOUT_EXTRA_INDENT = 24
+import type { SettingsProjectNavSection } from './SettingsCheckoutHostIcon'
 
 const EMPTY_FOLDER_COUNTS: ReadonlyMap<string, number> = new Map()
 const EMPTY_SCRIPTS_ENTRIES: readonly SettingsProjectGroupScriptsEntry[] = []
@@ -51,11 +44,6 @@ export type SettingsProjectRepoTreeNode = {
 }
 
 export type SettingsProjectTreeNode = SettingsProjectGroupTreeNode | SettingsProjectRepoTreeNode
-
-export function getSettingsProjectNavPaddingStart(depth: number, extra = 0): number {
-  const clampedDepth = Math.min(Math.max(0, Math.floor(depth)), MAX_PROJECT_GROUP_HEADER_DEPTH)
-  return SETTINGS_NAV_BASE_PADDING + clampedDepth * PROJECT_GROUP_HEADER_INDENT + extra
-}
 
 export function getSettingsGroupSectionId(ownerId: string): string {
   return `group-${encodeURIComponent(ownerId)}`
@@ -281,23 +269,3 @@ export function collectRepoLastActivityAt(
 }
 
 /** Map each section inside a group (repos and Scripts pages) to the ancestor group IDs enclosing it. */
-export function buildSettingsProjectGroupAncestors(
-  nodes: readonly SettingsProjectTreeNode[]
-): Map<string, readonly string[]> {
-  const ancestorsBySectionId = new Map<string, readonly string[]>()
-  const visit = (children: readonly SettingsProjectTreeNode[], path: readonly string[]): void => {
-    for (const node of children) {
-      if (node.kind === 'group') {
-        const nextPath = [...path, node.group.id]
-        for (const entry of node.scriptsEntries) {
-          ancestorsBySectionId.set(entry.sectionId, nextPath)
-        }
-        visit(node.children, nextPath)
-      } else if (path.length > 0) {
-        ancestorsBySectionId.set(node.section.id, path)
-      }
-    }
-  }
-  visit(nodes, [])
-  return ancestorsBySectionId
-}

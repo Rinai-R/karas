@@ -10,18 +10,19 @@ import { languageDisplayName, uiCollator } from '@/i18n/ui-intl-formatters'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { speechModelLabel } from './speech-model-label'
-import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
+import { VOICE_SETTING_ANCHORS } from './voice-setting-anchors'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const NAME_COLLATOR: Intl.CollatorOptions = { sensitivity: 'base' }
 
+/** How the selected model limits the choice; nothing when it simply follows it. */
 function describeLanguageSetting(
   model: SpeechModelManifest | undefined,
   language: string,
   modelIgnoresLanguage: boolean,
   t: Translate = translate,
   intlLocale?: string
-): string {
+): string | undefined {
   if (model && modelIgnoresLanguage) {
     const label = speechModelLabel(model, t)
     // Models without a language hint either know one language or work out which of theirs you speak.
@@ -44,24 +45,19 @@ function describeLanguageSetting(
       { model: speechModelLabel(model, t), language: languageDisplayName(language, intlLocale) }
     )
   }
-  return t(
-    'components.settings.voice.dictationLanguage.rated',
-    'The language you speak. Quality is rated for it.'
-  )
+  return undefined
 }
 
 type VoiceDictationLanguageSettingProps = {
   voiceSettings: VoiceSettings
   selectedModel: SpeechModelManifest | undefined
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
-  className?: string
 }
 
 export function VoiceDictationLanguageSetting({
   voiceSettings,
   selectedModel,
-  onUpdateVoiceSettings,
-  className
+  onUpdateVoiceSettings
 }: VoiceDictationLanguageSettingProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -79,13 +75,12 @@ export function VoiceDictationLanguageSetting({
   const options = codes
     .map((code) => ({ code, name: languageDisplayName(code, intlLocale) }))
     .sort((a, b) => collator.compare(a.name, b.name))
-  const label = t('components.settings.voice.language.title', 'Language')
-  const autoLabel = t('components.settings.voice.dictationLanguage.auto', 'Auto-detect')
+  const label = t('auto.components.settings.voice.pane.search.9d83747eae', 'Dictation language')
+  const autoLabel = t('settings.pages.voice.detectLanguage', 'Detect automatically')
 
   return (
     <SettingsRow
       id={VOICE_SETTING_ANCHORS.language}
-      className={className}
       label={label}
       description={describeLanguageSetting(
         selectedModel,
@@ -97,7 +92,8 @@ export function VoiceDictationLanguageSetting({
       control={
         <SettingsSearchableSelect
           ariaLabel={label}
-          fitValue
+          compact
+          disabled={!voiceSettings.enabled}
           value={language}
           groups={[
             {

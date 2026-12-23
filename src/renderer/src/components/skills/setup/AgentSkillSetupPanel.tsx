@@ -131,7 +131,7 @@ function BundledAgentSkillSetupPanel({
           <Button
             type="button"
             variant={installVariant}
-            size="sm"
+            size={isRow && !checklist ? 'xs' : 'sm'}
             onClick={startInstall}
             disabled={installDisabled || installing || !ready || action.kind === 'loading'}
           >
@@ -159,7 +159,7 @@ function BundledAgentSkillSetupPanel({
         <Button
           type="button"
           variant={checklist ? 'outline' : 'ghost'}
-          size="sm"
+          size={isRow && !checklist ? 'xs' : 'sm'}
           className="gap-1.5"
           onClick={() => {
             void Promise.resolve(onRecheck()).then(() => {
@@ -200,7 +200,8 @@ function BundledAgentSkillSetupPanel({
         {unsupported ||
         action.kind === 'unknown' ||
         action.kind === 'loading' ||
-        skillPlanHasDetails(plan ?? null, freshnessSkillName ?? activeSkillNames[0]) ? (
+        ((checklist || effectivelyInstalled) &&
+          skillPlanHasDetails(plan ?? null, freshnessSkillName ?? activeSkillNames[0])) ? (
           <div className="mt-1">{freshnessPill}</div>
         ) : null}
         <BundledSkillInstallStatus

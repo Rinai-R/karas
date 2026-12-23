@@ -1,7 +1,7 @@
 import { CircleAlert, CircleCheck, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { NoticeCloseButton } from '@/components/ui/notice-close-button'
+import { NotificationDismissButton } from '@/components/notifications/NotificationDismissButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentCliUpdateToastList, type AgentCliUpdateToastItem } from './AgentCliUpdateToastList'
 
@@ -72,15 +72,11 @@ export function AgentCliUpdateToast({
       onKeyDown={onKeyDown}
       className="relative"
     >
-      {view !== 'done' ? (
-        // While updating, closing hides the toast while updates keep running in the status bar.
-        <NoticeCloseButton label={t('agentCliUpdate.toastClose', 'Close')} onClick={onClose} />
-      ) : null}
       <p role="status" className="sr-only">
         {announcement}
       </p>
       <div className="overflow-hidden rounded-[inherit] p-2">
-        <div className="flex items-center gap-2 px-2 py-1">
+        <div className="flex flex-wrap items-center gap-2 px-2 py-1">
           <span className="flex size-5 shrink-0 items-center justify-center" aria-hidden>
             {view === 'updating' ? (
               <Loader2 className="size-4 animate-spin text-muted-foreground motion-reduce:animate-none" />
@@ -92,15 +88,15 @@ export function AgentCliUpdateToast({
               <Download className="size-4 text-muted-foreground" />
             )}
           </span>
-          <div className="flex min-w-0 flex-1 flex-col items-start">
-            <p className="w-full truncate text-[13px] font-semibold" aria-hidden>
+          <div className="flex min-w-24 flex-1 flex-col items-start">
+            <p className="text-[13px] font-semibold wrap-anywhere" aria-hidden>
               {title}
             </p>
             <Button
               type="button"
               variant="ghost-muted"
-              size="xs"
-              className="-ml-2"
+              size="toolbar"
+              className="-mb-1 -ml-2.5"
               aria-expanded={listOpen}
               onClick={onToggleList}
             >
@@ -109,15 +105,23 @@ export function AgentCliUpdateToast({
                 : t('agentCliUpdate.showList', 'Show list')}
             </Button>
           </div>
-          {view === 'offer' && canUpdate ? (
-            <Button type="button" size="sm" onClick={onUpdate}>
-              {t('agentCliUpdate.toastUpdate', 'Update {{total}}', { total })}
-            </Button>
-          ) : view === 'failed' ? (
-            <Button type="button" size="sm" onClick={onRetry}>
-              {t('agentCliUpdate.toastRetry', 'Retry {{failed}}', { failed })}
-            </Button>
-          ) : null}
+          {view !== 'done' && (
+            <div className="ml-auto flex items-center gap-2">
+              {view === 'offer' && canUpdate ? (
+                <Button type="button" size="sm" onClick={onUpdate}>
+                  {t('agentCliUpdate.toastUpdate', 'Update {{total}}', { total })}
+                </Button>
+              ) : view === 'failed' ? (
+                <Button type="button" size="sm" onClick={onRetry}>
+                  {t('agentCliUpdate.toastRetry', 'Retry {{failed}}', { failed })}
+                </Button>
+              ) : null}
+              <NotificationDismissButton
+                label={t('agentCliUpdate.toastClose', 'Close')}
+                onClick={onClose}
+              />
+            </div>
+          )}
         </div>
         <AgentCliUpdateToastList open={listOpen} items={items} />
       </div>

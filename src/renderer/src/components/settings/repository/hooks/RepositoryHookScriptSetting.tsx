@@ -158,7 +158,7 @@ export function RepositoryHookScriptSetting({
               {t('auto.components.settings.RepositoryHooksSection.7e4427b4a2', 'to change.')}
             </span>
           </div>
-          <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-[11.5px] leading-5 text-foreground">
+          <pre className="overflow-x-auto whitespace-pre-wrap break-words rounded-lg border border-border/50 bg-muted/30 p-3 font-mono text-xs leading-5 text-foreground">
             {sharedScript ?? ''}
           </pre>
         </div>

@@ -1,20 +1,16 @@
 import {
+  Bell,
   Bot,
-  Cpu,
-  Globe,
-  KeyRound,
   Keyboard,
+  MessageSquare,
+  Mic,
   Palette,
-  Plug,
-  Settings,
-  Shield,
-  Sparkles,
+  Server,
   Terminal,
-  Wrench
+  UserRoundCog
 } from 'lucide-react'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 import { i18n } from '../../../i18n/i18n'
 import { SettingsHeader } from './SettingsHeader'
 import { SettingsSidebar } from './SettingsSidebar'
@@ -23,10 +19,10 @@ import type { SettingsSearchResult } from './settings-search-results'
 const MOCK_GROUPS = [
   {
     id: 'interface',
-    title: 'General & Appearance',
+    title: 'Appearance & Interaction',
     sections: [
-      { id: 'general', title: 'General', icon: Settings },
       { id: 'appearance', title: 'Appearance', icon: Palette },
+      { id: 'notifications', title: 'Notifications', icon: Bell },
       { id: 'shortcuts', title: 'Shortcuts', icon: Keyboard }
     ]
   },
@@ -34,41 +30,25 @@ const MOCK_GROUPS = [
     id: 'conversation',
     title: 'Chat & Terminal',
     sections: [
+      { id: 'chat', title: 'Chat & Agents', icon: MessageSquare },
       { id: 'terminal', title: 'Terminal', icon: Terminal },
-      { id: 'browser', title: 'Browser', icon: Globe }
+      { id: 'voice', title: 'Voice', icon: Mic }
     ]
   },
   {
-    id: 'capabilities',
-    title: 'Agents & Capabilities',
+    id: 'collaboration',
+    title: 'Collaboration & Connections',
     sections: [
-      { id: 'agents', title: 'Agents', icon: Sparkles },
-      { id: 'share-skills', title: 'Skills', icon: Wrench },
-      { id: 'mcp-servers', title: 'MCP servers', icon: Plug }
+      { id: 'bots', title: 'Bots & Triggers', icon: Bot },
+      { id: 'servers', title: 'Remote Control', icon: Server }
     ]
   },
   {
-    id: 'bots',
-    title: 'Bots & Triggers',
-    sections: [
-      { id: 'bots', title: 'Bots', icon: Bot },
-      { id: 'automations', title: 'Triggers', icon: Cpu }
-    ]
-  },
-  {
-    id: 'advanced',
-    title: 'Hosts & Advanced',
-    sections: [
-      { id: 'developer-permissions', title: 'Permissions', icon: KeyRound },
-      { id: 'privacy', title: 'Privacy', icon: Shield }
-    ]
+    id: 'system',
+    title: 'System',
+    sections: [{ id: 'system', title: 'Accounts & System', icon: UserRoundCog }]
   }
 ]
-
-const MOCK_REPOS = Array.from({ length: 12 }, (_, index) => ({
-  id: `repo-${index + 1}`,
-  title: `sample-workspace-${String(index + 1).padStart(2, '0')}`
-}))
 
 const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
   ...MOCK_GROUPS.flatMap((group) =>
@@ -79,7 +59,6 @@ const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
         title: section.title,
         description: '',
         icon: section.icon,
-        group: 'general' as const,
         searchEntries: []
       },
       entry: { title: section.title, keywords: ['setting', 'option', 'font', 'theme'] },
@@ -94,7 +73,6 @@ const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
       title: 'Terminal',
       description: '',
       icon: Terminal,
-      group: 'general' as const,
       searchEntries: []
     },
     entry: {
@@ -111,7 +89,6 @@ const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
       title: 'Appearance',
       description: '',
       icon: Palette,
-      group: 'general' as const,
       searchEntries: []
     },
     entry: { title: 'Unique single match target', keywords: ['unique-one-item'] },
@@ -122,16 +99,12 @@ const MOCK_SEARCH_CANDIDATES: SettingsSearchResult[] = [
 
 function SidebarShell({
   height = 460,
-  emptyProjects = false,
   narrow = false,
-  activeSectionId = 'agents',
-  setupGuideProgress
+  activeSectionId = 'chat'
 }: {
   height?: number
-  emptyProjects?: boolean
   narrow?: boolean
   activeSectionId?: string
-  setupGuideProgress?: SettingsSetupGuideProgress
 }): React.JSX.Element {
   return (
     <div
@@ -143,13 +116,8 @@ function SidebarShell({
           activeSectionId={activeSectionId}
           settings={null}
           generalGroups={MOCK_GROUPS}
-          repoSections={emptyProjects ? [] : MOCK_REPOS}
-          projectTree={
-            emptyProjects ? [] : MOCK_REPOS.map((section) => ({ kind: 'repo', section, depth: 0 }))
-          }
           searchCandidates={MOCK_SEARCH_CANDIDATES}
           searchAutoFocus={false}
-          setupGuideProgress={setupGuideProgress}
           onBack={() => {}}
           onSelectSection={() => {}}
           onOpenSearchResult={() => {}}
@@ -161,13 +129,6 @@ function SidebarShell({
       </div>
     </div>
   )
-}
-
-const MOCK_ONBOARDING_PROGRESS: SettingsSetupGuideProgress = {
-  ready: true,
-  doneCount: 2,
-  total: 5,
-  firstIncompleteStepId: null
 }
 
 const DEFAULT_SETTINGS = getDefaultSettings('/tmp/mock-home')
@@ -237,54 +198,6 @@ export const scrolled = defineFixture({
   }
 })
 
-export const onboardingRest = defineFixture({
-  width: 520,
-  render: () => <SidebarShell setupGuideProgress={MOCK_ONBOARDING_PROGRESS} />,
-  interact: async (frame) => {
-    await i18n.changeLanguage('en')
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    const onboardingBtn = Array.from(frame.querySelectorAll('aside button')).find((btn) =>
-      btn.textContent?.includes('Onboarding checklist')
-    )
-    if (!onboardingBtn) {
-      throw new Error('Onboarding checklist row did not render')
-    }
-    const asideLeft = frame.querySelector('aside')!.getBoundingClientRect().left
-    const ring = onboardingBtn.querySelector('svg') ?? onboardingBtn.firstElementChild
-    const label = onboardingBtn.querySelector('span.truncate')
-    if (ring && Math.abs(ring.getBoundingClientRect().left - asideLeft - 24) > 1) {
-      throw new Error(
-        `Onboarding icon rail mismatch: ${ring.getBoundingClientRect().left - asideLeft}`
-      )
-    }
-    if (label && Math.abs(label.getBoundingClientRect().left - asideLeft - 48) > 1) {
-      throw new Error(
-        `Onboarding label rail mismatch: ${label.getBoundingClientRect().left - asideLeft}`
-      )
-    }
-  }
-})
-
-export const onboardingScrolled = defineFixture({
-  width: 520,
-  render: () => <SidebarShell setupGuideProgress={MOCK_ONBOARDING_PROGRESS} />,
-  interact: async (frame) => {
-    await i18n.changeLanguage('en')
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-    const scroller = frame.querySelector<HTMLDivElement>('aside .overflow-y-auto')
-    if (scroller) {
-      const topBefore = scroller.getBoundingClientRect().top
-      scroller.scrollTop = 64
-      scroller.dispatchEvent(new Event('scroll', { bubbles: false }))
-      await new Promise((resolve) => requestAnimationFrame(resolve))
-      const topAfter = scroller.getBoundingClientRect().top
-      if (Math.abs(topAfter - topBefore) > 0.1) {
-        throw new Error(`Onboarding layout shift on scroll: ${topBefore} -> ${topAfter}`)
-      }
-    }
-  }
-})
-
 export const searchManyScrolled = defineFixture({
   width: 520,
   store: { settingsSearchInputQuery: 'font' },
@@ -310,11 +223,6 @@ export const searchNoMatch = defineFixture({
   width: 520,
   store: { settingsSearchInputQuery: 'zzzz-no-match' },
   render: () => <SidebarShell height={380} />
-})
-
-export const emptyProjects = defineFixture({
-  width: 520,
-  render: () => <SidebarShell emptyProjects />
 })
 
 export const narrowGerman = defineFixture({

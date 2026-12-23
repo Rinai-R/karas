@@ -9,6 +9,7 @@ import type {
   SpeechModelManifest,
   SpeechModelState
 } from '../../../../../shared/speech/speech-types'
+import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 
 const rates = (entries: Record<string, number>): SpeechModelErrorRate[] =>
@@ -96,19 +97,21 @@ function render(
 ): React.JSX.Element {
   const voiceSettings = { ...getDefaultVoiceSettings(), enabled: true, sttModel }
   return (
-    <VoiceSpeechModelSection
-      voiceSettings={voiceSettings}
-      catalog={catalog}
-      modelStates={modelStates}
-      ratingLanguage={ratingLanguage}
-      setUpModelId={setUpModelId}
-      setUpPending={false}
-      onSetUp={() => {}}
-      onUpdateVoiceSettings={() => {}}
-      onOpenCloudSetup={() => {}}
-      onRefreshModelStates={() => {}}
-      cloudSettings={null}
-    />
+    <SettingsGroup>
+      <VoiceSpeechModelSection
+        voiceSettings={voiceSettings}
+        catalog={catalog}
+        modelStates={modelStates}
+        ratingLanguage={ratingLanguage}
+        setUpModelId={setUpModelId}
+        setUpPending={false}
+        onSetUp={() => {}}
+        onUpdateVoiceSettings={() => {}}
+        onOpenCloudSetup={() => {}}
+        onRefreshModelStates={() => {}}
+        cloudSettings={null}
+      />
+    </SettingsGroup>
   )
 }
 

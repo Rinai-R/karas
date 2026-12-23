@@ -11,7 +11,7 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getTerminalAdvancedTypographySearchEntries,
-  getTerminalCursorSearchEntries,
+  getTerminalCursorOpacitySearchEntries,
   getTerminalTypographySearchEntries
 } from './terminal-typography-search'
 import {
@@ -30,6 +30,7 @@ import { TerminalFontSizeSetting } from './TerminalFontSizeSetting'
 import { TerminalAdvancedTypographyControls } from './TerminalAdvancedTypographyControls'
 import { TerminalThemeCatalogSection } from '../themes/TerminalThemeSections'
 import { ServerTerminalThemeSection } from '../themes/ServerTerminalThemeSection'
+import type { ServerTerminalThemes } from '../themes/use-server-terminal-themes'
 import { ClaudeCodeThemeSyncSetting } from '../themes/ClaudeCodeThemeSyncSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -39,7 +40,6 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { TerminalWindowSection } from './TerminalWindowSection'
 import { TerminalCursorAppearanceSection } from './TerminalCursorAppearanceSection'
 import { TerminalPaneAppearanceSection } from './TerminalPaneAppearanceSection'
-import { SettingsGroupDisclosure } from '../../section-layout/SettingsGroupDisclosure'
 import { TerminalConfigImportModal } from '../configuration/TerminalConfigImportModal'
 import type { UseTerminalConfigImportReturn } from '../configuration/useTerminalConfigImport'
 import { WarpThemeImportModal } from '../themes/WarpThemeImportModal'
@@ -56,6 +56,8 @@ type TerminalAppearanceSectionProps = {
   warpThemes: UseWarpThemeImportReturn
   forceVisiblePrimary?: boolean
   hostScope?: SettingsHostScope
+  /** The host's themes when the page already holds them, so its Theme row and this section agree. */
+  serverThemes?: ServerTerminalThemes
 }
 
 function scoreThemeTargetIntent(searchQuery: string, entries: SettingsSearchEntry[]): number {
@@ -83,7 +85,8 @@ export function TerminalAppearanceSection({
   terminalConfigImport,
   warpThemes,
   forceVisiblePrimary = false,
-  hostScope = LOCAL_SETTINGS_HOST_SCOPE
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE,
+  serverThemes
 }: TerminalAppearanceSectionProps): React.JSX.Element {
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
@@ -110,7 +113,7 @@ export function TerminalAppearanceSection({
     searchQuery,
     getTerminalAdvancedTypographySearchEntries()
   )
-  const cursorMatches = matchesSettingsSearch(searchQuery, getTerminalCursorSearchEntries())
+  const cursorMatches = matchesSettingsSearch(searchQuery, getTerminalCursorOpacitySearchEntries())
   const paneMatches = matchesSettingsSearch(searchQuery, getTerminalPaneAppearanceSearchEntries())
   const windowMatches = matchesSettingsSearch(searchQuery, getTerminalWindowSearchEntries())
   const themeCatalogMatches = matchesSettingsSearch(searchQuery, themeCatalogSearchEntries)
@@ -132,7 +135,6 @@ export function TerminalAppearanceSection({
     configImportMatches
   const showConfigImports =
     showDesktopThemeImports && (!isSearching || forceVisiblePrimary || configImportMatches)
-  const showTypographyAdvancedDisclosure = !isSearching || typographyMatches
 
   const advancedGroups = (colorOverrideSlot: TerminalThemeSlot) =>
     [
@@ -168,15 +170,10 @@ export function TerminalAppearanceSection({
           }
         : null
     ].filter((group): group is { key: string; node: React.JSX.Element } => group !== null)
-  const showAdvancedDisclosure = !isSearching || cursorMatches || paneMatches || windowMatches
   const renderPreviewAdvancedContent = (colorOverrideSlot: TerminalThemeSlot): ReactNode =>
-    showAdvancedDisclosure ? (
-      <SettingsGroupDisclosure>
-        {advancedGroups(colorOverrideSlot).map((group) => (
-          <Fragment key={group.key}>{group.node}</Fragment>
-        ))}
-      </SettingsGroupDisclosure>
-    ) : null
+    advancedGroups(colorOverrideSlot).map((group) => (
+      <Fragment key={group.key}>{group.node}</Fragment>
+    ))
 
   return (
     <>
@@ -224,14 +221,7 @@ export function TerminalAppearanceSection({
             forceVisible={forceVisiblePrimary}
           />
 
-          {showTypographyAdvancedDisclosure ? (
-            <SettingsGroupDisclosure>
-              <TerminalAdvancedTypographyControls
-                settings={settings}
-                updateSettings={updateSettings}
-              />
-            </SettingsGroupDisclosure>
-          ) : null}
+          <TerminalAdvancedTypographyControls settings={settings} updateSettings={updateSettings} />
         </SettingsGroupSubsection>
       ) : null}
 
@@ -244,6 +234,7 @@ export function TerminalAppearanceSection({
             systemPrefersDark={systemPrefersDark}
             previewFontFamily={null}
             preferredTarget={preferredThemeTarget}
+            themes={serverThemes}
           />
         ) : (
           <TerminalThemeCatalogSection
@@ -261,7 +252,7 @@ export function TerminalAppearanceSection({
         )
       ) : null}
 
-      {onServer && showAdvancedDisclosure
+      {onServer
         ? renderPreviewAdvancedContent(
             settings.theme === 'light' || (settings.theme === 'system' && !systemPrefersDark)
               ? 'light'

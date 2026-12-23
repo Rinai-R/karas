@@ -41,9 +41,47 @@ export const getChatContrastEntriesByKey = createLocalizedCatalog(
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
-export function getChatContrastSearchEntries(): SettingsSearchEntry[] {
+function getChatContrastSearchEntries(): SettingsSearchEntry[] {
   return Object.values(getChatContrastEntriesByKey())
 }
+
+export const getChatLayoutTitle = (t: Translate = translate): string =>
+  t('settings.pages.chat.layoutTitle', 'Conversation layout')
+
+export const getChatTypographyTitle = (t: Translate = translate): string =>
+  t('settings.pages.chat.fontsTypography', 'Fonts & typography')
+
+export const getChatLayoutEntriesByKey = createLocalizedCatalog(
+  () =>
+    ({
+      width: {
+        targetSectionId: 'chat-width',
+        title: translate('settings.pages.chat.contentWidth', 'Content width'),
+        description: translate(
+          'settings.appearance.chat.widthDescription',
+          'How wide messages and the message box can grow in a wide pane.'
+        ),
+        keywords: [
+          translate('settings.appearance.chat.title', 'Chat UI'),
+          ...getChatWidthOptions().map((option) => option.label)
+        ]
+      },
+      toolCalls: {
+        targetSectionId: 'chat-tool-flow',
+        title: translate('settings.appearance.chat.toolFlow', 'Tool calls'),
+        description: translate(
+          'settings.appearance.chat.toolFlowDescription',
+          'Which tool call cards start open in the transcript.'
+        ),
+        keywords: translateSearchKeyword('components.native-chat.toolFlow.label', 'Tool flow')
+      },
+      reasoning: {
+        targetSectionId: 'chat-reasoning-display',
+        title: translate('settings.pages.chat.reasoning', 'Reasoning'),
+        keywords: ['thinking', 'thoughts', '思考', '推理']
+      }
+    }) satisfies Record<string, SettingsSearchEntry>
+)
 
 const getChatAppearanceCatalog = createLocalizedCatalog(
   () =>
@@ -99,17 +137,13 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
           ...translateSearchKeyword('settings.appearance.chat.lineHeightKeywordLeading', 'leading')
         ]
       },
-      width: {
-        targetSectionId: 'chat-width',
-        title: translate('settings.appearance.chat.width', 'Width'),
+      recentToolCalls: {
+        targetSectionId: 'chat-tool-flow-recent-count',
+        title: translate('settings.appearance.chat.toolFlowRecentCount', 'Open recent calls'),
         description: translate(
-          'settings.appearance.chat.widthDescription',
-          'How wide messages and the message box can grow in a wide pane.'
-        ),
-        keywords: [
-          translate('settings.appearance.chat.title', 'Chat UI'),
-          ...getChatWidthOptions().map((option) => option.label)
-        ]
+          'settings.appearance.chat.toolFlowRecentCountDescription',
+          'How many of the latest tool calls stay open while a reply runs. They fold when it finishes.'
+        )
       },
       reset: {
         targetSectionId: 'chat-reset',
@@ -144,11 +178,19 @@ export function getChatAppearanceEntriesByKey(
   }
 }
 
-export function getChatAppearanceSearchEntries(t: Translate = translate): SettingsSearchEntry[] {
+export function getChatTypographySearchEntries(t: Translate = translate): SettingsSearchEntry[] {
   return [
-    { title: t('auto.components.settings.Settings.2b4474780a', 'Appearance') },
+    { title: getChatTypographyTitle(t), targetSectionId: 'chat-typography' },
     ...Object.values(getChatAppearanceEntriesByKey(undefined, t)),
     ...getChatContrastSearchEntries()
+  ]
+}
+
+export function getChatAppearanceSearchEntries(t: Translate = translate): SettingsSearchEntry[] {
+  return [
+    { title: getChatLayoutTitle(t), targetSectionId: 'chat-appearance' },
+    ...Object.values(getChatLayoutEntriesByKey()),
+    ...getChatTypographySearchEntries(t)
   ]
 }
 
@@ -158,7 +200,7 @@ export function getChatWidthOptions(t: Translate = translate) {
       value: 'comfortable',
       label: t('settings.appearance.chat.comfortable', 'Comfortable')
     },
-    { value: 'wide', label: t('settings.appearance.chat.wide', 'Wide') },
+    { value: 'wide', label: t('settings.pages.chat.widthWide', 'Wide') },
     { value: 'full', label: t('settings.appearance.chat.full', 'Full') }
   ] as const
 }

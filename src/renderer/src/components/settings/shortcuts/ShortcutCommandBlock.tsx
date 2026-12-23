@@ -23,6 +23,8 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type ShortcutCommandBlockProps = {
   item: KeybindingDefinition
+  /** A shorter visible name; settings search still finds the row by the action's own title. */
+  label?: string
   groupTitle: string
   platform: NodeJS.Platform
   effective: readonly string[]
@@ -48,6 +50,7 @@ type ShortcutCommandBlockProps = {
 
 export function ShortcutCommandBlock({
   item,
+  label,
   groupTitle,
   platform,
   effective,
@@ -69,6 +72,7 @@ export function ShortcutCommandBlock({
   onEnableAction
 }: ShortcutCommandBlockProps): React.JSX.Element {
   const t = useTranslate()
+  const title = label ?? item.title
   const dashboardOffStatusId = useId()
   const dashboardOffLabel = t('settings.shortcuts.dashboardOff', 'Dashboard is off')
   const hasBinding = effective.length > 0
@@ -153,7 +157,7 @@ export function ShortcutCommandBlock({
   const recorderFor = (binding: string | null, index: number): React.JSX.Element => (
     <ShortcutRecorderButton
       actionId={item.id}
-      title={item.title}
+      title={title}
       platform={platform}
       isDigitIndex={isDigitIndex}
       binding={binding}
@@ -182,7 +186,7 @@ export function ShortcutCommandBlock({
     >
       <div
         ref={rowSurfaceRef}
-        className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 @max-[416px]/shortcut-row:py-1.5"
+        className="group/shortcut -mx-2 flex flex-col gap-1 rounded-md ps-2 py-0.5 transition-colors hover:bg-accent/40 focus-within:bg-accent/40 has-[[data-state=open]]:bg-accent/40 @max-[416px]/shortcut-row:py-1.5"
       >
         <div className="flex min-h-7 items-center gap-3 @max-[416px]/shortcut-row:flex-col @max-[416px]/shortcut-row:items-stretch @max-[416px]/shortcut-row:gap-1.5">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
@@ -194,7 +198,7 @@ export function ShortcutCommandBlock({
             >
               <TruncatedSidebarLabel
                 variant="shortcutTitle"
-                text={item.title}
+                text={title}
                 checkVerticalTruncation
                 tooltipSide="top"
                 tooltipSideOffset={4}
@@ -239,7 +243,7 @@ export function ShortcutCommandBlock({
             {/* Show Reset for every modified action, including disabled actions; reveal controls on hover/focus. */}
             <ShortcutRowActionButtons
               actionId={item.id}
-              title={item.title}
+              title={title}
               clearOnly={clearOnly}
               dashboardOffStatusId={dashboardOffStatusId}
               dashboardOffLabel={dashboardOffLabel}
@@ -255,7 +259,7 @@ export function ShortcutCommandBlock({
 
             {showNarrowMenu ? (
               <ShortcutRowActionsMenu
-                title={item.title}
+                title={title}
                 hasBinding={hasBinding}
                 canAppend={canAppend}
                 canReset={modified}
@@ -280,7 +284,7 @@ export function ShortcutCommandBlock({
                   aria-label={t(
                     'auto.components.settings.ShortcutCommandBlock.482a60225d',
                     'Enable {{value0}}',
-                    { value0: item.title }
+                    { value0: title }
                   )}
                   onClick={() => onEnableAction(item.id)}
                 >
@@ -297,7 +301,7 @@ export function ShortcutCommandBlock({
                       aria-label={t(
                         'auto.components.settings.ShortcutCommandBlock.01481b964c',
                         'Add shortcut for {{value0}}',
-                        { value0: item.title }
+                        { value0: title }
                       )}
                       onClick={handleAppend}
                     >
@@ -354,7 +358,7 @@ export function ShortcutCommandBlock({
                 // Key by slot so editing a chord preserves recorder focus.
                 key={index}
                 actionId={item.id}
-                title={item.title}
+                title={title}
                 platform={platform}
                 isDigitIndex={isDigitIndex}
                 binding={binding}
@@ -375,7 +379,7 @@ export function ShortcutCommandBlock({
         <ShortcutBindingSubRow
           key="append-slot"
           actionId={item.id}
-          title={item.title}
+          title={title}
           platform={platform}
           isDigitIndex={isDigitIndex}
           binding={null}

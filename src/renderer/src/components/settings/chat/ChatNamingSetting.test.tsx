@@ -167,7 +167,6 @@ describe('ChatNamingSetting host scope', () => {
     )
 
     expect(screen.getByText('Generate chat titles with Antigravity')).toBeDefined()
-    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }))
     expect(screen.getByTestId('local-chat-name-recipe')).toBeDefined()
   })
 })

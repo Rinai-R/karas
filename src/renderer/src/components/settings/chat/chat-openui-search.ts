@@ -2,14 +2,18 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsSearchEntry } from '../search/settings-search'
 
+export const getChatVisualsTitle = (t: Translate = translate): string =>
+  t('settings.pages.chat.visualsTitle', 'Visuals & interactive cards')
+
 export const getChatOpenUiSearchEntry = (t: Translate = translate): SettingsSearchEntry => ({
   targetSectionId: 'chat-openui',
-  title: t('components.settings.nativeChat.openUiTitle', 'OpenUI cards'),
+  title: t('settings.pages.chat.openUi', 'OpenUI interactive cards'),
   description: t(
-    'components.settings.nativeChat.openUiCopy',
-    'Render forms, charts and cards locally in replies. Submissions go to this chat. Agent instructions apply to newly started chats.'
+    'settings.pages.chat.openUiCopy',
+    'Fill out forms and send choices to the agent in a reply.'
   ),
   keywords: [
+    getChatVisualsTitle(t),
     'OpenUI',
     'Open UI',
     'KPI',
