@@ -39,6 +39,11 @@ fn parse_launch_options() -> LaunchOptions {
                     opts.terminal_stress_dir = Some(PathBuf::from(dir));
                 }
             }
+            "--settings-audit-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.settings_audit_dir = Some(PathBuf::from(dir));
+                }
+            }
             "--demo-rich" => {
                 opts.demo_rich = true;
             }

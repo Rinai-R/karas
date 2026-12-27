@@ -466,24 +466,34 @@ pub fn load_config() -> (KarasConfig, String, Option<SystemTime>) {
     load_config_in(&karas_config_dir())
 }
 
-fn load_config_in(dir: &Path) -> (KarasConfig, String, Option<SystemTime>) {
-    let path = dir.join("settings.jsonc");
-    let mut cfg = KarasConfig::default();
+/// Loads `settings.jsonc` and preserves localized validation errors instead of silently falling back
+/// to defaults, so hot-reload can retain the last valid config and surface a 1-click rollback banner.
+pub fn load_config_checked(lang: Lang) -> (Result<KarasConfig, String>, String, Option<SystemTime>) {
+    load_config_checked_in(&karas_config_dir(), lang)
+}
 
+fn load_config_checked_in(
+    dir: &Path,
+    lang: Lang,
+) -> (Result<KarasConfig, String>, String, Option<SystemTime>) {
+    let path = dir.join("settings.jsonc");
     if let Ok(raw) = fs::read_to_string(&path)
         && !raw.trim().is_empty()
     {
         let mtime = fs::metadata(&path).ok().and_then(|m| m.modified().ok());
-        if let Ok(parsed) = inspect_config(&raw, Lang::En) {
-            cfg = parsed;
-        }
-        return (cfg, raw, mtime);
+        let res = inspect_config(&raw, lang);
+        return (res, raw, mtime);
     }
 
+    let cfg = KarasConfig::default();
     let formatted = serialize_pretty(&cfg).unwrap_or_else(|_| "{}\n".to_string());
-    (cfg, formatted, None)
+    (Ok(cfg), formatted, None)
 }
 
+fn load_config_in(dir: &Path) -> (KarasConfig, String, Option<SystemTime>) {
+    let (res, raw, mtime) = load_config_checked_in(dir, Lang::En);
+    (res.unwrap_or_default(), raw, mtime)
+}
 pub fn load_version_history() -> Vec<VersionRow> {
     load_version_history_in(&karas_config_dir())
 }
@@ -803,5 +813,25 @@ mod tests {
         );
         assert!(THEME_PRESETS[6].light);
         assert_eq!(THEME_PRESETS[6].background, "#ffffff");
+    }
+
+    #[test]
+    fn load_config_checked_reports_localized_error_on_malformed_external_jsonc() {
+        let dir = std::env::temp_dir().join(format!("karas-cfg-chk-{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+        let bad = "{ \"theme\": \"nonexistent\", \"window\": { \"opacity\": 2.5 } }\n";
+        fs::write(dir.join("settings.jsonc"), bad).unwrap();
+
+        let (res_zh, raw_zh, mt_zh) = load_config_checked_in(&dir, Lang::Zh);
+        assert!(mt_zh.is_some());
+        assert_eq!(raw_zh, bad);
+        let err_zh = res_zh.expect_err("invalid theme must return localized error");
+        assert!(err_zh.contains("不支持的主题"), "got: {err_zh}");
+
+        let (res_en, _, _) = load_config_checked_in(&dir, Lang::En);
+        let err_en = res_en.expect_err("invalid theme must return English error");
+        assert!(err_en.contains("Unknown theme"), "got: {err_en}");
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

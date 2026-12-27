@@ -268,6 +268,7 @@ pub struct GhosttyTerminalView {
     theme: KarasTheme,
     font_size: f32,
     line_height: f32,
+    font_weight: f32,
     font_family: SharedString,
     cols: u16,
     rows: u16,
@@ -350,7 +351,8 @@ impl GhosttyTerminalView {
             theme,
             font_size: (cfg.terminal.font_size as f32).clamp(10.0, 26.0),
             line_height: (cfg.terminal.line_height as f32).clamp(1.0, 2.0),
-            font_family: "JetBrainsMono Nerd Font Mono".into(),
+            font_weight: (cfg.terminal.font_weight as f32).clamp(200.0, 700.0),
+            font_family: resolve_terminal_font(&cfg.terminal.font),
             cols,
             rows,
             cell_w: 8.2,
@@ -382,6 +384,8 @@ impl GhosttyTerminalView {
         self.theme = theme;
         self.font_size = (cfg.terminal.font_size as f32).clamp(10.0, 26.0);
         self.line_height = (cfg.terminal.line_height as f32).clamp(1.0, 2.0);
+        self.font_weight = (cfg.terminal.font_weight as f32).clamp(200.0, 700.0);
+        self.font_family = resolve_terminal_font(&cfg.terminal.font);
         Self::apply_terminal_palette(&mut self.terminal, theme);
         cx.notify();
     }
@@ -1199,11 +1203,12 @@ impl gpui::Element for GhosttyCanvasElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let (font_size, line_h_mult, font_family, theme, ime_preedit) = {
+        let (font_size, line_h_mult, font_weight, font_family, theme, ime_preedit) = {
             let v = self.view.read(cx);
             (
                 v.font_size,
                 v.line_height,
+                v.font_weight,
                 v.font_family.clone(),
                 v.theme,
                 v.ime_preedit.clone(),
@@ -1212,6 +1217,7 @@ impl gpui::Element for GhosttyCanvasElement {
 
         let mut base_style = window.text_style();
         base_style.font_family = font_family.clone();
+        base_style.font_weight = FontWeight(font_weight);
         let base_font = base_style.font();
         let measure_run = TextRun {
             len: 1,
@@ -1926,6 +1932,15 @@ fn selection_contains(
         col <= ec
     } else {
         true
+    }
+}
+
+fn resolve_terminal_font(raw: &str) -> SharedString {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        "JetBrainsMono Nerd Font Mono".into()
+    } else {
+        SharedString::from(trimmed.to_string())
     }
 }
 
