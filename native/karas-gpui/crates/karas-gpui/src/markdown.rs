@@ -2,8 +2,11 @@
 //! GFM tables, inline local images, and clickable file delivery cards.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::{Arc, LazyLock};
+
+use parking_lot::Mutex;
 
 use gpui::{
     AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, InteractiveText,
@@ -27,9 +30,67 @@ use crate::theme::{KarasTheme, with_alpha};
 
 const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SYNTECT_BYTES: usize = 64 * 1024;
+const MAX_DOC_CACHE_ENTRIES: usize = 512;
+const MAX_SYNTECT_CACHE_ENTRIES: usize = 1024;
 
 static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
 static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(ThemeSet::load_defaults);
+
+#[derive(Clone)]
+enum ParsedSegment {
+    Blocks(Vec<Block>),
+    OpenUi { block_line: usize, code: String },
+}
+
+#[derive(Clone)]
+struct CachedMarkdownDoc {
+    segments: Vec<ParsedSegment>,
+    file_cards: Vec<FileCardRef>,
+}
+
+static DOC_CACHE: LazyLock<Mutex<HashMap<(u64, u64, &'static str, bool), Arc<CachedMarkdownDoc>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+static SYNTECT_CACHE: LazyLock<
+    Mutex<HashMap<(u64, String, bool), Arc<Vec<(Range<usize>, HighlightStyle)>>>>,
+> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn fast_hash_str(s: &str) -> u64 {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
+}
+
+fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme) -> Arc<CachedMarkdownDoc> {
+    let key = (fast_hash_str(text), fast_hash_str(cwd), th.id, th.dark);
+    if let Some(hit) = DOC_CACHE.lock().get(&key).cloned() {
+        return hit;
+    }
+    let mut segments = Vec::new();
+    for seg in split_openui_segments(text) {
+        match seg {
+            Segment::Markdown(md) => {
+                if !md.trim().is_empty() {
+                    segments.push(ParsedSegment::Blocks(parse_markdown_blocks(&md, th)));
+                }
+            }
+            Segment::OpenUi { block_line, code } => {
+                segments.push(ParsedSegment::OpenUi { block_line, code });
+            }
+        }
+    }
+    let file_cards = extract_file_cards(text, cwd);
+    let doc = Arc::new(CachedMarkdownDoc {
+        segments,
+        file_cards,
+    });
+    let mut cache = DOC_CACHE.lock();
+    if cache.len() >= MAX_DOC_CACHE_ENTRIES {
+        cache.clear();
+    }
+    cache.insert(key, Arc::clone(&doc));
+    doc
+}
 
 pub struct MarkdownRenderCtx<'a> {
     pub message_id: &'a str,
@@ -47,29 +108,30 @@ pub struct MarkdownRenderCtx<'a> {
 }
 
 pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
+    let doc = get_or_parse_doc(text, mctx.cwd, mctx.theme);
     let mut children: Vec<AnyElement> = Vec::new();
     let mut id_counter: usize = 0;
 
-    for segment in split_openui_segments(text) {
+    for segment in &doc.segments {
         match segment {
-            Segment::Markdown(md) => {
-                if md.trim().is_empty() {
-                    continue;
-                }
-                let blocks = parse_markdown_blocks(&md, mctx.theme);
-                for block in &blocks {
+            ParsedSegment::Blocks(blocks) => {
+                for block in blocks {
                     children.push(render_block(block, mctx, &mut id_counter, false));
                 }
             }
-            Segment::OpenUi { block_line, code } => {
-                children.push(render_openui_segment(block_line, &code, mctx, &mut id_counter));
+            ParsedSegment::OpenUi { block_line, code } => {
+                children.push(render_openui_segment(
+                    *block_line,
+                    code,
+                    mctx,
+                    &mut id_counter,
+                ));
             }
         }
     }
 
-    let file_cards = extract_file_cards(text, mctx.cwd);
-    if !file_cards.is_empty() {
-        children.push(render_file_cards(&file_cards, mctx));
+    if !doc.file_cards.is_empty() {
+        children.push(render_file_cards(&doc.file_cards, mctx));
     }
 
     div()
@@ -225,7 +287,7 @@ struct InlineImage {
     alt: String,
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct InlineBuf {
     text: String,
     highlights: Vec<(Range<usize>, HighlightStyle)>,
@@ -288,11 +350,13 @@ impl InlineBuf {
     }
 }
 
+#[derive(Clone)]
 struct ListItem {
     task: Option<bool>,
     blocks: Vec<Block>,
 }
 
+#[derive(Clone)]
 enum Block {
     Heading {
         level: u8,
@@ -1271,11 +1335,11 @@ fn render_code_block(
                 .child("Copy"),
         );
 
-    let highlights = highlight_code_syntect(&display_code, lang, th.dark);
+    let highlights = highlight_code_syntect_cached(&display_code, lang, th.dark);
     let styled_code = if highlights.is_empty() {
         StyledText::new(display_code)
     } else {
-        StyledText::new(display_code).with_highlights(highlights)
+        StyledText::new(display_code).with_highlights((*highlights).clone())
     };
 
     div()
@@ -1384,4 +1448,53 @@ fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> Any
     }
 
     row.into_any_element()
+}
+
+fn highlight_code_syntect_cached(
+    code: &str,
+    lang: &str,
+    dark: bool,
+) -> Arc<Vec<(Range<usize>, HighlightStyle)>> {
+    let key = (fast_hash_str(code), lang.to_ascii_lowercase(), dark);
+    if let Some(hit) = SYNTECT_CACHE.lock().get(&key).cloned() {
+        return hit;
+    }
+    let computed = Arc::new(highlight_code_syntect(code, lang, dark));
+    let mut cache = SYNTECT_CACHE.lock();
+    if cache.len() >= MAX_SYNTECT_CACHE_ENTRIES {
+        cache.clear();
+    }
+    cache.insert(key, Arc::clone(&computed));
+    computed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::WindowAppearance;
+    use karas_core::config::KarasConfig;
+
+    #[test]
+    fn syntect_cache_reuses_arc_and_separates_dark_vs_light() {
+        let code = "pub fn hello(x: usize) -> usize { x + 1 }\n";
+        let d1 = highlight_code_syntect_cached(code, "rust", true);
+        let d2 = highlight_code_syntect_cached(code, "rust", true);
+        assert!(Arc::ptr_eq(&d1, &d2), "second call should hit cache");
+        assert!(!d1.is_empty());
+
+        let l1 = highlight_code_syntect_cached(code, "rust", false);
+        assert!(!Arc::ptr_eq(&d1, &l1), "light polarity must have distinct cache entry");
+        assert!(!l1.is_empty());
+    }
+
+    #[test]
+    fn markdown_doc_cache_reuses_parsed_blocks_across_renders() {
+        let cfg = KarasConfig::default();
+        let th = KarasTheme::resolve(&cfg, WindowAppearance::Dark);
+        let md = "## Heading\n\nSome **bold** text and `code`.\n\n```rust\nlet a = 1;\n```\n";
+        let doc1 = get_or_parse_doc(md, "/tmp", th);
+        let doc2 = get_or_parse_doc(md, "/tmp", th);
+        assert!(Arc::ptr_eq(&doc1, &doc2));
+        assert_eq!(doc1.segments.len(), 1);
+    }
 }
