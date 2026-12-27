@@ -1,0 +1,101 @@
+package turnprep
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/yetone/alma/server-go/internal/jsonx"
+)
+
+func parse(t *testing.T, s string) *jsonx.Object {
+	t.Helper()
+	v, err := jsonx.Parse([]byte(s))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, _ := jsonx.AsObject(v)
+	return o
+}
+
+const base = `"prompt":{"result":{"systemPrompt":"BASE","dynamicContext":"DYN","fileMemoryContext":"F"}}`
+
+func TestComposeHead(t *testing.T) {
+	guide := parse(t, `{"result":{"prompt":"+GUIDE","clues":"+CLUES"}}`)
+	for _, tc := range []struct {
+		name, prompt, sys, dyn, once, why string
+		acp                               bool
+	}{
+		{"all", `{` + base + `,"skills":{"result":{"skillIds":["a"],"prompt":"+SK"}},"channel":{"result":{"system":"+CH","dynamic":"+CD"}},"project":{"result":"PROJ"},"refs":{"result":"REFS"}}`,
+			"BASE+GUIDE+SK+CH\n\nPROJ", "DYN+CD+CLUES", "REFS", "", false},
+		{"picks and references grow, so they are once blocks", `{` + base + `,"skills":{"result":{"skillIds":["a"],"prompt":"+SK","picked":"<available_skills>\nA\n</available_skills>"}},"project":{"result":""},"refs":{"result":"<referenced_objects>\nRULES\n\nCARDS\n\nMORE\n</referenced_objects>"}}`,
+			"BASE+GUIDE+SK", "DYN+CLUES", "<available_skills>\nA\n</available_skills>|<reference_rules>\nRULES\n</reference_rules>|<referenced_objects>\nCARDS\n\nMORE\n</referenced_objects>", "", false},
+		{"an ACP agent's references stay in its prompt", `{` + base + `,"skills":{"result":{"skillIds":["a"],"prompt":"+SK","picked":""}},"project":{"result":"PROJ"},"refs":{"result":"REFS"}}`,
+			"BASE+GUIDE+SK\n\nPROJ\n\nREFS", "DYN+CLUES", "", "", true},
+		{"no skills picked, empty card and refs, no channel", `{` + base + `,"skills":{"result":{"skillIds":[],"prompt":"+SK"}},"project":{"result":""},"refs":{"result":""}}`,
+			"BASE+GUIDE", "DYN+CLUES", "", "", false},
+		{"skills fell back", `{` + base + `,"skills":{"fallback":"x"},"project":{"result":""},"refs":{"result":""}}`, "", "", "", "skills", false},
+		{"refs not asked", `{` + base + `,"skills":{"result":{"skillIds":[],"prompt":""}},"project":{"result":""}}`, "", "", "", "refs", false},
+		{"channel fell back", `{` + base + `,"skills":{"result":{"skillIds":[],"prompt":""}},"channel":{"fallback":"x"},"project":{"result":""},"refs":{"result":""}}`, "", "", "", "channel", false},
+		{"no base", `{"skills":{"result":{"skillIds":[],"prompt":""}}}`, "", "", "", "prompt", false},
+	} {
+		h, why := ComposeHead(parse(t, tc.prompt), guide, tc.acp)
+		if why != tc.why {
+			t.Errorf("%s: why %q, want %q", tc.name, why, tc.why)
+			continue
+		}
+		if why != "" {
+			if h != nil {
+				t.Errorf("%s: head with a fallback", tc.name)
+			}
+			continue
+		}
+		if h.SystemPrompt != tc.sys || h.DynamicContext != tc.dyn || strings.Join(h.Once, "|") != tc.once {
+			t.Errorf("%s: got %q / %q / %q", tc.name, h.SystemPrompt, h.DynamicContext, h.Once)
+		}
+	}
+	if _, why := ComposeHead(parse(t, `{`+base+`}`), parse(t, `{"fallback":"x","toolSearch":true}`), false); why != "guide" {
+		t.Errorf("guide fallback: why %q", why)
+	}
+	if _, why := ComposeHead(parse(t, `{`+base+`}`), nil, false); why != "guide" {
+		t.Errorf("no guide: why %q", why)
+	}
+}
+
+// The bytes Node's compareGoHead reads.
+func TestHeadAnswerBytes(t *testing.T) {
+	h := &Head{SystemPrompt: "a\n\"b\"", DynamicContext: "", Once: []string{"<a>"}}
+	if got := string(jsonx.Marshal(h.Answer(""))); got != `{"result":{"systemPrompt":"a\n\"b\"","dynamicContext":"","once":["<a>"]}}` {
+		t.Errorf("result: %s", got)
+	}
+	if got := string(jsonx.Marshal((*Head)(nil).Answer("skills"))); got != `{"fallback":"skills"}` {
+		t.Errorf("fallback: %s", got)
+	}
+}
+
+func TestHeadsTakeOnce(t *testing.T) {
+	var h Heads
+	if p, _ := h.Take("x"); p != nil {
+		t.Fatal("empty store")
+	}
+	o := jsonx.NewObject()
+	h.Put("x", o, true)
+	if p, acp := h.Take("x"); p != o || !acp {
+		t.Fatal("take")
+	}
+	if p, _ := h.Take("x"); p != nil {
+		t.Fatal("take once")
+	}
+}
+
+func TestEnabledKillSwitches(t *testing.T) {
+	for _, k := range []string{"ALMA_NODE_GEN_PREPARE", "ALMA_NODE_GEN_OWNER", "ALMA_NODE_GEN_REGISTRY"} {
+		t.Setenv(k, "1")
+		if Enabled() {
+			t.Errorf("%s=1: enabled", k)
+		}
+		t.Setenv(k, "")
+	}
+	if !Enabled() {
+		t.Error("not enabled")
+	}
+}

@@ -1,0 +1,8 @@
+f1a78812ebeef4d45eee0dbeb4f27347210f564d2b8ee411f012ce8573b0a658 https://repo.maven.apache.org/maven2/com/squareup/okhttp3/okhttp-android/5.3.2/okhttp-android-5.3.2.aar
+2196b993cd34dbbd919e7e01f57a4781b58bee80f86106163e287c20343a96a7 https://repo.maven.apache.org/maven2/com/squareup/okio/okio-jvm/3.16.4/okio-jvm-3.16.4.jar
+6558a3d233da56a20934b32159f9db5f86ed5816ef098f78a2c223dc6abb79dd https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.21/kotlin-stdlib-2.2.21.jar
+ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478 https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.jar
+1e343917ebf27ba96fe4dc52b1cad7fd32b738fbc6355bb6cd5b3b305d7212d0 https://dl.google.com/android/maven2/androidx/annotation/annotation-jvm/1.9.1/annotation-jvm-1.9.1.jar
+f51d361d17b30b09cfb9e2aebf301d113f99437cbf462a066092795fb60eddd2 https://dl.google.com/android/maven2/androidx/startup/startup-runtime/1.2.0/startup-runtime-1.2.0.aar
+6faa90390d1fdbf0adb9a99bf99de67b94c6c6f35aea9510593a9d17973736a2 https://dl.google.com/android/maven2/androidx/tracing/tracing/1.2.0/tracing-1.2.0.aar
+d31fd0dc751d48740009cdd9a485126acb1d0d14c59b9f05579479940f4adf74 https://dl.google.com/android/maven2/com/android/tools/r8/8.13.17/r8-8.13.17.jar

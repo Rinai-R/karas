@@ -1,0 +1,1694 @@
+{
+ "cases": [
+  {
+   "name": "claude-tools/before",
+   "op": "before",
+   "file": "claude-tools.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-queue/before",
+   "op": "before",
+   "file": "claude-queue.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-teammate/before",
+   "op": "before",
+   "file": "claude-teammate.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-commands/before",
+   "op": "before",
+   "file": "claude-commands.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-background/before",
+   "op": "before",
+   "file": "claude-background.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-sub/before",
+   "op": "before",
+   "file": "claude-sub.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-crlf/before",
+   "op": "before",
+   "file": "claude-crlf.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-weird/before",
+   "op": "before",
+   "file": "claude-weird.jsonl",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "claude-unsure/before",
+   "op": "before",
+   "file": "claude-unsure.jsonl",
+   "end": -1,
+   "want": 400,
+   "unsure": true
+  },
+  {
+   "name": "claude-tools/before-mid",
+   "op": "before",
+   "file": "claude-tools.jsonl",
+   "end": 2000,
+   "want": 1
+  },
+  {
+   "name": "claude-tools/before-past-end",
+   "op": "before",
+   "file": "claude-tools.jsonl",
+   "end": 1000000000,
+   "want": 60
+  },
+  {
+   "name": "claude-tools/before-zero",
+   "op": "before",
+   "file": "claude-tools.jsonl",
+   "end": 0,
+   "want": 60
+  },
+  {
+   "name": "claude-tools/from-0",
+   "op": "from",
+   "file": "claude-tools.jsonl",
+   "offset": 0
+  },
+  {
+   "name": "claude-tools/from-mid",
+   "op": "from",
+   "file": "claude-tools.jsonl",
+   "offset": 1500
+  },
+  {
+   "name": "claude-tools/from-past-end",
+   "op": "from",
+   "file": "claude-tools.jsonl",
+   "offset": 1000000000
+  },
+  {
+   "name": "claude-tools/since-0",
+   "op": "since",
+   "file": "claude-tools.jsonl",
+   "since": 0,
+   "max": 2000
+  },
+  {
+   "name": "claude-tools/since-line",
+   "op": "since",
+   "file": "claude-tools.jsonl",
+   "since": "line:4",
+   "max": 2000
+  },
+  {
+   "name": "claude-tools/since-mid",
+   "op": "since",
+   "file": "claude-tools.jsonl",
+   "since": 1500,
+   "max": 2000
+  },
+  {
+   "name": "claude-tools/since-few",
+   "op": "since",
+   "file": "claude-tools.jsonl",
+   "since": 0,
+   "max": 3
+  },
+  {
+   "name": "claude-tools/since-bytes",
+   "op": "since",
+   "file": "claude-tools.jsonl",
+   "since": 0,
+   "max": 2000,
+   "maxBytes": 100
+  },
+  {
+   "name": "claude-tools/since-past",
+   "op": "since",
+   "file": "claude-tools.jsonl",
+   "since": 1000000000,
+   "max": 2000
+  },
+  {
+   "name": "claude-tools/since-neg",
+   "op": "since",
+   "file": "claude-tools.jsonl",
+   "since": -5,
+   "max": 2000
+  },
+  {
+   "name": "claude-weird/since-0",
+   "op": "since",
+   "file": "claude-weird.jsonl",
+   "since": 0,
+   "max": 2000
+  },
+  {
+   "name": "claude-crlf/since-line",
+   "op": "since",
+   "file": "claude-crlf.jsonl",
+   "since": "line:1",
+   "max": 2000
+  },
+  {
+   "name": "claude-tools/follow",
+   "op": "follow",
+   "file": "claude-tools.jsonl",
+   "cuts": [
+    900,
+    2600,
+    4000
+   ]
+  },
+  {
+   "name": "claude-background/follow",
+   "op": "follow",
+   "file": "claude-background.jsonl",
+   "cuts": [
+    700,
+    1500
+   ]
+  },
+  {
+   "name": "codex/follow",
+   "op": "follow",
+   "file": "codex.jsonl",
+   "format": "codex",
+   "cuts": [
+    1200,
+    3000
+   ]
+  },
+  {
+   "name": "pi/follow",
+   "op": "follow",
+   "file": "pi.jsonl",
+   "format": "pi",
+   "cuts": [
+    600,
+    1500
+   ]
+  },
+  {
+   "name": "claude-sub/since-line",
+   "op": "since",
+   "file": "claude-sub.jsonl",
+   "since": "line:3",
+   "max": 2000
+  },
+  {
+   "name": "claude-queue/queue",
+   "op": "queue",
+   "file": "claude-queue.jsonl"
+  },
+  {
+   "name": "claude-queue-drained/queue",
+   "op": "queue",
+   "file": "claude-queue-drained.jsonl"
+  },
+  {
+   "name": "claude-tools/queue",
+   "op": "queue",
+   "file": "claude-tools.jsonl"
+  },
+  {
+   "name": "claude-weird/queue",
+   "op": "queue",
+   "file": "claude-weird.jsonl"
+  },
+  {
+   "name": "claude-settings-a/settings",
+   "op": "settings",
+   "file": "claude-settings-a.jsonl"
+  },
+  {
+   "name": "claude-settings-b/settings",
+   "op": "settings",
+   "file": "claude-settings-b.jsonl"
+  },
+  {
+   "name": "claude-settings-c/settings",
+   "op": "settings",
+   "file": "claude-settings-c.jsonl"
+  },
+  {
+   "name": "claude-settings-d/settings",
+   "op": "settings",
+   "file": "claude-settings-d.jsonl"
+  },
+  {
+   "name": "claude-commands/settings",
+   "op": "settings",
+   "file": "claude-commands.jsonl"
+  },
+  {
+   "name": "claude-weird/settings",
+   "op": "settings",
+   "file": "claude-weird.jsonl"
+  },
+  {
+   "name": "claude-sub/sidechain",
+   "op": "before",
+   "file": "claude-sub/subagents/agent-a1.jsonl",
+   "sidechain": true,
+   "end": -1,
+   "want": 200
+  },
+  {
+   "name": "claude-sub/settle",
+   "op": "settle",
+   "file": "claude-sub.jsonl",
+   "mtimes": {
+    "claude-sub/subagents/agent-c.jsonl": 60,
+    "claude-sub/subagents/agent-d.jsonl": 7200
+   }
+  },
+  {
+   "name": "claude-tools/settle-none",
+   "op": "settle",
+   "file": "claude-tools.jsonl"
+  },
+  {
+   "name": "claude-sub/subagent:toolu_fg",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_fg"
+  },
+  {
+   "name": "claude-sub/subagent:toolu_bg",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_bg"
+  },
+  {
+   "name": "claude-sub/subagent:toolu_fresh",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_fresh"
+  },
+  {
+   "name": "claude-sub/subagent:toolu_nofile",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_nofile"
+  },
+  {
+   "name": "claude-sub/subagent:toolu_half",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_half"
+  },
+  {
+   "name": "claude-sub/subagent:toolu_bom",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_bom"
+  },
+  {
+   "name": "claude-sub/subagent:toolu_none",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_none"
+  },
+  {
+   "name": "claude-sub/subagent:../x",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "../x"
+  },
+  {
+   "name": "claude-sub/subagent:",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": ""
+  },
+  {
+   "name": "claude-sub/subagent:aaaaaaaaaaaaaaaaaaaa",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
+   "name": "claude-sub/subagent-paged",
+   "op": "subagent",
+   "file": "claude-sub.jsonl",
+   "tool": "toolu_fg",
+   "before": 200,
+   "limit": 1
+  },
+  {
+   "name": "claude-tools/subagent-nodir",
+   "op": "subagent",
+   "file": "claude-tools.jsonl",
+   "tool": "toolu_fg"
+  },
+  {
+   "name": "pi/before",
+   "op": "before",
+   "file": "pi.jsonl",
+   "format": "pi",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "pi/since-line",
+   "op": "since",
+   "file": "pi.jsonl",
+   "format": "pi",
+   "since": "line:5",
+   "max": 2000
+  },
+  {
+   "name": "pi/queue",
+   "op": "queue",
+   "file": "pi.jsonl",
+   "format": "pi"
+  },
+  {
+   "name": "pi/settings",
+   "op": "settings",
+   "file": "pi.jsonl",
+   "format": "pi"
+  },
+  {
+   "name": "codex/before",
+   "op": "before",
+   "file": "codex.jsonl",
+   "format": "codex",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "codex/since-line",
+   "op": "since",
+   "file": "codex.jsonl",
+   "format": "codex",
+   "since": "line:5",
+   "max": 2000
+  },
+  {
+   "name": "codex/queue",
+   "op": "queue",
+   "file": "codex.jsonl",
+   "format": "codex"
+  },
+  {
+   "name": "codex/settings",
+   "op": "settings",
+   "file": "codex.jsonl",
+   "format": "codex"
+  },
+  {
+   "name": "codex/before-mid",
+   "op": "before",
+   "file": "codex.jsonl",
+   "format": "codex",
+   "end": 3000,
+   "want": 1
+  },
+  {
+   "name": "models/layers",
+   "op": "models",
+   "config": "models/config",
+   "project": "models/project",
+   "managed": "models/managed.json",
+   "env": {
+    "ANTHROPIC_MODEL": "sonnet[1m]",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "kimi-k2",
+    "ANTHROPIC_API_KEY": "sk-x"
+   }
+  },
+  {
+   "name": "models/argv",
+   "op": "models",
+   "config": "models/config",
+   "project": null,
+   "env": {},
+   "argv": " opus "
+  },
+  {
+   "name": "models/none",
+   "op": "models",
+   "config": "models/nothing",
+   "project": null,
+   "env": {}
+  },
+  {
+   "name": "models/alias-only",
+   "op": "models",
+   "config": "models/nothing",
+   "project": null,
+   "env": {
+    "ANTHROPIC_MODEL": "opus"
+   }
+  },
+  {
+   "name": "models/alias-to-alias",
+   "op": "models",
+   "config": "models/nothing",
+   "project": null,
+   "env": {
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "sonnet",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": " fable-x ",
+    "ANTHROPIC_MODEL": "Haiku"
+   }
+  },
+  {
+   "name": "models/custom",
+   "op": "models",
+   "config": "models/nothing",
+   "project": null,
+   "env": {
+    "ANTHROPIC_CUSTOM_MODEL_OPTION": "My-Model",
+    "ANTHROPIC_SMALL_FAST_MODEL": "my-model",
+    "ANTHROPIC_MODEL": "default"
+   }
+  },
+  {
+   "name": "models/bom",
+   "op": "models",
+   "config": "models/bom",
+   "project": null,
+   "env": {}
+  },
+  {
+   "name": "models/inline",
+   "op": "modelsInline",
+   "env": {
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "x1"
+   },
+   "layers": [
+    {
+     "env": {
+      "ANTHROPIC_DEFAULT_OPUS_MODEL": "x2",
+      "ANTHROPIC_MODEL": "opus"
+     }
+    },
+    {
+     "env": null,
+     "model": " best "
+    },
+    {
+     "availableModels": "nope"
+    },
+    {
+     "availableModels": [
+      "a",
+      "A",
+      "b"
+     ]
+    },
+    {
+     "env": [
+      "ANTHROPIC_MODEL"
+     ]
+    }
+   ],
+   "argv": null
+  },
+  {
+   "name": "models/effort",
+   "op": "modelsInline",
+   "env": {
+    "CLAUDE_CODE_EFFORT_LEVEL": " Max "
+   },
+   "layers": [
+    {
+     "effortLevel": "low",
+     "model": "opus"
+    },
+    {
+     "effortLevel": "high"
+    }
+   ],
+   "argv": null
+  },
+  {
+   "name": "models/effort-argv",
+   "op": "modelsInline",
+   "env": {
+    "CLAUDE_CODE_EFFORT_LEVEL": "max"
+   },
+   "layers": [],
+   "argv": null,
+   "effort": "XHigh"
+  },
+  {
+   "name": "models/effort-unset",
+   "op": "modelsInline",
+   "env": {
+    "CLAUDE_CODE_EFFORT_LEVEL": "unset"
+   },
+   "layers": [
+    {
+     "effortLevel": "medium",
+     "model": "default"
+    }
+   ],
+   "argv": null
+  },
+  {
+   "name": "procline/0",
+   "op": "procline",
+   "line": "/usr/local/bin/claude --model opus ANTHROPIC_MODEL=glm-4.6 PATH=/bin ANTHROPIC_API_KEY=sk HOME=/u"
+  },
+  {
+   "name": "procline/1",
+   "op": "procline",
+   "line": "claude --model=sonnet[1m] --dangerously-skip-permissions TERM=xterm ANTHROPIC_DEFAULT_OPUS_MODEL=kimi ANTHROPIC_DEFAULT_OPUS_MODEL=kimi2 ANTHROPIC_SMALL_FAST_MODEL="
+  },
+  {
+   "name": "procline/2",
+   "op": "procline",
+   "line": "node claude"
+  },
+  {
+   "name": "procline/3",
+   "op": "procline",
+   "line": "claude --model"
+  },
+  {
+   "name": "procline/4",
+   "op": "procline",
+   "line": "claude X=1 --model fake"
+  },
+  {
+   "name": "procline/5",
+   "op": "procline",
+   "line": "ANTHROPIC_MODEL=a claude"
+  },
+  {
+   "name": "procline/6",
+   "op": "procline",
+   "line": "claude --effort=high --model haiku CLAUDE_CODE_EFFORT_LEVEL=low ANTHROPIC_API_KEY=k"
+  },
+  {
+   "name": "procfiles/0",
+   "op": "procfiles",
+   "environ": "PATH=/bin\u0000ANTHROPIC_MODEL=glm\u0000ANTHROPIC_API_KEY=k\u0000=x\u0000ANTHROPIC_DEFAULT_SONNET_MODEL=a=b\u0000",
+   "cmdline": "node\u0000/x/claude\u0000--model\u0000opus\u0000--model=\u0000"
+  },
+  {
+   "name": "procfiles/1",
+   "op": "procfiles",
+   "environ": "",
+   "cmdline": "claude\u0000--model\u0000\u0000--model=haiku"
+  },
+  {
+   "name": "procfiles/2",
+   "op": "procfiles",
+   "environ": "CLAUDE_CODE_EFFORT_LEVEL=max\u0000",
+   "cmdline": "claude\u0000--effort\u0000low\u0000--effort=\u0000"
+  },
+  {
+   "name": "configdir/0",
+   "op": "configdir",
+   "path": "/u/.claude/projects/-repo/s.jsonl"
+  },
+  {
+   "name": "configdir/1",
+   "op": "configdir",
+   "path": "/u/.claude/other/-repo/s.jsonl"
+  },
+  {
+   "name": "configdir/2",
+   "op": "configdir",
+   "path": "s.jsonl"
+  },
+  {
+   "name": "configdir/3",
+   "op": "configdir",
+   "path": "/projects/a/b.jsonl"
+  },
+  {
+   "name": "summary/0",
+   "op": "summary",
+   "tool": "Bash",
+   "input": {
+    "command": "a\nb",
+    "description": "  "
+   }
+  },
+  {
+   "name": "summary/1",
+   "op": "summary",
+   "tool": "Read",
+   "input": {
+    "file_path": "/a/b/c.go"
+   }
+  },
+  {
+   "name": "summary/2",
+   "op": "summary",
+   "tool": "Edit",
+   "input": {
+    "file_path": 3
+   }
+  },
+  {
+   "name": "summary/3",
+   "op": "summary",
+   "tool": "Unknown",
+   "input": {
+    "x": "y"
+   }
+  },
+  {
+   "name": "summary/4",
+   "op": "summary",
+   "tool": "Grep",
+   "input": {
+    "pattern": "p",
+    "glob": "*.go"
+   }
+  },
+  {
+   "name": "summary/5",
+   "op": "summary",
+   "tool": "Agent",
+   "input": {
+    "description": "d",
+    "subagent_type": "t"
+   }
+  },
+  {
+   "name": "summary/6",
+   "op": "summary",
+   "tool": "TaskStop",
+   "input": {
+    "task_id": "conv/task-64"
+   }
+  },
+  {
+   "name": "summary/7",
+   "op": "summary",
+   "tool": "KillShell",
+   "input": {
+    "shell_id": "bus9"
+   }
+  },
+  {
+   "name": "summary/8",
+   "op": "summary",
+   "tool": "SendMessage",
+   "input": {
+    "to": "a",
+    "summary": "Skip it",
+    "message": "long"
+   }
+  },
+  {
+   "name": "summary/9",
+   "op": "summary",
+   "tool": "SendMessage",
+   "input": {
+    "to": "a",
+    "message": "hi\nthere"
+   }
+  },
+  {
+   "name": "summary/10",
+   "op": "summary",
+   "tool": "update_steps",
+   "input": {
+    "steps": [
+     {
+      "status": "completed",
+      "title": "A"
+     },
+     {
+      "status": "in_progress",
+      "title": "B"
+     }
+    ]
+   }
+  },
+  {
+   "name": "summary/11",
+   "op": "summary",
+   "tool": "TodoWrite",
+   "input": {
+    "todos": [
+     {
+      "status": "completed",
+      "content": "A"
+     },
+     "x",
+     null,
+     {
+      "status": "pending",
+      "content": "C"
+     }
+    ]
+   }
+  },
+  {
+   "name": "summary/12",
+   "op": "summary",
+   "tool": "update_plan",
+   "input": {
+    "plan": [
+     {
+      "status": "in_progress",
+      "step": "  "
+     }
+    ]
+   }
+  },
+  {
+   "name": "summary/13",
+   "op": "summary",
+   "tool": "AskUserQuestion",
+   "input": {
+    "questions": [
+     {
+      "question": "Which one?"
+     }
+    ]
+   }
+  },
+  {
+   "name": "summary/14",
+   "op": "summary",
+   "tool": "AskUserQuestion",
+   "input": {
+    "questions": [
+     "x"
+    ]
+   }
+  },
+  {
+   "name": "summary/15",
+   "op": "summary",
+   "tool": "invoke_subagent",
+   "input": {
+    "Role": "Runner",
+    "Prompt": "do it"
+   }
+  },
+  {
+   "name": "summary/16",
+   "op": "summary",
+   "tool": "schedule",
+   "input": {
+    "CronExpression": "*/30 * * * *",
+    "Prompt": "tick"
+   }
+  },
+  {
+   "name": "summary/17",
+   "op": "summary",
+   "tool": "mcp__magpie__magpie-browser__browser",
+   "input": {
+    "action": "tabs"
+   }
+  },
+  {
+   "name": "summary/18",
+   "op": "summary",
+   "tool": "image_gen__imagegen",
+   "input": {
+    "input": "// @exec\nawait tools.image_gen__imagegen({prompt: \"a \\\"red\\\" fox\\nnight\", size: 1})"
+   }
+  },
+  {
+   "name": "summary/19",
+   "op": "summary",
+   "tool": "exec",
+   "input": {
+    "input": "x({path : \"bad \\q\"})"
+   }
+  },
+  {
+   "name": "summary/20",
+   "op": "summary",
+   "tool": "exec",
+   "input": {
+    "input": "nothing here"
+   }
+  },
+  {
+   "name": "summary/21",
+   "op": "summary",
+   "tool": "image_gen__imagegen",
+   "input": {
+    "input": "tools.image_gen__imagegen({referenced_image_paths:[],prompt:`Produce ONE\n\nphoto`})"
+   }
+  },
+  {
+   "name": "summary/22",
+   "op": "summary",
+   "tool": "exec",
+   "input": {
+    "input": "go({query: 'cats'})"
+   }
+  },
+  {
+   "name": "summary/23",
+   "op": "summary",
+   "tool": "exec",
+   "input": {
+    "input": "go({prompt: `a ${x}`})"
+   }
+  },
+  {
+   "name": "images",
+   "op": "images"
+  },
+  {
+   "name": "pi-settings/settings",
+   "op": "settings",
+   "file": "pi-settings.jsonl",
+   "format": "pi"
+  },
+  {
+   "name": "pi-settings-compact/settings",
+   "op": "settings",
+   "file": "pi-settings-compact.jsonl",
+   "format": "pi"
+  },
+  {
+   "name": "codex-settings/settings",
+   "op": "settings",
+   "file": "codex-settings.jsonl",
+   "format": "codex"
+  },
+  {
+   "name": "codex-codemode/before",
+   "op": "before",
+   "file": "codex-codemode.jsonl",
+   "format": "codex",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "codex-codemode/follow",
+   "op": "follow",
+   "file": "codex-codemode.jsonl",
+   "format": "codex",
+   "cuts": [
+    16627,
+    38937,
+    41426,
+    49593
+   ]
+  },
+  {
+   "name": "codex-codemode/since-line",
+   "op": "since",
+   "file": "codex-codemode.jsonl",
+   "format": "codex",
+   "since": "line:38",
+   "max": 2000
+  },
+  {
+   "name": "codex-settings-compact/settings",
+   "op": "settings",
+   "file": "codex-settings-compact.jsonl",
+   "format": "codex"
+  },
+  {
+   "name": "codex-settings-switched/settings",
+   "op": "settings",
+   "file": "codex-settings-switched.jsonl",
+   "format": "codex"
+  },
+  {
+   "name": "codex-settings-switched-turn/settings",
+   "op": "settings",
+   "file": "codex-settings-switched-turn.jsonl",
+   "format": "codex"
+  },
+  {
+   "name": "omp/from-0",
+   "op": "from",
+   "file": "omp.jsonl",
+   "format": "pi",
+   "offset": 0
+  },
+  {
+   "name": "omp/follow",
+   "op": "follow",
+   "file": "omp.jsonl",
+   "format": "pi",
+   "cuts": [
+    5427,
+    15131
+   ]
+  },
+  {
+   "name": "omp/settings",
+   "op": "settings",
+   "file": "omp.jsonl",
+   "format": "pi"
+  },
+  {
+   "name": "agy/basic/before",
+   "op": "before",
+   "file": "agy/basic.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/basic/since",
+   "op": "since",
+   "file": "agy/basic.jsonl",
+   "format": "agy",
+   "since": 0,
+   "max": 2000
+  },
+  {
+   "name": "agy/basic/since-mid",
+   "op": "since",
+   "file": "agy/basic.jsonl",
+   "format": "agy",
+   "since": "line:3",
+   "max": 2000
+  },
+  {
+   "name": "agy/basic/from",
+   "op": "from",
+   "file": "agy/basic.jsonl",
+   "format": "agy",
+   "offset": 0
+  },
+  {
+   "name": "agy/basic/follow",
+   "op": "follow",
+   "file": "agy/basic.jsonl",
+   "format": "agy",
+   "cuts": [
+    886,
+    1138,
+    1133,
+    1264,
+    1767
+   ]
+  },
+  {
+   "name": "agy/tools/before",
+   "op": "before",
+   "file": "agy/tools.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/ask/before",
+   "op": "before",
+   "file": "agy/ask.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/ask/follow",
+   "op": "follow",
+   "file": "agy/ask.jsonl",
+   "format": "agy",
+   "cuts": [
+    864,
+    1834
+   ]
+  },
+  {
+   "name": "agy/full/before",
+   "op": "before",
+   "file": "agy/full/transcript.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/full/since",
+   "op": "since",
+   "file": "agy/full/transcript.jsonl",
+   "format": "agy",
+   "since": 0,
+   "max": 2000
+  },
+  {
+   "name": "agy/full/from",
+   "op": "from",
+   "file": "agy/full/transcript.jsonl",
+   "format": "agy",
+   "offset": 0
+  },
+  {
+   "name": "agy/full/from-held",
+   "op": "from",
+   "file": "agy/full/transcript.jsonl",
+   "format": "agy",
+   "offset": 1352
+  },
+  {
+   "name": "agy/nofull/from",
+   "op": "from",
+   "file": "agy/nofull/transcript.jsonl",
+   "format": "agy",
+   "offset": 0
+  },
+  {
+   "name": "agy/nofull/before",
+   "op": "before",
+   "file": "agy/nofull/transcript.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/rewind/before",
+   "op": "before",
+   "file": "agy/rewind.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/rewind/since",
+   "op": "since",
+   "file": "agy/rewind.jsonl",
+   "format": "agy",
+   "since": 0,
+   "max": 2000
+  },
+  {
+   "name": "agy/rewind/since-over",
+   "op": "since",
+   "file": "agy/rewind.jsonl",
+   "format": "agy",
+   "since": "line:12",
+   "max": 2000
+  },
+  {
+   "name": "agy/rewind/since-after",
+   "op": "since",
+   "file": "agy/rewind.jsonl",
+   "format": "agy",
+   "since": "line:14",
+   "max": 2000
+  },
+  {
+   "name": "agy/rewind/branch",
+   "op": "agyBranch",
+   "file": "agy/rewind.jsonl",
+   "format": "agy",
+   "offsets": [
+    "line:0",
+    "line:13",
+    "line:14"
+   ]
+  },
+  {
+   "name": "agy/rewind/before-small",
+   "op": "before",
+   "file": "agy/rewind.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 2
+  },
+  {
+   "name": "agy/rewind-twice/before",
+   "op": "before",
+   "file": "agy/rewind-twice.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/rewind-twice/branch",
+   "op": "agyBranch",
+   "file": "agy/rewind-twice.jsonl",
+   "format": "agy",
+   "offsets": [
+    "line:13",
+    "line:16",
+    "line:17"
+   ]
+  },
+  {
+   "name": "agy/rewind-twice/since-tail",
+   "op": "since",
+   "file": "agy/rewind-twice.jsonl",
+   "format": "agy",
+   "since": "line:18",
+   "max": 2000
+  },
+  {
+   "name": "agy/rewind-twice/from",
+   "op": "from",
+   "file": "agy/rewind-twice.jsonl",
+   "format": "agy",
+   "offset": 0
+  },
+  {
+   "name": "agy/live/follow",
+   "op": "follow",
+   "file": "agy/live.jsonl",
+   "format": "agy",
+   "cuts": [
+    886,
+    1133,
+    1414,
+    1537,
+    1791,
+    1910
+   ]
+  },
+  {
+   "name": "agy/resumed/before",
+   "op": "before",
+   "file": "agy/resumed.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/resumed/since",
+   "op": "since",
+   "file": "agy/resumed.jsonl",
+   "format": "agy",
+   "since": 0,
+   "max": 2000
+  },
+  {
+   "name": "agy/nostep/before",
+   "op": "before",
+   "file": "agy/nostep.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400
+  },
+  {
+   "name": "agy/long/before",
+   "op": "before",
+   "file": "agy/long.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 60
+  },
+  {
+   "name": "agy/long/before-7",
+   "op": "before",
+   "file": "agy/long.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 7
+  },
+  {
+   "name": "agy/long/before-mid",
+   "op": "before",
+   "file": "agy/long.jsonl",
+   "format": "agy",
+   "end": 18769,
+   "want": 20
+  },
+  {
+   "name": "agy/long/since-max",
+   "op": "since",
+   "file": "agy/long.jsonl",
+   "format": "agy",
+   "since": 0,
+   "max": 50
+  },
+  {
+   "name": "agy/unsure/before",
+   "op": "before",
+   "file": "agy/unsure.jsonl",
+   "format": "agy",
+   "end": -1,
+   "want": 400,
+   "unsure": true
+  },
+  {
+   "name": "agy/indexed/older",
+   "op": "agyIndexed",
+   "file": "agy/indexed.jsonl",
+   "format": "agy",
+   "index": {
+    "count": 6,
+    "at": 0
+   }
+  },
+  {
+   "name": "agy/indexed/fell",
+   "op": "agyIndexed",
+   "file": "agy/indexed.jsonl",
+   "format": "agy",
+   "index": {
+    "count": 6,
+    "at": 0
+   },
+   "prev": 9
+  },
+  {
+   "name": "agy/indexed/again",
+   "op": "agyIndexed",
+   "file": "agy/indexed.jsonl",
+   "format": "agy",
+   "index": {
+    "count": 6,
+    "at": 0
+   },
+   "prev": 9
+  },
+  {
+   "name": "agy/indexed/newer",
+   "op": "agyIndexed",
+   "file": "agy/indexed2.jsonl",
+   "format": "agy",
+   "index": {
+    "count": 4,
+    "at": 9000000000000000.0
+   }
+  },
+  {
+   "name": "agy/indexed/zero",
+   "op": "agyIndexed",
+   "file": "agy/indexed3.jsonl",
+   "format": "agy",
+   "index": {
+    "count": 0,
+    "at": 9000000000000000.0
+   }
+  },
+  {
+   "name": "agy/indexed/above",
+   "op": "agyIndexed",
+   "file": "agy/indexed3.jsonl",
+   "format": "agy",
+   "index": {
+    "count": 99,
+    "at": 9000000000000000.0
+   }
+  },
+  {
+   "name": "agy/settings-plain/settings",
+   "op": "settings",
+   "file": "agy/settings-plain.jsonl",
+   "format": "agy"
+  },
+  {
+   "name": "agy/settings-other/settings",
+   "op": "settings",
+   "file": "agy/settings-other.jsonl",
+   "format": "agy"
+  },
+  {
+   "name": "agy/basic/settings",
+   "op": "settings",
+   "file": "agy/basic.jsonl",
+   "format": "agy"
+  },
+  {
+   "name": "agy/long/settings",
+   "op": "settings",
+   "file": "agy/long.jsonl",
+   "format": "agy"
+  },
+  {
+   "name": "agy/usertext/0",
+   "op": "agyUserText",
+   "raw": "<USER_REQUEST>\nhi\n</USER_REQUEST>"
+  },
+  {
+   "name": "agy/usertext/1",
+   "op": "agyUserText",
+   "raw": "<USER_REQUEST>\r\n two \r\n</USER_REQUEST>\n<ADDITIONAL_METADATA>x</ADDITIONAL_METADATA>"
+  },
+  {
+   "name": "agy/usertext/2",
+   "op": "agyUserText",
+   "raw": "  <USER_REQUEST>\ncut short <ADDITIONAL_METADATA>\nmeta"
+  },
+  {
+   "name": "agy/usertext/3",
+   "op": "agyUserText",
+   "raw": "plain <USER_SETTINGS_CHANGE>a</USER_SETTINGS_CHANGE> text</USER_REQUEST>"
+  },
+  {
+   "name": "agy/usertext/4",
+   "op": "agyUserText",
+   "raw": "<ADDITIONAL_METADATA>a</USER_SETTINGS_CHANGE>b"
+  },
+  {
+   "name": "agy/usertext/5",
+   "op": "agyUserText",
+   "raw": ""
+  },
+  {
+   "name": "agy/usertext/6",
+   "op": "agyUserText",
+   "raw": " <USER_REQUEST>x"
+  },
+  {
+   "name": "agy/tool/0",
+   "op": "agyTool",
+   "tool": "run_command",
+   "args": {
+    "CommandLine": "\"ls\"",
+    "toolSummary": "\"why\"",
+    "toolAction": "\"x\""
+   }
+  },
+  {
+   "name": "agy/tool/1",
+   "op": "agyTool",
+   "tool": "view_file",
+   "args": {
+    "AbsolutePath": "\"/a\"",
+    "StartLine": "5",
+    "EndLine": "9"
+   }
+  },
+  {
+   "name": "agy/tool/2",
+   "op": "agyTool",
+   "tool": "read_file",
+   "args": {
+    "path": "\"/b\"",
+    "StartLine": "5"
+   }
+  },
+  {
+   "name": "agy/tool/3",
+   "op": "agyTool",
+   "tool": "ask_question",
+   "args": {
+    "questions": "[{\"question\":\"Q?\",\"options\":[\"a\",{\"label\":\"b\"}]}]"
+   }
+  },
+  {
+   "name": "agy/tool/4",
+   "op": "agyTool",
+   "tool": "ask_question",
+   "args": {
+    "questions": "\"no\""
+   }
+  },
+  {
+   "name": "agy/tool/5",
+   "op": "agyTool",
+   "tool": "custom",
+   "args": {
+    "a": "{\"b\":1}",
+    "c": "\"cut",
+    "d": "\"",
+    "e": "tru"
+   }
+  },
+  {
+   "name": "agy/tool/6",
+   "op": "agyTool",
+   "tool": "",
+   "args": null
+  },
+  {
+   "name": "agy/tool/7",
+   "op": "agyTool",
+   "tool": "x",
+   "args": "str"
+  },
+  {
+   "name": "agy/tool/8",
+   "op": "agyTool",
+   "tool": "multi_replace_file_content",
+   "args": {
+    "ReplacementChunks": "\"nope\""
+   }
+  },
+  {
+   "name": "agy/tool/9",
+   "op": "agyTool",
+   "tool": "grep_search",
+   "args": {
+    "query": "\"q\"",
+    "SearchDirectory": "\"/d\""
+   }
+  },
+  {
+   "name": "agy/tool/10",
+   "op": "agyTool",
+   "tool": "custom",
+   "args": {
+    "2": "1",
+    "b": "2",
+    "1": "3"
+   }
+  },
+  {
+   "name": "agy/tool/11",
+   "op": "agyTool",
+   "tool": "read_file",
+   "args": {
+    "Path": "\"/c/SKILL.md\"",
+    "StartLine": "1",
+    "EndLine": "100"
+   }
+  },
+  {
+   "name": "agy/tool/12",
+   "op": "agyTool",
+   "tool": "write_file",
+   "args": {
+    "Path": "\"/c/notes.txt\"",
+    "Content": "\"hi\"",
+    "Overwrite": "true"
+   }
+  },
+  {
+   "name": "agy/tool/13",
+   "op": "agyTool",
+   "tool": "edit_file",
+   "args": {
+    "Path": "\"/c/a.go\"",
+    "Target": "\"a\"",
+    "Replacement": "\"b\""
+   }
+  },
+  {
+   "name": "agy/tool/14",
+   "op": "agyTool",
+   "tool": "edit_file",
+   "args": {
+    "Path": "\"/c/a.go\"",
+    "Edits": "[{\"Target\":\"a\",\"Replacement\":\"b\"},{\"Replacement\":\"d\"}]"
+   }
+  },
+  {
+   "name": "agy/tool/15",
+   "op": "agyTool",
+   "tool": "manage_task",
+   "args": {
+    "Action": "\"kill\"",
+    "TaskId": "\"conv/task-64\""
+   }
+  },
+  {
+   "name": "agy/tool/16",
+   "op": "agyTool",
+   "tool": "manage_task",
+   "args": {
+    "Action": "\"status\"",
+    "TaskId": "\"conv/task-60\""
+   }
+  },
+  {
+   "name": "agy/tool/17",
+   "op": "agyTool",
+   "tool": "manage_task",
+   "args": {
+    "Action": "\"list\""
+   }
+  },
+  {
+   "name": "agy/tool/18",
+   "op": "agyTool",
+   "tool": "send_message",
+   "args": {
+    "Message": "\"done\"",
+    "Recipient": "\"a7f5\""
+   }
+  },
+  {
+   "name": "agy/tool/19",
+   "op": "agyTool",
+   "tool": "call_mcp_tool",
+   "args": {
+    "Arguments": "{\"action\":\"tabs\"}",
+    "ServerName": "\"magpie\"",
+    "ToolName": "\"magpie-browser__browser\""
+   }
+  },
+  {
+   "name": "agy/tool/20",
+   "op": "agyTool",
+   "tool": "call_mcp_tool",
+   "args": {
+    "Arguments": "[1]",
+    "ServerName": "\"magpie\""
+   }
+  },
+  {
+   "name": "agy/tool/21",
+   "op": "agyTool",
+   "tool": "mcp_magpie_magpie-memory__memory_search",
+   "args": {
+    "query": "\"x\""
+   }
+  },
+  {
+   "name": "agy/tool/22",
+   "op": "agyTool",
+   "tool": "mcp__a__b",
+   "args": {}
+  },
+  {
+   "name": "agy/answers/0",
+   "op": "agyAnswers",
+   "result": "A1: yes\nA2: no",
+   "input": {
+    "questions": [
+     {
+      "question": "Q1?"
+     },
+     {
+      "question": "Q2?"
+     },
+     {
+      "nope": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "agy/answers/1",
+   "op": "agyAnswers",
+   "result": "A1: User Skipped\nA2:  ",
+   "input": {
+    "questions": [
+     {
+      "question": "Q1?"
+     },
+     {
+      "question": "Q2?"
+     },
+     {
+      "nope": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "agy/answers/2",
+   "op": "agyAnswers",
+   "result": "A1:x\r\nA3: z\nA0: w\nA2: two words ",
+   "input": {
+    "questions": [
+     {
+      "question": "Q1?"
+     },
+     {
+      "question": "Q2?"
+     },
+     {
+      "nope": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "agy/answers/3",
+   "op": "agyAnswers",
+   "result": "nothing here",
+   "input": {
+    "questions": [
+     {
+      "question": "Q1?"
+     },
+     {
+      "question": "Q2?"
+     },
+     {
+      "nope": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "agy/answers/4",
+   "op": "agyAnswers",
+   "result": "A1: a b\nA2: ok",
+   "input": {
+    "questions": [
+     {
+      "question": "Q1?"
+     },
+     {
+      "question": "Q2?"
+     },
+     {
+      "nope": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "agy/answers/5",
+   "op": "agyAnswers",
+   "result": "A1: a\rb",
+   "input": {
+    "questions": [
+     {
+      "question": "Q1?"
+     },
+     {
+      "question": "Q2?"
+     },
+     {
+      "nope": 1
+     }
+    ]
+   }
+  },
+  {
+   "name": "agy/answers/noinput",
+   "op": "agyAnswers",
+   "result": "A1: x",
+   "input": null
+  },
+  {
+   "name": "omp-custom/from-0",
+   "op": "from",
+   "file": "omp-custom.jsonl",
+   "format": "pi",
+   "offset": 0
+  },
+  {
+   "name": "omp-custom/before",
+   "op": "before",
+   "file": "omp-custom.jsonl",
+   "format": "pi",
+   "end": -1,
+   "want": 60
+  }
+ ]
+}

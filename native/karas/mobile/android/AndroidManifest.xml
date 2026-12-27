@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="cn.rinai.karas.mygo"
+    android:versionCode="1" android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <application android:label="Karas" android:icon="@mipmap/launcher"
+        android:theme="@style/Karas" android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network" android:usesCleartextTraffic="false"
+        android:enableOnBackInvokedCallback="true">
+        <provider android:name="androidx.startup.InitializationProvider"
+            android:authorities="cn.rinai.karas.mygo.androidx-startup" android:exported="false">
+            <meta-data android:name="okhttp3.internal.platform.PlatformInitializer" android:value="androidx.startup" />
+        </provider>
+        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|keyboard|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

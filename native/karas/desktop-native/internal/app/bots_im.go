@@ -1,0 +1,736 @@
+package app
+
+// The IM stream of a bot room and a bot DM: an ordinary chat of bubbles, as
+// Feishu and iMessage read. No reasoning folds, no tool cards, no step
+// lists, no activity bars — a bot's turn is its answer, and a message with
+// nothing to say draws no row at all. Normal Alma threads keep the chat
+// list (chatview_list.go).
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+	"github.com/yetone/alma/desktop-native/internal/api"
+	"github.com/yetone/alma/desktop-native/internal/i18n"
+	"github.com/yetone/alma/desktop-native/internal/theme"
+)
+
+// The stream's measures, in DIPs.
+const (
+	botIMBubbleR   = 14 // a bubble's corner
+	botIMTailR     = 4  // the corner that points at its sender
+	botIMAvatar    = 24 // a sender's round avatar
+	botIMAvatarGap = 8  // avatar to bubble
+	botIMGroupGap  = 16 // between two senders' groups
+	botIMInsideGap = 4  // between two bubbles of one group
+	botIMTextSize  = 14 // bubble text
+	botIMTextLH    = 1.5
+	botIMImgMaxW   = 300 // an image's widest, before the bubble's 72%
+	botIMImgMaxH   = 280
+	botIMImgR      = 12
+	botIMHerdrMinW = 280 // a herdr card's narrowest under a short bubble
+)
+
+// botIMMaxPct is a bubble's widest share of the list.
+const botIMMaxPct = 72
+
+// botIMThread reports whether the thread reads as an IM chat: a bot room's
+// thread, or a bot's 1:1 DM unless DMs use the chat view (bots_dm_view.go).
+func (a *App) botIMThread(threadID string) bool {
+	if threadID == "" {
+		return false
+	}
+	return a.botRoomFor(threadID) != nil || a.botDMFor(threadID) != nil && !a.botDMChatView()
+}
+
+// chatOrBotIM is the thread's messages: the IM stream in a bot room or a bot
+// DM, the chat list in every other thread.
+func (a *App) chatOrBotIM(c *ui.Context, p *theme.Palette, ts *threadState) {
+	if ts != nil && a.botIMThread(ts.id) {
+		a.botIMChat(c, p, ts)
+		return
+	}
+	a.chat(c, p, ts)
+}
+
+// botDMFor is the bot whose DM thread this is, if any.
+func (a *App) botDMFor(threadID string) *api.BotProfile {
+	if threadID == "" {
+		return nil
+	}
+	for i := range a.bots.bots {
+		if dm := a.bots.bots[i].DmThreadID; dm != nil && *dm == threadID {
+			return &a.bots.bots[i]
+		}
+	}
+	return nil
+}
+
+// botIMSender is who a row of the stream belongs to.
+type botIMSender struct {
+	key    string // identity: rows of one sender in one group
+	name   string
+	avatar *string
+	color  string
+	self   bool // the user's own message, on the right
+}
+
+// botIMSenderOf reads a message's sender: the user, the botAuthor the server
+// stamped on a bot's reply, or — a DM carries no botAuthor — the bot the
+// thread belongs to.
+func (a *App) botIMSenderOf(ts *threadState, m *api.Message) botIMSender {
+	if m.Role() == "user" {
+		return botIMSender{key: "self", self: true}
+	}
+	var ba api.BotAuthorMeta
+	if m.Metadata.Get("botAuthor", &ba) && (ba.Name != "" || ba.BotID != "") {
+		return botIMSenderOfMeta(ba)
+	}
+	if b := a.botDMFor(ts.id); b != nil {
+		return botIMSenderOfMeta(botAuthorMetaOf(b))
+	}
+	return botIMSender{key: "bot"}
+}
+
+// botIMSenderOfMeta is a BotAuthorMeta as the stream's sender.
+func botIMSenderOfMeta(ba api.BotAuthorMeta) botIMSender {
+	color := ""
+	if ba.Color != nil {
+		color = *ba.Color
+	}
+	key := ba.BotID
+	if key == "" {
+		key = ba.Slug
+	}
+	if key == "" {
+		key = ba.Name
+	}
+	return botIMSender{key: "bot:" + key, name: ba.Name, avatar: ba.Avatar, color: color}
+}
+
+// botAuthorMetaOf is a BotProfile as metadata.botAuthor.
+func botAuthorMetaOf(b *api.BotProfile) api.BotAuthorMeta {
+	color := b.Color
+	return api.BotAuthorMeta{BotID: b.ID, Slug: b.Slug, Name: b.Name, Avatar: b.Avatar, Color: &color}
+}
+
+// botIMRow is one message of the stream, with what its neighbours say about
+// it: whether it opens its sender's group (avatar and name), whether it ends
+// it (the tightened corner), the centered time separator above it, and the
+// air above it.
+type botIMRow struct {
+	msg  *api.Message
+	s    botIMSender
+	t    time.Time
+	dm   bool // a bot DM: no avatar, no name
+	head bool
+	tail bool
+	sep  string
+	gap  float32
+}
+
+// botIMVisible reports whether a message has anything the stream shows: text
+// with words, or a file. A tool-only or reasoning-only message draws no row,
+// and neither does what the chat list hides (msgRow): a system notice, a
+// compaction's summary or indicator, Alma's reminder to keep a promise
+// (personalNudge, whose "[System: Your last message told the user…" showed
+// as the user's bubble: Discord: junjie), startup recovery's envelope
+// (recoveryInjected, whose "[System: The app was restarted…" did the same:
+// yetone, 12-22), a silent reply, a repeated one.
+func botIMVisible(m *api.Message) bool {
+	if m.Role() == "system" || msgMetaBool(m, "isCompactionSummary") || msgMetaBool(m, "isCompactionIndicator") ||
+		m.Role() == "user" && msgMetaBool(m, "personalNudge") || recoveryInjected(m) || n4IsSilentReply(m, false) || y1IsHiddenDuplicateReply(m) {
+		return false
+	}
+	return botIMHasBubble(m) || len(botIMHerdrChats(m)) > 0
+}
+
+// botIMHerdrChats is the herdr chats a bot's reply carries cards for: the
+// ones its tool calls opened, continued or showed (`alma herdr new|send|card`
+// print the card line), and the one a report is about. The stream draws no
+// tool rows, so these cards are the only way to them; a reply whose tool
+// call opened a chat and said nothing else still shows, as its cards.
+func botIMHerdrChats(m *api.Message) []n3aHerdrChat {
+	if m.Role() != "assistant" {
+		return nil
+	}
+	return n3aMessageChats(m)
+}
+
+// botIMHerdrW is the herdr cards' narrowest: a card's own width under a
+// bubble as short as "ok", inside the body's share of the stream.
+func botIMHerdrW(r *botIMRow, avail float32) float32 {
+	if avail <= 0 {
+		return botIMHerdrMinW
+	}
+	return min(botIMHerdrMinW, avail*botIMBodyPct(r)/100)
+}
+
+// botIMHasBubble: the message has something for a bubble — words, a file, a
+// voice capsule.
+func botIMHasBubble(m *api.Message) bool {
+	if _, ok := m.Voice(); ok {
+		return true // a voice note, or a reply read aloud
+	}
+	for i := range m.Message.Parts {
+		pt := &m.Message.Parts[i]
+		switch {
+		case pt.Type == "text" && botIMShowsText(pt.Text) && !botIMMarkerComing(m, pt):
+			return true
+		case pt.Type == "file" && pt.URL != "":
+			return true
+		}
+	}
+	return false
+}
+
+// botIMMsgTime is a message's stamp: its createdAt, else its timestamp.
+func botIMMsgTime(m *api.Message) time.Time {
+	at := m.CreatedAt
+	if at == "" {
+		at = m.Timestamp
+	}
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return time.Time{}
+	}
+	return t.Local()
+}
+
+// botIMRows turns the thread's messages into the stream's rows: messages with
+// nothing to show dropped, consecutive messages of one sender within 2
+// minutes grouped, and a time separator where more than 5 minutes or a day
+// went by.
+func (a *App) botIMRows(ts *threadState, msgs []api.Message) []botIMRow {
+	const (
+		groupGap = 2 * time.Minute
+		sepGap   = 5 * time.Minute
+	)
+	rows := make([]botIMRow, 0, len(msgs))
+	dm := a.botRoomFor(ts.id) == nil
+	for i := range msgs {
+		m := &msgs[i]
+		if !botIMVisible(m) {
+			continue
+		}
+		rows = append(rows, botIMRow{msg: m, s: a.botIMSenderOf(ts, m), t: botIMMsgTime(m), dm: dm})
+	}
+	sameGroup := func(a, b *botIMRow) bool {
+		if a.s.key != b.s.key {
+			return false
+		}
+		if a.t.IsZero() || b.t.IsZero() {
+			return true
+		}
+		return b.t.Sub(a.t) <= groupGap
+	}
+	for i := range rows {
+		r := &rows[i]
+		r.head = i == 0 || !sameGroup(&rows[i-1], r)
+		r.tail = i == len(rows)-1 || !sameGroup(r, &rows[i+1])
+		switch {
+		case i == 0:
+			r.gap = 0
+		case r.head:
+			r.gap = botIMGroupGap
+		default:
+			r.gap = botIMInsideGap
+		}
+		if i > 0 && !rows[i-1].t.IsZero() && !r.t.IsZero() {
+			prev := &rows[i-1]
+			if r.t.Sub(prev.t) > sepGap || !cvTeamSameDay(prev.t, r.t) {
+				r.sep = czTimeHM(r.t)
+			}
+		}
+	}
+	return rows
+}
+
+// botIMChat is the pane's content for a bot room or a bot DM: the stream,
+// where a.chat draws the message list for every other thread.
+func (a *App) botIMChat(c *ui.Context, p *theme.Palette, ts *threadState) {
+	a.sfDrawn(c, ts.id)
+	if ts.stale && ts.fetching == 0 {
+		a.fetchThread(ts.id)
+	}
+	if a.chatShowsLoadState(ts) {
+		a.chatLoading(c, p, ts)
+		return
+	}
+	msgs := a.y2VisibleMsgs(ts, ts.data.Messages)
+	pane := ui.Box(c.Key("bot-im-pane")).Grow(1).MinWidth(0)
+	a.mpThreadFade(c, pane, ts.id) // mp_messages.go
+	pane.Children(func() {
+		a.botIMList(c, p, ts, msgs)
+		a.botIMApprovals(c, p, ts)
+		a.botIMBrowserGuide(c, p, ts, msgs)
+	})
+}
+
+// botIMApprovals is every approval this thread waits on, under the stream.
+// The stream draws no tool rows, so the card a tool row would carry in
+// Alma's chat — and msgPendingFooter leaves to it — has nowhere else to go:
+// without it a bot DM said it needed permission and offered no way to give
+// it (Discord: ekozhan).
+func (a *App) botIMApprovals(c *ui.Context, p *theme.Palette, ts *threadState) {
+	s := a.msgPending()
+	var list []*api.ApprovalRequest
+	for i := range s.approvals {
+		if r := &s.approvals[i]; r.ThreadID == ts.id {
+			list = append(list, r)
+		}
+	}
+	if len(list) == 0 {
+		return
+	}
+	el, er := a.botIMExtra(ts.id)
+	ui.Column(c.Key("bot-im-approvals")).Shrink(0).Gap(9.75).Padding(0, botIMPadX+er, 9.75, botIMPadX+el).Children(func() {
+		for _, r := range list {
+			ui.Column(c.Key(r.RequestID)).MaxWidth(468).MinWidth(300).Children(func() { a.msgApprovalCard(c, p, r) })
+		}
+	})
+}
+
+// botIMBrowserGuide is the browser extension's guide, under the stream as
+// the approvals are.
+func (a *App) botIMBrowserGuide(c *ui.Context, p *theme.Palette, ts *threadState, msgs []api.Message) {
+	el, er := a.botIMExtra(ts.id)
+	a.browserGuide(c, p, ts, msgs, a.generating[ts.id], 0, botIMPadX+er, 9.75, botIMPadX+el)
+}
+
+// botIMList is the stream itself: a list of bubbles that follows the end as
+// a chat does.
+func (a *App) botIMList(c *ui.Context, p *theme.Palette, ts *threadState, msgs []api.Message) {
+	rows := a.botIMRows(ts, msgs)
+	ls := a.botIMListState(ts.id)
+	if ls.AtEnd() && ts.unseenBelow > 0 {
+		ts.unseenBelow = 0
+	}
+	a.botIMLoadEarlier(c, ts, msgs, ls)
+	ls.Key = func(i int) any {
+		if i >= 0 && i < len(rows) {
+			return rows[i].msg.ID
+		}
+		return i
+	}
+	// The list's width from the last frame caps an image at the bubble's 72%
+	// (chatList keeps its rows' width the same way).
+	el, er := a.botIMExtra(ts.id)
+	avail := a.bots.imW[ts.id] - el - er
+	list := ui.List(c, ls, len(rows), func(i int) {
+		r := &rows[i]
+		a.botIMRowView(c, p, ts, r, avail)
+	})
+	if w := list.Bounds().W; w > 0 {
+		a.botsEnsureMaps()
+		a.bots.imW[ts.id] = w
+	}
+	list.FillWidth().Grow(1).Padding(9.75, botIMPadX+er, 13, botIMPadX+el)
+}
+
+// botIMPadX is the stream's side padding.
+const botIMPadX = 19.5
+
+// botIMExtra is what the stream adds to each side so it keeps to Settings →
+// Chat Width's centred column, as the chat list and the composer under it
+// do: on a wide window a bot DM's (Alma's main conversation among them)
+// bubbles ran from the window's left edge while the composer stood in the
+// middle (Discord: tangcuyu, testForCat).
+func (a *App) botIMExtra(threadID string) (el, er float32) {
+	return ccwExtra(a.bots.imW[threadID], a.ccwMaxW(), botIMPadX, botIMPadX)
+}
+
+// botIMLoadEarlier pages back as the stream reaches its top, as the chat
+// list does (lt_window.go). The stream keeps a list of its own, so it asks
+// here rather than through chatList's.
+func (a *App) botIMLoadEarlier(c *ui.Context, ts *threadState, msgs []api.Message, ls *ui.ListState) {
+	if ts.lt.earlier <= 0 || ts.lt.loading || len(msgs) == 0 || a.client == nil {
+		return
+	}
+	if first, last := ls.Visible(); last < first || first > 1 {
+		return
+	}
+	if wait := time.Until(ts.lt.retryAt); wait > 0 {
+		c.After(wait)
+		return
+	}
+	a.ltFetchEarlier(ts, msgs[0].ID)
+}
+
+// botIMListState is this thread's list: at its end, gliding as a bot's reply
+// comes in.
+func (a *App) botIMListState(threadID string) *ui.ListState {
+	a.botsEnsureMaps()
+	ls := a.bots.imLists[threadID]
+	if ls == nil {
+		ls = &ui.ListState{
+			FollowEnd:       true,
+			FollowAnimation: &ui.Smooth,
+			FollowFrameRate: sfStreamFPS,
+			Estimate:        64,
+		}
+		a.bots.imLists[threadID] = ls
+	}
+	return ls
+}
+
+// botIMRow draws one message: its time separator, then the bubble — with the
+// sender's avatar and name on a group's head — on the left for a bot, on the
+// right for the user.
+func (a *App) botIMRowView(c *ui.Context, p *theme.Palette, ts *threadState, r *botIMRow, avail float32) {
+	ui.Column(c.Key("im-row-" + r.msg.ID)).Shrink(0).Children(func() {
+		if r.sep != "" {
+			ui.Row(c.Key("im-sep")).Padding(6.5, 0, 6.5, 0).Justify(ui.Center).Children(func() {
+				ui.Text(c, r.sep).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).Unselectable()
+			})
+		}
+		row := ui.Row(c.Key("im-line")).Margin(r.gap, 0, 0, 0).Gap(botIMAvatarGap).AlignItems(ui.Start)
+		if r.s.self {
+			row.Justify(ui.End)
+		}
+		hovered := row.Hovered()
+		row.Children(func() {
+			if r.s.self {
+				a.botIMActions(c, p, ts, r, hovered) // bots_im_actions.go: on the bubble's outer side
+			}
+			if !r.s.self && !r.dm {
+				// A sender's bubbles share one left edge: the avatar stands in
+				// its column on the group's head only.
+				slot := ui.Box(c.Key("im-av")).Width(botIMAvatar).Shrink(0)
+				if r.head {
+					slot.Children(func() {
+						botAvatar(c.Key("av"), p, r.s.avatar, r.s.color, botIMSeed(r.s), botIMAvatar, false)
+					})
+				}
+			}
+			col := ui.Column(c.Key("im-body")).Shrink(1).MinWidth(0).MaxWidthPercent(botIMBodyPct(r))
+			herdrChats := !r.s.self && len(botIMHerdrChats(r.msg)) > 0
+			if herdrChats {
+				col.AlignItems(ui.Start) // the cards' width doesn't stretch a short bubble
+			}
+			col.Children(func() {
+				if r.head && !r.s.self && !r.dm && r.s.name != "" {
+					ui.Text(c, r.s.name).FontSize(textXs).LineHeight(lhXs).TextColor(p.MutedForeground).
+						MaxLines(1).Ellipsis("…").Margin(0, 0, 3, 0).Unselectable()
+				}
+				if botIMHasBubble(r.msg) {
+					a.botIMBubble(c, p, ts, r, avail)
+				}
+				// The herdr chats the reply handed work to or points at: their
+				// cards under its bubble, as Alma's chat list puts them under the
+				// reply (n3a_herdrcards.go). The stream hides the tool rows that
+				// print them, so without this the main conversation (Alma's DM)
+				// named a chat no one could open (yetone, 12-22: hc:t1fx).
+				if herdrChats {
+					ui.Column(c.Key("im-herdr")).MinWidth(botIMHerdrW(r, avail)).
+						Children(func() { a.n3aHerdrCards(c, p, r.msg) })
+				}
+				a.n3aReactionChips(c, p, r.msg, r.s.self) // n3a_reactions.go
+			})
+			if !r.s.self {
+				a.botIMActions(c, p, ts, r, hovered)
+			}
+		})
+	})
+}
+
+// botIMSeed is a sender's avatar seed: its slug, else its name.
+func botIMSeed(s botIMSender) string {
+	if s.key != "" {
+		return strings.TrimPrefix(s.key, "bot:")
+	}
+	return s.name
+}
+
+// botIMBubble is a message's bubble: its text and its images or files, in
+// the card with its hairline for a bot and in Alma's chat's own user card
+// for the user.
+func (a *App) botIMBubble(c *ui.Context, p *theme.Palette, ts *threadState, r *botIMRow, avail float32) {
+	bg, fg := p.Card, p.Foreground
+	if r.s.self {
+		// The user's turn as Alma's chat draws it (mz_user.go), not the
+		// accent: in a dark theme that is a near-white #c6c8ce, and a long
+		// message glared beside the stream's dark bubbles (yetone,
+		// 2026-12-22).
+		bg, fg = p.ChatUserBg, w3UserFg(p)
+	}
+	rad := [4]float32{botIMBubbleR, botIMBubbleR, botIMBubbleR, botIMBubbleR}
+	if r.tail {
+		if r.s.self || r.dm {
+			rad[2] = botIMTailR // bottom right, toward its sender
+		} else {
+			rad[3] = botIMTailR // bottom left, toward the avatar
+		}
+	}
+	bubble := ui.Column(c.Key("im-bubble")).Padding(8, 12).Gap(6).Radius(rad[0], rad[1], rad[2], rad[3]).
+		Background(bg).Clip()
+	// The bubble hugs its own content. Stretched across the body column, a
+	// group's first bubble took the sender's name line's width, so "了" from
+	// Product Manager sat in a bubble three times as wide as "了" from aaa
+	// (yetone, 2026-12-22).
+	bubble.AlignSelf(botIMBubbleAlign(r.s.self)).MaxWidthPercent(100)
+	if r.s.self {
+		w3Bubble(bubble, p) // w3_retro.go, as the chat's user card
+	} else {
+		// A bot's card keeps its hairline: in a dark theme the user's card
+		// is the same step above the canvas, and the edge tells them apart.
+		bubble.Border(1, p.Border.Alpha(.5))
+	}
+	bubble.Selectable()
+	a.botIMMenu(c, bubble, ts, r.msg)         // bots_im_actions.go
+	a.n3aFlashRow(c, p, ts, bubble, r.msg.ID) // a quote's jump lands here
+	// An image's widest, inside the bubble's padding and the avatar's column.
+	imgMaxW := float32(botIMImgMaxW)
+	if avail > 0 {
+		inner := avail*botIMBodyPct(r)/100 - 24 // the bubble's padding
+		if !r.s.self {
+			inner -= botIMAvatar + botIMAvatarGap
+		}
+		if inner > 0 {
+			imgMaxW = min(imgMaxW, inner)
+		}
+	}
+	bubble.Children(func() {
+		a.botIMQuote(c, p, ts, r) // bots_im_actions.go: what a reply answers
+		// A voice note, or a bot's reply the server read aloud: its capsule
+		// at the top of the bubble, as Alma's chat puts it above the text
+		// (Discord: October — bot voice replies vanished with the bubbles).
+		if v, ok := r.msg.Voice(); ok {
+			ui.Row(c.Key("vc")).Children(func() { a.vcCapsule(c, p, r.msg, v, r.s.self) })
+		}
+		for i := range r.msg.Message.Parts {
+			pt := &r.msg.Message.Parts[i]
+			switch {
+			case pt.Type == "text":
+				if !botIMShowsText(pt.Text) || botIMMarkerComing(r.msg, pt) {
+					continue
+				}
+				// A reply's "\n\n" at its end drew two blank lines at the
+				// bubble's foot.
+				pieces := []string{pt.Text}
+				if !r.s.self {
+					pieces = cvChristmasSplit(pt.Text) // the stocking between each two
+				}
+				for j, piece := range pieces {
+					if j > 0 {
+						a.cvChristmasControl(c, r.msg.ID+"-"+strconv.Itoa(i)+"-"+strconv.Itoa(j-1))
+					}
+					txt := strings.TrimSpace(piece)
+					switch {
+					case txt == "":
+					case !r.s.self && botIMMarkdownRe.MatchString(txt):
+						a.botIMMarkdownText(c, p, txt)
+					default:
+						a.botIMText(c, p, txt, fg, r.s.self)
+					}
+				}
+			case pt.Type == "file":
+				if pt.URL == "" {
+					continue
+				}
+				if strings.Contains(pt.MediaType, "image") {
+					maxH := min(float32(botIMImgMaxH), imgMaxW)
+					a.msgImageFit(c, p, ts, pt.URL, pt.Filename, imgMaxW, maxH, botIMImgR, false)
+					continue
+				}
+				a.botIMFile(c, p, pt, fg, r.s.self)
+			}
+		}
+	})
+}
+
+// botIMBubbleAlign is where a bubble sits in its body column: at the
+// avatar's side for a bot, at the right edge for the user.
+func botIMBubbleAlign(self bool) ui.Align {
+	if self {
+		return ui.End
+	}
+	return ui.Start
+}
+
+// botIMShowsText: a text part the stream shows — words, and not the "(no
+// output)" a member who had nothing to add answers with, which the chat
+// list hides too (n4IsSilentReply) (Discord: xssuper).
+func botIMShowsText(s string) bool {
+	return strings.TrimSpace(s) != "" && !n4IsWholeNoOutputSentinel(s)
+}
+
+// botIMMarkerComing: all a bot has written so far is the start of the
+// Christmas marker (chatview_christmas.go), which never shows as letters.
+func botIMMarkerComing(m *api.Message, pt *api.Part) bool {
+	return pt.State == "streaming" && m.Role() == "assistant" && cvXmasPartial(pt.Text)
+}
+
+// botIMMarkdownRe: a bot's text written in Markdown — a table, code, a link,
+// bold, strikethrough, a heading, a list, a quote or an HTML tag. Such a
+// bubble renders it, as Alma's own replies do; before, a member's table
+// showed as '| a | b |' runs and its `code` and [links](…) as typed
+// (Discord: xssuper). An HTML tag counts too: a model's stray "</p>" at the
+// end of a reply is HTML the chat list's Markdown drops, and plain text
+// drew it as typed (X: @MindfulReturn).
+var botIMMarkdownRe = regexp.MustCompile(`(?m)^\s*\|.*\|\s*$|` + "`" + `|\]\(|\*\*|__|~~|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>|^\s{0,3}(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|>)`)
+
+// botIMTableRe: a Markdown table's delimiter row, "|---|:--:|".
+var botIMTableRe = regexp.MustCompile(`(?m)^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$`)
+
+// botIMBodyPct is how wide a message's bubble may grow, in percent of the
+// stream: 72, as a messenger's, but a bot's reply that carries a table
+// takes the chat column, as Alma's chat gives a table, so a report's
+// columns fit instead of being cut at the bubble's edge — an eight-column
+// stock table showed its last column as "-96" (X: @MindfulReturn).
+func botIMBodyPct(r *botIMRow) float32 {
+	if r.s.self {
+		return botIMMaxPct
+	}
+	for i := range r.msg.Message.Parts {
+		pt := &r.msg.Message.Parts[i]
+		if pt.Type == "text" && botIMTableRe.MatchString(pt.Text) {
+			return 100
+		}
+	}
+	return botIMMaxPct
+}
+
+type botIMMd struct {
+	base *markdown.Theme
+	fg   ui.Color
+	o    markdown.Options
+}
+
+var botIMMds = map[*App]*botIMMd{}
+
+// botIMMarkdownText is a bot's Markdown text in its bubble: Alma's prose,
+// at the bubble's 14px and 1.5, tables scrolling inside the bubble.
+func (a *App) botIMMarkdownText(c *ui.Context, p *theme.Palette, text string) {
+	s := a.msgMarkdown(p)
+	m := botIMMds[a]
+	if m == nil {
+		m = &botIMMd{}
+		botIMMds[a] = m
+	}
+	if m.base != s.prose.Theme || m.fg != p.Foreground {
+		m.base, m.fg = s.prose.Theme, p.Foreground
+		m.o = markdown.Options{}
+		msgCopyOptions(&m.o, &s.prose)
+		m.o.LinkIcon, m.o.LinkLabel, m.o.InlineEmoji = s.prose.LinkIcon, s.prose.LinkLabel, msgInlineEmoji
+		m.o.Reveal = nil // a bubble lands whole
+		th := *s.prose.Theme
+		k := th.FontSize / botIMTextSize
+		th.BlockSpacing *= k
+		th.ListPadding *= k
+		th.ListItemPadding *= k
+		th.NestedListIndent *= k
+		th.NestedListSpacing *= k
+		th.FontSize, th.LineHeight = botIMTextSize, botIMTextLH
+		th.Text = p.Foreground
+		m.o.Theme = &th
+	}
+	ui.Column(c.Key("im-md")).MinWidth(0).Shrink(1).Children(func() {
+		markdown.View(c, strings.TrimSpace(text), &m.o)
+	})
+}
+
+// botIMText is a bubble's text, 14px at 1.5, with @mentions in the accent.
+func (a *App) botIMText(c *ui.Context, p *theme.Palette, text string, fg ui.Color, self bool) {
+	spans := botIMSpans(text, p, self)
+	if len(spans) == 1 && spans[0].Color == (ui.Color{}) {
+		ui.Text(c, text).FontSize(botIMTextSize).LineHeight(botIMTextLH).TextColor(fg).Wrap()
+		return
+	}
+	ui.RichText(c, spans...).FontSize(botIMTextSize).LineHeight(botIMTextLH).TextColor(fg).Wrap()
+}
+
+// botIMSpans splits text on @mentions: each one takes the accent color, a
+// heavier weight and a tint behind it, inline, as a chat shows who a message
+// calls.
+func botIMSpans(text string, p *theme.Palette, self bool) []ui.Span {
+	col, tint := p.Primary, p.Primary.Alpha(.1)
+	var spans []ui.Span
+	rest := text
+	for {
+		i := strings.IndexByte(rest, '@')
+		if i < 0 {
+			break
+		}
+		j := i + 1
+		for j < len(rest) {
+			r, sz := utf8.DecodeRuneInString(rest[j:])
+			if r == '_' || r == '-' || r == '.' || unicode.IsLetter(r) || unicode.IsDigit(r) {
+				j += sz
+				continue
+			}
+			break
+		}
+		if j == i+1 { // a bare @: keep it as text and look on
+			if i > 0 {
+				spans = append(spans, ui.Span{Text: rest[:i]})
+			}
+			spans = append(spans, ui.Span{Text: "@"})
+			rest = rest[i+1:]
+			continue
+		}
+		if i > 0 {
+			spans = append(spans, ui.Span{Text: rest[:i]})
+		}
+		spans = append(spans, ui.Span{Text: rest[i:j], Color: col, Weight: 600,
+			Background: tint, Radius: 4, BackgroundPadding: 1})
+		rest = rest[j:]
+	}
+	if rest != "" || len(spans) == 0 {
+		spans = append(spans, ui.Span{Text: rest})
+	}
+	return spans
+}
+
+// botIMFile is a file part that is not an image: a small card in the bubble.
+func (a *App) botIMFile(c *ui.Context, p *theme.Palette, pt *api.Part, fg ui.Color, self bool) {
+	name := pt.Filename
+	if name == "" {
+		name = "Unknown file"
+	}
+	chip, meta := p.Background.Alpha(.55), p.MutedForeground
+	// A click opens it, a drag takes it out, as the chat list's file card
+	// (msgFilePart); a data: file has the Download button. Before, the chip
+	// did nothing (Discord: fan).
+	row := ui.Row(c.Key("im-file")).Gap(8).AlignItems(ui.Center)
+	if w4IsGalleryAttachment(pt.URL) {
+		a.w4AttachmentCard(pt.URL, row) // w4_open.go
+		a.ux59DragAttachment(row, pt.URL)
+	}
+	row.Children(func() {
+		ui.Box(c.Key("ic")).Padding(5.5).Radius(radiusSm).Background(chip).Children(func() {
+			ui.Icon(c, msgFileIcon(msgFileKind(name))).Size(15, 15).TextColor(meta)
+		})
+		ui.Column(c.Key("txt")).Shrink(1).MinWidth(0).Children(func() {
+			ui.Text(c, name).FontSize(textSm).LineHeight(lhSm).FontWeight(500).TextColor(fg).MaxLines(1).Ellipsis("…")
+			if m := ux24FileMeta(name, ux24DataSize(pt.URL)); m != "" {
+				ui.Text(c, m).FontSize(textXs).LineHeight(lhXs).TextColor(meta).MaxLines(1).Ellipsis("…")
+			}
+		})
+		if strings.HasPrefix(pt.URL, "data:") {
+			// fa1DataDownload's button, in the bubble's ink.
+			label := i18n.T("chat.downloadFile", "Download file")
+			b := ui.ButtonBase(c.Key("dl")).Padding(3.25).Radius(radiusMd).Justify(ui.Center).AlignItems(ui.Center).
+				Label(label).Tooltip(label).Shrink(0)
+			ink := meta
+			if b.Hovered() {
+				b.Background(chip)
+				ink = fg
+			}
+			b.Transition(colorFade(hoverDuration))
+			ink = fadeColor(b, fgKey{}, ink, hoverDuration)
+			b.Children(func() { ui.Icon(c, apIDownload).Size(16, 16).TextColor(ink) })
+			if b.Clicked() {
+				if data, err := msgFetchImage(a.ctx, a.client, pt.URL, ""); err == nil {
+					a.cvTeamLightboxDownload(&cvTeamLbImg{filename: name}, data)
+				}
+			}
+		}
+	})
+}

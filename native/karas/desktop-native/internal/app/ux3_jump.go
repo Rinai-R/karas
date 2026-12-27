@@ -1,0 +1,138 @@
+package app
+
+import (
+	"runtime"
+
+	"github.com/egoist/mygo/ui"
+
+	"github.com/yetone/alma/desktop-native/internal/herdr"
+	"github.com/yetone/alma/desktop-native/internal/theme"
+)
+
+// ⌘1–⌘9 (Ctrl elsewhere) open the sidebar's first nine visible
+// conversations, as T3Code's: holding the modifier alone shows each row's
+// number in place of its status, so the jump can be read before it is
+// made. The rows are whatever the sidebar shows, in its order: Alma's
+// threads, the herdr side's agents (X: @xyb, where ⌘n did nothing), or
+// both with the agents merged into Alma's (hds_merge.go).
+
+// ux3Target is a row ⌘n opens: an Alma thread, or a herdr agent's pane.
+type ux3Target struct {
+	Thread     string
+	Host, Pane string
+	// Merged: the agent's row is in Alma's sidebar, which stays when it
+	// opens (hds_merge.go).
+	Merged bool
+}
+
+type ux3State struct {
+	order, next []ux3Target // the rows drawn last frame, and this frame
+}
+
+// ux3Begin starts a sidebar frame's row list.
+func (a *App) ux3Begin() {
+	a.ux3.order, a.ux3.next = a.ux3.next, a.ux3.order[:0]
+}
+
+// ux3Side is the App whose sidebar the agent rows being drawn are in:
+// another computer's lists them too (hds_merge.go).
+func (a *App) ux3Side() *App {
+	if s := &a.hds; s.inMerge && s.mergeFor != nil {
+		return s.mergeFor
+	}
+	return a
+}
+
+// ux3Row records a drawn thread row; it returns the row's number (1–9),
+// or 0.
+func (a *App) ux3Row(id string) int {
+	return a.ux3Add(ux3Target{Thread: id})
+}
+
+// ux3Agent records a drawn agent row. An agent listed twice (Needs you and
+// its workspace) keeps the number it was first given.
+func (a *App) ux3Agent(host, pane string, merged bool) int {
+	// Only the first nine have a number: the rest need no looking up.
+	for i, t := range a.ux3.next[:min(9, len(a.ux3.next))] {
+		if t.Thread == "" && t.Pane == pane && t.Host == host {
+			return i + 1
+		}
+	}
+	return a.ux3Add(ux3Target{Host: host, Pane: pane, Merged: merged})
+}
+
+func (a *App) ux3Add(t ux3Target) int {
+	a.ux3.next = append(a.ux3.next, t)
+	return ux3Num(len(a.ux3.next))
+}
+
+func ux3Num(n int) int {
+	if n <= 9 {
+		return n
+	}
+	return 0
+}
+
+// ux3Pick is the nth row (1–9) of order.
+func ux3Pick(order []ux3Target, n int) (ux3Target, bool) {
+	if n < 1 || n > 9 || n > len(order) {
+		return ux3Target{}, false
+	}
+	return order[n-1], true
+}
+
+// ux3Held: only the primary modifier is down, the badges show.
+func ux3Held(c *ui.Context) bool { return c.Modifiers() == ui.Cmd }
+
+// ux3Shortcuts opens the nth row on ⌘n. A terminal with the focus keeps
+// the chords it uses: ⌘ is never a terminal's, and off the Mac Ctrl+2–8
+// are control codes it handles before the app sees them.
+func (a *App) ux3Shortcuts(c *ui.Context) {
+	if k := a.rcSideKid(); k != nil {
+		a = k // its sidebar is the one shown (rc_side.go)
+	}
+	for i := 0; i < 9; i++ {
+		if !c.Shortcut(ui.Cmd, ui.Key1+ui.Key(i)) {
+			continue
+		}
+		if t, ok := ux3Pick(a.ux3.order, i+1); ok {
+			a.ux3Open(t)
+		}
+	}
+}
+
+// ux3Open opens a row's conversation, unless it is the one shown.
+func (a *App) ux3Open(t ux3Target) {
+	if t.Thread != "" {
+		if t.Thread != a.current || a.rcSideKid() == a {
+			a.navigate(t.Thread)
+		}
+		return
+	}
+	r := a.rcRoot() // herdr is this computer's side
+	if t.Merged {
+		r.hds.mergeStay = true // Alma's sidebar stays beside it (hds_merge.go)
+		r.sidebarShown = a.sidebarShown
+	}
+	if r.cvRoute() != herdr.PaneRoute(t.Host, t.Pane) {
+		r.hdsOpenPane(t.Host, t.Pane)
+	}
+}
+
+// ux3Badge is a row's ⌘n.
+func ux3Badge(c *ui.Context, p *theme.Palette, n int) {
+	ui.Text(c, ux3Label(n)).Shrink(0).FontSize(10.5).LineHeight(1.4).FontFeatures("tnum").
+		Padding(0, 4.875).MarginEnd(3.25).Radius(4.875).Border(1, p.Border.Alpha(.6)).TextColor(p.MutedForeground)
+}
+
+// ux3Label is ⌘n on macOS, Ctrl+n elsewhere.
+func ux3Label(n int) string { return ux3Mod() + itoa(n) }
+
+// ux3Mod is the primary modifier as a key cap reads it: ⌘ on macOS,
+// Ctrl+ elsewhere, where ui.Cmd is Ctrl.
+func ux3Mod() string {
+	if runtime.GOOS == "darwin" {
+		return "⌘"
+	}
+	return "Ctrl+"
+}

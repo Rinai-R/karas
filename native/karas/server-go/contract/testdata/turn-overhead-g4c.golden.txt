@@ -1,0 +1,4 @@
+stored fixedOverheadTokens integer
+stored fixedOverheadTokens - system prompt 9571
+stored wireTokenRatio false
+gauge totalTokens - system prompt 9934 contextWindow 128000

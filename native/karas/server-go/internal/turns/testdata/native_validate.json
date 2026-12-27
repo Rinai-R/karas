@@ -1,0 +1,2754 @@
+{
+  "keys": {
+    "Read": [
+      "file_path",
+      "offset",
+      "limit"
+    ],
+    "Write": [
+      "file_path",
+      "content",
+      "create_directories"
+    ],
+    "Edit": [
+      "file_path",
+      "old_string",
+      "new_string",
+      "replace_all"
+    ],
+    "PresentationListDesigns": [
+      "query",
+      "limit"
+    ],
+    "PresentationListLayouts": [
+      "query",
+      "role",
+      "layout",
+      "limit"
+    ],
+    "PresentationListIcons": [
+      "query",
+      "limit"
+    ],
+    "PresentationValidate": [
+      "presentation_id"
+    ],
+    "EditHashline": [
+      "path",
+      "edits"
+    ],
+    "Grep": [
+      "pattern",
+      "path",
+      "glob",
+      "type",
+      "output_mode",
+      "-i",
+      "-n",
+      "-A",
+      "-B",
+      "-C",
+      "multiline",
+      "head_limit",
+      "offset"
+    ],
+    "Glob": [
+      "pattern",
+      "path",
+      "limit",
+      "includeStats"
+    ],
+    "Bash": [
+      "command",
+      "description",
+      "timeout_ms",
+      "run_in_background"
+    ],
+    "BashOutput": [
+      "bash_id",
+      "filter",
+      "block",
+      "timeout"
+    ],
+    "KillShell": [
+      "shell_id"
+    ],
+    "WebFetch": [
+      "url",
+      "prompt",
+      "max_bytes"
+    ],
+    "WebSearch": [
+      "query",
+      "allowed_domains",
+      "blocked_domains",
+      "max_results",
+      "include_markdown"
+    ],
+    "AttemptCompletion": [
+      "result",
+      "command"
+    ],
+    "widgetReadme": [
+      "modules"
+    ],
+    "widgetRenderer": [
+      "title",
+      "description",
+      "html"
+    ],
+    "pieChart": [
+      "title",
+      "description",
+      "data"
+    ],
+    "barChart": [
+      "title",
+      "description",
+      "data"
+    ],
+    "Skill": [
+      "skill"
+    ],
+    "ToolSearch": [
+      "query",
+      "type",
+      "limit"
+    ],
+    "SlashCommand": [
+      "command"
+    ],
+    "AskUserQuestion": [
+      "questions"
+    ],
+    "TaskOutput": [
+      "task_id",
+      "block",
+      "timeout"
+    ],
+    "BrowserOpen": [
+      "url"
+    ],
+    "BrowserClick": [
+      "selector"
+    ],
+    "BrowserType": [
+      "selector",
+      "text",
+      "pressEnter"
+    ],
+    "BrowserEval": [
+      "code"
+    ],
+    "run_script": [
+      "description",
+      "code",
+      "language",
+      "timeout_ms"
+    ],
+    "Task": [
+      "description",
+      "prompt",
+      "subagent_type",
+      "agent_id",
+      "model",
+      "reasoning_effort",
+      "resume",
+      "run_in_background",
+      "max_steps",
+      "handoff"
+    ],
+    "ChromeRelayNavigate": [
+      "tabId",
+      "url"
+    ],
+    "ChromeRelayClick": [
+      "tabId",
+      "selector",
+      "index",
+      "allowHidden"
+    ],
+    "ChromeRelayType": [
+      "tabId",
+      "selector",
+      "text",
+      "pressEnter"
+    ],
+    "ChromeRelayScreenshot": [
+      "tabId"
+    ],
+    "ChromeRelayRead": [
+      "tabId"
+    ],
+    "ChromeRelayReadDom": [
+      "tabId"
+    ],
+    "ChromeRelayEval": [
+      "tabId",
+      "code"
+    ],
+    "ChromeRelayScroll": [
+      "tabId",
+      "direction",
+      "amount"
+    ],
+    "ChromeRelayUpload": [
+      "tabId",
+      "selector",
+      "filePath"
+    ],
+    "ChromeRelayBack": [
+      "tabId"
+    ],
+    "ChromeRelayForward": [
+      "tabId"
+    ],
+    "ChromeRelayCloseTab": [
+      "tabId"
+    ],
+    "BrowserScreenshot": [],
+    "BrowserRead": [],
+    "BrowserBack": [],
+    "BrowserForward": [],
+    "BrowserReload": [],
+    "BrowserReadDom": [],
+    "BrowserClose": [],
+    "ChromeRelayListTabs": []
+  },
+  "cases": [
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a.txt"
+      },
+      "output": {
+        "file_path": "a.txt",
+        "offset": 1
+      }
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "limit": 20,
+        "file_path": "a.txt",
+        "offset": 3,
+        "extra": true
+      },
+      "output": {
+        "file_path": "a.txt",
+        "offset": 3,
+        "limit": 20
+      }
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a",
+        "offset": 0
+      },
+      "output": {
+        "file_path": "a",
+        "offset": 0
+      }
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a",
+        "limit": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a",
+        "limit": 10001
+      },
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a",
+        "offset": 1.5
+      },
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a",
+        "offset": -1
+      },
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a",
+        "offset": "2"
+      },
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": "a",
+        "limit": null
+      },
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": 5
+      },
+      "output": null
+    },
+    {
+      "tool": "Read",
+      "input": {
+        "file_path": ""
+      },
+      "output": {
+        "file_path": "",
+        "offset": 1
+      }
+    },
+    {
+      "tool": "Write",
+      "input": {
+        "content": "x",
+        "file_path": "o.txt"
+      },
+      "output": {
+        "file_path": "o.txt",
+        "content": "x",
+        "create_directories": true
+      }
+    },
+    {
+      "tool": "Write",
+      "input": {
+        "file_path": "o",
+        "content": "",
+        "create_directories": "false"
+      },
+      "output": {
+        "file_path": "o",
+        "content": "",
+        "create_directories": false
+      }
+    },
+    {
+      "tool": "Write",
+      "input": {
+        "file_path": "o",
+        "content": "x",
+        "create_directories": "no"
+      },
+      "output": null
+    },
+    {
+      "tool": "Write",
+      "input": {
+        "file_path": "o"
+      },
+      "output": null
+    },
+    {
+      "tool": "Edit",
+      "input": {
+        "file_path": "e",
+        "old_string": "a",
+        "new_string": "b"
+      },
+      "output": {
+        "file_path": "e",
+        "old_string": "a",
+        "new_string": "b",
+        "replace_all": false
+      }
+    },
+    {
+      "tool": "Edit",
+      "input": {
+        "replace_all": "true",
+        "old_string": "a",
+        "file_path": "e"
+      },
+      "output": {
+        "file_path": "e",
+        "old_string": "a",
+        "new_string": "",
+        "replace_all": true
+      }
+    },
+    {
+      "tool": "Edit",
+      "input": {
+        "file_path": "e",
+        "old_string": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "Edit",
+      "input": {
+        "file_path": "e",
+        "old_string": "a",
+        "new_string": null
+      },
+      "output": null
+    },
+    {
+      "tool": "Grep",
+      "input": {
+        "pattern": "x"
+      },
+      "output": {
+        "pattern": "x",
+        "path": ".",
+        "output_mode": "files_with_matches",
+        "offset": 0
+      }
+    },
+    {
+      "tool": "Grep",
+      "input": {
+        "pattern": "x",
+        "-i": "true",
+        "-C": 2,
+        "output_mode": "content",
+        "head_limit": 5,
+        "multiline": false,
+        "glob": "*.ts",
+        "type": "ts",
+        "-n": true,
+        "-A": 0,
+        "-B": 1,
+        "offset": 3,
+        "path": "src"
+      },
+      "output": {
+        "pattern": "x",
+        "path": "src",
+        "glob": "*.ts",
+        "type": "ts",
+        "output_mode": "content",
+        "-i": true,
+        "-n": true,
+        "-A": 0,
+        "-B": 1,
+        "-C": 2,
+        "multiline": false,
+        "head_limit": 5,
+        "offset": 3
+      }
+    },
+    {
+      "tool": "Grep",
+      "input": {
+        "pattern": "x",
+        "output_mode": "lines"
+      },
+      "output": null
+    },
+    {
+      "tool": "Grep",
+      "input": {
+        "pattern": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "Grep",
+      "input": {
+        "pattern": "x",
+        "head_limit": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "Grep",
+      "input": {
+        "pattern": "x",
+        "-A": -1
+      },
+      "output": null
+    },
+    {
+      "tool": "Glob",
+      "input": {
+        "pattern": "**/*.ts"
+      },
+      "output": {
+        "pattern": "**/*.ts",
+        "path": ".",
+        "limit": 200,
+        "includeStats": true
+      }
+    },
+    {
+      "tool": "Glob",
+      "input": {
+        "pattern": "*",
+        "limit": 2000,
+        "includeStats": "false",
+        "path": "src"
+      },
+      "output": {
+        "pattern": "*",
+        "path": "src",
+        "limit": 2000,
+        "includeStats": false
+      }
+    },
+    {
+      "tool": "Glob",
+      "input": {
+        "pattern": "*",
+        "limit": 2001
+      },
+      "output": null
+    },
+    {
+      "tool": "Glob",
+      "input": {
+        "pattern": "*",
+        "limit": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "Glob",
+      "input": {
+        "pattern": "*",
+        "includeStats": 1
+      },
+      "output": null
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "ls",
+        "description": "List"
+      },
+      "output": {
+        "command": "ls",
+        "description": "List",
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "run_in_background": "true",
+        "extra": 1,
+        "timeout_ms": 1000,
+        "description": "d",
+        "command": "sleep 1"
+      },
+      "output": {
+        "command": "sleep 1",
+        "description": "d",
+        "timeout_ms": 1000,
+        "run_in_background": true
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "run_in_background": false,
+        "timeout_ms": 600000
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 600000,
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "",
+        "description": "d"
+      },
+      "output": null
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x"
+      },
+      "output": null
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 600001
+      },
+      "output": null
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 1.5
+      },
+      "output": null
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "run_in_background": "yes"
+      },
+      "output": null
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout": 60
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 60000,
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout": "90"
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 90000,
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout": 700
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 600000,
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout": 1.5
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 1500,
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout": 120000
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 120000,
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout": null
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout": 5,
+        "timeout_ms": 90000
+      },
+      "output": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 90000,
+        "run_in_background": false
+      }
+    },
+    {
+      "tool": "Bash",
+      "input": {
+        "command": "x",
+        "description": "d",
+        "timeout_ms": 60
+      },
+      "output": null
+    },
+    {
+      "tool": "BashOutput",
+      "input": {
+        "bash_id": "b"
+      },
+      "output": {
+        "bash_id": "b"
+      }
+    },
+    {
+      "tool": "BashOutput",
+      "input": {
+        "timeout": 0,
+        "block": false,
+        "filter": "err",
+        "bash_id": "b",
+        "x": true
+      },
+      "output": {
+        "bash_id": "b",
+        "filter": "err",
+        "block": false,
+        "timeout": 0
+      }
+    },
+    {
+      "tool": "BashOutput",
+      "input": {
+        "bash_id": "b",
+        "block": "false"
+      },
+      "output": null
+    },
+    {
+      "tool": "BashOutput",
+      "input": {
+        "bash_id": "b",
+        "timeout": 60001
+      },
+      "output": null
+    },
+    {
+      "tool": "BashOutput",
+      "input": {
+        "bash_id": "b",
+        "timeout": -1
+      },
+      "output": null
+    },
+    {
+      "tool": "KillShell",
+      "input": {
+        "shell_id": "s",
+        "x": 1
+      },
+      "output": {
+        "shell_id": "s"
+      }
+    },
+    {
+      "tool": "KillShell",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "KillShell",
+      "input": {
+        "shell_id": 1
+      },
+      "output": null
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "url": "https://example.com/a?b=1",
+        "prompt": "x"
+      },
+      "output": {
+        "url": "https://example.com/a?b=1",
+        "prompt": "x",
+        "max_bytes": 200000
+      }
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "prompt": "p",
+        "url": "http://localhost:8080/",
+        "max_bytes": 5,
+        "extra": 1
+      },
+      "output": {
+        "url": "http://localhost:8080/",
+        "prompt": "p",
+        "max_bytes": 5
+      }
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "url": "not a url",
+        "prompt": "x"
+      },
+      "output": null
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "url": "https://example.com",
+        "prompt": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "url": "https://example.com",
+        "prompt": "x",
+        "max_bytes": 2000001
+      },
+      "output": null
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "url": "https://example.com",
+        "prompt": "x",
+        "max_bytes": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "url": "https://example.com",
+        "prompt": "x",
+        "max_bytes": 1.5
+      },
+      "output": null
+    },
+    {
+      "tool": "WebFetch",
+      "input": {
+        "url": "https://example.com",
+        "prompt": "x",
+        "max_bytes": 2000000
+      },
+      "output": {
+        "url": "https://example.com",
+        "prompt": "x",
+        "max_bytes": 2000000
+      }
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "go"
+      },
+      "output": {
+        "query": "go",
+        "max_results": 5,
+        "include_markdown": false
+      }
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "中文"
+      },
+      "output": {
+        "query": "中文",
+        "max_results": 5,
+        "include_markdown": false
+      }
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "中"
+      },
+      "output": null
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "g"
+      },
+      "output": null
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "golang",
+        "allowed_domains": [
+          "go.dev"
+        ],
+        "blocked_domains": [],
+        "max_results": 10,
+        "include_markdown": true
+      },
+      "output": {
+        "query": "golang",
+        "allowed_domains": [
+          "go.dev"
+        ],
+        "blocked_domains": [],
+        "max_results": 10,
+        "include_markdown": true
+      }
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "include_markdown": false,
+        "max_results": 3,
+        "query": "abc"
+      },
+      "output": {
+        "query": "abc",
+        "max_results": 3,
+        "include_markdown": false
+      }
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "abc",
+        "max_results": 11
+      },
+      "output": null
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "abc",
+        "max_results": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "abc",
+        "allowed_domains": "go.dev"
+      },
+      "output": null
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "abc",
+        "allowed_domains": [
+          1
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "WebSearch",
+      "input": {
+        "query": "abc",
+        "include_markdown": "true"
+      },
+      "output": null
+    },
+    {
+      "tool": "AttemptCompletion",
+      "input": {
+        "command": "ls",
+        "result": "ok",
+        "x": 1
+      },
+      "output": {
+        "result": "ok",
+        "command": "ls"
+      }
+    },
+    {
+      "tool": "AttemptCompletion",
+      "input": {
+        "result": ""
+      },
+      "output": {
+        "result": ""
+      }
+    },
+    {
+      "tool": "AttemptCompletion",
+      "input": {
+        "result": 1
+      },
+      "output": null
+    },
+    {
+      "tool": "AttemptCompletion",
+      "input": {
+        "result": "a",
+        "command": null
+      },
+      "output": null
+    },
+    {
+      "tool": "widgetReadme",
+      "input": {
+        "modules": [
+          "chart",
+          "art"
+        ]
+      },
+      "output": {
+        "modules": [
+          "chart",
+          "art"
+        ]
+      }
+    },
+    {
+      "tool": "widgetReadme",
+      "input": {
+        "modules": []
+      },
+      "output": {
+        "modules": []
+      }
+    },
+    {
+      "tool": "widgetReadme",
+      "input": {
+        "modules": [
+          "nope"
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "widgetReadme",
+      "input": {
+        "modules": "chart"
+      },
+      "output": null
+    },
+    {
+      "tool": "widgetReadme",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "widgetRenderer",
+      "input": {
+        "html": "<b>",
+        "title": "t",
+        "description": "d",
+        "z": 0
+      },
+      "output": {
+        "title": "t",
+        "description": "d",
+        "html": "<b>"
+      }
+    },
+    {
+      "tool": "widgetRenderer",
+      "input": {
+        "title": "t",
+        "description": "d"
+      },
+      "output": null
+    },
+    {
+      "tool": "pieChart",
+      "input": {
+        "data": [
+          {
+            "value": 1.5,
+            "label": "a",
+            "q": 1
+          },
+          {
+            "label": "b",
+            "value": -2
+          }
+        ],
+        "title": "t",
+        "description": "d"
+      },
+      "output": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          {
+            "label": "a",
+            "value": 1.5
+          },
+          {
+            "label": "b",
+            "value": -2
+          }
+        ]
+      }
+    },
+    {
+      "tool": "pieChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          {
+            "label": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "pieChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          {
+            "label": "a"
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "pieChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          null
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "pieChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": {}
+      },
+      "output": null
+    },
+    {
+      "tool": "barChart",
+      "input": {
+        "data": [
+          {
+            "value": 1.5,
+            "label": "a",
+            "q": 1
+          },
+          {
+            "label": "b",
+            "value": -2
+          }
+        ],
+        "title": "t",
+        "description": "d"
+      },
+      "output": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          {
+            "label": "a",
+            "value": 1.5
+          },
+          {
+            "label": "b",
+            "value": -2
+          }
+        ]
+      }
+    },
+    {
+      "tool": "barChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          {
+            "label": "a",
+            "value": "1"
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "barChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          {
+            "label": "a"
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "barChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": [
+          null
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "barChart",
+      "input": {
+        "title": "t",
+        "description": "d",
+        "data": {}
+      },
+      "output": null
+    },
+    {
+      "tool": "Skill",
+      "input": {
+        "skill": "pdf",
+        "extra": 1
+      },
+      "output": {
+        "skill": "pdf"
+      }
+    },
+    {
+      "tool": "Skill",
+      "input": {
+        "skill": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "Skill",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "Skill",
+      "input": {
+        "skill": 3
+      },
+      "output": null
+    },
+    {
+      "tool": "ToolSearch",
+      "input": {
+        "query": "files"
+      },
+      "output": {
+        "query": "files",
+        "type": "all",
+        "limit": 20
+      }
+    },
+    {
+      "tool": "ToolSearch",
+      "input": {
+        "query": "x",
+        "type": "mcp",
+        "limit": 50,
+        "z": 1
+      },
+      "output": {
+        "query": "x",
+        "type": "mcp",
+        "limit": 50
+      }
+    },
+    {
+      "tool": "ToolSearch",
+      "input": {
+        "query": "x",
+        "limit": 51
+      },
+      "output": null
+    },
+    {
+      "tool": "ToolSearch",
+      "input": {
+        "query": "x",
+        "limit": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "ToolSearch",
+      "input": {
+        "query": "x",
+        "limit": 1.5
+      },
+      "output": null
+    },
+    {
+      "tool": "ToolSearch",
+      "input": {
+        "query": "x",
+        "type": "web"
+      },
+      "output": null
+    },
+    {
+      "tool": "ToolSearch",
+      "input": {
+        "query": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "SlashCommand",
+      "input": {
+        "command": "/ls src",
+        "x": 1
+      },
+      "output": {
+        "command": "/ls src"
+      }
+    },
+    {
+      "tool": "SlashCommand",
+      "input": {
+        "command": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "SlashCommand",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Which?",
+            "header": "Pick",
+            "options": [
+              {
+                "label": "A",
+                "description": "first",
+                "x": 1
+              },
+              {
+                "label": "B"
+              }
+            ],
+            "extra": true
+          }
+        ],
+        "y": 2
+      },
+      "output": {
+        "questions": [
+          {
+            "question": "Which?",
+            "header": "Pick",
+            "options": [
+              {
+                "label": "A",
+                "description": "first"
+              },
+              {
+                "label": "B"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tool": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "options": [],
+            "multiSelect": true,
+            "header": "",
+            "question": "Q"
+          }
+        ]
+      },
+      "output": {
+        "questions": [
+          {
+            "question": "Q",
+            "header": "",
+            "multiSelect": true,
+            "options": []
+          }
+        ]
+      }
+    },
+    {
+      "tool": "AskUserQuestion",
+      "input": {
+        "questions": []
+      },
+      "output": null
+    },
+    {
+      "tool": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Q",
+            "header": "h",
+            "multiSelect": "true",
+            "options": []
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Q",
+            "header": "h"
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "AskUserQuestion",
+      "input": {
+        "questions": [
+          {
+            "question": "Q",
+            "header": "h",
+            "options": [
+              {
+                "description": "d"
+              }
+            ]
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "TaskOutput",
+      "input": {
+        "task_id": "t1"
+      },
+      "output": {
+        "task_id": "t1",
+        "block": true,
+        "timeout": 30000
+      }
+    },
+    {
+      "tool": "TaskOutput",
+      "input": {
+        "timeout": 0,
+        "block": "false",
+        "task_id": "t1",
+        "x": 1
+      },
+      "output": {
+        "task_id": "t1",
+        "block": false,
+        "timeout": 0
+      }
+    },
+    {
+      "tool": "TaskOutput",
+      "input": {
+        "task_id": "t1",
+        "timeout": 1500.5,
+        "block": false
+      },
+      "output": {
+        "task_id": "t1",
+        "block": false,
+        "timeout": 1500.5
+      }
+    },
+    {
+      "tool": "TaskOutput",
+      "input": {
+        "task_id": "t1",
+        "timeout": 600001
+      },
+      "output": null
+    },
+    {
+      "tool": "TaskOutput",
+      "input": {
+        "task_id": "t1",
+        "timeout": -1
+      },
+      "output": null
+    },
+    {
+      "tool": "TaskOutput",
+      "input": {
+        "task_id": 1
+      },
+      "output": null
+    },
+    {
+      "tool": "BrowserOpen",
+      "input": {
+        "url": "https://example.com/x?y=1",
+        "extra": 1
+      },
+      "output": {
+        "url": "https://example.com/x?y=1"
+      }
+    },
+    {
+      "tool": "BrowserOpen",
+      "input": {
+        "url": "not a url"
+      },
+      "output": null
+    },
+    {
+      "tool": "BrowserOpen",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "BrowserClick",
+      "input": {
+        "selector": "#go",
+        "x": true
+      },
+      "output": {
+        "selector": "#go"
+      }
+    },
+    {
+      "tool": "BrowserClick",
+      "input": {
+        "selector": 1
+      },
+      "output": null
+    },
+    {
+      "tool": "BrowserType",
+      "input": {
+        "text": "hi",
+        "selector": "#q"
+      },
+      "output": {
+        "selector": "#q",
+        "text": "hi",
+        "pressEnter": false
+      }
+    },
+    {
+      "tool": "BrowserType",
+      "input": {
+        "selector": "#q",
+        "text": "",
+        "pressEnter": true
+      },
+      "output": {
+        "selector": "#q",
+        "text": "",
+        "pressEnter": true
+      }
+    },
+    {
+      "tool": "BrowserType",
+      "input": {
+        "selector": "#q",
+        "text": "a",
+        "pressEnter": "true"
+      },
+      "output": null
+    },
+    {
+      "tool": "BrowserType",
+      "input": {
+        "selector": "#q"
+      },
+      "output": null
+    },
+    {
+      "tool": "BrowserEval",
+      "input": {
+        "code": "document.title;",
+        "extra": 1
+      },
+      "output": {
+        "code": "document.title;"
+      }
+    },
+    {
+      "tool": "BrowserEval",
+      "input": {
+        "code": 5
+      },
+      "output": null
+    },
+    {
+      "tool": "BrowserEval",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "replace",
+            "pos": "1#ZZ",
+            "lines": [
+              "x"
+            ],
+            "extra": 1
+          }
+        ],
+        "more": true
+      },
+      "output": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "replace",
+            "pos": "1#ZZ",
+            "lines": [
+              "x"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "replace",
+            "pos": "1#ZZ",
+            "lines": null
+          }
+        ]
+      },
+      "output": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "replace",
+            "pos": "1#ZZ",
+            "lines": null
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "edits": [
+          {
+            "lines": [
+              "a"
+            ],
+            "end": "2#ZZ",
+            "op": "append",
+            "pos": "1#ZZ"
+          },
+          {
+            "op": "prepend"
+          }
+        ],
+        "path": "a.txt"
+      },
+      "output": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "append",
+            "pos": "1#ZZ",
+            "end": "2#ZZ",
+            "lines": [
+              "a"
+            ]
+          },
+          {
+            "op": "prepend"
+          }
+        ]
+      }
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": []
+      },
+      "output": null
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "delete",
+            "pos": "1#ZZ"
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "edits": [
+          {
+            "op": "append"
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "append",
+            "lines": [
+              1
+            ]
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "append",
+            "pos": 5
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": {
+          "op": "append"
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "EditHashline",
+      "input": {
+        "path": "a.txt",
+        "edits": [
+          {
+            "op": "append",
+            "pos": null
+          }
+        ]
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListDesigns",
+      "input": {},
+      "output": {
+        "query": "",
+        "limit": 4
+      }
+    },
+    {
+      "tool": "PresentationListDesigns",
+      "input": {
+        "limit": 8,
+        "query": "ai",
+        "x": 1
+      },
+      "output": {
+        "query": "ai",
+        "limit": 8
+      }
+    },
+    {
+      "tool": "PresentationListDesigns",
+      "input": {
+        "limit": 9
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListDesigns",
+      "input": {
+        "limit": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListDesigns",
+      "input": {
+        "limit": 2.5
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListDesigns",
+      "input": {
+        "query": null
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListLayouts",
+      "input": {},
+      "output": {
+        "query": "",
+        "layout": "wide",
+        "limit": 6
+      }
+    },
+    {
+      "tool": "PresentationListLayouts",
+      "input": {
+        "limit": 10,
+        "layout": "standard",
+        "role": "data",
+        "query": "q"
+      },
+      "output": {
+        "query": "q",
+        "role": "data",
+        "layout": "standard",
+        "limit": 10
+      }
+    },
+    {
+      "tool": "PresentationListLayouts",
+      "input": {
+        "role": "cover"
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListLayouts",
+      "input": {
+        "layout": "square"
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListLayouts",
+      "input": {
+        "limit": 11
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListLayouts",
+      "input": {
+        "role": null
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListIcons",
+      "input": {},
+      "output": {
+        "query": "",
+        "limit": 24
+      }
+    },
+    {
+      "tool": "PresentationListIcons",
+      "input": {
+        "limit": 50,
+        "query": "arrow"
+      },
+      "output": {
+        "query": "arrow",
+        "limit": 50
+      }
+    },
+    {
+      "tool": "PresentationListIcons",
+      "input": {
+        "limit": 51
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationListIcons",
+      "input": {
+        "query": 5
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "0b5f8a3c-2d4e-4f60-9a7b-1c2d3e4f5a6b"
+      },
+      "output": {
+        "presentation_id": "0b5f8a3c-2d4e-4f60-9a7b-1c2d3e4f5a6b"
+      }
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "0b5f8a3c-2d4e-4f60-9a7b-1c2d3e4f5a6b",
+        "extra": 1
+      },
+      "output": {
+        "presentation_id": "0b5f8a3c-2d4e-4f60-9a7b-1c2d3e4f5a6b"
+      }
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "0B5F8A3C-2D4E-4F60-9A7B-1C2D3E4F5A6B"
+      },
+      "output": {
+        "presentation_id": "0B5F8A3C-2D4E-4F60-9A7B-1C2D3E4F5A6B"
+      }
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "00000000-0000-0000-0000-000000000000"
+      },
+      "output": {
+        "presentation_id": "00000000-0000-0000-0000-000000000000"
+      }
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "0b5f8a3c-2d4e-9f60-9a7b-1c2d3e4f5a6b"
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "0b5f8a3c-2d4e-4f60-7a7b-1c2d3e4f5a6b"
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "0b5f8a3c-2d4e-4f60-9a7b-1c2d3e4f5a6b\n"
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": "deck-1"
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {
+        "presentation_id": 1
+      },
+      "output": null
+    },
+    {
+      "tool": "PresentationValidate",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "code": "console.log(1)",
+        "description": "Count lines",
+        "x": 1
+      },
+      "output": {
+        "description": "Count lines",
+        "code": "console.log(1)"
+      }
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "description": "统计",
+        "code": "1",
+        "language": "javascript",
+        "timeout_ms": 600000
+      },
+      "output": {
+        "description": "统计",
+        "code": "1",
+        "language": "javascript",
+        "timeout_ms": 600000
+      }
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "description": "d",
+        "code": "1",
+        "language": "python"
+      },
+      "output": null
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "description": "d",
+        "code": "1",
+        "timeout_ms": 600001
+      },
+      "output": null
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "description": "d",
+        "code": "1",
+        "timeout_ms": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "description": "d",
+        "code": "1",
+        "timeout_ms": 1.5
+      },
+      "output": null
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "description": "",
+        "code": "1"
+      },
+      "output": null
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "description": "d",
+        "code": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "run_script",
+      "input": {
+        "code": "1"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "Find the bug",
+        "prompt": "look",
+        "subagent_type": "Explore",
+        "extra": 1
+      },
+      "output": {
+        "description": "Find the bug",
+        "prompt": "look",
+        "subagent_type": "Explore"
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "max_steps": " 12 ",
+        "run_in_background": "true",
+        "resume": "r1",
+        "reasoning_effort": "high",
+        "model": "a:b",
+        "agent_id": "designer",
+        "prompt": "p",
+        "description": "abc"
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "agent_id": "designer",
+        "model": "a:b",
+        "reasoning_effort": "high",
+        "resume": "r1",
+        "run_in_background": true,
+        "max_steps": 12
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "max_steps": 2.5,
+        "run_in_background": false
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "run_in_background": false,
+        "max_steps": 2.5
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "max_steps": "007"
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "max_steps": 7
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "ab",
+        "prompt": "p",
+        "subagent_type": "coder"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "prompt": "p",
+        "subagent_type": "coder"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "",
+        "subagent_type": "coder"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "agent_id": ""
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "bogus"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "max_steps": 0
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "max_steps": "-3"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "max_steps": "1e3"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "reasoning_effort": "extreme"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "run_in_background": "yes"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": null
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "handoff": {
+          "harness": {
+            "enabled": true
+          }
+        }
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "handoff": {
+          "harness": {
+            "enabled": true
+          }
+        }
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "goal": "g"
+        }
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "goal": "g"
+        }
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": "  {\"goal\":\"g\",\"extra\":1,\"context\":\"[\\\"a\\\",\\\"b\\\"]\",\"writeBack\":\"patch\",\"harness\":{\"resume\":false,\"maxIterationsPerSprint\":20,\"x\":1}} "
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "goal": "g",
+          "context": [
+            "a",
+            "b"
+          ],
+          "writeBack": "patch",
+          "harness": {
+            "maxIterationsPerSprint": 20,
+            "resume": false
+          }
+        }
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "handoff": "{\"harness\":{\"enabled\":true}}"
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "handoff": {
+          "harness": {
+            "enabled": true
+          }
+        }
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "agent_id": "designer",
+        "handoff": {
+          "artifactRefs": [
+            "x"
+          ],
+          "constraints": [],
+          "acceptanceCriteria": [
+            "ok"
+          ],
+          "deliverable": "d"
+        }
+      },
+      "output": {
+        "description": "abc",
+        "prompt": "p",
+        "agent_id": "designer",
+        "handoff": {
+          "constraints": [],
+          "deliverable": "d",
+          "acceptanceCriteria": [
+            "ok"
+          ],
+          "artifactRefs": [
+            "x"
+          ]
+        }
+      }
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "handoff": {
+          "harness": {
+            "enabled": false
+          }
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "handoff": {
+          "goal": "g"
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "goal": ""
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "context": [
+            "a",
+            ""
+          ]
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "context": "[\"a\""
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "writeBack": "essay"
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "harness": {
+            "maxIterationsPerSprint": 21
+          }
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": {
+          "harness": {
+            "enabled": "true"
+          }
+        }
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": "{goal: g}"
+      },
+      "output": null
+    },
+    {
+      "tool": "Task",
+      "input": {
+        "description": "abc",
+        "prompt": "p",
+        "subagent_type": "coder",
+        "handoff": "[]"
+      },
+      "output": null
+    },
+    {
+      "tool": "ChromeRelayNavigate",
+      "input": {
+        "url": "https://example.test"
+      },
+      "output": {
+        "url": "https://example.test"
+      }
+    },
+    {
+      "tool": "ChromeRelayNavigate",
+      "input": {
+        "url": "u",
+        "tabId": -1.5
+      },
+      "output": {
+        "tabId": -1.5,
+        "url": "u"
+      }
+    },
+    {
+      "tool": "ChromeRelayNavigate",
+      "input": {
+        "tabId": "3",
+        "url": "u"
+      },
+      "output": null
+    },
+    {
+      "tool": "ChromeRelayClick",
+      "input": {
+        "tabId": 3,
+        "selector": "e4",
+        "allowHidden": "true"
+      },
+      "output": null
+    },
+    {
+      "tool": "ChromeRelayClick",
+      "input": {
+        "selector": "e4",
+        "tabId": 3,
+        "index": 1,
+        "x": 1
+      },
+      "output": {
+        "tabId": 3,
+        "selector": "e4",
+        "index": 1
+      }
+    },
+    {
+      "tool": "ChromeRelayType",
+      "input": {
+        "tabId": 1,
+        "selector": "s",
+        "text": "hi"
+      },
+      "output": {
+        "tabId": 1,
+        "selector": "s",
+        "text": "hi",
+        "pressEnter": false
+      }
+    },
+    {
+      "tool": "ChromeRelayScreenshot",
+      "input": {},
+      "output": {}
+    },
+    {
+      "tool": "ChromeRelayRead",
+      "input": {},
+      "output": null
+    },
+    {
+      "tool": "ChromeRelayReadDom",
+      "input": {
+        "tabId": 2
+      },
+      "output": {
+        "tabId": 2
+      }
+    },
+    {
+      "tool": "ChromeRelayEval",
+      "input": {
+        "code": "1",
+        "tabId": 2
+      },
+      "output": {
+        "tabId": 2,
+        "code": "1"
+      }
+    },
+    {
+      "tool": "ChromeRelayScroll",
+      "input": {
+        "tabId": 1,
+        "direction": "down"
+      },
+      "output": {
+        "tabId": 1,
+        "direction": "down",
+        "amount": 500
+      }
+    },
+    {
+      "tool": "ChromeRelayScroll",
+      "input": {
+        "tabId": 1,
+        "direction": "left"
+      },
+      "output": null
+    },
+    {
+      "tool": "ChromeRelayUpload",
+      "input": {
+        "filePath": "/tmp/a",
+        "tabId": 1
+      },
+      "output": {
+        "tabId": 1,
+        "selector": "input[type=\"file\"]",
+        "filePath": "/tmp/a"
+      }
+    },
+    {
+      "tool": "ChromeRelayBack",
+      "input": {
+        "tabId": 1
+      },
+      "output": {
+        "tabId": 1
+      }
+    },
+    {
+      "tool": "ChromeRelayForward",
+      "input": {
+        "tabId": "1"
+      },
+      "output": null
+    },
+    {
+      "tool": "ChromeRelayCloseTab",
+      "input": {
+        "tabId": 1
+      },
+      "output": {
+        "tabId": 1
+      }
+    },
+    {
+      "tool": "ChromeRelayCloseTab",
+      "input": {
+        "tabId": "1"
+      },
+      "output": null
+    },
+    {
+      "tool": "BrowserRead",
+      "input": {},
+      "output": {}
+    },
+    {
+      "tool": "BrowserScreenshot",
+      "input": {
+        "full": true
+      },
+      "output": {
+        "full": true
+      }
+    },
+    {
+      "tool": "ChromeRelayListTabs",
+      "input": {
+        "x": [
+          1
+        ]
+      },
+      "output": {
+        "x": [
+          1
+        ]
+      }
+    },
+    {
+      "tool": "BrowserBack",
+      "input": {},
+      "output": {}
+    },
+    {
+      "tool": "BrowserForward",
+      "input": {},
+      "output": {}
+    },
+    {
+      "tool": "BrowserReload",
+      "input": {},
+      "output": {}
+    },
+    {
+      "tool": "BrowserReadDom",
+      "input": {},
+      "output": {}
+    },
+    {
+      "tool": "BrowserClose",
+      "input": {},
+      "output": {}
+    }
+  ]
+}

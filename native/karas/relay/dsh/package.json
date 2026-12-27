@@ -1,0 +1,20 @@
+{
+  "name": "karas-dsh",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "bun prepare.ts"
+  },
+  "imports": {
+    "#remote-link": {
+      "types": "./remote-link.ts",
+      "default": "./dist/remote-link.js"
+    }
+  },
+  "dependencies": {
+    "@lukeburns/clatterjs": "1.0.0",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.2",
+    "zod": "4.6.7"
+  }
+}
