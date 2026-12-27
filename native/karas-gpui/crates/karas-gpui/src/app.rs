@@ -14,8 +14,8 @@ use gpui::{
     prelude::*,
 };
 use karas_core::config::{
-    KarasConfig, VersionRow, inspect_config, load_config, load_version_history, save_config_struct,
-    save_config_text, settings_path,
+    KarasConfig, VersionRow, inspect_config, load_config_checked, load_version_history,
+    record_version, save_config_struct, save_config_text, settings_path,
 };
 use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, detect_lang, tr};
@@ -53,6 +53,7 @@ use crate::theme::KarasTheme;
 #[derive(Debug, Clone, Default)]
 pub struct LaunchOptions {
     pub screenshot_suite_dir: Option<PathBuf>,
+    pub settings_audit_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 
@@ -69,10 +70,11 @@ pub struct KarasApp {
     lang: Lang,
     cfg: KarasConfig,
     cfg_raw: String,
+    last_valid_cfg_raw: String,
     cfg_mtime: Option<SystemTime>,
+    external_cfg_error: Option<String>,
     theme: KarasTheme,
     version_history: Vec<VersionRow>,
-
     workspace: KarasWorkspaceFile,
     workspace_mtime: Option<SystemTime>,
     partition: BotPartition,
@@ -133,11 +135,19 @@ pub struct KarasApp {
 impl KarasApp {
     pub fn new(opts: LaunchOptions, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let lang = detect_lang();
-        let (cfg, cfg_raw, cfg_mtime) = load_config();
+        let (cfg_res, cfg_raw, cfg_mtime) = load_config_checked(lang);
+        let (cfg, external_cfg_error) = match cfg_res {
+            Ok(c) => (c, None),
+            Err(err) => (KarasConfig::default(), Some(err)),
+        };
+        let last_valid_cfg_raw = if external_cfg_error.is_none() {
+            cfg_raw.clone()
+        } else {
+            serde_json::to_string_pretty(&cfg).unwrap_or_else(|_| "{}\n".to_string())
+        };
         let theme = KarasTheme::resolve(&cfg, window.appearance());
         window.set_background_appearance(KarasTheme::window_background_appearance(&cfg));
         let version_history = load_version_history();
-
         let (workspace, workspace_mtime) = load_workspace();
         let herdr = HerdrClient::connect_default();
         let snapshot = herdr
@@ -239,7 +249,9 @@ impl KarasApp {
             lang,
             cfg,
             cfg_raw,
+            last_valid_cfg_raw,
             cfg_mtime,
+            external_cfg_error,
             theme,
             version_history,
             workspace,
@@ -296,11 +308,11 @@ impl KarasApp {
         app.ensure_active_models_loaded(cx);
         app.refresh_inspector();
 
-        // Background Task 1: Settings & Workspace hot-reload watcher (400ms).
+        // Background Task 1: Fast Settings & Workspace hot-reload watcher (120ms -> <200ms live apply).
         let watch_task = cx.spawn_in(window, async move |this, cx| {
             loop {
                 cx.background_executor()
-                    .timer(Duration::from_millis(400))
+                    .timer(Duration::from_millis(120))
                     .await;
                 let res = this.update_in(cx, |app, window, cx| {
                     app.check_hot_reload(window, cx);
@@ -313,7 +325,7 @@ impl KarasApp {
         app._bg_tasks.push(watch_task);
 
         // Background Task 2: Live herdr-core & transcript poller (900ms).
-        if opts.screenshot_suite_dir.is_none() {
+        if opts.screenshot_suite_dir.is_none() && opts.settings_audit_dir.is_none() {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor()
@@ -456,6 +468,135 @@ impl KarasApp {
                 });
                 wait_frame(450).await;
                 save_shot("06-paper-light.png", cx, &out_dir);
+
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
+        if let Some(out_dir) = opts.settings_audit_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+
+                let sp = settings_path();
+                if let Some(parent) = sp.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+
+                // Step 1: Write baseline Herdr dark config in ZH locale.
+                let baseline_jsonc = r#"{
+  // Karas baseline settings
+  "appearance": "dark",
+  "theme": "herdr",
+  "window": { "material": "frosted", "opacity": 0.94 },
+  "ui": { "fontSize": 14 },
+  "sidebar": { "width": 248 },
+  "terminal": { "fontSize": 13, "lineHeight": 1.4, "fontWeight": 400 },
+  "paneGap": 0,
+}"#;
+                let _ = std::fs::write(&sp, baseline_jsonc);
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.lang = Lang::Zh;
+                    app.cfg_mtime = None;
+                    app.check_hot_reload(window, cx);
+                });
+                wait_frame(240).await;
+
+                // Step 2: Simulate an AI agent externally modifying settings.jsonc -> Catppuccin Mocha + paneGap 8 + sidebar 276!
+                let ai_edit_jsonc = r#"{
+  // AI-edited hot-reload test
+  "appearance": "dark",
+  "theme": "catppuccin-mocha",
+  "window": { "material": "frosted", "opacity": 0.96 },
+  "ui": { "fontSize": 15 },
+  "sidebar": { "width": 276 },
+  "terminal": { "fontSize": 14, "lineHeight": 1.45, "fontWeight": 500 },
+  "paneGap": 8,
+}"#;
+                wait_frame(50).await;
+                let t_write = std::time::Instant::now();
+                let _ = std::fs::write(&sp, ai_edit_jsonc);
+                let mut hot_ms = 0.0f64;
+                for _ in 0..25 {
+                    wait_frame(30).await;
+                    let matched = this
+                        .read_with(cx, |app, _| {
+                            app.cfg.theme == "catppuccin-mocha" && app.cfg.pane_gap == 8
+                        })
+                        .unwrap_or(false);
+                    if matched {
+                        hot_ms = t_write.elapsed().as_secs_f64() * 1000.0;
+                        break;
+                    }
+                }
+                eprintln!(
+                    "[settings-audit] external hot-reload catppuccin-mocha + paneGap=8 applied in {hot_ms:.1}ms"
+                );
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("01-hot-reload-catppuccin-zh.png"));
+                }
+
+                // Step 3: Write malformed JSONC externally -> MUST preserve Catppuccin Mocha + show Error & 1-Click Rollback banner!
+                wait_frame(50).await;
+                let broken_jsonc =
+                    "{\n  \"theme\": \"not-a-real-theme\",\n  \"window\": { \"opacity\": 9.9 }\n}\n";
+                let _ = std::fs::write(&sp, broken_jsonc);
+                wait_frame(260).await;
+                let (kept_theme, has_err) = this
+                    .read_with(cx, |app, _| {
+                        (app.cfg.theme.clone(), app.external_cfg_error.is_some())
+                    })
+                    .unwrap_or_default();
+                eprintln!(
+                    "[settings-audit] malformed external JSONC -> kept_theme={kept_theme} error_banner={has_err}"
+                );
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("02-invalid-jsonc-rollback-banner.png"));
+                }
+
+                // Step 4: Trigger 1-click Rollback -> restores valid Catppuccin Mocha JSONC on disk & clears banner!
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.rollback_external_config_error(window, cx);
+                });
+                wait_frame(200).await;
+                let recovered = this
+                    .read_with(cx, |app, _| {
+                        app.external_cfg_error.is_none() && app.cfg.theme == "catppuccin-mocha"
+                    })
+                    .unwrap_or(false);
+                eprintln!("[settings-audit] 1-click rollback recovered={recovered}");
+
+                // Step 5: Capture Moss Dark with Minimalist ZH Settings Modal open!
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "moss".to_string();
+                    app.cfg.pane_gap = 8;
+                    app.active_modal = ActiveModal::Settings;
+                    app.settings_tab = SettingsTab::Visual;
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(300).await;
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("03-settings-minimal-moss-zh.png"));
+                }
 
                 cx.update(|_, cx| cx.quit()).ok();
             });
@@ -711,16 +852,41 @@ impl KarasApp {
             && let Ok(mt) = meta.modified()
             && self.cfg_mtime != Some(mt)
         {
-            let (cfg, raw, new_mt) = load_config();
-            self.cfg = cfg;
-            self.cfg_raw = raw.clone();
+            let (res, raw, new_mt) = load_config_checked(self.lang);
             self.cfg_mtime = new_mt;
-            self.version_history = load_version_history();
-            self.recompute_theme(window, cx);
-            if self.active_modal == ActiveModal::Settings && self.settings_tab == SettingsTab::Jsonc
-            {
-                self.jsonc_input
-                    .update(cx, |inp, cx| inp.set_text(raw, cx));
+            match res {
+                Ok(cfg) => {
+                    if !self.last_valid_cfg_raw.is_empty() && self.last_valid_cfg_raw != raw {
+                        record_version(&self.last_valid_cfg_raw);
+                    }
+                    self.cfg = cfg;
+                    self.cfg_raw = raw.clone();
+                    self.last_valid_cfg_raw = raw.clone();
+                    self.external_cfg_error = None;
+                    self.jsonc_error = None;
+                    self.version_history = load_version_history();
+                    self.recompute_theme(window, cx);
+                    if self.active_modal == ActiveModal::Settings
+                        && self.settings_tab == SettingsTab::Jsonc
+                    {
+                        self.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
+                    }
+                }
+                Err(err) => {
+                    // Keep last known good `self.cfg` intact so UI never flashes or resets!
+                    if !self.last_valid_cfg_raw.is_empty() {
+                        record_version(&self.last_valid_cfg_raw);
+                        self.version_history = load_version_history();
+                    }
+                    self.cfg_raw = raw.clone();
+                    self.external_cfg_error = Some(err.clone());
+                    self.jsonc_error = Some(err);
+                    if self.active_modal == ActiveModal::Settings
+                        && self.settings_tab == SettingsTab::Jsonc
+                    {
+                        self.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
+                    }
+                }
             }
             cx.notify();
         }
@@ -734,6 +900,32 @@ impl KarasApp {
             self.workspace = wf;
             self.workspace_mtime = new_mt;
             self.recompute_partition();
+            cx.notify();
+        }
+    }
+
+    fn rollback_external_config_error(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let candidate = if !self.last_valid_cfg_raw.is_empty() {
+            Some(self.last_valid_cfg_raw.clone())
+        } else {
+            self.version_history.first().map(|r| r.text.clone())
+        };
+        let Some(good_text) = candidate else {
+            return;
+        };
+        if let Ok(parsed) = inspect_config(&good_text, self.lang)
+            && let Ok(mt) = save_config_text(&good_text, None)
+        {
+            self.cfg = parsed;
+            self.cfg_raw = good_text.clone();
+            self.last_valid_cfg_raw = good_text.clone();
+            self.cfg_mtime = mt;
+            self.external_cfg_error = None;
+            self.jsonc_error = None;
+            self.version_history = load_version_history();
+            self.jsonc_input
+                .update(cx, |inp, cx| inp.set_text(good_text, cx));
+            self.recompute_theme(window, cx);
             cx.notify();
         }
     }
@@ -1928,37 +2120,166 @@ impl Render for KarasApp {
             })),
         };
 
-        div()
+        let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
+        let ext_err_banner = self.external_cfg_error.as_ref().map(|err| {
+            let (e_rb, acx_rb) = (e.clone(), acx.clone());
+            let (e_ed, acx_ed) = (e.clone(), acx.clone());
+            div()
+                .id("ext-cfg-error-banner")
+                .absolute()
+                .top(gpui::px(52.0))
+                .right(gpui::px(16.0))
+                .max_w(gpui::px(460.0))
+                .p(gpui::px(12.0))
+                .rounded(gpui::px(11.0))
+                .bg(th.popover)
+                .border_1()
+                .border_color(crate::theme::with_alpha(th.danger, 0.65))
+                .shadow_lg()
+                .flex()
+                .flex_col()
+                .gap(gpui::px(8.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(gpui::px(7.0))
+                        .child(crate::components::svg_icon(
+                            "icons/shield-alert.svg",
+                            14.5,
+                            th.danger,
+                        ))
+                        .child(
+                            div()
+                                .text_size(gpui::px(12.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(th.danger)
+                                .child(tr(
+                                    lang,
+                                    "settings.jsonc validation failed (previous config kept)",
+                                    "settings.jsonc 校验失败（已保留上次有效配置）",
+                                )),
+                        ),
+                )
+                .child(
+                    div()
+                        .px(gpui::px(8.0))
+                        .py(gpui::px(5.0))
+                        .rounded(gpui::px(6.0))
+                        .bg(crate::theme::with_alpha(th.danger, 0.10))
+                        .font_family("JetBrainsMono Nerd Font Mono")
+                        .text_size(gpui::px(11.0))
+                        .text_color(th.fg)
+                        .child(err.clone()),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(gpui::px(8.0))
+                        .child(
+                            div()
+                                .id("ext-cfg-edit-btn")
+                                .px(gpui::px(9.0))
+                                .py(gpui::px(4.5))
+                                .rounded(gpui::px(6.0))
+                                .bg(th.muted)
+                                .border_1()
+                                .border_color(th.border)
+                                .cursor(gpui::CursorStyle::PointingHand)
+                                .text_size(gpui::px(11.5))
+                                .text_color(th.fg)
+                                .hover(move |s| s.bg(th.hover))
+                                .on_click(move |_, _, _| {
+                                    defer_app(&acx_ed, &e_ed, |a, cx| {
+                                        a.active_modal = ActiveModal::Settings;
+                                        a.settings_tab = SettingsTab::Jsonc;
+                                        let raw = a.cfg_raw.clone();
+                                        a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+                                        cx.notify();
+                                    });
+                                })
+                                .child(tr(lang, "Edit JSONC", "编辑 JSONC")),
+                        )
+                        .child(
+                            div()
+                                .id("ext-cfg-rollback-btn")
+                                .px(gpui::px(10.0))
+                                .py(gpui::px(4.5))
+                                .rounded(gpui::px(6.0))
+                                .bg(th.primary)
+                                .cursor(gpui::CursorStyle::PointingHand)
+                                .text_size(gpui::px(11.5))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(th.primary_fg)
+                                .on_click(move |_, _, _| {
+                                    defer_win(&acx_rb, wh, &e_rb, |a, win, cx| {
+                                        a.rollback_external_config_error(win, cx);
+                                    });
+                                })
+                                .child(tr(lang, "↺ Rollback", "↺ 一键回滚")),
+                        ),
+                )
+        });
+
+        let mut root = div()
             .id("karas-root-window")
             .track_focus(&self.focus_handle)
             .size_full()
             .relative()
             .flex()
             .flex_row()
-            .bg(canvas_bg)
+            .bg(if pane_gap > 0.0 { th.bg } else { canvas_bg })
             .text_color(th.fg)
-            .on_key_down(cx.listener(Self::on_global_key_down))
-            .children(sidebar_el)
+            .on_key_down(cx.listener(Self::on_global_key_down));
+
+        if !self.cfg.ui.font.trim().is_empty() {
+            root = root.font_family(self.cfg.ui.font.clone());
+        }
+        if pane_gap > 0.0 {
+            root = root.p(gpui::px(pane_gap)).gap(gpui::px(pane_gap));
+        }
+
+        let main_pane = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(canvas_bg)
+            .when(pane_gap > 0.0, |d| {
+                d.rounded(gpui::px(10.0))
+                    .border_1()
+                    .border_color(th.divider)
+                    .overflow_hidden()
+            })
+            .child(header)
             .child(
                 div()
                     .flex_1()
-                    .min_w_0()
-                    .h_full()
+                    .min_h_0()
+                    .w_full()
                     .flex()
-                    .flex_col()
-                    .child(header)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .w_full()
-                            .flex()
-                            .flex_row()
-                            .child(main_surface)
-                            .children(inspector_el),
-                    ),
-            )
-            .children(modal_el)
+                    .flex_row()
+                    .gap(gpui::px(pane_gap))
+                    .child(main_surface)
+                    .children(inspector_el),
+            );
+
+        root.children(sidebar_el.map(|sb| {
+            if pane_gap > 0.0 {
+                sb.rounded(gpui::px(10.0))
+                    .border_1()
+                    .border_color(th.divider)
+                    .overflow_hidden()
+            } else {
+                sb
+            }
+        }))
+        .child(main_pane)
+        .children(ext_err_banner)
+        .children(modal_el)
     }
 }
 
