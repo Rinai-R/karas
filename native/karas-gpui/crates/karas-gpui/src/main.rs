@@ -49,6 +49,11 @@ fn parse_launch_options() -> LaunchOptions {
                     opts.rich_media_suite_dir = Some(PathBuf::from(dir));
                 }
             }
+            "--long-chat-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.long_chat_suite_dir = Some(PathBuf::from(dir));
+                }
+            }
             "--demo-rich" => {
                 opts.demo_rich = true;
             }

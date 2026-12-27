@@ -365,6 +365,9 @@ pub struct ChatBodyCallbacks {
     pub on_start_bot_home: Arc<dyn Fn(String) + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
+    pub on_load_earlier: Arc<dyn Fn() + 'static>,
+    pub on_jump_to_latest: Arc<dyn Fn() + 'static>,
+    pub on_feed_scroll: Arc<dyn Fn() + 'static>,
 }
 
 pub struct ChatBodyProps<'a> {
@@ -376,6 +379,9 @@ pub struct ChatBodyProps<'a> {
     pub bot: Option<&'a KarasBot>,
     pub transcript: &'a TranscriptSnapshot,
     pub launch: &'a AgentLaunch,
+    pub chat_scroll_handle: gpui::ScrollHandle,
+    pub chat_pinned_bottom: bool,
+    pub visible_limit: usize,
     pub expanded_groups: &'a HashSet<String>,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
@@ -558,10 +564,50 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     let pane = p.pane.unwrap();
     let is_working = pane.status == "working" || pane.status == "running";
+    // Windowed tail slice for instant 60-120fps layout even on multi-thousand-message sessions.
+    let total_mem = p.transcript.items.len();
+    let window_cap = p.visible_limit.max(20);
+    let slice_start = total_mem.saturating_sub(window_cap);
+    let older_in_mem = slice_start;
+    let older_on_disk = p.transcript.total_items.saturating_sub(total_mem);
+    let older_count = older_in_mem + older_on_disk;
 
-    // Build message stream elements.
-    let blocks = group_chat_items(&p.transcript.items);
+    let blocks = group_chat_items(&p.transcript.items[slice_start..]);
+    let has_blocks = !blocks.is_empty();
     let mut feed_els: Vec<AnyElement> = Vec::new();
+    if older_count > 0 {
+        let on_earlier = p.cb.on_load_earlier.clone();
+        let label = if lang == Lang::Zh {
+            format!("↑ 加载更早消息（还有 {older_count} 条）")
+        } else {
+            format!("↑ Load earlier messages ({older_count} older)")
+        };
+        feed_els.push(
+            div()
+                .w_full()
+                .pb(px(4.0))
+                .flex()
+                .justify_center()
+                .child(
+                    div()
+                        .id("chat-load-earlier-btn")
+                        .px(px(12.0))
+                        .py(px(5.0))
+                        .rounded(px(99.0))
+                        .bg(th.muted)
+                        .border_1()
+                        .border_color(th.border)
+                        .cursor(CursorStyle::PointingHand)
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(th.fg_secondary)
+                        .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                        .on_click(move |_, _, _| on_earlier())
+                        .child(label),
+                )
+                .into_any_element(),
+        );
+    }
 
     if blocks.is_empty() {
         let on_term = p.cb.on_open_terminal.clone();
@@ -1241,6 +1287,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 ),
         );
 
+    let on_feed_scroll = p.cb.on_feed_scroll.clone();
+    let on_jump = p.cb.on_jump_to_latest.clone();
+    let show_jump_pill = !p.chat_pinned_bottom && has_blocks;
     div()
         .flex_1()
         .min_w_0()
@@ -1250,23 +1299,60 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .flex_col()
         .child(
             div()
-                .id("chat-feed-scroll")
                 .flex_1()
                 .min_w_0()
                 .min_h_0()
-                .overflow_y_scroll()
-                .px(px(20.0))
-                .py(px(16.0))
+                .relative()
+                .flex()
+                .flex_col()
                 .child(
                     div()
-                        .w_full()
-                        .max_w(px(820.0))
-                        .mx_auto()
-                        .flex()
-                        .flex_col()
-                        .gap(px(14.0))
-                        .children(feed_els),
-                ),
+                        .id("chat-feed-scroll")
+                        .track_scroll(&p.chat_scroll_handle)
+                        .on_scroll(move |_, _, _| on_feed_scroll())
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .px(px(20.0))
+                        .py(px(16.0))
+                        .child(
+                            div()
+                                .w_full()
+                                .max_w(px(820.0))
+                                .mx_auto()
+                                .flex()
+                                .flex_col()
+                                .gap(px(14.0))
+                                .children(feed_els),
+                        ),
+                )
+                .when(show_jump_pill, |d| {
+                    d.child(
+                        div()
+                            .id("chat-jump-latest-btn")
+                            .absolute()
+                            .bottom(px(12.0))
+                            .right(px(24.0))
+                            .px(px(12.0))
+                            .py(px(6.0))
+                            .rounded(px(99.0))
+                            .bg(th.popover)
+                            .border_1()
+                            .border_color(with_alpha(th.primary, 0.55))
+                            .shadow_md()
+                            .cursor(CursorStyle::PointingHand)
+                            .flex()
+                            .items_center()
+                            .gap(px(5.0))
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(th.fg)
+                            .hover(move |s| s.bg(th.hover))
+                            .on_click(move |_, _, _| on_jump())
+                            .child(tr(lang, "↓ Jump to latest", "↓ 跳至最新消息")),
+                    )
+                }),
         )
         .child(composer)
 }

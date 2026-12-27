@@ -57,6 +57,7 @@ pub struct LaunchOptions {
     pub terminal_stress_dir: Option<PathBuf>,
     pub settings_audit_dir: Option<PathBuf>,
     pub rich_media_suite_dir: Option<PathBuf>,
+    pub long_chat_suite_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,9 +90,11 @@ pub struct KarasApp {
 
     transcript: TranscriptSnapshot,
     transcript_key: (Option<PathBuf>, u64),
+    chat_scroll_handle: gpui::ScrollHandle,
+    chat_pinned_bottom: bool,
+    chat_visible_limit: usize,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
-
     sidebar_open: bool,
     search_open: bool,
     bots_collapsed: bool,
@@ -266,6 +269,9 @@ impl KarasApp {
             surface: ActiveSurface::Chat,
             transcript: TranscriptSnapshot::default(),
             transcript_key: (None, 0),
+            chat_scroll_handle: gpui::ScrollHandle::new(),
+            chat_pinned_bottom: true,
+            chat_visible_limit: 80,
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             sidebar_open: true,
@@ -768,6 +774,69 @@ flowchart LR
         self.transcript.total_items = 1;
     }
 
+    fn seed_long_session_stress(&mut self, total_items: usize) {
+        self.seed_rich_demo_state();
+        let mut items = Vec::with_capacity(total_items + 1);
+        for i in 1..=total_items {
+            if i % 4 == 1 {
+                items.push(ChatItem {
+                    id: format!("stress-{i}"),
+                    time: "14:00".to_string(),
+                    kind: ChatItemKind::User {
+                        text: format!("[Turn #{i}] Audit rendering performance and viewport stability on long multi-agent transcripts."),
+                        images: vec![],
+                    },
+                });
+            } else if i % 4 == 2 {
+                items.push(ChatItem {
+                    id: format!("stress-{i}"),
+                    time: "14:00".to_string(),
+                    kind: ChatItemKind::Tool(ToolCall {
+                        id: format!("tc-{i}"),
+                        name: "Edit".to_string(),
+                        summary: format!("crates/karas-gpui/src/chat_view.rs (step {i})"),
+                        input: serde_json::json!({}),
+                        result: Some(format!("Applied hunk #{i} cleanly.")),
+                        is_error: false,
+                        done: true,
+                        diff_added: 12,
+                        diff_removed: 3,
+                    }),
+                });
+            } else if i % 4 == 3 {
+                items.push(ChatItem {
+                    id: format!("stress-{i}"),
+                    time: "14:00".to_string(),
+                    kind: ChatItemKind::Assistant {
+                        text: format!(
+                            "### Checkpoint #{i}\n\nVerified **GPUI Metal** layout pass for batch `{i}`:\n\n```rust\npub fn frame_step_{i}(scroll_y: f32, max_y: f32) -> bool {{\n    let pinned = scroll_y <= -max_y + 24.0;\n    pinned && {i} > 0\n}}\n```\n"
+                        ),
+                    },
+                });
+            } else {
+                items.push(ChatItem {
+                    id: format!("stress-{i}"),
+                    time: "14:00".to_string(),
+                    kind: ChatItemKind::Notice {
+                        text: format!("Checkpoint #{i} persisted"),
+                    },
+                });
+            }
+        }
+        items.push(ChatItem {
+            id: "stress-latest-tail".to_string(),
+            time: "14:59".to_string(),
+            kind: ChatItemKind::Assistant {
+                text: "## ✅ LATEST MESSAGE (#1201) — Bottom-Anchored Tail\n\nIf the chat viewport is properly bottom-anchored, **you are reading message #1201 immediately on open** — never stranded back at Turn #1!\n\n```rust\nassert!(viewport.is_pinned_to_bottom());\n```".to_string(),
+            },
+        });
+        let total = items.len();
+        self.transcript.items = items;
+        self.transcript.total_items = total;
+        self.chat_visible_limit = 80;
+        self.scroll_chat_to_bottom();
+    }
+
     fn seed_rich_demo_state(&mut self) {
         let cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().to_string())
@@ -1120,6 +1189,24 @@ flowchart LR
         }
     }
 
+    fn is_scroll_near_bottom(&self) -> bool {
+        let max_y = f32::from(self.chat_scroll_handle.max_offset().y);
+        if max_y <= 1.0 {
+            return true;
+        }
+        let cur_y = f32::from(self.chat_scroll_handle.offset().y);
+        cur_y <= -max_y + 48.0
+    }
+
+    fn sync_chat_pin_from_scroll(&mut self) {
+        self.chat_pinned_bottom = self.is_scroll_near_bottom();
+    }
+
+    fn scroll_chat_to_bottom(&mut self) {
+        self.chat_pinned_bottom = true;
+        self.chat_scroll_handle.scroll_to_bottom();
+    }
+
     fn reload_active_transcript(&mut self) {
         let Some(pane) = self.active_pane().cloned() else {
             self.transcript = TranscriptSnapshot::default();
@@ -1144,9 +1231,15 @@ flowchart LR
         if self.transcript_key == (Some(path.clone()), len) {
             return;
         }
-        if let Ok(snap) = parse_transcript_file(&path, &pane.cwd, 400) {
+        let prev_count = self.transcript.total_items;
+        let limit = self.chat_visible_limit.max(400);
+        if let Ok(snap) = parse_transcript_file(&path, &pane.cwd, limit) {
+            let grew = snap.total_items > prev_count || self.transcript_key.0.as_ref() != Some(&path);
             self.transcript = snap;
             self.transcript_key = (Some(path), len);
+            if grew && self.chat_pinned_bottom {
+                self.chat_scroll_handle.scroll_to_bottom();
+            }
         }
     }
 
@@ -1195,10 +1288,13 @@ flowchart LR
         self.active_bot_id = None;
         self.model_menu_open = false;
         self.effort_menu_open = false;
+        self.chat_visible_limit = 80;
+        self.chat_pinned_bottom = true;
         self.transcript_key = (None, 0);
         if !self.demo_rich {
             self.reload_active_transcript();
         }
+        self.scroll_chat_to_bottom();
         self.ensure_active_models_loaded(cx);
         if self.surface == ActiveSurface::Terminal {
             let addr = self.active_pane().map(|p| p.address.clone());
@@ -1216,12 +1312,15 @@ flowchart LR
         self.active_bot_id = Some(bot_id.clone());
         self.model_menu_open = false;
         self.effort_menu_open = false;
+        self.chat_visible_limit = 80;
+        self.chat_pinned_bottom = true;
         if let Some(home_pid) = self.partition.home_pane_by_bot.get(&bot_id).cloned() {
             self.active_pane_id = Some(home_pid);
             self.transcript_key = (None, 0);
             if !self.demo_rich {
                 self.reload_active_transcript();
             }
+            self.scroll_chat_to_bottom();
             if self.surface == ActiveSurface::Terminal {
                 let addr = self.active_pane().map(|p| p.address.clone());
                 self.terminal_view
@@ -1269,6 +1368,7 @@ flowchart LR
 
         self.attachments.clear();
         self.composer_input.update(cx, |inp, cx| inp.clear(cx));
+        self.scroll_chat_to_bottom();
 
         if let Some(client) = client {
             cx.spawn(async move |this, cx| {
@@ -1903,6 +2003,26 @@ impl Render for KarasApp {
                             });
                         })
                     },
+                    on_load_earlier: cb_app(|a, cx| {
+                        a.chat_visible_limit = a.chat_visible_limit.saturating_add(120);
+                        a.chat_pinned_bottom = false;
+                        if a.transcript.total_items > a.transcript.items.len() {
+                            a.transcript_key = (None, 0);
+                            a.reload_active_transcript();
+                        }
+                        cx.notify();
+                    }),
+                    on_jump_to_latest: cb_app(|a, cx| {
+                        a.scroll_chat_to_bottom();
+                        cx.notify();
+                    }),
+                    on_feed_scroll: cb_app(|a, cx| {
+                        let was_pinned = a.chat_pinned_bottom;
+                        a.sync_chat_pin_from_scroll();
+                        if a.chat_pinned_bottom != was_pinned {
+                            cx.notify();
+                        }
+                    }),
                 };
 
                 render_chat_body(ChatBodyProps {
@@ -1914,6 +2034,9 @@ impl Render for KarasApp {
                     bot: active_bot.as_ref(),
                     transcript: &self.transcript,
                     launch: &launch,
+                    chat_scroll_handle: self.chat_scroll_handle.clone(),
+                    chat_pinned_bottom: self.chat_pinned_bottom,
+                    visible_limit: self.chat_visible_limit,
                     expanded_groups: &self.expanded_groups,
                     openui_form_state: &self.openui_form_state,
                     submitted_openui: &self.submitted_openui,
