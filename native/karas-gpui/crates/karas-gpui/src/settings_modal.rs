@@ -65,15 +65,15 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> gpui::Stateful<Div> {
     let tab_pill = |id: &'static str, label: &'static str, active: bool| {
         div()
             .id(id)
-            .px(px(12.0))
-            .py(px(5.0))
+            .px(px(10.0))
+            .py(px(4.5))
             .rounded(px(7.0))
             .cursor(CursorStyle::PointingHand)
             .text_size(px(12.0))
             .font_weight(if active {
-                FontWeight::SEMIBOLD
-            } else {
                 FontWeight::MEDIUM
+            } else {
+                FontWeight::NORMAL
             })
             .bg(if active {
                 th.selected
@@ -120,15 +120,15 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> gpui::Stateful<Div> {
                         .items_center()
                         .justify_between()
                         .border_b_1()
-                        .border_color(th.divider)
+                        .border_color(with_alpha(th.divider, 0.55))
                         .child(
                             div()
                                 .flex()
                                 .items_center()
-                                .gap(px(10.0))
+                                .gap(px(12.0))
                                 .child(
                                     div()
-                                        .text_size(px(14.0))
+                                        .text_size(px(13.5))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(th.fg)
                                         .child(tr(lang, "Settings", "设置")),
@@ -137,10 +137,7 @@ pub fn render_settings_modal(p: SettingsModalProps<'_>) -> gpui::Stateful<Div> {
                                     div()
                                         .flex()
                                         .items_center()
-                                        .gap(px(4.0))
-                                        .p(px(3.0))
-                                        .rounded(px(9.0))
-                                        .bg(th.muted)
+                                        .gap(px(3.0))
                                         .child(
                                             tab_pill(
                                                 "set-tab-visual",
@@ -842,15 +839,15 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> gpui::Stateful<Div> {
                         .child(
                             div()
                                 .id("bot-close-x")
-                                .size(px(26.0))
-                                .rounded(px(6.0))
+                                .size(px(28.0))
+                                .rounded(px(7.0))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor(CursorStyle::PointingHand)
                                 .hover(move |s| s.bg(th.hover))
                                 .on_click(move |_, _, _| on_close_x())
-                                .child(svg_icon("icons/x.svg", 14.0, th.muted_fg)),
+                                .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
                         ),
                 )
                 .child(
@@ -1100,15 +1097,15 @@ pub fn render_new_chat_modal(p: NewChatModalProps<'_>) -> gpui::Stateful<Div> {
                         .child(
                             div()
                                 .id("new-chat-x")
-                                .size(px(26.0))
-                                .rounded(px(6.0))
+                                .size(px(28.0))
+                                .rounded(px(7.0))
                                 .flex()
                                 .items_center()
                                 .justify_center()
                                 .cursor(CursorStyle::PointingHand)
                                 .hover(move |s| s.bg(th.hover))
                                 .on_click(move |_, _, _| on_close_x())
-                                .child(svg_icon("icons/x.svg", 14.0, th.muted_fg)),
+                                .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
                         ),
                 )
                 .child(

@@ -63,17 +63,26 @@ pub fn load_inspector_snapshot(cwd: &str, selected_path: Option<&str>, tab: Insp
         return snap;
     }
     snap.branch = karas_core::transcript::git_branch_of(root);
+    // Resolve git repository root because `git status --porcelain` emits repo-root-relative paths.
+    let git_root = Command::new("git")
+        .args(["-C", cwd, "rev-parse", "--show-toplevel"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| cwd.to_string());
 
-    // 1. Collect git status + numstat.
+    // 1. Collect git status + numstat from the git toplevel so relative paths match consistently.
     if let Ok(out) = Command::new("git")
-        .args(["-C", cwd, "status", "--porcelain=v1", "-uall"])
+        .args(["-C", &git_root, "status", "--porcelain=v1", "-uall"])
         .output()
         && out.status.success()
     {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let mut stats_map = std::collections::HashMap::<String, (usize, usize)>::new();
         if let Ok(ns) = Command::new("git")
-            .args(["-C", cwd, "diff", "--numstat"])
+            .args(["-C", &git_root, "diff", "HEAD", "--numstat"])
             .output()
             && ns.status.success()
         {
@@ -143,10 +152,17 @@ pub fn load_inspector_snapshot(cwd: &str, selected_path: Option<&str>, tab: Insp
         snap.selected_path = Some(rel.clone());
         if tab == InspectorTab::Changes {
             let diff_out = Command::new("git")
-                .args(["-C", cwd, "diff", "--no-color", "--", &rel])
+                .args(["-C", &git_root, "diff", "HEAD", "--no-color", "--", &rel])
                 .output()
                 .ok()
                 .filter(|o| o.status.success() && !o.stdout.is_empty())
+                .or_else(|| {
+                    Command::new("git")
+                        .args(["-C", &git_root, "diff", "--no-color", "--", &rel])
+                        .output()
+                        .ok()
+                        .filter(|o| o.status.success() && !o.stdout.is_empty())
+                })
                 .map(|o| String::from_utf8_lossy(&o.stdout).to_string());
             if let Some(diff) = diff_out {
                 snap.preview_is_diff = true;
@@ -154,7 +170,11 @@ pub fn load_inspector_snapshot(cwd: &str, selected_path: Option<&str>, tab: Insp
                 return snap;
             }
         }
-        let full = root.join(&rel);
+        let full = if tab == InspectorTab::Changes {
+            Path::new(&git_root).join(&rel)
+        } else {
+            root.join(&rel)
+        };
         if full.is_file()
             && let Ok(raw) = std::fs::read(&full)
         {
@@ -193,10 +213,10 @@ where
             .id(id)
             .px(px(10.0))
             .py(px(4.0))
-            .rounded(px(6.0))
+            .rounded(px(7.0))
             .cursor(CursorStyle::PointingHand)
             .text_size(px(12.0))
-            .font_weight(if active { FontWeight::SEMIBOLD } else { FontWeight::MEDIUM })
+            .font_weight(if active { FontWeight::MEDIUM } else { FontWeight::NORMAL })
             .bg(if active { th.selected } else { gpui::hsla(0.0, 0.0, 0.0, 0.0) })
             .text_color(if active { th.fg } else { th.muted_fg })
             .hover(move |s| s.bg(th.hover).text_color(th.fg))
@@ -210,12 +230,12 @@ where
         .items_center()
         .justify_between()
         .border_b_1()
-        .border_color(th.divider)
+        .border_color(with_alpha(th.divider, 0.55))
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(4.0))
+                .gap(px(3.0))
                 .child(
                     tab_btn(
                         "insp-tab-changes",
@@ -237,32 +257,32 @@ where
             div()
                 .flex()
                 .items_center()
-                .gap(px(4.0))
+                .gap(px(2.0))
                 .child(
                     div()
                         .id("insp-refresh")
-                        .size(px(26.0))
-                        .rounded(px(6.0))
+                        .size(px(28.0))
+                        .rounded(px(7.0))
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor(CursorStyle::PointingHand)
                         .hover(move |s| s.bg(th.hover))
                         .on_click(move |_, _, _| on_refresh())
-                        .child(svg_icon("icons/refresh-cw.svg", 13.0, th.muted_fg)),
+                        .child(svg_icon("icons/refresh-cw.svg", 14.0, th.muted_fg)),
                 )
                 .child(
                     div()
                         .id("insp-close")
-                        .size(px(26.0))
-                        .rounded(px(6.0))
+                        .size(px(28.0))
+                        .rounded(px(7.0))
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor(CursorStyle::PointingHand)
                         .hover(move |s| s.bg(th.hover))
                         .on_click(move |_, _, _| on_close())
-                        .child(svg_icon("icons/x.svg", 14.0, th.muted_fg)),
+                        .child(svg_icon("icons/x.svg", 14.5, th.muted_fg)),
                 ),
         );
 
@@ -459,7 +479,7 @@ where
         .overflow_hidden()
         .bg(panel_bg)
         .border_l_1()
-        .border_color(th.divider)
+        .border_color(with_alpha(th.divider, 0.55))
         .child(header)
         .child(
             div()
@@ -468,7 +488,7 @@ where
                 .py(px(6.0))
                 .overflow_y_scroll()
                 .border_b_1()
-                .border_color(th.divider)
+                .border_color(with_alpha(th.divider, 0.55))
                 .children(list_items),
         )
         .child(

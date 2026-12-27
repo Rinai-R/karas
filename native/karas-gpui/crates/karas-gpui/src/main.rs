@@ -64,6 +64,11 @@ fn parse_launch_options() -> LaunchOptions {
                     opts.sidebar_inbox_dir = Some(PathBuf::from(dir));
                 }
             }
+            "--flagship-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.flagship_suite_dir = Some(PathBuf::from(dir));
+                }
+            }
             "--demo-rich" => {
                 opts.demo_rich = true;
             }

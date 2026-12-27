@@ -1218,21 +1218,33 @@ impl gpui::Element for GhosttyCanvasElement {
         let mut base_style = window.text_style();
         base_style.font_family = font_family.clone();
         base_style.font_weight = FontWeight(font_weight);
-        let base_font = base_style.font();
-        let measure_run = TextRun {
-            len: 1,
-            font: base_font.clone(),
-            color: theme.fg,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
+        let mut base_font = base_style.font();
+        let measure_char = |ch: &'static str, font: &gpui::Font, window: &mut Window| -> f32 {
+            let run = TextRun {
+                len: ch.len(),
+                font: font.clone(),
+                color: theme.fg,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            f32::from(
+                window
+                    .text_system()
+                    .shape_line(ch.into(), px(font_size), &[run], None)
+                    .width,
+            )
         };
-        let shaped_m = window
-            .text_system()
-            .shape_line("M".into(), px(font_size), &[measure_run], None);
-        let cell_w = f32::from(shaped_m.width).max(font_size * 0.56);
+        let mut m_w = measure_char("M", &base_font, window);
+        let i_w = measure_char("i", &base_font, window);
+        // Never allow missing custom font names to silently fall back to proportional SF Pro.
+        if (m_w - i_w).abs() > 0.5 && font_family.as_ref() != BUNDLED_MONO_FONT {
+            base_style.font_family = BUNDLED_MONO_FONT.into();
+            base_font = base_style.font();
+            m_w = measure_char("M", &base_font, window);
+        }
+        let cell_w = m_w.max(font_size * 0.56);
         let cell_h = (font_size * line_h_mult).round().max(12.0);
-
         let inner_w = (f32::from(bounds.size.width) - PAD_X * 2.0).max(160.0);
         let inner_h = (f32::from(bounds.size.height) - PAD_Y * 2.0).max(80.0);
         let fit_cols = ((inner_w / cell_w).floor() as u16).clamp(20, 400);
@@ -1935,12 +1947,27 @@ fn selection_contains(
     }
 }
 
+const BUNDLED_MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
+
 fn resolve_terminal_font(raw: &str) -> SharedString {
-    let trimmed = raw.trim();
-    if trimmed.is_empty() {
-        "JetBrainsMono Nerd Font Mono".into()
+    let first = raw
+        .split(',')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .trim_matches(|c| c == '"' || c == '\'');
+    let lower = first.to_ascii_lowercase();
+    if lower.is_empty()
+        || lower == "jetbrains mono"
+        || lower == "jetbrainsmono"
+        || lower == "jetbrains mono nerd font"
+        || lower == "jetbrainsmono nerd font"
+        || lower == "monospace"
+        || lower == "ui-monospace"
+    {
+        BUNDLED_MONO_FONT.into()
     } else {
-        SharedString::from(trimmed.to_string())
+        SharedString::from(first.to_string())
     }
 }
 
@@ -1949,6 +1976,18 @@ mod tests {
     use super::*;
     use gpui::{Keystroke, Modifiers, WindowAppearance};
     use karas_core::config::{KarasConfig, THEME_PRESETS};
+
+    #[test]
+    fn resolve_terminal_font_maps_jetbrains_and_css_stacks_to_bundled_mono() {
+        assert_eq!(resolve_terminal_font("").as_ref(), BUNDLED_MONO_FONT);
+        assert_eq!(resolve_terminal_font("JetBrains Mono").as_ref(), BUNDLED_MONO_FONT);
+        assert_eq!(
+            resolve_terminal_font("\"JetBrains Mono\", Menlo, monospace").as_ref(),
+            BUNDLED_MONO_FONT
+        );
+        assert_eq!(resolve_terminal_font("monospace").as_ref(), BUNDLED_MONO_FONT);
+        assert_eq!(resolve_terminal_font("Menlo").as_ref(), "Menlo");
+    }
 
     #[test]
     fn wcag_contrast_guards_light_and_dark_traps() {

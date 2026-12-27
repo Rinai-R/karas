@@ -63,6 +63,7 @@ pub struct LaunchOptions {
     pub long_chat_suite_dir: Option<PathBuf>,
     pub prompt_suite_dir: Option<PathBuf>,
     pub sidebar_inbox_dir: Option<PathBuf>,
+    pub flagship_suite_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -345,6 +346,7 @@ impl KarasApp {
             && opts.settings_audit_dir.is_none()
             && opts.prompt_suite_dir.is_none()
             && opts.sidebar_inbox_dir.is_none()
+            && opts.flagship_suite_dir.is_none()
         {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
@@ -754,6 +756,240 @@ impl KarasApp {
                 }) {
                     let _ = img.save(out_dir.join("rich-media-lightbox.png"));
                 }
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
+        if let Some(out_dir) = opts.flagship_suite_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+                let snap_frame = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
+                    #[cfg(feature = "screenshot-capture")]
+                    if let Ok(Ok(img)) = cx.update(|window, cx| {
+                        window.refresh();
+                        let _ = window.draw(cx);
+                        window.render_to_image()
+                    }) {
+                        let _ = img.save(dir.join(name));
+                        eprintln!("[flagship-suite] captured {name} ({}x{})", img.width(), img.height());
+                    }
+                    #[cfg(not(feature = "screenshot-capture"))]
+                    let _ = (name, cx, dir);
+                };
+
+                // 1. Dark Mode: Alma Bots+Chats sidebar + unified header + Rich Media (LaTeX + Mermaid + Diff)
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.cfg.pane_gap = 0;
+                    app.recompute_theme(window, cx);
+                    app.seed_rich_media_stress();
+                    let now_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(1766800500000);
+                    let cwd = std::env::current_dir()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|_| "/Users/rinai/project".to_string());
+                    app.snapshot = HerdrSnapshot {
+                        online: true,
+                        host_name: "This computer".to_string(),
+                        workspaces: vec![
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-karas".to_string(),
+                                label: "karas".to_string(),
+                                folder: format!("{cwd}/karas"),
+                            },
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-herdr".to_string(),
+                                label: "herdr".to_string(),
+                                folder: format!("{cwd}/herdr"),
+                            },
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-web".to_string(),
+                                label: "website".to_string(),
+                                folder: format!("{cwd}/website"),
+                            },
+                        ],
+                        panes: vec![
+                            HerdrPane {
+                                id: "t9".to_string(),
+                                address: "t9".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "claude".to_string(),
+                                title: "Relay backoff".to_string(),
+                                status: "blocked".to_string(),
+                                blocked_kind: "approval".to_string(),
+                                last_active_ms: now_ms - 30_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t12".to_string(),
+                                address: "t12".to_string(),
+                                workspace_id: "ws-web".to_string(),
+                                workspace_label: "website".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "codex".to_string(),
+                                title: "Hero images".to_string(),
+                                status: "waiting".to_string(),
+                                blocked_kind: "question".to_string(),
+                                last_active_ms: now_ms - 90_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t6".to_string(),
+                                address: "t6".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "Refactor GPUI Metal Pipeline".to_string(),
+                                status: "working".to_string(),
+                                last_active_ms: now_ms - 120_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t201".to_string(),
+                                address: "t201".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "claude".to_string(),
+                                title: "Hosts list refactor".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 4_200_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t202".to_string(),
+                                address: "t202".to_string(),
+                                workspace_id: "ws-herdr".to_string(),
+                                workspace_label: "herdr".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "0.6 release notes".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 7_200_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t203".to_string(),
+                                address: "t203".to_string(),
+                                workspace_id: "ws-web".to_string(),
+                                workspace_label: "website".to_string(),
+                                cwd,
+                                agent: "codex".to_string(),
+                                title: "Flaky deploy check".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 100_000_000,
+                                ..Default::default()
+                            },
+                        ],
+                        installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                    };
+                    app.recompute_partition();
+                    app.active_pane_id = Some("t9".to_string());
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                snap_frame("01-chat-rich-dark.png", cx, &out_dir);
+
+                // 2. Light mode unified view
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "light".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(400).await;
+                snap_frame("02-chat-rich-light.png", cx, &out_dir);
+
+                // 3. Interactive OMP Approval Panel above Composer (Dark)
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    let screen = "\
+╭─ Allow tool: bash ─────────────────────────────────────────╮
+│ Command: cargo test --workspace && git push origin         │
+│ ❯ Approve                                                  │
+│   Approve bash for this session                            │
+│   Deny                                                     │
+├────────────────────────────────────────────────────────────┤
+│ ↑/↓ choose · ⏎ select · ⌃⏎/⌃Q approve · ⎋ deny · ⌃O details│
+╰────────────────────────────────────────────────────────────╯";
+                    app.pending_prompt = parse_screen_prompt(screen, "approval");
+                    cx.notify();
+                });
+                wait_frame(350).await;
+                snap_frame("03-approval-prompt-dark.png", cx, &out_dir);
+
+                // 4. Ghostty-VT Terminal + ANSI-16 + SGR Underlines + Kitty Graphics PNG
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.pending_prompt = None;
+                    app.surface = ActiveSurface::Terminal;
+                    let stream = build_terminal_fidelity_stress_stream();
+                    app.terminal_view.update(cx, |tv, cx| tv.feed_vt_bytes(&stream, cx));
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                snap_frame("04-terminal-ghostty-dark.png", cx, &out_dir);
+
+                // 5. Files & Git Changes Inspector open alongside Chat
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.surface = ActiveSurface::Chat;
+                    app.inspector_open = true;
+                    app.refresh_inspector();
+                    cx.notify();
+                });
+                wait_frame(350).await;
+                snap_frame("05-files-inspector-dark.png", cx, &out_dir);
+
+                // 6. Settings Modal (unified Alma chrome)
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.inspector_open = false;
+                    app.active_modal = ActiveModal::Settings;
+                    app.settings_tab = SettingsTab::Visual;
+                    cx.notify();
+                });
+                wait_frame(300).await;
+                snap_frame("06-settings-modal-dark.png", cx, &out_dir);
+
+                // 7. Fullscreen Image/Mermaid Lightbox Viewer
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.active_modal = ActiveModal::None;
+                    let flow = "flowchart LR\n    A[herdr-core Socket] -->|JSON-RPC + Frames| B(libghostty-vt 1.0.1)\n    B -->|RenderState| C{GPUI Metal 120fps}\n    C -->|Inline PNG| D[Kitty Graphics]\n    C -->|SVG/Mermaid| E[resvg Vector Atlas]";
+                    if let Some(svg) = mermaid_to_svg(flow, app.theme)
+                        && let Some(cached) = rasterize_svg_cached(&svg, app.theme, &cx.svg_renderer())
+                    {
+                        app.lightbox_item = Some(LightboxItem {
+                            title: "mermaid · Karas Native Metal Pipeline".to_string(),
+                            render: cached.render,
+                            width: cached.width,
+                            height: cached.height,
+                            source_path: None,
+                        });
+                        app.lightbox_zoom = 1.25;
+                    }
+                    cx.notify();
+                });
+                wait_frame(350).await;
+                snap_frame("07-lightbox-mermaid-dark.png", cx, &out_dir);
+
+                // 8. 1,201-message sticky-bottom long chat + collapsed sidebar (macOS traffic-light clearance)
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.lightbox_item = None;
+                    app.sidebar_open = false;
+                    app.seed_long_session_stress(1200);
+                    cx.notify();
+                });
+                wait_frame(400).await;
+                snap_frame("08-long-chat-collapsed.png", cx, &out_dir);
 
                 cx.update(|_, cx| cx.quit()).ok();
             });

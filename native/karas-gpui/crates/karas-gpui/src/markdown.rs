@@ -43,6 +43,7 @@ static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(ThemeSet::load_defaults);
 enum ParsedSegment {
     Blocks(Vec<Block>),
     OpenUi { block_line: usize, code: String },
+    DisplayMath(String),
 }
 
 #[derive(Clone)]
@@ -79,6 +80,9 @@ fn get_or_parse_doc(text: &str, cwd: &str, th: KarasTheme) -> Arc<CachedMarkdown
             }
             Segment::OpenUi { block_line, code } => {
                 segments.push(ParsedSegment::OpenUi { block_line, code });
+            }
+            Segment::DisplayMath(latex) => {
+                segments.push(ParsedSegment::DisplayMath(latex));
             }
         }
     }
@@ -132,11 +136,11 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
                     &mut id_counter,
                 ));
             }
-            Segment::DisplayMath(latex) => {
+            ParsedSegment::DisplayMath(latex) => {
                 let id_key = format!("{}-m-{}", mctx.message_id, id_counter);
                 id_counter += 1;
                 children.push(render_display_math_card(
-                    &latex,
+                    latex,
                     mctx.theme,
                     mctx.font_size,
                     id_key,
