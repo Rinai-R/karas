@@ -1,0 +1,11 @@
+pub mod config;
+pub mod herdr;
+pub mod i18n;
+pub mod models;
+pub mod openui;
+pub mod transcript;
+pub mod workspace;
+
+pub fn version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}

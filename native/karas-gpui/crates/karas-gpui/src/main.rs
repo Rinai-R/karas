@@ -1,0 +1,75 @@
+mod app;
+mod assets;
+mod chat_view;
+mod components;
+mod files_panel;
+mod image_cache;
+mod macos_chrome;
+mod markdown;
+mod openui_view;
+mod settings_modal;
+mod sidebar;
+mod terminal_view;
+mod theme;
+
+use std::path::PathBuf;
+
+use gpui::{
+    AppContext, Bounds, Point, SharedString, TaskExt, TitlebarOptions, WindowBounds,
+    WindowOptions, px, size,
+};
+use gpui_platform::application;
+
+use crate::app::{KarasApp, LaunchOptions};
+use crate::assets::{KarasAssets, bundled_fonts};
+use crate::components::register_input_keybindings;
+use crate::macos_chrome::install_dock_and_tray_icons;
+fn parse_launch_options() -> LaunchOptions {
+    let mut opts = LaunchOptions::default();
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        match arg.as_str() {
+            "--screenshot-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.screenshot_suite_dir = Some(PathBuf::from(dir));
+                }
+            }
+            "--demo-rich" => {
+                opts.demo_rich = true;
+            }
+            _ => {}
+        }
+    }
+    opts
+}
+
+fn main() {
+    let opts = parse_launch_options();
+    application()
+        .with_assets(KarasAssets)
+        .run(move |cx| {
+            // Load bundled JetBrains Mono Nerd Font (Regular + Bold) into GPUI text system.
+            if let Err(err) = cx.text_system().add_fonts(bundled_fonts()) {
+                eprintln!("[karas] add_fonts warning: {err:?}");
+            }
+            register_input_keybindings(cx);
+            install_dock_and_tray_icons();
+
+            let bounds = Bounds::centered(None, size(px(1440.0), px(900.0)), cx);
+            let window_opts = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some(SharedString::from("Karas")),
+                    appears_transparent: true,
+                    traffic_light_position: Some(Point::new(px(14.0), px(15.0))),
+                }),
+                ..Default::default()
+            };
+
+            cx.open_window(window_opts, move |window, cx| {
+                cx.new(|cx| KarasApp::new(opts.clone(), window, cx))
+            })
+            .detach_and_log_err(cx);
+            cx.activate(true);
+        });
+}

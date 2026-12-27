@@ -1,0 +1,133 @@
+use std::borrow::Cow;
+
+use gpui::{AssetSource, Result, SharedString};
+
+/// Embedded SVG icons, Karas feather artwork, and JetBrains Mono Nerd Font Mono.
+pub struct KarasAssets;
+
+macro_rules! icon_match {
+    ($path:expr, $( $name:literal ),* $(,)?) => {
+        match $path {
+            $(
+                concat!("icons/", $name, ".svg") => Ok(Some(Cow::Borrowed(include_bytes!(concat!(
+                    "../../../assets/icons/",
+                    $name,
+                    ".svg"
+                ))))),
+            )*
+            "app-icon/Karas.png" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../../assets/app-icon/Karas.png"
+            )))),
+            "app-icon/trayTemplate@2x.png" => Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../../assets/app-icon/trayTemplate@2x.png"
+            )))),
+            _ => Ok(None),
+        }
+    };
+}
+
+impl AssetSource for KarasAssets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        icon_match!(
+            path,
+            "karas-feather",
+            "agent-omp",
+            "agent-omp-muted",
+            "agent-pi",
+            "agent-pi-muted",
+            "agent-claude",
+            "agent-codex",
+            "agent-opencode",
+            "agent-grok",
+            "agent-agy",
+            "agent-amp",
+            "panel-left",
+            "panel-right",
+            "message-square",
+            "bot",
+            "refresh-cw",
+            "chevron-left",
+            "chevron-right",
+            "chevron-down",
+            "search",
+            "square-pen",
+            "plus",
+            "pencil",
+            "settings",
+            "bell-off",
+            "more-horizontal",
+            "git-branch",
+            "folder",
+            "terminal",
+            "file-diff",
+            "paperclip",
+            "clock",
+            "arrow-up",
+            "square",
+            "check",
+            "x",
+            "copy",
+            "file-text",
+            "external-link",
+            "shield-alert",
+            "sparkles",
+            "history",
+            "undo-2",
+            "signal",
+            "check-circle",
+            "loader",
+            "globe",
+            "trash-2",
+        )
+    }
+
+    fn list(&self, _path: &str) -> Result<Vec<SharedString>> {
+        Ok(vec![])
+    }
+}
+
+pub fn bundled_fonts() -> Vec<Cow<'static, [u8]>> {
+    vec![
+        Cow::Borrowed(include_bytes!(
+            "../../../assets/fonts/JetBrainsMonoNerdFontMono-Regular.ttf"
+        )),
+        Cow::Borrowed(include_bytes!(
+            "../../../assets/fonts/JetBrainsMonoNerdFontMono-Bold.ttf"
+        )),
+    ]
+}
+
+pub fn app_icon_png() -> &'static [u8] {
+    include_bytes!("../../../assets/app-icon/Karas.png")
+}
+
+pub fn tray_template_png() -> &'static [u8] {
+    include_bytes!("../../../assets/app-icon/trayTemplate@2x.png")
+}
+
+/// Returns the icon asset path and whether it uses monochrome tinting (vs multicolor brand SVG).
+pub fn agent_icon_asset(agent: &str, active: bool) -> (&'static str, bool) {
+    match agent {
+        "omp" => {
+            if active {
+                ("icons/agent-omp.svg", false)
+            } else {
+                ("icons/agent-omp-muted.svg", true)
+            }
+        }
+        "pi" => {
+            if active {
+                ("icons/agent-pi.svg", false)
+            } else {
+                ("icons/agent-pi-muted.svg", true)
+            }
+        }
+        "claude" => ("icons/agent-claude.svg", !active),
+        "codex" => ("icons/agent-codex.svg", true),
+        "opencode" => ("icons/agent-opencode.svg", true),
+        "grok" => ("icons/agent-grok.svg", true),
+        "agy" => ("icons/agent-agy.svg", true),
+        "amp" => ("icons/agent-amp.svg", !active),
+        _ => ("icons/terminal.svg", true),
+    }
+}

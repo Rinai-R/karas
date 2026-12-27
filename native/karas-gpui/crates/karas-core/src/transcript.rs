@@ -1,0 +1,2669 @@
+use anyhow::{Context, Result};
+use regex::Regex;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader};
+use std::path::{Component, Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::SystemTime;
+
+#[derive(Debug, Clone)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub summary: String,
+    pub input: serde_json::Value,
+    pub result: Option<String>,
+    pub is_error: bool,
+    pub done: bool,
+    pub diff_added: usize,
+    pub diff_removed: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum ChatItemKind {
+    User { text: String, images: Vec<String> },
+    Assistant { text: String },
+    Thinking { text: String },
+    Tool(ToolCall),
+    Notice { text: String },
+}
+
+#[derive(Debug, Clone)]
+pub struct ChatItem {
+    pub id: String,
+    pub time: String,
+    pub kind: ChatItemKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TodoItem {
+    pub content: String,
+    pub status: String,
+    pub active_form: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct AgentSettings {
+    pub model: String,
+    pub effort: String,
+    pub cwd: String,
+    pub git_branch: String,
+    pub permission_mode: String,
+    pub context_tokens: usize,
+    pub context_window: usize,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TranscriptSnapshot {
+    pub session_id: String,
+    pub file_path: Option<PathBuf>,
+    pub items: Vec<ChatItem>,
+    pub todos: Vec<TodoItem>,
+    pub settings: AgentSettings,
+    pub total_items: usize,
+    pub file_len: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TranscriptFormat {
+    Pi,
+    Claude,
+    Codex,
+}
+
+const MAX_THINKING_CHARS: usize = 8000;
+const MAX_RESULT_CHARS: usize = 6000;
+const MAX_NOTICE_CHARS: usize = 2000;
+const MAX_SUMMARY_CHARS: usize = 160;
+
+static RE_GIT_DIR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^gitdir:\s*(.+?)\s*$").expect("valid regex"));
+
+static RE_HEAD_REF: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^ref:\s*refs/heads/(.+?)\s*$").expect("valid regex"));
+
+static RE_ANSI: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+        .expect("valid regex")
+});
+
+static RE_HASHLINE_HEAD: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^\[([^\]#\n]+)#([0-9A-Fa-f]{4,8})\]").expect("valid regex")
+});
+
+static RE_OMP_PATCH_OPEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^@@:open\s+(.+?)\s*$").expect("valid regex"));
+
+static RE_CODEX_PATCH_FILE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^\*\*\* (?:Update|Add|Delete) File:\s*(.+?)\s*$").expect("valid regex")
+});
+
+/// Walks upward from `dir` looking for `.git/HEAD` (including worktree/submodule
+/// `gitdir:` pointer files) and returns the checked-out branch name, or `""`
+/// when detached or outside a Git repository.
+pub fn git_branch_of(dir: &Path) -> String {
+    let mut cur = dir.to_path_buf();
+    for _ in 0..64 {
+        let dot_git = cur.join(".git");
+        let git_dir = if let Ok(meta) = fs::metadata(&dot_git) {
+            if meta.is_dir() {
+                Some(dot_git)
+            } else if meta.is_file() {
+                fs::read_to_string(&dot_git).ok().and_then(|content| {
+                    let cap = RE_GIT_DIR.captures(&content)?;
+                    let raw = cap.get(1)?.as_str().trim();
+                    let p = PathBuf::from(raw);
+                    if p.is_absolute() {
+                        Some(p)
+                    } else {
+                        Some(cur.join(p))
+                    }
+                })
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        if let Some(gd) = git_dir {
+            let Ok(head) = fs::read_to_string(gd.join("HEAD")) else {
+                return String::new();
+            };
+            if let Some(cap) = RE_HEAD_REF.captures(head.trim()) {
+                return cap
+                    .get(1)
+                    .map(|m| m.as_str().trim().to_string())
+                    .unwrap_or_default();
+            }
+            return String::new();
+        }
+
+        let Some(parent) = cur.parent() else {
+            return String::new();
+        };
+        if parent == cur {
+            return String::new();
+        }
+        cur = parent.to_path_buf();
+    }
+    String::new()
+}
+
+/// Locates the best matching transcript `.jsonl` file for a pane across OMP, Pi,
+/// Claude Code, and Codex session directories.
+pub fn find_transcript_for_pane(
+    agent: &str,
+    session_agent: &str,
+    session_id: &str,
+    cwd: &str,
+    title_hint: &str,
+) -> Option<PathBuf> {
+    let home = dirs::home_dir()?;
+    let tmp = std::env::temp_dir();
+    find_transcript_in_home(&home, &tmp, agent, session_agent, session_id, cwd, title_hint)
+}
+
+fn find_transcript_in_home(
+    home: &Path,
+    tmp: &Path,
+    agent: &str,
+    session_agent: &str,
+    session_id: &str,
+    cwd: &str,
+    title_hint: &str,
+) -> Option<PathBuf> {
+    let a = agent.trim().to_ascii_lowercase();
+    let sa = session_agent.trim().to_ascii_lowercase();
+    let sid = session_id.trim();
+    let cwd = cwd.trim();
+    let hint = normalize_title_hint(title_hint);
+
+    let mut order: Vec<&'static str> = Vec::new();
+    let mut push_agent = |tag: &'static str| {
+        if !order.contains(&tag) {
+            order.push(tag);
+        }
+    };
+
+    for candidate in [&a, &sa] {
+        match candidate.as_str() {
+            "omp" => {
+                push_agent("omp");
+                push_agent("pi");
+            }
+            "pi" => {
+                push_agent("pi");
+                push_agent("omp");
+            }
+            "claude" | "claude-code" => push_agent("claude"),
+            "codex" => push_agent("codex"),
+            _ => {}
+        }
+    }
+    if order.is_empty() {
+        order.extend(["omp", "pi", "claude", "codex"]);
+    }
+
+    for kind in order {
+        let found = match kind {
+            "omp" => find_omp_or_pi(home, tmp, true, sid, cwd, &hint),
+            "pi" => find_omp_or_pi(home, tmp, false, sid, cwd, &hint),
+            "claude" => find_claude(home, sid, cwd, &hint),
+            "codex" => find_codex(home, sid, cwd),
+            _ => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
+fn normalize_title_hint(title: &str) -> String {
+    let mut t = title.trim();
+    if let Some(rest) = t.strip_prefix("π:") {
+        t = rest.trim();
+    } else if let Some(rest) = t.strip_prefix('π') {
+        let rest = rest.trim();
+        t = rest.strip_prefix('-').map(str::trim).unwrap_or(rest);
+    }
+    t.to_string()
+}
+
+fn canonical_or_clean(p: &Path) -> PathBuf {
+    fs::canonicalize(p).unwrap_or_else(|_| lexical_clean(p))
+}
+
+fn lexical_clean(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    let mut rooted = false;
+    for comp in path.components() {
+        match comp {
+            Component::Prefix(p) => out.push(p.as_os_str()),
+            Component::RootDir => {
+                rooted = true;
+                out.push(comp.as_os_str());
+            }
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if matches!(out.components().next_back(), Some(Component::Normal(_))) {
+                    out.pop();
+                } else if !rooted {
+                    out.push("..");
+                }
+            }
+            Component::Normal(c) => out.push(c),
+        }
+    }
+    out
+}
+
+fn replace_path_seps(s: &str) -> String {
+    s.chars()
+        .map(|c| if c == '/' || c == '\\' || c == ':' { '-' } else { c })
+        .collect()
+}
+
+fn pi_session_dir_name(cwd: &str) -> String {
+    let stripped = cwd.trim_start_matches(['/', '\\']);
+    format!("--{}--", replace_path_seps(stripped))
+}
+
+fn omp_session_dir_name(cwd: &Path, home: &Path, tmp: &Path) -> String {
+    let cwd_c = canonical_or_clean(cwd);
+    let home_c = canonical_or_clean(home);
+    let tmp_c = canonical_or_clean(tmp);
+
+    if let Ok(rel) = cwd_c.strip_prefix(&tmp_c) {
+        let rel_s = rel.to_string_lossy();
+        let enc = replace_path_seps(&rel_s);
+        return if enc.is_empty() {
+            "-tmp".to_string()
+        } else {
+            format!("-tmp-{enc}")
+        };
+    }
+    if let Ok(rel) = cwd_c.strip_prefix(&home_c) {
+        let rel_s = rel.to_string_lossy();
+        let enc = replace_path_seps(&rel_s);
+        return if enc.is_empty() {
+            "-".to_string()
+        } else {
+            format!("-{enc}")
+        };
+    }
+    pi_session_dir_name(&cwd_c.to_string_lossy())
+}
+
+fn claude_project_dir_name(cwd: &str) -> String {
+    cwd.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
+fn list_jsonl_sorted_newest(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<(SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            if p.extension().and_then(|s| s.to_str()) != Some("jsonl") {
+                return None;
+            }
+            let meta = e.metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            Some((mtime, p))
+        })
+        .collect();
+    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    files.into_iter().map(|(_, p)| p).collect()
+}
+
+fn read_head_lines(path: &Path, max_lines: usize) -> Vec<String> {
+    let Ok(file) = File::open(path) else {
+        return Vec::new();
+    };
+    let reader = BufReader::new(file);
+    let mut out = Vec::with_capacity(max_lines);
+    for line in reader.lines().take(max_lines).flatten() {
+        if !line.trim().is_empty() {
+            out.push(line);
+        }
+    }
+    out
+}
+
+fn file_matches_session_id(path: &Path, session_id: &str) -> bool {
+    if let Some(name) = path.file_name().and_then(|s| s.to_str())
+        && name.contains(session_id)
+    {
+        return true;
+    }
+    for line in read_head_lines(path, 4) {
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if v.get("id").and_then(Value::as_str) == Some(session_id)
+            || v.get("sessionId").and_then(Value::as_str) == Some(session_id)
+            || v.pointer("/payload/id").and_then(Value::as_str) == Some(session_id)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn file_matches_title_hint(path: &Path, hint: &str) -> bool {
+    if hint.is_empty() {
+        return false;
+    }
+    let hint_lower = hint.to_ascii_lowercase();
+    for line in read_head_lines(path, 6) {
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        if let Some(t) = v.get("title").and_then(Value::as_str) {
+            let tl = t.to_ascii_lowercase();
+            if tl == hint_lower || tl.contains(&hint_lower) || hint_lower.contains(&tl) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn file_matches_cwd(path: &Path, target_cwd: &str) -> bool {
+    if target_cwd.is_empty() {
+        return true;
+    }
+    let target = canonical_or_clean(Path::new(target_cwd));
+    for line in read_head_lines(path, 6) {
+        let Ok(v) = serde_json::from_str::<Value>(&line) else {
+            continue;
+        };
+        let found_cwd = v
+            .get("cwd")
+            .and_then(Value::as_str)
+            .or_else(|| v.pointer("/payload/cwd").and_then(Value::as_str));
+        if let Some(c) = found_cwd
+            && canonical_or_clean(Path::new(c)) == target
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn find_omp_or_pi(
+    home: &Path,
+    tmp: &Path,
+    is_omp: bool,
+    session_id: &str,
+    cwd: &str,
+    title_hint: &str,
+) -> Option<PathBuf> {
+    let base = if is_omp {
+        home.join(".omp").join("agent").join("sessions")
+    } else {
+        home.join(".pi").join("agent").join("sessions")
+    };
+    if !base.is_dir() {
+        return None;
+    }
+
+    let mut candidate_dirs: Vec<PathBuf> = Vec::new();
+    if !cwd.is_empty() {
+        let cwd_path = Path::new(cwd);
+        let dir_name = if is_omp {
+            omp_session_dir_name(cwd_path, home, tmp)
+        } else {
+            pi_session_dir_name(cwd)
+        };
+        let encoded = base.join(&dir_name);
+        if encoded.is_dir() {
+            candidate_dirs.push(encoded);
+        }
+        // Fallback encoding if symlinks differed or pi-style naming was used.
+        let alt = base.join(pi_session_dir_name(cwd));
+        if alt.is_dir() && !candidate_dirs.contains(&alt) {
+            candidate_dirs.push(alt);
+        }
+    }
+
+    if !session_id.is_empty() {
+        for dir in &candidate_dirs {
+            for file in list_jsonl_sorted_newest(dir) {
+                if file_matches_session_id(&file, session_id) {
+                    return Some(file);
+                }
+            }
+        }
+        // Scan all project subdirectories under sessions/ for exact session_id.
+        if let Ok(entries) = fs::read_dir(&base) {
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() && !candidate_dirs.contains(&p) {
+                    for file in list_jsonl_sorted_newest(&p) {
+                        if file_matches_session_id(&file, session_id) {
+                            return Some(file);
+                        }
+                    }
+                }
+            }
+        }
+        return None;
+    }
+
+    // No session_id: pick from cwd-matched directories, preferring title_hint match.
+    for dir in &candidate_dirs {
+        let files = list_jsonl_sorted_newest(dir);
+        if files.is_empty() {
+            continue;
+        }
+        if !title_hint.is_empty()
+            && let Some(hit) = files.iter().find(|f| file_matches_title_hint(f, title_hint))
+        {
+            return Some(hit.clone());
+        }
+        return files.into_iter().next();
+    }
+
+    None
+}
+
+fn find_claude(home: &Path, session_id: &str, cwd: &str, title_hint: &str) -> Option<PathBuf> {
+    let mut config_dirs: Vec<PathBuf> = Vec::new();
+    if let Ok(env_dir) = std::env::var("CLAUDE_CONFIG_DIR")
+        && !env_dir.trim().is_empty()
+    {
+        config_dirs.push(PathBuf::from(env_dir.trim()));
+    }
+    let default_dir = home.join(".claude");
+    if !config_dirs.contains(&default_dir) {
+        config_dirs.push(default_dir);
+    }
+
+    for cfg in config_dirs {
+        let projects = cfg.join("projects");
+        if !projects.is_dir() {
+            continue;
+        }
+        let mut cwd_dirs: Vec<PathBuf> = Vec::new();
+        if !cwd.is_empty() {
+            let direct = projects.join(claude_project_dir_name(cwd));
+            if direct.is_dir() {
+                cwd_dirs.push(direct);
+            }
+            let canon = canonical_or_clean(Path::new(cwd));
+            let canon_dir = projects.join(claude_project_dir_name(&canon.to_string_lossy()));
+            if canon_dir.is_dir() && !cwd_dirs.contains(&canon_dir) {
+                cwd_dirs.push(canon_dir);
+            }
+        }
+
+        if !session_id.is_empty() {
+            let exact_name = format!("{session_id}.jsonl");
+            for dir in &cwd_dirs {
+                let direct = dir.join(&exact_name);
+                if direct.is_file() {
+                    return Some(direct);
+                }
+                for file in list_jsonl_sorted_newest(dir) {
+                    if file_matches_session_id(&file, session_id) {
+                        return Some(file);
+                    }
+                }
+            }
+            if let Ok(entries) = fs::read_dir(&projects) {
+                for entry in entries.flatten() {
+                    let p = entry.path();
+                    if p.is_dir() {
+                        let direct = p.join(&exact_name);
+                        if direct.is_file() {
+                            return Some(direct);
+                        }
+                        for file in list_jsonl_sorted_newest(&p) {
+                            if file_matches_session_id(&file, session_id) {
+                                return Some(file);
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            for dir in &cwd_dirs {
+                let files = list_jsonl_sorted_newest(dir);
+                if files.is_empty() {
+                    continue;
+                }
+                if !title_hint.is_empty()
+                    && let Some(hit) = files.iter().find(|f| file_matches_title_hint(f, title_hint))
+                {
+                    return Some(hit.clone());
+                }
+                return files.into_iter().next();
+            }
+        }
+    }
+    None
+}
+
+fn collect_codex_jsonl(dir: &Path, depth: usize, out: &mut Vec<(SystemTime, PathBuf)>) {
+    if depth > 4 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if meta.is_dir() {
+            collect_codex_jsonl(&p, depth + 1, out);
+        } else if meta.is_file() && p.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+            let mtime = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            out.push((mtime, p));
+        }
+    }
+}
+
+fn find_codex(home: &Path, session_id: &str, cwd: &str) -> Option<PathBuf> {
+    let mut bases: Vec<PathBuf> = Vec::new();
+    if let Ok(codex_home) = std::env::var("CODEX_HOME")
+        && !codex_home.trim().is_empty()
+    {
+        bases.push(PathBuf::from(codex_home.trim()).join("sessions"));
+    }
+    let default_base = home.join(".codex").join("sessions");
+    if !bases.contains(&default_base) {
+        bases.push(default_base);
+    }
+
+    for base in bases {
+        if !base.is_dir() {
+            continue;
+        }
+        let mut files = Vec::new();
+        collect_codex_jsonl(&base, 0, &mut files);
+        files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+
+        if !session_id.is_empty() {
+            for (_, p) in &files {
+                if file_matches_session_id(p, session_id) {
+                    return Some(p.clone());
+                }
+            }
+        } else if !cwd.is_empty() {
+            for (_, p) in &files {
+                if file_matches_cwd(p, cwd) {
+                    return Some(p.clone());
+                }
+            }
+        } else if let Some((_, p)) = files.into_iter().next() {
+            return Some(p);
+        }
+    }
+    None
+}
+
+/// Parses an OMP/Pi, Claude Code, or Codex JSONL transcript file into a
+/// normalized `TranscriptSnapshot`.
+pub fn parse_transcript_file(
+    path: &Path,
+    agent: &str,
+    limit: usize,
+) -> Result<TranscriptSnapshot> {
+    let raw = fs::read_to_string(path)
+        .with_context(|| format!("failed to read transcript {}", path.display()))?;
+    let file_len = raw.len() as u64;
+
+    let mut parsed_lines: Vec<Value> = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Ok(v) = serde_json::from_str::<Value>(trimmed)
+            && v.is_object()
+        {
+            parsed_lines.push(v);
+        }
+    }
+
+    let format = detect_format(&parsed_lines, agent);
+    let mut session_id = extract_session_id(&parsed_lines, path);
+    let mut items: Vec<ChatItem> = Vec::new();
+    let mut todos: Vec<TodoItem> = Vec::new();
+    let mut settings = AgentSettings::default();
+
+    match format {
+        TranscriptFormat::Pi => {
+            parse_pi_records(&parsed_lines, &mut items, &mut todos, &mut settings, &mut session_id);
+        }
+        TranscriptFormat::Claude => {
+            parse_claude_records(&parsed_lines, &mut items, &mut todos, &mut settings, &mut session_id);
+        }
+        TranscriptFormat::Codex => {
+            parse_codex_records(&parsed_lines, &mut items, &mut todos, &mut settings, &mut session_id);
+        }
+    }
+
+    if settings.git_branch.is_empty() && !settings.cwd.is_empty() {
+        settings.git_branch = git_branch_of(Path::new(&settings.cwd));
+    }
+
+    let total_items = items.len();
+    if limit > 0 && items.len() > limit {
+        let drop_count = items.len() - limit;
+        items.drain(0..drop_count);
+    }
+
+    Ok(TranscriptSnapshot {
+        session_id,
+        file_path: Some(path.to_path_buf()),
+        items,
+        todos,
+        settings,
+        total_items,
+        file_len,
+    })
+}
+
+fn detect_format(records: &[Value], agent: &str) -> TranscriptFormat {
+    for rec in records.iter().take(25) {
+        let Some(t) = rec.get("type").and_then(Value::as_str) else {
+            continue;
+        };
+        match t {
+            "session_meta" | "turn_context" | "response_item" | "event_msg" | "compacted" => {
+                return TranscriptFormat::Codex;
+            }
+            "session"
+            | "message"
+            | "model_change"
+            | "thinking_level_change"
+            | "compaction"
+            | "custom_message"
+            | "model_usage"
+            | "title_change" => {
+                return TranscriptFormat::Pi;
+            }
+            "user" | "assistant" | "system" | "permission-mode" | "attachment" => {
+                return TranscriptFormat::Claude;
+            }
+            _ => {}
+        }
+    }
+    match agent.trim().to_ascii_lowercase().as_str() {
+        "codex" => TranscriptFormat::Codex,
+        "claude" | "claude-code" => TranscriptFormat::Claude,
+        _ => TranscriptFormat::Pi,
+    }
+}
+
+fn extract_session_id(records: &[Value], path: &Path) -> String {
+    for rec in records.iter().take(15) {
+        let typ = rec.get("type").and_then(Value::as_str).unwrap_or("");
+        if typ == "session"
+            && let Some(id) = non_empty_str(rec.get("id"))
+        {
+            return id;
+        }
+        if typ == "session_meta"
+            && let Some(id) = non_empty_str(rec.pointer("/payload/id"))
+        {
+            return id;
+        }
+        if let Some(id) = non_empty_str(rec.get("sessionId")) {
+            return id;
+        }
+    }
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
+    if let Some((_, suffix)) = stem.rsplit_once('_')
+        && !suffix.is_empty()
+    {
+        return suffix.to_string();
+    }
+    stem.to_string()
+}
+
+// ---------------------------------------------------------------------------
+// OMP / Pi parser
+// ---------------------------------------------------------------------------
+
+fn parse_pi_records(
+    records: &[Value],
+    items: &mut Vec<ChatItem>,
+    todos: &mut Vec<TodoItem>,
+    settings: &mut AgentSettings,
+    session_id: &mut String,
+) {
+    let mut tool_idx: HashMap<String, usize> = HashMap::new();
+
+    for (line_idx, e) in records.iter().enumerate() {
+        let typ = e.get("type").and_then(Value::as_str).unwrap_or("");
+        let id = non_empty_str(e.get("id")).unwrap_or_else(|| format!("line-{line_idx}"));
+        let time = non_empty_str(e.get("timestamp")).unwrap_or_default();
+
+        match typ {
+            "session" => {
+                if let Some(sid) = non_empty_str(e.get("id")) {
+                    *session_id = sid;
+                }
+                if let Some(cwd) = non_empty_str(e.get("cwd")) {
+                    settings.cwd = cwd;
+                }
+            }
+            "model_change" => {
+                if let Some(m) =
+                    non_empty_str(e.get("modelId")).or_else(|| non_empty_str(e.get("model")))
+                {
+                    settings.model = m;
+                }
+            }
+            "thinking_level_change" => {
+                if let Some(lvl) = non_empty_str(e.get("thinkingLevel")) {
+                    apply_pi_effort(settings, &lvl);
+                }
+            }
+            "compaction" => {
+                settings.context_tokens = 0;
+                items.push(ChatItem {
+                    id,
+                    time,
+                    kind: ChatItemKind::Notice {
+                        text: "Context compacted".to_string(),
+                    },
+                });
+            }
+            "custom_message" => {
+                if e.get("display").and_then(Value::as_bool) == Some(true) {
+                    let (text, images) = extract_pi_text_and_images(e.get("content"));
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() || !images.is_empty() {
+                        items.push(ChatItem {
+                            id,
+                            time,
+                            kind: ChatItemKind::User {
+                                text: trimmed.to_string(),
+                                images,
+                            },
+                        });
+                    }
+                }
+            }
+            "message" => {
+                let Some(m) = e.get("message").filter(|v| v.is_object()) else {
+                    continue;
+                };
+                let role = m.get("role").and_then(Value::as_str).unwrap_or("");
+                match role {
+                    "user" => {
+                        let (text, images) = extract_pi_text_and_images(m.get("content"));
+                        let trimmed = text.trim();
+                        if !trimmed.is_empty() || !images.is_empty() {
+                            items.push(ChatItem {
+                                id,
+                                time,
+                                kind: ChatItemKind::User {
+                                    text: trimmed.to_string(),
+                                    images,
+                                },
+                            });
+                        }
+                    }
+                    "assistant" => {
+                        if let Some(model) = non_empty_str(m.get("model")) {
+                            settings.model = model;
+                        }
+                        if let Some(lvl) = non_empty_str(m.get("thinkingLevel")) {
+                            apply_pi_effort(settings, &lvl);
+                        }
+                        let stop_reason = m.get("stopReason").and_then(Value::as_str).unwrap_or("");
+                        if stop_reason != "error"
+                            && stop_reason != "aborted"
+                            && let Some(u) = m.get("usage").filter(|v| v.is_object())
+                        {
+                            let cw = json_usize(u.get("contextWindow"));
+                            if cw > 0 {
+                                settings.context_window = cw;
+                            }
+                            let explicit = json_usize(u.get("contextTokens"));
+                            if explicit > 0 {
+                                settings.context_tokens = explicit;
+                            } else {
+                                let inp = json_usize(u.get("input"));
+                                let cr = json_usize(u.get("cacheRead"));
+                                let cwrite = json_usize(u.get("cacheWrite"));
+                                let out_tok = json_usize(u.get("output"));
+                                let tokens = inp + cr + cwrite;
+                                // Skip synthetic 1-token cacheRead placeholders on split tool-call records.
+                                if tokens > 0
+                                    && !(inp == 0 && out_tok == 0 && cwrite == 0 && cr <= 1)
+                                {
+                                    settings.context_tokens = tokens;
+                                }
+                            }
+                        }
+
+                        let base_id = pi_message_id(&id, m);
+                        let blocks = content_blocks(m.get("content"));
+                        for (i, b) in blocks.iter().enumerate() {
+                            let btype = b.get("type").and_then(Value::as_str).unwrap_or("");
+                            let bid = block_id(&base_id, i);
+                            match btype {
+                                "text" => {
+                                    if let Some(t) = b.get("text").and_then(Value::as_str) {
+                                        let trimmed = t.trim();
+                                        if !trimmed.is_empty() {
+                                            items.push(ChatItem {
+                                                id: bid,
+                                                time: time.clone(),
+                                                kind: ChatItemKind::Assistant {
+                                                    text: trimmed.to_string(),
+                                                },
+                                            });
+                                        }
+                                    }
+                                }
+                                "thinking" => {
+                                    if b.get("redacted").and_then(Value::as_bool) == Some(true) {
+                                        continue;
+                                    }
+                                    if let Some(t) = b.get("thinking").and_then(Value::as_str) {
+                                        let trimmed = t.trim();
+                                        if !trimmed.is_empty() {
+                                            items.push(ChatItem {
+                                                id: bid,
+                                                time: time.clone(),
+                                                kind: ChatItemKind::Thinking {
+                                                    text: truncate_chars(
+                                                        trimmed,
+                                                        MAX_THINKING_CHARS,
+                                                    ),
+                                                },
+                                            });
+                                        }
+                                    }
+                                }
+                                "toolCall" | "tool_use" => {
+                                    let raw_name =
+                                        b.get("name").and_then(Value::as_str).unwrap_or("tool");
+                                    let raw_args = b
+                                        .get("arguments")
+                                        .or_else(|| b.get("input"))
+                                        .cloned()
+                                        .unwrap_or(Value::Object(Default::default()));
+                                    let (name, input) = normalize_pi_tool(raw_name, raw_args);
+                                    let call_id =
+                                        non_empty_str(b.get("id")).unwrap_or_else(|| bid.clone());
+                                    if let Some(next_todos) =
+                                        extract_todos_from_tool_input(&name, &input, false)
+                                    {
+                                        *todos = next_todos;
+                                    }
+                                    let (diff_added, diff_removed) =
+                                        compute_tool_diff(&name, &input, None);
+                                    let summary =
+                                        summarize_tool(&name, &input, diff_added, diff_removed);
+                                    let idx = items.len();
+                                    tool_idx.insert(call_id.clone(), idx);
+                                    items.push(ChatItem {
+                                        id: bid,
+                                        time: time.clone(),
+                                        kind: ChatItemKind::Tool(ToolCall {
+                                            id: call_id,
+                                            name,
+                                            summary,
+                                            input,
+                                            result: None,
+                                            is_error: false,
+                                            done: false,
+                                            diff_added,
+                                            diff_removed,
+                                        }),
+                                    });
+                                }
+                                _ => {}
+                            }
+                        }
+
+                        if stop_reason == "error" {
+                            if let Some(err_msg) = non_empty_str(m.get("errorMessage")) {
+                                items.push(ChatItem {
+                                    id: format!("{base_id}:error"),
+                                    time,
+                                    kind: ChatItemKind::Notice {
+                                        text: truncate_chars(&err_msg, MAX_NOTICE_CHARS),
+                                    },
+                                });
+                            }
+                        } else if stop_reason == "aborted" {
+                            items.push(ChatItem {
+                                id: format!("{base_id}:aborted"),
+                                time,
+                                kind: ChatItemKind::Notice {
+                                    text: "Interrupted".to_string(),
+                                },
+                            });
+                        }
+                    }
+                    "toolResult" => {
+                        let call_id = non_empty_str(m.get("toolCallId")).unwrap_or_default();
+                        let (text, _) = extract_pi_text_and_images(m.get("content"));
+                        let details = m.get("details");
+                        let is_error = m.get("isError").and_then(Value::as_bool).unwrap_or(false);
+
+                        if !is_error
+                            && let Some(d) = details
+                            && let Some(next_todos) = extract_todos_from_pi_details(d)
+                        {
+                            *todos = next_todos;
+                        }
+
+                        if let Some(&idx) = tool_idx.get(&call_id)
+                            && let Some(ChatItemKind::Tool(tc)) =
+                                items.get_mut(idx).map(|it| &mut it.kind)
+                        {
+                            if !is_error
+                                && let Some(next_todos) =
+                                    extract_todos_from_tool_input(&tc.name, &tc.input, true)
+                            {
+                                *todos = next_todos;
+                            }
+                            let cleaned = strip_ansi(&text);
+                            let (da, dr) = compute_tool_diff(&tc.name, &tc.input, details);
+                            if da > 0 || dr > 0 {
+                                tc.diff_added = da;
+                                tc.diff_removed = dr;
+                                tc.summary =
+                                    summarize_tool(&tc.name, &tc.input, tc.diff_added, tc.diff_removed);
+                            }
+                            tc.done = true;
+                            tc.is_error = is_error;
+                            if !cleaned.trim().is_empty() {
+                                tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
+                            }
+                        }
+                    }
+                    "bashExecution" => {
+                        let cmd = m
+                            .get("command")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .to_string();
+                        let output = m
+                            .get("output")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default();
+                        let exit_nonzero = m
+                            .get("exitCode")
+                            .and_then(Value::as_i64)
+                            .map(|c| c != 0)
+                            .unwrap_or(false);
+                        let cancelled =
+                            m.get("cancelled").and_then(Value::as_bool).unwrap_or(false);
+                        let input = serde_json::json!({ "command": cmd });
+                        let summary = summarize_tool("Bash", &input, 0, 0);
+                        let cleaned = strip_ansi(output);
+                        items.push(ChatItem {
+                            id: id.clone(),
+                            time,
+                            kind: ChatItemKind::Tool(ToolCall {
+                                id,
+                                name: "Bash".to_string(),
+                                summary,
+                                input,
+                                result: if cleaned.trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(truncate_chars(&cleaned, MAX_RESULT_CHARS))
+                                },
+                                is_error: exit_nonzero || cancelled,
+                                done: true,
+                                diff_added: 0,
+                                diff_removed: 0,
+                            }),
+                        });
+                    }
+                    "compactionSummary" => {
+                        settings.context_tokens = 0;
+                        items.push(ChatItem {
+                            id,
+                            time,
+                            kind: ChatItemKind::Notice {
+                                text: "Context compacted".to_string(),
+                            },
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn apply_pi_effort(settings: &mut AgentSettings, lvl: &str) {
+    let lower = lvl.trim().to_ascii_lowercase();
+    if lower == "off" || lower.is_empty() {
+        settings.effort.clear();
+    } else {
+        settings.effort = lower;
+    }
+}
+
+fn pi_message_id(line_id: &str, m: &Value) -> String {
+    if let Some(ts) = m.get("timestamp").and_then(Value::as_u64)
+        && ts > 0
+    {
+        return format!("pi:{ts}");
+    }
+    line_id.to_string()
+}
+
+fn extract_pi_text_and_images(content: Option<&Value>) -> (String, Vec<String>) {
+    let mut texts = Vec::new();
+    let mut images = Vec::new();
+    for b in content_blocks(content) {
+        match b.get("type").and_then(Value::as_str).unwrap_or("") {
+            "text" => {
+                if let Some(t) = b.get("text").and_then(Value::as_str) {
+                    texts.push(t.to_string());
+                }
+            }
+            "image" => {
+                if let Some(img) = extract_image_ref(&b) {
+                    images.push(img);
+                }
+            }
+            _ => {}
+        }
+    }
+    (texts.join("\n"), images)
+}
+
+fn normalize_pi_tool(name: &str, args: Value) -> (String, Value) {
+    let obj = args.as_object();
+    let get = |k: &str| obj.and_then(|o| o.get(k)).cloned();
+    let get_str = |k: &str| obj.and_then(|o| o.get(k)).and_then(Value::as_str);
+
+    match name {
+        "bash" => {
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("command") {
+                out.insert("command".into(), v);
+            }
+            if let Some(v) = get("timeout") {
+                out.insert("timeout".into(), v);
+            }
+            if let Some(i) = get_str("i")
+                && !i.is_empty()
+            {
+                out.insert("description".into(), Value::String(i.to_string()));
+            }
+            ("Bash".to_string(), Value::Object(out))
+        }
+        "read" => {
+            if let Some(p) = get_str("path")
+                && (p.starts_with("http://") || p.starts_with("https://"))
+            {
+                return (
+                    "WebFetch".to_string(),
+                    serde_json::json!({ "url": p }),
+                );
+            }
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("path") {
+                out.insert("file_path".into(), v);
+            }
+            if let Some(v) = get("offset") {
+                out.insert("offset".into(), v);
+            }
+            if let Some(v) = get("limit") {
+                out.insert("limit".into(), v);
+            }
+            ("Read".to_string(), Value::Object(out))
+        }
+        "write" => {
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("path") {
+                out.insert("file_path".into(), v);
+            }
+            if let Some(v) = get("content") {
+                out.insert("content".into(), v);
+            }
+            ("Write".to_string(), Value::Object(out))
+        }
+        "edit" => {
+            if let Some(script) = get_str("input")
+                && get("path").is_none()
+                && get("edits").is_none()
+            {
+                let mut out = serde_json::Map::new();
+                if let Some(cap) = RE_HASHLINE_HEAD.captures(script) {
+                    if let Some(m) = cap.get(1) {
+                        out.insert("file_path".into(), Value::String(m.as_str().to_string()));
+                    }
+                } else if let Some(cap) = RE_OMP_PATCH_OPEN.captures(script)
+                    && let Some(m) = cap.get(1)
+                {
+                    let p = m.as_str().trim();
+                    if !p.is_empty() {
+                        out.insert("file_path".into(), Value::String(p.to_string()));
+                    }
+                }
+                out.insert("input".into(), Value::String(script.to_string()));
+                return ("Edit".to_string(), Value::Object(out));
+            }
+            if let Some(edits_arr) = get("edits").and_then(|v| v.as_array().cloned()) {
+                let normalized: Vec<Value> = edits_arr
+                    .iter()
+                    .map(|item| {
+                        let old_s = item
+                            .get("oldText")
+                            .or_else(|| item.get("old_string"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        let new_s = item
+                            .get("newText")
+                            .or_else(|| item.get("new_string"))
+                            .and_then(Value::as_str)
+                            .unwrap_or("");
+                        serde_json::json!({ "old_string": old_s, "new_string": new_s })
+                    })
+                    .collect();
+                let mut out = serde_json::Map::new();
+                if let Some(v) = get("path") {
+                    out.insert("file_path".into(), v);
+                }
+                if normalized.len() == 1 {
+                    if let Some(one) = normalized.first() {
+                        if let Some(v) = one.get("old_string") {
+                            out.insert("old_string".into(), v.clone());
+                        }
+                        if let Some(v) = one.get("new_string") {
+                            out.insert("new_string".into(), v.clone());
+                        }
+                    }
+                    return ("Edit".to_string(), Value::Object(out));
+                }
+                out.insert("edits".into(), Value::Array(normalized));
+                return ("MultiEdit".to_string(), Value::Object(out));
+            }
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("path") {
+                out.insert("file_path".into(), v);
+            }
+            if let Some(v) = get("oldText").or_else(|| get("old_string")) {
+                out.insert("old_string".into(), v);
+            }
+            if let Some(v) = get("newText").or_else(|| get("new_string")) {
+                out.insert("new_string".into(), v);
+            }
+            ("Edit".to_string(), Value::Object(out))
+        }
+        "grep" => {
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("pattern") {
+                out.insert("pattern".into(), v);
+            }
+            if let Some(v) = get("path") {
+                out.insert("path".into(), v);
+            }
+            if let Some(v) = get("glob") {
+                out.insert("glob".into(), v);
+            }
+            ("Grep".to_string(), Value::Object(out))
+        }
+        "find" => {
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("pattern").or_else(|| get("query")) {
+                out.insert("pattern".into(), v);
+            }
+            if let Some(v) = get("path") {
+                out.insert("path".into(), v);
+            }
+            ("Glob".to_string(), Value::Object(out))
+        }
+        "glob" => {
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("pattern").or_else(|| get("path")) {
+                out.insert("pattern".into(), v);
+            }
+            if get("pattern").is_some()
+                && let Some(v) = get("path")
+            {
+                out.insert("path".into(), v);
+            }
+            ("Glob".to_string(), Value::Object(out))
+        }
+        "todo" => {
+            let mut list: Vec<Value> = Vec::new();
+            if let Some(arr) = get("items").and_then(|v| v.as_array().cloned()) {
+                for x in arr {
+                    if let Some(s) = x.as_str() {
+                        list.push(serde_json::json!({ "content": s, "status": "pending" }));
+                    }
+                }
+            }
+            if let Some(phases) = get("list").and_then(|v| v.as_array().cloned()) {
+                for ph in phases {
+                    if let Some(arr) = ph.get("items").and_then(Value::as_array) {
+                        for x in arr {
+                            if let Some(s) = x.as_str() {
+                                list.push(
+                                    serde_json::json!({ "content": s, "status": "pending" }),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            ("TodoWrite".to_string(), serde_json::json!({ "todos": list }))
+        }
+        "web_search" => {
+            let mut out = serde_json::Map::new();
+            if let Some(v) = get("query") {
+                out.insert("query".into(), v);
+            }
+            ("WebSearch".to_string(), Value::Object(out))
+        }
+        "task" => ("Task".to_string(), args),
+        _ => (name.to_string(), args),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Claude Code parser
+// ---------------------------------------------------------------------------
+
+fn parse_claude_records(
+    records: &[Value],
+    items: &mut Vec<ChatItem>,
+    todos: &mut Vec<TodoItem>,
+    settings: &mut AgentSettings,
+    session_id: &mut String,
+) {
+    let mut tool_idx: HashMap<String, usize> = HashMap::new();
+
+    for (line_idx, e) in records.iter().enumerate() {
+        let is_sidechain = e.get("isSidechain").and_then(Value::as_bool).unwrap_or(false);
+        let is_meta = e.get("isMeta").and_then(Value::as_bool).unwrap_or(false);
+        let typ = e.get("type").and_then(Value::as_str).unwrap_or("");
+        let uuid = non_empty_str(e.get("uuid")).unwrap_or_else(|| format!("line-{line_idx}"));
+        let time = non_empty_str(e.get("timestamp")).unwrap_or_default();
+
+        if !is_sidechain {
+            if let Some(sid) = non_empty_str(e.get("sessionId")) {
+                *session_id = sid;
+            }
+            if let Some(cwd) = non_empty_str(e.get("cwd")) {
+                settings.cwd = cwd;
+                if let Some(branch) = non_empty_str(e.get("gitBranch")) {
+                    settings.git_branch = branch;
+                }
+            }
+            if (typ == "permission-mode" || typ == "user")
+                && let Some(pm) = non_empty_str(e.get("permissionMode"))
+            {
+                settings.permission_mode = pm;
+            }
+        }
+
+        if typ == "system" {
+            let subtype = e.get("subtype").and_then(Value::as_str).unwrap_or("");
+            if !is_sidechain && subtype == "compact_boundary" {
+                settings.context_tokens = 0;
+                items.push(ChatItem {
+                    id: uuid,
+                    time,
+                    kind: ChatItemKind::Notice {
+                        text: "Context compacted".to_string(),
+                    },
+                });
+                continue;
+            }
+            if !is_sidechain && !is_meta && subtype == "informational" {
+                let level = e.get("level").and_then(Value::as_str).unwrap_or("");
+                if (level == "warning" || level == "error")
+                    && let Some(s) = e.get("content").and_then(Value::as_str)
+                {
+                    let cleaned = strip_ansi(s);
+                    let trimmed = cleaned.trim();
+                    if !trimmed.is_empty() {
+                        items.push(ChatItem {
+                            id: uuid,
+                            time,
+                            kind: ChatItemKind::Notice {
+                                text: truncate_chars(trimmed, MAX_NOTICE_CHARS),
+                            },
+                        });
+                    }
+                }
+            }
+            continue;
+        }
+
+        if is_sidechain || is_meta || (typ != "user" && typ != "assistant") {
+            continue;
+        }
+
+        if e.get("isCompactSummary").and_then(Value::as_bool) == Some(true) {
+            settings.context_tokens = 0;
+            items.push(ChatItem {
+                id: uuid,
+                time,
+                kind: ChatItemKind::Notice {
+                    text: "Context compacted".to_string(),
+                },
+            });
+            continue;
+        }
+        if e.get("isVisibleInTranscriptOnly").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+
+        let Some(msg) = e.get("message") else {
+            continue;
+        };
+
+        if typ == "assistant" {
+            if let Some(m) = non_empty_str(msg.get("model"))
+                && !m.starts_with('<')
+            {
+                settings.model = m;
+                if let Some(u) = msg.get("usage").filter(|v| v.is_object()) {
+                    let tokens = json_usize(u.get("input_tokens"))
+                        + json_usize(u.get("cache_read_input_tokens"))
+                        + json_usize(u.get("cache_creation_input_tokens"));
+                    if tokens > 0 {
+                        settings.context_tokens = tokens;
+                    }
+                    let cw = json_usize(u.get("context_window"));
+                    if cw > 0 {
+                        settings.context_window = cw;
+                    }
+                }
+            }
+            if let Some(ef) = non_empty_str(e.get("effort")) {
+                settings.effort = ef.to_ascii_lowercase();
+            }
+        }
+
+        let blocks = content_blocks(msg.get("content"));
+        let mut user_texts: Vec<String> = Vec::new();
+        let mut user_images: Vec<String> = Vec::new();
+
+        for (i, b) in blocks.iter().enumerate() {
+            let btype = b.get("type").and_then(Value::as_str).unwrap_or("");
+            let bid = block_id(&uuid, i);
+            match (typ, btype) {
+                ("assistant", "text") => {
+                    if let Some(t) = b.get("text").and_then(Value::as_str) {
+                        let trimmed = t.trim();
+                        if !trimmed.is_empty() {
+                            items.push(ChatItem {
+                                id: bid,
+                                time: time.clone(),
+                                kind: ChatItemKind::Assistant {
+                                    text: trimmed.to_string(),
+                                },
+                            });
+                        }
+                    }
+                }
+                ("assistant", "thinking") => {
+                    if let Some(t) = b.get("thinking").and_then(Value::as_str) {
+                        let trimmed = t.trim();
+                        if !trimmed.is_empty() {
+                            items.push(ChatItem {
+                                id: bid,
+                                time: time.clone(),
+                                kind: ChatItemKind::Thinking {
+                                    text: truncate_chars(trimmed, MAX_THINKING_CHARS),
+                                },
+                            });
+                        }
+                    }
+                }
+                ("assistant", "tool_use") => {
+                    let name = b
+                        .get("name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("tool")
+                        .to_string();
+                    let input = b
+                        .get("input")
+                        .cloned()
+                        .unwrap_or(Value::Object(Default::default()));
+                    let call_id = non_empty_str(b.get("id")).unwrap_or_else(|| bid.clone());
+                    if let Some(next_todos) = extract_todos_from_tool_input(&name, &input, false) {
+                        *todos = next_todos;
+                    }
+                    let (diff_added, diff_removed) = compute_tool_diff(&name, &input, None);
+                    let summary = summarize_tool(&name, &input, diff_added, diff_removed);
+                    let idx = items.len();
+                    tool_idx.insert(call_id.clone(), idx);
+                    items.push(ChatItem {
+                        id: bid,
+                        time: time.clone(),
+                        kind: ChatItemKind::Tool(ToolCall {
+                            id: call_id,
+                            name,
+                            summary,
+                            input,
+                            result: None,
+                            is_error: false,
+                            done: false,
+                            diff_added,
+                            diff_removed,
+                        }),
+                    });
+                }
+                (_, "tool_result") => {
+                    let call_id = non_empty_str(b.get("tool_use_id")).unwrap_or_default();
+                    let is_error = b.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+                    let result_text = extract_claude_result_text(b.get("content"));
+                    if let Some(&idx) = tool_idx.get(&call_id)
+                        && let Some(ChatItemKind::Tool(tc)) =
+                            items.get_mut(idx).map(|it| &mut it.kind)
+                    {
+                        if !is_error
+                            && let Some(next_todos) =
+                                extract_todos_from_tool_input(&tc.name, &tc.input, true)
+                        {
+                            *todos = next_todos;
+                        }
+                        let cleaned = strip_ansi(&result_text);
+                        tc.done = true;
+                        tc.is_error = is_error;
+                        if !cleaned.trim().is_empty() {
+                            tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
+                        }
+                    }
+                }
+                ("user", "text") => {
+                    if let Some(t) = b.get("text").and_then(Value::as_str) {
+                        user_texts.push(t.to_string());
+                    }
+                }
+                ("user", "image") => {
+                    if let Some(img) = extract_image_ref(b) {
+                        user_images.push(img);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        if !user_texts.is_empty() || !user_images.is_empty() {
+            let joined = user_texts.join("\n");
+            let trimmed = joined.trim();
+            if !trimmed.is_empty() || !user_images.is_empty() {
+                items.push(ChatItem {
+                    id: uuid,
+                    time,
+                    kind: ChatItemKind::User {
+                        text: trimmed.to_string(),
+                        images: user_images,
+                    },
+                });
+            }
+        }
+    }
+}
+
+fn extract_claude_result_text(raw: Option<&Value>) -> String {
+    match raw {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .filter_map(|b| {
+                if b.get("type").and_then(Value::as_str) == Some("text") {
+                    b.get("text").and_then(Value::as_str)
+                } else {
+                    None
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Codex parser
+// ---------------------------------------------------------------------------
+
+fn parse_codex_records(
+    records: &[Value],
+    items: &mut Vec<ChatItem>,
+    todos: &mut Vec<TodoItem>,
+    settings: &mut AgentSettings,
+    session_id: &mut String,
+) {
+    let mut tool_idx: HashMap<String, usize> = HashMap::new();
+    let mut meta_cwd = String::new();
+    let mut meta_branch = String::new();
+
+    for (line_idx, e) in records.iter().enumerate() {
+        let typ = e.get("type").and_then(Value::as_str).unwrap_or("");
+        let time = non_empty_str(e.get("timestamp")).unwrap_or_default();
+        let Some(pl) = e.get("payload").filter(|v| v.is_object()) else {
+            if typ == "compacted" {
+                settings.context_tokens = 0;
+                items.push(ChatItem {
+                    id: format!("codex-{line_idx}"),
+                    time,
+                    kind: ChatItemKind::Notice {
+                        text: "Context compacted".to_string(),
+                    },
+                });
+            }
+            continue;
+        };
+
+        let item_id =
+            non_empty_str(pl.get("id")).unwrap_or_else(|| format!("codex-{line_idx}"));
+
+        match typ {
+            "session_meta" => {
+                if let Some(id) = non_empty_str(pl.get("id")) {
+                    *session_id = id;
+                }
+                if let Some(cwd) = non_empty_str(pl.get("cwd")) {
+                    meta_cwd = cwd.clone();
+                    if settings.cwd.is_empty() {
+                        settings.cwd = cwd;
+                    }
+                }
+                if let Some(br) = non_empty_str(pl.pointer("/git/branch")) {
+                    meta_branch = br;
+                }
+            }
+            "turn_context" => {
+                if let Some(m) = non_empty_str(pl.get("model")) {
+                    settings.model = m;
+                }
+                if let Some(ef) = non_empty_str(pl.get("effort")) {
+                    settings.effort = ef.to_ascii_lowercase();
+                } else {
+                    settings.effort.clear();
+                }
+                if let Some(cwd) = non_empty_str(pl.get("cwd")) {
+                    settings.cwd = cwd;
+                }
+            }
+            "compacted" => {
+                settings.context_tokens = 0;
+                items.push(ChatItem {
+                    id: item_id,
+                    time,
+                    kind: ChatItemKind::Notice {
+                        text: "Context compacted".to_string(),
+                    },
+                });
+            }
+            "event_msg" => {
+                let ptype = pl.get("type").and_then(Value::as_str).unwrap_or("");
+                match ptype {
+                    "thread_settings_applied" => {
+                        if let Some(ts) = pl.get("thread_settings").filter(|v| v.is_object()) {
+                            if let Some(m) = non_empty_str(ts.get("model")) {
+                                settings.model = m;
+                            }
+                            if let Some(ef) = non_empty_str(ts.get("reasoning_effort")) {
+                                settings.effort = ef.to_ascii_lowercase();
+                            }
+                            if let Some(cwd) = non_empty_str(ts.get("cwd")) {
+                                settings.cwd = cwd;
+                            }
+                        }
+                    }
+                    "token_count" => {
+                        let cw = json_usize(pl.pointer("/info/model_context_window"));
+                        if cw > 0 {
+                            settings.context_window = cw;
+                        }
+                        let tokens =
+                            json_usize(pl.pointer("/info/last_token_usage/input_tokens"));
+                        if tokens > 0 {
+                            settings.context_tokens = tokens;
+                        }
+                    }
+                    "task_started" => {
+                        let cw = json_usize(pl.get("model_context_window"));
+                        if cw > 0 {
+                            settings.context_window = cw;
+                        }
+                    }
+                    "turn_aborted" => {
+                        items.push(ChatItem {
+                            id: item_id,
+                            time,
+                            kind: ChatItemKind::Notice {
+                                text: "Interrupted".to_string(),
+                            },
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            "response_item" => {
+                let ptype = pl.get("type").and_then(Value::as_str).unwrap_or("");
+                match ptype {
+                    "message" => {
+                        let role = pl.get("role").and_then(Value::as_str).unwrap_or("");
+                        if role != "user" && role != "assistant" {
+                            continue;
+                        }
+                        let blocks = content_blocks(pl.get("content"));
+                        let text = extract_codex_text(&blocks);
+                        let trimmed = text.trim();
+                        if role == "user" {
+                            if trimmed.starts_with("# AGENTS.md instructions")
+                                || trimmed.starts_with("<environment_context>")
+                            {
+                                continue;
+                            }
+                            let images = extract_codex_images(&blocks);
+                            if !trimmed.is_empty() || !images.is_empty() {
+                                items.push(ChatItem {
+                                    id: item_id,
+                                    time,
+                                    kind: ChatItemKind::User {
+                                        text: trimmed.to_string(),
+                                        images,
+                                    },
+                                });
+                            }
+                        } else if !trimmed.is_empty() {
+                            items.push(ChatItem {
+                                id: item_id,
+                                time,
+                                kind: ChatItemKind::Assistant {
+                                    text: trimmed.to_string(),
+                                },
+                            });
+                        }
+                    }
+                    "reasoning" => {
+                        let mut parts = Vec::new();
+                        if let Some(arr) = pl.get("summary").and_then(Value::as_array) {
+                            for b in arr {
+                                if let Some(t) = b.get("text").and_then(Value::as_str)
+                                    && !t.trim().is_empty()
+                                {
+                                    parts.push(t.trim());
+                                }
+                            }
+                        }
+                        let joined = parts.join("\n\n");
+                        if !joined.is_empty() {
+                            items.push(ChatItem {
+                                id: item_id,
+                                time,
+                                kind: ChatItemKind::Thinking {
+                                    text: truncate_chars(&joined, MAX_THINKING_CHARS),
+                                },
+                            });
+                        }
+                    }
+                    "function_call" | "custom_tool_call" | "local_shell_call" => {
+                        let (name, input) = normalize_codex_tool(pl);
+                        let call_id =
+                            non_empty_str(pl.get("call_id")).unwrap_or_else(|| item_id.clone());
+                        if let Some(next_todos) =
+                            extract_todos_from_tool_input(&name, &input, false)
+                        {
+                            *todos = next_todos;
+                        }
+                        let (diff_added, diff_removed) = compute_tool_diff(&name, &input, None);
+                        let summary = summarize_tool(&name, &input, diff_added, diff_removed);
+                        let done = ptype == "local_shell_call"
+                            && pl.get("status").and_then(Value::as_str) == Some("completed");
+                        let idx = items.len();
+                        tool_idx.insert(call_id.clone(), idx);
+                        items.push(ChatItem {
+                            id: item_id,
+                            time,
+                            kind: ChatItemKind::Tool(ToolCall {
+                                id: call_id,
+                                name,
+                                summary,
+                                input,
+                                result: None,
+                                is_error: false,
+                                done,
+                                diff_added,
+                                diff_removed,
+                            }),
+                        });
+                    }
+                    "function_call_output" | "custom_tool_call_output" => {
+                        let call_id = non_empty_str(pl.get("call_id")).unwrap_or_default();
+                        let (text, failed) = extract_codex_output(pl.get("output"));
+                        if let Some(&idx) = tool_idx.get(&call_id)
+                            && let Some(ChatItemKind::Tool(tc)) =
+                                items.get_mut(idx).map(|it| &mut it.kind)
+                        {
+                            if !failed
+                                && let Some(next_todos) =
+                                    extract_todos_from_tool_input(&tc.name, &tc.input, true)
+                            {
+                                *todos = next_todos;
+                            }
+                            let cleaned = strip_ansi(&text);
+                            tc.done = true;
+                            tc.is_error = failed;
+                            if !cleaned.trim().is_empty() {
+                                tc.result = Some(truncate_chars(&cleaned, MAX_RESULT_CHARS));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if settings.git_branch.is_empty()
+        && !meta_branch.is_empty()
+        && (settings.cwd.is_empty() || settings.cwd == meta_cwd)
+    {
+        settings.git_branch = meta_branch;
+    }
+}
+
+fn extract_codex_text(blocks: &[Value]) -> String {
+    let mut parts = Vec::new();
+    for b in blocks {
+        let btype = b.get("type").and_then(Value::as_str).unwrap_or("");
+        if matches!(btype, "input_text" | "output_text" | "text")
+            && let Some(t) = b.get("text").and_then(Value::as_str)
+        {
+            parts.push(t);
+        }
+    }
+    parts.join("\n")
+}
+
+fn extract_codex_images(blocks: &[Value]) -> Vec<String> {
+    let mut out = Vec::new();
+    for b in blocks {
+        let btype = b.get("type").and_then(Value::as_str).unwrap_or("");
+        if matches!(btype, "input_image" | "image")
+            && let Some(img) = extract_image_ref(b)
+        {
+            out.push(img);
+        }
+    }
+    out
+}
+
+fn format_shell_command(cmd_val: Option<&Value>) -> String {
+    match cmd_val {
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(arr)) => {
+            let parts: Vec<String> = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(ToOwned::to_owned))
+                .collect();
+            if parts.len() >= 3
+                && (parts[0].ends_with("/sh")
+                    || parts[0].ends_with("/bash")
+                    || parts[0].ends_with("/zsh")
+                    || parts[0] == "sh"
+                    || parts[0] == "bash"
+                    || parts[0] == "zsh")
+                && parts[1].starts_with('-')
+            {
+                parts[2..].join(" ")
+            } else {
+                parts.join(" ")
+            }
+        }
+        _ => String::new(),
+    }
+}
+
+fn normalize_codex_tool(pl: &Value) -> (String, Value) {
+    let ptype = pl.get("type").and_then(Value::as_str).unwrap_or("");
+    if ptype == "local_shell_call" {
+        let action = pl.get("action");
+        let cmd = format_shell_command(action.and_then(|a| a.get("command")));
+        let mut out = serde_json::Map::new();
+        out.insert("command".into(), Value::String(cmd));
+        if let Some(wd) = action.and_then(|a| a.get("workdir")).cloned() {
+            out.insert("cwd".into(), wd);
+        }
+        return ("Bash".to_string(), Value::Object(out));
+    }
+    if ptype == "custom_tool_call" {
+        let name = non_empty_str(pl.get("name")).unwrap_or_else(|| "tool".to_string());
+        let raw_in = pl.get("input").cloned().unwrap_or(Value::String(String::new()));
+        if name == "apply_patch" {
+            let mut out = serde_json::Map::new();
+            if let Some(patch_str) = raw_in.as_str()
+                && let Some(cap) = RE_CODEX_PATCH_FILE.captures(patch_str)
+                && let Some(m) = cap.get(1)
+            {
+                out.insert("file_path".into(), Value::String(m.as_str().to_string()));
+            }
+            out.insert("patch".into(), raw_in);
+            return ("Edit".to_string(), Value::Object(out));
+        }
+        return (name, serde_json::json!({ "input": raw_in }));
+    }
+
+    let raw_args = pl.get("arguments").and_then(Value::as_str).unwrap_or("{}");
+    let args = serde_json::from_str::<Value>(raw_args)
+        .ok()
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| serde_json::json!({ "arguments": raw_args }));
+    let name = non_empty_str(pl.get("name")).unwrap_or_else(|| "tool".to_string());
+    match name.as_str() {
+        "shell" | "container.exec" => {
+            let cmd = format_shell_command(args.get("command"));
+            let mut out = serde_json::Map::new();
+            out.insert("command".into(), Value::String(cmd));
+            if let Some(wd) = args.get("workdir").cloned() {
+                out.insert("cwd".into(), wd);
+            }
+            ("Bash".to_string(), Value::Object(out))
+        }
+        "exec_command" => {
+            let cmd = format_shell_command(args.get("cmd").or_else(|| args.get("command")));
+            let mut out = serde_json::Map::new();
+            out.insert("command".into(), Value::String(cmd));
+            if let Some(wd) = args.get("workdir").cloned() {
+                out.insert("cwd".into(), wd);
+            }
+            ("Bash".to_string(), Value::Object(out))
+        }
+        _ => (name, args),
+    }
+}
+
+fn extract_codex_output(raw: Option<&Value>) -> (String, bool) {
+    let Some(val) = raw else {
+        return (String::new(), false);
+    };
+    if let Some(s) = val.as_str() {
+        if let Ok(parsed) = serde_json::from_str::<Value>(s)
+            && parsed.is_object()
+        {
+            let text = parsed
+                .get("output")
+                .and_then(Value::as_str)
+                .unwrap_or(s)
+                .to_string();
+            let exit_code = parsed
+                .pointer("/metadata/exit_code")
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            return (text, exit_code != 0);
+        }
+        let failed = s.contains("Process exited with code ")
+            && !s.contains("Process exited with code 0");
+        return (s.to_string(), failed);
+    }
+    if let Some(arr) = val.as_array() {
+        let mut parts = Vec::new();
+        for item in arr {
+            if let Some(t) = item.get("text").and_then(Value::as_str) {
+                parts.push(t);
+            }
+        }
+        return (parts.join("\n"), false);
+    }
+    (String::new(), false)
+}
+
+// ---------------------------------------------------------------------------
+// Shared tool summarization, diff counting, and todo extraction
+// ---------------------------------------------------------------------------
+
+fn compute_tool_diff(name: &str, input: &Value, details: Option<&Value>) -> (usize, usize) {
+    // Prefer explicit unified diff reported in tool result details when present.
+    if let Some(diff_str) = details
+        .and_then(|d| d.get("diff"))
+        .and_then(Value::as_str)
+    {
+        let (a, r) = count_unified_diff(diff_str);
+        if a > 0 || r > 0 {
+            return (a, r);
+        }
+    }
+
+    match name {
+        "Write" => {
+            if let Some(content) = input.get("content").and_then(Value::as_str) {
+                return (count_nonempty_lines(content), 0);
+            }
+            (0, 0)
+        }
+        "Edit" => {
+            if let Some(patch) = input.get("patch").and_then(Value::as_str) {
+                return count_unified_diff(patch);
+            }
+            let old_s = input
+                .get("old_string")
+                .or_else(|| input.get("oldText"))
+                .and_then(Value::as_str);
+            let new_s = input
+                .get("new_string")
+                .or_else(|| input.get("newText"))
+                .and_then(Value::as_str);
+            if let (Some(old_s), Some(new_s)) = (old_s, new_s)
+                && (!old_s.is_empty() || !new_s.is_empty())
+            {
+                return line_diff_counts(old_s, new_s);
+            }
+            if let Some(script) = input.get("input").and_then(Value::as_str) {
+                return count_hashline_diff(script);
+            }
+            (0, 0)
+        }
+        "MultiEdit" => {
+            let mut added = 0usize;
+            let mut removed = 0usize;
+            if let Some(arr) = input.get("edits").and_then(Value::as_array) {
+                for item in arr {
+                    let old_s = item
+                        .get("old_string")
+                        .or_else(|| item.get("oldText"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    let new_s = item
+                        .get("new_string")
+                        .or_else(|| item.get("newText"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    let (a, r) = line_diff_counts(old_s, new_s);
+                    added += a;
+                    removed += r;
+                }
+            }
+            (added, removed)
+        }
+        _ => (0, 0),
+    }
+}
+
+fn count_nonempty_lines(s: &str) -> usize {
+    if s.is_empty() {
+        0
+    } else {
+        s.lines().count()
+    }
+}
+
+fn count_unified_diff(diff: &str) -> (usize, usize) {
+    let mut added = 0usize;
+    let mut removed = 0usize;
+    for line in diff.lines() {
+        if line.starts_with("+++") || line.starts_with("---") || line.starts_with("***") {
+            continue;
+        }
+        if line.starts_with('+') {
+            added += 1;
+        } else if line.starts_with('-') {
+            removed += 1;
+        }
+    }
+    (added, removed)
+}
+
+fn count_hashline_diff(script: &str) -> (usize, usize) {
+    let mut added = 0usize;
+    let mut removed = 0usize;
+    for line in script.lines() {
+        if line.starts_with('+') {
+            added += 1;
+        } else if let Some(rest) = line.strip_prefix("PUT ").or_else(|| line.strip_prefix("CUT ")) {
+            let spec = rest.trim_end_matches(':').trim();
+            if let Some((a, b)) = spec.split_once(".=") {
+                let start = a.trim().parse::<usize>().ok();
+                let end = b
+                    .split_whitespace()
+                    .next()
+                    .and_then(|s| s.parse::<usize>().ok());
+                if let (Some(s), Some(e)) = (start, end)
+                    && e >= s
+                {
+                    removed += e - s + 1;
+                }
+            }
+        }
+    }
+    (added, removed)
+}
+
+fn line_diff_counts(old_s: &str, new_s: &str) -> (usize, usize) {
+    let old_lines: Vec<&str> = if old_s.is_empty() {
+        Vec::new()
+    } else {
+        old_s.lines().collect()
+    };
+    let new_lines: Vec<&str> = if new_s.is_empty() {
+        Vec::new()
+    } else {
+        new_s.lines().collect()
+    };
+
+    let mut start = 0usize;
+    while start < old_lines.len()
+        && start < new_lines.len()
+        && old_lines[start] == new_lines[start]
+    {
+        start += 1;
+    }
+
+    let mut old_end = old_lines.len();
+    let mut new_end = new_lines.len();
+    while old_end > start
+        && new_end > start
+        && old_lines[old_end - 1] == new_lines[new_end - 1]
+    {
+        old_end -= 1;
+        new_end -= 1;
+    }
+
+    let a = &old_lines[start..old_end];
+    let b = &new_lines[start..new_end];
+    if a.is_empty() || b.is_empty() {
+        return (b.len(), a.len());
+    }
+
+    // Exact LCS for moderate diffs; linear fallback for huge payloads.
+    if a.len().saturating_mul(b.len()) <= 400_000 {
+        let mut prev = vec![0usize; b.len() + 1];
+        let mut curr = vec![0usize; b.len() + 1];
+        for &la in a {
+            for (j, &lb) in b.iter().enumerate() {
+                curr[j + 1] = if la == lb {
+                    prev[j] + 1
+                } else {
+                    prev[j + 1].max(curr[j])
+                };
+            }
+            std::mem::swap(&mut prev, &mut curr);
+        }
+        let lcs = prev[b.len()];
+        (b.len() - lcs, a.len() - lcs)
+    } else {
+        (b.len(), a.len())
+    }
+}
+
+fn summarize_tool(name: &str, input: &Value, diff_added: usize, diff_removed: usize) -> String {
+    let str_field = |k: &str| {
+        input
+            .get(k)
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    };
+
+    let base = match name {
+        "Bash" => str_field("command")
+            .or_else(|| str_field("description"))
+            .unwrap_or("")
+            .to_string(),
+        "Read" => str_field("file_path")
+            .or_else(|| str_field("path"))
+            .unwrap_or("")
+            .to_string(),
+        "Edit" | "MultiEdit" | "Write" | "NotebookEdit" => {
+            let path = str_field("file_path")
+                .or_else(|| str_field("notebook_path"))
+                .or_else(|| str_field("path"))
+                .unwrap_or("");
+            format_path_with_diff(path, diff_added, diff_removed)
+        }
+        "Grep" | "Glob" => str_field("pattern")
+            .or_else(|| str_field("path"))
+            .unwrap_or("")
+            .to_string(),
+        "WebFetch" => str_field("url").unwrap_or("").to_string(),
+        "WebSearch" => str_field("query").unwrap_or("").to_string(),
+        "Agent" | "Task" => str_field("description")
+            .or_else(|| str_field("prompt"))
+            .unwrap_or("")
+            .to_string(),
+        "Skill" => str_field("skill").unwrap_or("").to_string(),
+        "TodoWrite" | "todo_write" | "todowrite" | "update_plan" | "update_steps" => {
+            let arr = input
+                .get("todos")
+                .or_else(|| input.get("plan"))
+                .or_else(|| input.get("steps"))
+                .and_then(Value::as_array);
+            summarize_todos(arr)
+        }
+        _ => {
+            let mut found = "";
+            for key in [
+                "description",
+                "title",
+                "command",
+                "query",
+                "url",
+                "file_path",
+                "path",
+                "pattern",
+                "name",
+                "prompt",
+                "message",
+                "question",
+                "action",
+                "i",
+            ] {
+                if let Some(s) = str_field(key) {
+                    found = s;
+                    break;
+                }
+            }
+            found.to_string()
+        }
+    };
+
+    truncate_chars(&collapse_whitespace(&base), MAX_SUMMARY_CHARS)
+}
+
+fn format_path_with_diff(path: &str, added: usize, removed: usize) -> String {
+    let diff = match (added, removed) {
+        (0, 0) => String::new(),
+        (a, 0) => format!("(+{a})"),
+        (0, r) => format!("(-{r})"),
+        (a, r) => format!("(+{a} -{r})"),
+    };
+    match (path.is_empty(), diff.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => diff,
+        (false, true) => path.to_string(),
+        (false, false) => format!("{path} {diff}"),
+    }
+}
+
+fn summarize_todos(arr: Option<&Vec<Value>>) -> String {
+    let Some(list) = arr else {
+        return String::new();
+    };
+    if list.is_empty() {
+        return String::new();
+    }
+    let mut done = 0usize;
+    for item in list {
+        let status = normalize_todo_status(item.get("status").and_then(Value::as_str).unwrap_or(""));
+        let text = item
+            .get("content")
+            .or_else(|| item.get("step"))
+            .or_else(|| item.get("title"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("");
+        if status == "in_progress" && !text.is_empty() {
+            return text.to_string();
+        }
+        if status == "completed" {
+            done += 1;
+        }
+    }
+    format!("{done}/{}", list.len())
+}
+
+fn normalize_todo_status(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "completed" | "done" => "completed".to_string(),
+        "in_progress" | "in-progress" => "in_progress".to_string(),
+        _ => "pending".to_string(),
+    }
+}
+
+fn parse_todo_array(arr: &[Value], primary_key: &str) -> Vec<TodoItem> {
+    let mut out = Vec::with_capacity(arr.len());
+    for raw in arr {
+        if !raw.is_object() {
+            continue;
+        }
+        let content = non_empty_str(raw.get(primary_key))
+            .or_else(|| non_empty_str(raw.get("content")))
+            .or_else(|| non_empty_str(raw.get("step")))
+            .or_else(|| non_empty_str(raw.get("title")))
+            .unwrap_or_default();
+        if content.is_empty() {
+            continue;
+        }
+        let status = normalize_todo_status(raw.get("status").and_then(Value::as_str).unwrap_or(""));
+        let active_form = non_empty_str(raw.get("activeForm"))
+            .or_else(|| non_empty_str(raw.get("active_form")))
+            .unwrap_or_default();
+        out.push(TodoItem {
+            content,
+            status,
+            active_form,
+        });
+    }
+    out
+}
+
+fn extract_todos_from_tool_input(name: &str, input: &Value, done: bool) -> Option<Vec<TodoItem>> {
+    let (key, primary) = match name {
+        "TodoWrite" | "todo_write" | "todowrite" => ("todos", "content"),
+        "update_plan" => ("plan", "step"),
+        "update_steps" => ("steps", "title"),
+        _ => return None,
+    };
+    let arr = input.get(key).and_then(Value::as_array)?;
+    let parsed = parse_todo_array(arr, primary);
+    if parsed.is_empty() && !done {
+        return None;
+    }
+    Some(parsed)
+}
+
+fn extract_todos_from_pi_details(details: &Value) -> Option<Vec<TodoItem>> {
+    if let Some(phases) = details.get("phases").and_then(Value::as_array) {
+        let mut out = Vec::new();
+        for ph in phases {
+            if let Some(tasks) = ph.get("tasks").and_then(Value::as_array) {
+                out.extend(parse_todo_array(tasks, "content"));
+            }
+        }
+        return Some(out);
+    }
+    if let Some(arr) = details.get("todos").and_then(Value::as_array) {
+        return Some(parse_todo_array(arr, "content"));
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// Utility helpers
+// ---------------------------------------------------------------------------
+
+fn non_empty_str(v: Option<&Value>) -> Option<String> {
+    let s = v?.as_str()?.trim();
+    if s.is_empty() {
+        None
+    } else {
+        Some(s.to_string())
+    }
+}
+
+fn json_usize(v: Option<&Value>) -> usize {
+    match v {
+        Some(Value::Number(n)) => {
+            if let Some(u) = n.as_u64() {
+                u as usize
+            } else if let Some(f) = n.as_f64()
+                && f.is_finite()
+                && f > 0.0
+            {
+                f as usize
+            } else {
+                0
+            }
+        }
+        _ => 0,
+    }
+}
+
+fn content_blocks(v: Option<&Value>) -> Vec<Value> {
+    match v {
+        Some(Value::Array(arr)) => arr.clone(),
+        Some(Value::String(s)) => vec![serde_json::json!({ "type": "text", "text": s })],
+        _ => Vec::new(),
+    }
+}
+
+fn block_id(base: &str, idx: usize) -> String {
+    if idx == 0 {
+        base.to_string()
+    } else {
+        format!("{base}:{idx}")
+    }
+}
+
+fn extract_image_ref(b: &Value) -> Option<String> {
+    if let Some(url) = non_empty_str(b.get("image_url")).or_else(|| non_empty_str(b.get("url"))) {
+        return Some(url);
+    }
+    if let Some(url) = non_empty_str(b.pointer("/image_url/url")) {
+        return Some(url);
+    }
+    if let Some(src) = b.get("source").filter(|v| v.is_object())
+        && let (Some(data), Some(mime)) = (
+            non_empty_str(src.get("data")),
+            non_empty_str(src.get("media_type")),
+        )
+    {
+        return Some(format!("data:{mime};base64,{data}"));
+    }
+    if let (Some(data), Some(mime)) = (
+        non_empty_str(b.get("data")),
+        non_empty_str(b.get("mimeType")),
+    ) {
+        if data.starts_with("blob:") {
+            return Some(data);
+        }
+        return Some(format!("data:{mime};base64,{data}"));
+    }
+    None
+}
+
+fn strip_ansi(s: &str) -> String {
+    if !s.contains('\x1b') {
+        return s.to_string();
+    }
+    RE_ANSI.replace_all(s, "").into_owned()
+}
+
+fn collapse_whitespace(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut prev_space = false;
+    for ch in s.chars() {
+        if ch.is_whitespace() {
+            if !prev_space && !out.is_empty() {
+                out.push(' ');
+                prev_space = true;
+            }
+        } else {
+            out.push(ch);
+            prev_space = false;
+        }
+    }
+    if out.ends_with(' ') {
+        out.pop();
+    }
+    out
+}
+
+fn truncate_chars(s: &str, max_chars: usize) -> String {
+    let mut chars = s.chars();
+    let mut out = String::new();
+    for _ in 0..max_chars {
+        match chars.next() {
+            Some(c) => out.push(c),
+            None => return out,
+        }
+    }
+    if chars.next().is_some() {
+        out.push('…');
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use uuid::Uuid;
+
+    fn temp_dir(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("karas-core-test-{label}-{}", Uuid::new_v4()));
+        fs::create_dir_all(&dir).expect("create temp dir");
+        dir
+    }
+
+    #[test]
+    fn git_branch_handles_regular_repo_and_worktree() {
+        let root = temp_dir("git");
+        let repo = root.join("repo");
+        let sub = repo.join("crates").join("app");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::create_dir_all(&sub).unwrap();
+        fs::write(repo.join(".git/HEAD"), "ref: refs/heads/feat/gpui-native\n").unwrap();
+        assert_eq!(git_branch_of(&sub), "feat/gpui-native");
+
+        // Worktree `.git` file pointing to external gitdir
+        let wt = root.join("wt");
+        let real_git = root.join("real-gitdir");
+        fs::create_dir_all(&wt).unwrap();
+        fs::create_dir_all(&real_git).unwrap();
+        fs::write(wt.join(".git"), format!("gitdir: {}\n", real_git.display())).unwrap();
+        fs::write(real_git.join("HEAD"), "ref: refs/heads/worktree-branch\n").unwrap();
+        assert_eq!(git_branch_of(&wt), "worktree-branch");
+
+        // Detached HEAD returns empty string
+        fs::write(real_git.join("HEAD"), "0123456789abcdef0123456789abcdef01234567\n").unwrap();
+        assert_eq!(git_branch_of(&wt), "");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn parse_omp_transcript_pairs_tools_and_skips_synthetic_token_placeholder() {
+        let dir = temp_dir("omp");
+        let file = dir.join("2026-12-27T01-00-00-000Z_sess-omp-1.jsonl");
+        let jsonl = [
+            r#"{"type":"title","v":1,"title":"Fix Karas GPUI"}"#,
+            r#"{"type":"session","version":3,"id":"sess-omp-1","timestamp":"2026-12-27T01:00:00Z","cwd":"/tmp/demo"}"#,
+            r#"{"type":"model_change","id":"m1","timestamp":"2026-12-27T01:00:01Z","model":"magpie/codex/gpt-6.3-astra"}"#,
+            r#"{"type":"thinking_level_change","id":"t1","timestamp":"2026-12-27T01:00:01Z","thinkingLevel":"HIGH"}"#,
+            r#"{"type":"message","id":"u1","timestamp":"2026-12-27T01:00:02Z","message":{"role":"user","content":[{"type":"text","text":"Please update main.rs"}]}}"#,
+            r#"{"type":"message","id":"a1","timestamp":"2026-12-27T01:00:05Z","message":{"role":"assistant","model":"codex/gpt-6.3-astra","content":[{"type":"thinking","thinking":"Inspecting file first"},{"type":"toolCall","id":"call_edit_1","name":"edit","arguments":{"path":"src/main.rs","oldText":"fn main() {\n    old();\n}","newText":"fn main() {\n    new_a();\n    new_b();\n}"}}],"usage":{"input":12000,"output":300,"cacheRead":4000,"cacheWrite":500,"contextWindow":200000},"stopReason":"toolUse"}}"#,
+            r#"{"type":"message","id":"tr1","timestamp":"2026-12-27T01:00:06Z","message":{"role":"toolResult","toolCallId":"call_edit_1","content":[{"type":"text","text":"Updated src/main.rs"}],"isError":false}}"#,
+            // Synthetic 1-token cacheRead placeholder must be skipped so 16500 stays intact!
+            r#"{"type":"message","id":"a2","timestamp":"2026-12-27T01:00:07Z","message":{"role":"assistant","model":"codex/gpt-6.3-astra","content":[{"type":"text","text":"All done!"}],"usage":{"input":0,"output":0,"cacheRead":1,"cacheWrite":0},"stopReason":"stop"}}"#,
+        ]
+        .join("\n");
+        fs::write(&file, jsonl).unwrap();
+
+        let snap = parse_transcript_file(&file, "omp", 120).unwrap();
+        assert_eq!(snap.session_id, "sess-omp-1");
+        assert_eq!(snap.settings.model, "codex/gpt-6.3-astra");
+        assert_eq!(snap.settings.effort, "high");
+        assert_eq!(snap.settings.cwd, "/tmp/demo");
+        assert_eq!(snap.settings.context_tokens, 16500);
+        assert_eq!(snap.settings.context_window, 200000);
+        assert_eq!(snap.total_items, 4);
+
+        let tool_item = snap
+            .items
+            .iter()
+            .find_map(|it| match &it.kind {
+                ChatItemKind::Tool(tc) => Some(tc),
+                _ => None,
+            })
+            .expect("tool call present");
+        assert_eq!(tool_item.name, "Edit");
+        assert!(tool_item.done);
+        assert!(!tool_item.is_error);
+        assert_eq!(tool_item.diff_added, 2);
+        assert_eq!(tool_item.diff_removed, 1);
+        assert!(tool_item.summary.contains("src/main.rs"));
+        assert!(tool_item.summary.contains("+2 -1"));
+        assert_eq!(tool_item.result.as_deref(), Some("Updated src/main.rs"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_omp_compaction_resets_context_tokens() {
+        let dir = temp_dir("omp-compact");
+        let file = dir.join("sess.jsonl");
+        let jsonl = [
+            r#"{"type":"session","id":"s1","cwd":"/tmp"}"#,
+            r#"{"type":"message","id":"a1","message":{"role":"assistant","content":[{"type":"text","text":"Hi"}],"usage":{"input":50000,"output":100,"cacheRead":0,"cacheWrite":0}}}"#,
+            r#"{"type":"compaction","id":"c1","timestamp":"2026-12-27T02:00:00Z"}"#,
+        ]
+        .join("\n");
+        fs::write(&file, jsonl).unwrap();
+
+        let snap = parse_transcript_file(&file, "omp", 0).unwrap();
+        assert_eq!(snap.settings.context_tokens, 0);
+        assert!(snap.items.iter().any(|i| matches!(
+            &i.kind,
+            ChatItemKind::Notice { text } if text == "Context compacted"
+        )));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_claude_transcript_handles_tools_todos_and_settings() {
+        let dir = temp_dir("claude");
+        let file = dir.join("claude-sess-1.jsonl");
+        let jsonl = [
+            r#"{"type":"user","uuid":"u1","sessionId":"claude-sess-1","cwd":"/tmp/proj","gitBranch":"main","permissionMode":"acceptEdits","timestamp":"2026-12-27T03:00:00Z","message":{"role":"user","content":"Check tests"}}"#,
+            r#"{"type":"assistant","uuid":"a1","effort":"medium","timestamp":"2026-12-27T03:00:01Z","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"cache_read_input_tokens":5000,"cache_creation_input_tokens":200},"content":[{"type":"tool_use","id":"tu_bash","name":"Bash","input":{"command":"cargo test"}},{"type":"tool_use","id":"tu_todo","name":"TodoWrite","input":{"todos":[{"content":"Run tests","status":"in_progress","activeForm":"Running tests"},{"content":"Ship it","status":"pending"}]}}]}}"#,
+            r#"{"type":"user","uuid":"u2","timestamp":"2026-12-27T03:00:02Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tu_bash","content":"test result: FAILED","is_error":true},{"type":"tool_result","tool_use_id":"tu_todo","content":"ok","is_error":false}]}}"#,
+        ]
+        .join("\n");
+        fs::write(&file, jsonl).unwrap();
+
+        let snap = parse_transcript_file(&file, "", 120).unwrap();
+        assert_eq!(snap.session_id, "claude-sess-1");
+        assert_eq!(snap.settings.model, "claude-sonnet-4-5");
+        assert_eq!(snap.settings.effort, "medium");
+        assert_eq!(snap.settings.permission_mode, "acceptEdits");
+        assert_eq!(snap.settings.git_branch, "main");
+        assert_eq!(snap.settings.context_tokens, 6200);
+        assert_eq!(snap.todos.len(), 2);
+        assert_eq!(snap.todos[0].content, "Run tests");
+        assert_eq!(snap.todos[0].status, "in_progress");
+        assert_eq!(snap.todos[0].active_form, "Running tests");
+
+        let bash_tc = snap
+            .items
+            .iter()
+            .find_map(|i| match &i.kind {
+                ChatItemKind::Tool(tc) if tc.name == "Bash" => Some(tc),
+                _ => None,
+            })
+            .expect("bash tool");
+        assert_eq!(bash_tc.summary, "cargo test");
+        assert!(bash_tc.done);
+        assert!(bash_tc.is_error);
+        assert_eq!(bash_tc.result.as_deref(), Some("test result: FAILED"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parse_codex_transcript_extracts_model_context_window_and_tools() {
+        let dir = temp_dir("codex");
+        let file = dir.join("rollout-2026-12-27-codex-99.jsonl");
+        let jsonl = [
+            r#"{"type":"session_meta","timestamp":"2026-12-27T04:00:00Z","payload":{"id":"codex-99","cwd":"/tmp/work","git":{"branch":"dev"}}}"#,
+            r#"{"type":"turn_context","timestamp":"2026-12-27T04:00:01Z","payload":{"model":"gpt-5.4","effort":"high","cwd":"/tmp/work"}}"#,
+            r#"{"type":"event_msg","timestamp":"2026-12-27T04:00:02Z","payload":{"type":"token_count","info":{"model_context_window":272000,"last_token_usage":{"input_tokens":18400}}}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-27T04:00:03Z","payload":{"type":"message","id":"m1","role":"user","content":[{"type":"input_text","text":"List files"}]}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-27T04:00:04Z","payload":{"type":"function_call","id":"fc1","call_id":"c1","name":"exec_command","arguments":"{\"cmd\":\"ls -la\"}"}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-27T04:00:05Z","payload":{"type":"function_call_output","call_id":"c1","output":"{\"output\":\"Cargo.toml\\nsrc\",\"metadata\":{\"exit_code\":0}}"}}"#,
+            r#"{"type":"response_item","timestamp":"2026-12-27T04:00:06Z","payload":{"type":"message","id":"m2","role":"assistant","content":[{"type":"output_text","text":"Listed files."}]}}"#,
+        ]
+        .join("\n");
+        fs::write(&file, jsonl).unwrap();
+
+        let snap = parse_transcript_file(&file, "", 120).unwrap();
+        assert_eq!(snap.session_id, "codex-99");
+        assert_eq!(snap.settings.model, "gpt-5.4");
+        assert_eq!(snap.settings.effort, "high");
+        assert_eq!(snap.settings.git_branch, "dev");
+        assert_eq!(snap.settings.context_window, 272000);
+        assert_eq!(snap.settings.context_tokens, 18400);
+
+        let bash_tc = snap
+            .items
+            .iter()
+            .find_map(|i| match &i.kind {
+                ChatItemKind::Tool(tc) => Some(tc),
+                _ => None,
+            })
+            .expect("codex tool");
+        assert_eq!(bash_tc.name, "Bash");
+        assert_eq!(bash_tc.summary, "ls -la");
+        assert!(bash_tc.done);
+        assert!(!bash_tc.is_error);
+        assert_eq!(bash_tc.result.as_deref(), Some("Cargo.toml\nsrc"));
+
+        // Limit trims oldest items while preserving total_items
+        let limited = parse_transcript_file(&file, "", 2).unwrap();
+        assert_eq!(limited.total_items, 3);
+        assert_eq!(limited.items.len(), 2);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn find_transcript_resolves_omp_and_claude_paths() {
+        let fake_home = temp_dir("home");
+        let fake_tmp = temp_dir("tmp");
+        let project = fake_home.join("myproj");
+        fs::create_dir_all(&project).unwrap();
+
+        // OMP layout: ~/.omp/agent/sessions/-myproj/<ts>_<id>.jsonl
+        let omp_dir = fake_home
+            .join(".omp")
+            .join("agent")
+            .join("sessions")
+            .join("-myproj");
+        fs::create_dir_all(&omp_dir).unwrap();
+        let omp_file = omp_dir.join("2026-12-27T01-00-00-000Z_abc123.jsonl");
+        fs::write(
+            &omp_file,
+            r#"{"type":"title","title":"Build GPUI"}"#,
+        )
+        .unwrap();
+
+        let found_by_id = find_transcript_in_home(
+            &fake_home,
+            &fake_tmp,
+            "omp",
+            "pi",
+            "abc123",
+            &project.to_string_lossy(),
+            "",
+        );
+        assert_eq!(found_by_id.as_deref(), Some(omp_file.as_path()));
+
+        let found_by_cwd = find_transcript_in_home(
+            &fake_home,
+            &fake_tmp,
+            "omp",
+            "",
+            "",
+            &project.to_string_lossy(),
+            "π: Build GPUI",
+        );
+        assert_eq!(found_by_cwd.as_deref(), Some(omp_file.as_path()));
+
+        // Claude layout: ~/.claude/projects/<encoded>/<id>.jsonl
+        let claude_enc = claude_project_dir_name(&project.to_string_lossy());
+        let claude_dir = fake_home.join(".claude").join("projects").join(claude_enc);
+        fs::create_dir_all(&claude_dir).unwrap();
+        let claude_file = claude_dir.join("cl-999.jsonl");
+        fs::write(&claude_file, r#"{"type":"user","sessionId":"cl-999"}"#).unwrap();
+
+        let found_claude = find_transcript_in_home(
+            &fake_home,
+            &fake_tmp,
+            "claude",
+            "",
+            "cl-999",
+            &project.to_string_lossy(),
+            "",
+        );
+        assert_eq!(found_claude.as_deref(), Some(claude_file.as_path()));
+
+        let _ = fs::remove_dir_all(&fake_home);
+        let _ = fs::remove_dir_all(&fake_tmp);
+    }
+}

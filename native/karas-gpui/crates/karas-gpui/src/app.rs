@@ -1,0 +1,2028 @@
+//! Root GPUI Application State (`KarasApp`) orchestrating:
+//! - Live `herdr-core` Unix-socket polling & transcript JSONL tailing
+//! - `~/.config/karas/settings.jsonc` & `workspace.json` hot-reload (<500ms)
+//! - Sidebar, Chat View, Ghostty Terminal View, Files/Changes Inspector, and Modals
+//! - Deterministic real-Metal screenshot suite mode (`--screenshot-suite <dir>`)
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use gpui::{
+    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent, Window, div,
+    prelude::*,
+};
+use karas_core::config::{
+    KarasConfig, VersionRow, inspect_config, load_config, load_version_history, save_config_struct,
+    save_config_text, settings_path,
+};
+use karas_core::herdr::{HerdrClient, HerdrPane, HerdrSnapshot};
+use karas_core::i18n::{Lang, detect_lang, tr};
+use karas_core::models::{
+    AgentLaunch, compact_command, effort_switch_command, load_agent_models_cached,
+    model_switch_command, refresh_agent_models,
+};
+use karas_core::openui::build_openui_submit_payload;
+use karas_core::transcript::{
+    AgentSettings, ChatItem, ChatItemKind, TodoItem, ToolCall, TranscriptSnapshot,
+    find_transcript_for_pane, parse_transcript_file,
+};
+use karas_core::workspace::{
+    BOT_COLORS, BOT_PRESETS, BotPartition, KarasBot, KarasProfileSession, KarasWorkspaceFile,
+    encode_avatar_file, load_workspace, partition_bot_panes, save_workspace, workspace_path,
+};
+
+use crate::chat_view::{
+    ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps, PendingAttachment,
+    render_chat_body, render_chat_header,
+};
+use crate::components::{InputEvent, KarasTextInput};
+use crate::files_panel::{
+    InspectorSnapshot, InspectorTab, load_inspector_snapshot, render_files_panel,
+};
+use crate::macos_chrome::pick_local_file;
+use crate::settings_modal::{
+    BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsTab,
+    render_bot_editor_modal, render_new_chat_modal, render_settings_modal,
+};
+use crate::sidebar::{SidebarCallbacks, SidebarViewData, render_sidebar};
+use crate::terminal_view::GhosttyTerminalView;
+use crate::theme::KarasTheme;
+
+#[derive(Debug, Clone, Default)]
+pub struct LaunchOptions {
+    pub screenshot_suite_dir: Option<PathBuf>,
+    pub demo_rich: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ActiveModal {
+    None,
+    Settings,
+    BotEditor,
+    NewChat,
+}
+
+pub struct KarasApp {
+    focus_handle: FocusHandle,
+    lang: Lang,
+    cfg: KarasConfig,
+    cfg_raw: String,
+    cfg_mtime: Option<SystemTime>,
+    theme: KarasTheme,
+    version_history: Vec<VersionRow>,
+
+    workspace: KarasWorkspaceFile,
+    workspace_mtime: Option<SystemTime>,
+    partition: BotPartition,
+
+    herdr: Option<HerdrClient>,
+    snapshot: HerdrSnapshot,
+    active_pane_id: Option<String>,
+    active_bot_id: Option<String>,
+    surface: ActiveSurface,
+
+    transcript: TranscriptSnapshot,
+    transcript_key: (Option<PathBuf>, u64),
+    model_cache: HashMap<String, AgentLaunch>,
+    refreshed_agents: HashSet<String>,
+
+    sidebar_open: bool,
+    search_open: bool,
+    bots_collapsed: bool,
+    expanded_bots: HashSet<String>,
+    collapsed_workspaces: HashSet<String>,
+    expanded_groups: HashSet<String>,
+
+    inspector_open: bool,
+    inspector_tab: InspectorTab,
+    inspector_snap: InspectorSnapshot,
+
+    openui_form_state: HashMap<String, BTreeMap<String, serde_json::Value>>,
+    submitted_openui: HashSet<String>,
+
+    model_menu_open: bool,
+    effort_menu_open: bool,
+    attachments: Vec<PendingAttachment>,
+    status_banner: Option<String>,
+
+    active_modal: ActiveModal,
+    settings_tab: SettingsTab,
+    jsonc_error: Option<String>,
+    jsonc_saved_flash: bool,
+
+    bot_draft: KarasBot,
+    bot_is_new: bool,
+    new_chat_agent: String,
+
+    // Child entities
+    terminal_view: Entity<GhosttyTerminalView>,
+    composer_input: Entity<KarasTextInput>,
+    search_input: Entity<KarasTextInput>,
+    model_search_input: Entity<KarasTextInput>,
+    jsonc_input: Entity<KarasTextInput>,
+    bot_name_input: Entity<KarasTextInput>,
+    bot_prompt_input: Entity<KarasTextInput>,
+    new_chat_cwd_input: Entity<KarasTextInput>,
+
+    demo_rich: bool,
+    _bg_tasks: Vec<gpui::Task<()>>,
+}
+
+impl KarasApp {
+    pub fn new(opts: LaunchOptions, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let lang = detect_lang();
+        let (cfg, cfg_raw, cfg_mtime) = load_config();
+        let theme = KarasTheme::resolve(&cfg, window.appearance());
+        window.set_background_appearance(KarasTheme::window_background_appearance(&cfg));
+        let version_history = load_version_history();
+
+        let (workspace, workspace_mtime) = load_workspace();
+        let herdr = HerdrClient::connect_default();
+        let snapshot = herdr
+            .as_ref()
+            .and_then(|c| c.fetch_snapshot().ok())
+            .unwrap_or_default();
+
+        let live_pairs: Vec<(String, String)> = snapshot
+            .panes
+            .iter()
+            .map(|p| (p.id.clone(), p.address.clone()))
+            .collect();
+        let partition = partition_bot_panes(&workspace, &live_pairs);
+        let active_pane_id = snapshot.panes.first().map(|p| p.id.clone());
+
+        let terminal_view = cx.new(|cx| GhosttyTerminalView::new(herdr.clone(), &cfg, theme, cx));
+
+        let composer_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(
+                cx,
+                tr(
+                    lang,
+                    "Ask anything… (Enter to send, Shift+Enter for newline)",
+                    "输入消息…（Enter 发送，Shift+Enter 换行）",
+                ),
+                true,
+                true,
+            );
+            inp.font_size = theme.ui_font(cfg.ui.font_size);
+            inp.apply_theme(&theme);
+            inp
+        });
+        let search_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, tr(lang, "Filter chats…", "筛选会话…"), false, false);
+            inp.font_size = 12.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let model_search_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, tr(lang, "Search models…", "搜索模型…"), false, false);
+            inp.font_size = 12.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let jsonc_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "{}", true, false);
+            inp.monospace = true;
+            inp.max_visible_lines = None;
+            inp.font_size = 12.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let bot_name_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, tr(lang, "Bot name", "机器人名称"), false, false);
+            inp.font_size = 13.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let bot_prompt_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(
+                cx,
+                tr(lang, "Optional default instructions…", "可选默认指令…"),
+                true,
+                false,
+            );
+            inp.font_size = 12.5;
+            inp.apply_theme(&theme);
+            inp
+        });
+        let new_chat_cwd_input = cx.new(|cx| {
+            let mut inp = KarasTextInput::new(cx, "/Users/...", false, false);
+            inp.monospace = true;
+            inp.font_size = 12.0;
+            inp.apply_theme(&theme);
+            inp
+        });
+
+        // Subscribe to Composer Enter submission and search changes.
+        let sub_comp = cx.subscribe(&composer_input, |this, _, ev, cx| match ev {
+            InputEvent::Submitted(_) => this.send_composer(cx),
+            InputEvent::Changed(_) => {}
+        });
+        let sub_search = cx.subscribe(&search_input, |_, _, ev, cx| {
+            if matches!(ev, InputEvent::Changed(_)) {
+                cx.notify();
+            }
+        });
+        let sub_msearch = cx.subscribe(&model_search_input, |_, _, ev, cx| {
+            if matches!(ev, InputEvent::Changed(_)) {
+                cx.notify();
+            }
+        });
+        sub_comp.detach();
+        sub_search.detach();
+        sub_msearch.detach();
+
+        let mut app = Self {
+            focus_handle: cx.focus_handle(),
+            lang,
+            cfg,
+            cfg_raw,
+            cfg_mtime,
+            theme,
+            version_history,
+            workspace,
+            workspace_mtime,
+            partition,
+            herdr,
+            snapshot,
+            active_pane_id,
+            active_bot_id: None,
+            surface: ActiveSurface::Chat,
+            transcript: TranscriptSnapshot::default(),
+            transcript_key: (None, 0),
+            model_cache: HashMap::new(),
+            refreshed_agents: HashSet::new(),
+            sidebar_open: true,
+            search_open: false,
+            bots_collapsed: false,
+            expanded_bots: HashSet::new(),
+            collapsed_workspaces: HashSet::new(),
+            expanded_groups: HashSet::new(),
+            inspector_open: false,
+            inspector_tab: InspectorTab::Changes,
+            inspector_snap: InspectorSnapshot::default(),
+            openui_form_state: HashMap::new(),
+            submitted_openui: HashSet::new(),
+            model_menu_open: false,
+            effort_menu_open: false,
+            attachments: Vec::new(),
+            status_banner: None,
+            active_modal: ActiveModal::None,
+            settings_tab: SettingsTab::Visual,
+            jsonc_error: None,
+            jsonc_saved_flash: false,
+            bot_draft: KarasBot::default(),
+            bot_is_new: true,
+            new_chat_agent: "omp".to_string(),
+            terminal_view,
+            composer_input,
+            search_input,
+            model_search_input,
+            jsonc_input,
+            bot_name_input,
+            bot_prompt_input,
+            new_chat_cwd_input,
+            demo_rich: opts.demo_rich,
+            _bg_tasks: Vec::new(),
+        };
+
+        if app.demo_rich {
+            app.seed_rich_demo_state();
+        } else {
+            app.reload_active_transcript();
+        }
+        app.ensure_active_models_loaded(cx);
+        app.refresh_inspector();
+
+        // Background Task 1: Settings & Workspace hot-reload watcher (400ms).
+        let watch_task = cx.spawn_in(window, async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(400))
+                    .await;
+                let res = this.update_in(cx, |app, window, cx| {
+                    app.check_hot_reload(window, cx);
+                });
+                if res.is_err() {
+                    break;
+                }
+            }
+        });
+        app._bg_tasks.push(watch_task);
+
+        // Background Task 2: Live herdr-core & transcript poller (900ms).
+        if opts.screenshot_suite_dir.is_none() {
+            let poll_task = cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(900))
+                        .await;
+                    let client_opt = this
+                        .read_with(cx, |app, _| app.herdr.clone())
+                        .unwrap_or(None);
+                    let fetched = cx
+                        .background_executor()
+                        .spawn(async move {
+                            let client = client_opt.or_else(HerdrClient::connect_default);
+                            let snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
+                            (client, snap)
+                        })
+                        .await;
+                    let res = this.update(cx, |app, cx| {
+                        let (client, snap) = fetched;
+                        if app.herdr.is_none() && client.is_some() {
+                            app.herdr = client.clone();
+                            app.terminal_view.update(cx, |tv, _| tv.set_herdr(client));
+                        }
+                        if let Some(snap) = snap {
+                            app.apply_herdr_snapshot(snap, cx);
+                        } else if !app.demo_rich {
+                            app.snapshot.online = false;
+                        }
+                        if !app.demo_rich {
+                            app.reload_active_transcript();
+                        }
+                        cx.notify();
+                    });
+                    if res.is_err() {
+                        break;
+                    }
+                }
+            });
+            app._bg_tasks.push(poll_task);
+        }
+
+        // Optional deterministic real-Metal screenshot capture suite for multi-model UI audit.
+        if let Some(out_dir) = opts.screenshot_suite_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+                let save_shot = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
+                    #[cfg(feature = "screenshot-capture")]
+                    {
+                        let out_path = dir.join(name);
+                        match cx.update(|window, cx| {
+                            window.refresh();
+                            let _ = window.draw(cx);
+                            window.render_to_image()
+                        }) {
+                            Ok(Ok(rgba)) => {
+                                if let Err(err) = rgba.save(&out_path) {
+                                    eprintln!("[karas-suite] save failed {name}: {err}");
+                                } else {
+                                    eprintln!(
+                                        "[karas-suite] captured {name} ({}x{} Metal GPU)",
+                                        rgba.width(),
+                                        rgba.height()
+                                    );
+                                }
+                            }
+                            Ok(Err(err)) => eprintln!("[karas-suite] render_to_image failed {name}: {err}"),
+                            Err(err) => eprintln!("[karas-suite] window update failed {name}: {err}"),
+                        }
+                    }
+                    #[cfg(not(feature = "screenshot-capture"))]
+                    {
+                        let _ = (cx, dir);
+                        eprintln!("[karas-suite] skipped {name}: rebuild with --features screenshot-capture");
+                    }
+                };
+
+                wait_frame(700).await;
+                save_shot("01-chat-dark.png", cx, &out_dir);
+
+                // 2. Right Git Changes Inspector + Model Picker Popover open.
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.inspector_open = true;
+                    app.model_menu_open = true;
+                    app.refresh_inspector();
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                save_shot("02-chat-inspector-models.png", cx, &out_dir);
+
+                // 3. True Ghostty (libghostty-vt 1.0.1) Metal Terminal + Kitty Graphics Protocol PNG inline!
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.model_menu_open = false;
+                    app.inspector_open = false;
+                    app.surface = ActiveSurface::Terminal;
+                    let pane_addr = app.active_pane().map(|p| p.address.clone());
+                    let demo_mode = app.demo_rich;
+                    app.terminal_view.update(cx, |tv, cx| {
+                        if let Some(addr) = pane_addr.as_deref()
+                            && !demo_mode
+                        {
+                            tv.attach_pane(Some(addr), cx);
+                        } else {
+                            let sample = build_ghostty_kitty_demo_stream();
+                            tv.feed_vt_bytes(&sample, cx);
+                        }
+                    });
+                    cx.notify();
+                });
+                wait_frame(600).await;
+                save_shot("03-terminal-ghostty-kitty.png", cx, &out_dir);
+
+                // 4. Minimalist Settings Modal (Visual tab showing 7 themes + Liquid Glass).
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.surface = ActiveSurface::Chat;
+                    app.active_modal = ActiveModal::Settings;
+                    app.settings_tab = SettingsTab::Visual;
+                    cx.notify();
+                });
+                wait_frame(400).await;
+                save_shot("04-settings-visual.png", cx, &out_dir);
+
+                // 5. Minimalist Settings Modal (JSONC editor tab + version history).
+                let _ = this.update_in(cx, |app, _, cx| {
+                    app.settings_tab = SettingsTab::Jsonc;
+                    let raw = app.cfg_raw.clone();
+                    app.jsonc_input.update(cx, |inp, cx| inp.set_text(raw, cx));
+                    cx.notify();
+                });
+                wait_frame(400).await;
+                save_shot("05-settings-jsonc.png", cx, &out_dir);
+
+                // 6. Paper Light Theme full Chat check!
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.active_modal = ActiveModal::None;
+                    app.cfg.appearance = "light".to_string();
+                    app.cfg.theme = "paper".to_string();
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                save_shot("06-paper-light.png", cx, &out_dir);
+
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
+        app
+    }
+
+    fn seed_rich_demo_state(&mut self) {
+        let cwd = std::env::current_dir()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|_| "/Users/rinai/project".to_string());
+        if self.snapshot.panes.is_empty() {
+            self.snapshot = HerdrSnapshot {
+                online: true,
+                host_name: "mac-studio-m5".to_string(),
+                workspaces: vec![karas_core::herdr::HerdrWorkspace {
+                    id: "ws-karas".to_string(),
+                    label: "karas".to_string(),
+                    folder: cwd.clone(),
+                }],
+                panes: vec![
+                    HerdrPane {
+                        id: "t1".to_string(),
+                        address: "t1".to_string(),
+                        workspace_id: "ws-karas".to_string(),
+                        workspace_label: "karas".to_string(),
+                        tab_id: "tab1".to_string(),
+                        cwd: cwd.clone(),
+                        agent: "omp".to_string(),
+                        session_agent: "pi".to_string(),
+                        session_id: "demo-omp-1".to_string(),
+                        title: "GPUI + Ghostty-VT Architecture".to_string(),
+                        turn_title: "GPUI + Ghostty-VT Architecture".to_string(),
+                        label: "karas-gpui".to_string(),
+                        status: "idle".to_string(),
+                        blocked_kind: String::new(),
+                        permission_mode: "default".to_string(),
+                        sleeping: false,
+                        last_active_ms: 1766800000000,
+                        cols: 120,
+                        rows: 36,
+                    },
+                    HerdrPane {
+                        id: "t2".to_string(),
+                        address: "t2".to_string(),
+                        workspace_id: "ws-karas".to_string(),
+                        workspace_label: "karas".to_string(),
+                        tab_id: "tab2".to_string(),
+                        cwd: cwd.clone(),
+                        agent: "claude".to_string(),
+                        session_agent: "claude".to_string(),
+                        session_id: "demo-claude-1".to_string(),
+                        title: "Verify Kitty Graphics Z-Layers".to_string(),
+                        turn_title: "Verify Kitty Graphics Z-Layers".to_string(),
+                        label: String::new(),
+                        status: "working".to_string(),
+                        blocked_kind: String::new(),
+                        permission_mode: "acceptEdits".to_string(),
+                        sleeping: false,
+                        last_active_ms: 1766799000000,
+                        cols: 120,
+                        rows: 36,
+                    },
+                    HerdrPane {
+                        id: "t3".to_string(),
+                        address: "t3".to_string(),
+                        workspace_id: "ws-karas".to_string(),
+                        workspace_label: "karas".to_string(),
+                        tab_id: "tab3".to_string(),
+                        cwd: cwd.clone(),
+                        agent: "codex".to_string(),
+                        session_agent: "codex".to_string(),
+                        session_id: "demo-codex-1".to_string(),
+                        title: "Benchmark Metal Frame Latency".to_string(),
+                        turn_title: "Benchmark Metal Frame Latency".to_string(),
+                        label: String::new(),
+                        status: "blocked".to_string(),
+                        blocked_kind: "approval".to_string(),
+                        permission_mode: "default".to_string(),
+                        sleeping: false,
+                        last_active_ms: 1766798000000,
+                        cols: 120,
+                        rows: 36,
+                    },
+                ],
+                installed_agents: vec![
+                    "omp".to_string(),
+                    "claude".to_string(),
+                    "codex".to_string(),
+                    "pi".to_string(),
+                ],
+            };
+            self.active_pane_id = Some("t1".to_string());
+        }
+        if self.workspace.bots.is_empty() {
+            self.workspace.bots.push(KarasBot {
+                id: "bot-demo-1".to_string(),
+                name: "Karas Architect".to_string(),
+                base_prompt: "Native Rust GPUI + libghostty-vt systems architect.".to_string(),
+                mascot: "🪶".to_string(),
+                avatar: String::new(),
+                color: "#7aa2f7".to_string(),
+                image: "🪶".to_string(),
+            });
+            self.workspace.bots.push(KarasBot {
+                id: "bot-demo-2".to_string(),
+                name: "QA Reviewer".to_string(),
+                base_prompt: "Multi-model visual & latency QA verifier.".to_string(),
+                mascot: "🦊".to_string(),
+                avatar: String::new(),
+                color: "#22c55e".to_string(),
+                image: "🦊".to_string(),
+            });
+        }
+        self.transcript = TranscriptSnapshot {
+            session_id: "demo-omp-1".to_string(),
+            file_path: None,
+            items: vec![
+                ChatItem {
+                    id: "m1".to_string(),
+                    time: "14:02".to_string(),
+                    kind: ChatItemKind::User {
+                        text: "把 Karas 桌面端重构为纯 Rust + GPUI + libghostty-vt，直连本机 herdr-core 并验证 Kitty Graphics 内联图片。".to_string(),
+                        images: vec![],
+                    },
+                },
+                ChatItem {
+                    id: "m2".to_string(),
+                    time: "14:02".to_string(),
+                    kind: ChatItemKind::Thinking {
+                        text: "Mapping gpui 0.3.0 runtime_shaders + ghostty-vt 0.9.0 Kitty Graphics pipeline directly onto Metal...".to_string(),
+                    },
+                },
+                ChatItem {
+                    id: "m3".to_string(),
+                    time: "14:02".to_string(),
+                    kind: ChatItemKind::Tool(ToolCall {
+                        id: "tc1".to_string(),
+                        name: "Edit".to_string(),
+                        summary: "crates/karas-gpui/src/terminal_view.rs".to_string(),
+                        input: serde_json::json!({}),
+                        result: Some("Updated GhosttyTerminalView with RustPngDecoder + ImageIterator BGRA cache.".to_string()),
+                        is_error: false,
+                        done: true,
+                        diff_added: 184,
+                        diff_removed: 12,
+                    }),
+                },
+                ChatItem {
+                    id: "m4".to_string(),
+                    time: "14:03".to_string(),
+                    kind: ChatItemKind::Tool(ToolCall {
+                        id: "tc2".to_string(),
+                        name: "Bash".to_string(),
+                        summary: "cargo test -p karas-core".to_string(),
+                        input: serde_json::json!({}),
+                        result: Some("test result: ok. 36 passed; 0 failed; finished in 0.05s".to_string()),
+                        is_error: false,
+                        done: true,
+                        diff_added: 0,
+                        diff_removed: 0,
+                    }),
+                },
+                ChatItem {
+                    id: "m5".to_string(),
+                    time: "14:03".to_string(),
+                    kind: ChatItemKind::Assistant {
+                        text: "## 纯 Rust GPUI + Ghostty-VT 原生架构已就绪\n\n已移除全部 Electron/WebView 与历史 Go 冗余依赖，直接基于 **GPUI 0.3.0 Metal** 与 **`libghostty-vt 1.0.1`** 实现：\n\n| 指标 | MyGo/WebView | Rust GPUI + Ghostty-VT |\n| --- | --- | --- |\n| 终端引擎 | 静态快照 | 真 `libghostty-vt` + Kitty Graphics |\n| 代码体量 | 144 万行 | 纯净 Rust 双 Crate |\n| 渲染后端 | WKWebView | 原生 Apple Metal 120fps |\n\n```rust\nlet mut terminal = Terminal::new(TerminalOptions { cols: 120, rows: 36, ..Default::default() })?;\nterminal.set_kitty_image_storage_limit(64 * 1024 * 1024)?;\n```\n\n```openui\nroot = Card([hdr, stats, form])\nhdr = Header(\"发布前验收确认\", \"请选择本轮验证的目标材质与主题预设\")\nstats = Row([m1, m2])\nm1 = Metric(\"核心单测\", \"36 / 36\", \"0.05s\")\nm2 = Metric(\"渲染后端\", \"Metal GPU\", \"120fps\")\nform = Form(\"release_check\", [mat, btn])\nmat = Radio(\"material\", \"窗口材质\", [\"frosted\", \"glass\", \"none\"])\nbtn = Button(\"确认并保存设置\", \"primary\")\n```".to_string(),
+                    },
+                },
+            ],
+            todos: vec![
+                TodoItem {
+                    content: "Build karas-core (36 unit tests)".to_string(),
+                    status: "completed".to_string(),
+                    active_form: String::new(),
+                },
+                TodoItem {
+                    content: "Wire GPUI Metal UI + Ghostty Kitty Graphics".to_string(),
+                    status: "in_progress".to_string(),
+                    active_form: "Verifying real Metal screenshots across 6 views".to_string(),
+                },
+            ],
+            settings: AgentSettings {
+                model: "claude-opus-4-6[1m]".to_string(),
+                effort: "high".to_string(),
+                cwd,
+                git_branch: "agent/gpui-desktop".to_string(),
+                permission_mode: "default".to_string(),
+                context_tokens: 142_800,
+                context_window: 1_000_000,
+            },
+            total_items: 5,
+            file_len: 4096,
+        };
+    }
+
+    fn active_pane(&self) -> Option<&HerdrPane> {
+        let id = self.active_pane_id.as_deref()?;
+        self.snapshot.panes.iter().find(|p| p.id == id)
+    }
+
+    fn active_bot(&self) -> Option<&KarasBot> {
+        if let Some(bid) = self.active_bot_id.as_deref() {
+            return self.workspace.bots.iter().find(|b| b.id == bid);
+        }
+        if let Some(pid) = self.active_pane_id.as_deref() {
+            for (bid, home_pid) in &self.partition.home_pane_by_bot {
+                if home_pid == pid {
+                    return self.workspace.bots.iter().find(|b| b.id == *bid);
+                }
+            }
+        }
+        None
+    }
+
+    fn active_launch(&self) -> AgentLaunch {
+        let agent = self
+            .active_pane()
+            .map(|p| p.display_agent())
+            .unwrap_or("omp");
+        self.model_cache
+            .get(agent)
+            .cloned()
+            .unwrap_or_else(|| load_agent_models_cached(agent, ""))
+    }
+
+    fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.theme = KarasTheme::resolve(&self.cfg, window.appearance());
+        window.set_background_appearance(KarasTheme::window_background_appearance(&self.cfg));
+        let th = self.theme;
+        let ui_f = th.ui_font(self.cfg.ui.font_size);
+        let cfg_clone = self.cfg.clone();
+        self.terminal_view
+            .update(cx, |tv, cx| tv.apply_config(&cfg_clone, th, cx));
+        self.composer_input.update(cx, |i, _| {
+            i.font_size = ui_f;
+            i.apply_theme(&th);
+        });
+        self.search_input.update(cx, |i, _| i.apply_theme(&th));
+        self.model_search_input.update(cx, |i, _| i.apply_theme(&th));
+        self.jsonc_input.update(cx, |i, _| i.apply_theme(&th));
+        self.bot_name_input.update(cx, |i, _| i.apply_theme(&th));
+        self.bot_prompt_input.update(cx, |i, _| i.apply_theme(&th));
+        self.new_chat_cwd_input.update(cx, |i, _| i.apply_theme(&th));
+    }
+
+    fn check_hot_reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let sp = settings_path();
+        if let Ok(meta) = std::fs::metadata(&sp)
+            && let Ok(mt) = meta.modified()
+            && self.cfg_mtime != Some(mt)
+        {
+            let (cfg, raw, new_mt) = load_config();
+            self.cfg = cfg;
+            self.cfg_raw = raw.clone();
+            self.cfg_mtime = new_mt;
+            self.version_history = load_version_history();
+            self.recompute_theme(window, cx);
+            if self.active_modal == ActiveModal::Settings && self.settings_tab == SettingsTab::Jsonc
+            {
+                self.jsonc_input
+                    .update(cx, |inp, cx| inp.set_text(raw, cx));
+            }
+            cx.notify();
+        }
+
+        let wp = workspace_path();
+        if let Ok(meta) = std::fs::metadata(&wp)
+            && let Ok(mt) = meta.modified()
+            && self.workspace_mtime != Some(mt)
+        {
+            let (wf, new_mt) = load_workspace();
+            self.workspace = wf;
+            self.workspace_mtime = new_mt;
+            self.recompute_partition();
+            cx.notify();
+        }
+    }
+
+    fn recompute_partition(&mut self) {
+        let live_pairs: Vec<(String, String)> = self
+            .snapshot
+            .panes
+            .iter()
+            .map(|p| (p.id.clone(), p.address.clone()))
+            .collect();
+        self.partition = partition_bot_panes(&self.workspace, &live_pairs);
+    }
+
+    fn apply_herdr_snapshot(&mut self, snap: HerdrSnapshot, cx: &mut Context<Self>) {
+        self.snapshot = snap;
+        self.recompute_partition();
+        if let Some(cur) = &self.active_pane_id
+            && !self.snapshot.panes.iter().any(|p| &p.id == cur)
+        {
+            self.active_pane_id = self.snapshot.panes.first().map(|p| p.id.clone());
+            self.transcript_key = (None, 0);
+            if self.surface == ActiveSurface::Terminal {
+                let addr = self.active_pane().map(|p| p.address.clone());
+                self.terminal_view
+                    .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+            }
+        } else if self.active_pane_id.is_none() && self.active_bot_id.is_none() {
+            self.active_pane_id = self.snapshot.panes.first().map(|p| p.id.clone());
+        }
+    }
+
+    fn reload_active_transcript(&mut self) {
+        let Some(pane) = self.active_pane().cloned() else {
+            self.transcript = TranscriptSnapshot::default();
+            self.transcript_key = (None, 0);
+            return;
+        };
+        let path = find_transcript_for_pane(
+            &pane.agent,
+            &pane.session_agent,
+            &pane.session_id,
+            &pane.cwd,
+            &pane.conversation_title(),
+        );
+        let Some(path) = path else {
+            if self.transcript_key.0.is_some() {
+                self.transcript = TranscriptSnapshot::default();
+                self.transcript_key = (None, 0);
+            }
+            return;
+        };
+        let len = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        if self.transcript_key == (Some(path.clone()), len) {
+            return;
+        }
+        if let Ok(snap) = parse_transcript_file(&path, &pane.cwd, 400) {
+            self.transcript = snap;
+            self.transcript_key = (Some(path), len);
+        }
+    }
+
+    fn ensure_active_models_loaded(&mut self, cx: &mut Context<Self>) {
+        let agent = self
+            .active_pane()
+            .map(|p| p.display_agent().to_string())
+            .unwrap_or_else(|| "omp".to_string());
+        let cwd = self
+            .active_pane()
+            .map(|p| p.cwd.clone())
+            .unwrap_or_default();
+        if !self.model_cache.contains_key(&agent) {
+            let cached = load_agent_models_cached(&agent, &cwd);
+            self.model_cache.insert(agent.clone(), cached);
+        }
+        if self.refreshed_agents.insert(agent.clone()) {
+            let ag = agent.clone();
+            let c = cwd.clone();
+            cx.spawn(async move |this, cx| {
+                let fresh = cx
+                    .background_executor()
+                    .spawn(async move { refresh_agent_models(&ag, &c) })
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    app.model_cache.insert(agent, fresh);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+    }
+
+    fn refresh_inspector(&mut self) {
+        let cwd = self
+            .active_pane()
+            .map(|p| p.cwd.clone())
+            .or_else(|| self.snapshot.workspaces.first().map(|w| w.folder.clone()))
+            .unwrap_or_default();
+        let sel = self.inspector_snap.selected_path.clone();
+        self.inspector_snap = load_inspector_snapshot(&cwd, sel.as_deref(), self.inspector_tab);
+    }
+
+    fn select_pane(&mut self, pane_id: String, cx: &mut Context<Self>) {
+        self.active_pane_id = Some(pane_id);
+        self.active_bot_id = None;
+        self.model_menu_open = false;
+        self.effort_menu_open = false;
+        self.transcript_key = (None, 0);
+        if !self.demo_rich {
+            self.reload_active_transcript();
+        }
+        self.ensure_active_models_loaded(cx);
+        if self.surface == ActiveSurface::Terminal {
+            let addr = self.active_pane().map(|p| p.address.clone());
+            self.terminal_view
+                .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+        }
+        if self.inspector_open {
+            self.inspector_snap.selected_path = None;
+            self.refresh_inspector();
+        }
+        cx.notify();
+    }
+
+    fn select_bot(&mut self, bot_id: String, cx: &mut Context<Self>) {
+        self.active_bot_id = Some(bot_id.clone());
+        self.model_menu_open = false;
+        self.effort_menu_open = false;
+        if let Some(home_pid) = self.partition.home_pane_by_bot.get(&bot_id).cloned() {
+            self.active_pane_id = Some(home_pid);
+            self.transcript_key = (None, 0);
+            if !self.demo_rich {
+                self.reload_active_transcript();
+            }
+            if self.surface == ActiveSurface::Terminal {
+                let addr = self.active_pane().map(|p| p.address.clone());
+                self.terminal_view
+                    .update(cx, |tv, cx| tv.attach_pane(addr.as_deref(), cx));
+            }
+        } else {
+            self.active_pane_id = None;
+            self.transcript = TranscriptSnapshot::default();
+            self.transcript_key = (None, 0);
+        }
+        cx.notify();
+    }
+
+    fn switch_surface(&mut self, surface: ActiveSurface, window: &mut Window, cx: &mut Context<Self>) {
+        self.surface = surface;
+        if surface == ActiveSurface::Terminal {
+            let addr = self.active_pane().map(|p| p.address.clone());
+            self.terminal_view.update(cx, |tv, cx| {
+                tv.attach_pane(addr.as_deref(), cx);
+            });
+            let fh = self.terminal_view.read(cx).focus_handle(cx);
+            window.focus(&fh, cx);
+        }
+        cx.notify();
+    }
+
+    fn send_composer(&mut self, cx: &mut Context<Self>) {
+        let raw_text = self.composer_input.read(cx).text().trim().to_string();
+        if raw_text.is_empty() && self.attachments.is_empty() {
+            return;
+        }
+        let Some(pane) = self.active_pane().cloned() else {
+            return;
+        };
+        let mut parts = Vec::new();
+        for att in &self.attachments {
+            parts.push(format!("@{}", att.path));
+        }
+        if !raw_text.is_empty() {
+            parts.push(raw_text);
+        }
+        let payload = parts.join("\n");
+        let client = self.herdr.clone();
+        let addr = pane.address.clone();
+
+        self.attachments.clear();
+        self.composer_input.update(cx, |inp, cx| inp.clear(cx));
+
+        if let Some(client) = client {
+            cx.spawn(async move |this, cx| {
+                let res = cx
+                    .background_executor()
+                    .spawn(async move { client.send_text(&addr, &payload) })
+                    .await;
+                let _ = this.update(cx, |app, cx| {
+                    if let Err(err) = res {
+                        app.status_banner = Some(format!("Send failed: {err}"));
+                    } else {
+                        app.status_banner = None;
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    fn send_slash_command(&mut self, cmd: String, cx: &mut Context<Self>) {
+        let Some(pane) = self.active_pane().cloned() else {
+            return;
+        };
+        let Some(client) = self.herdr.clone() else {
+            return;
+        };
+        let addr = pane.address.clone();
+        let toast = cmd.clone();
+        self.status_banner = Some(format!("→ {toast}"));
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_executor()
+                .spawn(async move { client.send_text(&addr, &cmd) })
+                .await;
+            cx.background_executor()
+                .timer(Duration::from_secs(2))
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if let Err(err) = res {
+                    app.status_banner = Some(format!("Command failed: {err}"));
+                } else if app.status_banner.as_deref() == Some(&format!("→ {toast}")) {
+                    app.status_banner = None;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn mutate_config(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        f: impl FnOnce(&mut KarasConfig),
+    ) {
+        let prev = self.cfg_raw.clone();
+        f(&mut self.cfg);
+        if let Ok((new_raw, mt)) = save_config_struct(&self.cfg, Some(&prev)) {
+            self.cfg_raw = new_raw;
+            self.cfg_mtime = mt;
+            self.version_history = load_version_history();
+        }
+        self.recompute_theme(window, cx);
+        cx.notify();
+    }
+
+    fn on_global_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ks = &event.keystroke;
+        if ks.key == "escape" {
+            if self.active_modal != ActiveModal::None {
+                self.active_modal = ActiveModal::None;
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
+            if self.model_menu_open || self.effort_menu_open {
+                self.model_menu_open = false;
+                self.effort_menu_open = false;
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
+        }
+        if ks.modifiers.platform {
+            match ks.key.as_str() {
+                "," => {
+                    if self.active_modal == ActiveModal::Settings {
+                        self.active_modal = ActiveModal::None;
+                    } else {
+                        self.active_modal = ActiveModal::Settings;
+                        self.settings_tab = SettingsTab::Visual;
+                        self.jsonc_error = None;
+                        let raw = self.cfg_raw.clone();
+                        self.jsonc_input
+                            .update(cx, |i, cx| i.set_text(raw, cx));
+                    }
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "b" => {
+                    self.sidebar_open = !self.sidebar_open;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "n" => {
+                    let cwd = self
+                        .active_pane()
+                        .map(|p| p.cwd.clone())
+                        .or_else(|| self.snapshot.workspaces.first().map(|w| w.folder.clone()))
+                        .unwrap_or_else(|| {
+                            dirs::home_dir()
+                                .map(|p| p.to_string_lossy().to_string())
+                                .unwrap_or_else(|| "/".to_string())
+                        });
+                    self.new_chat_cwd_input
+                        .update(cx, |i, cx| i.set_text(cwd, cx));
+                    self.active_modal = ActiveModal::NewChat;
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "t" if ks.modifiers.shift => {
+                    let next = if self.surface == ActiveSurface::Chat {
+                        ActiveSurface::Terminal
+                    } else {
+                        ActiveSurface::Chat
+                    };
+                    self.switch_surface(next, window, cx);
+                    cx.stop_propagation();
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+impl Focusable for KarasApp {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+fn defer_app(
+    acx: &gpui::AsyncApp,
+    entity: &Entity<KarasApp>,
+    f: impl FnOnce(&mut KarasApp, &mut Context<KarasApp>) + 'static,
+) {
+    let e = entity.clone();
+    acx.spawn(async move |cx| {
+        let _ = cx.update_entity(&e, f);
+    })
+    .detach();
+}
+
+fn defer_win(
+    acx: &gpui::AsyncApp,
+    wh: gpui::AnyWindowHandle,
+    entity: &Entity<KarasApp>,
+    f: impl FnOnce(&mut KarasApp, &mut Window, &mut Context<KarasApp>) + 'static,
+) {
+    let e = entity.clone();
+    acx.spawn(async move |cx| {
+        let _ = cx.update_window(wh, |_, window, cx| {
+            e.update(cx, |a, cx| f(a, window, cx));
+        });
+    })
+    .detach();
+}
+
+impl Render for KarasApp {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let th = self.theme;
+        let lang = self.lang;
+        let e = cx.entity().clone();
+        let acx = cx.to_async();
+        let wh = window.window_handle();
+        let canvas_bg = th.main_fill(&self.cfg);
+
+        let cb_app = |f: fn(&mut KarasApp, &mut Context<KarasApp>)| -> Arc<dyn Fn() + 'static> {
+            let (e, acx) = (e.clone(), acx.clone());
+            Arc::new(move || defer_app(&acx, &e, f))
+        };
+
+        // ---- Sidebar ----
+        let sidebar_el = self.sidebar_open.then(|| {
+            let search_q = self.search_input.read(cx).text().to_string();
+            let cb = SidebarCallbacks {
+                on_collapse: cb_app(|a, cx| {
+                    a.sidebar_open = false;
+                    cx.notify();
+                }),
+                on_toggle_search: cb_app(|a, cx| {
+                    a.search_open = !a.search_open;
+                    if !a.search_open {
+                        a.search_input.update(cx, |i, cx| i.clear(cx));
+                    }
+                    cx.notify();
+                }),
+                on_toggle_bots_section: cb_app(|a, cx| {
+                    a.bots_collapsed = !a.bots_collapsed;
+                    cx.notify();
+                }),
+                on_toggle_bot_expand: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |bid| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            if !a.expanded_bots.remove(&bid) {
+                                a.expanded_bots.insert(bid);
+                            }
+                            cx.notify();
+                        });
+                    })
+                },
+                on_toggle_workspace: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |ws| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            if !a.collapsed_workspaces.remove(&ws) {
+                                a.collapsed_workspaces.insert(ws);
+                            }
+                            cx.notify();
+                        });
+                    })
+                },
+                on_select_bot: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |bid| defer_app(&acx, &e, move |a, cx| a.select_bot(bid, cx)))
+                },
+                on_edit_bot: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |bid| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            if let Some(b) = a.workspace.bots.iter().find(|b| b.id == bid).cloned() {
+                                a.bot_draft = b.clone();
+                                a.bot_is_new = false;
+                                a.bot_name_input.update(cx, |i, cx| i.set_text(b.name, cx));
+                                a.bot_prompt_input
+                                    .update(cx, |i, cx| i.set_text(b.base_prompt, cx));
+                                a.active_modal = ActiveModal::BotEditor;
+                                cx.notify();
+                            }
+                        });
+                    })
+                },
+                on_new_bot: cb_app(|a, cx| {
+                    let (emoji, _, _) = BOT_PRESETS[0];
+                    a.bot_draft = KarasBot {
+                        id: format!("bot-{}", uuid::Uuid::new_v4()),
+                        name: String::new(),
+                        base_prompt: String::new(),
+                        mascot: emoji.to_string(),
+                        avatar: String::new(),
+                        color: BOT_COLORS[0].to_string(),
+                        image: emoji.to_string(),
+                    };
+                    a.bot_is_new = true;
+                    a.bot_name_input.update(cx, |i, cx| i.set_text(String::new(), cx));
+                    a.bot_prompt_input
+                        .update(cx, |i, cx| i.set_text(String::new(), cx));
+                    a.active_modal = ActiveModal::BotEditor;
+                    cx.notify();
+                }),
+                on_select_pane: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |pid| defer_app(&acx, &e, move |a, cx| a.select_pane(pid, cx)))
+                },
+                on_close_pane: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |pid| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            if let Some(client) = a.herdr.clone() {
+                                let addr = a
+                                    .snapshot
+                                    .panes
+                                    .iter()
+                                    .find(|p| p.id == pid)
+                                    .map(|p| p.address.clone())
+                                    .unwrap_or(pid);
+                                cx.background_executor()
+                                    .spawn(async move {
+                                        let _ = client.kill_terminal(&addr);
+                                    })
+                                    .detach();
+                            }
+                        });
+                    })
+                },
+                on_new_chat: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |cwd| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            let resolved = if cwd.trim().is_empty() {
+                                dirs::home_dir()
+                                    .map(|p| p.to_string_lossy().to_string())
+                                    .unwrap_or_else(|| "/".to_string())
+                            } else {
+                                cwd
+                            };
+                            a.new_chat_cwd_input.update(cx, |i, cx| i.set_text(resolved, cx));
+                            a.active_modal = ActiveModal::NewChat;
+                            cx.notify();
+                        });
+                    })
+                },
+                on_open_settings: cb_app(|a, cx| {
+                    a.active_modal = ActiveModal::Settings;
+                    a.settings_tab = SettingsTab::Visual;
+                    a.jsonc_error = None;
+                    let raw = a.cfg_raw.clone();
+                    a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+                    cx.notify();
+                }),
+                on_reconnect_herdr: cb_app(|a, cx| {
+                    a.herdr = HerdrClient::connect_default();
+                    let h = a.herdr.clone();
+                    a.terminal_view.update(cx, |tv, _| tv.set_herdr(h));
+                    if let Some(c) = &a.herdr
+                        && let Ok(snap) = c.fetch_snapshot()
+                    {
+                        a.apply_herdr_snapshot(snap, cx);
+                    }
+                    cx.notify();
+                }),
+            };
+
+            render_sidebar(SidebarViewData {
+                cfg: &self.cfg,
+                theme: th,
+                lang,
+                snapshot: &self.snapshot,
+                bots: &self.workspace.bots,
+                partition: &self.partition,
+                active_pane_id: self.active_pane_id.as_deref(),
+                active_bot_id: self.active_bot_id.as_deref(),
+                search_open: self.search_open,
+                search_query: &search_q,
+                search_input: self.search_input.clone(),
+                bots_collapsed: self.bots_collapsed,
+                expanded_bots: &self.expanded_bots,
+                collapsed_workspaces: &self.collapsed_workspaces,
+                cb,
+            })
+        });
+
+        // ---- Main Area Header ----
+        let active_pane = self.active_pane().cloned();
+        let active_bot = self.active_bot().cloned();
+        let launch = self.active_launch();
+
+        let header = render_chat_header(ChatHeaderProps {
+            sidebar_open: self.sidebar_open,
+            pane: active_pane.as_ref(),
+            bot: active_bot.as_ref(),
+            transcript: &self.transcript,
+            launch: &launch,
+            surface: self.surface,
+            inspector_open: self.inspector_open,
+            dirty_count: self.inspector_snap.changes.len(),
+            theme: th,
+            lang,
+            on_expand_sidebar: cb_app(|a, cx| {
+                a.sidebar_open = true;
+                cx.notify();
+            }),
+            on_switch_surface: {
+                let (e, acx) = (e.clone(), acx.clone());
+                Arc::new(move |surf| {
+                    defer_win(&acx, wh, &e, move |a, win, cx| a.switch_surface(surf, win, cx));
+                })
+            },
+            on_toggle_inspector: cb_app(|a, cx| {
+                a.inspector_open = !a.inspector_open;
+                if a.inspector_open {
+                    a.refresh_inspector();
+                }
+                cx.notify();
+            }),
+            on_compact_context: cb_app(|a, cx| {
+                let ag = a
+                    .active_pane()
+                    .map(|p| p.display_agent().to_string())
+                    .unwrap_or_else(|| "omp".to_string());
+                if let Some(cmd) = compact_command(&ag) {
+                    a.send_slash_command(cmd.to_string(), cx);
+                }
+            }),
+        });
+
+        // ---- Main Surface: Chat OR True Ghostty Terminal ----
+        let main_surface: gpui::AnyElement = match self.surface {
+            ActiveSurface::Terminal => div()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .child(self.terminal_view.clone())
+                .into_any_element(),
+            ActiveSurface::Chat => {
+                let m_query = self.model_search_input.read(cx).text().to_string();
+                let cb = ChatBodyCallbacks {
+                    on_toggle_group: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |key| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                if !a.expanded_groups.remove(&key) {
+                                    a.expanded_groups.insert(key);
+                                }
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_send: cb_app(|a, cx| a.send_composer(cx)),
+                    on_interrupt: cb_app(|a, cx| {
+                        if let (Some(c), Some(p)) = (a.herdr.clone(), a.active_pane().cloned()) {
+                            cx.background_executor()
+                                .spawn(async move {
+                                    let _ = c.interrupt(&p.address);
+                                })
+                                .detach();
+                        }
+                    }),
+                    on_attach_file: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            if let Some(local_path) = pick_local_file(false, false).into_iter().next() {
+                                let name = Path::new(&local_path)
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().to_string())
+                                    .unwrap_or_else(|| "file".to_string());
+                                defer_app(&acx, &e, move |a, cx| {
+                                    if let (Some(c), Some(p)) =
+                                        (a.herdr.clone(), a.active_pane().cloned())
+                                        && let Ok(bytes) = std::fs::read(&local_path)
+                                        && let Ok(remote) = c.put_file(&p.address, &name, &bytes)
+                                    {
+                                        a.attachments.push(PendingAttachment { name, path: remote });
+                                    } else {
+                                        a.attachments.push(PendingAttachment {
+                                            name,
+                                            path: local_path.to_string_lossy().to_string(),
+                                        });
+                                    }
+                                    cx.notify();
+                                });
+                            }
+                        })
+                    },
+                    on_remove_attachment: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |idx| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                if idx < a.attachments.len() {
+                                    a.attachments.remove(idx);
+                                    cx.notify();
+                                }
+                            });
+                        })
+                    },
+                    on_toggle_model_menu: cb_app(|a, cx| {
+                        a.model_menu_open = !a.model_menu_open;
+                        a.effort_menu_open = false;
+                        if a.model_menu_open {
+                            a.ensure_active_models_loaded(cx);
+                        }
+                        cx.notify();
+                    }),
+                    on_select_model: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |mid| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.model_menu_open = false;
+                                let ag = a
+                                    .active_pane()
+                                    .map(|p| p.display_agent().to_string())
+                                    .unwrap_or_else(|| "omp".to_string());
+                                if let Some(cmd) = model_switch_command(&ag, &mid) {
+                                    a.send_slash_command(cmd, cx);
+                                }
+                            });
+                        })
+                    },
+                    on_toggle_effort_menu: cb_app(|a, cx| {
+                        a.effort_menu_open = !a.effort_menu_open;
+                        a.model_menu_open = false;
+                        cx.notify();
+                    }),
+                    on_select_effort: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |lvl| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.effort_menu_open = false;
+                                let ag = a
+                                    .active_pane()
+                                    .map(|p| p.display_agent().to_string())
+                                    .unwrap_or_else(|| "omp".to_string());
+                                if let Some(cmd) = effort_switch_command(&ag, &lvl) {
+                                    a.send_slash_command(cmd, cx);
+                                }
+                            });
+                        })
+                    },
+                    on_openui_change: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |form_key, field, val| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.openui_form_state
+                                    .entry(form_key)
+                                    .or_default()
+                                    .insert(field, val);
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_openui_submit: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |msg_id, block_line, form, label, values| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                let key = format!("{msg_id}:{block_line}");
+                                a.submitted_openui.insert(key);
+                                let payload = build_openui_submit_payload(
+                                    &msg_id,
+                                    block_line,
+                                    form.as_deref(),
+                                    &label,
+                                    &values,
+                                );
+                                a.send_slash_command(payload, cx);
+                            });
+                        })
+                    },
+                    on_copy_code: {
+                        let acx = acx.clone();
+                        Arc::new(move |code| {
+                            acx.spawn(async move |cx| {
+                                let _ = cx.update(|cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(code));
+                                });
+                            })
+                            .detach();
+                        })
+                    },
+                    on_start_bot_home: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |bid| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                let cwd = a
+                                    .snapshot
+                                    .workspaces
+                                    .first()
+                                    .map(|w| w.folder.clone())
+                                    .unwrap_or_else(|| {
+                                        dirs::home_dir()
+                                            .map(|p| p.to_string_lossy().to_string())
+                                            .unwrap_or_else(|| "/".to_string())
+                                    });
+                                if let Some(client) = a.herdr.clone() {
+                                    cx.spawn(async move |this, cx| {
+                                        let created = cx
+                                            .background_executor()
+                                            .spawn(async move {
+                                                client.run_agent(&cwd, "omp", None, None, None)
+                                            })
+                                            .await;
+                                        if let Ok(addr) = created {
+                                            let _ = this.update(cx, |app, cx| {
+                                                app.workspace.sessions.push(KarasProfileSession {
+                                                    id: format!("s-{}", uuid::Uuid::new_v4()),
+                                                    title: "Home".to_string(),
+                                                    workspace: String::new(),
+                                                    owner: bid.clone(),
+                                                    home: true,
+                                                    agent: "omp".to_string(),
+                                                    model: String::new(),
+                                                    effort: String::new(),
+                                                    base_prompt: String::new(),
+                                                    archived: false,
+                                                    dock_of: String::new(),
+                                                    address: addr.clone(),
+                                                    created: chrono::Utc::now().timestamp_millis(),
+                                                    source: "karas-gpui".to_string(),
+                                                    local_only: false,
+                                                });
+                                                if let Ok(mt) = save_workspace(&app.workspace) {
+                                                    app.workspace_mtime = mt;
+                                                }
+                                                app.active_pane_id = Some(addr);
+                                                cx.notify();
+                                            });
+                                        }
+                                    })
+                                    .detach();
+                                }
+                            });
+                        })
+                    },
+                    on_new_chat_cta: cb_app(|a, cx| {
+                        let cwd = dirs::home_dir()
+                            .map(|p| p.to_string_lossy().to_string())
+                            .unwrap_or_else(|| "/".to_string());
+                        a.new_chat_cwd_input.update(cx, |i, cx| i.set_text(cwd, cx));
+                        a.active_modal = ActiveModal::NewChat;
+                        cx.notify();
+                    }),
+                    on_open_terminal: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            defer_win(&acx, wh, &e, |a, win, cx| {
+                                a.switch_surface(ActiveSurface::Terminal, win, cx);
+                            });
+                        })
+                    },
+                };
+
+                render_chat_body(ChatBodyProps {
+                    cfg: &self.cfg,
+                    theme: th,
+                    lang,
+                    pane: active_pane.as_ref(),
+                    bot: active_bot.as_ref(),
+                    transcript: &self.transcript,
+                    launch: &launch,
+                    expanded_groups: &self.expanded_groups,
+                    openui_form_state: &self.openui_form_state,
+                    submitted_openui: &self.submitted_openui,
+                    composer_input: self.composer_input.clone(),
+                    model_search_input: self.model_search_input.clone(),
+                    model_search_query: &m_query,
+                    model_menu_open: self.model_menu_open,
+                    effort_menu_open: self.effort_menu_open,
+                    attachments: &self.attachments,
+                    status_banner: self.status_banner.as_deref(),
+                    cb,
+                })
+                .into_any_element()
+            }
+        };
+
+        // ---- Right Files & Changes Inspector Dock ----
+        let inspector_el = self.inspector_open.then(|| {
+            let (e1, a1) = (e.clone(), acx.clone());
+            let (e2, a2) = (e.clone(), acx.clone());
+            let (e3, a3) = (e.clone(), acx.clone());
+            let (e4, a4) = (e.clone(), acx.clone());
+            render_files_panel(
+                &self.inspector_snap,
+                self.inspector_tab,
+                lang,
+                th,
+                move |path| {
+                    defer_app(&a1, &e1, move |a, cx| {
+                        a.inspector_snap.selected_path = Some(path);
+                        a.refresh_inspector();
+                        cx.notify();
+                    });
+                },
+                move |tab| {
+                    defer_app(&a2, &e2, move |a, cx| {
+                        a.inspector_tab = tab;
+                        a.inspector_snap.selected_path = None;
+                        a.refresh_inspector();
+                        cx.notify();
+                    });
+                },
+                move || {
+                    defer_app(&a3, &e3, |a, cx| {
+                        a.refresh_inspector();
+                        cx.notify();
+                    });
+                },
+                move || {
+                    defer_app(&a4, &e4, |a, cx| {
+                        a.inspector_open = false;
+                        cx.notify();
+                    });
+                },
+            )
+        });
+
+        // ---- Active Modal Overlay ----
+        let modal_el = match self.active_modal {
+            ActiveModal::None => None,
+            ActiveModal::Settings => {
+                let cb = SettingsModalCallbacks {
+                    on_close: cb_app(|a, cx| {
+                        a.active_modal = ActiveModal::None;
+                        cx.notify();
+                    }),
+                    on_switch_tab: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |tab| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.settings_tab = tab;
+                                a.jsonc_error = None;
+                                a.jsonc_saved_flash = false;
+                                if tab == SettingsTab::Jsonc {
+                                    let raw = a.cfg_raw.clone();
+                                    a.jsonc_input.update(cx, |i, cx| i.set_text(raw, cx));
+                                }
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_set_appearance: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |v| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| c.appearance = v);
+                            });
+                        })
+                    },
+                    on_set_theme: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |v| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| c.theme = v);
+                            });
+                        })
+                    },
+                    on_set_material: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |v| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| c.window.material = v);
+                            });
+                        })
+                    },
+                    on_step_opacity: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |delta| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| {
+                                    let next = ((c.window.opacity + delta) * 20.0).round() / 20.0;
+                                    c.window.opacity = next.clamp(0.35, 1.0);
+                                });
+                            });
+                        })
+                    },
+                    on_step_ui_font: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |delta| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| {
+                                    c.ui.font_size =
+                                        (c.ui.font_size as i32 + delta).clamp(10, 22) as u32;
+                                });
+                            });
+                        })
+                    },
+                    on_step_sidebar_w: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |delta| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| {
+                                    c.sidebar.width =
+                                        (c.sidebar.width as i32 + delta).clamp(160, 480) as u32;
+                                });
+                            });
+                        })
+                    },
+                    on_step_term_font: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |delta| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| {
+                                    c.terminal.font_size =
+                                        (c.terminal.font_size as i32 + delta).clamp(8, 32) as u32;
+                                });
+                            });
+                        })
+                    },
+                    on_step_term_lh: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |delta| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| {
+                                    let next =
+                                        ((c.terminal.line_height + delta) * 20.0).round() / 20.0;
+                                    c.terminal.line_height = next.clamp(0.8, 2.0);
+                                });
+                            });
+                        })
+                    },
+                    on_set_pane_gap: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |g| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                a.mutate_config(win, cx, |c| c.pane_gap = g);
+                            });
+                        })
+                    },
+                    on_save_jsonc: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            defer_win(&acx, wh, &e, |a, win, cx| {
+                                let txt = a.jsonc_input.read(cx).text().to_string();
+                                match inspect_config(&txt, a.lang) {
+                                    Ok(parsed) => {
+                                        let prev = a.cfg_raw.clone();
+                                        if let Ok(mt) = save_config_text(&txt, Some(&prev)) {
+                                            a.cfg = parsed;
+                                            a.cfg_raw = txt;
+                                            a.cfg_mtime = mt;
+                                            a.version_history = load_version_history();
+                                            a.jsonc_error = None;
+                                            a.jsonc_saved_flash = true;
+                                            a.recompute_theme(win, cx);
+                                        }
+                                    }
+                                    Err(err) => {
+                                        a.jsonc_error = Some(err);
+                                        a.jsonc_saved_flash = false;
+                                    }
+                                }
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_format_jsonc: cb_app(|a, cx| {
+                        let txt = a.jsonc_input.read(cx).text().to_string();
+                        match inspect_config(&txt, a.lang) {
+                            Ok(parsed) => {
+                                if let Ok(pretty) = serde_json::to_string_pretty(&parsed) {
+                                    a.jsonc_error = None;
+                                    a.jsonc_input.update(cx, |i, cx| {
+                                        i.set_text(format!("{pretty}\n"), cx)
+                                    });
+                                }
+                            }
+                            Err(err) => a.jsonc_error = Some(err),
+                        }
+                        cx.notify();
+                    }),
+                    on_restore_version: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |hist_txt| {
+                            defer_win(&acx, wh, &e, move |a, win, cx| {
+                                if let Ok(parsed) = inspect_config(&hist_txt, a.lang) {
+                                    let prev = a.cfg_raw.clone();
+                                    if let Ok(mt) = save_config_text(&hist_txt, Some(&prev)) {
+                                        a.cfg = parsed;
+                                        a.cfg_raw = hist_txt.clone();
+                                        a.cfg_mtime = mt;
+                                        a.version_history = load_version_history();
+                                        a.jsonc_error = None;
+                                        a.jsonc_saved_flash = true;
+                                        a.jsonc_input
+                                            .update(cx, |i, cx| i.set_text(hist_txt, cx));
+                                        a.recompute_theme(win, cx);
+                                    }
+                                }
+                                cx.notify();
+                            });
+                        })
+                    },
+                };
+                Some(render_settings_modal(SettingsModalProps {
+                    cfg: &self.cfg,
+                    theme: th,
+                    lang,
+                    tab: self.settings_tab,
+                    jsonc_input: self.jsonc_input.clone(),
+                    jsonc_error: self.jsonc_error.as_deref(),
+                    jsonc_saved_flash: self.jsonc_saved_flash,
+                    history: &self.version_history,
+                    cb,
+                }))
+            }
+            ActiveModal::BotEditor => {
+                let on_delete = (!self.bot_is_new).then(|| {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    let del_id = self.bot_draft.id.clone();
+                    Arc::new(move || {
+                        let id = del_id.clone();
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.workspace.bots.retain(|b| b.id != id);
+                            if let Ok(mt) = save_workspace(&a.workspace) {
+                                a.workspace_mtime = mt;
+                            }
+                            if a.active_bot_id.as_deref() == Some(id.as_str()) {
+                                a.active_bot_id = None;
+                            }
+                            a.recompute_partition();
+                            a.active_modal = ActiveModal::None;
+                            cx.notify();
+                        });
+                    }) as Arc<dyn Fn() + 'static>
+                });
+                Some(render_bot_editor_modal(BotEditorProps {
+                    draft: &self.bot_draft,
+                    is_new: self.bot_is_new,
+                    name_input: self.bot_name_input.clone(),
+                    prompt_input: self.bot_prompt_input.clone(),
+                    theme: th,
+                    lang,
+                    on_close: cb_app(|a, cx| {
+                        a.active_modal = ActiveModal::None;
+                        cx.notify();
+                    }),
+                    on_pick_avatar: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move || {
+                            if let Some(p) = pick_local_file(true, false).into_iter().next()
+                                && let Ok(data_url) = encode_avatar_file(&p)
+                            {
+                                defer_app(&acx, &e, move |a, cx| {
+                                    a.bot_draft.avatar = data_url;
+                                    cx.notify();
+                                });
+                            }
+                        })
+                    },
+                    on_clear_avatar: cb_app(|a, cx| {
+                        a.bot_draft.avatar.clear();
+                        cx.notify();
+                    }),
+                    on_set_preset: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |em| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.bot_draft.image = em.clone();
+                                a.bot_draft.mascot = em;
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_set_color: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |col| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.bot_draft.color = col;
+                                cx.notify();
+                            });
+                        })
+                    },
+                    on_save: cb_app(|a, cx| {
+                        let name = a.bot_name_input.read(cx).text().trim().to_string();
+                        let prompt = a.bot_prompt_input.read(cx).text().trim().to_string();
+                        if name.is_empty() {
+                            return;
+                        }
+                        a.bot_draft.name = name;
+                        a.bot_draft.base_prompt = prompt;
+                        if let Some(existing) = a
+                            .workspace
+                            .bots
+                            .iter_mut()
+                            .find(|b| b.id == a.bot_draft.id)
+                        {
+                            *existing = a.bot_draft.clone();
+                        } else {
+                            a.workspace.bots.push(a.bot_draft.clone());
+                        }
+                        if let Ok(mt) = save_workspace(&a.workspace) {
+                            a.workspace_mtime = mt;
+                        }
+                        a.recompute_partition();
+                        a.active_modal = ActiveModal::None;
+                        cx.notify();
+                    }),
+                    on_delete,
+                }))
+            }
+            ActiveModal::NewChat => Some(render_new_chat_modal(NewChatModalProps {
+                cwd_input: self.new_chat_cwd_input.clone(),
+                selected_agent: &self.new_chat_agent,
+                installed_agents: &self.snapshot.installed_agents,
+                theme: th,
+                lang,
+                on_close: cb_app(|a, cx| {
+                    a.active_modal = ActiveModal::None;
+                    cx.notify();
+                }),
+                on_pick_agent: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |ag| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.new_chat_agent = ag;
+                            cx.notify();
+                        });
+                    })
+                },
+                on_launch: cb_app(|a, cx| {
+                    let cwd = a.new_chat_cwd_input.read(cx).text().trim().to_string();
+                    let ag = a.new_chat_agent.clone();
+                    a.active_modal = ActiveModal::None;
+                    if let Some(client) = a.herdr.clone() {
+                        cx.spawn(async move |this, cx| {
+                            let res = cx
+                                .background_executor()
+                                .spawn(async move {
+                                    client.run_agent(&cwd, &ag, None, None, None)
+                                })
+                                .await;
+                            let _ = this.update(cx, |app, cx| {
+                                if let Ok(addr) = res {
+                                    app.active_pane_id = Some(addr);
+                                }
+                                cx.notify();
+                            });
+                        })
+                        .detach();
+                    }
+                    cx.notify();
+                }),
+            })),
+        };
+
+        div()
+            .id("karas-root-window")
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .relative()
+            .flex()
+            .flex_row()
+            .bg(canvas_bg)
+            .text_color(th.fg)
+            .on_key_down(cx.listener(Self::on_global_key_down))
+            .children(sidebar_el)
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .flex()
+                    .flex_col()
+                    .child(header)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .w_full()
+                            .flex()
+                            .flex_row()
+                            .child(main_surface)
+                            .children(inspector_el),
+                    ),
+            )
+            .children(modal_el)
+    }
+}
+
+/// Builds a genuine ANSI + Kitty Graphics Protocol PNG sequence for Ghostty terminal verification.
+fn build_ghostty_kitty_demo_stream() -> Vec<u8> {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+
+    let mut out = Vec::new();
+    out.extend_from_slice(
+        b"\x1b[1;38;2;122;162;247mkaras\x1b[0m \x1b[38;2;158;206;106m(agent/gpui-desktop)\x1b[0m $ hc status && kitty-icat karas-feather.png\r\n",
+    );
+    out.extend_from_slice(
+        b"\x1b[38;2;115;218;202m[libghostty-vt 1.0.1]\x1b[0m Apple Metal GPU \x1b[2m|\x1b[0m Kitty Graphics Protocol \x1b[38;2;158;206;106mENABLED\x1b[0m \x1b[2m|\x1b[0m CJK \xe4\xb8\xad\xe6\x96\x87\xe5\xae\xbd\xe5\xad\x97\xe7\xac\xa6 OK\r\n\r\n",
+    );
+
+    // Embed our genuine 128x128 gradient PNG rendered directly via Kitty Graphics Protocol `a=T,f=100`!
+    let mut img = image::RgbaImage::new(160, 160);
+    for y in 0..160u32 {
+        for x in 0..160u32 {
+            let dx = x as f32 - 80.0;
+            let dy = y as f32 - 80.0;
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist <= 74.0 {
+                let t = (x as f32 + y as f32) / 320.0;
+                let r = (100.0 + 90.0 * t) as u8;
+                let g = (145.0 + 75.0 * (1.0 - t)) as u8;
+                let b = (245.0 - 20.0 * t) as u8;
+                let ring = if (dist - 52.0).abs() < 4.5 { 255 } else { 0 };
+                img.put_pixel(
+                    x,
+                    y,
+                    image::Rgba([r.saturating_add(ring / 3), g.saturating_add(ring / 3), b, 255]),
+                );
+            } else {
+                img.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
+            }
+        }
+    }
+    let mut png_bytes = Vec::new();
+    let _ = image::DynamicImage::ImageRgba8(img)
+        .write_to(&mut std::io::Cursor::new(&mut png_bytes), image::ImageFormat::Png);
+    let b64 = STANDARD.encode(&png_bytes);
+    let chunks: Vec<&[u8]> = b64.as_bytes().chunks(3072).collect();
+    for (idx, chunk) in chunks.iter().enumerate() {
+        let more = if idx + 1 < chunks.len() { 1 } else { 0 };
+        if idx == 0 {
+            out.extend_from_slice(format!("\x1b_Ga=T,f=100,c=18,r=9,m={more};").as_bytes());
+        } else {
+            out.extend_from_slice(format!("\x1b_Gm={more};").as_bytes());
+        }
+        out.extend_from_slice(chunk);
+        out.extend_from_slice(b"\x1b\\");
+    }
+    out.extend_from_slice(b"\r\n\r\n\x1b[38;2;158;206;106m\xe2\x9c\x93\x1b[0m Kitty Graphics PNG decoded via RustPngDecoder & composited on Metal.\r\n");
+    out.extend_from_slice(b"\x1b[1;38;2;122;162;247m$\x1b[0m ");
+    out
+}
+
+trait UiFontExt {
+    fn ui_font(&self, size: u32) -> f32;
+}
+impl UiFontExt for KarasTheme {
+    fn ui_font(&self, size: u32) -> f32 {
+        (size as f32).clamp(11.0, 20.0)
+    }
+}

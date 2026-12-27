@@ -1,0 +1,1387 @@
+//! Rich native GPUI Markdown renderer with OpenUI cards, syntect code blocks,
+//! GFM tables, inline local images, and clickable file delivery cards.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
+use std::sync::{Arc, LazyLock};
+
+use gpui::{
+    AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, InteractiveText,
+    ObjectFit, Rgba, SharedString, StrikethroughStyle, StyledText, UnderlineStyle, div, img,
+    prelude::*, px, relative,
+};
+use karas_core::openui::{
+    FileCardRef, extract_file_cards, parse_openui, resolve_image_path,
+};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+use syntect::easy::HighlightLines;
+use syntect::highlighting::{FontStyle as SynFontStyle, ThemeSet};
+use syntect::parsing::SyntaxSet;
+use syntect::util::LinesWithEndings;
+
+use crate::components::svg_icon;
+use crate::image_cache::load_local_file_image;
+use crate::macos_chrome::open_external_path;
+use crate::openui_view::{OpenUiRenderProps, render_openui_block};
+use crate::theme::{KarasTheme, with_alpha};
+
+const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
+const MAX_SYNTECT_BYTES: usize = 64 * 1024;
+
+static SYNTAX_SET: LazyLock<SyntaxSet> = LazyLock::new(SyntaxSet::load_defaults_newlines);
+static THEME_SET: LazyLock<ThemeSet> = LazyLock::new(ThemeSet::load_defaults);
+
+pub struct MarkdownRenderCtx<'a> {
+    pub message_id: &'a str,
+    pub cwd: &'a str,
+    pub theme: KarasTheme,
+    pub font_size: f32,
+    pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
+    pub submitted_openui: &'a HashSet<String>,
+    pub on_openui_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
+    pub on_openui_submit: Arc<
+        dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>)
+            + 'static,
+    >,
+    pub on_copy_code: Arc<dyn Fn(String) + 'static>,
+}
+
+pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
+    let mut children: Vec<AnyElement> = Vec::new();
+    let mut id_counter: usize = 0;
+
+    for segment in split_openui_segments(text) {
+        match segment {
+            Segment::Markdown(md) => {
+                if md.trim().is_empty() {
+                    continue;
+                }
+                let blocks = parse_markdown_blocks(&md, mctx.theme);
+                for block in &blocks {
+                    children.push(render_block(block, mctx, &mut id_counter, false));
+                }
+            }
+            Segment::OpenUi { block_line, code } => {
+                children.push(render_openui_segment(block_line, &code, mctx, &mut id_counter));
+            }
+        }
+    }
+
+    let file_cards = extract_file_cards(text, mctx.cwd);
+    if !file_cards.is_empty() {
+        children.push(render_file_cards(&file_cards, mctx));
+    }
+
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+        .text_size(px(mctx.font_size))
+        .text_color(mctx.theme.fg)
+        .children(children)
+        .into_any_element()
+}
+
+// ---------------------------------------------------------------------------
+// OpenUI fence splitting
+// ---------------------------------------------------------------------------
+
+enum Segment {
+    Markdown(String),
+    OpenUi { block_line: usize, code: String },
+}
+
+fn fence_prefix(trimmed: &str) -> Option<(char, usize, &str)> {
+    let first = trimmed.chars().next()?;
+    if first != '`' && first != '~' {
+        return None;
+    }
+    let count = trimmed.chars().take_while(|&c| c == first).count();
+    if count < 3 {
+        return None;
+    }
+    Some((first, count, &trimmed[count..]))
+}
+
+fn is_closing_fence(trimmed: &str, ch: char, min_len: usize) -> bool {
+    let count = trimmed.chars().take_while(|&c| c == ch).count();
+    count >= min_len && trimmed[count..].trim().is_empty()
+}
+
+fn split_openui_segments(text: &str) -> Vec<Segment> {
+    let mut segments = Vec::new();
+    let mut md_buf = String::new();
+
+    // Non-openui fenced block tracker so nested ```openui examples inside markdown fences stay literal.
+    let mut outer_fence: Option<(char, usize)> = None;
+    // Active openui fence state: (block_line, fence_char, fence_len, code_buf)
+    let mut active_openui: Option<(usize, char, usize, String)> = None;
+
+    for (idx, raw_line) in text.split('\n').enumerate() {
+        let line_no = idx + 1;
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        let trimmed = line.trim_start();
+
+        if let Some((block_line, fch, flen, mut code)) = active_openui.take() {
+            if is_closing_fence(trimmed, fch, flen) {
+                segments.push(Segment::OpenUi { block_line, code });
+            } else {
+                if !code.is_empty() {
+                    code.push('\n');
+                }
+                code.push_str(line);
+                active_openui = Some((block_line, fch, flen, code));
+            }
+            continue;
+        }
+
+        if let Some((fch, flen)) = outer_fence {
+            if !md_buf.is_empty() {
+                md_buf.push('\n');
+            }
+            md_buf.push_str(line);
+            if is_closing_fence(trimmed, fch, flen) {
+                outer_fence = None;
+            }
+            continue;
+        }
+
+        if let Some((fch, flen, rest)) = fence_prefix(trimmed) {
+            let lang = rest.split_whitespace().next().unwrap_or("");
+            if fch == '`' && lang.eq_ignore_ascii_case("openui") {
+                if !md_buf.is_empty() {
+                    segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
+                }
+                active_openui = Some((line_no, fch, flen, String::new()));
+                continue;
+            }
+            outer_fence = Some((fch, flen));
+        }
+
+        if !md_buf.is_empty() {
+            md_buf.push('\n');
+        }
+        md_buf.push_str(line);
+    }
+
+    if let Some((block_line, _, _, code)) = active_openui {
+        segments.push(Segment::OpenUi { block_line, code });
+    }
+    if !md_buf.is_empty() {
+        segments.push(Segment::Markdown(md_buf));
+    }
+
+    segments
+}
+
+fn render_openui_segment(
+    block_line: usize,
+    code: &str,
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+) -> AnyElement {
+    match parse_openui(code) {
+        Ok(node) => {
+            let form_key = format!("{}:{}", mctx.message_id, block_line);
+            let empty = BTreeMap::new();
+            let values = mctx.openui_form_state.get(&form_key).unwrap_or(&empty);
+            let submitted = mctx.submitted_openui.contains(&form_key);
+            let props = OpenUiRenderProps {
+                form_key,
+                message_id: mctx.message_id.to_string(),
+                block_line,
+                theme: mctx.theme,
+                values,
+                submitted,
+                on_change: mctx.on_openui_change.clone(),
+                on_submit: mctx.on_openui_submit.clone(),
+            };
+            render_openui_block(&node, &props)
+        }
+        Err(err) => {
+            let th = mctx.theme;
+            let header_label = format!("openui · {err}");
+            let fallback_el = render_code_block("openui", code, Some(&header_label), mctx, id_counter);
+            div()
+                .w_full()
+                .rounded(px(8.0))
+                .border_1()
+                .border_color(with_alpha(th.border, 0.7))
+                .child(fallback_el)
+                .into_any_element()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Markdown AST parsing via pulldown-cmark 0.13
+// ---------------------------------------------------------------------------
+
+#[derive(Clone)]
+struct InlineImage {
+    dest_url: String,
+    alt: String,
+}
+
+#[derive(Default)]
+struct InlineBuf {
+    text: String,
+    highlights: Vec<(Range<usize>, HighlightStyle)>,
+    font_overrides: Vec<(Range<usize>, SharedString)>,
+    links: Vec<(Range<usize>, String)>,
+    images: Vec<InlineImage>,
+}
+
+impl InlineBuf {
+    fn is_empty(&self) -> bool {
+        self.text.is_empty() && self.images.is_empty()
+    }
+
+    fn push_styled(
+        &mut self,
+        chunk: &str,
+        style: Option<HighlightStyle>,
+        mono: bool,
+        link_url: Option<&str>,
+    ) {
+        if chunk.is_empty() {
+            return;
+        }
+        let start = self.text.len();
+        self.text.push_str(chunk);
+        let end = self.text.len();
+
+        if let Some(hl) = style {
+            if let Some(last) = self.highlights.last_mut()
+                && last.0.end == start
+                && last.1 == hl
+            {
+                last.0.end = end;
+            } else {
+                self.highlights.push((start..end, hl));
+            }
+        }
+
+        if mono {
+            let font = SharedString::new_static(MONO_FONT);
+            if let Some(last) = self.font_overrides.last_mut()
+                && last.0.end == start
+            {
+                last.0.end = end;
+            } else {
+                self.font_overrides.push((start..end, font));
+            }
+        }
+
+        if let Some(url) = link_url {
+            if let Some(last) = self.links.last_mut()
+                && last.0.end == start
+                && last.1 == url
+            {
+                last.0.end = end;
+            } else {
+                self.links.push((start..end, url.to_string()));
+            }
+        }
+    }
+}
+
+struct ListItem {
+    task: Option<bool>,
+    blocks: Vec<Block>,
+}
+
+enum Block {
+    Heading {
+        level: u8,
+        content: InlineBuf,
+    },
+    Paragraph(InlineBuf),
+    BlockQuote(Vec<Block>),
+    CodeBlock {
+        lang: String,
+        code: String,
+    },
+    List {
+        start: Option<u64>,
+        items: Vec<ListItem>,
+    },
+    Table {
+        headers: Vec<InlineBuf>,
+        rows: Vec<Vec<InlineBuf>>,
+    },
+    Rule,
+}
+
+enum Container {
+    Root(Vec<Block>),
+    BlockQuote(Vec<Block>),
+    List {
+        start: Option<u64>,
+        items: Vec<ListItem>,
+    },
+    ListItem {
+        task: Option<bool>,
+        blocks: Vec<Block>,
+        pending_inline: Option<InlineBuf>,
+    },
+    Paragraph(InlineBuf),
+    Heading {
+        level: u8,
+        content: InlineBuf,
+    },
+    CodeBlock {
+        lang: String,
+        code: String,
+    },
+    Table {
+        headers: Vec<InlineBuf>,
+        rows: Vec<Vec<InlineBuf>>,
+        current_row: Vec<InlineBuf>,
+        current_cell: Option<InlineBuf>,
+    },
+}
+
+#[derive(Default)]
+struct InlineState {
+    strong: usize,
+    emphasis: usize,
+    strikethrough: usize,
+    links: Vec<String>,
+    image: Option<(String, String)>,
+}
+
+impl InlineState {
+    fn current_highlight(&self, th: KarasTheme, is_code: bool) -> Option<HighlightStyle> {
+        let mut hl = HighlightStyle::default();
+        let mut any = false;
+
+        if self.strong > 0 {
+            hl.font_weight = Some(FontWeight::BOLD);
+            any = true;
+        }
+        if self.emphasis > 0 {
+            hl.font_style = Some(FontStyle::Italic);
+            any = true;
+        }
+        if self.strikethrough > 0 {
+            hl.strikethrough = Some(StrikethroughStyle {
+                thickness: px(1.0),
+                color: Some(th.muted_fg),
+            });
+            any = true;
+        }
+        if !self.links.is_empty() {
+            hl.color = Some(th.primary);
+            hl.underline = Some(UnderlineStyle {
+                thickness: px(1.0),
+                color: Some(with_alpha(th.primary, 0.65)),
+                wavy: false,
+            });
+            any = true;
+        }
+        if is_code {
+            hl.background_color = Some(with_alpha(th.muted, if th.dark { 0.9 } else { 0.85 }));
+            if self.links.is_empty() {
+                hl.color = Some(th.primary);
+            }
+            any = true;
+        }
+
+        if any { Some(hl) } else { None }
+    }
+
+    fn current_link(&self) -> Option<&str> {
+        self.links.last().map(String::as_str)
+    }
+}
+
+fn push_block(stack: &mut [Container], block: Block) {
+    let Some(top) = stack.last_mut() else {
+        return;
+    };
+    match top {
+        Container::Root(blocks) | Container::BlockQuote(blocks) => blocks.push(block),
+        Container::ListItem {
+            blocks,
+            pending_inline,
+            ..
+        } => {
+            if let Some(buf) = pending_inline.take()
+                && !buf.is_empty()
+            {
+                blocks.push(Block::Paragraph(buf));
+            }
+            blocks.push(block);
+        }
+        _ => {}
+    }
+}
+
+fn current_inline_mut(stack: &mut [Container]) -> Option<&mut InlineBuf> {
+    match stack.last_mut()? {
+        Container::Paragraph(buf) | Container::Heading { content: buf, .. } => Some(buf),
+        Container::Table { current_cell, .. } => current_cell.as_mut(),
+        Container::ListItem { pending_inline, .. } => {
+            Some(pending_inline.get_or_insert_with(InlineBuf::default))
+        }
+        _ => None,
+    }
+}
+
+fn heading_level_u8(level: HeadingLevel) -> u8 {
+    match level {
+        HeadingLevel::H1 => 1,
+        HeadingLevel::H2 => 2,
+        HeadingLevel::H3 => 3,
+        HeadingLevel::H4 => 4,
+        HeadingLevel::H5 => 5,
+        HeadingLevel::H6 => 6,
+    }
+}
+
+fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let parser = Parser::new_ext(input, opts);
+
+    let mut stack: Vec<Container> = vec![Container::Root(Vec::new())];
+    let mut inline = InlineState::default();
+
+    for event in parser {
+        match event {
+            Event::Start(tag) => match tag {
+                Tag::Paragraph => stack.push(Container::Paragraph(InlineBuf::default())),
+                Tag::Heading { level, .. } => stack.push(Container::Heading {
+                    level: heading_level_u8(level),
+                    content: InlineBuf::default(),
+                }),
+                Tag::BlockQuote(_) => stack.push(Container::BlockQuote(Vec::new())),
+                Tag::CodeBlock(kind) => {
+                    let lang = match kind {
+                        CodeBlockKind::Fenced(info) => info
+                            .split_whitespace()
+                            .next()
+                            .unwrap_or_default()
+                            .to_string(),
+                        CodeBlockKind::Indented => String::new(),
+                    };
+                    stack.push(Container::CodeBlock {
+                        lang,
+                        code: String::new(),
+                    });
+                }
+                Tag::List(start) => {
+                    if let Some(Container::ListItem {
+                        blocks,
+                        pending_inline,
+                        ..
+                    }) = stack.last_mut()
+                        && let Some(buf) = pending_inline.take()
+                        && !buf.is_empty()
+                    {
+                        blocks.push(Block::Paragraph(buf));
+                    }
+                    stack.push(Container::List {
+                        start,
+                        items: Vec::new(),
+                    });
+                }
+                Tag::Item => stack.push(Container::ListItem {
+                    task: None,
+                    blocks: Vec::new(),
+                    pending_inline: None,
+                }),
+                Tag::Table(_) => stack.push(Container::Table {
+                    headers: Vec::new(),
+                    rows: Vec::new(),
+                    current_row: Vec::new(),
+                    current_cell: None,
+                }),
+                Tag::TableHead => {
+                    if let Some(Container::Table { current_row, .. }) = stack.last_mut() {
+                        current_row.clear();
+                    }
+                }
+                Tag::TableRow => {
+                    if let Some(Container::Table { current_row, .. }) = stack.last_mut() {
+                        current_row.clear();
+                    }
+                }
+                Tag::TableCell => {
+                    if let Some(Container::Table { current_cell, .. }) = stack.last_mut() {
+                        *current_cell = Some(InlineBuf::default());
+                    }
+                }
+                Tag::Strong => inline.strong += 1,
+                Tag::Emphasis => inline.emphasis += 1,
+                Tag::Strikethrough => inline.strikethrough += 1,
+                Tag::Link { dest_url, .. } => inline.links.push(dest_url.into_string()),
+                Tag::Image { dest_url, .. } => {
+                    inline.image = Some((dest_url.into_string(), String::new()));
+                }
+                _ => {}
+            },
+            Event::End(tag_end) => match tag_end {
+                TagEnd::Paragraph => {
+                    if let Some(Container::Paragraph(buf)) = stack.pop()
+                        && !buf.is_empty()
+                    {
+                        push_block(&mut stack, Block::Paragraph(buf));
+                    }
+                }
+                TagEnd::Heading(_) => {
+                    if let Some(Container::Heading { level, content }) = stack.pop() {
+                        push_block(&mut stack, Block::Heading { level, content });
+                    }
+                }
+                TagEnd::BlockQuote(_) => {
+                    if let Some(Container::BlockQuote(blocks)) = stack.pop() {
+                        push_block(&mut stack, Block::BlockQuote(blocks));
+                    }
+                }
+                TagEnd::CodeBlock => {
+                    if let Some(Container::CodeBlock { lang, code }) = stack.pop() {
+                        push_block(&mut stack, Block::CodeBlock { lang, code });
+                    }
+                }
+                TagEnd::List(_) => {
+                    if let Some(Container::List { start, items }) = stack.pop() {
+                        push_block(&mut stack, Block::List { start, items });
+                    }
+                }
+                TagEnd::Item => {
+                    if let Some(Container::ListItem {
+                        task,
+                        mut blocks,
+                        pending_inline,
+                    }) = stack.pop()
+                    {
+                        if let Some(buf) = pending_inline
+                            && !buf.is_empty()
+                        {
+                            blocks.push(Block::Paragraph(buf));
+                        }
+                        if let Some(Container::List { items, .. }) = stack.last_mut() {
+                            items.push(ListItem { task, blocks });
+                        }
+                    }
+                }
+                TagEnd::Table => {
+                    if let Some(Container::Table { headers, rows, .. }) = stack.pop() {
+                        push_block(&mut stack, Block::Table { headers, rows });
+                    }
+                }
+                TagEnd::TableHead => {
+                    if let Some(Container::Table {
+                        headers,
+                        current_row,
+                        ..
+                    }) = stack.last_mut()
+                    {
+                        *headers = std::mem::take(current_row);
+                    }
+                }
+                TagEnd::TableRow => {
+                    if let Some(Container::Table {
+                        rows, current_row, ..
+                    }) = stack.last_mut()
+                    {
+                        rows.push(std::mem::take(current_row));
+                    }
+                }
+                TagEnd::TableCell => {
+                    if let Some(Container::Table {
+                        current_row,
+                        current_cell,
+                        ..
+                    }) = stack.last_mut()
+                    {
+                        current_row.push(current_cell.take().unwrap_or_default());
+                    }
+                }
+                TagEnd::Strong => inline.strong = inline.strong.saturating_sub(1),
+                TagEnd::Emphasis => inline.emphasis = inline.emphasis.saturating_sub(1),
+                TagEnd::Strikethrough => {
+                    inline.strikethrough = inline.strikethrough.saturating_sub(1);
+                }
+                TagEnd::Link => {
+                    inline.links.pop();
+                }
+                TagEnd::Image => {
+                    if let Some((dest_url, alt)) = inline.image.take()
+                        && let Some(buf) = current_inline_mut(&mut stack)
+                    {
+                        buf.images.push(InlineImage { dest_url, alt });
+                    }
+                }
+                _ => {}
+            },
+            Event::Text(text) => {
+                if let Some((_, alt)) = &mut inline.image {
+                    alt.push_str(&text);
+                    continue;
+                }
+                if let Some(Container::CodeBlock { code, .. }) = stack.last_mut() {
+                    code.push_str(&text);
+                    continue;
+                }
+                if let Some(buf) = current_inline_mut(&mut stack) {
+                    let hl = inline.current_highlight(th, false);
+                    let link = inline.current_link().map(ToOwned::to_owned);
+                    buf.push_styled(&text, hl, false, link.as_deref());
+                }
+            }
+            Event::Code(code) => {
+                if let Some((_, alt)) = &mut inline.image {
+                    alt.push_str(&code);
+                    continue;
+                }
+                if let Some(buf) = current_inline_mut(&mut stack) {
+                    let hl = inline.current_highlight(th, true);
+                    let link = inline.current_link().map(ToOwned::to_owned);
+                    let padded = format!(" {code} ");
+                    buf.push_styled(&padded, hl, true, link.as_deref());
+                }
+            }
+            Event::SoftBreak => {
+                if let Some((_, alt)) = &mut inline.image {
+                    alt.push(' ');
+                    continue;
+                }
+                if let Some(buf) = current_inline_mut(&mut stack) {
+                    let hl = inline.current_highlight(th, false);
+                    let link = inline.current_link().map(ToOwned::to_owned);
+                    buf.push_styled(" ", hl, false, link.as_deref());
+                }
+            }
+            Event::HardBreak => {
+                if let Some(buf) = current_inline_mut(&mut stack) {
+                    buf.push_styled("\n", None, false, None);
+                }
+            }
+            Event::Rule => {
+                push_block(&mut stack, Block::Rule);
+            }
+            Event::TaskListMarker(checked) => {
+                if let Some(Container::ListItem { task, .. }) = stack.last_mut() {
+                    *task = Some(checked);
+                }
+            }
+            Event::InlineHtml(html) | Event::Html(html) => {
+                if let Some(buf) = current_inline_mut(&mut stack) {
+                    buf.push_styled(&html, None, false, None);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    match stack.into_iter().next() {
+        Some(Container::Root(blocks)) => blocks,
+        _ => Vec::new(),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// GPUI element rendering
+// ---------------------------------------------------------------------------
+
+fn render_inline(
+    buf: &InlineBuf,
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+) -> AnyElement {
+    let mut parts: Vec<AnyElement> = Vec::new();
+
+    if !buf.text.is_empty() {
+        let mut st = StyledText::new(buf.text.clone());
+        if !buf.highlights.is_empty() {
+            st = st.with_highlights(buf.highlights.clone());
+        }
+        if !buf.font_overrides.is_empty() {
+            st = st.with_font_family_overrides(buf.font_overrides.clone());
+        }
+
+        if buf.links.is_empty() {
+            parts.push(st.into_any_element());
+        } else {
+            let idx = *id_counter;
+            *id_counter += 1;
+            let ranges: Vec<Range<usize>> = buf.links.iter().map(|(r, _)| r.clone()).collect();
+            let urls: Vec<String> = buf.links.iter().map(|(_, u)| u.clone()).collect();
+            let cwd = mctx.cwd.to_string();
+            let interactive = InteractiveText::new(
+                SharedString::from(format!("md-links-{}-{}", mctx.message_id, idx)),
+                st,
+            )
+            .on_click(ranges, move |clicked_ix, _win, _cx| {
+                if let Some(url) = urls.get(clicked_ix) {
+                    if let Some(local) = resolve_image_path(url, &cwd) {
+                        open_external_path(&local.to_string_lossy());
+                    } else {
+                        open_external_path(url);
+                    }
+                }
+            });
+            parts.push(interactive.into_any_element());
+        }
+    }
+
+    for image in &buf.images {
+        parts.push(render_inline_image(image, mctx, id_counter));
+    }
+
+    if parts.len() == 1 {
+        parts.pop().unwrap()
+    } else {
+        div()
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(6.0))
+            .children(parts)
+            .into_any_element()
+    }
+}
+
+fn render_inline_image(
+    image: &InlineImage,
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+) -> AnyElement {
+    let th = mctx.theme;
+    let idx = *id_counter;
+    *id_counter += 1;
+
+    if let Some(path) = resolve_image_path(&image.dest_url, mctx.cwd) {
+        let open_target = path.to_string_lossy().into_owned();
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| open_target.clone());
+
+        if let Some(cached) = load_local_file_image(&path) {
+            const MAX_W: f32 = 560.0;
+            const MAX_H: f32 = 420.0;
+            let orig_w = cached.width as f32;
+            let orig_h = cached.height as f32;
+            let scale = (MAX_W / orig_w).min(MAX_H / orig_h).min(1.0);
+            let disp_w = (orig_w * scale).max(24.0);
+            let disp_h = (orig_h * scale).max(24.0);
+
+            let caption = if !image.alt.trim().is_empty() && image.alt.trim() != file_name {
+                format!("{} · {}", file_name, image.alt.trim())
+            } else {
+                file_name
+            };
+
+            return div()
+                .id(SharedString::from(format!(
+                    "md-img-{}-{}",
+                    mctx.message_id, idx
+                )))
+                .self_start()
+                .max_w(px(MAX_W + 16.0))
+                .flex()
+                .flex_col()
+                .gap(px(5.0))
+                .p(px(6.0))
+                .rounded(px(10.0))
+                .bg(th.card)
+                .border_1()
+                .border_color(th.border)
+                .cursor_pointer()
+                .hover(move |s| s.border_color(with_alpha(th.primary, 0.6)))
+                .on_click(move |_ev, _win, _cx| {
+                    open_external_path(&open_target);
+                })
+                .child(
+                    img(ImageSource::Render(cached.render.clone()))
+                        .w(px(disp_w))
+                        .h(px(disp_h))
+                        .object_fit(ObjectFit::Contain)
+                        .rounded(px(6.0)),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(8.0))
+                        .px(px(2.0))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(px(11.5))
+                                .text_color(th.muted_fg)
+                                .child(caption),
+                        )
+                        .child(svg_icon("icons/external-link.svg", 11.0, th.muted_fg)),
+                )
+                .into_any_element();
+        }
+
+        // Resolved local path but image could not be decoded / found: render clickable chip.
+        let label = if !image.alt.trim().is_empty() {
+            format!("{} ({})", image.alt.trim(), file_name)
+        } else {
+            file_name
+        };
+        return div()
+            .id(SharedString::from(format!(
+                "md-img-missing-{}-{}",
+                mctx.message_id, idx
+            )))
+            .self_start()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap(px(6.0))
+            .px(px(9.0))
+            .py(px(5.0))
+            .rounded(px(7.0))
+            .bg(th.card)
+            .border_1()
+            .border_color(th.border)
+            .text_size(px(12.0))
+            .text_color(th.muted_fg)
+            .cursor_pointer()
+            .on_click(move |_ev, _win, _cx| {
+                open_external_path(&open_target);
+            })
+            .child(svg_icon("icons/file-text.svg", 12.0, th.muted_fg))
+            .child(label)
+            .into_any_element();
+    }
+
+    // Remote image URL fallback chip
+    let url = image.dest_url.clone();
+    let label = if !image.alt.trim().is_empty() {
+        image.alt.clone()
+    } else {
+        url.clone()
+    };
+    div()
+        .id(SharedString::from(format!(
+            "md-img-url-{}-{}",
+            mctx.message_id, idx
+        )))
+        .self_start()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(px(6.0))
+        .px(px(9.0))
+        .py(px(4.5))
+        .rounded(px(7.0))
+        .bg(th.card)
+        .border_1()
+        .border_color(th.border)
+        .text_size(px(12.0))
+        .text_color(th.primary)
+        .cursor_pointer()
+        .on_click(move |_ev, _win, _cx| {
+            open_external_path(&url);
+        })
+        .child(svg_icon("icons/external-link.svg", 12.0, th.primary))
+        .child(label)
+        .into_any_element()
+}
+
+fn render_block(
+    block: &Block,
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+    in_blockquote: bool,
+) -> AnyElement {
+    let th = mctx.theme;
+    match block {
+        Block::Heading { level, content } => {
+            let (scale, weight) = match level {
+                1 => (1.32, FontWeight::BOLD),
+                2 => (1.18, FontWeight::SEMIBOLD),
+                3 => (1.06, FontWeight::SEMIBOLD),
+                _ => (1.0, FontWeight::SEMIBOLD),
+            };
+            div()
+                .w_full()
+                .min_w_0()
+                .mt(px(if *level <= 2 { 4.0 } else { 2.0 }))
+                .text_size(px(mctx.font_size * scale))
+                .font_weight(weight)
+                .line_height(relative(1.32))
+                .text_color(th.fg)
+                .child(render_inline(content, mctx, id_counter))
+                .into_any_element()
+        }
+        Block::Paragraph(content) => {
+            let mut p = div()
+                .w_full()
+                .min_w_0()
+                .text_size(px(mctx.font_size))
+                .line_height(relative(1.55))
+                .text_color(if in_blockquote { th.muted_fg } else { th.fg });
+            if in_blockquote {
+                p = p.italic();
+            }
+            p.child(render_inline(content, mctx, id_counter))
+                .into_any_element()
+        }
+        Block::BlockQuote(inner) => div()
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(px(5.0))
+            .pl(px(12.0))
+            .py(px(3.0))
+            .border_l(px(3.0))
+            .border_color(th.primary)
+            .text_color(th.muted_fg)
+            .italic()
+            .children(
+                inner
+                    .iter()
+                    .map(|b| render_block(b, mctx, id_counter, true)),
+            )
+            .into_any_element(),
+        Block::CodeBlock { lang, code } => {
+            render_code_block(lang, code, None, mctx, id_counter)
+        }
+        Block::List { start, items } => {
+            let mut list_el = div()
+                .w_full()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(4.0))
+                .pl(px(4.0));
+
+            for (idx, item) in items.iter().enumerate() {
+                let (marker, marker_color) = match item.task {
+                    Some(true) => ("☑".to_string(), th.success),
+                    Some(false) => ("☐".to_string(), th.muted_fg),
+                    None => match start {
+                        Some(n) => (format!("{}.", n + idx as u64), th.muted_fg),
+                        None => ("•".to_string(), th.primary),
+                    },
+                };
+
+                let item_body = div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .children(
+                        item.blocks
+                            .iter()
+                            .map(|b| render_block(b, mctx, id_counter, in_blockquote)),
+                    );
+
+                list_el = list_el.child(
+                    div()
+                        .w_full()
+                        .min_w_0()
+                        .flex()
+                        .flex_row()
+                        .items_start()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .min_w(px(if start.is_some() { 20.0 } else { 14.0 }))
+                                .flex_shrink_0()
+                                .text_size(px(mctx.font_size))
+                                .line_height(relative(1.55))
+                                .text_color(marker_color)
+                                .child(marker),
+                        )
+                        .child(item_body),
+                );
+            }
+            list_el.into_any_element()
+        }
+        Block::Table { headers, rows } => render_table(headers, rows, mctx, id_counter),
+        Block::Rule => div()
+            .w_full()
+            .h(px(1.0))
+            .bg(th.border)
+            .my(px(4.0))
+            .into_any_element(),
+    }
+}
+
+fn render_table(
+    headers: &[InlineBuf],
+    rows: &[Vec<InlineBuf>],
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+) -> AnyElement {
+    let th = mctx.theme;
+    let col_count = headers
+        .len()
+        .max(rows.iter().map(Vec::len).max().unwrap_or(0));
+    if col_count == 0 {
+        return div().into_any_element();
+    }
+
+    let mut table = div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .rounded(px(8.0))
+        .border_1()
+        .border_color(th.border)
+        .overflow_hidden();
+
+    if !headers.is_empty() {
+        let mut head = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .bg(th.card)
+            .border_b_1()
+            .border_color(th.border);
+
+        for c_idx in 0..col_count {
+            let mut cell = div()
+                .flex_1()
+                .min_w_0()
+                .px(px(10.0))
+                .py(px(7.0))
+                .text_size(px((mctx.font_size - 1.0).max(11.5)))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(th.fg);
+            if c_idx + 1 < col_count {
+                cell = cell.border_r_1().border_color(th.border);
+            }
+            if let Some(buf) = headers.get(c_idx) {
+                cell = cell.child(render_inline(buf, mctx, id_counter));
+            }
+            head = head.child(cell);
+        }
+        table = table.child(head);
+    }
+
+    for (r_idx, row) in rows.iter().enumerate() {
+        let mut row_el = div()
+            .w_full()
+            .flex()
+            .flex_row()
+            .bg(if r_idx % 2 == 1 {
+                with_alpha(th.muted, 0.25)
+            } else {
+                with_alpha(th.card, 0.22)
+            });
+        if r_idx > 0 {
+            row_el = row_el.border_t_1().border_color(th.border);
+        }
+
+        for c_idx in 0..col_count {
+            let mut cell = div()
+                .flex_1()
+                .min_w_0()
+                .px(px(10.0))
+                .py(px(6.5))
+                .text_size(px((mctx.font_size - 0.5).max(12.0)))
+                .text_color(th.fg_secondary);
+            if c_idx + 1 < col_count {
+                cell = cell.border_r_1().border_color(th.border);
+            }
+            if let Some(buf) = row.get(c_idx) {
+                cell = cell.child(render_inline(buf, mctx, id_counter));
+            }
+            row_el = row_el.child(cell);
+        }
+        table = table.child(row_el);
+    }
+
+    table.into_any_element()
+}
+
+fn highlight_code_syntect(
+    code: &str,
+    lang: &str,
+    dark: bool,
+) -> Vec<(Range<usize>, HighlightStyle)> {
+    if code.is_empty() || code.len() > MAX_SYNTECT_BYTES {
+        return Vec::new();
+    }
+
+    let ss = &*SYNTAX_SET;
+    let ts = &*THEME_SET;
+    let syntax = if lang.is_empty() {
+        ss.find_syntax_plain_text()
+    } else {
+        ss.find_syntax_by_token(lang)
+            .or_else(|| ss.find_syntax_by_extension(lang))
+            .unwrap_or_else(|| ss.find_syntax_plain_text())
+    };
+
+    let theme_name = if dark {
+        "base16-ocean.dark"
+    } else {
+        "InspiredGitHub"
+    };
+    let Some(syn_theme) = ts.themes.get(theme_name).or_else(|| ts.themes.values().next()) else {
+        return Vec::new();
+    };
+
+    let mut highlighter = HighlightLines::new(syntax, syn_theme);
+    let mut highlights: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
+    let mut offset = 0usize;
+
+    for line in LinesWithEndings::from(code) {
+        match highlighter.highlight_line(line, ss) {
+            Ok(ranges) => {
+                for (style, slice) in ranges {
+                    let len = slice.len();
+                    if len == 0 {
+                        continue;
+                    }
+                    let start = offset;
+                    let end = (offset + len).min(code.len());
+                    offset += len;
+
+                    if start >= end || !code.is_char_boundary(start) || !code.is_char_boundary(end) {
+                        continue;
+                    }
+
+                    let c = style.foreground;
+                    let color: Hsla = Rgba {
+                        r: c.r as f32 / 255.0,
+                        g: c.g as f32 / 255.0,
+                        b: c.b as f32 / 255.0,
+                        a: c.a as f32 / 255.0,
+                    }
+                    .into();
+
+                    let hl = HighlightStyle {
+                        color: Some(color),
+                        font_weight: if style.font_style.contains(SynFontStyle::BOLD) {
+                            Some(FontWeight::BOLD)
+                        } else {
+                            None
+                        },
+                        font_style: if style.font_style.contains(SynFontStyle::ITALIC) {
+                            Some(FontStyle::Italic)
+                        } else {
+                            None
+                        },
+                        ..Default::default()
+                    };
+
+                    if let Some(last) = highlights.last_mut()
+                        && last.0.end == start
+                        && last.1 == hl
+                    {
+                        last.0.end = end;
+                    } else {
+                        highlights.push((start..end, hl));
+                    }
+                }
+            }
+            Err(_) => {
+                offset += line.len();
+            }
+        }
+    }
+
+    highlights
+}
+
+fn render_code_block(
+    lang: &str,
+    raw_code: &str,
+    header_override: Option<&str>,
+    mctx: &MarkdownRenderCtx<'_>,
+    id_counter: &mut usize,
+) -> AnyElement {
+    let th = mctx.theme;
+    let idx = *id_counter;
+    *id_counter += 1;
+
+    let normalized = raw_code.replace("\r\n", "\n");
+    let display_code = normalized
+        .strip_suffix('\n')
+        .unwrap_or(&normalized)
+        .to_string();
+
+    let lang_label = header_override
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| {
+            if lang.trim().is_empty() {
+                "text".to_string()
+            } else {
+                lang.trim().to_string()
+            }
+        });
+
+    let copy_payload = display_code.clone();
+    let on_copy = mctx.on_copy_code.clone();
+
+    let header = div()
+        .w_full()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .px(px(12.0))
+        .py(px(6.0))
+        .bg(with_alpha(th.muted, if th.dark { 0.55 } else { 0.72 }))
+        .border_b_1()
+        .border_color(th.code_border)
+        .child(
+            div()
+                .font_family(MONO_FONT)
+                .text_size(px(11.0))
+                .text_color(th.muted_fg)
+                .child(lang_label),
+        )
+        .child(
+            div()
+                .id(SharedString::from(format!(
+                    "md-copy-{}-{}",
+                    mctx.message_id, idx
+                )))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .px(px(7.0))
+                .py(px(2.5))
+                .rounded(px(5.0))
+                .text_size(px(11.0))
+                .text_color(th.muted_fg)
+                .cursor_pointer()
+                .hover(move |s| s.bg(th.hover).text_color(th.fg))
+                .on_click(move |_ev, _win, _cx| {
+                    on_copy(copy_payload.clone());
+                })
+                .child(svg_icon("icons/copy.svg", 11.5, th.muted_fg))
+                .child("Copy"),
+        );
+
+    let highlights = highlight_code_syntect(&display_code, lang, th.dark);
+    let styled_code = if highlights.is_empty() {
+        StyledText::new(display_code)
+    } else {
+        StyledText::new(display_code).with_highlights(highlights)
+    };
+
+    div()
+        .w_full()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .rounded(px(9.0))
+        .bg(th.code_bg)
+        .border_1()
+        .border_color(th.code_border)
+        .overflow_hidden()
+        .child(header)
+        .child(
+            div()
+                .w_full()
+                .min_w_0()
+                .p(px(12.0))
+                .font_family(MONO_FONT)
+                .text_size(px((mctx.font_size - 1.5).max(11.5)))
+                .line_height(relative(1.48))
+                .text_color(th.fg)
+                .child(styled_code),
+        )
+        .into_any_element()
+}
+
+fn file_ext_badge_color(ext: &str, th: KarasTheme) -> Hsla {
+    match ext {
+        "pdf" => th.danger,
+        "xls" | "xlsx" | "csv" | "tsv" | "numbers" | "ods" => th.success,
+        "ppt" | "pptx" | "key" | "odp" => th.amber,
+        "zip" | "tar" | "gz" | "tgz" | "7z" | "rar" | "dmg" | "pkg" => th.warning,
+        _ => th.primary,
+    }
+}
+
+fn render_file_cards(cards: &[FileCardRef], mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
+    let th = mctx.theme;
+    let mut row = div()
+        .w_full()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .gap(px(8.0))
+        .mt(px(4.0));
+
+    for (idx, card) in cards.iter().enumerate() {
+        let open_path = card.path.to_string_lossy().into_owned();
+        let ext_label = if card.ext.is_empty() {
+            "FILE".to_string()
+        } else {
+            card.ext.to_ascii_uppercase()
+        };
+        let badge_col = file_ext_badge_color(&card.ext, th);
+
+        row = row.child(
+            div()
+                .id(SharedString::from(format!(
+                    "md-file-{}-{}",
+                    mctx.message_id, idx
+                )))
+                .max_w(px(300.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(px(8.0))
+                .px(px(10.0))
+                .py(px(7.0))
+                .rounded(px(9.0))
+                .bg(th.card)
+                .border_1()
+                .border_color(th.border)
+                .cursor_pointer()
+                .hover(move |s| s.bg(th.hover).border_color(with_alpha(th.primary, 0.55)))
+                .on_click(move |_ev, _win, _cx| {
+                    open_external_path(&open_path);
+                })
+                .child(
+                    div()
+                        .px(px(6.0))
+                        .py(px(2.0))
+                        .rounded(px(5.0))
+                        .bg(with_alpha(badge_col, 0.16))
+                        .border_1()
+                        .border_color(with_alpha(badge_col, 0.35))
+                        .font_family(MONO_FONT)
+                        .text_size(px(10.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(badge_col)
+                        .flex_shrink_0()
+                        .child(ext_label),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(th.fg)
+                        .child(card.name.clone()),
+                )
+                .child(svg_icon("icons/external-link.svg", 12.0, th.muted_fg)),
+        );
+    }
+
+    row.into_any_element()
+}

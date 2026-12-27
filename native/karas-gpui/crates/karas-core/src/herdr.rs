@@ -1,0 +1,1641 @@
+use std::collections::HashSet;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::Shutdown;
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// Framed binary stream frame types spoken by `herdr-core`.
+pub const FRAME_DATA: u8 = 0;
+pub const FRAME_CREDIT: u8 = 1;
+pub const FRAME_CLOSE: u8 = 2;
+pub const FRAME_RESIZE: u8 = 3;
+pub const FRAME_HEADER_LEN: usize = 9;
+
+const MAX_RPC_LINE_BYTES: usize = 64 * 1024 * 1024;
+const KNOWN_AGENT_CLIS: &[&str] = &["omp", "claude", "codex", "pi", "opencode", "agy", "grok"];
+
+static NEXT_RPC_ID: AtomicU64 = AtomicU64::new(1);
+
+/// One binary frame off `herdr-core`'s framed stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CoreFrame {
+    pub channel: u32,
+    pub frame_type: u8,
+    pub payload: Vec<u8>,
+}
+
+/// Encodes a single 9-byte LE header `[channel: u32, type: u8, len: u32]` + payload.
+pub fn encode_frame(channel: u32, frame_type: u8, payload: &[u8]) -> Vec<u8> {
+    let payload_len = u32::try_from(payload.len()).unwrap_or(u32::MAX);
+    let actual_len = payload_len as usize;
+    let mut out = Vec::with_capacity(FRAME_HEADER_LEN + actual_len);
+    out.extend_from_slice(&channel.to_le_bytes());
+    out.push(frame_type);
+    out.extend_from_slice(&payload_len.to_le_bytes());
+    out.extend_from_slice(&payload[..actual_len]);
+    out
+}
+
+/// Decodes as many complete frames as available from the front of `buf`.
+/// Returns `(frames, bytes_consumed)`.
+pub fn decode_frames(buf: &[u8]) -> (Vec<CoreFrame>, usize) {
+    let mut frames = Vec::new();
+    let mut at = 0usize;
+    while buf.len().saturating_sub(at) >= FRAME_HEADER_LEN {
+        let channel = u32::from_le_bytes([buf[at], buf[at + 1], buf[at + 2], buf[at + 3]]);
+        let frame_type = buf[at + 4];
+        let payload_len =
+            u32::from_le_bytes([buf[at + 5], buf[at + 6], buf[at + 7], buf[at + 8]]) as usize;
+        let remaining = buf.len() - at - FRAME_HEADER_LEN;
+        if payload_len > remaining {
+            break;
+        }
+        let start = at + FRAME_HEADER_LEN;
+        let end = start + payload_len;
+        frames.push(CoreFrame {
+            channel,
+            frame_type,
+            payload: buf[start..end].to_vec(),
+        });
+        at = end;
+    }
+    (frames, at)
+}
+
+/// Discovers the active `herdr-core` Unix domain socket path.
+///
+/// Candidate order:
+/// 1. `$HC_TERMINAL_SOCKET`
+/// 2. `~/.local/state/herdr-core/default/default.sock`
+/// 3. `$XDG_STATE_HOME/herdr-core/default/default.sock`
+/// 4. `~/.config/herdr/herdr.sock`
+pub fn discover_socket() -> Option<PathBuf> {
+    let home = dirs::home_dir();
+    let mut candidates = Vec::with_capacity(4);
+
+    if let Ok(raw) = std::env::var("HC_TERMINAL_SOCKET") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            candidates.push(expand_tilde(trimmed, home.as_deref()));
+        }
+    }
+
+    if let Some(h) = &home {
+        candidates.push(h.join(".local/state/herdr-core/default/default.sock"));
+    }
+
+    if let Ok(xdg_state) = std::env::var("XDG_STATE_HOME") {
+        let trimmed = xdg_state.trim();
+        if !trimmed.is_empty() {
+            let base = expand_tilde(trimmed, home.as_deref());
+            candidates.push(base.join("herdr-core/default/default.sock"));
+        }
+    }
+
+    if let Some(h) = &home {
+        candidates.push(h.join(".config/herdr/herdr.sock"));
+    }
+
+    candidates
+        .into_iter()
+        .find(|p| std::fs::symlink_metadata(p).is_ok())
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HerdrPane {
+    pub id: String,
+    pub address: String,
+    pub workspace_id: String,
+    pub workspace_label: String,
+    pub tab_id: String,
+    pub cwd: String,
+    pub agent: String,
+    pub session_agent: String,
+    pub session_id: String,
+    pub title: String,
+    pub turn_title: String,
+    pub label: String,
+    pub status: String,
+    pub blocked_kind: String,
+    pub permission_mode: String,
+    pub sleeping: bool,
+    pub last_active_ms: i64,
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl HerdrPane {
+    /// Returns the effective agent identifier for display and command routing.
+    ///
+    /// OMP sets `session_agent` to `"pi"` in some contexts, so `agent == "omp"`
+    /// always takes precedence so OMP retains its own identity and `/switch` command.
+    pub fn display_agent(&self) -> &str {
+        if self.agent == "omp" {
+            "omp"
+        } else if !self.session_agent.is_empty() {
+            &self.session_agent
+        } else {
+            &self.agent
+        }
+    }
+
+    /// Best human-readable title for this pane/conversation.
+    pub fn conversation_title(&self) -> String {
+        for candidate in [&self.turn_title, &self.label, &self.title] {
+            let trimmed = candidate.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+        let agent = self.display_agent().trim();
+        if !agent.is_empty() {
+            return agent.to_string();
+        }
+        self.address.clone()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HerdrWorkspace {
+    pub id: String,
+    pub label: String,
+    pub folder: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct HerdrSnapshot {
+    pub online: bool,
+    pub host_name: String,
+    pub panes: Vec<HerdrPane>,
+    pub workspaces: Vec<HerdrWorkspace>,
+    pub installed_agents: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct HerdrClient {
+    socket: PathBuf,
+}
+
+impl HerdrClient {
+    pub fn new(socket: PathBuf) -> Self {
+        Self { socket }
+    }
+
+    pub fn connect_default() -> Option<Self> {
+        discover_socket().map(Self::new)
+    }
+
+    pub fn socket(&self) -> &Path {
+        &self.socket
+    }
+
+    /// Performs a single newline-delimited JSON-RPC 2.0 request/response over the Unix socket.
+    pub fn call(&self, method: &str, params: Value, timeout: Duration) -> Result<Value> {
+        let mut stream = UnixStream::connect(&self.socket).with_context(|| {
+            format!("failed to connect to herdr-core socket {}", self.socket.display())
+        })?;
+        stream.set_read_timeout(Some(timeout)).ok();
+        stream.set_write_timeout(Some(timeout)).ok();
+
+        let id = NEXT_RPC_ID.fetch_add(1, Ordering::Relaxed);
+        let params_obj = if params.is_null() { json!({}) } else { params };
+        let req = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params_obj,
+        });
+        let mut payload = serde_json::to_vec(&req)?;
+        payload.push(b'\n');
+        stream
+            .write_all(&payload)
+            .with_context(|| format!("herdr-core write failed for {method}"))?;
+
+        let mut reader = BufReader::with_capacity(64 * 1024, stream);
+        let mut line = Vec::with_capacity(4096);
+        let bytes_read = read_bounded_line(&mut reader, &mut line, MAX_RPC_LINE_BYTES)
+            .with_context(|| format!("herdr-core read failed for {method}"))?;
+        if bytes_read == 0 {
+            bail!("herdr-core closed connection before answering {method}");
+        }
+
+        let resp: Value = serde_json::from_slice(&line)
+            .with_context(|| format!("invalid JSON-RPC response for {method}"))?;
+        if let Some(err_val) = resp.get("error").filter(|v| !v.is_null()) {
+            let msg = err_val
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("herdr-core RPC error");
+            let kind = err_val
+                .pointer("/data/kind")
+                .and_then(Value::as_str)
+                .unwrap_or("error");
+            bail!("herdr-core {method} failed ({kind}): {msg}");
+        }
+
+        Ok(resp.get("result").cloned().unwrap_or(Value::Null))
+    }
+
+    /// Fetches the current snapshot of live terminals, workspaces, host name, and installed agents.
+    pub fn fetch_snapshot(&self) -> Result<HerdrSnapshot> {
+        let list = self.call("terminal.list", json!({}), Duration::from_secs(5))?;
+
+        let host_name = self
+            .call("hello", json!({}), Duration::from_secs(2))
+            .ok()
+            .and_then(|v| {
+                v.pointer("/core/name")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned)
+            })
+            .unwrap_or_else(local_host_name);
+
+        let raw_terminals = list
+            .get("terminals")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+
+        let home = dirs::home_dir();
+        let mut panes = Vec::with_capacity(raw_terminals.len());
+        let mut workspaces = Vec::new();
+        let mut seen_workspaces = HashSet::new();
+
+        for term in raw_terminals {
+            let Some(pane) = parse_terminal_pane(term, home.as_deref()) else {
+                continue;
+            };
+            if !pane.workspace_id.is_empty() && seen_workspaces.insert(pane.workspace_id.clone()) {
+                workspaces.push(HerdrWorkspace {
+                    id: pane.workspace_id.clone(),
+                    label: pane.workspace_label.clone(),
+                    folder: pane.cwd.clone(),
+                });
+            }
+            panes.push(pane);
+        }
+
+        Ok(HerdrSnapshot {
+            online: true,
+            host_name,
+            panes,
+            workspaces,
+            installed_agents: detect_installed_agents(),
+        })
+    }
+
+    /// Sends text into a terminal (pasted and submitted with Enter by `herdr-core`).
+    pub fn send_text(&self, address: &str, text: &str) -> Result<()> {
+        self.call(
+            "terminal.send",
+            json!({
+                "terminal": address,
+                "text": text,
+            }),
+            Duration::from_secs(15),
+        )?;
+        Ok(())
+    }
+
+    /// Sends named keys (e.g. `["enter"]`, `["ctrl+c"]`, `["esc"]`) to a terminal.
+    pub fn send_keys(&self, address: &str, keys: &[&str]) -> Result<()> {
+        self.call(
+            "terminal.keys",
+            json!({
+                "terminal": address,
+                "keys": keys,
+            }),
+            Duration::from_secs(15),
+        )?;
+        Ok(())
+    }
+
+    /// Interrupts a running program in the terminal (`terminal.interrupt`).
+    pub fn interrupt(&self, address: &str) -> Result<()> {
+        self.call(
+            "terminal.interrupt",
+            json!({
+                "terminal": address,
+            }),
+            Duration::from_secs(15),
+        )?;
+        Ok(())
+    }
+
+    /// Terminates a terminal's program (`terminal.kill`).
+    pub fn kill_terminal(&self, address: &str) -> Result<()> {
+        self.call(
+            "terminal.kill",
+            json!({
+                "terminal": address,
+            }),
+            Duration::from_secs(15),
+        )?;
+        Ok(())
+    }
+
+    /// Launches a coding agent (or default shell if `agent` is empty / `"shell"`) via `terminal.run`.
+    /// Returns the new terminal address (e.g. `"t42"`).
+    pub fn run_agent(
+        &self,
+        cwd: &str,
+        agent: &str,
+        model: Option<&str>,
+        effort: Option<&str>,
+        perm_mode: Option<&str>,
+    ) -> Result<String> {
+        let argv = build_agent_argv(agent, model, effort, perm_mode);
+        let mut params = serde_json::Map::new();
+        params.insert("argv".to_string(), json!(argv));
+        params.insert("keep".to_string(), json!(true));
+        if !cwd.trim().is_empty() {
+            params.insert("cwd".to_string(), json!(cwd));
+        }
+
+        let res = self.call("terminal.run", Value::Object(params), Duration::from_secs(20))?;
+        res.get("address")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .ok_or_else(|| anyhow!("herdr-core terminal.run returned no terminal address"))
+    }
+
+    /// Uploads a file beside a terminal via `terminal.put` with base64-encoded payload.
+    /// Returns the destination path on the terminal's machine.
+    pub fn put_file(&self, address: &str, filename: &str, bytes: &[u8]) -> Result<String> {
+        let encoded = BASE64.encode(bytes);
+        let res = self.call(
+            "terminal.put",
+            json!({
+                "terminal": address,
+                "name": filename,
+                "data": encoded,
+            }),
+            Duration::from_secs(60),
+        )?;
+        res.get("path")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .ok_or_else(|| anyhow!("herdr-core terminal.put returned no destination path"))
+    }
+}
+
+/// Events produced by a live framed `AttachSession`.
+#[derive(Debug, Clone)]
+pub enum AttachEvent {
+    Data(Vec<u8>),
+    Closed,
+}
+
+struct AttachWriterState {
+    stream: Option<UnixStream>,
+    channel: Option<u32>,
+    pending_writes: Vec<Vec<u8>>,
+    pending_resize: Option<(u16, u16)>,
+    closed: bool,
+}
+
+impl AttachWriterState {
+    fn write_raw(&mut self, bytes: &[u8]) -> bool {
+        if self.closed {
+            return false;
+        }
+        let Some(stream) = &mut self.stream else {
+            return false;
+        };
+        if stream.write_all(bytes).is_err() {
+            self.closed = true;
+            if let Some(s) = self.stream.take() {
+                let _ = s.shutdown(Shutdown::Both);
+            }
+            return false;
+        }
+        true
+    }
+
+    fn on_channel_ready(&mut self, ch: u32) {
+        if self.closed {
+            return;
+        }
+        self.channel = Some(ch);
+        if let Some((cols, rows)) = self.pending_resize.take() {
+            let frame = encode_resize_frame(ch, cols, rows);
+            if !self.write_raw(&frame) {
+                return;
+            }
+        }
+        let queued = std::mem::take(&mut self.pending_writes);
+        for chunk in queued {
+            if !chunk.is_empty() {
+                let frame = encode_frame(ch, FRAME_DATA, &chunk);
+                if !self.write_raw(&frame) {
+                    return;
+                }
+            }
+        }
+    }
+
+    fn shutdown(&mut self) {
+        if self.closed {
+            return;
+        }
+        self.closed = true;
+        if let Some(mut stream) = self.stream.take() {
+            if let Some(ch) = self.channel {
+                let _ = stream.write_all(&encode_frame(ch, FRAME_CLOSE, &[]));
+            }
+            let _ = stream.shutdown(Shutdown::Both);
+        }
+        self.pending_writes.clear();
+        self.pending_resize = None;
+    }
+}
+
+/// Live framed terminal attach session against `herdr-core`.
+pub struct AttachSession {
+    rx: Receiver<AttachEvent>,
+    writer: Arc<Mutex<AttachWriterState>>,
+}
+
+impl AttachSession {
+    /// Opens a framed Unix socket connection to `herdr-core` and attaches to `address`.
+    pub fn attach(
+        socket: &Path,
+        address: &str,
+        cols: u16,
+        rows: u16,
+        history: u32,
+    ) -> Result<Self> {
+        let reader_stream = UnixStream::connect(socket)
+            .with_context(|| format!("failed to connect to herdr-core socket {}", socket.display()))?;
+        let writer_stream = reader_stream
+            .try_clone()
+            .context("failed to clone herdr-core socket for attach writer")?;
+        writer_stream
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .ok();
+
+        let writer = Arc::new(Mutex::new(AttachWriterState {
+            stream: Some(writer_stream),
+            channel: None,
+            pending_writes: Vec::new(),
+            pending_resize: None,
+            closed: false,
+        }));
+
+        let (tx, rx) = mpsc::channel();
+        let writer_bg = Arc::clone(&writer);
+        let target_address = address.to_string();
+
+        std::thread::Builder::new()
+            .name(format!("herdr-attach-{target_address}"))
+            .spawn(move || {
+                run_attach_loop(
+                    reader_stream,
+                    writer_bg,
+                    tx,
+                    &target_address,
+                    cols,
+                    rows,
+                    history,
+                );
+            })
+            .context("failed to spawn herdr-core attach thread")?;
+
+        Ok(Self { rx, writer })
+    }
+
+    /// Accesses the underlying event receiver directly.
+    pub fn receiver(&self) -> &Receiver<AttachEvent> {
+        &self.rx
+    }
+
+    /// Non-blocking drain of all pending terminal output chunks and close state.
+    pub fn try_recv_all(&self) -> (Vec<Vec<u8>>, bool) {
+        let mut chunks = Vec::new();
+        let mut closed = false;
+        loop {
+            match self.rx.try_recv() {
+                Ok(AttachEvent::Data(bytes)) => chunks.push(bytes),
+                Ok(AttachEvent::Closed) => {
+                    closed = true;
+                    break;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    closed = true;
+                    break;
+                }
+            }
+        }
+        (chunks, closed)
+    }
+
+    /// Writes raw keyboard/paste bytes to the attached terminal.
+    pub fn write_input(&self, data: Vec<u8>) {
+        if data.is_empty() {
+            return;
+        }
+        let mut state = self.writer.lock();
+        if state.closed {
+            return;
+        }
+        if let Some(ch) = state.channel {
+            let frame = encode_frame(ch, FRAME_DATA, &data);
+            state.write_raw(&frame);
+        } else {
+            state.pending_writes.push(data);
+        }
+    }
+
+    /// Resizes the attached terminal (4-byte LE `[cols: u16, rows: u16]`).
+    pub fn resize(&self, cols: u16, rows: u16) {
+        let mut state = self.writer.lock();
+        if state.closed {
+            return;
+        }
+        if let Some(ch) = state.channel {
+            let frame = encode_resize_frame(ch, cols, rows);
+            state.write_raw(&frame);
+        } else {
+            state.pending_resize = Some((cols, rows));
+        }
+    }
+
+    /// Sends `FRAME_CLOSE` and tears down the socket cleanly.
+    pub fn close(&self) {
+        self.writer.lock().shutdown();
+    }
+}
+
+impl Drop for AttachSession {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+fn encode_resize_frame(channel: u32, cols: u16, rows: u16) -> Vec<u8> {
+    let mut payload = [0u8; 4];
+    payload[..2].copy_from_slice(&cols.to_le_bytes());
+    payload[2..].copy_from_slice(&rows.to_le_bytes());
+    encode_frame(channel, FRAME_RESIZE, &payload)
+}
+
+fn encode_credit_frame(channel: u32, byte_count: usize) -> Vec<u8> {
+    let credit = u32::try_from(byte_count).unwrap_or(u32::MAX);
+    encode_frame(channel, FRAME_CREDIT, &credit.to_le_bytes())
+}
+
+fn run_attach_loop(
+    mut reader: UnixStream,
+    writer: Arc<Mutex<AttachWriterState>>,
+    tx: mpsc::Sender<AttachEvent>,
+    address: &str,
+    cols: u16,
+    rows: u16,
+    history: u32,
+) {
+    let hello = json!({
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "hello",
+        "params": {
+            "framed": true,
+            "generation": 1,
+        }
+    });
+    let Ok(mut hello_line) = serde_json::to_vec(&hello) else {
+        let _ = tx.send(AttachEvent::Closed);
+        writer.lock().shutdown();
+        return;
+    };
+    hello_line.push(b'\n');
+    if !writer.lock().write_raw(&hello_line) {
+        let _ = tx.send(AttachEvent::Closed);
+        return;
+    }
+
+    let mut hello_buf = Vec::with_capacity(1024);
+    let mut frame_buf = Vec::with_capacity(64 * 1024);
+    let mut chunk = [0u8; 32 * 1024];
+
+    // Phase 1: wait for newline-terminated hello response and verify framed=true.
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => {
+                let _ = tx.send(AttachEvent::Closed);
+                writer.lock().shutdown();
+                return;
+            }
+            Ok(n) => {
+                hello_buf.extend_from_slice(&chunk[..n]);
+                if let Some(nl) = hello_buf.iter().position(|&b| b == b'\n') {
+                    let ok = serde_json::from_slice::<Value>(&hello_buf[..nl])
+                        .ok()
+                        .is_some_and(|v| {
+                            v.get("error").is_none_or(Value::is_null)
+                                && v.pointer("/result/framed")
+                                    .and_then(Value::as_bool)
+                                    .unwrap_or(false)
+                        });
+                    if !ok {
+                        let _ = tx.send(AttachEvent::Closed);
+                        writer.lock().shutdown();
+                        return;
+                    }
+                    if nl + 1 < hello_buf.len() {
+                        frame_buf.extend_from_slice(&hello_buf[nl + 1..]);
+                    }
+                    break;
+                }
+                if hello_buf.len() > MAX_RPC_LINE_BYTES {
+                    let _ = tx.send(AttachEvent::Closed);
+                    writer.lock().shutdown();
+                    return;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                let _ = tx.send(AttachEvent::Closed);
+                writer.lock().shutdown();
+                return;
+            }
+        }
+    }
+
+    // Phase 2: send terminal.attach over channel 0.
+    let attach_req = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "terminal.attach",
+        "params": {
+            "terminal": address,
+            "cols": cols,
+            "rows": rows,
+            "history": history,
+            "observe": false,
+        }
+    });
+    let Ok(attach_payload) = serde_json::to_vec(&attach_req) else {
+        let _ = tx.send(AttachEvent::Closed);
+        writer.lock().shutdown();
+        return;
+    };
+    let attach_frame = encode_frame(0, FRAME_DATA, &attach_payload);
+    if !writer.lock().write_raw(&attach_frame) {
+        let _ = tx.send(AttachEvent::Closed);
+        return;
+    }
+
+    let mut assigned_channel: Option<u32> = None;
+
+    // Phase 3: stream frames, immediately returning Flow Control credit on every DATA frame.
+    loop {
+        if !frame_buf.is_empty() {
+            let (frames, consumed) = decode_frames(&frame_buf);
+            if consumed > 0 {
+                frame_buf.drain(..consumed);
+            }
+            for frame in frames {
+                if assigned_channel.is_none()
+                    && frame.channel == 0
+                    && frame.frame_type == FRAME_DATA
+                {
+                    if let Ok(reply) = serde_json::from_slice::<Value>(&frame.payload) {
+                        if reply.get("id").and_then(Value::as_u64) != Some(1) {
+                            continue;
+                        }
+                        if reply.get("error").is_some_and(|e| !e.is_null()) {
+                            let _ = tx.send(AttachEvent::Closed);
+                            writer.lock().shutdown();
+                            return;
+                        }
+                        let ch = reply
+                            .pointer("/result/channel")
+                            .and_then(Value::as_u64)
+                            .and_then(|c| u32::try_from(c).ok())
+                            .filter(|&c| c != 0);
+                        let Some(ch) = ch else {
+                            let _ = tx.send(AttachEvent::Closed);
+                            writer.lock().shutdown();
+                            return;
+                        };
+                        assigned_channel = Some(ch);
+                        writer.lock().on_channel_ready(ch);
+                    }
+                } else if let Some(ch) = assigned_channel {
+                    if frame.channel != ch {
+                        continue;
+                    }
+                    match frame.frame_type {
+                        FRAME_CLOSE => {
+                            let _ = tx.send(AttachEvent::Closed);
+                            writer.lock().shutdown();
+                            return;
+                        }
+                        FRAME_DATA => {
+                            if !frame.payload.is_empty() {
+                                let credit = encode_credit_frame(ch, frame.payload.len());
+                                if !writer.lock().write_raw(&credit) {
+                                    let _ = tx.send(AttachEvent::Closed);
+                                    return;
+                                }
+                                if tx.send(AttachEvent::Data(frame.payload)).is_err() {
+                                    writer.lock().shutdown();
+                                    return;
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+
+        match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => frame_buf.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+
+    let _ = tx.send(AttachEvent::Closed);
+    writer.lock().shutdown();
+}
+
+fn read_bounded_line<R: BufRead>(reader: &mut R, out: &mut Vec<u8>, max_bytes: usize) -> Result<usize> {
+    let mut total = 0usize;
+    loop {
+        let available = match reader.fill_buf() {
+            Ok(buf) => buf,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.into()),
+        };
+        if available.is_empty() {
+            return Ok(total);
+        }
+        if let Some(nl) = available.iter().position(|&b| b == b'\n') {
+            let take = nl + 1;
+            if total + take > max_bytes {
+                bail!("herdr-core response exceeded maximum line length");
+            }
+            out.extend_from_slice(&available[..nl]);
+            reader.consume(take);
+            return Ok(total + take);
+        }
+        let len = available.len();
+        if total + len > max_bytes {
+            bail!("herdr-core response exceeded maximum line length");
+        }
+        out.extend_from_slice(available);
+        reader.consume(len);
+        total += len;
+    }
+}
+
+fn parse_terminal_pane(term: &Value, home: Option<&Path>) -> Option<HerdrPane> {
+    let obj = term.as_object()?;
+    if let Some(state) = obj.get("state").and_then(Value::as_str) {
+        if !state.is_empty() && state != "live" {
+            return None;
+        }
+    }
+    let address = obj.get("address").and_then(Value::as_str)?.trim().to_string();
+    if address.is_empty() {
+        return None;
+    }
+
+    let labels = obj.get("labels").and_then(Value::as_object);
+    let label_str = |key: &str| -> String {
+        labels
+            .and_then(|m| m.get(key))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .unwrap_or("")
+            .to_string()
+    };
+
+    let fg = obj.get("foreground").and_then(Value::as_object);
+    let cwd = fg
+        .and_then(|f| f.get("cwd"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .or_else(|| obj.get("cwd").and_then(Value::as_str))
+        .unwrap_or("")
+        .to_string();
+
+    let agent = detect_pane_agent(obj, fg);
+
+    let (mut session_agent, mut session_id) = parse_session_label(
+        &first_non_empty(&[
+            &label_str("karas.session"),
+            &label_str("alma.session"),
+        ]),
+    );
+    if session_id.is_empty() {
+        let ks = label_str("karas_session");
+        if !ks.is_empty() {
+            session_id = ks;
+            if session_agent.is_empty() {
+                session_agent = agent.clone();
+            }
+        }
+    }
+    if session_id.is_empty() {
+        if let Some(raw_sid) = obj.get("session_id").and_then(Value::as_str) {
+            session_id = raw_sid.trim().to_string();
+        }
+    }
+    if session_agent.is_empty() {
+        if let Some(raw_sa) = obj.get("session_agent").and_then(Value::as_str) {
+            session_agent = raw_sa.trim().to_string();
+        }
+    }
+    if session_id.is_empty() {
+        if let Some(restored) = extract_session_id_from_argv(fg, obj) {
+            session_id = restored;
+            if session_agent.is_empty() && !agent.is_empty() {
+                session_agent = agent.clone();
+            }
+        }
+    }
+
+    let (status, blocked_kind, status_title) = parse_status_fields(obj, &agent);
+
+    let title = obj
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let turn_title = obj
+        .get("turn_title")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(ToOwned::to_owned)
+        .unwrap_or(status_title);
+    let label = obj
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .map(ToOwned::to_owned)
+        .unwrap_or_else(|| {
+            first_non_empty(&[&label_str("herdr.label"), &label_str("label")])
+        });
+
+    let permission_mode = detect_permission_mode(&agent, fg, obj, labels);
+    let sleeping = obj
+        .get("sleeping")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || labels.is_some_and(|m| {
+            m.contains_key("karas.sleeping") || m.contains_key("alma.sleeping")
+        });
+
+    let last_active_ms = obj
+        .get("status_ms")
+        .and_then(Value::as_i64)
+        .or_else(|| obj.get("created_ms").and_then(Value::as_i64))
+        .unwrap_or(0);
+    let cols = obj
+        .get("cols")
+        .and_then(Value::as_u64)
+        .and_then(|v| u16::try_from(v).ok())
+        .unwrap_or(80);
+    let rows = obj
+        .get("rows")
+        .and_then(Value::as_u64)
+        .and_then(|v| u16::try_from(v).ok())
+        .unwrap_or(24);
+
+    let where_str = first_non_empty(&[
+        &label_str("where"),
+        obj.get("where").and_then(Value::as_str).unwrap_or(""),
+    ]);
+    let workspace_label = derive_workspace_label(&where_str, &cwd, home);
+    let raw_space = label_str("herdr.space");
+    let workspace_id = if !raw_space.is_empty() {
+        format!("hc:{raw_space}")
+    } else if !cwd.is_empty() {
+        format!("hc:dir:{cwd}")
+    } else {
+        format!("hc:ws:{workspace_label}")
+    };
+
+    let raw_tab = label_str("herdr.tab");
+    let tab_id = if !raw_tab.is_empty() {
+        format!("hc:{raw_tab}")
+    } else {
+        format!("hc:tab-{address}")
+    };
+
+    Some(HerdrPane {
+        id: format!("hc:{address}"),
+        address,
+        workspace_id,
+        workspace_label,
+        tab_id,
+        cwd,
+        agent,
+        session_agent,
+        session_id,
+        title,
+        turn_title,
+        label,
+        status,
+        blocked_kind,
+        permission_mode,
+        sleeping,
+        last_active_ms,
+        cols,
+        rows,
+    })
+}
+
+fn detect_pane_agent(
+    obj: &serde_json::Map<String, Value>,
+    fg: Option<&serde_json::Map<String, Value>>,
+) -> String {
+    if let Some(app) = obj
+        .get("status")
+        .and_then(Value::as_object)
+        .and_then(|s| s.get("app"))
+        .and_then(Value::as_str)
+    {
+        if let Some(norm) = normalize_agent_name(app) {
+            return norm.to_string();
+        }
+    }
+
+    if let Some(direct) = obj.get("agent").and_then(Value::as_str) {
+        if let Some(norm) = normalize_agent_name(direct) {
+            return norm.to_string();
+        }
+    }
+
+    if let Some(fg_name) = fg.and_then(|f| f.get("name")).and_then(Value::as_str) {
+        if let Some(norm) = normalize_agent_name(fg_name) {
+            return norm.to_string();
+        }
+    }
+
+    let argv_sources = [
+        fg.and_then(|f| f.get("argv")).and_then(Value::as_array),
+        obj.get("argv").and_then(Value::as_array),
+    ];
+    for maybe_argv in argv_sources {
+        let Some(argv) = maybe_argv else { continue };
+        for arg in argv.iter().take(6).filter_map(Value::as_str) {
+            if arg.starts_with('-') {
+                continue;
+            }
+            let base = arg
+                .rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(arg)
+                .trim_end_matches(".js")
+                .trim_end_matches(".mjs")
+                .trim_end_matches(".cjs")
+                .trim_end_matches(".exe");
+            if let Some(norm) = normalize_agent_name(base) {
+                return norm.to_string();
+            }
+            let lower = base.to_ascii_lowercase();
+            if !matches!(
+                lower.as_str(),
+                "node" | "bun" | "deno" | "npx" | "bunx" | "env" | "python" | "python3" | "uv"
+            ) {
+                break;
+            }
+        }
+    }
+
+    String::new()
+}
+
+fn normalize_agent_name(raw: &str) -> Option<&'static str> {
+    let lower = raw.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return None;
+    }
+    let first = lower
+        .split(['-', '_', ' '])
+        .next()
+        .unwrap_or(lower.as_str());
+    match first {
+        "omp" | "oh" if lower == "omp" || lower.starts_with("oh-my-pi") => Some("omp"),
+        "claude" => Some("claude"),
+        "codex" => Some("codex"),
+        "pi" => Some("pi"),
+        "agy" | "antigravity" => Some("agy"),
+        "opencode" => Some("opencode"),
+        "grok" => Some("grok"),
+        "amp" => Some("amp"),
+        "devin" => Some("devin"),
+        _ => None,
+    }
+}
+
+fn parse_session_label(raw: &str) -> (String, String) {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return (String::new(), String::new());
+    }
+    let mut parts = trimmed.splitn(3, ':');
+    let first = parts.next().unwrap_or("");
+    let second = parts.next().unwrap_or("");
+    let third = parts.next().unwrap_or("");
+    if !first.is_empty() && matches!(second, "id" | "path") && !third.is_empty() {
+        return (first.to_string(), third.to_string());
+    }
+    (String::new(), trimmed.to_string())
+}
+
+fn extract_session_id_from_argv(
+    fg: Option<&serde_json::Map<String, Value>>,
+    obj: &serde_json::Map<String, Value>,
+) -> Option<String> {
+    let argv = fg
+        .and_then(|f| f.get("argv"))
+        .and_then(Value::as_array)
+        .or_else(|| obj.get("argv").and_then(Value::as_array))?;
+    let mut iter = argv.iter().filter_map(Value::as_str);
+    while let Some(arg) = iter.next() {
+        if matches!(arg, "--restore" | "--resume" | "--session") {
+            if let Some(val) = iter.next() {
+                return extract_session_id_from_token(val);
+            }
+        }
+    }
+    None
+}
+
+fn extract_session_id_from_token(token: &str) -> Option<String> {
+    let trimmed = token.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let file_name = trimmed.rsplit(['/', '\\']).next().unwrap_or(trimmed);
+    let stem = file_name.strip_suffix(".jsonl").unwrap_or(file_name);
+    if let Some((_, tail)) = stem.rsplit_once('_') {
+        if !tail.is_empty() {
+            return Some(tail.to_string());
+        }
+    }
+    Some(stem.to_string())
+}
+
+fn parse_status_fields(
+    obj: &serde_json::Map<String, Value>,
+    agent: &str,
+) -> (String, String, String) {
+    let mut blocked_kind = obj
+        .get("blocked_kind")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
+    let mut status_title = String::new();
+
+    let raw_state = match obj.get("status") {
+        Some(Value::Object(st)) => {
+            if blocked_kind.is_empty() {
+                if let Some(k) = st.get("kind").and_then(Value::as_str) {
+                    blocked_kind = k.to_string();
+                }
+            }
+            if let Some(t) = st.get("title").and_then(Value::as_str) {
+                status_title = t.trim().to_string();
+            }
+            st.get("state").and_then(Value::as_str).unwrap_or("")
+        }
+        Some(Value::String(s)) => s.as_str(),
+        _ => "",
+    };
+
+    let status = match raw_state {
+        "working" => "working",
+        "blocked" => "blocked",
+        "done" | "error" => "done",
+        "idle" => "idle",
+        _ => {
+            if !agent.is_empty() {
+                "idle"
+            } else {
+                "unknown"
+            }
+        }
+    };
+
+    (status.to_string(), blocked_kind, status_title)
+}
+
+fn detect_permission_mode(
+    agent: &str,
+    fg: Option<&serde_json::Map<String, Value>>,
+    obj: &serde_json::Map<String, Value>,
+    labels: Option<&serde_json::Map<String, Value>>,
+) -> String {
+    if let Some(lbl) = labels {
+        for key in ["karas.permission_mode", "alma.permission_mode"] {
+            if let Some(val) = lbl.get(key).and_then(Value::as_str) {
+                let norm = val.trim().to_ascii_lowercase();
+                if matches!(norm.as_str(), "ask" | "auto" | "bypass") {
+                    return norm;
+                }
+            }
+        }
+    }
+
+    let argv = fg
+        .and_then(|f| f.get("argv"))
+        .and_then(Value::as_array)
+        .or_else(|| obj.get("argv").and_then(Value::as_array));
+
+    if let Some(args) = argv {
+        let strs: Vec<&str> = args.iter().filter_map(Value::as_str).collect();
+        for (i, &arg) in strs.iter().enumerate() {
+            match arg {
+                "--dangerously-skip-permissions"
+                | "--dangerously-bypass-approvals-and-sandbox"
+                | "--auto-approve"
+                | "--yolo"
+                | "--always-approve"
+                | "--approve" => return "bypass".to_string(),
+                "--auto" if agent == "opencode" => return "bypass".to_string(),
+                "--approval-mode" => {
+                    if let Some(&val) = strs.get(i + 1) {
+                        if val.eq_ignore_ascii_case("yolo") {
+                            return "bypass".to_string();
+                        }
+                        return "ask".to_string();
+                    }
+                }
+                "--permission-mode" => {
+                    if let Some(&val) = strs.get(i + 1) {
+                        if val.eq_ignore_ascii_case("bypasspermissions")
+                            || val.eq_ignore_ascii_case("dontask")
+                            || val.eq_ignore_ascii_case("dangerous")
+                        {
+                            return "bypass".to_string();
+                        }
+                        if val.eq_ignore_ascii_case("auto") {
+                            return "auto".to_string();
+                        }
+                        return "ask".to_string();
+                    }
+                }
+                _ => {
+                    if let Some(val) = arg.strip_prefix("--approval-mode=") {
+                        return if val.eq_ignore_ascii_case("yolo") {
+                            "bypass".to_string()
+                        } else {
+                            "ask".to_string()
+                        };
+                    }
+                }
+            }
+        }
+    }
+
+    match agent {
+        "omp" | "pi" => "bypass".to_string(),
+        "" => String::new(),
+        _ => "ask".to_string(),
+    }
+}
+
+fn derive_workspace_label(where_str: &str, cwd: &str, home: Option<&Path>) -> String {
+    let trimmed_where = where_str.trim();
+    if !trimmed_where.is_empty() {
+        if let Some((prefix, _)) = trimmed_where.split_once('/') {
+            let p = prefix.trim();
+            if !p.is_empty() {
+                return p.to_string();
+            }
+        }
+        return trimmed_where.to_string();
+    }
+
+    let trimmed_cwd = cwd.trim().trim_end_matches(['/', '\\']);
+    if !trimmed_cwd.is_empty() {
+        if let Some(h) = home {
+            if Path::new(trimmed_cwd) == h {
+                return "~".to_string();
+            }
+        }
+        if let Some(base) = trimmed_cwd.rsplit(['/', '\\']).next() {
+            if !base.is_empty() {
+                return base.to_string();
+            }
+        }
+    }
+
+    "default".to_string()
+}
+
+fn build_agent_argv(
+    agent: &str,
+    model: Option<&str>,
+    effort: Option<&str>,
+    perm_mode: Option<&str>,
+) -> Vec<String> {
+    let kind = agent.trim().to_ascii_lowercase();
+    if kind.is_empty() || kind == "shell" {
+        return Vec::new();
+    }
+
+    let mut argv = vec![kind.clone()];
+
+    if let Some(mode) = perm_mode.map(str::trim).filter(|s| !s.is_empty()) {
+        match mode.to_ascii_lowercase().as_str() {
+            "bypass" => match kind.as_str() {
+                "claude" | "agy" => argv.push("--dangerously-skip-permissions".to_string()),
+                "codex" => argv.push("--dangerously-bypass-approvals-and-sandbox".to_string()),
+                "omp" => argv.push("--auto-approve".to_string()),
+                "pi" => argv.push("--approve".to_string()),
+                "opencode" => argv.push("--auto".to_string()),
+                "grok" => argv.push("--always-approve".to_string()),
+                "devin" => {
+                    argv.push("--permission-mode".to_string());
+                    argv.push("dangerous".to_string());
+                }
+                _ => {}
+            },
+            "ask" => {
+                if kind == "omp" {
+                    argv.push("--approval-mode".to_string());
+                    argv.push("always-ask".to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if let Some(m) = model.map(str::trim).filter(|s| !s.is_empty()) {
+        match kind.as_str() {
+            "codex" | "grok" => {
+                argv.push("-m".to_string());
+                argv.push(m.to_string());
+            }
+            _ => {
+                argv.push("--model".to_string());
+                argv.push(m.to_string());
+            }
+        }
+    }
+
+    if let Some(e) = effort.map(str::trim).filter(|s| !s.is_empty()) {
+        match kind.as_str() {
+            "claude" | "agy" => {
+                argv.push("--effort".to_string());
+                argv.push(e.to_string());
+            }
+            "codex" => {
+                argv.push("-c".to_string());
+                argv.push(format!("model_reasoning_effort={e}"));
+            }
+            "pi" | "omp" => {
+                argv.push("--thinking".to_string());
+                argv.push(e.to_string());
+            }
+            "grok" => {
+                argv.push("--reasoning-effort".to_string());
+                argv.push(e.to_string());
+            }
+            _ => {}
+        }
+    }
+
+    argv
+}
+
+fn detect_installed_agents() -> Vec<String> {
+    let search_dirs = augmented_path_dirs();
+    let mut found = Vec::new();
+    for &cli in KNOWN_AGENT_CLIS {
+        if find_executable_in_dirs(cli, &search_dirs).is_some() {
+            found.push(cli.to_string());
+        }
+    }
+    found
+}
+
+pub(crate) fn augmented_path_dirs() -> Vec<PathBuf> {
+    let mut dirs_out = Vec::new();
+    let mut seen = HashSet::new();
+
+    let mut push_dir = |p: PathBuf| {
+        if seen.insert(p.clone()) {
+            dirs_out.push(p);
+        }
+    };
+
+    if let Ok(path_env) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_env) {
+            if !dir.as_os_str().is_empty() {
+                push_dir(dir);
+            }
+        }
+    }
+
+    for sys in ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"] {
+        push_dir(PathBuf::from(sys));
+    }
+
+    if let Some(home) = dirs::home_dir() {
+        for rel in [
+            ".local/bin",
+            ".bun/bin",
+            ".cargo/bin",
+            ".npm-global/bin",
+            ".volta/bin",
+            ".antigravity/bin",
+            "bin",
+        ] {
+            push_dir(home.join(rel));
+        }
+
+        let nvm_versions = home.join(".nvm/versions/node");
+        if let Ok(entries) = std::fs::read_dir(&nvm_versions) {
+            let mut version_bins: Vec<PathBuf> = entries
+                .filter_map(|e| e.ok().map(|de| de.path().join("bin")))
+                .collect();
+            version_bins.sort();
+            version_bins.reverse();
+            for bin in version_bins {
+                push_dir(bin);
+            }
+        }
+    }
+
+    dirs_out
+}
+
+pub(crate) fn find_executable_in_dirs(name: &str, dirs_list: &[PathBuf]) -> Option<PathBuf> {
+    if name == "agy" {
+        if let Ok(explicit) = std::env::var("AGY_BIN") {
+            let p = PathBuf::from(explicit.trim());
+            if is_executable_file(&p) {
+                return Some(p);
+            }
+        }
+    }
+    for dir in dirs_list {
+        let cand = dir.join(name);
+        if is_executable_file(&cand) {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    std::fs::metadata(path)
+        .map(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+        .unwrap_or(false)
+}
+
+fn expand_tilde(raw: &str, home: Option<&Path>) -> PathBuf {
+    if let Some(h) = home {
+        if raw == "~" {
+            return h.to_path_buf();
+        }
+        if let Some(rest) = raw.strip_prefix("~/") {
+            return h.join(rest);
+        }
+    }
+    PathBuf::from(raw)
+}
+
+fn first_non_empty(candidates: &[&str]) -> String {
+    for &c in candidates {
+        let t = c.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    String::new()
+}
+
+fn local_host_name() -> String {
+    if let Ok(h) = std::env::var("HOSTNAME") {
+        let t = h.trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
+    std::process::Command::new("hostname")
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "localhost".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encode_and_decode_frames_roundtrip_and_partial_tail() {
+        let f1 = encode_frame(0, FRAME_DATA, b"hello");
+        let f2 = encode_frame(7, FRAME_CREDIT, &256u32.to_le_bytes());
+        let f3 = encode_frame(7, FRAME_CLOSE, &[]);
+
+        let mut stream = Vec::new();
+        stream.extend_from_slice(&f1);
+        stream.extend_from_slice(&f2);
+        stream.extend_from_slice(&f3);
+        // Append partial header/payload of a 4th frame
+        let f4 = encode_frame(9, FRAME_DATA, b"partial-payload");
+        stream.extend_from_slice(&f4[..FRAME_HEADER_LEN + 4]);
+
+        let (frames, consumed) = decode_frames(&stream);
+        assert_eq!(frames.len(), 3);
+        assert_eq!(consumed, f1.len() + f2.len() + f3.len());
+        assert_eq!(
+            frames[0],
+            CoreFrame {
+                channel: 0,
+                frame_type: FRAME_DATA,
+                payload: b"hello".to_vec()
+            }
+        );
+        assert_eq!(
+            frames[1],
+            CoreFrame {
+                channel: 7,
+                frame_type: FRAME_CREDIT,
+                payload: 256u32.to_le_bytes().to_vec()
+            }
+        );
+        assert_eq!(
+            frames[2],
+            CoreFrame {
+                channel: 7,
+                frame_type: FRAME_CLOSE,
+                payload: Vec::new()
+            }
+        );
+
+        // Append rest of f4 and decode remaining tail
+        let mut tail = stream[consumed..].to_vec();
+        tail.extend_from_slice(&f4[FRAME_HEADER_LEN + 4..]);
+        let (frames2, consumed2) = decode_frames(&tail);
+        assert_eq!(frames2.len(), 1);
+        assert_eq!(consumed2, f4.len());
+        assert_eq!(frames2[0].channel, 9);
+        assert_eq!(frames2[0].payload, b"partial-payload");
+    }
+
+    #[test]
+    fn encode_resize_and_credit_frames_use_little_endian() {
+        let resize = encode_resize_frame(3, 120, 40);
+        assert_eq!(resize.len(), FRAME_HEADER_LEN + 4);
+        assert_eq!(&resize[0..4], &3u32.to_le_bytes());
+        assert_eq!(resize[4], FRAME_RESIZE);
+        assert_eq!(&resize[5..9], &4u32.to_le_bytes());
+        assert_eq!(&resize[9..11], &120u16.to_le_bytes());
+        assert_eq!(&resize[11..13], &40u16.to_le_bytes());
+
+        let credit = encode_credit_frame(5, 4096);
+        assert_eq!(&credit[0..4], &5u32.to_le_bytes());
+        assert_eq!(credit[4], FRAME_CREDIT);
+        assert_eq!(&credit[9..13], &4096u32.to_le_bytes());
+    }
+
+    #[test]
+    fn display_agent_prefers_omp_over_pi_session_agent() {
+        let pane = HerdrPane {
+            agent: "omp".to_string(),
+            session_agent: "pi".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(pane.display_agent(), "omp");
+
+        let claude_pane = HerdrPane {
+            agent: String::new(),
+            session_agent: "claude".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(claude_pane.display_agent(), "claude");
+    }
+
+    #[test]
+    fn conversation_title_precedence() {
+        let mut pane = HerdrPane {
+            address: "t6".to_string(),
+            agent: "omp".to_string(),
+            title: "window title".to_string(),
+            label: "custom label".to_string(),
+            turn_title: "Fix GPUI layout".to_string(),
+            ..Default::default()
+        };
+        assert_eq!(pane.conversation_title(), "Fix GPUI layout");
+        pane.turn_title.clear();
+        assert_eq!(pane.conversation_title(), "custom label");
+        pane.label.clear();
+        assert_eq!(pane.conversation_title(), "window title");
+        pane.title.clear();
+        assert_eq!(pane.conversation_title(), "omp");
+        pane.agent.clear();
+        assert_eq!(pane.conversation_title(), "t6");
+    }
+
+    #[test]
+    fn parse_live_terminal_json_extracts_all_fields() {
+        let raw = json!({
+            "address": "t6",
+            "cols": 108,
+            "rows": 34,
+            "created_ms": 1798083754653_i64,
+            "status_ms": 1798383975603_i64,
+            "cwd": "/Users/rinai/project",
+            "state": "live",
+            "title": "π ⠴ Build Karas",
+            "status": {
+                "app": "omp",
+                "state": "working"
+            },
+            "foreground": {
+                "name": "omp",
+                "cwd": "/Users/rinai/project",
+                "argv": ["/opt/homebrew/bin/omp", "--restore", "/Users/rinai/.omp/agent/sessions/-project/2026-12-25_01a2ab0a.jsonl"]
+            },
+            "labels": {
+                "karas.session": "omp:id:01a2ab0a-e955-7240-8e2a-ac16f356d501",
+                "herdr.space": "sp3f0a",
+                "herdr.tab": "tbbfb2",
+                "where": "project / 1"
+            }
+        });
+        let pane = parse_terminal_pane(&raw, None).expect("live terminal should parse");
+        assert_eq!(pane.id, "hc:t6");
+        assert_eq!(pane.address, "t6");
+        assert_eq!(pane.agent, "omp");
+        assert_eq!(pane.session_agent, "omp");
+        assert_eq!(pane.session_id, "01a2ab0a-e955-7240-8e2a-ac16f356d501");
+        assert_eq!(pane.workspace_id, "hc:sp3f0a");
+        assert_eq!(pane.workspace_label, "project");
+        assert_eq!(pane.tab_id, "hc:tbbfb2");
+        assert_eq!(pane.status, "working");
+        assert_eq!(pane.cols, 108);
+        assert_eq!(pane.rows, 34);
+        assert_eq!(pane.last_active_ms, 1798383975603);
+    }
+
+    #[test]
+    fn build_agent_argv_formats_flags_per_agent() {
+        assert_eq!(
+            build_agent_argv("omp", Some("deepseek/deepseek-flash"), Some("high"), Some("ask")),
+            vec![
+                "omp",
+                "--approval-mode",
+                "always-ask",
+                "--model",
+                "deepseek/deepseek-flash",
+                "--thinking",
+                "high"
+            ]
+        );
+        assert_eq!(
+            build_agent_argv("codex", Some("gpt-5.4"), Some("xhigh"), Some("bypass")),
+            vec![
+                "codex",
+                "--dangerously-bypass-approvals-and-sandbox",
+                "-m",
+                "gpt-5.4",
+                "-c",
+                "model_reasoning_effort=xhigh"
+            ]
+        );
+        assert_eq!(
+            build_agent_argv("claude", Some("opus"), Some("max"), Some("bypass")),
+            vec![
+                "claude",
+                "--dangerously-skip-permissions",
+                "--model",
+                "opus",
+                "--effort",
+                "max"
+            ]
+        );
+        assert!(build_agent_argv("", None, None, None).is_empty());
+    }
+}
