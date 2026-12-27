@@ -393,6 +393,23 @@ impl HerdrClient {
             .map(ToOwned::to_owned)
             .ok_or_else(|| anyhow!("herdr-core terminal.put returned no destination path"))
     }
+
+    /// Reads the live terminal screen text (+ optional `lines` of scrollback) via `terminal.read`.
+    pub fn read_screen(&self, address: &str, lines: u32) -> Result<String> {
+        let res = self.call(
+            "terminal.read",
+            json!({
+                "terminal": address,
+                "lines": lines,
+            }),
+            Duration::from_secs(5),
+        )?;
+        Ok(res
+            .get("text")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string())
+    }
 }
 
 /// Events produced by a live framed `AttachSession`.
