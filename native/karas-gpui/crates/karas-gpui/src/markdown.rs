@@ -7,8 +7,8 @@ use std::sync::{Arc, LazyLock};
 
 use gpui::{
     AnyElement, FontStyle, FontWeight, HighlightStyle, Hsla, ImageSource, InteractiveText,
-    ObjectFit, Rgba, SharedString, StrikethroughStyle, StyledText, UnderlineStyle, div, img,
-    prelude::*, px, relative,
+    ObjectFit, Rgba, SharedString, StrikethroughStyle, StyledText, SvgRenderer, UnderlineStyle,
+    div, img, prelude::*, px, relative,
 };
 use karas_core::openui::{
     FileCardRef, extract_file_cards, parse_openui, resolve_image_path,
@@ -23,8 +23,11 @@ use crate::components::svg_icon;
 use crate::image_cache::load_local_file_image;
 use crate::macos_chrome::open_external_path;
 use crate::openui_view::{OpenUiRenderProps, render_openui_block};
+use crate::rich_media::{
+    LightboxItem, MathInlinePart, mermaid_to_svg, render_display_math_card,
+    render_unified_diff_block, render_vector_diagram_card, split_inline_math,
+};
 use crate::theme::{KarasTheme, with_alpha};
-
 const MONO_FONT: &str = "JetBrainsMono Nerd Font Mono";
 const MAX_SYNTECT_BYTES: usize = 64 * 1024;
 
@@ -36,6 +39,7 @@ pub struct MarkdownRenderCtx<'a> {
     pub cwd: &'a str,
     pub theme: KarasTheme,
     pub font_size: f32,
+    pub svg_renderer: SvgRenderer,
     pub openui_form_state: &'a HashMap<String, BTreeMap<String, serde_json::Value>>,
     pub submitted_openui: &'a HashSet<String>,
     pub on_openui_change: Arc<dyn Fn(String, String, serde_json::Value) + 'static>,
@@ -44,6 +48,7 @@ pub struct MarkdownRenderCtx<'a> {
             + 'static,
     >,
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
+    pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
 }
 
 pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyElement {
@@ -63,6 +68,17 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
             }
             Segment::OpenUi { block_line, code } => {
                 children.push(render_openui_segment(block_line, &code, mctx, &mut id_counter));
+            }
+            Segment::DisplayMath(latex) => {
+                let id_key = format!("{}-m-{}", mctx.message_id, id_counter);
+                id_counter += 1;
+                children.push(render_display_math_card(
+                    &latex,
+                    mctx.theme,
+                    mctx.font_size,
+                    id_key,
+                    mctx.on_copy_code.clone(),
+                ));
             }
         }
     }
@@ -91,6 +107,7 @@ pub fn render_markdown_message(text: &str, mctx: &MarkdownRenderCtx<'_>) -> AnyE
 enum Segment {
     Markdown(String),
     OpenUi { block_line: usize, code: String },
+    DisplayMath(String),
 }
 
 fn fence_prefix(trimmed: &str) -> Option<(char, usize, &str)> {
@@ -114,18 +131,31 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
     let mut segments = Vec::new();
     let mut md_buf = String::new();
 
-    // Non-openui fenced block tracker so nested ```openui examples inside markdown fences stay literal.
     let mut outer_fence: Option<(char, usize)> = None;
-    // Active openui fence state: (block_line, fence_char, fence_len, code_buf)
     let mut active_openui: Option<(usize, char, usize, String)> = None;
+    let mut active_math: Option<String> = None;
 
     for (idx, raw_line) in text.split('\n').enumerate() {
         let line_no = idx + 1;
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        let trimmed = line.trim_start();
+        let trimmed = line.trim();
+        let trimmed_start = line.trim_start();
+
+        if let Some(mut math_buf) = active_math.take() {
+            if trimmed == "$$" {
+                segments.push(Segment::DisplayMath(math_buf));
+            } else {
+                if !math_buf.is_empty() {
+                    math_buf.push('\n');
+                }
+                math_buf.push_str(line);
+                active_math = Some(math_buf);
+            }
+            continue;
+        }
 
         if let Some((block_line, fch, flen, mut code)) = active_openui.take() {
-            if is_closing_fence(trimmed, fch, flen) {
+            if is_closing_fence(trimmed_start, fch, flen) {
                 segments.push(Segment::OpenUi { block_line, code });
             } else {
                 if !code.is_empty() {
@@ -142,13 +172,13 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
                 md_buf.push('\n');
             }
             md_buf.push_str(line);
-            if is_closing_fence(trimmed, fch, flen) {
+            if is_closing_fence(trimmed_start, fch, flen) {
                 outer_fence = None;
             }
             continue;
         }
 
-        if let Some((fch, flen, rest)) = fence_prefix(trimmed) {
+        if let Some((fch, flen, rest)) = fence_prefix(trimmed_start) {
             let lang = rest.split_whitespace().next().unwrap_or("");
             if fch == '`' && lang.eq_ignore_ascii_case("openui") {
                 if !md_buf.is_empty() {
@@ -158,6 +188,19 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
                 continue;
             }
             outer_fence = Some((fch, flen));
+        } else if trimmed == "$$" {
+            if !md_buf.is_empty() {
+                segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
+            }
+            active_math = Some(String::new());
+            continue;
+        } else if trimmed.starts_with("$$") && trimmed.ends_with("$$") && trimmed.len() > 4 {
+            if !md_buf.is_empty() {
+                segments.push(Segment::Markdown(std::mem::take(&mut md_buf)));
+            }
+            let inner = trimmed[2..trimmed.len() - 2].trim().to_string();
+            segments.push(Segment::DisplayMath(inner));
+            continue;
         }
 
         if !md_buf.is_empty() {
@@ -166,6 +209,9 @@ fn split_openui_segments(text: &str) -> Vec<Segment> {
         md_buf.push_str(line);
     }
 
+    if let Some(math_buf) = active_math {
+        segments.push(Segment::DisplayMath(math_buf));
+    }
     if let Some((block_line, _, _, code)) = active_openui {
         segments.push(Segment::OpenUi { block_line, code });
     }
@@ -630,7 +676,25 @@ fn parse_markdown_blocks(input: &str, th: KarasTheme) -> Vec<Block> {
                 if let Some(buf) = current_inline_mut(&mut stack) {
                     let hl = inline.current_highlight(th, false);
                     let link = inline.current_link().map(ToOwned::to_owned);
-                    buf.push_styled(&text, hl, false, link.as_deref());
+                    if text.contains('$') {
+                        for part in split_inline_math(&text) {
+                            match part {
+                                MathInlinePart::Text(t) => {
+                                    buf.push_styled(&t, hl, false, link.as_deref());
+                                }
+                                MathInlinePart::Math(m) => {
+                                    let mut math_hl = hl.unwrap_or_default();
+                                    math_hl.font_style = Some(FontStyle::Italic);
+                                    math_hl.color = Some(th.primary);
+                                    math_hl.background_color =
+                                        Some(with_alpha(th.primary, if th.dark { 0.11 } else { 0.08 }));
+                                    buf.push_styled(&format!(" {m} "), Some(math_hl), false, link.as_deref());
+                                }
+                            }
+                        }
+                    } else {
+                        buf.push_styled(&text, hl, false, link.as_deref());
+                    }
                 }
             }
             Event::Code(code) => {
@@ -776,8 +840,16 @@ fn render_inline_image(
             let caption = if !image.alt.trim().is_empty() && image.alt.trim() != file_name {
                 format!("{} · {}", file_name, image.alt.trim())
             } else {
-                file_name
+                file_name.clone()
             };
+            let lb_item = LightboxItem {
+                title: caption.clone(),
+                render: cached.render.clone(),
+                width: cached.width,
+                height: cached.height,
+                source_path: Some(open_target),
+            };
+            let on_lb = mctx.on_open_lightbox.clone();
 
             return div()
                 .id(SharedString::from(format!(
@@ -797,7 +869,7 @@ fn render_inline_image(
                 .cursor_pointer()
                 .hover(move |s| s.border_color(with_alpha(th.primary, 0.6)))
                 .on_click(move |_ev, _win, _cx| {
-                    open_external_path(&open_target);
+                    on_lb(lb_item.clone());
                 })
                 .child(
                     img(ImageSource::Render(cached.render.clone()))
@@ -1209,13 +1281,56 @@ fn render_code_block(
     let th = mctx.theme;
     let idx = *id_counter;
     *id_counter += 1;
+    let lang_low = lang.trim().to_ascii_lowercase();
+    let id_key = format!("{}-{}", mctx.message_id, idx);
+
+    if header_override.is_none() {
+        if lang_low == "mermaid"
+            && let Some(svg_src) = mermaid_to_svg(raw_code, th)
+            && let Some(el) = render_vector_diagram_card(
+                "mermaid",
+                raw_code,
+                &svg_src,
+                th,
+                &mctx.svg_renderer,
+                id_key.clone(),
+                mctx.on_copy_code.clone(),
+                mctx.on_open_lightbox.clone(),
+            )
+        {
+            return el;
+        }
+        if lang_low == "svg"
+            && raw_code.contains("<svg")
+            && let Some(el) = render_vector_diagram_card(
+                "svg",
+                raw_code,
+                raw_code,
+                th,
+                &mctx.svg_renderer,
+                id_key.clone(),
+                mctx.on_copy_code.clone(),
+                mctx.on_open_lightbox.clone(),
+            )
+        {
+            return el;
+        }
+        if matches!(lang_low.as_str(), "diff" | "patch") {
+            return render_unified_diff_block(
+                raw_code,
+                th,
+                mctx.font_size,
+                id_key,
+                mctx.on_copy_code.clone(),
+            );
+        }
+    }
 
     let normalized = raw_code.replace("\r\n", "\n");
     let display_code = normalized
         .strip_suffix('\n')
         .unwrap_or(&normalized)
         .to_string();
-
     let lang_label = header_override
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| {

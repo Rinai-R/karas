@@ -42,6 +42,7 @@ use crate::files_panel::{
     InspectorSnapshot, InspectorTab, load_inspector_snapshot, render_files_panel,
 };
 use crate::macos_chrome::pick_local_file;
+use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
     BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsTab,
     render_bot_editor_modal, render_new_chat_modal, render_settings_modal,
@@ -55,6 +56,7 @@ pub struct LaunchOptions {
     pub screenshot_suite_dir: Option<PathBuf>,
     pub terminal_stress_dir: Option<PathBuf>,
     pub settings_audit_dir: Option<PathBuf>,
+    pub rich_media_suite_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,12 +110,12 @@ pub struct KarasApp {
     effort_menu_open: bool,
     attachments: Vec<PendingAttachment>,
     status_banner: Option<String>,
-
     active_modal: ActiveModal,
+    lightbox_item: Option<LightboxItem>,
+    lightbox_zoom: f32,
     settings_tab: SettingsTab,
     jsonc_error: Option<String>,
     jsonc_saved_flash: bool,
-
     bot_draft: KarasBot,
     bot_is_new: bool,
     new_chat_agent: String,
@@ -282,6 +284,8 @@ impl KarasApp {
             attachments: Vec::new(),
             status_banner: None,
             active_modal: ActiveModal::None,
+            lightbox_item: None,
+            lightbox_zoom: 1.0,
             settings_tab: SettingsTab::Visual,
             jsonc_error: None,
             jsonc_saved_flash: false,
@@ -653,7 +657,115 @@ impl KarasApp {
             app._bg_tasks.push(suite_task);
         }
 
+        if let Some(out_dir) = opts.rich_media_suite_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    app.seed_rich_media_stress();
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("rich-media-dark.png"));
+                }
+
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "light".to_string();
+                    app.cfg.theme = "paper".to_string();
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("rich-media-paper-light.png"));
+                }
+
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    let flow = "flowchart LR\n    A[herdr-core Socket] -->|JSON-RPC + Frames| B(libghostty-vt 1.0.1)\n    B -->|RenderState| C{GPUI Metal 120fps}\n    C -->|Inline PNG| D[Kitty Graphics]\n    C -->|SVG/Mermaid| E[resvg Vector Atlas]";
+                    if let Some(svg) = mermaid_to_svg(flow, app.theme)
+                        && let Some(cached) = rasterize_svg_cached(&svg, app.theme, &cx.svg_renderer())
+                    {
+                        app.lightbox_item = Some(LightboxItem {
+                            title: "mermaid diagram · Karas Pipeline".to_string(),
+                            render: cached.render,
+                            width: cached.width,
+                            height: cached.height,
+                            source_path: None,
+                        });
+                        app.lightbox_zoom = 1.25;
+                    }
+                    cx.notify();
+                });
+                wait_frame(400).await;
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("rich-media-lightbox.png"));
+                }
+
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
         app
+    }
+
+    fn seed_rich_media_stress(&mut self) {
+        self.seed_rich_demo_state();
+        let md = r#"### 富媒体排版验收：LaTeX 公式、Mermaid 流程图、内联 SVG 与彩色 Diff
+
+行内公式验证：欧拉恒等式 $e^{i\pi} + 1 = 0$，注意力缩放因子 $\frac{1}{\sqrt{d_k}}$，价格 $99 与 $199 不应误判为公式。
+
+$$\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V$$
+
+```mermaid
+flowchart LR
+    A[herdr-core Socket] -->|JSON-RPC + Frames| B(libghostty-vt 1.0.1)
+    B -->|RenderState| C{GPUI Metal 120fps}
+    C -->|Inline PNG| D[Kitty Graphics]
+    C -->|SVG/Mermaid| E[resvg Vector Atlas]
+```
+
+```diff
+@@ -112,4 +112,6 @@ fn render_block(block: &Block) {
+-    render_plain_code(lang, code)
++    match lang {
++        "mermaid" | "svg" => render_vector_diagram(lang, code),
++        "diff" => render_colored_diff(code),
++        _ => render_syntect_code(lang, code),
++    }
+```"#;
+        self.transcript.items = vec![ChatItem {
+            id: "rich-media-1".to_string(),
+            time: "15:10".to_string(),
+            kind: ChatItemKind::Assistant {
+                text: md.to_string(),
+            },
+        }];
+        self.transcript.total_items = 1;
     }
 
     fn seed_rich_demo_state(&mut self) {
@@ -1234,6 +1346,13 @@ impl KarasApp {
     ) {
         let ks = &event.keystroke;
         if ks.key == "escape" {
+            if self.lightbox_item.is_some() {
+                self.lightbox_item = None;
+                self.lightbox_zoom = 1.0;
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            }
             if self.active_modal != ActiveModal::None {
                 self.active_modal = ActiveModal::None;
                 cx.notify();
@@ -1704,6 +1823,16 @@ impl Render for KarasApp {
                             .detach();
                         })
                     },
+                    on_open_lightbox: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |item| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                a.lightbox_item = Some(item);
+                                a.lightbox_zoom = 1.0;
+                                cx.notify();
+                            });
+                        })
+                    },
                     on_start_bot_home: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |bid| {
@@ -1780,6 +1909,7 @@ impl Render for KarasApp {
                     cfg: &self.cfg,
                     theme: th,
                     lang,
+                    svg_renderer: cx.svg_renderer(),
                     pane: active_pane.as_ref(),
                     bot: active_bot.as_ref(),
                     transcript: &self.transcript,
@@ -2170,6 +2300,29 @@ impl Render for KarasApp {
             })),
         };
 
+        let lightbox_el = self.lightbox_item.as_ref().map(|item| {
+            render_lightbox_modal(
+                item,
+                self.lightbox_zoom,
+                th,
+                lang,
+                cb_app(|a, cx| {
+                    a.lightbox_item = None;
+                    a.lightbox_zoom = 1.0;
+                    cx.notify();
+                }),
+                {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |z| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.lightbox_zoom = z;
+                            cx.notify();
+                        });
+                    })
+                },
+            )
+        });
+
         let pane_gap = (self.cfg.pane_gap as f32).min(16.0);
         let ext_err_banner = self.external_cfg_error.as_ref().map(|err| {
             let (e_rb, acx_rb) = (e.clone(), acx.clone());
@@ -2330,6 +2483,7 @@ impl Render for KarasApp {
         .child(main_pane)
         .children(ext_err_banner)
         .children(modal_el)
+        .children(lightbox_el)
     }
 }
 

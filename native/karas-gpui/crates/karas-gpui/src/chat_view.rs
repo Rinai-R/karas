@@ -18,6 +18,7 @@ use karas_core::workspace::KarasBot;
 
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
+use crate::rich_media::LightboxItem;
 use crate::sidebar::{render_agent_mark, render_bot_avatar};
 use crate::theme::{KarasTheme, with_alpha};
 
@@ -360,6 +361,7 @@ pub struct ChatBodyCallbacks {
     pub on_openui_submit:
         Arc<dyn Fn(String, usize, Option<String>, String, BTreeMap<String, serde_json::Value>) + 'static>,
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
+    pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_start_bot_home: Arc<dyn Fn(String) + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
@@ -369,6 +371,7 @@ pub struct ChatBodyProps<'a> {
     pub cfg: &'a KarasConfig,
     pub theme: KarasTheme,
     pub lang: Lang,
+    pub svg_renderer: gpui::SvgRenderer,
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
     pub transcript: &'a TranscriptSnapshot,
@@ -636,11 +639,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             cwd,
                             theme: th,
                             font_size: ui_font,
+                            svg_renderer: p.svg_renderer.clone(),
                             openui_form_state: p.openui_form_state,
                             submitted_openui: p.submitted_openui,
                             on_openui_change: p.cb.on_openui_change.clone(),
                             on_openui_submit: p.cb.on_openui_submit.clone(),
                             on_copy_code: p.cb.on_copy_code.clone(),
+                            on_open_lightbox: p.cb.on_open_lightbox.clone(),
                         };
                         feed_els.push(
                             div()

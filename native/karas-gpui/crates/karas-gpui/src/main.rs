@@ -7,11 +7,11 @@ mod image_cache;
 mod macos_chrome;
 mod markdown;
 mod openui_view;
+mod rich_media;
 mod settings_modal;
 mod sidebar;
 mod terminal_view;
 mod theme;
-
 use std::path::PathBuf;
 
 use gpui::{
@@ -42,6 +42,11 @@ fn parse_launch_options() -> LaunchOptions {
             "--settings-audit-suite" => {
                 if let Some(dir) = args.next() {
                     opts.settings_audit_dir = Some(PathBuf::from(dir));
+                }
+            }
+            "--rich-media-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.rich_media_suite_dir = Some(PathBuf::from(dir));
                 }
             }
             "--demo-rich" => {
