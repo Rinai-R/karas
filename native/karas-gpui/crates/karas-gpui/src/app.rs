@@ -46,13 +46,16 @@ use crate::settings_modal::{
     BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsTab,
     render_bot_editor_modal, render_new_chat_modal, render_settings_modal,
 };
-use crate::sidebar::{SidebarCallbacks, SidebarViewData, render_sidebar};
+use crate::sidebar::{
+    SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, render_sidebar,
+};
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
 
 #[derive(Debug, Clone, Default)]
 pub struct LaunchOptions {
     pub screenshot_suite_dir: Option<PathBuf>,
+    pub sidebar_inbox_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 
@@ -90,11 +93,10 @@ pub struct KarasApp {
 
     sidebar_open: bool,
     search_open: bool,
+    selected_workspace: Option<String>,
     bots_collapsed: bool,
     expanded_bots: HashSet<String>,
-    collapsed_workspaces: HashSet<String>,
     expanded_groups: HashSet<String>,
-
     inspector_open: bool,
     inspector_tab: InspectorTab,
     inspector_snap: InspectorSnapshot,
@@ -256,9 +258,9 @@ impl KarasApp {
             refreshed_agents: HashSet::new(),
             sidebar_open: true,
             search_open: false,
+            selected_workspace: None,
             bots_collapsed: false,
             expanded_bots: HashSet::new(),
-            collapsed_workspaces: HashSet::new(),
             expanded_groups: HashSet::new(),
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,
@@ -313,7 +315,7 @@ impl KarasApp {
         app._bg_tasks.push(watch_task);
 
         // Background Task 2: Live herdr-core & transcript poller (900ms).
-        if opts.screenshot_suite_dir.is_none() {
+        if opts.screenshot_suite_dir.is_none() && opts.sidebar_inbox_dir.is_none() {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor()
@@ -457,6 +459,187 @@ impl KarasApp {
                 wait_frame(450).await;
                 save_shot("06-paper-light.png", cx, &out_dir);
 
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
+        if let Some(out_dir) = opts.sidebar_inbox_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+
+                // 1. Dark Herdr multi-workspace Alma-grade sidebar + unified minimal chat header
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    let now_ms = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map(|d| d.as_millis() as i64)
+                        .unwrap_or(1766800500000);
+                    let cwd = std::env::current_dir()
+                        .map(|p| p.to_string_lossy().to_string())
+                        .unwrap_or_else(|_| "/Users/rinai/project".to_string());
+                    app.snapshot = HerdrSnapshot {
+                        online: true,
+                        host_name: "This computer".to_string(),
+                        workspaces: vec![
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-karas".to_string(),
+                                label: "karas".to_string(),
+                                folder: format!("{cwd}/karas"),
+                            },
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-herdr".to_string(),
+                                label: "herdr".to_string(),
+                                folder: format!("{cwd}/herdr"),
+                            },
+                            karas_core::herdr::HerdrWorkspace {
+                                id: "ws-web".to_string(),
+                                label: "website".to_string(),
+                                folder: format!("{cwd}/website"),
+                            },
+                        ],
+                        panes: vec![
+                            HerdrPane {
+                                id: "t9".to_string(),
+                                address: "t9".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "claude".to_string(),
+                                title: "Relay backoff".to_string(),
+                                status: "blocked".to_string(),
+                                blocked_kind: "approval".to_string(),
+                                last_active_ms: now_ms - 30_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t12".to_string(),
+                                address: "t12".to_string(),
+                                workspace_id: "ws-web".to_string(),
+                                workspace_label: "website".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "codex".to_string(),
+                                title: "Hero images".to_string(),
+                                status: "waiting".to_string(),
+                                blocked_kind: "question".to_string(),
+                                last_active_ms: now_ms - 90_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t6".to_string(),
+                                address: "t6".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "Refactor GPUI Metal Pipeline".to_string(),
+                                status: "working".to_string(),
+                                last_active_ms: now_ms - 120_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t15".to_string(),
+                                address: "t15".to_string(),
+                                workspace_id: "ws-herdr".to_string(),
+                                workspace_label: "herdr".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "Faster snapshot diff".to_string(),
+                                status: "working".to_string(),
+                                last_active_ms: now_ms - 240_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t201".to_string(),
+                                address: "t201".to_string(),
+                                workspace_id: "ws-karas".to_string(),
+                                workspace_label: "karas".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "claude".to_string(),
+                                title: "Hosts list refactor".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 4_200_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t202".to_string(),
+                                address: "t202".to_string(),
+                                workspace_id: "ws-herdr".to_string(),
+                                workspace_label: "herdr".to_string(),
+                                cwd: cwd.clone(),
+                                agent: "omp".to_string(),
+                                title: "0.6 release notes".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 7_200_000,
+                                ..Default::default()
+                            },
+                            HerdrPane {
+                                id: "t203".to_string(),
+                                address: "t203".to_string(),
+                                workspace_id: "ws-web".to_string(),
+                                workspace_label: "website".to_string(),
+                                cwd,
+                                agent: "codex".to_string(),
+                                title: "Flaky deploy check".to_string(),
+                                status: "idle".to_string(),
+                                last_active_ms: now_ms - 100_000_000,
+                                ..Default::default()
+                            },
+                        ],
+                        installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                    };
+                    app.recompute_partition();
+                    app.active_pane_id = Some("t9".to_string());
+                    cx.notify();
+                });
+                wait_frame(450).await;
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("01-alma-dark.png"));
+                }
+
+                // 2. Light mode check (Alma light aesthetic parity)
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "light".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(400).await;
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("02-alma-light.png"));
+                }
+
+                // 3. Collapsed sidebar check (macOS traffic-light clearance + unified header)
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    app.sidebar_open = false;
+                    cx.notify();
+                });
+                wait_frame(350).await;
+                #[cfg(feature = "screenshot-capture")]
+                if let Ok(Ok(img)) = cx.update(|window, cx| {
+                    window.refresh();
+                    let _ = window.draw(cx);
+                    window.render_to_image()
+                }) {
+                    let _ = img.save(out_dir.join("03-collapsed-dark.png"));
+                }
                 cx.update(|_, cx| cx.quit()).ok();
             });
             app._bg_tasks.push(suite_task);
@@ -1027,6 +1210,26 @@ impl KarasApp {
                     cx.notify();
                     cx.stop_propagation();
                 }
+                "k" => {
+                    self.sidebar_open = true;
+                    self.search_open = !self.search_open;
+                    if self.search_open {
+                        let fh = self.search_input.read(cx).focus_handle(cx);
+                        window.focus(&fh, cx);
+                    } else {
+                        self.search_input.update(cx, |i, cx| i.clear(cx));
+                    }
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "i" if ks.modifiers.shift => {
+                    self.inspector_open = !self.inspector_open;
+                    if self.inspector_open {
+                        self.refresh_inspector();
+                    }
+                    cx.notify();
+                    cx.stop_propagation();
+                }
                 "n" => {
                     let cwd = self
                         .active_pane()
@@ -1051,6 +1254,17 @@ impl KarasApp {
                     };
                     self.switch_surface(next, window, cx);
                     cx.stop_propagation();
+                }
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
+                    if let Ok(idx) = ks.key.parse::<usize>() {
+                        let target_id = ordered_quick_jump_panes(&self.snapshot, &self.partition)
+                            .get(idx.saturating_sub(1))
+                            .map(|p| p.id.clone());
+                        if let Some(pid) = target_id {
+                            self.select_pane(pid, cx);
+                            cx.stop_propagation();
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -1120,6 +1334,15 @@ impl Render for KarasApp {
                     }
                     cx.notify();
                 }),
+                on_select_workspace: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |ws| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.selected_workspace = ws;
+                            cx.notify();
+                        });
+                    })
+                },
                 on_toggle_bots_section: cb_app(|a, cx| {
                     a.bots_collapsed = !a.bots_collapsed;
                     cx.notify();
@@ -1130,17 +1353,6 @@ impl Render for KarasApp {
                         defer_app(&acx, &e, move |a, cx| {
                             if !a.expanded_bots.remove(&bid) {
                                 a.expanded_bots.insert(bid);
-                            }
-                            cx.notify();
-                        });
-                    })
-                },
-                on_toggle_workspace: {
-                    let (e, acx) = (e.clone(), acx.clone());
-                    Arc::new(move |ws| {
-                        defer_app(&acx, &e, move |a, cx| {
-                            if !a.collapsed_workspaces.remove(&ws) {
-                                a.collapsed_workspaces.insert(ws);
                             }
                             cx.notify();
                         });
@@ -1256,12 +1468,12 @@ impl Render for KarasApp {
                 partition: &self.partition,
                 active_pane_id: self.active_pane_id.as_deref(),
                 active_bot_id: self.active_bot_id.as_deref(),
+                selected_workspace: self.selected_workspace.as_deref(),
                 search_open: self.search_open,
                 search_query: &search_q,
                 search_input: self.search_input.clone(),
                 bots_collapsed: self.bots_collapsed,
                 expanded_bots: &self.expanded_bots,
-                collapsed_workspaces: &self.collapsed_workspaces,
                 cb,
             })
         });
@@ -1275,8 +1487,6 @@ impl Render for KarasApp {
             sidebar_open: self.sidebar_open,
             pane: active_pane.as_ref(),
             bot: active_bot.as_ref(),
-            transcript: &self.transcript,
-            launch: &launch,
             surface: self.surface,
             inspector_open: self.inspector_open,
             dirty_count: self.inspector_snap.changes.len(),
@@ -1298,15 +1508,6 @@ impl Render for KarasApp {
                     a.refresh_inspector();
                 }
                 cx.notify();
-            }),
-            on_compact_context: cb_app(|a, cx| {
-                let ag = a
-                    .active_pane()
-                    .map(|p| p.display_agent().to_string())
-                    .unwrap_or_else(|| "omp".to_string());
-                if let Some(cmd) = compact_command(&ag) {
-                    a.send_slash_command(cmd.to_string(), cx);
-                }
             }),
         });
 
@@ -1532,6 +1733,15 @@ impl Render for KarasApp {
                             });
                         })
                     },
+                    on_compact_context: cb_app(|a, cx| {
+                        let ag = a
+                            .active_pane()
+                            .map(|p| p.display_agent().to_string())
+                            .unwrap_or_else(|| "omp".to_string());
+                        if let Some(cmd) = compact_command(&ag) {
+                            a.send_slash_command(cmd.to_string(), cx);
+                        }
+                    }),
                 };
 
                 render_chat_body(ChatBodyProps {

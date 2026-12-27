@@ -38,8 +38,6 @@ pub struct ChatHeaderProps<'a> {
     pub sidebar_open: bool,
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
-    pub transcript: &'a TranscriptSnapshot,
-    pub launch: &'a AgentLaunch,
     pub surface: ActiveSurface,
     pub inspector_open: bool,
     pub dirty_count: usize,
@@ -48,7 +46,52 @@ pub struct ChatHeaderProps<'a> {
     pub on_expand_sidebar: Arc<dyn Fn() + 'static>,
     pub on_switch_surface: Arc<dyn Fn(ActiveSurface) + 'static>,
     pub on_toggle_inspector: Arc<dyn Fn() + 'static>,
-    pub on_compact_context: Arc<dyn Fn() + 'static>,
+}
+
+/// Unified 28x28 borderless ghost icon button shared across header chrome (matching sidebar buttons).
+fn header_icon_btn(
+    id: &'static str,
+    icon: &'static str,
+    active: bool,
+    show_dot: bool,
+    th: KarasTheme,
+) -> gpui::Stateful<Div> {
+    let dot_col: gpui::Hsla = if th.dark {
+        gpui::rgb(0xC88D6E).into()
+    } else {
+        gpui::rgb(0xC27850).into()
+    };
+    div()
+        .id(id)
+        .relative()
+        .size(px(28.0))
+        .rounded(px(7.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor(CursorStyle::PointingHand)
+        .bg(if active {
+            th.selected
+        } else {
+            hsla(0.0, 0.0, 0.0, 0.0)
+        })
+        .hover(move |s| s.bg(th.hover))
+        .child(svg_icon(
+            icon,
+            14.5,
+            if active { th.fg } else { th.muted_fg },
+        ))
+        .when(show_dot, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .top(px(5.0))
+                    .right(px(5.0))
+                    .size(px(5.5))
+                    .rounded(px(99.0))
+                    .bg(dot_col),
+            )
+        })
 }
 
 pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
@@ -58,7 +101,6 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
     let on_surf_chat = p.on_switch_surface.clone();
     let on_surf_term = p.on_switch_surface.clone();
     let on_insp = p.on_toggle_inspector.clone();
-    let on_compact = p.on_compact_context.clone();
 
     let title = if let Some(bot) = p.bot {
         bot.name.clone()
@@ -68,276 +110,115 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
         tr(lang, "Karas", "Karas").to_string()
     };
 
-    let branch = if !p.transcript.settings.git_branch.is_empty() {
-        Some(p.transcript.settings.git_branch.clone())
+    let folder_name = if p.bot.is_some() {
+        String::new()
     } else {
         p.pane
-            .filter(|pn| !pn.cwd.is_empty())
-            .map(|pn| karas_core::transcript::git_branch_of(std::path::Path::new(&pn.cwd)))
-            .filter(|b| !b.is_empty())
-    };
-
-    let folder_name = p
-        .pane
-        .and_then(|pn| {
-            if !pn.workspace_label.is_empty() {
-                Some(pn.workspace_label.clone())
-            } else {
-                std::path::Path::new(&pn.cwd)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-            }
-        })
-        .unwrap_or_default();
-
-    // Context window pill: Current / Max (e.g., 30.5k / 200k or 240.2k / 1M).
-    let ctx_tokens = p.transcript.settings.context_tokens;
-    let model_id = if !p.transcript.settings.model.is_empty() {
-        p.transcript.settings.model.as_str()
-    } else {
-        p.launch.current_model.as_str()
-    };
-    let ctx_max = if p.transcript.settings.context_window > 0 {
-        p.transcript.settings.context_window
-    } else {
-        p.launch.context_window_of(model_id)
-    };
-    let ctx_pill = (ctx_max > 0 && p.pane.is_some()).then(|| {
-        let ratio = (ctx_tokens as f32 / ctx_max as f32).clamp(0.0, 1.0);
-        let bar_color = th.context_tier_color(ratio as f64 * 100.0);
-        let label = format!("{} / {}", compact_tokens(ctx_tokens), compact_tokens(ctx_max));
-        div()
-            .id("hdr-ctx-pill")
-            .px(px(8.0))
-            .py(px(3.5))
-            .rounded(px(99.0))
-            .bg(th.muted)
-            .border_1()
-            .border_color(with_alpha(bar_color, 0.40))
-            .flex()
-            .items_center()
-            .gap(px(6.0))
-            .cursor(CursorStyle::PointingHand)
-            .hover(move |s| s.bg(th.hover))
-            .on_click(move |_, _, _| on_compact())
-            .child(
-                div()
-                    .w(px(32.0))
-                    .h(px(4.5))
-                    .rounded(px(99.0))
-                    .bg(with_alpha(th.border, 0.9))
-                    .overflow_hidden()
-                    .child(
-                        div()
-                            .h_full()
-                            .w(relative(ratio.max(0.06)))
-                            .rounded(px(99.0))
-                            .bg(bar_color),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(11.0))
-                    .font_family("JetBrainsMono Nerd Font Mono")
-                    .text_color(th.fg_secondary)
-                    .child(label),
-            )
-    });
-
-    // Left leading visual (avatar / agent icon).
-    let leading_icon: AnyElement = if let Some(bot) = p.bot {
-        render_bot_avatar(bot, 22.0, th)
-    } else if let Some(pane) = p.pane {
-        render_agent_mark(pane.display_agent(), true, 16.0, th)
-    } else {
-        svg_icon("icons/sparkles.svg", 15.0, th.primary).into_any_element()
-    };
-
-    // Segmented Chat | Terminal switcher.
-    let seg_btn = |id: &'static str, icon: &'static str, label: &'static str, active: bool| {
-        div()
-            .id(id)
-            .px(px(9.0))
-            .py(px(4.0))
-            .rounded(px(6.0))
-            .flex()
-            .items_center()
-            .gap(px(5.0))
-            .cursor(CursorStyle::PointingHand)
-            .bg(if active {
-                th.card
-            } else {
-                hsla(0.0, 0.0, 0.0, 0.0)
+            .and_then(|pn| {
+                if !pn.workspace_label.is_empty() {
+                    Some(pn.workspace_label.clone())
+                } else {
+                    std::path::Path::new(&pn.cwd)
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                }
             })
-            .border_1()
-            .border_color(if active {
-                with_alpha(th.border, 0.9)
-            } else {
-                hsla(0.0, 0.0, 0.0, 0.0)
-            })
-            .text_size(px(11.5))
-            .font_weight(if active {
-                FontWeight::SEMIBOLD
-            } else {
-                FontWeight::MEDIUM
-            })
-            .text_color(if active { th.fg } else { th.muted_fg })
-            .hover(move |s| s.text_color(th.fg))
-            .child(svg_icon(icon, 12.5, if active { th.fg } else { th.muted_fg }))
-            .child(label)
+            .unwrap_or_default()
     };
 
     div()
         .h(px(44.0))
-        .pl(px(if p.sidebar_open { 14.0 } else { 78.0 }))
-        .pr(px(12.0))
+        .pl(px(if p.sidebar_open { 20.0 } else { 80.0 }))
+        .pr(px(14.0))
         .flex()
         .items_center()
         .justify_between()
-        .gap(px(10.0))
+        .gap(px(16.0))
         .window_control_area(gpui::WindowControlArea::Drag)
-        .border_b_1()
-        .border_color(th.divider)
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(7.0))
+                .gap(px(6.0))
                 .min_w_0()
                 .flex_1()
                 .overflow_hidden()
                 .when(!p.sidebar_open, |d| {
                     d.child(
-                        div()
-                            .id("hdr-expand-sb")
-                            .size(px(26.0))
-                            .rounded(px(6.0))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .cursor(CursorStyle::PointingHand)
-                            .hover(move |s| s.bg(th.hover))
-                            .on_click(move |_, _, _| on_expand())
-                            .child(svg_icon("icons/panel-left.svg", 14.0, th.muted_fg)),
+                        header_icon_btn("hdr-expand-sb", "icons/panel-left.svg", false, false, th)
+                            .mr(px(4.0))
+                            .on_click(move |_, _, _| on_expand()),
                     )
                 })
-                .child(leading_icon)
+                .when(!folder_name.is_empty(), |d| {
+                    d.child(
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(with_alpha(th.muted_fg, 0.85))
+                            .whitespace_nowrap()
+                            .child(folder_name),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(13.0))
+                            .text_color(with_alpha(th.muted_fg, 0.40))
+                            .child("/"),
+                    )
+                })
                 .child(
                     div()
-                        .text_size(px(13.5))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .min_w_0()
+                        .text_size(px(13.0))
+                        .font_weight(FontWeight::MEDIUM)
                         .text_color(th.fg)
                         .overflow_hidden()
                         .text_ellipsis()
                         .whitespace_nowrap()
                         .child(title),
-                )
-                .when(!folder_name.is_empty(), |d| {
-                    d.child(
-                        div()
-                            .px(px(7.0))
-                            .py(px(2.0))
-                            .rounded(px(5.0))
-                            .bg(th.muted)
-                            .text_size(px(11.0))
-                            .text_color(th.muted_fg)
-                            .whitespace_nowrap()
-                            .child(folder_name),
-                    )
-                })
-                .when_some(branch, |d, br| {
-                    d.child(
-                        div()
-                            .px(px(7.0))
-                            .py(px(2.0))
-                            .rounded(px(5.0))
-                            .bg(with_alpha(th.primary, 0.11))
-                            .flex()
-                            .items_center()
-                            .gap(px(4.0))
-                            .child(svg_icon("icons/git-branch.svg", 11.0, th.primary))
-                            .child(
-                                div()
-                                    .text_size(px(11.0))
-                                    .font_family("JetBrainsMono Nerd Font Mono")
-                                    .text_color(th.primary)
-                                    .whitespace_nowrap()
-                                    .child(br),
-                            ),
-                    )
-                }),
+                ),
         )
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.0))
+                .gap(px(3.0))
                 .flex_shrink_0()
-                .children(ctx_pill)
                 .child(
-                    div()
-                        .p(px(2.5))
-                        .rounded(px(8.0))
-                        .bg(th.muted)
-                        .border_1()
-                        .border_color(with_alpha(th.border, 0.7))
-                        .flex()
-                        .items_center()
-                        .gap(px(2.0))
-                        .child(
-                            seg_btn(
-                                "hdr-mode-chat",
-                                "icons/message-square.svg",
-                                tr(lang, "Chat", "对话"),
-                                p.surface == ActiveSurface::Chat,
-                            )
-                            .on_click(move |_, _, _| on_surf_chat(ActiveSurface::Chat)),
-                        )
-                        .child(
-                            seg_btn(
-                                "hdr-mode-term",
-                                "icons/terminal.svg",
-                                tr(lang, "Terminal", "终端"),
-                                p.surface == ActiveSurface::Terminal,
-                            )
-                            .on_click(move |_, _, _| on_surf_term(ActiveSurface::Terminal)),
-                        ),
+                    header_icon_btn(
+                        "hdr-mode-chat",
+                        "icons/message-square.svg",
+                        p.surface == ActiveSurface::Chat,
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_surf_chat(ActiveSurface::Chat)),
+                )
+                .child(
+                    header_icon_btn(
+                        "hdr-mode-term",
+                        "icons/terminal.svg",
+                        p.surface == ActiveSurface::Terminal,
+                        false,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_surf_term(ActiveSurface::Terminal)),
                 )
                 .child(
                     div()
-                        .id("hdr-insp-toggle")
-                        .h(px(28.0))
-                        .px(px(8.0))
-                        .rounded(px(7.0))
-                        .flex()
-                        .items_center()
-                        .gap(px(5.0))
-                        .cursor(CursorStyle::PointingHand)
-                        .bg(if p.inspector_open {
-                            th.selected
-                        } else {
-                            hsla(0.0, 0.0, 0.0, 0.0)
-                        })
-                        .hover(move |s| s.bg(th.hover))
-                        .on_click(move |_, _, _| on_insp())
-                        .child(svg_icon(
-                            "icons/panel-right.svg",
-                            14.0,
-                            if p.inspector_open { th.fg } else { th.muted_fg },
-                        ))
-                        .when(p.dirty_count > 0, |d| {
-                            d.child(
-                                div()
-                                    .px(px(5.0))
-                                    .py(px(0.5))
-                                    .rounded(px(99.0))
-                                    .bg(with_alpha(th.warning, 0.18))
-                                    .text_size(px(10.0))
-                                    .font_family("JetBrainsMono Nerd Font Mono")
-                                    .text_color(th.warning)
-                                    .child(format!("{}", p.dirty_count)),
-                            )
-                        }),
+                        .w(px(1.0))
+                        .h(px(14.0))
+                        .mx(px(4.0))
+                        .bg(with_alpha(th.divider, 0.7)),
+                )
+                .child(
+                    header_icon_btn(
+                        "hdr-insp-toggle",
+                        "icons/panel-right.svg",
+                        p.inspector_open,
+                        p.dirty_count > 0,
+                        th,
+                    )
+                    .on_click(move |_, _, _| on_insp()),
                 ),
         )
 }
@@ -363,6 +244,7 @@ pub struct ChatBodyCallbacks {
     pub on_start_bot_home: Arc<dyn Fn(String) + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
+    pub on_compact_context: Arc<dyn Fn() + 'static>,
 }
 
 pub struct ChatBodyProps<'a> {
@@ -1093,7 +975,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                     div()
                                         .flex()
                                         .items_center()
-                                        .gap(px(6.0))
+                                        .gap(px(4.0))
                                         .child(
                                             div()
                                                 .id("cmp-attach-btn")
@@ -1115,15 +997,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                             div()
                                                 .id("cmp-model-btn")
                                                 .h(px(28.0))
-                                                .px(px(9.0))
+                                                .px(px(8.0))
                                                 .rounded(px(7.0))
                                                 .bg(if p.model_menu_open {
                                                     th.selected
                                                 } else {
-                                                    th.muted
+                                                    hsla(0.0, 0.0, 0.0, 0.0)
                                                 })
-                                                .border_1()
-                                                .border_color(with_alpha(th.border, 0.7))
                                                 .flex()
                                                 .items_center()
                                                 .gap(px(5.0))
@@ -1133,9 +1013,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 .child(
                                                     div()
                                                         .max_w(px(210.0))
-                                                        .text_size(px(11.5))
+                                                        .text_size(px(12.0))
                                                         .font_weight(FontWeight::MEDIUM)
-                                                        .text_color(th.fg)
+                                                        .text_color(with_alpha(th.fg, 0.86))
                                                         .overflow_hidden()
                                                         .text_ellipsis()
                                                         .whitespace_nowrap()
@@ -1151,15 +1031,13 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                             div()
                                                 .id("cmp-effort-btn")
                                                 .h(px(28.0))
-                                                .px(px(9.0))
+                                                .px(px(8.0))
                                                 .rounded(px(7.0))
                                                 .bg(if p.effort_menu_open {
                                                     th.selected
                                                 } else {
-                                                    th.muted
+                                                    hsla(0.0, 0.0, 0.0, 0.0)
                                                 })
-                                                .border_1()
-                                                .border_color(with_alpha(th.border, 0.7))
                                                 .flex()
                                                 .items_center()
                                                 .gap(px(5.0))
@@ -1168,12 +1046,12 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 .on_click(move |_, _, _| on_effort_btn())
                                                 .child(svg_icon(
                                                     "icons/sparkles.svg",
-                                                    11.5,
-                                                    th.primary,
+                                                    12.0,
+                                                    th.muted_fg,
                                                 ))
                                                 .child(
                                                     div()
-                                                        .text_size(px(11.5))
+                                                        .text_size(px(12.0))
                                                         .text_color(th.muted_fg)
                                                         .child(active_effort.to_string()),
                                                 ),
@@ -1190,19 +1068,18 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                 div()
                                                     .id("cmp-stop-btn")
                                                     .h(px(28.0))
-                                                    .px(px(10.0))
-                                                    .rounded(px(8.0))
-                                                    .bg(with_alpha(th.danger, 0.18))
-                                                    .border_1()
-                                                    .border_color(with_alpha(th.danger, 0.5))
+                                                    .px(px(9.0))
+                                                    .rounded(px(7.0))
+                                                    .bg(with_alpha(th.danger, 0.14))
                                                     .flex()
                                                     .items_center()
                                                     .gap(px(5.0))
                                                     .cursor(CursorStyle::PointingHand)
+                                                    .hover(move |s| s.bg(with_alpha(th.danger, 0.22)))
                                                     .on_click(move |_, _, _| stop_cb())
                                                     .child(svg_icon(
                                                         "icons/square.svg",
-                                                        11.0,
+                                                        10.5,
                                                         th.danger,
                                                     ))
                                                     .child(
@@ -1218,22 +1095,113 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                             div()
                                                 .id("cmp-send-btn")
                                                 .size(px(28.0))
-                                                .rounded(px(8.0))
-                                                .bg(th.primary)
+                                                .rounded(px(99.0))
+                                                .bg(with_alpha(th.fg, 0.12))
                                                 .flex()
                                                 .items_center()
                                                 .justify_center()
                                                 .cursor(CursorStyle::PointingHand)
+                                                .hover(move |s| s.bg(with_alpha(th.fg, 0.20)))
                                                 .on_click(move |_, _, _| on_send())
                                                 .child(svg_icon(
                                                     "icons/arrow-up.svg",
-                                                    15.0,
-                                                    th.primary_fg,
+                                                    14.5,
+                                                    th.fg,
                                                 )),
                                         ),
                                 ),
                         ),
-                ),
+                )
+                .child({
+                    let on_compact = p.cb.on_compact_context.clone();
+                    let folder_disp = p
+                        .pane
+                        .and_then(|pn| {
+                            if !pn.workspace_label.is_empty() {
+                                Some(pn.workspace_label.clone())
+                            } else {
+                                std::path::Path::new(&pn.cwd)
+                                    .file_name()
+                                    .map(|n| n.to_string_lossy().to_string())
+                            }
+                        })
+                        .unwrap_or_default();
+                    let branch_disp = if !p.transcript.settings.git_branch.is_empty() {
+                        Some(p.transcript.settings.git_branch.clone())
+                    } else {
+                        p.pane
+                            .filter(|pn| !pn.cwd.is_empty())
+                            .map(|pn| {
+                                karas_core::transcript::git_branch_of(std::path::Path::new(&pn.cwd))
+                            })
+                            .filter(|b| !b.is_empty())
+                    };
+                    let ctx_tokens = p.transcript.settings.context_tokens;
+                    let model_id = if !p.transcript.settings.model.is_empty() {
+                        p.transcript.settings.model.as_str()
+                    } else {
+                        p.launch.current_model.as_str()
+                    };
+                    let ctx_max = if p.transcript.settings.context_window > 0 {
+                        p.transcript.settings.context_window
+                    } else {
+                        p.launch.context_window_of(model_id)
+                    };
+                    let ctx_meta = (ctx_max > 0 && p.pane.is_some()).then(|| {
+                        let ratio = (ctx_tokens as f32 / ctx_max as f32).clamp(0.0, 1.0);
+                        let dot_col = th.context_tier_color(ratio as f64 * 100.0);
+                        let label = format!(
+                            "{} / {}",
+                            compact_tokens(ctx_tokens),
+                            compact_tokens(ctx_max)
+                        );
+                        (dot_col, label)
+                    });
+                    let meta_fg = with_alpha(th.muted_fg, 0.70);
+                    div()
+                        .w_full()
+                        .pt(px(7.0))
+                        .px(px(6.0))
+                        .flex()
+                        .items_center()
+                        .gap(px(14.0))
+                        .text_size(px(11.0))
+                        .text_color(meta_fg)
+                        .when(!folder_disp.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.5))
+                                    .child(svg_icon("icons/folder.svg", 11.0, meta_fg))
+                                    .child(folder_disp),
+                            )
+                        })
+                        .when_some(branch_disp, |d, br| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(4.5))
+                                    .child(svg_icon("icons/git-branch.svg", 11.0, meta_fg))
+                                    .child(br),
+                            )
+                        })
+                        .when_some(ctx_meta, |d, (dot_col, label)| {
+                            d.child(
+                                div()
+                                    .id("cmp-ctx-meta")
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(5.0))
+                                    .cursor(CursorStyle::PointingHand)
+                                    .hover(move |s| s.text_color(th.fg))
+                                    .on_click(move |_, _, _| on_compact())
+                                    .child(status_dot(dot_col, 5.5))
+                                    .child(label),
+                            )
+                        })
+                }),
         );
 
     div()
