@@ -894,8 +894,35 @@ pub fn svg_icon(path: &'static str, size_px: f32, color: Hsla) -> impl IntoEleme
         .flex_shrink_0()
 }
 
-/// Renders a coding agent mark (full-color gradient π for active OMP via `img()`, monochrome via `svg()`).
+/// Renders a coding agent mark (full-color gradient π for active OMP via `img()`, synchronous GPU
+/// vector brand tint for Claude/Amp and monochrome marks via `svg()`).
 pub fn agent_mark(agent: &str, size_px: f32, active: bool, muted_color: Hsla) -> gpui::AnyElement {
+    if agent == "claude" {
+        let col: Hsla = if active {
+            gpui::rgb(0xD97757).into()
+        } else {
+            muted_color
+        };
+        return svg()
+            .path("icons/agent-claude.svg")
+            .size(px(size_px))
+            .text_color(col)
+            .flex_shrink_0()
+            .into_any_element();
+    }
+    if agent == "amp" {
+        let col: Hsla = if active {
+            gpui::rgb(0xF34E3F).into()
+        } else {
+            muted_color
+        };
+        return svg()
+            .path("icons/agent-amp.svg")
+            .size(px(size_px))
+            .text_color(col)
+            .flex_shrink_0()
+            .into_any_element();
+    }
     let (path, tinted) = agent_icon_asset(agent, active);
     if tinted {
         svg()
@@ -911,7 +938,6 @@ pub fn agent_mark(agent: &str, size_px: f32, active: bool, muted_color: Hsla) ->
             .into_any_element()
     }
 }
-
 /// Small keyboard shortcut badge like `⌘/` or `⇧⌘,`.
 #[allow(dead_code)]
 pub fn kbd_badge(label: impl Into<SharedString>, th: &KarasTheme) -> impl IntoElement {

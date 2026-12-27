@@ -48,7 +48,9 @@ use crate::settings_modal::{
     BotEditorProps, NewChatModalProps, SettingsModalCallbacks, SettingsModalProps, SettingsTab,
     render_bot_editor_modal, render_new_chat_modal, render_settings_modal,
 };
-use crate::sidebar::{SidebarCallbacks, SidebarViewData, render_sidebar};
+use crate::sidebar::{
+    SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, render_sidebar,
+};
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
 
@@ -60,6 +62,7 @@ pub struct LaunchOptions {
     pub rich_media_suite_dir: Option<PathBuf>,
     pub long_chat_suite_dir: Option<PathBuf>,
     pub prompt_suite_dir: Option<PathBuf>,
+    pub sidebar_inbox_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,11 +103,10 @@ pub struct KarasApp {
     refreshed_agents: HashSet<String>,
     sidebar_open: bool,
     search_open: bool,
+    selected_workspace: Option<String>,
     bots_collapsed: bool,
     expanded_bots: HashSet<String>,
-    collapsed_workspaces: HashSet<String>,
     expanded_groups: HashSet<String>,
-
     inspector_open: bool,
     inspector_tab: InspectorTab,
     inspector_snap: InspectorSnapshot,
@@ -280,9 +282,9 @@ impl KarasApp {
             refreshed_agents: HashSet::new(),
             sidebar_open: true,
             search_open: false,
+            selected_workspace: None,
             bots_collapsed: false,
             expanded_bots: HashSet::new(),
-            collapsed_workspaces: HashSet::new(),
             expanded_groups: HashSet::new(),
             inspector_open: false,
             inspector_tab: InspectorTab::Changes,
@@ -342,6 +344,7 @@ impl KarasApp {
         if opts.screenshot_suite_dir.is_none()
             && opts.settings_audit_dir.is_none()
             && opts.prompt_suite_dir.is_none()
+            && opts.sidebar_inbox_dir.is_none()
         {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
@@ -1533,6 +1536,26 @@ flowchart LR
                     cx.notify();
                     cx.stop_propagation();
                 }
+                "k" => {
+                    self.sidebar_open = true;
+                    self.search_open = !self.search_open;
+                    if self.search_open {
+                        let fh = self.search_input.read(cx).focus_handle(cx);
+                        window.focus(&fh, cx);
+                    } else {
+                        self.search_input.update(cx, |i, cx| i.clear(cx));
+                    }
+                    cx.notify();
+                    cx.stop_propagation();
+                }
+                "i" if ks.modifiers.shift => {
+                    self.inspector_open = !self.inspector_open;
+                    if self.inspector_open {
+                        self.refresh_inspector();
+                    }
+                    cx.notify();
+                    cx.stop_propagation();
+                }
                 "n" => {
                     let cwd = self
                         .active_pane()
@@ -1557,6 +1580,17 @@ flowchart LR
                     };
                     self.switch_surface(next, window, cx);
                     cx.stop_propagation();
+                }
+                "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {
+                    if let Ok(idx) = ks.key.parse::<usize>() {
+                        let target_id = ordered_quick_jump_panes(&self.snapshot, &self.partition)
+                            .get(idx.saturating_sub(1))
+                            .map(|p| p.id.clone());
+                        if let Some(pid) = target_id {
+                            self.select_pane(pid, cx);
+                            cx.stop_propagation();
+                        }
+                    }
                 }
                 _ => {}
             }
@@ -1626,6 +1660,15 @@ impl Render for KarasApp {
                     }
                     cx.notify();
                 }),
+                on_select_workspace: {
+                    let (e, acx) = (e.clone(), acx.clone());
+                    Arc::new(move |ws| {
+                        defer_app(&acx, &e, move |a, cx| {
+                            a.selected_workspace = ws;
+                            cx.notify();
+                        });
+                    })
+                },
                 on_toggle_bots_section: cb_app(|a, cx| {
                     a.bots_collapsed = !a.bots_collapsed;
                     cx.notify();
@@ -1636,17 +1679,6 @@ impl Render for KarasApp {
                         defer_app(&acx, &e, move |a, cx| {
                             if !a.expanded_bots.remove(&bid) {
                                 a.expanded_bots.insert(bid);
-                            }
-                            cx.notify();
-                        });
-                    })
-                },
-                on_toggle_workspace: {
-                    let (e, acx) = (e.clone(), acx.clone());
-                    Arc::new(move |ws| {
-                        defer_app(&acx, &e, move |a, cx| {
-                            if !a.collapsed_workspaces.remove(&ws) {
-                                a.collapsed_workspaces.insert(ws);
                             }
                             cx.notify();
                         });
@@ -1762,12 +1794,12 @@ impl Render for KarasApp {
                 partition: &self.partition,
                 active_pane_id: self.active_pane_id.as_deref(),
                 active_bot_id: self.active_bot_id.as_deref(),
+                selected_workspace: self.selected_workspace.as_deref(),
                 search_open: self.search_open,
                 search_query: &search_q,
                 search_input: self.search_input.clone(),
                 bots_collapsed: self.bots_collapsed,
                 expanded_bots: &self.expanded_bots,
-                collapsed_workspaces: &self.collapsed_workspaces,
                 cb,
             })
         });
@@ -1781,8 +1813,6 @@ impl Render for KarasApp {
             sidebar_open: self.sidebar_open,
             pane: active_pane.as_ref(),
             bot: active_bot.as_ref(),
-            transcript: &self.transcript,
-            launch: &launch,
             surface: self.surface,
             inspector_open: self.inspector_open,
             dirty_count: self.inspector_snap.changes.len(),
@@ -1804,15 +1834,6 @@ impl Render for KarasApp {
                     a.refresh_inspector();
                 }
                 cx.notify();
-            }),
-            on_compact_context: cb_app(|a, cx| {
-                let ag = a
-                    .active_pane()
-                    .map(|p| p.display_agent().to_string())
-                    .unwrap_or_else(|| "omp".to_string());
-                if let Some(cmd) = compact_command(&ag) {
-                    a.send_slash_command(cmd.to_string(), cx);
-                }
             }),
         });
 
@@ -2097,6 +2118,15 @@ impl Render for KarasApp {
                         if let Some(prompt) = a.pending_prompt.clone() {
                             let batches = prompt.cancel_key_batches();
                             a.dispatch_prompt_keys(batches, true, cx);
+                        }
+                    }),
+                    on_compact_context: cb_app(|a, cx| {
+                        let ag = a
+                            .active_pane()
+                            .map(|p| p.display_agent().to_string())
+                            .unwrap_or_else(|| "omp".to_string());
+                        if let Some(cmd) = compact_command(&ag) {
+                            a.send_slash_command(cmd.to_string(), cx);
                         }
                     }),
                 };

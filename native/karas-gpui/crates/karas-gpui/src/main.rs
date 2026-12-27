@@ -59,6 +59,11 @@ fn parse_launch_options() -> LaunchOptions {
                     opts.prompt_suite_dir = Some(PathBuf::from(dir));
                 }
             }
+            "--sidebar-inbox-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.sidebar_inbox_dir = Some(PathBuf::from(dir));
+                }
+            }
             "--demo-rich" => {
                 opts.demo_rich = true;
             }
