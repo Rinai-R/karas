@@ -53,9 +53,9 @@ use crate::theme::KarasTheme;
 #[derive(Debug, Clone, Default)]
 pub struct LaunchOptions {
     pub screenshot_suite_dir: Option<PathBuf>,
+    pub terminal_stress_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ActiveModal {
     None,
@@ -456,6 +456,56 @@ impl KarasApp {
                 });
                 wait_frame(450).await;
                 save_shot("06-paper-light.png", cx, &out_dir);
+
+                cx.update(|_, cx| cx.quit()).ok();
+            });
+            app._bg_tasks.push(suite_task);
+        }
+
+        if let Some(out_dir) = opts.terminal_stress_dir {
+            let suite_task = cx.spawn_in(window, async move |this, cx| {
+                let _ = std::fs::create_dir_all(&out_dir);
+                let bg_exec = cx.background_executor().clone();
+                let wait_frame = |ms: u64| bg_exec.timer(Duration::from_millis(ms));
+                let save_shot = |name: &'static str, cx: &mut gpui::AsyncWindowContext, dir: &PathBuf| {
+                    #[cfg(feature = "screenshot-capture")]
+                    {
+                        let out_path = dir.join(name);
+                        if let Ok(Ok(rgba)) = cx.update(|window, cx| {
+                            window.refresh();
+                            let _ = window.draw(cx);
+                            window.render_to_image()
+                        }) {
+                            let _ = rgba.save(&out_path);
+                            eprintln!("[term-stress] captured {name} ({}x{})", rgba.width(), rgba.height());
+                        }
+                    }
+                    #[cfg(not(feature = "screenshot-capture"))]
+                    {
+                        let _ = (name, cx, dir);
+                    }
+                };
+
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.surface = ActiveSurface::Terminal;
+                    app.cfg.appearance = "dark".to_string();
+                    app.cfg.theme = "herdr".to_string();
+                    app.recompute_theme(window, cx);
+                    let stream = build_terminal_fidelity_stress_stream();
+                    app.terminal_view.update(cx, |tv, cx| tv.feed_vt_bytes(&stream, cx));
+                    cx.notify();
+                });
+                wait_frame(600).await;
+                save_shot("terminal-herdr-dark.png", cx, &out_dir);
+
+                let _ = this.update_in(cx, |app, window, cx| {
+                    app.cfg.appearance = "light".to_string();
+                    app.cfg.theme = "paper".to_string();
+                    app.recompute_theme(window, cx);
+                    cx.notify();
+                });
+                wait_frame(600).await;
+                save_shot("terminal-paper-light.png", cx, &out_dir);
 
                 cx.update(|_, cx| cx.quit()).ok();
             });
@@ -2025,4 +2075,24 @@ impl UiFontExt for KarasTheme {
     fn ui_font(&self, size: u32) -> f32 {
         (size as f32).clamp(11.0, 20.0)
     }
+}
+
+fn build_terminal_fidelity_stress_stream() -> Vec<u8> {
+    let mut out = build_ghostty_kitty_demo_stream();
+    out.extend_from_slice(b"\r\n\r\n");
+    out.extend_from_slice(b"\x1b[1m=== 16-Color ANSI Palette & Light-Theme Contrast Audit ===\x1b[0m\r\n");
+    for i in 0..8 {
+        out.extend_from_slice(format!("\x1b[3{i}m ANSI-{i} \x1b[0m ").as_bytes());
+    }
+    out.extend_from_slice(b"\r\n");
+    for i in 0..8 {
+        out.extend_from_slice(format!("\x1b[9{i}m BRI-{i}  \x1b[0m ").as_bytes());
+    }
+    out.extend_from_slice(b"\r\n\r\n");
+    out.extend_from_slice(b"WCAG Guard Test: \x1b[38;2;242;242;245m[Light-On-Paper-Trap]\x1b[0m  \x1b[38;2;22;22;26m[Dark-On-Herdr-Trap]\x1b[0m\r\n");
+    out.extend_from_slice(b"Underlines: \x1b[4:1mSingle\x1b[0m  \x1b[4:2mDouble\x1b[0m  \x1b[4:3;58;2;248;113;113mCurly-Red-Error\x1b[0m  \x1b[4:4;58;2;122;162;247mDotted-Blue\x1b[0m  \x1b[4:5;58;2;245;158;11mDashed-Warn\x1b[0m\r\n");
+    out.extend_from_slice("┌─────────────────────────────┬─────────────────────────────┐\r\n".as_bytes());
+    out.extend_from_slice("│ 中文宽字符对齐：简体中文 OK │ 日本語テスト / Emoji 🚀 OK  │\r\n".as_bytes());
+    out.extend_from_slice("└─────────────────────────────┴─────────────────────────────┘\r\n".as_bytes());
+    out
 }

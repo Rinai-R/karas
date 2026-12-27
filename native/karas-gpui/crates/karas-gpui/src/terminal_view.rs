@@ -1,29 +1,43 @@
-//! True Ghostty (`libghostty-vt 1.0.1`) native GPUI Metal terminal view with:
+//! Production Ghostty (`libghostty-vt 1.0.1`) native GPUI Metal terminal view with:
 //! - Direct `herdr-core` Unix-socket framed attach stream (zero Node/xterm/WebView)
+//! - Per-theme 16-color ANSI palette + WCAG 3.5:1 luminance contrast guard (preserving box/sprite glyphs)
 //! - Full Kitty Graphics Protocol inline images (PNG via `RustPngDecoder`, RGB/RGBA/Gray, z-layers, cropping)
-//! - Coalesced per-row background & text shaping on Metal (120fps)
-//! - Mouse drag selection + Cmd+C copy, wheel scrollback, bracketed paste, full ANSI key encoding
+//! - SGR 4:1–4:5 underline styles (Single, Double, Curly/Wavy, Dotted, Dashed) + SGR 58 custom underline color
+//! - Official `ghostty_vt::key::Encoder` (Kitty Keyboard Protocol, DECCKM, modifyOtherKeys, F1–F12)
+//! - Official `ghostty_vt::mouse::Encoder` (SGR/X10/UTF8 mouse tracking + Shift-bypass selection)
+//! - Native macOS CJK/IME input via `EntityInputHandler` + `ElementInputHandler`
+//! - Alternate-screen scroll wheel translation, double/triple-click selection, bracketed paste, and exit/scrollback HUD
 
 use std::cell::Cell as StdCell;
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use ghostty_vt::key::{
+    Action as VtKeyAction, Encoder as VtKeyEncoder, Event as VtKeyEvent, Key as VtKey,
+    Mods as VtMods, OptionAsAlt,
+};
 use ghostty_vt::kitty::graphics::{ImageFormat as KittyImageFormat, RustPngDecoder, set_png_decoder};
+use ghostty_vt::mouse::{
+    Action as VtMouseAction, Button as VtMouseButton, Encoder as VtMouseEncoder,
+    EncoderSize as VtMouseEncoderSize, Event as VtMouseEvent, Position as VtMousePos,
+};
 use ghostty_vt::render::{
     CellIterator, CursorVisualStyle, ImageIterator, ImageLayer, ImagePlacement, RenderState,
     RowIterator,
 };
-use ghostty_vt::screen::CellWide;
-use ghostty_vt::style::{RgbColor, Underline};
-use ghostty_vt::terminal::ScrollViewport;
+use ghostty_vt::screen::{CellWide, Screen};
+use ghostty_vt::style::{Palette, RgbColor, StyleColor, Underline};
+use ghostty_vt::terminal::{Mode, ScrollViewport};
 use ghostty_vt::{Event as VtEvent, Terminal, TerminalOptions};
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Corners, CursorStyle, ElementId, Entity, FocusHandle,
-    Focusable, Font, FontStyle, FontWeight, GlobalElementId, Hsla, KeyDownEvent, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
-    RenderImage, ScrollDelta, ScrollEvent, ShapedLine, SharedString, StrikethroughStyle, Style,
-    TextRun, UnderlineStyle, Window, div, fill, hsla, point, prelude::*, px, relative, rgba, size,
+    App, Bounds, ClipboardItem, Context, Corners, CursorStyle, ElementId, ElementInputHandler,
+    Entity, EntityInputHandler, FocusHandle, Focusable, Font, FontStyle, FontWeight,
+    GlobalElementId, Hsla, KeyDownEvent, LayoutId, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent,
+    ShapedLine, SharedString, StrikethroughStyle, Style, TextRun, UTF16Selection, UnderlineStyle,
+    Window, div, fill, hsla, point, prelude::*, px, relative, rgba, size,
 };
 use image::{Frame, RgbaImage};
 use karas_core::config::KarasConfig;
@@ -31,6 +45,10 @@ use karas_core::herdr::{AttachSession, HerdrClient};
 use smallvec::SmallVec;
 
 use crate::theme::{KarasTheme, with_alpha};
+
+const MIN_CONTRAST_RATIO: f32 = 3.5;
+const PAD_X: f32 = 10.0;
+const PAD_Y: f32 = 8.0;
 
 thread_local! {
     static PNG_DECODER_INSTALLED: StdCell<bool> = const { StdCell::new(false) };
@@ -50,6 +68,14 @@ fn rgb_to_hsla(c: RgbColor) -> Hsla {
     rgba(rgba_u32).into()
 }
 
+fn hex_u32_to_rgb(v: u32) -> RgbColor {
+    RgbColor {
+        r: ((v >> 16) & 0xFF) as u8,
+        g: ((v >> 8) & 0xFF) as u8,
+        b: (v & 0xFF) as u8,
+    }
+}
+
 fn hsla_to_rgb(c: Hsla) -> RgbColor {
     let r = c.to_rgb();
     RgbColor {
@@ -57,6 +83,88 @@ fn hsla_to_rgb(c: Hsla) -> RgbColor {
         g: (r.g.clamp(0.0, 1.0) * 255.0).round() as u8,
         b: (r.b.clamp(0.0, 1.0) * 255.0).round() as u8,
     }
+}
+
+/// WCAG 2.1 relative luminance for an sRGB color.
+fn srgb_luminance(c: RgbColor) -> f32 {
+    let lin = |v: u8| {
+        let s = v as f32 / 255.0;
+        if s <= 0.03928 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+}
+
+/// WCAG 2.1 contrast ratio in `[1.0, 21.0]`.
+pub(crate) fn wcag_contrast(a: RgbColor, b: RgbColor) -> f32 {
+    let (la, lb) = (srgb_luminance(a), srgb_luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// Box-drawing, block elements, Powerline, and legacy-computing graphics retain intentional colors.
+pub(crate) fn preserves_graphics_color(text: &str) -> bool {
+    text.chars().next().is_some_and(|c| {
+        matches!(
+            c as u32,
+            0x2500..=0x259f | 0xe0b0..=0xe0d7 | 0x1fb00..=0x1fbff | 0x1cc00..=0x1cebf
+        )
+    })
+}
+
+/// Ensures foreground text meets `min_contrast` against `bg` by preserving hue when possible
+/// and falling back to crisp ink/paper endpoints when `fg` would otherwise vanish into `bg`.
+pub(crate) fn enforce_contrast(fg: RgbColor, bg: RgbColor, min_contrast: f32) -> RgbColor {
+    if min_contrast <= 1.0 || wcag_contrast(fg, bg) >= min_contrast {
+        return fg;
+    }
+    let light = RgbColor {
+        r: 0xf2,
+        g: 0xf2,
+        b: 0xf6,
+    };
+    let dark = RgbColor {
+        r: 0x1a,
+        g: 0x1d,
+        b: 0x24,
+    };
+    let target = if wcag_contrast(light, bg) >= wcag_contrast(dark, bg) {
+        light
+    } else {
+        dark
+    };
+    // Binary-search minimal blend toward `target` so tinted ANSI hues stay recognizable.
+    let mut lo = 0.0f32;
+    let mut hi = 1.0f32;
+    for _ in 0..8 {
+        let mid = 0.5 * (lo + hi);
+        let cand = RgbColor {
+            r: (fg.r as f32 + (target.r as f32 - fg.r as f32) * mid).round() as u8,
+            g: (fg.g as f32 + (target.g as f32 - fg.g as f32) * mid).round() as u8,
+            b: (fg.b as f32 + (target.b as f32 - fg.b as f32) * mid).round() as u8,
+        };
+        if wcag_contrast(cand, bg) >= min_contrast {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    RgbColor {
+        r: (fg.r as f32 + (target.r as f32 - fg.r as f32) * hi).round() as u8,
+        g: (fg.g as f32 + (target.g as f32 - fg.g as f32) * hi).round() as u8,
+        b: (fg.b as f32 + (target.b as f32 - fg.b as f32) * hi).round() as u8,
+    }
+}
+
+fn build_theme_palette(theme: KarasTheme) -> Palette {
+    let mut pal = Palette::default();
+    let ansi16 = theme.terminal_ansi16();
+    for (idx, hex_val) in ansi16.iter().enumerate() {
+        pal.0[idx] = hex_u32_to_rgb(*hex_val);
+    }
+    pal
 }
 
 /// Convert raw Ghostty Kitty graphics pixel bytes into GPUI's BGRA `RenderImage`.
@@ -131,7 +239,8 @@ struct CachedCell {
     bg: Option<Hsla>,
     bold: bool,
     italic: bool,
-    underline: bool,
+    underline: Underline,
+    underline_color: Option<Hsla>,
     strikethrough: bool,
 }
 
@@ -152,6 +261,8 @@ pub struct GhosttyTerminalView {
     row_iter: RowIterator,
     cell_iter: CellIterator,
     image_iter: ImageIterator,
+    key_encoder: VtKeyEncoder,
+    mouse_encoder: VtMouseEncoder,
     image_cache: HashMap<(u32, u64), (Arc<RenderImage>, u32, u32)>,
     focus_handle: FocusHandle,
     theme: KarasTheme,
@@ -165,10 +276,14 @@ pub struct GhosttyTerminalView {
     last_bounds: Option<Bounds<Pixels>>,
     selection: Option<((usize, usize), (usize, usize))>,
     selecting: bool,
+    mouse_button_down: Option<MouseButton>,
     scroll_accum: f32,
+    scrolled_up_lines: isize,
     started_at: Instant,
     connected: bool,
+    session_exited: bool,
     status_line: Option<String>,
+    ime_preedit: String,
     last_grid_text: Vec<Vec<String>>,
     _pump_task: gpui::Task<()>,
 }
@@ -199,8 +314,10 @@ impl GhosttyTerminalView {
         let row_iter = RowIterator::new().expect("ghostty RowIterator::new");
         let cell_iter = CellIterator::new().expect("ghostty CellIterator::new");
         let image_iter = ImageIterator::new().expect("ghostty ImageIterator::new");
+        let key_encoder = VtKeyEncoder::new().expect("ghostty key::Encoder::new");
+        let mouse_encoder = VtMouseEncoder::new().expect("ghostty mouse::Encoder::new");
 
-        // 120Hz/60Hz lightweight VT drain loop so incoming herdr-core output renders smoothly.
+        // 60Hz lightweight VT drain loop so incoming herdr-core output renders smoothly.
         let pump_task = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor()
@@ -226,6 +343,8 @@ impl GhosttyTerminalView {
             row_iter,
             cell_iter,
             image_iter,
+            key_encoder,
+            mouse_encoder,
             image_cache: HashMap::new(),
             focus_handle: cx.focus_handle(),
             theme,
@@ -239,10 +358,14 @@ impl GhosttyTerminalView {
             last_bounds: None,
             selection: None,
             selecting: false,
+            mouse_button_down: None,
             scroll_accum: 0.0,
+            scrolled_up_lines: 0,
             started_at: Instant::now(),
             connected: false,
+            session_exited: false,
             status_line: None,
+            ime_preedit: String::new(),
             last_grid_text: Vec::new(),
             _pump_task: pump_task,
         }
@@ -252,6 +375,7 @@ impl GhosttyTerminalView {
         let _ = terminal.set_default_fg_color(Some(hsla_to_rgb(theme.fg)));
         let _ = terminal.set_default_bg_color(Some(hsla_to_rgb(theme.canvas_bg)));
         let _ = terminal.set_default_cursor_color(Some(hsla_to_rgb(theme.primary)));
+        let _ = terminal.set_default_color_palette(Some(build_theme_palette(theme)));
     }
 
     pub fn apply_config(&mut self, cfg: &KarasConfig, theme: KarasTheme, cx: &mut Context<Self>) {
@@ -267,7 +391,7 @@ impl GhosttyTerminalView {
     }
 
     pub fn attach_pane(&mut self, pane_id: Option<&str>, cx: &mut Context<Self>) {
-        if self.pane_id.as_deref() == pane_id && self.stream.is_some() {
+        if self.pane_id.as_deref() == pane_id && self.stream.is_some() && !self.session_exited {
             return;
         }
         if let Some(old) = self.stream.take() {
@@ -276,6 +400,10 @@ impl GhosttyTerminalView {
         self.pane_id = pane_id.map(str::to_string);
         self.selection = None;
         self.selecting = false;
+        self.mouse_button_down = None;
+        self.scrolled_up_lines = 0;
+        self.session_exited = false;
+        self.ime_preedit.clear();
         self.image_cache.clear();
         self.terminal.reset();
         self.connected = false;
@@ -299,11 +427,13 @@ impl GhosttyTerminalView {
             Ok(stream) => {
                 self.stream = Some(stream);
                 self.connected = true;
+                self.session_exited = false;
                 self.status_line = None;
                 let _ = self.drain_stream();
             }
             Err(err) => {
                 self.connected = false;
+                self.session_exited = true;
                 self.status_line = Some(format!("herdr attach failed: {err}"));
                 let msg = format!(
                     "\r\n\x1b[38;2;248;113;113m[herdr-core]\x1b[0m Failed to attach to {}: {}\r\n",
@@ -313,6 +443,15 @@ impl GhosttyTerminalView {
             }
         }
         cx.notify();
+    }
+
+    pub fn reconnect(&mut self, cx: &mut Context<Self>) {
+        let target = self.pane_id.clone();
+        self.session_exited = false;
+        if let Some(old) = self.stream.take() {
+            old.close();
+        }
+        self.attach_pane(target.as_deref(), cx);
     }
 
     /// Feed raw VT bytes directly (for Kitty Graphics demo/verification or status output).
@@ -334,8 +473,12 @@ impl GhosttyTerminalView {
             }
             closed = is_closed;
         }
-        if closed {
+        if closed && self.connected {
             self.connected = false;
+            self.session_exited = true;
+            self.status_line = Some("Terminal session ended".to_string());
+            self.stream = None;
+            got_any = true;
         }
         if !chunks.is_empty() {
             ensure_png_decoder();
@@ -382,8 +525,54 @@ impl GhosttyTerminalView {
     }
 
     fn send_bytes(&self, bytes: &[u8]) {
-        if let Some(stream) = &self.stream {
+        if !bytes.is_empty()
+            && let Some(stream) = &self.stream
+        {
             stream.write_input(bytes.to_vec());
+        }
+    }
+
+    fn is_mouse_reporting(&self, mods: &Modifiers) -> bool {
+        !mods.shift && self.terminal.is_mouse_tracking().unwrap_or(false)
+    }
+
+    fn encode_and_send_mouse(
+        &mut self,
+        action: VtMouseAction,
+        button: Option<VtMouseButton>,
+        position: Point<Pixels>,
+        mods: &Modifiers,
+    ) {
+        let Some(bounds) = self.last_bounds else {
+            return;
+        };
+        let sx = f32::from(position.x - bounds.left()).max(0.0);
+        let sy = f32::from(position.y - bounds.top()).max(0.0);
+
+        self.mouse_encoder.set_options_from_terminal(&self.terminal);
+        self.mouse_encoder.set_size(VtMouseEncoderSize {
+            screen_width: f32::from(bounds.size.width).round().max(1.0) as u32,
+            screen_height: f32::from(bounds.size.height).round().max(1.0) as u32,
+            cell_width: self.cell_w.round().max(1.0) as u32,
+            cell_height: self.cell_h.round().max(1.0) as u32,
+            padding_top: 0,
+            padding_bottom: 0,
+            padding_right: 0,
+            padding_left: 0,
+        });
+        let _ = self
+            .mouse_encoder
+            .set_any_button_pressed(self.mouse_button_down.is_some());
+
+        if let Ok(mut ev) = VtMouseEvent::new() {
+            ev.set_action(action)
+                .set_button(button)
+                .set_mods(gpui_mods_to_vt(mods))
+                .set_position(VtMousePos { x: sx, y: sy });
+            let mut buf = Vec::with_capacity(32);
+            if self.mouse_encoder.encode_to_vec(&ev, &mut buf).is_ok() && !buf.is_empty() {
+                self.send_bytes(&buf);
+            }
         }
     }
 
@@ -430,6 +619,30 @@ impl GhosttyTerminalView {
         if out.is_empty() { None } else { Some(out) }
     }
 
+    fn word_bounds_at(&self, col: usize, row: usize) -> Option<(usize, usize)> {
+        let line = self.last_grid_text.get(row)?;
+        if col >= line.len() {
+            return None;
+        }
+        let is_word = |s: &str| {
+            s.chars()
+                .next()
+                .is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '~'))
+        };
+        if !is_word(&line[col]) {
+            return Some((col, col));
+        }
+        let mut s = col;
+        while s > 0 && is_word(&line[s - 1]) {
+            s -= 1;
+        }
+        let mut e = col;
+        while e + 1 < line.len() && is_word(&line[e + 1]) {
+            e += 1;
+        }
+        Some((s, e))
+    }
+
     fn cell_at_point(&self, pos: Point<Pixels>) -> (usize, usize) {
         let Some(bounds) = self.last_bounds else {
             return (0, 0);
@@ -448,9 +661,39 @@ impl GhosttyTerminalView {
         cx: &mut Context<Self>,
     ) {
         window.focus(&self.focus_handle, cx);
-        let cell = self.cell_at_point(event.position);
-        self.selecting = true;
-        self.selection = Some((cell, cell));
+        self.mouse_button_down = Some(event.button);
+
+        if self.is_mouse_reporting(&event.modifiers) {
+            self.encode_and_send_mouse(
+                VtMouseAction::Press,
+                gpui_button_to_vt(event.button),
+                event.position,
+                &event.modifiers,
+            );
+            return;
+        }
+
+        if event.button != MouseButton::Left {
+            return;
+        }
+        let (col, row) = self.cell_at_point(event.position);
+        match event.click_count {
+            2 => {
+                self.selecting = false;
+                if let Some((s, e)) = self.word_bounds_at(col, row) {
+                    self.selection = Some(((s, row), (e, row)));
+                }
+            }
+            3 => {
+                self.selecting = false;
+                let max_col = self.cols.saturating_sub(1) as usize;
+                self.selection = Some(((0, row), (max_col, row)));
+            }
+            _ => {
+                self.selecting = true;
+                self.selection = Some(((col, row), (col, row)));
+            }
+        }
         cx.notify();
     }
 
@@ -460,6 +703,11 @@ impl GhosttyTerminalView {
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_mouse_reporting(&event.modifiers) {
+            let btn = event.pressed_button.and_then(gpui_button_to_vt);
+            self.encode_and_send_mouse(VtMouseAction::Motion, btn, event.position, &event.modifiers);
+            return;
+        }
         if self.selecting {
             let cell = self.cell_at_point(event.position);
             if let Some((start, _)) = self.selection {
@@ -469,7 +717,20 @@ impl GhosttyTerminalView {
         }
     }
 
-    fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
+    fn on_mouse_up(&mut self, event: &MouseUpEvent, _window: &mut Window, cx: &mut Context<Self>) {
+        let was_down = self.mouse_button_down.take();
+        if self.is_mouse_reporting(&event.modifiers) {
+            let btn = was_down
+                .or(Some(event.button))
+                .and_then(gpui_button_to_vt);
+            self.encode_and_send_mouse(
+                VtMouseAction::Release,
+                btn,
+                event.position,
+                &event.modifiers,
+            );
+            return;
+        }
         self.selecting = false;
         cx.notify();
     }
@@ -486,18 +747,65 @@ impl GhosttyTerminalView {
         };
         self.scroll_accum += dy;
         let lines = self.scroll_accum.trunc() as isize;
-        if lines != 0 {
-            self.scroll_accum -= lines as f32;
-            // Positive scroll-up moves up into scrollback (negative delta in Ghostty).
-            self.terminal
-                .scroll_viewport(ScrollViewport::Delta(-lines));
-            cx.notify();
+        if lines == 0 {
+            return;
         }
+        self.scroll_accum -= lines as f32;
+
+        // 1. If the TUI enabled mouse tracking (vim/tmux/htop/omp), emit mouse wheel buttons 4/5.
+        if self.is_mouse_reporting(&event.modifiers) {
+            let btn = if lines > 0 {
+                VtMouseButton::Four
+            } else {
+                VtMouseButton::Five
+            };
+            let steps = lines.unsigned_abs().min(6);
+            for _ in 0..steps {
+                self.encode_and_send_mouse(
+                    VtMouseAction::Press,
+                    Some(btn),
+                    event.position,
+                    &event.modifiers,
+                );
+            }
+            return;
+        }
+
+        // 2. On alternate screen (less/man/vim without mouse mode), map wheel to Up/Down arrows.
+        if matches!(self.terminal.active_screen(), Ok(Screen::Alternate)) {
+            let app_cursor = self
+                .terminal
+                .mode(Mode::DECCKM)
+                .unwrap_or(false);
+            let seq: &[u8] = if lines > 0 {
+                if app_cursor { b"\x1bOA" } else { b"\x1b[A" }
+            } else if app_cursor {
+                b"\x1bOB"
+            } else {
+                b"\x1b[B"
+            };
+            let steps = lines.unsigned_abs().min(5);
+            for _ in 0..steps {
+                self.send_bytes(seq);
+            }
+            return;
+        }
+
+        // 3. Normal scrollback viewport scroll.
+        self.terminal
+            .scroll_viewport(ScrollViewport::Delta(-lines));
+        self.scrolled_up_lines = (self.scrolled_up_lines + lines).max(0);
+        cx.notify();
+    }
+
+    fn scroll_to_bottom(&mut self, cx: &mut Context<Self>) {
+        self.terminal.scroll_viewport(ScrollViewport::Bottom);
+        self.scrolled_up_lines = 0;
+        cx.notify();
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
         let ks = &event.keystroke;
-        // Platform shortcuts: Cmd+C copies selection, Cmd+V pastes into PTY, Cmd+K clears viewport.
         if ks.modifiers.platform {
             match ks.key.as_str() {
                 "c" => {
@@ -514,8 +822,12 @@ impl GhosttyTerminalView {
                         && let Some(text) = item.text()
                     {
                         self.terminal.scroll_viewport(ScrollViewport::Bottom);
-                        // Bracketed paste wrapper if multiline or special content.
-                        if text.contains('\n') {
+                        self.scrolled_up_lines = 0;
+                        let bracketed = self
+                            .terminal
+                            .mode(Mode::BRACKETED_PASTE)
+                            .unwrap_or(false);
+                        if bracketed {
                             let mut payload = Vec::with_capacity(text.len() + 16);
                             payload.extend_from_slice(b"\x1b[200~");
                             payload.extend_from_slice(text.as_bytes());
@@ -532,74 +844,301 @@ impl GhosttyTerminalView {
             }
         }
 
-        // Scroll back to bottom when typing.
+        // Let macOS IME (`EntityInputHandler`) handle plain printable characters when composing or
+        // when no non-shift terminal modifiers are held and it's not a control/function key.
+        if !ks.modifiers.control
+            && !ks.modifiers.alt
+            && !ks.modifiers.platform
+            && !self.ime_preedit.is_empty()
+        {
+            return;
+        }
+
         self.terminal.scroll_viewport(ScrollViewport::Bottom);
+        self.scrolled_up_lines = 0;
         self.selection = None;
 
-        if let Some(seq) = encode_keystroke(ks) {
+        if let Some(seq) = encode_keystroke_ghostty(&mut self.key_encoder, &self.terminal, ks) {
             self.send_bytes(&seq);
             cx.stop_propagation();
         }
     }
 }
 
-fn encode_keystroke(ks: &gpui::Keystroke) -> Option<Vec<u8>> {
-    let key = ks.key.as_str();
-    if ks.modifiers.control && !ks.modifiers.alt {
-        if key.len() == 1 {
-            let b = key.as_bytes()[0].to_ascii_lowercase();
-            if b.is_ascii_lowercase() {
-                return Some(vec![b - b'a' + 1]);
-            }
-            match b {
-                b'[' => return Some(vec![0x1b]),
-                b'\\' => return Some(vec![0x1c]),
-                b']' => return Some(vec![0x1d]),
-                b'^' => return Some(vec![0x1e]),
-                b'_' => return Some(vec![0x1f]),
-                b' ' => return Some(vec![0x00]),
-                _ => {}
-            }
+fn gpui_button_to_vt(btn: MouseButton) -> Option<VtMouseButton> {
+    match btn {
+        MouseButton::Left => Some(VtMouseButton::Left),
+        MouseButton::Right => Some(VtMouseButton::Right),
+        MouseButton::Middle => Some(VtMouseButton::Middle),
+        _ => None,
+    }
+}
+
+fn gpui_mods_to_vt(m: &Modifiers) -> VtMods {
+    let mut out = VtMods::empty();
+    if m.shift {
+        out |= VtMods::SHIFT;
+    }
+    if m.alt {
+        out |= VtMods::ALT;
+    }
+    if m.control {
+        out |= VtMods::CTRL;
+    }
+    if m.platform {
+        out |= VtMods::SUPER;
+    }
+    out
+}
+
+fn gpui_key_to_vt(key: &str) -> Option<(VtKey, Option<char>)> {
+    let k = match key {
+        "a" => (VtKey::A, Some('a')),
+        "b" => (VtKey::B, Some('b')),
+        "c" => (VtKey::C, Some('c')),
+        "d" => (VtKey::D, Some('d')),
+        "e" => (VtKey::E, Some('e')),
+        "f" => (VtKey::F, Some('f')),
+        "g" => (VtKey::G, Some('g')),
+        "h" => (VtKey::H, Some('h')),
+        "i" => (VtKey::I, Some('i')),
+        "j" => (VtKey::J, Some('j')),
+        "k" => (VtKey::K, Some('k')),
+        "l" => (VtKey::L, Some('l')),
+        "m" => (VtKey::M, Some('m')),
+        "n" => (VtKey::N, Some('n')),
+        "o" => (VtKey::O, Some('o')),
+        "p" => (VtKey::P, Some('p')),
+        "q" => (VtKey::Q, Some('q')),
+        "r" => (VtKey::R, Some('r')),
+        "s" => (VtKey::S, Some('s')),
+        "t" => (VtKey::T, Some('t')),
+        "u" => (VtKey::U, Some('u')),
+        "v" => (VtKey::V, Some('v')),
+        "w" => (VtKey::W, Some('w')),
+        "x" => (VtKey::X, Some('x')),
+        "y" => (VtKey::Y, Some('y')),
+        "z" => (VtKey::Z, Some('z')),
+        "0" => (VtKey::Digit0, Some('0')),
+        "1" => (VtKey::Digit1, Some('1')),
+        "2" => (VtKey::Digit2, Some('2')),
+        "3" => (VtKey::Digit3, Some('3')),
+        "4" => (VtKey::Digit4, Some('4')),
+        "5" => (VtKey::Digit5, Some('5')),
+        "6" => (VtKey::Digit6, Some('6')),
+        "7" => (VtKey::Digit7, Some('7')),
+        "8" => (VtKey::Digit8, Some('8')),
+        "9" => (VtKey::Digit9, Some('9')),
+        "-" => (VtKey::Minus, Some('-')),
+        "=" => (VtKey::Equal, Some('=')),
+        "[" => (VtKey::BracketLeft, Some('[')),
+        "]" => (VtKey::BracketRight, Some(']')),
+        "\\" => (VtKey::Backslash, Some('\\')),
+        ";" => (VtKey::Semicolon, Some(';')),
+        "'" => (VtKey::Quote, Some('\'')),
+        "`" => (VtKey::Backquote, Some('`')),
+        "," => (VtKey::Comma, Some(',')),
+        "." => (VtKey::Period, Some('.')),
+        "/" => (VtKey::Slash, Some('/')),
+        "enter" => (VtKey::Enter, None),
+        "backspace" => (VtKey::Backspace, None),
+        "tab" => (VtKey::Tab, None),
+        "escape" => (VtKey::Escape, None),
+        "space" => (VtKey::Space, Some(' ')),
+        "up" => (VtKey::ArrowUp, None),
+        "down" => (VtKey::ArrowDown, None),
+        "left" => (VtKey::ArrowLeft, None),
+        "right" => (VtKey::ArrowRight, None),
+        "home" => (VtKey::Home, None),
+        "end" => (VtKey::End, None),
+        "insert" => (VtKey::Insert, None),
+        "delete" => (VtKey::Delete, None),
+        "pageup" => (VtKey::PageUp, None),
+        "pagedown" => (VtKey::PageDown, None),
+        "f1" => (VtKey::F1, None),
+        "f2" => (VtKey::F2, None),
+        "f3" => (VtKey::F3, None),
+        "f4" => (VtKey::F4, None),
+        "f5" => (VtKey::F5, None),
+        "f6" => (VtKey::F6, None),
+        "f7" => (VtKey::F7, None),
+        "f8" => (VtKey::F8, None),
+        "f9" => (VtKey::F9, None),
+        "f10" => (VtKey::F10, None),
+        "f11" => (VtKey::F11, None),
+        "f12" => (VtKey::F12, None),
+        _ => return None,
+    };
+    Some(k)
+}
+
+/// Encodes a GPUI `Keystroke` through official `libghostty-vt`'s `key::Encoder`, honoring
+/// live terminal modes (Kitty Keyboard Protocol, DECCKM, modifyOtherKeys, OptionAsAlt).
+pub(crate) fn encode_keystroke_ghostty(
+    encoder: &mut VtKeyEncoder,
+    terminal: &Terminal,
+    ks: &gpui::Keystroke,
+) -> Option<Vec<u8>> {
+    encoder.set_options_from_terminal(terminal);
+    encoder.set_macos_option_as_alt(OptionAsAlt::True);
+
+    let key_lower = ks.key.to_ascii_lowercase();
+    let mods = gpui_mods_to_vt(&ks.modifiers);
+
+    if let Some((vt_key, unshifted)) = gpui_key_to_vt(&key_lower)
+        && let Ok(mut ev) = VtKeyEvent::new()
+    {
+        ev.set_action(VtKeyAction::Press)
+            .set_key(vt_key)
+            .set_mods(mods);
+        if let Some(cp) = unshifted {
+            ev.set_unshifted_codepoint(cp);
+        }
+        // Only supply UTF-8 text when it is printable (not C0 control chars / macOS PUA keys).
+        if let Some(ch) = &ks.key_char
+            && !ch.is_empty()
+            && !ks.modifiers.control
+            && ch
+                .chars()
+                .all(|c| !c.is_control() && !(0xF700..=0xF8FF).contains(&(c as u32)))
+        {
+            ev.set_utf8(Some(ch.as_str()));
+        } else {
+            ev.set_utf8::<&str>(None);
+        }
+
+        let mut out = Vec::with_capacity(24);
+        if encoder.encode_to_vec(&ev, &mut out).is_ok() && !out.is_empty() {
+            return Some(out);
         }
     }
 
-    let bytes: &[u8] = match key {
-        "enter" => b"\r",
-        "backspace" => b"\x7f",
-        "tab" => {
-            if ks.modifiers.shift {
-                b"\x1b[Z"
-            } else {
-                b"\t"
-            }
+    // Fallback for non-US layout characters without a direct VtKey mapping.
+    if let Some(ch) = &ks.key_char
+        && !ch.is_empty()
+        && ch.chars().all(|c| !c.is_control())
+    {
+        if ks.modifiers.alt {
+            let mut v = Vec::with_capacity(ch.len() + 1);
+            v.push(0x1b);
+            v.extend_from_slice(ch.as_bytes());
+            return Some(v);
         }
-        "escape" => b"\x1b",
-        "up" => b"\x1b[A",
-        "down" => b"\x1b[B",
-        "right" => b"\x1b[C",
-        "left" => b"\x1b[D",
-        "home" => b"\x1b[H",
-        "end" => b"\x1b[F",
-        "delete" => b"\x1b[3~",
-        "pageup" => b"\x1b[5~",
-        "pagedown" => b"\x1b[6~",
-        "space" => b" ",
-        _ => {
-            if let Some(ch) = &ks.key_char
-                && !ch.is_empty()
-            {
-                if ks.modifiers.alt {
-                    let mut v = Vec::with_capacity(ch.len() + 1);
-                    v.push(0x1b);
-                    v.extend_from_slice(ch.as_bytes());
-                    return Some(v);
-                }
-                return Some(ch.as_bytes().to_vec());
-            }
-            return None;
+        return Some(ch.as_bytes().to_vec());
+    }
+    None
+}
+
+impl EntityInputHandler for GhosttyTerminalView {
+    fn text_for_range(
+        &mut self,
+        range_utf16: Range<usize>,
+        actual_range: &mut Option<Range<usize>>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<String> {
+        let utf16: Vec<u16> = self.ime_preedit.encode_utf16().collect();
+        let s = range_utf16.start.min(utf16.len());
+        let e = range_utf16.end.min(utf16.len()).max(s);
+        *actual_range = Some(s..e);
+        Some(String::from_utf16_lossy(&utf16[s..e]))
+    }
+
+    fn selected_text_range(
+        &mut self,
+        _ignore_disabled_input: bool,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<UTF16Selection> {
+        let len = self.ime_preedit.encode_utf16().count();
+        Some(UTF16Selection {
+            range: len..len,
+            reversed: false,
+        })
+    }
+
+    fn marked_text_range(
+        &self,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Range<usize>> {
+        if self.ime_preedit.is_empty() {
+            None
+        } else {
+            Some(0..self.ime_preedit.encode_utf16().count())
         }
-    };
-    Some(bytes.to_vec())
+    }
+
+    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if !self.ime_preedit.is_empty() {
+            let committed = std::mem::take(&mut self.ime_preedit);
+            self.send_bytes(committed.as_bytes());
+            cx.notify();
+        }
+    }
+
+    fn replace_text_in_range(
+        &mut self,
+        _range_utf16: Option<Range<usize>>,
+        text: &str,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ime_preedit.clear();
+        if !text.is_empty() {
+            self.terminal.scroll_viewport(ScrollViewport::Bottom);
+            self.scrolled_up_lines = 0;
+            self.selection = None;
+            self.send_bytes(text.as_bytes());
+        }
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(
+        &mut self,
+        _range_utf16: Option<Range<usize>>,
+        new_text: &str,
+        _new_selected_range_utf16: Option<Range<usize>>,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.ime_preedit = new_text.to_string();
+        cx.notify();
+    }
+
+    fn bounds_for_range(
+        &mut self,
+        _range_utf16: Range<usize>,
+        bounds: Bounds<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<Bounds<Pixels>> {
+        let cursor = self
+            .render_state
+            .update(&self.terminal)
+            .ok()
+            .and_then(|snap| snap.cursor().ok())
+            .and_then(|c| c.viewport);
+        if let Some(vp) = cursor {
+            let x = bounds.left() + px(PAD_X + vp.x as f32 * self.cell_w);
+            let y = bounds.top() + px(PAD_Y + vp.y as f32 * self.cell_h);
+            Some(Bounds::new(point(x, y), size(px(self.cell_w), px(self.cell_h))))
+        } else {
+            Some(Bounds::new(
+                point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y)),
+                size(px(self.cell_w), px(self.cell_h)),
+            ))
+        }
+    }
+
+    fn character_index_for_point(
+        &mut self,
+        _pos: Point<Pixels>,
+        _window: &mut Window,
+        _cx: &mut Context<Self>,
+    ) -> Option<usize> {
+        Some(self.ime_preedit.encode_utf16().count())
+    }
 }
 
 impl Focusable for GhosttyTerminalView {
@@ -615,11 +1154,13 @@ struct GhosttyCanvasElement {
 struct GhosttyPrepaint {
     bg_quad: PaintQuad,
     cell_bg_quads: Vec<PaintQuad>,
+    decoration_quads: Vec<PaintQuad>,
     text_lines: Vec<(Point<Pixels>, ShapedLine)>,
     images_below_bg: Vec<ResolvedKittyImage>,
     images_below_text: Vec<ResolvedKittyImage>,
     images_above_text: Vec<ResolvedKittyImage>,
     cursor_quad: Option<PaintQuad>,
+    ime_overlay: Option<(PaintQuad, Point<Pixels>, ShapedLine)>,
     cell_w: f32,
     cell_h: f32,
 }
@@ -658,9 +1199,15 @@ impl gpui::Element for GhosttyCanvasElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
-        let (font_size, line_h_mult, font_family, theme) = {
+        let (font_size, line_h_mult, font_family, theme, ime_preedit) = {
             let v = self.view.read(cx);
-            (v.font_size, v.line_height, v.font_family.clone(), v.theme)
+            (
+                v.font_size,
+                v.line_height,
+                v.font_family.clone(),
+                v.theme,
+                v.ime_preedit.clone(),
+            )
         };
 
         let mut base_style = window.text_style();
@@ -680,154 +1227,191 @@ impl gpui::Element for GhosttyCanvasElement {
         let cell_w = f32::from(shaped_m.width).max(font_size * 0.56);
         let cell_h = (font_size * line_h_mult).round().max(12.0);
 
-        let pad_x = 10.0f32;
-        let pad_y = 8.0f32;
-        let inner_w = (f32::from(bounds.size.width) - pad_x * 2.0).max(160.0);
-        let inner_h = (f32::from(bounds.size.height) - pad_y * 2.0).max(80.0);
+        let inner_w = (f32::from(bounds.size.width) - PAD_X * 2.0).max(160.0);
+        let inner_h = (f32::from(bounds.size.height) - PAD_Y * 2.0).max(80.0);
         let fit_cols = ((inner_w / cell_w).floor() as u16).clamp(20, 400);
         let fit_rows = ((inner_h / cell_h).floor() as u16).clamp(6, 200);
 
-        let origin = point(bounds.left() + px(pad_x), bounds.top() + px(pad_y));
+        let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y));
 
-        // Update terminal grid size, drain stream, snapshot Ghostty RenderState + Kitty Graphics.
-        let (rows_data, cursor_info, images_below_bg, images_below_text, images_above_text, term_bg) =
-            self.view.update(cx, |view, _| {
-                view.last_bounds = Some(Bounds::new(origin, size(px(inner_w), px(inner_h))));
-                view.sync_grid_size(fit_cols, fit_rows, cell_w, cell_h);
-                let _ = view.drain_stream();
+        let (
+            rows_data,
+            cursor_info,
+            images_below_bg,
+            images_below_text,
+            images_above_text,
+            term_bg,
+        ) = self.view.update(cx, |view, _| {
+            view.last_bounds = Some(Bounds::new(origin, size(px(inner_w), px(inner_h))));
+            view.sync_grid_size(fit_cols, fit_rows, cell_w, cell_h);
+            let _ = view.drain_stream();
 
-                let mut grid_rows: Vec<Vec<CachedCell>> = Vec::new();
-                let mut plain_grid: Vec<Vec<String>> = Vec::new();
-                let mut below_bg = Vec::new();
-                let mut below_text = Vec::new();
-                let mut above_text = Vec::new();
-                let mut cursor_out = None;
-                let mut default_bg = theme.canvas_bg;
-                let mut default_fg = theme.fg;
-                let norm_sel = view.normalized_selection();
+            let mut grid_rows: Vec<Vec<CachedCell>> = Vec::new();
+            let mut plain_grid: Vec<Vec<String>> = Vec::new();
+            let mut below_bg = Vec::new();
+            let mut below_text = Vec::new();
+            let mut above_text = Vec::new();
+            let mut cursor_out = None;
+            let mut default_bg_rgb = hsla_to_rgb(theme.canvas_bg);
+            let mut default_fg_rgb = hsla_to_rgb(theme.fg);
+            let mut palette_snapshot: Option<[RgbColor; 256]> = None;
+            let norm_sel = view.normalized_selection();
 
-                if let Ok(snapshot) = view.render_state.update(&view.terminal) {
-                    if let Ok(colors) = snapshot.colors() {
-                        default_fg = rgb_to_hsla(colors.foreground);
-                        default_bg = rgb_to_hsla(colors.background);
+            if let Ok(snapshot) = view.render_state.update(&view.terminal) {
+                if let Ok(colors) = snapshot.colors() {
+                    default_fg_rgb = colors.foreground;
+                    default_bg_rgb = colors.background;
+                    palette_snapshot = Some(colors.palette);
+                }
+                cursor_out = snapshot.cursor().ok();
+
+                // Extract Kitty Graphics placements and populate BGRA texture cache.
+                let mut placements: Vec<ImagePlacement> = Vec::new();
+                if let Ok(mut img_it) = view.image_iter.update(&snapshot) {
+                    while let Some(Ok(p)) = img_it.next() {
+                        placements.push(p);
                     }
-                    cursor_out = snapshot.cursor().ok();
-
-                    // Extract Kitty Graphics placements and populate BGRA texture cache.
-                    let mut placements: Vec<ImagePlacement> = Vec::new();
-                    if let Ok(mut img_it) = view.image_iter.update(&snapshot) {
-                        while let Some(Ok(p)) = img_it.next() {
-                            placements.push(p);
+                }
+                placements.sort_by_key(|p| (p.layer, p.z));
+                if !placements.is_empty()
+                    && let Ok(gfx) = view.terminal.kitty_graphics()
+                {
+                    for p in placements {
+                        let key = (p.image_id, p.image_generation);
+                        if !view.image_cache.contains_key(&key)
+                            && let Some(img) = gfx.image(p.image_id)
+                            && let (Ok(w), Ok(h), Ok(fmt), Ok(data)) =
+                                (img.width(), img.height(), img.format(), img.data())
+                            && let Some(render_img) =
+                                kitty_pixels_to_render_image(w, h, fmt, data)
+                        {
+                            view.image_cache.insert(key, (render_img, w, h));
                         }
-                    }
-                    placements.sort_by_key(|p| (p.layer, p.z));
-                    if !placements.is_empty()
-                        && let Ok(gfx) = view.terminal.kitty_graphics()
-                    {
-                        for p in placements {
-                            let key = (p.image_id, p.image_generation);
-                            if !view.image_cache.contains_key(&key)
-                                && let Some(img) = gfx.image(p.image_id)
-                                && let (Ok(w), Ok(h), Ok(fmt), Ok(data)) =
-                                    (img.width(), img.height(), img.format(), img.data())
-                                && let Some(render_img) =
-                                    kitty_pixels_to_render_image(w, h, fmt, data)
-                            {
-                                view.image_cache.insert(key, (render_img, w, h));
+                        if let Some((render_img, w, h)) = view.image_cache.get(&key) {
+                            let resolved = ResolvedKittyImage {
+                                placement: p,
+                                image: render_img.clone(),
+                                img_w: *w,
+                                img_h: *h,
+                            };
+                            match p.layer {
+                                ImageLayer::BelowBackground => below_bg.push(resolved),
+                                ImageLayer::BelowText => below_text.push(resolved),
+                                ImageLayer::AboveText => above_text.push(resolved),
                             }
-                            if let Some((render_img, w, h)) = view.image_cache.get(&key) {
-                                let resolved = ResolvedKittyImage {
-                                    placement: p,
-                                    image: render_img.clone(),
-                                    img_w: *w,
-                                    img_h: *h,
-                                };
-                                match p.layer {
-                                    ImageLayer::BelowBackground => below_bg.push(resolved),
-                                    ImageLayer::BelowText => below_text.push(resolved),
-                                    ImageLayer::AboveText => above_text.push(resolved),
-                                }
-                            }
-                        }
-                    }
-
-                    // Extract visible rows and cells via Ghostty's zero-copy iterators.
-                    if let Ok(mut row_it) = view.row_iter.update(&snapshot) {
-                        let mut row_idx = 0usize;
-                        while let Some(row) = row_it.next() {
-                            let vy = row.viewport_y().unwrap_or(row_idx as i32);
-                            if vy < 0 {
-                                continue;
-                            }
-                            let mut cells = Vec::with_capacity(view.cols as usize);
-                            let mut plain = Vec::with_capacity(view.cols as usize);
-                            if let Ok(mut cell_it) = view.cell_iter.update(row) {
-                                let mut col_idx = 0usize;
-                                while let Some(cell) = cell_it.next() {
-                                    let wide = cell
-                                        .raw_cell()
-                                        .and_then(|c| c.wide())
-                                        .unwrap_or(CellWide::Narrow);
-                                    let mut text = String::new();
-                                    let _ = cell.graphemes_utf8(&mut text);
-                                    plain.push(text.clone());
-
-                                    let style = cell.style().unwrap_or_default();
-                                    let mut fg = cell
-                                        .fg_color()
-                                        .ok()
-                                        .flatten()
-                                        .map(rgb_to_hsla)
-                                        .unwrap_or(default_fg);
-                                    let mut bg = cell.bg_color().ok().flatten().map(rgb_to_hsla);
-
-                                    if style.inverse {
-                                        let orig_fg = fg;
-                                        fg = bg.unwrap_or(default_bg);
-                                        bg = Some(orig_fg);
-                                    }
-                                    if selection_contains(norm_sel, col_idx, row_idx) {
-                                        bg = Some(with_alpha(theme.primary, 0.38));
-                                    }
-                                    if style.faint {
-                                        fg = with_alpha(fg, 0.58);
-                                    }
-                                    if style.invisible {
-                                        fg = with_alpha(fg, 0.0);
-                                    }
-
-                                    cells.push(CachedCell {
-                                        text,
-                                        wide,
-                                        fg,
-                                        bg,
-                                        bold: style.bold,
-                                        italic: style.italic,
-                                        underline: !matches!(style.underline, Underline::None),
-                                        strikethrough: style.strikethrough,
-                                    });
-                                    col_idx += 1;
-                                }
-                            }
-                            grid_rows.push(cells);
-                            plain_grid.push(plain);
-                            row_idx += 1;
                         }
                     }
                 }
-                view.last_grid_text = plain_grid;
-                (
-                    grid_rows,
-                    cursor_out,
-                    below_bg,
-                    below_text,
-                    above_text,
-                    default_bg,
-                )
-            });
 
-        // Coalesce per-row background quads & shape per-row text runs.
+                // Extract visible rows and cells via Ghostty's zero-copy iterators.
+                if let Ok(mut row_it) = view.row_iter.update(&snapshot) {
+                    let mut row_idx = 0usize;
+                    while let Some(row) = row_it.next() {
+                        let vy = row.viewport_y().unwrap_or(row_idx as i32);
+                        if vy < 0 {
+                            continue;
+                        }
+                        let mut cells = Vec::with_capacity(view.cols as usize);
+                        let mut plain = Vec::with_capacity(view.cols as usize);
+                        if let Ok(mut cell_it) = view.cell_iter.update(row) {
+                            let mut col_idx = 0usize;
+                            while let Some(cell) = cell_it.next() {
+                                let wide = cell
+                                    .raw_cell()
+                                    .and_then(|c| c.wide())
+                                    .unwrap_or(CellWide::Narrow);
+                                let mut text = String::new();
+                                let _ = cell.graphemes_utf8(&mut text);
+                                plain.push(text.clone());
+
+                                let style = cell.style().unwrap_or_default();
+                                let mut fg_rgb = cell
+                                    .fg_color()
+                                    .ok()
+                                    .flatten()
+                                    .unwrap_or(default_fg_rgb);
+                                let mut bg_rgb = cell.bg_color().ok().flatten();
+
+                                if style.inverse {
+                                    let orig_fg = fg_rgb;
+                                    fg_rgb = bg_rgb.unwrap_or(default_bg_rgb);
+                                    bg_rgb = Some(orig_fg);
+                                }
+
+                                let effective_bg_rgb = bg_rgb.unwrap_or(default_bg_rgb);
+                                if !text.is_empty()
+                                    && text != " "
+                                    && !style.invisible
+                                    && !preserves_graphics_color(&text)
+                                {
+                                    fg_rgb = enforce_contrast(
+                                        fg_rgb,
+                                        effective_bg_rgb,
+                                        MIN_CONTRAST_RATIO,
+                                    );
+                                }
+
+                                let mut fg = rgb_to_hsla(fg_rgb);
+                                let mut bg = bg_rgb.map(rgb_to_hsla);
+
+                                if selection_contains(norm_sel, col_idx, row_idx) {
+                                    bg = Some(with_alpha(theme.primary, 0.38));
+                                }
+                                if style.faint {
+                                    fg = with_alpha(fg, 0.62);
+                                }
+                                if style.invisible {
+                                    fg = with_alpha(fg, 0.0);
+                                }
+
+                                let ul_color_rgb = match style.underline_color {
+                                    StyleColor::Rgb(c) => Some(c),
+                                    StyleColor::Palette(idx) => {
+                                        palette_snapshot.map(|p| p[idx.0 as usize])
+                                    }
+                                    StyleColor::None => None,
+                                };
+                                let underline_color = ul_color_rgb.map(|c| {
+                                    rgb_to_hsla(enforce_contrast(
+                                        c,
+                                        effective_bg_rgb,
+                                        MIN_CONTRAST_RATIO,
+                                    ))
+                                });
+
+                                cells.push(CachedCell {
+                                    text,
+                                    wide,
+                                    fg,
+                                    bg,
+                                    bold: style.bold,
+                                    italic: style.italic,
+                                    underline: style.underline,
+                                    underline_color,
+                                    strikethrough: style.strikethrough,
+                                });
+                                col_idx += 1;
+                            }
+                        }
+                        grid_rows.push(cells);
+                        plain_grid.push(plain);
+                        row_idx += 1;
+                    }
+                }
+            }
+            view.last_grid_text = plain_grid;
+            (
+                grid_rows,
+                cursor_out,
+                below_bg,
+                below_text,
+                above_text,
+                rgb_to_hsla(default_bg_rgb),
+            )
+        });
+
         let mut cell_bg_quads = Vec::new();
+        let mut decoration_quads = Vec::new();
         let mut text_lines = Vec::new();
 
         for (r_idx, row) in rows_data.iter().enumerate() {
@@ -853,9 +1437,68 @@ impl gpui::Element for GhosttyCanvasElement {
                 c += 1;
             }
 
-            // 2. Shape text in contiguous non-spacer runs anchored to exact grid column X!
-            // Anchoring each non-empty segment to `col * cell_w` guarantees pixel-accurate alignment
-            // for box-drawing characters, CJK wide glyphs, and Nerd Font icons without cumulative drift.
+            // 2. Render Double / Dotted / Dashed custom underline geometry quads (SGR 4:2, 4:4, 4:5).
+            let mut ucol = 0usize;
+            while ucol < row.len() {
+                let ul = row[ucol].underline;
+                if matches!(ul, Underline::Double | Underline::Dotted | Underline::Dashed) {
+                    let ul_col = row[ucol].underline_color.unwrap_or(row[ucol].fg);
+                    let start = ucol;
+                    while ucol + 1 < row.len()
+                        && row[ucol + 1].underline == ul
+                        && row[ucol + 1].underline_color.unwrap_or(row[ucol + 1].fg) == ul_col
+                    {
+                        ucol += 1;
+                    }
+                    let x0 = f32::from(origin.x) + start as f32 * cell_w;
+                    let w_px = (ucol - start + 1) as f32 * cell_w;
+                    let base_y = f32::from(row_y) + cell_h - 2.5;
+                    match ul {
+                        Underline::Double => {
+                            decoration_quads.push(fill(
+                                Bounds::new(point(px(x0), px(base_y - 2.0)), size(px(w_px), px(1.0))),
+                                ul_col,
+                            ));
+                            decoration_quads.push(fill(
+                                Bounds::new(point(px(x0), px(base_y)), size(px(w_px), px(1.0))),
+                                ul_col,
+                            ));
+                        }
+                        Underline::Dotted => {
+                            let mut dx = 0.0f32;
+                            while dx < w_px {
+                                let dw = 1.6f32.min(w_px - dx);
+                                decoration_quads.push(fill(
+                                    Bounds::new(
+                                        point(px(x0 + dx), px(base_y)),
+                                        size(px(dw), px(1.4)),
+                                    ),
+                                    ul_col,
+                                ));
+                                dx += 3.4;
+                            }
+                        }
+                        Underline::Dashed => {
+                            let mut dx = 0.0f32;
+                            while dx < w_px {
+                                let dw = 4.5f32.min(w_px - dx);
+                                decoration_quads.push(fill(
+                                    Bounds::new(
+                                        point(px(x0 + dx), px(base_y)),
+                                        size(px(dw), px(1.4)),
+                                    ),
+                                    ul_col,
+                                ));
+                                dx += 7.5;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                ucol += 1;
+            }
+
+            // 3. Shape text in contiguous non-spacer runs anchored to exact grid column X.
             let mut col = 0usize;
             while col < row.len() {
                 let cell = &row[col];
@@ -867,8 +1510,6 @@ impl gpui::Element for GhosttyCanvasElement {
                     continue;
                 }
 
-                // Group contiguous ASCII narrow cells with identical style for maximum throughput,
-                // while isolating wide/non-ASCII glyphs onto their exact grid x coordinate.
                 let start_col = col;
                 let mut seg_text = String::new();
                 let mut runs = Vec::new();
@@ -880,7 +1521,6 @@ impl gpui::Element for GhosttyCanvasElement {
                             break;
                         }
                         if cur.text.is_empty() {
-                            // Break on empty gap if followed by spaces; single space stays in run.
                             if col + 1 < row.len() && row[col + 1].text.is_empty() {
                                 break;
                             }
@@ -917,14 +1557,43 @@ impl gpui::Element for GhosttyCanvasElement {
             }
         }
 
-        // Hardware cursor quad.
+        // Hardware cursor quad + IME composition overlay at cursor position.
+        let mut ime_overlay = None;
         let cursor_quad = cursor_info.and_then(|cur| {
-            if !cur.visible {
-                return None;
-            }
             let vp = cur.viewport?;
             let cx_px = origin.x + px(vp.x as f32 * cell_w);
             let cy_px = origin.y + px(vp.y as f32 * cell_h);
+
+            if !ime_preedit.is_empty() {
+                let run = TextRun {
+                    len: ime_preedit.len(),
+                    font: base_font.clone(),
+                    color: theme.fg,
+                    background_color: None,
+                    underline: Some(UnderlineStyle {
+                        thickness: px(1.5),
+                        color: Some(theme.primary),
+                        wavy: false,
+                    }),
+                    strikethrough: None,
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(ime_preedit.clone()),
+                    px(font_size),
+                    &[run],
+                    None,
+                );
+                let pill_w = shaped.width + px(8.0);
+                let pill_quad = fill(
+                    Bounds::new(point(cx_px - px(2.0), cy_px), size(pill_w, px(cell_h))),
+                    theme.popover,
+                );
+                ime_overlay = Some((pill_quad, point(cx_px + px(2.0), cy_px), shaped));
+            }
+
+            if !cur.visible {
+                return None;
+            }
             let cursor_color = with_alpha(theme.primary, 0.85);
             let b = match cur.visual_style {
                 CursorVisualStyle::Bar => Bounds::new(point(cx_px, cy_px), size(px(2.0), px(cell_h))),
@@ -950,17 +1619,18 @@ impl gpui::Element for GhosttyCanvasElement {
             Some(quad)
         });
 
-        // Terminal canvas backdrop (opaque or slightly translucent matching Karas glass mode).
         let bg_quad = fill(bounds, term_bg);
 
         GhosttyPrepaint {
             bg_quad,
             cell_bg_quads,
+            decoration_quads,
             text_lines,
             images_below_bg,
             images_below_text,
             images_above_text,
             cursor_quad,
+            ime_overlay,
             cell_w,
             cell_h,
         }
@@ -976,7 +1646,11 @@ impl gpui::Element for GhosttyCanvasElement {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let origin = point(bounds.left() + px(10.0), bounds.top() + px(8.0));
+        // Register native IME handler while terminal is focused so CJK/Pinyin/Kana commits cleanly.
+        let fh = self.view.read(cx).focus_handle.clone();
+        window.handle_input(&fh, ElementInputHandler::new(bounds, self.view.clone()), cx);
+
+        let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y));
 
         window.paint_quad(prepaint.bg_quad.clone());
 
@@ -1007,6 +1681,10 @@ impl gpui::Element for GhosttyCanvasElement {
             let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
         }
 
+        for dq in &prepaint.decoration_quads {
+            window.paint_quad(dq.clone());
+        }
+
         paint_kitty_images(
             &prepaint.images_above_text,
             origin,
@@ -1019,6 +1697,11 @@ impl gpui::Element for GhosttyCanvasElement {
         if let Some(cur) = &prepaint.cursor_quad {
             window.paint_quad(cur.clone());
         }
+
+        if let Some((bg_q, pos, line)) = &prepaint.ime_overlay {
+            window.paint_quad(bg_q.clone());
+            let _ = line.paint(*pos, lh, gpui::TextAlign::Left, None, window, cx);
+        }
     }
 }
 
@@ -1030,16 +1713,27 @@ fn make_cell_run(len: usize, cell: &CachedCell, base_font: &Font) -> TextRun {
     if cell.italic {
         font.style = FontStyle::Italic;
     }
+    let ul_color = cell.underline_color.unwrap_or(cell.fg);
+    let underline = match cell.underline {
+        Underline::Single => Some(UnderlineStyle {
+            thickness: px(1.0),
+            color: Some(ul_color),
+            wavy: false,
+        }),
+        Underline::Curly => Some(UnderlineStyle {
+            thickness: px(1.4),
+            color: Some(ul_color),
+            wavy: true,
+        }),
+        // Double, Dotted, Dashed are painted via crisp custom geometry quads in prepaint/paint.
+        _ => None,
+    };
     TextRun {
         len,
         font,
         color: cell.fg,
         background_color: None,
-        underline: cell.underline.then_some(UnderlineStyle {
-            thickness: px(1.0),
-            color: Some(cell.fg),
-            wavy: false,
-        }),
+        underline,
         strikethrough: cell.strikethrough.then_some(StrikethroughStyle {
             thickness: px(1.0),
             color: Some(cell.fg),
@@ -1091,7 +1785,6 @@ fn paint_kitty_images(
             Bounds::new(point(px(dest_x), px(dest_y)), size(px(dest_w), px(dest_h)))
                 .intersect(&clip_bounds);
 
-        // Compute `image_bounds` to support Kitty Graphics Protocol source-rectangle sub-cropping!
         let src_w = if p.source_width > 0 {
             p.source_width as f32
         } else {
@@ -1124,6 +1817,14 @@ fn paint_kitty_images(
 impl Render for GhosttyTerminalView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.entity().clone();
+        let th = self.theme;
+        let show_scroll_pill = self.scrolled_up_lines > 0;
+        let show_exit_pill = self.session_exited;
+        let exit_msg = self
+            .status_line
+            .clone()
+            .unwrap_or_else(|| "Session ended".to_string());
+
         div()
             .id("ghostty-terminal-root")
             .track_focus(&self.focus_handle)
@@ -1133,15 +1834,84 @@ impl Render for GhosttyTerminalView {
             .overflow_hidden()
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_mouse_down))
+            .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_up(MouseButton::Right, cx.listener(Self::on_mouse_up))
+            .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_scroll(cx.listener(Self::on_scroll_wheel))
             .child(GhosttyCanvasElement { view })
+            .when(show_scroll_pill, |d| {
+                d.child(
+                    div()
+                        .id("term-jump-bottom")
+                        .absolute()
+                        .bottom(px(14.0))
+                        .right(px(16.0))
+                        .px(px(11.0))
+                        .py(px(5.0))
+                        .rounded(px(99.0))
+                        .bg(th.popover)
+                        .border_1()
+                        .border_color(th.border)
+                        .shadow_md()
+                        .cursor(CursorStyle::PointingHand)
+                        .text_size(px(11.5))
+                        .text_color(th.fg)
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(cx.listener(|this, _, _, cx| this.scroll_to_bottom(cx)))
+                        .child("↓ Jump to bottom"),
+                )
+            })
+            .when(show_exit_pill, |d| {
+                d.child(
+                    div()
+                        .id("term-exit-banner")
+                        .absolute()
+                        .bottom(px(14.0))
+                        .left(px(16.0))
+                        .px(px(12.0))
+                        .py(px(6.0))
+                        .rounded(px(9.0))
+                        .bg(th.popover)
+                        .border_1()
+                        .border_color(with_alpha(th.warning, 0.5))
+                        .shadow_md()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.0))
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(th.warning)
+                                .child(exit_msg),
+                        )
+                        .child(
+                            div()
+                                .id("term-reconnect-btn")
+                                .px(px(8.0))
+                                .py(px(2.5))
+                                .rounded(px(6.0))
+                                .bg(th.primary)
+                                .cursor(CursorStyle::PointingHand)
+                                .text_size(px(11.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(th.primary_fg)
+                                .on_click(cx.listener(|this, _, _, cx| this.reconnect(cx)))
+                                .child("Reconnect"),
+                        ),
+                )
+            })
     }
 }
 
-fn selection_contains(sel: Option<((usize, usize), (usize, usize))>, col: usize, row: usize) -> bool {
+fn selection_contains(
+    sel: Option<((usize, usize), (usize, usize))>,
+    col: usize,
+    row: usize,
+) -> bool {
     let Some(((sc, sr), (ec, er))) = sel else {
         return false;
     };
@@ -1156,5 +1926,181 @@ fn selection_contains(sel: Option<((usize, usize), (usize, usize))>, col: usize,
         col <= ec
     } else {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::{Keystroke, Modifiers, WindowAppearance};
+    use karas_core::config::{KarasConfig, THEME_PRESETS};
+
+    #[test]
+    fn wcag_contrast_guards_light_and_dark_traps() {
+        let paper_bg = RgbColor {
+            r: 0xf7,
+            g: 0xf7,
+            b: 0xf8,
+        };
+        let near_white = RgbColor {
+            r: 0xf2,
+            g: 0xf2,
+            b: 0xf5,
+        };
+        assert!(wcag_contrast(near_white, paper_bg) < 1.2);
+        let fixed_light = enforce_contrast(near_white, paper_bg, MIN_CONTRAST_RATIO);
+        assert!(
+            wcag_contrast(fixed_light, paper_bg) >= MIN_CONTRAST_RATIO,
+            "fixed light contrast = {}",
+            wcag_contrast(fixed_light, paper_bg)
+        );
+
+        let herdr_bg = RgbColor {
+            r: 0x14,
+            g: 0x14,
+            b: 0x16,
+        };
+        let near_black = RgbColor {
+            r: 0x16,
+            g: 0x16,
+            b: 0x1a,
+        };
+        assert!(wcag_contrast(near_black, herdr_bg) < 1.1);
+        let fixed_dark = enforce_contrast(near_black, herdr_bg, MIN_CONTRAST_RATIO);
+        assert!(
+            wcag_contrast(fixed_dark, herdr_bg) >= MIN_CONTRAST_RATIO,
+            "fixed dark contrast = {}",
+            wcag_contrast(fixed_dark, herdr_bg)
+        );
+    }
+
+    #[test]
+    fn box_drawing_and_powerline_preserve_original_colors() {
+        assert!(preserves_graphics_color("┌"));
+        assert!(preserves_graphics_color("─"));
+        assert!(preserves_graphics_color("│"));
+        assert!(preserves_graphics_color("\u{e0b0}"));
+        assert!(!preserves_graphics_color("A"));
+        assert!(!preserves_graphics_color("中"));
+    }
+
+    #[test]
+    fn all_seven_themes_produce_legible_ansi16_palettes() {
+        for preset in THEME_PRESETS {
+            let mut cfg = KarasConfig::default();
+            cfg.theme = preset.id.to_string();
+            cfg.appearance = if preset.light { "light" } else { "dark" }.to_string();
+            let th = KarasTheme::resolve(&cfg, WindowAppearance::Dark);
+            let bg = hsla_to_rgb(th.canvas_bg);
+            let pal = th.terminal_ansi16();
+            // Non-black/non-bright-black entries (1..=7, 9..=15) should have clear contrast.
+            for idx in [1usize, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15] {
+                let c = hex_u32_to_rgb(pal[idx]);
+                let ratio = wcag_contrast(c, bg);
+                assert!(
+                    ratio >= 3.2,
+                    "theme {} ANSI-{} (#{:06x}) has low contrast {:.2} on bg {:?}",
+                    preset.id,
+                    idx,
+                    pal[idx],
+                    ratio,
+                    bg
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn ghostty_key_encoder_respects_decckm_and_kitty_keyboard_protocol() {
+        let mut term = Terminal::new(TerminalOptions {
+            cols: 80,
+            rows: 24,
+            max_scrollback: 1000,
+        })
+        .unwrap();
+        let mut enc = VtKeyEncoder::new().unwrap();
+
+        let up_ks = Keystroke {
+            modifiers: Modifiers::default(),
+            key: "up".to_string(),
+            key_char: None,
+        };
+        assert_eq!(
+            encode_keystroke_ghostty(&mut enc, &term, &up_ks).as_deref(),
+            Some(b"\x1b[A".as_slice())
+        );
+
+        // Enable DECCKM (application cursor keys): Up arrow must switch to \x1bOA.
+        term.vt_write(b"\x1b[?1h");
+        assert_eq!(
+            encode_keystroke_ghostty(&mut enc, &term, &up_ks).as_deref(),
+            Some(b"\x1bOA".as_slice())
+        );
+
+        // Ctrl+C encodes to 0x03 in legacy mode.
+        let ctrl_c = Keystroke {
+            modifiers: Modifiers {
+                control: true,
+                ..Default::default()
+            },
+            key: "c".to_string(),
+            key_char: None,
+        };
+        assert_eq!(
+            encode_keystroke_ghostty(&mut enc, &term, &ctrl_c).as_deref(),
+            Some(b"\x03".as_slice())
+        );
+
+        // Push Kitty keyboard protocol disambiguate mode (CSI > 1 u): Ctrl+A -> CSI 97;5u.
+        term.vt_write(b"\x1b[>1u");
+        let ctrl_a = Keystroke {
+            modifiers: Modifiers {
+                control: true,
+                ..Default::default()
+            },
+            key: "a".to_string(),
+            key_char: None,
+        };
+        assert_eq!(
+            encode_keystroke_ghostty(&mut enc, &term, &ctrl_a).as_deref(),
+            Some(b"\x1b[97;5u".as_slice())
+        );
+    }
+
+    #[test]
+    fn ghostty_mouse_encoder_emits_sgr_press_and_release() {
+        let mut term = Terminal::new(TerminalOptions {
+            cols: 80,
+            rows: 24,
+            max_scrollback: 1000,
+        })
+        .unwrap();
+        assert!(!term.is_mouse_tracking().unwrap());
+        // Enable button-event (1002) + SGR extended coordinates (1006).
+        term.vt_write(b"\x1b[?1002h\x1b[?1006h");
+        assert!(term.is_mouse_tracking().unwrap());
+
+        let mut enc = VtMouseEncoder::new().unwrap();
+        enc.set_options_from_terminal(&term);
+        enc.set_size(VtMouseEncoderSize {
+            screen_width: 800,
+            screen_height: 480,
+            cell_width: 10,
+            cell_height: 20,
+            padding_top: 0,
+            padding_bottom: 0,
+            padding_right: 0,
+            padding_left: 0,
+        });
+
+        let mut ev = VtMouseEvent::new().unwrap();
+        ev.set_action(VtMouseAction::Press)
+            .set_button(Some(VtMouseButton::Left))
+            .set_mods(VtMods::empty())
+            .set_position(VtMousePos { x: 25.0, y: 45.0 });
+        let mut out = Vec::new();
+        enc.encode_to_vec(&ev, &mut out).unwrap();
+        // Column 3 (25/10 + 1), Row 3 (45/20 + 1), button 0 -> \x1b[<0;3;3M
+        assert_eq!(out, b"\x1b[<0;3;3M");
     }
 }
