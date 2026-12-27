@@ -24,6 +24,7 @@ use karas_core::models::{
     model_switch_command, refresh_agent_models,
 };
 use karas_core::openui::build_openui_submit_payload;
+use karas_core::prompt::{PendingPrompt, parse_screen_prompt};
 use karas_core::transcript::{
     AgentSettings, ChatItem, ChatItemKind, TodoItem, ToolCall, TranscriptSnapshot,
     find_transcript_for_pane, parse_transcript_file,
@@ -58,6 +59,7 @@ pub struct LaunchOptions {
     pub settings_audit_dir: Option<PathBuf>,
     pub rich_media_suite_dir: Option<PathBuf>,
     pub long_chat_suite_dir: Option<PathBuf>,
+    pub prompt_suite_dir: Option<PathBuf>,
     pub demo_rich: bool,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +95,7 @@ pub struct KarasApp {
     chat_scroll_handle: gpui::ScrollHandle,
     chat_pinned_bottom: bool,
     chat_visible_limit: usize,
+    pending_prompt: Option<PendingPrompt>,
     model_cache: HashMap<String, AgentLaunch>,
     refreshed_agents: HashSet<String>,
     sidebar_open: bool,
@@ -272,6 +275,7 @@ impl KarasApp {
             chat_scroll_handle: gpui::ScrollHandle::new(),
             chat_pinned_bottom: true,
             chat_visible_limit: 80,
+            pending_prompt: None,
             model_cache: HashMap::new(),
             refreshed_agents: HashSet::new(),
             sidebar_open: true,
@@ -335,25 +339,41 @@ impl KarasApp {
         app._bg_tasks.push(watch_task);
 
         // Background Task 2: Live herdr-core & transcript poller (900ms).
-        if opts.screenshot_suite_dir.is_none() && opts.settings_audit_dir.is_none() {
+        if opts.screenshot_suite_dir.is_none()
+            && opts.settings_audit_dir.is_none()
+            && opts.prompt_suite_dir.is_none()
+        {
             let poll_task = cx.spawn(async move |this, cx| {
                 loop {
                     cx.background_executor()
                         .timer(Duration::from_millis(900))
                         .await;
-                    let client_opt = this
-                        .read_with(cx, |app, _| app.herdr.clone())
-                        .unwrap_or(None);
+                    let (client_opt, active_id) = this
+                        .read_with(cx, |app, _| (app.herdr.clone(), app.active_pane_id.clone()))
+                        .unwrap_or((None, None));
                     let fetched = cx
                         .background_executor()
                         .spawn(async move {
                             let client = client_opt.or_else(HerdrClient::connect_default);
                             let snap = client.as_ref().and_then(|c| c.fetch_snapshot().ok());
-                            (client, snap)
+                            let prompt = if let (Some(c), Some(s), Some(aid)) =
+                                (&client, &snap, &active_id)
+                                && let Some(pane) = s.panes.iter().find(|p| &p.id == aid)
+                                && (!pane.blocked_kind.is_empty()
+                                    || pane.status == "blocked"
+                                    || pane.status == "waiting")
+                            {
+                                c.read_screen(&pane.address, 0)
+                                    .ok()
+                                    .and_then(|txt| parse_screen_prompt(&txt, &pane.blocked_kind))
+                            } else {
+                                None
+                            };
+                            (client, snap, prompt)
                         })
                         .await;
                     let res = this.update(cx, |app, cx| {
-                        let (client, snap) = fetched;
+                        let (client, snap, prompt) = fetched;
                         if app.herdr.is_none() && client.is_some() {
                             app.herdr = client.clone();
                             app.terminal_view.update(cx, |tv, _| tv.set_herdr(client));
@@ -364,6 +384,7 @@ impl KarasApp {
                             app.snapshot.online = false;
                         }
                         if !app.demo_rich {
+                            app.pending_prompt = prompt;
                             app.reload_active_transcript();
                         }
                         cx.notify();
@@ -835,6 +856,30 @@ flowchart LR
         self.transcript.total_items = total;
         self.chat_visible_limit = 80;
         self.scroll_chat_to_bottom();
+    }
+
+    fn dispatch_prompt_keys(&mut self, batches: Vec<Vec<String>>, clear_after: bool, cx: &mut Context<Self>) {
+        let Some(pane) = self.active_pane().cloned() else {
+            return;
+        };
+        if clear_after {
+            self.pending_prompt = None;
+        }
+        if let Some(client) = self.herdr.clone() {
+            let addr = pane.address.clone();
+            cx.background_executor()
+                .spawn(async move {
+                    for (idx, batch) in batches.iter().enumerate() {
+                        let refs: Vec<&str> = batch.iter().map(String::as_str).collect();
+                        let _ = client.send_keys(&addr, &refs);
+                        if idx + 1 < batches.len() {
+                            std::thread::sleep(Duration::from_millis(45));
+                        }
+                    }
+                })
+                .detach();
+        }
+        cx.notify();
     }
 
     fn seed_rich_demo_state(&mut self) {
@@ -2023,6 +2068,37 @@ impl Render for KarasApp {
                             cx.notify();
                         }
                     }),
+                    on_answer_prompt: {
+                        let (e, acx) = (e.clone(), acx.clone());
+                        Arc::new(move |opt_idx| {
+                            defer_app(&acx, &e, move |a, cx| {
+                                if let Some(prompt) = a.pending_prompt.clone() {
+                                    let batches = prompt.answer_key_batches(opt_idx);
+                                    let keep_open = prompt.is_multi_select();
+                                    if keep_open
+                                        && let Some(p) = &mut a.pending_prompt
+                                        && let Some(opt) = p.options.get_mut(opt_idx)
+                                        && let Some(chk) = &mut opt.checked
+                                    {
+                                        *chk = !*chk;
+                                    }
+                                    a.dispatch_prompt_keys(batches, !keep_open, cx);
+                                }
+                            });
+                        })
+                    },
+                    on_submit_prompt: cb_app(|a, cx| {
+                        if let Some(prompt) = a.pending_prompt.clone() {
+                            let batches = prompt.submit_key_batches();
+                            a.dispatch_prompt_keys(batches, true, cx);
+                        }
+                    }),
+                    on_cancel_prompt: cb_app(|a, cx| {
+                        if let Some(prompt) = a.pending_prompt.clone() {
+                            let batches = prompt.cancel_key_batches();
+                            a.dispatch_prompt_keys(batches, true, cx);
+                        }
+                    }),
                 };
 
                 render_chat_body(ChatBodyProps {
@@ -2037,6 +2113,7 @@ impl Render for KarasApp {
                     chat_scroll_handle: self.chat_scroll_handle.clone(),
                     chat_pinned_bottom: self.chat_pinned_bottom,
                     visible_limit: self.chat_visible_limit,
+                    pending_prompt: self.pending_prompt.as_ref(),
                     expanded_groups: &self.expanded_groups,
                     openui_form_state: &self.openui_form_state,
                     submitted_openui: &self.submitted_openui,

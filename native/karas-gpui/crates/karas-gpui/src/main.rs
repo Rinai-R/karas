@@ -54,6 +54,11 @@ fn parse_launch_options() -> LaunchOptions {
                     opts.long_chat_suite_dir = Some(PathBuf::from(dir));
                 }
             }
+            "--prompt-suite" => {
+                if let Some(dir) = args.next() {
+                    opts.prompt_suite_dir = Some(PathBuf::from(dir));
+                }
+            }
             "--demo-rich" => {
                 opts.demo_rich = true;
             }
