@@ -33,7 +33,7 @@ use karas_core::transcript::{
     TranscriptStore,
 };
 use karas_core::workspace::{
-    BOT_COLORS, BOT_PRESETS, BotPartition, KarasBot, KarasProfileSession, KarasWorkspaceFile,
+    BOT_COLORS, BOT_MASCOTS, BotPartition, KarasBot, KarasProfileSession, KarasWorkspaceFile,
     arrange_workspaces, encode_avatar_file, load_workspace, partition_bot_panes, update_workspace,
     workspace_path,
 };
@@ -2112,19 +2112,17 @@ flowchart LR
                 id: "bot-demo-1".to_string(),
                 name: "Karas Architect".to_string(),
                 base_prompt: "Native Rust GPUI + libghostty-vt systems architect.".to_string(),
-                mascot: "🪶".to_string(),
-                avatar: String::new(),
-                color: "#7aa2f7".to_string(),
-                image: "🪶".to_string(),
+                mascot: "E1".to_string(),
+                color: BOT_COLORS[0].to_string(),
+                ..Default::default()
             });
             self.workspace.bots.push(KarasBot {
                 id: "bot-demo-2".to_string(),
                 name: "QA Reviewer".to_string(),
                 base_prompt: "Multi-model visual & latency QA verifier.".to_string(),
-                mascot: "🦊".to_string(),
-                avatar: String::new(),
-                color: "#22c55e".to_string(),
-                image: "🦊".to_string(),
+                mascot: "J1".to_string(),
+                color: BOT_COLORS[6].to_string(),
+                ..Default::default()
             });
         }
         self.feed.snapshot = TranscriptSnapshot {
@@ -4583,15 +4581,14 @@ impl Render for KarasApp {
                     })
                 },
                 on_new_bot: cb_app(|a, cx| {
-                    let (_, emoji) = BOT_PRESETS[0];
+                    // One that no other bot has, as long as there are any.
+                    let taken = |id: &str| a.workspace.bots.iter().any(|b| b.mascot == id);
+                    let mascot = BOT_MASCOTS.iter().find(|id| !taken(id)).unwrap_or(&BOT_MASCOTS[0]);
                     a.bot_draft = KarasBot {
                         id: format!("bot-{}", uuid::Uuid::new_v4()),
-                        name: String::new(),
-                        base_prompt: String::new(),
-                        mascot: emoji.to_string(),
-                        avatar: String::new(),
+                        mascot: mascot.to_string(),
                         color: BOT_COLORS[0].to_string(),
-                        image: emoji.to_string(),
+                        ..Default::default()
                     };
                     a.bot_is_new = true;
                     a.bot_name_input.update(cx, |i, cx| i.set_text(String::new(), cx));
@@ -5672,11 +5669,11 @@ impl Render for KarasApp {
                     },
                     on_set_preset: {
                         let (e, acx) = (e.clone(), acx.clone());
-                        Arc::new(move |em| {
+                        Arc::new(move |mascot| {
                             defer_app(&acx, &e, move |a, cx| {
                                 a.bot_draft.avatar.clear();
-                                a.bot_draft.image = em.clone();
-                                a.bot_draft.mascot = em;
+                                a.bot_draft.image.clear();
+                                a.bot_draft.mascot = mascot;
                                 cx.notify();
                             });
                         })

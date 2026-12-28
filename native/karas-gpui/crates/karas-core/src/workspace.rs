@@ -15,20 +15,16 @@ use uuid::Uuid;
 use crate::config::{karas_config_dir, write_file_atomic};
 use crate::herdr::{HerdrSnapshot, HerdrWorkspace};
 
+/// The colors to choose from for the tile behind a bot's animal, the default first.
 pub const BOT_COLORS: &[&str] = &[
-    "#6aa6ff", "#58c98a", "#e5b567", "#f07178", "#c792ea", "#7fdbca", "#6b7280",
+    "#b3dbf4", "#ffffff", "#c9b8e8", "#f4c4cf", "#f8cfa8", "#f6e3a1", "#c5dfb5", "#b5e3d8",
+    "#8fa3b8", "#3a3f4b", "#1f2126",
 ];
 
-/// The avatars to choose from: the name earlier versions saved, and what it looks like.
-pub const BOT_PRESETS: &[(&str, &str)] = &[
-    ("bot", "🤖"),
-    ("spark", "✨"),
-    ("bolt", "⚡"),
-    ("brain", "🧠"),
-    ("fox", "🦊"),
-    ("cat", "🐱"),
-    ("octo", "🐙"),
-    ("target", "🎯"),
+/// The animals to choose from as a bot's picture. Bots store these names, so they never change.
+pub const BOT_MASCOTS: &[&str] = &[
+    "A1", "B1", "D1", "E1", "F1", "G1", "H1", "H2", "I1", "J1", "K2", "L2", "M1", "N1", "O1", "P3",
+    "Q1", "R3", "T1",
 ];
 
 fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
@@ -65,15 +61,13 @@ impl KarasBot {
             .find(|s| s.starts_with("data:image/"))
     }
 
-    /// What stands for it without a picture: its emoji, or else its initial.
+    /// What stands for it without a picture or an animal: an emoji it was given earlier, or else
+    /// its initial.
     pub fn glyph(&self) -> String {
-        let emoji = [&self.image, &self.mascot].into_iter().find_map(|s| {
-            match BOT_PRESETS.iter().find(|(name, _)| name == s) {
-                Some((_, emoji)) => Some(emoji.to_string()),
-                None => (!s.is_ascii() && s.chars().count() <= 4).then(|| s.clone()),
-            }
-        });
-        emoji
+        [&self.image, &self.mascot]
+            .into_iter()
+            .find(|s| !s.is_ascii() && s.chars().count() <= 4)
+            .cloned()
             .or_else(|| Some(self.name.chars().next()?.to_uppercase().to_string()))
             .unwrap_or_else(|| "B".to_string())
     }
@@ -587,11 +581,5 @@ mod tests {
         let part = partition_bot_panes(&wf, &live);
         assert_eq!(part.worker_panes_by_bot["bot-b"], ["hc:t2"]);
         assert!(!part.owned_panes.contains("hc:t1"));
-    }
-
-    #[test]
-    fn bot_constants_match_expected_counts() {
-        assert_eq!(BOT_COLORS.len(), 7);
-        assert_eq!(BOT_PRESETS.len(), 8);
     }
 }

@@ -19,11 +19,12 @@ use karas_core::config::KarasConfig;
 use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
 use karas_core::topic::Topic;
-use karas_core::workspace::{BotPartition, KarasBot};
+use karas_core::workspace::{BOT_COLORS, BotPartition, KarasBot};
 use crate::mark::Key;
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
 use crate::glide::{GlideList, ListOrigin};
 use crate::image_cache::load_data_url_image;
+use crate::mascot::{corner, render_mascot};
 use crate::motion::{
     HoverFade, TAB_SPRING, detail_tooltip_view, popover_entrance, render_overlay_scrollbar,
     rise_in, rotating_chevron, spinning_svg, tooltip_view,
@@ -333,30 +334,29 @@ fn status_sublabel(label: impl Into<SharedString>, top_pad: f32, th: KarasTheme)
 }
 
 pub fn render_bot_avatar(bot: &KarasBot, size_px: f32, th: KarasTheme) -> AnyElement {
-    let accent = if !bot.color.is_empty() {
-        hex_to_hsla(&bot.color)
-    } else {
-        th.primary
-    };
     if let Some(data_url) = bot.photo()
         && let Some(cached) = load_data_url_image(data_url)
     {
         return div()
             .size(px(size_px))
-            .rounded_full()
+            .rounded(px(corner(size_px)))
             .overflow_hidden()
             .flex_shrink_0()
             .child(
                 img(ImageSource::Render(cached.render))
                     .size(px(size_px))
-                    .rounded_full()
+                    .rounded(px(corner(size_px)))
                     .object_fit(gpui::ObjectFit::Cover),
             )
             .into_any_element();
     }
+    let accent = hex_to_hsla(if bot.color.is_empty() { BOT_COLORS[0] } else { &bot.color });
+    if let Some(mascot) = render_mascot(&bot.mascot, accent, size_px) {
+        return mascot;
+    }
     div()
         .size(px(size_px))
-        .rounded_full()
+        .rounded(px(corner(size_px)))
         .overflow_hidden()
         .flex()
         .items_center()

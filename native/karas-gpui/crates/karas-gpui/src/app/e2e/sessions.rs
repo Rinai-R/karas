@@ -125,20 +125,40 @@ fn what_is_written_to_a_bot_is_kept_until_its_session_starts() {
 }
 
 #[test]
-fn a_bot_gets_an_avatar_from_the_presets_or_a_picture() {
+fn a_bot_gets_an_animal_or_a_picture_as_its_avatar() {
     e2e(two_sessions, |t| {
         let bot = add_bot(t);
         let row = format!("sb-bot-{bot}");
+        let face = |t: &mut E2e| {
+            t.move_to(point(px(700.0), px(5.0)), None);
+            t.run(400);
+            let row = t.bounds(&row);
+            t.picture_of(Bounds::new(row.origin, size(px(32.0), row.size.height)))
+        };
+        let first = face(t);
+        assert!(colours(&first) > 12, "no animal is drawn");
+
         t.hover(&row);
         t.click(&format!("sb-bot-edit-{bot}"));
-        let presets = t.all("bot-pre-");
-        t.click(&presets[2]);
         t.bounds("bot-photo");
+        assert_eq!(t.all("bot-pre-").len(), 19);
+        t.click("bot-pre-J1");
+        t.click("bot-col-#1f2126");
+        t.run(300);
+        t.shot("choosing");
         t.click("bot-save-btn");
         t.until("the editor to close", |t| !t.sees("bot-modal-card"));
-        assert!(t.app(|app, _| app.workspace.bots.len() == 1 && app.workspace.bots[0].name == "Ann"));
+        assert!(difference(&first, &face(t)) > 300);
         let saved = std::fs::read_to_string(t.home.join("config/workspace.json")).unwrap();
-        assert!(saved.contains("Ann"));
+        assert!(saved.contains("\"J1\"") && saved.contains("#1f2126"));
+
+        // The next one starts with another animal.
+        t.click("sb-new-bot-btn");
+        t.type_text("Bea");
+        t.keys("enter");
+        t.until("the bot", |t| t.app(|app, _| app.workspace.bots.len()) == 2);
+        let animals = t.app(|app, _| [0, 1].map(|i| app.workspace.bots[i].mascot.clone()));
+        assert_eq!(animals, ["J1", "A1"]);
     });
 }
 

@@ -13,6 +13,7 @@ mod image_cache;
 mod macos_chrome;
 mod mark;
 mod markdown;
+mod mascot;
 mod motion;
 mod openui_view;
 mod rich_media;

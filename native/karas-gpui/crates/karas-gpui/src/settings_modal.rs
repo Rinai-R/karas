@@ -15,11 +15,12 @@ use gpui::{
 use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow};
 use karas_core::i18n::{Lang, tr};
 use karas_core::topic_cli::agent_name;
-use karas_core::workspace::{BOT_COLORS, BOT_PRESETS, KarasBot};
+use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
 use crate::mark::Key;
 use crate::components::{KarasTextInput, svg_icon};
 use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled};
+use crate::mascot::corner;
 use crate::motion::{
     SegmentedItem, modal_backdrop_fade, modal_card_glide,
     segmented_pill_control, slide_page_entrance, spring_width, toggle_switch, tooltip_view,
@@ -1797,13 +1798,14 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     let on_save = p.on_save.clone();
     let has_photo = p.draft.photo().is_some();
 
+    const FACE: f32 = 34.0;
     // One of the avatars to choose from, ringed when it is the bot's.
     let choice = |id: SharedString, chosen: bool, face: AnyElement| {
         div()
             .key(id)
-            .size(px(42.0))
+            .size(px(FACE + 6.0))
             .flex_shrink_0()
-            .rounded_full()
+            .rounded(px(corner(FACE) + 3.0))
             .border_2()
             .border_color(if chosen { th.primary } else { hsla(0.0, 0.0, 0.0, 0.0) })
             .flex()
@@ -1816,11 +1818,11 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
     };
 
     let photo_face = if has_photo {
-        render_bot_avatar(p.draft, 34.0, th)
+        render_bot_avatar(p.draft, FACE, th)
     } else {
         div()
-            .size(px(34.0))
-            .rounded_full()
+            .size(px(FACE))
+            .rounded(px(corner(FACE)))
             .border_1()
             .border_dashed()
             .border_color(with_alpha(th.muted_fg, 0.6))
@@ -1840,40 +1842,47 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
             .tooltip(tooltip_view(photo_tip, None, th))
             .on_click(move |_, _, _| on_pick()),
     ];
-    let glyph = p.draft.glyph();
-    for (name, emoji) in BOT_PRESETS {
+    for id in BOT_MASCOTS {
         let preview = KarasBot {
             color: p.draft.color.clone(),
-            image: emoji.to_string(),
+            mascot: id.to_string(),
             ..Default::default()
         };
         let on_set = p.on_set_preset.clone();
         faces.push(
             choice(
-                format!("bot-pre-{name}").into(),
-                !has_photo && glyph == *emoji,
-                render_bot_avatar(&preview, 34.0, th),
+                format!("bot-pre-{id}").into(),
+                !has_photo && p.draft.mascot == *id,
+                render_bot_avatar(&preview, FACE, th),
             )
-            .on_click(move |_, _, _| on_set(emoji.to_string())),
+            .on_click(move |_, _, _| on_set(id.to_string())),
         );
     }
 
     let colors = BOT_COLORS.iter().map(|hex| {
-        let chosen = p.draft.color == *hex;
+        let chosen = p.draft.color == *hex || p.draft.color.is_empty() && *hex == BOT_COLORS[0];
         let on_set = p.on_set_color.clone();
         div()
             .key(SharedString::from(format!("bot-col-{hex}")))
             .size(px(24.0))
             .rounded_full()
             .border_2()
-            .border_color(if chosen { hex_to_hsla(hex) } else { hsla(0.0, 0.0, 0.0, 0.0) })
+            .border_color(if chosen { th.primary } else { hsla(0.0, 0.0, 0.0, 0.0) })
             .flex()
             .items_center()
             .justify_center()
             .cursor(CursorStyle::PointingHand)
             .when(!chosen, |d| d.hover(move |s| s.border_color(with_alpha(th.fg, 0.22))))
             .on_click(move |_, _, _| on_set(hex.to_string()))
-            .child(div().size(px(14.0)).rounded_full().bg(hex_to_hsla(hex)))
+            .child(
+                div()
+                    .size(px(16.0))
+                    .rounded_full()
+                    .bg(hex_to_hsla(hex))
+                    // The darkest ones are close to the dialog's own color.
+                    .border_1()
+                    .border_color(with_alpha(th.fg, 0.18)),
+            )
     });
 
     let mut body = vec![
@@ -1891,7 +1900,7 @@ pub fn render_bot_editor_modal(p: BotEditorProps<'_>) -> AnyElement {
         labelled(
             tr(lang, "Avatar", "头像"),
             th,
-            div().ml(px(-3.0)).flex().gap(px(6.0)).children(faces),
+            div().mx(px(-3.0)).flex().flex_wrap().gap(px(4.0)).children(faces),
         )
         .into_any_element(),
     ];
