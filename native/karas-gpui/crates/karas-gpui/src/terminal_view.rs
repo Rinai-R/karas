@@ -56,9 +56,12 @@ const PAD_X: f32 = 10.0;
 const PAD_Y: f32 = 8.0;
 /// Resizes settle this long before the program hears of them. Every step of a dragged or animated
 /// pane edge would otherwise make it repaint, and leave another copy of its screen in scrollback.
-const RESIZE_SETTLE: Duration = Duration::from_millis(90);
+/// Has to outlast the end of a pane's spring, whose last few pixels take some 150 ms.
+const RESIZE_SETTLE: Duration = Duration::from_millis(160);
 /// Longest a half-drawn synchronized update (mode 2026) keeps the previous frame on screen.
 const SYNC_HOLD_MAX: Duration = Duration::from_millis(150);
+/// Longest the previous frame stays after a resize for the program to draw itself anew.
+const REDRAW_HOLD_MAX: Duration = Duration::from_millis(120);
 
 thread_local! {
     static PNG_DECODER_INSTALLED: StdCell<bool> = const { StdCell::new(false) };
@@ -311,6 +314,11 @@ pub struct GhosttyTerminalView {
     held_since: Option<Instant>,
     /// Output arrived that isn't on screen yet because of `held_since`.
     held_output: bool,
+    /// Something of this session was drawn.
+    drawn: bool,
+    /// Resized then, and whether the program has begun to draw for the new size. Until it is done
+    /// the core shows the old screen reflowed, which is wrong for most programs.
+    resized: Option<(Instant, bool)>,
     frame: Rc<GridFrame>,
     cell_w: f32,
     cell_h: f32,
@@ -432,6 +440,8 @@ impl GhosttyTerminalView {
             was_focused: false,
             held_since: None,
             held_output: false,
+            drawn: false,
+            resized: None,
             frame: Rc::default(),
             cell_w: 8.2,
             cell_h: 18.0,
@@ -550,6 +560,8 @@ impl GhosttyTerminalView {
         self.was_focused = false;
         self.held_since = None;
         self.held_output = false;
+        self.drawn = false;
+        self.resized = None;
         self.attach_when_fit = pane_id.is_some();
         if pane_id.is_none() {
             // The pane may have another size when it is shown again.
@@ -624,11 +636,19 @@ impl GhosttyTerminalView {
         if !events.is_empty() {
             got_any = true;
             ensure_png_decoder();
+            let mut replies = Vec::new();
             for event in events {
+                let mut resized = false;
                 match event {
-                    AttachEvent::Data(bytes) => self.terminal.vt_write(&bytes),
+                    AttachEvent::Data(bytes) => {
+                        self.terminal.vt_write(&bytes);
+                        self.drawn = true;
+                    }
                     AttachEvent::Resize(cols, rows) => {
                         self.grid_is_ours = (cols, rows) == self.asked;
+                        resized = self.grid_is_ours
+                            && self.drawn
+                            && (cols, rows) != (self.cols, self.rows);
                         self.resize_grid(cols, rows);
                     }
                     AttachEvent::Closed => {
@@ -636,11 +656,16 @@ impl GhosttyTerminalView {
                         break;
                     }
                 }
-            }
-            let mut replies = Vec::new();
-            for ev in self.terminal.events() {
-                if let VtEvent::PtyWrite(data) = ev {
-                    replies.push(data);
+                for ev in self.terminal.events() {
+                    match (ev, &mut self.resized) {
+                        (VtEvent::PtyWrite(data), _) => replies.push(data),
+                        (VtEvent::RenderHold(true), Some((_, redrawing))) => *redrawing = true,
+                        (VtEvent::RenderHold(false), Some((_, true))) => self.resized = None,
+                        _ => {}
+                    }
+                }
+                if resized {
+                    self.resized = Some((Instant::now(), false));
                 }
             }
             if let Some(stream) = &self.stream {
@@ -661,6 +686,7 @@ impl GhosttyTerminalView {
             self.status_line = Some(tr(self.lang, "Terminal session ended", "终端会话已结束").to_string());
             self.stream = None;
             self.held_since = None;
+            self.resized = None;
         }
         let now_ms = self.started_at.elapsed().as_millis() as u64;
         if let Ok(Some(_)) = self.terminal.tick_kitty_animations(now_ms) {
@@ -671,9 +697,10 @@ impl GhosttyTerminalView {
         got_any && !self.held_output
     }
 
-    /// The program is halfway through a synchronized update: keep showing the previous frame.
+    /// The program is halfway through drawing: keep showing the previous frame.
     fn is_held(&self) -> bool {
         self.held_since.is_some_and(|t| t.elapsed() < SYNC_HOLD_MAX)
+            || self.resized.is_some_and(|(t, _)| t.elapsed() < REDRAW_HOLD_MAX)
     }
 
     fn resize_grid(&mut self, cols: u16, rows: u16) {

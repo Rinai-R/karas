@@ -1,4 +1,4 @@
-use gpui::{Hsla, SharedString, WindowAppearance, WindowBackgroundAppearance, hsla, rgb};
+use gpui::{Hsla, SharedString, WindowAppearance, WindowBackgroundAppearance, rgb};
 use karas_core::config::KarasConfig;
 
 /// Complete design-token palette matching Karas's 7 authentic themes.
@@ -345,42 +345,52 @@ impl KarasTheme {
 
     /// WindowBackgroundAppearance driven by settings.jsonc `window.material`.
     pub fn window_background_appearance(cfg: &KarasConfig) -> WindowBackgroundAppearance {
-        match cfg.window.material.as_str() {
-            "sidebar" | "frosted" | "glass" | "glass-clear" => WindowBackgroundAppearance::Blurred,
-            _ => WindowBackgroundAppearance::Opaque,
+        if Self::is_see_through(cfg) {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
         }
-    }
-
-    /// The ground the panes lie on. In an opaque window the sidebar is part of it, so that the
-    /// main pane is the one card on top.
-    pub fn root_fill(&self, cfg: &KarasConfig) -> Hsla {
-        if Self::is_see_through(cfg) { hsla(0.0, 0.0, 0.0, 0.0) } else { self.sidebar_bg }
     }
 
     pub fn is_see_through(cfg: &KarasConfig) -> bool {
-        Self::window_background_appearance(cfg) == WindowBackgroundAppearance::Blurred
+        matches!(cfg.window.material.as_str(), "sidebar" | "frosted" | "glass" | "glass-clear")
     }
 
-    /// How much of the blurred desktop a pane covers. The setting is what the sidebar covers in the
-    /// frosted window; panes with text to read cover more.
-    pub fn sidebar_fill(&self, cfg: &KarasConfig) -> Hsla {
-        let op = cfg.window.opacity.clamp(0.35, 1.0) as f32;
+    /// The ground of the window. The sidebar is part of it, so that the main pane is the one card
+    /// on top.
+    pub fn ground_fill(&self, cfg: &KarasConfig) -> Hsla {
+        with_alpha(self.sidebar_bg, Self::ground_cover(cfg) as f32)
+    }
+
+    /// How much of the blurred desktop the ground covers.
+    pub fn ground_cover(cfg: &KarasConfig) -> f64 {
+        let op = cfg.window.opacity.clamp(0.35, 1.0);
         match cfg.window.material.as_str() {
-            "sidebar" | "frosted" => with_alpha(self.sidebar_bg, op),
-            "glass" => with_alpha(self.sidebar_bg, op * 0.88),
-            "glass-clear" => with_alpha(self.sidebar_bg, op * 0.74),
-            _ => self.sidebar_bg,
+            "sidebar" | "frosted" => op,
+            "glass" => op * 0.88,
+            "glass-clear" => op * 0.74,
+            _ => 1.0,
         }
     }
 
+    /// How much the main pane covers together with the ground it lies on, so never less than that.
+    /// Left to itself it is more, for the text to read there.
+    pub fn main_cover(cfg: &KarasConfig) -> f64 {
+        let op = cfg.window.opacity.clamp(0.35, 1.0);
+        let usual = match cfg.window.material.as_str() {
+            "frosted" => 1.0 - (1.0 - op) * 0.45,
+            "glass" => 1.0 - (1.0 - op) * 0.75,
+            "glass-clear" => op * 0.9,
+            _ => return 1.0,
+        };
+        cfg.window.main_opacity.unwrap_or(usual).clamp(Self::ground_cover(cfg), 1.0)
+    }
+
+    /// The main pane's color, to be laid on the ground.
     pub fn main_fill(&self, cfg: &KarasConfig) -> Hsla {
-        let op = cfg.window.opacity.clamp(0.35, 1.0) as f32;
-        match cfg.window.material.as_str() {
-            "frosted" => with_alpha(self.canvas_bg, 1.0 - (1.0 - op) * 0.45),
-            "glass" => with_alpha(self.canvas_bg, 1.0 - (1.0 - op) * 0.75),
-            "glass-clear" => with_alpha(self.canvas_bg, op * 0.9),
-            _ => self.canvas_bg,
-        }
+        let bare = 1.0 - Self::ground_cover(cfg);
+        let own = if bare > 0.0 { 1.0 - (1.0 - Self::main_cover(cfg)) / bare } else { 1.0 };
+        with_alpha(self.canvas_bg, own as f32)
     }
 
     /// Curated 16-color ANSI palette tailored for each of Karas's 7 authentic themes.

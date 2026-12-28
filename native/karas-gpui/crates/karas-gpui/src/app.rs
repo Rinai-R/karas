@@ -72,7 +72,7 @@ use crate::macos_chrome::{
     open_external_path, post_desktop_notification, set_dock_badge,
 };
 use crate::side_chat::{SIDE_CHAT_W, quote_block};
-use crate::motion::{HDS_SPRING, LEAVE, REVEAL_CLOSE, leaving};
+use crate::motion::{HDS_SPRING, LEAVE, REVEAL_CLOSE, leaving, tooltip_view, with_sidebar};
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
     BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps, PaletteAction,
@@ -82,7 +82,7 @@ use crate::settings_modal::{
 };
 use crate::sidebar::{
     SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, pane_needs_attention,
-    pane_is_working, render_sidebar,
+    pane_is_working, render_sidebar, sidebar_icon_btn,
 };
 use crate::terminal_view::GhosttyTerminalView;
 use crate::theme::KarasTheme;
@@ -4507,6 +4507,9 @@ fn defer_win(
     .detach();
 }
 
+/// Where the button that folds the sidebar is, right after the window's own.
+const SIDEBAR_TOGGLE_X: f32 = 80.0;
+
 impl Render for KarasApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.chat_follow_until.is_some_and(|until| Instant::now() < until) {
@@ -4537,10 +4540,6 @@ impl Render for KarasApp {
         let sidebar_el = {
             let search_q = self.search_input.read(cx).text().to_string();
             let cb = SidebarCallbacks {
-                on_collapse: cb_app(|a, cx| {
-                    a.sidebar_open = false;
-                    cx.notify();
-                }),
                 on_toggle_search: cb_app(|a, cx| {
                     a.search_open = !a.search_open;
                     if !a.search_open {
@@ -4756,7 +4755,6 @@ impl Render for KarasApp {
         let launch = self.active_launch();
 
         let header = render_chat_header(ChatHeaderProps {
-            sidebar_open: self.sidebar_open,
             pane: active_pane.as_ref(),
             bot: active_bot.as_ref(),
             surface: self.shown_surface(),
@@ -4766,10 +4764,6 @@ impl Render for KarasApp {
             can_go_forward: !self.nav_fwd.is_empty(),
             theme: th,
             lang,
-            on_expand_sidebar: cb_app(|a, cx| {
-                a.sidebar_open = true;
-                cx.notify();
-            }),
             on_nav_back: cb_app(|a, cx| a.go_back(cx)),
             on_nav_forward: cb_app(|a, cx| a.go_forward(cx)),
             on_switch_surface: {
@@ -5929,11 +5923,7 @@ impl Render for KarasApp {
             .relative()
             .flex()
             .flex_row()
-            .bg(if pane_gap > 0.0 {
-                th.root_fill(&self.cfg)
-            } else {
-                canvas_bg
-            })
+            .bg(th.ground_fill(&self.cfg))
             .text_color(th.fg)
             .on_key_down(cx.listener(Self::on_global_key_down))
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
@@ -6038,6 +6028,15 @@ impl Render for KarasApp {
         if pane_gap > 0.0 {
             root = root.p(gpui::px(pane_gap));
         }
+        // Next to the sidebar a header starts at `inset`, without it after the window's buttons
+        // and the toggle.
+        let sidebar_open = self.sidebar_open;
+        let beside_toggle = move |header: gpui::Div, inset: f32| {
+            with_sidebar("hdr-inset", sidebar_open, header, move |el, t| {
+                let folded = SIDEBAR_TOGGLE_X + 36.0;
+                el.pl(gpui::px(folded + (inset - folded) * t))
+            })
+        };
         let main_pane = div()
             .flex_1()
             .min_w_0()
@@ -6053,9 +6052,9 @@ impl Render for KarasApp {
             })
             .map(|d| match topic_page {
                 Some((topic_header, page)) => d
-                    .child(topic_header)
+                    .child(beside_toggle(topic_header, 18.0))
                     .child(div().flex_1().min_h_0().w_full().flex().child(page)),
-                None => d.child(header).child(
+                None => d.child(beside_toggle(header, 14.0)).child(
                     div()
                         .flex_1()
                         .min_h_0()
@@ -6069,40 +6068,39 @@ impl Render for KarasApp {
             });
 
         let sb_w = (self.cfg.sidebar.width as f32).clamp(210.0, 380.0);
-        let open_target: f32 = if self.sidebar_open { 1.0 } else { 0.0 };
-        let styled_sb = if pane_gap > 0.0 && !KarasTheme::is_see_through(&self.cfg) {
-            // It lies on the ground of the window, which has its color.
-            sidebar_el.border_1().border_color(gpui::transparent_black())
-        } else if pane_gap > 0.0 {
-            sidebar_el
-                .rounded(gpui::px(10.0))
-                .border_1()
-                .border_color(th.divider)
-                .overflow_hidden()
-        } else {
-            sidebar_el
-        };
-        let sidebar_container = div()
+        let frame = if pane_gap > 0.0 { 1.0 } else { 0.0 };
+        let sidebar = div()
             .h_full()
             .flex_shrink_0()
             .overflow_hidden()
-            .child(styled_sb)
-            .with_spring(
-                "sb-collapse-spring",
-                gpui::SpringAnimation::new(HDS_SPRING)
-                    .to(open_target)
-                    .from(open_target)
-                    .with_epsilon(0.002),
-                move |el, t| {
-                    let clamped = t.clamp(0.0, 1.0);
-                    el.w(gpui::px(sb_w * clamped))
-                        .mr(gpui::px(pane_gap * clamped))
-                        .opacity(clamped.sqrt())
-                },
+            // As far from the edge as what is in the main pane, which has a border.
+            .child(sidebar_el.when(pane_gap > 0.0, |d| {
+                d.border_1().border_color(gpui::transparent_black())
+            }));
+        let sidebar = with_sidebar("sb-collapse-spring", self.sidebar_open, sidebar, move |el, t| {
+            el.w(gpui::px(sb_w * t)).mr(gpui::px(pane_gap * t)).opacity(t.sqrt())
+        });
+        // It stays where it is while everything else moves.
+        // One text for both ways: the tooltip stays open through a click.
+        let tip = tr(lang, "Toggle sidebar", "切换侧边栏");
+        let toggle = cb_app(|a, cx| {
+            a.sidebar_open = !a.sidebar_open;
+            cx.notify();
+        });
+        let sidebar_toggle = div()
+            .absolute()
+            .left(gpui::px(pane_gap + frame + SIDEBAR_TOGGLE_X))
+            .top(gpui::px(pane_gap + frame + 8.0))
+            .occlude()
+            .child(
+                sidebar_icon_btn("sb-toggle-btn", "icons/panel-left.svg", false, th)
+                    .tooltip(tooltip_view(tip, Some("⌘B"), th))
+                    .on_click(move |_, _, _| toggle()),
             );
 
-        root.child(sidebar_container)
+        root.child(sidebar)
         .child(main_pane)
+        .child(sidebar_toggle)
         .children(ext_err_banner)
         .children(modal_el.map(|el| leaving("modal-leaving", self.modal_leaving.is_some(), el)))
         .children(lightbox_el)

@@ -138,3 +138,20 @@ fn a_skill_that_is_off_is_kept_from_new_sessions() {
         assert!(!fewer.contains("- openui:") && fewer.contains("- diagrams:"), "{fewer}");
     });
 }
+
+#[test]
+fn the_conversation_gets_an_opacity_of_its_own() {
+    e2e(one_session, |t| {
+        let file = t.home.join("config/settings.jsonc");
+        let frosted = r#"{ "window": { "material": "frosted", "opacity": 0.6 } }"#;
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, frosted).unwrap();
+        t.until("the frosted window", |t| t.app(|app, _| app.cfg.window.material == "frosted"));
+        open(t, "set-nav-layout");
+        t.shot("opacity");
+        t.click("set-main-op-inc");
+        t.until("the choice to be saved", |t| saved(t).contains("mainOpacity"));
+        let window = t.app(|app, _| app.cfg.window.clone());
+        assert_eq!((window.opacity, window.main_opacity), (0.6, Some(0.85)));
+    });
+}

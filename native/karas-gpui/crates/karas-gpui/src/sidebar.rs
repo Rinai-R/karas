@@ -76,7 +76,6 @@ impl Render for DraggedSession {
 }
 
 pub struct SidebarCallbacks {
-    pub on_collapse: Arc<dyn Fn() + 'static>,
     pub on_toggle_search: Arc<dyn Fn() + 'static>,
     pub on_select_workspace: Arc<dyn Fn(Option<String>) + 'static>,
     pub on_toggle_bots_section: Arc<dyn Fn() + 'static>,
@@ -239,7 +238,7 @@ fn format_relative_time(ts_ms: i64, now_ms: i64, lang: Lang) -> String {
 }
 
 /// Unified borderless 28x28 ghost icon button shared across sidebar & chat chrome.
-fn sidebar_icon_btn(
+pub fn sidebar_icon_btn(
     id: &'static str,
     icon: &'static str,
     active: bool,
@@ -421,7 +420,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let th = data.theme;
     let lang = data.lang;
     let width = (data.cfg.sidebar.width as f32).clamp(210.0, 380.0);
-    let bg = th.sidebar_fill(data.cfg);
     let q = data.search_query.trim().to_lowercase();
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -436,7 +434,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .collect();
 
     let on_search = data.cb.on_toggle_search.clone();
-    let on_collapse = data.cb.on_collapse.clone();
     let on_new_top = data.cb.on_new_chat.clone();
     let on_new_chats = data.cb.on_new_chat.clone();
     let on_settings = data.cb.on_open_settings.clone();
@@ -497,15 +494,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(2.0))
-                .child(
-                    sidebar_icon_btn("sb-collapse-btn", "icons/panel-left.svg", false, th)
-                        .tooltip(tooltip_view(
-                            tr(lang, "Toggle sidebar", "收起侧边栏"),
-                            Some("⌘B"),
-                            th,
-                        ))
-                        .on_click(move |_, _, _| on_collapse()),
-                )
                 .child(
                     sidebar_icon_btn("sb-search-btn", "icons/search.svg", data.search_open, th)
                         .tooltip(tooltip_view(
@@ -1715,7 +1703,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .flex_shrink_0()
         .flex()
         .flex_col()
-        .bg(bg)
         .border_r_1()
         .border_color(with_alpha(th.divider, 0.55))
         .child(header)

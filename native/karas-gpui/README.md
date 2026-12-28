@@ -34,7 +34,9 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "language": "system", // system, en, zh
   "appearance": "dark", // system, light, dark
   "theme": "herdr",
-  "window": { "material": "none", "opacity": 0.78 }, // none, sidebar, frosted, glass, glass-clear
+  // material: none, sidebar, frosted, glass, glass-clear
+  // opacity is the sidebar's. Add "mainOpacity" to set the conversation's, which is never less.
+  "window": { "material": "none", "opacity": 0.78 },
   "ui": { "font": "System", "fontSize": 13 },
   "chat": {
     "fontSize": 13,

@@ -199,7 +199,6 @@ pub struct PendingAttachment {
 }
 
 pub struct ChatHeaderProps<'a> {
-    pub sidebar_open: bool,
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
     pub surface: ActiveSurface,
@@ -209,7 +208,6 @@ pub struct ChatHeaderProps<'a> {
     pub can_go_forward: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
-    pub on_expand_sidebar: Arc<dyn Fn() + 'static>,
     pub on_nav_back: Arc<dyn Fn() + 'static>,
     pub on_nav_forward: Arc<dyn Fn() + 'static>,
     pub on_switch_surface: Arc<dyn Fn(ActiveSurface) + 'static>,
@@ -288,7 +286,6 @@ fn history_nav_btn(
 pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
-    let on_expand = p.on_expand_sidebar.clone();
     let on_back = p.on_nav_back.clone();
     let on_fwd = p.on_nav_forward.clone();
     let on_surf = p.on_switch_surface.clone();
@@ -319,7 +316,6 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
 
     div()
         .h(px(44.0))
-        .pl(px(if p.sidebar_open { 14.0 } else { 80.0 }))
         .pr(px(14.0))
         .flex()
         .items_center()
@@ -339,18 +335,6 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                 .min_w_0()
                 .flex_1()
                 .overflow_hidden()
-                .when(!p.sidebar_open, |d| {
-                    d.child(
-                        header_icon_btn("hdr-expand-sb", "icons/panel-left.svg", false, false, th)
-                            .mr(px(2.0))
-                            .tooltip(tooltip_view(
-                                tr(lang, "Show sidebar", "展开侧边栏"),
-                                Some("⌘B"),
-                                th,
-                            ))
-                            .on_click(move |_, _, _| on_expand()),
-                    )
-                })
                 .child(
                     div()
                         .flex()

@@ -1061,10 +1061,24 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
         window = window.child(row_sep(th)).child(stepper_row(
             "set-op",
             th,
-            tr(lang, "Material opacity", "材质不透明度"),
+            tr(lang, "Sidebar opacity", "侧边栏不透明度"),
             format!("{:.0}%", cfg.window.opacity * 100.0),
             p.edit(|c| c.window.opacity = step_f(c.window.opacity, -0.05, 0.35, 1.0)),
             p.edit(|c| c.window.opacity = step_f(c.window.opacity, 0.05, 0.35, 1.0)),
+        ));
+    }
+    if !matches!(cfg.window.material.as_str(), "none" | "sidebar") {
+        let step = |c: &mut KarasConfig, by: f64| {
+            let least = (KarasTheme::ground_cover(c) * 100.0).round() / 100.0;
+            c.window.main_opacity = Some(step_f(KarasTheme::main_cover(c), by, least, 1.0));
+        };
+        window = window.child(row_sep(th)).child(stepper_row(
+            "set-main-op",
+            th,
+            tr(lang, "Conversation opacity", "会话区不透明度"),
+            format!("{:.0}%", KarasTheme::main_cover(cfg) * 100.0),
+            p.edit(move |c| step(c, -0.05)),
+            p.edit(move |c| step(c, 0.05)),
         ));
     }
     let window = window

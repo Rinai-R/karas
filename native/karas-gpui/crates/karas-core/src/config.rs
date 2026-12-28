@@ -96,7 +96,11 @@ pub const THEME_PRESETS: &[ThemePreset] = &[
 #[serde(rename_all = "camelCase", default)]
 pub struct WindowConfig {
     pub material: String,
+    /// How much of the blurred desktop the sidebar covers.
     pub opacity: f64,
+    /// The same for the main pane. It follows `opacity` unless given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_opacity: Option<f64>,
 }
 
 impl Default for WindowConfig {
@@ -104,6 +108,7 @@ impl Default for WindowConfig {
         Self {
             material: "none".to_string(),
             opacity: 0.78,
+            main_opacity: None,
         }
     }
 }
@@ -488,6 +493,14 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
         )
         .to_string());
     }
+    if cfg.window.main_opacity.is_some_and(|op| !(0.35..=1.0).contains(&op)) {
+        return Err(tr(
+            lang,
+            "window.mainOpacity expects 0.35–1.0",
+            "window.mainOpacity 应为 0.35–1.0",
+        )
+        .to_string());
+    }
 
     if !(10..=22).contains(&cfg.ui.font_size) {
         return Err(tr(
@@ -835,6 +848,7 @@ mod tests {
         assert!(inspect_config(r#"{"window": {"material": "mica"}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"window": {"opacity": 0.34}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"window": {"opacity": 1.01}}"#, Lang::En).is_err());
+        assert!(inspect_config(r#"{"window": {"mainOpacity": 0.34}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"ui": {"fontSize": 9}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"ui": {"fontSize": 23}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"sidebar": {"width": 159}}"#, Lang::En).is_err());
@@ -864,7 +878,7 @@ mod tests {
         let upper_boundaries = r#"{
             "appearance": "light",
             "theme": "atom-one-dark",
-            "window": { "material": "frosted", "opacity": 1.0 },
+            "window": { "material": "frosted", "opacity": 1.0, "mainOpacity": 1.0 },
             "ui": { "fontSize": 22 },
             "sidebar": { "width": 480 },
             "terminal": { "fontSize": 32, "lineHeight": 2.0, "fontWeight": 700 },

@@ -34,6 +34,8 @@ struct Screen {
     size: (u16, u16),
     /// Everything the program printed.
     output: Vec<u8>,
+    /// What the core makes of that at another size, until the program draws it anew.
+    reflowed: Option<Vec<u8>>,
     typed: Vec<u8>,
     focused: bool,
     viewers: Vec<UnixStream>,
@@ -202,6 +204,10 @@ impl FakeCore {
         self.0.lock().screens[address].size
     }
 
+    pub fn reflow_as(&self, address: &str, output: &str) {
+        self.0.lock().screens.get_mut(address).unwrap().reflowed = Some(output.into());
+    }
+
     fn serve(&self, stream: UnixStream) {
         let mut writer = stream.try_clone().unwrap();
         let mut reader = BufReader::new(stream);
@@ -273,7 +279,7 @@ impl FakeCore {
                             screen.size = new;
                             screen.show(FRAME_RESIZE, &size(new.0, new.1));
                             let mut repaint = b"\x1b[2J\x1b[3J\x1b[H".to_vec();
-                            repaint.extend_from_slice(&screen.output);
+                            repaint.extend_from_slice(screen.reflowed.as_ref().unwrap_or(&screen.output));
                             screen.show(FRAME_DATA, &repaint);
                         }
                     }
