@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Local, TimeZone};
 use gpui::{
     Animation, AnimationExt, AnyElement, CursorStyle, Div, Entity, ExternalPaths, FontWeight,
-    ImageSource, MouseButton, ObjectFit, ScrollDelta, SharedString, div, hsla, img, prelude::*,
-    px, relative,
+    ImageSource, MouseButton, ObjectFit, ScrollDelta, ScrollHandle, SharedString, canvas, div, hsla,
+    img, prelude::*, px, relative,
 };
 use karas_core::config::{ExpandConfig, KarasConfig};
 use karas_core::herdr::HerdrPane;
@@ -763,6 +763,22 @@ fn markdown_ctx<'a>(
         on_copy_code: p.cb.on_copy_code.clone(),
         on_open_lightbox: p.cb.on_open_lightbox.clone(),
     }
+}
+
+/// Keeps a conversation that is at its end there when what is below it grows or shrinks. Must fill
+/// the same space and come before the feed, which then moves within the same frame.
+fn follow_resize(scroll: ScrollHandle, at_end: bool) -> impl IntoElement {
+    canvas(
+        move |bounds, _, _| {
+            // Every step counts: the last ones of an animation are tiny.
+            if at_end && bounds.size.height != scroll.bounds().size.height {
+                scroll.scroll_to_bottom();
+            }
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .size_full()
 }
 
 pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
@@ -1681,92 +1697,66 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         )
     });
 
-    // Alma glass Working Capsule (`hdcWorkingBar`) floating cleanly above the composer.
-    let working_capsule = ((is_working || p.working_leaving) && p.pending_prompt.is_none()).then(|| {
-        let stop_cb = on_interrupt.clone();
+    // What the agent is doing: a line of its own above the composer, whose size it leaves alone.
+    let working_line = ((is_working || p.working_leaving) && p.pending_prompt.is_none()).then(|| {
         let live_label = latest_live_activity(&p.transcript.items, lang);
         let elapsed_str = p.working_elapsed_secs.map(format_elapsed_mmss);
-        let capsule = div()
-            .key("chat-working-capsule")
+        div()
+            .key("chat-working-line")
             .w_full()
-            .h(px(30.0))
-            .pl(px(14.0))
-            .pr(px(6.0))
-            .border_b_1()
-            .border_color(with_alpha(th.divider, 0.75))
+            .h(px(28.0))
+            .px(px(4.0))
+            .pb(px(6.0))
             .flex()
             .items_center()
-            .gap(px(8.5))
+            .gap(px(7.0))
             .child(spinning_svg(
                 "chat-working-spin",
                 "icons/loader.svg",
-                13.0,
-                with_alpha(th.fg, 0.72),
+                12.0,
+                with_alpha(th.muted_fg, 0.85),
             ))
-            .child(shimmer_text(
+            .child(div().min_w_0().child(shimmer_text(
                 "chat-working-shimmer",
                 live_label,
-                12.5,
-                with_alpha(th.fg, 0.48),
-                with_alpha(th.fg, 0.96),
-            ))
+                12.0,
+                with_alpha(th.fg, 0.42),
+                with_alpha(th.fg, 0.88),
+            )))
             .when_some(elapsed_str, |d, clock| {
                 d.child(
                     div()
                         .flex_shrink_0()
-                        .text_size(px(11.5))
+                        .text_size(px(11.0))
                         .font_family("JetBrainsMono Nerd Font Mono")
-                        .text_color(with_alpha(th.muted_fg, 0.82))
+                        .text_color(with_alpha(th.muted_fg, 0.7))
                         .child(clock),
                 )
             })
-            .child(
-                div()
-                    .w(px(1.0))
-                    .h(px(13.0))
-                    .flex_shrink_0()
-                    .bg(with_alpha(th.divider, 0.85)),
-            )
-            .child(
-                div()
-                    .key("cmp-stop-btn")
-                    .h(px(24.0))
-                    .px(px(9.0))
-                    .rounded_full()
-                    .flex_shrink_0()
-                    .flex()
-                    .items_center()
-                    .gap(px(5.0))
-                    .cursor(CursorStyle::PointingHand)
-                    .hover(move |s| s.bg(th.hover))
-                    .active(|s| s.opacity(0.68))
-                    .tooltip(tooltip_view(
-                        tr(lang, "Stop current turn", "停止当前任务"),
-                        Some("Esc"),
-                        th,
-                    ))
-                    .on_click(move |_, _, _| stop_cb())
-                    .child(
-                        div()
-                            .size(px(6.5))
-                            .rounded(px(1.5))
-                            .bg(th.fg),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(11.5))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(th.fg)
-                            .child(tr(lang, "Stop", "停止")),
-                    ),
-            );
-        capsule.into_any_element()
+            .into_any_element()
     });
-    let working_capsule = Reveal::new(
+    let working_line = Reveal::new(
         SharedString::from(format!("chat-working-{}", pane.id)),
         is_working && p.pending_prompt.is_none(),
-        working_capsule,
+        working_line,
     );
+
+    let stop_btn = (is_working && p.pending_prompt.is_none()).then(|| {
+        div()
+            .key("cmp-stop-btn")
+            .size(px(26.0))
+            .rounded_full()
+            .bg(with_alpha(th.fg, 0.12))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.bg(with_alpha(th.fg, 0.20)))
+            .active(|s| s.opacity(0.68))
+            .tooltip(tooltip_view(tr(lang, "Stop current turn", "停止当前任务"), None, th))
+            .on_click(move |_, _, _| on_interrupt())
+            .child(div().size(px(9.0)).rounded(px(2.0)).bg(th.fg))
+    });
 
     let can_send = p.composer_has_text || !p.attachments.is_empty();
     let on_compact = p.cb.on_compact_context.clone();
@@ -1834,6 +1824,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .relative()
                 .flex()
                 .flex_col()
+                .child(working_line)
                 .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
                     d.child(
@@ -1851,8 +1842,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .child(
                     div()
                         .w_full()
-                        // The strip above the text always takes part in the gap, even folded.
-                        .pt(px(3.0))
+                        .pt(px(11.0))
                         .pb(px(8.0))
                         .rounded(px(14.0))
                         .bg(th.card)
@@ -1862,7 +1852,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                         .flex()
                         .flex_col()
                         .gap(px(8.0))
-                        .child(working_capsule)
                         .when_some(att_strip, |d, strip| {
                             d.child(div().px(px(14.0)).child(strip))
                         })
@@ -2029,6 +2018,9 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                                     .child(label),
                                             )
                                         })
+                                        // Beside the send button, never in its place: a second
+                                        // click on that must not stop the agent.
+                                        .children(stop_btn)
                                         .child(
                                             div()
                                                 .key("cmp-send-btn")
@@ -2218,6 +2210,7 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                     p.chat_scroll_handle.clone(),
                     move || on_edge_scroll(),
                 ))
+                .child(follow_resize(p.chat_scroll_handle.clone(), p.chat_pinned_bottom))
                 .child(
                     div()
                         .key("chat-feed-scroll")

@@ -232,6 +232,43 @@ fn attachments_are_uploaded_removed_and_sent() {
 }
 
 #[test]
+fn work_shows_above_the_composer_and_leaves_it_and_the_last_message_alone() {
+    let long = |core: &FakeCore| {
+        let address = core.add_session("omp", "work");
+        for n in 0..40 {
+            core.say(&address, &format!("Line number {n}."));
+        }
+        core.reply(&address, "The end.");
+    };
+    e2e(long, |t| {
+        t.until_text("The end.");
+        t.run(400);
+        let (input, send) = (t.bounds("composer-input"), t.bounds("cmp-send-btn"));
+        let gap = |t: &mut E2e| {
+            let feed = t.app(|app, _| app.chat_scroll_handle.bounds());
+            feed.bottom() - t.text_bounds("The end.").bottom()
+        };
+        let before = gap(t);
+
+        t.core.set("t1", "status", json!({ "state": "working" }));
+        let line = t.bounds("chat-working-line");
+        t.run(900);
+        t.shot("working");
+        assert!((gap(t) - before).abs() < px(1.0), "{:?} was {before:?}", gap(t));
+        assert!(line.bottom() <= input.top());
+        t.click("composer-input");
+        t.type_text("next");
+        assert_eq!((t.bounds("composer-input"), t.bounds("cmp-send-btn")), (input, send));
+        assert!(t.bounds("cmp-stop-btn").right() <= send.left());
+
+        t.core.set("t1", "status", json!({ "state": "done" }));
+        t.until("the line to go", |t| !t.sees("chat-working-line") && !t.sees("cmp-stop-btn"));
+        t.run(300);
+        assert!((gap(t) - before).abs() < px(1.0));
+    });
+}
+
+#[test]
 fn the_model_list_scrolls_alone_and_switches_the_model() {
     let long = |core: &FakeCore| {
         let address = core.add_session("omp", "work");
