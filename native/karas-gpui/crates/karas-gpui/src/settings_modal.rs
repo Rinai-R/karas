@@ -12,11 +12,13 @@ use gpui::{
     AnyElement, CursorStyle, Div, Entity, FontWeight, SharedString, div, hsla,
     prelude::*, px, uniform_list,
 };
-use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow};
+use karas_core::config::{KarasConfig, THEME_PRESETS, ThemePreset, VersionRow, settings_path_label};
+use karas_core::core_setup::is_ours;
 use karas_core::i18n::{Lang, tr};
 use karas_core::topic_cli::agent_name;
 use karas_core::workspace::{BOT_COLORS, BOT_MASCOTS, KarasBot};
 
+use crate::app::core_host::CoreHost;
 use crate::mark::Key;
 use crate::components::{KarasTextInput, svg_icon};
 use crate::dialog::{dialog, folder_field, form_footer, input_field, label, labelled};
@@ -127,6 +129,7 @@ pub struct SettingsModalCallbacks {
     pub on_format_jsonc: Arc<dyn Fn() + 'static>,
     pub on_restore_defaults: Arc<dyn Fn() + 'static>,
     pub on_restore_version: Arc<dyn Fn(String) + 'static>,
+    pub on_update_core: Arc<dyn Fn() + 'static>,
 }
 
 pub struct SettingsModalProps<'a> {
@@ -141,6 +144,9 @@ pub struct SettingsModalProps<'a> {
     pub jsonc_error: Option<&'a str>,
     pub jsonc_saved_flash: bool,
     pub history: &'a [VersionRow],
+    pub core: &'a CoreHost,
+    /// Empty while it isn't running.
+    pub core_version: &'a str,
     pub fonts: &'a Rc<[String]>,
     pub font_search: Entity<KarasTextInput>,
     pub font_query: &'a str,
@@ -804,7 +810,7 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
                             .text_size(px(11.5))
                             .font_family("JetBrainsMono Nerd Font Mono")
                             .text_color(th.muted_fg)
-                            .child("~/.config/karas/settings.jsonc"),
+                            .child(settings_path_label()),
                     ),
             )
             .child(kbd_badge(th, "⇧⌘,"))
@@ -1055,10 +1061,24 @@ fn render_layout_page(p: &SettingsModalProps<'_>) -> Div {
         window = window.child(row_sep(th)).child(stepper_row(
             "set-op",
             th,
-            tr(lang, "Material opacity", "材质不透明度"),
+            tr(lang, "Sidebar opacity", "侧边栏不透明度"),
             format!("{:.0}%", cfg.window.opacity * 100.0),
             p.edit(|c| c.window.opacity = step_f(c.window.opacity, -0.05, 0.35, 1.0)),
             p.edit(|c| c.window.opacity = step_f(c.window.opacity, 0.05, 0.35, 1.0)),
+        ));
+    }
+    if !matches!(cfg.window.material.as_str(), "none" | "sidebar") {
+        let step = |c: &mut KarasConfig, by: f64| {
+            let least = (KarasTheme::ground_cover(c) * 100.0).round() / 100.0;
+            c.window.main_opacity = Some(step_f(KarasTheme::main_cover(c), by, least, 1.0));
+        };
+        window = window.child(row_sep(th)).child(stepper_row(
+            "set-main-op",
+            th,
+            tr(lang, "Conversation opacity", "会话区不透明度"),
+            format!("{:.0}%", KarasTheme::main_cover(cfg) * 100.0),
+            p.edit(move |c| step(c, -0.05)),
+            p.edit(move |c| step(c, 0.05)),
         ));
     }
     let window = window
@@ -1503,7 +1523,7 @@ fn render_config_page(p: &SettingsModalProps<'_>) -> Div {
                 .text_size(px(11.5))
                 .font_family("JetBrainsMono Nerd Font Mono")
                 .text_color(th.muted_fg)
-                .child("~/.config/karas/settings.jsonc"),
+                .child(settings_path_label()),
         )
         .child(pill_btn(
             "set-cfg-hist",
@@ -1697,7 +1717,7 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
 
-    let info_row = |label: &'static str, value: &'static str, mono: bool| {
+    let row = |label: &'static str| {
         div()
             .w_full()
             .min_h(px(40.0))
@@ -1708,39 +1728,62 @@ fn render_about_page(p: &SettingsModalProps<'_>) -> Div {
             .justify_between()
             .gap(px(10.0))
             .child(div().text_size(px(13.0)).text_color(th.fg).child(label))
-            .child(
-                div()
-                    .text_size(px(if mono { 11.5 } else { 12.0 }))
-                    .when(mono, |d| d.font_family("JetBrainsMono Nerd Font Mono"))
-                    .text_color(th.muted_fg)
-                    .child(value),
-            )
+    };
+    let value = |text: SharedString| {
+        div().text_size(px(12.0)).text_color(th.muted_fg).child(text)
     };
 
+    let version = format!("{} {}", karas_core::APP_NAME, karas_core::version());
+    let core_text = match (p.core.busy, p.core_version) {
+        (Some(job), _) => job.doing(lang).to_string(),
+        (None, "") => tr(lang, "herdr-core isn't running", "herdr-core 未运行").to_string(),
+        (None, version) => format!("herdr-core {version}"),
+    };
+    let can_update = p.core.busy.is_none() && !p.core_version.is_empty() && is_ours();
+    let on_update = p.cb.on_update_core.clone();
+    let core_row = row(tr(lang, "Sessions run in", "会话运行在")).child(
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.0))
+            .child(value(core_text.into()))
+            .when(can_update, |d| {
+                let label = tr(lang, "Update", "更新");
+                d.child(
+                    pill_btn("set-core-update", th, label, false, on_update).tooltip(tooltip_view(
+                        tr(lang, "To the latest version. Sessions keep running.", "更新到最新版本，会话会继续运行。"),
+                        None,
+                        th,
+                    )),
+                )
+            }),
+    );
+
     let info_group = settings_group(th)
-        .child(info_row(
-            tr(lang, "Version", "版本"),
-            "Karas Native GPUI 0.3.0",
-            false,
-        ))
+        .child(row(tr(lang, "Version", "版本")).child(value(version.into())))
         .child(row_sep(th))
-        .child(info_row(
-            tr(lang, "Terminal Engine", "终端引擎"),
-            "libghostty-vt 1.0.1 · Apple Metal",
-            false,
-        ))
+        .child(
+            row(tr(lang, "Terminal Engine", "终端引擎"))
+                .child(value("libghostty-vt 1.0.1 · Apple Metal".into())),
+        )
         .child(row_sep(th))
-        .child(info_row(
-            tr(lang, "Runtime", "运行后端"),
-            "herdr-core Unix Socket",
-            false,
-        ))
+        .child(core_row)
+        .when_some(p.core.error.clone(), |d, why| {
+            d.child(
+                div()
+                    .px(px(12.0))
+                    .pb(px(8.0))
+                    .text_size(px(11.5))
+                    .text_color(th.danger)
+                    .child(why),
+            )
+        })
         .child(row_sep(th))
-        .child(info_row(
-            tr(lang, "Config File", "配置文件"),
-            "~/.config/karas/settings.jsonc",
-            true,
-        ));
+        .child(
+            row(tr(lang, "Config File", "配置文件")).child(
+                value(settings_path_label().into()).font_family("JetBrainsMono Nerd Font Mono"),
+            ),
+        );
 
     let license_group = settings_group(th).child(
         div()

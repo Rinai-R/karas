@@ -231,6 +231,20 @@ pub fn spring_width(
         .into_any_element()
 }
 
+/// Moves `el` along with a side of the window that folds: `place` gets 1 while that is open, 0 once
+/// it is folded away, and what is between on the way. All that moves with one side has to use this
+/// to stay in step.
+pub fn with_fold<E: IntoElement + 'static>(
+    id: &'static str,
+    open: bool,
+    el: E,
+    place: impl Fn(E, f32) -> E + 'static,
+) -> AnyElement {
+    let target = if open { 1.0 } else { 0.0 };
+    let spring = SpringAnimation::new(HDS_SPRING).to(target).from(target).with_epsilon(0.002);
+    el.with_spring(id, spring, move |el, t| place(el, t.clamp(0.0, 1.0))).into_any_element()
+}
+
 /// How long after folding something its content is still needed for the closing motion: until
 /// `HDS_SPRING` has brought a few thousand pixels to rest.
 pub const REVEAL_CLOSE: Duration = Duration::from_millis(650);

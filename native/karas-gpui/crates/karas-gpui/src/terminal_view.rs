@@ -33,9 +33,9 @@ use ghostty_vt::style::{Palette, RgbColor, StyleColor, Underline};
 use ghostty_vt::terminal::{Mode, ScrollViewport, Scrollbar};
 use ghostty_vt::{Event as VtEvent, Terminal, TerminalOptions};
 use gpui::{
-    App, Bounds, ClipboardItem, Context, Corners, CursorStyle, ElementId, ElementInputHandler,
+    App, Bounds, ClipboardEntry, ClipboardItem, Context, Corners, CursorStyle, ElementId, ElementInputHandler,
     Entity, EntityInputHandler, FocusHandle, Focusable, Font, FontStyle, FontWeight,
-    GlobalElementId, Hsla, KeyDownEvent, LayoutId, Modifiers, MouseButton, MouseDownEvent,
+    GlobalElementId, Hsla, KeyDownEvent, Keystroke, LayoutId, Modifiers, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent,
     ShapedLine, SharedString, StrikethroughStyle, Style, TextRun, UTF16Selection, UnderlineStyle,
     Window, div, fill, hsla, point, prelude::*, px, relative, rgba, size,
@@ -53,12 +53,17 @@ use crate::motion::{popover_entrance, tooltip_view};
 use crate::theme::{KarasTheme, with_alpha};
 const MIN_CONTRAST_RATIO: f32 = 3.5;
 const PAD_X: f32 = 10.0;
-const PAD_Y: f32 = 8.0;
+/// The header above has room of its own.
+const PAD_TOP: f32 = 3.0;
+const PAD_BOTTOM: f32 = 8.0;
 /// Resizes settle this long before the program hears of them. Every step of a dragged or animated
 /// pane edge would otherwise make it repaint, and leave another copy of its screen in scrollback.
-const RESIZE_SETTLE: Duration = Duration::from_millis(90);
+/// Has to outlast the end of a pane's spring, whose last few pixels take some 150 ms.
+const RESIZE_SETTLE: Duration = Duration::from_millis(160);
 /// Longest a half-drawn synchronized update (mode 2026) keeps the previous frame on screen.
 const SYNC_HOLD_MAX: Duration = Duration::from_millis(150);
+/// Longest the previous frame stays after a resize for the program to draw itself anew.
+const REDRAW_HOLD_MAX: Duration = Duration::from_millis(120);
 
 thread_local! {
     static PNG_DECODER_INSTALLED: StdCell<bool> = const { StdCell::new(false) };
@@ -311,6 +316,11 @@ pub struct GhosttyTerminalView {
     held_since: Option<Instant>,
     /// Output arrived that isn't on screen yet because of `held_since`.
     held_output: bool,
+    /// Something of this session was drawn.
+    drawn: bool,
+    /// Resized then, and whether the program has begun to draw for the new size. Until it is done
+    /// the core shows the old screen reflowed, which is wrong for most programs.
+    resized: Option<(Instant, bool)>,
     frame: Rc<GridFrame>,
     cell_w: f32,
     cell_h: f32,
@@ -432,6 +442,8 @@ impl GhosttyTerminalView {
             was_focused: false,
             held_since: None,
             held_output: false,
+            drawn: false,
+            resized: None,
             frame: Rc::default(),
             cell_w: 8.2,
             cell_h: 18.0,
@@ -550,6 +562,8 @@ impl GhosttyTerminalView {
         self.was_focused = false;
         self.held_since = None;
         self.held_output = false;
+        self.drawn = false;
+        self.resized = None;
         self.attach_when_fit = pane_id.is_some();
         if pane_id.is_none() {
             // The pane may have another size when it is shown again.
@@ -570,7 +584,7 @@ impl GhosttyTerminalView {
         ensure_png_decoder();
         let Some(client) = &self.herdr else {
             self.status_line = Some(tr(self.lang, "herdr-core is offline", "herdr-core 未连接").to_string());
-            let msg = "\r\n\x1b[38;2;245;158;11m[herdr-core]\x1b[0m Socket offline. Run `hc server start` to attach.\r\n";
+            let msg = "\r\n\x1b[38;2;245;158;11m[herdr-core]\x1b[0m Not running. Reopen this terminal once it is.\r\n";
             self.terminal.vt_write(msg.as_bytes());
             return;
         };
@@ -624,11 +638,19 @@ impl GhosttyTerminalView {
         if !events.is_empty() {
             got_any = true;
             ensure_png_decoder();
+            let mut replies = Vec::new();
             for event in events {
+                let mut resized = false;
                 match event {
-                    AttachEvent::Data(bytes) => self.terminal.vt_write(&bytes),
+                    AttachEvent::Data(bytes) => {
+                        self.terminal.vt_write(&bytes);
+                        self.drawn = true;
+                    }
                     AttachEvent::Resize(cols, rows) => {
                         self.grid_is_ours = (cols, rows) == self.asked;
+                        resized = self.grid_is_ours
+                            && self.drawn
+                            && (cols, rows) != (self.cols, self.rows);
                         self.resize_grid(cols, rows);
                     }
                     AttachEvent::Closed => {
@@ -636,11 +658,16 @@ impl GhosttyTerminalView {
                         break;
                     }
                 }
-            }
-            let mut replies = Vec::new();
-            for ev in self.terminal.events() {
-                if let VtEvent::PtyWrite(data) = ev {
-                    replies.push(data);
+                for ev in self.terminal.events() {
+                    match (ev, &mut self.resized) {
+                        (VtEvent::PtyWrite(data), _) => replies.push(data),
+                        (VtEvent::RenderHold(true), Some((_, redrawing))) => *redrawing = true,
+                        (VtEvent::RenderHold(false), Some((_, true))) => self.resized = None,
+                        _ => {}
+                    }
+                }
+                if resized {
+                    self.resized = Some((Instant::now(), false));
                 }
             }
             if let Some(stream) = &self.stream {
@@ -661,6 +688,7 @@ impl GhosttyTerminalView {
             self.status_line = Some(tr(self.lang, "Terminal session ended", "终端会话已结束").to_string());
             self.stream = None;
             self.held_since = None;
+            self.resized = None;
         }
         let now_ms = self.started_at.elapsed().as_millis() as u64;
         if let Ok(Some(_)) = self.terminal.tick_kitty_animations(now_ms) {
@@ -671,9 +699,10 @@ impl GhosttyTerminalView {
         got_any && !self.held_output
     }
 
-    /// The program is halfway through a synchronized update: keep showing the previous frame.
+    /// The program is halfway through drawing: keep showing the previous frame.
     fn is_held(&self) -> bool {
         self.held_since.is_some_and(|t| t.elapsed() < SYNC_HOLD_MAX)
+            || self.resized.is_some_and(|(t, _)| t.elapsed() < REDRAW_HOLD_MAX)
     }
 
     fn resize_grid(&mut self, cols: u16, rows: u16) {
@@ -1023,7 +1052,17 @@ impl GhosttyTerminalView {
     }
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _window: &mut Window, cx: &mut Context<Self>) {
-        let ks = &event.keystroke;
+        // Deletes to the start of the line, as in any text field. Programs know that as Ctrl+U.
+        let delete_line;
+        let ks = if event.keystroke.key == "backspace"
+            && event.keystroke.modifiers == Modifiers::command()
+        {
+            delete_line =
+                Keystroke { modifiers: Modifiers::control(), key: "u".into(), key_char: None };
+            &delete_line
+        } else {
+            &event.keystroke
+        };
         if ks.modifiers.platform {
             match ks.key.as_str() {
                 "c" => {
@@ -1037,7 +1076,7 @@ impl GhosttyTerminalView {
                 }
                 "v" => {
                     if let Some(item) = cx.read_from_clipboard()
-                        && let Some(text) = item.text()
+                        && let Some(text) = pasted_text(&item)
                     {
                         self.terminal.scroll_viewport(ScrollViewport::Bottom);
                         self.scrolled_up_lines = 0;
@@ -1355,11 +1394,11 @@ impl EntityInputHandler for GhosttyTerminalView {
             .and_then(|c| c.viewport);
         if let Some(vp) = cursor {
             let x = bounds.left() + px(PAD_X + vp.x as f32 * self.cell_w);
-            let y = bounds.top() + px(PAD_Y + vp.y as f32 * self.cell_h);
+            let y = bounds.top() + px(PAD_TOP + vp.y as f32 * self.cell_h);
             Some(Bounds::new(point(x, y), size(px(self.cell_w), px(self.cell_h))))
         } else {
             Some(Bounds::new(
-                point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y)),
+                point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_TOP)),
                 size(px(self.cell_w), px(self.cell_h)),
             ))
         }
@@ -1476,7 +1515,7 @@ impl gpui::Element for GhosttyCanvasElement {
         let mut cell_w = m_w.max(font_size * 0.56);
         let mut cell_h = (font_size * line_h_mult).round().max(12.0);
         let inner_w = (f32::from(bounds.size.width) - PAD_X * 2.0).max(160.0);
-        let inner_h = (f32::from(bounds.size.height) - PAD_Y * 2.0).max(80.0);
+        let inner_h = (f32::from(bounds.size.height) - PAD_TOP - PAD_BOTTOM).max(80.0);
         let fit_cols = ((inner_w / cell_w).floor() as u16).clamp(20, 400);
         let fit_rows = ((inner_h / cell_h).floor() as u16).clamp(6, 200);
         let scale = self.view.update(cx, |view, _| {
@@ -1490,7 +1529,7 @@ impl gpui::Element for GhosttyCanvasElement {
             cell_h *= scale;
         }
 
-        let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y));
+        let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_TOP));
 
         let (
             frame,
@@ -1939,8 +1978,8 @@ impl gpui::Element for GhosttyCanvasElement {
             .filter(|bg| *bg != hsla_to_rgb(theme.canvas_bg))
             .map(|bg| fill(bounds, rgb_to_hsla(bg)));
 
-        let track_top = f32::from(bounds.top()) + PAD_Y;
-        let track_height = (f32::from(bounds.size.height) - PAD_Y * 2.0).max(0.0);
+        let track_top = f32::from(bounds.top()) + PAD_TOP;
+        let track_height = (f32::from(bounds.size.height) - PAD_TOP - PAD_BOTTOM).max(0.0);
         let effective_sb = scrollbar_state.or_else(|| {
             (scrolled_up_lines > 0).then(|| {
                 let len = term_rows.max(1) as u64;
@@ -1992,7 +2031,7 @@ impl gpui::Element for GhosttyCanvasElement {
         let fh = self.view.read(cx).focus_handle.clone();
         window.handle_input(&fh, ElementInputHandler::new(bounds, self.view.clone()), cx);
 
-        let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_Y));
+        let origin = point(bounds.left() + px(PAD_X), bounds.top() + px(PAD_TOP));
 
         if let Some(bg) = &prepaint.bg_quad {
             window.paint_quad(bg.clone());
@@ -2436,6 +2475,23 @@ pub(crate) fn find_terminal_grid_matches(
         }
     }
     out
+}
+
+/// What pasting `item` types. Copied files go in as their quoted paths, which agents attach: the
+/// text that comes with them is no more than their names.
+fn pasted_text(item: &ClipboardItem) -> Option<String> {
+    let files = item.entries().iter().find_map(|entry| match entry {
+        ClipboardEntry::ExternalPaths(files) if !files.paths().is_empty() => Some(files.paths()),
+        _ => None,
+    });
+    let Some(files) = files else { return item.text() };
+    let quoted = files.iter().map(|path| quote_path(&path.to_string_lossy()));
+    Some(quoted.collect::<Vec<_>>().join(" "))
+}
+
+/// The path as a shell reads it, and as agents recognize it in what is pasted.
+pub(crate) fn quote_path(path: &str) -> String {
+    format!("'{}'", path.replace('\'', r"'\''"))
 }
 
 /// Encodes clipboard text for terminal paste, wrapping in bracketed paste markers

@@ -476,7 +476,6 @@ pub struct FilesPanelCallbacks {
     pub on_open_file: Arc<dyn Fn(Option<PathBuf>) + 'static>,
     pub on_copy_path: Arc<dyn Fn(String) + 'static>,
     pub on_refresh: Arc<dyn Fn() + 'static>,
-    pub on_close: Arc<dyn Fn() + 'static>,
     pub on_start_resize: Arc<dyn Fn() + 'static>,
 }
 
@@ -1088,14 +1087,22 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
         label: Some(label.into()),
         tooltip: None,
     };
-    let (on_refresh, on_close) = (p.cb.on_refresh.clone(), p.cb.on_close.clone());
+    let on_refresh = p.cb.on_refresh.clone();
     let header = div()
         .h(px(44.0))
         .flex_shrink_0()
-        .px(px(10.0))
+        .pl(px(10.0))
+        // The button that folds the panel lies over the end.
+        .pr(px(44.0))
         .flex()
         .items_center()
         .gap(px(2.0))
+        .window_control_area(gpui::WindowControlArea::Drag)
+        .on_mouse_down(MouseButton::Left, |ev, window, _| {
+            if ev.click_count == 2 {
+                window.titlebar_double_click();
+            }
+        })
         .child(segmented_pill_control(
             "insp-tab-thumb",
             vec![
@@ -1119,15 +1126,7 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
                 th,
                 move || on_refresh(),
             ))
-        })
-        .child(icon_btn(
-            "insp-close",
-            "icons/x.svg",
-            tr(lang, "Close panel", "关闭面板"),
-            Some("⌘⇧I"),
-            th,
-            move || on_close(),
-        ));
+        });
 
     let body = match p.tab {
         InspectorTab::Changes => render_changes(&p),
@@ -1144,7 +1143,6 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
     };
 
     let on_resize = p.cb.on_start_resize.clone();
-    // No fill of its own: the pane it is part of already has the window's material.
     div()
         .relative()
         .w(px(p.width))
@@ -1153,8 +1151,6 @@ pub fn render_files_panel(p: FilesPanelProps<'_>) -> Div {
         .flex()
         .flex_col()
         .overflow_hidden()
-        .border_l_1()
-        .border_color(with_alpha(th.divider, 0.55))
         .child(header)
         .child(body)
         .child(

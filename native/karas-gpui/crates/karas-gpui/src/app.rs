@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
-    AnimationExt, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
+    App, ClipboardItem, Context, Entity, FocusHandle, Focusable, KeyDownEvent,
     ModifiersChangedEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Window, div, prelude::*,
 };
 use karas_core::activity::{ActivityTracker, NotificationEvent};
@@ -20,6 +20,7 @@ use karas_core::config::{
     KarasConfig, VersionRow, inspect_config, load_config_checked, load_state, load_version_history,
     record_version, save_config_struct, save_config_text, save_state, settings_path,
 };
+use karas_core::core_setup;
 use karas_core::herdr::{AgentStart, HerdrClient, HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, detect_lang, resolve_lang, tr};
 use karas_core::models::{
@@ -38,11 +39,13 @@ use karas_core::workspace::{
     workspace_path,
 };
 
+pub mod core_host;
 #[cfg(test)]
 mod e2e;
 mod feed;
 mod topics;
 
+use core_host::{CoreHost, CoreJob};
 use feed::{Feed, FeedSlot, SidePending};
 use topics::{TopicsState, bot_key, draft_key};
 
@@ -51,7 +54,8 @@ use crate::chat_selection::{clear_selection, selected_text};
 use crate::browser::BrowserPane;
 use crate::chat_view::{
     ActiveSurface, ChatBodyCallbacks, ChatBodyProps, ChatHeaderProps, OpenState, PendingAttachment,
-    chat_find_match_scroll_index, render_chat_body, render_chat_header, resolve_open,
+    chat_find_match_scroll_index, header_icon_btn, render_chat_body, render_chat_header, resolve_open,
+    todos_key,
 };
 use crate::components::{InputEvent, KarasTextInput};
 use crate::composer_extras::{
@@ -69,7 +73,7 @@ use crate::macos_chrome::{
     open_external_path, post_desktop_notification, set_dock_badge,
 };
 use crate::side_chat::{SIDE_CHAT_W, quote_block};
-use crate::motion::{HDS_SPRING, LEAVE, REVEAL_CLOSE, leaving};
+use crate::motion::{LEAVE, REVEAL_CLOSE, leaving, tooltip_view, with_fold};
 use crate::rich_media::{LightboxItem, mermaid_to_svg, rasterize_svg_cached, render_lightbox_modal};
 use crate::settings_modal::{
     BotEditorProps, CloseSessionProps, CommandPaletteProps, NewChatModalProps, PaletteAction,
@@ -79,9 +83,9 @@ use crate::settings_modal::{
 };
 use crate::sidebar::{
     SidebarCallbacks, SidebarViewData, ordered_quick_jump_panes, pane_needs_attention,
-    pane_is_working, render_sidebar,
+    pane_is_working, render_sidebar, sidebar_icon_btn,
 };
-use crate::terminal_view::GhosttyTerminalView;
+use crate::terminal_view::{GhosttyTerminalView, quote_path};
 use crate::theme::KarasTheme;
 
 gpui::actions!(karas, [Quit]);
@@ -269,6 +273,7 @@ pub struct KarasApp {
     bot_prompt_input: Entity<KarasTextInput>,
     side_input: Entity<KarasTextInput>,
     topics: TopicsState,
+    core: CoreHost,
     demo_rich: bool,
     _bg_tasks: Vec<gpui::Task<()>>,
 }
@@ -693,6 +698,7 @@ impl KarasApp {
             closed_cards: HashSet::new(),
             dictation: None,
             terminal_view,
+            core: CoreHost::default(),
             composer_input,
             search_input,
             chat_find_input,
@@ -780,15 +786,16 @@ impl KarasApp {
                     cx.background_executor()
                         .timer(Duration::from_millis(if is_active_working { 250 } else { 900 }))
                         .await;
-                    let (client_opt, active_id, transcripts) = this
+                    let (client_opt, active_id, transcripts, known) = this
                         .read_with(cx, |app, _| {
                             (
                                 app.herdr.clone(),
                                 app.active_pane_id.clone(),
                                 Some(app.transcripts.clone()),
+                                app.core.installed == Some(true),
                             )
                         })
-                        .unwrap_or((None, None, None));
+                        .unwrap_or((None, None, None, true));
                     let fetched = cx
                         .background_executor()
                         .spawn(async move {
@@ -817,21 +824,22 @@ impl KarasApp {
                             } else {
                                 None
                             };
-                            (reconnected, snap, prompt)
+                            let installed =
+                                (snap.is_none() && !known).then(|| core_setup::find().is_some());
+                            (reconnected, snap, prompt, installed)
                         })
                         .await;
                     let res = this.update(cx, |app, cx| {
-                        let (reconnected, snap, prompt) = fetched;
-                        if reconnected.is_some() {
-                            app.herdr = reconnected.clone();
-                            app.terminal_view
-                                .update(cx, |tv, _| tv.set_herdr(reconnected));
+                        let (reconnected, snap, prompt, installed) = fetched;
+                        if let Some(client) = reconnected {
+                            app.use_core(client, cx);
                         }
                         if let Some(snap) = snap {
                             app.apply_herdr_snapshot(snap, cx);
                         } else if !app.demo_rich {
                             app.snapshot.online = false;
                         }
+                        app.core_polled(installed, cx);
                         if !app.demo_rich {
                             app.pending_prompt = prompt;
                             app.refresh_feed(FeedSlot::Main, cx);
@@ -1410,6 +1418,7 @@ impl KarasApp {
                             },
                         ],
                         installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                        ..Default::default()
                     };
                     app.recompute_partition();
                     app.active_pane_id = Some("t9".to_string());
@@ -1647,6 +1656,7 @@ impl KarasApp {
                             },
                         ],
                         installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                        ..Default::default()
                     };
                     app.recompute_partition();
                     let tmp_state = std::env::temp_dir().join("karas-wave2-ui-state.json");
@@ -1782,6 +1792,7 @@ impl KarasApp {
                             },
                         ],
                         installed_agents: vec!["omp".into(), "claude".into(), "codex".into()],
+                        ..Default::default()
                     };
                     app.recompute_partition();
                     app.active_pane_id = Some("t6".to_string());
@@ -2104,6 +2115,7 @@ flowchart LR
                     "codex".to_string(),
                     "pi".to_string(),
                 ],
+                ..Default::default()
             };
             self.active_pane_id = Some("t1".to_string());
         }
@@ -2404,7 +2416,8 @@ flowchart LR
             input.update(cx, |i, _| i.placeholder = text.into());
         }
         let quit = tr(lang, "Quit Karas", "退出 Karas");
-        cx.set_menus([gpui::Menu::new("Karas").items([gpui::MenuItem::action(quit, Quit)])]);
+        let menu = gpui::Menu::new(karas_core::APP_NAME);
+        cx.set_menus([menu.items([gpui::MenuItem::action(quit, Quit)])]);
     }
 
     fn recompute_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2774,7 +2787,7 @@ flowchart LR
         } else {
             0.0
         };
-        let room = f32::from(window.viewport_size().width) - gap * 2.0 - sidebar - 380.0;
+        let room = f32::from(window.viewport_size().width) - gap * 3.0 - sidebar - 380.0;
         self.inspector_width.clamp(300.0, room.clamp(300.0, 1100.0))
     }
 
@@ -3317,26 +3330,50 @@ flowchart LR
         attachments: Vec<PendingAttachment>,
         cx: &mut Context<Self>,
     ) {
-        let mut parts = Vec::new();
-        for att in &attachments {
-            parts.push(format!("@{}", att.path));
-        }
-        if !raw_text.is_empty() {
-            parts.push(raw_text);
-        }
-        let payload = parts.join("\n");
-        if payload.trim().is_empty() {
+        // omp makes an attachment of a picture or a video whose path is pasted by itself. Any
+        // other file it reads where it is mentioned.
+        let pane = self.snapshot.panes.iter().find(|p| p.address == addr);
+        let size = pane
+            .filter(|p| p.display_agent() == "omp" && p.blocked_kind.is_empty())
+            .map(|p| (p.cols, p.rows));
+        let (media, files): (Vec<_>, Vec<_>) = attachments
+            .into_iter()
+            .map(|a| a.path)
+            .partition(|path| size.is_some() && is_media(path));
+        let mentions = |paths: &[String]| paths.iter().map(|p| format!("@{p}")).collect::<Vec<_>>();
+        let message = |mut parts: Vec<String>| {
+            parts.extend((!raw_text.is_empty()).then(|| raw_text.clone()));
+            parts.join("\n")
+        };
+        let payload = message(mentions(&files));
+        if payload.trim().is_empty() && media.is_empty() {
             return;
         }
-        self.note_sent(addr, &payload);
+        // In case they can't be pasted.
+        let all_mentioned = message(mentions(&[media.as_slice(), files.as_slice()].concat()));
+        let shown = if payload.is_empty() {
+            let names = media.iter().filter_map(|p| Path::new(p).file_name());
+            names.map(|n| n.to_string_lossy()).collect::<Vec<_>>().join("\n")
+        } else {
+            payload.clone()
+        };
+        self.note_sent(addr, &shown);
         let client = self.herdr.clone();
         let addr_owned = addr.to_string();
         if let Some(client) = client {
             cx.spawn(async move |this, cx| {
-                let res = cx
-                    .background_executor()
-                    .spawn(async move { client.send_text(&addr_owned, &payload) })
-                    .await;
+                let send = move || {
+                    let quoted: Vec<_> = media.iter().map(|p| quote_path(p)).collect();
+                    if let Some(size) = size.filter(|_| !quoted.is_empty())
+                        && client.paste_ahead(&addr_owned, size, &quoted).is_ok()
+                    {
+                        // Without a message something still has to submit them.
+                        let text = if payload.is_empty() { " " } else { &payload };
+                        return client.send_text(&addr_owned, text);
+                    }
+                    client.send_text(&addr_owned, &all_mentioned)
+                };
+                let res = cx.background_executor().spawn(async move { send() }).await;
                 let _ = this.update(cx, |app, cx| {
                     if let Err(err) = res {
                         app.sent.clear();
@@ -3350,6 +3387,15 @@ flowchart LR
             })
             .detach();
         }
+    }
+
+    /// Folds or unfolds the open session's list of tasks.
+    fn toggle_todos(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = &self.active_pane_id else { return };
+        let key = todos_key(id);
+        let open = resolve_open(&self.open_state, &key, false).0;
+        self.open_state.insert(key, (!open, Instant::now()));
+        cx.notify();
     }
 
     fn send_composer(&mut self, cx: &mut Context<Self>) {
@@ -4495,6 +4541,16 @@ fn defer_win(
     .detach();
 }
 
+/// Whether omp attaches the file at `path` when its path is pasted.
+fn is_media(path: &str) -> bool {
+    const KINDS: [&str; 9] = ["png", "jpg", "jpeg", "gif", "webp", "mp4", "mov", "webm", "m4v"];
+    let kind = Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default();
+    KINDS.iter().any(|k| k.eq_ignore_ascii_case(kind))
+}
+
+/// Where the button that folds the sidebar is, right after the window's own.
+const SIDEBAR_TOGGLE_X: f32 = 80.0;
+
 impl Render for KarasApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.chat_follow_until.is_some_and(|until| Instant::now() < until) {
@@ -4525,10 +4581,6 @@ impl Render for KarasApp {
         let sidebar_el = {
             let search_q = self.search_input.read(cx).text().to_string();
             let cb = SidebarCallbacks {
-                on_collapse: cb_app(|a, cx| {
-                    a.sidebar_open = false;
-                    cx.notify();
-                }),
                 on_toggle_search: cb_app(|a, cx| {
                     a.search_open = !a.search_open;
                     if !a.search_open {
@@ -4637,6 +4689,7 @@ impl Render for KarasApp {
                 on_open_settings: cb_app(|a, cx| {
                     a.open_settings(SettingsPage::Home, cx);
                 }),
+                on_core_action: cb_app(KarasApp::run_core_action),
                 on_toggle_pin_pane: {
                     let (e, acx) = (e.clone(), acx.clone());
                     Arc::new(move |pid| {
@@ -4706,6 +4759,7 @@ impl Render for KarasApp {
                 theme: th,
                 lang,
                 snapshot: &self.snapshot,
+                core: self.core_notice(),
                 bots: &self.workspace.bots,
                 partition: &self.partition,
                 active_pane_id: self.active_pane_id.as_deref().filter(|_| !topic_shown),
@@ -4742,20 +4796,14 @@ impl Render for KarasApp {
         let launch = self.active_launch();
 
         let header = render_chat_header(ChatHeaderProps {
-            sidebar_open: self.sidebar_open,
             pane: active_pane.as_ref(),
             bot: active_bot.as_ref(),
             surface: self.shown_surface(),
             inspector_open: self.inspector_open,
-            dirty_count: self.inspector_snap.change_count(),
             can_go_back: !self.nav_back.is_empty(),
             can_go_forward: !self.nav_fwd.is_empty(),
             theme: th,
             lang,
-            on_expand_sidebar: cb_app(|a, cx| {
-                a.sidebar_open = true;
-                cx.notify();
-            }),
             on_nav_back: cb_app(|a, cx| a.go_back(cx)),
             on_nav_forward: cb_app(|a, cx| a.go_forward(cx)),
             on_switch_surface: {
@@ -4764,13 +4812,6 @@ impl Render for KarasApp {
                     defer_win(&acx, wh, &e, move |a, win, cx| a.switch_surface(surf, win, cx));
                 })
             },
-            on_toggle_inspector: cb_app(|a, cx| {
-                a.inspector_open = !a.inspector_open;
-                if a.inspector_open {
-                    a.refresh_inspector(cx);
-                }
-                cx.notify();
-            }),
         });
         type OnChange = Arc<dyn Fn(String, String, serde_json::Value)>;
         type OnSubmit = Arc<
@@ -4867,6 +4908,7 @@ impl Render for KarasApp {
                             defer_app(&acx, &e, move |a, cx| a.set_block_open(key, open, cx));
                         })
                     },
+                    on_toggle_todos: cb_app(KarasApp::toggle_todos),
                     on_send: cb_app(|a, cx| a.send_composer(cx)),
                     on_interrupt: cb_app(|a, cx| {
                         if let (Some(c), Some(p)) = (a.herdr.clone(), a.active_pane().cloned()) {
@@ -4988,6 +5030,7 @@ impl Render for KarasApp {
                         })
                     },
                     on_new_chat_cta: cb_app(|a, cx| a.open_new_chat(None, cx)),
+                    on_core_action: cb_app(KarasApp::run_core_action),
                     on_open_terminal: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move || {
@@ -5249,6 +5292,7 @@ impl Render for KarasApp {
                     theme: th,
                     lang,
                     svg_renderer: cx.svg_renderer(),
+                    core: self.core_notice().filter(|_| !self.snapshot.online),
                     pane: active_pane.as_ref(),
                     bot: active_bot.as_ref(),
                     transcript: &self.feed.snapshot,
@@ -5347,7 +5391,6 @@ impl Render for KarasApp {
 
         // ---- Changes, files and browser (HDS_SPRING smooth slide + drag resize) ----
         let insp_w = self.inspector_w(window);
-        let insp_target: f32 = if self.inspector_open { 1.0 } else { 0.0 };
         self.sync_browser(window, cx);
         let inspector_inner = {
             let acts = |f: fn(&mut KarasApp, &mut Context<KarasApp>)| cb_app(f);
@@ -5419,10 +5462,6 @@ impl Render for KarasApp {
                         })
                     },
                     on_refresh: acts(|a, cx| a.refresh_inspector(cx)),
-                    on_close: acts(|a, cx| {
-                        a.inspector_open = false;
-                        cx.notify();
-                    }),
                     on_start_resize: acts(|a, cx| {
                         a.resizing_inspector = true;
                         cx.notify();
@@ -5430,27 +5469,9 @@ impl Render for KarasApp {
                 },
             })
         };
-        let inspector_el = Some(
-            div()
-                .h_full()
-                .flex_shrink_0()
-                .overflow_hidden()
-                .child(inspector_inner)
-                .with_spring(
-                    "insp-collapse-spring",
-                    gpui::SpringAnimation::new(HDS_SPRING)
-                        .to(insp_target)
-                        .from(insp_target)
-                        .with_epsilon(0.002),
-                    move |el, t| {
-                        let clamped = t.clamp(0.0, 1.0);
-                        el.w(gpui::px(insp_w * clamped))
-                            .opacity(clamped.sqrt())
-                    },
-                ),
-        );
         let side_dock = self.render_side_dock(wh, cx);
         let topic_page = self.render_topics(wh, cx);
+        let panel_shown = topic_page.is_none();
 
         // ---- Active Modal Overlay ----
         let modal = self
@@ -5577,6 +5598,7 @@ impl Render for KarasApp {
                             });
                         })
                     },
+                    on_update_core: cb_app(|a, cx| a.run_core_job(CoreJob::Update, cx)),
                 };
                 Some(render_settings_modal(SettingsModalProps {
                     cfg: &self.cfg,
@@ -5593,6 +5615,8 @@ impl Render for KarasApp {
                     jsonc_error: self.jsonc_error.as_deref(),
                     jsonc_saved_flash: self.jsonc_saved_flash,
                     history: &self.version_history,
+                    core: &self.core,
+                    core_version: &self.snapshot.core_version,
                     cb,
                 }))
             }
@@ -5910,11 +5934,7 @@ impl Render for KarasApp {
             .relative()
             .flex()
             .flex_row()
-            .bg(if pane_gap > 0.0 {
-                th.root_fill(&self.cfg)
-            } else {
-                canvas_bg
-            })
+            .bg(th.ground_fill(&self.cfg))
             .text_color(th.fg)
             .on_key_down(cx.listener(Self::on_global_key_down))
             .on_modifiers_changed(cx.listener(|this, ev: &ModifiersChangedEvent, _, cx| {
@@ -5975,7 +5995,7 @@ impl Render for KarasApp {
                         };
                     let right_offset = gap
                         + if this.inspector_open {
-                            this.inspector_w(window)
+                            this.inspector_w(window) + gap
                         } else {
                             0.0
                         }
@@ -6019,24 +6039,29 @@ impl Render for KarasApp {
         if pane_gap > 0.0 {
             root = root.p(gpui::px(pane_gap));
         }
-        let main_pane = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(canvas_bg)
-            .when(pane_gap > 0.0, |d| {
+        // Next to the sidebar a header starts at `inset`, without it after the window's buttons
+        // and the toggle.
+        let sidebar_open = self.sidebar_open;
+        let beside_toggle = move |header: gpui::Div, inset: f32| {
+            with_fold("hdr-inset", sidebar_open, header, move |el, t| {
+                let folded = SIDEBAR_TOGGLE_X + 36.0;
+                el.pl(gpui::px(folded + (inset - folded) * t))
+            })
+        };
+        let card = move |d: gpui::Div| {
+            d.bg(canvas_bg).when(pane_gap > 0.0, |d| {
                 d.rounded(gpui::px(10.0))
                     .border_1()
                     .border_color(th.border)
                     .overflow_hidden()
             })
+        };
+        let main_pane = card(div().flex_1().min_w_0().h_full().flex().flex_col())
             .map(|d| match topic_page {
                 Some((topic_header, page)) => d
-                    .child(topic_header)
+                    .child(beside_toggle(topic_header, 18.0))
                     .child(div().flex_1().min_h_0().w_full().flex().child(page)),
-                None => d.child(header).child(
+                None => d.child(beside_toggle(header, 14.0)).child(
                     div()
                         .flex_1()
                         .min_h_0()
@@ -6044,46 +6069,84 @@ impl Render for KarasApp {
                         .flex()
                         .flex_row()
                         .child(main_surface)
-                        .child(side_dock)
-                        .children(inspector_el),
+                        .child(side_dock),
                 ),
             });
 
         let sb_w = (self.cfg.sidebar.width as f32).clamp(210.0, 380.0);
-        let open_target: f32 = if self.sidebar_open { 1.0 } else { 0.0 };
-        let styled_sb = if pane_gap > 0.0 && !KarasTheme::is_see_through(&self.cfg) {
-            // It lies on the ground of the window, which has its color.
-            sidebar_el.border_1().border_color(gpui::transparent_black())
-        } else if pane_gap > 0.0 {
-            sidebar_el
-                .rounded(gpui::px(10.0))
-                .border_1()
-                .border_color(th.divider)
-                .overflow_hidden()
-        } else {
-            sidebar_el
-        };
-        let sidebar_container = div()
+        let frame = if pane_gap > 0.0 { 1.0 } else { 0.0 };
+        let sidebar = div()
             .h_full()
             .flex_shrink_0()
             .overflow_hidden()
-            .child(styled_sb)
-            .with_spring(
-                "sb-collapse-spring",
-                gpui::SpringAnimation::new(HDS_SPRING)
-                    .to(open_target)
-                    .from(open_target)
-                    .with_epsilon(0.002),
-                move |el, t| {
-                    let clamped = t.clamp(0.0, 1.0);
-                    el.w(gpui::px(sb_w * clamped))
-                        .mr(gpui::px(pane_gap * clamped))
-                        .opacity(clamped.sqrt())
-                },
+            // As far from the edge as what is in the main pane, which has a border.
+            .child(sidebar_el.when(pane_gap > 0.0, |d| {
+                d.border_1().border_color(gpui::transparent_black())
+            }));
+        let sidebar = with_fold("sb-collapse-spring", self.sidebar_open, sidebar, move |el, t| {
+            el.w(gpui::px(sb_w * t)).mr(gpui::px(pane_gap * t)).opacity(t.sqrt())
+        });
+        // It stays where it is while everything else moves.
+        // One text for both ways: the tooltip stays open through a click.
+        let tip = tr(lang, "Toggle sidebar", "切换侧边栏");
+        let toggle = cb_app(|a, cx| {
+            a.sidebar_open = !a.sidebar_open;
+            cx.notify();
+        });
+        let sidebar_toggle = div()
+            .absolute()
+            .left(gpui::px(pane_gap + frame + SIDEBAR_TOGGLE_X))
+            .top(gpui::px(pane_gap + frame + 8.0))
+            .occlude()
+            .child(
+                sidebar_icon_btn("sb-toggle-btn", "icons/panel-left.svg", false, th)
+                    .tooltip(tooltip_view(tip, Some("⌘B"), th))
+                    .on_click(move |_, _, _| toggle()),
             );
+        // A card of its own beside the conversation, with its button in the same corner whether it
+        // is there or not.
+        let panel = panel_shown.then(|| {
+            // Without a gap between the cards a line has to do.
+            let inner = inspector_inner
+                .when(pane_gap == 0.0, |d| d.border_l_1().border_color(th.divider));
+            let panel = div().h_full().flex_shrink_0().overflow_hidden().child(card(inner));
+            with_fold("insp-collapse-spring", self.inspector_open, panel, move |el, t| {
+                el.w(gpui::px(insp_w * t)).ml(gpui::px(pane_gap * t)).opacity(t.sqrt())
+            })
+        });
+        let panel_toggle = panel_shown.then(|| {
+            let toggle = cb_app(|a, cx| {
+                a.inspector_open = !a.inspector_open;
+                if a.inspector_open {
+                    a.refresh_inspector(cx);
+                }
+                cx.notify();
+            });
+            let changed = self.inspector_snap.change_count() > 0;
+            let tip = tr(lang, "Changes, files and browser", "改动、文件与浏览器");
+            div()
+                .absolute()
+                .right(gpui::px(pane_gap + frame + 14.0))
+                .top(gpui::px(pane_gap + frame + 8.0))
+                .occlude()
+                .child(
+                    header_icon_btn(
+                        "hdr-insp-toggle",
+                        "icons/panel-right.svg",
+                        self.inspector_open,
+                        changed,
+                        th,
+                    )
+                    .tooltip(tooltip_view(tip, Some("⌘⇧I"), th))
+                    .on_click(move |_, _, _| toggle()),
+                )
+        });
 
-        root.child(sidebar_container)
+        root.child(sidebar)
         .child(main_pane)
+        .children(panel)
+        .child(sidebar_toggle)
+        .children(panel_toggle)
         .children(ext_err_banner)
         .children(modal_el.map(|el| leaving("modal-leaving", self.modal_leaving.is_some(), el)))
         .children(lightbox_el)

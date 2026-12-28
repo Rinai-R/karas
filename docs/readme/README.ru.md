@@ -8,13 +8,13 @@ Karas — нативное приложение для macOS, в котором 
 
 ## Сборка и запуск
 
-Готовых сборок пока нет. Нужен Mac с Xcode Command Line Tools и [rustup](https://rustup.rs), а также запущенный `herdr-core`.
+Готовых сборок пока нет. Нужен Mac с Xcode Command Line Tools и [rustup](https://rustup.rs). Karas сам запускает `herdr-core` и предлагает установить его, если его нет.
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
 cd karas/native/karas-gpui
-./package-macos.sh
-open dist/Karas.app
+./package-macos.sh install
+open /Applications/Karas.app
 ```
 
 Подключение телефона и удалённое управление пока не поддерживаются.

@@ -7,9 +7,10 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 
 use karas_core::herdr::{
-    FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
+    FRAME_AUTOMATIC_INPUT, FRAME_DATA, FRAME_FOCUS, FRAME_RESIZE, decode_frames, encode_frame,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -32,9 +33,14 @@ struct State {
 #[derive(Default)]
 struct Screen {
     size: (u16, u16),
+    resized_at: Option<Instant>,
     /// Everything the program printed.
     output: Vec<u8>,
+    /// What the core shows of that at another size, followed by the new width.
+    reflowed: Option<Vec<u8>>,
     typed: Vec<u8>,
+    /// What came in without counting as typed.
+    pasted: Vec<u8>,
     focused: bool,
     viewers: Vec<UnixStream>,
 }
@@ -198,8 +204,24 @@ impl FakeCore {
         String::from_utf8_lossy(&self.0.lock().screens[address].typed).into_owned()
     }
 
+    pub fn pasted(&self, address: &str) -> String {
+        String::from_utf8_lossy(&self.0.lock().screens[address].pasted).into_owned()
+    }
+
     pub fn screen_size(&self, address: &str) -> (u16, u16) {
         self.0.lock().screens[address].size
+    }
+
+    /// The terminal's width, and since when.
+    pub fn resized(&self, address: &str) -> Option<(u16, Instant)> {
+        let state = self.0.lock();
+        let screen = &state.screens[address];
+        Some((screen.size.0, screen.resized_at?))
+    }
+
+    /// From now on the core shows this and the new width after a resize.
+    pub fn reflow_as(&self, address: &str, output: &str) {
+        self.0.lock().screens.get_mut(address).unwrap().reflowed = Some(output.into());
     }
 
     fn serve(&self, stream: UnixStream) {
@@ -265,15 +287,23 @@ impl FakeCore {
                 let screen = state.screens.get_mut(address).unwrap();
                 match frame.frame_type {
                     FRAME_DATA => screen.typed.extend_from_slice(&frame.payload),
+                    FRAME_AUTOMATIC_INPUT => screen.pasted.extend_from_slice(&frame.payload),
                     FRAME_FOCUS => screen.focused = frame.payload == [1],
                     FRAME_RESIZE => {
                         let p = &frame.payload;
                         let new = (u16::from_le_bytes([p[0], p[1]]), u16::from_le_bytes([p[2], p[3]]));
                         if new != screen.size {
                             screen.size = new;
+                            screen.resized_at = Some(Instant::now());
                             screen.show(FRAME_RESIZE, &size(new.0, new.1));
                             let mut repaint = b"\x1b[2J\x1b[3J\x1b[H".to_vec();
-                            repaint.extend_from_slice(&screen.output);
+                            match &screen.reflowed {
+                                Some(shown) => {
+                                    repaint.extend_from_slice(shown);
+                                    repaint.extend_from_slice(new.0.to_string().as_bytes());
+                                }
+                                None => repaint.extend_from_slice(&screen.output),
+                            }
                             screen.show(FRAME_DATA, &repaint);
                         }
                     }
@@ -300,7 +330,12 @@ impl FakeCore {
             return error("not_found", "no such terminal");
         }
         let result = match method {
-            "hello" => json!({ "core": { "id": "fake", "name": "test-mac" } }),
+            "hello" => json!({
+                "core": { "id": "fake", "name": "test-mac" },
+                "version": "0.1.23",
+                "generation": 1,
+                "methods": karas_core::core_setup::METHODS,
+            }),
             "terminal.list" => json!({ "terminals": self.0.lock().terminals }),
             "terminal.get" => self.terminal(&address),
             "terminal.run" => json!({ "address": self.start(params) }),

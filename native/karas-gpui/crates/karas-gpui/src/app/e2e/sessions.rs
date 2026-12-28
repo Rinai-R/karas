@@ -323,20 +323,33 @@ fn a_failed_turn_needs_attention_and_a_working_one_is_shown_working() {
 fn the_sidebar_folds_away_smoothly_and_comes_back() {
     e2e(two_sessions, |t| {
         t.open_session("t1");
-        let open = t.bounds("chat-feed-scroll").left();
-        t.click("sb-collapse-btn");
-        // It only ever moves one way: no jump, no bounce to the right.
-        let mut last = open;
-        for _ in 0..40 {
-            t.run(16);
-            let left = t.find("chat-feed-scroll").unwrap().left();
-            assert!(left <= last + px(1.5), "{left:?} after {last:?}");
-            last = left;
+        let left = |t: &mut E2e, id: &str| t.find(id).unwrap().left();
+        t.bounds("chat-feed-scroll");
+        t.run(300);
+        let marks = ["chat-feed-scroll", "hdr-nav-back"];
+        let open = marks.map(|id| left(t, id));
+        let toggle = t.bounds("sb-toggle-btn");
+        // What is right of the sidebar only ever moves one way, without a jump, and the button
+        // stays under the mouse.
+        for way in [-1.0, 1.0] {
+            let mut last = marks.map(|id| left(t, id));
+            t.click("sb-toggle-btn");
+            for _ in 0..45 {
+                t.run(16);
+                assert_eq!(t.bounds("sb-toggle-btn"), toggle);
+                let now = marks.map(|id| left(t, id));
+                for ((id, now), last) in marks.iter().zip(now).zip(last) {
+                    assert!(f32::from(now - last) * way >= -0.5, "{id}: {now:?} after {last:?}");
+                }
+                last = now;
+            }
+            if way < 0.0 {
+                assert!(last[0] < px(40.0), "{last:?}");
+                assert!(last[1] > toggle.right() && last[1] < open[1] - px(100.0), "{last:?}");
+                t.shot("folded");
+            }
         }
-        assert!(last < px(40.0), "{last:?}");
-        t.click("hdr-expand-sb");
-        t.until("the sidebar", |t| {
-            t.find("chat-feed-scroll").is_some_and(|b| (b.left() - open).abs() < px(1.0))
-        });
+        let back = marks.map(|id| left(t, id));
+        assert!(back.iter().zip(open).all(|(b, o)| (*b - o).abs() < px(1.0)), "{back:?} {open:?}");
     });
 }

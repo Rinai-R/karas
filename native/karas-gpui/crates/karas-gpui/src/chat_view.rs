@@ -20,6 +20,7 @@ use karas_core::openui::parse_openui_echo;
 use karas_core::prompt::PendingPrompt;
 use karas_core::transcript::{ChatItem, ChatItemKind, ToolCall, ToolKind, TranscriptSnapshot};
 use karas_core::workspace::KarasBot;
+use crate::app::core_host::CoreNotice;
 use crate::mark::Key;
 use crate::components::{KarasTextInput, status_dot, svg_icon};
 use crate::composer_extras::{
@@ -32,7 +33,7 @@ use crate::markdown::{MarkdownRenderCtx, render_markdown_message};
 use crate::motion::{
     REVEAL_CLOSE, Reveal, SegmentedItem, ease_out_expo, popover_entrance, pulsing_dot,
     render_overlay_scrollbar, rise_in, rotating_chevron, segmented_pill_control, shimmer_text,
-    spinning_svg, tooltip_view,
+    spinning_svg, tooltip_view, with_fold,
 };
 use crate::rich_media::LightboxItem;
 use crate::side_chat::{SelectionAction, render_selection_bar};
@@ -198,25 +199,21 @@ pub struct PendingAttachment {
 }
 
 pub struct ChatHeaderProps<'a> {
-    pub sidebar_open: bool,
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
     pub surface: ActiveSurface,
     pub inspector_open: bool,
-    pub dirty_count: usize,
     pub can_go_back: bool,
     pub can_go_forward: bool,
     pub theme: KarasTheme,
     pub lang: Lang,
-    pub on_expand_sidebar: Arc<dyn Fn() + 'static>,
     pub on_nav_back: Arc<dyn Fn() + 'static>,
     pub on_nav_forward: Arc<dyn Fn() + 'static>,
     pub on_switch_surface: Arc<dyn Fn(ActiveSurface) + 'static>,
-    pub on_toggle_inspector: Arc<dyn Fn() + 'static>,
 }
 
 /// Unified 28x28 borderless ghost icon button shared across header chrome (matching sidebar buttons).
-fn header_icon_btn(
+pub fn header_icon_btn(
     id: &'static str,
     icon: &'static str,
     active: bool,
@@ -287,11 +284,9 @@ fn history_nav_btn(
 pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
     let th = p.theme;
     let lang = p.lang;
-    let on_expand = p.on_expand_sidebar.clone();
     let on_back = p.on_nav_back.clone();
     let on_fwd = p.on_nav_forward.clone();
     let on_surf = p.on_switch_surface.clone();
-    let on_insp = p.on_toggle_inspector.clone();
     let title = if let Some(bot) = p.bot {
         bot.name.clone()
     } else if let Some(pane) = p.pane {
@@ -316,9 +311,12 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
             .unwrap_or_default()
     };
 
+    // Lower above a terminal, whose first row needs no distance from it. What is in it stays level
+    // with the window's buttons.
+    let cut = if p.surface == ActiveSurface::Chat { 0.0 } else { 6.0 };
     div()
-        .h(px(44.0))
-        .pl(px(if p.sidebar_open { 14.0 } else { 80.0 }))
+        .h(px(44.0 - cut))
+        .pt(px(cut))
         .pr(px(14.0))
         .flex()
         .items_center()
@@ -338,18 +336,6 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                 .min_w_0()
                 .flex_1()
                 .overflow_hidden()
-                .when(!p.sidebar_open, |d| {
-                    d.child(
-                        header_icon_btn("hdr-expand-sb", "icons/panel-left.svg", false, false, th)
-                            .mr(px(2.0))
-                            .tooltip(tooltip_view(
-                                tr(lang, "Show sidebar", "展开侧边栏"),
-                                Some("⌘B"),
-                                th,
-                            ))
-                            .on_click(move |_, _, _| on_expand()),
-                    )
-                })
                 .child(
                     div()
                         .flex()
@@ -450,36 +436,35 @@ pub fn render_chat_header(p: ChatHeaderProps<'_>) -> Div {
                 th,
                 on_pick_seg,
             );
+            // The panel's button lies over this until the panel is there to have it.
+            let has_agent = p.pane.is_some_and(HerdrPane::has_agent);
+            let room = if has_agent { 41.0 } else { 28.0 };
+            let beside_button = div()
+                .h(px(28.0))
+                .flex_shrink_0()
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                .when(has_agent, |d| {
+                    d.child(
+                        div()
+                            .w(px(1.0))
+                            .h(px(14.0))
+                            .mx(px(4.0))
+                            .flex_shrink_0()
+                            .bg(with_alpha(th.divider, 0.7)),
+                    )
+                });
             div()
                 .flex()
                 .items_center()
                 .gap(px(4.0))
                 .flex_shrink_0()
                 // Without an agent there is only the terminal.
-                .when(p.pane.is_some_and(HerdrPane::has_agent), |d| {
-                    d.child(modes).child(
-                        div()
-                            .w(px(1.0))
-                            .h(px(14.0))
-                            .mx(px(4.0))
-                            .bg(with_alpha(th.divider, 0.7)),
-                    )
-                })
-                .child(
-                    header_icon_btn(
-                        "hdr-insp-toggle",
-                        "icons/panel-right.svg",
-                        p.inspector_open,
-                        p.dirty_count > 0,
-                        th,
-                    )
-                    .tooltip(tooltip_view(
-                        tr(lang, "Changes, files and browser", "改动、文件与浏览器"),
-                        Some("⌘⇧I"),
-                        th,
-                    ))
-                    .on_click(move |_, _, _| on_insp()),
-                )
+                .when(has_agent, |d| d.child(modes))
+                .child(with_fold("hdr-insp-room", p.inspector_open, beside_button, move |el, t| {
+                    el.w(px(room * (1.0 - t)))
+                }))
         })
 }
 
@@ -528,6 +513,7 @@ fn dictate_button(
 pub struct ChatBodyCallbacks {
     /// Folds or unfolds a block: its key, and whether it is to be open.
     pub on_set_open: Arc<dyn Fn(String, bool) + 'static>,
+    pub on_toggle_todos: Arc<dyn Fn() + 'static>,
     pub on_send: Arc<dyn Fn() + 'static>,
     pub on_interrupt: Arc<dyn Fn() + 'static>,
     pub on_attach_file: Arc<dyn Fn() + 'static>,
@@ -544,6 +530,7 @@ pub struct ChatBodyCallbacks {
     pub on_copy_code: Arc<dyn Fn(String) + 'static>,
     pub on_open_lightbox: Arc<dyn Fn(LightboxItem) + 'static>,
     pub on_new_chat_cta: Arc<dyn Fn() + 'static>,
+    pub on_core_action: Arc<dyn Fn() + 'static>,
     pub on_open_terminal: Arc<dyn Fn() + 'static>,
     pub on_load_earlier: Arc<dyn Fn() + 'static>,
     pub on_jump_to_latest: Arc<dyn Fn() + 'static>,
@@ -573,6 +560,8 @@ pub struct ChatBodyProps<'a> {
     pub theme: KarasTheme,
     pub lang: Lang,
     pub svg_renderer: gpui::SvgRenderer,
+    /// Why there are no sessions to show.
+    pub core: Option<CoreNotice>,
     pub pane: Option<&'a HerdrPane>,
     pub bot: Option<&'a KarasBot>,
     pub transcript: &'a TranscriptSnapshot,
@@ -628,6 +617,15 @@ pub(crate) fn resolve_open(state: &OpenState, key: &str, default_open: bool) -> 
         Some(&(open, at)) => (open, open || at.elapsed() < REVEAL_CLOSE),
         None => (default_open, default_open),
     }
+}
+
+/// The key of a session's list of tasks among what is folded or unfolded.
+pub(crate) fn todos_key(pane_id: &str) -> String {
+    format!("todos-{pane_id}")
+}
+
+fn is_todo_done(status: &str) -> bool {
+    matches!(status, "completed" | "done")
 }
 
 enum FeedBlock<'a> {
@@ -804,7 +802,22 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
 
     // Special case: no pane selected at all -> sleek Karas welcome landing.
     if p.pane.is_none() {
-        let on_new = p.cb.on_new_chat_cta.clone();
+        let (title, text, button) = match p.core {
+            Some(core) => {
+                let act = core.action.map(|job| (job.label(lang), p.cb.on_core_action.clone()));
+                (core.text, SharedString::from(core.detail), act)
+            }
+            None => (
+                "Karas",
+                tr(
+                    lang,
+                    "Select a running agent from the sidebar or start a new session.",
+                    "从左侧栏选择运行中的 Agent，或新建会话。",
+                )
+                .into(),
+                Some((tr(lang, "New Session", "新建会话"), p.cb.on_new_chat_cta.clone())),
+            ),
+        };
         return div()
             .flex_1()
             .min_h_0()
@@ -830,34 +843,35 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                             .text_size(px(18.0))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(th.fg)
-                            .child("Karas"),
+                            .child(title),
                     )
-                    .child(
-                        div()
-                            .text_size(px(13.0))
-                            .text_color(th.muted_fg)
-                            .text_center()
-                            .child(tr(
-                                lang,
-                                "Select a running agent from the sidebar or start a new session in herdr-core.",
-                                "从左侧栏选择运行中的 Agent，或在 herdr-core 中新建会话。",
-                            )),
-                    )
-                    .child(
-                        div()
-                            .key("welcome-new-session-btn")
-                            .mt(px(6.0))
-                            .px(px(16.0))
-                            .py(px(8.0))
-                            .rounded(px(8.0))
-                            .bg(th.primary)
-                            .cursor(CursorStyle::PointingHand)
-                            .text_size(px(12.5))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(th.primary_fg)
-                            .on_click(move |_, _, _| on_new())
-                            .child(tr(lang, "New Session", "新建会话")),
-                    ),
+                    .when(!text.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .w_full()
+                                .text_size(px(13.0))
+                                .text_color(th.muted_fg)
+                                .text_center()
+                                .child(text),
+                        )
+                    })
+                    .when_some(button, |d, (label, on_press)| {
+                        d.child(
+                            div()
+                                .key("welcome-btn")
+                                .mt(px(6.0))
+                                .px(px(16.0))
+                                .py(px(8.0))
+                                .rounded(px(8.0))
+                                .bg(th.primary)
+                                .cursor(CursorStyle::PointingHand)
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(th.primary_fg)
+                                .on_click(move |_, _, _| on_press())
+                                .child(label),
+                        )
+                    }),
             );
     }
 
@@ -1200,75 +1214,119 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         feed_els.push(div().w_full().opacity(0.72).child(bubble).into_any_element());
     }
 
-    // Pinned Todo Progress Strip above composer (if present).
-    let todo_strip = (!p.transcript.todos.is_empty()).then(|| {
-        let done = p
-            .transcript
-            .todos
-            .iter()
-            .filter(|t| t.status == "completed" || t.status == "done")
-            .count();
-        let total = p.transcript.todos.len();
-        let todos = &p.transcript.todos;
-        let next = todos
-            .iter()
-            .find(|t| t.status == "in_progress")
-            .or_else(|| todos.iter().find(|t| t.status == "pending"));
-        let active_item = match next {
-            Some(t) if !t.active_form.is_empty() => t.active_form.as_str(),
-            Some(t) => t.content.as_str(),
-            None => tr(lang, "All tasks done", "任务已全部完成"),
-        };
+    // The agent's tasks: a line while there are some to do, and a mark below the composer once
+    // they are done. Either unfolds the list.
+    let todos = &p.transcript.todos;
+    let next_todo = todos
+        .iter()
+        .find(|t| t.status == "in_progress")
+        .or_else(|| todos.iter().find(|t| t.status == "pending"));
+    let todos_done = todos.iter().filter(|t| is_todo_done(&t.status)).count();
+    let todos_open = resolve_open(p.open_state, &todos_key(&pane.id), false).0;
+    let todo_count = format!("{todos_done}/{}", todos.len());
+    let todo_line = next_todo.map(|next| {
+        let label = if next.active_form.is_empty() { &next.content } else { &next.active_form };
+        let on_toggle = p.cb.on_toggle_todos.clone();
         div()
-            .key("todo-strip")
+            .key("todo-line")
             .w_full()
-            .max_w(px(CHAT_COL_MAX_W))
-            .mx_auto()
-            .mb(px(8.0))
-            .px(px(12.0))
-            .py(px(7.0))
-            .rounded(px(10.0))
-            .bg(th.card)
-            .border_1()
-            .border_color(th.divider)
+            .h(px(26.0))
+            .px(px(4.0))
             .flex()
             .items_center()
-            .justify_between()
-            .gap(px(10.0))
+            .gap(px(7.0))
+            .cursor(CursorStyle::PointingHand)
+            .text_size(px(12.0))
+            .text_color(with_alpha(th.fg, 0.75))
+            .hover(move |s| s.text_color(th.fg))
+            .on_click(move |_, _, _| on_toggle())
+            .child(rotating_chevron("todo-line-chev", todos_open, 12.0, th.muted_fg))
+            .child(div().min_w_0().truncate().child(label.clone()))
             .child(
                 div()
-                    .flex()
-                    .items_center()
-                    .gap(px(7.0))
-                    .min_w_0()
-                    .child(if done == total {
-                        svg_icon("icons/check.svg", 13.0, th.success).into_any_element()
-                    } else if is_working {
-                        spinning_svg("todo-strip-spin", "icons/loader.svg", 12.0, th.muted_fg)
-                    } else {
-                        status_dot(with_alpha(th.muted_fg, 0.7), 6.0).into_any_element()
-                    })
-                    .child(
-                        div()
-                            .text_size(px(12.0))
-                            .text_color(th.fg)
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
-                            .child(active_item.to_string()),
-                    ),
-            )
-            .child(
-                div()
-                    .px(px(7.0))
-                    .py(px(2.0))
-                    .rounded(px(99.0))
-                    .bg(th.muted)
+                    .flex_shrink_0()
                     .text_size(px(11.0))
                     .font_family("JetBrainsMono Nerd Font Mono")
-                    .text_color(th.muted_fg)
-                    .child(format!("{done}/{total}")),
+                    .text_color(with_alpha(th.muted_fg, 0.8))
+                    .child(todo_count.clone()),
             )
+    });
+    let todo_list = (!todos.is_empty()).then(|| {
+        let rows = todos.iter().map(|todo| {
+            let current = todo.status == "in_progress";
+            let mark = if is_todo_done(&todo.status) {
+                svg_icon("icons/check.svg", 12.0, th.success).into_any_element()
+            } else {
+                let dot = if current { th.primary } else { with_alpha(th.muted_fg, 0.45) };
+                status_dot(dot, 6.0).into_any_element()
+            };
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.0))
+                .child(
+                    div()
+                        .w(px(12.0))
+                        .h(px(18.0))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(mark),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(12.0))
+                        .line_height(px(18.0))
+                        .text_color(if current { th.fg } else { th.muted_fg })
+                        .child(todo.content.clone()),
+                )
+        });
+        div()
+            .key("todo-list")
+            .w_full()
+            .pb(px(8.0))
+            .child(
+                // Not `key`: it scrolls and has padding.
+                div()
+                    .id("todo-list-scroll")
+                    .w_full()
+                    .max_h(px(220.0))
+                    .overflow_y_scroll()
+                    .px(px(12.0))
+                    .py(px(8.0))
+                    .rounded(px(10.0))
+                    .bg(th.card)
+                    .border_1()
+                    .border_color(th.divider)
+                    .flex()
+                    .flex_col()
+                    .gap(px(4.0))
+                    .children(rows),
+            )
+            .into_any_element()
+    });
+    let todo_list =
+        Reveal::new(SharedString::from(format!("todo-list-{}", pane.id)), todos_open, todo_list);
+    let todo_mark = (!todos.is_empty() && next_todo.is_none()).then(|| {
+        let on_toggle = p.cb.on_toggle_todos.clone();
+        div()
+            .key("todo-mark")
+            .flex()
+            .items_center()
+            .gap(px(4.5))
+            .cursor(CursorStyle::PointingHand)
+            .hover(move |s| s.text_color(th.fg))
+            .on_click(move |_, _, _| on_toggle())
+            .tooltip(tooltip_view(tr(lang, "All tasks done", "任务已全部完成"), None, th))
+            .child(svg_icon("icons/check.svg", 11.0, th.success))
+            .child(match lang {
+                Lang::Zh => format!("{todo_count} 个任务"),
+                Lang::En => format!("{todo_count} tasks"),
+            })
+            .child(rotating_chevron("todo-mark-chev", todos_open, 10.0, with_alpha(th.muted_fg, 0.68)))
     });
 
     // Current Model & Effort labels for Composer toolbar.
@@ -1827,7 +1885,6 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
         .flex_col()
         .items_center()
         .children(prompt_card)
-        .children(todo_strip)
         .child(
             div()
                 .w_full()
@@ -1835,6 +1892,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                 .relative()
                 .flex()
                 .flex_col()
+                .children(todo_line)
+                .child(todo_list)
                 .child(working_line)
                 .children(queue_strip)
                 .when_some(p.status_banner, |d, msg| {
@@ -2112,7 +2171,8 @@ pub fn render_chat_body(p: ChatBodyProps<'_>) -> Div {
                                             .child(svg_icon("icons/git-branch.svg", 11.0, meta_fg))
                                             .child(br),
                                     )
-                                }),
+                                })
+                                .children(todo_mark),
                         )
                         .child(
                             div()

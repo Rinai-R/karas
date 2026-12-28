@@ -333,17 +333,62 @@ fn a_form_is_filled_in_and_answered_once() {
 }
 
 #[test]
-fn the_list_of_tasks_stays_in_view() {
+fn the_tasks_take_a_line_while_there_are_some_and_none_once_they_are_done() {
     e2e(saying("Ready."), |t| {
         t.core.record("t1", json!({ "role": "assistant", "content": [
             { "type": "toolCall", "id": "q", "name": "todo", "arguments": { "op": "init", "items": ["Look", "Write"] } }
         ] }));
-        t.core.record("t1", json!({ "role": "toolResult", "toolCallId": "q", "content": [],
-            "details": { "phases": [{ "name": "Work", "tasks": [
-                { "content": "Look", "status": "completed" }, { "content": "Write", "status": "in_progress" }
-            ] }] } }));
-        t.until("the list of tasks", |t| t.sees("todo-strip"));
-        assert_eq!(t.app(|app, _| app.feed.snapshot.todos.len()), 2);
+        let tasks = |t: &mut E2e, last: &str| {
+            t.core.record("t1", json!({ "role": "toolResult", "toolCallId": "q", "content": [],
+                "details": { "phases": [{ "name": "Work", "tasks": [
+                    { "content": "Look", "status": "completed" }, { "content": "Write", "status": last }
+                ] }] } }));
+        };
+        tasks(t, "in_progress");
+        t.click("todo-line");
+        t.bounds("todo-list");
+        t.run(500);
+        t.shot("unfolded");
+        t.click("todo-line");
+        t.until("the list to fold", |t| !t.sees("todo-list"));
+        assert!(!t.sees("todo-mark"));
+
+        tasks(t, "completed");
+        t.until("the line to go", |t| !t.sees("todo-line"));
+        t.run(300);
+        t.shot("done");
+        t.click("todo-mark");
+        t.bounds("todo-list");
+        t.run(500);
+        t.click("todo-mark");
+        t.until("the list to fold", |t| !t.sees("todo-list"));
+    });
+}
+
+#[test]
+fn a_picture_goes_to_omp_as_a_paste_of_its_own_before_the_message() {
+    e2e(saying("Ready."), |t| {
+        let files = ["it's a.png", "plan.txt"].map(|name| t.home.join(name));
+        for file in &files {
+            std::fs::write(file, "data").unwrap();
+        }
+        t.app(|app, cx| app.attach_files(files.to_vec(), cx));
+        t.until("both files", |t| t.all("att-chip-").len() == 2);
+        t.send("Look.");
+        t.until("the message", |t| t.core.calls("terminal.send").len() == 1);
+        // Typed input would count as a draft, which the message then waits for.
+        assert_eq!(t.core.typed("t1"), "");
+        assert_eq!(t.core.pasted("t1"), "\x1b[200~'/uploads/it'\\''s a.png'\x1b[201~");
+        assert_eq!(t.core.calls("terminal.send")[0]["text"], "@/uploads/plan.txt\nLook.");
+        // A picture alone is sent too.
+        t.app(|app, cx| app.attach_files(vec![files[0].clone()], cx));
+        t.until("the picture", |t| t.all("att-chip-").len() == 1);
+        t.core.set("t1", "status", json!({ "state": "idle" }));
+        t.run(1200);
+        t.click("cmp-send-btn");
+        t.until("the picture to go", |t| t.core.calls("terminal.send").len() == 2);
+        assert_eq!(t.core.calls("terminal.send")[1]["text"], " ");
+        assert_eq!(t.core.pasted("t1").matches("s a.png").count(), 2);
     });
 }
 
@@ -381,7 +426,15 @@ fn the_panel_shows_what_changed_and_the_files() {
     };
     e2e(repo, |t| {
         t.until_text("Ready.");
+        let toggle = t.bounds("hdr-insp-toggle");
         t.click("hdr-insp-toggle");
+        t.run(700);
+        t.shot("beside");
+        // The panel is a card of its own, and the button that folds it stays under the mouse.
+        let gap = t.bounds("insp-resize-handle").left() - t.bounds("chat-feed-scroll").right();
+        assert!(gap >= px(8.0), "{gap:?}");
+        assert_eq!(t.bounds("hdr-insp-toggle"), toggle);
+        assert!(t.bounds("hdr-mode-term").right() < t.bounds("insp-tab-changes").left());
         t.click("insp-tab-changes");
         let change = only(t, "chg-");
         assert!(change.ends_with("plan.txt"), "{change}");
@@ -394,5 +447,9 @@ fn the_panel_shows_what_changed_and_the_files() {
         assert!(difference(&folded, &t.picture_of(under)) > 500, "nothing unfolds");
         t.click("insp-tab-files");
         t.until("the file", |t| t.all("ws-").iter().any(|id| id.ends_with("plan.txt") && t.sees(id)));
+        t.click("hdr-insp-toggle");
+        t.until("the panel to go", |t| !t.sees("insp-tab-files"));
+        t.run(700);
+        assert!(t.bounds("hdr-mode-term").right() < toggle.left());
     });
 }

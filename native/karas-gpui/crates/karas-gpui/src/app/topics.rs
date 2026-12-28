@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use gpui::{AnyElement, AnyWindowHandle, ClipboardItem, Context, Entity, Focusable, ScrollHandle, Window, prelude::*};
+use gpui::{AnyElement, AnyWindowHandle, ClipboardItem, Context, Entity, Focusable, ScrollHandle, Window};
 use karas_core::herdr::{HerdrClient, HerdrPane};
 use karas_core::i18n::{Lang, tr};
 use karas_core::topic::{Call, Draft, Member, Post, Topic, Topics};
@@ -579,16 +579,9 @@ impl KarasApp {
         &self,
         wh: AnyWindowHandle,
         cx: &mut Context<Self>,
-    ) -> Option<(AnyElement, AnyElement)> {
+    ) -> Option<(gpui::Div, AnyElement)> {
         let (th, lang) = (self.theme, self.lang);
         let on = self.topic_actions(wh, cx);
-        let (entity, acx) = (cx.entity(), cx.to_async());
-        let expand: Arc<dyn Fn()> = Arc::new(move || {
-            defer_win(&acx, wh, &entity, |a, _, cx| {
-                a.sidebar_open = true;
-                cx.notify();
-            });
-        });
         let bots = &self.workspace.bots;
         let candidates = self.topic_candidates();
 
@@ -608,9 +601,7 @@ impl KarasApp {
             _ => format!("{} members", topic.members.len()),
         };
         let panel = Some(self.topics.panel);
-        let header = render_topic_header(
-            &topic.title, &subtitle, self.sidebar_open, panel, th, lang, expand, &on,
-        );
+        let header = render_topic_header(&topic.title, &subtitle, panel, th, lang, &on);
         let text = self.topics.input.read(cx).text().to_string();
         let page = render_topic_page(TopicPageProps {
             topic,
@@ -635,7 +626,7 @@ impl KarasApp {
             banner: self.status_banner.as_deref(),
             on,
         });
-        Some((header.into_any_element(), page))
+        Some((header, page))
     }
 }
 

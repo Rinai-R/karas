@@ -96,7 +96,11 @@ pub const THEME_PRESETS: &[ThemePreset] = &[
 #[serde(rename_all = "camelCase", default)]
 pub struct WindowConfig {
     pub material: String,
+    /// How much of the blurred desktop the sidebar covers.
     pub opacity: f64,
+    /// The same for the main pane. It follows `opacity` unless given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_opacity: Option<f64>,
 }
 
 impl Default for WindowConfig {
@@ -104,6 +108,7 @@ impl Default for WindowConfig {
         Self {
             material: "none".to_string(),
             opacity: 0.78,
+            main_opacity: None,
         }
     }
 }
@@ -273,8 +278,13 @@ pub struct VersionRow {
     pub at: i64,
 }
 
+/// Builds for daily use and all others keep theirs apart: an older build rejects settings only
+/// a newer one knows, and two open at once overwrite each other's drafts.
+const CONFIG_DIR_NAME: &str = if crate::STABLE { "karas" } else { "karas-dev" };
+
 /// Resolves Karas's configuration directory:
-/// `KARAS_CONFIG_HOME` -> `$XDG_CONFIG_HOME/karas` -> `~/.config/karas`.
+/// `KARAS_CONFIG_HOME` -> `$XDG_CONFIG_HOME/karas` -> `~/.config/karas`, `karas-dev` for a
+/// development build.
 pub fn karas_config_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("KARAS_CONFIG_HOME")
         && !dir.is_empty()
@@ -284,12 +294,21 @@ pub fn karas_config_dir() -> PathBuf {
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
         && !xdg.is_empty()
     {
-        return PathBuf::from(xdg).join("karas");
+        return PathBuf::from(xdg).join(CONFIG_DIR_NAME);
     }
     if let Some(home) = dirs::home_dir() {
-        return home.join(".config").join("karas");
+        return home.join(".config").join(CONFIG_DIR_NAME);
     }
-    PathBuf::from(".karas")
+    PathBuf::from(".").join(CONFIG_DIR_NAME)
+}
+
+/// [`settings_path`] as it is shown.
+pub fn settings_path_label() -> String {
+    let path = settings_path();
+    match dirs::home_dir().and_then(|home| path.strip_prefix(home).ok().map(PathBuf::from)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
 }
 
 pub fn settings_path() -> PathBuf {
@@ -471,6 +490,14 @@ pub fn inspect_config(text: &str, lang: Lang) -> Result<KarasConfig, String> {
             lang,
             "window.opacity expects 0.35–1.0",
             "window.opacity 应为 0.35–1.0",
+        )
+        .to_string());
+    }
+    if cfg.window.main_opacity.is_some_and(|op| !(0.35..=1.0).contains(&op)) {
+        return Err(tr(
+            lang,
+            "window.mainOpacity expects 0.35–1.0",
+            "window.mainOpacity 应为 0.35–1.0",
         )
         .to_string());
     }
@@ -821,6 +848,7 @@ mod tests {
         assert!(inspect_config(r#"{"window": {"material": "mica"}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"window": {"opacity": 0.34}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"window": {"opacity": 1.01}}"#, Lang::En).is_err());
+        assert!(inspect_config(r#"{"window": {"mainOpacity": 0.34}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"ui": {"fontSize": 9}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"ui": {"fontSize": 23}}"#, Lang::En).is_err());
         assert!(inspect_config(r#"{"sidebar": {"width": 159}}"#, Lang::En).is_err());
@@ -850,7 +878,7 @@ mod tests {
         let upper_boundaries = r#"{
             "appearance": "light",
             "theme": "atom-one-dark",
-            "window": { "material": "frosted", "opacity": 1.0 },
+            "window": { "material": "frosted", "opacity": 1.0, "mainOpacity": 1.0 },
             "ui": { "fontSize": 22 },
             "sidebar": { "width": 480 },
             "terminal": { "fontSize": 32, "lineHeight": 2.0, "fontWeight": 700 },

@@ -8,13 +8,13 @@ OMP, Pi, Claude Code, Codex 세션을 대화로 읽거나 터미널에서 직접
 
 ## 빌드 및 실행
 
-아직 패키지로 배포된 버전은 없습니다. Xcode Command Line Tools와 [rustup](https://rustup.rs)이 설치된 Mac, 그리고 실행 중인 `herdr-core`가 필요합니다.
+아직 패키지로 배포된 버전은 없습니다. Xcode Command Line Tools와 [rustup](https://rustup.rs)이 설치된 Mac이 필요합니다. `herdr-core`는 Karas가 실행하며, 없으면 Karas에서 설치할 수 있습니다.
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
 cd karas/native/karas-gpui
-./package-macos.sh
-open dist/Karas.app
+./package-macos.sh install
+open /Applications/Karas.app
 ```
 
 휴대폰 페어링과 원격 제어는 아직 지원하지 않습니다.

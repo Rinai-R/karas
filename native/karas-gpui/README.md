@@ -6,19 +6,24 @@ The Karas desktop app, written in Rust with GPUI and `libghostty-vt`.
 
 - A Mac with the Xcode Command Line Tools
 - [rustup](https://rustup.rs), which installs the toolchain pinned in [`rust-toolchain.toml`](rust-toolchain.toml)
-- `herdr-core` from [Herdr](https://herdr.dev), running. Check it with `hc server status`.
+
+Sessions run in `herdr-core` from [Herdr](https://herdr.dev), which Karas shares with Herdr and other clients. Karas starts it if it is installed but not running, and offers to install it if it is missing. It can be updated from Settings > About; sessions keep running.
 
 The first build downloads a prebuilt `libghostty-vt` and checks its hash. To link your own copy instead, set `GHOSTTY_VT_LIB_DIR` to the directory containing `libghostty-vt.a`.
 
 ## Build
 
 ```bash
-cargo run --release --bin Karas             # run from source
+cargo run --release --bin Karas             # run Karas Dev from source
 cargo test -p karas-core -p karas-gpui      # test
 ./package-macos.sh                          # build dist/Karas.app and a zip
+./package-macos.sh install                  # build Karas and put it in /Applications
+./package-macos.sh dev                      # build dist/Karas Dev.app
 ```
 
-The packaged app is ad-hoc signed and not notarized.
+Every build except the packaged Karas is Karas Dev. It keeps its settings, bots, workspaces and drafts in `~/.config/karas-dev`, so both can be open at once. They show the same sessions. To give Karas Dev a `herdr-core` of its own, start it with `HC_SESSION=dev` and without `HC_TERMINAL_SOCKET`, which is set in Herdr's terminals.
+
+The packaged app is ad-hoc signed and not notarized. To update the installed one, run `install` again and reopen Karas.
 
 ## Settings
 
@@ -29,7 +34,9 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
   "language": "system", // system, en, zh
   "appearance": "dark", // system, light, dark
   "theme": "herdr",
-  "window": { "material": "none", "opacity": 0.78 }, // none, sidebar, frosted, glass, glass-clear
+  // material: none, sidebar, frosted, glass, glass-clear
+  // opacity is the sidebar's. Add "mainOpacity" to set the conversation's, which is never less.
+  "window": { "material": "none", "opacity": 0.78 },
   "ui": { "font": "System", "fontSize": 13 },
   "chat": {
     "fontSize": 13,
@@ -46,7 +53,8 @@ Karas reads `~/.config/karas/settings.jsonc` and applies changes when the file i
 | Variable             | Purpose                                                                              |
 | -------------------- | ------------------------------------------------------------------------------------ |
 | `KARAS_CONFIG_HOME`  | Keep settings, bots and workspaces in another directory                              |
-| `HC_TERMINAL_SOCKET` | `herdr-core` socket. The default is `~/.local/state/herdr-core/default/default.sock` |
+| `HC_SESSION`         | Use another `herdr-core` session. The default is `default`                           |
+| `HC_TERMINAL_SOCKET` | Connect to this `herdr-core` socket. Karas doesn't start or update what is behind it, unless it is the session's own |
 
 ## Skills
 

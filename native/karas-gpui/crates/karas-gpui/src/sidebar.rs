@@ -20,6 +20,7 @@ use karas_core::herdr::{HerdrPane, HerdrSnapshot};
 use karas_core::i18n::{Lang, tr};
 use karas_core::topic::Topic;
 use karas_core::workspace::{BOT_COLORS, BotPartition, KarasBot};
+use crate::app::core_host::CoreNotice;
 use crate::mark::Key;
 use crate::components::{KarasTextInput, agent_mark, status_dot, svg_icon};
 use crate::glide::{GlideList, ListOrigin};
@@ -75,7 +76,6 @@ impl Render for DraggedSession {
 }
 
 pub struct SidebarCallbacks {
-    pub on_collapse: Arc<dyn Fn() + 'static>,
     pub on_toggle_search: Arc<dyn Fn() + 'static>,
     pub on_select_workspace: Arc<dyn Fn(Option<String>) + 'static>,
     pub on_toggle_bots_section: Arc<dyn Fn() + 'static>,
@@ -97,6 +97,7 @@ pub struct SidebarCallbacks {
     pub on_put_in_workspace: Arc<dyn Fn(String, Option<String>) + 'static>,
     pub on_new_chat: Arc<dyn Fn(String) + 'static>,
     pub on_open_settings: Arc<dyn Fn() + 'static>,
+    pub on_core_action: Arc<dyn Fn() + 'static>,
     pub on_start_resize: Arc<dyn Fn() + 'static>,
     pub on_topic: OnTopic,
 }
@@ -106,6 +107,7 @@ pub struct SidebarViewData<'a> {
     pub theme: KarasTheme,
     pub lang: Lang,
     pub snapshot: &'a HerdrSnapshot,
+    pub core: Option<CoreNotice>,
     pub bots: &'a [KarasBot],
     pub partition: &'a BotPartition,
     pub active_pane_id: Option<&'a str>,
@@ -236,7 +238,7 @@ fn format_relative_time(ts_ms: i64, now_ms: i64, lang: Lang) -> String {
 }
 
 /// Unified borderless 28x28 ghost icon button shared across sidebar & chat chrome.
-fn sidebar_icon_btn(
+pub fn sidebar_icon_btn(
     id: &'static str,
     icon: &'static str,
     active: bool,
@@ -418,7 +420,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     let th = data.theme;
     let lang = data.lang;
     let width = (data.cfg.sidebar.width as f32).clamp(210.0, 380.0);
-    let bg = th.sidebar_fill(data.cfg);
     let q = data.search_query.trim().to_lowercase();
     let now_ms = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -433,7 +434,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .collect();
 
     let on_search = data.cb.on_toggle_search.clone();
-    let on_collapse = data.cb.on_collapse.clone();
     let on_new_top = data.cb.on_new_chat.clone();
     let on_new_chats = data.cb.on_new_chat.clone();
     let on_settings = data.cb.on_open_settings.clone();
@@ -494,15 +494,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
                 .flex()
                 .items_center()
                 .gap(px(2.0))
-                .child(
-                    sidebar_icon_btn("sb-collapse-btn", "icons/panel-left.svg", false, th)
-                        .tooltip(tooltip_view(
-                            tr(lang, "Toggle sidebar", "收起侧边栏"),
-                            Some("⌘B"),
-                            th,
-                        ))
-                        .on_click(move |_, _, _| on_collapse()),
-                )
                 .child(
                     sidebar_icon_btn("sb-search-btn", "icons/search.svg", data.search_open, th)
                         .tooltip(tooltip_view(
@@ -1403,10 +1394,9 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         scroll_children.push(
             "empty",
             empty_hint(
-                if data.snapshot.online {
-                    tr(lang, "No conversations yet", "还没有会话")
-                } else {
-                    tr(lang, "herdr isn't running", "herdr 未运行")
+                match &data.core {
+                    Some(core) if !data.snapshot.online => core.text,
+                    _ => tr(lang, "No conversations yet", "还没有会话"),
                 },
                 th,
             ),
@@ -1445,6 +1435,43 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
     .size_full();
 
     // ---- MINIMAL BORDERLESS FOOTER ----
+    let core_notice = data.core.map(|core| {
+        let on_act = data.cb.on_core_action.clone();
+        let mark = if core.busy {
+            spinning_svg("sb-core-spin", "icons/loader.svg", 11.0, th.muted_fg)
+        } else {
+            status_dot(terracotta_dot(th), 5.5).into_any_element()
+        };
+        div()
+            .key("sb-core")
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(6.0))
+            .text_size(px(11.0))
+            .text_color(with_alpha(th.muted_fg, 0.8))
+            .when(!core.detail.is_empty(), |d| {
+                d.tooltip(detail_tooltip_view(core.text.into(), Some(core.detail.into()), th))
+            })
+            .child(mark)
+            .child(div().min_w_0().truncate().child(core.text))
+            .when_some(core.action, |d, job| {
+                d.child(
+                    div()
+                        .key("sb-core-action")
+                        .flex_shrink_0()
+                        .px(px(7.0))
+                        .py(px(2.0))
+                        .rounded(px(5.0))
+                        .bg(th.muted)
+                        .text_color(th.fg)
+                        .cursor(CursorStyle::PointingHand)
+                        .hover(move |s| s.bg(th.hover))
+                        .on_click(move |_, _, _| on_act())
+                        .child(job.label(lang)),
+                )
+            })
+    });
     let footer = div()
         .h(px(40.0))
         .pl(px(9.25))
@@ -1452,23 +1479,13 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .flex()
         .items_center()
         .justify_between()
+        .gap(px(8.0))
         .child(
             sidebar_icon_btn("sb-settings-btn", "icons/settings.svg", false, th)
                 .tooltip(tooltip_view(tr(lang, "Settings", "设置"), Some("⌘,"), th))
                 .on_click(move |_, _, _| on_settings()),
         )
-        .when(!data.snapshot.online, |d| {
-            d.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(5.0))
-                    .text_size(px(11.0))
-                    .text_color(with_alpha(th.muted_fg, 0.8))
-                    .child(status_dot(terracotta_dot(th), 5.5))
-                    .child(tr(lang, "herdr offline", "herdr 未连接")),
-            )
-        });
+        .children(core_notice);
 
     // Subtle 5px interactive drag-to-resize edge strip along sidebar's right border.
     let resize_handle = div()
@@ -1686,7 +1703,6 @@ pub fn render_sidebar(data: SidebarViewData<'_>) -> Div {
         .flex_shrink_0()
         .flex()
         .flex_col()
-        .bg(bg)
         .border_r_1()
         .border_color(with_alpha(th.divider, 0.55))
         .child(header)

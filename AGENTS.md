@@ -5,14 +5,16 @@ A native macOS app in Rust and GPUI. All code is in `native/karas-gpui`:
 - `crates/karas-core`: `herdr-core` client, transcripts, settings, bots and workspaces. No UI.
 - `crates/karas-gpui`: windows and views.
 
-Sessions and terminals live in `herdr-core`, reached over its Unix socket. Karas never starts its own terminal backend.
+Sessions and terminals live in `herdr-core`, reached over its Unix socket. Karas starts, installs and updates it with its own tools (`core_setup.rs`), but never bundles one or starts another terminal backend.
 
 # Checks
 
 From `native/karas-gpui`:
 
 - `cargo test -p karas-core -p karas-gpui`
-- `./package-macos.sh` builds `dist/Karas.app`
+- `./package-macos.sh` builds `dist/Karas.app`, `./package-macos.sh dev` builds `dist/Karas Dev.app`
+
+Only the packaged Karas uses `~/.config/karas`. Every other build is Karas Dev, with `~/.config/karas-dev`. Run `./package-macos.sh install`, which replaces the Karas the user works in, only when they ask for it.
 
 The end-to-end tests in `crates/karas-gpui/src/app/e2e` work the real app with mouse and keyboard in an offscreen window, against a fake `herdr-core` on a real socket. Each leaves a screenshot in `target/e2e`. Give elements a test points at their id with `.key(…)`.
 

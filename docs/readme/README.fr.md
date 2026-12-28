@@ -8,13 +8,13 @@ Les sessions OMP, Pi, Claude Code et Codex peuvent se lire comme une conversatio
 
 ## Compiler et lancer
 
-Il n'y a pas encore de version prête à installer. Il vous faut un Mac avec les Xcode Command Line Tools et [rustup](https://rustup.rs), ainsi que `herdr-core` en cours d'exécution.
+Il n'y a pas encore de version prête à installer. Il vous faut un Mac avec les Xcode Command Line Tools et [rustup](https://rustup.rs). Karas démarre `herdr-core` et propose de l'installer s'il manque.
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
 cd karas/native/karas-gpui
-./package-macos.sh
-open dist/Karas.app
+./package-macos.sh install
+open /Applications/Karas.app
 ```
 
 Karas ne permet pas encore l'association d'un téléphone ni le contrôle à distance.

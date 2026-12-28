@@ -65,6 +65,31 @@ fn typing_goes_to_the_program_and_the_size_follows_the_window() {
 }
 
 #[test]
+fn cmd_backspace_deletes_the_line_and_a_copied_file_goes_in_as_its_path() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.click("ghostty-terminal-root");
+        t.keys("cmd-backspace");
+        t.until("the key", |t| t.core.typed("t1") == "\x15");
+        // As Finder copies files: with their names as text.
+        let files = ["/clips/my clip.mp4", "/clips/it's.mov"].map(PathBuf::from);
+        let copied = gpui::ClipboardItem {
+            entries: vec![
+                gpui::ClipboardEntry::ExternalPaths(gpui::ExternalPaths(files.into_iter().collect())),
+                gpui::ClipboardEntry::String(gpui::ClipboardString::new("my clip.mp4\nit's.mov".into())),
+            ],
+        };
+        t.window(|_, cx| cx.write_to_clipboard(copied));
+        t.keys("cmd-v");
+        t.until("the paths", |t| {
+            t.core.typed("t1") == "\x15'/clips/my clip.mp4' '/clips/it'\\''s.mov'"
+        });
+        t.run(300);
+        t.shot("terminal");
+    });
+}
+
+#[test]
 fn a_redraw_never_shows_half_a_frame() {
     e2e(with_screen, |t| {
         show_terminal(t);
@@ -86,6 +111,49 @@ fn a_redraw_never_shows_half_a_frame() {
         assert!(looks > 0);
         t.core.print("t1", "frame two\x1b[?2026l");
         t.until("the second frame", |t| screen(t)[0] == "frame two");
+    });
+}
+
+#[test]
+fn a_resize_never_shows_the_screen_before_the_program_drew_it_anew() {
+    e2e(with_screen, |t| {
+        show_terminal(t);
+        t.core.print("t1", "\x1b[2J\x1b[Hold frame");
+        t.until("the first frame", |t| screen(t)[0] == "old frame");
+        t.core.reflow_as("t1", "torn ");
+        // The old frame may only go once the program had its time, which a slow machine can take
+        // a single frame for. Then the last resize's screen can be there when the next one comes.
+        let look = |t: &mut E2e| {
+            let row = screen(t)[0].clone();
+            if let Some((cols, at)) = t.core.resized("t1")
+                && at.elapsed() < Duration::from_millis(120)
+            {
+                assert_ne!(row, format!("torn {cols}"));
+            }
+            row
+        };
+        let resize = |t: &mut E2e| {
+            let before = t.core.screen_size("t1");
+            t.click("hdr-insp-toggle");
+            t.until("the new size", |t| {
+                look(t);
+                t.core.screen_size("t1") != before
+            });
+        };
+        resize(t);
+        for _ in 0..3 {
+            t.run(10);
+            look(t);
+        }
+        // The pane may still settle by a column, which a program answers by drawing once more.
+        t.until("the new frame", |t| {
+            t.core.print("t1", "\x1b[?2026h\x1b[2J\x1b[Hnew frame\x1b[?2026l");
+            t.run(30);
+            look(t) == "new frame"
+        });
+        // A program that doesn't draw again leaves it to the core.
+        resize(t);
+        t.until("what the core made of it", |t| screen(t)[0].starts_with("torn "));
     });
 }
 

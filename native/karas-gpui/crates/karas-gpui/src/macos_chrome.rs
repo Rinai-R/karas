@@ -36,6 +36,7 @@ mod imp {
                 app.setApplicationIconImage(Some(&img));
             }
         }
+        set_dock_badge(0);
 
         // 2. Install transparent-alpha Karas feather template icon in macOS menu bar.
         if TRAY_HOLD.get().is_none() {
@@ -47,7 +48,7 @@ mod imp {
                     tray_img.setSize(NSSize::new(18.0, 18.0));
                     tray_img.setTemplate(true);
                     button.setImage(Some(&tray_img));
-                    let tip = NSString::from_str("Karas");
+                    let tip = NSString::from_str(karas_core::APP_NAME);
                     button.setToolTip(Some(&tip));
                 }
             }
@@ -67,12 +68,13 @@ mod imp {
         };
         let app = NSApplication::sharedApplication(mtm);
         let tile = app.dockTile();
-        if count > 0 {
-            let label = NSString::from_str(&count.to_string());
-            tile.setBadgeLabel(Some(&label));
-        } else {
-            tile.setBadgeLabel(None);
-        }
+        let label = match count {
+            0 if karas_core::STABLE => None,
+            // Tells it from the Karas it runs beside.
+            0 => Some("DEV".to_string()),
+            count => Some(count.to_string()),
+        };
+        tile.setBadgeLabel(label.map(|label| NSString::from_str(&label)).as_deref());
     }
 
     /// Whether the ⌘C being handled comes from a selection toolbar such as Feishu's. Those

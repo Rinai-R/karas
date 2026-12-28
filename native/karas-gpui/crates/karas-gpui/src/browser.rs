@@ -93,6 +93,15 @@ impl BrowserPane {
             let _: () = msg_send![&*web, setAllowsBackForwardNavigationGestures: true];
             let delegate: Retained<WebDelegate> = msg_send![WebDelegate::class(), new];
             let _: () = msg_send![&*web, setUIDelegate: &*delegate];
+            // The card around it doesn't clip a native view: round the corners at its bottom.
+            let _: () = msg_send![&*web, setWantsLayer: true];
+            let layer: Option<Retained<AnyObject>> = msg_send![&*web, layer];
+            if let Some(layer) = layer {
+                // kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner
+                let _: () = msg_send![&*layer, setMaskedCorners: 12usize];
+                let _: () = msg_send![&*layer, setCornerRadius: 9.0f64];
+                let _: () = msg_send![&*layer, setMasksToBounds: true];
+            }
             (web, delegate)
         };
         // SAFETY: The pointer is the live web view, which is in no view hierarchy.

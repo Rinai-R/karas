@@ -163,17 +163,14 @@ fn column(child: impl IntoElement) -> AnyElement {
 pub fn render_topic_header(
     title: &str,
     subtitle: &str,
-    sidebar_open: bool,
     panel_open: Option<bool>,
     th: KarasTheme,
     lang: Lang,
-    on_expand_sidebar: Arc<dyn Fn() + 'static>,
     on: &OnTopic,
 ) -> gpui::Div {
     div()
         .h(px(44.0))
         .flex_shrink_0()
-        .pl(px(if sidebar_open { 18.0 } else { 80.0 }))
         .pr(px(14.0))
         .flex()
         .items_center()
@@ -183,13 +180,6 @@ pub fn render_topic_header(
             if ev.click_count == 2 {
                 window.titlebar_double_click();
             }
-        })
-        .when(!sidebar_open, |d| {
-            let tip = tr(lang, "Show sidebar", "展开侧边栏");
-            d.child(
-                icon_btn("topic-expand-sb", "icons/panel-left.svg", tip, th)
-                    .on_click(move |_, _, _| on_expand_sidebar()),
-            )
         })
         .child(
             div()

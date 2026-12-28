@@ -15,13 +15,13 @@ Karas is a native macOS app for running and managing coding agents. It is writte
 
 ## Build and run
 
-There is no packaged release yet. You need a Mac with the Xcode Command Line Tools, [rustup](https://rustup.rs) and a running `herdr-core` from [Herdr](https://herdr.dev).
+There is no packaged release yet. You need a Mac with the Xcode Command Line Tools and [rustup](https://rustup.rs). Sessions run in `herdr-core` from [Herdr](https://herdr.dev): Karas starts it, and offers to install it if it is missing.
 
 ```bash
 git clone https://github.com/Rinai-R/karas.git
 cd karas/native/karas-gpui
-./package-macos.sh
-open dist/Karas.app
+./package-macos.sh install
+open /Applications/Karas.app
 ```
 
 Karas does not support phone pairing or remote control yet.
