@@ -159,8 +159,8 @@ pub struct KarasApp {
     model_list_scroll: gpui::ScrollHandle,
     cached_git_branch: (String, String),
     chat_pinned_bottom: bool,
-    /// While set, the pinned chat is kept at its end on every frame.
-    chat_follow_until: Option<Instant>,
+    /// Until then the pinned chat is kept at its end on every frame.
+    chat_follow_until: Rc<Cell<Option<Instant>>>,
     chat_visible_limit: usize,
     pending_prompt: Option<PendingPrompt>,
     model_cache: HashMap<String, AgentLaunch>,
@@ -619,7 +619,7 @@ impl KarasApp {
             model_list_scroll: gpui::ScrollHandle::new(),
             cached_git_branch: (String::new(), String::new()),
             chat_pinned_bottom: true,
-            chat_follow_until: None,
+            chat_follow_until: Rc::default(),
             chat_visible_limit: 80,
             pending_prompt: None,
             model_cache: HashMap::new(),
@@ -3837,7 +3837,7 @@ flowchart LR
         self.recompute_theme(window, cx);
         if self.chat_pinned_bottom {
             // Blocks may unfold or text grow because of this; stay at the end while they do.
-            self.chat_follow_until = Some(Instant::now() + REVEAL_CLOSE);
+            self.chat_follow_until.set(Some(Instant::now() + REVEAL_CLOSE));
         }
         cx.notify();
     }
@@ -4553,12 +4553,12 @@ const SIDEBAR_TOGGLE_X: f32 = 80.0;
 
 impl Render for KarasApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.chat_follow_until.is_some_and(|until| Instant::now() < until) {
+        if self.chat_follow_until.get().is_some_and(|until| Instant::now() < until) {
             if self.chat_pinned_bottom {
                 self.chat_scroll_handle.scroll_to_bottom();
             }
         } else {
-            self.chat_follow_until = None;
+            self.chat_follow_until.set(None);
         }
         self.keep_focus(window, cx);
         self.track_leaving(cx);
@@ -5181,12 +5181,21 @@ impl Render for KarasApp {
                             });
                         })
                     },
-                    on_wheel_up: cb_app(|a, cx| {
-                        if a.chat_pinned_bottom {
-                            a.chat_pinned_bottom = false;
-                            cx.notify();
-                        }
-                    }),
+                    on_wheel_up: {
+                        let follow = self.chat_follow_until.clone();
+                        let unpin = cb_app(|a, cx| {
+                            if a.chat_pinned_bottom {
+                                a.chat_pinned_bottom = false;
+                                cx.notify();
+                            }
+                        });
+                        Arc::new(move || {
+                            // At once: a frame drawn before the app hears of it would go back to
+                            // the end.
+                            follow.set(None);
+                            unpin();
+                        })
+                    },
                     on_drop_paths: {
                         let (e, acx) = (e.clone(), acx.clone());
                         Arc::new(move |paths| {

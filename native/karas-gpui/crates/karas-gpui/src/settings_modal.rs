@@ -701,13 +701,15 @@ fn render_home_page(p: &SettingsModalProps<'_>) -> Div {
         tr(lang, "Tap to talk", "点击切换")
     };
 
+    let e = &cfg.chat.expand;
+    let unfolded = [e.thinking, e.read, e.edit, e.bash, e.other].into_iter().filter(|on| *on).count();
     let chat_detail = format!(
         "{}px · {}",
         cfg.chat.font_size,
-        if cfg.chat.expand == Default::default() {
-            tr(lang, "folded", "默认折叠")
-        } else {
-            tr(lang, "partly unfolded", "部分展开")
+        match unfolded {
+            0 => tr(lang, "folded", "默认折叠"),
+            5 => tr(lang, "unfolded", "默认展开"),
+            _ => tr(lang, "partly unfolded", "部分展开"),
         }
     );
     let nav_chat = {

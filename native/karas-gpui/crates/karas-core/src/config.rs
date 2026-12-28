@@ -150,7 +150,7 @@ impl Default for ChatConfig {
 }
 
 /// What a conversation shows unfolded until the reader folds it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ExpandConfig {
     pub thinking: bool,
@@ -158,6 +158,12 @@ pub struct ExpandConfig {
     pub edit: bool,
     pub bash: bool,
     pub other: bool,
+}
+
+impl Default for ExpandConfig {
+    fn default() -> Self {
+        Self { thinking: false, read: false, edit: true, bash: true, other: false }
+    }
 }
 
 impl ExpandConfig {
@@ -828,10 +834,10 @@ mod tests {
         assert_eq!(cfg.voice.mode, "hold");
         assert_eq!(cfg.chat, ChatConfig::default());
 
-        let expand = r#"{ "chat": { "fontSize": 15, "expand": { "edit": true } } }"#;
+        let expand = r#"{ "chat": { "fontSize": 15, "expand": { "edit": false } } }"#;
         let chat = inspect_config(expand, Lang::En).unwrap().chat;
         assert_eq!(chat.font_size, 15);
-        assert!(chat.expand.tool(ToolKind::Edit) && !chat.expand.tool(ToolKind::Bash));
+        assert!(!chat.expand.tool(ToolKind::Edit) && chat.expand.tool(ToolKind::Bash));
         assert!(inspect_config(r#"{"chat": {"fontSize": 25}}"#, Lang::En).is_err());
     }
 

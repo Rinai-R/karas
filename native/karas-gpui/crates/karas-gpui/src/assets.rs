@@ -82,6 +82,7 @@ impl AssetSource for KarasAssets {
             "columns-2",
             "mic",
             "image",
+            "wrench",
         )
     }
 

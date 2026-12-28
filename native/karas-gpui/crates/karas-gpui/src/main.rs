@@ -20,6 +20,7 @@ mod rich_media;
 mod settings_modal;
 mod side_chat;
 mod sidebar;
+mod steps;
 mod terminal_view;
 mod theme;
 mod topic_view;

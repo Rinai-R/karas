@@ -24,6 +24,7 @@ mod core;
 mod core_host;
 mod sessions;
 mod settings;
+mod steps;
 mod terminal;
 mod topics;
 
