@@ -222,10 +222,28 @@ pub fn render_slash_popover(
         .into_any_element()
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct ComposerDraft {
     pub text: String,
     pub attachments: Vec<PendingAttachment>,
+}
+
+impl ComposerDraft {
+    pub fn is_empty(&self) -> bool {
+        self.text.trim().is_empty() && self.attachments.is_empty()
+    }
+
+    /// Adds what was written after it, as a paragraph of its own.
+    pub fn append(&mut self, text: &str, attachments: &[PendingAttachment]) {
+        if !text.trim().is_empty() {
+            if !self.text.is_empty() {
+                self.text.push_str("\n\n");
+            }
+            self.text.push_str(text);
+        }
+        self.attachments.extend_from_slice(attachments);
+    }
 }
 
 /// Per-pane composer draft preservation and Up/Down prompt history navigation.
@@ -238,6 +256,14 @@ pub struct ComposerMemory {
 }
 
 impl ComposerMemory {
+    pub fn with_drafts(drafts: HashMap<String, ComposerDraft>) -> Self {
+        Self { drafts, ..Default::default() }
+    }
+
+    pub fn drafts(&self) -> &HashMap<String, ComposerDraft> {
+        &self.drafts
+    }
+
     pub fn save_draft(
         &mut self,
         pane_id: &str,
@@ -893,6 +919,19 @@ mod tests {
         let empty = mem.take_draft("pane-1");
         assert!(empty.text.is_empty());
         assert!(empty.attachments.is_empty());
+    }
+
+    #[test]
+    fn unsent_messages_merge_into_one_draft_that_survives_the_file() {
+        let file = PendingAttachment { name: "a.png".into(), path: "/tmp/a.png".into() };
+        let mut draft = ComposerDraft::default();
+        draft.append("queued", std::slice::from_ref(&file));
+        draft.append("  ", &[]);
+        draft.append("typed\nafter", &[]);
+        assert_eq!(draft.text, "queued\n\ntyped\nafter");
+
+        let stored = serde_json::to_string(&draft).unwrap();
+        assert_eq!(serde_json::from_str::<ComposerDraft>(&stored).unwrap(), draft);
     }
 
     #[test]
