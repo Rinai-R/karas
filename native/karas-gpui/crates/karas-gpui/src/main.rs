@@ -98,15 +98,18 @@ fn parse_launch_options() -> LaunchOptions {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(("workspace", rest)) = args.split_first().map(|(a, rest)| (a.as_str(), rest)) {
-        match karas_core::workspace_cli::run(rest) {
-            Ok(text) => println!("{text}"),
-            Err(err) => {
-                eprintln!("{err:#}");
-                std::process::exit(1);
-            }
+    let command = match args.first().map(String::as_str) {
+        Some("workspace") => Some(karas_core::workspace_cli::run(&args[1..])),
+        Some("topic") => Some(karas_core::topic_cli::run(&args[1..])),
+        _ => None,
+    };
+    match command {
+        Some(Ok(text)) => return println!("{text}"),
+        Some(Err(err)) => {
+            eprintln!("{err:#}");
+            std::process::exit(1);
         }
-        return;
+        None => {}
     }
     let opts = parse_launch_options();
     application()
